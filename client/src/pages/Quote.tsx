@@ -3,39 +3,119 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { trpc } from "@/lib/trpc";
-import { Calculator, ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import {
+  Calculator, ArrowLeft, Plus, Trash2, Package, CheckCircle2,
+  AlertTriangle, MapPin, Info, Loader2,
+} from "lucide-react";
+import { useState, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
+
+interface ItemData {
+  id: number;
+  name: string;
+  type: string;
+  calcMethod: "dimensions" | "cbm";
+  length: number;
+  width: number;
+  height: number;
+  cbm: number;
+  weight: number;
+  quantity: number;
+}
+
+interface CategoryRate {
+  name: string;
+  volumeRate: number;
+  weightRate: number;
+}
+
+function createEmptyItem(id: number): ItemData {
+  return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 };
+}
 
 export default function Quote() {
   const [, setLocation] = useLocation();
-  const [weight, setWeight] = useState("");
-  const [length, setLength] = useState("");
-  const [width, setWidth] = useState("");
-  const [height, setHeight] = useState("");
-  const [shippingMethod, setShippingMethod] = useState("SEA");
-  const [result, setResult] = useState<{ estimatedCost: number; cbm: number; weight: number; method: string } | null>(null);
+  const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
+  const calculateMutation = trpc.calculator.calculateSea.useMutation();
 
-  const quoteMutation = trpc.public.quote.useMutation({
-    onSuccess: (data: any) => {
-      setResult({
-        estimatedCost: data.estimatedCost,
-        cbm: data.cbm,
-        weight: data.weight,
-        method: data.method,
+  const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
+  const [nextId, setNextId] = useState(2);
+  const [deliveryRate, setDeliveryRate] = useState<string>("");
+  const [calcResult, setCalcResult] = useState<any>(null);
+
+  const categories = useMemo(() => {
+    if (!config?.rates?.categories) return {};
+    return config.rates.categories as Record<string, CategoryRate>;
+  }, [config]);
+
+  const remoteAreas = useMemo(() => {
+    if (!config?.remoteAreas) return {};
+    return config.remoteAreas as Record<string, string[]>;
+  }, [config]);
+
+  const deliveryOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [];
+    for (const [fee, areas] of Object.entries(remoteAreas)) {
+      const feeNum = parseInt(fee);
+      const feeLabel = feeNum === 0 ? "免偏遠費" : `+$${feeNum}/方`;
+      for (const area of areas as string[]) {
+        opts.push({ value: fee, label: `${area} (${feeLabel})` });
+      }
+    }
+    return opts;
+  }, [remoteAreas]);
+
+  const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));
+  }, []);
+
+  const removeItem = useCallback((id: number) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  }, []);
+
+  const addItem = useCallback(() => {
+    setItems((prev) => [...prev, createEmptyItem(nextId)]);
+    setNextId((n) => n + 1);
+  }, [nextId]);
+
+  const handleCalculate = async () => {
+    if (!deliveryRate) {
+      toast.error("請選擇配送目的地！");
+      return;
+    }
+    const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
+    if (hasInvalidWeight) {
+      toast.error("請填寫每件商品的重量（必須大於 0）");
+      return;
+    }
+    try {
+      const res = await calculateMutation.mutateAsync({
+        items: items.map((it) => ({
+          name: it.name || `商品 ${it.id}`,
+          type: it.type,
+          calcMethod: it.calcMethod,
+          length: it.length,
+          width: it.width,
+          height: it.height,
+          cbm: it.cbm,
+          weight: it.weight,
+          quantity: it.quantity,
+        })),
+        deliveryLocationRate: parseFloat(deliveryRate),
       });
-    },
-  });
-
-  const handleCalculate = () => {
-    quoteMutation.mutate({
-      weight: parseFloat(weight) || 0,
-      length: parseFloat(length) || 0,
-      width: parseFloat(width) || 0,
-      height: parseFloat(height) || 0,
-      shippingMethod,
-    });
+      if (res.success) {
+        setCalcResult(res);
+        toast.success("運費計算完成！");
+        setTimeout(() => {
+          document.getElementById("quote-results")?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "計算失敗，請檢查輸入");
+    }
   };
 
   return (
@@ -50,82 +130,332 @@ export default function Quote() {
         </div>
       </nav>
 
-      <div className="container py-12 max-w-2xl">
-        <div className="text-center mb-8">
+      <div className="container py-8 max-w-2xl space-y-5 pb-24">
+        <div className="text-center mb-4">
           <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
             <Calculator className="h-7 w-7 text-primary" />
           </div>
           <h1 className="text-3xl font-bold mb-2">運費試算</h1>
-          <p className="text-muted-foreground">輸入包裹資訊，即時計算運費</p>
+          <p className="text-muted-foreground">輸入包裹資訊，即時計算海運運費</p>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>包裹資訊</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>重量 (kg)</Label>
-                <Input type="number" placeholder="0.0" value={weight} onChange={(e) => setWeight(e.target.value)} />
-              </div>
-              <div>
-                <Label>運送方式</Label>
-                <Select value={shippingMethod} onValueChange={setShippingMethod}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="SEA">海運</SelectItem>
-                    <SelectItem value="AIR">空運</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div>
-                <Label>長 (cm)</Label>
-                <Input type="number" placeholder="0" value={length} onChange={(e) => setLength(e.target.value)} />
-              </div>
-              <div>
-                <Label>寬 (cm)</Label>
-                <Input type="number" placeholder="0" value={width} onChange={(e) => setWidth(e.target.value)} />
-              </div>
-              <div>
-                <Label>高 (cm)</Label>
-                <Input type="number" placeholder="0" value={height} onChange={(e) => setHeight(e.target.value)} />
-              </div>
-            </div>
-            <Button onClick={handleCalculate} className="w-full" disabled={quoteMutation.isPending}>
-              {quoteMutation.isPending ? "計算中..." : "計算運費"}
-            </Button>
-
-            {result && (
-              <Card className="bg-primary/5 border-primary/20">
-                <CardContent className="p-4">
-                  <div className="grid grid-cols-3 gap-4 text-center">
-                    <div>
-                      <p className="text-sm text-muted-foreground">材積 (CBM)</p>
-                      <p className="text-lg font-bold">{result.cbm.toFixed(4)}</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">計費重量</p>
-                      <p className="text-lg font-bold">{result.weight} kg</p>
-                    </div>
-                    <div>
-                      <p className="text-sm text-muted-foreground">預估運費</p>
-                      <p className="text-2xl font-bold text-primary">NT$ {result.estimatedCost}</p>
-                    </div>
+        {configLoading ? (
+          <Card><CardContent className="p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" /></CardContent></Card>
+        ) : (
+          <>
+            {/* Rate Table */}
+            {Object.keys(categories).length > 0 && (
+              <Card>
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">費率表</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left pb-2 font-medium text-muted-foreground">類別</th>
+                          <th className="text-right pb-2 font-medium text-muted-foreground">材積費 ($/材)</th>
+                          <th className="text-right pb-2 font-medium text-muted-foreground">重量費 ($/kg)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(categories).map(([key, cat]) => (
+                          <tr key={key} className="border-b last:border-0">
+                            <td className="py-2">{cat.name}</td>
+                            <td className="py-2 text-right font-mono">${cat.volumeRate}</td>
+                            <td className="py-2 text-right font-mono">${cat.weightRate}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                  <p className="text-xs text-muted-foreground text-center mt-3">
-                    運送方式：{result.method === "AIR" ? "空運" : "海運"} | 此為預估金額，實際費用以倉庫秤重為準
-                  </p>
                 </CardContent>
               </Card>
             )}
-          </CardContent>
-        </Card>
+
+            {/* Calculator */}
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Calculator className="h-5 w-5 text-primary" />
+                    <CardTitle className="text-base">運費試算</CardTitle>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {/* Item List */}
+                <div className="space-y-3">
+                  {items.map((item, i) => (
+                    <ItemInput
+                      key={item.id} item={item} index={i}
+                      categories={categories}
+                      onUpdate={updateItem} onRemove={removeItem}
+                      canRemove={items.length > 1}
+                    />
+                  ))}
+                </div>
+
+                <Button variant="outline" className="w-full border-dashed gap-2" onClick={addItem}>
+                  <Plus className="h-4 w-4" /> 加入下一件商品
+                </Button>
+
+                {/* Delivery Location */}
+                <div className="border-t pt-4">
+                  <Label className="text-sm flex items-center gap-1.5 mb-2">
+                    <MapPin className="h-4 w-4 text-primary" />
+                    配送目的地 <span className="text-destructive">*</span>
+                  </Label>
+                  <Select value={deliveryRate} onValueChange={setDeliveryRate}>
+                    <SelectTrigger><SelectValue placeholder="--- 請選擇配送地區 ---" /></SelectTrigger>
+                    <SelectContent>
+                      {deliveryOptions.map((opt, i) => (
+                        <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {deliveryRate && parseInt(deliveryRate) > 0 && (
+                    <div className="flex items-center gap-2 mt-2 bg-muted/50 rounded p-2 text-xs">
+                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                      <span>偏遠地區附加費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Results */}
+            {calcResult?.calculationResult && (
+              <div id="quote-results">
+                <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />
+              </div>
+            )}
+          </>
+        )}
       </div>
+
+      {/* Sticky Footer Bar */}
+      <div className="fixed bottom-0 left-0 right-0 bg-background/95 backdrop-blur border-t z-40">
+        <div className="container max-w-2xl flex items-center justify-between py-3">
+          <div className="text-sm">
+            <span className="text-muted-foreground">預估總運費：</span>
+            <span className="text-xl font-bold text-primary ml-1">
+              ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
+            </span>
+          </div>
+          <Button onClick={handleCalculate} disabled={calculateMutation.isPending || configLoading} className="gap-2 px-6">
+            {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+            {calculateMutation.isPending ? "計算中..." : "開始計算"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Item Input ───
+function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
+  item: ItemData;
+  index: number;
+  categories: Record<string, CategoryRate>;
+  onUpdate: (id: number, data: Partial<ItemData>) => void;
+  onRemove: (id: number) => void;
+  canRemove: boolean;
+}) {
+  return (
+    <Card className="border-dashed">
+      <CardContent className="p-3 space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
+            <Package className="h-3.5 w-3.5" /> 商品 #{index + 1}
+          </span>
+          {canRemove && (
+            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => onRemove(item.id)}>
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <Label className="text-xs">商品名稱</Label>
+            <Input className="h-8 text-sm" placeholder="例：沙發" value={item.name} onChange={(e) => onUpdate(item.id, { name: e.target.value })} />
+          </div>
+          <div>
+            <Label className="text-xs">商品類別</Label>
+            <Select value={item.type} onValueChange={(v) => onUpdate(item.id, { type: v })}>
+              <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(categories).map(([key, cat]) => (
+                  <SelectItem key={key} value={key}>{cat.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div>
+          <Label className="text-xs mb-1 block">計算方式</Label>
+          <RadioGroup value={item.calcMethod} onValueChange={(v) => onUpdate(item.id, { calcMethod: v as "dimensions" | "cbm" })} className="flex gap-4">
+            <div className="flex items-center gap-1.5">
+              <RadioGroupItem value="dimensions" id={`dim-${item.id}`} />
+              <Label htmlFor={`dim-${item.id}`} className="text-xs cursor-pointer">依尺寸</Label>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <RadioGroupItem value="cbm" id={`cbm-${item.id}`} />
+              <Label htmlFor={`cbm-${item.id}`} className="text-xs cursor-pointer">依立方米</Label>
+            </div>
+          </RadioGroup>
+        </div>
+
+        {item.calcMethod === "dimensions" ? (
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <Label className="text-xs">長 (cm)</Label>
+              <Input className="h-8 text-sm" type="number" placeholder="0" value={item.length || ""} onChange={(e) => onUpdate(item.id, { length: parseFloat(e.target.value) || 0 })} />
+            </div>
+            <div>
+              <Label className="text-xs">寬 (cm)</Label>
+              <Input className="h-8 text-sm" type="number" placeholder="0" value={item.width || ""} onChange={(e) => onUpdate(item.id, { width: parseFloat(e.target.value) || 0 })} />
+            </div>
+            <div>
+              <Label className="text-xs">高 (cm)</Label>
+              <Input className="h-8 text-sm" type="number" placeholder="0" value={item.height || ""} onChange={(e) => onUpdate(item.id, { height: parseFloat(e.target.value) || 0 })} />
+            </div>
+          </div>
+        ) : (
+          <div>
+            <Label className="text-xs">立方米 (CBM)</Label>
+            <Input className="h-8 text-sm" type="number" placeholder="0.00" value={item.cbm || ""} onChange={(e) => onUpdate(item.id, { cbm: parseFloat(e.target.value) || 0 })} />
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <Label className="text-xs">單件重量 (kg) <span className="text-destructive">*</span></Label>
+            <Input className="h-8 text-sm" type="number" placeholder="0.0" value={item.weight || ""} onChange={(e) => onUpdate(item.id, { weight: parseFloat(e.target.value) || 0 })} />
+          </div>
+          <div>
+            <Label className="text-xs">數量</Label>
+            <Input className="h-8 text-sm" type="number" min={1} value={item.quantity} onChange={(e) => onUpdate(item.id, { quantity: parseInt(e.target.value) || 1 })} />
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Results Display ───
+function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
+  if (!result) return null;
+  const items = result.allItemsData || [];
+  return (
+    <div className="space-y-4">
+      <h3 className="text-lg font-bold flex items-center gap-2">
+        <CheckCircle2 className="h-5 w-5 text-green-500" /> 試算結果
+      </h3>
+      {items.map((item: any, i: number) => {
+        const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
+        return (
+          <Card key={i} className="overflow-hidden">
+            <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between text-sm">
+              <span className="font-semibold flex items-center gap-1.5">
+                <Package className="h-4 w-4 text-primary" />
+                {item.name || `商品 #${i + 1}`}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {item.rateInfo?.name || item.type}
+              </span>
+            </div>
+            <CardContent className="p-4 space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">數量</span>
+                  <div className="font-semibold">{item.quantity} 件</div>
+                </div>
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">總重</span>
+                  <div className="font-semibold">{item.totalWeight} kg</div>
+                </div>
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">總材積</span>
+                  <div className="font-semibold">{item.totalVolume} 材</div>
+                </div>
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">本項小計</span>
+                  <div className="font-semibold text-primary">${item.itemFinalCost?.toLocaleString()}</div>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
+                  <span>材積費 ({item.rateInfo?.volumeRate}/材)</span>
+                  <span>${item.itemVolumeCost?.toLocaleString()} {isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
+                </div>
+                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${!isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
+                  <span>重量費 ({item.rateInfo?.weightRate}/kg)</span>
+                  <span>${item.itemWeightCost?.toLocaleString()} {!isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
+                </div>
+              </div>
+              {item.hasOversizedItem && (
+                <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸超長，整單將加收超長費
+                </div>
+              )}
+              {item.isOverweight && (
+                <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重，整單將加收超重費
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      {/* Summary */}
+      <Card className="border-primary/30 bg-gradient-to-br from-primary/5 to-background">
+        <CardContent className="p-5 space-y-3">
+          <h4 className="font-bold text-base flex items-center gap-2">費用總結</h4>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between"><span>基本運費加總</span><span className="font-semibold">${result.initialSeaFreightCost?.toLocaleString()}</span></div>
+            {result.finalSeaFreightCost > result.initialSeaFreightCost && (
+              <div className="flex justify-between text-green-600 bg-green-50 dark:bg-green-900/20 rounded px-2 py-1">
+                <span>未達低消，以低消計</span><span className="font-semibold">${rules?.MINIMUM_CHARGE?.toLocaleString()}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>偏遠地區費 (${result.remoteAreaRate}/方)</span>
+              <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
+            </div>
+            {result.totalOverweightFee > 0 && (
+              <div className="flex justify-between text-amber-600">
+                <span>超重附加費</span><span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
+              </div>
+            )}
+            {result.totalOversizedFee > 0 && (
+              <div className="flex justify-between text-amber-600">
+                <span>超長附加費</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
+              </div>
+            )}
+            {result.isDiscounted && (
+              <div className="flex justify-between text-green-600">
+                <span>會員折扣 ({result.userLevel})</span><span className="font-semibold">-${result.totalSaved?.toLocaleString()}</span>
+              </div>
+            )}
+          </div>
+          <div className="border-t pt-3 mt-3">
+            <div className="text-center">
+              <div className="text-xs text-muted-foreground mb-1">預估總運費 (台幣)</div>
+              <div className="text-3xl font-bold text-primary">NT$ {result.finalTotal?.toLocaleString()}</div>
+            </div>
+          </div>
+          {result.hasAnyOverweightItem && (
+            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
+              該貨物超重(單件&gt;={rules?.OVERWEIGHT_LIMIT}kg)，請客戶於台灣端自行安排堆高機。
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -9,8 +9,9 @@ import {
   Sofa, Plus, Loader2, Factory, Tag, Link2, Layers, DollarSign,
   Camera, MessageSquare, Send, Info, History, ExternalLink,
 } from "lucide-react";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
+import { ImageUpload } from "@/components/ImageUpload";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   PENDING: { label: "待處理", color: "bg-yellow-100 text-yellow-700" },
@@ -49,8 +50,12 @@ function FurnitureContent() {
     priceRMB: 0,
     note: "",
   });
+  const [imageUrls, setImageUrls] = useState<string[]>([]);
 
-  const resetForm = () => setForm({ factoryName: "", productName: "", productUrl: "", quantity: 1, priceRMB: 0, note: "" });
+  const resetForm = () => {
+    setForm({ factoryName: "", productName: "", productUrl: "", quantity: 1, priceRMB: 0, note: "" });
+    setImageUrls([]);
+  };
 
   // ─── Price Calculation ───
   const exchangeRate = useMemo(() => {
@@ -80,7 +85,7 @@ function FurnitureContent() {
       productUrl: form.productUrl || undefined,
       quantity: form.quantity,
       budget: `¥${subtotalRMB.toFixed(2)} + 服務費¥${serviceFee.toFixed(2)} ≈ NT$${totalTWD.toLocaleString()}`,
-      description: `工廠: ${form.factoryName} | 單價: ¥${form.priceRMB} | 數量: ${form.quantity}`,
+      description: `工廠: ${form.factoryName} | 單價: ¥${form.priceRMB} | 數量: ${form.quantity}${imageUrls.length > 0 ? ` | 照片: ${imageUrls.join(", ")}` : ""}`,
       contactInfo: form.note || undefined,
     });
   };
@@ -210,6 +215,14 @@ function FurnitureContent() {
                 * 實際支付總額以管理員審核結果為準
               </p>
             </div>
+
+            {/* Image Upload */}
+            <ImageUpload
+              value={imageUrls}
+              onChange={setImageUrls}
+              maxFiles={5}
+              label="商品參考照片"
+            />
 
             {/* Note */}
             <div>

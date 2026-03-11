@@ -8,8 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import {
   BookOpen, Plus, Loader2, Heart, Eye, MessageSquare,
-  Search, ArrowLeft, Send, Share2,
+  Search, ArrowLeft, Send, Share2, ImageIcon,
 } from "lucide-react";
+import { ImageUpload } from "@/components/ImageUpload";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
@@ -32,6 +33,7 @@ function NotesContent() {
   const [commentText, setCommentText] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
+  const [coverImages, setCoverImages] = useState<string[]>([]);
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.notes.list.useQuery({ page, limit: 20 });
@@ -59,6 +61,7 @@ function NotesContent() {
       title: fd.get("title") as string,
       content: fd.get("content") as string,
       category: (fd.get("category") as string) || undefined,
+      coverImage: coverImages[0] || undefined,
     });
   };
 
@@ -310,6 +313,10 @@ function NotesContent() {
                 <option value="unboxing">好物開箱</option>
                 <option value="general">集運心得</option>
               </select>
+            </div>
+            <div>
+              <Label>封面圖（選填）</Label>
+              <ImageUpload value={coverImages} onChange={setCoverImages} maxFiles={1} label="上傳封面圖" />
             </div>
             <div>
               <Label>內容 <span className="text-destructive">*</span> (支援 Markdown)</Label>

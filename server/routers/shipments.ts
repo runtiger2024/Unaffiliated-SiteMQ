@@ -32,11 +32,15 @@ export const shipmentsRouter = router({
         invoiceTitle: z.string().max(128).optional(),
         note: z.string().max(500).optional(),
         carrierType: z.string().max(32).optional(),
+        additionalServices: z.record(z.string(), z.any()).optional(),
+        deliveryLocationRate: z.number().optional(),
+        deliveryLocationName: z.string().max(64).optional(),
+        paymentMethod: z.enum(["TRANSFER", "WALLET"]).optional(),
         packageIds: z.array(z.number()).min(1),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, ...shipmentData } = input;
+      const { packageIds, paymentMethod, ...shipmentData } = input;
       const shipmentNo = `SH${Date.now().toString(36).toUpperCase()}${nanoid(4).toUpperCase()}`;
       const id = await createShipment({
         ...shipmentData,
@@ -44,6 +48,10 @@ export const shipmentsRouter = router({
         userId: ctx.user.id,
         status: "AWAITING_REVIEW",
         carrierType: input.carrierType ?? "專車派送",
+        additionalServices: input.additionalServices,
+        deliveryLocationRate: input.deliveryLocationRate,
+        deliveryLocationName: input.deliveryLocationName,
+        packageCount: packageIds.length,
       });
       // 將包裹綁定到集運單
       for (const pkgId of packageIds) {

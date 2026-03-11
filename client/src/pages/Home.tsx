@@ -15,6 +15,8 @@ import {
   AlertTriangle, CheckCircle2, Package, Sofa, Menu, X,
 } from "lucide-react";
 
+const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
+
 // ─── Types ───
 interface ItemData {
   id: number;
@@ -50,7 +52,7 @@ function Navbar() {
     <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-14 items-center justify-between">
         <a href="/" className="flex items-center gap-2" onClick={(e) => { e.preventDefault(); setLocation("/"); }}>
-          <span className="text-2xl">🐷</span>
+          <img src={PIGGY_LOGO} alt="小跑豬" className="h-8 w-8 rounded-md" />
           <span className="font-bold text-base leading-tight">
             小跑豬<br /><span className="text-xs font-normal text-muted-foreground">傢俱海運專線</span>
           </span>

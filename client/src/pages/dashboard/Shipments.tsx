@@ -1,25 +1,49 @@
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Truck, Plus, Loader2, Eye, XCircle, Package } from "lucide-react";
-import { useState, useMemo } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, Clock, CreditCard, Wallet, ChevronDown, ChevronUp } from "lucide-react";
+import { useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
-const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
-  PENDING: { label: "待處理", color: "bg-blue-100 text-blue-700" },
-  PROCESSING: { label: "處理中", color: "bg-indigo-100 text-indigo-700" },
-  AWAITING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700" },
-  PAYMENT_CONFIRMED: { label: "已付款", color: "bg-teal-100 text-teal-700" },
-  SHIPPED: { label: "已出貨", color: "bg-purple-100 text-purple-700" },
-  DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700" },
-  CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700" },
+const STATUS_MAP: Record<string, { label: string; color: string; step: number }> = {
+  AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700", step: 0 },
+  PENDING: { label: "待處理", color: "bg-blue-100 text-blue-700", step: 1 },
+  PROCESSING: { label: "處理中", color: "bg-indigo-100 text-indigo-700", step: 2 },
+  AWAITING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700", step: 3 },
+  PAYMENT_CONFIRMED: { label: "已付款", color: "bg-teal-100 text-teal-700", step: 4 },
+  SHIPPED: { label: "已出貨", color: "bg-purple-100 text-purple-700", step: 5 },
+  DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700", step: 6 },
+  CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700", step: -1 },
+};
+
+const TIMELINE_STEPS = [
+  { key: "AWAITING_REVIEW", label: "待審核" },
+  { key: "PENDING", label: "待處理" },
+  { key: "PROCESSING", label: "處理中" },
+  { key: "AWAITING_PAYMENT", label: "待付款" },
+  { key: "PAYMENT_CONFIRMED", label: "已付款" },
+  { key: "SHIPPED", label: "已出貨" },
+  { key: "DELIVERED", label: "已送達" },
+];
+
+const ADDITIONAL_SERVICES = [
+  { id: "floor", name: "送貨上樓", price: 0, description: "需另行報價" },
+  { id: "wood", name: "木架打框", price: 0, description: "需另行報價" },
+  { id: "assembly", name: "家具組裝", price: 0, description: "需另行報價" },
+  { id: "old", name: "舊家具清運", price: 0, description: "需另行報價" },
+];
+
+const REMOTE_AREAS: Record<string, string[]> = {
+  "0": ["一般地區 (免加價)"],
+  "200": ["花蓮", "台東"],
+  "300": ["澎湖", "金門", "馬祖"],
 };
 
 export default function Shipments() {
@@ -30,24 +54,76 @@ export default function Shipments() {
   );
 }
 
+function Timeline({ currentStatus }: { currentStatus: string }) {
+  const currentStep = STATUS_MAP[currentStatus]?.step ?? 0;
+  if (currentStatus === "CANCELLED") {
+    return (
+      <div className="flex items-center gap-2 text-sm text-red-500 py-2">
+        <XCircle className="h-4 w-4" />
+        <span>此集運單已取消</span>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto py-2">
+      {TIMELINE_STEPS.map((step, i) => {
+        const stepNum = STATUS_MAP[step.key]?.step ?? i;
+        const isActive = stepNum <= currentStep;
+        const isCurrent = stepNum === currentStep;
+        return (
+          <div key={step.key} className="flex items-center">
+            <div className="flex flex-col items-center">
+              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold
+                ${isCurrent ? "bg-primary text-primary-foreground ring-2 ring-primary/30" : isActive ? "bg-green-500 text-white" : "bg-muted text-muted-foreground"}`}>
+                {isActive && !isCurrent ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
+              </div>
+              <span className={`text-[10px] mt-1 whitespace-nowrap ${isCurrent ? "text-primary font-semibold" : isActive ? "text-green-600" : "text-muted-foreground"}`}>
+                {step.label}
+              </span>
+            </div>
+            {i < TIMELINE_STEPS.length - 1 && (
+              <div className={`w-4 sm:w-6 h-0.5 mx-0.5 ${stepNum < currentStep ? "bg-green-500" : "bg-muted"}`} />
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function ShipmentsContent() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [showCreate, setShowCreate] = useState(false);
   const [viewId, setViewId] = useState<number | null>(null);
   const [selectedPkgIds, setSelectedPkgIds] = useState<number[]>([]);
+  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET">("TRANSFER");
+  const [deliveryRate, setDeliveryRate] = useState("0");
+  const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
+  const [proofUploading, setProofUploading] = useState(false);
+  const proofInputRef = useRef<HTMLInputElement>(null);
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
   const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "ARRIVED" });
   const { data: recipients } = trpc.recipients.list.useQuery();
+  const { data: walletData } = trpc.wallet.my.useQuery();
   const { data: detail, isLoading: detailLoading } = trpc.shipments.getById.useQuery(
     { id: viewId! },
     { enabled: viewId !== null }
   );
 
   const createMutation = trpc.shipments.create.useMutation({
-    onSuccess: () => { toast.success("集運單已建立"); setShowCreate(false); setSelectedPkgIds([]); utils.shipments.list.invalidate(); utils.packages.list.invalidate(); },
+    onSuccess: () => {
+      toast.success("集運單已建立");
+      setShowCreate(false);
+      setSelectedPkgIds([]);
+      setSelectedServices({});
+      setDeliveryRate("0");
+      utils.shipments.list.invalidate();
+      utils.packages.list.invalidate();
+      utils.wallet.my.invalidate();
+    },
     onError: (e) => toast.error(e.message),
   });
   const cancelMutation = trpc.shipments.cancel.useMutation({
@@ -59,16 +135,53 @@ function ShipmentsContent() {
     e.preventDefault();
     if (selectedPkgIds.length === 0) { toast.error("請至少選擇一個包裹"); return; }
     const fd = new FormData(e.currentTarget);
+    const areaSearch = fd.get("areaSearch") as string || "";
+    const streetAddr = fd.get("streetAddress") as string || "";
+    const fullAddress = (areaSearch + " " + streetAddr).trim();
+    // Build additionalServices from selectedServices state
+    const services: Record<string, any> = {};
+    for (const [key, svc] of Object.entries(selectedServices)) {
+      if (svc.selected) {
+        const svcInfo = ADDITIONAL_SERVICES.find(s => s.id === key);
+        services[key] = { selected: true, name: svcInfo?.name || key, note: svc.note };
+      }
+    }
     createMutation.mutate({
       recipientName: fd.get("recipientName") as string,
       phone: fd.get("phone") as string,
-      shippingAddress: fd.get("shippingAddress") as string,
+      shippingAddress: fullAddress || (fd.get("shippingAddress") as string),
       idNumber: fd.get("idNumber") as string,
       taxId: (fd.get("taxId") as string) || undefined,
       invoiceTitle: (fd.get("invoiceTitle") as string) || undefined,
       note: (fd.get("note") as string) || undefined,
       packageIds: selectedPkgIds,
+      additionalServices: Object.keys(services).length > 0 ? services : undefined,
+      deliveryLocationRate: Number(deliveryRate) || undefined,
+      deliveryLocationName: Number(deliveryRate) > 0 ? Object.entries(REMOTE_AREAS).find(([k]) => k === deliveryRate)?.[1]?.join("/") : undefined,
+      paymentMethod,
     });
+  };
+
+  const handleProofUpload = async (shipmentId: number) => {
+    const file = proofInputRef.current?.files?.[0];
+    if (!file) { toast.error("請選擇付款憑證照片"); return; }
+    setProofUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("folder", "payment-proofs");
+      const res = await fetch("/api/upload", { method: "POST", body: formData, credentials: "include" });
+      const result = await res.json();
+      if (result.url) {
+        toast.success("付款憑證已上傳");
+        utils.shipments.list.invalidate();
+        utils.shipments.getById.invalidate();
+      }
+    } catch {
+      toast.error("上傳失敗");
+    } finally {
+      setProofUploading(false);
+    }
   };
 
   const availPkgs = useMemo(() => (availablePackages as any)?.data ?? [], [availablePackages]);
@@ -80,8 +193,15 @@ function ShipmentsContent() {
     if (!r) return;
     (form.elements.namedItem("recipientName") as HTMLInputElement).value = r.name;
     (form.elements.namedItem("phone") as HTMLInputElement).value = r.phone;
-    (form.elements.namedItem("shippingAddress") as HTMLTextAreaElement).value = r.address;
+    (form.elements.namedItem("streetAddress") as HTMLTextAreaElement).value = r.address;
     (form.elements.namedItem("idNumber") as HTMLInputElement).value = r.idNumber || "";
+  };
+
+  const toggleService = (id: string) => {
+    setSelectedServices(prev => ({
+      ...prev,
+      [id]: { selected: !prev[id]?.selected, note: prev[id]?.note || "" },
+    }));
   };
 
   return (
@@ -89,66 +209,164 @@ function ShipmentsContent() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">集運單</h1>
-          <p className="text-muted-foreground">管理您的集運單</p>
+          <p className="text-muted-foreground">管理您的集運單，選擇包裹建立集運</p>
         </div>
-        <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) setSelectedPkgIds([]); }}>
+        <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) { setSelectedPkgIds([]); setSelectedServices({}); } }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-1" />建立集運單</Button>
           </DialogTrigger>
-          <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>建立集運單</DialogTitle></DialogHeader>
-            <form onSubmit={handleCreate} className="space-y-4">
-              {/* Recipient quick fill */}
-              {(recipients as any[])?.length > 0 && (
-                <div>
-                  <Label>快速填入收件人</Label>
-                  <select className="w-full border rounded-md px-3 py-2 text-sm bg-background" onChange={(e) => {
-                    if (e.target.value) fillFromRecipient(e.target.value, e.target.form!);
-                  }}>
-                    <option value="">選擇常用收件人...</option>
-                    {(recipients as any[]).map((r: any) => (
-                      <option key={r.id} value={r.id}>{r.name} - {r.phone}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div><Label>收件人姓名 *</Label><Input name="recipientName" required /></div>
-              <div><Label>電話 *</Label><Input name="phone" required /></div>
-              <div><Label>收件地址 *</Label><Textarea name="shippingAddress" required /></div>
-              <div><Label>身分證字號 *</Label><Input name="idNumber" required /></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><Label>統一編號</Label><Input name="taxId" /></div>
-                <div><Label>發票抬頭</Label><Input name="invoiceTitle" /></div>
-              </div>
-              <div><Label>備註</Label><Textarea name="note" /></div>
-
-              {/* Package selection */}
-              <div>
-                <Label className="mb-2 block">選擇包裹 ({selectedPkgIds.length} 已選)</Label>
+            <form onSubmit={handleCreate} className="space-y-5">
+              {/* Step 1: 選擇包裹 */}
+              <div className="border rounded-lg p-4">
+                <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
+                  <Package className="h-4 w-4 text-primary" />
+                  選擇包裹 ({selectedPkgIds.length} 已選)
+                </h3>
                 {availPkgs.length > 0 ? (
-                  <div className="space-y-2 max-h-40 overflow-y-auto border rounded-md p-2">
+                  <div className="space-y-2 max-h-40 overflow-y-auto">
                     {availPkgs.map((pkg: any) => (
-                      <label key={pkg.id} className="flex items-center gap-2 cursor-pointer hover:bg-accent/50 rounded p-1">
+                      <label key={pkg.id} className="flex items-center gap-3 cursor-pointer hover:bg-accent/50 rounded p-2 border">
                         <Checkbox
                           checked={selectedPkgIds.includes(pkg.id)}
                           onCheckedChange={(checked) => {
                             setSelectedPkgIds(prev => checked ? [...prev, pkg.id] : prev.filter(id => id !== pkg.id));
                           }}
                         />
-                        <span className="text-sm">{pkg.productName || "未命名"} ({pkg.trackingNumber})</span>
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-medium">{pkg.productName || "未命名"}</span>
+                          <span className="text-xs text-muted-foreground ml-2">{pkg.trackingNumber}</span>
+                        </div>
                       </label>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-sm text-muted-foreground">沒有可用的已到倉包裹</p>
+                  <p className="text-sm text-muted-foreground py-4 text-center">沒有可用的已到倉包裹</p>
                 )}
               </div>
+
+              {/* Step 2: 收件人資訊 */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h3 className="font-semibold text-sm flex items-center gap-2">
+                  <Truck className="h-4 w-4 text-primary" />
+                  收件人資訊
+                </h3>
+                {(recipients as any[])?.length > 0 && (
+                  <div>
+                    <Label className="text-xs text-muted-foreground">快速填入常用收件人</Label>
+                    <select className="w-full border rounded-md px-3 py-2 text-sm bg-background mt-1" onChange={(e) => {
+                      if (e.target.value) fillFromRecipient(e.target.value, e.target.form!);
+                    }}>
+                      <option value="">選擇常用收件人...</option>
+                      {(recipients as any[]).map((r: any) => (
+                        <option key={r.id} value={r.id}>{r.name} - {r.phone}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-3">
+                  <div><Label>收件人姓名 *</Label><Input name="recipientName" required /></div>
+                  <div><Label>電話 *</Label><Input name="phone" required /></div>
+                </div>
+                <div><Label>身分證字號 *</Label><Input name="idNumber" required placeholder="A123456789" /></div>
+                <div><Label>收件地址 *</Label>
+                  <Input name="areaSearch" placeholder="縣市/區域" className="mb-2" />
+                  <Textarea name="streetAddress" placeholder="詳細地址" required />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div><Label>統一編號</Label><Input name="taxId" /></div>
+                  <div><Label>發票抬頭</Label><Input name="invoiceTitle" /></div>
+                </div>
+              </div>
+
+              {/* Step 3: 配送地區 */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h3 className="font-semibold text-sm">配送地區</h3>
+                <select
+                  className="w-full border rounded-md px-3 py-2 text-sm bg-background"
+                  value={deliveryRate}
+                  onChange={(e) => setDeliveryRate(e.target.value)}
+                >
+                  <option value="0">一般地區 (免加價)</option>
+                  {Object.entries(REMOTE_AREAS).filter(([k]) => k !== "0").map(([fee, areas]) => (
+                    <optgroup key={fee} label={`加收 $${fee}/方`}>
+                      {areas.map(area => (
+                        <option key={area} value={fee}>{area}</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                {parseInt(deliveryRate) > 0 && (
+                  <p className="text-sm text-amber-600 bg-amber-50 p-2 rounded">
+                    偏遠地區加收 NT$ {deliveryRate}/方
+                  </p>
+                )}
+              </div>
+
+              {/* Step 4: 附加服務 */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h3 className="font-semibold text-sm">附加服務（選填）</h3>
+                <div className="space-y-2">
+                  {ADDITIONAL_SERVICES.map(svc => (
+                    <div key={svc.id} className="border rounded p-3">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={selectedServices[svc.id]?.selected || false}
+                          onCheckedChange={() => toggleService(svc.id)}
+                        />
+                        <span className="text-sm font-medium">{svc.name}</span>
+                        <span className="text-xs text-muted-foreground">({svc.description})</span>
+                      </label>
+                      {selectedServices[svc.id]?.selected && (
+                        <Input
+                          className="mt-2"
+                          placeholder="備註說明（如樓層、數量等）"
+                          value={selectedServices[svc.id]?.note || ""}
+                          onChange={(e) => setSelectedServices(prev => ({
+                            ...prev,
+                            [svc.id]: { ...prev[svc.id], note: e.target.value },
+                          }))}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Step 5: 付款方式 */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h3 className="font-semibold text-sm">付款方式</h3>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "TRANSFER" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
+                    onClick={() => setPaymentMethod("TRANSFER")}
+                  >
+                    <CreditCard className="h-5 w-5 mx-auto mb-1" />
+                    銀行轉帳
+                  </button>
+                  <button
+                    type="button"
+                    className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "WALLET" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
+                    onClick={() => setPaymentMethod("WALLET")}
+                  >
+                    <Wallet className="h-5 w-5 mx-auto mb-1" />
+                    錢包付款
+                    <p className="text-xs text-muted-foreground mt-1">
+                      餘額：NT$ {walletData ? parseFloat(walletData.balance as string).toLocaleString() : "0"}
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div><Label>備註</Label><Textarea name="note" placeholder="其他需求或注意事項" /></div>
 
               <DialogFooter>
                 <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
                 <Button type="submit" disabled={createMutation.isPending || selectedPkgIds.length === 0}>
                   {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
-                  建立
+                  提交訂單
                 </Button>
               </DialogFooter>
             </form>
@@ -159,7 +377,7 @@ function ShipmentsContent() {
       {/* Filters */}
       <div className="flex gap-2 flex-wrap">
         <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
-        {Object.entries(STATUS_MAP).slice(0, 6).map(([key, { label }]) => (
+        {Object.entries(STATUS_MAP).filter(([k]) => k !== "CANCELLED").map(([key, { label }]) => (
           <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
         ))}
       </div>
@@ -170,38 +388,9 @@ function ShipmentsContent() {
       ) : items.length > 0 ? (
         <div className="space-y-3">
           {items.map((s: any) => (
-            <Card key={s.id}>
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Truck className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium">{s.shipmentNo}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
-                        {STATUS_MAP[s.status]?.label ?? s.status}
-                      </span>
-                    </div>
-                    <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      建立時間：{new Date(s.createdAt).toLocaleDateString("zh-TW")}
-                      {s.totalCost ? ` | 費用：NT$ ${s.totalCost}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex gap-1 shrink-0">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewId(s.id)}>
-                      <Eye className="h-4 w-4" />
-                    </Button>
-                    {["AWAITING_REVIEW", "PENDING"].includes(s.status) && (
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => {
-                        if (confirm("確定要取消此集運單？")) cancelMutation.mutate({ id: s.id });
-                      }}>
-                        <XCircle className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => {
+              if (confirm("確定要取消此集運單？取消後包裹將釋放回待集運狀態。")) cancelMutation.mutate({ id: s.id });
+            }} />
           ))}
           {total > 20 && (
             <div className="flex justify-center gap-2 pt-4">
@@ -221,14 +410,18 @@ function ShipmentsContent() {
 
       {/* Detail Dialog */}
       <Dialog open={viewId !== null} onOpenChange={(o) => !o && setViewId(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           {detailLoading ? (
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
           ) : detail ? (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-muted-foreground">集運單號：</span>{detail.shipmentNo}</div>
+            <div className="space-y-5">
+              {/* Timeline */}
+              <Timeline currentStatus={detail.status} />
+
+              {/* Basic Info */}
+              <div className="grid grid-cols-2 gap-3 text-sm border rounded-lg p-4">
+                <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono">{detail.shipmentNo}</span></div>
                 <div><span className="text-muted-foreground">狀態：</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
                     {STATUS_MAP[detail.status]?.label ?? detail.status}
@@ -237,28 +430,147 @@ function ShipmentsContent() {
                 <div><span className="text-muted-foreground">收件人：</span>{detail.recipientName}</div>
                 <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
                 <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
-                {detail.totalCost && <div><span className="text-muted-foreground">費用：</span>NT$ {detail.totalCost}</div>}
-                {detail.totalWeight && <div><span className="text-muted-foreground">總重：</span>{detail.totalWeight} kg</div>}
                 {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣追蹤號：</span>{detail.trackingNumberTW}</div>}
               </div>
+
+              {/* Physical Stats */}
+              {(detail.totalWeight || detail.totalCai || detail.packageCount) && (
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="text-center p-3 bg-muted/50 rounded-lg">
+                    <p className="text-lg font-bold">{detail.totalWeight ?? 0} kg</p>
+                    <p className="text-xs text-muted-foreground">總重量</p>
+                  </div>
+                  <div className="text-center p-3 bg-muted/50 rounded-lg">
+                    <p className="text-lg font-bold">{detail.totalCai ?? 0} 材</p>
+                    <p className="text-xs text-muted-foreground">總材積</p>
+                  </div>
+                  <div className="text-center p-3 bg-muted/50 rounded-lg">
+                    <p className="text-lg font-bold">{detail.packageCount ?? (detail as any).packages?.length ?? 0} 件</p>
+                    <p className="text-xs text-muted-foreground">包裹數</p>
+                  </div>
+                </div>
+              )}
+
+              {/* Cost */}
+              {detail.totalCost && (
+                <div className="border rounded-lg p-4 bg-primary/5">
+                  <div className="flex justify-between items-center">
+                    <span className="text-sm text-muted-foreground">總費用</span>
+                    <span className="text-xl font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Additional Services */}
+              {detail.additionalServices && Object.keys(detail.additionalServices).length > 0 && (
+                <div className="border rounded-lg p-4">
+                  <h4 className="font-medium text-sm mb-2">附加服務</h4>
+                  <div className="space-y-1">
+                    {Object.entries(detail.additionalServices).map(([key, svc]: [string, any]) => (
+                      svc.selected && (
+                        <div key={key} className="flex items-center gap-2 text-sm">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />
+                          <span>{svc.name || key}</span>
+                          {svc.note && <span className="text-muted-foreground">({svc.note})</span>}
+                        </div>
+                      )
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Packages */}
               {(detail as any).packages?.length > 0 && (
-                <div>
-                  <h4 className="font-medium mb-2">包含包裹</h4>
+                <div className="border rounded-lg p-4">
+                  <h4 className="font-medium text-sm mb-2">包含包裹</h4>
                   <div className="space-y-2">
                     {(detail as any).packages.map((pkg: any) => (
                       <div key={pkg.id} className="flex items-center gap-2 text-sm p-2 bg-muted/50 rounded">
                         <Package className="h-4 w-4 text-muted-foreground" />
                         <span>{pkg.productName || "未命名"}</span>
                         <span className="text-muted-foreground">({pkg.trackingNumber})</span>
+                        {pkg.weight && <span className="text-xs text-muted-foreground ml-auto">{pkg.weight}kg</span>}
                       </div>
                     ))}
                   </div>
                 </div>
               )}
+
+              {/* Payment Proof */}
+              {detail.paymentProof ? (
+                <div className="border rounded-lg p-4">
+                  <h4 className="font-medium text-sm mb-2">付款憑證</h4>
+                  {detail.paymentProof === "WALLET_PAY" ? (
+                    <p className="text-sm text-green-600 bg-green-50 p-2 rounded">此訂單已通過錢包結清</p>
+                  ) : (
+                    <a href={detail.paymentProof} target="_blank" rel="noopener noreferrer" className="block">
+                      <img src={detail.paymentProof} alt="付款憑證" className="max-w-full rounded-lg border max-h-60 object-contain" />
+                    </a>
+                  )}
+                </div>
+              ) : detail.status === "AWAITING_PAYMENT" && (
+                <div className="border rounded-lg p-4 border-amber-200 bg-amber-50">
+                  <h4 className="font-medium text-sm mb-2 text-amber-700">上傳付款憑證</h4>
+                  <input type="file" ref={proofInputRef} accept="image/*" className="text-sm mb-2" />
+                  <Button size="sm" onClick={() => handleProofUpload(detail.id)} disabled={proofUploading}>
+                    {proofUploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Upload className="h-4 w-4 mr-1" />}
+                    上傳憑證
+                  </Button>
+                </div>
+              )}
+
+              <p className="text-xs text-muted-foreground">
+                建立時間：{new Date(detail.createdAt).toLocaleString("zh-TW")}
+              </p>
             </div>
           ) : null}
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function ShipmentCard({ shipment: s, onView, onCancel }: { shipment: any; onView: () => void; onCancel: () => void }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <Card>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <Truck className="h-4 w-4 text-muted-foreground" />
+              <span className="font-medium font-mono text-sm">{s.shipmentNo}</span>
+              <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                {STATUS_MAP[s.status]?.label ?? s.status}
+              </span>
+            </div>
+            <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
+            <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+              <span>{new Date(s.createdAt).toLocaleDateString("zh-TW")}</span>
+              {s.totalCost ? <span className="font-medium text-foreground">NT$ {Number(s.totalCost).toLocaleString()}</span> : null}
+              {s.packageCount ? <span>{s.packageCount} 件</span> : null}
+            </div>
+          </div>
+          <div className="flex gap-1 shrink-0">
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onView}>
+              <Eye className="h-4 w-4" />
+            </Button>
+            {["AWAITING_REVIEW", "PENDING"].includes(s.status) && (
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onCancel}>
+                <XCircle className="h-4 w-4" />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setExpanded(!expanded)}>
+              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </Button>
+          </div>
+        </div>
+        {expanded && (
+          <div className="mt-3 pt-3 border-t">
+            <Timeline currentStatus={s.status} />
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

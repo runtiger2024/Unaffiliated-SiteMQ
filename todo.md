@@ -74,7 +74,7 @@
 - [x] 傢俱訂單管理
 
 ## 工程化
-- [x] Vitest 測試（auth.logout + public + calculator 共 15 個測試通過）
+- [x] Vitest 測試（auth.logout + public + calculator + packages 共 24 個測試通過）
 - [x] Checkpoint 儲存
 
 ## 用戶反饋修正
@@ -88,3 +88,34 @@
 - [x] 逐頁還原前端功能和 UI 編排（首頁/Dashboard/傢俱代購/筆記社區）
 - [x] 新增傢俱運費試算器功能（calculator.calculateSea API）
 - [x] 補充所有缺失的後端 API（calculator router: config, calculateSea, getQuote）
+
+## V3 完善所有剩餘功能
+### Logo 更新
+- [x] 取得原始 Logo 並上傳 CDN
+- [x] 更新首頁 Navbar Logo
+- [x] 更新 UserDashboardLayout Logo
+- [x] 更新 AdminDashboardLayout Logo
+- [x] 生成 favicon.ico
+
+### 圖片上傳功能（S3 整合）
+- [x] 建立通用檔案上傳 Express endpoint（server 端 storagePut）
+- [x] 傢俱代購表單加入照片上傳
+- [x] 包裹預報表單加入照片上傳
+- [x] 筆記發布加入封面圖上傳
+
+### 管理後台完善
+- [x] 管理後台：費率管理（AdminRates）
+- [x] 管理後台：活動日誌查看頁面（AdminLogs）
+- [x] 管理後台：無人認領包裹管理（AdminUnclaimed）
+- [x] 管理後台：集運單列印/報關明細
+
+### 用戶面板完善
+- [x] Dashboard：認領包裹功能
+- [x] Dashboard：批量預報功能
+- [x] 集運單：建立集運單流程（選擇包裹 + 收件人 + 服務項目）
+- [x] 集運單：查看集運單詳情和狀態追蹤
+- [x] 錢包：儲值功能
+
+### 公開頁面完善
+- [x] 首頁：運費試算結果詳細顯示（逐項分析）
+- [x] 運費試算頁（Quote）：確保與首頁試算器功能一致

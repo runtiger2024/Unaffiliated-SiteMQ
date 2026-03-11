@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   createPackage, getPackageById, listPackagesByUser, updatePackage, deletePackage,
+  searchUnclaimedPackages, claimPackage,
 } from "../db";
 import { nanoid } from "nanoid";
 
@@ -69,6 +70,20 @@ export const packagesRouter = router({
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法刪除" });
       await deletePackage(input.id);
+      return { success: true };
+    }),
+
+  searchUnclaimed: protectedProcedure
+    .input(z.object({ trackingNumber: z.string().min(1).max(128) }))
+    .query(({ input }) => searchUnclaimedPackages(input.trackingNumber)),
+
+  claim: protectedProcedure
+    .input(z.object({ packageId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.packageId);
+      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.userId !== 0) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹已被認領" });
+      await claimPackage(input.packageId, ctx.user.id);
       return { success: true };
     }),
 });

@@ -36,6 +36,9 @@ import {
   LogOut,
   PanelLeft,
   ArrowLeft,
+  ClipboardList,
+  PackageSearch,
+  DollarSign,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -52,6 +55,9 @@ const menuItems = [
   { icon: Newspaper, label: "新聞管理", path: "/admin/news" },
   { icon: HelpCircle, label: "FAQ 管理", path: "/admin/faq" },
   { icon: StickyNote, label: "筆記管理", path: "/admin/notes" },
+  { icon: DollarSign, label: "費率管理", path: "/admin/rates" },
+  { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed" },
+  { icon: ClipboardList, label: "活動日誌", path: "/admin/logs" },
   { icon: Settings, label: "系統設定", path: "/admin/settings" },
 ];
 
@@ -173,7 +179,7 @@ function AdminDashboardContent({
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-lg">🐷</span>
+                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-6 rounded" />
                   <span className="font-semibold tracking-tight truncate text-primary">
                     管理後台
                   </span>

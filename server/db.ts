@@ -126,6 +126,23 @@ export async function deletePackage(id: number) {
   await db.delete(packages).where(eq(packages.id, id));
 }
 
+export async function searchUnclaimedPackages(trackingNumber: string) {
+  const db = await getDb(); if (!db) return [];
+  const results = await db.select().from(packages)
+    .where(and(
+      like(packages.trackingNumber, `%${trackingNumber}%`),
+      eq(packages.userId, 0)
+    ))
+    .orderBy(desc(packages.createdAt))
+    .limit(20);
+  return results;
+}
+
+export async function claimPackage(packageId: number, userId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.update(packages).set({ userId, updatedAt: new Date() }).where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
+}
+
 // ─── Shipments ───
 export async function createShipment(data: InsertShipment) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
