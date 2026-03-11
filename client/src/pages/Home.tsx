@@ -1,277 +1,607 @@
+import { useState, useMemo, useCallback } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getLoginUrl } from "@/const";
-import {
-  Package,
-  Truck,
-  Wallet,
-  Calculator,
-  Shield,
-  Clock,
-  ArrowRight,
-  ChevronRight,
-} from "lucide-react";
 import { useLocation } from "wouter";
+import { toast } from "sonner";
+import {
+  Warehouse, Copy, Tags, Calculator, Plus, Trash2, MapPin,
+  ArrowRight, Loader2, ChevronDown, ChevronUp, Info,
+  AlertTriangle, CheckCircle2, Package, Sofa, Menu, X,
+} from "lucide-react";
 
-export default function Home() {
-  const { user, isAuthenticated } = useAuth();
+// ─── Types ───
+interface ItemData {
+  id: number;
+  name: string;
+  type: string;
+  calcMethod: "dimensions" | "cbm";
+  length: number;
+  width: number;
+  height: number;
+  cbm: number;
+  weight: number;
+  quantity: number;
+}
+
+interface CategoryRate {
+  name: string;
+  description?: string;
+  weightRate: number;
+  volumeRate: number;
+}
+
+function createEmptyItem(id: number): ItemData {
+  return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 };
+}
+
+// ─── Navbar Component ───
+function Navbar() {
+  const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  return (
+    <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div className="container flex h-14 items-center justify-between">
+        <a href="/" className="flex items-center gap-2" onClick={(e) => { e.preventDefault(); setLocation("/"); }}>
+          <span className="text-2xl">🐷</span>
+          <span className="font-bold text-base leading-tight">
+            小跑豬<br /><span className="text-xs font-normal text-muted-foreground">傢俱海運專線</span>
+          </span>
+        </a>
+        <div className="hidden md:flex items-center gap-5 text-sm">
+          <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">運費試算</button>
+          <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">會員中心</button>
+          <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">傢俱代採</button>
+          <button onClick={() => setLocation("/dashboard/notes")} className="text-muted-foreground hover:text-foreground transition-colors">心得筆記</button>
+        </div>
+        <div className="flex items-center gap-2">
+          {isAuthenticated ? (
+            <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
+          ) : (
+            <Button size="sm" onClick={() => { window.location.href = getLoginUrl(); }}>會員登入</Button>
+          )}
+          <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setMobileOpen(!mobileOpen)}>
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </Button>
+        </div>
+      </div>
+      {mobileOpen && (
+        <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
+          <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">運費試算</button>
+          <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">會員中心</button>
+          <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俱代採</button>
+          <button onClick={() => { setLocation("/dashboard/notes"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">心得筆記</button>
+        </div>
+      )}
+    </nav>
+  );
+}
+
+// ─── Warehouse Card ───
+function WarehouseCard({ info }: { info: any }) {
+  const handleCopy = () => {
+    const txt = `收件：${info.recipient}\n電話：${info.phone}\n郵編：${info.zip}\n地址：${info.address}`;
+    navigator.clipboard.writeText(txt).then(() => toast.success("倉庫地址已複製到剪貼簿！"));
+  };
+  return (
+    <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-background">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Warehouse className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <CardTitle className="text-base">傢俱倉地址</CardTitle>
+              <span className="text-[10px] bg-primary/15 text-primary font-semibold px-1.5 py-0.5 rounded">官方認證</span>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleCopy} className="gap-1.5">
+            <Copy className="h-3.5 w-3.5" /> 一鍵複製
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <div className="grid grid-cols-[4rem_1fr] gap-y-2">
+          <span className="text-muted-foreground">收件人</span>
+          <span className="font-medium">{info.recipient}</span>
+          <span className="text-muted-foreground">電話</span>
+          <span className="font-medium">{info.phone}</span>
+          <span className="text-muted-foreground">郵編</span>
+          <span className="font-medium">{info.zip}</span>
+          <span className="text-muted-foreground">地址</span>
+          <span className="font-medium">{info.address}</span>
+        </div>
+        <div className="flex items-start gap-2 bg-warning/10 text-warning-foreground rounded-md p-2.5 mt-3 text-xs">
+          <AlertTriangle className="h-4 w-4 text-warning flex-shrink-0 mt-0.5" />
+          <span>請務必在收件人後方加上您的會員姓名或 ID，以免包裹無法識別。</span>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Rate Table ───
+function RateTable({ categories }: { categories: Record<string, CategoryRate> }) {
+  const [expanded, setExpanded] = useState(true);
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Tags className="h-5 w-5 text-primary" />
+            <CardTitle className="text-base">收費標準</CardTitle>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} className="gap-1 text-xs">
+            {expanded ? "收起" : "展開"} {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </Button>
+        </div>
+      </CardHeader>
+      {expanded && (
+        <CardContent className="pt-0">
+          <div className="overflow-x-auto -mx-6 px-6">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b">
+                  <th className="text-left py-2.5 font-semibold text-muted-foreground">類別</th>
+                  <th className="text-left py-2.5 font-semibold text-muted-foreground hidden sm:table-cell">說明</th>
+                  <th className="text-right py-2.5 font-semibold text-muted-foreground whitespace-nowrap">重量 ($/KG)</th>
+                  <th className="text-right py-2.5 font-semibold text-muted-foreground whitespace-nowrap">材積 ($/材)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(categories).map(([key, cat]) => (
+                  <tr key={key} className="border-b last:border-0">
+                    <td className="py-2.5 font-medium">{cat.name}</td>
+                    <td className="py-2.5 text-muted-foreground text-xs hidden sm:table-cell max-w-[200px] truncate">{cat.description || "-"}</td>
+                    <td className="py-2.5 text-right font-mono font-semibold text-primary">${cat.weightRate}</td>
+                    <td className="py-2.5 text-right font-mono font-semibold text-primary">${cat.volumeRate}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-4 bg-muted/50 rounded-md p-3 text-xs text-muted-foreground space-y-1">
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>運費以「重量」和「材積」兩者取較高者計費。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>材積計算：長(cm) x 寬(cm) x 高(cm) / 28,317 = 材數。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>1 CBM (立方米) ≈ 35.3 材。</span></div>
+          </div>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+// ─── Item Input Card ───
+function ItemInput({
+  item, index, categories, onUpdate, onRemove, canRemove,
+}: {
+  item: ItemData; index: number; categories: Record<string, CategoryRate>;
+  onUpdate: (id: number, data: Partial<ItemData>) => void;
+  onRemove: (id: number) => void; canRemove: boolean;
+}) {
+  return (
+    <Card className="border-l-4 border-l-primary/40">
+      <CardContent className="p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Package className="h-4 w-4 text-primary" />
+            商品 #{index + 1}
+          </div>
+          {canRemove && (
+            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => onRemove(item.id)}>
+              <Trash2 className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <Label className="text-xs">商品名稱 (選填)</Label>
+            <Input placeholder="例如：三人座沙發" value={item.name} onChange={(e) => onUpdate(item.id, { name: e.target.value })} className="h-9 mt-1" />
+          </div>
+
+          <div>
+            <Label className="text-xs">商品種類 <span className="text-destructive">*</span></Label>
+            <Select value={item.type} onValueChange={(v) => onUpdate(item.id, { type: v })}>
+              <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(categories).map(([key, cat]) => (
+                  <SelectItem key={key} value={key}>{cat.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <Label className="text-xs mb-1.5 block">計算方式</Label>
+            <div className="flex gap-4 text-xs">
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" checked={item.calcMethod === "dimensions"} onChange={() => onUpdate(item.id, { calcMethod: "dimensions" })} className="accent-primary" />
+                輸入尺寸 (cm)
+              </label>
+              <label className="flex items-center gap-1.5 cursor-pointer">
+                <input type="radio" checked={item.calcMethod === "cbm"} onChange={() => onUpdate(item.id, { calcMethod: "cbm" })} className="accent-primary" />
+                輸入體積 (CBM)
+              </label>
+            </div>
+          </div>
+
+          {item.calcMethod === "dimensions" ? (
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <Label className="text-xs">長</Label>
+                <div className="relative mt-1">
+                  <Input type="number" placeholder="0" value={item.length || ""} onChange={(e) => onUpdate(item.id, { length: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs">寬</Label>
+                <div className="relative mt-1">
+                  <Input type="number" placeholder="0" value={item.width || ""} onChange={(e) => onUpdate(item.id, { width: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs">高</Label>
+                <div className="relative mt-1">
+                  <Input type="number" placeholder="0" value={item.height || ""} onChange={(e) => onUpdate(item.id, { height: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                  <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <Label className="text-xs">立方米 (CBM)</Label>
+              <div className="relative mt-1">
+                <Input type="number" placeholder="0.000" step="0.001" value={item.cbm || ""} onChange={(e) => onUpdate(item.id, { cbm: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">m³</span>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label className="text-xs">單件重量 <span className="text-destructive">*</span></Label>
+              <div className="relative mt-1">
+                <Input type="number" placeholder="kg" value={item.weight || ""} onChange={(e) => onUpdate(item.id, { weight: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
+              </div>
+            </div>
+            <div>
+              <Label className="text-xs">數量</Label>
+              <Input type="number" min={1} value={item.quantity} onChange={(e) => onUpdate(item.id, { quantity: parseInt(e.target.value) || 1 })} className="h-9 mt-1" />
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Results Display ───
+function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
+  if (!result) return null;
+  const items = result.allItemsData || [];
+  return (
+    <div className="space-y-4">
+      <h3 className="text-lg font-bold flex items-center gap-2">
+        <CheckCircle2 className="h-5 w-5 text-green-500" /> 試算結果
+      </h3>
+      {items.map((item: any, i: number) => {
+        const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
+        return (
+          <Card key={i} className="overflow-hidden">
+            <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between text-sm">
+              <span className="font-semibold flex items-center gap-1.5">
+                <Package className="h-4 w-4 text-primary" />
+                {item.name || `商品 #${i + 1}`}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {item.rateInfo?.name || item.type}
+              </span>
+            </div>
+            <CardContent className="p-4 space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">數量</span>
+                  <div className="font-semibold">{item.quantity} 件</div>
+                </div>
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">總重</span>
+                  <div className="font-semibold">{item.totalWeight} kg</div>
+                </div>
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">總材積</span>
+                  <div className="font-semibold">{item.totalVolume} 材</div>
+                </div>
+                <div className="bg-muted/30 rounded p-2">
+                  <span className="text-muted-foreground">本項小計</span>
+                  <div className="font-semibold text-primary">${item.itemFinalCost?.toLocaleString()}</div>
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
+                  <span>材積費 ({item.rateInfo?.volumeRate}/材)</span>
+                  <span>${item.itemVolumeCost?.toLocaleString()} {isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
+                </div>
+                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${!isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
+                  <span>重量費 ({item.rateInfo?.weightRate}/kg)</span>
+                  <span>${item.itemWeightCost?.toLocaleString()} {!isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
+                </div>
+              </div>
+              {item.hasOversizedItem && (
+                <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸超長，整單將加收超長費
+                </div>
+              )}
+              {item.isOverweight && (
+                <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重，整單將加收超重費
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      {/* Summary */}
+      <Card className="border-primary/30 bg-gradient-to-br from-primary/5 to-background">
+        <CardContent className="p-5 space-y-3">
+          <h4 className="font-bold text-base flex items-center gap-2">💰 費用總結</h4>
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between"><span>基本運費加總</span><span className="font-semibold">${result.initialSeaFreightCost?.toLocaleString()}</span></div>
+            {result.finalSeaFreightCost > result.initialSeaFreightCost && (
+              <div className="flex justify-between text-green-600 bg-green-50 rounded px-2 py-1">
+                <span>未達低消，以低消計</span><span className="font-semibold">${rules?.MINIMUM_CHARGE?.toLocaleString()}</span>
+              </div>
+            )}
+            <div className="flex justify-between">
+              <span>偏遠地區費 (${result.remoteAreaRate}/方)</span>
+              <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
+            </div>
+            {result.totalOverweightFee > 0 && (
+              <div className="flex justify-between text-warning">
+                <span>超重附加費</span><span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
+              </div>
+            )}
+            {result.totalOversizedFee > 0 && (
+              <div className="flex justify-between text-warning">
+                <span>超長附加費</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
+              </div>
+            )}
+            {result.isDiscounted && (
+              <div className="flex justify-between text-green-600">
+                <span>會員折扣 ({result.userLevel})</span><span className="font-semibold">-${result.totalSaved?.toLocaleString()}</span>
+              </div>
+            )}
+          </div>
+          <div className="border-t pt-3 mt-3">
+            <div className="text-center">
+              <div className="text-xs text-muted-foreground mb-1">預估總運費 (台幣)</div>
+              <div className="text-3xl font-bold text-primary">NT$ {result.finalTotal?.toLocaleString()}</div>
+            </div>
+          </div>
+          {result.hasAnyOverweightItem && (
+            <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
+              ⚠️ 該貨物超重(單件&gt;={rules?.OVERWEIGHT_LIMIT}kg)，請客戶於台灣端自行安排堆高機。
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Main Home Page ───
+export default function Home() {
+  const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
+  const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
+  const calculateMutation = trpc.calculator.calculateSea.useMutation();
+
+  const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
+  const [nextId, setNextId] = useState(2);
+  const [deliveryRate, setDeliveryRate] = useState<string>("");
+  const [calcResult, setCalcResult] = useState<any>(null);
+
+  const categories = useMemo(() => {
+    if (!config?.rates?.categories) return {};
+    return config.rates.categories as Record<string, CategoryRate>;
+  }, [config]);
+
+  const remoteAreas = useMemo(() => {
+    if (!config?.remoteAreas) return {};
+    return config.remoteAreas as Record<string, string[]>;
+  }, [config]);
+
+  const warehouseInfo = useMemo(() => {
+    return config?.warehouseInfo || { recipient: "小跑豬+[您的姓名]", phone: "載入中...", zip: "載入中...", address: "載入中..." };
+  }, [config]);
+
+  const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));
+  }, []);
+
+  const removeItem = useCallback((id: number) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  }, []);
+
+  const addItem = useCallback(() => {
+    setItems((prev) => [...prev, createEmptyItem(nextId)]);
+    setNextId((n) => n + 1);
+  }, [nextId]);
+
+  const handleCalculate = async () => {
+    if (!deliveryRate) {
+      toast.error("請選擇配送目的地！");
+      return;
+    }
+    const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
+    if (hasInvalidWeight) {
+      toast.error("請填寫每件商品的重量（必須大於 0）");
+      return;
+    }
+    try {
+      const res = await calculateMutation.mutateAsync({
+        items: items.map((it) => ({
+          name: it.name || `商品 ${it.id}`,
+          type: it.type,
+          calcMethod: it.calcMethod,
+          length: it.length,
+          width: it.width,
+          height: it.height,
+          cbm: it.cbm,
+          weight: it.weight,
+          quantity: it.quantity,
+        })),
+        deliveryLocationRate: parseFloat(deliveryRate),
+      });
+      if (res.success) {
+        setCalcResult(res);
+        toast.success("運費計算完成！");
+        setTimeout(() => {
+          document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" });
+        }, 100);
+      }
+    } catch (err: any) {
+      toast.error(err.message || "計算失敗，請檢查輸入");
+    }
+  };
+
+  // Build delivery options from remoteAreas
+  const deliveryOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [];
+    for (const [fee, areas] of Object.entries(remoteAreas)) {
+      const feeNum = parseInt(fee);
+      const feeLabel = feeNum === 0 ? "免偏遠費" : `+$${feeNum}/方`;
+      for (const area of areas as string[]) {
+        opts.push({ value: fee, label: `${area} (${feeLabel})` });
+      }
+    }
+    return opts;
+  }, [remoteAreas]);
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Navbar */}
-      <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
-        <div className="container flex h-16 items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-2xl">🐷</span>
-            <span className="font-bold text-lg">小跑豬集運</span>
-          </div>
-          <div className="hidden md:flex items-center gap-6">
-            <button
-              onClick={() => setLocation("/quote")}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              運費試算
-            </button>
-            <button
-              onClick={() => setLocation("/about")}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              關於我們
-            </button>
-            <button
-              onClick={() => setLocation("/news")}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              最新消息
-            </button>
-            <button
-              onClick={() => setLocation("/faq")}
-              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-            >
-              常見問題
-            </button>
-          </div>
-          <div className="flex items-center gap-3">
-            {isAuthenticated ? (
-              <Button onClick={() => setLocation("/dashboard")}>
-                進入面板
-                <ArrowRight className="ml-1 h-4 w-4" />
-              </Button>
-            ) : (
-              <>
-                <Button
-                  variant="ghost"
-                  onClick={() => {
-                    window.location.href = getLoginUrl();
-                  }}
-                >
-                  登入
-                </Button>
-                <Button
-                  onClick={() => {
-                    window.location.href = getLoginUrl();
-                  }}
-                >
-                  免費註冊
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </nav>
+      <Navbar />
 
-      {/* Hero */}
-      <section className="py-20 md:py-32">
-        <div className="container text-center">
-          <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-4 py-1.5 text-sm text-primary mb-6">
-            <span>🐷</span>
-            <span>日本集運首選</span>
-          </div>
-          <h1 className="text-4xl md:text-6xl font-bold tracking-tight mb-6">
-            從日本到台灣
-            <br />
-            <span className="text-primary">最安心的集運服務</span>
-          </h1>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-10">
-            小跑豬提供日本到台灣的集運代寄服務，支援包裹合併、運費試算、
-            即時追蹤，讓您的跨國購物更加便利。
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Button
-              size="lg"
-              className="text-base px-8"
-              onClick={() => {
-                if (isAuthenticated) {
-                  setLocation("/dashboard");
-                } else {
-                  window.location.href = getLoginUrl();
-                }
-              }}
-            >
-              開始使用
-              <ArrowRight className="ml-2 h-5 w-5" />
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="text-base px-8"
-              onClick={() => setLocation("/quote")}
-            >
-              <Calculator className="mr-2 h-5 w-5" />
-              運費試算
-            </Button>
-          </div>
+      {/* Announcement */}
+      {config?.announcement?.enabled && (
+        <div className="bg-primary text-primary-foreground text-center py-2.5 px-4 text-sm font-medium">
+          {config.announcement.text}
         </div>
-      </section>
+      )}
 
-      {/* Features */}
-      <section className="py-20 bg-muted/30">
-        <div className="container">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold mb-4">為什麼選擇小跑豬？</h2>
-            <p className="text-muted-foreground max-w-xl mx-auto">
-              我們提供完整的集運解決方案，從包裹登記到送達家門口
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6">
-            {[
-              {
-                icon: Package,
-                title: "包裹管理",
-                desc: "輕鬆登記您的包裹，追蹤每一個包裹的狀態，支援多種物流方式。",
-              },
-              {
-                icon: Truck,
-                title: "集運合併",
-                desc: "多個包裹合併為一個集運單，節省國際運費，更加經濟實惠。",
-              },
-              {
-                icon: Wallet,
-                title: "錢包系統",
-                desc: "內建錢包系統，儲值後快速付款，交易紀錄一目了然。",
-              },
-              {
-                icon: Calculator,
-                title: "運費試算",
-                desc: "輸入包裹尺寸和重量，即時計算運費，透明無隱藏費用。",
-              },
-              {
-                icon: Shield,
-                title: "安全可靠",
-                desc: "專業倉儲管理，包裹安全有保障，全程可追蹤。",
-              },
-              {
-                icon: Clock,
-                title: "快速到貨",
-                desc: "高效的物流處理流程，讓您的包裹以最快速度送達。",
-              },
-            ].map((feature) => (
-              <Card
-                key={feature.title}
-                className="border bg-card hover:shadow-md transition-shadow"
-              >
-                <CardContent className="p-6">
-                  <div className="h-12 w-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-                    <feature.icon className="h-6 w-6 text-primary" />
-                  </div>
-                  <h3 className="font-semibold text-lg mb-2">
-                    {feature.title}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {feature.desc}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      </section>
+      <div className="container max-w-2xl py-5 space-y-5 pb-24">
+        {/* Warehouse Card */}
+        {configLoading ? (
+          <Card><CardContent className="p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" /></CardContent></Card>
+        ) : (
+          <WarehouseCard info={warehouseInfo} />
+        )}
 
-      {/* How it works */}
-      <section className="py-20">
-        <div className="container">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold mb-4">如何使用？</h2>
-            <p className="text-muted-foreground">簡單四步驟，輕鬆完成集運</p>
-          </div>
-          <div className="grid md:grid-cols-4 gap-8">
-            {[
-              { step: "1", title: "登記包裹", desc: "填寫包裹資訊並提交" },
-              { step: "2", title: "寄送到倉庫", desc: "將包裹寄送至日本倉庫" },
-              { step: "3", title: "合併集運", desc: "選擇包裹建立集運單" },
-              { step: "4", title: "送達台灣", desc: "等待包裹送達您的地址" },
-            ].map((item, i) => (
-              <div key={item.step} className="text-center relative">
-                <div className="h-14 w-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-xl font-bold mx-auto mb-4">
-                  {item.step}
-                </div>
-                <h3 className="font-semibold mb-2">{item.title}</h3>
-                <p className="text-sm text-muted-foreground">{item.desc}</p>
-                {i < 3 && (
-                  <ChevronRight className="hidden md:block absolute top-7 -right-4 h-5 w-5 text-muted-foreground/40" />
-                )}
+        {/* Rate Table */}
+        {Object.keys(categories).length > 0 && <RateTable categories={categories} />}
+
+        {/* Calculator Section */}
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Calculator className="h-5 w-5 text-primary" />
+                <CardTitle className="text-base">運費試算</CardTitle>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
+              {config?.usageCount && (
+                <span className="text-xs text-muted-foreground">
+                  已有 <span className="text-primary font-semibold">{config.usageCount.toLocaleString()}+</span> 人使用
+                </span>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Item List */}
+            <div className="space-y-3">
+              {items.map((item, i) => (
+                <ItemInput
+                  key={item.id} item={item} index={i}
+                  categories={categories}
+                  onUpdate={updateItem} onRemove={removeItem}
+                  canRemove={items.length > 1}
+                />
+              ))}
+            </div>
 
-      {/* CTA */}
-      <section className="py-20 bg-primary/5">
-        <div className="container text-center">
-          <h2 className="text-3xl font-bold mb-4">準備好開始了嗎？</h2>
-          <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            立即註冊小跑豬，享受便捷的日本集運服務
-          </p>
-          <Button
-            size="lg"
-            className="text-base px-8"
-            onClick={() => {
-              if (isAuthenticated) {
-                setLocation("/dashboard");
-              } else {
-                window.location.href = getLoginUrl();
-              }
-            }}
-          >
-            {isAuthenticated ? "進入面板" : "免費註冊"}
-            <ArrowRight className="ml-2 h-5 w-5" />
+            <Button variant="outline" className="w-full border-dashed gap-2" onClick={addItem}>
+              <Plus className="h-4 w-4" /> 加入下一件商品
+            </Button>
+
+            {/* Delivery Location */}
+            <div className="border-t pt-4">
+              <Label className="text-sm flex items-center gap-1.5 mb-2">
+                <MapPin className="h-4 w-4 text-primary" />
+                配送目的地 <span className="text-destructive">*</span>
+              </Label>
+              <Select value={deliveryRate} onValueChange={setDeliveryRate}>
+                <SelectTrigger><SelectValue placeholder="--- 請選擇配送地區 ---" /></SelectTrigger>
+                <SelectContent>
+                  {deliveryOptions.map((opt, i) => (
+                    <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {deliveryRate && parseInt(deliveryRate) > 0 && (
+                <div className="flex items-center gap-2 mt-2 bg-muted/50 rounded p-2 text-xs">
+                  <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                  <span>偏遠地區附加費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Results */}
+        {calcResult?.calculationResult && (
+          <div id="results-section">
+            <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />
+          </div>
+        )}
+      </div>
+
+      {/* Sticky Footer Bar */}
+      <div className="fixed bottom-0 left-0 right-0 bg-background/95 backdrop-blur border-t z-40">
+        <div className="container max-w-2xl flex items-center justify-between py-3">
+          <div className="text-sm">
+            <span className="text-muted-foreground">預估總運費：</span>
+            <span className="text-xl font-bold text-primary ml-1">
+              ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
+            </span>
+          </div>
+          <Button onClick={handleCalculate} disabled={calculateMutation.isPending} className="gap-2 px-6">
+            {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+            {calculateMutation.isPending ? "計算中..." : "開始計算"}
           </Button>
         </div>
-      </section>
+      </div>
 
       {/* Footer */}
-      <footer className="border-t py-8">
-        <div className="container flex flex-col md:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xl">🐷</span>
-            <span className="font-semibold">小跑豬集運</span>
+      <footer className="border-t py-6 mb-16">
+        <div className="container max-w-2xl flex flex-col items-center gap-3">
+          <div className="flex items-center gap-4 text-xs text-muted-foreground">
+            <a href="https://lin.ee/ZHj6bL7" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LINE 客服</a>
+            <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">Email</a>
+            <button onClick={() => setLocation("/about")} className="hover:text-foreground transition-colors">關於我們</button>
+            <button onClick={() => setLocation("/faq")} className="hover:text-foreground transition-colors">常見問題</button>
           </div>
-          <div className="flex gap-6 text-sm text-muted-foreground">
-            <button
-              onClick={() => setLocation("/about")}
-              className="hover:text-foreground transition-colors"
-            >
-              關於我們
-            </button>
-            <button
-              onClick={() => setLocation("/faq")}
-              className="hover:text-foreground transition-colors"
-            >
-              常見問題
-            </button>
-            <button
-              onClick={() => setLocation("/news")}
-              className="hover:text-foreground transition-colors"
-            >
-              最新消息
-            </button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} 小跑豬集運 Piggy Express
-          </p>
+          <p className="text-[11px] text-muted-foreground/60">&copy; {new Date().getFullYear()} 兩隻老虎國際貿易有限公司</p>
         </div>
       </footer>
     </div>

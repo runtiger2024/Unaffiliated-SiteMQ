@@ -1,13 +1,15 @@
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Sofa, Plus, Loader2 } from "lucide-react";
-import { useState } from "react";
+import {
+  Sofa, Plus, Loader2, Factory, Tag, Link2, Layers, DollarSign,
+  Camera, MessageSquare, Send, Info, History, ExternalLink,
+} from "lucide-react";
+import { useState, useMemo, useCallback } from "react";
 import { toast } from "sonner";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -25,97 +27,299 @@ export default function Furniture() {
 }
 
 function FurnitureContent() {
-  const [showCreate, setShowCreate] = useState(false);
   const utils = trpc.useUtils();
+  const { data: configData } = trpc.calculator.config.useQuery();
   const { data, isLoading } = trpc.furniture.list.useQuery();
 
   const createMutation = trpc.furniture.create.useMutation({
-    onSuccess: () => { toast.success("代購需求已提交"); setShowCreate(false); utils.furniture.list.invalidate(); },
+    onSuccess: () => {
+      toast.success("代採購申請已提交！");
+      utils.furniture.list.invalidate();
+      resetForm();
+    },
     onError: (e) => toast.error(e.message),
   });
 
-  const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
+  // ─── Form State ───
+  const [form, setForm] = useState({
+    factoryName: "",
+    productName: "",
+    productUrl: "",
+    quantity: 1,
+    priceRMB: 0,
+    note: "",
+  });
+
+  const resetForm = () => setForm({ factoryName: "", productName: "", productUrl: "", quantity: 1, priceRMB: 0, note: "" });
+
+  // ─── Price Calculation ───
+  const exchangeRate = useMemo(() => {
+    const rates = configData?.rates;
+    if (rates?.constants?.EXCHANGE_RATE_RMB_TWD) return rates.constants.EXCHANGE_RATE_RMB_TWD;
+    return 4.55;
+  }, [configData]);
+
+  const serviceFeeRate = useMemo(() => {
+    const rates = configData?.rates;
+    if (rates?.constants?.PROCUREMENT_SERVICE_FEE_RATE) return rates.constants.PROCUREMENT_SERVICE_FEE_RATE;
+    return 0.1;
+  }, [configData]);
+
+  const subtotalRMB = form.priceRMB * form.quantity;
+  const serviceFee = subtotalRMB * serviceFeeRate;
+  const totalTWD = Math.round((subtotalRMB + serviceFee) * exchangeRate);
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+    if (!form.factoryName.trim()) { toast.error("請填寫工廠名稱"); return; }
+    if (!form.productName.trim()) { toast.error("請填寫商品名稱"); return; }
+    if (form.priceRMB <= 0) { toast.error("請填寫人民幣單價"); return; }
+
     createMutation.mutate({
-      productName: fd.get("productName") as string,
-      productUrl: (fd.get("productUrl") as string) || undefined,
-      quantity: parseInt(fd.get("quantity") as string) || 1,
-      budget: (fd.get("budget") as string) || undefined,
-      description: (fd.get("description") as string) || undefined,
-      contactInfo: (fd.get("contactInfo") as string) || undefined,
+      productName: `[${form.factoryName}] ${form.productName}`,
+      productUrl: form.productUrl || undefined,
+      quantity: form.quantity,
+      budget: `¥${subtotalRMB.toFixed(2)} + 服務費¥${serviceFee.toFixed(2)} ≈ NT$${totalTWD.toLocaleString()}`,
+      description: `工廠: ${form.factoryName} | 單價: ¥${form.priceRMB} | 數量: ${form.quantity}`,
+      contactInfo: form.note || undefined,
     });
   };
 
   const items = (data as any[]) ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">傢俱代購</h1>
-          <p className="text-muted-foreground">提交您的傢俱代購需求</p>
-        </div>
-        <Dialog open={showCreate} onOpenChange={setShowCreate}>
-          <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-1" />新增需求</Button></DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>新增傢俱代購需求</DialogTitle></DialogHeader>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div><Label>商品名稱 *</Label><Input name="productName" required /></div>
-              <div><Label>商品連結</Label><Input name="productUrl" placeholder="https://..." /></div>
-              <div className="grid grid-cols-2 gap-4">
-                <div><Label>數量</Label><Input name="quantity" type="number" defaultValue="1" min="1" /></div>
-                <div><Label>預算</Label><Input name="budget" placeholder="NT$ ..." /></div>
-              </div>
-              <div><Label>需求描述</Label><Textarea name="description" placeholder="請描述您的需求，如尺寸、顏色等" /></div>
-              <div><Label>聯絡方式</Label><Input name="contactInfo" placeholder="LINE ID 或電話" /></div>
-              <DialogFooter>
-                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                <Button type="submit" disabled={createMutation.isPending}>
-                  {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}提交
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+    <div className="space-y-5">
+      {/* ─── Header ─── */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <Sofa className="h-6 w-6 text-primary" /> 傢俱代採購
+        </h1>
+        <p className="text-muted-foreground text-sm mt-1">
+          填寫以下表單，我們將為您代為採購傢俱並安排海運回台。
+          推薦廠家優惠服務費 8%（聯繫客服修改）。
+        </p>
       </div>
 
-      {isLoading ? (
-        <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-      ) : items.length > 0 ? (
-        <div className="space-y-3">
-          {items.map((item: any) => (
-            <Card key={item.id}>
-              <CardContent className="p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <Sofa className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium">{item.productName}</span>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[item.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
+      {/* ─── Rate Info ─── */}
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3 rounded-lg bg-blue-50 text-blue-700 text-sm">
+        <Info className="h-4 w-4 shrink-0" />
+        <span>當前匯率：<strong>1 RMB = {exchangeRate} TWD</strong></span>
+        <span className="text-blue-300 hidden sm:inline">|</span>
+        <span>服務費率：<strong>{(serviceFeeRate * 100).toFixed(0)}%（含 5% 品項發票）</strong></span>
+      </div>
+
+      {/* ─── Procurement Form ─── */}
+      <Card>
+        <CardContent className="p-5">
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Factory Name */}
+            <div>
+              <Label className="flex items-center gap-1.5 text-sm font-medium">
+                <Factory className="h-3.5 w-3.5 text-muted-foreground" />
+                傢俱工廠名稱 <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                className="mt-1.5"
+                placeholder="請輸入工廠全名或代號"
+                value={form.factoryName}
+                onChange={(e) => setForm({ ...form, factoryName: e.target.value })}
+                required
+              />
+            </div>
+
+            {/* Product Name + URL */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <Label className="flex items-center gap-1.5 text-sm font-medium">
+                  <Tag className="h-3.5 w-3.5 text-muted-foreground" />
+                  代採購商品品名 <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  className="mt-1.5"
+                  placeholder="例：實木沙發、餐桌"
+                  value={form.productName}
+                  onChange={(e) => setForm({ ...form, productName: e.target.value })}
+                  required
+                />
+              </div>
+              <div>
+                <Label className="flex items-center gap-1.5 text-sm font-medium">
+                  <Link2 className="h-3.5 w-3.5 text-muted-foreground" />
+                  商品參考網址 (選填)
+                </Label>
+                <Input
+                  className="mt-1.5"
+                  type="url"
+                  placeholder="請貼上淘寶/天貓/京東連結"
+                  value={form.productUrl}
+                  onChange={(e) => setForm({ ...form, productUrl: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {/* Quantity + Price */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <Label className="flex items-center gap-1.5 text-sm font-medium">
+                  <Layers className="h-3.5 w-3.5 text-muted-foreground" />
+                  數量 <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  className="mt-1.5"
+                  type="number"
+                  min={1}
+                  value={form.quantity}
+                  onChange={(e) => setForm({ ...form, quantity: parseInt(e.target.value) || 1 })}
+                  required
+                />
+              </div>
+              <div>
+                <Label className="flex items-center gap-1.5 text-sm font-medium">
+                  <DollarSign className="h-3.5 w-3.5 text-muted-foreground" />
+                  人民幣單價 (RMB) <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  className="mt-1.5"
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={form.priceRMB || ""}
+                  onChange={(e) => setForm({ ...form, priceRMB: parseFloat(e.target.value) || 0 })}
+                  required
+                />
+              </div>
+            </div>
+
+            {/* ─── Price Calculation Display ─── */}
+            <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">商品小計：</span>
+                <span className="font-mono font-semibold">¥ {subtotalRMB.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-muted-foreground">服務費（含 5% 品項發票）：</span>
+                <span className="font-mono font-semibold">¥ {serviceFee.toFixed(2)}</span>
+              </div>
+              <div className="border-t pt-2 flex justify-between text-base">
+                <span className="font-medium">預計支付總額 (TWD)：</span>
+                <span className="font-mono font-bold text-primary text-lg">
+                  $ {totalTWD.toLocaleString()}
+                </span>
+              </div>
+              <p className="text-[11px] text-muted-foreground text-center pt-1">
+                * 實際支付總額以管理員審核結果為準
+              </p>
+            </div>
+
+            {/* Note */}
+            <div>
+              <Label className="flex items-center gap-1.5 text-sm font-medium">
+                <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" />
+                備註需求
+              </Label>
+              <Textarea
+                className="mt-1.5"
+                rows={3}
+                placeholder="如有特定規格、顏色或工廠聯繫方式請在此註明..."
+                value={form.note}
+                onChange={(e) => setForm({ ...form, note: e.target.value })}
+              />
+            </div>
+
+            {/* Submit */}
+            <Button
+              type="submit"
+              className="w-full h-12 text-base gap-2"
+              disabled={createMutation.isPending}
+            >
+              {createMutation.isPending ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <Send className="h-5 w-5" />
+              )}
+              提交代採購申請
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* ─── History ─── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <History className="h-4 w-4 text-muted-foreground" />
+            我的申請紀錄
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {isLoading ? (
+            <div className="flex justify-center py-12">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            </div>
+          ) : items.length > 0 ? (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/30">
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">申請日期</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">工廠與商品</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">金額</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">狀態</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item: any) => (
+                      <tr key={item.id} className="border-b last:border-0 hover:bg-muted/20">
+                        <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
+                          {new Date(item.createdAt).toLocaleDateString("zh-TW")}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium">{item.productName}</p>
+                          <p className="text-xs text-muted-foreground">數量：{item.quantity}</p>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-sm">
+                          {item.budget || "-"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[item.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                            {STATUS_MAP[item.status]?.label ?? item.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {/* Mobile Cards */}
+              <div className="sm:hidden space-y-3 p-4">
+                {items.map((item: any) => (
+                  <div key={item.id} className="border rounded-lg p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-sm">{item.productName}</span>
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full ${STATUS_MAP[item.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
                         {STATUS_MAP[item.status]?.label ?? item.status}
                       </span>
                     </div>
-                    <p className="text-sm text-muted-foreground">
-                      數量：{item.quantity}{item.budget ? ` | 預算：${item.budget}` : ""}
-                    </p>
-                    {item.description && <p className="text-sm text-muted-foreground mt-1">{item.description}</p>}
-                    {item.quotedPrice && <p className="text-sm font-medium text-primary mt-1">報價：NT$ {item.quotedPrice}</p>}
-                    {item.adminNote && <p className="text-xs text-muted-foreground mt-1">管理員備註：{item.adminNote}</p>}
-                    <p className="text-xs text-muted-foreground mt-1">{new Date(item.createdAt).toLocaleDateString("zh-TW")}</p>
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>{new Date(item.createdAt).toLocaleDateString("zh-TW")}</span>
+                      <span>數量：{item.quantity}</span>
+                    </div>
+                    {item.budget && <p className="text-xs font-mono">{item.budget}</p>}
+                    {item.adminNote && <p className="text-xs text-muted-foreground">管理員備註：{item.adminNote}</p>}
                   </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <div className="text-center py-20">
-          <Sofa className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
-          <p className="text-muted-foreground mb-4">暫無代購需求</p>
-          <Button onClick={() => setShowCreate(true)}><Plus className="h-4 w-4 mr-1" />提交第一個需求</Button>
-        </div>
-      )}
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-12">
+              <Sofa className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
+              <p className="text-sm text-muted-foreground">暫無申請紀錄</p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

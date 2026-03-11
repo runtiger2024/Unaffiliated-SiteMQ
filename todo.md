@@ -74,5 +74,17 @@
 - [x] 傢俱訂單管理
 
 ## 工程化
-- [x] Vitest 測試（auth.logout + public router 共 9 個測試通過）
-- [ ] Checkpoint 儲存
+- [x] Vitest 測試（auth.logout + public + calculator 共 15 個測試通過）
+- [x] Checkpoint 儲存
+
+## 用戶反饋修正
+- [x] 恢復原本首頁為傢俱海運運費試算器（還原原始版本編排）
+- [x] 新增傢俱運費試算器功能（後端 calculator router + 前端頁面）
+
+## 用戶反饋修正 V2 - 忠實還原原始功能
+- [x] 研究原始 app-piggy commit 8634b1e 的完整前端功能
+- [x] 瀏覽 runtiger.shop 記錄所有頁面和功能
+- [x] 對比分析缺失功能和 UI 差異
+- [x] 逐頁還原前端功能和 UI 編排（首頁/Dashboard/傢俱代購/筆記社區）
+- [x] 新增傢俱運費試算器功能（calculator.calculateSea API）
+- [x] 補充所有缺失的後端 API（calculator router: config, calculateSea, getQuote）
