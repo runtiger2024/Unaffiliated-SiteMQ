@@ -1,0 +1,64 @@
+{
+  "query": "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE() ORDER BY table_name;",
+  "rows": [
+    {
+      "table_name": "__drizzle_migrations"
+    },
+    {
+      "table_name": "activity_logs"
+    },
+    {
+      "table_name": "calculation_quotes"
+    },
+    {
+      "table_name": "comment_likes"
+    },
+    {
+      "table_name": "comments"
+    },
+    {
+      "table_name": "faqs"
+    },
+    {
+      "table_name": "furniture_orders"
+    },
+    {
+      "table_name": "news"
+    },
+    {
+      "table_name": "note_likes"
+    },
+    {
+      "table_name": "notifications"
+    },
+    {
+      "table_name": "packages"
+    },
+    {
+      "table_name": "recipients"
+    },
+    {
+      "table_name": "shipment_service_items"
+    },
+    {
+      "table_name": "shipments"
+    },
+    {
+      "table_name": "static_contents"
+    },
+    {
+      "table_name": "system_settings"
+    },
+    {
+      "table_name": "transactions"
+    },
+    {
+      "table_name": "user_notes"
+    }
+  ],
+  "messages": [],
+  "stdout": "table_name\n__drizzle_migrations\nactivity_logs\ncalculation_quotes\ncomment_likes\ncomments\nfaqs\nfurniture_orders\nnews\nnote_likes\nnotifications\npackages\nrecipients\nshipment_service_items\nshipments\nstatic_contents\nsystem_settings\ntransactions\nuser_notes\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}

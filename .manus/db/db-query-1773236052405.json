@@ -1,0 +1,9 @@
+{
+  "query": "DROP TABLE IF EXISTS activity_logs; DROP TABLE IF EXISTS calculation_quotes; DROP TABLE IF EXISTS comment_likes; DROP TABLE IF EXISTS comments; DROP TABLE IF EXISTS faqs; DROP TABLE IF EXISTS furniture_orders; DROP TABLE IF EXISTS news; DROP TABLE IF EXISTS note_likes; DROP TABLE IF EXISTS notifications; DROP TABLE IF EXISTS packages; DROP TABLE IF EXISTS recipients; DROP TABLE IF EXISTS shipment_service_items; DROP TABLE IF EXISTS shipments; DROP TABLE IF EXISTS static_contents; DROP TABLE IF EXISTS system_settings; DROP TABLE IF EXISTS transactions; DROP TABLE IF EXISTS user_notes; DROP TABLE IF EXISTS wallets; DROP TABLE IF EXISTS `__drizzle_migrations`;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute DROP TABLE IF EXISTS activity_logs; DROP TABLE IF EXISTS calculation_quotes; DROP TABLE IF EXISTS comment_likes; DROP TABLE IF EXISTS comments; DROP TABLE IF EXISTS faqs; DROP TABLE IF EXISTS furniture_orders; DROP TABLE IF EXISTS news; DROP TABLE IF EXISTS note_likes; DROP TABLE IF EXISTS notifications; DROP TABLE IF EXISTS packages; DROP TABLE IF EXISTS recipients; DROP TABLE IF EXISTS shipment_service_items; DROP TABLE IF EXISTS shipments; DROP TABLE IF EXISTS static_contents; DROP TABLE IF EXISTS system_settings; DROP TABLE IF EXISTS transactions; DROP TABLE IF EXISTS user_notes; DROP TABLE IF EXISTS wallets; DROP TABLE IF EXISTS `__drizzle_migrations`;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 7934
+}

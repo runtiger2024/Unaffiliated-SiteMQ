@@ -1,0 +1,534 @@
+import { eq, and, desc, asc, sql, like, or, count } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/mysql2";
+import {
+  users, InsertUser,
+  packages, InsertPackage,
+  shipments, InsertShipment,
+  wallets,
+  transactions,
+  recipients,
+  notifications,
+  systemSettings,
+  activityLogs,
+  calculationQuotes,
+  furnitureOrders,
+  shipmentServiceItems,
+  news,
+  faqs,
+  staticContents,
+  userNotes,
+  noteLikes,
+  comments,
+  commentLikes,
+} from "../drizzle/schema";
+import { ENV } from "./_core/env";
+
+let _db: ReturnType<typeof drizzle> | null = null;
+
+export async function getDb() {
+  if (!_db && process.env.DATABASE_URL) {
+    try { _db = drizzle(process.env.DATABASE_URL); } catch (e) { console.warn("[DB] connect failed:", e); _db = null; }
+  }
+  return _db;
+}
+
+// ─── Users ───
+export async function upsertUser(user: InsertUser): Promise<void> {
+  if (!user.openId) throw new Error("User openId is required");
+  const db = await getDb();
+  if (!db) return;
+  const values: InsertUser = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  (["name", "email", "loginMethod"] as const).forEach((f) => {
+    const v = user[f]; if (v === undefined) return; values[f] = v ?? null; updateSet[f] = v ?? null;
+  });
+  if (user.lastSignedIn !== undefined) { values.lastSignedIn = user.lastSignedIn; updateSet.lastSignedIn = user.lastSignedIn; }
+  if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; }
+  else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
+  if (!values.lastSignedIn) values.lastSignedIn = new Date();
+  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
+}
+
+export async function getUserByOpenId(openId: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+  return r[0];
+}
+
+export async function getUserById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return r[0];
+}
+
+export async function updateUserProfile(userId: number, data: Partial<InsertUser>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
+export async function listUsers(opts: { page: number; limit: number; search?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const offset = (opts.page - 1) * opts.limit;
+  const cond = opts.search ? or(like(users.name, `%${opts.search}%`), like(users.email, `%${opts.search}%`), like(users.piggyId, `%${opts.search}%`)) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(users).where(cond).orderBy(desc(users.createdAt)).limit(opts.limit).offset(offset),
+    db.select({ count: count() }).from(users).where(cond),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+// ─── Packages ───
+export async function createPackage(data: InsertPackage) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(packages).values(data);
+  return r[0].insertId;
+}
+
+export async function getPackageById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(packages).where(eq(packages.id, id)).limit(1);
+  return r[0];
+}
+
+export async function listPackagesByUser(userId: number, opts?: { status?: string; page?: number; limit?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const conds = [eq(packages.userId, userId)];
+  if (opts?.status) conds.push(eq(packages.status, opts.status));
+  const [data, tot] = await Promise.all([
+    db.select().from(packages).where(and(...conds)).orderBy(desc(packages.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(packages).where(and(...conds)),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function listAllPackages(opts: { page: number; limit: number; status?: string; search?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(packages.status, opts.status));
+  if (opts.search) conds.push(or(like(packages.trackingNumber, `%${opts.search}%`), like(packages.productName, `%${opts.search}%`)));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(packages).where(where).orderBy(desc(packages.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(packages).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function updatePackage(id: number, data: Partial<InsertPackage>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
+}
+
+export async function deletePackage(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(packages).where(eq(packages.id, id));
+}
+
+// ─── Shipments ───
+export async function createShipment(data: InsertShipment) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(shipments).values(data);
+  return r[0].insertId;
+}
+
+export async function getShipmentById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(shipments).where(eq(shipments.id, id)).limit(1);
+  return r[0];
+}
+
+export async function listShipmentsByUser(userId: number, opts?: { status?: string; page?: number; limit?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const conds = [eq(shipments.userId, userId)];
+  if (opts?.status) conds.push(eq(shipments.status, opts.status));
+  const [data, tot] = await Promise.all([
+    db.select().from(shipments).where(and(...conds)).orderBy(desc(shipments.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(shipments).where(and(...conds)),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function listAllShipments(opts: { page: number; limit: number; status?: string; search?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(shipments.status, opts.status));
+  if (opts.search) conds.push(or(like(shipments.shipmentNo, `%${opts.search}%`), like(shipments.recipientName, `%${opts.search}%`)));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(shipments).where(where).orderBy(desc(shipments.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(shipments).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function updateShipment(id: number, data: Partial<InsertShipment>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(shipments).set({ ...data, updatedAt: new Date() }).where(eq(shipments.id, id));
+}
+
+export async function getShipmentPackages(shipmentId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(packages).where(eq(packages.shipmentId, shipmentId)).orderBy(desc(packages.createdAt));
+}
+
+// ─── Wallet ───
+export async function getOrCreateWallet(userId: number) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const existing = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+  if (existing[0]) return existing[0];
+  await db.insert(wallets).values({ userId, balance: "0", points: "0" });
+  const created = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+  return created[0]!;
+}
+
+export async function updateWalletBalance(walletId: number, amount: string) {
+  const db = await getDb(); if (!db) return;
+  await db.update(wallets).set({ balance: amount, updatedAt: new Date() }).where(eq(wallets.id, walletId));
+}
+
+export async function createTransaction(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(transactions).values(data);
+  return r[0].insertId;
+}
+
+export async function listTransactions(walletId: number, opts?: { page?: number; limit?: number; type?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const conds = [eq(transactions.walletId, walletId)];
+  if (opts?.type) conds.push(eq(transactions.type, opts.type));
+  const [data, tot] = await Promise.all([
+    db.select().from(transactions).where(and(...conds)).orderBy(desc(transactions.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(transactions).where(and(...conds)),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function listAllTransactions(opts: { page: number; limit: number; status?: string; type?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(transactions.status, opts.status));
+  if (opts.type) conds.push(eq(transactions.type, opts.type));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(transactions).where(where).orderBy(desc(transactions.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(transactions).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function updateTransaction(id: number, data: any) {
+  const db = await getDb(); if (!db) return;
+  await db.update(transactions).set({ ...data, updatedAt: new Date() }).where(eq(transactions.id, id));
+}
+
+// ─── Recipients ───
+export async function listRecipientsByUser(userId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(recipients).where(eq(recipients.userId, userId)).orderBy(desc(recipients.createdAt));
+}
+
+export async function createRecipient(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  if (data.isDefault) await db.update(recipients).set({ isDefault: false }).where(eq(recipients.userId, data.userId));
+  const r = await db.insert(recipients).values(data);
+  return r[0].insertId;
+}
+
+export async function updateRecipient(id: number, userId: number, data: any) {
+  const db = await getDb(); if (!db) return;
+  if (data.isDefault) await db.update(recipients).set({ isDefault: false }).where(eq(recipients.userId, userId));
+  await db.update(recipients).set({ ...data, updatedAt: new Date() }).where(and(eq(recipients.id, id), eq(recipients.userId, userId)));
+}
+
+export async function deleteRecipient(id: number, userId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(recipients).where(and(eq(recipients.id, id), eq(recipients.userId, userId)));
+}
+
+// ─── Notifications ───
+export async function listNotifications(userId: number, opts?: { page?: number; limit?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0, unread: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const [data, tot, unr] = await Promise.all([
+    db.select().from(notifications).where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(notifications).where(eq(notifications.userId, userId)),
+    db.select({ count: count() }).from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.isRead, false))),
+  ]);
+  return { data, total: tot[0]?.count ?? 0, unread: unr[0]?.count ?? 0 };
+}
+
+export async function createNotification(data: { userId: number; title: string; message: string; type: string; link?: string }) {
+  const db = await getDb(); if (!db) return;
+  await db.insert(notifications).values(data);
+}
+
+export async function markNotificationRead(id: number, userId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, id), eq(notifications.userId, userId)));
+}
+
+export async function markAllNotificationsRead(userId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.userId, userId), eq(notifications.isRead, false)));
+}
+
+// ─── System Settings ───
+export async function getSettingByKey(key: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(systemSettings).where(eq(systemSettings.key, key)).limit(1);
+  return r[0];
+}
+
+export async function upsertSetting(key: string, value: any, opts?: { category?: string; group?: string; type?: string; description?: string }) {
+  const db = await getDb(); if (!db) return;
+  await db.insert(systemSettings).values({ key, value, ...opts }).onDuplicateKeyUpdate({ set: { value, updatedAt: new Date() } });
+}
+
+export async function listSettings(category?: string) {
+  const db = await getDb(); if (!db) return [];
+  if (category) return db.select().from(systemSettings).where(eq(systemSettings.category, category));
+  return db.select().from(systemSettings);
+}
+
+// ─── Activity Logs ───
+export async function createActivityLog(data: { action: string; targetId?: string; details?: string; userId: number; userEmail: string }) {
+  const db = await getDb(); if (!db) return;
+  await db.insert(activityLogs).values(data);
+}
+
+export async function listActivityLogs(opts: { page: number; limit: number; action?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.action) conds.push(eq(activityLogs.action, opts.action));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(activityLogs).where(where).orderBy(desc(activityLogs.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(activityLogs).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+// ─── Calculation Quotes ───
+export async function createQuote(calculationResult: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(calculationQuotes).values({ calculationResult });
+  return r[0].insertId;
+}
+
+export async function getQuoteById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(calculationQuotes).where(eq(calculationQuotes.id, id)).limit(1);
+  return r[0];
+}
+
+// ─── Furniture Orders ───
+export async function createFurnitureOrder(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(furnitureOrders).values(data);
+  return r[0].insertId;
+}
+
+export async function listFurnitureOrdersByUser(userId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(furnitureOrders).where(eq(furnitureOrders.userId, userId)).orderBy(desc(furnitureOrders.createdAt));
+}
+
+export async function listAllFurnitureOrders(opts: { page: number; limit: number; status?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(furnitureOrders.status, opts.status));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(furnitureOrders).where(where).orderBy(desc(furnitureOrders.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(furnitureOrders).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function updateFurnitureOrder(id: number, data: any) {
+  const db = await getDb(); if (!db) return;
+  await db.update(furnitureOrders).set({ ...data, updatedAt: new Date() }).where(eq(furnitureOrders.id, id));
+}
+
+// ─── Shipment Service Items ───
+export async function listServiceItems() {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(shipmentServiceItems).where(eq(shipmentServiceItems.isActive, true)).orderBy(asc(shipmentServiceItems.name));
+}
+
+export async function upsertServiceItem(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  if (data.id) { await db.update(shipmentServiceItems).set({ ...data, updatedAt: new Date() }).where(eq(shipmentServiceItems.id, data.id)); return data.id; }
+  const r = await db.insert(shipmentServiceItems).values(data);
+  return r[0].insertId;
+}
+
+// ─── News ───
+export async function listPublishedNews(opts?: { page?: number; limit?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const [data, tot] = await Promise.all([
+    db.select().from(news).where(eq(news.isPublished, true)).orderBy(desc(news.isImportant), desc(news.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(news).where(eq(news.isPublished, true)),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function listAllNews(opts: { page: number; limit: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const [data, tot] = await Promise.all([
+    db.select().from(news).orderBy(desc(news.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(news),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function getNewsById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(news).where(eq(news.id, id)).limit(1);
+  return r[0];
+}
+
+export async function createNews(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(news).values(data);
+  return r[0].insertId;
+}
+
+export async function updateNews(id: number, data: any) {
+  const db = await getDb(); if (!db) return;
+  await db.update(news).set({ ...data, updatedAt: new Date() }).where(eq(news.id, id));
+}
+
+export async function deleteNews(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(news).where(eq(news.id, id));
+}
+
+// ─── FAQs ───
+export async function listActiveFaqs() {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(faqs).where(eq(faqs.isActive, true)).orderBy(asc(faqs.order));
+}
+
+export async function listAllFaqs() {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(faqs).orderBy(asc(faqs.order));
+}
+
+export async function upsertFaq(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  if (data.id) { await db.update(faqs).set({ ...data, updatedAt: new Date() }).where(eq(faqs.id, data.id)); return data.id; }
+  const r = await db.insert(faqs).values(data);
+  return r[0].insertId;
+}
+
+export async function deleteFaq(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(faqs).where(eq(faqs.id, id));
+}
+
+// ─── Static Content ───
+export async function getStaticContent(key: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(staticContents).where(eq(staticContents.key, key)).limit(1);
+  return r[0];
+}
+
+export async function upsertStaticContent(key: string, title: string, content: string) {
+  const db = await getDb(); if (!db) return;
+  await db.insert(staticContents).values({ key, title, content }).onDuplicateKeyUpdate({ set: { title, content, updatedAt: new Date() } });
+}
+
+// ─── User Notes ───
+export async function listPublishedNotes(opts?: { page?: number; limit?: number; category?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const conds = [eq(userNotes.isPublished, true)];
+  if (opts?.category) conds.push(eq(userNotes.category, opts.category));
+  const [data, tot] = await Promise.all([
+    db.select().from(userNotes).where(and(...conds)).orderBy(desc(userNotes.isFeatured), desc(userNotes.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(userNotes).where(and(...conds)),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function getNoteById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(userNotes).where(eq(userNotes.id, id)).limit(1);
+  return r[0];
+}
+
+export async function createNote(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(userNotes).values(data);
+  return r[0].insertId;
+}
+
+export async function updateNote(id: number, data: any) {
+  const db = await getDb(); if (!db) return;
+  await db.update(userNotes).set({ ...data, updatedAt: new Date() }).where(eq(userNotes.id, id));
+}
+
+export async function toggleNoteLike(noteId: number, userId: number) {
+  const db = await getDb(); if (!db) return false;
+  const existing = await db.select().from(noteLikes).where(and(eq(noteLikes.noteId, noteId), eq(noteLikes.userId, userId))).limit(1);
+  if (existing[0]) {
+    await db.delete(noteLikes).where(eq(noteLikes.id, existing[0].id));
+    await db.update(userNotes).set({ likeCount: sql`${userNotes.likeCount} - 1` }).where(eq(userNotes.id, noteId));
+    return false;
+  }
+  await db.insert(noteLikes).values({ noteId, userId });
+  await db.update(userNotes).set({ likeCount: sql`${userNotes.likeCount} + 1` }).where(eq(userNotes.id, noteId));
+  return true;
+}
+
+export async function getUserNoteLikes(userId: number) {
+  const db = await getDb(); if (!db) return [];
+  const r = await db.select({ noteId: noteLikes.noteId }).from(noteLikes).where(eq(noteLikes.userId, userId));
+  return r.map((x) => x.noteId);
+}
+
+// ─── Comments ───
+export async function listComments(opts: { noteId?: number; newsId?: number }) {
+  const db = await getDb(); if (!db) return [];
+  const conds: any[] = [];
+  if (opts.noteId) conds.push(eq(comments.noteId, opts.noteId));
+  if (opts.newsId) conds.push(eq(comments.newsId, opts.newsId));
+  if (conds.length === 0) return [];
+  return db.select().from(comments).where(and(...conds)).orderBy(asc(comments.createdAt));
+}
+
+export async function createComment(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(comments).values(data);
+  return r[0].insertId;
+}
+
+export async function deleteComment(id: number, userId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(comments).where(and(eq(comments.id, id), eq(comments.userId, userId)));
+}
+
+// ─── Admin Dashboard Stats ───
+export async function getAdminDashboardStats() {
+  const db = await getDb(); if (!db) return null;
+  const [uc, pc, sc, ps, pd] = await Promise.all([
+    db.select({ count: count() }).from(users),
+    db.select({ count: count() }).from(packages),
+    db.select({ count: count() }).from(shipments),
+    db.select({ count: count() }).from(shipments).where(eq(shipments.status, "AWAITING_REVIEW")),
+    db.select({ count: count() }).from(transactions).where(and(eq(transactions.type, "DEPOSIT"), eq(transactions.status, "PENDING"))),
+  ]);
+  return {
+    totalUsers: uc[0]?.count ?? 0,
+    totalPackages: pc[0]?.count ?? 0,
+    totalShipments: sc[0]?.count ?? 0,
+    pendingShipments: ps[0]?.count ?? 0,
+    pendingDeposits: pd[0]?.count ?? 0,
+  };
+}

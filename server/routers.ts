@@ -1,0 +1,28 @@
+import { systemRouter } from "./_core/systemRouter";
+import { router } from "./_core/trpc";
+import { authRouter } from "./routers/auth";
+import { packagesRouter } from "./routers/packages";
+import { shipmentsRouter } from "./routers/shipments";
+import { walletRouter } from "./routers/wallet";
+import { recipientsRouter } from "./routers/recipients";
+import { notificationsRouter } from "./routers/notifications";
+import { publicRouter } from "./routers/public";
+import { notesRouter } from "./routers/notes";
+import { furnitureRouter } from "./routers/furniture";
+import { adminRouter } from "./routers/admin";
+
+export const appRouter = router({
+  system: systemRouter,
+  auth: authRouter,
+  packages: packagesRouter,
+  shipments: shipmentsRouter,
+  wallet: walletRouter,
+  recipients: recipientsRouter,
+  notifications: notificationsRouter,
+  public: publicRouter,
+  notes: notesRouter,
+  furniture: furnitureRouter,
+  admin: adminRouter,
+});
+
+export type AppRouter = typeof appRouter;

@@ -1,0 +1,74 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { protectedProcedure, router } from "../_core/trpc";
+import {
+  createPackage, getPackageById, listPackagesByUser, updatePackage, deletePackage,
+} from "../db";
+import { nanoid } from "nanoid";
+
+export const packagesRouter = router({
+  list: protectedProcedure
+    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) }))
+    .query(({ ctx, input }) => listPackagesByUser(ctx.user.id, input)),
+
+  getById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.id);
+      if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      return pkg;
+    }),
+
+  create: protectedProcedure
+    .input(
+      z.object({
+        trackingNumber: z.string().min(1).max(128),
+        productName: z.string().max(256).optional(),
+        productUrl: z.string().max(512).optional(),
+        quantity: z.number().int().min(1).default(1),
+        remark: z.string().max(500).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const id = await createPackage({
+        trackingNumber: input.trackingNumber,
+        productName: input.productName ?? "未命名商品",
+        quantity: input.quantity,
+        note: input.remark,
+        productUrl: input.productUrl,
+        userId: ctx.user.id,
+        status: "IN_TRANSIT",
+      });
+      return { id };
+    }),
+
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        trackingNumber: z.string().min(1).max(128).optional(),
+        productName: z.string().max(256).optional(),
+        productUrl: z.string().max(512).optional(),
+        quantity: z.number().int().min(1).optional(),
+        note: z.string().max(500).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.id);
+      if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
+      const { id, ...data } = input;
+      await updatePackage(id, data as any);
+      return { success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.id);
+      if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法刪除" });
+      await deletePackage(input.id);
+      return { success: true };
+    }),
+});

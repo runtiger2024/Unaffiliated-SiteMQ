@@ -1,0 +1,43 @@
+{
+  "query": "SHOW TABLES;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SHOW TABLES;",
+  "rows": [
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "__drizzle_migrations"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "activity_logs"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "calculation_quotes"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "comment_likes"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "comments"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "faqs"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "furniture_orders"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "news"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "note_likes"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "notifications"
+    },
+    {
+      "Tables_in_guJA2aMrDmZE25QiduQWua": "users"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_guJA2aMrDmZE25QiduQWua\n__drizzle_migrations\nactivity_logs\ncalculation_quotes\ncomment_likes\ncomments\nfaqs\nfurniture_orders\nnews\nnote_likes\nnotifications\nusers\n",
+  "stderr": "",
+  "execution_time_ms": 1545
+}

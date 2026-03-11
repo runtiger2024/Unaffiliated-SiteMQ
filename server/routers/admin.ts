@@ -1,0 +1,242 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { adminProcedure, router } from "../_core/trpc";
+import {
+  listUsers, getUserById, updateUserProfile,
+  listAllPackages, getPackageById, updatePackage,
+  listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
+  listAllTransactions, updateTransaction, getOrCreateWallet, updateWalletBalance,
+  listSettings, upsertSetting, getSettingByKey,
+  listActivityLogs, createActivityLog,
+  getAdminDashboardStats,
+  listAllNews, createNews, updateNews, deleteNews,
+  listAllFaqs, upsertFaq, deleteFaq,
+  getStaticContent, upsertStaticContent,
+  listServiceItems, upsertServiceItem,
+  listAllFurnitureOrders, updateFurnitureOrder,
+  createNotification,
+} from "../db";
+
+export const adminRouter = router({
+  dashboard: adminProcedure.query(() => getAdminDashboardStats()),
+
+  users: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), search: z.string().optional() }))
+      .query(({ input }) => listUsers(input)),
+    getById: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(({ input }) => getUserById(input.id)),
+    update: adminProcedure
+      .input(z.object({
+        id: z.number(),
+        name: z.string().optional(),
+        phone: z.string().optional(),
+        isActive: z.boolean().optional(),
+        role: z.enum(["user", "admin"]).optional(),
+        level: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...data } = input;
+        await updateUserProfile(id, data as any);
+        await createActivityLog({ action: "UPDATE_USER", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  packages: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional() }))
+      .query(({ input }) => listAllPackages(input)),
+    update: adminProcedure
+      .input(z.object({
+        id: z.number(),
+        status: z.string().optional(),
+        warehouseRemark: z.string().optional(),
+        warehouseImages: z.array(z.string()).optional(),
+        warehouseThumbnails: z.array(z.string()).optional(),
+        arrivedBoxesJson: z.any().optional(),
+        totalCalculatedFee: z.number().optional(),
+        exceptionStatus: z.string().optional(),
+        exceptionNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...data } = input;
+        await updatePackage(id, data as any);
+        await createActivityLog({ action: "UPDATE_PACKAGE", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  shipments: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional() }))
+      .query(({ input }) => listAllShipments(input)),
+    getById: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        const shipment = await getShipmentById(input.id);
+        if (!shipment) throw new TRPCError({ code: "NOT_FOUND" });
+        const pkgs = await getShipmentPackages(input.id);
+        return { ...shipment, packages: pkgs };
+      }),
+    updateStatus: adminProcedure
+      .input(z.object({
+        id: z.number(),
+        status: z.string(),
+        adminNote: z.string().optional(),
+        totalCost: z.number().optional(),
+        totalWeight: z.number().optional(),
+        totalCbm: z.number().optional(),
+        trackingNumberTW: z.string().optional(),
+        loadingDate: z.string().optional(),
+        returnReason: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, loadingDate, ...data } = input;
+        const updateData: any = { ...data };
+        if (loadingDate) updateData.loadingDate = new Date(loadingDate);
+
+        if (input.status === "PAYMENT_CONFIRMED" && input.totalCost) {
+          const shipment = await getShipmentById(id);
+          if (shipment) {
+            const wallet = await getOrCreateWallet(shipment.userId);
+            const newBalance = (parseFloat(wallet.balance) - input.totalCost).toFixed(2);
+            await updateWalletBalance(wallet.id, newBalance);
+            await createNotification({
+              userId: shipment.userId,
+              title: "集運單付款確認",
+              message: `您的集運單 ${shipment.shipmentNo} 已確認付款 NT$${input.totalCost}`,
+              type: "SHIPMENT",
+            });
+          }
+        }
+
+        const statusMessages: Record<string, string> = {
+          PROCESSING: "您的集運單正在處理中",
+          AWAITING_PAYMENT: "您的集運單已報價，請確認付款",
+          SHIPPED: "您的集運單已出貨",
+          DELIVERED: "您的集運單已送達",
+          CANCELLED: "您的集運單已取消",
+        };
+        const shipment = await getShipmentById(id);
+        if (shipment && statusMessages[input.status]) {
+          await createNotification({
+            userId: shipment.userId,
+            title: "集運單狀態更新",
+            message: `${statusMessages[input.status]}（${shipment.shipmentNo}）`,
+            type: "SHIPMENT",
+          });
+        }
+
+        await updateShipment(id, updateData);
+        await createActivityLog({ action: "UPDATE_SHIPMENT_STATUS", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  transactions: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), type: z.string().optional() }))
+      .query(({ input }) => listAllTransactions(input)),
+    approve: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await updateTransaction(input.id, { status: "APPROVED" });
+        await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    reject: adminProcedure
+      .input(z.object({ id: z.number(), reason: z.string().optional() }))
+      .mutation(async ({ ctx, input }) => {
+        await updateTransaction(input.id, { status: "REJECTED", note: input.reason });
+        await createActivityLog({ action: "REJECT_TRANSACTION", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  settings: router({
+    list: adminProcedure
+      .input(z.object({ category: z.string().optional() }))
+      .query(({ input }) => listSettings(input.category)),
+    get: adminProcedure
+      .input(z.object({ key: z.string() }))
+      .query(({ input }) => getSettingByKey(input.key)),
+    upsert: adminProcedure
+      .input(z.object({
+        key: z.string().min(1),
+        value: z.any(),
+        category: z.string().optional(),
+        group: z.string().optional(),
+        type: z.string().optional(),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { key, value, ...opts } = input;
+        await upsertSetting(key, value, opts);
+        await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: JSON.stringify(value), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  news: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) }))
+      .query(({ input }) => listAllNews(input)),
+    create: adminProcedure
+      .input(z.object({ title: z.string().min(1), content: z.string().min(1), isImportant: z.boolean().default(false), isPublished: z.boolean().default(true) }))
+      .mutation(async ({ input }) => { const id = await createNews(input); return { id }; }),
+    update: adminProcedure
+      .input(z.object({ id: z.number(), title: z.string().optional(), content: z.string().optional(), isImportant: z.boolean().optional(), isPublished: z.boolean().optional() }))
+      .mutation(async ({ input }) => { const { id, ...data } = input; await updateNews(id, data); return { success: true }; }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => { await deleteNews(input.id); return { success: true }; }),
+  }),
+
+  faqs: router({
+    list: adminProcedure.query(() => listAllFaqs()),
+    upsert: adminProcedure
+      .input(z.object({ id: z.number().optional(), question: z.string().min(1), answer: z.string().min(1), order: z.number().int().default(0), isActive: z.boolean().default(true) }))
+      .mutation(async ({ input }) => { const id = await upsertFaq(input); return { id }; }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => { await deleteFaq(input.id); return { success: true }; }),
+  }),
+
+  staticContent: router({
+    get: adminProcedure
+      .input(z.object({ key: z.string() }))
+      .query(({ input }) => getStaticContent(input.key)),
+    upsert: adminProcedure
+      .input(z.object({ key: z.string().min(1), title: z.string().min(1), content: z.string().min(1) }))
+      .mutation(async ({ input }) => { await upsertStaticContent(input.key, input.title, input.content); return { success: true }; }),
+  }),
+
+  serviceItems: router({
+    list: adminProcedure.query(() => listServiceItems()),
+    upsert: adminProcedure
+      .input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), isActive: z.boolean().default(true) }))
+      .mutation(async ({ input }) => { const id = await upsertServiceItem(input); return { id }; }),
+  }),
+
+  furnitureOrders: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional() }))
+      .query(({ input }) => listAllFurnitureOrders(input)),
+    update: adminProcedure
+      .input(z.object({ id: z.number(), status: z.string().optional(), adminNote: z.string().optional(), quotedPrice: z.string().optional() }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...data } = input;
+        await updateFurnitureOrder(id, data);
+        await createActivityLog({ action: "UPDATE_FURNITURE_ORDER", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  activityLogs: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), action: z.string().optional() }))
+      .query(({ input }) => listActivityLogs(input)),
+  }),
+});

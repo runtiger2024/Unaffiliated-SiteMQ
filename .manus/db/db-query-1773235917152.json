@@ -1,0 +1,43 @@
+{
+  "query": "SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE();",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE();",
+  "rows": [
+    {
+      "table_name": "users"
+    },
+    {
+      "table_name": "notifications"
+    },
+    {
+      "table_name": "note_likes"
+    },
+    {
+      "table_name": "news"
+    },
+    {
+      "table_name": "furniture_orders"
+    },
+    {
+      "table_name": "faqs"
+    },
+    {
+      "table_name": "comments"
+    },
+    {
+      "table_name": "comment_likes"
+    },
+    {
+      "table_name": "calculation_quotes"
+    },
+    {
+      "table_name": "activity_logs"
+    },
+    {
+      "table_name": "__drizzle_migrations"
+    }
+  ],
+  "messages": [],
+  "stdout": "table_name\nusers\nnotifications\nnote_likes\nnews\nfurniture_orders\nfaqs\ncomments\ncomment_likes\ncalculation_quotes\nactivity_logs\n__drizzle_migrations\n",
+  "stderr": "",
+  "execution_time_ms": 1567
+}
