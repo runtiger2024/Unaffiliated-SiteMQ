@@ -4,34 +4,94 @@ import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./pages/Home";
+import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 
-function Router() {
-  // make sure to consider if you need authentication for certain routes
+// Public pages
+const Home = lazy(() => import("./pages/Home"));
+const Quote = lazy(() => import("./pages/Quote"));
+const About = lazy(() => import("./pages/About"));
+const NewsPage = lazy(() => import("./pages/News"));
+const FaqPage = lazy(() => import("./pages/Faq"));
+
+// User dashboard pages
+const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
+const Packages = lazy(() => import("./pages/dashboard/Packages"));
+const Shipments = lazy(() => import("./pages/dashboard/Shipments"));
+const Wallet = lazy(() => import("./pages/dashboard/Wallet"));
+const Recipients = lazy(() => import("./pages/dashboard/Recipients"));
+const Notifications = lazy(() => import("./pages/dashboard/Notifications"));
+const Profile = lazy(() => import("./pages/dashboard/Profile"));
+const Furniture = lazy(() => import("./pages/dashboard/Furniture"));
+const Notes = lazy(() => import("./pages/dashboard/Notes"));
+
+// Admin pages
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminPackages = lazy(() => import("./pages/admin/AdminPackages"));
+const AdminShipments = lazy(() => import("./pages/admin/AdminShipments"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminWallet = lazy(() => import("./pages/admin/AdminWallet"));
+const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminNews = lazy(() => import("./pages/admin/AdminNews"));
+const AdminFaq = lazy(() => import("./pages/admin/AdminFaq"));
+const AdminFurniture = lazy(() => import("./pages/admin/AdminFurniture"));
+const AdminNotes = lazy(() => import("./pages/admin/AdminNotes"));
+
+function LoadingFallback() {
   return (
-    <Switch>
-      <Route path={"/"} component={Home} />
-      <Route path={"/404"} component={NotFound} />
-      {/* Final fallback route */}
-      <Route component={NotFound} />
-    </Switch>
+    <div className="flex items-center justify-center min-h-screen">
+      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+    </div>
   );
 }
 
-// NOTE: About Theme
-// - First choose a default theme according to your design style (dark or light bg), than change color palette in index.css
-//   to keep consistent foreground/background color across components
-// - If you want to make theme switchable, pass `switchable` ThemeProvider and use `useTheme` hook
+function Router() {
+  return (
+    <Suspense fallback={<LoadingFallback />}>
+      <Switch>
+        {/* Public pages */}
+        <Route path="/" component={Home} />
+        <Route path="/quote" component={Quote} />
+        <Route path="/about" component={About} />
+        <Route path="/news" component={NewsPage} />
+        <Route path="/faq" component={FaqPage} />
+
+        {/* User dashboard */}
+        <Route path="/dashboard" component={Dashboard} />
+        <Route path="/dashboard/packages" component={Packages} />
+        <Route path="/dashboard/shipments" component={Shipments} />
+        <Route path="/dashboard/wallet" component={Wallet} />
+        <Route path="/dashboard/recipients" component={Recipients} />
+        <Route path="/dashboard/notifications" component={Notifications} />
+        <Route path="/dashboard/profile" component={Profile} />
+        <Route path="/dashboard/furniture" component={Furniture} />
+        <Route path="/dashboard/notes" component={Notes} />
+
+        {/* Admin pages */}
+        <Route path="/admin" component={AdminDashboard} />
+        <Route path="/admin/packages" component={AdminPackages} />
+        <Route path="/admin/shipments" component={AdminShipments} />
+        <Route path="/admin/users" component={AdminUsers} />
+        <Route path="/admin/wallet" component={AdminWallet} />
+        <Route path="/admin/settings" component={AdminSettings} />
+        <Route path="/admin/news" component={AdminNews} />
+        <Route path="/admin/faq" component={AdminFaq} />
+        <Route path="/admin/furniture" component={AdminFurniture} />
+        <Route path="/admin/notes" component={AdminNotes} />
+
+        <Route path="/404" component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
+  );
+}
 
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider
-        defaultTheme="dark"
-        // switchable
-      >
+      <ThemeProvider defaultTheme="light">
         <TooltipProvider>
-          <Toaster />
+          <Toaster richColors />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

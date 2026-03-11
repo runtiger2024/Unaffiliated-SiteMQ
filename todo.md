@@ -23,54 +23,56 @@
 - [x] 推送資料庫 Schema
 
 ## 後端 tRPC 路由
-- [ ] auth - 認證路由（me、logout、profile update）
-- [ ] packages - 包裹 CRUD
-- [ ] shipments - 集運單 CRUD
-- [ ] wallet - 錢包與交易
-- [ ] recipients - 收件人管理
-- [ ] notifications - 通知系統
-- [ ] calculator/quotes - 運費試算與估價單
-- [ ] furniture - 傢俱代購
-- [ ] notes - 用戶筆記與社群
-- [ ] settings - 系統設定
-- [ ] news - 新聞公告
-- [ ] faq - 常見問題
-- [ ] about - 關於頁面內容
-- [ ] admin.users - 管理員用戶管理
-- [ ] admin.packages - 管理員包裹管理
-- [ ] admin.shipments - 管理員集運單管理
-- [ ] admin.finance - 管理員財務管理
-- [ ] admin.settings - 管理員系統設定
-- [ ] admin.logs - 管理員活動日誌
+- [x] auth - 認證路由（me、logout、profile update）
+- [x] packages - 包裹 CRUD
+- [x] shipments - 集運單 CRUD
+- [x] wallet - 錢包與交易
+- [x] recipients - 收件人管理
+- [x] notifications - 通知系統
+- [x] calculator/quotes - 運費試算與估價單
+- [x] furniture - 傢俱代購
+- [x] notes - 用戶筆記與社群
+- [x] settings - 系統設定
+- [x] news - 新聞公告
+- [x] faq - 常見問題
+- [x] about - 關於頁面內容
+- [x] admin.users - 管理員用戶管理
+- [x] admin.packages - 管理員包裹管理
+- [x] admin.shipments - 管理員集運單管理
+- [x] admin.finance - 管理員財務管理
+- [x] admin.settings - 管理員系統設定
+- [x] admin.logs - 管理員活動日誌
 
 ## 前端頁面 - 公開頁面
-- [ ] 首頁（Landing Page）
-- [ ] 運費試算頁
-- [ ] 關於我們
-- [ ] 常見問題
-- [ ] 新聞公告
+- [x] 首頁（Landing Page）
+- [x] 運費試算頁
+- [x] 關於我們
+- [x] 常見問題
+- [x] 新聞公告
 
 ## 前端頁面 - 用戶端
-- [ ] 用戶 Dashboard 佈局
-- [ ] 包裹管理頁
-- [ ] 集運單管理頁
-- [ ] 錢包與交易紀錄頁
-- [ ] 收件人管理頁
-- [ ] 通知中心
-- [ ] 個人資料設定
-- [ ] 筆記/社群頁
+- [x] 用戶 Dashboard 佈局
+- [x] 包裹管理頁
+- [x] 集運單管理頁
+- [x] 錢包與交易紀錄頁
+- [x] 收件人管理頁
+- [x] 通知中心
+- [x] 個人資料設定
+- [x] 筆記/社群頁
+- [x] 傢俱代購頁
 
 ## 前端頁面 - 管理端
-- [ ] 管理員 Dashboard
-- [ ] 會員管理
-- [ ] 包裹管理
-- [ ] 集運單管理
-- [ ] 財務管理
-- [ ] 系統設定
-- [ ] 活動日誌
-- [ ] 新聞管理
-- [ ] 傢俱訂單管理
+- [x] 管理員 Dashboard
+- [x] 會員管理
+- [x] 包裹管理
+- [x] 集運單管理
+- [x] 財務管理（錢包/交易審核）
+- [x] 系統設定
+- [x] 活動日誌
+- [x] 新聞管理
+- [x] FAQ 管理
+- [x] 傢俱訂單管理
 
 ## 工程化
-- [ ] Vitest 測試
+- [x] Vitest 測試（auth.logout + public router 共 9 個測試通過）
 - [ ] Checkpoint 儲存
