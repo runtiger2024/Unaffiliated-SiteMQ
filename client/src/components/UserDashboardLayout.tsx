@@ -35,6 +35,8 @@ import {
   LogOut,
   PanelLeft,
   Shield,
+  Calculator,
+  ExternalLink,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -194,6 +196,17 @@ function UserDashboardContent({
 
           <SidebarContent className="gap-0">
             <SidebarMenu className="px-2 py-1">
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  onClick={() => setLocation("/")}
+                  tooltip="運費試算器"
+                  className="h-10 transition-all font-normal text-primary hover:bg-primary/10"
+                >
+                  <Calculator className="h-4 w-4" />
+                  <span className="flex items-center gap-1.5">運費試算器 <ExternalLink className="h-3 w-3 opacity-60" /></span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <div className="my-1 mx-2 border-b" />
               {menuItems.map((item) => {
                 const isActive = location === item.path;
                 return (

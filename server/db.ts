@@ -20,6 +20,7 @@ import {
   noteLikes,
   comments,
   commentLikes,
+  lineBroadcasts, InsertLineBroadcast,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -529,6 +530,65 @@ export async function createComment(data: any) {
 export async function deleteComment(id: number, userId: number) {
   const db = await getDb(); if (!db) return;
   await db.delete(comments).where(and(eq(comments.id, id), eq(comments.userId, userId)));
+}
+
+// ─── LINE Integration ───
+export async function linkLineAccount(userId: number, data: { lineUserId: string; lineDisplayName?: string; linePictureUrl?: string }) {
+  const db = await getDb(); if (!db) return;
+  await db.update(users).set({ ...data, lineLinkedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
+export async function unlinkLineAccount(userId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.update(users).set({ lineUserId: null, lineDisplayName: null, linePictureUrl: null, lineLinkedAt: null, updatedAt: new Date() }).where(eq(users.id, userId));
+}
+
+export async function getUserByLineId(lineUserId: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.lineUserId, lineUserId)).limit(1);
+  return r[0];
+}
+
+export async function getLineLinkedUsers() {
+  const db = await getDb(); if (!db) return [];
+  return db.select({ id: users.id, name: users.name, lineUserId: users.lineUserId, lineDisplayName: users.lineDisplayName, level: users.level })
+    .from(users).where(and(sql`${users.lineUserId} IS NOT NULL`, eq(users.isActive, true)));
+}
+
+// ─── LINE Broadcasts ───
+export async function createLineBroadcast(data: InsertLineBroadcast) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(lineBroadcasts).values(data);
+  return r[0].insertId;
+}
+
+export async function listLineBroadcasts(opts?: { page?: number; limit?: number; status?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const conds: any[] = [];
+  if (opts?.status) conds.push(eq(lineBroadcasts.status, opts.status as any));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(lineBroadcasts).where(where).orderBy(desc(lineBroadcasts.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(lineBroadcasts).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function getLineBroadcastById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(lineBroadcasts).where(eq(lineBroadcasts.id, id)).limit(1);
+  return r[0];
+}
+
+export async function updateLineBroadcast(id: number, data: Partial<InsertLineBroadcast>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(lineBroadcasts).set(data).where(eq(lineBroadcasts.id, id));
+}
+
+export async function deleteLineBroadcast(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(lineBroadcasts).where(eq(lineBroadcasts.id, id));
 }
 
 // ─── Admin Dashboard Stats ───

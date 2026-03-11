@@ -34,6 +34,10 @@ export const users = mysqlTable(
     level: varchar("level", { length: 16 }).default("NORMAL").notNull(),
     referralCode: varchar("referralCode", { length: 32 }).unique(),
     referrerId: int("referrerId"),
+    lineUserId: varchar("lineUserId", { length: 128 }),
+    lineDisplayName: varchar("lineDisplayName", { length: 128 }),
+    linePictureUrl: text("linePictureUrl"),
+    lineLinkedAt: timestamp("lineLinkedAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
     lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -446,3 +450,30 @@ export const commentLikes = mysqlTable(
 );
 
 export type CommentLike = typeof commentLikes.$inferSelect;
+
+// ─── 20. LINE Broadcasts ───
+export const lineBroadcasts = mysqlTable(
+  "line_broadcasts",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    title: varchar("title", { length: 256 }).notNull(),
+    message: text("message").notNull(),
+    imageUrl: text("imageUrl"),
+    targetType: mysqlEnum("targetType", ["all", "specific", "level"]).default("all").notNull(),
+    targetFilter: json("targetFilter").$type<any>(),
+    sentCount: int("sentCount").default(0).notNull(),
+    failedCount: int("failedCount").default(0).notNull(),
+    status: mysqlEnum("status", ["draft", "sending", "sent", "failed"]).default("draft").notNull(),
+    sentAt: timestamp("sentAt"),
+    sentBy: int("sentBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("lineBroadcasts_status_idx").on(t.status),
+    index("lineBroadcasts_createdAt_idx").on(t.createdAt),
+  ]
+);
+
+export type LineBroadcast = typeof lineBroadcasts.$inferSelect;
+export type InsertLineBroadcast = typeof lineBroadcasts.$inferInsert;

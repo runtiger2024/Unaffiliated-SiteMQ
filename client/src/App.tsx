@@ -39,6 +39,10 @@ const AdminNotes = lazy(() => import("./pages/admin/AdminNotes"));
 const AdminRates = lazy(() => import("./pages/admin/AdminRates"));
 const AdminUnclaimed = lazy(() => import("./pages/admin/AdminUnclaimed"));
 const AdminLogs = lazy(() => import("./pages/admin/AdminLogs"));
+const AdminLineBroadcast = lazy(() => import("./pages/admin/AdminLineBroadcast"));
+const AdminLineSettings = lazy(() => import("./pages/admin/AdminLineSettings"));
+const AdminStaticContent = lazy(() => import("./pages/admin/AdminStaticContent"));
+const AdminServiceItems = lazy(() => import("./pages/admin/AdminServiceItems"));
 
 function LoadingFallback() {
   return (
@@ -84,6 +88,10 @@ function Router() {
         <Route path="/admin/rates" component={AdminRates} />
         <Route path="/admin/unclaimed" component={AdminUnclaimed} />
         <Route path="/admin/logs" component={AdminLogs} />
+        <Route path="/admin/line-broadcast" component={AdminLineBroadcast} />
+        <Route path="/admin/line-settings" component={AdminLineSettings} />
+        <Route path="/admin/static-content" component={AdminStaticContent} />
+        <Route path="/admin/service-items" component={AdminServiceItems} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />

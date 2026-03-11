@@ -74,7 +74,7 @@
 - [x] 傢俱訂單管理
 
 ## 工程化
-- [x] Vitest 測試（auth.logout + public + calculator + packages 共 24 個測試通過）
+- [x] Vitest 測試（auth.logout + public + calculator + packages + line 共 34 個測試通過）
 - [x] Checkpoint 儲存
 
 ## 用戶反饋修正
@@ -119,3 +119,23 @@
 ### 公開頁面完善
 - [x] 首頁：運費試算結果詳細顯示（逐項分析）
 - [x] 運費試算頁（Quote）：確保與首頁試算器功能一致
+
+## V4 配色、LINE 整合、管理後台完善
+### 配色修改
+- [x] 將整站配色從粉紅/珊瑚色改為藍白配色
+- [x] 更新 index.css 中的 CSS 變數（primary、accent 等）
+- [x] 更新首頁、Dashboard、管理後台的配色一致性
+
+### Dashboard 導航
+- [x] Dashboard 側邊欄加入返回首頁傢俱試算器按鈕
+
+### LINE 整合
+- [x] LINE Login 綁定功能（後端 API + 前端個人設定頁）
+- [x] LINE 推播通知功能（後端推播 API + 管理後台推播管理頁）
+- [x] LINE Channel 設定頁面（管理後台可填入 Channel ID/Secret/Token）
+
+### 管理後台完善
+- [x] 確保所有管理後台 CRUD 功能完整可用
+- [x] 管理後台：靜態內容管理（關於我們、聯絡資訊等）
+- [x] 管理後台：LINE 推播管理頁面
+- [x] 管理後台：系統設定頁面完善（所有設定可後續填入）

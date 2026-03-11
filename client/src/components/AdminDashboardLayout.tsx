@@ -39,6 +39,10 @@ import {
   ClipboardList,
   PackageSearch,
   DollarSign,
+  MessageCircle,
+  Send,
+  FileText,
+  Wrench,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -58,6 +62,10 @@ const menuItems = [
   { icon: DollarSign, label: "費率管理", path: "/admin/rates" },
   { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed" },
   { icon: ClipboardList, label: "活動日誌", path: "/admin/logs" },
+  { icon: MessageCircle, label: "LINE 設定", path: "/admin/line-settings" },
+  { icon: Send, label: "LINE 推播", path: "/admin/line-broadcast" },
+  { icon: FileText, label: "靜態內容", path: "/admin/static-content" },
+  { icon: Wrench, label: "服務項目", path: "/admin/service-items" },
   { icon: Settings, label: "系統設定", path: "/admin/settings" },
 ];
 

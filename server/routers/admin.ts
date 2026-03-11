@@ -15,6 +15,8 @@ import {
   listServiceItems, upsertServiceItem,
   listAllFurnitureOrders, updateFurnitureOrder,
   createNotification,
+  createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
+  updateLineBroadcast, deleteLineBroadcast, getLineLinkedUsers,
 } from "../db";
 
 export const adminRouter = router({
@@ -238,5 +240,72 @@ export const adminRouter = router({
     list: adminProcedure
       .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), action: z.string().optional() }))
       .query(({ input }) => listActivityLogs(input)),
+  }),
+
+  lineBroadcast: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional() }))
+      .query(({ input }) => listLineBroadcasts(input)),
+    getById: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(({ input }) => getLineBroadcastById(input.id)),
+    create: adminProcedure
+      .input(z.object({
+        title: z.string().min(1).max(256),
+        message: z.string().min(1),
+        imageUrl: z.string().optional(),
+        targetType: z.enum(["all", "specific", "level"]).default("all"),
+        targetFilter: z.any().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const id = await createLineBroadcast({ ...input, sentBy: ctx.user.id });
+        await createActivityLog({ action: "CREATE_LINE_BROADCAST", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { id };
+      }),
+    update: adminProcedure
+      .input(z.object({ id: z.number(), title: z.string().optional(), message: z.string().optional(), imageUrl: z.string().optional(), targetType: z.enum(["all", "specific", "level"]).optional(), targetFilter: z.any().optional() }))
+      .mutation(async ({ input }) => {
+        const { id, ...data } = input;
+        await updateLineBroadcast(id, data as any);
+        return { success: true };
+      }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input }) => { await deleteLineBroadcast(input.id); return { success: true }; }),
+    send: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const broadcast = await getLineBroadcastById(input.id);
+        if (!broadcast) throw new TRPCError({ code: "NOT_FOUND", message: "推播不存在" });
+        const channelToken = await getSettingByKey("line_channel_access_token");
+        if (!channelToken?.value) throw new TRPCError({ code: "BAD_REQUEST", message: "LINE Channel Access Token 尚未設定" });
+        // Get target users
+        const linkedUsers = await getLineLinkedUsers();
+        let targets = linkedUsers;
+        if (broadcast.targetType === "level" && broadcast.targetFilter?.level) {
+          targets = linkedUsers.filter(u => u.level === broadcast.targetFilter.level);
+        }
+        await updateLineBroadcast(input.id, { status: "sending" });
+        let sentCount = 0, failedCount = 0;
+        for (const u of targets) {
+          if (!u.lineUserId) continue;
+          try {
+            const messages: any[] = [{ type: "text", text: `${broadcast.title}\n\n${broadcast.message}` }];
+            if (broadcast.imageUrl) {
+              messages.push({ type: "image", originalContentUrl: broadcast.imageUrl, previewImageUrl: broadcast.imageUrl });
+            }
+            const res = await fetch("https://api.line.me/v2/bot/message/push", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
+              body: JSON.stringify({ to: u.lineUserId, messages }),
+            });
+            if (res.ok) sentCount++; else failedCount++;
+          } catch { failedCount++; }
+        }
+        await updateLineBroadcast(input.id, { status: "sent", sentCount, failedCount, sentAt: new Date() });
+        await createActivityLog({ action: "SEND_LINE_BROADCAST", targetId: String(input.id), details: `sent:${sentCount},failed:${failedCount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { sentCount, failedCount };
+      }),
+    linkedUsers: adminProcedure.query(() => getLineLinkedUsers()),
   }),
 });

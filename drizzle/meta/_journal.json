@@ -8,6 +8,13 @@
       "when": 1773236141140,
       "tag": "0000_strong_mauler",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1773270968831,
+      "tag": "0001_violet_calypso",
+      "breakpoints": true
     }
   ]
 }
