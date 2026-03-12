@@ -14,7 +14,9 @@ import {
   Warehouse, Copy, Tags, Calculator, Plus, Trash2, MapPin,
   ArrowRight, Loader2, ChevronDown, ChevronUp, Info, Download,
   AlertTriangle, CheckCircle2, Package, Sofa, Menu, X,
+  Send, Share2, ClipboardCopy, ExternalLink,
 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 
@@ -299,8 +301,14 @@ function ItemInput({
 }
 
 // ─── Results Display ───
-function ResultsDisplay({ result, rules, quoteId }: { result: any; rules: any; quoteId?: number }) {
+function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void }) {
+  const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
   const [isExporting, setIsExporting] = useState(false);
+  const [showShareDialog, setShowShareDialog] = useState(false);
+  const [isForecastLoading, setIsForecastLoading] = useState(false);
+  const batchCreateMutation = trpc.packages.batchCreate.useMutation();
+
   const handleExportPdf = async () => {
     setIsExporting(true);
     try {
@@ -314,6 +322,74 @@ function ResultsDisplay({ result, rules, quoteId }: { result: any; rules: any; q
       setIsExporting(false);
     }
   };
+
+  const handleForecast = async () => {
+    if (!isAuthenticated) {
+      toast.error("請先登入會員才能預報包裹");
+      window.location.href = getLoginUrl();
+      return;
+    }
+    setIsForecastLoading(true);
+    try {
+      const items = result.allItemsData || [];
+      const pkgs = items.map((item: any) => ({
+        trackingNumber: "",
+        productName: item.name || "試算商品",
+        quantity: item.quantity || 1,
+        spec: [
+          item.calcMethod === "dimensions" ? `${item.length}x${item.width}x${item.height}cm` : `${item.cbm}CBM`,
+          `${item.singleWeight}kg`,
+          item.rateInfo?.name || "",
+        ].filter(Boolean).join(" / "),
+        remark: `試算預估運費 NT$${item.itemFinalCost?.toLocaleString()}（報價編號 #${quoteId || "-"}）`,
+      }));
+      const res = await batchCreateMutation.mutateAsync({ packages: pkgs });
+      toast.success(`已成功預報 ${res.count} 件包裹！即將跳轉至包裹管理頁面...`);
+      setTimeout(() => setLocation("/dashboard/packages"), 1500);
+    } catch (err: any) {
+      toast.error(err.message || "預報失敗，請稍後再試");
+    } finally {
+      setIsForecastLoading(false);
+    }
+  };
+
+  const generateShareText = () => {
+    const items = result.allItemsData || [];
+    let text = `【小跑豬海運運費試算】\n`;
+    text += `報價編號：#${quoteId || "-"}\n`;
+    text += `報價日期：${new Date().toLocaleDateString("zh-TW")}\n\n`;
+    items.forEach((item: any, i: number) => {
+      const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
+      text += `${i + 1}. ${item.name || `商品 #${i + 1}`}\n`;
+      text += `   數量：${item.quantity} 件 | 重量：${item.singleWeight}kg\n`;
+      if (item.calcMethod === "dimensions") {
+        text += `   尺寸：${item.length}x${item.width}x${item.height}cm\n`;
+      }
+      text += `   計費方式：${isVolWin ? "材積計費" : "重量計費"} → NT$${item.itemFinalCost?.toLocaleString()}\n\n`;
+    });
+    text += `─────────────\n`;
+    text += `預估總運費：NT$ ${result.finalTotal?.toLocaleString()}\n`;
+    if (result.isDiscounted) {
+      text += `會員折扣：${result.userLevelName} (${Math.round((1 - result.discountRate) * 100)}% off)\n`;
+    }
+    text += `\n線上試算：${window.location.origin}\n`;
+    return text;
+  };
+
+  const handleCopyShareText = () => {
+    const text = generateShareText();
+    navigator.clipboard.writeText(text).then(() => {
+      toast.success("試算結果已複製到剪貼簿！");
+      setShowShareDialog(false);
+    });
+  };
+
+  const handleShareLine = () => {
+    const text = generateShareText();
+    const url = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(window.location.origin)}&text=${encodeURIComponent(text)}`;
+    window.open(url, "_blank");
+  };
+
   if (!result) return null;
   const items = result.allItemsData || [];
   return (
@@ -322,17 +398,54 @@ function ResultsDisplay({ result, rules, quoteId }: { result: any; rules: any; q
         <h3 className="text-lg font-bold flex items-center gap-2">
           <CheckCircle2 className="h-5 w-5 text-green-500" /> 試算結果
         </h3>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleExportPdf}
-          disabled={isExporting}
-          className="gap-1.5 text-xs"
-        >
-          {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-          匯出 PDF 報價單
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowShareDialog(true)}
+            className="gap-1.5 text-xs"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            分享
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportPdf}
+            disabled={isExporting}
+            className="gap-1.5 text-xs"
+          >
+            {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            PDF
+          </Button>
+        </div>
       </div>
+
+      {/* Share Dialog */}
+      <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>分享試算結果</DialogTitle>
+            <DialogDescription>選擇分享方式，將試算結果傳送給朋友或客戶</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="bg-muted/50 rounded-lg p-3 text-xs font-mono max-h-48 overflow-y-auto whitespace-pre-wrap">
+              {generateShareText()}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={handleCopyShareText} className="gap-2">
+                <ClipboardCopy className="h-4 w-4" /> 複製文字
+              </Button>
+              <Button variant="outline" onClick={handleShareLine} className="gap-2">
+                <ExternalLink className="h-4 w-4" /> LINE 分享
+              </Button>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setShowShareDialog(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {items.map((item: any, i: number) => {
         const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
         const volRate = item.rateInfo?.volumeRate || 0;
@@ -539,6 +652,28 @@ function ResultsDisplay({ result, rules, quoteId }: { result: any; rules: any; q
               ⚠️ 該貨物超重（單件 ≥ {result.overweightLimit}kg），請客戶於台灣端自行安排堆高機。
             </div>
           )}
+
+          {/* Forecast + Share Action Buttons */}
+          <div className="border-t pt-4 mt-2 flex flex-col sm:flex-row gap-2">
+            <Button
+              onClick={handleForecast}
+              disabled={isForecastLoading}
+              className="flex-1 gap-2"
+            >
+              {isForecastLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              {isForecastLoading ? "預報中..." : "直接預報包裹"}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setShowShareDialog(true)}
+              className="flex-1 gap-2"
+            >
+              <Share2 className="h-4 w-4" /> 分享試算結果
+            </Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground text-center">
+            點擊「直接預報」將自動把試算商品建立為預報包裹{!isAuthenticated && "（需先登入會員）"}
+          </p>
         </CardContent>
       </Card>
     </div>

@@ -147,12 +147,24 @@ function AdminDashboardContent({
   const isMobile = useIsMobile();
 
   // Fetch user permissions for sidebar filtering
-  const { data: permissions, isLoading: permLoading } = trpc.adminRoles.myPermissions.useQuery(undefined, {
-    retry: 1,
+  const { data: permissions, isLoading: permLoading, isError: permError } = trpc.adminRoles.myPermissions.useQuery(undefined, {
+    retry: 2,
   });
+  const filteredMenuItems = useMemo(() => {
+    if (permLoading) return []; // Show nothing while loading
+    // If permissions query failed or returned empty, fallback for admin role users
+    if (!permissions || permissions.length === 0) {
+      // Admin role users or owner should see all items
+      if (user?.role === 'admin') return menuItems;
+      return [];
+    }
+    return menuItems.filter(item => hasPermission(permissions, item.perm as PermissionModule));
+  }, [permissions, permLoading, user?.role]);
   // Fetch badge counts for sidebar red dots
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, {
     refetchInterval: 30000, // Refresh every 30 seconds
+    retry: 1,
+    enabled: filteredMenuItems.length > 0, // Only fetch when sidebar has items
   });
   const badgeMap = useMemo((): Record<string, number> => {
     if (!badgeCounts) return {} as Record<string, number>;
@@ -165,15 +177,11 @@ function AdminDashboardContent({
       "/admin/furniture": Number(bc.furnitureOrders || 0),
     };
   }, [badgeCounts]);
-  const filteredMenuItems = useMemo(() => {
-    if (!permissions) return []; // Show nothing while loading
-    return menuItems.filter(item => hasPermission(permissions, item.perm as PermissionModule));
-  }, [permissions]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
 
   // Show access denied only if API returned successfully but with empty permissions
-  // and user is not admin role. If API fails (403), the error handler redirects to login.
-  const hasNoAccess = !permLoading && permissions && permissions.length === 0 && user?.role !== 'admin';
+  // and user is not admin role and not owner.
+  const hasNoAccess = !permLoading && !permError && permissions && permissions.length === 0 && user?.role !== 'admin';
   if (hasNoAccess) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">

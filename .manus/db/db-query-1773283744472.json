@@ -1,0 +1,37 @@
+{
+  "query": "SELECT * FROM users WHERE email = 'randyhuang1007@gmail.com' LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT * FROM users WHERE email = 'randyhuang1007@gmail.com' LIMIT 1;",
+  "rows": [
+    {
+      "id": "1",
+      "openId": "nKPdAaan7uVGR8s8JDuoyn",
+      "piggyId": "NULL",
+      "email": "randyhuang1007@gmail.com",
+      "name": "BBRO 軟迪",
+      "avatar": "NULL",
+      "phone": "NULL",
+      "defaultAddress": "NULL",
+      "defaultTaxId": "NULL",
+      "defaultInvoiceTitle": "NULL",
+      "permissions": "NULL",
+      "isActive": "1",
+      "loginMethod": "google",
+      "role": "admin",
+      "level": "NORMAL",
+      "referralCode": "RP1079241",
+      "referrerId": "NULL",
+      "createdAt": "2026-03-11 14:30:27",
+      "updatedAt": "2026-03-12 02:48:46",
+      "lastSignedIn": "2026-03-12 02:48:46",
+      "lineUserId": "NULL",
+      "lineDisplayName": "NULL",
+      "linePictureUrl": "NULL",
+      "lineLinkedAt": "NULL",
+      "memberNo": "RP1079241"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\topenId\tpiggyId\temail\tname\tavatar\tphone\tdefaultAddress\tdefaultTaxId\tdefaultInvoiceTitle\tpermissions\tisActive\tloginMethod\trole\tlevel\treferralCode\treferrerId\tcreatedAt\tupdatedAt\tlastSignedIn\tlineUserId\tlineDisplayName\tlinePictureUrl\tlineLinkedAt\tmemberNo\n1\tnKPdAaan7uVGR8s8JDuoyn\tNULL\trandyhuang1007@gmail.com\tBBRO 軟迪\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\t1\tgoogle\tadmin\tNORMAL\tRP1079241\tNULL\t2026-03-11 14:30:27\t2026-03-12 02:48:46\t2026-03-12 02:48:46\tNULL\tNULL\tNULL\tNULL\tRP1079241\n",
+  "stderr": "",
+  "execution_time_ms": 1604
+}

@@ -622,6 +622,13 @@ export async function deleteLineBroadcast(id: number) {
 // ─── Admin Dashboard Stats ───
 export async function getAdminDashboardStats() {
   const db = await getDb(); if (!db) return null;
+
+  // Current month boundaries
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+
   const [uc, pc, sc, ps, pd] = await Promise.all([
     db.select({ count: count() }).from(users),
     db.select({ count: count() }).from(packages),
@@ -629,12 +636,70 @@ export async function getAdminDashboardStats() {
     db.select({ count: count() }).from(shipments).where(eq(shipments.status, "AWAITING_REVIEW")),
     db.select({ count: count() }).from(transactions).where(and(eq(transactions.type, "DEPOSIT"), eq(transactions.status, "PENDING"))),
   ]);
+
+  // Monthly stats
+  const [monthUsers, monthPackages, monthShipments, lastMonthShipments] = await Promise.all([
+    db.select({ count: count() }).from(users).where(gte(users.createdAt, monthStart)),
+    db.select({ count: count() }).from(packages).where(gte(packages.createdAt, monthStart)),
+    db.select({ count: count() }).from(shipments).where(gte(shipments.createdAt, monthStart)),
+    db.select({ count: count() }).from(shipments).where(and(gte(shipments.createdAt, lastMonthStart), lte(shipments.createdAt, lastMonthEnd))),
+  ]);
+
+  // Monthly revenue (from completed shipments)
+  const [monthRevenue, lastMonthRevenue] = await Promise.all([
+    db.select({ total: sql<number>`COALESCE(SUM(${shipments.totalCost}), 0)` }).from(shipments)
+      .where(and(gte(shipments.createdAt, monthStart), eq(shipments.status, "COMPLETED"))),
+    db.select({ total: sql<number>`COALESCE(SUM(${shipments.totalCost}), 0)` }).from(shipments)
+      .where(and(gte(shipments.createdAt, lastMonthStart), lte(shipments.createdAt, lastMonthEnd), eq(shipments.status, "COMPLETED"))),
+  ]);
+
+  // Shipment status distribution
+  const statusDist = await db.select({
+    status: shipments.status,
+    count: count(),
+  }).from(shipments).groupBy(shipments.status);
+
+  // Daily shipment counts for last 30 days (for trend chart)
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const dailyShipments: { date: string; count: number }[] = await db.execute(
+    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM shipments WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
+  ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
+
+  // Daily new users for last 30 days
+  const dailyUsers: { date: string; count: number }[] = await db.execute(
+    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM users WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
+  ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
+
+  // Package status distribution
+  const pkgStatusDist = await db.select({
+    status: packages.status,
+    count: count(),
+  }).from(packages).groupBy(packages.status);
+
+  // Today's activity count
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const [todayActivity] = await db.select({ count: count() }).from(activityLogs).where(gte(activityLogs.createdAt, todayStart));
+
   return {
     totalUsers: uc[0]?.count ?? 0,
     totalPackages: pc[0]?.count ?? 0,
     totalShipments: sc[0]?.count ?? 0,
     pendingShipments: ps[0]?.count ?? 0,
     pendingDeposits: pd[0]?.count ?? 0,
+    todayActivity: todayActivity?.count ?? 0,
+    // Monthly
+    monthNewUsers: monthUsers[0]?.count ?? 0,
+    monthNewPackages: monthPackages[0]?.count ?? 0,
+    monthNewShipments: monthShipments[0]?.count ?? 0,
+    lastMonthShipments: lastMonthShipments[0]?.count ?? 0,
+    monthRevenue: Number(monthRevenue[0]?.total ?? 0),
+    lastMonthRevenue: Number(lastMonthRevenue[0]?.total ?? 0),
+    // Distributions
+    shipmentStatusDist: statusDist.map(s => ({ status: s.status, count: s.count })),
+    packageStatusDist: pkgStatusDist.map(s => ({ status: s.status, count: s.count })),
+    // Trends (last 30 days)
+    dailyShipments: dailyShipments.map(d => ({ date: String(d.date), count: d.count })),
+    dailyUsers: dailyUsers.map(d => ({ date: String(d.date), count: d.count })),
   };
 }
 

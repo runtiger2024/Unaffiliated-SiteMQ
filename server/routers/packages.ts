@@ -86,6 +86,41 @@ export const packagesRouter = router({
     .input(z.object({ trackingNumber: z.string().min(1).max(128) }))
     .query(({ input }) => searchUnclaimedPackages(input.trackingNumber)),
 
+  batchCreate: protectedProcedure
+    .input(
+      z.object({
+        packages: z.array(
+          z.object({
+            trackingNumber: z.string().max(128).default(""),
+            productName: z.string().max(256).optional(),
+            productUrl: z.string().max(512).optional(),
+            quantity: z.number().int().min(1).default(1),
+            modelNumber: z.string().max(128).optional(),
+            spec: z.string().max(256).optional(),
+            remark: z.string().max(500).optional(),
+          })
+        ).min(1).max(20),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const ids: number[] = [];
+      for (const pkg of input.packages) {
+        const id = await createPackage({
+          trackingNumber: pkg.trackingNumber || "",
+          productName: pkg.productName ?? "未命名商品",
+          quantity: pkg.quantity,
+          note: pkg.remark,
+          productUrl: pkg.productUrl,
+          modelNumber: pkg.modelNumber,
+          spec: pkg.spec,
+          userId: ctx.user.id,
+          status: "IN_TRANSIT",
+        });
+        ids.push(id);
+      }
+      return { ids, count: ids.length };
+    }),
+
   claim: protectedProcedure
     .input(z.object({ packageId: z.number() }))
     .mutation(async ({ ctx, input }) => {

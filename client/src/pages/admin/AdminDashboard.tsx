@@ -1,87 +1,342 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Package, Truck, Users, Wallet, Loader2, Activity } from "lucide-react";
+import {
+  Package, Truck, Users, Wallet, Loader2, Activity,
+  TrendingUp, TrendingDown, DollarSign, UserPlus, BarChart3,
+} from "lucide-react";
+import {
+  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+} from "recharts";
 
 export default function AdminDashboard() {
   return <AdminDashboardLayout><AdminDashboardContent /></AdminDashboardLayout>;
+}
+
+// Status label mapping
+const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+  AWAITING_REVIEW: "待審核",
+  APPROVED: "已審核",
+  PROCESSING: "處理中",
+  IN_WAREHOUSE: "已入庫",
+  SHIPPED: "已出貨",
+  IN_TRANSIT: "運送中",
+  ARRIVED: "已到港",
+  DELIVERING: "配送中",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+  RETURNED: "已退回",
+};
+
+const PKG_STATUS_LABELS: Record<string, string> = {
+  PENDING: "待處理",
+  IN_TRANSIT: "運送中",
+  IN_WAREHOUSE: "已入庫",
+  SHIPPED: "已出貨",
+  COMPLETED: "已完成",
+  EXCEPTION: "異常",
+};
+
+const PIE_COLORS = [
+  "#3b82f6", "#f59e0b", "#10b981", "#8b5cf6",
+  "#ef4444", "#06b6d4", "#ec4899", "#f97316",
+  "#14b8a6", "#6366f1", "#84cc16",
+];
+
+function StatCard({
+  title, value, icon: Icon, description, trend, trendLabel,
+}: {
+  title: string;
+  value: string | number;
+  icon: any;
+  description?: string;
+  trend?: number;
+  trendLabel?: string;
+}) {
+  const isPositive = (trend ?? 0) >= 0;
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold">{value}</div>
+        {trend !== undefined && (
+          <div className={`flex items-center gap-1 text-xs mt-1 ${isPositive ? "text-green-600" : "text-red-500"}`}>
+            {isPositive ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
+            <span>{isPositive ? "+" : ""}{trend}%</span>
+            {trendLabel && <span className="text-muted-foreground ml-1">{trendLabel}</span>}
+          </div>
+        )}
+        {description && !trend && (
+          <p className="text-xs text-muted-foreground mt-1">{description}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 function AdminDashboardContent() {
   const { data, isLoading } = trpc.admin.dashboard.useQuery();
 
   if (isLoading) {
-    return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
   }
 
   const stats = data as any;
+  if (!stats) {
+    return (
+      <div className="text-center py-20 text-muted-foreground">
+        無法載入儀表板資料
+      </div>
+    );
+  }
+
+  // Calculate month-over-month trends
+  const shipmentTrend = stats.lastMonthShipments > 0
+    ? Math.round(((stats.monthNewShipments - stats.lastMonthShipments) / stats.lastMonthShipments) * 100)
+    : stats.monthNewShipments > 0 ? 100 : 0;
+
+  const revenueTrend = stats.lastMonthRevenue > 0
+    ? Math.round(((stats.monthRevenue - stats.lastMonthRevenue) / stats.lastMonthRevenue) * 100)
+    : stats.monthRevenue > 0 ? 100 : 0;
+
+  // Prepare chart data
+  const shipmentStatusData = (stats.shipmentStatusDist || []).map((s: any) => ({
+    name: SHIPMENT_STATUS_LABELS[s.status] || s.status,
+    value: s.count,
+  }));
+
+  const pkgStatusData = (stats.packageStatusDist || []).map((s: any) => ({
+    name: PKG_STATUS_LABELS[s.status] || s.status,
+    value: s.count,
+  }));
+
+  // Fill in missing days for trend chart
+  const dailyShipmentsMap = new Map((stats.dailyShipments || []).map((d: any) => [d.date, d.count]));
+  const dailyUsersMap = new Map((stats.dailyUsers || []).map((d: any) => [d.date, d.count]));
+  const trendData: { date: string; label: string; shipments: number; users: number }[] = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().split("T")[0];
+    const label = `${d.getMonth() + 1}/${d.getDate()}`;
+    trendData.push({
+      date: key,
+      label,
+      shipments: (dailyShipmentsMap.get(key) as number) || 0,
+      users: (dailyUsersMap.get(key) as number) || 0,
+    });
+  }
+
+  const currentMonth = new Date().toLocaleDateString("zh-TW", { year: "numeric", month: "long" });
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">管理總覽</h1>
-        <p className="text-muted-foreground">系統運營數據一覽</p>
+        <h1 className="text-2xl font-bold tracking-tight">儀表板總覽</h1>
+        <p className="text-muted-foreground">系統運營數據一覽 — {currentMonth}</p>
       </div>
 
+      {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="本月營收"
+          value={`NT$ ${stats.monthRevenue?.toLocaleString() || "0"}`}
+          icon={DollarSign}
+          trend={revenueTrend}
+          trendLabel="vs 上月"
+        />
+        <StatCard
+          title="本月訂單量"
+          value={stats.monthNewShipments ?? 0}
+          icon={Truck}
+          trend={shipmentTrend}
+          trendLabel="vs 上月"
+        />
+        <StatCard
+          title="本月新會員"
+          value={stats.monthNewUsers ?? 0}
+          icon={UserPlus}
+          description={`累計會員：${stats.totalUsers?.toLocaleString()}`}
+        />
+        <StatCard
+          title="本月新包裹"
+          value={stats.monthNewPackages ?? 0}
+          icon={Package}
+          description={`累計包裹：${stats.totalPackages?.toLocaleString()}`}
+        />
+      </div>
+
+      {/* Pending items */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          title="待審核集運單"
+          value={stats.pendingShipments ?? 0}
+          icon={Truck}
+          description="需要處理"
+        />
+        <StatCard
+          title="待處理交易"
+          value={stats.pendingDeposits ?? 0}
+          icon={Wallet}
+          description="待確認入帳"
+        />
+        <StatCard
+          title="今日活動"
+          value={stats.todayActivity ?? 0}
+          icon={Activity}
+          description="操作紀錄"
+        />
+        <StatCard
+          title="總集運單"
+          value={stats.totalShipments?.toLocaleString() ?? 0}
+          icon={BarChart3}
+          description="歷史累計"
+        />
+      </div>
+
+      {/* Charts Row 1: Trend */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">總用戶數</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+          <CardHeader>
+            <CardTitle className="text-base">近 30 天訂單趨勢</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats?.totalUsers ?? 0}</div>
+            <div className="h-[280px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData}>
+                  <defs>
+                    <linearGradient id="colorShipments" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3} />
+                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+                  <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                    labelFormatter={(v) => `日期：${v}`}
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="shipments"
+                    name="集運單"
+                    stroke="#3b82f6"
+                    fillOpacity={1}
+                    fill="url(#colorShipments)"
+                    strokeWidth={2}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
           </CardContent>
         </Card>
+
         <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">總包裹數</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
+          <CardHeader>
+            <CardTitle className="text-base">近 30 天新會員趨勢</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{stats?.totalPackages ?? 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">總集運單</CardTitle>
-            <Truck className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats?.totalShipments ?? 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">待處理交易</CardTitle>
-            <Wallet className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats?.pendingTransactions ?? 0}</div>
+            <div className="h-[280px]">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={trendData}>
+                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                  <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
+                  <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                    labelFormatter={(v) => `日期：${v}`}
+                  />
+                  <Bar dataKey="users" name="新會員" fill="#10b981" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Additional stats */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {/* Charts Row 2: Pie Charts */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle className="text-lg">待審核集運單</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="text-base">集運單狀態分佈</CardTitle>
+          </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-amber-500">{stats?.pendingShipments ?? 0}</div>
+            <div className="h-[280px]">
+              {shipmentStatusData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={shipmentStatusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={2}
+                      dataKey="value"
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      {shipmentStatusData.map((_: any, i: number) => (
+                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                      formatter={(value: number) => [`${value} 筆`, "數量"]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+                  暫無集運單資料
+                </div>
+              )}
+            </div>
           </CardContent>
         </Card>
+
         <Card>
-          <CardHeader><CardTitle className="text-lg">待處理包裹</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle className="text-base">包裹狀態分佈</CardTitle>
+          </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold text-blue-500">{stats?.pendingPackages ?? 0}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle className="text-lg">今日活動</CardTitle></CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-2">
-              <Activity className="h-5 w-5 text-green-500" />
-              <span className="text-3xl font-bold text-green-500">{stats?.todayActivity ?? 0}</span>
+            <div className="h-[280px]">
+              {pkgStatusData.length > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={pkgStatusData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={2}
+                      dataKey="value"
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    >
+                      {pkgStatusData.map((_: any, i: number) => (
+                        <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                      formatter={(value: number) => [`${value} 筆`, "數量"]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+                  暫無包裹資料
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>

@@ -1,0 +1,85 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'users' ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'users' ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "openId"
+    },
+    {
+      "COLUMN_NAME": "piggyId"
+    },
+    {
+      "COLUMN_NAME": "email"
+    },
+    {
+      "COLUMN_NAME": "name"
+    },
+    {
+      "COLUMN_NAME": "avatar"
+    },
+    {
+      "COLUMN_NAME": "phone"
+    },
+    {
+      "COLUMN_NAME": "defaultAddress"
+    },
+    {
+      "COLUMN_NAME": "defaultTaxId"
+    },
+    {
+      "COLUMN_NAME": "defaultInvoiceTitle"
+    },
+    {
+      "COLUMN_NAME": "permissions"
+    },
+    {
+      "COLUMN_NAME": "isActive"
+    },
+    {
+      "COLUMN_NAME": "loginMethod"
+    },
+    {
+      "COLUMN_NAME": "role"
+    },
+    {
+      "COLUMN_NAME": "level"
+    },
+    {
+      "COLUMN_NAME": "referralCode"
+    },
+    {
+      "COLUMN_NAME": "referrerId"
+    },
+    {
+      "COLUMN_NAME": "createdAt"
+    },
+    {
+      "COLUMN_NAME": "updatedAt"
+    },
+    {
+      "COLUMN_NAME": "lastSignedIn"
+    },
+    {
+      "COLUMN_NAME": "lineUserId"
+    },
+    {
+      "COLUMN_NAME": "lineDisplayName"
+    },
+    {
+      "COLUMN_NAME": "linePictureUrl"
+    },
+    {
+      "COLUMN_NAME": "lineLinkedAt"
+    },
+    {
+      "COLUMN_NAME": "memberNo"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\nopenId\npiggyId\nemail\nname\navatar\nphone\ndefaultAddress\ndefaultTaxId\ndefaultInvoiceTitle\npermissions\nisActive\nloginMethod\nrole\nlevel\nreferralCode\nreferrerId\ncreatedAt\nupdatedAt\nlastSignedIn\nlineUserId\nlineDisplayName\nlinePictureUrl\nlineLinkedAt\nmemberNo\n",
+  "stderr": "",
+  "execution_time_ms": 1564
+}

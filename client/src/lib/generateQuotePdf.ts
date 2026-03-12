@@ -1,4 +1,5 @@
 import jsPDF from "jspdf";
+import QRCode from "qrcode";
 
 // Load Noto Sans TC font for Chinese support
 let fontLoaded = false;
@@ -25,10 +26,40 @@ async function loadChineseFont(doc: jsPDF) {
     doc.addFont("NotoSansTC-Regular.ttf", "NotoSansTC", "normal");
     fontLoaded = true;
   } catch {
-    // Fallback: use helvetica (no Chinese support)
     console.warn("Failed to load Chinese font, falling back to helvetica");
   }
 }
+
+// Load image as base64 data URL
+async function loadImageAsDataUrl(url: string): Promise<string | null> {
+  try {
+    const resp = await fetch(url, { mode: "cors" });
+    const blob = await resp.blob();
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+// Generate QR Code as data URL
+async function generateQrDataUrl(text: string): Promise<string | null> {
+  try {
+    return await QRCode.toDataURL(text, {
+      width: 200,
+      margin: 1,
+      color: { dark: "#1e293b", light: "#ffffff" },
+    });
+  } catch {
+    return null;
+  }
+}
+
+const PIGGY_LOGO_URL = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 
 interface QuotePdfOptions {
   result: any;
@@ -39,6 +70,13 @@ interface QuotePdfOptions {
 export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptions) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   await loadChineseFont(doc);
+
+  // Pre-load assets in parallel
+  const calculatorUrl = `${window.location.origin}`;
+  const [logoDataUrl, qrDataUrl] = await Promise.all([
+    loadImageAsDataUrl(PIGGY_LOGO_URL),
+    generateQrDataUrl(calculatorUrl),
+  ]);
 
   const pageWidth = 210;
   const margin = 15;
@@ -63,17 +101,29 @@ export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptio
     }
   };
 
-  // ─── Header ───
+  // ─── Header with Logo ───
   doc.setFillColor("#f8fafc");
-  doc.rect(0, 0, pageWidth, 40, "F");
+  doc.rect(0, 0, pageWidth, 44, "F");
+
+  // Add logo
+  const logoSize = 14;
+  if (logoDataUrl) {
+    try {
+      doc.addImage(logoDataUrl, "PNG", margin, y + 2, logoSize, logoSize);
+    } catch {
+      // Logo failed to load, skip
+    }
+  }
+
+  const textStartX = logoDataUrl ? margin + logoSize + 4 : margin;
 
   setFont(18);
   doc.setTextColor("#0f172a");
-  doc.text("小跑豬家具專線", margin, y + 10);
+  doc.text("小跑豬家具專線", textStartX, y + 10);
 
   setFont(10);
   doc.setTextColor("#64748b");
-  doc.text("海運運費報價單", margin, y + 18);
+  doc.text("海運運費報價單", textStartX, y + 18);
 
   // Quote info on the right
   setFont(9);
@@ -90,7 +140,7 @@ export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptio
     doc.text(`會員等級：${result.userLevelName}`, pageWidth - margin, y + 22, { align: "right" });
   }
 
-  y = 48;
+  y = 52;
 
   // ─── Items Table ───
   const items = result.allItemsData || [];
@@ -291,19 +341,47 @@ export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptio
     y += 6;
   }
 
-  // ─── Footer ───
-  checkPageBreak(20);
+  // ─── Footer with QR Code ───
+  checkPageBreak(50);
   y += 5;
   drawLine(y);
   y += 5;
 
+  // QR Code section
+  const qrSize = 28;
+  const footerTextX = margin;
+  const qrX = pageWidth - margin - qrSize;
+
+  if (qrDataUrl) {
+    try {
+      doc.addImage(qrDataUrl, "PNG", qrX, y - 2, qrSize, qrSize);
+    } catch {
+      // QR code failed, skip
+    }
+  }
+
+  // Footer text (left side, next to QR)
   setFont(8);
-  doc.setTextColor("#9ca3af");
-  doc.text("此報價單僅供參考，實際費用以出貨時的費率為準。", margin, y);
+  doc.setTextColor("#64748b");
+  doc.text("此報價單僅供參考，實際費用以出貨時的費率為準。", footerTextX, y);
   y += 4;
-  doc.text("小跑豬家具專線 — 專業海運傢俱集運服務", margin, y);
+  doc.text("小跑豬家具專線 — 專業海運傢俱集運服務", footerTextX, y);
   y += 4;
-  doc.text(`報價產生時間：${dateStr}`, margin, y);
+  doc.text(`報價產生時間：${dateStr}`, footerTextX, y);
+  y += 6;
+
+  // QR code label
+  if (qrDataUrl) {
+    setFont(7);
+    doc.setTextColor("#94a3b8");
+    doc.text("掃碼線上試算", qrX + qrSize / 2, y + 12, { align: "center" });
+  }
+
+  // Company info line
+  y += 4;
+  setFont(7);
+  doc.setTextColor("#94a3b8");
+  doc.text("兩隻老虎國際貿易有限公司 | LINE: @piggy-express | Email: 2runtigers@gmail.com", footerTextX, y);
 
   // Save
   const filename = quoteId ? `小跑豬報價單_${quoteId}.pdf` : `小跑豬報價單_${Date.now()}.pdf`;

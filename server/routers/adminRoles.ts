@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { router, adminProcedure } from "../_core/trpc";
+import { router, adminProcedure, protectedProcedure } from "../_core/trpc";
 import {
   listAdminRoles, getAdminRoleById, upsertAdminRole, deleteAdminRole,
   assignAdminRole, removeAdminRole, getUserAdminRoles, getUserPermissions,
@@ -98,7 +98,9 @@ export const adminRolesRouter = router({
     .query(({ input }) => getUserPermissions(input.userId)),
 
   // Get current user's permissions (for sidebar filtering)
-  myPermissions: adminProcedure.query(({ ctx }) => getUserPermissions(ctx.user.id)),
+  // Uses protectedProcedure (not adminProcedure) to avoid chicken-and-egg:
+  // user needs permissions to access admin, but needs admin access to query permissions
+  myPermissions: protectedProcedure.query(({ ctx }) => getUserPermissions(ctx.user.id)),
 
   // List role assignments
   assignments: adminProcedure

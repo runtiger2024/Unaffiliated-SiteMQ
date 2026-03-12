@@ -1,0 +1,6 @@
+V12 Permission Fix:
+- Homepage looks correct with rate table showing weight and volume columns
+- No TS errors
+- myPermissions now uses protectedProcedure instead of adminProcedure
+- AdminDashboardLayout now falls back to showing all items for admin role users
+- Permission fix should resolve the issue where owner can't see sidebar items

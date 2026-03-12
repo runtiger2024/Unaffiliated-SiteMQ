@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, email, role, name FROM users WHERE email = 'randyhuang1007@gmail.com' LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT id, email, role, name FROM users WHERE email = 'randyhuang1007@gmail.com' LIMIT 1;",
+  "rows": [
+    {
+      "id": "1",
+      "email": "randyhuang1007@gmail.com",
+      "role": "admin",
+      "name": "BBRO 軟迪"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temail\trole\tname\n1\trandyhuang1007@gmail.com\tadmin\tBBRO 軟迪\n",
+  "stderr": "",
+  "execution_time_ms": 1587
+}

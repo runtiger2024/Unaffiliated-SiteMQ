@@ -1,0 +1,20 @@
+Admin page debug findings:
+- The published admin page shows "請先登入" (Please login first)
+- This means the browser session is not logged in on the published site
+- The issue the user reports is that AFTER logging in, the sidebar shows no items
+- The root cause analysis:
+  1. adminProcedure checks: owner openId match -> role=admin -> has admin roles
+  2. getUserPermissions returns ["super_admin"] for owner
+  3. hasPermission checks for "super_admin" in the array -> returns true for all modules
+  4. The logic chain looks correct on paper
+  
+- Possible issues:
+  a. The myPermissions query fails silently (retry: 1) and returns undefined
+  b. The filteredMenuItems returns empty when permissions is undefined/null
+  c. Line 169: `if (!permissions) return [];` - this returns empty when permissions is still loading or undefined
+  d. If the myPermissions API call gets a 403 error, the error handler might redirect to login
+  
+- The real issue might be that on the PUBLISHED site, the adminProcedure check fails
+  because ENV.ownerOpenId might not be set correctly in production
+  
+- Need to ensure the admin check is more robust
