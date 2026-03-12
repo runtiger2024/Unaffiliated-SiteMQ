@@ -11,7 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import {
   Package, Plus, Loader2, Trash2, Edit, AlertTriangle, Weight, Ruler, Eye, ExternalLink,
-  Combine, CheckCircle2, Clock, XCircle, ArrowRight,
+  Combine, CheckCircle2, Clock, XCircle, ArrowRight, Box, Boxes,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useState, useMemo } from "react";
@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  IN_TRANSIT: { label: "運送中", color: "bg-blue-100 text-blue-700" },
+  IN_TRANSIT: { label: "已預報", color: "bg-blue-100 text-blue-700" },
   ARRIVED: { label: "已到倉", color: "bg-green-100 text-green-700" },
   PACKING: { label: "打包中", color: "bg-purple-100 text-purple-700" },
   IN_SHIPMENT: { label: "已集運", color: "bg-amber-100 text-amber-700" },
@@ -342,6 +342,31 @@ function PackagesContent() {
                           <ExternalLink className="h-3 w-3" />商品連結
                         </a>
                       )}
+                      {/* 已到倉包裹顯示分箱資訊 */}
+                      {(pkg.status === "ARRIVED" || pkg.status === "PACKING" || pkg.status === "IN_SHIPMENT") && pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
+                        <div className="mt-2 bg-muted/50 rounded-lg p-2.5 space-y-1.5">
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
+                            <Boxes className="h-3.5 w-3.5 text-primary" />
+                            分箱明細（{pkg.arrivedBoxesJson.length} 箱）
+                          </div>
+                          {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
+                            <div key={idx} className="flex items-center gap-3 text-xs text-muted-foreground pl-5">
+                              <span className="font-medium text-foreground">第 {box.boxNumber || idx + 1} 箱</span>
+                              {(box.length || box.width || box.height) && (
+                                <span className="flex items-center gap-0.5">
+                                  <Ruler className="h-3 w-3" />{box.length}×{box.width}×{box.height} cm
+                                </span>
+                              )}
+                              {box.weight && (
+                                <span className="flex items-center gap-0.5">
+                                  <Weight className="h-3 w-3" />{box.weight} kg
+                                </span>
+                              )}
+                              {box.cbm && <span>{box.cbm} CBM</span>}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div className="flex gap-1 shrink-0">
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewPkg(pkg)}>
@@ -539,6 +564,33 @@ function PackagesContent() {
                 {viewPkg.cbm && <div><span className="text-muted-foreground">材積：</span>{viewPkg.cbm} CBM</div>}
                 {viewPkg.warehouseRemark && <div className="col-span-2"><span className="text-muted-foreground">倉庫備註：</span>{viewPkg.warehouseRemark}</div>}
               </div>
+              {/* 分箱明細 */}
+              {viewPkg.arrivedBoxesJson && Array.isArray(viewPkg.arrivedBoxesJson) && viewPkg.arrivedBoxesJson.length > 0 && (
+                <div className="bg-muted/50 rounded-lg p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-sm font-medium">
+                    <Boxes className="h-4 w-4 text-primary" />
+                    分箱明細（{viewPkg.arrivedBoxesJson.length} 箱）
+                  </div>
+                  <div className="space-y-1.5">
+                    {viewPkg.arrivedBoxesJson.map((box: any, idx: number) => (
+                      <div key={idx} className="flex items-center gap-4 text-sm text-muted-foreground bg-background rounded px-3 py-2">
+                        <span className="font-medium text-foreground min-w-[4rem]">第 {box.boxNumber || idx + 1} 箱</span>
+                        {(box.length || box.width || box.height) && (
+                          <span className="flex items-center gap-1">
+                            <Ruler className="h-3.5 w-3.5" />{box.length}×{box.width}×{box.height} cm
+                          </span>
+                        )}
+                        {box.weight && (
+                          <span className="flex items-center gap-1">
+                            <Weight className="h-3.5 w-3.5" />{box.weight} kg
+                          </span>
+                        )}
+                        {box.cbm && <span>{box.cbm} CBM</span>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {viewPkg.productImages?.length > 0 && (
                 <div>
                   <p className="text-sm text-muted-foreground mb-2">商品照片</p>

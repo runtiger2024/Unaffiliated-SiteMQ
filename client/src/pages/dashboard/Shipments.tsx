@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, Clock, CreditCard, Wallet, ChevronDown, ChevronUp, Search, MapPin } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, Clock, CreditCard, Wallet, ChevronDown, ChevronUp, Search, MapPin, Boxes, Weight, Ruler } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
@@ -111,6 +111,8 @@ function ShipmentsContent() {
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
   const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "ARRIVED" });
+  const { data: packingPackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "PACKING" });
+  const { data: myPackRequests } = trpc.packRequests.myRequests.useQuery();
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: walletData } = trpc.wallet.my.useQuery();
   const { data: detail, isLoading: detailLoading } = trpc.shipments.getById.useQuery(
@@ -417,6 +419,46 @@ function ShipmentsContent() {
         </Dialog>
       </div>
 
+      {/* Packing In Progress Banner */}
+      {(() => {
+        const packingPkgs = (packingPackages as any)?.data ?? [];
+        const activeRequests = ((myPackRequests as any[]) ?? []).filter((r: any) => ["pending", "approved", "processing"].includes(r.status));
+        if (packingPkgs.length === 0 && activeRequests.length === 0) return null;
+        return (
+          <Card className="border-purple-200 bg-purple-50/50">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Boxes className="h-5 w-5 text-purple-600" />
+                <h3 className="font-semibold text-sm text-purple-800">打包審核中的包裹</h3>
+                <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">{packingPkgs.length} 件</span>
+              </div>
+              <p className="text-xs text-purple-600 mb-3">以下包裹正在等待合併打包審核，完成後將自動建立集運單</p>
+              <div className="space-y-2">
+                {packingPkgs.map((pkg: any) => (
+                  <div key={pkg.id} className="flex items-center gap-3 text-sm p-2.5 bg-white rounded-lg border border-purple-100">
+                    <Package className="h-4 w-4 text-purple-500 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-medium">{pkg.productName || "未命名"}</span>
+                        <span className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</span>
+                      </div>
+                      {pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
+                        <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+                          <span>{pkg.arrivedBoxesJson.length} 箱</span>
+                          {pkg.weight && <span className="flex items-center gap-0.5"><Weight className="h-3 w-3" />{pkg.weight} kg</span>}
+                          {pkg.cbm && <span>{pkg.cbm} CBM</span>}
+                        </div>
+                      )}
+                    </div>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 shrink-0">打包中</span>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
+
       {/* Filters */}
       <div className="flex gap-2 flex-wrap">
         <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
@@ -525,14 +567,40 @@ function ShipmentsContent() {
               {/* Packages */}
               {(detail as any).packages?.length > 0 && (
                 <div className="border rounded-lg p-4">
-                  <h4 className="font-medium text-sm mb-2">包含包裹</h4>
-                  <div className="space-y-2">
+                  <h4 className="font-medium text-sm mb-2">包含包裹 ({(detail as any).packages.length} 件)</h4>
+                  <div className="space-y-3">
                     {(detail as any).packages.map((pkg: any) => (
-                      <div key={pkg.id} className="flex items-center gap-2 text-sm p-2 bg-muted/50 rounded">
-                        <Package className="h-4 w-4 text-muted-foreground" />
-                        <span>{pkg.productName || "未命名"}</span>
-                        <span className="text-muted-foreground">({pkg.trackingNumber})</span>
-                        {pkg.weight && <span className="text-xs text-muted-foreground ml-auto">{pkg.weight}kg</span>}
+                      <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
+                        <div className="flex items-center gap-2 text-sm">
+                          <Package className="h-4 w-4 text-muted-foreground shrink-0" />
+                          <span className="font-medium">{pkg.productName || "未命名"}</span>
+                          <span className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</span>
+                          {pkg.weight && <span className="text-xs text-muted-foreground ml-auto">{pkg.weight} kg</span>}
+                        </div>
+                        {pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
+                          <div className="mt-2 pl-6 space-y-1">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                              <Boxes className="h-3 w-3" />
+                              分箱明細（{pkg.arrivedBoxesJson.length} 箱）
+                            </div>
+                            {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
+                              <div key={idx} className="flex items-center gap-3 text-xs text-muted-foreground">
+                                <span className="font-medium text-foreground">第 {box.boxNumber || idx + 1} 箱</span>
+                                {(box.length || box.width || box.height) && (
+                                  <span className="flex items-center gap-0.5">
+                                    <Ruler className="h-3 w-3" />{box.length}×{box.width}×{box.height} cm
+                                  </span>
+                                )}
+                                {box.weight && (
+                                  <span className="flex items-center gap-0.5">
+                                    <Weight className="h-3 w-3" />{box.weight} kg
+                                  </span>
+                                )}
+                                {box.cbm && <span>{box.cbm} CBM</span>}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

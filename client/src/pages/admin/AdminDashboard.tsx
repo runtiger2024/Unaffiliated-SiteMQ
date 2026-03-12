@@ -21,7 +21,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   PROCESSING: "處理中",
   IN_WAREHOUSE: "已入庫",
   SHIPPED: "已出貨",
-  IN_TRANSIT: "運送中",
+  IN_TRANSIT: "已預報",
   ARRIVED: "已到港",
   DELIVERING: "配送中",
   COMPLETED: "已完成",
@@ -31,7 +31,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
 
 const PKG_STATUS_LABELS: Record<string, string> = {
   PENDING: "待處理",
-  IN_TRANSIT: "運送中",
+  IN_TRANSIT: "已預報",
   IN_WAREHOUSE: "已入庫",
   SHIPPED: "已出貨",
   COMPLETED: "已完成",

@@ -227,7 +227,7 @@ function StatusBadge({ status }: { status: string }) {
   const config: Record<string, { bg: string; label: string }> = {
     PENDING: { bg: "bg-gray-100 text-gray-600", label: "待處理" },
     ARRIVED: { bg: "bg-green-100 text-green-700", label: "已到倉" },
-    IN_TRANSIT: { bg: "bg-blue-100 text-blue-700", label: "運送中" },
+    IN_TRANSIT: { bg: "bg-blue-100 text-blue-700", label: "已預報" },
     IN_SHIPMENT: { bg: "bg-amber-100 text-amber-700", label: "已集運" },
     DELIVERED: { bg: "bg-emerald-100 text-emerald-700", label: "已送達" },
     CANCELLED: { bg: "bg-red-100 text-red-700", label: "已取消" },
