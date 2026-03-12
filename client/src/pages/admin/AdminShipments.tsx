@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 
@@ -48,6 +49,8 @@ function AdminShipmentsContent() {
 
   const [rejectItem, setRejectItem] = useState<any>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
 
   const updateMutation = trpc.admin.shipments.updateStatus.useMutation({
     onSuccess: () => { toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); },
@@ -59,8 +62,25 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const batchDeleteMutation = trpc.admin.shipments.batchDelete.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已刪除 ${result.deleted} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆無法刪除（狀態不符）` : ""}`);
+      setSelectedIds([]); setSelectMode(false);
+      utils.admin.shipments.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
+
+  const DELETABLE = ["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"];
+  const deletableItems = items.filter((s: any) => DELETABLE.includes(s.status));
+  const toggleSelect = (id: number) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const toggleSelectAll = () => {
+    const deletableIds = deletableItems.map((s: any) => s.id);
+    setSelectedIds(prev => prev.length === deletableIds.length ? [] : deletableIds);
+  };
 
   return (
     <div className="space-y-6">
@@ -82,6 +102,34 @@ function AdminShipmentsContent() {
         </div>
       </div>
 
+      {/* Batch Actions */}
+      {items.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); }}>
+            {selectMode ? "取消選取" : "批量操作"}
+          </Button>
+          {selectMode && (
+            <>
+              <Button variant="outline" size="sm" onClick={toggleSelectAll}>
+                {selectedIds.length === deletableItems.length && deletableItems.length > 0 ? "取消全選" : "全選可刪除"}
+              </Button>
+              <Button
+                variant="destructive" size="sm"
+                disabled={selectedIds.length === 0 || batchDeleteMutation.isPending}
+                onClick={() => {
+                  if (confirm(`確定要批量刪除 ${selectedIds.length} 筆集運單？未取消的集運單將自動取消並退款，包裹將退回已入倉狀態。`)) {
+                    batchDeleteMutation.mutate({ ids: selectedIds });
+                  }
+                }}
+              >
+                {batchDeleteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                批量刪除 ({selectedIds.length})
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : items.length > 0 ? (
@@ -89,6 +137,7 @@ function AdminShipmentsContent() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left">
+                {selectMode && <th className="pb-2 w-8"></th>}
                 <th className="pb-2 font-medium text-muted-foreground">集運單號</th>
                 <th className="pb-2 font-medium text-muted-foreground">收件人</th>
                 <th className="pb-2 font-medium text-muted-foreground">狀態</th>
@@ -99,7 +148,14 @@ function AdminShipmentsContent() {
             </thead>
             <tbody>
               {items.map((s: any) => (
-                <tr key={s.id} className="border-b hover:bg-muted/50">
+                <tr key={s.id} className={`border-b hover:bg-muted/50 ${selectedIds.includes(s.id) ? "bg-primary/5" : ""}`}>
+                  {selectMode && (
+                    <td className="py-3">
+                      {DELETABLE.includes(s.status) && (
+                        <Checkbox checked={selectedIds.includes(s.id)} onCheckedChange={() => toggleSelect(s.id)} />
+                      )}
+                    </td>
+                  )}
                   <td className="py-3 font-mono text-xs">{s.shipmentNo}</td>
                   <td className="py-3">{s.recipientName}</td>
                   <td className="py-3">

@@ -190,6 +190,45 @@ export const adminRouter = router({
         }
 
         await updateShipment(id, updateData);
+
+        // When admin cancels a shipment, release packages back to RECEIVED
+        if (input.status === "CANCELLED" && shipment) {
+          const pkgs = await getShipmentPackages(id);
+          for (const pkg of pkgs) {
+            await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
+          }
+          // Refund wallet if paid by wallet
+          if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+            const wallet = await getOrCreateWallet(shipment.userId);
+            await atomicAddBalance(wallet.id, String(shipment.totalCost));
+            await createTransaction({
+              walletId: wallet.id,
+              type: "REFUND",
+              amount: String(shipment.totalCost),
+              balanceBefore: wallet.balance,
+              balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
+              description: `管理員取消集運單退款: ${shipment.shipmentNo}`,
+              status: "COMPLETED",
+            });
+          }
+          // Refund points if used
+          const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
+          if (pointsUsed > 0) {
+            const wallet = await getOrCreateWallet(shipment.userId);
+            await atomicAddPoints(wallet.id, String(pointsUsed));
+            await createTransaction({
+              walletId: wallet.id,
+              type: "POINTS_EARN",
+              amount: "0",
+              pointsChange: pointsUsed,
+              balanceBefore: wallet.points,
+              balanceAfter: String(Number(wallet.points) + pointsUsed),
+              description: `管理員取消集運單退還積分: ${shipment.shipmentNo}`,
+              status: "COMPLETED",
+            });
+          }
+        }
+
         await createActivityLog({ action: "UPDATE_SHIPMENT_STATUS", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
@@ -260,6 +299,63 @@ export const adminRouter = router({
 
         await createActivityLog({ action: "REJECT_SHIPMENT", targetId: String(input.id), details: JSON.stringify({ reason: input.returnReason }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
+      }),
+    batchDelete: adminProcedure
+      .input(z.object({ ids: z.array(z.number()).min(1).max(50) }))
+      .mutation(async ({ ctx, input }) => {
+        let deleted = 0;
+        const skipped: number[] = [];
+        for (const id of input.ids) {
+          const shipment = await getShipmentById(id);
+          if (!shipment) { skipped.push(id); continue; }
+          // Only allow deleting CANCELLED, RETURNED, or pre-payment statuses
+          if (!["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
+            skipped.push(id);
+            continue;
+          }
+          // If not already cancelled/returned, release packages and refund
+          if (["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
+            // Refund wallet if paid
+            if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+              const wallet = await getOrCreateWallet(shipment.userId);
+              await atomicAddBalance(wallet.id, String(shipment.totalCost));
+              await createTransaction({
+                walletId: wallet.id,
+                type: "REFUND",
+                amount: String(shipment.totalCost),
+                balanceBefore: wallet.balance,
+                balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
+                description: `管理員刪除集運單退款: ${shipment.shipmentNo}`,
+                status: "COMPLETED",
+              });
+            }
+            // Refund points
+            const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
+            if (pointsUsed > 0) {
+              const wallet = await getOrCreateWallet(shipment.userId);
+              await atomicAddPoints(wallet.id, String(pointsUsed));
+              await createTransaction({
+                walletId: wallet.id,
+                type: "POINTS_EARN",
+                amount: "0",
+                pointsChange: pointsUsed,
+                balanceBefore: wallet.points,
+                balanceAfter: String(Number(wallet.points) + pointsUsed),
+                description: `管理員刪除集運單退還積分: ${shipment.shipmentNo}`,
+                status: "COMPLETED",
+              });
+            }
+            // Release packages
+            const pkgs = await getShipmentPackages(id);
+            for (const pkg of pkgs) {
+              await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
+            }
+          }
+          await updateShipment(id, { status: "CANCELLED" } as any);
+          deleted++;
+        }
+        await createActivityLog({ action: "BATCH_DELETE_SHIPMENTS", targetId: input.ids.join(","), details: JSON.stringify({ deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, deleted, skipped: skipped.length };
       }),
   }),
 

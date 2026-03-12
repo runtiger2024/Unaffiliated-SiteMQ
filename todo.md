@@ -586,3 +586,27 @@
 - [x] 更新相關測試（狀態重命名後的測試修復）
 - [x] V18 新功能測試（v18-features.test.ts）14 個新測試）
 - [x] 全部 194 個測試通過（16 個測試檔案）
+
+## V19 入庫照片上傳、集運單批量刪除、取消/退回狀態修正
+
+### 1. 管理端包裹編輯加入入庫照片上傳
+- [x] AdminPackages 編輯對話框 warehouseImages 上傳功能已完整可用（V18 已實作）
+- [x] 客戶端 Packages.tsx 已能看到入庫照片（V18 已實作）
+- [x] 管理端查看詳情已能看到入庫照片（V18 已實作）
+
+### 2. 集運單取消/退回後包裹狀態修正
+- [x] 後端：客戶取消集運單時，包裹狀態改回 RECEIVED（已在 V18 實作）
+- [x] 後端：管理端 reject 退回集運單時，包裹狀態改回 RECEIVED（已在 V18 實作）
+- [x] 後端：管理端 updateStatus 設為 CANCELLED 時，釋放包裹回 RECEIVED + 退款退積分
+- [x] 前端：取消/退回後提示訊息已正確顯示
+
+### 3. 集運單批量刪除功能
+- [x] 客戶端 Shipments.tsx 加入勾選 + 批量取消功能（只能取消待審核/待付款/待處理）
+- [x] 管理端 AdminShipments.tsx 加入勾選 + 批量刪除功能（可刪除已取消/已退回/待審核/待付款/待處理）
+- [x] 後端：新增 shipments.batchCancel API（含退款退積分+釋放包裹）
+- [x] 後端：新增 admin.shipments.batchDelete API（含退款退積分+釋放包裹）
+
+### 測試
+- [x] 新增取消/退回狀態修正測試（admin updateStatus CANCELLED 釋放包裹）
+- [x] 新增批量刪除測試（batchCancel + admin batchDelete）
+- [x] 全部 206 個測試通過（17 個測試檔案）

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2 } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
@@ -105,6 +105,8 @@ function ShipmentsContent() {
   const searchString = useSearch();
   const [, navigate] = useLocation();
   const [preSelectedPkgIds, setPreSelectedPkgIds] = useState<number[]>([]);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [selectMode, setSelectMode] = useState(false);
 
   // Handle URL params: ?create=1&packageIds=1,2,3
   useEffect(() => {
@@ -133,6 +135,15 @@ function ShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const batchCancelMutation = trpc.shipments.batchCancel.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已取消 ${result.cancelled} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆無法取消（狀態不符）` : ""}`);
+      setSelectedIds([]); setSelectMode(false);
+      utils.shipments.list.invalidate(); utils.packages.list.invalidate(); utils.wallet.my.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const handleProofUpload = async (shipmentId: number) => {
     const file = proofInputRef.current?.files?.[0];
     if (!file) { toast.error("請選擇付款憑證照片"); return; }
@@ -157,6 +168,15 @@ function ShipmentsContent() {
 
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
+
+  // Cancellable statuses for batch selection
+  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"];
+  const cancellableItems = items.filter((s: any) => CANCELLABLE.includes(s.status));
+  const toggleSelect = (id: number) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  const toggleSelectAll = () => {
+    const cancellableIds = cancellableItems.map((s: any) => s.id);
+    setSelectedIds(prev => prev.length === cancellableIds.length ? [] : cancellableIds);
+  };
 
   return (
     <div className="space-y-6">
@@ -183,15 +203,51 @@ function ShipmentsContent() {
         ))}
       </div>
 
+      {/* Batch Actions */}
+      {items.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button variant="outline" size="sm" onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); }}>
+            {selectMode ? "取消選取" : "批量操作"}
+          </Button>
+          {selectMode && (
+            <>
+              <Button variant="outline" size="sm" onClick={toggleSelectAll}>
+                {selectedIds.length === cancellableItems.length && cancellableItems.length > 0 ? "取消全選" : "全選可取消"}
+              </Button>
+              <Button
+                variant="destructive" size="sm"
+                disabled={selectedIds.length === 0 || batchCancelMutation.isPending}
+                onClick={() => {
+                  if (confirm(`確定要批量取消 ${selectedIds.length} 筆集運單？取消後包裹將退回已入倉狀態，已付費用將退還。`)) {
+                    batchCancelMutation.mutate({ ids: selectedIds });
+                  }
+                }}
+              >
+                {batchCancelMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                批量取消 ({selectedIds.length})
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Shipment List */}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : items.length > 0 ? (
         <div className="space-y-3">
           {items.map((s: any) => (
-            <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => {
-              if (confirm("確定要取消此集運單？取消後包裹將釋放回待集運狀態，已付費用將退還。")) cancelMutation.mutate({ id: s.id });
-            }} />
+            <ShipmentCard
+              key={s.id}
+              shipment={s}
+              onView={() => setViewId(s.id)}
+              onCancel={() => {
+                if (confirm("確定要取消此集運單？取消後包裹將退回已入倉狀態，已付費用將退還。")) cancelMutation.mutate({ id: s.id });
+              }}
+              selectMode={selectMode}
+              selected={selectedIds.includes(s.id)}
+              onToggleSelect={() => toggleSelect(s.id)}
+            />
           ))}
           {total > 20 && (
             <div className="flex justify-center gap-2 pt-4">
@@ -911,12 +967,20 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
 }
 
 // ─── Shipment Card ───
-function ShipmentCard({ shipment: s, onView, onCancel }: { shipment: any; onView: () => void; onCancel: () => void }) {
+function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect }: {
+  shipment: any; onView: () => void; onCancel: () => void;
+  selectMode?: boolean; selected?: boolean; onToggleSelect?: () => void;
+}) {
   const [expanded, setExpanded] = useState(false);
+  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"];
+  const canSelect = selectMode && CANCELLABLE.includes(s.status);
   return (
-    <Card>
+    <Card className={selected ? "ring-2 ring-primary" : ""}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-4">
+          {canSelect && (
+            <Checkbox checked={selected} onCheckedChange={onToggleSelect} className="mt-1 shrink-0" />
+          )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <Truck className="h-4 w-4 text-muted-foreground" />

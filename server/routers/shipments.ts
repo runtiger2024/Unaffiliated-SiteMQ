@@ -448,4 +448,56 @@ export const shipmentsRouter = router({
       }
       return { success: true };
     }),
+
+  batchCancel: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      let cancelled = 0;
+      const skipped: number[] = [];
+      for (const id of input.ids) {
+        const shipment = await getShipmentById(id);
+        if (!shipment || shipment.userId !== ctx.user.id) { skipped.push(id); continue; }
+        if (!["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"].includes(shipment.status)) { skipped.push(id); continue; }
+
+        // Refund wallet if paid by wallet
+        if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+          const wallet = await getOrCreateWallet(shipment.userId);
+          await atomicAddBalance(wallet.id, String(shipment.totalCost));
+          await createTransaction({
+            walletId: wallet.id,
+            type: "REFUND",
+            amount: String(shipment.totalCost),
+            balanceBefore: wallet.balance,
+            balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
+            description: `取消集運單退款: ${shipment.shipmentNo}`,
+            status: "COMPLETED",
+          });
+        }
+
+        // Refund points if used
+        const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
+        if (pointsUsed > 0) {
+          const wallet = await getOrCreateWallet(shipment.userId);
+          await atomicAddPoints(wallet.id, String(pointsUsed));
+          await createTransaction({
+            walletId: wallet.id,
+            type: "POINTS_EARN",
+            amount: "0",
+            pointsChange: pointsUsed,
+            balanceBefore: wallet.points,
+            balanceAfter: String(Number(wallet.points) + pointsUsed),
+            description: `取消集運單退還積分: ${shipment.shipmentNo}`,
+            status: "COMPLETED",
+          });
+        }
+
+        await updateShipment(id, { status: "CANCELLED" } as any);
+        const pkgs = await getShipmentPackages(id);
+        for (const pkg of pkgs) {
+          await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
+        }
+        cancelled++;
+      }
+      return { success: true, cancelled, skipped: skipped.length };
+    }),
 });
