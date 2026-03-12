@@ -3,42 +3,43 @@ import { router, protectedProcedure } from "../_core/trpc";
 import {
   getUserById, updateUserProfile, getUserByReferralCode,
   createReferralReward, listReferralRewards,
-  getOrCreateWallet, updateWalletBalance, createTransaction,
+  getOrCreateWallet, createTransaction,
   getSettingByKey, getDb,
 } from "../db";
-import { wallets } from "../../drizzle/schema";
+import { wallets, users } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
-import crypto from "crypto";
 
-function generateReferralCode(): string {
-  return `PG${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
-}
-
+/**
+ * 推薦碼 = 會員編號 (RP 開頭)
+ * 用戶可以直接用會員編號作為推薦碼分享給好友
+ */
 export const referralRouter = router({
-  // ─── 取得我的推薦碼 ───
+  // ─── 取得我的推薦資訊（會員編號即推薦碼）───
   getMyCode: protectedProcedure
     .query(async ({ ctx }) => {
       const user = await getUserById(ctx.user.id);
       if (!user) throw new Error("使用者不存在");
 
-      // 如果還沒有推薦碼，自動生成
-      if (!user.referralCode) {
-        const code = generateReferralCode();
-        await updateUserProfile(ctx.user.id, { referralCode: code });
-        return { referralCode: code, totalRewards: 0, totalReferred: 0 };
+      // 會員編號即推薦碼
+      const referralCode = user.memberNo || user.referralCode || "生成中";
+
+      // 如果有 memberNo 但 referralCode 還沒同步，自動同步
+      if (user.memberNo && user.referralCode !== user.memberNo) {
+        await updateUserProfile(ctx.user.id, { referralCode: user.memberNo });
       }
 
       const rewards = await listReferralRewards(ctx.user.id, "referrer");
       const totalRewards = rewards.reduce((sum, r) => sum + Number(r.points || 0), 0);
 
       return {
-        referralCode: user.referralCode,
+        referralCode,
+        memberNo: user.memberNo || null,
         totalRewards,
         totalReferred: rewards.length,
       };
     }),
 
-  // ─── 使用推薦碼 ───
+  // ─── 使用推薦碼（會員編號）───
   useCode: protectedProcedure
     .input(z.object({ code: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
@@ -46,20 +47,34 @@ export const referralRouter = router({
       if (!user) throw new Error("使用者不存在");
       if (user.referrerId) throw new Error("您已經使用過推薦碼");
 
-      const referrer = await getUserByReferralCode(input.code);
-      if (!referrer) throw new Error("推薦碼不存在");
+      const code = input.code.toUpperCase().trim();
+
+      // 先用 memberNo 查找，再用 referralCode 查找
+      const db = await getDb();
+      if (!db) throw new Error("資料庫連線失敗");
+
+      let referrer: any = null;
+      const byMemberNo = await db.select().from(users).where(eq(users.memberNo, code)).limit(1);
+      if (byMemberNo.length > 0) {
+        referrer = byMemberNo[0];
+      } else {
+        referrer = await getUserByReferralCode(code);
+      }
+
+      if (!referrer) throw new Error("推薦碼不存在，請確認會員編號是否正確");
       if (referrer.id === ctx.user.id) throw new Error("不能使用自己的推薦碼");
 
       // 取得推薦獎勵設定
       const rewardSetting = await getSettingByKey("referral_reward_points");
       const rewardPoints = rewardSetting ? parseInt(rewardSetting.value) : 50;
+
       const referredRewardSetting = await getSettingByKey("referral_referred_reward_points");
       const referredRewardPoints = referredRewardSetting ? parseInt(referredRewardSetting.value) : 30;
 
       // 更新被推薦者的 referrerId
       await updateUserProfile(ctx.user.id, { referrerId: referrer.id });
 
-      // 建立推薦獎勵記錄
+      // 建立推薦獎勵記錄 - 推薦者
       await createReferralReward({
         referrerId: referrer.id,
         referredId: ctx.user.id,
@@ -71,43 +86,61 @@ export const referralRouter = router({
       // 推薦者加積分
       const referrerWallet = await getOrCreateWallet(referrer.id);
       const newReferrerPoints = String(Number(referrerWallet.points) + rewardPoints);
-      const db = await getDb();
-      if (db) {
-        await db.update(wallets).set({ points: newReferrerPoints }).where(eq(wallets.id, referrerWallet.id));
-      }
+      await db.update(wallets).set({ points: newReferrerPoints }).where(eq(wallets.id, referrerWallet.id));
       await createTransaction({
         walletId: referrerWallet.id,
         type: "POINTS_EARN",
         amount: String(rewardPoints),
         balanceBefore: referrerWallet.points,
         balanceAfter: newReferrerPoints,
-        description: `推薦好友獎勵 (${user.name || "新用戶"})`,
+        description: `推薦好友獎勵 (${user.name || "新用戶"} - ${user.memberNo || ""})`,
         status: "COMPLETED",
       });
 
       // 被推薦者加積分
+      await createReferralReward({
+        referrerId: referrer.id,
+        referredId: ctx.user.id,
+        rewardType: "signup",
+        points: String(referredRewardPoints),
+        status: "credited",
+      });
+
       const referredWallet = await getOrCreateWallet(ctx.user.id);
       const newReferredPoints = String(Number(referredWallet.points) + referredRewardPoints);
-      if (db) {
-        await db.update(wallets).set({ points: newReferredPoints }).where(eq(wallets.id, referredWallet.id));
-      }
+      await db.update(wallets).set({ points: newReferredPoints }).where(eq(wallets.id, referredWallet.id));
       await createTransaction({
         walletId: referredWallet.id,
         type: "POINTS_EARN",
         amount: String(referredRewardPoints),
         balanceBefore: referredWallet.points,
         balanceAfter: newReferredPoints,
-        description: `新用戶推薦碼獎勵`,
+        description: `新用戶推薦碼獎勵 (推薦人: ${referrer.name || ""} - ${referrer.memberNo || ""})`,
         status: "COMPLETED",
       });
 
-      return { success: true, pointsEarned: referredRewardPoints };
+      return {
+        success: true,
+        pointsEarned: referredRewardPoints,
+        referrerName: referrer.name || "好友",
+        referrerMemberNo: referrer.memberNo || "",
+      };
     }),
 
   // ─── 推薦記錄列表 ───
   myRewards: protectedProcedure
     .query(async ({ ctx }) => {
-      return listReferralRewards(ctx.user.id, "referrer");
+      const rewards = await listReferralRewards(ctx.user.id, "referrer");
+      // 附加被推薦者的會員編號
+      const enriched = await Promise.all(rewards.map(async (r: any) => {
+        const referred = await getUserById(r.referredId);
+        return {
+          ...r,
+          referredName: referred?.name || "用戶",
+          referredMemberNo: referred?.memberNo || "",
+        };
+      }));
+      return enriched;
     }),
 
   // ─── 生成分享連結 ───
@@ -115,11 +148,11 @@ export const referralRouter = router({
     .input(z.object({ origin: z.string() }))
     .query(async ({ ctx, input }) => {
       const user = await getUserById(ctx.user.id);
-      if (!user?.referralCode) {
-        const code = generateReferralCode();
-        await updateUserProfile(ctx.user.id, { referralCode: code });
-        return { link: `${input.origin}/?ref=${code}`, code };
+      // 使用會員編號作為推薦碼
+      const code = user?.memberNo || user?.referralCode || "";
+      if (user?.memberNo && user.referralCode !== user.memberNo) {
+        await updateUserProfile(ctx.user.id, { referralCode: user.memberNo });
       }
-      return { link: `${input.origin}/?ref=${user.referralCode}`, code: user.referralCode };
+      return { link: `${input.origin}/?ref=${code}`, code };
     }),
 });

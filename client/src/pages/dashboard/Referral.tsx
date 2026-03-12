@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,13 +9,14 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Gift, Copy, Share2, Users, Coins, ArrowRight,
-  QrCode, CheckCircle2, Clock,
+  IdCard, CheckCircle2, Clock, Sparkles,
 } from "lucide-react";
 import { format } from "date-fns";
 
 export default function Referral() {
   const [inputCode, setInputCode] = useState("");
   const origin = useMemo(() => window.location.origin, []);
+  const { user } = useAuth();
 
   const { data: myCode, isLoading } = trpc.referral.getMyCode.useQuery();
   const { data: shareLink } = trpc.referral.getShareLink.useQuery({ origin });
@@ -29,9 +31,10 @@ export default function Referral() {
   });
 
   const handleCopyCode = () => {
-    if (myCode?.referralCode) {
-      navigator.clipboard.writeText(myCode.referralCode);
-      toast.success("推薦碼已複製到剪貼簿");
+    const code = myCode?.referralCode || (user as any)?.memberNo;
+    if (code) {
+      navigator.clipboard.writeText(code);
+      toast.success("會員編號已複製到剪貼簿");
     }
   };
 
@@ -43,11 +46,12 @@ export default function Referral() {
   };
 
   const handleShare = async () => {
+    const code = myCode?.referralCode || (user as any)?.memberNo;
     if (shareLink?.link && navigator.share) {
       try {
         await navigator.share({
           title: "小跑豬物流 - 邀請好友",
-          text: `使用我的推薦碼 ${myCode?.referralCode} 加入小跑豬物流，雙方都能獲得積分獎勵！`,
+          text: `使用我的會員編號 ${code} 加入小跑豬物流，雙方都能獲得積分獎勵！`,
           url: shareLink.link,
         });
       } catch {
@@ -58,31 +62,43 @@ export default function Referral() {
     }
   };
 
+  const memberNo = myCode?.memberNo || (user as any)?.memberNo || "";
+  const referralCode = myCode?.referralCode || memberNo;
+
   return (
     <UserDashboardLayout>
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold">推薦好友</h1>
-          <p className="text-muted-foreground mt-1">邀請好友加入，雙方都能獲得積分獎勵</p>
+          <p className="text-muted-foreground mt-1">分享您的會員編號，邀請好友加入，雙方都能獲得積分獎勵</p>
         </div>
 
-        {/* 我的推薦碼 */}
-        <Card className="border-primary/20 bg-primary/5">
+        {/* 會員編號 + 推薦碼 */}
+        <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10">
           <CardContent className="p-6">
             <div className="flex flex-col md:flex-row items-center gap-6">
               <div className="flex-shrink-0">
                 <div className="w-20 h-20 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Gift className="w-10 h-10 text-primary" />
+                  <IdCard className="w-10 h-10 text-primary" />
                 </div>
               </div>
               <div className="flex-1 text-center md:text-left">
-                <h2 className="text-lg font-semibold mb-1">我的推薦碼</h2>
-                <div className="flex items-center justify-center md:justify-start gap-3 mb-3">
-                  <span className="text-3xl font-mono font-bold text-primary tracking-wider">
-                    {isLoading ? "..." : myCode?.referralCode || "生成中"}
-                  </span>
-                  <Button variant="outline" size="sm" onClick={handleCopyCode}>
+                <div className="flex items-center justify-center md:justify-start gap-2 mb-1">
+                  <h2 className="text-lg font-semibold">我的會員編號</h2>
+                  <Badge variant="outline" className="text-xs">即推薦碼</Badge>
+                </div>
+                <p className="text-sm text-muted-foreground mb-3">
+                  將此會員編號分享給好友，好友輸入後即可獲得積分獎勵
+                </p>
+                <div className="flex items-center justify-center md:justify-start gap-3 mb-4">
+                  <div className="bg-background border-2 border-primary/30 rounded-lg px-6 py-3">
+                    <span className="text-3xl font-mono font-bold text-primary tracking-widest">
+                      {isLoading ? "..." : referralCode}
+                    </span>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={handleCopyCode} className="gap-1">
                     <Copy className="w-4 h-4" />
+                    複製
                   </Button>
                 </div>
                 <div className="flex flex-wrap gap-2 justify-center md:justify-start">
@@ -140,15 +156,18 @@ export default function Referral() {
         {/* 使用推薦碼 */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">使用推薦碼</CardTitle>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-primary" />
+              輸入好友的會員編號
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground mb-3">
-              如果您是被好友推薦的，請輸入推薦碼以獲得積分獎勵（每位用戶僅能使用一次）
+              如果您是被好友推薦的，請輸入好友的會員編號（RP 開頭）以獲得積分獎勵。每位用戶僅能使用一次。
             </p>
             <div className="flex gap-2 max-w-md">
               <Input
-                placeholder="輸入推薦碼..."
+                placeholder="輸入會員編號，例如 RP1079241"
                 value={inputCode}
                 onChange={(e) => setInputCode(e.target.value.toUpperCase())}
                 className="font-mono"
@@ -157,7 +176,7 @@ export default function Referral() {
                 onClick={() => useCodeMutation.mutate({ code: inputCode })}
                 disabled={!inputCode || useCodeMutation.isPending}
               >
-                {useCodeMutation.isPending ? "處理中..." : "使用"}
+                {useCodeMutation.isPending ? "處理中..." : "確認使用"}
               </Button>
             </div>
           </CardContent>
@@ -166,22 +185,22 @@ export default function Referral() {
         {/* 獎勵規則 */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">獎勵規則</CardTitle>
+            <CardTitle className="text-lg">推薦獎勵規則</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
                 <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold flex-shrink-0">1</div>
                 <div>
-                  <p className="font-medium">分享推薦碼</p>
-                  <p className="text-sm text-muted-foreground">將您的推薦碼或邀請連結分享給好友</p>
+                  <p className="font-medium">分享會員編號</p>
+                  <p className="text-sm text-muted-foreground">將您的會員編號或邀請連結分享給好友</p>
                 </div>
               </div>
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
                 <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold flex-shrink-0">2</div>
                 <div>
-                  <p className="font-medium">好友註冊</p>
-                  <p className="text-sm text-muted-foreground">好友使用推薦碼完成註冊</p>
+                  <p className="font-medium">好友輸入編號</p>
+                  <p className="text-sm text-muted-foreground">好友在「推薦好友」頁面輸入您的會員編號</p>
                 </div>
               </div>
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
@@ -205,7 +224,7 @@ export default function Referral() {
               <div className="text-center py-8 text-muted-foreground">
                 <Users className="w-10 h-10 mx-auto mb-2 opacity-50" />
                 <p>尚無推薦紀錄</p>
-                <p className="text-sm">快分享推薦碼給好友吧！</p>
+                <p className="text-sm">快分享會員編號給好友吧！</p>
               </div>
             ) : (
               <div className="space-y-3">
@@ -219,6 +238,11 @@ export default function Referral() {
                         <p className="font-medium text-sm">
                           {r.rewardType === "signup" ? "好友註冊獎勵" :
                            r.rewardType === "first_shipment" ? "首次集運獎勵" : "集運獎勵"}
+                          {r.referredMemberNo && (
+                            <span className="text-muted-foreground ml-1">
+                              ({r.referredName} - {r.referredMemberNo})
+                            </span>
+                          )}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {format(new Date(r.createdAt), "yyyy/MM/dd HH:mm")}

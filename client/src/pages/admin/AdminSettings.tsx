@@ -1,11 +1,13 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Settings, Loader2, Save, Plus, Trash2 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -13,107 +15,386 @@ export default function AdminSettings() {
   return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
 }
 
+// ─── Setting Section Component ───
+function SettingField({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="text-sm font-medium">{label}</Label>
+      {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      {children}
+    </div>
+  );
+}
+
 function AdminSettingsContent() {
   const utils = trpc.useUtils();
-  const { data: settings, isLoading } = trpc.admin.settings.list.useQuery({});
-  const [editValues, setEditValues] = useState<Record<string, string>>({});
-  const [newKey, setNewKey] = useState("");
-  const [newValue, setNewValue] = useState("");
-  const [newCategory, setNewCategory] = useState("");
+  const { data: allSettings, isLoading } = trpc.admin.settings.list.useQuery({});
 
   const upsertMutation = trpc.admin.settings.upsert.useMutation({
     onSuccess: () => { toast.success("設定已儲存"); utils.admin.settings.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
+  // ─── State for each settings group ───
+  const [companyInfo, setCompanyInfo] = useState({
+    companyName: "跑得快國際貿易",
+    companyPhone: "",
+    companyEmail: "",
+    companyAddress: "",
+    lineOfficialUrl: "",
+    facebookUrl: "",
+    instagramUrl: "",
+  });
+
+  const [warehouseInfo, setWarehouseInfo] = useState({
+    recipient: "小跑豬+[您的姓名]",
+    phone: "13652554906",
+    zip: "523920",
+    address: "广东省东莞市虎门镇龙眼工业路28号139鋪",
+  });
+
+  const [bankInfo, setBankInfo] = useState({
+    bankName: "第一銀行 (007)",
+    branch: "台南分行",
+    account: "60110066477",
+    holder: "跑得快國際貿易",
+  });
+
+  const [announcement, setAnnouncement] = useState({
+    enabled: false,
+    text: "",
+    color: "info" as string,
+  });
+
+  const [procurementConfig, setProcurementConfig] = useState({
+    exchangeRate: 4.65,
+    serviceFeeRate: 0.05,
+    minServiceFee: 500,
+  });
+
+  const [memberConfig, setMemberConfig] = useState({
+    memberNoPrefix: "RP",
+    memberNoStart: 1079241,
+    defaultLevel: "NORMAL",
+    enableReferral: true,
+    referrerPoints: 100,
+    refereePoints: 50,
+    pointsPerShipment: 10,
+    maxMonthlyReferralPoints: 1000,
+  });
+
+  // ─── Load settings from DB ───
   useEffect(() => {
-    if (settings) {
-      const vals: Record<string, string> = {};
-      (settings as any[]).forEach((s: any) => {
-        vals[s.key] = typeof s.value === "string" ? s.value : JSON.stringify(s.value);
-      });
-      setEditValues(vals);
+    if (!allSettings) return;
+    const settingsMap: Record<string, any> = {};
+    (allSettings as any[]).forEach((s: any) => { settingsMap[s.key] = s.value; });
+
+    if (settingsMap.company_info) {
+      try { setCompanyInfo(prev => ({ ...prev, ...(typeof settingsMap.company_info === "string" ? JSON.parse(settingsMap.company_info) : settingsMap.company_info) })); } catch {}
     }
-  }, [settings]);
+    if (settingsMap.warehouse_info) {
+      try { setWarehouseInfo(typeof settingsMap.warehouse_info === "string" ? JSON.parse(settingsMap.warehouse_info) : settingsMap.warehouse_info); } catch {}
+    }
+    if (settingsMap.bank_info) {
+      try { setBankInfo(typeof settingsMap.bank_info === "string" ? JSON.parse(settingsMap.bank_info) : settingsMap.bank_info); } catch {}
+    }
+    if (settingsMap.announcement) {
+      try { setAnnouncement(typeof settingsMap.announcement === "string" ? JSON.parse(settingsMap.announcement) : settingsMap.announcement); } catch {}
+    }
+    if (settingsMap.furniture_config) {
+      try { setProcurementConfig(typeof settingsMap.furniture_config === "string" ? JSON.parse(settingsMap.furniture_config) : settingsMap.furniture_config); } catch {}
+    }
+    if (settingsMap.member_config) {
+      try { setMemberConfig(prev => ({ ...prev, ...(typeof settingsMap.member_config === "string" ? JSON.parse(settingsMap.member_config) : settingsMap.member_config) })); } catch {}
+    }
+  }, [allSettings]);
 
-  const handleSave = (key: string, category?: string) => {
-    const val = editValues[key];
-    let parsed: any = val;
-    try { parsed = JSON.parse(val); } catch { parsed = val; }
-    upsertMutation.mutate({ key, value: parsed, category });
+  const saveSection = (key: string, value: any, category: string) => {
+    upsertMutation.mutate({ key, value: JSON.stringify(value), category });
   };
 
-  const handleAddNew = () => {
-    if (!newKey.trim()) { toast.error("請輸入設定鍵名"); return; }
-    let parsed: any = newValue;
-    try { parsed = JSON.parse(newValue); } catch { parsed = newValue; }
-    upsertMutation.mutate({ key: newKey, value: parsed, category: newCategory || undefined });
-    setNewKey(""); setNewValue(""); setNewCategory("");
-  };
-
-  const items = (settings as any[]) ?? [];
-  const grouped = items.reduce((acc: Record<string, any[]>, s: any) => {
-    const cat = s.category || "general";
-    if (!acc[cat]) acc[cat] = [];
-    acc[cat].push(s);
-    return acc;
-  }, {});
+  if (isLoading) {
+    return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
+  }
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">系統設定</h1>
-        <p className="text-muted-foreground">管理系統配置參數</p>
+        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+          <Settings className="h-6 w-6 text-primary" /> 系統設定
+        </h1>
+        <p className="text-muted-foreground text-sm mt-1">管理系統各項配置參數，所有設定修改後即時生效</p>
       </div>
 
-      {isLoading ? (
-        <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-      ) : (
-        <>
-          {Object.entries(grouped).map(([category, catSettings]) => (
-            <Card key={category}>
-              <CardHeader>
-                <CardTitle className="text-lg capitalize">{category === "general" ? "一般設定" : category}</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {(catSettings as any[]).map((s: any) => (
-                  <div key={s.key} className="flex items-end gap-3">
-                    <div className="flex-1">
-                      <Label className="text-xs text-muted-foreground">{s.key}{s.description ? ` - ${s.description}` : ""}</Label>
-                      <Input
-                        value={editValues[s.key] ?? ""}
-                        onChange={(e) => setEditValues(v => ({ ...v, [s.key]: e.target.value }))}
-                      />
-                    </div>
-                    <Button size="sm" onClick={() => handleSave(s.key, s.category)} disabled={upsertMutation.isPending}>
-                      <Save className="h-3.5 w-3.5 mr-1" />儲存
-                    </Button>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
-          ))}
+      <Tabs defaultValue="company" className="space-y-4">
+        <TabsList className="grid grid-cols-3 lg:grid-cols-6 h-auto">
+          <TabsTrigger value="company" className="text-xs gap-1"><Building2 className="h-3.5 w-3.5" />公司資訊</TabsTrigger>
+          <TabsTrigger value="warehouse" className="text-xs gap-1"><Warehouse className="h-3.5 w-3.5" />倉庫設定</TabsTrigger>
+          <TabsTrigger value="bank" className="text-xs gap-1"><Landmark className="h-3.5 w-3.5" />銀行帳戶</TabsTrigger>
+          <TabsTrigger value="announcement" className="text-xs gap-1"><Megaphone className="h-3.5 w-3.5" />公告管理</TabsTrigger>
+          <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />傢俱代購</TabsTrigger>
+          <TabsTrigger value="member" className="text-xs gap-1"><Shield className="h-3.5 w-3.5" />會員設定</TabsTrigger>
+        </TabsList>
 
-          {/* Add new setting */}
+        {/* ─── 公司資訊 ─── */}
+        <TabsContent value="company">
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <Plus className="h-5 w-5" />新增設定
-              </CardTitle>
+              <CardTitle className="text-lg">公司基本資訊</CardTitle>
+              <CardDescription>設定公司名稱、聯絡方式和社群連結，這些資訊會顯示在網站各處</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-3 gap-3">
-                <div><Label>鍵名 *</Label><Input value={newKey} onChange={(e) => setNewKey(e.target.value)} placeholder="setting_key" /></div>
-                <div><Label>值 *</Label><Input value={newValue} onChange={(e) => setNewValue(e.target.value)} placeholder="設定值" /></div>
-                <div><Label>分類</Label><Input value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="general" /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SettingField label="公司名稱" description="顯示在網站標題和發票上">
+                  <Input value={companyInfo.companyName} onChange={(e) => setCompanyInfo(v => ({ ...v, companyName: e.target.value }))} />
+                </SettingField>
+                <SettingField label="聯絡電話" description="客服電話號碼">
+                  <Input value={companyInfo.companyPhone} onChange={(e) => setCompanyInfo(v => ({ ...v, companyPhone: e.target.value }))} placeholder="02-1234-5678" />
+                </SettingField>
+                <SettingField label="聯絡信箱" description="客服 Email 信箱">
+                  <Input value={companyInfo.companyEmail} onChange={(e) => setCompanyInfo(v => ({ ...v, companyEmail: e.target.value }))} placeholder="service@piggy.com" />
+                </SettingField>
+                <SettingField label="公司地址" description="台灣辦公室地址">
+                  <Input value={companyInfo.companyAddress} onChange={(e) => setCompanyInfo(v => ({ ...v, companyAddress: e.target.value }))} placeholder="台北市..." />
+                </SettingField>
               </div>
-              <Button onClick={handleAddNew} disabled={upsertMutation.isPending}>
-                {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}新增
-              </Button>
+              <div className="border-t pt-4">
+                <p className="text-sm font-medium mb-3">社群連結</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <SettingField label="LINE 官方帳號" description="LINE@ 連結">
+                    <Input value={companyInfo.lineOfficialUrl} onChange={(e) => setCompanyInfo(v => ({ ...v, lineOfficialUrl: e.target.value }))} placeholder="https://line.me/R/ti/p/..." />
+                  </SettingField>
+                  <SettingField label="Facebook 粉絲頁" description="FB 專頁網址">
+                    <Input value={companyInfo.facebookUrl} onChange={(e) => setCompanyInfo(v => ({ ...v, facebookUrl: e.target.value }))} placeholder="https://facebook.com/..." />
+                  </SettingField>
+                  <SettingField label="Instagram" description="IG 帳號網址">
+                    <Input value={companyInfo.instagramUrl} onChange={(e) => setCompanyInfo(v => ({ ...v, instagramUrl: e.target.value }))} placeholder="https://instagram.com/..." />
+                  </SettingField>
+                </div>
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("company_info", companyInfo, "company")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存公司資訊
+                </Button>
+              </div>
             </CardContent>
           </Card>
-        </>
-      )}
+        </TabsContent>
+
+        {/* ─── 倉庫設定 ─── */}
+        <TabsContent value="warehouse">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">大陸倉庫資訊</CardTitle>
+              <CardDescription>會員寄送包裹的收件地址，顯示在首頁和會員面板中</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SettingField label="收件人" description="倉庫收件人名稱格式">
+                  <Input value={warehouseInfo.recipient} onChange={(e) => setWarehouseInfo(v => ({ ...v, recipient: e.target.value }))} />
+                </SettingField>
+                <SettingField label="聯絡電話" description="倉庫聯絡電話">
+                  <Input value={warehouseInfo.phone} onChange={(e) => setWarehouseInfo(v => ({ ...v, phone: e.target.value }))} />
+                </SettingField>
+                <SettingField label="郵遞區號" description="倉庫所在地郵遞區號">
+                  <Input value={warehouseInfo.zip} onChange={(e) => setWarehouseInfo(v => ({ ...v, zip: e.target.value }))} />
+                </SettingField>
+                <SettingField label="詳細地址" description="倉庫完整地址">
+                  <Input value={warehouseInfo.address} onChange={(e) => setWarehouseInfo(v => ({ ...v, address: e.target.value }))} />
+                </SettingField>
+              </div>
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                <p>修改倉庫地址後，首頁和會員面板中的倉庫資訊會即時更新。請確保地址正確，以免會員寄錯地址。</p>
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("warehouse_info", warehouseInfo, "warehouse")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存倉庫設定
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ─── 銀行帳戶 ─── */}
+        <TabsContent value="bank">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">收款銀行帳戶</CardTitle>
+              <CardDescription>會員使用銀行轉帳付款時顯示的收款帳戶資訊</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <SettingField label="銀行名稱" description="銀行全名（含代碼）">
+                  <Input value={bankInfo.bankName} onChange={(e) => setBankInfo(v => ({ ...v, bankName: e.target.value }))} placeholder="第一銀行 (007)" />
+                </SettingField>
+                <SettingField label="分行名稱" description="開戶分行">
+                  <Input value={bankInfo.branch} onChange={(e) => setBankInfo(v => ({ ...v, branch: e.target.value }))} placeholder="台南分行" />
+                </SettingField>
+                <SettingField label="帳號" description="銀行帳號">
+                  <Input value={bankInfo.account} onChange={(e) => setBankInfo(v => ({ ...v, account: e.target.value }))} placeholder="60110066477" />
+                </SettingField>
+                <SettingField label="戶名" description="帳戶持有人名稱">
+                  <Input value={bankInfo.holder} onChange={(e) => setBankInfo(v => ({ ...v, holder: e.target.value }))} placeholder="跑得快國際貿易" />
+                </SettingField>
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("bank_info", bankInfo, "payment")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存銀行帳戶
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ─── 公告管理 ─── */}
+        <TabsContent value="announcement">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">首頁公告</CardTitle>
+              <CardDescription>在首頁頂部顯示重要公告訊息，適合通知運費調整、休假公告等</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center gap-3">
+                <Switch checked={announcement.enabled} onCheckedChange={(v) => setAnnouncement(a => ({ ...a, enabled: v }))} />
+                <Label>{announcement.enabled ? "公告已啟用" : "公告已停用"}</Label>
+              </div>
+              {announcement.enabled && (
+                <>
+                  <SettingField label="公告內容" description="顯示在首頁頂部的公告文字">
+                    <Textarea value={announcement.text} onChange={(e) => setAnnouncement(a => ({ ...a, text: e.target.value }))} placeholder="輸入公告內容..." rows={3} />
+                  </SettingField>
+                  <SettingField label="公告樣式" description="公告的顏色風格">
+                    <div className="flex gap-2">
+                      {[
+                        { value: "info", label: "藍色（資訊）", bg: "bg-blue-100 text-blue-700" },
+                        { value: "warning", label: "黃色（警告）", bg: "bg-amber-100 text-amber-700" },
+                        { value: "success", label: "綠色（成功）", bg: "bg-emerald-100 text-emerald-700" },
+                        { value: "error", label: "紅色（緊急）", bg: "bg-red-100 text-red-700" },
+                      ].map(opt => (
+                        <button
+                          key={opt.value}
+                          onClick={() => setAnnouncement(a => ({ ...a, color: opt.value }))}
+                          className={`px-3 py-1.5 rounded-md text-xs font-medium border-2 transition-all ${opt.bg} ${announcement.color === opt.value ? "border-primary ring-2 ring-primary/20" : "border-transparent"}`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </SettingField>
+                  {announcement.text && (
+                    <div className={`p-3 rounded-lg text-sm ${
+                      announcement.color === "warning" ? "bg-amber-50 text-amber-700" :
+                      announcement.color === "success" ? "bg-emerald-50 text-emerald-700" :
+                      announcement.color === "error" ? "bg-red-50 text-red-700" :
+                      "bg-blue-50 text-blue-700"
+                    }`}>
+                      <p className="font-medium text-xs mb-1">預覽效果：</p>
+                      {announcement.text}
+                    </div>
+                  )}
+                </>
+              )}
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("announcement", announcement, "display")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存公告設定
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ─── 傢俱代購設定 ─── */}
+        <TabsContent value="procurement">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">傢俱代購參數</CardTitle>
+              <CardDescription>設定傢俱代購服務的匯率、服務費率等計算參數</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <SettingField label="人民幣匯率 (RMB → TWD)" description="用於將人民幣商品價格換算為台幣">
+                  <Input type="number" step="0.01" value={procurementConfig.exchangeRate} onChange={(e) => setProcurementConfig(v => ({ ...v, exchangeRate: Number(e.target.value) }))} />
+                </SettingField>
+                <SettingField label="代購服務費率" description={`目前為 ${(procurementConfig.serviceFeeRate * 100).toFixed(0)}%，即商品總價的 ${(procurementConfig.serviceFeeRate * 100).toFixed(0)}%`}>
+                  <Input type="number" step="0.01" value={procurementConfig.serviceFeeRate} onChange={(e) => setProcurementConfig(v => ({ ...v, serviceFeeRate: Number(e.target.value) }))} />
+                </SettingField>
+                <SettingField label="最低服務費 (TWD)" description="代購服務費不低於此金額">
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
+                    <Input type="number" value={procurementConfig.minServiceFee} onChange={(e) => setProcurementConfig(v => ({ ...v, minServiceFee: Number(e.target.value) }))} className="pl-10" />
+                  </div>
+                </SettingField>
+              </div>
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 text-blue-700 text-sm">
+                <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                <p>代購總費用 = 商品價格(RMB) × 匯率 + MAX(商品價格(TWD) × 服務費率, 最低服務費)</p>
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("furniture_config", procurementConfig, "procurement")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存代購設定
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ─── 會員設定 ─── */}
+        <TabsContent value="member">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">會員與推薦設定</CardTitle>
+              <CardDescription>設定會員編號規則和推薦獎勵機制</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div>
+                <p className="text-sm font-medium mb-3">會員編號規則</p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <SettingField label="編號前綴" description="會員編號的固定前綴">
+                    <Input value={memberConfig.memberNoPrefix} onChange={(e) => setMemberConfig(v => ({ ...v, memberNoPrefix: e.target.value }))} disabled />
+                  </SettingField>
+                  <SettingField label="起始編號" description="第一位會員的編號數字">
+                    <Input type="number" value={memberConfig.memberNoStart} onChange={(e) => setMemberConfig(v => ({ ...v, memberNoStart: Number(e.target.value) }))} disabled />
+                  </SettingField>
+                  <SettingField label="預設等級" description="新會員的預設等級">
+                    <Input value={memberConfig.defaultLevel} onChange={(e) => setMemberConfig(v => ({ ...v, defaultLevel: e.target.value }))} />
+                  </SettingField>
+                </div>
+              </div>
+              <div className="border-t pt-4">
+                <div className="flex items-center gap-3 mb-4">
+                  <Switch checked={memberConfig.enableReferral} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
+                  <div>
+                    <Label className="text-sm font-medium">啟用推薦獎勵</Label>
+                    <p className="text-xs text-muted-foreground">會員可透過分享會員編號邀請好友，雙方獲得積分獎勵</p>
+                  </div>
+                </div>
+                {memberConfig.enableReferral && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <SettingField label="推薦者獎勵積分" description="推薦成功後推薦者獲得的積分">
+                      <Input type="number" value={memberConfig.referrerPoints} onChange={(e) => setMemberConfig(v => ({ ...v, referrerPoints: Number(e.target.value) }))} />
+                    </SettingField>
+                    <SettingField label="被推薦者獎勵積分" description="新會員使用推薦碼註冊獲得的積分">
+                      <Input type="number" value={memberConfig.refereePoints} onChange={(e) => setMemberConfig(v => ({ ...v, refereePoints: Number(e.target.value) }))} />
+                    </SettingField>
+                    <SettingField label="每筆集運單獎勵" description="被推薦者每完成一筆集運單，推薦者獲得的積分">
+                      <Input type="number" value={memberConfig.pointsPerShipment} onChange={(e) => setMemberConfig(v => ({ ...v, pointsPerShipment: Number(e.target.value) }))} />
+                    </SettingField>
+                    <SettingField label="每月推薦上限" description="每月透過推薦可獲得的最高積分">
+                      <Input type="number" value={memberConfig.maxMonthlyReferralPoints} onChange={(e) => setMemberConfig(v => ({ ...v, maxMonthlyReferralPoints: Number(e.target.value) }))} />
+                    </SettingField>
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("member_config", memberConfig, "member")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存會員設定
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

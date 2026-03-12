@@ -32,6 +32,7 @@ export const users = mysqlTable(
     loginMethod: varchar("loginMethod", { length: 64 }),
     role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
     level: varchar("level", { length: 16 }).default("NORMAL").notNull(),
+    memberNo: varchar("memberNo", { length: 16 }).unique(),
     referralCode: varchar("referralCode", { length: 32 }).unique(),
     referrerId: int("referrerId"),
     lineUserId: varchar("lineUserId", { length: 128 }),

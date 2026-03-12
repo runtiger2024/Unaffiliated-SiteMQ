@@ -559,7 +559,7 @@ export default function Home() {
                 配送目的地 <span className="text-destructive">*</span>
               </Label>
               <Select value={deliveryRate} onValueChange={setDeliveryRate}>
-                <SelectTrigger><SelectValue placeholder="--- 請選擇配送地區 ---" /></SelectTrigger>
+                <SelectTrigger><SelectValue placeholder="--- 請選擇偏遠地區派送 ---" /></SelectTrigger>
                 <SelectContent>
                   {deliveryOptions.map((opt, i) => (
                     <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>

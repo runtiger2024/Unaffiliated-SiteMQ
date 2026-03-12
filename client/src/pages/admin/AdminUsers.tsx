@@ -50,7 +50,7 @@ function AdminUsersContent() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left">
-                <th className="pb-2 font-medium text-muted-foreground">ID</th>
+                <th className="pb-2 font-medium text-muted-foreground">會員編號</th>
                 <th className="pb-2 font-medium text-muted-foreground">姓名</th>
                 <th className="pb-2 font-medium text-muted-foreground">Email</th>
                 <th className="pb-2 font-medium text-muted-foreground">角色</th>
@@ -62,7 +62,7 @@ function AdminUsersContent() {
             <tbody>
               {items.map((u: any) => (
                 <tr key={u.id} className="border-b hover:bg-muted/50">
-                  <td className="py-3 text-muted-foreground">{u.id}</td>
+                  <td className="py-3 font-mono text-primary font-semibold">{u.memberNo || "-"}</td>
                   <td className="py-3">{u.name || "-"}</td>
                   <td className="py-3 text-muted-foreground">{u.email}</td>
                   <td className="py-3">
@@ -103,7 +103,8 @@ function AdminUsersContent() {
 
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>編輯用戶 - {editItem?.email}</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>編輯用戶 - {editItem?.memberNo || editItem?.email}</DialogTitle></DialogHeader>
+          {editItem?.memberNo && <p className="text-sm text-muted-foreground">會員編號：<span className="font-mono font-semibold text-primary">{editItem.memberNo}</span></p>}
           <div className="space-y-4">
             <div><Label>姓名</Label><Input value={editForm.name} onChange={(e) => setEditForm(f => ({ ...f, name: e.target.value }))} /></div>
             <div><Label>電話</Label><Input value={editForm.phone} onChange={(e) => setEditForm(f => ({ ...f, phone: e.target.value }))} /></div>

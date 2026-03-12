@@ -39,6 +39,15 @@ export async function getDb() {
 }
 
 // ─── Users ───
+export async function generateMemberNo(): Promise<string> {
+  const db = await getDb();
+  if (!db) return "RP1079241";
+  const BASE = 1079241;
+  const [result] = await db.select({ count: sql<number>`COUNT(*)` }).from(users).where(sql`${users.memberNo} IS NOT NULL`);
+  const nextNum = BASE + (result?.count ?? 0);
+  return `RP${nextNum}`;
+}
+
 export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) throw new Error("User openId is required");
   const db = await getDb();
@@ -53,6 +62,14 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
+  // Generate memberNo for new users
+  const existing = await db.select({ id: users.id, memberNo: users.memberNo }).from(users).where(eq(users.openId, user.openId)).limit(1);
+  if (existing.length === 0) {
+    // New user - assign memberNo and referralCode
+    const memberNo = await generateMemberNo();
+    values.memberNo = memberNo;
+    values.referralCode = memberNo; // Use memberNo as referralCode
+  }
   await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 

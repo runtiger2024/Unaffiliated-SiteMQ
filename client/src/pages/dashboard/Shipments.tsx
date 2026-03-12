@@ -280,9 +280,9 @@ function ShipmentsContent() {
                 </div>
               </div>
 
-              {/* Step 3: 配送地區 */}
+              {/* Step 3: 偏遠地區派送 */}
               <div className="border rounded-lg p-4 space-y-3">
-                <h3 className="font-semibold text-sm">配送地區</h3>
+                <h3 className="font-semibold text-sm">偏遠地區派送</h3>
                 <select
                   className="w-full border rounded-md px-3 py-2 text-sm bg-background"
                   value={deliveryRate}
@@ -299,7 +299,7 @@ function ShipmentsContent() {
                 </select>
                 {parseInt(deliveryRate) > 0 && (
                   <p className="text-sm text-amber-600 bg-amber-50 p-2 rounded">
-                    偏遠地區加收 NT$ {deliveryRate}/方
+                    偏遠地區派送費 NT$ {deliveryRate}/方
                   </p>
                 )}
               </div>

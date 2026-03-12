@@ -214,7 +214,7 @@ export default function Quote() {
                     配送目的地 <span className="text-destructive">*</span>
                   </Label>
                   <Select value={deliveryRate} onValueChange={setDeliveryRate}>
-                    <SelectTrigger><SelectValue placeholder="--- 請選擇配送地區 ---" /></SelectTrigger>
+                    <SelectTrigger><SelectValue placeholder="--- 請選擇偏遠地區派送 ---" /></SelectTrigger>
                     <SelectContent>
                       {deliveryOptions.map((opt, i) => (
                         <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
@@ -224,7 +224,7 @@ export default function Quote() {
                   {deliveryRate && parseInt(deliveryRate) > 0 && (
                     <div className="flex items-center gap-2 mt-2 bg-muted/50 rounded p-2 text-xs">
                       <Info className="h-3.5 w-3.5 text-muted-foreground" />
-                      <span>偏遠地區附加費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
+                      <span>偏遠地區派送費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
                     </div>
                   )}
                 </div>

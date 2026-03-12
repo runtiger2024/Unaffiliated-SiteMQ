@@ -182,18 +182,37 @@ function BasicProfileTab() {
         <CardContent>
           <div className="grid gap-3 text-sm max-w-md">
             <div className="flex justify-between py-2 border-b">
+              <span className="text-muted-foreground">會員編號</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-primary text-base">{(user as any)?.memberNo ?? "生成中..."}</span>
+                {(user as any)?.memberNo && (
+                  <Button
+                    variant="ghost" size="icon" className="h-6 w-6"
+                    onClick={() => {
+                      navigator.clipboard.writeText((user as any).memberNo);
+                      toast.success("會員編號已複製");
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">會員等級</span>
               <span className="font-medium">{(user as any)?.level === "VIP" ? "VIP 會員" : "一般會員"}</span>
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">推薦碼</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono">{(user as any)?.referralCode ?? "-"}</span>
-                {(user as any)?.referralCode && (
+                <span className="font-mono">{(user as any)?.memberNo || (user as any)?.referralCode || "-"}</span>
+                <span className="text-xs text-muted-foreground">(即會員編號)</span>
+                {((user as any)?.memberNo || (user as any)?.referralCode) && (
                   <Button
                     variant="ghost" size="icon" className="h-6 w-6"
                     onClick={() => {
-                      navigator.clipboard.writeText((user as any).referralCode);
+                      const code = (user as any).memberNo || (user as any).referralCode;
+                      navigator.clipboard.writeText(code);
                       toast.success("推薦碼已複製");
                     }}
                   >
