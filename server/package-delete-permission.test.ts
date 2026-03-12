@@ -48,32 +48,32 @@ function createUnauthContext(): TrpcContext {
 }
 
 describe("packages.delete - client-side permission control", () => {
-  it("allows deleting IN_TRANSIT package by owner", async () => {
+  it("allows deleting PENDING package by owner", async () => {
     const ctx = createAuthContext(1);
     const caller = appRouter.createCaller(ctx);
-    // Create a package (default status is IN_TRANSIT)
+    // Create a package (default status is PENDING)
     const pkg = await caller.packages.create({
       trackingNumber: `DEL-TEST-${Date.now()}`,
       productName: "測試刪除商品",
       quantity: 1,
     });
-    // Delete should succeed for IN_TRANSIT package
+    // Delete should succeed for PENDING package
     const result = await caller.packages.delete({ id: pkg.id });
     expect(result.success).toBe(true);
   });
 
-  it("rejects deleting ARRIVED package by client", async () => {
+  it("rejects deleting RECEIVED package by client", async () => {
     const ctx = createAuthContext(1);
     const caller = appRouter.createCaller(ctx);
-    // Create a package and change status to ARRIVED
+    // Create a package and change status to RECEIVED
     const pkg = await caller.packages.create({
-      trackingNumber: `DEL-ARRIVED-${Date.now()}`,
-      productName: "已到倉測試商品",
+      trackingNumber: `DEL-RECEIVED-${Date.now()}`,
+      productName: "已入庫測試商品",
       quantity: 1,
     });
-    await updatePackage(pkg.id, { status: "ARRIVED" });
-    // Delete should be rejected for ARRIVED package
-    await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅已預報狀態的包裹可由客戶刪除");
+    await updatePackage(pkg.id, { status: "RECEIVED" });
+    // Delete should be rejected for RECEIVED package
+    await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅待入庫狀態的包裹可由客戶刪除");
     // Clean up
     await deletePackage(pkg.id);
   });
@@ -87,20 +87,20 @@ describe("packages.delete - client-side permission control", () => {
       quantity: 1,
     });
     await updatePackage(pkg.id, { status: "EXCEPTION" });
-    await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅已預報狀態的包裹可由客戶刪除");
+    await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅待入庫狀態的包裹可由客戶刪除");
     await deletePackage(pkg.id);
   });
 
-  it("rejects deleting IN_SHIPMENT package by client", async () => {
+  it("rejects deleting SHIPPED package by client", async () => {
     const ctx = createAuthContext(1);
     const caller = appRouter.createCaller(ctx);
     const pkg = await caller.packages.create({
       trackingNumber: `DEL-SHIP-${Date.now()}`,
-      productName: "已集運測試商品",
+      productName: "已出貨測試商品",
       quantity: 1,
     });
-    await updatePackage(pkg.id, { status: "IN_SHIPMENT" });
-    await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅已預報狀態的包裹可由客戶刪除");
+    await updatePackage(pkg.id, { status: "SHIPPED" });
+    await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅待入庫狀態的包裹可由客戶刪除");
     await deletePackage(pkg.id);
   });
 
@@ -128,11 +128,11 @@ describe("packages.delete - client-side permission control", () => {
 });
 
 describe("admin.packages.delete - admin permission control", () => {
-  it("allows admin to delete IN_TRANSIT package", async () => {
+  it("allows admin to delete PENDING package", async () => {
     const userCtx = createAuthContext(1);
     const userCaller = appRouter.createCaller(userCtx);
     const pkg = await userCaller.packages.create({
-      trackingNumber: `ADM-DEL-TRANSIT-${Date.now()}`,
+      trackingNumber: `ADM-DEL-PENDING-${Date.now()}`,
       productName: "管理員刪除測試",
       quantity: 1,
     });
@@ -142,15 +142,15 @@ describe("admin.packages.delete - admin permission control", () => {
     expect(result.success).toBe(true);
   });
 
-  it("allows admin to delete ARRIVED package", async () => {
+  it("allows admin to delete RECEIVED package", async () => {
     const userCtx = createAuthContext(1);
     const userCaller = appRouter.createCaller(userCtx);
     const pkg = await userCaller.packages.create({
-      trackingNumber: `ADM-DEL-ARRIVED-${Date.now()}`,
-      productName: "管理員刪除已到倉",
+      trackingNumber: `ADM-DEL-RECEIVED-${Date.now()}`,
+      productName: "管理員刪除已入庫",
       quantity: 1,
     });
-    await updatePackage(pkg.id, { status: "ARRIVED" });
+    await updatePackage(pkg.id, { status: "RECEIVED" });
     const adminCtx = createAdminContext();
     const adminCaller = appRouter.createCaller(adminCtx);
     const result = await adminCaller.admin.packages.delete({ id: pkg.id });

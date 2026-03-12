@@ -716,6 +716,7 @@ export const packageBoxes = mysqlTable(
     height: float("height"), // cm
     weight: float("weight"), // kg
     cbm: float("cbm"),       // 材積 (自動計算)
+    type: varchar("type", { length: 32 }).default("general").notNull(), // 計價類別: general, special_a, special_b, special_c
     remark: text("remark"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

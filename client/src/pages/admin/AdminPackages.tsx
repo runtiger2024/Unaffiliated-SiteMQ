@@ -16,14 +16,22 @@ import {
 } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
+import { ImageUpload } from "@/components/ImageUpload";
+import { Image as ImageIcon } from "lucide-react";
+
+const CATEGORY_MAP: Record<string, string> = {
+  general: "一般傢俱",
+  special_a: "特殊傢俱A",
+  special_b: "特殊傢俱B",
+  special_c: "特殊傢俱C (電器類)",
+};
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待處理", color: "bg-yellow-100 text-yellow-700" },
-  IN_TRANSIT: { label: "已預報", color: "bg-blue-100 text-blue-700" },
-  ARRIVED: { label: "已到倉", color: "bg-green-100 text-green-700" },
-  IN_SHIPMENT: { label: "已集運", color: "bg-amber-100 text-amber-700" },
+  PENDING: { label: "待入庫", color: "bg-blue-100 text-blue-700" },
+  RECEIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
+  SHIPPED: { label: "已出貨", color: "bg-amber-100 text-amber-700" },
   EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
-  CONSOLIDATED: { label: "已集運", color: "bg-purple-100 text-purple-700" },
+  UNCLAIMED: { label: "無人認領", color: "bg-purple-100 text-purple-700" },
   RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
 };
 
@@ -43,11 +51,11 @@ function AdminPackagesContent() {
   const [createOpen, setCreateOpen] = useState(false);
   const [boxPkg, setBoxPkg] = useState<any>(null);
   const [showAddBox, setShowAddBox] = useState(false);
-  const [newBox, setNewBox] = useState({ length: "", width: "", height: "", weight: "", remark: "" });
+  const [newBox, setNewBox] = useState({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
 
   // Batch dialogs
   const [batchStatusOpen, setBatchStatusOpen] = useState(false);
-  const [batchStatus, setBatchStatus] = useState("ARRIVED");
+  const [batchStatus, setBatchStatus] = useState("RECEIVED");
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
 
   // Create form
@@ -60,7 +68,7 @@ function AdminPackagesContent() {
     productUrl: "",
     modelNumber: "",
     spec: "",
-    status: "IN_TRANSIT",
+    status: "PENDING",
   });
 
   // Edit form
@@ -76,6 +84,7 @@ function AdminPackagesContent() {
     warehouseRemark: "",
     exceptionNote: "",
   });
+  const [editWarehouseImages, setEditWarehouseImages] = useState<string[]>([]);
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
@@ -86,7 +95,7 @@ function AdminPackagesContent() {
     onSuccess: () => {
       toast.success("包裹已新增");
       setCreateOpen(false);
-      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "IN_TRANSIT" });
+      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "PENDING" });
       utils.admin.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -172,6 +181,7 @@ function AdminPackagesContent() {
       warehouseRemark: pkg.warehouseRemark ?? "",
       exceptionNote: pkg.exceptionNote ?? "",
     });
+    setEditWarehouseImages(pkg.warehouseImages ?? []);
   };
 
   return (
@@ -571,6 +581,13 @@ function AdminPackagesContent() {
                 <Textarea value={editForm.exceptionNote} onChange={(e) => setEditForm(f => ({ ...f, exceptionNote: e.target.value }))} />
               </div>
             )}
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <ImageIcon className="h-4 w-4 text-primary" />入庫照片
+              </Label>
+              <p className="text-xs text-muted-foreground mb-2">拍照上傳包裹入庫照片，客戶可在「我的包裹」中查看</p>
+              <ImageUpload value={editWarehouseImages} onChange={setEditWarehouseImages} maxFiles={5} />
+            </div>
             <DialogFooter className="flex justify-between sm:justify-between">
               <Button variant="destructive" onClick={() => {
                 if (!editItem.shipmentId && confirm(`確定要刪除包裹 ${editItem.trackingNumber || '#' + editItem.id} 嗎？\n\n此操作無法復原。`)) {
@@ -595,6 +612,9 @@ function AdminPackagesContent() {
                   if (editForm.status !== editItem.status) data.status = editForm.status;
                   if (editForm.warehouseRemark !== (editItem.warehouseRemark ?? "")) data.warehouseRemark = editForm.warehouseRemark;
                   if (editForm.exceptionNote !== (editItem.exceptionNote ?? "")) data.exceptionNote = editForm.exceptionNote;
+                  // Always send warehouse images if changed
+                  const origImages = editItem.warehouseImages ?? [];
+                  if (JSON.stringify(editWarehouseImages) !== JSON.stringify(origImages)) data.warehouseImages = editWarehouseImages;
                   updateMutation.mutate({ id: editItem.id, ...data });
                 }} disabled={updateMutation.isPending}>
                   {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
@@ -686,7 +706,7 @@ function BoxManagement({
   onUpdate: () => void;
   showAddBox: boolean;
   setShowAddBox: (v: boolean) => void;
-  newBox: { length: string; width: string; height: string; weight: string; remark: string };
+  newBox: { length: string; width: string; height: string; weight: string; type: string; remark: string };
   setNewBox: (v: any) => void;
 }) {
   const utils = trpc.useUtils();
@@ -697,7 +717,7 @@ function BoxManagement({
     onSuccess: () => {
       toast.success("分箱已新增");
       setShowAddBox(false);
-      setNewBox({ length: "", width: "", height: "", weight: "", remark: "" });
+      setNewBox({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
       utils.packageBoxes.list.invalidate();
       utils.packageBoxes.summary.invalidate();
       onUpdate();
@@ -724,6 +744,7 @@ function BoxManagement({
       width: newBox.width ? parseFloat(newBox.width) : undefined,
       height: newBox.height ? parseFloat(newBox.height) : undefined,
       weight: newBox.weight ? parseFloat(newBox.weight) : undefined,
+      type: newBox.type || "general",
       remark: newBox.remark || undefined,
     });
   };
@@ -762,6 +783,9 @@ function BoxManagement({
                   <div className="flex items-center gap-3">
                     <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                      <Badge variant="secondary" className="text-[10px]">
+                        {CATEGORY_MAP[box.type as string] || box.type || "一般"}
+                      </Badge>
                       {(box.length || box.width || box.height) && (
                         <span className="flex items-center gap-1">
                           <Ruler className="h-3.5 w-3.5" />
@@ -820,10 +844,21 @@ function BoxManagement({
                 <Input type="number" placeholder="高" value={newBox.height} onChange={(e) => setNewBox((p: any) => ({ ...p, height: e.target.value }))} />
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <div>
                 <Label className="text-xs">重量 (kg)</Label>
                 <Input type="number" placeholder="重量" value={newBox.weight} onChange={(e) => setNewBox((p: any) => ({ ...p, weight: e.target.value }))} />
+              </div>
+              <div>
+                <Label className="text-xs">計價類別</Label>
+                <Select value={newBox.type || "general"} onValueChange={(v) => setNewBox((p: any) => ({ ...p, type: v }))}>
+                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(CATEGORY_MAP).map(([key, label]) => (
+                      <SelectItem key={key} value={key}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
               <div>
                 <Label className="text-xs">備註</Label>

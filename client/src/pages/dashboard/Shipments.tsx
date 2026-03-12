@@ -11,8 +11,9 @@ import { Slider } from "@/components/ui/slider";
 
 import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
+import { useSearch, useLocation } from "wouter";
 
 const STATUS_MAP: Record<string, { label: string; color: string; step: number }> = {
   PENDING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700", step: 0 },
@@ -101,6 +102,24 @@ function ShipmentsContent() {
   const [viewId, setViewId] = useState<number | null>(null);
   const [proofUploading, setProofUploading] = useState(false);
   const proofInputRef = useRef<HTMLInputElement>(null);
+  const searchString = useSearch();
+  const [, navigate] = useLocation();
+  const [preSelectedPkgIds, setPreSelectedPkgIds] = useState<number[]>([]);
+
+  // Handle URL params: ?create=1&packageIds=1,2,3
+  useEffect(() => {
+    const params = new URLSearchParams(searchString);
+    if (params.get("create") === "1") {
+      const ids = params.get("packageIds");
+      if (ids) {
+        const pkgIds = ids.split(",").map(Number).filter(Boolean);
+        setPreSelectedPkgIds(pkgIds);
+      }
+      setShowCreate(true);
+      // Clean URL
+      navigate("/dashboard/shipments", { replace: true });
+    }
+  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
@@ -144,14 +163,14 @@ function ShipmentsContent() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">集運單</h1>
-          <p className="text-muted-foreground">選擇已到倉包裹建立集運，系統將自動計算費用</p>
+          <p className="text-muted-foreground">選擇已入庫包裹建立集運，系統將自動計算費用</p>
         </div>
         <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); }}>
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4 mr-1" />建立集運單</Button>
           </DialogTrigger>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
-            <CreateShipmentWizard onClose={() => setShowCreate(false)} />
+            <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} />
           </DialogContent>
         </Dialog>
       </div>
@@ -208,9 +227,9 @@ function ShipmentsContent() {
 // ─── Create Shipment Wizard (Step-by-step) ───
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
-function CreateShipmentWizard({ onClose }: { onClose: () => void }) {
-  const [step, setStep] = useState<WizardStep>("packages");
-  const [selectedPkgIds, setSelectedPkgIds] = useState<number[]>([]);
+function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: () => void; initialPackageIds?: number[] }) {
+  const [step, setStep] = useState<WizardStep>(initialPackageIds.length > 0 ? "recipient" : "packages");
+  const [selectedPkgIds, setSelectedPkgIds] = useState<number[]>(initialPackageIds);
   const [recipientData, setRecipientData] = useState({
     recipientName: "", phone: "", shippingAddress: "", idNumber: "", taxId: "", invoiceTitle: "", note: "",
   });
@@ -224,7 +243,7 @@ function CreateShipmentWizard({ onClose }: { onClose: () => void }) {
   const shipAddrDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const utils = trpc.useUtils();
-  const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "ARRIVED" });
+  const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "RECEIVED" });
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: walletData } = trpc.wallet.my.useQuery();
   const detectRemoteMutation = trpc.calculator.detectRemoteArea.useMutation();
@@ -395,7 +414,7 @@ function CreateShipmentWizard({ onClose }: { onClose: () => void }) {
             ) : (
               <div className="text-center py-8">
                 <Package className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
-                <p className="text-sm text-muted-foreground">目前沒有已到倉的包裹可以集運</p>
+                <p className="text-sm text-muted-foreground">目前沒有已入庫的包裹可以集運</p>
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">

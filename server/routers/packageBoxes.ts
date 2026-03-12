@@ -30,6 +30,7 @@ export const packageBoxesRouter = router({
       width: z.number().positive().optional(),
       height: z.number().positive().optional(),
       weight: z.number().positive().optional(),
+      type: z.string().default("general"),
       remark: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -56,6 +57,7 @@ export const packageBoxesRouter = router({
       width: z.number().positive().optional(),
       height: z.number().positive().optional(),
       weight: z.number().positive().optional(),
+      type: z.string().optional(),
       remark: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -101,11 +103,12 @@ async function syncPackageTotals(packageId: number) {
     height: b.height,
     weight: b.weight,
     cbm: b.cbm,
+    type: b.type || "general",
   }));
-  // Update package with box data and auto-set status to ARRIVED when boxes exist
+  // Update package with box data and auto-set status to RECEIVED when boxes exist
   const updateData: Record<string, any> = { arrivedBoxesJson };
   if (boxes.length > 0) {
-    updateData.status = "ARRIVED";
+    updateData.status = "RECEIVED";
   }
   await updatePackage(packageId, updateData as any);
 }

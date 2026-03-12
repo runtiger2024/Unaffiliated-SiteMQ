@@ -67,7 +67,7 @@ export const adminRouter = router({
         productUrl: z.string().optional(),
         modelNumber: z.string().optional(),
         spec: z.string().optional(),
-        status: z.string().default("IN_TRANSIT"),
+        status: z.string().default("PENDING"),
       }))
       .mutation(async ({ ctx, input }) => {
         const id = await createPackage(input as any);
@@ -77,6 +77,7 @@ export const adminRouter = router({
     update: adminProcedure
       .input(z.object({
         id: z.number(),
+        userId: z.number().optional(),
         trackingNumber: z.string().optional(),
         productName: z.string().optional(),
         quantity: z.number().optional(),
@@ -121,7 +122,7 @@ export const adminRouter = router({
           await updatePackage(pkg.id, { status: input.status } as any);
           updated++;
         }
-        await createActivityLog({ action: "BATCH_UPDATE_PACKAGE_STATUS", targetId: input.ids.join(","), details: JSON.stringify({ count: updated, status: input.status }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        await createActivityLog({ action: "BATCH_UPDATE_PACKAGE_STATUS", targetId: String(input.ids.length) + "_packages", details: JSON.stringify({ ids: input.ids, count: updated, status: input.status }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, updated };
       }),
     batchDelete: adminProcedure
@@ -137,7 +138,7 @@ export const adminRouter = router({
           await deletePackage(pkg.id);
           deleted++;
         }
-        await createActivityLog({ action: "BATCH_DELETE_PACKAGES", targetId: input.ids.join(","), details: JSON.stringify({ deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        await createActivityLog({ action: "BATCH_DELETE_PACKAGES", targetId: String(input.ids.length) + "_packages", details: JSON.stringify({ ids: input.ids, deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, deleted, skipped: skipped.length };
       }),
   }),
@@ -246,7 +247,7 @@ export const adminRouter = router({
         // 4. Release packages back to ARRIVED
         const pkgs = await getShipmentPackages(input.id);
         for (const pkg of pkgs) {
-          await updatePackage(pkg.id, { shipmentId: null, status: "ARRIVED" } as any);
+          await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
         }
 
         // 5. Notify user

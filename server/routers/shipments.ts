@@ -219,7 +219,7 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.packageIds);
       // Verify ownership and status
-      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && p.status === "ARRIVED" && !p.shipmentId);
+      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && p.status === "RECEIVED" && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "找不到可集運的包裹" });
 
       // Get rates from DB
@@ -290,7 +290,7 @@ export const shipmentsRouter = router({
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
-      const validPkgs = pkgs.filter(p => p.userId === userId && p.status === "ARRIVED" && !p.shipmentId);
+      const validPkgs = pkgs.filter(p => p.userId === userId && p.status === "RECEIVED" && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無可集運包裹" });
 
       // 2. Calculate cost
@@ -385,7 +385,7 @@ export const shipmentsRouter = router({
 
       // 7. Update packages to IN_SHIPMENT
       for (const pkg of validPkgs) {
-        await updatePackage(pkg.id, { shipmentId: id, status: "IN_SHIPMENT" } as any);
+        await updatePackage(pkg.id, { shipmentId: id, status: "SHIPPED" } as any);
       }
 
       // 8. Notify
@@ -444,7 +444,7 @@ export const shipmentsRouter = router({
       // Release packages
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
-        await updatePackage(pkg.id, { shipmentId: null, status: "ARRIVED" } as any);
+        await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
       }
       return { success: true };
     }),

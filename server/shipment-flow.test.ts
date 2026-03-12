@@ -71,11 +71,11 @@ function makeCaller(userId = 1) {
   return appRouter.createCaller(ctx);
 }
 
-// Sample package with arrivedBoxesJson
+// Sample package with arrivedBoxesJson (status: RECEIVED = 已入庫)
 const samplePackage = {
   id: 101,
   userId: 1,
-  status: "ARRIVED",
+  status: "RECEIVED",
   shipmentId: null,
   trackingNumber: "TRK001",
   productName: "沙發",
@@ -90,7 +90,7 @@ const samplePackage = {
 const samplePackage2 = {
   id: 102,
   userId: 1,
-  status: "ARRIVED",
+  status: "RECEIVED",
   shipmentId: null,
   trackingNumber: "TRK002",
   productName: "書架",
@@ -162,8 +162,8 @@ describe("shipments.preview", () => {
     expect(remoteSurcharge.amount).toBeGreaterThan(0);
   });
 
-  it("rejects if no valid ARRIVED packages", async () => {
-    mockGetPackagesByIds.mockResolvedValue([{ ...samplePackage, status: "IN_TRANSIT" }]);
+  it("rejects if no valid RECEIVED packages", async () => {
+    mockGetPackagesByIds.mockResolvedValue([{ ...samplePackage, status: "PENDING" }]);
     const caller = makeCaller(1);
     await expect(caller.shipments.preview({ packageIds: [101], deliveryLocationRate: 0 }))
       .rejects.toThrow("找不到可集運的包裹");
@@ -242,7 +242,7 @@ describe("shipments.create", () => {
     expect(result.totalCost).toBeGreaterThan(0);
     expect(mockAtomicDeductBalance).toHaveBeenCalled();
     expect(mockCreateShipment).toHaveBeenCalled();
-    expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "IN_SHIPMENT" }));
+    expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "SHIPPED" }));
     expect(mockCreateNotification).toHaveBeenCalled();
 
     // Verify the shipment was created with AWAITING_REVIEW status (wallet pay)
@@ -317,7 +317,7 @@ describe("shipments.cancel", () => {
     expect(mockAtomicAddBalance).toHaveBeenCalledWith(1, "3000");
     expect(mockAtomicAddPoints).toHaveBeenCalledWith(1, "50");
     expect(mockUpdateShipment).toHaveBeenCalledWith(1, expect.objectContaining({ status: "CANCELLED" }));
-    expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "ARRIVED", shipmentId: null }));
+    expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "RECEIVED", shipmentId: null }));
   });
 
   it("cancels PENDING_PAYMENT shipment without wallet refund", async () => {

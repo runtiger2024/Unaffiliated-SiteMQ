@@ -64,6 +64,13 @@
       "when": 1773307383456,
       "tag": "0008_unusual_loa",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1773316231461,
+      "tag": "0009_bent_silvermane",
+      "breakpoints": true
     }
   ]
 }

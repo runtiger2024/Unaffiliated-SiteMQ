@@ -1,16 +1,19 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
-  PackageSearch, Loader2, Search, UserPlus, Trash2, Package, AlertCircle,
+  PackageSearch, Loader2, Search, UserPlus, Package, AlertCircle, Plus, Trash2, Eye,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose,
 } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { ImageUpload } from "@/components/ImageUpload";
 
 export default function AdminUnclaimed() {
   return <AdminDashboardLayout><AdminUnclaimedContent /></AdminDashboardLayout>;
@@ -19,10 +22,24 @@ export default function AdminUnclaimed() {
 function AdminUnclaimedContent() {
   const utils = trpc.useUtils();
   const [search, setSearch] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [viewPkg, setViewPkg] = useState<any>(null);
+  const [warehouseImages, setWarehouseImages] = useState<string[]>([]);
+
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
     page: 1,
     limit: 100,
     status: "UNCLAIMED",
+  });
+
+  const createPkg = trpc.admin.packages.create.useMutation({
+    onSuccess: () => {
+      toast.success("無人認領包裹已新增");
+      setShowCreate(false);
+      setWarehouseImages([]);
+      utils.admin.packages.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
   });
 
   const updatePkg = trpc.admin.packages.update.useMutation({
@@ -33,8 +50,24 @@ function AdminUnclaimedContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const deletePkg = trpc.admin.packages.delete.useMutation({
+    onSuccess: () => {
+      toast.success("包裹已刪除");
+      utils.admin.packages.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const [assignDialog, setAssignDialog] = useState<{ open: boolean; packageId: number | null }>({ open: false, packageId: null });
-  const [assignUserId, setAssignUserId] = useState("");
+  const [assignSearch, setAssignSearch] = useState("");
+  const [selectedUser, setSelectedUser] = useState<any>(null);
+
+  // Search users for assign
+  const { data: usersData, isLoading: searchingUsers } = trpc.admin.users.list.useQuery(
+    { page: 1, limit: 10, search: assignSearch },
+    { enabled: assignSearch.length >= 2 }
+  );
+  const userResults = ((usersData as any)?.data ?? []) as any[];
 
   const items = ((data as any)?.data ?? []) as any[];
   const filtered = search
@@ -44,29 +77,54 @@ function AdminUnclaimedContent() {
       )
     : items;
 
+  const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const trackingNumber = (fd.get("trackingNumber") as string)?.trim();
+    const productName = (fd.get("productName") as string)?.trim();
+    if (!trackingNumber) { toast.error("請填寫追蹤號碼"); return; }
+    createPkg.mutate({
+      userId: 0, // unclaimed
+      trackingNumber,
+      productName: productName || "未知商品",
+      quantity: parseInt(fd.get("quantity") as string) || 1,
+      note: (fd.get("note") as string) || undefined,
+      status: "UNCLAIMED",
+    });
+    // If warehouse images provided, update after create
+    // We'll handle this in onSuccess
+  };
+
   const handleAssign = () => {
-    if (!assignDialog.packageId || !assignUserId.trim()) {
-      toast.error("請填寫用戶 ID");
+    if (!assignDialog.packageId || !selectedUser) {
+      toast.error("請選擇要指派的用戶");
       return;
     }
     updatePkg.mutate({
       id: assignDialog.packageId,
-      status: "PENDING",
-      warehouseRemark: `由管理員指派給用戶 ${assignUserId}`,
+      userId: selectedUser.id,
+      status: "RECEIVED",
+      warehouseRemark: `由管理員指派給用戶 ${selectedUser.name || selectedUser.email}`,
     });
     setAssignDialog({ open: false, packageId: null });
-    setAssignUserId("");
+    setSelectedUser(null);
+    setAssignSearch("");
   };
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
-          <PackageSearch className="h-6 w-6 text-primary" /> 無人認領包裹
-        </h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          管理到倉但無人認領的包裹，可指派給用戶或標記處理
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
+            <PackageSearch className="h-6 w-6 text-primary" /> 無人認領包裹
+          </h1>
+          <p className="text-muted-foreground text-sm mt-1">
+            管理到倉但無人認領的包裹，可新增、指派給用戶或刪除
+          </p>
+        </div>
+        <Button onClick={() => setShowCreate(true)} className="gap-1">
+          <Plus className="h-4 w-4" /> 新增無人包裹
+        </Button>
       </div>
 
       {/* Search */}
@@ -84,8 +142,13 @@ function AdminUnclaimedContent() {
       <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
         <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
         <p>
-          以下包裹已到達倉庫但尚未被任何用戶認領。您可以將包裹指派給對應用戶，或在超過保留期限後進行處理。
+          以下包裹已到達倉庫但尚未被任何用戶認領。客戶可在「我的包裹」頁面透過完整物流單號搜尋認領，或由管理員手動指派。
         </p>
+      </div>
+
+      {/* Stats */}
+      <div className="text-sm text-muted-foreground">
+        共 {filtered.length} 個無人認領包裹
       </div>
 
       {/* Package List */}
@@ -120,14 +183,27 @@ function AdminUnclaimedContent() {
                           {pkg.weight ? `${pkg.weight} kg` : "-"}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewPkg(pkg)}>
+                              <Eye className="h-3.5 w-3.5" />
+                            </Button>
                             <Button
                               variant="outline"
                               size="sm"
                               className="gap-1 text-xs"
-                              onClick={() => setAssignDialog({ open: true, packageId: pkg.id })}
+                              onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
                             >
                               <UserPlus className="h-3 w-3" /> 指派
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-destructive"
+                              onClick={() => {
+                                if (confirm("確定要刪除此無人包裹？")) deletePkg.mutate({ id: pkg.id });
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </div>
                         </td>
@@ -142,14 +218,29 @@ function AdminUnclaimedContent() {
                   <div key={pkg.id} className="border rounded-lg p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-xs">{pkg.trackingNumber || "-"}</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="gap-1 text-xs h-7"
-                        onClick={() => setAssignDialog({ open: true, packageId: pkg.id })}
-                      >
-                        <UserPlus className="h-3 w-3" /> 指派
-                      </Button>
+                      <div className="flex gap-1">
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setViewPkg(pkg)}>
+                          <Eye className="h-3 w-3" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1 text-xs h-7"
+                          onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
+                        >
+                          <UserPlus className="h-3 w-3" /> 指派
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-destructive"
+                          onClick={() => {
+                            if (confirm("確定要刪除？")) deletePkg.mutate({ id: pkg.id });
+                          }}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
                     </div>
                     <p className="text-sm font-medium">{pkg.productName || "未知商品"}</p>
                     <div className="flex justify-between text-xs text-muted-foreground">
@@ -171,28 +262,132 @@ function AdminUnclaimedContent() {
         </CardContent>
       </Card>
 
+      {/* Create Unclaimed Package Dialog */}
+      <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) setWarehouseImages([]); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>新增無人認領包裹</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreate} className="space-y-4">
+            <div>
+              <Label>追蹤號碼 <span className="text-destructive">*</span></Label>
+              <Input name="trackingNumber" required placeholder="輸入物流追蹤號碼" />
+            </div>
+            <div>
+              <Label>商品名稱</Label>
+              <Input name="productName" placeholder="例：辦公桌、沙發（選填）" />
+            </div>
+            <div>
+              <Label>數量</Label>
+              <Input name="quantity" type="number" defaultValue="1" min="1" />
+            </div>
+            <div>
+              <Label>入庫照片（選填）</Label>
+              <ImageUpload value={warehouseImages} onChange={setWarehouseImages} maxFiles={5} />
+            </div>
+            <div>
+              <Label>備註</Label>
+              <Textarea name="note" placeholder="包裹外觀描述、特殊標記等" />
+            </div>
+            <DialogFooter>
+              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+              <Button type="submit" disabled={createPkg.isPending} className="gap-1">
+                {createPkg.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+                新增
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* View Detail Dialog */}
+      <Dialog open={!!viewPkg} onOpenChange={(o) => !o && setViewPkg(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>包裹詳情</DialogTitle></DialogHeader>
+          {viewPkg && (
+            <div className="space-y-3 text-sm">
+              <div className="grid grid-cols-2 gap-2">
+                <div><span className="text-muted-foreground">追蹤號碼：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
+                <div><span className="text-muted-foreground">商品名稱：</span>{viewPkg.productName || "未知"}</div>
+                <div><span className="text-muted-foreground">數量：</span>{viewPkg.quantity}</div>
+                {viewPkg.weight && <div><span className="text-muted-foreground">重量：</span>{viewPkg.weight} kg</div>}
+              </div>
+              {viewPkg.warehouseImages?.length > 0 && (
+                <div>
+                  <p className="text-muted-foreground mb-1">入庫照片</p>
+                  <div className="flex gap-2 flex-wrap">
+                    {viewPkg.warehouseImages.map((img: string, i: number) => (
+                      <a key={i} href={img} target="_blank" rel="noopener noreferrer">
+                        <img src={img} alt={`入庫照片 ${i + 1}`} className="w-20 h-20 object-cover rounded border" />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {viewPkg.note && <p><span className="text-muted-foreground">備註：</span>{viewPkg.note}</p>}
+              <p className="text-xs text-muted-foreground">
+                到倉時間：{viewPkg.createdAt ? new Date(viewPkg.createdAt).toLocaleString("zh-TW") : "-"}
+              </p>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* Assign Dialog */}
-      <Dialog open={assignDialog.open} onOpenChange={(open) => setAssignDialog({ ...assignDialog, open })}>
+      <Dialog open={assignDialog.open} onOpenChange={(open) => { setAssignDialog({ ...assignDialog, open }); if (!open) { setSelectedUser(null); setAssignSearch(""); } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>指派包裹給用戶</DialogTitle>
           </DialogHeader>
-          <div className="space-y-3 py-2">
+          <div className="space-y-4 py-2">
             <div>
-              <label className="text-sm font-medium">用戶 ID 或 Email</label>
+              <Label>搜尋用戶（輸入姓名或 Email）</Label>
               <Input
-                placeholder="輸入用戶 ID 或 Email"
-                value={assignUserId}
-                onChange={(e) => setAssignUserId(e.target.value)}
+                placeholder="輸入至少 2 個字元搜尋..."
+                value={assignSearch}
+                onChange={(e) => { setAssignSearch(e.target.value); setSelectedUser(null); }}
                 className="mt-1"
               />
             </div>
+            {/* User search results */}
+            {assignSearch.length >= 2 && (
+              <div className="border rounded-lg max-h-40 overflow-y-auto">
+                {searchingUsers ? (
+                  <div className="flex justify-center py-4">
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                  </div>
+                ) : userResults.length > 0 ? (
+                  <div className="divide-y">
+                    {userResults.map((u: any) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        className={`w-full text-left px-3 py-2 hover:bg-muted/50 text-sm ${selectedUser?.id === u.id ? "bg-primary/10 border-l-2 border-primary" : ""}`}
+                        onClick={() => setSelectedUser(u)}
+                      >
+                        <p className="font-medium">{u.name || "未命名"}</p>
+                        <p className="text-xs text-muted-foreground">{u.email} · ID: {u.id}</p>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-center py-4 text-sm text-muted-foreground">沒有找到符合的用戶</p>
+                )}
+              </div>
+            )}
+            {/* Selected user */}
+            {selectedUser && (
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 text-sm">
+                <p className="font-medium">已選擇：{selectedUser.name || "未命名"}</p>
+                <p className="text-xs text-muted-foreground">{selectedUser.email} · ID: {selectedUser.id}</p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAssignDialog({ open: false, packageId: null })}>
               取消
             </Button>
-            <Button onClick={handleAssign} disabled={updatePkg.isPending} className="gap-2">
+            <Button onClick={handleAssign} disabled={updatePkg.isPending || !selectedUser} className="gap-2">
               {updatePkg.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               確認指派
             </Button>

@@ -52,7 +52,7 @@ describe("packages.list", () => {
   it("supports status filter", async () => {
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
-    const result = await caller.packages.list({ page: 1, limit: 10, status: "ARRIVED" });
+    const result = await caller.packages.list({ page: 1, limit: 10, status: "RECEIVED" });
     expect(result).toHaveProperty("data");
     expect(Array.isArray(result.data)).toBe(true);
   });

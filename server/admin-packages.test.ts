@@ -35,7 +35,7 @@ beforeEach(() => {
 describe("admin.packages.list", () => {
   it("should list packages with pagination", async () => {
     const mockData = [
-      { id: 1, trackingNumber: "TK001", productName: "沙發", status: "ARRIVED", userId: 2, userName: "User1", createdAt: new Date() },
+      { id: 1, trackingNumber: "TK001", productName: "沙發", status: "RECEIVED", userId: 2, userName: "User1", createdAt: new Date() },
     ];
     (listAllPackages as any).mockResolvedValue({ data: mockData, total: 1 });
 
@@ -49,8 +49,8 @@ describe("admin.packages.list", () => {
   it("should filter by status", async () => {
     (listAllPackages as any).mockResolvedValue({ data: [], total: 0 });
     const caller = createCaller();
-    await caller.admin.packages.list({ page: 1, limit: 20, status: "ARRIVED" });
-    expect(listAllPackages).toHaveBeenCalledWith({ page: 1, limit: 20, status: "ARRIVED", search: undefined });
+    await caller.admin.packages.list({ page: 1, limit: 20, status: "RECEIVED" });
+    expect(listAllPackages).toHaveBeenCalledWith({ page: 1, limit: 20, status: "RECEIVED", search: undefined });
   });
 });
 
@@ -65,7 +65,7 @@ describe("admin.packages.create", () => {
       trackingNumber: "TK-NEW-001",
       productName: "床架",
       quantity: 1,
-      status: "IN_TRANSIT",
+      status: "PENDING",
     });
 
     expect(result.success).toBe(true);
@@ -90,13 +90,13 @@ describe("admin.packages.update", () => {
     const caller = createCaller();
     const result = await caller.admin.packages.update({
       id: 1,
-      status: "ARRIVED",
+      status: "RECEIVED",
       warehouseRemark: "已入庫",
     });
 
     expect(result.success).toBe(true);
     expect(updatePackage).toHaveBeenCalledWith(1, expect.objectContaining({
-      status: "ARRIVED",
+      status: "RECEIVED",
       warehouseRemark: "已入庫",
     }));
     expect(createActivityLog).toHaveBeenCalledWith(expect.objectContaining({
@@ -125,7 +125,7 @@ describe("admin.packages.update", () => {
 
 describe("admin.packages.delete", () => {
   it("should delete a package without shipment", async () => {
-    (getPackageById as any).mockResolvedValue({ id: 1, trackingNumber: "TK001", status: "ARRIVED", userId: 2, shipmentId: null });
+    (getPackageById as any).mockResolvedValue({ id: 1, trackingNumber: "TK001", status: "RECEIVED", userId: 2, shipmentId: null });
     (deletePackage as any).mockResolvedValue(undefined);
     (createActivityLog as any).mockResolvedValue(undefined);
 
@@ -136,7 +136,7 @@ describe("admin.packages.delete", () => {
   });
 
   it("should reject deleting a package in a shipment", async () => {
-    (getPackageById as any).mockResolvedValue({ id: 2, trackingNumber: "TK002", status: "IN_SHIPMENT", userId: 2, shipmentId: 10 });
+    (getPackageById as any).mockResolvedValue({ id: 2, trackingNumber: "TK002", status: "SHIPPED", userId: 2, shipmentId: 10 });
 
     const caller = createCaller();
     await expect(caller.admin.packages.delete({ id: 2 })).rejects.toThrow("已加入集運單的包裹請先從集運單中移除");
@@ -154,7 +154,7 @@ describe("admin.packages.batchUpdateStatus", () => {
   it("should batch update status for multiple packages", async () => {
     const mockPkgs = [
       { id: 1, trackingNumber: "TK001", status: "PENDING" },
-      { id: 2, trackingNumber: "TK002", status: "IN_TRANSIT" },
+      { id: 2, trackingNumber: "TK002", status: "PENDING" },
       { id: 3, trackingNumber: "TK003", status: "PENDING" },
     ];
     (getPackagesByIds as any).mockResolvedValue(mockPkgs);
@@ -164,15 +164,15 @@ describe("admin.packages.batchUpdateStatus", () => {
     const caller = createCaller();
     const result = await caller.admin.packages.batchUpdateStatus({
       ids: [1, 2, 3],
-      status: "ARRIVED",
+      status: "RECEIVED",
     });
 
     expect(result.success).toBe(true);
     expect(result.updated).toBe(3);
     expect(updatePackage).toHaveBeenCalledTimes(3);
-    expect(updatePackage).toHaveBeenCalledWith(1, { status: "ARRIVED" });
-    expect(updatePackage).toHaveBeenCalledWith(2, { status: "ARRIVED" });
-    expect(updatePackage).toHaveBeenCalledWith(3, { status: "ARRIVED" });
+    expect(updatePackage).toHaveBeenCalledWith(1, { status: "RECEIVED" });
+    expect(updatePackage).toHaveBeenCalledWith(2, { status: "RECEIVED" });
+    expect(updatePackage).toHaveBeenCalledWith(3, { status: "RECEIVED" });
     expect(createActivityLog).toHaveBeenCalledWith(expect.objectContaining({
       action: "BATCH_UPDATE_PACKAGE_STATUS",
     }));
@@ -182,8 +182,8 @@ describe("admin.packages.batchUpdateStatus", () => {
 describe("admin.packages.batchDelete", () => {
   it("should batch delete packages without shipments", async () => {
     const mockPkgs = [
-      { id: 1, trackingNumber: "TK001", status: "ARRIVED", shipmentId: null },
-      { id: 2, trackingNumber: "TK002", status: "IN_TRANSIT", shipmentId: null },
+      { id: 1, trackingNumber: "TK001", status: "RECEIVED", shipmentId: null },
+      { id: 2, trackingNumber: "TK002", status: "PENDING", shipmentId: null },
     ];
     (getPackagesByIds as any).mockResolvedValue(mockPkgs);
     (deletePackage as any).mockResolvedValue(undefined);
@@ -200,8 +200,8 @@ describe("admin.packages.batchDelete", () => {
 
   it("should skip packages that are in shipments", async () => {
     const mockPkgs = [
-      { id: 1, trackingNumber: "TK001", status: "ARRIVED", shipmentId: null },
-      { id: 2, trackingNumber: "TK002", status: "IN_SHIPMENT", shipmentId: 10 },
+      { id: 1, trackingNumber: "TK001", status: "RECEIVED", shipmentId: null },
+      { id: 2, trackingNumber: "TK002", status: "SHIPPED", shipmentId: 10 },
       { id: 3, trackingNumber: "TK003", status: "PENDING", shipmentId: null },
     ];
     (getPackagesByIds as any).mockResolvedValue(mockPkgs);

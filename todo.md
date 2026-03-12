@@ -544,3 +544,45 @@
 
 ### 測試
 - [x] 新增批量操作相關測試（12 個測試，全部 180 個測試通過）
+
+## V18 整合修復與功能增強
+
+### Bug 修復
+- [x] 修復 batchDelete 500 錯誤（targetId 欄位過長，多個 ID 拼接超過 varchar 限制）
+
+### 1. 包裹狀態用詞重整
+- [x] schema: IN_TRANSIT→PENDING, ARRIVED→RECEIVED, CONSOLIDATED→SHIPPED
+- [x] 後端全部引用更新（packages.ts, shipments.ts, admin.ts, db.ts）
+- [x] 前端全部引用更新（Packages.tsx, Shipments.tsx, AdminPackages.tsx, Dashboard.tsx, AdminDashboard.tsx, AdminShipments.tsx）
+
+### 2. 無人包裹功能
+- [x] 客戶端 Packages.tsx 加入「認領包裹」入口（搜尋完整物流單號→認領）
+- [x] 管理端 AdminUnclaimed 新增「新增無人包裹」功能（追蹤號+商品名+入庫照片+備註）
+- [x] 管理端 AdminUnclaimed 指派功能增強（搜尋用戶+選擇指派）
+- [x] admin.packages.update 新增 userId 欄位支援指派用戶
+
+### 3. 入庫照片上傳
+- [x] AdminPackages 編輯對話框加入 warehouseImages 上傳（ImageUpload 組件）
+- [x] 客戶端查看詳情顯示入庫照片（包裹列表+詳情對話框）
+
+### 4. 客戶編輯商品資訊
+- [x] Packages.tsx 已入庫包裹可編輯商品連結和商品照片（不可改追蹤號等核心欄位）
+
+### 5. 計價類別
+- [x] schema: packageBoxes 新增 type 欄位（general/special_a/special_b/special_c）
+- [x] packageBoxes router: create/update 支援 type 欄位
+- [x] syncPackageTotals: arrivedBoxesJson 同步包含 type
+- [x] AdminPackages 分箱管理加入計價類別選擇器
+- [x] 前端顯示計價類別名稱（Badge 顯示）
+
+### 6. 集運流程從包裹頁面發起
+- [x] Packages.tsx 加入勾選功能 + 「申請集運」按鈕（僅已入庫且未集運的包裹）
+- [x] 點擊後導航至集運頁面並自動開啟集運精靈（跳過包裹選擇步驟→直接進入收件資訊）
+- [x] Shipments.tsx 支援 URL 參數 create=1&packageIds= 自動開啟精靈
+- [x] CreateShipmentWizard 支援 initialPackageIds 預選包裹
+- [x] 提交後已在集運單頁面（精靈關閉後自動刷新集運單列表）
+
+### 測試
+- [x] 更新相關測試（狀態重命名後的測試修復）
+- [x] V18 新功能測試（v18-features.test.ts）14 個新測試）
+- [x] 全部 194 個測試通過（16 個測試檔案）

@@ -255,7 +255,7 @@ function AdminShipmentsContent() {
           </DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              退回後，包裹將釋放回客戶的包裹清單（狀態恢復為已到倉），已收取的費用將退回客戶錢包餘額和積分。
+              退回後，包裹將釋放回客戶的包裹清單（狀態恢復為已入庫），已收取的費用將退回客戶錢包餘額和積分。
             </p>
             <div>
               <Label>退回原因 *</Label>

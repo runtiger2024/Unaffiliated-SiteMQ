@@ -804,22 +804,23 @@ export async function getAdminDashboardStats() {
 export async function getAdminBadgeCounts() {
   const db = await getDb(); if (!db) return {};
   const [
-    pendingPkgs,
+    unclaimedPkgs,
     forecastPkgs,
     pendingShipments,
     pendingTransactions,
     pendingTransfers,
     pendingFurniture,
   ] = await Promise.all([
+    db.select({ count: count() }).from(packages).where(eq(packages.status, "UNCLAIMED")),
     db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
-    db.select({ count: count() }).from(packages).where(eq(packages.status, "IN_TRANSIT")),
     db.select({ count: count() }).from(shipments).where(eq(shipments.status, "AWAITING_REVIEW")),
     db.select({ count: count() }).from(transactions).where(eq(transactions.status, "PENDING")),
     db.select({ count: count() }).from(bankTransfers).where(eq(bankTransfers.status, "pending")),
     db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
   ]);
   return {
-    packages: (pendingPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
+    packages: (unclaimedPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
+    unclaimedPackages: unclaimedPkgs[0]?.count ?? 0,
     forecastPackages: forecastPkgs[0]?.count ?? 0,
     shipments: pendingShipments[0]?.count ?? 0,
     transactions: pendingTransactions[0]?.count ?? 0,
@@ -1155,9 +1156,9 @@ export async function getPackageBoxesSummary(packageId: number) {
 
 
 
-// Count new forecast packages (IN_TRANSIT status, recently created by users)
+// Count new forecast packages (PENDING status, recently created by users)
 export async function countNewForecastPackages() {
   const db = await getDb(); if (!db) return 0;
-  const r = await db.select({ count: count() }).from(packages).where(eq(packages.status, "IN_TRANSIT"));
+  const r = await db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING"));
   return r[0]?.count ?? 0;
 }

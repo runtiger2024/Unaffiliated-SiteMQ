@@ -21,8 +21,8 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   PROCESSING: "處理中",
   IN_WAREHOUSE: "已入庫",
   SHIPPED: "已出貨",
-  IN_TRANSIT: "已預報",
-  ARRIVED: "已到港",
+  PENDING: "待入庫",
+  RECEIVED: "已入庫",
   DELIVERING: "配送中",
   COMPLETED: "已完成",
   CANCELLED: "已取消",
@@ -30,12 +30,12 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
 };
 
 const PKG_STATUS_LABELS: Record<string, string> = {
-  PENDING: "待處理",
-  IN_TRANSIT: "已預報",
-  IN_WAREHOUSE: "已入庫",
+  PENDING: "待入庫",
+  RECEIVED: "已入庫",
   SHIPPED: "已出貨",
-  COMPLETED: "已完成",
+  UNCLAIMED: "無人認領",
   EXCEPTION: "異常",
+  RETURNED: "已退回",
 };
 
 const PIE_COLORS = [

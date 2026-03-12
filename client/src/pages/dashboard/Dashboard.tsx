@@ -225,14 +225,13 @@ function StatCard({ title, value, icon: Icon, onClick }: { title: string; value:
 // ─── Status Badge ───
 function StatusBadge({ status }: { status: string }) {
   const config: Record<string, { bg: string; label: string }> = {
-    PENDING: { bg: "bg-gray-100 text-gray-600", label: "待處理" },
-    ARRIVED: { bg: "bg-green-100 text-green-700", label: "已到倉" },
-    IN_TRANSIT: { bg: "bg-blue-100 text-blue-700", label: "已預報" },
-    IN_SHIPMENT: { bg: "bg-amber-100 text-amber-700", label: "已集運" },
+    PENDING: { bg: "bg-blue-100 text-blue-700", label: "待入庫" },
+    RECEIVED: { bg: "bg-green-100 text-green-700", label: "已入庫" },
+    SHIPPED: { bg: "bg-amber-100 text-amber-700", label: "已出貨" },
+    UNCLAIMED: { bg: "bg-purple-100 text-purple-700", label: "無人認領" },
     DELIVERED: { bg: "bg-emerald-100 text-emerald-700", label: "已送達" },
     CANCELLED: { bg: "bg-red-100 text-red-700", label: "已取消" },
     PROCESSING: { bg: "bg-yellow-100 text-yellow-700", label: "處理中" },
-    SHIPPED: { bg: "bg-indigo-100 text-indigo-700", label: "已出貨" },
     COMPLETED: { bg: "bg-emerald-100 text-emerald-700", label: "已完成" },
     PAID: { bg: "bg-green-100 text-green-700", label: "已付款" },
     UNPAID: { bg: "bg-orange-100 text-orange-700", label: "未付款" },
