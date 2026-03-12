@@ -100,7 +100,7 @@ function AdminPackRequestsContent() {
                         </span>
                       </div>
                       <div className="flex items-center gap-4 text-sm">
-                        <span className="text-muted-foreground">用戶：<strong className="text-foreground">{req.userName || req.userId}</strong></span>
+                        <span className="text-muted-foreground flex items-center gap-1"><User className="h-3.5 w-3.5" />{req.userName ? <><strong className="text-foreground">{req.userName}</strong>{req.userEmail && <span className="text-xs">({req.userEmail})</span>}</> : <strong className="text-foreground">ID: {req.userId}</strong>}</span>
                         <span className="text-muted-foreground">包裹數：<strong className="text-foreground">{packageIds.length}</strong></span>
                       </div>
                       {req.note && (
@@ -214,7 +214,8 @@ function PackRequestDetail({
         </div>
         <div>
           <span className="text-muted-foreground">用戶：</span>
-          <strong>{request.userName || request.userId}</strong>
+          <strong>{request.userName || `ID: ${request.userId}`}</strong>
+          {request.userEmail && <span className="text-xs text-muted-foreground block">{request.userEmail}</span>}
         </div>
         <div>
           <span className="text-muted-foreground">提交時間：</span>

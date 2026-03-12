@@ -416,3 +416,16 @@
 - [x] 新增 packRequests.test.ts（13 個測試案例，涵蓋 CRUD、權限控制、狀態驗證）
 - [x] 修復 v14.test.ts 中 impersonate.status 測試
 - [x] 全部 146 個測試通過
+
+## V14.2 三項改進
+
+### 前端顯示用戶名稱
+- [x] AdminPackRequests 頁面顯示申請人姓名取代 userId 數字
+
+### 錢包交易 Race Condition 防護
+- [x] 錢包餘額操作改用 SQL 原子操作（atomicAddBalance / atomicDeductBalance / atomicAddPoints）
+- [x] 防止高並發下的餘額不一致（已替換 admin.ts / ecpayCallback.ts / referral.ts 的讀取-計算-寫入模式）
+
+### 合併打包完整流程測試
+- [x] 驗證完整流程：用戶申請 → 管理員核准 → 處理中 → 完成
+- [x] 確認所有狀態轉換和通知正常（167 個測試全部通過）

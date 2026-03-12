@@ -5,7 +5,8 @@ import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage,
   listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
-  listAllTransactions, updateTransaction, getOrCreateWallet, updateWalletBalance,
+  listAllTransactions, updateTransaction, getOrCreateWallet,
+  atomicAddBalance, atomicDeductBalance,
   listSettings, upsertSetting, getSettingByKey,
   listActivityLogs, createActivityLog,
   getAdminDashboardStats,
@@ -109,8 +110,10 @@ export const adminRouter = router({
           const shipment = await getShipmentById(id);
           if (shipment) {
             const wallet = await getOrCreateWallet(shipment.userId);
-            const newBalance = (parseFloat(wallet.balance) - input.totalCost).toFixed(2);
-            await updateWalletBalance(wallet.id, newBalance);
+            const updated = await atomicDeductBalance(wallet.id, input.totalCost.toFixed(2));
+            if (!updated) {
+              throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法扣款" });
+            }
             await createNotification({
               userId: shipment.userId,
               title: "集運單付款確認",
@@ -381,11 +384,11 @@ export const adminRouter = router({
         // 更新對應的付款記錄
         if (transfer.paymentId) {
           await updatePayment(transfer.paymentId, { status: "paid" as any, paymentDate: new Date() });
-          // 如果是錢包儲值，自動加值
+          // 如果是錢包儲值，原子加值（防止並發 Race Condition）
           const payment = await getPaymentById(transfer.paymentId);
           if (payment?.relatedType === "wallet_topup" && payment.userId) {
             const wallet = await getOrCreateWallet(payment.userId);
-            await updateWalletBalance(wallet.id, String(Number(wallet.balance) + Number(payment.amount)));
+            await atomicAddBalance(wallet.id, String(payment.amount));
           }
         }
         await createActivityLog({ action: "APPROVE_TRANSFER", targetId: String(input.id), details: `amount:${transfer.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });

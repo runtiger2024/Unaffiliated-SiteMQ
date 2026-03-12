@@ -4,7 +4,7 @@ import {
   createPayment, getPaymentByMerchantTradeNo, getPaymentById,
   updatePayment, listPayments,
   createBankTransfer, getBankTransferById, updateBankTransfer, listBankTransfers,
-  getOrCreateWallet, updateWalletBalance, createTransaction,
+  getOrCreateWallet, atomicAddBalance, atomicDeductBalance, createTransaction,
 } from "../db";
 import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
 import { storagePut } from "../storage";

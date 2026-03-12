@@ -4,10 +4,11 @@ import {
   getUserById, updateUserProfile, getUserByReferralCode,
   createReferralReward, listReferralRewards,
   getOrCreateWallet, createTransaction,
+  atomicAddPoints,
   getSettingByKey, getDb,
 } from "../db";
 import { wallets, users } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 /**
  * 推薦碼 = 會員編號 (RP 開頭)
@@ -83,15 +84,16 @@ export const referralRouter = router({
         status: "credited",
       });
 
-      // 推薦者加積分
+      // 推薦者加積分（原子操作，防止並發 Race Condition）
       const referrerWallet = await getOrCreateWallet(referrer.id);
-      const newReferrerPoints = String(Number(referrerWallet.points) + rewardPoints);
-      await db.update(wallets).set({ points: newReferrerPoints }).where(eq(wallets.id, referrerWallet.id));
+      const referrerPointsBefore = referrerWallet.points;
+      await atomicAddPoints(referrerWallet.id, String(rewardPoints));
+      const newReferrerPoints = String(Number(referrerPointsBefore) + rewardPoints);
       await createTransaction({
         walletId: referrerWallet.id,
         type: "POINTS_EARN",
         amount: String(rewardPoints),
-        balanceBefore: referrerWallet.points,
+        balanceBefore: referrerPointsBefore,
         balanceAfter: newReferrerPoints,
         description: `推薦好友獎勵 (${user.name || "新用戶"} - ${user.memberNo || ""})`,
         status: "COMPLETED",
@@ -107,13 +109,14 @@ export const referralRouter = router({
       });
 
       const referredWallet = await getOrCreateWallet(ctx.user.id);
-      const newReferredPoints = String(Number(referredWallet.points) + referredRewardPoints);
-      await db.update(wallets).set({ points: newReferredPoints }).where(eq(wallets.id, referredWallet.id));
+      const referredPointsBefore = referredWallet.points;
+      await atomicAddPoints(referredWallet.id, String(referredRewardPoints));
+      const newReferredPoints = String(Number(referredPointsBefore) + referredRewardPoints);
       await createTransaction({
         walletId: referredWallet.id,
         type: "POINTS_EARN",
         amount: String(referredRewardPoints),
-        balanceBefore: referredWallet.points,
+        balanceBefore: referredPointsBefore,
         balanceAfter: newReferredPoints,
         description: `新用戶推薦碼獎勵 (推薦人: ${referrer.name || ""} - ${referrer.memberNo || ""})`,
         status: "COMPLETED",

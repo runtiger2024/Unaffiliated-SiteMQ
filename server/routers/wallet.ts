@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   getOrCreateWallet, createTransaction, listTransactions, updateTransaction,
-  updateWalletBalance,
+  atomicAddBalance, atomicDeductBalance,
 } from "../db";
 import { storagePut } from "../storage";
 import { nanoid } from "nanoid";

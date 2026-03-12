@@ -229,9 +229,53 @@ export async function getOrCreateWallet(userId: number) {
   return created[0]!;
 }
 
+/**
+ * @deprecated Use atomicAddBalance or atomicDeductBalance instead for race-condition safety.
+ * Kept for backward compatibility but callers should migrate.
+ */
 export async function updateWalletBalance(walletId: number, amount: string) {
   const db = await getDb(); if (!db) return;
   await db.update(wallets).set({ balance: amount, updatedAt: new Date() }).where(eq(wallets.id, walletId));
+}
+
+/**
+ * Atomically add to wallet balance using SQL `balance + amount`.
+ * This avoids read-then-write race conditions.
+ * @returns The updated wallet row
+ */
+export async function atomicAddBalance(walletId: number, amount: string) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  await db.update(wallets)
+    .set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() } as any)
+    .where(eq(wallets.id, walletId));
+  const [updated] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+  return updated;
+}
+
+/**
+ * Atomically deduct from wallet balance using SQL `balance - amount`.
+ * Includes a WHERE guard to prevent negative balance.
+ * @returns The updated wallet row, or null if insufficient balance
+ */
+export async function atomicDeductBalance(walletId: number, amount: string) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const result = await db.update(wallets)
+    .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() } as any)
+    .where(and(eq(wallets.id, walletId), gte(wallets.balance, amount)));
+  // MySQL returns affectedRows=0 if the WHERE condition (balance >= amount) was not met
+  if ((result as any)[0]?.affectedRows === 0) return null;
+  const [updated] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+  return updated;
+}
+
+/**
+ * Atomically add points to wallet.
+ */
+export async function atomicAddPoints(walletId: number, points: string) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  await db.update(wallets)
+    .set({ points: sql`${wallets.points} + ${points}`, updatedAt: new Date() } as any)
+    .where(eq(wallets.id, walletId));
 }
 
 export async function createTransaction(data: any) {

@@ -7,7 +7,7 @@ import { Router } from "express";
 import { verifyCallback, getEcpayConfig } from "./services/ecpay";
 import {
   getPaymentByMerchantTradeNo, updatePayment,
-  getOrCreateWallet, updateWalletBalance, createTransaction,
+  getOrCreateWallet, atomicAddBalance, createTransaction,
 } from "./db";
 
 export const ecpayCallbackRouter = Router();
@@ -47,17 +47,17 @@ ecpayCallbackRouter.post("/api/ecpay/return", async (req, res) => {
         ecpayResponse: body,
       });
 
-      // 如果是錢包儲值，自動加值
+      // 如果是錢包儲值，原子加值（防止並發 Race Condition）
       if (payment.relatedType === "wallet_topup" && payment.userId) {
         const wallet = await getOrCreateWallet(payment.userId);
-        const newBalance = String(Number(wallet.balance) + Number(tradeAmt));
-        await updateWalletBalance(wallet.id, newBalance);
+        const balanceBefore = wallet.balance;
+        const updated = await atomicAddBalance(wallet.id, tradeAmt);
         await createTransaction({
           walletId: wallet.id,
           type: "DEPOSIT",
           amount: tradeAmt,
-          balanceBefore: wallet.balance,
-          balanceAfter: newBalance,
+          balanceBefore,
+          balanceAfter: updated?.balance ?? String(Number(balanceBefore) + Number(tradeAmt)),
           description: `綠界付款儲值 (${paymentType})`,
           status: "COMPLETED",
           referenceId: merchantTradeNo,
