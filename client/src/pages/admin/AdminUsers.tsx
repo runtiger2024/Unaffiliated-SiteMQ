@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp } from "lucide-react";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
@@ -53,6 +53,14 @@ function AdminUsersContent() {
     onSuccess: (data) => {
       toast.success(`等級已重新評估：${data.newLevel?.name || "未變更"}`);
       utils.admin.users.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const impersonateMutation = trpc.impersonate.start.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已切換為用戶 ${data.targetUser.name || data.targetUser.email}`);
+      window.location.href = "/dashboard";
     },
     onError: (e) => toast.error(e.message),
   });
@@ -141,9 +149,25 @@ function AdminUsersContent() {
                   </td>
                   <td className="py-3 text-muted-foreground text-xs">{new Date(u.createdAt).toLocaleDateString("zh-TW")}</td>
                   <td className="py-3">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(u)}>
-                      <Edit className="h-4 w-4" />
-                    </Button>
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(u)}>
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-blue-600"
+                        title="模擬此用戶登入"
+                        onClick={() => {
+                          if (confirm(`確定要模擬用戶 ${u.name || u.email} 的登入？`)) {
+                            impersonateMutation.mutate({ userId: u.id });
+                          }
+                        }}
+                        disabled={impersonateMutation.isPending}
+                      >
+                        <UserCog className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}

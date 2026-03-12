@@ -29,6 +29,8 @@ import {
   memberLevels, InsertMemberLevel,
   adminRoles, InsertAdminRole,
   adminRoleAssignments, InsertAdminRoleAssignment,
+  packageBoxes, InsertPackageBox,
+  packRequests, InsertPackRequest,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -708,23 +710,29 @@ export async function getAdminBadgeCounts() {
   const db = await getDb(); if (!db) return {};
   const [
     pendingPkgs,
+    forecastPkgs,
     pendingShipments,
     pendingTransactions,
     pendingTransfers,
     pendingFurniture,
+    pendingPackReqs,
   ] = await Promise.all([
     db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
+    db.select({ count: count() }).from(packages).where(eq(packages.status, "IN_TRANSIT")),
     db.select({ count: count() }).from(shipments).where(eq(shipments.status, "AWAITING_REVIEW")),
     db.select({ count: count() }).from(transactions).where(eq(transactions.status, "PENDING")),
     db.select({ count: count() }).from(bankTransfers).where(eq(bankTransfers.status, "pending")),
     db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
+    db.select({ count: count() }).from(packRequests).where(eq(packRequests.status, "pending")),
   ]);
   return {
-    packages: pendingPkgs[0]?.count ?? 0,
+    packages: (pendingPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
+    forecastPackages: forecastPkgs[0]?.count ?? 0,
     shipments: pendingShipments[0]?.count ?? 0,
     transactions: pendingTransactions[0]?.count ?? 0,
     transfers: pendingTransfers[0]?.count ?? 0,
     furnitureOrders: pendingFurniture[0]?.count ?? 0,
+    packRequests: pendingPackReqs[0]?.count ?? 0,
   };
 }
 
@@ -1008,4 +1016,97 @@ export async function listAdminRoleAssignments(roleId?: number) {
   const db = await getDb(); if (!db) return [];
   const cond = roleId ? eq(adminRoleAssignments.roleId, roleId) : undefined;
   return db.select().from(adminRoleAssignments).where(cond);
+}
+
+
+// ─── Package Boxes (分箱管理) ───
+export async function listPackageBoxes(packageId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(packageBoxes).where(eq(packageBoxes.packageId, packageId)).orderBy(packageBoxes.boxNumber);
+}
+
+export async function createPackageBox(data: InsertPackageBox) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  // Auto-calculate CBM
+  const cbm = (data.length && data.width && data.height)
+    ? Number(((data.length * data.width * data.height) / 1000000).toFixed(6))
+    : null;
+  const r = await db.insert(packageBoxes).values({ ...data, cbm });
+  return r[0].insertId;
+}
+
+export async function updatePackageBox(id: number, data: Partial<InsertPackageBox>) {
+  const db = await getDb(); if (!db) return;
+  // Recalculate CBM if dimensions changed
+  const updateData: any = { ...data };
+  if (data.length !== undefined && data.width !== undefined && data.height !== undefined) {
+    updateData.cbm = (data.length && data.width && data.height)
+      ? Number(((data.length * data.width * data.height) / 1000000).toFixed(6))
+      : null;
+  }
+  await db.update(packageBoxes).set(updateData).where(eq(packageBoxes.id, id));
+}
+
+export async function deletePackageBox(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(packageBoxes).where(eq(packageBoxes.id, id));
+}
+
+export async function getPackageBoxesSummary(packageId: number) {
+  const db = await getDb(); if (!db) return { totalBoxes: 0, totalWeight: 0, totalCbm: 0 };
+  const boxes = await db.select().from(packageBoxes).where(eq(packageBoxes.packageId, packageId));
+  const totalBoxes = boxes.length;
+  const totalWeight = boxes.reduce((sum, b) => sum + (b.weight || 0), 0);
+  const totalCbm = boxes.reduce((sum, b) => sum + (b.cbm || 0), 0);
+  return { totalBoxes, totalWeight, totalCbm };
+}
+
+// ─── Pack Requests (合併打包申請) ───
+export async function createPackRequest(data: InsertPackRequest) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(packRequests).values(data);
+  return r[0].insertId;
+}
+
+export async function listPackRequests(opts: { page: number; limit: number; status?: string; userId?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const offset = (opts.page - 1) * opts.limit;
+  const conditions = [];
+  if (opts.status) conditions.push(eq(packRequests.status, opts.status as any));
+  if (opts.userId) conditions.push(eq(packRequests.userId, opts.userId));
+  const cond = conditions.length > 0 ? and(...conditions) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(packRequests).where(cond).orderBy(desc(packRequests.createdAt)).limit(opts.limit).offset(offset),
+    db.select({ count: count() }).from(packRequests).where(cond),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function getPackRequestById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(packRequests).where(eq(packRequests.id, id)).limit(1);
+  return r[0];
+}
+
+export async function updatePackRequest(id: number, data: Partial<InsertPackRequest>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(packRequests).set({ ...data, updatedAt: new Date() } as any).where(eq(packRequests.id, id));
+}
+
+export async function getUserPackRequests(userId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(packRequests).where(eq(packRequests.userId, userId)).orderBy(desc(packRequests.createdAt));
+}
+
+export async function countPendingPackRequests() {
+  const db = await getDb(); if (!db) return 0;
+  const r = await db.select({ count: count() }).from(packRequests).where(eq(packRequests.status, "pending"));
+  return r[0]?.count ?? 0;
+}
+
+// Count new forecast packages (IN_TRANSIT status, recently created by users)
+export async function countNewForecastPackages() {
+  const db = await getDb(); if (!db) return 0;
+  const r = await db.select({ count: count() }).from(packages).where(eq(packages.status, "IN_TRANSIT"));
+  return r[0]?.count ?? 0;
 }

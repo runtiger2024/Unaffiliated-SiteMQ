@@ -1,0 +1,108 @@
+import { z } from "zod";
+import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
+import {
+  listPackageBoxes,
+  createPackageBox,
+  updatePackageBox,
+  deletePackageBox,
+  getPackageBoxesSummary,
+  updatePackage,
+  createActivityLog,
+} from "../db";
+
+export const packageBoxesRouter = router({
+  // List boxes for a package (both admin and user can view)
+  list: protectedProcedure
+    .input(z.object({ packageId: z.number() }))
+    .query(({ input }) => listPackageBoxes(input.packageId)),
+
+  // Get summary (total boxes, weight, cbm) for a package
+  summary: protectedProcedure
+    .input(z.object({ packageId: z.number() }))
+    .query(({ input }) => getPackageBoxesSummary(input.packageId)),
+
+  // Admin: Add a box to a package
+  create: adminProcedure
+    .input(z.object({
+      packageId: z.number(),
+      boxNumber: z.number().min(1).default(1),
+      length: z.number().positive().optional(),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+      weight: z.number().positive().optional(),
+      remark: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const id = await createPackageBox(input);
+      // Update package totals from boxes
+      await syncPackageTotals(input.packageId);
+      await createActivityLog({
+        action: "CREATE_PACKAGE_BOX",
+        targetId: String(input.packageId),
+        details: `新增分箱 #${input.boxNumber}：${input.length || 0}x${input.width || 0}x${input.height || 0}cm, ${input.weight || 0}kg`,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { id };
+    }),
+
+  // Admin: Update a box
+  update: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      packageId: z.number(),
+      boxNumber: z.number().min(1).optional(),
+      length: z.number().positive().optional(),
+      width: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+      weight: z.number().positive().optional(),
+      remark: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const { id, packageId, ...data } = input;
+      await updatePackageBox(id, data);
+      await syncPackageTotals(packageId);
+      await createActivityLog({
+        action: "UPDATE_PACKAGE_BOX",
+        targetId: String(packageId),
+        details: `更新分箱 ID:${id}`,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true };
+    }),
+
+  // Admin: Delete a box
+  delete: adminProcedure
+    .input(z.object({ id: z.number(), packageId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      await deletePackageBox(input.id);
+      await syncPackageTotals(input.packageId);
+      await createActivityLog({
+        action: "DELETE_PACKAGE_BOX",
+        targetId: String(input.packageId),
+        details: `刪除分箱 ID:${input.id}`,
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true };
+    }),
+});
+
+// Sync package totals from its boxes
+async function syncPackageTotals(packageId: number) {
+  const summary = await getPackageBoxesSummary(packageId);
+  const boxes = await listPackageBoxes(packageId);
+  // Build arrivedBoxesJson from boxes
+  const arrivedBoxesJson = boxes.map(b => ({
+    boxNumber: b.boxNumber,
+    length: b.length,
+    width: b.width,
+    height: b.height,
+    weight: b.weight,
+    cbm: b.cbm,
+  }));
+  await updatePackage(packageId, {
+    arrivedBoxesJson,
+  } as any);
+}

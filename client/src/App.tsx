@@ -4,6 +4,7 @@ import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { ImpersonationBanner } from "./components/ImpersonationBanner";
 import { lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -54,6 +55,7 @@ const AdminEcpaySettings = lazy(() => import("./pages/admin/AdminEcpaySettings")
 const AdminInvoiceSettings = lazy(() => import("./pages/admin/AdminInvoiceSettings"));
 const AdminMemberLevels = lazy(() => import("./pages/admin/AdminMemberLevels"));
 const AdminRoles = lazy(() => import("./pages/admin/AdminRoles"));
+const AdminPackRequests = lazy(() => import("./pages/admin/AdminPackRequests"));
 
 function LoadingFallback() {
   return (
@@ -114,6 +116,7 @@ function Router() {
         <Route path="/admin/invoice-settings" component={AdminInvoiceSettings} />
         <Route path="/admin/member-levels" component={AdminMemberLevels} />
         <Route path="/admin/roles" component={AdminRoles} />
+        <Route path="/admin/pack-requests" component={AdminPackRequests} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
@@ -128,6 +131,7 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster richColors />
+          <ImpersonationBanner />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

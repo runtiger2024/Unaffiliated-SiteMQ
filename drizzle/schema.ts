@@ -699,3 +699,51 @@ export const adminRoleAssignments = mysqlTable(
 );
 export type AdminRoleAssignment = typeof adminRoleAssignments.$inferSelect;
 export type InsertAdminRoleAssignment = typeof adminRoleAssignments.$inferInsert;
+
+// ─── 29. Package Boxes (包裹分箱) ───
+export const packageBoxes = mysqlTable(
+  "package_boxes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    packageId: int("packageId").notNull(),
+    boxNumber: int("boxNumber").default(1).notNull(),
+    length: float("length"), // cm
+    width: float("width"),   // cm
+    height: float("height"), // cm
+    weight: float("weight"), // kg
+    cbm: float("cbm"),       // 材積 (自動計算)
+    remark: text("remark"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("packageBoxes_packageId_idx").on(t.packageId),
+  ]
+);
+export type PackageBox = typeof packageBoxes.$inferSelect;
+export type InsertPackageBox = typeof packageBoxes.$inferInsert;
+
+// ─── 30. Pack Requests (合併打包申請) ───
+export const packRequests = mysqlTable(
+  "pack_requests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    packageIds: json("packageIds").$type<number[]>().notNull(),
+    status: mysqlEnum("status", ["pending", "processing", "completed", "rejected", "cancelled"]).default("pending").notNull(),
+    note: text("note"),           // 客戶備註
+    adminNote: text("adminNote"), // 管理員備註
+    processedBy: int("processedBy"),
+    processedAt: timestamp("processedAt"),
+    resultShipmentId: int("resultShipmentId"), // 合併打包完成後產生的集運單
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("packRequests_userId_idx").on(t.userId),
+    index("packRequests_status_idx").on(t.status),
+    index("packRequests_createdAt_idx").on(t.createdAt),
+  ]
+);
+export type PackRequest = typeof packRequests.$inferSelect;
+export type InsertPackRequest = typeof packRequests.$inferInsert;
