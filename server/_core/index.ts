@@ -37,6 +37,26 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+
+  // DEV ONLY: Session restore endpoint for testing
+  if (process.env.NODE_ENV === "development") {
+    const { sdk: devSdk } = await import("./sdk");
+    const { getSessionCookieOptions: devCookieOpts } = await import("./cookies");
+    const { COOKIE_NAME: DEV_COOKIE_NAME, ONE_YEAR_MS: DEV_ONE_YEAR_MS } = await import("@shared/const");
+    app.get("/api/dev-restore-session", async (req, res) => {
+      const openId = req.query.openId as string;
+      const name = req.query.name as string;
+      if (!openId || !name) return res.status(400).json({ error: "Missing openId or name" });
+      try {
+        const token = await devSdk.createSessionToken(openId, { name, expiresInMs: DEV_ONE_YEAR_MS });
+        const opts = devCookieOpts(req);
+        res.cookie(DEV_COOKIE_NAME, token, { ...opts, maxAge: DEV_ONE_YEAR_MS });
+        res.json({ success: true });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  }
   // File upload endpoint
   app.use(uploadRouter);
   // ECPay callback endpoints

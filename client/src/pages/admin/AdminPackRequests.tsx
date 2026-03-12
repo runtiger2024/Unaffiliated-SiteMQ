@@ -7,9 +7,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { Combine, Loader2, Search, Eye, CheckCircle2, XCircle, Clock, Package, Box, Ruler, Weight } from "lucide-react";
+import { Combine, Loader2, Search, Eye, CheckCircle2, XCircle, Clock, Package, Box, Ruler, Weight, User } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+
+/** Safely extract packageIds array from Drizzle JSON column (already parsed) or string */
+function parsePackageIds(raw: unknown): number[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === "string") {
+    try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed : []; } catch { return []; }
+  }
+  return [];
+}
 
 const STATUS_MAP: Record<string, { label: string; color: string; icon: any }> = {
   pending: { label: "待處理", color: "bg-amber-100 text-amber-700", icon: Clock },
@@ -74,9 +83,7 @@ function AdminPackRequestsContent() {
           {items.map((req: any) => {
             const statusInfo = STATUS_MAP[req.status] || STATUS_MAP.pending;
             const StatusIcon = statusInfo.icon;
-            const packageIds = (() => {
-              try { return JSON.parse(req.packageIds || "[]"); } catch { return []; }
-            })();
+            const packageIds = parsePackageIds(req.packageIds);
             return (
               <Card key={req.id} className="hover:shadow-md transition-shadow">
                 <CardContent className="p-4">
@@ -185,9 +192,7 @@ function PackRequestDetail({
   onUpdate: (status: string) => void;
   isPending: boolean;
 }) {
-  const packageIds = (() => {
-    try { return JSON.parse(request.packageIds || "[]") as number[]; } catch { return [] as number[]; }
-  })();
+  const packageIds = parsePackageIds(request.packageIds);
 
   // Fetch package details for each package in the request
   const { data: requestDetail } = trpc.packRequests.getById.useQuery(

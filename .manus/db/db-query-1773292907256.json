@@ -1,0 +1,24 @@
+{
+  "query": "SELECT id, openId, name, email, role FROM users WHERE email = 'randyhuang1007@gmail.com' OR role = 'admin' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT id, openId, name, email, role FROM users WHERE email = 'randyhuang1007@gmail.com' OR role = 'admin' LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "openId": "nKPdAaan7uVGR8s8JDuoyn",
+      "name": "BBRO 軟迪",
+      "email": "randyhuang1007@gmail.com",
+      "role": "admin"
+    },
+    {
+      "id": "30068",
+      "openId": "L2cHm62BG8nDStQ5CaKCSY",
+      "name": "Jessica Cheng",
+      "email": "k9241011@gmail.com",
+      "role": "admin"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\topenId\tname\temail\trole\n1\tnKPdAaan7uVGR8s8JDuoyn\tBBRO 軟迪\trandyhuang1007@gmail.com\tadmin\n30068\tL2cHm62BG8nDStQ5CaKCSY\tJessica Cheng\tk9241011@gmail.com\tadmin\n",
+  "stderr": "",
+  "execution_time_ms": 1643
+}

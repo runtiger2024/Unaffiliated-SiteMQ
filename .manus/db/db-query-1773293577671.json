@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, userId, packageIds, status, note FROM pack_requests ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT id, userId, packageIds, status, note FROM pack_requests ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "userId": "1",
+      "packageIds": "[120032, 120031]",
+      "status": "pending",
+      "note": "請用大箱子合併，需要加固包裝，謝謝"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tpackageIds\tstatus\tnote\n1\t1\t[120032, 120031]\tpending\t請用大箱子合併，需要加固包裝，謝謝\n",
+  "stderr": "",
+  "execution_time_ms": 1520
+}

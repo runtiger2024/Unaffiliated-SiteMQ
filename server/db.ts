@@ -1076,7 +1076,27 @@ export async function listPackRequests(opts: { page: number; limit: number; stat
   if (opts.userId) conditions.push(eq(packRequests.userId, opts.userId));
   const cond = conditions.length > 0 ? and(...conditions) : undefined;
   const [data, tot] = await Promise.all([
-    db.select().from(packRequests).where(cond).orderBy(desc(packRequests.createdAt)).limit(opts.limit).offset(offset),
+    db.select({
+      id: packRequests.id,
+      userId: packRequests.userId,
+      packageIds: packRequests.packageIds,
+      status: packRequests.status,
+      note: packRequests.note,
+      adminNote: packRequests.adminNote,
+      processedBy: packRequests.processedBy,
+      processedAt: packRequests.processedAt,
+      resultShipmentId: packRequests.resultShipmentId,
+      createdAt: packRequests.createdAt,
+      updatedAt: packRequests.updatedAt,
+      userName: users.name,
+      userEmail: users.email,
+    })
+      .from(packRequests)
+      .leftJoin(users, eq(packRequests.userId, users.id))
+      .where(cond)
+      .orderBy(desc(packRequests.createdAt))
+      .limit(opts.limit)
+      .offset(offset),
     db.select({ count: count() }).from(packRequests).where(cond),
   ]);
   return { data, total: tot[0]?.count ?? 0 };

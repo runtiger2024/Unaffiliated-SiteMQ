@@ -1,0 +1,1 @@
+ALTER TABLE `pack_requests` MODIFY COLUMN `status` enum('pending','approved','processing','completed','rejected','cancelled') NOT NULL DEFAULT 'pending';

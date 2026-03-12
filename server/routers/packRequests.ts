@@ -93,7 +93,7 @@ export const packRequestsRouter = router({
   updateStatus: adminProcedure
     .input(z.object({
       id: z.number(),
-      status: z.enum(["processing", "completed", "rejected"]),
+      status: z.enum(["approved", "processing", "completed", "rejected"]),
       adminNote: z.string().optional(),
       resultShipmentId: z.number().optional(),
     }))
@@ -111,6 +111,7 @@ export const packRequestsRouter = router({
 
       // Notify the user
       const statusLabels: Record<string, string> = {
+        approved: "已核准",
         processing: "處理中",
         completed: "已完成",
         rejected: "已拒絕",

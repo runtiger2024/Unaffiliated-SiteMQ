@@ -13,10 +13,10 @@ export function ImpersonationBanner() {
   const [stopping, setStopping] = useState(false);
 
   useEffect(() => {
-    // Check for impersonation cookie
+    // Check for impersonation cookie (httpOnly: false so JS can read it)
     const cookies = document.cookie.split("; ").reduce((acc, c) => {
-      const [k, v] = c.split("=");
-      acc[k] = v;
+      const [k, ...rest] = c.split("=");
+      if (k) acc[k] = rest.join("=");
       return acc;
     }, {} as Record<string, string>);
     setIsImpersonating(!!cookies["impersonate_admin_id"]);
@@ -27,16 +27,30 @@ export function ImpersonationBanner() {
   const handleStop = async () => {
     setStopping(true);
     try {
-      const res = await fetch("/api/trpc/impersonate.stop", {
+      // Use tRPC batch format for the stop mutation
+      const res = await fetch("/api/trpc/impersonate.stop?batch=1", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          "0": {
+            json: null,
+            meta: { values: ["undefined"] }
+          }
+        }),
       });
+      
       if (res.ok) {
+        // Force full page reload to pick up new session cookie
+        window.location.href = "/admin/users";
+      } else {
+        console.error("Stop impersonation failed:", res.status, await res.text());
+        // Fallback: clear cookie manually and redirect
+        document.cookie = "impersonate_admin_id=; max-age=0; path=/";
         window.location.href = "/admin/users";
       }
-    } catch {
+    } catch (err) {
+      console.error("Stop impersonation error:", err);
       // Fallback: clear cookie manually and redirect
       document.cookie = "impersonate_admin_id=; max-age=0; path=/";
       window.location.href = "/admin/users";

@@ -67,13 +67,14 @@ describe("impersonate", () => {
     ).rejects.toThrow();
   });
 
-  it("requires admin role to check status", async () => {
+  it("status endpoint is public and returns isImpersonating flag", async () => {
     const { ctx } = createAuthContext("user");
     const caller = appRouter.createCaller(ctx);
 
-    await expect(
-      caller.impersonate.status()
-    ).rejects.toThrow();
+    // impersonate.status uses publicProcedure so frontend can detect impersonation state
+    const result = await caller.impersonate.status();
+    expect(result).toHaveProperty("isImpersonating");
+    expect(typeof result.isImpersonating).toBe("boolean");
   });
 
   it("admin can start impersonation (validates user exists)", async () => {

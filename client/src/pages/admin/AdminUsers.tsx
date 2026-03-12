@@ -158,11 +158,7 @@ function AdminUsersContent() {
                         size="icon"
                         className="h-8 w-8 text-blue-600"
                         title="模擬此用戶登入"
-                        onClick={() => {
-                          if (confirm(`確定要模擬用戶 ${u.name || u.email} 的登入？`)) {
-                            impersonateMutation.mutate({ userId: u.id });
-                          }
-                        }}
+                        onClick={() => impersonateMutation.mutate({ userId: u.id })}
                         disabled={impersonateMutation.isPending}
                       >
                         <UserCog className="h-4 w-4" />

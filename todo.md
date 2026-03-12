@@ -397,3 +397,22 @@
 - [x] 後端：統計其他客戶新操作（新集運單申請等）
 - [x] 管理端：側邊欄紅點數字包含新預報包裹、新合併打包申請
 - [x] 管理端：合併打包管理頁面入口加入紅點
+
+## V14.1 代碼檢閱與 Bug 修復
+
+### Bug 修復
+- [x] 修復合併打包包裹數顯示為 0 的 Bug（packageIds JSON 解析問題）
+- [x] 修復 AdminPackRequests 和 Packages 頁面的 packageIds 解析（Drizzle ORM 自動解析 JSON 欄位）
+- [x] 修復 updateStatus 缺少 "approved" 狀態（前端發送 approved 但後端 Zod enum 不包含）
+- [x] Schema 新增 approved 到 pack_requests status enum 並推送資料庫遷移
+- [x] 修復 listPackRequests 缺少用戶名稱（新增 LEFT JOIN users 表，返回 userName 和 userEmail）
+- [x] 修復 impersonate.status 測試（status 是 publicProcedure，不應預期拋出錯誤）
+
+### 代碼品質改善
+- [x] 建立 parsePackageIds 安全函式，處理陣列和字串兩種情況
+- [x] syncPackageTotals 增強：新增分箱時自動將包裹狀態設為 ARRIVED
+
+### 測試
+- [x] 新增 packRequests.test.ts（13 個測試案例，涵蓋 CRUD、權限控制、狀態驗證）
+- [x] 修復 v14.test.ts 中 impersonate.status 測試
+- [x] 全部 146 個測試通過

@@ -448,7 +448,7 @@ function PackagesContent() {
               myRequests.map((req: any) => {
                 const statusInfo = PACK_STATUS_MAP[req.status] || PACK_STATUS_MAP.pending;
                 const StatusIcon = statusInfo.icon;
-                const pkgIds = (() => {
+                const pkgIds = Array.isArray(req.packageIds) ? req.packageIds : (() => {
                   try { return JSON.parse(req.packageIds || "[]"); } catch { return []; }
                 })();
                 return (

@@ -730,7 +730,7 @@ export const packRequests = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     userId: int("userId").notNull(),
     packageIds: json("packageIds").$type<number[]>().notNull(),
-    status: mysqlEnum("status", ["pending", "processing", "completed", "rejected", "cancelled"]).default("pending").notNull(),
+    status: mysqlEnum("status", ["pending", "approved", "processing", "completed", "rejected", "cancelled"]).default("pending").notNull(),
     note: text("note"),           // 客戶備註
     adminNote: text("adminNote"), // 管理員備註
     processedBy: int("processedBy"),

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
-import { adminProcedure, router } from "../_core/trpc";
-import { getUserById, createActivityLog } from "../db";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import { getUserById, getUserByOpenId, createActivityLog } from "../db";
 import { sdk } from "../_core/sdk";
 import { getSessionCookieOptions } from "../_core/cookies";
 
@@ -16,9 +16,14 @@ export const impersonateRouter = router({
       const targetUser = await getUserById(input.userId);
       if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
 
+      // Don't allow impersonating yourself
+      if (targetUser.id === ctx.user.id) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "不能模擬自己的帳號" });
+      }
+
       // Create a session token for the target user
       const sessionToken = await sdk.createSessionToken(targetUser.openId, {
-        name: targetUser.name || "",
+        name: targetUser.name || targetUser.email || "User",
         expiresInMs: 2 * 60 * 60 * 1000, // 2 hours for impersonation
       });
 
@@ -27,8 +32,12 @@ export const impersonateRouter = router({
       ctx.res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: 2 * 60 * 60 * 1000 });
 
       // Store admin's original openId in a separate cookie so we can restore later
-      ctx.res.cookie(IMPERSONATE_COOKIE, ctx.user.openId, {
-        ...cookieOptions,
+      // This cookie must NOT be httpOnly so the frontend can detect impersonation
+      ctx.res.cookie(IMPERSONATE_COOKIE, encodeURIComponent(ctx.user.openId), {
+        path: "/",
+        sameSite: cookieOptions.sameSite,
+        secure: cookieOptions.secure,
+        httpOnly: false, // Must be readable by frontend JS
         maxAge: 2 * 60 * 60 * 1000,
       });
 
@@ -51,38 +60,73 @@ export const impersonateRouter = router({
     }),
 
   // Stop impersonation and return to admin
-  stop: adminProcedure
+  // Use protectedProcedure because after impersonation, the user session is the target user (not admin)
+  stop: protectedProcedure
     .mutation(async ({ ctx }) => {
-      // This endpoint is called while still having the impersonation cookie
-      // We need to read the admin's openId from the impersonate cookie
-      const cookies = ctx.req.headers.cookie
-        ? Object.fromEntries(ctx.req.headers.cookie.split("; ").map(c => c.split("=")))
-        : {};
-      const adminOpenId = cookies[IMPERSONATE_COOKIE];
+      // Parse cookies manually to get the admin openId
+      const cookieHeader = ctx.req.headers.cookie || "";
+      const cookieMap: Record<string, string> = {};
+      cookieHeader.split("; ").forEach(c => {
+        const eqIdx = c.indexOf("=");
+        if (eqIdx > 0) {
+          cookieMap[c.substring(0, eqIdx)] = c.substring(eqIdx + 1);
+        }
+      });
+      
+      const rawAdminOpenId = cookieMap[IMPERSONATE_COOKIE];
 
-      if (!adminOpenId) {
+      if (!rawAdminOpenId) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "未在模擬登入狀態" });
       }
 
-      // Restore admin session
-      const adminToken = await sdk.createSessionToken(decodeURIComponent(adminOpenId), {
+      const adminOpenId = decodeURIComponent(rawAdminOpenId);
+
+      // Look up the admin user to get their name (required for session token validation)
+      const adminUser = await getUserByOpenId(adminOpenId);
+      if (!adminUser) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "找不到管理員帳號" });
+      }
+
+      // Restore admin session with proper name
+      const adminToken = await sdk.createSessionToken(adminOpenId, {
+        name: adminUser.name || adminUser.email || "Admin",
         expiresInMs: ONE_YEAR_MS,
       });
 
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, adminToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
-      ctx.res.clearCookie(IMPERSONATE_COOKIE, cookieOptions);
+      
+      // Clear the impersonate cookie (must match the options used when setting it)
+      ctx.res.clearCookie(IMPERSONATE_COOKIE, {
+        path: "/",
+        sameSite: cookieOptions.sameSite,
+        secure: cookieOptions.secure,
+        httpOnly: false,
+      });
+
+      await createActivityLog({
+        action: "IMPERSONATE_STOP",
+        targetId: String(ctx.user.id),
+        details: `管理員 ${adminUser.name || adminUser.email} 結束模擬用戶 ${ctx.user.name || ctx.user.email}`,
+        userId: adminUser.id,
+        userEmail: adminUser.email ?? "",
+      });
 
       return { success: true };
     }),
 
-  // Check if currently impersonating (called from client)
-  status: adminProcedure
+  // Check if currently impersonating - public so it works regardless of auth state
+  status: publicProcedure
     .query(({ ctx }) => {
-      const cookies = ctx.req.headers.cookie
-        ? Object.fromEntries(ctx.req.headers.cookie.split("; ").map(c => c.split("=")))
-        : {};
-      const isImpersonating = !!cookies[IMPERSONATE_COOKIE];
+      const cookieHeader = ctx.req.headers.cookie || "";
+      const cookieMap: Record<string, string> = {};
+      cookieHeader.split("; ").forEach(c => {
+        const eqIdx = c.indexOf("=");
+        if (eqIdx > 0) {
+          cookieMap[c.substring(0, eqIdx)] = c.substring(eqIdx + 1);
+        }
+      });
+      const isImpersonating = !!cookieMap[IMPERSONATE_COOKIE];
       return { isImpersonating };
     }),
 });

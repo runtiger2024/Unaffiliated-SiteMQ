@@ -102,7 +102,10 @@ async function syncPackageTotals(packageId: number) {
     weight: b.weight,
     cbm: b.cbm,
   }));
-  await updatePackage(packageId, {
-    arrivedBoxesJson,
-  } as any);
+  // Update package with box data and auto-set status to ARRIVED when boxes exist
+  const updateData: Record<string, any> = { arrivedBoxesJson };
+  if (boxes.length > 0) {
+    updateData.status = "ARRIVED";
+  }
+  await updatePackage(packageId, updateData as any);
 }
