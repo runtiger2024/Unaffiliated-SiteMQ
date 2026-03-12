@@ -527,3 +527,20 @@
 
 ### 測試
 - [x] 新增 shipment-flow.test.ts 測試集運單完整流程（16 個測試，全部 168 個測試通過）
+
+## V17 管理後台包裹管理增強（批量選取+完整CRUD）
+
+### 後端新增
+- [x] admin router 新增 batchUpdateStatus 端點（批量更新包裹狀態）
+- [x] admin router 新增 batchDelete 端點（批量刪除包裹）
+- [x] admin router 新增 create 端點（管理員代客新增包裹）
+
+### 前端增強
+- [x] AdminPackages 新增全選/反選 checkbox（表頭全選+每行勾選）
+- [x] AdminPackages 新增批量操作工具列（批量更新狀態、批量刪除）
+- [x] AdminPackages 新增「新增包裹」按鈕和對話框（管理員代客新增）
+- [x] AdminPackages 編輯對話框增強（顯示完整包裹資訊、可編輯更多欄位）
+- [x] AdminPackages 新增查看詳情功能（包裹完整資訊+分箱+照片）
+
+### 測試
+- [x] 新增批量操作相關測試（12 個測試，全部 180 個測試通過）

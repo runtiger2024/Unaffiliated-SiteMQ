@@ -1,6 +1,6 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -8,12 +8,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Package, Loader2, Search, Edit, Box, Plus, Trash2, Eye,
-  UserCog, Weight, Ruler, ChevronDown, ChevronRight,
+  UserCog, Weight, Ruler, CheckSquare, XSquare, ArrowUpDown,
+  ChevronLeft, ChevronRight as ChevronRightIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -34,14 +35,62 @@ function AdminPackagesContent() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
+  // Dialogs
   const [editItem, setEditItem] = useState<any>(null);
-  const [editForm, setEditForm] = useState({ status: "", warehouseRemark: "", exceptionNote: "" });
-  const [boxPkg, setBoxPkg] = useState<any>(null); // Package for box management
+  const [viewItem, setViewItem] = useState<any>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [boxPkg, setBoxPkg] = useState<any>(null);
   const [showAddBox, setShowAddBox] = useState(false);
   const [newBox, setNewBox] = useState({ length: "", width: "", height: "", weight: "", remark: "" });
 
+  // Batch dialogs
+  const [batchStatusOpen, setBatchStatusOpen] = useState(false);
+  const [batchStatus, setBatchStatus] = useState("ARRIVED");
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+
+  // Create form
+  const [createForm, setCreateForm] = useState({
+    userId: "",
+    trackingNumber: "",
+    productName: "",
+    quantity: "1",
+    note: "",
+    productUrl: "",
+    modelNumber: "",
+    spec: "",
+    status: "IN_TRANSIT",
+  });
+
+  // Edit form
+  const [editForm, setEditForm] = useState({
+    trackingNumber: "",
+    productName: "",
+    quantity: "1",
+    note: "",
+    productUrl: "",
+    modelNumber: "",
+    spec: "",
+    status: "",
+    warehouseRemark: "",
+    exceptionNote: "",
+  });
+
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.packages.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined });
+  const { data, isLoading } = trpc.admin.packages.list.useQuery({
+    page, limit: 20, status: statusFilter, search: search || undefined,
+  });
+
+  const createMutation = trpc.admin.packages.create.useMutation({
+    onSuccess: () => {
+      toast.success("包裹已新增");
+      setCreateOpen(false);
+      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "IN_TRANSIT" });
+      utils.admin.packages.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const updateMutation = trpc.admin.packages.update.useMutation({
     onSuccess: () => { toast.success("包裹已更新"); setEditItem(null); utils.admin.packages.list.invalidate(); },
@@ -53,7 +102,26 @@ function AdminPackagesContent() {
     onError: (e) => toast.error(e.message),
   });
 
-  // Impersonate mutation
+  const batchUpdateMutation = trpc.admin.packages.batchUpdateStatus.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已批量更新 ${res.updated} 個包裹狀態`);
+      setBatchStatusOpen(false);
+      setSelectedIds(new Set());
+      utils.admin.packages.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const batchDeleteMutation = trpc.admin.packages.batchDelete.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已刪除 ${res.deleted} 個包裹${res.skipped > 0 ? `，${res.skipped} 個因已加入集運單而跳過` : ""}`);
+      setBatchDeleteOpen(false);
+      setSelectedIds(new Set());
+      utils.admin.packages.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const impersonateMutation = trpc.impersonate.start.useMutation({
     onSuccess: (data) => {
       toast.success(`已切換為用戶 ${data.targetUser.name || data.targetUser.email}`);
@@ -64,14 +132,62 @@ function AdminPackagesContent() {
 
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
+  const totalPages = Math.ceil(total / 20);
+
+  // Selection helpers
+  const allOnPageSelected = useMemo(() => {
+    if (items.length === 0) return false;
+    return items.every((pkg: any) => selectedIds.has(pkg.id));
+  }, [items, selectedIds]);
+
+  const toggleSelectAll = () => {
+    if (allOnPageSelected) {
+      const next = new Set(selectedIds);
+      items.forEach((pkg: any) => next.delete(pkg.id));
+      setSelectedIds(next);
+    } else {
+      const next = new Set(selectedIds);
+      items.forEach((pkg: any) => next.add(pkg.id));
+      setSelectedIds(next);
+    }
+  };
+
+  const toggleSelect = (id: number) => {
+    const next = new Set(selectedIds);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setSelectedIds(next);
+  };
+
+  const openEdit = (pkg: any) => {
+    setEditItem(pkg);
+    setEditForm({
+      trackingNumber: pkg.trackingNumber ?? "",
+      productName: pkg.productName ?? "",
+      quantity: String(pkg.quantity ?? 1),
+      note: pkg.note ?? "",
+      productUrl: pkg.productUrl ?? "",
+      modelNumber: pkg.modelNumber ?? "",
+      spec: pkg.spec ?? "",
+      status: pkg.status,
+      warehouseRemark: pkg.warehouseRemark ?? "",
+      exceptionNote: pkg.exceptionNote ?? "",
+    });
+  };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">包裹管理</h1>
-        <p className="text-muted-foreground">管理所有用戶的包裹，點擊分箱圖示管理入庫分箱</p>
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">包裹管理</h1>
+          <p className="text-muted-foreground text-sm">管理所有用戶的包裹，支援批量操作</p>
+        </div>
+        <Button onClick={() => setCreateOpen(true)} className="gap-1.5">
+          <Plus className="h-4 w-4" /> 新增包裹
+        </Button>
       </div>
 
+      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -85,6 +201,25 @@ function AdminPackagesContent() {
         </div>
       </div>
 
+      {/* Batch Actions Bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg">
+          <span className="text-sm font-medium">已選取 {selectedIds.size} 個包裹</span>
+          <div className="flex gap-2 ml-auto">
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setBatchStatusOpen(true)}>
+              <ArrowUpDown className="h-3.5 w-3.5" /> 批量更新狀態
+            </Button>
+            <Button variant="destructive" size="sm" className="gap-1.5" onClick={() => setBatchDeleteOpen(true)}>
+              <Trash2 className="h-3.5 w-3.5" /> 批量刪除
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedIds(new Set())}>
+              <XSquare className="h-3.5 w-3.5" /> 取消選取
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* Table */}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : items.length > 0 ? (
@@ -92,6 +227,13 @@ function AdminPackagesContent() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left">
+                <th className="pb-2 pr-2 w-10">
+                  <Checkbox
+                    checked={allOnPageSelected}
+                    onCheckedChange={toggleSelectAll}
+                    aria-label="全選"
+                  />
+                </th>
                 <th className="pb-2 font-medium text-muted-foreground">追蹤號</th>
                 <th className="pb-2 font-medium text-muted-foreground">商品名</th>
                 <th className="pb-2 font-medium text-muted-foreground">用戶</th>
@@ -103,44 +245,41 @@ function AdminPackagesContent() {
             </thead>
             <tbody>
               {items.map((pkg: any) => (
-                <tr key={pkg.id} className="border-b hover:bg-muted/50">
-                  <td className="py-3 font-mono text-xs">{pkg.trackingNumber}</td>
-                  <td className="py-3">{pkg.productName || "-"}</td>
-                  <td className="py-3 text-muted-foreground">{pkg.userName ?? pkg.userId}</td>
+                <tr key={pkg.id} className={`border-b hover:bg-muted/50 ${selectedIds.has(pkg.id) ? "bg-primary/5" : ""}`}>
+                  <td className="py-3 pr-2">
+                    <Checkbox
+                      checked={selectedIds.has(pkg.id)}
+                      onCheckedChange={() => toggleSelect(pkg.id)}
+                      aria-label={`選取 ${pkg.trackingNumber}`}
+                    />
+                  </td>
+                  <td className="py-3 font-mono text-xs">{pkg.trackingNumber || "-"}</td>
+                  <td className="py-3 max-w-[150px] truncate">{pkg.productName || "-"}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{pkg.userName ?? pkg.userId}</td>
                   <td className="py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[pkg.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
                       {STATUS_MAP[pkg.status]?.label ?? pkg.status}
                     </span>
                   </td>
                   <td className="py-3">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-7 text-xs gap-1"
-                      onClick={() => setBoxPkg(pkg)}
-                    >
+                    <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => setBoxPkg(pkg)}>
                       <Box className="h-3.5 w-3.5" />
                       {pkg.arrivedBoxesJson?.length > 0 ? (
-                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
-                          {pkg.arrivedBoxesJson.length}
-                        </Badge>
+                        <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{pkg.arrivedBoxesJson.length}</Badge>
                       ) : "管理"}
                     </Button>
                   </td>
                   <td className="py-3 text-muted-foreground text-xs">{new Date(pkg.createdAt).toLocaleDateString("zh-TW")}</td>
                   <td className="py-3">
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => {
-                        setEditItem(pkg);
-                        setEditForm({ status: pkg.status, warehouseRemark: pkg.warehouseRemark ?? "", exceptionNote: pkg.exceptionNote ?? "" });
-                      }}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="查看詳情" onClick={() => setViewItem(pkg)}>
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="編輯" onClick={() => openEdit(pkg)}>
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-blue-600"
-                        title="模擬此用戶登入"
+                        variant="ghost" size="icon" className="h-8 w-8 text-blue-600" title="模擬此用戶登入"
                         onClick={() => {
                           if (confirm(`確定要模擬用戶 ${pkg.userName || pkg.userId} 的登入？`)) {
                             impersonateMutation.mutate({ userId: pkg.userId });
@@ -156,11 +295,18 @@ function AdminPackagesContent() {
               ))}
             </tbody>
           </table>
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} / {Math.ceil(total / 20)} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-4">
+              <span className="text-sm text-muted-foreground">共 {total} 筆，第 {page} / {totalPages} 頁</span>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+                  <ChevronLeft className="h-4 w-4 mr-1" /> 上一頁
+                </Button>
+                <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+                  下一頁 <ChevronRightIcon className="h-4 w-4 ml-1" />
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -171,21 +317,249 @@ function AdminPackagesContent() {
         </div>
       )}
 
-      {/* Edit Dialog */}
+      {/* ─── Create Package Dialog ─── */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>新增包裹</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>用戶 ID <span className="text-destructive">*</span></Label>
+                <Input type="number" placeholder="輸入用戶 ID" value={createForm.userId} onChange={(e) => setCreateForm(f => ({ ...f, userId: e.target.value }))} />
+              </div>
+              <div>
+                <Label>狀態</Label>
+                <Select value={createForm.status} onValueChange={(v) => setCreateForm(f => ({ ...f, status: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+                      <SelectItem key={key} value={key}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <Label>物流追蹤號 <span className="text-destructive">*</span></Label>
+              <Input placeholder="輸入物流追蹤號" value={createForm.trackingNumber} onChange={(e) => setCreateForm(f => ({ ...f, trackingNumber: e.target.value }))} />
+            </div>
+            <div>
+              <Label>商品名稱 <span className="text-destructive">*</span></Label>
+              <Input placeholder="輸入商品名稱" value={createForm.productName} onChange={(e) => setCreateForm(f => ({ ...f, productName: e.target.value }))} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>數量</Label>
+                <Input type="number" value={createForm.quantity} onChange={(e) => setCreateForm(f => ({ ...f, quantity: e.target.value }))} />
+              </div>
+              <div>
+                <Label>型號/規格</Label>
+                <Input placeholder="選填" value={createForm.modelNumber} onChange={(e) => setCreateForm(f => ({ ...f, modelNumber: e.target.value }))} />
+              </div>
+            </div>
+            <div>
+              <Label>商品連結</Label>
+              <Input placeholder="選填" value={createForm.productUrl} onChange={(e) => setCreateForm(f => ({ ...f, productUrl: e.target.value }))} />
+            </div>
+            <div>
+              <Label>備註</Label>
+              <Textarea placeholder="選填" value={createForm.note} onChange={(e) => setCreateForm(f => ({ ...f, note: e.target.value }))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button
+              onClick={() => {
+                if (!createForm.userId || !createForm.trackingNumber || !createForm.productName) {
+                  toast.error("請填寫必填欄位");
+                  return;
+                }
+                createMutation.mutate({
+                  userId: parseInt(createForm.userId),
+                  trackingNumber: createForm.trackingNumber,
+                  productName: createForm.productName,
+                  quantity: parseInt(createForm.quantity) || 1,
+                  note: createForm.note || undefined,
+                  productUrl: createForm.productUrl || undefined,
+                  modelNumber: createForm.modelNumber || undefined,
+                  spec: createForm.spec || undefined,
+                  status: createForm.status,
+                });
+              }}
+              disabled={createMutation.isPending}
+            >
+              {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              新增
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── View Detail Dialog ─── */}
+      <Dialog open={!!viewItem} onOpenChange={(o) => !o && setViewItem(null)}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>包裹詳情</DialogTitle></DialogHeader>
+          {viewItem && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-muted-foreground text-xs">追蹤號</p>
+                  <p className="font-mono font-medium">{viewItem.trackingNumber || "-"}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">狀態</p>
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[viewItem.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                    {STATUS_MAP[viewItem.status]?.label ?? viewItem.status}
+                  </span>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">商品名稱</p>
+                  <p>{viewItem.productName || "-"}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">數量</p>
+                  <p>{viewItem.quantity ?? 1}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">用戶</p>
+                  <p>{viewItem.userName ?? `ID: ${viewItem.userId}`}</p>
+                </div>
+                <div>
+                  <p className="text-muted-foreground text-xs">建立時間</p>
+                  <p>{new Date(viewItem.createdAt).toLocaleString("zh-TW")}</p>
+                </div>
+                {viewItem.modelNumber && (
+                  <div>
+                    <p className="text-muted-foreground text-xs">型號</p>
+                    <p>{viewItem.modelNumber}</p>
+                  </div>
+                )}
+                {viewItem.spec && (
+                  <div>
+                    <p className="text-muted-foreground text-xs">規格</p>
+                    <p>{viewItem.spec}</p>
+                  </div>
+                )}
+              </div>
+              {viewItem.productUrl && (
+                <div className="text-sm">
+                  <p className="text-muted-foreground text-xs mb-1">商品連結</p>
+                  <a href={viewItem.productUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all">{viewItem.productUrl}</a>
+                </div>
+              )}
+              {viewItem.note && (
+                <div className="text-sm">
+                  <p className="text-muted-foreground text-xs mb-1">備註</p>
+                  <p className="whitespace-pre-wrap">{viewItem.note}</p>
+                </div>
+              )}
+              {viewItem.warehouseRemark && (
+                <div className="text-sm">
+                  <p className="text-muted-foreground text-xs mb-1">倉庫備註</p>
+                  <p className="whitespace-pre-wrap">{viewItem.warehouseRemark}</p>
+                </div>
+              )}
+              {viewItem.exceptionNote && (
+                <div className="text-sm">
+                  <p className="text-muted-foreground text-xs mb-1">異常說明</p>
+                  <p className="whitespace-pre-wrap text-destructive">{viewItem.exceptionNote}</p>
+                </div>
+              )}
+              {viewItem.arrivedBoxesJson?.length > 0 && (
+                <div>
+                  <p className="text-muted-foreground text-xs mb-2">分箱資訊（{viewItem.arrivedBoxesJson.length} 箱）</p>
+                  <div className="space-y-1">
+                    {viewItem.arrivedBoxesJson.map((box: any, i: number) => (
+                      <div key={i} className="flex items-center gap-3 text-sm bg-muted/50 rounded px-3 py-1.5">
+                        <Badge variant="outline" className="font-mono text-[10px]">#{i + 1}</Badge>
+                        {(box.length || box.width || box.height) && (
+                          <span className="flex items-center gap-1 text-xs">
+                            <Ruler className="h-3 w-3" /> {box.length}×{box.width}×{box.height} cm
+                          </span>
+                        )}
+                        {box.weight && (
+                          <span className="flex items-center gap-1 text-xs">
+                            <Weight className="h-3 w-3" /> {box.weight} kg
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {(viewItem.productImages?.length > 0 || viewItem.warehouseImages?.length > 0) && (
+                <div>
+                  <p className="text-muted-foreground text-xs mb-2">照片</p>
+                  <div className="flex gap-2 flex-wrap">
+                    {(viewItem.productImages ?? []).map((url: string, i: number) => (
+                      <img key={`p-${i}`} src={url} alt="商品照片" className="w-20 h-20 object-cover rounded border" />
+                    ))}
+                    {(viewItem.warehouseImages ?? []).map((url: string, i: number) => (
+                      <img key={`w-${i}`} src={url} alt="倉庫照片" className="w-20 h-20 object-cover rounded border" />
+                    ))}
+                  </div>
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => { setViewItem(null); openEdit(viewItem); }}>
+                  <Edit className="h-4 w-4 mr-1" /> 編輯
+                </Button>
+                <Button variant="outline" onClick={() => { setViewItem(null); setBoxPkg(viewItem); }}>
+                  <Box className="h-4 w-4 mr-1" /> 管理分箱
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Edit Dialog ─── */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
-        <DialogContent>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
           <DialogHeader><DialogTitle>編輯包裹 - {editItem?.trackingNumber}</DialogTitle></DialogHeader>
           <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>追蹤號</Label>
+                <Input value={editForm.trackingNumber} onChange={(e) => setEditForm(f => ({ ...f, trackingNumber: e.target.value }))} />
+              </div>
+              <div>
+                <Label>狀態</Label>
+                <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+                      <SelectItem key={key} value={key}>{label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
             <div>
-              <Label>狀態</Label>
-              <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {Object.entries(STATUS_MAP).map(([key, { label }]) => (
-                    <SelectItem key={key} value={key}>{label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>商品名稱</Label>
+              <Input value={editForm.productName} onChange={(e) => setEditForm(f => ({ ...f, productName: e.target.value }))} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>數量</Label>
+                <Input type="number" value={editForm.quantity} onChange={(e) => setEditForm(f => ({ ...f, quantity: e.target.value }))} />
+              </div>
+              <div>
+                <Label>型號/規格</Label>
+                <Input value={editForm.modelNumber} onChange={(e) => setEditForm(f => ({ ...f, modelNumber: e.target.value }))} />
+              </div>
+            </div>
+            <div>
+              <Label>商品連結</Label>
+              <Input value={editForm.productUrl} onChange={(e) => setEditForm(f => ({ ...f, productUrl: e.target.value }))} />
+            </div>
+            <div>
+              <Label>規格說明</Label>
+              <Textarea value={editForm.spec} onChange={(e) => setEditForm(f => ({ ...f, spec: e.target.value }))} />
+            </div>
+            <div>
+              <Label>備註</Label>
+              <Textarea value={editForm.note} onChange={(e) => setEditForm(f => ({ ...f, note: e.target.value }))} />
             </div>
             <div>
               <Label>倉庫備註</Label>
@@ -205,17 +579,23 @@ function AdminPackagesContent() {
                   toast.error("已加入集運單的包裹請先從集運單中移除");
                 }
               }} disabled={deletePackageMutation.isPending}>
-                {deletePackageMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}刪除包裹
+                {deletePackageMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}刪除
               </Button>
               <div className="flex gap-2">
                 <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
                 <Button onClick={() => {
-                  updateMutation.mutate({
-                    id: editItem.id,
-                    status: editForm.status || undefined,
-                    warehouseRemark: editForm.warehouseRemark || undefined,
-                    exceptionNote: editForm.exceptionNote || undefined,
-                  });
+                  const data: any = {};
+                  if (editForm.trackingNumber !== editItem.trackingNumber) data.trackingNumber = editForm.trackingNumber;
+                  if (editForm.productName !== (editItem.productName ?? "")) data.productName = editForm.productName;
+                  if (parseInt(editForm.quantity) !== (editItem.quantity ?? 1)) data.quantity = parseInt(editForm.quantity);
+                  if (editForm.note !== (editItem.note ?? "")) data.note = editForm.note;
+                  if (editForm.productUrl !== (editItem.productUrl ?? "")) data.productUrl = editForm.productUrl;
+                  if (editForm.modelNumber !== (editItem.modelNumber ?? "")) data.modelNumber = editForm.modelNumber;
+                  if (editForm.spec !== (editItem.spec ?? "")) data.spec = editForm.spec;
+                  if (editForm.status !== editItem.status) data.status = editForm.status;
+                  if (editForm.warehouseRemark !== (editItem.warehouseRemark ?? "")) data.warehouseRemark = editForm.warehouseRemark;
+                  if (editForm.exceptionNote !== (editItem.exceptionNote ?? "")) data.exceptionNote = editForm.exceptionNote;
+                  updateMutation.mutate({ id: editItem.id, ...data });
                 }} disabled={updateMutation.isPending}>
                   {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
                 </Button>
@@ -225,7 +605,50 @@ function AdminPackagesContent() {
         </DialogContent>
       </Dialog>
 
-      {/* Box Management Dialog */}
+      {/* ─── Batch Update Status Dialog ─── */}
+      <Dialog open={batchStatusOpen} onOpenChange={setBatchStatusOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>批量更新狀態</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">將選取的 {selectedIds.size} 個包裹狀態更新為：</p>
+            <Select value={batchStatus} onValueChange={setBatchStatus}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+                  <SelectItem key={key} value={key}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button onClick={() => batchUpdateMutation.mutate({ ids: Array.from(selectedIds), status: batchStatus })} disabled={batchUpdateMutation.isPending}>
+              {batchUpdateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              確認更新
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Batch Delete Dialog ─── */}
+      <Dialog open={batchDeleteOpen} onOpenChange={setBatchDeleteOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>批量刪除包裹</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm">確定要刪除選取的 <strong>{selectedIds.size}</strong> 個包裹嗎？</p>
+            <p className="text-sm text-destructive">此操作無法復原。已加入集運單的包裹將被跳過。</p>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button variant="destructive" onClick={() => batchDeleteMutation.mutate({ ids: Array.from(selectedIds) })} disabled={batchDeleteMutation.isPending}>
+              {batchDeleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              確認刪除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Box Management Dialog ─── */}
       <Dialog open={!!boxPkg} onOpenChange={(o) => { if (!o) { setBoxPkg(null); setShowAddBox(false); } }}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
@@ -309,7 +732,6 @@ function BoxManagement({
 
   return (
     <div className="space-y-4">
-      {/* Summary */}
       {summary && (summary.totalBoxes > 0) && (
         <Card className="bg-muted/50">
           <CardContent className="p-4">
@@ -331,7 +753,6 @@ function BoxManagement({
         </Card>
       )}
 
-      {/* Box List */}
       {boxes && boxes.length > 0 ? (
         <div className="space-y-2">
           {boxes.map((box: any) => (
@@ -354,16 +775,12 @@ function BoxManagement({
                         </span>
                       )}
                       {box.cbm && (
-                        <span className="text-xs">
-                          {box.cbm.toFixed(4)} CBM
-                        </span>
+                        <span className="text-xs">{box.cbm.toFixed(4)} CBM</span>
                       )}
                     </div>
                   </div>
                   <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 text-destructive"
+                    variant="ghost" size="icon" className="h-7 w-7 text-destructive"
                     onClick={() => {
                       if (confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
                         deleteMutation.mutate({ id: box.id, packageId });
@@ -385,7 +802,6 @@ function BoxManagement({
         </div>
       )}
 
-      {/* Add Box Form */}
       {showAddBox ? (
         <Card className="border-dashed border-2">
           <CardContent className="p-4 space-y-3">

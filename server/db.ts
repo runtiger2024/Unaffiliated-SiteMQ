@@ -137,7 +137,31 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
   if (opts.search) conds.push(or(like(packages.trackingNumber, `%${opts.search}%`), like(packages.productName, `%${opts.search}%`)));
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
-    db.select().from(packages).where(where).orderBy(desc(packages.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({
+      id: packages.id,
+      trackingNumber: packages.trackingNumber,
+      productName: packages.productName,
+      quantity: packages.quantity,
+      note: packages.note,
+      productUrl: packages.productUrl,
+      modelNumber: packages.modelNumber,
+      spec: packages.spec,
+      productImages: packages.productImages,
+      warehouseImages: packages.warehouseImages,
+      warehouseThumbnails: packages.warehouseThumbnails,
+      status: packages.status,
+      arrivedBoxesJson: packages.arrivedBoxesJson,
+      totalCalculatedFee: packages.totalCalculatedFee,
+      warehouseRemark: packages.warehouseRemark,
+      claimProof: packages.claimProof,
+      exceptionStatus: packages.exceptionStatus,
+      exceptionNote: packages.exceptionNote,
+      userId: packages.userId,
+      shipmentId: packages.shipmentId,
+      createdAt: packages.createdAt,
+      updatedAt: packages.updatedAt,
+      userName: users.name,
+    }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where).orderBy(desc(packages.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
     db.select({ count: count() }).from(packages).where(where),
   ]);
   return { data, total: tot[0]?.count ?? 0 };

@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import {
   listUsers, getUserById, updateUserProfile,
-  listAllPackages, getPackageById, updatePackage, deletePackage,
+  listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
   listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
@@ -57,9 +57,33 @@ export const adminRouter = router({
     list: adminProcedure
       .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional() }))
       .query(({ input }) => listAllPackages(input)),
+    create: adminProcedure
+      .input(z.object({
+        userId: z.number(),
+        trackingNumber: z.string().min(1),
+        productName: z.string().min(1),
+        quantity: z.number().min(1).default(1),
+        note: z.string().optional(),
+        productUrl: z.string().optional(),
+        modelNumber: z.string().optional(),
+        spec: z.string().optional(),
+        status: z.string().default("IN_TRANSIT"),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const id = await createPackage(input as any);
+        await createActivityLog({ action: "CREATE_PACKAGE", targetId: String(id), details: JSON.stringify({ trackingNumber: input.trackingNumber, userId: input.userId }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, id };
+      }),
     update: adminProcedure
       .input(z.object({
         id: z.number(),
+        trackingNumber: z.string().optional(),
+        productName: z.string().optional(),
+        quantity: z.number().optional(),
+        note: z.string().optional(),
+        productUrl: z.string().optional(),
+        modelNumber: z.string().optional(),
+        spec: z.string().optional(),
         status: z.string().optional(),
         warehouseRemark: z.string().optional(),
         warehouseImages: z.array(z.string()).optional(),
@@ -84,6 +108,37 @@ export const adminRouter = router({
         await deletePackage(input.id);
         await createActivityLog({ action: "DELETE_PACKAGE", targetId: String(input.id), details: JSON.stringify({ trackingNumber: pkg.trackingNumber, status: pkg.status, userId: pkg.userId }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
+      }),
+    batchUpdateStatus: adminProcedure
+      .input(z.object({
+        ids: z.array(z.number()).min(1).max(500),
+        status: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const pkgs = await getPackagesByIds(input.ids);
+        let updated = 0;
+        for (const pkg of pkgs) {
+          await updatePackage(pkg.id, { status: input.status } as any);
+          updated++;
+        }
+        await createActivityLog({ action: "BATCH_UPDATE_PACKAGE_STATUS", targetId: input.ids.join(","), details: JSON.stringify({ count: updated, status: input.status }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, updated };
+      }),
+    batchDelete: adminProcedure
+      .input(z.object({
+        ids: z.array(z.number()).min(1).max(500),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const pkgs = await getPackagesByIds(input.ids);
+        let deleted = 0;
+        const skipped: number[] = [];
+        for (const pkg of pkgs) {
+          if (pkg.shipmentId) { skipped.push(pkg.id); continue; }
+          await deletePackage(pkg.id);
+          deleted++;
+        }
+        await createActivityLog({ action: "BATCH_DELETE_PACKAGES", targetId: input.ids.join(","), details: JSON.stringify({ deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, deleted, skipped: skipped.length };
       }),
   }),
 
