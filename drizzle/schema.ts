@@ -630,3 +630,72 @@ export const referralRewards = mysqlTable(
 );
 export type ReferralReward = typeof referralRewards.$inferSelect;
 export type InsertReferralReward = typeof referralRewards.$inferInsert;
+
+// ─── 26. Member Levels (會員等級定義) ───
+export const memberLevels = mysqlTable(
+  "member_levels",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    name: varchar("name", { length: 64 }).notNull(),
+    code: varchar("code", { length: 32 }).notNull().unique(),
+    sortOrder: int("sortOrder").default(0).notNull(),
+    color: varchar("color", { length: 16 }).default("#6B7280").notNull(),
+    icon: varchar("icon", { length: 16 }).default("⭐").notNull(),
+    // 升級門檻條件
+    minShipments: int("minShipments").default(0).notNull(),
+    minSpending: decimal("minSpending", { precision: 12, scale: 2 }).default("0").notNull(),
+    // 等級權益
+    discountRate: decimal("discountRate", { precision: 5, scale: 2 }).default("0").notNull(),
+    pointsMultiplier: decimal("pointsMultiplier", { precision: 5, scale: 2 }).default("1.00").notNull(),
+    freeInsurance: boolean("freeInsurance").default(false).notNull(),
+    prioritySupport: boolean("prioritySupport").default(false).notNull(),
+    description: text("description"),
+    benefits: json("benefits").$type<string[]>(),
+    isDefault: boolean("isDefault").default(false).notNull(),
+    isActive: boolean("isActive").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("memberLevels_sortOrder_idx").on(t.sortOrder),
+    index("memberLevels_code_idx").on(t.code),
+  ]
+);
+export type MemberLevel = typeof memberLevels.$inferSelect;
+export type InsertMemberLevel = typeof memberLevels.$inferInsert;
+
+// ─── 27. Admin Roles (管理員角色) ───
+export const adminRoles = mysqlTable(
+  "admin_roles",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    name: varchar("name", { length: 64 }).notNull().unique(),
+    description: text("description"),
+    permissions: json("permissions").$type<string[]>().notNull(),
+    isSystem: boolean("isSystem").default(false).notNull(),
+    isActive: boolean("isActive").default(true).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  }
+);
+export type AdminRole = typeof adminRoles.$inferSelect;
+export type InsertAdminRole = typeof adminRoles.$inferInsert;
+
+// ─── 28. Admin Role Assignments (管理員角色指派) ───
+export const adminRoleAssignments = mysqlTable(
+  "admin_role_assignments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    roleId: int("roleId").notNull(),
+    assignedBy: int("assignedBy").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("adminRoleAssignments_userId_idx").on(t.userId),
+    index("adminRoleAssignments_roleId_idx").on(t.roleId),
+    uniqueIndex("adminRoleAssignments_unique_idx").on(t.userId, t.roleId),
+  ]
+);
+export type AdminRoleAssignment = typeof adminRoleAssignments.$inferSelect;
+export type InsertAdminRoleAssignment = typeof adminRoleAssignments.$inferInsert;

@@ -1,0 +1,261 @@
+import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ShieldCheck, Loader2, Plus, Edit, Trash2, Users, KeyRound } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { PERMISSION_GROUPS, PERMISSION_LABELS, type PermissionModule } from "../../../../shared/permissions";
+
+export default function AdminRoles() {
+  return <AdminDashboardLayout><AdminRolesContent /></AdminDashboardLayout>;
+}
+
+interface RoleForm {
+  id?: number;
+  name: string;
+  description: string;
+  permissions: string[];
+  isActive: boolean;
+}
+
+const emptyForm: RoleForm = {
+  name: "", description: "", permissions: [], isActive: true,
+};
+
+function AdminRolesContent() {
+  const [editItem, setEditItem] = useState<RoleForm | null>(null);
+  const [showDialog, setShowDialog] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+
+  const utils = trpc.useUtils();
+  const { data: roles, isLoading } = trpc.adminRoles.list.useQuery();
+
+  const upsertMutation = trpc.adminRoles.upsert.useMutation({
+    onSuccess: () => {
+      toast.success(editItem?.id ? "角色已更新" : "角色已建立");
+      setShowDialog(false);
+      setEditItem(null);
+      utils.adminRoles.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deleteMutation = trpc.adminRoles.delete.useMutation({
+    onSuccess: () => {
+      toast.success("角色已刪除");
+      setDeleteConfirm(null);
+      utils.adminRoles.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const openCreate = () => {
+    setEditItem({ ...emptyForm });
+    setShowDialog(true);
+  };
+
+  const openEdit = (role: any) => {
+    setEditItem({
+      id: role.id,
+      name: role.name,
+      description: role.description ?? "",
+      permissions: role.permissions ?? [],
+      isActive: role.isActive,
+    });
+    setShowDialog(true);
+  };
+
+  const togglePermission = (perm: string) => {
+    if (!editItem) return;
+    const perms = editItem.permissions.includes(perm)
+      ? editItem.permissions.filter(p => p !== perm)
+      : [...editItem.permissions, perm];
+    setEditItem({ ...editItem, permissions: perms });
+  };
+
+  const toggleGroup = (modules: PermissionModule[]) => {
+    if (!editItem) return;
+    const allSelected = modules.every(m => editItem.permissions.includes(m));
+    if (allSelected) {
+      setEditItem({ ...editItem, permissions: editItem.permissions.filter(p => !modules.includes(p as any)) });
+    } else {
+      const newPerms = Array.from(new Set([...editItem.permissions, ...modules]));
+      setEditItem({ ...editItem, permissions: newPerms });
+    }
+  };
+
+  const selectAll = () => {
+    if (!editItem) return;
+    const allModules = PERMISSION_GROUPS.flatMap(g => g.modules);
+    const allSelected = allModules.every(m => editItem.permissions.includes(m));
+    setEditItem({ ...editItem, permissions: allSelected ? [] : allModules });
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">角色權限管理</h1>
+          <p className="text-muted-foreground">建立管理員角色並分配功能模組存取權限</p>
+        </div>
+        <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增角色</Button>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : !roles || roles.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center py-16">
+            <ShieldCheck className="h-12 w-12 text-muted-foreground/30 mb-4" />
+            <p className="text-muted-foreground mb-4">尚未建立任何管理員角色</p>
+            <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />建立第一個角色</Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {roles.map((role: any) => (
+            <Card key={role.id} className={`${!role.isActive ? "opacity-60" : ""}`}>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                      <KeyRound className="h-5 w-5 text-primary" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-base">{role.name}</CardTitle>
+                      <p className="text-xs text-muted-foreground">{role.permissions?.length ?? 0} 個權限</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(role)}>
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    {!role.isSystem && (
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteConfirm(role.id)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                {role.description && <p className="text-muted-foreground">{role.description}</p>}
+                <div className="flex flex-wrap gap-1.5">
+                  {(role.permissions ?? []).slice(0, 8).map((p: string) => (
+                    <span key={p} className="text-xs bg-muted px-2 py-0.5 rounded">
+                      {PERMISSION_LABELS[p as PermissionModule] || p}
+                    </span>
+                  ))}
+                  {(role.permissions?.length ?? 0) > 8 && (
+                    <span className="text-xs text-muted-foreground">+{role.permissions.length - 8} 更多</span>
+                  )}
+                </div>
+                {role.isSystem && <span className="text-xs text-primary">系統內建角色</span>}
+                {!role.isActive && <span className="text-xs text-destructive">已停用</span>}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={showDialog} onOpenChange={(o) => { if (!o) { setShowDialog(false); setEditItem(null); } }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editItem?.id ? "編輯角色" : "新增角色"}</DialogTitle>
+          </DialogHeader>
+          {editItem && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>角色名稱 *</Label>
+                  <Input value={editItem.name} onChange={(e) => setEditItem({ ...editItem, name: e.target.value })} placeholder="例：倉庫管理員" />
+                </div>
+                <div className="flex items-end gap-2">
+                  <div className="flex items-center gap-2">
+                    <Switch checked={editItem.isActive} onCheckedChange={(v) => setEditItem({ ...editItem, isActive: v })} />
+                    <Label>啟用</Label>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <Label>角色描述</Label>
+                <Textarea value={editItem.description} onChange={(e) => setEditItem({ ...editItem, description: e.target.value })} placeholder="描述此角色的職責範圍..." rows={2} />
+              </div>
+
+              <div className="border-t pt-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h4 className="font-medium">功能權限</h4>
+                  <Button variant="outline" size="sm" onClick={selectAll}>
+                    {PERMISSION_GROUPS.flatMap(g => g.modules).every(m => editItem.permissions.includes(m)) ? "取消全選" : "全選"}
+                  </Button>
+                </div>
+                <div className="space-y-4">
+                  {PERMISSION_GROUPS.map((group) => {
+                    const allSelected = group.modules.every(m => editItem.permissions.includes(m));
+                    const someSelected = group.modules.some(m => editItem.permissions.includes(m));
+                    return (
+                      <div key={group.label} className="border rounded-lg p-3">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Checkbox
+                            checked={allSelected}
+                            onCheckedChange={() => toggleGroup(group.modules)}
+                            className={someSelected && !allSelected ? "opacity-50" : ""}
+                          />
+                          <span className="font-medium text-sm">{group.label}</span>
+                          <span className="text-xs text-muted-foreground">
+                            ({group.modules.filter(m => editItem.permissions.includes(m)).length}/{group.modules.length})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 ml-6">
+                          {group.modules.map((mod) => (
+                            <label key={mod} className="flex items-center gap-2 cursor-pointer text-sm">
+                              <Checkbox
+                                checked={editItem.permissions.includes(mod)}
+                                onCheckedChange={() => togglePermission(mod)}
+                              />
+                              <span>{PERMISSION_LABELS[mod]}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <DialogFooter>
+                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+                <Button onClick={() => upsertMutation.mutate(editItem as any)} disabled={upsertMutation.isPending || !editItem.name}>
+                  {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                  {editItem.id ? "更新" : "建立"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirm */}
+      <Dialog open={deleteConfirm !== null} onOpenChange={(o) => !o && setDeleteConfirm(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>確認刪除</DialogTitle></DialogHeader>
+          <p className="text-muted-foreground">確定要刪除此角色嗎？已指派此角色的管理員將失去對應權限。</p>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button variant="destructive" onClick={() => deleteConfirm && deleteMutation.mutate({ id: deleteConfirm })} disabled={deleteMutation.isPending}>
+              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}刪除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import {
   Package, Truck, Wallet, Bell, ArrowRight, Loader2, Sofa,
   Search, BoxIcon, Upload, User, ChevronRight, FileText,
-  Plus, Trash2, CheckCircle2,
+  Plus, Trash2, CheckCircle2, Crown, TrendingUp,
 } from "lucide-react";
 import { useLocation } from "wouter";
 import { useState } from "react";
@@ -44,10 +44,11 @@ function DashboardContent() {
             <h1 className="text-xl sm:text-2xl font-bold">
               您好，{user?.name || "用戶"} 👋
             </h1>
-            <div className="flex items-center gap-3 mt-2 text-sm opacity-90">
+            <div className="flex items-center gap-3 mt-2 text-sm opacity-90 flex-wrap">
               <span className="bg-white/15 border border-white/25 px-2 py-0.5 rounded text-xs font-mono">
-                ID: {user?.openId?.slice(0, 8) || "---"}
+                {(user as any)?.memberNo || `ID: ${user?.openId?.slice(0, 8) || "---"}`}
               </span>
+              <DashboardLevelBadge level={(user as any)?.level} />
               <span className="text-xs">
                 {user?.email || ""}
               </span>
@@ -607,5 +608,21 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+
+// ─── Dashboard Level Badge ───
+function DashboardLevelBadge({ level }: { level?: string }) {
+  const { data: levels } = trpc.memberLevels.list.useQuery();
+  const currentLevel = levels?.find((l: any) => l.code === level) || levels?.find((l: any) => l.isDefault);
+
+  if (!currentLevel) return null;
+
+  return (
+    <span className="bg-white/15 border border-white/25 px-2 py-0.5 rounded text-xs flex items-center gap-1">
+      <span>{currentLevel.icon}</span>
+      {currentLevel.name}
+    </span>
   );
 }

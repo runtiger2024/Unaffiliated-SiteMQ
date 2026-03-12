@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   User, Loader2, Save, Link2, Unlink, MessageCircle,
   Bell, Shield, MapPin, FileText, Copy, CheckCircle2,
+  Crown, TrendingUp,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
@@ -200,7 +201,7 @@ function BasicProfileTab() {
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">會員等級</span>
-              <span className="font-medium">{(user as any)?.level === "VIP" ? "VIP 會員" : "一般會員"}</span>
+              <MemberLevelBadge level={(user as any)?.level} />
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">推薦碼</span>
@@ -623,5 +624,25 @@ function LineBindingCard() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+// ─── Member Level Badge ───
+function MemberLevelBadge({ level }: { level?: string }) {
+  const { data: levels } = trpc.memberLevels.list.useQuery();
+  const currentLevel = levels?.find((l: any) => l.code === level) || levels?.find((l: any) => l.isDefault);
+
+  if (!currentLevel) {
+    return <span className="font-medium">{level || "一般會員"}</span>;
+  }
+
+  return (
+    <span
+      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-sm font-medium"
+      style={{ backgroundColor: `${currentLevel.color}15`, color: currentLevel.color }}
+    >
+      <span>{currentLevel.icon}</span>
+      {currentLevel.name}
+    </span>
   );
 }

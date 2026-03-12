@@ -26,6 +26,9 @@ import {
   payments, InsertPayment,
   bankTransfers, InsertBankTransfer,
   referralRewards, InsertReferralReward,
+  memberLevels, InsertMemberLevel,
+  adminRoles, InsertAdminRole,
+  adminRoleAssignments, InsertAdminRoleAssignment,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -772,4 +775,144 @@ export async function getUserByReferralCode(code: string) {
 export async function updateReferralReward(id: number, data: Partial<InsertReferralReward>) {
   const db = await getDb(); if (!db) return;
   await db.update(referralRewards).set(data).where(eq(referralRewards.id, id));
+}
+
+// ─── Member Levels (會員等級) ───
+export async function listMemberLevels(includeInactive = false) {
+  const db = await getDb(); if (!db) return [];
+  const conds = includeInactive ? undefined : eq(memberLevels.isActive, true);
+  return db.select().from(memberLevels).where(conds).orderBy(asc(memberLevels.sortOrder));
+}
+
+export async function getMemberLevelById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(memberLevels).where(eq(memberLevels.id, id)).limit(1);
+  return r[0];
+}
+
+export async function getMemberLevelByCode(code: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(memberLevels).where(eq(memberLevels.code, code)).limit(1);
+  return r[0];
+}
+
+export async function upsertMemberLevel(data: InsertMemberLevel & { id?: number }) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  if (data.id) {
+    const { id, ...updateData } = data;
+    await db.update(memberLevels).set({ ...updateData, updatedAt: new Date() }).where(eq(memberLevels.id, id));
+    return id;
+  }
+  const r = await db.insert(memberLevels).values(data);
+  return r[0].insertId;
+}
+
+export async function deleteMemberLevel(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(memberLevels).where(eq(memberLevels.id, id));
+}
+
+export async function getDefaultMemberLevel() {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(memberLevels).where(and(eq(memberLevels.isDefault, true), eq(memberLevels.isActive, true))).limit(1);
+  return r[0];
+}
+
+export async function getUserLevelStats(userId: number) {
+  const db = await getDb(); if (!db) return { totalShipments: 0, totalSpending: "0" };
+  const [sc, sp] = await Promise.all([
+    db.select({ count: count() }).from(shipments).where(and(eq(shipments.userId, userId), eq(shipments.status, "DELIVERED"))),
+    db.select({ total: sql<string>`COALESCE(SUM(${shipments.totalCost}), 0)` }).from(shipments).where(and(eq(shipments.userId, userId), eq(shipments.status, "DELIVERED"))),
+  ]);
+  return { totalShipments: sc[0]?.count ?? 0, totalSpending: sp[0]?.total ?? "0" };
+}
+
+export async function evaluateUserLevel(userId: number) {
+  const db = await getDb(); if (!db) return null;
+  const stats = await getUserLevelStats(userId);
+  const levels = await listMemberLevels();
+  // Sort by sortOrder descending to find the highest qualifying level
+  const sorted = [...levels].sort((a, b) => b.sortOrder - a.sortOrder);
+  for (const level of sorted) {
+    if (stats.totalShipments >= level.minShipments && parseFloat(stats.totalSpending) >= parseFloat(level.minSpending)) {
+      return level;
+    }
+  }
+  // Return default level
+  return levels.find(l => l.isDefault) || levels[0] || null;
+}
+
+// ─── Admin Roles (管理員角色) ───
+export async function listAdminRoles(includeInactive = false) {
+  const db = await getDb(); if (!db) return [];
+  const conds = includeInactive ? undefined : eq(adminRoles.isActive, true);
+  return db.select().from(adminRoles).where(conds).orderBy(asc(adminRoles.createdAt));
+}
+
+export async function getAdminRoleById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(adminRoles).where(eq(adminRoles.id, id)).limit(1);
+  return r[0];
+}
+
+export async function upsertAdminRole(data: InsertAdminRole & { id?: number }) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  if (data.id) {
+    const { id, ...updateData } = data;
+    await db.update(adminRoles).set({ ...updateData, updatedAt: new Date() }).where(eq(adminRoles.id, id));
+    return id;
+  }
+  const r = await db.insert(adminRoles).values(data);
+  return r[0].insertId;
+}
+
+export async function deleteAdminRole(id: number) {
+  const db = await getDb(); if (!db) return;
+  // Don't delete system roles
+  const role = await getAdminRoleById(id);
+  if (role?.isSystem) throw new Error("Cannot delete system role");
+  await db.delete(adminRoleAssignments).where(eq(adminRoleAssignments.roleId, id));
+  await db.delete(adminRoles).where(eq(adminRoles.id, id));
+}
+
+export async function getUserAdminRoles(userId: number) {
+  const db = await getDb(); if (!db) return [];
+  const assignments = await db.select().from(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
+  if (assignments.length === 0) return [];
+  const roleIds = assignments.map(a => a.roleId);
+  const roles = await db.select().from(adminRoles).where(and(
+    sql`${adminRoles.id} IN (${sql.join(roleIds.map(id => sql`${id}`), sql`, `)})`,
+    eq(adminRoles.isActive, true)
+  ));
+  return roles;
+}
+
+export async function getUserPermissions(userId: number): Promise<string[]> {
+  const db = await getDb(); if (!db) return [];
+  // Check if user is owner (super admin)
+  const user = await getUserById(userId);
+  if (!user) return [];
+  if (user.openId === ENV.ownerOpenId) return ["super_admin"];
+  // Check user's direct permissions
+  const directPerms: string[] = (user.permissions as string[]) || [];
+  // Check role-based permissions
+  const roles = await getUserAdminRoles(userId);
+  const rolePerms = roles.flatMap(r => r.permissions || []);
+  return Array.from(new Set([...directPerms, ...rolePerms]));
+}
+
+export async function assignAdminRole(userId: number, roleId: number, assignedBy: number) {
+  const db = await getDb(); if (!db) return;
+  await db.insert(adminRoleAssignments).values({ userId, roleId, assignedBy }).onDuplicateKeyUpdate({ set: { assignedBy } });
+}
+
+export async function removeAdminRole(userId: number, roleId: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(adminRoleAssignments).where(and(eq(adminRoleAssignments.userId, userId), eq(adminRoleAssignments.roleId, roleId)));
+}
+
+export async function listAdminRoleAssignments(roleId?: number) {
+  const db = await getDb(); if (!db) return [];
+  const cond = roleId ? eq(adminRoleAssignments.roleId, roleId) : undefined;
+  return db.select().from(adminRoleAssignments).where(cond);
 }

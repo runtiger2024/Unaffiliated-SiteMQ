@@ -6,8 +6,11 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Users, Loader2, Search, Edit } from "lucide-react";
-import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp } from "lucide-react";
+import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
 export default function AdminUsers() {
@@ -19,28 +22,80 @@ function AdminUsersContent() {
   const [search, setSearch] = useState("");
   const [editItem, setEditItem] = useState<any>(null);
   const [editForm, setEditForm] = useState({ name: "", phone: "", role: "user", level: "", isActive: true });
+  const [editRoleIds, setEditRoleIds] = useState<number[]>([]);
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.users.list.useQuery({ page, limit: 20, search: search || undefined });
+  const { data: memberLevels } = trpc.memberLevels.adminList.useQuery();
+  const { data: adminRoles } = trpc.adminRoles.list.useQuery();
 
   const updateMutation = trpc.admin.users.update.useMutation({
     onSuccess: () => { toast.success("用戶已更新"); setEditItem(null); utils.admin.users.list.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 
+  const assignRoleMutation = trpc.adminRoles.assign.useMutation({
+    onSuccess: () => utils.adminRoles.getUserRoles.invalidate(),
+    onError: (e) => toast.error(e.message),
+  });
+
+  const removeRoleMutation = trpc.adminRoles.remove.useMutation({
+    onSuccess: () => utils.adminRoles.getUserRoles.invalidate(),
+    onError: (e) => toast.error(e.message),
+  });
+
+  const setLevelMutation = trpc.memberLevels.setUserLevel.useMutation({
+    onSuccess: () => { toast.success("等級已更新"); utils.admin.users.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const evaluateMutation = trpc.memberLevels.evaluateUser.useMutation({
+    onSuccess: (data) => {
+      toast.success(`等級已重新評估：${data.newLevel?.name || "未變更"}`);
+      utils.admin.users.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
+
+  const getLevelName = (code: string) => {
+    const level = memberLevels?.find((l: any) => l.code === code);
+    return level ? level.name : code;
+  };
+
+  const getLevelColor = (code: string) => {
+    const level = memberLevels?.find((l: any) => l.code === code);
+    return level?.color || "#6B7280";
+  };
+
+  const getLevelIcon = (code: string) => {
+    const level = memberLevels?.find((l: any) => l.code === code);
+    return level?.icon || "";
+  };
+
+  const openEdit = (u: any) => {
+    setEditItem(u);
+    setEditForm({
+      name: u.name ?? "",
+      phone: u.phone ?? "",
+      role: u.role ?? "user",
+      level: u.level ?? "",
+      isActive: u.isActive !== false,
+    });
+  };
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">用戶管理</h1>
-        <p className="text-muted-foreground">管理所有註冊用戶</p>
+        <p className="text-muted-foreground">管理所有註冊用戶、會員等級和管理員角色</p>
       </div>
 
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-9" placeholder="搜尋用戶名或 Email..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        <Input className="pl-9" placeholder="搜尋用戶名、Email 或會員編號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
       </div>
 
       {isLoading ? (
@@ -53,6 +108,7 @@ function AdminUsersContent() {
                 <th className="pb-2 font-medium text-muted-foreground">會員編號</th>
                 <th className="pb-2 font-medium text-muted-foreground">姓名</th>
                 <th className="pb-2 font-medium text-muted-foreground">Email</th>
+                <th className="pb-2 font-medium text-muted-foreground">等級</th>
                 <th className="pb-2 font-medium text-muted-foreground">角色</th>
                 <th className="pb-2 font-medium text-muted-foreground">狀態</th>
                 <th className="pb-2 font-medium text-muted-foreground">註冊時間</th>
@@ -66,6 +122,14 @@ function AdminUsersContent() {
                   <td className="py-3">{u.name || "-"}</td>
                   <td className="py-3 text-muted-foreground">{u.email}</td>
                   <td className="py-3">
+                    <span
+                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full"
+                      style={{ backgroundColor: `${getLevelColor(u.level)}15`, color: getLevelColor(u.level) }}
+                    >
+                      {getLevelIcon(u.level)} {getLevelName(u.level)}
+                    </span>
+                  </td>
+                  <td className="py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${u.role === "admin" ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700"}`}>
                       {u.role === "admin" ? "管理員" : "用戶"}
                     </span>
@@ -77,10 +141,9 @@ function AdminUsersContent() {
                   </td>
                   <td className="py-3 text-muted-foreground text-xs">{new Date(u.createdAt).toLocaleDateString("zh-TW")}</td>
                   <td className="py-3">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => {
-                      setEditItem(u);
-                      setEditForm({ name: u.name ?? "", phone: u.phone ?? "", role: u.role ?? "user", level: u.level ?? "", isActive: u.isActive !== false });
-                    }}><Edit className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(u)}>
+                      <Edit className="h-4 w-4" />
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -101,46 +164,224 @@ function AdminUsersContent() {
         </div>
       )}
 
+      {/* Edit User Dialog */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
-        <DialogContent>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>編輯用戶 - {editItem?.memberNo || editItem?.email}</DialogTitle></DialogHeader>
           {editItem?.memberNo && <p className="text-sm text-muted-foreground">會員編號：<span className="font-mono font-semibold text-primary">{editItem.memberNo}</span></p>}
-          <div className="space-y-4">
-            <div><Label>姓名</Label><Input value={editForm.name} onChange={(e) => setEditForm(f => ({ ...f, name: e.target.value }))} /></div>
-            <div><Label>電話</Label><Input value={editForm.phone} onChange={(e) => setEditForm(f => ({ ...f, phone: e.target.value }))} /></div>
-            <div>
-              <Label>角色</Label>
-              <Select value={editForm.role} onValueChange={(v) => setEditForm(f => ({ ...f, role: v }))}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="user">用戶</SelectItem>
-                  <SelectItem value="admin">管理員</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div><Label>會員等級</Label><Input value={editForm.level} onChange={(e) => setEditForm(f => ({ ...f, level: e.target.value }))} /></div>
-            <div className="flex items-center justify-between">
-              <Label>帳號啟用</Label>
-              <Switch checked={editForm.isActive} onCheckedChange={(v) => setEditForm(f => ({ ...f, isActive: v }))} />
-            </div>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-              <Button onClick={() => {
-                updateMutation.mutate({
-                  id: editItem.id,
-                  name: editForm.name || undefined,
-                  phone: editForm.phone || undefined,
-                  role: editForm.role as "user" | "admin",
-                  level: editForm.level || undefined,
-                  isActive: editForm.isActive,
-                });
-              }} disabled={updateMutation.isPending}>
-                {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
-              </Button>
-            </DialogFooter>
-          </div>
+
+          <Tabs defaultValue="basic" className="space-y-4">
+            <TabsList className="grid w-full grid-cols-3">
+              <TabsTrigger value="basic">基本資料</TabsTrigger>
+              <TabsTrigger value="level">會員等級</TabsTrigger>
+              <TabsTrigger value="roles">管理角色</TabsTrigger>
+            </TabsList>
+
+            {/* Basic Info Tab */}
+            <TabsContent value="basic" className="space-y-4">
+              <div><Label>姓名</Label><Input value={editForm.name} onChange={(e) => setEditForm(f => ({ ...f, name: e.target.value }))} /></div>
+              <div><Label>電話</Label><Input value={editForm.phone} onChange={(e) => setEditForm(f => ({ ...f, phone: e.target.value }))} /></div>
+              <div>
+                <Label>系統角色</Label>
+                <Select value={editForm.role} onValueChange={(v) => setEditForm(f => ({ ...f, role: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="user">用戶</SelectItem>
+                    <SelectItem value="admin">管理員</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground mt-1">設為「管理員」後，可在「管理角色」分頁指派具體權限</p>
+              </div>
+              <div className="flex items-center justify-between">
+                <Label>帳號啟用</Label>
+                <Switch checked={editForm.isActive} onCheckedChange={(v) => setEditForm(f => ({ ...f, isActive: v }))} />
+              </div>
+              <DialogFooter>
+                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+                <Button onClick={() => {
+                  updateMutation.mutate({
+                    id: editItem.id,
+                    name: editForm.name || undefined,
+                    phone: editForm.phone || undefined,
+                    role: editForm.role as "user" | "admin",
+                    level: editForm.level || undefined,
+                    isActive: editForm.isActive,
+                  });
+                }} disabled={updateMutation.isPending}>
+                  {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
+                </Button>
+              </DialogFooter>
+            </TabsContent>
+
+            {/* Member Level Tab */}
+            <TabsContent value="level" className="space-y-4">
+              <div className="flex items-center gap-2 mb-2">
+                <Crown className="h-5 w-5 text-amber-500" />
+                <span className="font-medium">當前等級：</span>
+                <span
+                  className="inline-flex items-center gap-1 text-sm px-2.5 py-0.5 rounded-full font-medium"
+                  style={{ backgroundColor: `${getLevelColor(editItem?.level || "")}15`, color: getLevelColor(editItem?.level || "") }}
+                >
+                  {getLevelIcon(editItem?.level || "")} {getLevelName(editItem?.level || "")}
+                </span>
+              </div>
+
+              <div>
+                <Label>手動設定等級</Label>
+                <Select
+                  value={editForm.level}
+                  onValueChange={(v) => setEditForm(f => ({ ...f, level: v }))}
+                >
+                  <SelectTrigger><SelectValue placeholder="選擇等級" /></SelectTrigger>
+                  <SelectContent>
+                    {memberLevels?.filter((l: any) => l.isActive).map((l: any) => (
+                      <SelectItem key={l.code} value={l.code}>
+                        <span className="flex items-center gap-2">
+                          <span>{l.icon}</span>
+                          <span>{l.name}</span>
+                          <span className="text-xs text-muted-foreground">({l.code})</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (editForm.level) {
+                      setLevelMutation.mutate({ userId: editItem.id, levelCode: editForm.level });
+                    }
+                  }}
+                  disabled={setLevelMutation.isPending || !editForm.level}
+                >
+                  {setLevelMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                  手動指派等級
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => evaluateMutation.mutate({ userId: editItem.id })}
+                  disabled={evaluateMutation.isPending}
+                >
+                  {evaluateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                  <TrendingUp className="h-4 w-4 mr-1" />
+                  自動評估升級
+                </Button>
+              </div>
+            </TabsContent>
+
+            {/* Admin Roles Tab */}
+            <TabsContent value="roles" className="space-y-4">
+              {editItem?.role !== "admin" ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  <ShieldCheck className="h-10 w-10 mx-auto mb-3 opacity-30" />
+                  <p>此用戶不是管理員，無法指派管理角色。</p>
+                  <p className="text-xs mt-1">請先在「基本資料」分頁將角色設為「管理員」。</p>
+                </div>
+              ) : (
+                <UserRoleAssignment userId={editItem.id} />
+              )}
+            </TabsContent>
+          </Tabs>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// ─── User Role Assignment Component ───
+function UserRoleAssignment({ userId }: { userId: number }) {
+  const utils = trpc.useUtils();
+  const { data: allRoles } = trpc.adminRoles.list.useQuery();
+  const { data: userRoles, isLoading } = trpc.adminRoles.getUserRoles.useQuery({ userId });
+  const { data: userPerms } = trpc.adminRoles.getUserPermissions.useQuery({ userId });
+
+  const assignMutation = trpc.adminRoles.assign.useMutation({
+    onSuccess: () => {
+      toast.success("角色已指派");
+      utils.adminRoles.getUserRoles.invalidate({ userId });
+      utils.adminRoles.getUserPermissions.invalidate({ userId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const removeMutation = trpc.adminRoles.remove.useMutation({
+    onSuccess: () => {
+      toast.success("角色已移除");
+      utils.adminRoles.getUserRoles.invalidate({ userId });
+      utils.adminRoles.getUserPermissions.invalidate({ userId });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const userRoleIds = useMemo(() => (userRoles || []).map((r: any) => r.id), [userRoles]);
+
+  const toggleRole = (roleId: number) => {
+    if (userRoleIds.includes(roleId)) {
+      removeMutation.mutate({ userId, roleId });
+    } else {
+      assignMutation.mutate({ userId, roleId });
+    }
+  };
+
+  if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <h4 className="font-medium mb-2">指派管理角色</h4>
+        <p className="text-xs text-muted-foreground mb-3">勾選要指派給此管理員的角色，角色決定可存取的功能模組</p>
+      </div>
+
+      {!allRoles || allRoles.length === 0 ? (
+        <p className="text-sm text-muted-foreground">尚未建立任何角色。請先至「角色權限」頁面建立角色。</p>
+      ) : (
+        <div className="space-y-2">
+          {allRoles.filter((r: any) => r.isActive).map((role: any) => (
+            <label
+              key={role.id}
+              className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
+                userRoleIds.includes(role.id) ? "border-primary bg-primary/5" : "hover:bg-muted/50"
+              }`}
+            >
+              <Checkbox
+                checked={userRoleIds.includes(role.id)}
+                onCheckedChange={() => toggleRole(role.id)}
+                disabled={assignMutation.isPending || removeMutation.isPending}
+              />
+              <div className="flex-1 min-w-0">
+                <div className="font-medium text-sm">{role.name}</div>
+                {role.description && <p className="text-xs text-muted-foreground">{role.description}</p>}
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {(role.permissions || []).slice(0, 5).map((p: string) => (
+                    <span key={p} className="text-[10px] bg-muted px-1.5 py-0.5 rounded">{p}</span>
+                  ))}
+                  {(role.permissions?.length || 0) > 5 && (
+                    <span className="text-[10px] text-muted-foreground">+{role.permissions.length - 5}</span>
+                  )}
+                </div>
+              </div>
+            </label>
+          ))}
+        </div>
+      )}
+
+      {userPerms && userPerms.length > 0 && (
+        <div className="border-t pt-3">
+          <h4 className="text-sm font-medium mb-2">有效權限</h4>
+          <div className="flex flex-wrap gap-1.5">
+            {userPerms.includes("super_admin") ? (
+              <Badge variant="destructive">超級管理員（全部權限）</Badge>
+            ) : (
+              userPerms.map((p: string) => (
+                <Badge key={p} variant="secondary" className="text-xs">{p}</Badge>
+              ))
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

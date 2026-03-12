@@ -22,6 +22,9 @@ import {
 } from "@/components/ui/sidebar";
 import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
+import { trpc } from "@/lib/trpc";
+import { hasPermission, type PermissionModule } from "../../../shared/permissions";
+import { useMemo } from "react";
 import {
   Package,
   Truck,
@@ -47,6 +50,8 @@ import {
   ArrowLeftRight,
   Gift,
   Receipt,
+  Crown,
+  ShieldCheck,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -54,29 +59,31 @@ import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
 
 const menuItems = [
-  { icon: LayoutDashboard, label: "管理總覽", path: "/admin" },
-  { icon: Package, label: "包裹管理", path: "/admin/packages" },
-  { icon: Truck, label: "集運單管理", path: "/admin/shipments" },
-  { icon: Users, label: "用戶管理", path: "/admin/users" },
-  { icon: Wallet, label: "錢包管理", path: "/admin/wallet" },
-  { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture" },
-  { icon: Newspaper, label: "新聞管理", path: "/admin/news" },
-  { icon: HelpCircle, label: "FAQ 管理", path: "/admin/faq" },
-  { icon: StickyNote, label: "筆記管理", path: "/admin/notes" },
-  { icon: DollarSign, label: "費率管理", path: "/admin/rates" },
-  { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed" },
-  { icon: ClipboardList, label: "活動日誌", path: "/admin/logs" },
-  { icon: MessageCircle, label: "LINE 設定", path: "/admin/line-settings" },
-  { icon: Send, label: "LINE 推播", path: "/admin/line-broadcast" },
-  { icon: FileText, label: "靜態內容", path: "/admin/static-content" },
-  { icon: Wrench, label: "服務項目", path: "/admin/service-items" },
-  { icon: Receipt, label: "發票管理", path: "/admin/invoices" },
-  { icon: CreditCard, label: "付款管理", path: "/admin/payments" },
-  { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers" },
-  { icon: Gift, label: "推薦獎勵", path: "/admin/referrals" },
-  { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings" },
-  { icon: Receipt, label: "發票設定", path: "/admin/invoice-settings" },
-  { icon: Settings, label: "系統設定", path: "/admin/settings" },
+  { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
+  { icon: Package, label: "包裹管理", path: "/admin/packages", perm: "packages" },
+  { icon: Truck, label: "集運單管理", path: "/admin/shipments", perm: "shipments" },
+  { icon: Users, label: "用戶管理", path: "/admin/users", perm: "users" },
+  { icon: Wallet, label: "錢包管理", path: "/admin/wallet", perm: "wallet" },
+  { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
+  { icon: Newspaper, label: "新聞管理", path: "/admin/news", perm: "news" },
+  { icon: HelpCircle, label: "FAQ 管理", path: "/admin/faq", perm: "faq" },
+  { icon: StickyNote, label: "筆記管理", path: "/admin/notes", perm: "notes" },
+  { icon: DollarSign, label: "費率管理", path: "/admin/rates", perm: "rates" },
+  { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed", perm: "unclaimed" },
+  { icon: ClipboardList, label: "活動日誌", path: "/admin/logs", perm: "logs" },
+  { icon: MessageCircle, label: "LINE 設定", path: "/admin/line-settings", perm: "line_settings" },
+  { icon: Send, label: "LINE 推播", path: "/admin/line-broadcast", perm: "line_broadcast" },
+  { icon: FileText, label: "靜態內容", path: "/admin/static-content", perm: "static_content" },
+  { icon: Wrench, label: "服務項目", path: "/admin/service-items", perm: "service_items" },
+  { icon: Receipt, label: "發票管理", path: "/admin/invoices", perm: "invoices" },
+  { icon: CreditCard, label: "付款管理", path: "/admin/payments", perm: "payments" },
+  { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers", perm: "transfers" },
+  { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
+  { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings", perm: "ecpay_settings" },
+  { icon: Receipt, label: "發票設定", path: "/admin/invoice-settings", perm: "invoice_settings" },
+  { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
+  { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
+  { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
 ];
 
 export default function AdminDashboardLayout({
@@ -150,8 +157,15 @@ function AdminDashboardContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const activeMenuItem = menuItems.find((item) => item.path === location);
   const isMobile = useIsMobile();
+
+  // Fetch user permissions for sidebar filtering
+  const { data: permissions } = trpc.adminRoles.myPermissions.useQuery();
+  const filteredMenuItems = useMemo(() => {
+    if (!permissions) return menuItems; // Show all while loading
+    return menuItems.filter(item => hasPermission(permissions, item.perm as PermissionModule));
+  }, [permissions]);
+  const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -208,7 +222,7 @@ function AdminDashboardContent({
 
           <SidebarContent className="gap-0">
             <SidebarMenu className="px-2 py-1">
-              {menuItems.map((item) => {
+              {filteredMenuItems.map((item) => {
                 const isActive = location === item.path;
                 return (
                   <SidebarMenuItem key={item.path}>
