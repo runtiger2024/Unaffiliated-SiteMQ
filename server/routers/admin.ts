@@ -6,7 +6,7 @@ import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
   listAllShipments, getShipmentById, updateShipment, getShipmentPackages, exportAllShipments,
-  listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet,
+  listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
   listSettings, upsertSetting, getSettingByKey,
   listActivityLogs, createActivityLog,
@@ -459,6 +459,31 @@ export const adminRouter = router({
 
         await updateTransaction(input.id, { status: "APPROVED" });
         await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+
+        // Send notification to user based on transaction type
+        if (tx.type === "DEPOSIT" || tx.type === "WITHDRAWAL") {
+          const wallet = await getWalletById(tx.walletId);
+          if (wallet) {
+            if (tx.type === "DEPOSIT") {
+              await createNotification({
+                userId: wallet.userId,
+                title: "儲值審核通過",
+                message: `您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過，目前錢包餘額為 NT$${Number(wallet.balance).toLocaleString()}。`,
+                type: "wallet",
+                link: "/dashboard/wallet",
+              });
+            } else {
+              await createNotification({
+                userId: wallet.userId,
+                title: "提款申請已核准",
+                message: `您的提款申請 NT$${Math.abs(Number(tx.amount)).toLocaleString()} 已核准處理。`,
+                type: "wallet",
+                link: "/dashboard/wallet",
+              });
+            }
+          }
+        }
+
         return { success: true };
       }),
     reject: adminProcedure
@@ -470,6 +495,33 @@ export const adminRouter = router({
 
         await updateTransaction(input.id, { status: "REJECTED", note: input.reason });
         await createActivityLog({ action: "REJECT_TRANSACTION", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+
+        // Send notification to user based on transaction type
+        if (tx.type === "DEPOSIT" || tx.type === "WITHDRAWAL") {
+          const wallet = await getWalletById(tx.walletId);
+          if (wallet) {
+            if (tx.type === "DEPOSIT") {
+              const reasonText = input.reason ? `原因：${input.reason}` : "請聯繫客服了解詳情。";
+              await createNotification({
+                userId: wallet.userId,
+                title: "儲值審核未通過",
+                message: `您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。${reasonText}`,
+                type: "wallet",
+                link: "/dashboard/wallet",
+              });
+            } else {
+              const reasonText = input.reason ? `原因：${input.reason}` : "";
+              await createNotification({
+                userId: wallet.userId,
+                title: "提款申請未通過",
+                message: `您的提款申請 NT$${Math.abs(Number(tx.amount)).toLocaleString()} 未通過審核。${reasonText}`,
+                type: "wallet",
+                link: "/dashboard/wallet",
+              });
+            }
+          }
+        }
+
         return { success: true };
       }),
   }),

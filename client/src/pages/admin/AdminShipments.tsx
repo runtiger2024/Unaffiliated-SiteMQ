@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2 } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
@@ -40,6 +40,8 @@ function AdminShipmentsContent() {
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined });
+  const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, { refetchInterval: 30000 });
+  const proofPendingCount = (badgeCounts as any)?.shipmentsWithProof ?? 0;
   const { data: detail, isLoading: detailLoading } = trpc.admin.shipments.getById.useQuery(
     { id: viewId! }, { enabled: viewId !== null }
   );
@@ -48,6 +50,7 @@ function AdminShipmentsContent() {
   );
 
   const [rejectItem, setRejectItem] = useState<any>(null);
+  const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
@@ -105,9 +108,24 @@ function AdminShipmentsContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">集運單管理</h1>
-        <p className="text-muted-foreground">管理所有集運單</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">集運單管理</h1>
+          <p className="text-muted-foreground">管理所有集運單</p>
+        </div>
+        {proofPendingCount > 0 && (
+          <div
+            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 cursor-pointer hover:bg-red-100 transition-colors"
+            onClick={() => { setStatusFilter("AWAITING_REVIEW"); setPage(1); }}
+            title="有付款憑證待審核"
+          >
+            <ImageIcon className="h-4 w-4" />
+            <span className="text-sm font-medium">付款憑證待審核</span>
+            <span className="inline-flex items-center justify-center min-w-[1.25rem] h-5 px-1 rounded-full bg-red-500 text-white text-xs font-bold">
+              {proofPendingCount > 99 ? "99+" : proofPendingCount}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -185,7 +203,14 @@ function AdminShipmentsContent() {
                       )}
                     </td>
                   )}
-                  <td className="py-3 font-mono text-xs">{s.shipmentNo}</td>
+                  <td className="py-3 font-mono text-xs">
+                    <div className="flex items-center gap-1.5">
+                      {s.shipmentNo}
+                      {s.paymentProof && s.paymentProof !== "WALLET_PAY" && s.status === "AWAITING_REVIEW" && (
+                        <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold" title="有付款憑證待審核">!</span>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-3">{s.recipientName}</td>
                   <td className="py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
@@ -302,6 +327,38 @@ function AdminShipmentsContent() {
                 {detail.totalWeight && <div><span className="text-muted-foreground">總重：</span>{detail.totalWeight} kg</div>}
                 {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣追蹤號：</span>{detail.trackingNumberTW}</div>}
               </div>
+              {/* Payment Proof Section */}
+              {detail.paymentProof && (
+                <div className="border rounded-lg p-3">
+                  <h4 className="font-medium mb-2 flex items-center gap-2">
+                    <ImageIcon className="h-4 w-4" />
+                    付款憑證
+                    {detail.paymentProof !== "WALLET_PAY" && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-normal">銀行轉帳</span>
+                    )}
+                  </h4>
+                  {detail.paymentProof === "WALLET_PAY" ? (
+                    <p className="text-sm text-muted-foreground">此訂單使用錢包餘額付款</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <div
+                        className="relative cursor-pointer group"
+                        onClick={() => setProofImageUrl(detail.paymentProof)}
+                      >
+                        <img
+                          src={detail.paymentProof}
+                          alt="付款憑證"
+                          className="max-w-full rounded-lg border max-h-48 object-contain"
+                        />
+                        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 rounded-lg transition-colors flex items-center justify-center">
+                          <ZoomIn className="h-6 w-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                        </div>
+                      </div>
+                      <p className="text-xs text-muted-foreground">點擊圖片可放大查看</p>
+                    </div>
+                  )}
+                </div>
+              )}
               {(detail as any).packages?.length > 0 && (
                 <div>
                   <h4 className="font-medium mb-2">包含包裹 ({(detail as any).packages.length})</h4>
@@ -318,6 +375,22 @@ function AdminShipmentsContent() {
               )}
             </div>
           ) : null}
+        </DialogContent>
+      </Dialog>
+
+      {/* Payment Proof Lightbox */}
+      <Dialog open={!!proofImageUrl} onOpenChange={(o) => !o && setProofImageUrl(null)}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader><DialogTitle>付款憑證</DialogTitle></DialogHeader>
+          {proofImageUrl && (
+            <div className="flex justify-center">
+              <img
+                src={proofImageUrl}
+                alt="付款憑證"
+                className="max-w-full max-h-[70vh] object-contain rounded-lg"
+              />
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

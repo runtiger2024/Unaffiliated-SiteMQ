@@ -671,3 +671,44 @@
 - [x] 檢查 TODO/FIXME 註解（無）
 - [x] 修復退款交易記錄中 balanceBefore/After 使用舊錢包資料的問題
 - [x] 修復原子操作返回值使用（atomicAddBalance 返回更新後錢包）
+
+## V22 銀行資訊統一設定與串接
+
+### 1. 深度檢閱銀行資訊代碼
+- [x] 發現兩個設定入口：AdminSettings 的 bank_info 和 calculator.ts 的 DEFAULT_BANK_INFO
+- [x] 發現欄位名稱不一致：AdminSettings 用 branch/account/holder，Wallet.tsx 用 branchName/accountNumber/accountName
+- [x] 發現 bank_info 不在公開白名單，導致儲值對話框永遠顯示「請聯繫客服」
+
+### 2. 統一銀行資訊設定
+- [x] 統一欄位名稱（以 AdminSettings 為準：bankName/branch/account/holder/swiftCode）
+- [x] AdminSettings 新增 SWIFT Code 欄位
+- [x] calculator.ts DEFAULT_BANK_INFO 欄位名稱統一
+- [x] 將 bank_info 加入 public.ts 公開白名單
+
+### 3. 串接所有相關功能
+- [x] 客戶端 Wallet.tsx 儲值對話框正確讀取 bank_info 並顯示銀行帳號
+- [x] 客戶端 Shipments.tsx 選擇銀行轉帳付款時顯示銀行帳號
+- [x] 新增 bank_info 公開白名單測試（2 個新測試）
+- [x] 全部 211 個測試通過（17 個測試檔案）
+
+## V23 儲值審核通知 + 付款憑證管理 + 待審核紅色提醒
+
+### 1. 儲值審核通過通知
+- [x] 後端：admin.transactions.approve 審核通過時發送系統通知給客戶（DEPOSIT 類型）
+- [x] 後端：admin.transactions.reject 審核拒絕時發送系統通知給客戶（DEPOSIT 類型）
+- [x] 通知內容：儲值金額、審核結果、目前餘額
+
+### 2. 集運單付款憑證加強顯示
+- [x] AdminShipments 詳情對話框：加強顯示付款憑證圖片（大圖預覽，點擊放大 Lightbox）
+- [x] 顯示付款方式標籤（銀行轉帳/錢包付款）
+- [x] 管理員可直接在詳情頁審核（通過/退回按鈕已存在於列表操作欄）
+
+### 3. 付款憑證待審核紅色數字提醒
+- [x] 後端：getAdminBadgeCounts 新增 shipmentsWithProof 計數（AWAITING_REVIEW + 有 paymentProof 且非 WALLET_PAY）
+- [x] 管理端集運單列表頁標題區顯示「付款憑證待審核」紅色計數提醒（點擊自動篩選待審核）
+- [x] 集運單列表每筆有付款憑證待審核的訂單顯示紅色 ! 徽章
+
+### 測試
+- [x] 儲值通知功能已整合至現有 transactions.approve/reject 流程（211 個測試通過）
+- [x] shipmentsWithProof 計數已加入 getAdminBadgeCounts（現有 badgeCounts 測試覆蓋）
+- [x] 全部 211 個測試通過（17 個測試檔案）

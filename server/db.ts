@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray } from "drizzle-orm";
+import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users, InsertUser,
@@ -285,6 +285,11 @@ export async function getShipmentPackages(shipmentId: number) {
 }
 
 // ─── Wallet ───
+export async function getWalletById(walletId: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+  return wallet;
+}
 export async function getOrCreateWallet(userId: number) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
   const existing = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
@@ -852,6 +857,7 @@ export async function getAdminBadgeCounts() {
     pendingTransactions,
     pendingTransfers,
     pendingFurniture,
+    shipmentsWithProof,
   ] = await Promise.all([
     db.select({ count: count() }).from(packages).where(eq(packages.status, "UNCLAIMED")),
     db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
@@ -859,12 +865,14 @@ export async function getAdminBadgeCounts() {
     db.select({ count: count() }).from(transactions).where(eq(transactions.status, "PENDING")),
     db.select({ count: count() }).from(bankTransfers).where(eq(bankTransfers.status, "pending")),
     db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
+    db.select({ count: count() }).from(shipments).where(and(eq(shipments.status, "AWAITING_REVIEW"), isNotNull(shipments.paymentProof), ne(shipments.paymentProof, "WALLET_PAY"))),
   ]);
   return {
     packages: (unclaimedPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
     unclaimedPackages: unclaimedPkgs[0]?.count ?? 0,
     forecastPackages: forecastPkgs[0]?.count ?? 0,
     shipments: pendingShipments[0]?.count ?? 0,
+    shipmentsWithProof: shipmentsWithProof[0]?.count ?? 0,
     transactions: pendingTransactions[0]?.count ?? 0,
     transfers: pendingTransfers[0]?.count ?? 0,
     furnitureOrders: pendingFurniture[0]?.count ?? 0,
