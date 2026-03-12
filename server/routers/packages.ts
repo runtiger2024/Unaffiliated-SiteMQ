@@ -34,8 +34,9 @@ export const packagesRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const trackingNo = input.trackingNumber?.trim() || `PRE-${nanoid(10)}`;
       const id = await createPackage({
-        trackingNumber: input.trackingNumber || "",
+        trackingNumber: trackingNo,
         productName: input.productName ?? "未命名商品",
         quantity: input.quantity,
         note: input.remark,
@@ -105,8 +106,9 @@ export const packagesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const ids: number[] = [];
       for (const pkg of input.packages) {
+        const trackingNo = pkg.trackingNumber?.trim() || `PRE-${nanoid(10)}`;
         const id = await createPackage({
-          trackingNumber: pkg.trackingNumber || "",
+          trackingNumber: trackingNo,
           productName: pkg.productName ?? "未命名商品",
           quantity: pkg.quantity,
           note: pkg.remark,
