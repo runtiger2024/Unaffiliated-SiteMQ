@@ -79,6 +79,7 @@ export const packagesRouter = router({
       const pkg = await getPackageById(input.id);
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法刪除" });
+      if (pkg.status !== "IN_TRANSIT") throw new TRPCError({ code: "FORBIDDEN", message: "僅已預報狀態的包裹可由客戶刪除，其他狀態請聯繫管理員處理" });
       await deletePackage(input.id);
       return { success: true };
     }),

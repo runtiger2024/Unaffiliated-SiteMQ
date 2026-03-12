@@ -471,3 +471,14 @@
 
 ### 狀態文字修改
 - [x] IN_TRANSIT 狀態顯示文字從「運送中」改為「已預報」（已更新 Packages/Dashboard/AdminDashboard/AdminPackages 4 個檔案）
+
+## V14.6 包裹刪除權限控制
+
+### 後端權限控制
+- [x] 客戶端刪除 API：僅允許刪除 IN_TRANSIT（已預報）狀態的包裹
+- [x] 管理端刪除 API：管理員可刪除任何狀態的包裹（含活動日誌記錄）
+
+### 前端 UI 調整
+- [x] 客戶端包裹列表：非 IN_TRANSIT 狀態的包裹隱藏編輯/刪除按鈕
+- [x] 管理端包裹編輯對話框：新增「刪除包裹」按鈕（含確認提示）
+- [x] 新增 package-delete-permission.test.ts（11 個測試），全部 198 個測試通過

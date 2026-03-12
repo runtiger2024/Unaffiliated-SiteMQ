@@ -48,6 +48,11 @@ function AdminPackagesContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const deletePackageMutation = trpc.admin.packages.delete.useMutation({
+    onSuccess: () => { toast.success("包裹已刪除"); setEditItem(null); utils.admin.packages.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
   // Impersonate mutation
   const impersonateMutation = trpc.impersonate.start.useMutation({
     onSuccess: (data) => {
@@ -192,18 +197,29 @@ function AdminPackagesContent() {
                 <Textarea value={editForm.exceptionNote} onChange={(e) => setEditForm(f => ({ ...f, exceptionNote: e.target.value }))} />
               </div>
             )}
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-              <Button onClick={() => {
-                updateMutation.mutate({
-                  id: editItem.id,
-                  status: editForm.status || undefined,
-                  warehouseRemark: editForm.warehouseRemark || undefined,
-                  exceptionNote: editForm.exceptionNote || undefined,
-                });
-              }} disabled={updateMutation.isPending}>
-                {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
+            <DialogFooter className="flex justify-between sm:justify-between">
+              <Button variant="destructive" onClick={() => {
+                if (!editItem.shipmentId && confirm(`確定要刪除包裹 ${editItem.trackingNumber || '#' + editItem.id} 嗎？\n\n此操作無法復原。`)) {
+                  deletePackageMutation.mutate({ id: editItem.id });
+                } else if (editItem.shipmentId) {
+                  toast.error("已加入集運單的包裹請先從集運單中移除");
+                }
+              }} disabled={deletePackageMutation.isPending}>
+                {deletePackageMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}刪除包裹
               </Button>
+              <div className="flex gap-2">
+                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+                <Button onClick={() => {
+                  updateMutation.mutate({
+                    id: editItem.id,
+                    status: editForm.status || undefined,
+                    warehouseRemark: editForm.warehouseRemark || undefined,
+                    exceptionNote: editForm.exceptionNote || undefined,
+                  });
+                }} disabled={updateMutation.isPending}>
+                  {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
+                </Button>
+              </div>
             </DialogFooter>
           </div>
         </DialogContent>

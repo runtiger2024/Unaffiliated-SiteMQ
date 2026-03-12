@@ -372,7 +372,7 @@ function PackagesContent() {
                       <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewPkg(pkg)}>
                         <Eye className="h-4 w-4" />
                       </Button>
-                      {!pkg.shipmentId && (
+                      {!pkg.shipmentId && pkg.status === "IN_TRANSIT" && (
                         <>
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditPkg(pkg)}>
                             <Edit className="h-4 w-4" />

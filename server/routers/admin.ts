@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import {
   listUsers, getUserById, updateUserProfile,
-  listAllPackages, getPackageById, updatePackage,
+  listAllPackages, getPackageById, updatePackage, deletePackage,
   listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet,
   atomicAddBalance, atomicDeductBalance,
@@ -73,6 +73,16 @@ export const adminRouter = router({
         const { id, ...data } = input;
         await updatePackage(id, data as any);
         await createActivityLog({ action: "UPDATE_PACKAGE", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const pkg = await getPackageById(input.id);
+        if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+        if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹請先從集運單中移除" });
+        await deletePackage(input.id);
+        await createActivityLog({ action: "DELETE_PACKAGE", targetId: String(input.id), details: JSON.stringify({ trackingNumber: pkg.trackingNumber, status: pkg.status, userId: pkg.userId }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
   }),
