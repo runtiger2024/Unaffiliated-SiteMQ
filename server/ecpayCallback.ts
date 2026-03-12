@@ -1,0 +1,133 @@
+/**
+ * 綠界 ECPay 付款回調端點
+ * ReturnURL: 伺服器端接收付款結果通知
+ * PaymentInfoURL: ATM/CVS 取號結果通知
+ */
+import { Router } from "express";
+import { verifyCallback, getEcpayConfig } from "./services/ecpay";
+import {
+  getPaymentByMerchantTradeNo, updatePayment,
+  getOrCreateWallet, updateWalletBalance, createTransaction,
+} from "./db";
+
+export const ecpayCallbackRouter = Router();
+
+// ─── 付款結果通知（ReturnURL）───
+ecpayCallbackRouter.post("/api/ecpay/return", async (req, res) => {
+  try {
+    const body = req.body as Record<string, string>;
+    console.log("[ECPay Return]", JSON.stringify(body));
+
+    // 驗證 CheckMacValue
+    const isValid = await verifyCallback(body);
+    if (!isValid) {
+      console.error("[ECPay Return] CheckMacValue 驗證失敗");
+      return res.send("0|CheckMacValue Error");
+    }
+
+    const merchantTradeNo = body.MerchantTradeNo;
+    const rtnCode = body.RtnCode; // 1 = 付款成功
+    const tradeNo = body.TradeNo;
+    const tradeAmt = body.TradeAmt;
+    const paymentDate = body.PaymentDate;
+    const paymentType = body.PaymentType;
+
+    const payment = await getPaymentByMerchantTradeNo(merchantTradeNo);
+    if (!payment) {
+      console.error("[ECPay Return] 找不到付款記錄:", merchantTradeNo);
+      return res.send("0|Order Not Found");
+    }
+
+    if (rtnCode === "1") {
+      // 付款成功
+      await updatePayment(payment.id, {
+        status: "paid",
+        ecpayTradeNo: tradeNo,
+        paymentDate: new Date(paymentDate),
+        ecpayResponse: body,
+      });
+
+      // 如果是錢包儲值，自動加值
+      if (payment.relatedType === "wallet_topup" && payment.userId) {
+        const wallet = await getOrCreateWallet(payment.userId);
+        const newBalance = String(Number(wallet.balance) + Number(tradeAmt));
+        await updateWalletBalance(wallet.id, newBalance);
+        await createTransaction({
+          walletId: wallet.id,
+          type: "DEPOSIT",
+          amount: tradeAmt,
+          balanceBefore: wallet.balance,
+          balanceAfter: newBalance,
+          description: `綠界付款儲值 (${paymentType})`,
+          status: "COMPLETED",
+          referenceId: merchantTradeNo,
+          referenceType: "ecpay",
+        });
+      }
+    } else {
+      // 付款失敗
+      await updatePayment(payment.id, {
+        status: "failed",
+        ecpayResponse: body,
+        errorMessage: body.RtnMsg,
+      });
+    }
+
+    // 回傳 1|OK 告知綠界已收到
+    res.send("1|OK");
+  } catch (error) {
+    console.error("[ECPay Return] Error:", error);
+    res.send("0|Error");
+  }
+});
+
+// ─── ATM/CVS 取號通知（PaymentInfoURL）───
+ecpayCallbackRouter.post("/api/ecpay/payment-info", async (req, res) => {
+  try {
+    const body = req.body as Record<string, string>;
+    console.log("[ECPay PaymentInfo]", JSON.stringify(body));
+
+    const merchantTradeNo = body.MerchantTradeNo;
+    const payment = await getPaymentByMerchantTradeNo(merchantTradeNo);
+    if (!payment) {
+      return res.send("0|Order Not Found");
+    }
+
+    // 更新付款資訊（ATM 虛擬帳號或超商代碼）
+    const updateData: any = {
+      ecpayResponse: body,
+    };
+
+    if (body.BankCode) {
+      // ATM 虛擬帳號
+      updateData.bankCode = body.BankCode;
+      updateData.vAccount = body.vAccount;
+      updateData.expireDate = body.ExpireDate ? new Date(body.ExpireDate) : null;
+      updateData.status = "pending";
+    } else if (body.PaymentNo) {
+      // 超商代碼
+      updateData.paymentNo = body.PaymentNo;
+      updateData.expireDate = body.ExpireDate ? new Date(body.ExpireDate) : null;
+      updateData.status = "pending";
+    }
+
+    await updatePayment(payment.id, updateData);
+    res.send("1|OK");
+  } catch (error) {
+    console.error("[ECPay PaymentInfo] Error:", error);
+    res.send("0|Error");
+  }
+});
+
+// ─── 前端付款結果頁面重導（OrderResultURL）───
+ecpayCallbackRouter.post("/api/ecpay/result", async (req, res) => {
+  const body = req.body as Record<string, string>;
+  const merchantTradeNo = body.MerchantTradeNo;
+  const rtnCode = body.RtnCode;
+
+  if (rtnCode === "1") {
+    res.redirect(`/dashboard/wallet?payment=success&tradeNo=${merchantTradeNo}`);
+  } else {
+    res.redirect(`/dashboard/wallet?payment=failed&tradeNo=${merchantTradeNo}`);
+  }
+});

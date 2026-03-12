@@ -15,6 +15,13 @@
       "when": 1773270968831,
       "tag": "0001_violet_calypso",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1773272198509,
+      "tag": "0002_easy_riptide",
+      "breakpoints": true
     }
   ]
 }

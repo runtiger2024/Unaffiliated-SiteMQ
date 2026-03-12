@@ -1,6 +1,7 @@
 import { useState, useMemo, useCallback } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
+import SEOHead from "@/components/SEOHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -494,6 +495,11 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="小跑豬集運 - Piggy Express | 台灣最便利的集運代購服務"
+        description="小跑豬集運提供專業的海運集運、傢俱代購服務。即時運費試算、透明報價、安全包裝、快速送達。"
+        keywords="集運,海運,代購,傢俱代購,中國集運,台灣集運,運費試算,小跑豬"
+      />
       <Navbar />
 
       {/* Announcement */}

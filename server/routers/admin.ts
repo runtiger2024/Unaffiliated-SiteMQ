@@ -17,6 +17,10 @@ import {
   createNotification,
   createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
   updateLineBroadcast, deleteLineBroadcast, getLineLinkedUsers,
+  listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
+  listPayments, getPaymentById, updatePayment,
+  listBankTransfers, getBankTransferById, updateBankTransfer,
+  listReferralRewards, updateReferralReward,
 } from "../db";
 
 export const adminRouter = router({
@@ -307,5 +311,101 @@ export const adminRouter = router({
         return { sentCount, failedCount };
       }),
     linkedUsers: adminProcedure.query(() => getLineLinkedUsers()),
+  }),
+
+  // 發票管理
+  invoices: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), search: z.string().optional() }))
+      .query(({ input }) => listInvoices(input)),
+    getById: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(({ input }) => getInvoiceById(input.id)),
+    void: adminProcedure
+      .input(z.object({ id: z.number(), reason: z.string() }))
+      .mutation(async ({ input, ctx }) => {
+        await updateInvoice(input.id, { status: "voided" as any });
+        await createActivityLog({ action: "VOID_INVOICE", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    allowance: adminProcedure
+      .input(z.object({ invoiceId: z.number(), amount: z.number(), reason: z.string() }))
+      .mutation(async ({ input, ctx }) => {
+        await createInvoiceAllowance({ invoiceId: input.invoiceId, allowanceAmount: String(input.amount), reason: input.reason, status: "issued" });
+        await updateInvoice(input.invoiceId, { status: "allowance" as any });
+        await createActivityLog({ action: "CREATE_ALLOWANCE", targetId: String(input.invoiceId), details: `amount:${input.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  // 付款管理
+  payments: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional() }))
+      .query(({ input }) => listPayments(input)),
+    getById: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(({ input }) => getPaymentById(input.id)),
+    updateStatus: adminProcedure
+      .input(z.object({ id: z.number(), status: z.enum(["pending", "paid", "failed", "refunded", "expired"]) }))
+      .mutation(async ({ input, ctx }) => {
+        await updatePayment(input.id, { status: input.status as any });
+        await createActivityLog({ action: "UPDATE_PAYMENT_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  // 轉帳管理
+  transfers: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional() }))
+      .query(({ input }) => listBankTransfers(input)),
+    getById: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(({ input }) => getBankTransferById(input.id)),
+    approve: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const transfer = await getBankTransferById(input.id);
+        if (!transfer) throw new TRPCError({ code: "NOT_FOUND" });
+        await updateBankTransfer(input.id, { status: "confirmed" as any });
+        // 更新對應的付款記錄
+        if (transfer.paymentId) {
+          await updatePayment(transfer.paymentId, { status: "paid" as any, paymentDate: new Date() });
+          // 如果是錢包儲值，自動加值
+          const payment = await getPaymentById(transfer.paymentId);
+          if (payment?.relatedType === "wallet_topup" && payment.userId) {
+            const wallet = await getOrCreateWallet(payment.userId);
+            await updateWalletBalance(wallet.id, String(Number(wallet.balance) + Number(payment.amount)));
+          }
+        }
+        await createActivityLog({ action: "APPROVE_TRANSFER", targetId: String(input.id), details: `amount:${transfer.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    reject: adminProcedure
+      .input(z.object({ id: z.number(), reason: z.string() }))
+      .mutation(async ({ input, ctx }) => {
+        await updateBankTransfer(input.id, { status: "rejected" as any, rejectReason: input.reason });
+        await createActivityLog({ action: "REJECT_TRANSFER", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  // 推薦獎勵管理
+  referrals: router({
+    list: adminProcedure
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20) }))
+      .query(async ({ input }) => {
+        // 列出所有推薦獎勵紀錄
+        const rewards = await listReferralRewards(0, "referrer");
+        return { data: rewards, total: rewards.length };
+      }),
+    updateStatus: adminProcedure
+      .input(z.object({ id: z.number(), status: z.enum(["pending", "credited", "expired"]) }))
+      .mutation(async ({ input, ctx }) => {
+        await updateReferralReward(input.id, { status: input.status as any });
+        await createActivityLog({ action: "UPDATE_REFERRAL_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
   }),
 });

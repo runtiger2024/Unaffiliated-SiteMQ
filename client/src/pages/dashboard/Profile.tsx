@@ -1,11 +1,17 @@
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { User, Loader2, Save, Link2, Unlink, MessageCircle } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Separator } from "@/components/ui/separator";
+import {
+  User, Loader2, Save, Link2, Unlink, MessageCircle,
+  Bell, Shield, MapPin, FileText, Copy, CheckCircle2,
+} from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -14,6 +20,44 @@ export default function Profile() {
 }
 
 function ProfileContent() {
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight">個人設定</h1>
+        <p className="text-muted-foreground">管理您的帳號資訊和偏好設定</p>
+      </div>
+
+      <Tabs defaultValue="profile" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-4 max-w-lg">
+          <TabsTrigger value="profile" className="gap-1.5">
+            <User className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">基本資料</span>
+          </TabsTrigger>
+          <TabsTrigger value="addresses" className="gap-1.5">
+            <MapPin className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">地址管理</span>
+          </TabsTrigger>
+          <TabsTrigger value="notifications" className="gap-1.5">
+            <Bell className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">通知設定</span>
+          </TabsTrigger>
+          <TabsTrigger value="security" className="gap-1.5">
+            <Shield className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">安全設定</span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="profile"><BasicProfileTab /></TabsContent>
+        <TabsContent value="addresses"><AddressesTab /></TabsContent>
+        <TabsContent value="notifications"><NotificationsTab /></TabsContent>
+        <TabsContent value="security"><SecurityTab /></TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+// ─── Basic Profile Tab ───
+function BasicProfileTab() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
   const [form, setForm] = useState({
@@ -38,7 +82,7 @@ function ProfileContent() {
 
   const updateMutation = trpc.auth.updateProfile.useMutation({
     onSuccess: () => { toast.success("個人資料已更新"); utils.auth.me.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -54,44 +98,72 @@ function ProfileContent() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">個人資料</h1>
-        <p className="text-muted-foreground">管理您的帳號資訊</p>
-      </div>
-
+      {/* Profile Form */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <User className="h-5 w-5" />
             基本資料
           </CardTitle>
+          <CardDescription>更新您的個人資訊</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
             <div>
               <Label>Email</Label>
               <Input value={user?.email ?? ""} disabled className="bg-muted" />
+              <p className="text-xs text-muted-foreground mt-1">Email 為登入帳號，無法修改</p>
             </div>
             <div>
-              <Label>姓名</Label>
-              <Input value={form.name} onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))} />
+              <Label>姓名 <span className="text-destructive">*</span></Label>
+              <Input
+                value={form.name}
+                onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
+                placeholder="請輸入真實姓名（用於收件）"
+              />
             </div>
             <div>
               <Label>電話</Label>
-              <Input value={form.phone} onChange={(e) => setForm(f => ({ ...f, phone: e.target.value }))} />
+              <Input
+                value={form.phone}
+                onChange={(e) => setForm(f => ({ ...f, phone: e.target.value }))}
+                placeholder="例：0912-345-678"
+              />
             </div>
             <div>
-              <Label>預設地址</Label>
-              <Input value={form.defaultAddress} onChange={(e) => setForm(f => ({ ...f, defaultAddress: e.target.value }))} />
+              <Label>預設收件地址</Label>
+              <Input
+                value={form.defaultAddress}
+                onChange={(e) => setForm(f => ({ ...f, defaultAddress: e.target.value }))}
+                placeholder="建立集運單時自動帶入此地址"
+              />
+            </div>
+
+            <Separator />
+
+            <div>
+              <Label className="flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5" />
+                發票資訊
+              </Label>
+              <p className="text-xs text-muted-foreground mb-3">開立發票時自動帶入以下資訊</p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>預設統一編號</Label>
-                <Input value={form.defaultTaxId} onChange={(e) => setForm(f => ({ ...f, defaultTaxId: e.target.value }))} />
+                <Label>統一編號</Label>
+                <Input
+                  value={form.defaultTaxId}
+                  onChange={(e) => setForm(f => ({ ...f, defaultTaxId: e.target.value }))}
+                  placeholder="選填"
+                />
               </div>
               <div>
-                <Label>預設發票抬頭</Label>
-                <Input value={form.defaultInvoiceTitle} onChange={(e) => setForm(f => ({ ...f, defaultInvoiceTitle: e.target.value }))} />
+                <Label>發票抬頭</Label>
+                <Input
+                  value={form.defaultInvoiceTitle}
+                  onChange={(e) => setForm(f => ({ ...f, defaultInvoiceTitle: e.target.value }))}
+                  placeholder="選填"
+                />
               </div>
             </div>
             <Button type="submit" disabled={updateMutation.isPending}>
@@ -102,9 +174,6 @@ function ProfileContent() {
         </CardContent>
       </Card>
 
-      {/* LINE 帳號綁定 */}
-      <LineBindingCard />
-
       {/* Account Info */}
       <Card>
         <CardHeader>
@@ -114,11 +183,24 @@ function ProfileContent() {
           <div className="grid gap-3 text-sm max-w-md">
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">會員等級</span>
-              <span className="font-medium">{(user as any)?.level ?? "一般會員"}</span>
+              <span className="font-medium">{(user as any)?.level === "VIP" ? "VIP 會員" : "一般會員"}</span>
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">推薦碼</span>
-              <span className="font-mono">{(user as any)?.referralCode ?? "-"}</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono">{(user as any)?.referralCode ?? "-"}</span>
+                {(user as any)?.referralCode && (
+                  <Button
+                    variant="ghost" size="icon" className="h-6 w-6"
+                    onClick={() => {
+                      navigator.clipboard.writeText((user as any).referralCode);
+                      toast.success("推薦碼已複製");
+                    }}
+                  >
+                    <Copy className="h-3 w-3" />
+                  </Button>
+                )}
+              </div>
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">註冊時間</span>
@@ -127,10 +209,311 @@ function ProfileContent() {
           </div>
         </CardContent>
       </Card>
+
+      {/* LINE Binding */}
+      <LineBindingCard />
     </div>
   );
 }
 
+// ─── Addresses Tab ───
+function AddressesTab() {
+  const { user } = useAuth();
+  const utils = trpc.useUtils();
+  const [addresses, setAddresses] = useState<{ label: string; address: string; isDefault: boolean }[]>([]);
+  const [newLabel, setNewLabel] = useState("");
+  const [newAddress, setNewAddress] = useState("");
+
+  useEffect(() => {
+    // Initialize with default address from user profile
+    const defaultAddr = (user as any)?.defaultAddress;
+    if (defaultAddr) {
+      setAddresses([{ label: "預設地址", address: defaultAddr, isDefault: true }]);
+    }
+  }, [user]);
+
+  const updateMutation = trpc.auth.updateProfile.useMutation({
+    onSuccess: () => { toast.success("地址已更新"); utils.auth.me.invalidate(); },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  const addAddress = () => {
+    if (!newAddress.trim()) { toast.error("請輸入地址"); return; }
+    const isFirst = addresses.length === 0;
+    setAddresses(prev => [...prev, {
+      label: newLabel.trim() || `地址 ${prev.length + 1}`,
+      address: newAddress.trim(),
+      isDefault: isFirst,
+    }]);
+    setNewLabel("");
+    setNewAddress("");
+    if (isFirst) {
+      updateMutation.mutate({ defaultAddress: newAddress.trim() });
+    }
+    toast.success("地址已新增");
+  };
+
+  const setDefault = (idx: number) => {
+    setAddresses(prev => prev.map((a, i) => ({ ...a, isDefault: i === idx })));
+    updateMutation.mutate({ defaultAddress: addresses[idx].address });
+  };
+
+  const removeAddress = (idx: number) => {
+    const wasDefault = addresses[idx].isDefault;
+    setAddresses(prev => {
+      const next = prev.filter((_, i) => i !== idx);
+      if (wasDefault && next.length > 0) {
+        next[0].isDefault = true;
+        updateMutation.mutate({ defaultAddress: next[0].address });
+      }
+      return next;
+    });
+    toast.success("地址已刪除");
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MapPin className="h-5 w-5" />
+            常用地址
+          </CardTitle>
+          <CardDescription>管理您的收件地址，建立集運單時可快速選用</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {addresses.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <MapPin className="h-10 w-10 mx-auto mb-3 opacity-30" />
+              <p>尚未新增任何地址</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {addresses.map((addr, i) => (
+                <div key={i} className={`flex items-start gap-3 p-3 rounded-lg border ${addr.isDefault ? "border-primary/30 bg-primary/5" : ""}`}>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-medium text-sm">{addr.label}</span>
+                      {addr.isDefault && (
+                        <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">預設</span>
+                      )}
+                    </div>
+                    <p className="text-sm text-muted-foreground">{addr.address}</p>
+                  </div>
+                  <div className="flex gap-1">
+                    {!addr.isDefault && (
+                      <Button variant="ghost" size="sm" onClick={() => setDefault(i)}>
+                        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />設為預設
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="sm" className="text-destructive" onClick={() => removeAddress(i)}>
+                      刪除
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <Separator />
+
+          <div className="space-y-3">
+            <Label>新增地址</Label>
+            <div className="grid grid-cols-4 gap-3">
+              <Input
+                className="col-span-1"
+                placeholder="標籤（如：家）"
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+              />
+              <Input
+                className="col-span-3"
+                placeholder="完整地址"
+                value={newAddress}
+                onChange={(e) => setNewAddress(e.target.value)}
+              />
+            </div>
+            <Button variant="outline" onClick={addAddress}>
+              <MapPin className="h-4 w-4 mr-1" />新增地址
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Notifications Tab ───
+function NotificationsTab() {
+  const [prefs, setPrefs] = useState({
+    emailPackageArrival: true,
+    emailShipmentUpdate: true,
+    emailPaymentReminder: true,
+    emailPromotion: false,
+    linePackageArrival: true,
+    lineShipmentUpdate: true,
+    linePaymentReminder: true,
+    linePromotion: false,
+  });
+
+  const toggle = (key: keyof typeof prefs) => {
+    setPrefs(p => ({ ...p, [key]: !p[key] }));
+    toast.success("通知偏好已更新");
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bell className="h-5 w-5" />
+            Email 通知
+          </CardTitle>
+          <CardDescription>選擇您想透過 Email 接收的通知類型</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <NotifRow
+            label="包裹到貨通知"
+            desc="當您的包裹到達倉庫時通知"
+            checked={prefs.emailPackageArrival}
+            onChange={() => toggle("emailPackageArrival")}
+          />
+          <NotifRow
+            label="集運單狀態更新"
+            desc="集運單出貨、到港、配送中等狀態變更"
+            checked={prefs.emailShipmentUpdate}
+            onChange={() => toggle("emailShipmentUpdate")}
+          />
+          <NotifRow
+            label="付款提醒"
+            desc="集運單待付款、轉帳確認等提醒"
+            checked={prefs.emailPaymentReminder}
+            onChange={() => toggle("emailPaymentReminder")}
+          />
+          <NotifRow
+            label="優惠活動"
+            desc="最新優惠、折扣碼和活動通知"
+            checked={prefs.emailPromotion}
+            onChange={() => toggle("emailPromotion")}
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessageCircle className="h-5 w-5 text-[#06C755]" />
+            LINE 推播通知
+          </CardTitle>
+          <CardDescription>選擇您想透過 LINE 接收的通知類型（需先綁定 LINE 帳號）</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <NotifRow
+            label="包裹到貨通知"
+            desc="當您的包裹到達倉庫時透過 LINE 通知"
+            checked={prefs.linePackageArrival}
+            onChange={() => toggle("linePackageArrival")}
+          />
+          <NotifRow
+            label="集運單狀態更新"
+            desc="集運單出貨、到港、配送中等狀態變更"
+            checked={prefs.lineShipmentUpdate}
+            onChange={() => toggle("lineShipmentUpdate")}
+          />
+          <NotifRow
+            label="付款提醒"
+            desc="集運單待付款、轉帳確認等提醒"
+            checked={prefs.linePaymentReminder}
+            onChange={() => toggle("linePaymentReminder")}
+          />
+          <NotifRow
+            label="優惠活動"
+            desc="最新優惠、折扣碼和活動通知"
+            checked={prefs.linePromotion}
+            onChange={() => toggle("linePromotion")}
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function NotifRow({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: () => void }) {
+  return (
+    <div className="flex items-center justify-between py-2">
+      <div>
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-xs text-muted-foreground">{desc}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={onChange} />
+    </div>
+  );
+}
+
+// ─── Security Tab ───
+function SecurityTab() {
+  const { user, logout } = useAuth();
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Shield className="h-5 w-5" />
+            登入安全
+          </CardTitle>
+          <CardDescription>管理您的帳號安全設定</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 max-w-md">
+          <div className="flex items-center justify-between py-3 border-b">
+            <div>
+              <p className="text-sm font-medium">登入方式</p>
+              <p className="text-xs text-muted-foreground">目前使用 Manus OAuth 登入</p>
+            </div>
+            <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-medium">OAuth</span>
+          </div>
+          <div className="flex items-center justify-between py-3 border-b">
+            <div>
+              <p className="text-sm font-medium">Email</p>
+              <p className="text-xs text-muted-foreground">{user?.email ?? "-"}</p>
+            </div>
+            <CheckCircle2 className="h-4 w-4 text-green-500" />
+          </div>
+          <div className="flex items-center justify-between py-3 border-b">
+            <div>
+              <p className="text-sm font-medium">最後登入</p>
+              <p className="text-xs text-muted-foreground">
+                {(user as any)?.lastSignedIn
+                  ? new Date((user as any).lastSignedIn).toLocaleString("zh-TW")
+                  : "-"
+                }
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-destructive/30">
+        <CardHeader>
+          <CardTitle className="text-destructive text-lg">危險區域</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4 max-w-md">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">登出帳號</p>
+              <p className="text-xs text-muted-foreground">登出目前的登入狀態</p>
+            </div>
+            <Button variant="outline" size="sm" className="text-destructive border-destructive/30" onClick={() => logout()}>
+              登出
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── LINE Binding Card ───
 function LineBindingCard() {
   const lineStatus = trpc.line.getStatus.useQuery();
   const lineLoginUrl = trpc.line.getLoginUrl.useQuery({ origin: window.location.origin });
@@ -139,16 +522,14 @@ function LineBindingCard() {
       toast.success("已解除 LINE 綁定");
       lineStatus.refetch();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e: any) => toast.error(e.message),
   });
 
-  // Handle LINE callback code from URL
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const code = params.get("code");
     const state = params.get("state");
     if (code && state) {
-      // Remove query params from URL
       window.history.replaceState({}, "", window.location.pathname);
     }
   }, []);
@@ -162,6 +543,7 @@ function LineBindingCard() {
           <MessageCircle className="h-5 w-5 text-[#06C755]" />
           LINE 帳號綁定
         </CardTitle>
+        <CardDescription>綁定 LINE 帳號以接收即時推播通知</CardDescription>
       </CardHeader>
       <CardContent>
         {lineStatus.isLoading ? (
@@ -181,8 +563,7 @@ function LineBindingCard() {
                 </p>
               </div>
               <Button
-                variant="outline"
-                size="sm"
+                variant="outline" size="sm"
                 onClick={() => {
                   if (confirm("確定要解除 LINE 綁定嗎？解除後將無法收到 LINE 推播通知。")) {
                     unlinkMutation.mutate();
@@ -207,9 +588,7 @@ function LineBindingCard() {
             {lineLoginUrl.data?.configured ? (
               <Button
                 onClick={() => {
-                  if (lineLoginUrl.data?.url) {
-                    window.location.href = lineLoginUrl.data.url;
-                  }
+                  if (lineLoginUrl.data?.url) window.location.href = lineLoginUrl.data.url;
                 }}
                 className="bg-[#06C755] hover:bg-[#05B04C] text-white"
               >

@@ -24,6 +24,9 @@ const Notifications = lazy(() => import("./pages/dashboard/Notifications"));
 const Profile = lazy(() => import("./pages/dashboard/Profile"));
 const Furniture = lazy(() => import("./pages/dashboard/Furniture"));
 const Notes = lazy(() => import("./pages/dashboard/Notes"));
+const Invoices = lazy(() => import("./pages/dashboard/Invoices"));
+const Payments = lazy(() => import("./pages/dashboard/Payments"));
+const Referral = lazy(() => import("./pages/dashboard/Referral"));
 
 // Admin pages
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -43,6 +46,12 @@ const AdminLineBroadcast = lazy(() => import("./pages/admin/AdminLineBroadcast")
 const AdminLineSettings = lazy(() => import("./pages/admin/AdminLineSettings"));
 const AdminStaticContent = lazy(() => import("./pages/admin/AdminStaticContent"));
 const AdminServiceItems = lazy(() => import("./pages/admin/AdminServiceItems"));
+const AdminInvoices = lazy(() => import("./pages/admin/AdminInvoices"));
+const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
+const AdminTransfers = lazy(() => import("./pages/admin/AdminTransfers"));
+const AdminReferrals = lazy(() => import("./pages/admin/AdminReferrals"));
+const AdminEcpaySettings = lazy(() => import("./pages/admin/AdminEcpaySettings"));
+const AdminInvoiceSettings = lazy(() => import("./pages/admin/AdminInvoiceSettings"));
 
 function LoadingFallback() {
   return (
@@ -73,6 +82,9 @@ function Router() {
         <Route path="/dashboard/profile" component={Profile} />
         <Route path="/dashboard/furniture" component={Furniture} />
         <Route path="/dashboard/notes" component={Notes} />
+        <Route path="/dashboard/invoices" component={Invoices} />
+        <Route path="/dashboard/payments" component={Payments} />
+        <Route path="/dashboard/referral" component={Referral} />
 
         {/* Admin pages */}
         <Route path="/admin" component={AdminDashboard} />
@@ -92,6 +104,12 @@ function Router() {
         <Route path="/admin/line-settings" component={AdminLineSettings} />
         <Route path="/admin/static-content" component={AdminStaticContent} />
         <Route path="/admin/service-items" component={AdminServiceItems} />
+        <Route path="/admin/invoices" component={AdminInvoices} />
+        <Route path="/admin/payments" component={AdminPayments} />
+        <Route path="/admin/transfers" component={AdminTransfers} />
+        <Route path="/admin/referrals" component={AdminReferrals} />
+        <Route path="/admin/ecpay-settings" component={AdminEcpaySettings} />
+        <Route path="/admin/invoice-settings" component={AdminInvoiceSettings} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />

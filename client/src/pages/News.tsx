@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Newspaper, AlertCircle } from "lucide-react";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { Streamdown } from "streamdown";
+import SEOHead from "@/components/SEOHead";
 
 export default function News() {
   const [, setLocation] = useLocation();
@@ -53,6 +54,11 @@ export default function News() {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="最新消息 | 小跑豬集運"
+        description="小跑豬集運最新公告、優惠活動和服務更新。"
+        keywords="集運新聞,最新消息,小跑豬公告"
+      />
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
         <div className="container flex h-16 items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")}>

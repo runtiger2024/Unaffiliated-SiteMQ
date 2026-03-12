@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { Streamdown } from "streamdown";
+import SEOHead from "@/components/SEOHead";
 
 export default function About() {
   const [, setLocation] = useLocation();
@@ -10,6 +11,11 @@ export default function About() {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="關於我們 | 小跑豬集運"
+        description="了解小跑豬集運的服務理念、團隊介紹和公司資訊。"
+        keywords="小跑豬,集運公司,關於我們"
+      />
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
         <div className="container flex h-16 items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")}>

@@ -43,6 +43,10 @@ import {
   Send,
   FileText,
   Wrench,
+  CreditCard,
+  ArrowLeftRight,
+  Gift,
+  Receipt,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -66,6 +70,12 @@ const menuItems = [
   { icon: Send, label: "LINE 推播", path: "/admin/line-broadcast" },
   { icon: FileText, label: "靜態內容", path: "/admin/static-content" },
   { icon: Wrench, label: "服務項目", path: "/admin/service-items" },
+  { icon: Receipt, label: "發票管理", path: "/admin/invoices" },
+  { icon: CreditCard, label: "付款管理", path: "/admin/payments" },
+  { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers" },
+  { icon: Gift, label: "推薦獎勵", path: "/admin/referrals" },
+  { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings" },
+  { icon: Receipt, label: "發票設定", path: "/admin/invoice-settings" },
   { icon: Settings, label: "系統設定", path: "/admin/settings" },
 ];
 

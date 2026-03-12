@@ -12,6 +12,9 @@ import { furnitureRouter } from "./routers/furniture";
 import { adminRouter } from "./routers/admin";
 import { calculatorRouter } from "./routers/calculator";
 import { lineRouter } from "./routers/line";
+import { invoiceRouter } from "./routers/invoice";
+import { paymentRouter } from "./routers/payment";
+import { referralRouter } from "./routers/referral";
 
 export const appRouter = router({
   system: systemRouter,
@@ -27,6 +30,9 @@ export const appRouter = router({
   admin: adminRouter,
   calculator: calculatorRouter,
   line: lineRouter,
+  invoice: invoiceRouter,
+  payment: paymentRouter,
+  referral: referralRouter,
 });
 
 export type AppRouter = typeof appRouter;

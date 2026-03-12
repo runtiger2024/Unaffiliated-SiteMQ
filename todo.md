@@ -139,3 +139,60 @@
 - [x] 管理後台：靜態內容管理（關於我們、聯絡資訊等）
 - [x] 管理後台：LINE 推播管理頁面
 - [x] 管理後台：系統設定頁面完善（所有設定可後續填入）
+
+## V5 六大模組擴展
+
+### 光茂電子發票 API
+- [x] Schema: invoices 發票記錄表、invoice_allowances 折讓記錄表
+- [x] 後端: 光茂 API 封裝模組（server/services/amego.ts）
+- [x] 後端: 發票 tRPC router（開立/作廢/折讓/查詢/列表）
+- [x] 管理後台: 發票管理頁面（查詢/開立/作廢/折讓）
+- [x] 管理後台: 光茂 API 設定頁面（統編/App Key）
+- [x] 自動開立: 集運單付款完成自動開立發票
+- [x] 用戶端: 發票查詢頁面（查看個人發票紀錄）
+
+### 綠界 ECPay API
+- [x] Schema: payments 付款記錄表
+- [x] 後端: 綠界 API 封裝模組（server/services/ecpay.ts）
+- [x] 後端: 付款 tRPC router + Express callback 端點
+- [x] 付款方式: 信用卡一次付清
+- [x] 付款方式: ATM 虛擬帳號
+- [x] 付款方式: 超商代碼繳費
+- [x] 付款通知: 綠界回調處理（PaymentInfoURL / ReturnURL）
+- [x] 退款功能: 信用卡退款 API
+- [x] 管理後台: 付款記錄管理頁面
+- [x] 管理後台: 綠界 API 設定頁面（MerchantID/HashKey/HashIV）
+- [x] 用戶端: 付款流程整合（集運單/錢包儲值選擇付款方式）
+
+### 轉帳支付
+- [x] Schema: bank_transfers 轉帳記錄表
+- [x] 後端: 轉帳支付 router（申請/上傳憑證/確認/拒絕）
+- [x] 用戶端: 轉帳支付流程（顯示銀行帳號 + 上傳轉帳憑證）
+- [x] 管理後台: 轉帳對帳管理頁面（審核/確認/拒絕）
+- [x] 管理後台: 銀行帳戶設定（收款銀行/帳號）
+
+### 分享好友回饋積分
+- [x] Schema: referral_rewards 推薦獎勵記錄表
+- [x] 後端: 推薦碼生成與驗證
+- [x] 後端: 積分回饋計算與發放
+- [x] 後端: 積分使用（折抵運費）
+- [x] 用戶端: 分享邀請頁面（推薦碼/邀請連結/分享按鈕）
+- [x] 用戶端: 積分紀錄頁面（獲得/使用明細）
+- [x] 管理後台: 推薦獎勵設定（積分比例/上限）
+- [x] 管理後台: 推薦紀錄查看
+
+### SEO
+- [x] Meta tags: 每頁動態 title/description/keywords
+- [x] Open Graph: og:title/og:description/og:image
+- [x] Sitemap: 自動生成 sitemap.xml
+- [x] robots.txt 配置
+- [x] 結構化資料: JSON-LD（Organization/LocalBusiness）
+- [x] 語義化 HTML: header/nav/main/footer 標籤
+
+### 個人設定完善
+- [x] 個人資料: 暱稱、手機、Email、發票資訊
+- [x] 安全設定: 登入狀態管理、登出
+- [x] 通知偏好: Email/LINE 推播開關
+- [x] 收件地址管理: 常用地址新增/刪除/設定預設
+- [x] LINE 綁定狀態顯示與管理
+- [x] 推薦碼顯示與分享

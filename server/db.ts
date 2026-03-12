@@ -21,6 +21,11 @@ import {
   comments,
   commentLikes,
   lineBroadcasts, InsertLineBroadcast,
+  invoices, InsertInvoice,
+  invoiceAllowances,
+  payments, InsertPayment,
+  bankTransfers, InsertBankTransfer,
+  referralRewards, InsertReferralReward,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -608,4 +613,146 @@ export async function getAdminDashboardStats() {
     pendingShipments: ps[0]?.count ?? 0,
     pendingDeposits: pd[0]?.count ?? 0,
   };
+}
+
+// ─── Invoices (發票) ───
+export async function createInvoice(data: InsertInvoice) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(invoices).values(data);
+  return r[0].insertId;
+}
+
+export async function getInvoiceById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+  return r[0];
+}
+
+export async function getInvoiceByOrderId(orderId: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(invoices).where(eq(invoices.orderId, orderId)).limit(1);
+  return r[0];
+}
+
+export async function updateInvoice(id: number, data: Partial<InsertInvoice>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(invoices).set({ ...data, updatedAt: new Date() }).where(eq(invoices.id, id));
+}
+
+export async function listInvoices(opts: { page: number; limit: number; status?: string; search?: string; userId?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(invoices.status, opts.status as any));
+  if (opts.userId) conds.push(eq(invoices.userId, opts.userId));
+  if (opts.search) conds.push(or(like(invoices.invoiceNumber, `%${opts.search}%`), like(invoices.orderId, `%${opts.search}%`)));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(invoices).where(where).orderBy(desc(invoices.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(invoices).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function createInvoiceAllowance(data: any) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(invoiceAllowances).values(data);
+  return r[0].insertId;
+}
+
+export async function listInvoiceAllowances(invoiceId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(invoiceAllowances).where(eq(invoiceAllowances.invoiceId, invoiceId)).orderBy(desc(invoiceAllowances.createdAt));
+}
+
+// ─── Payments (付款) ───
+export async function createPayment(data: InsertPayment) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(payments).values(data);
+  return r[0].insertId;
+}
+
+export async function getPaymentByMerchantTradeNo(merchantTradeNo: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(payments).where(eq(payments.merchantTradeNo, merchantTradeNo)).limit(1);
+  return r[0];
+}
+
+export async function getPaymentById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
+  return r[0];
+}
+
+export async function updatePayment(id: number, data: Partial<InsertPayment>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(payments).set({ ...data, updatedAt: new Date() }).where(eq(payments.id, id));
+}
+
+export async function listPayments(opts: { page: number; limit: number; status?: string; userId?: number; relatedType?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(payments.status, opts.status as any));
+  if (opts.userId) conds.push(eq(payments.userId, opts.userId));
+  if (opts.relatedType) conds.push(eq(payments.relatedType, opts.relatedType as any));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(payments).where(where).orderBy(desc(payments.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(payments).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+// ─── Bank Transfers (轉帳) ───
+export async function createBankTransfer(data: InsertBankTransfer) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(bankTransfers).values(data);
+  return r[0].insertId;
+}
+
+export async function getBankTransferById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(bankTransfers).where(eq(bankTransfers.id, id)).limit(1);
+  return r[0];
+}
+
+export async function updateBankTransfer(id: number, data: Partial<InsertBankTransfer>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(bankTransfers).set({ ...data, updatedAt: new Date() }).where(eq(bankTransfers.id, id));
+}
+
+export async function listBankTransfers(opts: { page: number; limit: number; status?: string; userId?: number }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(bankTransfers.status, opts.status as any));
+  if (opts.userId) conds.push(eq(bankTransfers.userId, opts.userId));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(bankTransfers).where(where).orderBy(desc(bankTransfers.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(bankTransfers).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+// ─── Referral Rewards (推薦獎勵) ───
+export async function createReferralReward(data: InsertReferralReward) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const r = await db.insert(referralRewards).values(data);
+  return r[0].insertId;
+}
+
+export async function listReferralRewards(userId: number, type: "referrer" | "referred" = "referrer") {
+  const db = await getDb(); if (!db) return [];
+  const col = type === "referrer" ? referralRewards.referrerId : referralRewards.referredId;
+  return db.select().from(referralRewards).where(eq(col, userId)).orderBy(desc(referralRewards.createdAt));
+}
+
+export async function getUserByReferralCode(code: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.referralCode, code)).limit(1);
+  return r[0];
+}
+
+export async function updateReferralReward(id: number, data: Partial<InsertReferralReward>) {
+  const db = await getDb(); if (!db) return;
+  await db.update(referralRewards).set(data).where(eq(referralRewards.id, id));
 }

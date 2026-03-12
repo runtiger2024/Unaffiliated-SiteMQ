@@ -1,0 +1,165 @@
+/**
+ * 綠界 ECPay 金流 API 封裝模組
+ * API 文件: https://developers.ecpay.com.tw/
+ * 支援: 信用卡、ATM 虛擬帳號、超商代碼
+ */
+import crypto from "crypto";
+import { getSettingByKey } from "../db";
+
+// ─── 設定 ───
+async function getEcpayConfig() {
+  const merchantId = await getSettingByKey("ecpay_merchant_id");
+  const hashKey = await getSettingByKey("ecpay_hash_key");
+  const hashIv = await getSettingByKey("ecpay_hash_iv");
+  const isTestMode = await getSettingByKey("ecpay_test_mode");
+
+  if (!merchantId || !hashKey || !hashIv) {
+    throw new Error("綠界金流 API 尚未設定，請至管理後台設定 MerchantID/HashKey/HashIV");
+  }
+
+  return {
+    merchantId: merchantId.value,
+    hashKey: hashKey.value,
+    hashIv: hashIv.value,
+    isTestMode: isTestMode?.value === "true",
+    baseUrl: isTestMode?.value === "true"
+      ? "https://payment-stage.ecpay.com.tw"
+      : "https://payment.ecpay.com.tw",
+  };
+}
+
+// ─── CheckMacValue 產生 ───
+function generateCheckMacValue(params: Record<string, string>, hashKey: string, hashIv: string): string {
+  // 1. 依照參數名稱排序
+  const sorted = Object.keys(params)
+    .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+    .map((key) => `${key}=${params[key]}`)
+    .join("&");
+
+  // 2. 前後加上 HashKey 和 HashIV
+  const raw = `HashKey=${hashKey}&${sorted}&HashIV=${hashIv}`;
+
+  // 3. URL encode 並轉小寫
+  const encoded = encodeURIComponent(raw)
+    .toLowerCase()
+    .replace(/%2d/g, "-")
+    .replace(/%5f/g, "_")
+    .replace(/%2e/g, ".")
+    .replace(/%21/g, "!")
+    .replace(/%2a/g, "*")
+    .replace(/%28/g, "(")
+    .replace(/%29/g, ")")
+    .replace(/%20/g, "+");
+
+  // 4. SHA256 雜湊並轉大寫
+  return crypto.createHash("sha256").update(encoded).digest("hex").toUpperCase();
+}
+
+// ─── 驗證綠界回傳的 CheckMacValue ───
+export function verifyCheckMacValue(params: Record<string, string>, hashKey: string, hashIv: string): boolean {
+  const receivedMac = params.CheckMacValue;
+  const filteredParams = { ...params };
+  delete filteredParams.CheckMacValue;
+
+  const calculatedMac = generateCheckMacValue(filteredParams, hashKey, hashIv);
+  return receivedMac === calculatedMac;
+}
+
+// ─── 建立付款訂單 ───
+export interface CreatePaymentParams {
+  merchantTradeNo: string;
+  totalAmount: number;
+  tradeDesc: string;
+  itemName: string;
+  returnUrl: string;
+  clientBackUrl?: string;
+  paymentInfoUrl?: string;
+  choosePayment: "Credit" | "ATM" | "CVS" | "BARCODE" | "ALL";
+  expireDate?: number; // ATM/CVS 繳費期限（天）
+  orderResultUrl?: string;
+}
+
+export async function createPaymentOrder(params: CreatePaymentParams) {
+  const config = await getEcpayConfig();
+  const now = new Date();
+  const merchantTradeDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
+
+  const tradeParams: Record<string, string> = {
+    MerchantID: config.merchantId,
+    MerchantTradeNo: params.merchantTradeNo,
+    MerchantTradeDate: merchantTradeDate,
+    PaymentType: "aio",
+    TotalAmount: String(Math.round(params.totalAmount)),
+    TradeDesc: params.tradeDesc,
+    ItemName: params.itemName,
+    ReturnURL: params.returnUrl,
+    ChoosePayment: params.choosePayment,
+    EncryptType: "1",
+  };
+
+  if (params.clientBackUrl) tradeParams.ClientBackURL = params.clientBackUrl;
+  if (params.orderResultUrl) tradeParams.OrderResultURL = params.orderResultUrl;
+  if (params.paymentInfoUrl) tradeParams.PaymentInfoURL = params.paymentInfoUrl;
+  if (params.expireDate) tradeParams.ExpireDate = String(params.expireDate);
+
+  // 產生 CheckMacValue
+  tradeParams.CheckMacValue = generateCheckMacValue(tradeParams, config.hashKey, config.hashIv);
+
+  return {
+    actionUrl: `${config.baseUrl}/Cashier/AioCheckOut/V5`,
+    params: tradeParams,
+  };
+}
+
+// ─── 查詢交易 ───
+export async function queryTrade(merchantTradeNo: string) {
+  const config = await getEcpayConfig();
+
+  const params: Record<string, string> = {
+    MerchantID: config.merchantId,
+    MerchantTradeNo: merchantTradeNo,
+    TimeStamp: String(Math.floor(Date.now() / 1000)),
+  };
+
+  params.CheckMacValue = generateCheckMacValue(params, config.hashKey, config.hashIv);
+
+  const response = await fetch(`${config.baseUrl}/Cashier/QueryTradeInfo/V5`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params).toString(),
+  });
+
+  return response.text();
+}
+
+// ─── 信用卡退款 ───
+export async function creditCardRefund(merchantTradeNo: string, tradeNo: string, totalAmount: number) {
+  const config = await getEcpayConfig();
+
+  const params: Record<string, string> = {
+    MerchantID: config.merchantId,
+    MerchantTradeNo: merchantTradeNo,
+    TradeNo: tradeNo,
+    Action: "R",
+    TotalAmount: String(Math.round(totalAmount)),
+  };
+
+  params.CheckMacValue = generateCheckMacValue(params, config.hashKey, config.hashIv);
+
+  const response = await fetch(`${config.baseUrl}/CreditDetail/DoAction`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params).toString(),
+  });
+
+  return response.text();
+}
+
+// ─── 驗證回調 ───
+export async function verifyCallback(body: Record<string, string>) {
+  const config = await getEcpayConfig();
+  return verifyCheckMacValue(body, config.hashKey, config.hashIv);
+}
+
+// ─── 取得設定（供 router 使用）───
+export { getEcpayConfig };

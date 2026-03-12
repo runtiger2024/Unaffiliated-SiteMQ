@@ -3,6 +3,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { trpc } from "@/lib/trpc";
 import { ArrowLeft, Loader2, HelpCircle } from "lucide-react";
 import { useLocation } from "wouter";
+import SEOHead from "@/components/SEOHead";
 
 export default function Faq() {
   const [, setLocation] = useLocation();
@@ -10,6 +11,11 @@ export default function Faq() {
 
   return (
     <div className="min-h-screen bg-background">
+      <SEOHead
+        title="常見問題 | 小跑豬集運"
+        description="小跑豬集運常見問題解答，包含集運流程、費用計算、包裝要求、配送時間等。"
+        keywords="集運常見問題,FAQ,海運問題"
+      />
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
         <div className="container flex h-16 items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")}>

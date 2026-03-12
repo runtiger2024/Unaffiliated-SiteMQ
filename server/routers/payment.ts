@@ -1,0 +1,185 @@
+import { z } from "zod";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
+import {
+  createPayment, getPaymentByMerchantTradeNo, getPaymentById,
+  updatePayment, listPayments,
+  createBankTransfer, getBankTransferById, updateBankTransfer, listBankTransfers,
+  getOrCreateWallet, updateWalletBalance, createTransaction,
+} from "../db";
+import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
+import { storagePut } from "../storage";
+import crypto from "crypto";
+
+function generateTradeNo() {
+  const now = new Date();
+  const ts = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
+  return `PG${ts}${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+export const paymentRouter = router({
+  // ─── 建立綠界付款訂單 ───
+  createEcpayOrder: protectedProcedure
+    .input(z.object({
+      relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
+      relatedId: z.number().optional(),
+      amount: z.number().min(1),
+      paymentMethod: z.enum(["credit_card", "atm", "cvs_code", "barcode"]),
+      itemName: z.string(),
+      returnUrl: z.string(),
+      clientBackUrl: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const merchantTradeNo = generateTradeNo();
+
+      // 儲存付款記錄
+      const paymentId = await createPayment({
+        merchantTradeNo,
+        userId: ctx.user.id,
+        relatedType: input.relatedType,
+        relatedId: input.relatedId ?? null,
+        amount: String(input.amount),
+        paymentMethod: input.paymentMethod,
+        status: "pending",
+      });
+
+      // 綠界付款方式對應
+      const methodMap: Record<string, string> = {
+        credit_card: "Credit",
+        atm: "ATM",
+        cvs_code: "CVS",
+        barcode: "BARCODE",
+      };
+
+      // 建立綠界訂單
+      const ecpayOrder = await createPaymentOrder({
+        merchantTradeNo,
+        totalAmount: input.amount,
+        tradeDesc: `小跑豬物流 - ${input.relatedType}`,
+        itemName: input.itemName,
+        returnUrl: input.returnUrl,
+        clientBackUrl: input.clientBackUrl,
+        choosePayment: methodMap[input.paymentMethod] as any,
+        expireDate: input.paymentMethod === "atm" ? 3 : undefined,
+      });
+
+      return { paymentId, merchantTradeNo, ...ecpayOrder };
+    }),
+
+  // ─── 查詢付款記錄 ───
+  list: protectedProcedure
+    .input(z.object({
+      page: z.number().default(1),
+      limit: z.number().default(20),
+      status: z.string().optional(),
+      relatedType: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      return listPayments({ ...input, userId: ctx.user.id });
+    }),
+
+  // ─── 查詢單筆付款 ───
+  getById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      return getPaymentById(input.id);
+    }),
+
+  // ─── 信用卡退款 ───
+  refund: protectedProcedure
+    .input(z.object({ paymentId: z.number(), amount: z.number() }))
+    .mutation(async ({ input }) => {
+      const payment = await getPaymentById(input.paymentId);
+      if (!payment) throw new Error("付款記錄不存在");
+      if (payment.paymentMethod !== "credit_card") throw new Error("僅支援信用卡退款");
+      if (!payment.ecpayTradeNo) throw new Error("無綠界交易編號");
+
+      const result = await creditCardRefund(
+        payment.merchantTradeNo,
+        payment.ecpayTradeNo,
+        input.amount
+      );
+
+      await updatePayment(input.paymentId, {
+        refundAmount: String(input.amount),
+        status: "refunded",
+      });
+
+      return { success: true, result };
+    }),
+
+  // ─── 建立轉帳支付申請 ───
+  createTransfer: protectedProcedure
+    .input(z.object({
+      relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
+      relatedId: z.number().optional(),
+      amount: z.number().min(1),
+      bankName: z.string().optional(),
+      accountLast5: z.string().optional(),
+      transferDate: z.string().optional(),
+      note: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const merchantTradeNo = generateTradeNo();
+
+      // 建立付款記錄
+      const paymentId = await createPayment({
+        merchantTradeNo,
+        userId: ctx.user.id,
+        relatedType: input.relatedType,
+        relatedId: input.relatedId ?? null,
+        amount: String(input.amount),
+        paymentMethod: "transfer",
+        status: "pending",
+      });
+
+      // 建立轉帳記錄
+      const transferId = await createBankTransfer({
+        userId: ctx.user.id,
+        paymentId,
+        amount: String(input.amount),
+        bankName: input.bankName || null,
+        accountLast5: input.accountLast5 || null,
+        transferDate: input.transferDate ? new Date(input.transferDate) : null,
+        status: "pending",
+        note: input.note || null,
+      });
+
+      return { paymentId, transferId, merchantTradeNo };
+    }),
+
+  // ─── 上傳轉帳憑證 ───
+  uploadTransferReceipt: protectedProcedure
+    .input(z.object({
+      transferId: z.number(),
+      imageBase64: z.string(),
+      fileName: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const transfer = await getBankTransferById(input.transferId);
+      if (!transfer) throw new Error("轉帳記錄不存在");
+      if (transfer.userId !== ctx.user.id) throw new Error("無權限");
+
+      const buffer = Buffer.from(input.imageBase64, "base64");
+      const ext = input.fileName.split(".").pop() || "jpg";
+      const key = `transfer-receipts/${ctx.user.id}/${Date.now()}.${ext}`;
+      const { url } = await storagePut(key, buffer, `image/${ext}`);
+
+      await updateBankTransfer(input.transferId, {
+        receiptImageUrl: url,
+        status: "reviewing",
+      });
+
+      return { url };
+    }),
+
+  // ─── 轉帳記錄列表 ───
+  listTransfers: protectedProcedure
+    .input(z.object({
+      page: z.number().default(1),
+      limit: z.number().default(20),
+      status: z.string().optional(),
+    }))
+    .query(async ({ ctx, input }) => {
+      return listBankTransfers({ ...input, userId: ctx.user.id });
+    }),
+});

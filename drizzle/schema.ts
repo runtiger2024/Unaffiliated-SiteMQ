@@ -477,3 +477,155 @@ export const lineBroadcasts = mysqlTable(
 
 export type LineBroadcast = typeof lineBroadcasts.$inferSelect;
 export type InsertLineBroadcast = typeof lineBroadcasts.$inferInsert;
+
+
+// ─── 21. Invoices (光茂電子發票) ───
+export const invoices = mysqlTable(
+  "invoices",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    orderId: varchar("orderId", { length: 64 }).notNull().unique(),
+    userId: int("userId"),
+    shipmentId: int("shipmentId"),
+    invoiceNumber: varchar("invoiceNumber", { length: 20 }),
+    invoiceDate: timestamp("invoiceDate"),
+    randomNumber: varchar("randomNumber", { length: 10 }),
+    buyerIdentifier: varchar("buyerIdentifier", { length: 20 }).default("0000000000").notNull(),
+    buyerName: varchar("buyerName", { length: 128 }).default("消費者").notNull(),
+    buyerEmail: varchar("buyerEmail", { length: 320 }),
+    carrierType: varchar("carrierType", { length: 20 }),
+    carrierId: varchar("carrierId", { length: 128 }),
+    npoban: varchar("npoban", { length: 20 }),
+    salesAmount: decimal("salesAmount", { precision: 12, scale: 2 }).default("0").notNull(),
+    taxAmount: decimal("taxAmount", { precision: 12, scale: 2 }).default("0").notNull(),
+    totalAmount: decimal("totalAmount", { precision: 12, scale: 2 }).default("0").notNull(),
+    items: json("items").$type<Array<{ description: string; quantity: number; unitPrice: number; amount: number }>>(),
+    status: mysqlEnum("status", ["issued", "voided", "allowance", "error"]).default("issued").notNull(),
+    amegoResponse: json("amegoResponse").$type<any>(),
+    errorMessage: text("errorMessage"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("invoices_userId_idx").on(t.userId),
+    index("invoices_shipmentId_idx").on(t.shipmentId),
+    index("invoices_status_idx").on(t.status),
+    index("invoices_invoiceNumber_idx").on(t.invoiceNumber),
+  ]
+);
+export type Invoice = typeof invoices.$inferSelect;
+export type InsertInvoice = typeof invoices.$inferInsert;
+
+// ─── 22. Invoice Allowances (發票折讓) ───
+export const invoiceAllowances = mysqlTable(
+  "invoice_allowances",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    invoiceId: int("invoiceId").notNull(),
+    invoiceNumber: varchar("invoiceNumber", { length: 20 }).notNull(),
+    allowanceNumber: varchar("allowanceNumber", { length: 20 }),
+    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    reason: text("reason"),
+    status: mysqlEnum("status", ["issued", "voided", "error"]).default("issued").notNull(),
+    amegoResponse: json("amegoResponse").$type<any>(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("invoiceAllowances_invoiceId_idx").on(t.invoiceId),
+  ]
+);
+export type InvoiceAllowance = typeof invoiceAllowances.$inferSelect;
+
+// ─── 23. Payments (綠界金流) ───
+export const payments = mysqlTable(
+  "payments",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    merchantTradeNo: varchar("merchantTradeNo", { length: 64 }).notNull().unique(),
+    userId: int("userId").notNull(),
+    relatedType: mysqlEnum("relatedType", ["shipment", "wallet_topup", "furniture"]).notNull(),
+    relatedId: int("relatedId"),
+    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    paymentMethod: mysqlEnum("paymentMethod", [
+      "credit_card", "atm", "cvs_code", "barcode", "transfer"
+    ]).notNull(),
+    status: mysqlEnum("status", [
+      "pending", "paid", "failed", "refunded", "expired"
+    ]).default("pending").notNull(),
+    ecpayTradeNo: varchar("ecpayTradeNo", { length: 64 }),
+    paymentDate: timestamp("paymentDate"),
+    expireDate: timestamp("expireDate"),
+    bankCode: varchar("bankCode", { length: 10 }),
+    vAccount: varchar("vAccount", { length: 20 }),
+    paymentNo: varchar("paymentNo", { length: 20 }),
+    barcode1: varchar("barcode1", { length: 20 }),
+    barcode2: varchar("barcode2", { length: 20 }),
+    barcode3: varchar("barcode3", { length: 20 }),
+    refundAmount: decimal("refundAmount", { precision: 12, scale: 2 }),
+    ecpayResponse: json("ecpayResponse").$type<any>(),
+    errorMessage: text("errorMessage"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("payments_userId_idx").on(t.userId),
+    index("payments_status_idx").on(t.status),
+    index("payments_relatedType_idx").on(t.relatedType, t.relatedId),
+    index("payments_merchantTradeNo_idx").on(t.merchantTradeNo),
+  ]
+);
+export type Payment = typeof payments.$inferSelect;
+export type InsertPayment = typeof payments.$inferInsert;
+
+// ─── 24. Bank Transfers (轉帳支付) ───
+export const bankTransfers = mysqlTable(
+  "bank_transfers",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    paymentId: int("paymentId"),
+    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    bankName: varchar("bankName", { length: 64 }),
+    accountLast5: varchar("accountLast5", { length: 10 }),
+    transferDate: timestamp("transferDate"),
+    receiptImageUrl: text("receiptImageUrl"),
+    status: mysqlEnum("status", [
+      "pending", "reviewing", "approved", "rejected"
+    ]).default("pending").notNull(),
+    reviewedBy: int("reviewedBy"),
+    reviewedAt: timestamp("reviewedAt"),
+    rejectReason: text("rejectReason"),
+    note: text("note"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [
+    index("bankTransfers_userId_idx").on(t.userId),
+    index("bankTransfers_status_idx").on(t.status),
+    index("bankTransfers_paymentId_idx").on(t.paymentId),
+  ]
+);
+export type BankTransfer = typeof bankTransfers.$inferSelect;
+export type InsertBankTransfer = typeof bankTransfers.$inferInsert;
+
+// ─── 25. Referral Rewards (推薦獎勵) ───
+export const referralRewards = mysqlTable(
+  "referral_rewards",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    referrerId: int("referrerId").notNull(),
+    referredId: int("referredId").notNull(),
+    rewardType: mysqlEnum("rewardType", ["signup", "first_shipment", "shipment"]).notNull(),
+    points: decimal("points", { precision: 12, scale: 2 }).default("0").notNull(),
+    relatedShipmentId: int("relatedShipmentId"),
+    status: mysqlEnum("status", ["pending", "credited", "expired"]).default("pending").notNull(),
+    creditedAt: timestamp("creditedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("referralRewards_referrerId_idx").on(t.referrerId),
+    index("referralRewards_referredId_idx").on(t.referredId),
+  ]
+);
+export type ReferralReward = typeof referralRewards.$inferSelect;
+export type InsertReferralReward = typeof referralRewards.$inferInsert;
