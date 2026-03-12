@@ -172,9 +172,10 @@ function RateTable({ categories }: { categories: Record<string, CategoryRate> })
             </table>
           </div>
           <div className="mt-4 bg-muted/50 rounded-md p-3 text-xs text-muted-foreground space-y-1">
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>運費以「重量」和「材積」兩者取較高者計費。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>運費以「重量費」和「材積費」兩者取較高者計費。</span></div>
             <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>材積計算：長(cm) x 寬(cm) x 高(cm) / 28,317 = 材數。</span></div>
             <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>1 CBM (立方米) ≈ 35.3 材。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>整筆訂單設有單筆低消，超長費及超重費各僅收取一次。</span></div>
           </div>
         </CardContent>
       )}
@@ -363,8 +364,8 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
           <div className="space-y-2 text-sm">
             <div className="flex justify-between"><span>基本運費加總</span><span className="font-semibold">${result.initialSeaFreightCost?.toLocaleString()}</span></div>
             {result.finalSeaFreightCost > result.initialSeaFreightCost && (
-              <div className="flex justify-between text-green-600 bg-green-50 rounded px-2 py-1">
-                <span>未達低消，以低消計</span><span className="font-semibold">${rules?.MINIMUM_CHARGE?.toLocaleString()}</span>
+              <div className="flex justify-between text-amber-600 bg-amber-50 rounded px-2 py-1">
+                <span>未達單筆低消，以低消計</span><span className="font-semibold">NT${result.minimumCharge?.toLocaleString()}</span>
               </div>
             )}
             <div className="flex justify-between">
@@ -372,13 +373,13 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
               <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
             </div>
             {result.totalOverweightFee > 0 && (
-              <div className="flex justify-between text-warning">
-                <span>超重附加費</span><span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
+              <div className="flex justify-between text-orange-600 bg-orange-50 rounded px-2 py-1">
+                <span>超重費（單件≥{result.overweightLimit}kg，整單收一次）</span><span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
               </div>
             )}
             {result.totalOversizedFee > 0 && (
-              <div className="flex justify-between text-warning">
-                <span>超長附加費</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
+              <div className="flex justify-between text-red-600 bg-red-50 rounded px-2 py-1">
+                <span>超長費（任一邊≥{result.oversizedLimit}cm，整單收一次）</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
               </div>
             )}
             {result.isDiscounted && (
@@ -395,7 +396,7 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
           </div>
           {result.hasAnyOverweightItem && (
             <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
-              ⚠️ 該貨物超重(單件&gt;={rules?.OVERWEIGHT_LIMIT}kg)，請客戶於台灣端自行安排堆高機。
+              ⚠️ 該貨物超重（單件≥{result.overweightLimit}kg），請客戶於台灣端自行安排堆高機。
             </div>
           )}
         </CardContent>
@@ -569,7 +570,7 @@ export default function Home() {
               {deliveryRate && parseInt(deliveryRate) > 0 && (
                 <div className="flex items-center gap-2 mt-2 bg-muted/50 rounded p-2 text-xs">
                   <Info className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>偏遠地區附加費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
+                  <span>偏遠地區派送費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
                 </div>
               )}
             </div>

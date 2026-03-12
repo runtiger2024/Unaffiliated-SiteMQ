@@ -3,6 +3,7 @@ import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getSettingByKey, upsertSetting, createQuote, getQuoteById } from "../db";
 
 // ─── Default Config (fallback when DB is empty) ───
+// Each category has both weightRate ($/KG) and volumeRate ($/材)
 const DEFAULT_RATES = {
   categories: {
     general: { name: "一般傢俱", description: "沙發、床架床組、桌椅、櫃子、書架..", weightRate: 22, volumeRate: 125 },
@@ -11,13 +12,13 @@ const DEFAULT_RATES = {
     special_c: { name: "特殊傢俱C (電器類)", description: "智能馬桶、冰箱、洗衣機、熱泵、帶電大家電", weightRate: 50, volumeRate: 274 },
   },
   constants: {
-    VOLUME_DIVISOR: 28317,
-    CBM_TO_CAI_FACTOR: 35.3,
-    MINIMUM_CHARGE: 2000,
-    OVERSIZED_LIMIT: 300,
-    OVERSIZED_FEE: 800,
-    OVERWEIGHT_LIMIT: 100,
-    OVERWEIGHT_FEE: 800,
+    VOLUME_DIVISOR: 28317,       // cm³ → 材 的除數
+    CBM_TO_CAI_FACTOR: 35.3,     // 1 CBM ≈ 35.3 材
+    MINIMUM_CHARGE: 2000,        // 單筆低消（整筆訂單最低運費金額 TWD）
+    OVERSIZED_LIMIT: 300,        // 超長門檻 (cm)，任一邊超過此值即為超長
+    OVERSIZED_FEE: 800,          // 超長費（整筆訂單僅收一次）
+    OVERWEIGHT_LIMIT: 100,       // 超重門檻 (kg)，單件重量超過此值即為超重
+    OVERWEIGHT_FEE: 800,         // 超重費（整筆訂單僅收一次）
   },
 };
 
@@ -187,6 +188,7 @@ export const calculatorRouter = router({
         const totalItemVolume = singleVolume * quantity;
         const totalItemWeight = singleWeight * quantity;
 
+        // Calculate using both weightRate and volumeRate, take the higher one
         const itemWeightCost = totalItemWeight * (rateInfo.weightRate || 0);
         const itemVolumeCost = totalItemVolume * (rateInfo.volumeRate || 0);
         const baseItemCost = Math.max(itemWeightCost, itemVolumeCost);
@@ -212,13 +214,21 @@ export const calculatorRouter = router({
         });
       }
 
-      // Final calculations
-      const finalSeaFreightCost = Math.max(initialSeaFreightCost, CONSTANTS.MINIMUM_CHARGE || 0);
+      // ─── Final calculations ───
+      // 1. 單筆低消：整筆訂單運費不得低於 MINIMUM_CHARGE
+      const minimumCharge = CONSTANTS.MINIMUM_CHARGE || 2000;
+      const finalSeaFreightCost = Math.max(initialSeaFreightCost, minimumCharge);
+
+      // 2. 超重費和超長費：整筆訂單各僅收一次（不論有幾件超長/超重商品）
       const totalOverweightFee = hasAnyOverweightItem ? (CONSTANTS.OVERWEIGHT_FEE || 0) : 0;
       const totalOversizedFee = hasAnyOversizedItem ? (CONSTANTS.OVERSIZED_FEE || 0) : 0;
+
+      // 3. 偏遠地區派送費
       const caiToCbmFactor = CONSTANTS.CBM_TO_CAI_FACTOR || 35.315;
       const totalCbm = totalShipmentVolume / caiToCbmFactor;
       const remoteFee = totalCbm * input.deliveryLocationRate;
+
+      // 4. 最終總費用
       const finalTotal = finalSeaFreightCost + remoteFee + totalOverweightFee + totalOversizedFee;
 
       const calculationResult = {
@@ -227,12 +237,15 @@ export const calculatorRouter = router({
         totalCbm: parseFloat(totalCbm.toFixed(4)),
         initialSeaFreightCost: Math.round(initialSeaFreightCost),
         finalSeaFreightCost: Math.round(finalSeaFreightCost),
+        minimumCharge,
         remoteAreaRate: input.deliveryLocationRate,
         remoteFee: Math.round(remoteFee),
         hasAnyOversizedItem,
         hasAnyOverweightItem,
         totalOverweightFee,
         totalOversizedFee,
+        oversizedLimit: CONSTANTS.OVERSIZED_LIMIT || 300,
+        overweightLimit: CONSTANTS.OVERWEIGHT_LIMIT || 100,
         userLevel,
         discountRate,
         isDiscounted: discountRate < 1,

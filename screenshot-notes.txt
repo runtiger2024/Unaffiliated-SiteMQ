@@ -1,0 +1,6 @@
+Screenshot 2026-03-12 01:29:
+- Homepage rate table now correctly shows two columns: 重量 ($/KG) and 材積 ($/材)
+- General furniture: $22/KG, $125/材
+- Special A: $32/KG, $184/材
+- Special B: $40/KG, $224/材
+- All working correctly with the new rate structure
