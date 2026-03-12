@@ -24,6 +24,7 @@ const mockAtomicDeductBalance = vi.fn();
 const mockAtomicDeductPoints = vi.fn();
 const mockCreateShipment = vi.fn();
 const mockListAllShipments = vi.fn();
+const mockExportAllShipments = vi.fn();
 
 vi.mock("./db", () => ({
   getShipmentById: (...args: any[]) => mockGetShipmentById(...args),
@@ -46,6 +47,7 @@ vi.mock("./db", () => ({
   atomicDeductPoints: (...args: any[]) => mockAtomicDeductPoints(...args),
   createShipment: (...args: any[]) => mockCreateShipment(...args),
   listAllShipments: (...args: any[]) => mockListAllShipments(...args),
+  exportAllShipments: (...args: any[]) => mockExportAllShipments(...args),
 }));
 
 vi.mock("nanoid", () => ({ nanoid: () => "ABCD" }));
@@ -226,6 +228,72 @@ describe("admin.shipments.batchDelete", () => {
 
     expect(mockCreateActivityLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: "BATCH_DELETE_SHIPMENTS" })
+    );
+  });
+});
+
+describe("admin.shipments.export", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCreateActivityLog.mockResolvedValue(1);
+  });
+
+  it("exports shipments to Excel base64", async () => {
+    mockExportAllShipments.mockResolvedValue([
+      {
+        id: 1, shipmentNo: "SH001", recipientName: "黃小黑", phone: "0912345678",
+        shippingAddress: "台北市", idNumber: "A123456789", taxId: null, invoiceTitle: null,
+        status: "SHIPPED", totalCost: 5000, totalWeight: 100, totalCbm: 2.5,
+        totalCai: 10, packageCount: 3, trackingNumberTW: "TW001",
+        carrierType: "專車派送", carrierId: null, loadingDate: null,
+        note: null, adminNote: null, paymentMethod: "WALLET",
+        paymentProof: "WALLET_PAY", pointsUsed: "0", pointsDiscount: "0",
+        deliveryLocationName: "台北", deliveryLocationRate: 0,
+        invoiceNumber: null, invoiceDate: null, userId: 1,
+        createdAt: new Date("2026-03-12"),
+      },
+    ]);
+
+    const caller = makeAdminCaller();
+    const result = await caller.admin.shipments.export({});
+
+    expect(result.base64).toBeDefined();
+    expect(result.base64.length).toBeGreaterThan(0);
+    expect(result.filename).toContain("集運單匯出");
+    expect(result.filename).toContain(".xlsx");
+    expect(result.count).toBe(1);
+    expect(mockCreateActivityLog).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "EXPORT_SHIPMENTS" })
+    );
+  });
+
+  it("exports with status filter", async () => {
+    mockExportAllShipments.mockResolvedValue([]);
+
+    const caller = makeAdminCaller();
+    const result = await caller.admin.shipments.export({ status: "SHIPPED" });
+
+    expect(result.count).toBe(0);
+    expect(mockExportAllShipments).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "SHIPPED" })
+    );
+  });
+
+  it("exports with date range filter", async () => {
+    mockExportAllShipments.mockResolvedValue([]);
+
+    const caller = makeAdminCaller();
+    const result = await caller.admin.shipments.export({
+      dateFrom: "2026-01-01",
+      dateTo: "2026-03-31",
+    });
+
+    expect(result.count).toBe(0);
+    expect(mockExportAllShipments).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dateFrom: expect.any(Date),
+        dateTo: expect.any(Date),
+      })
     );
   });
 });

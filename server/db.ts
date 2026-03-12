@@ -232,6 +232,48 @@ export async function listAllShipments(opts: { page: number; limit: number; stat
   return { data, total: tot[0]?.count ?? 0 };
 }
 
+export async function exportAllShipments(opts: { status?: string; search?: string; dateFrom?: Date; dateTo?: Date }) {
+  const db = await getDb(); if (!db) return [];
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(shipments.status, opts.status));
+  if (opts.search) conds.push(or(like(shipments.shipmentNo, `%${opts.search}%`), like(shipments.recipientName, `%${opts.search}%`)));
+  if (opts.dateFrom) conds.push(gte(shipments.createdAt, opts.dateFrom));
+  if (opts.dateTo) conds.push(lte(shipments.createdAt, opts.dateTo));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  return db.select({
+    id: shipments.id,
+    shipmentNo: shipments.shipmentNo,
+    recipientName: shipments.recipientName,
+    phone: shipments.phone,
+    shippingAddress: shipments.shippingAddress,
+    idNumber: shipments.idNumber,
+    taxId: shipments.taxId,
+    invoiceTitle: shipments.invoiceTitle,
+    status: shipments.status,
+    totalCost: shipments.totalCost,
+    totalWeight: shipments.totalWeight,
+    totalCbm: shipments.totalCbm,
+    totalCai: shipments.totalCai,
+    packageCount: shipments.packageCount,
+    trackingNumberTW: shipments.trackingNumberTW,
+    carrierType: shipments.carrierType,
+    carrierId: shipments.carrierId,
+    loadingDate: shipments.loadingDate,
+    note: shipments.note,
+    adminNote: shipments.adminNote,
+    paymentMethod: shipments.paymentMethod,
+    paymentProof: shipments.paymentProof,
+    pointsUsed: shipments.pointsUsed,
+    pointsDiscount: shipments.pointsDiscount,
+    deliveryLocationName: shipments.deliveryLocationName,
+    deliveryLocationRate: shipments.deliveryLocationRate,
+    invoiceNumber: shipments.invoiceNumber,
+    invoiceDate: shipments.invoiceDate,
+    userId: shipments.userId,
+    createdAt: shipments.createdAt,
+  }).from(shipments).where(where).orderBy(desc(shipments.createdAt)).limit(5000);
+}
+
 export async function updateShipment(id: number, data: Partial<InsertShipment>) {
   const db = await getDb(); if (!db) return;
   await db.update(shipments).set({ ...data, updatedAt: new Date() }).where(eq(shipments.id, id));

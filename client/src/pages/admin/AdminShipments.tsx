@@ -71,6 +71,27 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const exportMutation = trpc.admin.shipments.export.useMutation({
+    onSuccess: (result) => {
+      // Convert base64 to blob and download
+      const byteChars = atob(result.base64);
+      const byteNums = new Array(byteChars.length);
+      for (let i = 0; i < byteChars.length; i++) byteNums[i] = byteChars.charCodeAt(i);
+      const byteArray = new Uint8Array(byteNums);
+      const blob = new Blob([byteArray], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = result.filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success(`已匯出 ${result.count} 筆集運單`);
+    },
+    onError: (e) => toast.error(`匯出失敗: ${e.message}`),
+  });
+
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
 
@@ -94,6 +115,14 @@ function AdminShipmentsContent() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="搜尋集運單號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
+        <Button
+          variant="outline" size="sm"
+          disabled={exportMutation.isPending}
+          onClick={() => exportMutation.mutate({ status: statusFilter, search: search || undefined })}
+        >
+          {exportMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <FileSpreadsheet className="h-4 w-4 mr-1" />}
+          匯出 Excel
+        </Button>
         <div className="flex gap-2 flex-wrap">
           <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
           {Object.entries(STATUS_MAP).slice(0, 5).map(([key, { label }]) => (

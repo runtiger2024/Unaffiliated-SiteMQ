@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
+import * as XLSX from "xlsx";
 import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
-  listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
+  listAllShipments, getShipmentById, updateShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
   listSettings, upsertSetting, getSettingByKey,
@@ -356,6 +357,73 @@ export const adminRouter = router({
         }
         await createActivityLog({ action: "BATCH_DELETE_SHIPMENTS", targetId: input.ids.join(","), details: JSON.stringify({ deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, deleted, skipped: skipped.length };
+      }),
+    export: adminProcedure
+      .input(z.object({
+        status: z.string().optional(),
+        search: z.string().optional(),
+        dateFrom: z.string().optional(),
+        dateTo: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const opts: any = {};
+        if (input.status) opts.status = input.status;
+        if (input.search) opts.search = input.search;
+        if (input.dateFrom) opts.dateFrom = new Date(input.dateFrom);
+        if (input.dateTo) opts.dateTo = new Date(input.dateTo);
+        const data = await exportAllShipments(opts);
+
+        const STATUS_MAP: Record<string, string> = {
+          PENDING_PAYMENT: "待付款", AWAITING_REVIEW: "待審核", PENDING: "待處理",
+          PROCESSING: "處理中", SHIPPED: "已出貨", DELIVERED: "已送達",
+          CANCELLED: "已取消", RETURNED: "已退回",
+        };
+
+        const rows = data.map(s => ({
+          "集運單號": s.shipmentNo ?? "",
+          "收件人": s.recipientName,
+          "電話": s.phone,
+          "地址": s.shippingAddress,
+          "身分證字號": s.idNumber,
+          "統一編號": s.taxId ?? "",
+          "發票抬頭": s.invoiceTitle ?? "",
+          "狀態": STATUS_MAP[s.status] ?? s.status,
+          "費用": s.totalCost ?? 0,
+          "總重量(kg)": s.totalWeight ?? 0,
+          "總材積(CBM)": s.totalCbm ?? 0,
+          "總才數": s.totalCai ?? 0,
+          "包裹數": s.packageCount ?? 0,
+          "國內物流單號": s.trackingNumberTW ?? "",
+          "運送方式": s.carrierType ?? "",
+          "配送地區": s.deliveryLocationName ?? "",
+          "配送費率": s.deliveryLocationRate ?? 0,
+          "付款方式": s.paymentMethod ?? "",
+          "使用積分": s.pointsUsed ?? "0",
+          "積分折抵": s.pointsDiscount ?? "0",
+          "發票號碼": s.invoiceNumber ?? "",
+          "發票日期": s.invoiceDate ? new Date(s.invoiceDate).toLocaleDateString("zh-TW") : "",
+          "裝貨日期": s.loadingDate ? new Date(s.loadingDate).toLocaleDateString("zh-TW") : "",
+          "備註": s.note ?? "",
+          "管理員備註": s.adminNote ?? "",
+          "建立時間": s.createdAt ? new Date(s.createdAt).toLocaleString("zh-TW") : "",
+        }));
+
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.json_to_sheet(rows);
+        // Set column widths
+        ws["!cols"] = [
+          { wch: 18 }, { wch: 10 }, { wch: 14 }, { wch: 30 }, { wch: 12 },
+          { wch: 12 }, { wch: 16 }, { wch: 8 }, { wch: 10 }, { wch: 10 },
+          { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 18 }, { wch: 10 },
+          { wch: 10 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 8 },
+          { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 20 }, { wch: 20 },
+          { wch: 18 },
+        ];
+        XLSX.utils.book_append_sheet(wb, ws, "集運單");
+        const buf = XLSX.write(wb, { type: "base64", bookType: "xlsx" });
+
+        await createActivityLog({ action: "EXPORT_SHIPMENTS", targetId: "-", details: JSON.stringify({ count: rows.length, filters: input }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { base64: buf, filename: `集運單匯出_${new Date().toISOString().slice(0, 10)}.xlsx`, count: rows.length };
       }),
   }),
 
