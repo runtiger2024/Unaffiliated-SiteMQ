@@ -4,8 +4,193 @@ import { protectedProcedure, router } from "../_core/trpc";
 import {
   createShipment, getShipmentById, listShipmentsByUser, updateShipment,
   getShipmentPackages, updatePackage, listRecipientsByUser,
+  getPackagesByIds, getUserById, getOrCreateWallet,
+  atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
+  createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
 } from "../db";
 import { nanoid } from "nanoid";
+
+// ─── Default rates (fallback) ───
+const DEFAULT_RATES = {
+  categories: {
+    general: { name: "一般傢俱", weightRate: 22, volumeRate: 125 },
+    special_a: { name: "特殊傢俱A", weightRate: 32, volumeRate: 184 },
+    special_b: { name: "特殊傢俱B", weightRate: 40, volumeRate: 224 },
+    special_c: { name: "特殊傢俱C (電器類)", weightRate: 50, volumeRate: 274 },
+  },
+  constants: {
+    VOLUME_DIVISOR: 28317,
+    CBM_TO_CAI_FACTOR: 35.3,
+    MINIMUM_CHARGE: 2000,
+    OVERSIZED_LIMIT: 300,
+    OVERSIZED_FEE: 800,
+    OVERWEIGHT_LIMIT: 100,
+    OVERWEIGHT_FEE: 800,
+  },
+};
+
+function parseSetting(val: any, fallback: any) {
+  if (!val) return fallback;
+  if (typeof val === "string") { try { return JSON.parse(val); } catch { return fallback; } }
+  return val;
+}
+
+function getCategoryRate(rates: any, typeInput: string) {
+  if (!rates?.categories) return DEFAULT_RATES.categories.general;
+  const key = (typeInput || "general").trim();
+  return rates.categories[key] || rates.categories["general"] || DEFAULT_RATES.categories.general;
+}
+
+/**
+ * Core cost calculation from packages' arrivedBoxesJson.
+ * Mirrors the original shipmentHelpers.calculateShipmentDetails logic.
+ */
+function calculateShipmentCost(
+  pkgs: any[],
+  rates: any,
+  deliveryRate: number,
+  discountRate: number,
+  deliveryLocationName?: string,
+) {
+  const CONSTANTS = rates?.constants || DEFAULT_RATES.constants;
+  let totalRawBaseCost = 0;
+  let totalActualWeight = 0;
+  let totalVolumetricCai = 0;
+  let hasOverweightItem = false;
+  let hasOversizedItem = false;
+
+  const breakdown: any = {
+    reportTitle: "費用明細",
+    packages: [] as any[],
+    subtotal: 0,
+    minChargeDiff: 0,
+    surcharges: [] as any[],
+    finalTotal: 0,
+  };
+
+  for (const pkg of pkgs) {
+    let boxes = pkg.arrivedBoxesJson || [];
+    if (typeof boxes === "string") { try { boxes = JSON.parse(boxes); } catch { boxes = []; } }
+    if (!Array.isArray(boxes) || boxes.length === 0) {
+      // Legacy fallback: use totalCalculatedFee if no box data
+      const legacyFee = Number(pkg.totalCalculatedFee) || 0;
+      totalRawBaseCost += legacyFee;
+      totalActualWeight += parseFloat(pkg.weight) || 0;
+      const pkgCbm = parseFloat(pkg.cbm) || 0;
+      totalVolumetricCai += Math.round(pkgCbm * (CONSTANTS.CBM_TO_CAI_FACTOR || 35.3));
+      breakdown.packages.push({
+        trackingNumber: pkg.trackingNumber,
+        productName: pkg.productName,
+        note: "無測量數據",
+        finalFee: legacyFee,
+        weight: `${pkg.weight || 0} kg`,
+      });
+      continue;
+    }
+
+    for (let i = 0; i < boxes.length; i++) {
+      const box = boxes[i];
+      const l = parseFloat(box.length) || 0;
+      const w = parseFloat(box.width) || 0;
+      const h = parseFloat(box.height) || 0;
+      const weight = parseFloat(box.weight) || 0;
+      const roundedWeight = Math.ceil(weight * 10) / 10;
+      const rateInfo = getCategoryRate(rates, box.type);
+      const typeName = rateInfo.name || box.type || "一般";
+
+      totalActualWeight += weight;
+      const boxNotes: string[] = [];
+
+      if (roundedWeight >= (CONSTANTS.OVERWEIGHT_LIMIT || 100)) {
+        boxNotes.push("超重");
+        hasOverweightItem = true;
+      }
+      if (l >= (CONSTANTS.OVERSIZED_LIMIT || 300) || w >= (CONSTANTS.OVERSIZED_LIMIT || 300) || h >= (CONSTANTS.OVERSIZED_LIMIT || 300)) {
+        boxNotes.push("超長");
+        hasOversizedItem = true;
+      }
+
+      if (l > 0 && w > 0 && h > 0) {
+        const cai = Math.ceil((l * w * h) / (CONSTANTS.VOLUME_DIVISOR || 28317));
+        totalVolumetricCai += cai;
+        const volFee = cai * (rateInfo.volumeRate || 0);
+        const wtFee = roundedWeight * (rateInfo.weightRate || 0);
+        const finalBoxFee = Math.max(volFee, wtFee);
+        const isVolWin = volFee >= wtFee;
+        totalRawBaseCost += finalBoxFee;
+
+        breakdown.packages.push({
+          trackingNumber: pkg.trackingNumber,
+          productName: pkg.productName,
+          boxIndex: i + 1,
+          type: typeName,
+          categoryWeightRate: rateInfo.weightRate,
+          categoryVolumeRate: rateInfo.volumeRate,
+          dims: `${l}x${w}x${h} cm`,
+          weight: `${weight} kg`,
+          cai,
+          calcMethod: isVolWin ? "材積計費" : "重量計費",
+          appliedRate: isVolWin ? rateInfo.volumeRate : rateInfo.weightRate,
+          rawFee: finalBoxFee,
+          notes: boxNotes.join(", "),
+        });
+      }
+    }
+  }
+
+  breakdown.subtotal = totalRawBaseCost;
+  let finalBaseCost = totalRawBaseCost;
+  const minCharge = Number(CONSTANTS.MINIMUM_CHARGE) || 0;
+  if (totalRawBaseCost > 0 && totalRawBaseCost < minCharge) {
+    finalBaseCost = minCharge;
+    breakdown.minChargeDiff = minCharge - totalRawBaseCost;
+    breakdown.surcharges.push({ name: "低消補足", amount: breakdown.minChargeDiff, reason: `未達最低消費 $${minCharge}` });
+  }
+
+  const factor = Number(CONSTANTS.CBM_TO_CAI_FACTOR) || 35.3;
+  const rawTotalCbm = totalVolumetricCai / factor;
+  const displayTotalCbm = parseFloat(rawTotalCbm.toFixed(2)) || 0;
+  const deliveryRateVal = deliveryRate || 0;
+  const remoteFee = Math.round(rawTotalCbm * deliveryRateVal);
+
+  if (remoteFee > 0) {
+    const areaName = deliveryLocationName ? `偏遠地區派送 (${deliveryLocationName})` : "偏遠地區派送費";
+    breakdown.surcharges.push({ name: areaName, amount: remoteFee, reason: "體積 (CBM) x 費率" });
+  }
+
+  const totalOverweightSurcharge = hasOverweightItem ? (Number(CONSTANTS.OVERWEIGHT_FEE) || 0) : 0;
+  const totalOversizedSurcharge = hasOversizedItem ? (Number(CONSTANTS.OVERSIZED_FEE) || 0) : 0;
+  if (totalOverweightSurcharge > 0) {
+    breakdown.surcharges.push({ name: "超重附加費", amount: totalOverweightSurcharge, reason: "內含超重物品" });
+  }
+  if (totalOversizedSurcharge > 0) {
+    breakdown.surcharges.push({ name: "超長附加費", amount: totalOversizedSurcharge, reason: "內含超長物品" });
+  }
+
+  // Raw total before discount
+  const rawTotal = finalBaseCost + remoteFee + totalOverweightSurcharge + totalOversizedSurcharge;
+  // Apply member level discount
+  const totalCost = Math.round(rawTotal * discountRate);
+  const savedAmount = rawTotal - totalCost;
+
+  breakdown.levelInfo = { discountRate, savedAmount };
+  if (savedAmount > 0) {
+    breakdown.surcharges.push({
+      name: "會員等級優惠",
+      amount: -savedAmount,
+      reason: `等級折扣 ${Math.round((1 - discountRate) * 100)}% off`,
+    });
+  }
+  breakdown.finalTotal = totalCost;
+
+  return {
+    totalCost,
+    totalCbm: displayTotalCbm,
+    totalActualWeight: Number(totalActualWeight.toFixed(2)),
+    totalVolumetricCai,
+    breakdown,
+  };
+}
 
 export const shipmentsRouter = router({
   list: protectedProcedure
@@ -21,6 +206,64 @@ export const shipmentsRouter = router({
       return { ...shipment, packages };
     }),
 
+  /**
+   * Preview shipment cost based on selected package IDs.
+   * Calculates from each package's arrivedBoxesJson.
+   */
+  preview: protectedProcedure
+    .input(z.object({
+      packageIds: z.array(z.number()).min(1),
+      deliveryLocationRate: z.number().min(0).default(0),
+      deliveryLocationName: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const pkgs = await getPackagesByIds(input.packageIds);
+      // Verify ownership and status
+      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && p.status === "ARRIVED" && !p.shipmentId);
+      if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "找不到可集運的包裹" });
+
+      // Get rates from DB
+      const ratesSetting = await getSettingByKey("rates_config");
+      const rates = parseSetting(ratesSetting?.value, DEFAULT_RATES);
+
+      // Get user level discount
+      const user = await getUserById(ctx.user.id);
+      const userLevelCode = user?.level || "NORMAL";
+      let discountRate = 1.0;
+      let userLevelName = "一般會員";
+      try {
+        const levelInfo = await getMemberLevelByCode(userLevelCode);
+        if (levelInfo) {
+          discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
+          userLevelName = levelInfo.name;
+        }
+      } catch { /* fallback */ }
+
+      // Get points info
+      const wallet = await getOrCreateWallet(ctx.user.id);
+      const availablePoints = parseFloat(wallet.points as string) || 0;
+
+      // Get reward config for points redemption
+      const rewardSetting = await getSettingByKey("reward_config");
+      const rewardConfig = parseSetting(rewardSetting?.value, { points_to_cash_rate: 1, max_redeem_percent: 0.5 });
+
+      const result = calculateShipmentCost(validPkgs, rates, input.deliveryLocationRate, discountRate, input.deliveryLocationName);
+
+      return {
+        ...result,
+        userLevel: userLevelCode,
+        userLevelName,
+        discountRate,
+        availablePoints,
+        pointsToCashRate: rewardConfig.points_to_cash_rate || 1,
+        maxRedeemPercent: rewardConfig.max_redeem_percent || 0.5,
+        packageCount: validPkgs.length,
+      };
+    }),
+
+  /**
+   * Create shipment with cost calculation, points redemption, and payment.
+   */
   create: protectedProcedure
     .input(
       z.object({
@@ -35,29 +278,125 @@ export const shipmentsRouter = router({
         additionalServices: z.record(z.string(), z.any()).optional(),
         deliveryLocationRate: z.number().optional(),
         deliveryLocationName: z.string().max(64).optional(),
-        paymentMethod: z.enum(["TRANSFER", "WALLET"]).optional(),
+        paymentMethod: z.enum(["TRANSFER", "WALLET"]),
         packageIds: z.array(z.number()).min(1),
+        usePoints: z.number().min(0).default(0),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, paymentMethod, ...shipmentData } = input;
+      const { packageIds, paymentMethod, usePoints, ...shipmentData } = input;
+      const userId = ctx.user.id;
+      const isWalletPay = paymentMethod === "WALLET";
+
+      // 1. Fetch and validate packages
+      const pkgs = await getPackagesByIds(packageIds);
+      const validPkgs = pkgs.filter(p => p.userId === userId && p.status === "ARRIVED" && !p.shipmentId);
+      if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無可集運包裹" });
+
+      // 2. Calculate cost
+      const ratesSetting = await getSettingByKey("rates_config");
+      const rates = parseSetting(ratesSetting?.value, DEFAULT_RATES);
+      const user = await getUserById(userId);
+      const userLevelCode = user?.level || "NORMAL";
+      let discountRate = 1.0;
+      try {
+        const levelInfo = await getMemberLevelByCode(userLevelCode);
+        if (levelInfo) discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
+      } catch { /* fallback */ }
+
+      const calcResult = calculateShipmentCost(
+        validPkgs, rates, input.deliveryLocationRate || 0, discountRate, input.deliveryLocationName,
+      );
+
+      // 3. Points redemption
+      let pointsDiscount = 0;
+      let pointsToDeduct = 0;
+      if (usePoints > 0) {
+        const rewardSetting = await getSettingByKey("reward_config");
+        const config = parseSetting(rewardSetting?.value, { points_to_cash_rate: 1, max_redeem_percent: 0.5 });
+        const wallet = await getOrCreateWallet(userId);
+        const availablePoints = parseFloat(wallet.points as string) || 0;
+        const maxCash = calcResult.totalCost * (config.max_redeem_percent || 0.5);
+        const pointsValue = usePoints * (config.points_to_cash_rate || 1);
+        const actualCash = Math.min(pointsValue, availablePoints * (config.points_to_cash_rate || 1), maxCash);
+        pointsDiscount = Math.floor(actualCash);
+        pointsToDeduct = pointsDiscount / (config.points_to_cash_rate || 1);
+      }
+
+      const finalPayable = Math.max(0, calcResult.totalCost - pointsDiscount);
       const shipmentNo = `SH${Date.now().toString(36).toUpperCase()}${nanoid(4).toUpperCase()}`;
+
+      // 4. Deduct points if applicable
+      if (pointsToDeduct > 0) {
+        const wallet = await getOrCreateWallet(userId);
+        const deducted = await atomicDeductPoints(wallet.id, String(pointsToDeduct));
+        if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "積分餘額不足" });
+        await createTransaction({
+          walletId: wallet.id,
+          type: "POINTS_REDEEM",
+          amount: "0",
+          pointsChange: -pointsToDeduct,
+          balanceBefore: wallet.points,
+          balanceAfter: String(Number(wallet.points) - pointsToDeduct),
+          description: `集運單 ${shipmentNo} 積分折抵 $${pointsDiscount}`,
+          status: "COMPLETED",
+        });
+      }
+
+      // 5. Wallet payment if applicable
+      let transactionId: number | null = null;
+      if (isWalletPay) {
+        const wallet = await getOrCreateWallet(userId);
+        const deducted = await atomicDeductBalance(wallet.id, String(finalPayable));
+        if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "錢包餘額不足，支付失敗" });
+        transactionId = await createTransaction({
+          walletId: wallet.id,
+          type: "PAYMENT",
+          amount: String(-finalPayable),
+          balanceBefore: wallet.balance,
+          balanceAfter: String(Number(wallet.balance) - finalPayable),
+          description: `支付集運單: ${shipmentNo}`,
+          status: "COMPLETED",
+        });
+      }
+
+      // 6. Create shipment
       const id = await createShipment({
         ...shipmentData,
         shipmentNo,
-        userId: ctx.user.id,
-        status: "AWAITING_REVIEW",
+        userId,
+        status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
         carrierType: input.carrierType ?? "專車派送",
         additionalServices: input.additionalServices,
         deliveryLocationRate: input.deliveryLocationRate,
         deliveryLocationName: input.deliveryLocationName,
-        packageCount: packageIds.length,
+        packageCount: validPkgs.length,
+        totalCost: finalPayable,
+        totalWeight: calcResult.totalActualWeight,
+        totalCbm: calcResult.totalCbm,
+        totalCai: calcResult.totalVolumetricCai,
+        paymentProof: isWalletPay ? "WALLET_PAY" : null,
+        paymentMethod,
+        pointsUsed: String(pointsToDeduct),
+        pointsDiscount: String(pointsDiscount),
+        breakdownJson: calcResult.breakdown,
+        transactionId,
       });
-      // 將包裹綁定到集運單
-      for (const pkgId of packageIds) {
-        await updatePackage(pkgId, { shipmentId: id, status: "IN_SHIPMENT" } as any);
+
+      // 7. Update packages to IN_SHIPMENT
+      for (const pkg of validPkgs) {
+        await updatePackage(pkg.id, { shipmentId: id, status: "IN_SHIPMENT" } as any);
       }
-      return { id, shipmentNo };
+
+      // 8. Notify
+      await createNotification({
+        userId,
+        title: "集運單已建立",
+        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : "請完成付款"}`,
+        type: "SHIPMENT",
+      });
+
+      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount };
     }),
 
   cancel: protectedProcedure
@@ -65,11 +404,44 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
-      if (!["AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
+      if (!["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"].includes(shipment.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "此狀態的集運單無法取消" });
       }
+
+      // Refund wallet if paid by wallet
+      if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+        const wallet = await getOrCreateWallet(shipment.userId);
+        await atomicAddBalance(wallet.id, String(shipment.totalCost));
+        await createTransaction({
+          walletId: wallet.id,
+          type: "REFUND",
+          amount: String(shipment.totalCost),
+          balanceBefore: wallet.balance,
+          balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
+          description: `取消集運單退款: ${shipment.shipmentNo}`,
+          status: "COMPLETED",
+        });
+      }
+
+      // Refund points if used
+      const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
+      if (pointsUsed > 0) {
+        const wallet = await getOrCreateWallet(shipment.userId);
+        await atomicAddPoints(wallet.id, String(pointsUsed));
+        await createTransaction({
+          walletId: wallet.id,
+          type: "POINTS_EARN",
+          amount: "0",
+          pointsChange: pointsUsed,
+          balanceBefore: wallet.points,
+          balanceAfter: String(Number(wallet.points) + pointsUsed),
+          description: `取消集運單退還積分: ${shipment.shipmentNo}`,
+          status: "COMPLETED",
+        });
+      }
+
       await updateShipment(input.id, { status: "CANCELLED" } as any);
-      // 釋放包裹
+      // Release packages
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
         await updatePackage(pkg.id, { shipmentId: null, status: "ARRIVED" } as any);

@@ -237,8 +237,8 @@ function StatusBadge({ status }: { status: string }) {
     PAID: { bg: "bg-green-100 text-green-700", label: "已付款" },
     UNPAID: { bg: "bg-orange-100 text-orange-700", label: "未付款" },
     AWAITING_REVIEW: { bg: "bg-yellow-100 text-yellow-700", label: "待審核" },
-    AWAITING_PAYMENT: { bg: "bg-orange-100 text-orange-700", label: "待付款" },
-    PAYMENT_CONFIRMED: { bg: "bg-teal-100 text-teal-700", label: "已付款" },
+    PENDING_PAYMENT: { bg: "bg-orange-100 text-orange-700", label: "待付款" },
+    RETURNED: { bg: "bg-red-100 text-red-700", label: "已退回" },
   };
   const c = config[status] || { bg: "bg-gray-100 text-gray-600", label: status };
   return <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium whitespace-nowrap ${c.bg}`}>{c.label}</span>;

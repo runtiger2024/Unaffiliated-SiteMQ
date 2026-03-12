@@ -6,7 +6,7 @@ import {
   listAllPackages, getPackageById, updatePackage, deletePackage,
   listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet,
-  atomicAddBalance, atomicDeductBalance,
+  atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
   listSettings, upsertSetting, getSettingByKey,
   listActivityLogs, createActivityLog,
   getAdminDashboardStats,
@@ -116,26 +116,9 @@ export const adminRouter = router({
         const updateData: any = { ...data };
         if (loadingDate) updateData.loadingDate = new Date(loadingDate);
 
-        if (input.status === "PAYMENT_CONFIRMED" && input.totalCost) {
-          const shipment = await getShipmentById(id);
-          if (shipment) {
-            const wallet = await getOrCreateWallet(shipment.userId);
-            const updated = await atomicDeductBalance(wallet.id, input.totalCost.toFixed(2));
-            if (!updated) {
-              throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法扣款" });
-            }
-            await createNotification({
-              userId: shipment.userId,
-              title: "集運單付款確認",
-              message: `您的集運單 ${shipment.shipmentNo} 已確認付款 NT$${input.totalCost}`,
-              type: "SHIPMENT",
-            });
-          }
-        }
-
         const statusMessages: Record<string, string> = {
+          PENDING: "您的集運單已審核通過，正在安排處理",
           PROCESSING: "您的集運單正在處理中",
-          AWAITING_PAYMENT: "您的集運單已報價，請確認付款",
           SHIPPED: "您的集運單已出貨",
           DELIVERED: "您的集運單已送達",
           CANCELLED: "您的集運單已取消",
@@ -152,6 +135,74 @@ export const adminRouter = router({
 
         await updateShipment(id, updateData);
         await createActivityLog({ action: "UPDATE_SHIPMENT_STATUS", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    reject: adminProcedure
+      .input(z.object({
+        id: z.number(),
+        returnReason: z.string().min(1, "請填寫退回原因"),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const shipment = await getShipmentById(input.id);
+        if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+        if (!["AWAITING_REVIEW", "PROCESSING", "PENDING"].includes(shipment.status)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "此狀態的集運單無法退回" });
+        }
+
+        // 1. Refund wallet balance if paid by wallet
+        if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+          const wallet = await getOrCreateWallet(shipment.userId);
+          await atomicAddBalance(wallet.id, String(shipment.totalCost));
+          await createTransaction({
+            walletId: wallet.id,
+            type: "REFUND",
+            amount: String(shipment.totalCost),
+            balanceBefore: wallet.balance,
+            balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
+            description: `集運單退回退款: ${shipment.shipmentNo}`,
+            status: "COMPLETED",
+          });
+        }
+
+        // 2. Refund points if used
+        const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
+        if (pointsUsed > 0) {
+          const wallet = await getOrCreateWallet(shipment.userId);
+          await atomicAddPoints(wallet.id, String(pointsUsed));
+          await createTransaction({
+            walletId: wallet.id,
+            type: "POINTS_EARN",
+            amount: "0",
+            pointsChange: pointsUsed,
+            balanceBefore: wallet.points,
+            balanceAfter: String(Number(wallet.points) + pointsUsed),
+            description: `集運單退回退還積分: ${shipment.shipmentNo}`,
+            status: "COMPLETED",
+          });
+        }
+
+        // 3. Update shipment status to RETURNED
+        await updateShipment(input.id, {
+          status: "RETURNED",
+          returnReason: input.returnReason,
+          adminNote: `退回原因: ${input.returnReason}`,
+        } as any);
+
+        // 4. Release packages back to ARRIVED
+        const pkgs = await getShipmentPackages(input.id);
+        for (const pkg of pkgs) {
+          await updatePackage(pkg.id, { shipmentId: null, status: "ARRIVED" } as any);
+        }
+
+        // 5. Notify user
+        await createNotification({
+          userId: shipment.userId,
+          title: "集運單已退回",
+          message: `您的集運單 ${shipment.shipmentNo} 已被退回，原因：${input.returnReason}。包裹已退回您的包裹清單，費用已退還。`,
+          type: "SHIPMENT",
+        });
+
+        await createActivityLog({ action: "REJECT_SHIPMENT", targetId: String(input.id), details: JSON.stringify({ reason: input.returnReason }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
   }),

@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, sql, like, or, count, gte, lte } from "drizzle-orm";
+import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users, InsertUser,
@@ -275,6 +275,28 @@ export async function atomicAddPoints(walletId: number, points: string) {
   await db.update(wallets)
     .set({ points: sql`${wallets.points} + ${points}`, updatedAt: new Date() } as any)
     .where(eq(wallets.id, walletId));
+}
+
+/**
+ * Atomically deduct points from wallet. Returns null if insufficient.
+ */
+export async function atomicDeductPoints(walletId: number, points: string) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const result = await db.update(wallets)
+    .set({ points: sql`${wallets.points} - ${points}`, updatedAt: new Date() } as any)
+    .where(and(eq(wallets.id, walletId), gte(wallets.points, points)));
+  if ((result as any)[0]?.affectedRows === 0) return null;
+  const [updated] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
+  return updated;
+}
+
+/**
+ * Fetch multiple packages by their IDs.
+ */
+export async function getPackagesByIds(ids: number[]) {
+  if (ids.length === 0) return [];
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(packages).where(inArray(packages.id, ids));
 }
 
 export async function createTransaction(data: any) {

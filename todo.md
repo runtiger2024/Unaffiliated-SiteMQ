@@ -495,3 +495,35 @@
 - [x] 測試：移除 wallet-atomic.test.ts 中的 packRequests 測試
 - [x] 測試：修復 package-delete-permission.test.ts 中的 PACKING 狀態測試（改為 EXCEPTION）
 - [x] 全部 152 個測試通過
+
+## V16 重建正確集運單流程（費用計算+付款+審核+退款）
+
+### Schema 修改
+- [x] shipments 表新增 pointsDiscount 欄位（積分折抵金額）
+- [x] shipments 表新增 pointsUsed 欄位（使用的積分數量）
+- [x] shipments 表新增 paymentMethod 欄位（付款方式）
+- [x] shipments 表新增 breakdownJson 欄位（費用明細 JSON）
+
+### 後端修改
+- [x] db.ts 新增 atomicDeductPoints 函式（原子扣除積分）
+- [x] db.ts 新增 getPackagesByIds 函式（批量查詢包裹）
+- [x] shipments router 新增 preview 端點（根據包裹 arrivedBoxesJson 計算費用明細）
+- [x] shipments router 修改 create 端點（加入費用計算、積分折抵、付款扣款邏輯）
+- [x] admin router 新增 rejectShipment 端點（退回包裹+退款餘額+退還積分）
+- [x] admin router 修改 updateStatus 加入 RETURNED 狀態處理
+
+### 前端修改 - 客戶端
+- [x] Shipments.tsx 建立集運單流程加入費用預覽步驟
+- [x] Shipments.tsx 加入積分折抵 UI
+- [x] Shipments.tsx 費用明細顯示（逐項計算）
+- [x] Shipments.tsx 加入 RETURNED 狀態顯示
+
+### 前端修改 - 管理端
+- [x] AdminShipments 加入退回（reject）按鈕和退回原因輸入
+- [x] AdminShipments 退回時顯示退款資訊
+
+### 移除殘留
+- [x] 移除所有「合併打包」相關的措辭和 UI
+
+### 測試
+- [x] 新增 shipment-flow.test.ts 測試集運單完整流程（16 個測試，全部 168 個測試通過）

@@ -7,19 +7,19 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle } from "lucide-react";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
+  PENDING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700" },
   AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
   PENDING: { label: "待處理", color: "bg-blue-100 text-blue-700" },
   PROCESSING: { label: "處理中", color: "bg-indigo-100 text-indigo-700" },
-  AWAITING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700" },
-  PAYMENT_CONFIRMED: { label: "已付款", color: "bg-teal-100 text-teal-700" },
   SHIPPED: { label: "已出貨", color: "bg-purple-100 text-purple-700" },
   DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700" },
   CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700" },
+  RETURNED: { label: "已退回", color: "bg-red-100 text-red-700" },
 };
 
 export default function AdminShipments() {
@@ -46,8 +46,16 @@ function AdminShipmentsContent() {
     { id: printId! }, { enabled: printId !== null }
   );
 
+  const [rejectItem, setRejectItem] = useState<any>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
   const updateMutation = trpc.admin.shipments.updateStatus.useMutation({
     onSuccess: () => { toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const rejectMutation = trpc.admin.shipments.reject.useMutation({
+    onSuccess: () => { toast.success("集運單已退回，費用已退還"); setRejectItem(null); setRejectReason(""); utils.admin.shipments.list.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -112,6 +120,19 @@ function AdminShipmentsContent() {
                       });
                     }} title="編輯"><Edit className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
+                    {s.status === "AWAITING_REVIEW" && (
+                      <>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" onClick={() => {
+                          if (confirm("確定審核通過此集運單？")) {
+                            updateMutation.mutate({ id: s.id, status: "PENDING" });
+                          }
+                        }} title="審核通過"><CheckCircle2 className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => {
+                          setRejectItem(s);
+                          setRejectReason("");
+                        }} title="退回"><XCircle className="h-4 w-4" /></Button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -222,6 +243,46 @@ function AdminShipmentsContent() {
         detail={printDetail}
         loading={printLoading}
       />
+
+      {/* Reject Dialog */}
+      <Dialog open={!!rejectItem} onOpenChange={(o) => !o && setRejectItem(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+              退回集運單 - {rejectItem?.shipmentNo}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              退回後，包裹將釋放回客戶的包裹清單（狀態恢復為已到倉），已收取的費用將退回客戶錢包餘額和積分。
+            </p>
+            <div>
+              <Label>退回原因 *</Label>
+              <Textarea
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="請說明退回原因..."
+                rows={3}
+              />
+            </div>
+            <DialogFooter>
+              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  if (!rejectReason.trim()) { toast.error("請填寫退回原因"); return; }
+                  rejectMutation.mutate({ id: rejectItem.id, returnReason: rejectReason });
+                }}
+                disabled={rejectMutation.isPending}
+              >
+                {rejectMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                確認退回
+              </Button>
+            </DialogFooter>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
