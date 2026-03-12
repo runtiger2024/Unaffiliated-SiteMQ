@@ -162,28 +162,28 @@ function WalletContent() {
                               <span className="font-medium text-sm">{bankInfo.bankName}</span>
                             </div>
                           )}
-                          {bankInfo.branchName && (
+                          {bankInfo.branch && (
                             <div className="flex items-center justify-between">
                               <span className="text-muted-foreground text-xs">分行</span>
-                              <span className="font-medium text-sm">{bankInfo.branchName}</span>
+                              <span className="font-medium text-sm">{bankInfo.branch}</span>
                             </div>
                           )}
-                          {bankInfo.accountNumber && (
+                          {bankInfo.account && (
                             <div className="flex items-center justify-between">
                               <span className="text-muted-foreground text-xs">帳號</span>
                               <div className="flex items-center gap-1.5">
-                                <span className="font-mono font-semibold text-sm tracking-wider">{bankInfo.accountNumber}</span>
-                                <button type="button" onClick={() => copyText(bankInfo.accountNumber)}
+                                <span className="font-mono font-semibold text-sm tracking-wider">{bankInfo.account}</span>
+                                <button type="button" onClick={() => copyText(bankInfo.account)}
                                   className="text-blue-600 hover:text-blue-800 transition-colors">
                                   <Copy className="h-3.5 w-3.5" />
                                 </button>
                               </div>
                             </div>
                           )}
-                          {bankInfo.accountName && (
+                          {bankInfo.holder && (
                             <div className="flex items-center justify-between">
                               <span className="text-muted-foreground text-xs">戶名</span>
-                              <span className="font-medium text-sm">{bankInfo.accountName}</span>
+                              <span className="font-medium text-sm">{bankInfo.holder}</span>
                             </div>
                           )}
                           {bankInfo.swiftCode && (

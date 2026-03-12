@@ -8,6 +8,7 @@ import {
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
   "announcement", "contact_info", "delivery_locations",
+  "bank_info", // 收款帳號資訊，客戶儲值/付款時需要顯示
 ];
 
 export const publicRouter = router({

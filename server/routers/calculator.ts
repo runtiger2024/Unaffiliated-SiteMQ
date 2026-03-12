@@ -46,6 +46,7 @@ const DEFAULT_BANK_INFO = {
   branch: "台南分行",
   account: "60110066477",
   holder: "跑得快國際貿易",
+  swiftCode: "",
 };
 
 const DEFAULT_FURNITURE_CONFIG = {

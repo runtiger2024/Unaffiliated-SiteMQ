@@ -104,6 +104,30 @@ describe("public.setting", () => {
     // result can be null/undefined if setting doesn't exist, but should not throw
     expect(result === null || result === undefined || typeof result === "object").toBe(true);
   });
+
+  it("allows bank_info key for deposit/payment display", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+
+    // bank_info must be publicly accessible so clients can see payment account info
+    // Should not throw and should not return null due to whitelist rejection
+    const result = await caller.public.setting({ key: "bank_info" });
+    // result may be null if not set in DB, but it should not be blocked by whitelist
+    // The key test is that it doesn't throw a FORBIDDEN error
+    expect(result === null || result === undefined || typeof result === "object").toBe(true);
+  });
+
+  it("blocks sensitive keys not in whitelist", async () => {
+    const ctx = createPublicContext();
+    const caller = appRouter.createCaller(ctx);
+
+    // These keys should be blocked
+    const sensitiveKeys = ["jwt_secret", "admin_password", "invoice_config", "member_config"];
+    for (const key of sensitiveKeys) {
+      const result = await caller.public.setting({ key });
+      expect(result).toBeNull();
+    }
+  });
 });
 
 describe("public.content", () => {

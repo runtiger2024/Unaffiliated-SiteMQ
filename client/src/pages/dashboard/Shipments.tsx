@@ -302,6 +302,8 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "RECEIVED" });
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: walletData } = trpc.wallet.my.useQuery();
+  const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const bankInfo = bankSetting?.value ? (() => { try { return JSON.parse(bankSetting.value); } catch { return null; } })() : null;
   const detectRemoteMutation = trpc.calculator.detectRemoteArea.useMutation();
 
   const previewMutation = trpc.shipments.preview.useMutation({
@@ -749,7 +751,31 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
                 </button>
               </div>
               {paymentMethod === "WALLET" && finalPayable > walletBalance && (
-                <p className="text-xs text-red-500">錢包餘額不足，請先儲值或選擇銀行轉帳</p>
+                <p className="text-xs text-red-500">錢包餘額不足，請先儲値或選擇銀行轉帳</p>
+              )}
+              {paymentMethod === "TRANSFER" && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm space-y-1.5">
+                  <p className="font-semibold text-blue-700 text-xs flex items-center gap-1">
+                    <CreditCard className="h-3.5 w-3.5" />請轉帳至以下帳戶
+                  </p>
+                  {bankInfo ? (
+                    <div className="space-y-1">
+                      {bankInfo.bankName && <div className="flex justify-between text-xs"><span className="text-muted-foreground">銀行</span><span className="font-medium">{bankInfo.bankName}</span></div>}
+                      {bankInfo.branch && <div className="flex justify-between text-xs"><span className="text-muted-foreground">分行</span><span className="font-medium">{bankInfo.branch}</span></div>}
+                      {bankInfo.account && (
+                        <div className="flex justify-between text-xs items-center">
+                          <span className="text-muted-foreground">帳號</span>
+                          <span className="font-mono font-bold tracking-wider">{bankInfo.account}</span>
+                        </div>
+                      )}
+                      {bankInfo.holder && <div className="flex justify-between text-xs"><span className="text-muted-foreground">戶名</span><span className="font-medium">{bankInfo.holder}</span></div>}
+                      {bankInfo.swiftCode && <div className="flex justify-between text-xs"><span className="text-muted-foreground">SWIFT</span><span className="font-mono">{bankInfo.swiftCode}</span></div>}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">請聯繫客服取得收款帳號資訊</p>
+                  )}
+                  <p className="text-xs text-blue-600">轉帳完成後，請在下方上傳轉帳憑證，管理員審核後將確認訂單</p>
+                </div>
               )}
             </div>
 

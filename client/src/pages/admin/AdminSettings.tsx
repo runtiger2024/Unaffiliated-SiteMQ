@@ -58,6 +58,7 @@ function AdminSettingsContent() {
     branch: "台南分行",
     account: "60110066477",
     holder: "跑得快國際貿易",
+    swiftCode: "",
   });
 
   const [announcement, setAnnouncement] = useState({
@@ -236,6 +237,9 @@ function AdminSettingsContent() {
                 </SettingField>
                 <SettingField label="戶名" description="帳戶持有人名稱">
                   <Input value={bankInfo.holder} onChange={(e) => setBankInfo(v => ({ ...v, holder: e.target.value }))} placeholder="跑得快國際貿易" />
+                </SettingField>
+                <SettingField label="SWIFT Code" description="國際轉帳用（選填）">
+                  <Input value={bankInfo.swiftCode} onChange={(e) => setBankInfo(v => ({ ...v, swiftCode: e.target.value }))} placeholder="FCBKTWTP" />
                 </SettingField>
               </div>
               <div className="flex justify-end">
