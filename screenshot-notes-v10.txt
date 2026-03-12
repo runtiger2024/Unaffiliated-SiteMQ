@@ -1,0 +1,5 @@
+V10 Screenshot Notes:
+- Homepage shows rate table with weight ($/KG) and volume ($/材) columns correctly
+- Logo appears with proper aspect ratio (object-contain)
+- Categories: 一般傢俱, 特殊傢俱A, 特殊傢俱B visible
+- Server running with no TS errors

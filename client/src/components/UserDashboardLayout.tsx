@@ -84,7 +84,7 @@ export default function UserDashboardLayout({
       <div className="flex items-center justify-center min-h-screen bg-background">
         <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
           <div className="flex flex-col items-center gap-4">
-            <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-12 w-12 rounded-lg" />
+            <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-12 w-auto object-contain" />
             <h1 className="text-2xl font-semibold tracking-tight text-center">
               登入小跑豬
             </h1>
@@ -185,7 +185,7 @@ function UserDashboardContent({
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-6 rounded" />
+                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" />
                   <span className="font-semibold tracking-tight truncate">
                     小跑豬
                   </span>

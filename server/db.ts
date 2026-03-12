@@ -635,6 +635,31 @@ export async function getAdminDashboardStats() {
   };
 }
 
+// ─── Admin Badge Counts (for sidebar red dots) ───
+export async function getAdminBadgeCounts() {
+  const db = await getDb(); if (!db) return {};
+  const [
+    pendingPkgs,
+    pendingShipments,
+    pendingTransactions,
+    pendingTransfers,
+    pendingFurniture,
+  ] = await Promise.all([
+    db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
+    db.select({ count: count() }).from(shipments).where(eq(shipments.status, "AWAITING_REVIEW")),
+    db.select({ count: count() }).from(transactions).where(eq(transactions.status, "PENDING")),
+    db.select({ count: count() }).from(bankTransfers).where(eq(bankTransfers.status, "pending")),
+    db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
+  ]);
+  return {
+    packages: pendingPkgs[0]?.count ?? 0,
+    shipments: pendingShipments[0]?.count ?? 0,
+    transactions: pendingTransactions[0]?.count ?? 0,
+    transfers: pendingTransfers[0]?.count ?? 0,
+    furnitureOrders: pendingFurniture[0]?.count ?? 0,
+  };
+}
+
 // ─── Invoices (發票) ───
 export async function createInvoice(data: InsertInvoice) {
   const db = await getDb(); if (!db) throw new Error("DB not available");

@@ -23,20 +23,26 @@ export const packagesRouter = router({
   create: protectedProcedure
     .input(
       z.object({
-        trackingNumber: z.string().min(1).max(128),
+        trackingNumber: z.string().max(128).default(""),
         productName: z.string().max(256).optional(),
         productUrl: z.string().max(512).optional(),
         quantity: z.number().int().min(1).default(1),
+        modelNumber: z.string().max(128).optional(),
+        spec: z.string().max(256).optional(),
+        productImages: z.array(z.string()).optional(),
         remark: z.string().max(500).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const id = await createPackage({
-        trackingNumber: input.trackingNumber,
+        trackingNumber: input.trackingNumber || "",
         productName: input.productName ?? "未命名商品",
         quantity: input.quantity,
         note: input.remark,
         productUrl: input.productUrl,
+        modelNumber: input.modelNumber,
+        spec: input.spec,
+        productImages: input.productImages,
         userId: ctx.user.id,
         status: "IN_TRANSIT",
       });
@@ -47,10 +53,13 @@ export const packagesRouter = router({
     .input(
       z.object({
         id: z.number(),
-        trackingNumber: z.string().min(1).max(128).optional(),
+        trackingNumber: z.string().max(128).optional(),
         productName: z.string().max(256).optional(),
         productUrl: z.string().max(512).optional(),
         quantity: z.number().int().min(1).optional(),
+        modelNumber: z.string().max(128).optional(),
+        spec: z.string().max(256).optional(),
+        productImages: z.array(z.string()).optional(),
         note: z.string().max(500).optional(),
       })
     )

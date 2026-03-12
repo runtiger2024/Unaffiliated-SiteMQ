@@ -53,7 +53,7 @@ function Navbar() {
     <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-14 items-center justify-between">
         <a href="/" className="flex items-center gap-2" onClick={(e) => { e.preventDefault(); setLocation("/"); }}>
-          <img src={PIGGY_LOGO} alt="小跑豬" className="h-8 w-8 rounded-md" />
+          <img src={PIGGY_LOGO} alt="小跑豬" className="h-8 w-auto object-contain" />
           <span className="font-bold text-base leading-tight">
             小跑豬<br /><span className="text-xs font-normal text-muted-foreground">傢俱海運專線</span>
           </span>
@@ -309,6 +309,8 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
       </h3>
       {items.map((item: any, i: number) => {
         const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
+        const volRate = item.rateInfo?.volumeRate || 0;
+        const wgtRate = item.rateInfo?.weightRate || 0;
         return (
           <Card key={i} className="overflow-hidden">
             <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between text-sm">
@@ -321,42 +323,107 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
               </span>
             </div>
             <CardContent className="p-4 space-y-3 text-sm">
+              {/* Basic info */}
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-muted/30 rounded p-2">
                   <span className="text-muted-foreground">數量</span>
                   <div className="font-semibold">{item.quantity} 件</div>
                 </div>
                 <div className="bg-muted/30 rounded p-2">
-                  <span className="text-muted-foreground">總重</span>
-                  <div className="font-semibold">{item.totalWeight} kg</div>
+                  <span className="text-muted-foreground">單件重量</span>
+                  <div className="font-semibold">{item.singleWeight} kg</div>
                 </div>
+                {item.calcMethod === "dimensions" && (
+                  <div className="bg-muted/30 rounded p-2">
+                    <span className="text-muted-foreground">單件尺寸</span>
+                    <div className="font-semibold">{item.length} x {item.width} x {item.height} cm</div>
+                  </div>
+                )}
+                {item.calcMethod === "cbm" && (
+                  <div className="bg-muted/30 rounded p-2">
+                    <span className="text-muted-foreground">單件體積</span>
+                    <div className="font-semibold">{item.cbm} CBM</div>
+                  </div>
+                )}
                 <div className="bg-muted/30 rounded p-2">
-                  <span className="text-muted-foreground">總材積</span>
-                  <div className="font-semibold">{item.totalVolume} 材</div>
-                </div>
-                <div className="bg-muted/30 rounded p-2">
-                  <span className="text-muted-foreground">本項小計</span>
-                  <div className="font-semibold text-primary">${item.itemFinalCost?.toLocaleString()}</div>
+                  <span className="text-muted-foreground">單件材積</span>
+                  <div className="font-semibold">{item.singleVolume} 材</div>
                 </div>
               </div>
-              <div className="space-y-1.5">
-                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
-                  <span>材積費 ({item.rateInfo?.volumeRate}/材)</span>
-                  <span>${item.itemVolumeCost?.toLocaleString()} {isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
+
+              {/* Detailed calculation formula */}
+              <div className="bg-slate-50 dark:bg-slate-900/50 border rounded-lg p-3 space-y-2">
+                <div className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5 mb-2">
+                  <Calculator className="h-3.5 w-3.5" /> 計算公式明細
                 </div>
-                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${!isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
-                  <span>重量費 ({item.rateInfo?.weightRate}/kg)</span>
-                  <span>${item.itemWeightCost?.toLocaleString()} {!isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
+
+                {/* Volume calculation */}
+                {item.calcMethod === "dimensions" ? (
+                  <div className="text-xs space-y-0.5">
+                    <div className="text-muted-foreground">材積計算：</div>
+                    <div className="font-mono bg-background rounded px-2 py-1">
+                      {item.length} x {item.width} x {item.height} / 28,317 = <span className="font-semibold text-primary">{item.singleVolume} 材</span>/件
+                    </div>
+                    {item.quantity > 1 && (
+                      <div className="font-mono bg-background rounded px-2 py-1">
+                        總材積：{item.singleVolume} 材 x {item.quantity} 件 = <span className="font-semibold text-primary">{item.totalVolume} 材</span>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-xs space-y-0.5">
+                    <div className="text-muted-foreground">材積計算（CBM 換算）：</div>
+                    <div className="font-mono bg-background rounded px-2 py-1">
+                      {item.cbm} CBM x 35.3 = <span className="font-semibold text-primary">{item.singleVolume} 材</span>/件
+                    </div>
+                    {item.quantity > 1 && (
+                      <div className="font-mono bg-background rounded px-2 py-1">
+                        總材積：{item.singleVolume} 材 x {item.quantity} 件 = <span className="font-semibold text-primary">{item.totalVolume} 材</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Weight total */}
+                {item.quantity > 1 && (
+                  <div className="text-xs space-y-0.5">
+                    <div className="text-muted-foreground">總重量：</div>
+                    <div className="font-mono bg-background rounded px-2 py-1">
+                      {item.singleWeight} kg x {item.quantity} 件 = <span className="font-semibold text-primary">{item.totalWeight} kg</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Two pricing methods comparison */}
+                <div className="text-xs space-y-0.5 pt-1 border-t">
+                  <div className="text-muted-foreground">兩種計費方式比較（取較高者）：</div>
+                  <div className={`font-mono rounded px-2 py-1 flex justify-between ${isVolWin ? "bg-primary/10 font-semibold" : "bg-background"}`}>
+                    <span>材積費：{item.totalVolume} 材 x ${volRate}/材</span>
+                    <span>= ${item.itemVolumeCost?.toLocaleString()} {isVolWin && <span className="text-primary">✓ 採用</span>}</span>
+                  </div>
+                  <div className={`font-mono rounded px-2 py-1 flex justify-between ${!isVolWin ? "bg-primary/10 font-semibold" : "bg-background"}`}>
+                    <span>重量費：{item.totalWeight} kg x ${wgtRate}/kg</span>
+                    <span>= ${item.itemWeightCost?.toLocaleString()} {!isVolWin && <span className="text-primary">✓ 採用</span>}</span>
+                  </div>
+                </div>
+
+                {/* Final for this item */}
+                <div className="text-xs pt-1 border-t">
+                  <div className="font-mono bg-primary/5 rounded px-2 py-1.5 flex justify-between font-semibold">
+                    <span>本項運費（{isVolWin ? "以材積計費" : "以重量計費"}）</span>
+                    <span className="text-primary">${item.itemFinalCost?.toLocaleString()}</span>
+                  </div>
                 </div>
               </div>
+
               {item.hasOversizedItem && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸超長，整單將加收超長費
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸超長（任一邊 ≥ {result.oversizedLimit}cm），整單將加收超長費
                 </div>
               )}
               {item.isOverweight && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重，整單將加收超重費
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重（≥ {result.overweightLimit}kg），整單將加收超重費
                 </div>
               )}
             </CardContent>
@@ -368,34 +435,74 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
       <Card className="border-primary/30 bg-gradient-to-br from-primary/5 to-background">
         <CardContent className="p-5 space-y-3">
           <h4 className="font-bold text-base flex items-center gap-2">💰 費用總結</h4>
-          <div className="space-y-2 text-sm">
+
+          {/* Itemized breakdown */}
+          <div className="space-y-1.5 text-sm">
+            {items.map((item: any, i: number) => {
+              const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
+              return (
+                <div key={i} className="flex justify-between items-center text-xs">
+                  <span className="text-muted-foreground">
+                    {item.name || `商品 #${i + 1}`}
+                    <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-muted">{isVolWin ? "材積計費" : "重量計費"}</span>
+                  </span>
+                  <span className="font-mono font-semibold">${item.itemFinalCost?.toLocaleString()}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="border-t pt-2 space-y-2 text-sm">
             <div className="flex justify-between"><span>基本運費加總</span><span className="font-semibold">${result.initialSeaFreightCost?.toLocaleString()}</span></div>
             {result.finalSeaFreightCost > result.initialSeaFreightCost && (
-              <div className="flex justify-between text-amber-600 bg-amber-50 rounded px-2 py-1">
-                <span>未達單筆低消，以低消計</span><span className="font-semibold">NT${result.minimumCharge?.toLocaleString()}</span>
+              <div className="flex justify-between text-amber-600 bg-amber-50 dark:bg-amber-950/30 rounded px-2 py-1">
+                <span>未達單筆低消 (NT${result.minimumCharge?.toLocaleString()})，以低消計</span>
+                <span className="font-semibold">NT${result.minimumCharge?.toLocaleString()}</span>
               </div>
             )}
-            <div className="flex justify-between">
-              <span>偏遠地區費 (${result.remoteAreaRate}/方)</span>
-              <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
-            </div>
+            {result.remoteFee > 0 && (
+              <div className="flex justify-between">
+                <span>偏遠地區派送費 (${result.remoteAreaRate}/CBM x {result.totalCbm?.toFixed(2)} CBM)</span>
+                <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
+              </div>
+            )}
+            {result.remoteFee === 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>偏遠地區派送費</span>
+                <span>$0（一般地區）</span>
+              </div>
+            )}
             {result.totalOverweightFee > 0 && (
-              <div className="flex justify-between text-orange-600 bg-orange-50 rounded px-2 py-1">
-                <span>超重費（單件≥{result.overweightLimit}kg，整單收一次）</span><span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
+              <div className="flex justify-between text-orange-600 bg-orange-50 dark:bg-orange-950/30 rounded px-2 py-1">
+                <span>超重費（單件 ≥ {result.overweightLimit}kg，整單收一次）</span>
+                <span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
               </div>
             )}
             {result.totalOversizedFee > 0 && (
-              <div className="flex justify-between text-red-600 bg-red-50 rounded px-2 py-1">
-                <span>超長費（任一邊≥{result.oversizedLimit}cm，整單收一次）</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
+              <div className="flex justify-between text-red-600 bg-red-50 dark:bg-red-950/30 rounded px-2 py-1">
+                <span>超長費（任一邊 ≥ {result.oversizedLimit}cm，整單收一次）</span>
+                <span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
               </div>
             )}
             {result.isDiscounted && (
               <div className="flex justify-between text-green-600">
-                <span>會員折扣 ({result.userLevel})</span><span className="font-semibold">-${result.totalSaved?.toLocaleString()}</span>
+                <span>會員折扣 ({result.userLevel}，{Math.round((1 - result.discountRate) * 100)}% off)</span>
+                <span className="font-semibold">-${result.totalSaved?.toLocaleString()}</span>
               </div>
             )}
           </div>
-          <div className="border-t pt-3 mt-3">
+
+          {/* Final total formula */}
+          <div className="border-t pt-3 mt-1">
+            <div className="text-xs text-muted-foreground text-center mb-2 font-mono">
+              {result.finalSeaFreightCost > result.initialSeaFreightCost
+                ? `低消 $${result.minimumCharge?.toLocaleString()}`
+                : `運費 $${result.initialSeaFreightCost?.toLocaleString()}`}
+              {result.remoteFee > 0 && ` + 派送費 $${result.remoteFee?.toLocaleString()}`}
+              {result.totalOverweightFee > 0 && ` + 超重費 $${result.totalOverweightFee?.toLocaleString()}`}
+              {result.totalOversizedFee > 0 && ` + 超長費 $${result.totalOversizedFee?.toLocaleString()}`}
+              {` = NT$ ${result.finalTotal?.toLocaleString()}`}
+            </div>
             <div className="text-center">
               <div className="text-xs text-muted-foreground mb-1">預估總運費 (台幣)</div>
               <div className="text-3xl font-bold text-primary">NT$ {result.finalTotal?.toLocaleString()}</div>
@@ -403,7 +510,7 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
           </div>
           {result.hasAnyOverweightItem && (
             <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
-              ⚠️ 該貨物超重（單件≥{result.overweightLimit}kg），請客戶於台灣端自行安排堆高機。
+              ⚠️ 該貨物超重（單件 ≥ {result.overweightLimit}kg），請客戶於台灣端自行安排堆高機。
             </div>
           )}
         </CardContent>

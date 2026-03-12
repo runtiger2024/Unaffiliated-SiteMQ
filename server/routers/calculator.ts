@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
-import { getSettingByKey, upsertSetting, createQuote, getQuoteById } from "../db";
+import { getSettingByKey, upsertSetting, createQuote, getQuoteById, getMemberLevelByCode, listMemberLevels } from "../db";
 
 // ─── Default Config (fallback when DB is empty) ───
 // Each category has both weightRate ($/KG) and volumeRate ($/材)
@@ -51,11 +51,7 @@ const DEFAULT_FURNITURE_CONFIG = {
   minServiceFee: 500,
 };
 
-const MEMBERSHIP_DISCOUNTS: Record<string, number> = {
-  NORMAL: 1.0,
-  VIP: 0.95,
-  VVIP: 0.9,
-};
+// Member level discounts are now loaded from DB dynamically
 
 const BASELINE_USAGE = 22999;
 
@@ -137,9 +133,19 @@ export const calculatorRouter = router({
       const RATES = ratesData?.categories || DEFAULT_RATES.categories;
       const CONSTANTS = ratesData?.constants || DEFAULT_RATES.constants;
 
-      // Determine user level & discount
-      const userLevel = input.userLevel || "NORMAL";
-      const discountRate = MEMBERSHIP_DISCOUNTS[userLevel] ?? 1.0;
+      // Determine user level & discount from DB
+      const userLevelCode = input.userLevel || "NORMAL";
+      let discountRate = 1.0;
+      let userLevelName = "一般會員";
+      try {
+        const levelInfo = await getMemberLevelByCode(userLevelCode);
+        if (levelInfo) {
+          discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
+          userLevelName = levelInfo.name;
+        }
+      } catch {
+        // Fallback to no discount
+      }
 
       let rawTotalBeforeDiscount = 0;
       let initialSeaFreightCost = 0;
@@ -246,7 +252,8 @@ export const calculatorRouter = router({
         totalOversizedFee,
         oversizedLimit: CONSTANTS.OVERSIZED_LIMIT || 300,
         overweightLimit: CONSTANTS.OVERWEIGHT_LIMIT || 100,
-        userLevel,
+        userLevel: userLevelCode,
+        userLevelName,
         discountRate,
         isDiscounted: discountRate < 1,
         totalSaved: Math.round(rawTotalBeforeDiscount - initialSeaFreightCost),

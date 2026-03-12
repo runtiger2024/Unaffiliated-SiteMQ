@@ -117,21 +117,8 @@ export default function AdminDashboardLayout({
     );
   }
 
-  if (user.role !== "admin") {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex flex-col items-center gap-4 p-8">
-          <h1 className="text-2xl font-semibold text-destructive">
-            權限不足
-          </h1>
-          <p className="text-muted-foreground">您沒有管理員權限</p>
-          <Button onClick={() => (window.location.href = "/dashboard")}>
-            返回用戶面板
-          </Button>
-        </div>
-      </div>
-    );
-  }
+  // Role check moved to AdminDashboardContent where we have permissions data
+  // Users with admin role assignments can also access the admin panel
 
   return (
     <SidebarProvider
@@ -160,12 +147,42 @@ function AdminDashboardContent({
   const isMobile = useIsMobile();
 
   // Fetch user permissions for sidebar filtering
-  const { data: permissions } = trpc.adminRoles.myPermissions.useQuery();
+  const { data: permissions, isLoading: permLoading } = trpc.adminRoles.myPermissions.useQuery(undefined, {
+    retry: 1,
+  });
+  // Fetch badge counts for sidebar red dots
+  const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, {
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
+  const badgeMap = useMemo((): Record<string, number> => {
+    if (!badgeCounts) return {} as Record<string, number>;
+    const bc: any = badgeCounts;
+    return {
+      "/admin/packages": Number(bc.packages || 0),
+      "/admin/shipments": Number(bc.shipments || 0),
+      "/admin/wallet": Number(bc.transactions || 0),
+      "/admin/transfers": Number(bc.transfers || 0),
+      "/admin/furniture": Number(bc.furnitureOrders || 0),
+    };
+  }, [badgeCounts]);
   const filteredMenuItems = useMemo(() => {
-    if (!permissions) return menuItems; // Show all while loading
+    if (!permissions) return []; // Show nothing while loading
     return menuItems.filter(item => hasPermission(permissions, item.perm as PermissionModule));
   }, [permissions]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
+
+  // Show access denied if user has no permissions at all (not admin role and no role assignments)
+  if (!permLoading && permissions && permissions.length === 0 && user?.role !== 'admin') {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <div className="flex flex-col items-center gap-4 p-8">
+          <h1 className="text-2xl font-semibold text-destructive">權限不足</h1>
+          <p className="text-muted-foreground">您沒有管理員權限</p>
+          <Button onClick={() => (window.location.href = "/dashboard")}>返回用戶面板</Button>
+        </div>
+      </div>
+    );
+  }
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -211,7 +228,7 @@ function AdminDashboardContent({
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-6 rounded" />
+                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" />
                   <span className="font-semibold tracking-tight truncate text-primary">
                     管理後台
                   </span>
@@ -232,10 +249,22 @@ function AdminDashboardContent({
                       tooltip={item.label}
                       className="h-10 transition-all font-normal"
                     >
-                      <item.icon
-                        className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
-                      />
-                      <span>{item.label}</span>
+                      <div className="relative">
+                        <item.icon
+                          className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
+                        />
+                        {(badgeMap[item.path] ?? 0) > 0 && isCollapsed && (
+                          <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
+                            {badgeMap[item.path] > 99 ? "99+" : badgeMap[item.path]}
+                          </span>
+                        )}
+                      </div>
+                      <span className="flex-1">{item.label}</span>
+                      {(badgeMap[item.path] ?? 0) > 0 && !isCollapsed && (
+                        <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold flex items-center justify-center">
+                          {badgeMap[item.path] > 99 ? "99+" : badgeMap[item.path]}
+                        </span>
+                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );

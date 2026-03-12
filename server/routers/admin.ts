@@ -9,6 +9,7 @@ import {
   listSettings, upsertSetting, getSettingByKey,
   listActivityLogs, createActivityLog,
   getAdminDashboardStats,
+  getAdminBadgeCounts,
   listAllNews, createNews, updateNews, deleteNews,
   listAllFaqs, upsertFaq, deleteFaq,
   getStaticContent, upsertStaticContent,
@@ -25,6 +26,7 @@ import {
 
 export const adminRouter = router({
   dashboard: adminProcedure.query(() => getAdminDashboardStats()),
+  badgeCounts: adminProcedure.query(() => getAdminBadgeCounts()),
 
   users: router({
     list: adminProcedure

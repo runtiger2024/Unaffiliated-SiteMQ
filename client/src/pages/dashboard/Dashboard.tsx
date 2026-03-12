@@ -270,7 +270,11 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
         trackingNumber: form.trackingNumber || "",
         productName: form.productName,
         quantity: form.quantity,
-        remark: [form.modelNumber && `型號: ${form.modelNumber}`, form.spec && `規格: ${form.spec}`, form.productUrl && `連結: ${form.productUrl}`, imageUrls.length > 0 && `照片: ${imageUrls.join(", ")}`, form.note].filter(Boolean).join(" | "),
+        modelNumber: form.modelNumber || undefined,
+        spec: form.spec || undefined,
+        productUrl: form.productUrl || undefined,
+        productImages: imageUrls.length > 0 ? imageUrls : undefined,
+        remark: form.note || undefined,
       });
       toast.success("包裹預報成功！");
       utils.packages.list.invalidate();
@@ -466,21 +470,33 @@ interface BatchItem {
   trackingNumber: string;
   productName: string;
   quantity: number;
+  modelNumber: string;
+  spec: string;
+  productUrl: string;
   note: string;
 }
 
 function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const emptyItem = (): BatchItem => ({ id: String(Date.now() + Math.random()), trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" });
   const [items, setItems] = useState<BatchItem[]>([
-    { id: "1", trackingNumber: "", productName: "", quantity: 1, note: "" },
-    { id: "2", trackingNumber: "", productName: "", quantity: 1, note: "" },
-    { id: "3", trackingNumber: "", productName: "", quantity: 1, note: "" },
+    { ...emptyItem(), id: "1" },
+    { ...emptyItem(), id: "2" },
+    { ...emptyItem(), id: "3" },
   ]);
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const toggleExpand = (id: string) => {
+    setExpandedRows(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
   const [submitting, setSubmitting] = useState(false);
   const createPackage = trpc.packages.create.useMutation();
   const utils = trpc.useUtils();
 
   const addRow = () => {
-    setItems(prev => [...prev, { id: String(Date.now()), trackingNumber: "", productName: "", quantity: 1, note: "" }]);
+    setItems(prev => [...prev, emptyItem()]);
   };
 
   const removeRow = (id: string) => {
@@ -507,6 +523,9 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           trackingNumber: item.trackingNumber || "",
           productName: item.productName,
           quantity: item.quantity,
+          modelNumber: item.modelNumber || undefined,
+          spec: item.spec || undefined,
+          productUrl: item.productUrl || undefined,
           remark: item.note || undefined,
         });
         successCount++;
@@ -519,10 +538,11 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     if (successCount > 0) {
       toast.success(`成功預報 ${successCount} 個包裹${failCount > 0 ? `，${failCount} 個失敗` : ""}`);
       onOpenChange(false);
+      setExpandedRows(new Set());
       setItems([
-        { id: "1", trackingNumber: "", productName: "", quantity: 1, note: "" },
-        { id: "2", trackingNumber: "", productName: "", quantity: 1, note: "" },
-        { id: "3", trackingNumber: "", productName: "", quantity: 1, note: "" },
+        { ...emptyItem(), id: "1" },
+        { ...emptyItem(), id: "2" },
+        { ...emptyItem(), id: "3" },
       ]);
     } else {
       toast.error("所有預報均失敗，請稍後再試");
@@ -540,58 +560,98 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </DialogHeader>
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            一次預報多個包裹，填寫商品名稱（必填）和追蹤號碼（選填），空白行將自動跳過。
+            一次預報多個包裹。填寫商品名稱（必填），點擊「展開」可填寫型號、規格、連結等完整資訊。電器類商品請展開填寫完整。
           </p>
 
-          {/* Header */}
-          <div className="hidden sm:grid grid-cols-[1fr_1fr_80px_1fr_40px] gap-2 text-xs font-medium text-muted-foreground px-1">
-            <span>追蹤號碼</span>
-            <span>商品名稱 *</span>
-            <span>數量</span>
-            <span>備註</span>
-            <span></span>
-          </div>
-
           {/* Rows */}
-          {items.map((item, idx) => (
-            <div key={item.id} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_80px_1fr_40px] gap-2 items-start border sm:border-0 rounded-lg sm:rounded-none p-3 sm:p-0">
-              <div className="sm:hidden text-xs font-medium text-muted-foreground mb-1">#{idx + 1}</div>
-              <Input
-                placeholder="追蹤號碼"
-                value={item.trackingNumber}
-                onChange={(e) => updateRow(item.id, "trackingNumber", e.target.value)}
-                className="h-9 text-sm"
-              />
-              <Input
-                placeholder="商品名稱 *"
-                value={item.productName}
-                onChange={(e) => updateRow(item.id, "productName", e.target.value)}
-                className="h-9 text-sm"
-              />
-              <Input
-                type="number"
-                min={1}
-                value={item.quantity}
-                onChange={(e) => updateRow(item.id, "quantity", parseInt(e.target.value) || 1)}
-                className="h-9 text-sm"
-              />
-              <Input
-                placeholder="備註"
-                value={item.note}
-                onChange={(e) => updateRow(item.id, "note", e.target.value)}
-                className="h-9 text-sm"
-              />
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-9 w-9 text-muted-foreground hover:text-destructive"
-                onClick={() => removeRow(item.id)}
-                disabled={items.length <= 1}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </div>
-          ))}
+          {items.map((item, idx) => {
+            const isExpanded = expandedRows.has(item.id);
+            return (
+              <div key={item.id} className="border rounded-lg p-3 space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground w-6">#{idx + 1}</span>
+                  <Input
+                    placeholder="商品名稱 *"
+                    value={item.productName}
+                    onChange={(e) => updateRow(item.id, "productName", e.target.value)}
+                    className="h-9 text-sm flex-1"
+                  />
+                  <Input
+                    placeholder="追蹤號碼 (選填)"
+                    value={item.trackingNumber}
+                    onChange={(e) => updateRow(item.id, "trackingNumber", e.target.value)}
+                    className="h-9 text-sm flex-1"
+                  />
+                  <Input
+                    type="number"
+                    min={1}
+                    value={item.quantity}
+                    onChange={(e) => updateRow(item.id, "quantity", parseInt(e.target.value) || 1)}
+                    className="h-9 text-sm w-20"
+                    placeholder="數量"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-primary h-9 px-2 shrink-0"
+                    onClick={() => toggleExpand(item.id)}
+                  >
+                    {isExpanded ? "收起" : "展開"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
+                    onClick={() => removeRow(item.id)}
+                    disabled={items.length <= 1}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
+                {isExpanded && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-8">
+                    <div>
+                      <Label className="text-xs">商品型號 (電器類必填)</Label>
+                      <Input
+                        placeholder="例：V10 / BPL01DM"
+                        value={item.modelNumber}
+                        onChange={(e) => updateRow(item.id, "modelNumber", e.target.value)}
+                        className="h-9 text-sm mt-1"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs">商品規格 (電器類必填)</Label>
+                      <Input
+                        placeholder="例：220V/500W"
+                        value={item.spec}
+                        onChange={(e) => updateRow(item.id, "spec", e.target.value)}
+                        className="h-9 text-sm mt-1"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Label className="text-xs">商品購買連結 (電器類報關必填)</Label>
+                      <Input
+                        type="url"
+                        placeholder="請貼上商品網址 https://..."
+                        value={item.productUrl}
+                        onChange={(e) => updateRow(item.id, "productUrl", e.target.value)}
+                        className="h-9 text-sm mt-1"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Label className="text-xs">備註</Label>
+                      <Input
+                        placeholder="如有特殊包裝需求請在此備註"
+                        value={item.note}
+                        onChange={(e) => updateRow(item.id, "note", e.target.value)}
+                        className="h-9 text-sm mt-1"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
 
           <Button variant="outline" size="sm" onClick={addRow} className="gap-1 w-full">
             <Plus className="h-3.5 w-3.5" /> 新增一行

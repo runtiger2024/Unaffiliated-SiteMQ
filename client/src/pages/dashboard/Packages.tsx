@@ -60,10 +60,13 @@ function PackagesContent() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     createMutation.mutate({
-      trackingNumber: fd.get("trackingNumber") as string,
+      trackingNumber: (fd.get("trackingNumber") as string) || "",
       productName: (fd.get("productName") as string) || undefined,
       productUrl: (fd.get("productUrl") as string) || undefined,
       quantity: parseInt(fd.get("quantity") as string) || 1,
+      modelNumber: (fd.get("modelNumber") as string) || undefined,
+      spec: (fd.get("spec") as string) || undefined,
+      productImages: productImages.length > 0 ? productImages : undefined,
       remark: (fd.get("remark") as string) || undefined,
     });
   };
@@ -77,6 +80,8 @@ function PackagesContent() {
       productName: (fd.get("productName") as string) || undefined,
       productUrl: (fd.get("productUrl") as string) || undefined,
       quantity: parseInt(fd.get("quantity") as string) || undefined,
+      modelNumber: (fd.get("modelNumber") as string) || undefined,
+      spec: (fd.get("spec") as string) || undefined,
       note: (fd.get("note") as string) || undefined,
     });
   };
@@ -99,21 +104,31 @@ function PackagesContent() {
             <DialogHeader><DialogTitle>預報新包裹</DialogTitle></DialogHeader>
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
-                <Label>追蹤號碼 *</Label>
-                <Input name="trackingNumber" required placeholder="輸入物流追蹤號碼" />
+                <Label>商品名稱 <span className="text-destructive">*</span></Label>
+                <Input name="productName" required placeholder="例：辦公桌、沙發" />
               </div>
               <div>
-                <Label>商品名稱</Label>
-                <Input name="productName" placeholder="例：辦公桌、沙發" />
-              </div>
-              <div>
-                <Label>商品連結</Label>
-                <Input name="productUrl" placeholder="淘寶/天貓商品網址" />
+                <Label>追蹤號碼 (選填)</Label>
+                <Input name="trackingNumber" placeholder="如有追蹤號碼請填寫" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label>數量</Label>
                   <Input name="quantity" type="number" defaultValue="1" min="1" />
+                </div>
+                <div>
+                  <Label>商品型號 (電器類必填)</Label>
+                  <Input name="modelNumber" placeholder="例：V10 / BPL01DM" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>商品規格 (電器類必填)</Label>
+                  <Input name="spec" placeholder="例：220V/500W" />
+                </div>
+                <div>
+                  <Label>商品連結 (電器類報關必填)</Label>
+                  <Input name="productUrl" placeholder="淘寶/天貓商品網址" />
                 </div>
               </div>
               <div>
@@ -280,10 +295,16 @@ function PackagesContent() {
           <DialogHeader><DialogTitle>編輯包裹</DialogTitle></DialogHeader>
           {editPkg && (
             <form onSubmit={handleUpdate} className="space-y-4">
-              <div><Label>追蹤號碼</Label><Input name="trackingNumber" defaultValue={editPkg.trackingNumber} /></div>
               <div><Label>商品名稱</Label><Input name="productName" defaultValue={editPkg.productName} /></div>
-              <div><Label>商品連結</Label><Input name="productUrl" defaultValue={editPkg.productUrl} /></div>
-              <div><Label>數量</Label><Input name="quantity" type="number" defaultValue={editPkg.quantity} min="1" /></div>
+              <div><Label>追蹤號碼</Label><Input name="trackingNumber" defaultValue={editPkg.trackingNumber} /></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>數量</Label><Input name="quantity" type="number" defaultValue={editPkg.quantity} min="1" /></div>
+                <div><Label>商品型號</Label><Input name="modelNumber" defaultValue={editPkg.modelNumber} placeholder="電器類必填" /></div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>商品規格</Label><Input name="spec" defaultValue={editPkg.spec} placeholder="電器類必填" /></div>
+                <div><Label>商品連結</Label><Input name="productUrl" defaultValue={editPkg.productUrl} /></div>
+              </div>
               <div><Label>備註</Label><Textarea name="note" defaultValue={editPkg.note} /></div>
               <DialogFooter>
                 <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
