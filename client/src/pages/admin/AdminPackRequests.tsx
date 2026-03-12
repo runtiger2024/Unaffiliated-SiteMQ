@@ -46,8 +46,12 @@ function AdminPackRequestsContent() {
   });
 
   const updateMutation = trpc.packRequests.updateStatus.useMutation({
-    onSuccess: () => {
-      toast.success("合併打包申請已更新");
+    onSuccess: (result: any) => {
+      if (result.shipmentId) {
+        toast.success(`合併打包已完成，已自動建立集運單 ${result.shipmentNo || ""}`);
+      } else {
+        toast.success("合併打包申請已更新");
+      }
       setDetailItem(null);
       utils.packRequests.list.invalidate();
       utils.admin.badgeCounts.invalidate();
@@ -126,7 +130,11 @@ function AdminPackRequestsContent() {
                           <Button
                             size="sm"
                             variant="destructive"
-                            onClick={() => handleStatusUpdate(req.id, "rejected")}
+                            onClick={() => {
+                              if (confirm("確定要拒絕此申請？包裹將退回客戶的「我的包裹」")) {
+                                handleStatusUpdate(req.id, "rejected");
+                              }
+                            }}
                             disabled={updateMutation.isPending}
                           >
                             <XCircle className="h-3.5 w-3.5 mr-1" />拒絕
@@ -277,8 +285,12 @@ function PackRequestDetail({
         <div className="flex gap-2 justify-end">
           {request.status === "pending" && (
             <>
-              <Button variant="destructive" size="sm" onClick={() => onUpdate("rejected")} disabled={isPending}>
-                <XCircle className="h-3.5 w-3.5 mr-1" />拒絕
+              <Button variant="destructive" size="sm" onClick={() => {
+                if (confirm("確定要拒絕此申請？包裹將退回客戶的「我的包裹」")) {
+                  onUpdate("rejected");
+                }
+              }} disabled={isPending}>
+                <XCircle className="h-3.5 w-3.5 mr-1" />拒絕（退回包裹）
               </Button>
               <Button size="sm" onClick={() => onUpdate("approved")} disabled={isPending}>
                 <CheckCircle2 className="h-3.5 w-3.5 mr-1" />核准
@@ -290,8 +302,12 @@ function PackRequestDetail({
               <Button variant="outline" size="sm" onClick={() => onUpdate("processing")} disabled={isPending}>
                 處理中
               </Button>
-              <Button size="sm" onClick={() => onUpdate("completed")} disabled={isPending}>
-                <CheckCircle2 className="h-3.5 w-3.5 mr-1" />完成
+              <Button size="sm" onClick={() => {
+                if (confirm("確定要完成此合併打包申請？\n\n系統將自動：\n• 建立新集運單\n• 將包裹綁定到集運單\n• 通知客戶前往集運單頁面查看")) {
+                  onUpdate("completed");
+                }
+              }} disabled={isPending}>
+                <CheckCircle2 className="h-3.5 w-3.5 mr-1" />完成並建立集運單
               </Button>
             </>
           )}

@@ -11,8 +11,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import {
   Package, Plus, Loader2, Trash2, Edit, AlertTriangle, Weight, Ruler, Eye, ExternalLink,
-  Combine, CheckCircle2, Clock, XCircle,
+  Combine, CheckCircle2, Clock, XCircle, ArrowRight,
 } from "lucide-react";
+import { useLocation } from "wouter";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
@@ -20,6 +21,7 @@ import { ImageUpload } from "@/components/ImageUpload";
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   IN_TRANSIT: { label: "運送中", color: "bg-blue-100 text-blue-700" },
   ARRIVED: { label: "已到倉", color: "bg-green-100 text-green-700" },
+  PACKING: { label: "打包中", color: "bg-purple-100 text-purple-700" },
   IN_SHIPMENT: { label: "已集運", color: "bg-amber-100 text-amber-700" },
   EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
   RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
@@ -43,6 +45,7 @@ export default function Packages() {
 }
 
 function PackagesContent() {
+  const [, navigate] = useLocation();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [showCreate, setShowCreate] = useState(false);
@@ -77,11 +80,12 @@ function PackagesContent() {
 
   const mergeMutation = trpc.packRequests.create.useMutation({
     onSuccess: () => {
-      toast.success("合併打包申請已提交，請等待客服處理");
+      toast.success("合併打包申請已提交，包裹已標記為「打包中」，請等待客服處理");
       setShowMerge(false);
       setSelectedIds(new Set());
       setMergeNote("");
       utils.packRequests.myRequests.invalidate();
+      utils.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -90,8 +94,9 @@ function PackagesContent() {
 
   const cancelRequestMutation = trpc.packRequests.cancel.useMutation({
     onSuccess: () => {
-      toast.success("申請已取消");
+      toast.success("申請已取消，包裹已退回「我的包裹」");
       utils.packRequests.myRequests.invalidate();
+      utils.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -470,6 +475,22 @@ function PackagesContent() {
                           {req.adminNote && (
                             <p className="text-xs bg-muted/50 rounded p-1.5">客服回覆：{req.adminNote}</p>
                           )}
+                          {req.status === "completed" && req.resultShipmentId && (
+                            <Button
+                              variant="link"
+                              size="sm"
+                              className="h-auto p-0 text-xs text-primary"
+                              onClick={() => {
+                                setShowMyRequests(false);
+                                navigate("/dashboard/shipments");
+                              }}
+                            >
+                              <ArrowRight className="h-3 w-3 mr-1" />前往集運單查看
+                            </Button>
+                          )}
+                          {req.status === "rejected" && (
+                            <p className="text-xs text-amber-600">包裹已退回「我的包裹」，可重新申請合併打包</p>
+                          )}
                         </div>
                         {req.status === "pending" && (
                           <Button
@@ -477,7 +498,7 @@ function PackagesContent() {
                             size="sm"
                             className="text-destructive"
                             onClick={() => {
-                              if (confirm("確定要取消此申請？")) {
+                              if (confirm("確定要取消此申請？包裹將退回「我的包裹」")) {
                                 cancelRequestMutation.mutate({ id: req.id });
                               }
                             }}
