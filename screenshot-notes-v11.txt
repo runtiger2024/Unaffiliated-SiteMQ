@@ -1,0 +1,6 @@
+V11 Screenshot Notes:
+- Homepage looks good, logo preserving aspect ratio
+- Rate table correctly shows 重量 ($/KG) and 材積 ($/材) columns
+- Four categories displayed: 一般傢俱, 特殊傢俱A, 特殊傢俱B visible
+- Warehouse info section clean
+- No TS errors, server running

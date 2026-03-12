@@ -171,8 +171,10 @@ function AdminDashboardContent({
   }, [permissions]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
 
-  // Show access denied if user has no permissions at all (not admin role and no role assignments)
-  if (!permLoading && permissions && permissions.length === 0 && user?.role !== 'admin') {
+  // Show access denied only if API returned successfully but with empty permissions
+  // and user is not admin role. If API fails (403), the error handler redirects to login.
+  const hasNoAccess = !permLoading && permissions && permissions.length === 0 && user?.role !== 'admin';
+  if (hasNoAccess) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-background">
         <div className="flex flex-col items-center gap-4 p-8">

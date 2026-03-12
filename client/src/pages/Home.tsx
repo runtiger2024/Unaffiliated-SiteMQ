@@ -12,7 +12,7 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 import {
   Warehouse, Copy, Tags, Calculator, Plus, Trash2, MapPin,
-  ArrowRight, Loader2, ChevronDown, ChevronUp, Info,
+  ArrowRight, Loader2, ChevronDown, ChevronUp, Info, Download,
   AlertTriangle, CheckCircle2, Package, Sofa, Menu, X,
 } from "lucide-react";
 
@@ -299,14 +299,40 @@ function ItemInput({
 }
 
 // ─── Results Display ───
-function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
+function ResultsDisplay({ result, rules, quoteId }: { result: any; rules: any; quoteId?: number }) {
+  const [isExporting, setIsExporting] = useState(false);
+  const handleExportPdf = async () => {
+    setIsExporting(true);
+    try {
+      const { generateQuotePdf } = await import("@/lib/generateQuotePdf");
+      await generateQuotePdf({ result, rules, quoteId });
+      toast.success("PDF 報價單已下載！");
+    } catch (err) {
+      console.error(err);
+      toast.error("PDF 產生失敗，請稍後再試");
+    } finally {
+      setIsExporting(false);
+    }
+  };
   if (!result) return null;
   const items = result.allItemsData || [];
   return (
     <div className="space-y-4">
-      <h3 className="text-lg font-bold flex items-center gap-2">
-        <CheckCircle2 className="h-5 w-5 text-green-500" /> 試算結果
-      </h3>
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-bold flex items-center gap-2">
+          <CheckCircle2 className="h-5 w-5 text-green-500" /> 試算結果
+        </h3>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleExportPdf}
+          disabled={isExporting}
+          className="gap-1.5 text-xs"
+        >
+          {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+          匯出 PDF 報價單
+        </Button>
+      </div>
       {items.map((item: any, i: number) => {
         const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
         const volRate = item.rateInfo?.volumeRate || 0;
@@ -703,7 +729,7 @@ export default function Home() {
         {/* Results */}
         {calcResult?.calculationResult && (
           <div id="results-section">
-            <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />
+            <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} />
           </div>
         )}
       </div>

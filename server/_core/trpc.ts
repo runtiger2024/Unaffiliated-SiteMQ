@@ -2,6 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
+import { ENV } from "./env";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -35,7 +36,12 @@ export const adminProcedure = t.procedure.use(
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 
-    // Allow access if user.role is 'admin' OR if user has any admin role assignments
+    // Owner always has full access (check by openId)
+    if (ctx.user.openId && ENV.ownerOpenId && ctx.user.openId === ENV.ownerOpenId) {
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    }
+
+    // Allow access if user.role is 'admin'
     if (ctx.user.role === 'admin') {
       return next({ ctx: { ...ctx, user: ctx.user } });
     }

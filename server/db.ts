@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, sql, like, or, count } from "drizzle-orm";
+import { eq, and, desc, asc, sql, like, or, count, gte, lte } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users, InsertUser,
@@ -343,10 +343,13 @@ export async function createActivityLog(data: { action: string; targetId?: strin
   await db.insert(activityLogs).values(data);
 }
 
-export async function listActivityLogs(opts: { page: number; limit: number; action?: string }) {
+export async function listActivityLogs(opts: { page: number; limit: number; action?: string; userId?: number; startDate?: Date; endDate?: Date }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.action) conds.push(eq(activityLogs.action, opts.action));
+  if (opts.userId) conds.push(eq(activityLogs.userId, opts.userId));
+  if (opts.startDate) conds.push(gte(activityLogs.createdAt, opts.startDate));
+  if (opts.endDate) conds.push(lte(activityLogs.createdAt, opts.endDate));
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
     db.select().from(activityLogs).where(where).orderBy(desc(activityLogs.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),

@@ -244,7 +244,14 @@ export const adminRouter = router({
 
   activityLogs: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), action: z.string().optional() }))
+      .input(z.object({
+        page: z.number().min(1).default(1),
+        limit: z.number().min(1).max(100).default(20),
+        action: z.string().optional(),
+        userId: z.number().optional(),
+        startDate: z.date().optional(),
+        endDate: z.date().optional(),
+      }))
       .query(({ input }) => listActivityLogs(input)),
   }),
 
