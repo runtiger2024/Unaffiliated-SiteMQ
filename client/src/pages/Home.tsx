@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import SEOHead from "@/components/SEOHead";
@@ -14,8 +14,9 @@ import {
   Warehouse, Copy, Tags, Calculator, Plus, Trash2, MapPin,
   ArrowRight, Loader2, ChevronDown, ChevronUp, Info, Download,
   AlertTriangle, CheckCircle2, Package, Sofa, Menu, X,
-  Send, Share2, ClipboardCopy, ExternalLink,
+  Send, Share2, ClipboardCopy, ExternalLink, Search,
 } from "lucide-react";
+import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
@@ -691,6 +692,11 @@ export default function Home() {
   const [nextId, setNextId] = useState(2);
   const [deliveryRate, setDeliveryRate] = useState<string>("");
   const [calcResult, setCalcResult] = useState<any>(null);
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [addressDetecting, setAddressDetecting] = useState(false);
+  const [remoteDetectResult, setRemoteDetectResult] = useState<any>(null);
+  const addressDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const detectMutation = trpc.calculator.detectRemoteArea.useMutation();
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
@@ -728,10 +734,12 @@ export default function Home() {
   }, [nextId]);
 
   const handleCalculate = async () => {
-    if (!deliveryRate) {
-      toast.error("請選擇配送目的地！");
+    if (deliveryRate === "" && !remoteDetectResult) {
+      toast.error("請輸入台灣派送地址以判別偏遠地區！");
       return;
     }
+    // 如果已判別但 deliveryRate 未設定，使用判別結果
+    const finalRate = deliveryRate !== "" ? deliveryRate : String(remoteDetectResult?.fee || 0);
     const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
     if (hasInvalidWeight) {
       toast.error("請填寫每件商品的重量（必須大於 0）");
@@ -750,7 +758,7 @@ export default function Home() {
           weight: it.weight,
           quantity: it.quantity,
         })),
-        deliveryLocationRate: parseFloat(deliveryRate),
+        deliveryLocationRate: parseFloat(finalRate),
       });
       if (res.success) {
         setCalcResult(res);
@@ -837,26 +845,84 @@ export default function Home() {
               <Plus className="h-4 w-4" /> 加入下一件商品
             </Button>
 
-            {/* Delivery Location */}
+            {/* Delivery Location - Auto Detect */}
             <div className="border-t pt-4">
               <Label className="text-sm flex items-center gap-1.5 mb-2">
                 <MapPin className="h-4 w-4 text-primary" />
-                配送目的地 <span className="text-destructive">*</span>
+                台灣派送地址 <span className="text-destructive">*</span>
+                <span className="text-xs text-muted-foreground font-normal ml-1">（系統自動判別偏遠地區）</span>
               </Label>
-              <Select value={deliveryRate} onValueChange={setDeliveryRate}>
-                <SelectTrigger><SelectValue placeholder="--- 請選擇偏遠地區派送 ---" /></SelectTrigger>
-                <SelectContent>
-                  {deliveryOptions.map((opt, i) => (
-                    <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {deliveryRate && parseInt(deliveryRate) > 0 && (
-                <div className="flex items-center gap-2 mt-2 bg-muted/50 rounded p-2 text-xs">
-                  <Info className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>偏遠地區派送費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
+              <div className="relative">
+                <Input
+                  value={deliveryAddress}
+                  onChange={(e) => {
+                    const addr = e.target.value;
+                    setDeliveryAddress(addr);
+                    // Debounce auto-detect
+                    if (addressDebounceRef.current) clearTimeout(addressDebounceRef.current);
+                    if (addr.length < 2) {
+                      setRemoteDetectResult(null);
+                      setDeliveryRate("");
+                      return;
+                    }
+                    addressDebounceRef.current = setTimeout(async () => {
+                      setAddressDetecting(true);
+                      try {
+                        const result = await detectMutation.mutateAsync({ address: addr });
+                        setRemoteDetectResult(result);
+                        // 自動設定偏遠費率
+                        setDeliveryRate(String(result.fee || 0));
+                      } catch {
+                        setRemoteDetectResult(null);
+                      } finally {
+                        setAddressDetecting(false);
+                      }
+                    }, 600);
+                  }}
+                  placeholder="輸入地址，例如：花蓮縣壽豐鄉... 或 974..."
+                  className="pr-10"
+                />
+                {addressDetecting ? (
+                  <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                ) : (
+                  <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                )}
+              </div>
+              {remoteDetectResult && remoteDetectResult.matchMethod !== "none" && (
+                <div className="mt-2">
+                  <RemoteAreaBadge
+                    isRemote={remoteDetectResult.isRemote}
+                    level={remoteDetectResult.level}
+                    label={remoteDetectResult.label}
+                    fee={remoteDetectResult.fee}
+                    matchedCity={remoteDetectResult.matchedCity}
+                    matchedDistrict={remoteDetectResult.matchedDistrict}
+                    confidence={remoteDetectResult.confidence}
+                  />
                 </div>
               )}
+              {!remoteDetectResult && deliveryAddress.length >= 2 && !addressDetecting && (
+                <p className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">
+                  <Info className="h-3 w-3" />
+                  請輸入更完整的地址以自動判別偏遠地區
+                </p>
+              )}
+              {/* 手動選擇 fallback */}
+              <details className="mt-2">
+                <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors">
+                  或手動選擇偏遠地區費率
+                </summary>
+                <div className="mt-2">
+                  <Select value={deliveryRate} onValueChange={setDeliveryRate}>
+                    <SelectTrigger className="text-sm"><SelectValue placeholder="選擇偏遠地區" /></SelectTrigger>
+                    <SelectContent>
+                      {deliveryOptions.map((opt, i) => (
+                        <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </details>
             </div>
           </CardContent>
         </Card>

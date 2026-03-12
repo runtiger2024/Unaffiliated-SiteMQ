@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, Weight, Ruler, Pencil, GripVertical, ArrowUp, ArrowDown, Package } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, Weight, Ruler, Pencil, GripVertical, ArrowUp, ArrowDown, Package, Search, Mountain, CheckCircle2 } from "lucide-react";
+import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 
 export default function AdminRates() {
@@ -18,6 +19,8 @@ interface RemoteAreaItem {
   name: string;
   fee: number;
   areas: string[];
+  level: "normal" | "remote_1" | "remote_2" | "island";
+  zipCodes: string[];
 }
 
 interface CategoryRate {
@@ -86,14 +89,24 @@ function AdminRatesContent() {
 
   // ─── Remote Areas State ───
   const [remoteAreas, setRemoteAreas] = useState<RemoteAreaItem[]>([
-    { id: "0", name: "一般地區（無附加費）", fee: 0, areas: ["一般地區"] },
+    { id: "normal", name: "一般地區", fee: 0, areas: ["一般地區"], level: "normal", zipCodes: [] },
   ]);
 
   const [showAddArea, setShowAddArea] = useState(false);
   const [newAreaName, setNewAreaName] = useState("");
   const [newAreaFee, setNewAreaFee] = useState(0);
   const [newAreaLocations, setNewAreaLocations] = useState("");
+  const [newAreaLevel, setNewAreaLevel] = useState<"normal" | "remote_1" | "remote_2" | "island">("remote_1");
+  const [newAreaZipCodes, setNewAreaZipCodes] = useState("");
   const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
+
+  // ─── Test Address Detection ───
+  const [testAddress, setTestAddress] = useState("");
+  const [testResult, setTestResult] = useState<any>(null);
+  const [testDetecting, setTestDetecting] = useState(false);
+  const testDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const detectMutation = trpc.calculator.detectRemoteArea.useMutation();
+  const { data: remoteAreaConfig } = trpc.calculator.getRemoteAreaConfig.useQuery();
 
   // ─── Ordered category keys ───
   const orderedKeys = rates.categoryOrder && rates.categoryOrder.length > 0
@@ -112,17 +125,30 @@ function AdminRatesContent() {
         }));
       }
     }
-    if (configData?.remoteAreas) {
+    // Load remote area zipcode config
+    if (remoteAreaConfig?.zones) {
+      const items: RemoteAreaItem[] = remoteAreaConfig.zones.map((z: any) => ({
+        id: z.id,
+        name: z.label,
+        fee: z.fee,
+        areas: z.zipCodes.length > 0 ? [] : ["一般地區"],
+        level: z.level,
+        zipCodes: z.zipCodes,
+      }));
+      if (items.length > 0) setRemoteAreas(items);
+    } else if (configData?.remoteAreas) {
       const ra = configData.remoteAreas as Record<string, string[]>;
       const items: RemoteAreaItem[] = Object.entries(ra).map(([fee, areas]) => ({
         id: fee,
         name: areas.join("/"),
         fee: Number(fee),
         areas,
+        level: "remote_1" as const,
+        zipCodes: [],
       }));
       if (items.length > 0) setRemoteAreas(items);
     }
-  }, [configData]);
+  }, [configData, remoteAreaConfig]);
 
   // ─── Save Handlers ───
   const handleSaveRates = () => {
@@ -130,11 +156,22 @@ function AdminRatesContent() {
   };
 
   const handleSaveRemoteAreas = () => {
+    // Save old format for backward compat
     const remoteAreasObj: Record<string, string[]> = {};
     remoteAreas.forEach((item) => {
-      remoteAreasObj[String(item.fee)] = item.areas;
+      remoteAreasObj[String(item.fee)] = item.areas.length > 0 ? item.areas : [item.name];
     });
     upsertSetting.mutate({ key: "remote_areas", value: JSON.stringify(remoteAreasObj), category: "shipping" });
+
+    // Save new zipcode-based config
+    const zones = remoteAreas.map((item) => ({
+      id: item.id,
+      label: item.name,
+      level: item.level,
+      fee: item.fee,
+      zipCodes: item.zipCodes,
+    }));
+    upsertSetting.mutate({ key: "remote_area_zipcodes", value: JSON.stringify({ zones }), category: "shipping" });
   };
 
   // ─── Category Rate Update (inline) ───
@@ -247,19 +284,31 @@ function AdminRatesContent() {
 
   // ─── Remote Area CRUD ───
   const handleAddArea = () => {
-    if (!newAreaLocations.trim()) { toast.error("請輸入地區名稱"); return; }
+    if (!newAreaName.trim()) { toast.error("請輸入地區名稱"); return; }
     const areas = newAreaLocations.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean);
+    const zipCodes = newAreaZipCodes.split(/[,，、\n\s]/).map(s => s.trim()).filter(s => /^\d{3}$/.test(s));
     const id = editingAreaId || `custom_${Date.now()}`;
 
+    const newItem: RemoteAreaItem = {
+      id,
+      name: newAreaName,
+      fee: newAreaFee,
+      areas,
+      level: newAreaLevel,
+      zipCodes,
+    };
+
     if (editingAreaId) {
-      setRemoteAreas(prev => prev.map(a => a.id === editingAreaId ? { ...a, name: newAreaName || areas.join("/"), fee: newAreaFee, areas } : a));
+      setRemoteAreas(prev => prev.map(a => a.id === editingAreaId ? newItem : a));
     } else {
-      setRemoteAreas(prev => [...prev, { id, name: newAreaName || areas.join("/"), fee: newAreaFee, areas }]);
+      setRemoteAreas(prev => [...prev, newItem]);
     }
     setShowAddArea(false);
     setNewAreaName("");
     setNewAreaFee(0);
     setNewAreaLocations("");
+    setNewAreaLevel("remote_1");
+    setNewAreaZipCodes("");
     setEditingAreaId(null);
   };
 
@@ -268,6 +317,8 @@ function AdminRatesContent() {
     setNewAreaName(item.name);
     setNewAreaFee(item.fee);
     setNewAreaLocations(item.areas.join("、"));
+    setNewAreaLevel(item.level || "remote_1");
+    setNewAreaZipCodes(item.zipCodes?.join(", ") || "");
     setShowAddArea(true);
   };
 
@@ -534,16 +585,16 @@ function AdminRatesContent() {
         </CardContent>
       </Card>
 
-      {/* ─── 偏遠地區派送費 ─── */}
+      {/* ─── 偏遠地區派送費（郵遞區號自動判別） ─── */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4" /> 偏遠地區派送費</CardTitle>
-              <CardDescription className="text-xs mt-1">依配送地區收取額外派送費用（每立方米），可自由新增、修改或刪除地區</CardDescription>
+              <CardDescription className="text-xs mt-1">依配送地區收取額外派送費用（每立方米），系統根據郵遞區號自動判別偏遠地區</CardDescription>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => { setEditingAreaId(null); setNewAreaName(""); setNewAreaFee(0); setNewAreaLocations(""); setShowAddArea(true); }} className="gap-1.5">
+              <Button variant="outline" size="sm" onClick={() => { setEditingAreaId(null); setNewAreaName(""); setNewAreaFee(0); setNewAreaLocations(""); setNewAreaLevel("remote_1"); setNewAreaZipCodes(""); setShowAddArea(true); }} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" /> 新增地區
               </Button>
               <Button onClick={handleSaveRemoteAreas} disabled={upsertSetting.isPending} size="sm" className="gap-1.5">
@@ -552,21 +603,33 @@ function AdminRatesContent() {
             </div>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
+          {/* 地區列表 */}
           <div className="space-y-2">
             {remoteAreas.map((item) => (
               <div key={item.id} className="flex items-center gap-3 p-3 rounded-lg border bg-muted/20 hover:bg-muted/40 transition-colors">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm">{item.name}</span>
                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-semibold ${item.fee === 0 ? "bg-emerald-100 text-emerald-700" : item.fee >= 5000 ? "bg-red-100 text-red-700" : item.fee >= 3000 ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}>
                       {item.fee === 0 ? "免費" : `+NT$${item.fee.toLocaleString()}/方`}
                     </span>
+                    {item.zipCodes && item.zipCodes.length > 0 && (
+                      <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
+                        {item.zipCodes.length} 個郵遞區號
+                      </span>
+                    )}
                   </div>
-                  <div className="flex flex-wrap gap-1 mt-1.5">
-                    {item.areas.map((area, i) => (
-                      <span key={i} className="inline-flex items-center px-2 py-0.5 rounded-full bg-background border text-xs">{area}</span>
-                    ))}
-                  </div>
+                  {item.zipCodes && item.zipCodes.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {item.zipCodes.slice(0, 15).map((zip, i) => (
+                        <span key={i} className="inline-flex items-center px-1.5 py-0.5 rounded bg-background border text-xs font-mono">{zip}</span>
+                      ))}
+                      {item.zipCodes.length > 15 && (
+                        <span className="text-xs text-muted-foreground self-center">…及其他 {item.zipCodes.length - 15} 個</span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex gap-1 shrink-0">
                   <Button variant="ghost" size="sm" onClick={() => handleEditArea(item)} className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground">
@@ -580,6 +643,59 @@ function AdminRatesContent() {
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* 地址判別測試 */}
+          <div className="border-t pt-4">
+            <Label className="text-sm font-medium flex items-center gap-1.5 mb-2">
+              <Search className="h-3.5 w-3.5" />
+              地址判別測試
+            </Label>
+            <p className="text-xs text-muted-foreground mb-2">輸入地址測試自動判別結果，確認設定是否正確</p>
+            <div className="relative">
+              <Input
+                value={testAddress}
+                onChange={(e) => {
+                  const addr = e.target.value;
+                  setTestAddress(addr);
+                  if (testDebounceRef.current) clearTimeout(testDebounceRef.current);
+                  if (addr.length < 2) { setTestResult(null); return; }
+                  testDebounceRef.current = setTimeout(async () => {
+                    setTestDetecting(true);
+                    try {
+                      const result = await detectMutation.mutateAsync({ address: addr });
+                      setTestResult(result);
+                    } catch { setTestResult(null); }
+                    finally { setTestDetecting(false); }
+                  }, 400);
+                }}
+                placeholder="輸入地址測試，例如：974 或 花蓮縣壽豐鄉..."
+                className="pr-10"
+              />
+              {testDetecting ? (
+                <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+              ) : (
+                <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              )}
+            </div>
+            {testResult && testResult.matchMethod !== "none" && (
+              <div className="mt-2 space-y-2">
+                <RemoteAreaBadge
+                  isRemote={testResult.isRemote}
+                  level={testResult.level}
+                  label={testResult.label}
+                  fee={testResult.fee}
+                  matchedCity={testResult.matchedCity}
+                  matchedDistrict={testResult.matchedDistrict}
+                  confidence={testResult.confidence}
+                />
+                <div className="text-xs text-muted-foreground bg-muted/50 rounded p-2 space-y-0.5">
+                  <p>判別方式：{testResult.matchMethod === "zipcode" ? "郵遞區號比對" : testResult.matchMethod === "address_parse" ? "地址解析" : "模糊匹配"}</p>
+                  {testResult.matchedZipCode && <p>匹配郵遞區號：{testResult.matchedZipCode}</p>}
+                  <p>信心度：{testResult.confidence === "high" ? "高" : testResult.confidence === "medium" ? "中" : "低"}</p>
+                </div>
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -698,31 +814,62 @@ function AdminRatesContent() {
 
       {/* ─── Add/Edit Remote Area Dialog ─── */}
       <Dialog open={showAddArea} onOpenChange={setShowAddArea}>
-        <DialogContent>
+        <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>{editingAreaId ? "編輯偏遠地區" : "新增偏遠地區"}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>地區名稱（選填，用於備註）</Label>
+              <Label>地區名稱 *</Label>
               <Input value={newAreaName} onChange={(e) => setNewAreaName(e.target.value)} placeholder="例如：花東偏遠地區" className="mt-1" />
             </div>
-            <div>
-              <Label>派送費（每立方米 / TWD）</Label>
-              <div className="relative mt-1">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
-                <Input type="number" value={newAreaFee} onChange={(e) => setNewAreaFee(Number(e.target.value))} className="pl-10" placeholder="2000" />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/方</span>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>偏遠等級</Label>
+                <select
+                  value={newAreaLevel}
+                  onChange={(e) => setNewAreaLevel(e.target.value as any)}
+                  className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                >
+                  <option value="normal">一般地區</option>
+                  <option value="remote_1">本島偏遠地區</option>
+                  <option value="remote_2">花東偏遠地區</option>
+                  <option value="island">離島地區</option>
+                </select>
+              </div>
+              <div>
+                <Label>派送費（TWD/方）</Label>
+                <div className="relative mt-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
+                  <Input type="number" value={newAreaFee} onChange={(e) => setNewAreaFee(Number(e.target.value))} className="pl-10" placeholder="2000" />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/方</span>
+                </div>
               </div>
             </div>
             <div>
-              <Label>包含地區</Label>
+              <Label>郵遞區號（用於自動判別）</Label>
+              <p className="text-xs text-muted-foreground mt-0.5 mb-1">輸入 3 碼郵遞區號，用逗號、空格或換行分隔</p>
+              <textarea
+                value={newAreaZipCodes}
+                onChange={(e) => setNewAreaZipCodes(e.target.value)}
+                placeholder="例如：972, 974, 975, 976"
+                rows={3}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              {newAreaZipCodes && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  已輸入 {newAreaZipCodes.split(/[,，、\n\s]/).filter(s => /^\d{3}$/.test(s.trim())).length} 個有效郵遞區號
+                </p>
+              )}
+            </div>
+            <div>
+              <Label>包含地區名稱（選填，用於顯示）</Label>
               <p className="text-xs text-muted-foreground mt-0.5 mb-1">多個地區請用逗號、頓號或換行分隔</p>
               <textarea
                 value={newAreaLocations}
                 onChange={(e) => setNewAreaLocations(e.target.value)}
                 placeholder="例如：花蓮市、吉安鄉、新城鄉"
-                rows={3}
+                rows={2}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>

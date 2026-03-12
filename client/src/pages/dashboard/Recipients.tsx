@@ -7,8 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Users, Plus, Loader2, Trash2, Edit, Star } from "lucide-react";
-import { useState } from "react";
+import { Users, Plus, Loader2, Trash2, Edit, Star, MapPin } from "lucide-react";
+import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
+import { useState, useRef } from "react";
 import { toast } from "sonner";
 
 export default function Recipients() {
@@ -65,28 +66,76 @@ function RecipientsContent() {
 
   const items = (data as any[]) ?? [];
 
-  const RecipientForm = ({ onSubmit, defaults, isPending, submitLabel }: any) => (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div><Label>姓名 *</Label><Input name="name" required defaultValue={defaults?.name} /></div>
-      <div><Label>電話 *</Label><Input name="phone" required defaultValue={defaults?.phone} /></div>
-      <div><Label>地址 *</Label><Textarea name="address" required defaultValue={defaults?.address} /></div>
-      <div><Label>身分證字號 *</Label><Input name="idNumber" required defaultValue={defaults?.idNumber} /></div>
-      <div className="grid grid-cols-2 gap-4">
-        <div><Label>統一編號</Label><Input name="taxId" defaultValue={defaults?.taxId} /></div>
-        <div><Label>發票抬頭</Label><Input name="invoiceTitle" defaultValue={defaults?.invoiceTitle} /></div>
-      </div>
-      <label className="flex items-center gap-2 cursor-pointer">
-        <input type="checkbox" name="isDefault" defaultChecked={defaults?.isDefault} className="rounded" />
-        <span className="text-sm">設為預設收件人</span>
-      </label>
-      <DialogFooter>
-        <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-        <Button type="submit" disabled={isPending}>
-          {isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}{submitLabel}
-        </Button>
-      </DialogFooter>
-    </form>
-  );
+  const RecipientForm = ({ onSubmit, defaults, isPending, submitLabel }: any) => {
+    const [addrRemoteResult, setAddrRemoteResult] = useState<any>(null);
+    const [addrDetecting, setAddrDetecting] = useState(false);
+    const addrDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const detectMut = trpc.calculator.detectRemoteArea.useMutation();
+
+    return (
+      <form onSubmit={onSubmit} className="space-y-4">
+        <div><Label>姓名 *</Label><Input name="name" required defaultValue={defaults?.name} /></div>
+        <div><Label>電話 *</Label><Input name="phone" required defaultValue={defaults?.phone} /></div>
+        <div>
+          <Label className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5" />
+            地址 * <span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
+          </Label>
+          <div className="relative mt-1">
+            <Textarea
+              name="address"
+              required
+              defaultValue={defaults?.address}
+              placeholder="請輸入完整地址，例如：花蓮縣壽豐鄉..."
+              onChange={(e) => {
+                const addr = e.target.value;
+                if (addrDebounceRef.current) clearTimeout(addrDebounceRef.current);
+                if (addr.length < 2) { setAddrRemoteResult(null); return; }
+                addrDebounceRef.current = setTimeout(async () => {
+                  setAddrDetecting(true);
+                  try {
+                    const result = await detectMut.mutateAsync({ address: addr });
+                    setAddrRemoteResult(result);
+                  } catch { setAddrRemoteResult(null); }
+                  finally { setAddrDetecting(false); }
+                }, 600);
+              }}
+            />
+            {addrDetecting && <Loader2 className="absolute right-2 top-2 h-4 w-4 animate-spin text-muted-foreground" />}
+          </div>
+          {addrRemoteResult && addrRemoteResult.matchMethod !== "none" && (
+            <div className="mt-2">
+              <RemoteAreaBadge
+                isRemote={addrRemoteResult.isRemote}
+                level={addrRemoteResult.level}
+                label={addrRemoteResult.label}
+                fee={addrRemoteResult.fee}
+                matchedCity={addrRemoteResult.matchedCity}
+                matchedDistrict={addrRemoteResult.matchedDistrict}
+                confidence={addrRemoteResult.confidence}
+                compact
+              />
+            </div>
+          )}
+        </div>
+        <div><Label>身分證字號 *</Label><Input name="idNumber" required defaultValue={defaults?.idNumber} /></div>
+        <div className="grid grid-cols-2 gap-4">
+          <div><Label>統一編號</Label><Input name="taxId" defaultValue={defaults?.taxId} /></div>
+          <div><Label>發票抬頭</Label><Input name="invoiceTitle" defaultValue={defaults?.invoiceTitle} /></div>
+        </div>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" name="isDefault" defaultChecked={defaults?.isDefault} className="rounded" />
+          <span className="text-sm">設為預設收件人</span>
+        </label>
+        <DialogFooter>
+          <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+          <Button type="submit" disabled={isPending}>
+            {isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}{submitLabel}
+          </Button>
+        </DialogFooter>
+      </form>
+    );
+  };
 
   return (
     <div className="space-y-6">

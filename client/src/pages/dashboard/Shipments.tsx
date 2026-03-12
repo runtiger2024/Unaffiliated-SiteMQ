@@ -8,7 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, Clock, CreditCard, Wallet, ChevronDown, ChevronUp } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, Clock, CreditCard, Wallet, ChevronDown, ChevronUp, Search, MapPin } from "lucide-react";
+import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 
@@ -102,6 +103,10 @@ function ShipmentsContent() {
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
   const [proofUploading, setProofUploading] = useState(false);
   const proofInputRef = useRef<HTMLInputElement>(null);
+  const [shipRemoteResult, setShipRemoteResult] = useState<any>(null);
+  const [shipAddrDetecting, setShipAddrDetecting] = useState(false);
+  const shipAddrDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const detectRemoteMutation = trpc.calculator.detectRemoteArea.useMutation();
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
@@ -270,9 +275,57 @@ function ShipmentsContent() {
                   <div><Label>電話 *</Label><Input name="phone" required /></div>
                 </div>
                 <div><Label>身分證字號 *</Label><Input name="idNumber" required placeholder="A123456789" /></div>
-                <div><Label>收件地址 *</Label>
-                  <Input name="areaSearch" placeholder="縣市/區域" className="mb-2" />
-                  <Textarea name="streetAddress" placeholder="詳細地址" required />
+                <div>
+                  <Label className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5" />
+                    收件地址 * <span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
+                  </Label>
+                  <div className="relative mt-1">
+                    <Textarea
+                      name="streetAddress"
+                      placeholder="請輸入完整地址，例如：花蓮縣壽豐鄉志學村..."
+                      required
+                      onChange={(e) => {
+                        const addr = e.target.value;
+                        if (shipAddrDebounceRef.current) clearTimeout(shipAddrDebounceRef.current);
+                        if (addr.length < 2) {
+                          setShipRemoteResult(null);
+                          setDeliveryRate("0");
+                          return;
+                        }
+                        shipAddrDebounceRef.current = setTimeout(async () => {
+                          setShipAddrDetecting(true);
+                          try {
+                            const result = await detectRemoteMutation.mutateAsync({ address: addr });
+                            setShipRemoteResult(result);
+                            setDeliveryRate(String(result.fee || 0));
+                          } catch {
+                            setShipRemoteResult(null);
+                          } finally {
+                            setShipAddrDetecting(false);
+                          }
+                        }, 600);
+                      }}
+                    />
+                    {shipAddrDetecting && (
+                      <Loader2 className="absolute right-2 top-2 h-4 w-4 animate-spin text-muted-foreground" />
+                    )}
+                  </div>
+                  <input type="hidden" name="areaSearch" value="" />
+                  {shipRemoteResult && shipRemoteResult.matchMethod !== "none" && (
+                    <div className="mt-2">
+                      <RemoteAreaBadge
+                        isRemote={shipRemoteResult.isRemote}
+                        level={shipRemoteResult.level}
+                        label={shipRemoteResult.label}
+                        fee={shipRemoteResult.fee}
+                        matchedCity={shipRemoteResult.matchedCity}
+                        matchedDistrict={shipRemoteResult.matchedDistrict}
+                        confidence={shipRemoteResult.confidence}
+                        compact
+                      />
+                    </div>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div><Label>統一編號</Label><Input name="taxId" /></div>
@@ -280,29 +333,19 @@ function ShipmentsContent() {
                 </div>
               </div>
 
-              {/* Step 3: 偏遠地區派送 */}
-              <div className="border rounded-lg p-4 space-y-3">
-                <h3 className="font-semibold text-sm">偏遠地區派送</h3>
-                <select
-                  className="w-full border rounded-md px-3 py-2 text-sm bg-background"
-                  value={deliveryRate}
-                  onChange={(e) => setDeliveryRate(e.target.value)}
-                >
-                  <option value="0">一般地區 (免加價)</option>
-                  {Object.entries(REMOTE_AREAS).filter(([k]) => k !== "0").map(([fee, areas]) => (
-                    <optgroup key={fee} label={`加收 $${fee}/方`}>
-                      {areas.map(area => (
-                        <option key={area} value={fee}>{area}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-                {parseInt(deliveryRate) > 0 && (
-                  <p className="text-sm text-amber-600 bg-amber-50 p-2 rounded">
-                    偏遠地區派送費 NT$ {deliveryRate}/方
+              {/* Step 3: 偏遠地區派送（自動判別） */}
+              {shipRemoteResult && shipRemoteResult.isRemote && (
+                <div className="border border-amber-200 rounded-lg p-4 bg-amber-50/50 space-y-2">
+                  <h3 className="font-semibold text-sm text-amber-700 flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4" />
+                    偏遠地區派送費用
+                  </h3>
+                  <p className="text-sm text-amber-600">
+                    系統判別您的收件地址為 <span className="font-semibold">{shipRemoteResult.label}</span>，
+                    將加收偏遠地區派送費 NT${shipRemoteResult.fee}/方。
                   </p>
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Step 4: 附加服務 */}
               <div className="border rounded-lg p-4 space-y-3">

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getSettingByKey, upsertSetting, createQuote, getQuoteById, getMemberLevelByCode, listMemberLevels } from "../db";
+import { detectRemoteArea, detectByZipCode, getAllCities, getDistrictsByCity } from "@shared/remoteAreaDetector";
+import { DEFAULT_REMOTE_ZIPCODES } from "@shared/remoteAreaData";
+import type { RemoteAreaConfig } from "@shared/remoteAreaDetector";
 
 // ─── Default Config (fallback when DB is empty) ───
 // Each category has both weightRate ($/KG) and volumeRate ($/材)
@@ -279,4 +282,54 @@ export const calculatorRouter = router({
       if (!quote) throw new Error("估價單不存在");
       return quote;
     }),
+
+  // ─── 偏遠地區自動判別 ───
+  detectRemoteArea: publicProcedure
+    .input(z.object({ address: z.string().min(1) }))
+    .mutation(async ({ input }) => {
+      const config = await loadRemoteAreaConfig();
+      return detectRemoteArea(input.address, config);
+    }),
+
+  // ─── 根據郵遞區號判別 ───
+  detectByZipCode: publicProcedure
+    .input(z.object({ zipCode: z.string().length(3) }))
+    .query(async ({ input }) => {
+      const config = await loadRemoteAreaConfig();
+      return detectByZipCode(input.zipCode, config);
+    }),
+
+  // ─── 取得所有縣市列表 ───
+  getCities: publicProcedure.query(() => getAllCities()),
+
+  // ─── 取得指定縣市的鄉鎮市區 ───
+  getDistricts: publicProcedure
+    .input(z.object({ city: z.string().min(1) }))
+    .query(({ input }) => getDistrictsByCity(input.city)),
+
+  // ─── 取得偏遠地區設定（含郵遞區號對照） ───
+  getRemoteAreaConfig: publicProcedure.query(async () => {
+    const config = await loadRemoteAreaConfig();
+    return config;
+  }),
 });
+
+// ─── Helper: 載入偏遠地區設定 ───
+async function loadRemoteAreaConfig(): Promise<RemoteAreaConfig> {
+  const setting = await getSettingByKey("remote_area_zipcodes");
+  if (setting?.value) {
+    const parsed = typeof setting.value === "string" ? JSON.parse(setting.value) : setting.value;
+    if (parsed?.zones && Array.isArray(parsed.zones)) {
+      return parsed as RemoteAreaConfig;
+    }
+  }
+  // Fallback: 從 DEFAULT_REMOTE_ZIPCODES 轉換
+  const zones = Object.entries(DEFAULT_REMOTE_ZIPCODES).map(([id, data]) => ({
+    id,
+    label: data.label,
+    level: data.level,
+    fee: data.fee,
+    zipCodes: data.zipCodes,
+  }));
+  return { zones };
+}
