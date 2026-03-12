@@ -408,17 +408,24 @@ export const shipmentsRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "此狀態的集運單無法取消" });
       }
 
-      // Refund wallet if paid by wallet
-      if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+      // Refund to wallet only if payment was made (not PENDING_PAYMENT = not yet paid)
+      // PENDING_PAYMENT means the user hasn't paid yet, so no refund needed
+      // For AWAITING_REVIEW and PENDING statuses, payment was already made
+      const wasPaid = shipment.status !== "PENDING_PAYMENT" && shipment.paymentProof;
+      if (wasPaid && shipment.totalCost && Number(shipment.totalCost) > 0) {
         const wallet = await getOrCreateWallet(shipment.userId);
-        await atomicAddBalance(wallet.id, String(shipment.totalCost));
+        const balanceBefore = wallet.balance;
+        const refundNote = shipment.paymentProof === "WALLET_PAY"
+          ? `取消集運單退款: ${shipment.shipmentNo}`
+          : `取消集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
+        const updatedWallet = await atomicAddBalance(wallet.id, String(shipment.totalCost));
         await createTransaction({
           walletId: wallet.id,
           type: "REFUND",
           amount: String(shipment.totalCost),
-          balanceBefore: wallet.balance,
-          balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-          description: `取消集運單退款: ${shipment.shipmentNo}`,
+          balanceBefore,
+          balanceAfter: updatedWallet?.balance ?? String(Number(balanceBefore) + Number(shipment.totalCost)),
+          description: refundNote,
           status: "COMPLETED",
         });
       }
@@ -426,15 +433,16 @@ export const shipmentsRouter = router({
       // Refund points if used
       const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
       if (pointsUsed > 0) {
-        const wallet = await getOrCreateWallet(shipment.userId);
-        await atomicAddPoints(wallet.id, String(pointsUsed));
+        const wallet2 = await getOrCreateWallet(shipment.userId);
+        const pointsBefore = wallet2.points;
+        await atomicAddPoints(wallet2.id, String(pointsUsed));
         await createTransaction({
-          walletId: wallet.id,
+          walletId: wallet2.id,
           type: "POINTS_EARN",
           amount: "0",
           pointsChange: pointsUsed,
-          balanceBefore: wallet.points,
-          balanceAfter: String(Number(wallet.points) + pointsUsed),
+          balanceBefore: pointsBefore,
+          balanceAfter: String(Number(pointsBefore) + pointsUsed),
           description: `取消集運單退還積分: ${shipment.shipmentNo}`,
           status: "COMPLETED",
         });
@@ -459,17 +467,22 @@ export const shipmentsRouter = router({
         if (!shipment || shipment.userId !== ctx.user.id) { skipped.push(id); continue; }
         if (!["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"].includes(shipment.status)) { skipped.push(id); continue; }
 
-        // Refund wallet if paid by wallet
-        if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+        // Refund to wallet only if payment was made (not PENDING_PAYMENT = not yet paid)
+        const wasPaid = shipment.status !== "PENDING_PAYMENT" && shipment.paymentProof;
+        if (wasPaid && shipment.totalCost && Number(shipment.totalCost) > 0) {
           const wallet = await getOrCreateWallet(shipment.userId);
-          await atomicAddBalance(wallet.id, String(shipment.totalCost));
+          const balanceBefore = wallet.balance;
+          const refundNote = shipment.paymentProof === "WALLET_PAY"
+            ? `取消集運單退款: ${shipment.shipmentNo}`
+            : `取消集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
+          const updatedWallet = await atomicAddBalance(wallet.id, String(shipment.totalCost));
           await createTransaction({
             walletId: wallet.id,
             type: "REFUND",
             amount: String(shipment.totalCost),
-            balanceBefore: wallet.balance,
-            balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-            description: `取消集運單退款: ${shipment.shipmentNo}`,
+            balanceBefore,
+            balanceAfter: updatedWallet?.balance ?? String(Number(balanceBefore) + Number(shipment.totalCost)),
+            description: refundNote,
             status: "COMPLETED",
           });
         }

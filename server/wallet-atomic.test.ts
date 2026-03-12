@@ -144,12 +144,12 @@ describe("Wallet router", () => {
     ).rejects.toThrow();
   });
 
-  it("withdraw checks balance sufficiency", async () => {
+  it("withdraw is disabled (feature removed)", async () => {
     const ctx = createUserContext();
     const caller = appRouter.createCaller(ctx);
-    // Try to withdraw a very large amount
+    // Withdraw is now disabled - should return FORBIDDEN error
     await expect(
       caller.wallet.withdraw({ amount: "99999999", bankInfo: "Test Bank" })
-    ).rejects.toThrow("餘額不足");
+    ).rejects.toThrow("錢包餘額僅限消費使用，不支援提款功能");
   });
 });

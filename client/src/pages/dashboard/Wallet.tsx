@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Wallet as WalletIcon, Plus, Minus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info } from "lucide-react";
+import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle } from "lucide-react";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 
@@ -15,8 +15,9 @@ const TX_TYPE_MAP: Record<string, { label: string; icon: any; color: string }> =
   WITHDRAWAL: { label: "提款", icon: ArrowUpRight, color: "text-red-600" },
   PAYMENT: { label: "付款", icon: ArrowUpRight, color: "text-red-600" },
   REFUND: { label: "退款", icon: ArrowDownRight, color: "text-green-600" },
-  REWARD: { label: "推薦獎勵", icon: Star, color: "text-amber-600" },
-  POINTS_REWARD: { label: "積分獎勵", icon: Star, color: "text-purple-600" },
+  REWARD: { label: "推薦獎勵", icon: ArrowDownRight, color: "text-amber-600" },
+  POINTS_REWARD: { label: "積分獎勵", icon: ArrowDownRight, color: "text-purple-600" },
+  POINTS_EARN: { label: "積分退還", icon: ArrowDownRight, color: "text-purple-600" },
 };
 
 const TX_STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -38,7 +39,6 @@ function WalletContent() {
   const [page, setPage] = useState(1);
   const [txFilter, setTxFilter] = useState<string | undefined>();
   const [showDeposit, setShowDeposit] = useState(false);
-  const [showWithdraw, setShowWithdraw] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const proofRef = useRef<HTMLInputElement>(null);
@@ -54,15 +54,6 @@ function WalletContent() {
       setShowDeposit(false);
       setProofFile(null);
       setProofPreview(null);
-      utils.wallet.my.invalidate();
-      utils.wallet.transactions.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
-  const withdrawMutation = trpc.wallet.withdraw.useMutation({
-    onSuccess: () => {
-      toast.success("提款申請已提交，等待審核");
-      setShowWithdraw(false);
       utils.wallet.my.invalidate();
       utils.wallet.transactions.invalidate();
     },
@@ -97,16 +88,6 @@ function WalletContent() {
       amount: fd.get("amount") as string,
       paymentMethod: "BANK_TRANSFER",
       proofImageBase64: proofBase64,
-      note: (fd.get("note") as string) || undefined,
-    });
-  };
-
-  const handleWithdraw = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    withdrawMutation.mutate({
-      amount: fd.get("amount") as string,
-      bankInfo: fd.get("bankInfo") as string,
       note: (fd.get("note") as string) || undefined,
     });
   };
@@ -155,50 +136,89 @@ function WalletContent() {
                 <DialogContent className="max-w-md">
                   <DialogHeader><DialogTitle>錢包儲值</DialogTitle></DialogHeader>
                   <form onSubmit={handleDeposit} className="space-y-4">
+                    {/* Important Notice */}
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm space-y-1.5">
+                      <p className="font-semibold text-amber-700 flex items-center gap-1.5">
+                        <AlertTriangle className="h-4 w-4 flex-shrink-0" />重要聲明
+                      </p>
+                      <ul className="text-amber-700 space-y-1 text-xs list-disc list-inside">
+                        <li>錢包餘額<strong>僅限消費使用</strong>，不可提現或轉出</li>
+                        <li>儲值後<strong>不可轉讓</strong>給其他帳號</li>
+                        <li>儲值金額<strong>不可兌換現金</strong>，亦不計息</li>
+                        <li>帳號停用時，未使用餘額依本公司條款處理</li>
+                      </ul>
+                    </div>
+
                     {/* Bank Info */}
-                    {bankInfo && (
-                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm space-y-1">
-                        <p className="font-semibold text-blue-700 flex items-center gap-1"><Info className="h-3.5 w-3.5" />請轉帳至以下帳戶</p>
-                        {bankInfo.bankName && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-muted-foreground">銀行：</span>
-                            <span className="font-medium">{bankInfo.bankName}</span>
-                          </div>
-                        )}
-                        {bankInfo.accountNumber && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-muted-foreground">帳號：</span>
-                            <div className="flex items-center gap-1">
-                              <span className="font-mono font-medium">{bankInfo.accountNumber}</span>
-                              <button type="button" onClick={() => copyText(bankInfo.accountNumber)} className="text-blue-600 hover:text-blue-800">
-                                <Copy className="h-3.5 w-3.5" />
-                              </button>
+                    {bankInfo ? (
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm space-y-2">
+                        <p className="font-semibold text-blue-700 flex items-center gap-1.5">
+                          <Info className="h-4 w-4 flex-shrink-0" />請轉帳至以下帳戶
+                        </p>
+                        <div className="space-y-1.5">
+                          {bankInfo.bankName && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground text-xs">銀行</span>
+                              <span className="font-medium text-sm">{bankInfo.bankName}</span>
                             </div>
-                          </div>
-                        )}
-                        {bankInfo.accountName && (
-                          <div className="flex items-center justify-between">
-                            <span className="text-muted-foreground">戶名：</span>
-                            <span className="font-medium">{bankInfo.accountName}</span>
-                          </div>
-                        )}
+                          )}
+                          {bankInfo.branchName && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground text-xs">分行</span>
+                              <span className="font-medium text-sm">{bankInfo.branchName}</span>
+                            </div>
+                          )}
+                          {bankInfo.accountNumber && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground text-xs">帳號</span>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono font-semibold text-sm tracking-wider">{bankInfo.accountNumber}</span>
+                                <button type="button" onClick={() => copyText(bankInfo.accountNumber)}
+                                  className="text-blue-600 hover:text-blue-800 transition-colors">
+                                  <Copy className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                          {bankInfo.accountName && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground text-xs">戶名</span>
+                              <span className="font-medium text-sm">{bankInfo.accountName}</span>
+                            </div>
+                          )}
+                          {bankInfo.swiftCode && (
+                            <div className="flex items-center justify-between">
+                              <span className="text-muted-foreground text-xs">SWIFT</span>
+                              <span className="font-mono font-medium text-sm">{bankInfo.swiftCode}</span>
+                            </div>
+                          )}
+                        </div>
+                        <p className="text-xs text-blue-600 mt-1">轉帳完成後，請填寫金額並上傳轉帳截圖，管理員審核後將自動入帳</p>
+                      </div>
+                    ) : (
+                      <div className="bg-muted/50 border rounded-lg p-3 text-sm text-center text-muted-foreground">
+                        <Info className="h-4 w-4 mx-auto mb-1" />
+                        請聯繫客服取得收款帳號資訊
                       </div>
                     )}
+
                     <div>
-                      <Label>儲值金額 (NT$) *</Label>
-                      <Input name="amount" type="number" min="1" step="1" required placeholder="請輸入金額" />
+                      <Label>儲值金額 (NT$) <span className="text-red-500">*</span></Label>
+                      <Input name="amount" type="number" min="1" step="1" required placeholder="請輸入轉帳金額" className="mt-1" />
                     </div>
+
                     {/* Proof Upload */}
                     <div>
-                      <Label>轉帳憑證（選填）</Label>
+                      <Label>轉帳憑證截圖 <span className="text-muted-foreground text-xs">（建議上傳）</span></Label>
                       <div className="mt-1">
                         <input type="file" ref={proofRef} accept="image/*" onChange={handleProofChange} className="hidden" />
                         {proofPreview ? (
                           <div className="relative">
                             <img src={proofPreview} alt="憑證預覽" className="w-full max-h-40 object-contain rounded-lg border" />
-                            <button type="button" className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 text-xs"
+                            <button type="button"
+                              className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600"
                               onClick={() => { setProofFile(null); setProofPreview(null); if (proofRef.current) proofRef.current.value = ""; }}>
-                              &times;
+                              ×
                             </button>
                           </div>
                         ) : (
@@ -210,46 +230,17 @@ function WalletContent() {
                         )}
                       </div>
                     </div>
-                    <div>
-                      <Label>備註</Label>
-                      <Textarea name="note" placeholder="轉帳後五碼、轉帳時間等資訊" />
-                    </div>
-                    <DialogFooter>
-                      <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                      <Button type="submit" disabled={depositMutation.isPending}>
-                        {depositMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}提交儲值
-                      </Button>
-                    </DialogFooter>
-                  </form>
-                </DialogContent>
-              </Dialog>
 
-              <Dialog open={showWithdraw} onOpenChange={setShowWithdraw}>
-                <DialogTrigger asChild>
-                  <Button variant="outline" size="sm"><Minus className="h-4 w-4 mr-1" />提款</Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader><DialogTitle>提款申請</DialogTitle></DialogHeader>
-                  <form onSubmit={handleWithdraw} className="space-y-4">
-                    <div className="bg-muted/50 rounded-lg p-3 text-sm">
-                      <p>目前可提款餘額：<strong className="text-primary">NT$ {balance.toLocaleString()}</strong></p>
-                    </div>
                     <div>
-                      <Label>提款金額 (NT$) *</Label>
-                      <Input name="amount" type="number" min="1" max={balance} step="1" required />
+                      <Label>備註 <span className="text-muted-foreground text-xs">（轉帳後五碼、轉帳時間等）</span></Label>
+                      <Textarea name="note" placeholder="例：轉帳後五碼 12345，轉帳時間 14:30" className="mt-1" />
                     </div>
-                    <div>
-                      <Label>銀行帳戶資訊 *</Label>
-                      <Textarea name="bankInfo" required placeholder="銀行名稱、分行、帳號、戶名" />
-                    </div>
-                    <div>
-                      <Label>備註</Label>
-                      <Textarea name="note" />
-                    </div>
+
                     <DialogFooter>
-                      <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                      <Button type="submit" disabled={withdrawMutation.isPending}>
-                        {withdrawMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}提交提款
+                      <DialogClose asChild><Button variant="outline" type="button">取消</Button></DialogClose>
+                      <Button type="submit" disabled={depositMutation.isPending}>
+                        {depositMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                        提交儲值申請
                       </Button>
                     </DialogFooter>
                   </form>
@@ -282,12 +273,14 @@ function WalletContent() {
       {/* Transactions */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="text-lg">交易紀錄</CardTitle>
             <div className="flex gap-1 flex-wrap">
-              <Button variant={!txFilter ? "default" : "outline"} size="sm" className="text-xs h-7" onClick={() => { setTxFilter(undefined); setPage(1); }}>全部</Button>
+              <Button variant={!txFilter ? "default" : "outline"} size="sm" className="text-xs h-7"
+                onClick={() => { setTxFilter(undefined); setPage(1); }}>全部</Button>
               {Object.entries(TX_TYPE_MAP).map(([key, { label }]) => (
-                <Button key={key} variant={txFilter === key ? "default" : "outline"} size="sm" className="text-xs h-7" onClick={() => { setTxFilter(key); setPage(1); }}>{label}</Button>
+                <Button key={key} variant={txFilter === key ? "default" : "outline"} size="sm" className="text-xs h-7"
+                  onClick={() => { setTxFilter(key); setPage(1); }}>{label}</Button>
               ))}
             </div>
           </div>
@@ -302,6 +295,7 @@ function WalletContent() {
                 const statusInfo = TX_STATUS_MAP[tx.status] ?? { label: tx.status, color: "bg-gray-100 text-gray-700" };
                 const Icon = typeInfo.icon ?? ArrowUpRight;
                 const amount = parseFloat(tx.amount);
+                const pointsChange = tx.pointsChange ? parseFloat(tx.pointsChange) : 0;
                 return (
                   <div key={tx.id} className="flex items-center justify-between py-3 border-b last:border-0">
                     <div className="flex items-center gap-3">
@@ -317,9 +311,15 @@ function WalletContent() {
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className={`font-semibold ${amount >= 0 ? "text-green-600" : "text-red-600"}`}>
-                        {amount >= 0 ? "+" : ""}NT$ {Math.abs(amount).toLocaleString()}
-                      </p>
+                      {pointsChange !== 0 ? (
+                        <p className={`font-semibold text-sm ${pointsChange > 0 ? "text-purple-600" : "text-red-600"}`}>
+                          {pointsChange > 0 ? "+" : ""}{pointsChange.toLocaleString()} 積分
+                        </p>
+                      ) : (
+                        <p className={`font-semibold text-sm ${amount >= 0 ? "text-green-600" : "text-red-600"}`}>
+                          {amount >= 0 ? "+" : ""}NT$ {Math.abs(amount).toLocaleString()}
+                        </p>
+                      )}
                       <span className={`text-[10px] px-1.5 py-0.5 rounded ${statusInfo.color}`}>{statusInfo.label}</span>
                     </div>
                   </div>
@@ -328,7 +328,7 @@ function WalletContent() {
               {txTotal > 20 && (
                 <div className="flex justify-center gap-2 pt-4">
                   <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-                  <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
+                  <span className="text-sm text-muted-foreground self-center">第 {page} 頁，共 {Math.ceil(txTotal / 20)} 頁</span>
                   <Button variant="outline" size="sm" disabled={txItems.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
                 </div>
               )}

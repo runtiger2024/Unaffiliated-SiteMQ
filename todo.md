@@ -632,3 +632,42 @@
 ### 測試
 - [x] 新增 3 個匯出測試（基本匯出/狀態篩選/日期範圍）
 - [x] 全部 209 個測試通過（17 個測試檔案）
+
+## V21 錢包功能優化 + 深度代碼審查
+
+### 1. 移除提款功能
+- [x] 客戶端 Wallet.tsx 移除提款按鈕和提款對話框
+- [x] 後端 wallet router 停用 withdraw 端點（回傳 FORBIDDEN 錯誤）
+- [x] 管理端 AdminWallet 保留提款審核功能（對於舊資料）
+
+### 2. 儲値改為顯示公司收款帳號
+- [x] 客戶端 Wallet.tsx 儲値對話框已顯示公司收款帳號（銀行名/分行/帳號/戶名/SWIFT）
+- [x] 對話框已顯示重要聲明（不可提現/不可轉讓/不可兌換現金/帳號停用處理）
+- [x] 儲値後提示資訊更清晰（轉帳後對話框說明審核流程）
+- [x] 管理端系統設定已有 bank_info 設定（包含 branchName/swiftCode 欄位）
+
+### 3. 非錢包支付退款邏輯
+- [x] shipments.cancel: 無論何種支付方式，退回時費用都退入錢包
+- [x] shipments.batchCancel: 無論何種支付方式，退回時費用都退入錢包
+- [x] admin.rejectShipment: 無論何種支付方式，退回時費用都退入錢包
+- [x] admin.updateStatus CANCELLED: 無論何種支付方式，退回時費用都退入錢包
+- [x] admin.batchDelete: 無論何種支付方式，退回時費用都退入錢包
+- [x] 轉帳退款交易記錄備註說明「轉帳退入錢包」
+
+### 4. 深度代碼審查
+- [ ] 檢查所有 tRPC 端點的錯誤處理
+- [ ] 檢查資料庫查詢效能（N+1 問題）
+- [ ] 檢查前端 loading/error 狀態處理
+- [ ] 檢查型別安全性
+
+### 測試
+- [ ] 全部測試通過
+
+### 4. 深度代碼審查結果
+- [x] TypeScript 無錯誤（npx tsc --noEmit 通過）
+- [x] 檢查公開端點安全性（publicProcedure 僅用於合理的公開資料）
+- [x] 檢查硬編碼密碼（無）
+- [x] 檢查 console.log 在生產代碼（無）
+- [x] 檢查 TODO/FIXME 註解（無）
+- [x] 修復退款交易記錄中 balanceBefore/After 使用舊錢包資料的問題
+- [x] 修復原子操作返回值使用（atomicAddBalance 返回更新後錢包）

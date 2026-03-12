@@ -198,9 +198,12 @@ export const adminRouter = router({
           for (const pkg of pkgs) {
             await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
           }
-          // Refund wallet if paid by wallet
-          if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+          // Refund to wallet regardless of payment method (WALLET or TRANSFER)
+          if (shipment.totalCost && Number(shipment.totalCost) > 0) {
             const wallet = await getOrCreateWallet(shipment.userId);
+            const refundNote = shipment.paymentProof === "WALLET_PAY"
+              ? `管理員取消集運單退款: ${shipment.shipmentNo}`
+              : `管理員取消集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
             await atomicAddBalance(wallet.id, String(shipment.totalCost));
             await createTransaction({
               walletId: wallet.id,
@@ -208,7 +211,7 @@ export const adminRouter = router({
               amount: String(shipment.totalCost),
               balanceBefore: wallet.balance,
               balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-              description: `管理員取消集運單退款: ${shipment.shipmentNo}`,
+              description: refundNote,
               status: "COMPLETED",
             });
           }
@@ -245,9 +248,13 @@ export const adminRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "此狀態的集運單無法退回" });
         }
 
-        // 1. Refund wallet balance if paid by wallet
-        if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+        // 1. Refund to wallet regardless of payment method (WALLET or TRANSFER)
+        // If paid by transfer, refund goes to wallet as store credit
+        if (shipment.totalCost && Number(shipment.totalCost) > 0) {
           const wallet = await getOrCreateWallet(shipment.userId);
+          const refundNote = shipment.paymentProof === "WALLET_PAY"
+            ? `集運單退回退款: ${shipment.shipmentNo}`
+            : `集運單退回退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
           await atomicAddBalance(wallet.id, String(shipment.totalCost));
           await createTransaction({
             walletId: wallet.id,
@@ -255,7 +262,7 @@ export const adminRouter = router({
             amount: String(shipment.totalCost),
             balanceBefore: wallet.balance,
             balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-            description: `集運單退回退款: ${shipment.shipmentNo}`,
+            description: refundNote,
             status: "COMPLETED",
           });
         }
@@ -316,9 +323,12 @@ export const adminRouter = router({
           }
           // If not already cancelled/returned, release packages and refund
           if (["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
-            // Refund wallet if paid
-            if (shipment.paymentProof === "WALLET_PAY" && shipment.totalCost && Number(shipment.totalCost) > 0) {
+            // Refund to wallet regardless of payment method (WALLET or TRANSFER)
+            if (shipment.totalCost && Number(shipment.totalCost) > 0) {
               const wallet = await getOrCreateWallet(shipment.userId);
+              const refundNote = shipment.paymentProof === "WALLET_PAY"
+                ? `管理員刪除集運單退款: ${shipment.shipmentNo}`
+                : `管理員刪除集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
               await atomicAddBalance(wallet.id, String(shipment.totalCost));
               await createTransaction({
                 walletId: wallet.id,
@@ -326,7 +336,7 @@ export const adminRouter = router({
                 amount: String(shipment.totalCost),
                 balanceBefore: wallet.balance,
                 balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-                description: `管理員刪除集運單退款: ${shipment.shipmentNo}`,
+                description: refundNote,
                 status: "COMPLETED",
               });
             }

@@ -51,26 +51,19 @@ export const walletRouter = router({
       return { transactionId: txId };
     }),
 
+  // withdraw endpoint is disabled - wallet balance is non-refundable per business policy
   withdraw: protectedProcedure
     .input(
       z.object({
-        amount: z.string().refine((v) => parseFloat(v) > 0, "金額必須大於 0"),
-        bankInfo: z.string().min(1),
-        note: z.string().max(500).optional(),
+        amount: z.string().optional(),
+        bankInfo: z.string().optional(),
+        note: z.string().optional(),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      const wallet = await getOrCreateWallet(ctx.user.id);
-      if (parseFloat(wallet.balance) < parseFloat(input.amount)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "餘額不足" });
-      }
-      const txId = await createTransaction({
-        walletId: wallet.id,
-        type: "WITHDRAWAL",
-        amount: `-${input.amount}`,
-        status: "PENDING",
-        note: `${input.bankInfo}\n${input.note ?? ""}`,
+    .mutation(async () => {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "錢包餘額僅限消費使用，不支援提款功能。如有疑問請聯繫客服。",
       });
-      return { transactionId: txId };
     }),
 });
