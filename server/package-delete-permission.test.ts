@@ -78,15 +78,15 @@ describe("packages.delete - client-side permission control", () => {
     await deletePackage(pkg.id);
   });
 
-  it("rejects deleting PACKING package by client", async () => {
+  it("rejects deleting EXCEPTION package by client", async () => {
     const ctx = createAuthContext(1);
     const caller = appRouter.createCaller(ctx);
     const pkg = await caller.packages.create({
-      trackingNumber: `DEL-PACKING-${Date.now()}`,
-      productName: "打包中測試商品",
+      trackingNumber: `DEL-EXCEPTION-${Date.now()}`,
+      productName: "異常測試商品",
       quantity: 1,
     });
-    await updatePackage(pkg.id, { status: "PACKING" });
+    await updatePackage(pkg.id, { status: "EXCEPTION" });
     await expect(caller.packages.delete({ id: pkg.id })).rejects.toThrow("僅已預報狀態的包裹可由客戶刪除");
     await deletePackage(pkg.id);
   });
@@ -157,15 +157,15 @@ describe("admin.packages.delete - admin permission control", () => {
     expect(result.success).toBe(true);
   });
 
-  it("allows admin to delete PACKING package", async () => {
+  it("allows admin to delete EXCEPTION package", async () => {
     const userCtx = createAuthContext(1);
     const userCaller = appRouter.createCaller(userCtx);
     const pkg = await userCaller.packages.create({
-      trackingNumber: `ADM-DEL-PACKING-${Date.now()}`,
-      productName: "管理員刪除打包中",
+      trackingNumber: `ADM-DEL-EXCEPTION-${Date.now()}`,
+      productName: "管理員刪除異常包裹",
       quantity: 1,
     });
-    await updatePackage(pkg.id, { status: "PACKING" });
+    await updatePackage(pkg.id, { status: "EXCEPTION" });
     const adminCtx = createAdminContext();
     const adminCaller = appRouter.createCaller(adminCtx);
     const result = await adminCaller.admin.packages.delete({ id: pkg.id });

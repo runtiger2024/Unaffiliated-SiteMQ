@@ -88,72 +88,6 @@ describe("impersonate", () => {
   });
 });
 
-// ─── Pack Requests Tests ───
-describe("packRequests", () => {
-  it("requires authentication to create a pack request", async () => {
-    const { ctx } = createPublicContext();
-    const caller = appRouter.createCaller(ctx);
-
-    await expect(
-      caller.packRequests.create({ packageIds: [1, 2] })
-    ).rejects.toThrow();
-  });
-
-  it("requires at least 2 packages for merge", async () => {
-    const { ctx } = createAuthContext("user");
-    const caller = appRouter.createCaller(ctx);
-
-    await expect(
-      caller.packRequests.create({ packageIds: [1] })
-    ).rejects.toThrow();
-  });
-
-  it("requires authentication to view my requests", async () => {
-    const { ctx } = createPublicContext();
-    const caller = appRouter.createCaller(ctx);
-
-    await expect(
-      caller.packRequests.myRequests()
-    ).rejects.toThrow();
-  });
-
-  it("user can view their own requests", async () => {
-    const { ctx } = createAuthContext("user");
-    const caller = appRouter.createCaller(ctx);
-
-    const result = await caller.packRequests.myRequests();
-    expect(Array.isArray(result)).toBe(true);
-  });
-
-  it("requires admin role to list all requests", async () => {
-    const { ctx } = createAuthContext("user");
-    const caller = appRouter.createCaller(ctx);
-
-    await expect(
-      caller.packRequests.list({ page: 1, limit: 20 })
-    ).rejects.toThrow();
-  });
-
-  it("admin can list all pack requests", async () => {
-    const { ctx } = createAuthContext("admin");
-    const caller = appRouter.createCaller(ctx);
-
-    const result = await caller.packRequests.list({ page: 1, limit: 20 });
-    expect(result).toBeDefined();
-    expect(Array.isArray((result as any).data)).toBe(true);
-    expect(typeof (result as any).total).toBe("number");
-  });
-
-  it("requires admin role to update request status", async () => {
-    const { ctx } = createAuthContext("user");
-    const caller = appRouter.createCaller(ctx);
-
-    await expect(
-      caller.packRequests.updateStatus({ id: 1, status: "completed" })
-    ).rejects.toThrow();
-  });
-});
-
 // ─── Package Boxes Tests ───
 describe("packageBoxes", () => {
   it("requires admin role to create a box", async () => {
@@ -215,7 +149,7 @@ describe("admin.badgeCounts", () => {
     await expect(caller.admin.badgeCounts()).rejects.toThrow();
   });
 
-  it("admin can get badge counts with new fields", async () => {
+  it("admin can get badge counts", async () => {
     const { ctx } = createAuthContext("admin");
     const caller = appRouter.createCaller(ctx);
 
@@ -223,8 +157,6 @@ describe("admin.badgeCounts", () => {
     expect(result).toBeDefined();
     expect(typeof result.packages).toBe("number");
     expect(typeof result.shipments).toBe("number");
-    // New V14 fields
     expect(typeof result.forecastPackages).toBe("number");
-    expect(typeof result.packRequests).toBe("number");
   });
 });

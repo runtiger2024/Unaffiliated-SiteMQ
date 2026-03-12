@@ -482,3 +482,16 @@
 - [x] 客戶端包裹列表：非 IN_TRANSIT 狀態的包裹隱藏編輯/刪除按鈕
 - [x] 管理端包裹編輯對話框：新增「刪除包裹」按鈕（含確認提示）
 - [x] 新增 package-delete-permission.test.ts（11 個測試），全部 198 個測試通過
+
+## V15 移除合併打包功能（PackRequests）
+
+### 清理項目
+- [x] 前端：移除 Shipments.tsx 中的 packRequests 查詢和 PACKING 狀態顯示
+- [x] 前端：移除 AdminDashboardLayout 中的合併打包導航項目和紅點
+- [x] 後端：移除 drizzle/schema.ts 中的 pack_requests 表定義
+- [x] 後端：移除 server/db.ts 中的所有 packRequests 相關函式和引用
+- [x] 後端：移除 badgeCounts 中的 packRequests 統計
+- [x] 測試：移除 v14.test.ts 中的 packRequests 測試
+- [x] 測試：移除 wallet-atomic.test.ts 中的 packRequests 測試
+- [x] 測試：修復 package-delete-permission.test.ts 中的 PACKING 狀態測試（改為 EXCEPTION）
+- [x] 全部 152 個測試通過

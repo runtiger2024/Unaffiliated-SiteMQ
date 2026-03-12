@@ -53,7 +53,6 @@ import {
   Crown,
   ShieldCheck,
   PackagePlus,
-  Combine,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -84,7 +83,6 @@ const menuItems = [
   { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings", perm: "ecpay_settings" },
   { icon: Receipt, label: "發票設定", path: "/admin/invoice-settings", perm: "invoice_settings" },
   { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
-  { icon: Combine, label: "合併打包", path: "/admin/pack-requests", perm: "packages" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
 ];
@@ -178,7 +176,6 @@ function AdminDashboardContent({
       "/admin/wallet": Number(bc.transactions || 0),
       "/admin/transfers": Number(bc.transfers || 0),
       "/admin/furniture": Number(bc.furnitureOrders || 0),
-      "/admin/pack-requests": Number(bc.packRequests || 0),
     };
   }, [badgeCounts]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
