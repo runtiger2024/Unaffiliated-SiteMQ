@@ -132,15 +132,16 @@ function WarehouseCard({ info }: { info: any }) {
 }
 
 // ─── Rate Table ───
-function RateTable({ categories }: { categories: Record<string, CategoryRate> }) {
+function RateTable({ categories, categoryOrder }: { categories: Record<string, CategoryRate>; categoryOrder: string[] }) {
   const [expanded, setExpanded] = useState(true);
+  const orderedKeys = categoryOrder.length > 0 ? categoryOrder.filter(k => k in categories) : Object.keys(categories);
   return (
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Tags className="h-5 w-5 text-primary" />
-            <CardTitle className="text-base">收費標準</CardTitle>
+            <CardTitle className="text-base">収費標準</CardTitle>
           </div>
           <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} className="gap-1 text-xs">
             {expanded ? "收起" : "展開"} {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -160,14 +161,18 @@ function RateTable({ categories }: { categories: Record<string, CategoryRate> })
                 </tr>
               </thead>
               <tbody>
-                {Object.entries(categories).map(([key, cat]) => (
+                {orderedKeys.map((key) => {
+                  const cat = categories[key];
+                  if (!cat) return null;
+                  return (
                   <tr key={key} className="border-b last:border-0">
                     <td className="py-2.5 font-medium">{cat.name}</td>
                     <td className="py-2.5 text-muted-foreground text-xs hidden sm:table-cell max-w-[200px] truncate">{cat.description || "-"}</td>
                     <td className="py-2.5 text-right font-mono font-semibold text-primary">${cat.weightRate}</td>
                     <td className="py-2.5 text-right font-mono font-semibold text-primary">${cat.volumeRate}</td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -185,9 +190,9 @@ function RateTable({ categories }: { categories: Record<string, CategoryRate> })
 
 // ─── Item Input Card ───
 function ItemInput({
-  item, index, categories, onUpdate, onRemove, canRemove,
+  item, index, categories, categoryOrder, onUpdate, onRemove, canRemove,
 }: {
-  item: ItemData; index: number; categories: Record<string, CategoryRate>;
+  item: ItemData; index: number; categories: Record<string, CategoryRate>; categoryOrder: string[];
   onUpdate: (id: number, data: Partial<ItemData>) => void;
   onRemove: (id: number) => void; canRemove: boolean;
 }) {
@@ -217,9 +222,11 @@ function ItemInput({
             <Select value={item.type} onValueChange={(v) => onUpdate(item.id, { type: v })}>
               <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {Object.entries(categories).map(([key, cat]) => (
-                  <SelectItem key={key} value={key}>{cat.name}</SelectItem>
-                ))}
+                {(categoryOrder.length > 0 ? categoryOrder : Object.keys(categories)).map((key) => {
+                  const cat = categories[key];
+                  if (!cat) return null;
+                  return <SelectItem key={key} value={key}>{cat.name}</SelectItem>;
+                })}
               </SelectContent>
             </Select>
           </div>
@@ -422,6 +429,14 @@ export default function Home() {
     return config.rates.categories as Record<string, CategoryRate>;
   }, [config]);
 
+  const categoryOrder = useMemo(() => {
+    const rates = config?.rates as any;
+    if (rates?.categoryOrder && Array.isArray(rates.categoryOrder)) {
+      return (rates.categoryOrder as string[]).filter((k: string) => k in (rates.categories || {}));
+    }
+    return Object.keys(categories);
+  }, [config, categories]);
+
   const remoteAreas = useMemo(() => {
     if (!config?.remoteAreas) return {};
     return config.remoteAreas as Record<string, string[]>;
@@ -519,7 +534,7 @@ export default function Home() {
         )}
 
         {/* Rate Table */}
-        {Object.keys(categories).length > 0 && <RateTable categories={categories} />}
+        {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} />}
 
         {/* Calculator Section */}
         <Card>
@@ -543,6 +558,7 @@ export default function Home() {
                 <ItemInput
                   key={item.id} item={item} index={i}
                   categories={categories}
+                  categoryOrder={categoryOrder}
                   onUpdate={updateItem} onRemove={removeItem}
                   canRemove={items.length > 1}
                 />

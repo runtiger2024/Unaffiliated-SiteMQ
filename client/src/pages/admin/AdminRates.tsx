@@ -5,8 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, AlertTriangle, Weight, Ruler } from "lucide-react";
-import { useState, useEffect } from "react";
+import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, Weight, Ruler, Pencil, GripVertical, ArrowUp, ArrowDown, Package } from "lucide-react";
+import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 
 export default function AdminRates() {
@@ -38,6 +38,7 @@ interface RatesConfig {
     OVERWEIGHT_LIMIT: number;
     OVERWEIGHT_FEE: number;
   };
+  categoryOrder?: string[];
 }
 
 function AdminRatesContent() {
@@ -68,16 +69,24 @@ function AdminRatesContent() {
       OVERWEIGHT_LIMIT: 100,
       OVERWEIGHT_FEE: 800,
     },
+    categoryOrder: ["general", "special_a", "special_b", "special_c"],
   });
+
+  // ─── Category Dialog State ───
+  const [showCategoryDialog, setShowCategoryDialog] = useState(false);
+  const [editingCategoryKey, setEditingCategoryKey] = useState<string | null>(null);
+  const [categoryForm, setCategoryForm] = useState({
+    key: "",
+    name: "",
+    description: "",
+    weightRate: 0,
+    volumeRate: 0,
+  });
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
 
   // ─── Remote Areas State ───
   const [remoteAreas, setRemoteAreas] = useState<RemoteAreaItem[]>([
     { id: "0", name: "一般地區（無附加費）", fee: 0, areas: ["一般地區"] },
-    { id: "1800", name: "東勢/新社/石岡/和平", fee: 1800, areas: ["東勢區", "新社區", "石岡區", "和平區"] },
-    { id: "2000", name: "三芝/石門/烏來/坪林", fee: 2000, areas: ["三芝", "石門", "烏來", "坪林"] },
-    { id: "2500", name: "名間/四湖/東勢鄉", fee: 2500, areas: ["名間鄉", "四湖鄉", "東勢鄉"] },
-    { id: "4000", name: "南莊/獅潭/竹山", fee: 4000, areas: ["南莊鄉", "獅潭鄉", "竹山鎮"] },
-    { id: "7000", name: "離島地區", fee: 7000, areas: ["小琉球", "綠島", "蘭嶼"] },
   ]);
 
   const [showAddArea, setShowAddArea] = useState(false);
@@ -85,6 +94,11 @@ function AdminRatesContent() {
   const [newAreaFee, setNewAreaFee] = useState(0);
   const [newAreaLocations, setNewAreaLocations] = useState("");
   const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
+
+  // ─── Ordered category keys ───
+  const orderedKeys = rates.categoryOrder && rates.categoryOrder.length > 0
+    ? rates.categoryOrder.filter(k => k in rates.categories)
+    : Object.keys(rates.categories);
 
   // ─── Load from DB ───
   useEffect(() => {
@@ -94,6 +108,7 @@ function AdminRatesContent() {
         setRates(prev => ({
           categories: r.categories || prev.categories,
           constants: { ...prev.constants, ...(r.constants || {}) },
+          categoryOrder: r.categoryOrder || Object.keys(r.categories || prev.categories),
         }));
       }
     }
@@ -122,7 +137,7 @@ function AdminRatesContent() {
     upsertSetting.mutate({ key: "remote_areas", value: JSON.stringify(remoteAreasObj), category: "shipping" });
   };
 
-  // ─── Category Rate Update ───
+  // ─── Category Rate Update (inline) ───
   const updateCategoryRate = (key: string, field: "weightRate" | "volumeRate" | "name" | "description", value: string | number) => {
     setRates(prev => ({
       ...prev,
@@ -139,6 +154,96 @@ function AdminRatesContent() {
       constants: { ...prev.constants, [field]: value },
     }));
   };
+
+  // ─── Category CRUD ───
+  const openAddCategory = () => {
+    setEditingCategoryKey(null);
+    setCategoryForm({ key: "", name: "", description: "", weightRate: 0, volumeRate: 0 });
+    setShowCategoryDialog(true);
+  };
+
+  const openEditCategory = (key: string) => {
+    const cat = rates.categories[key];
+    if (!cat) return;
+    setEditingCategoryKey(key);
+    setCategoryForm({
+      key,
+      name: cat.name,
+      description: cat.description,
+      weightRate: cat.weightRate,
+      volumeRate: cat.volumeRate,
+    });
+    setShowCategoryDialog(true);
+  };
+
+  const handleSaveCategory = () => {
+    if (!categoryForm.name.trim()) {
+      toast.error("請輸入品類名稱");
+      return;
+    }
+    if (categoryForm.weightRate <= 0 || categoryForm.volumeRate <= 0) {
+      toast.error("費率必須大於 0");
+      return;
+    }
+
+    const catData: CategoryRate = {
+      name: categoryForm.name.trim(),
+      description: categoryForm.description.trim(),
+      weightRate: categoryForm.weightRate,
+      volumeRate: categoryForm.volumeRate,
+    };
+
+    if (editingCategoryKey) {
+      // Edit existing
+      setRates(prev => ({
+        ...prev,
+        categories: { ...prev.categories, [editingCategoryKey]: catData },
+      }));
+      toast.success(`品類「${catData.name}」已更新，請記得點擊「儲存費率」`);
+    } else {
+      // Add new - generate a unique key
+      const newKey = `cat_${Date.now()}`;
+      setRates(prev => ({
+        ...prev,
+        categories: { ...prev.categories, [newKey]: catData },
+        categoryOrder: [...(prev.categoryOrder || Object.keys(prev.categories)), newKey],
+      }));
+      toast.success(`品類「${catData.name}」已新增，請記得點擊「儲存費率」`);
+    }
+    setShowCategoryDialog(false);
+  };
+
+  const handleDeleteCategory = (key: string) => {
+    const catName = rates.categories[key]?.name || key;
+    setRates(prev => {
+      const newCategories = { ...prev.categories };
+      delete newCategories[key];
+      const newOrder = (prev.categoryOrder || Object.keys(prev.categories)).filter(k => k !== key);
+      return { ...prev, categories: newCategories, categoryOrder: newOrder };
+    });
+    setShowDeleteConfirm(null);
+    toast.success(`品類「${catName}」已刪除，請記得點擊「儲存費率」`);
+  };
+
+  const moveCategoryUp = useCallback((key: string) => {
+    setRates(prev => {
+      const order = [...(prev.categoryOrder || Object.keys(prev.categories))];
+      const idx = order.indexOf(key);
+      if (idx <= 0) return prev;
+      [order[idx - 1], order[idx]] = [order[idx], order[idx - 1]];
+      return { ...prev, categoryOrder: order };
+    });
+  }, []);
+
+  const moveCategoryDown = useCallback((key: string) => {
+    setRates(prev => {
+      const order = [...(prev.categoryOrder || Object.keys(prev.categories))];
+      const idx = order.indexOf(key);
+      if (idx < 0 || idx >= order.length - 1) return prev;
+      [order[idx], order[idx + 1]] = [order[idx + 1], order[idx]];
+      return { ...prev, categoryOrder: order };
+    });
+  }, []);
 
   // ─── Remote Area CRUD ───
   const handleAddArea = () => {
@@ -181,82 +286,109 @@ function AdminRatesContent() {
           <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2">
             <DollarSign className="h-6 w-6 text-primary" /> 費率管理
           </h1>
-          <p className="text-muted-foreground text-sm mt-1">管理海運運費費率、計費常數和偏遠地區派送費</p>
+          <p className="text-muted-foreground text-sm mt-1">管理貨物品類、海運運費費率、計費常數和偏遠地區派送費</p>
         </div>
       </div>
 
-      {/* ─── 海運運費費率（區分公斤重 / 材積重） ─── */}
+      {/* ─── 貨物品類管理 + 海運運費費率 ─── */}
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-base flex items-center gap-2"><Ship className="h-4 w-4" /> 海運運費費率</CardTitle>
-              <CardDescription className="text-xs mt-1">每個品類分別設定「公斤重」和「材積重」費率，計費時取兩者較高者</CardDescription>
+              <CardTitle className="text-base flex items-center gap-2"><Ship className="h-4 w-4" /> 貨物品類與運費費率</CardTitle>
+              <CardDescription className="text-xs mt-1">管理貨物品類，每個品類分別設定「公斤重」和「材積重」費率，計費時取兩者較高者</CardDescription>
             </div>
-            <Button onClick={handleSaveRates} disabled={upsertSetting.isPending} size="sm" className="gap-1.5">
-              {upsertSetting.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存費率
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={openAddCategory} className="gap-1.5">
+                <Plus className="h-3.5 w-3.5" /> 新增品類
+              </Button>
+              <Button onClick={handleSaveRates} disabled={upsertSetting.isPending} size="sm" className="gap-1.5">
+                {upsertSetting.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存費率
+              </Button>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2.5 font-semibold text-muted-foreground">品類</th>
-                  <th className="text-left py-2.5 font-semibold text-muted-foreground hidden lg:table-cell">說明</th>
-                  <th className="text-center py-2.5 font-semibold text-muted-foreground whitespace-nowrap">
-                    <div className="flex items-center justify-center gap-1"><Weight className="h-3.5 w-3.5" /> 公斤重 ($/KG)</div>
-                  </th>
-                  <th className="text-center py-2.5 font-semibold text-muted-foreground whitespace-nowrap">
-                    <div className="flex items-center justify-center gap-1"><Ruler className="h-3.5 w-3.5" /> 材積重 ($/材)</div>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(rates.categories).map(([key, cat]) => (
-                  <tr key={key} className="border-b last:border-0">
-                    <td className="py-3 font-medium text-sm">{cat.name}</td>
-                    <td className="py-3 text-muted-foreground text-xs hidden lg:table-cell max-w-[200px]">
-                      <Input
-                        value={cat.description}
-                        onChange={(e) => updateCategoryRate(key, "description", e.target.value)}
-                        className="h-8 text-xs"
-                        placeholder="品類說明"
-                      />
-                    </td>
-                    <td className="py-3 px-2">
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
-                        <Input
-                          type="number"
-                          value={cat.weightRate}
-                          onChange={(e) => updateCategoryRate(key, "weightRate", Number(e.target.value))}
-                          className="h-8 pl-7 pr-10 text-center font-mono"
-                        />
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/KG</span>
+          {orderedKeys.length === 0 ? (
+            <div className="text-center py-10 text-muted-foreground">
+              <Package className="h-10 w-10 mx-auto mb-3 opacity-50" />
+              <p className="text-sm">尚未建立任何品類</p>
+              <p className="text-xs mt-1">點擊「新增品類」開始建立貨物品類</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {orderedKeys.map((key, idx) => {
+                const cat = rates.categories[key];
+                if (!cat) return null;
+                return (
+                  <div key={key} className="border rounded-lg p-4 bg-muted/10 hover:bg-muted/20 transition-colors">
+                    <div className="flex items-start gap-3">
+                      {/* Sort Controls */}
+                      <div className="flex flex-col gap-0.5 pt-1">
+                        <button
+                          onClick={() => moveCategoryUp(key)}
+                          disabled={idx === 0}
+                          className="h-5 w-5 flex items-center justify-center rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          <ArrowUp className="h-3 w-3" />
+                        </button>
+                        <div className="h-5 w-5 flex items-center justify-center text-muted-foreground">
+                          <GripVertical className="h-3 w-3" />
+                        </div>
+                        <button
+                          onClick={() => moveCategoryDown(key)}
+                          disabled={idx === orderedKeys.length - 1}
+                          className="h-5 w-5 flex items-center justify-center rounded hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed"
+                        >
+                          <ArrowDown className="h-3 w-3" />
+                        </button>
                       </div>
-                    </td>
-                    <td className="py-3 px-2">
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
-                        <Input
-                          type="number"
-                          value={cat.volumeRate}
-                          onChange={(e) => updateCategoryRate(key, "volumeRate", Number(e.target.value))}
-                          className="h-8 pl-7 pr-10 text-center font-mono"
-                        />
-                        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/材</span>
+
+                      {/* Category Info */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-semibold text-sm">{cat.name}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono">{key}</span>
+                        </div>
+                        <p className="text-xs text-muted-foreground line-clamp-2">{cat.description || "無說明"}</p>
+
+                        {/* Inline Rate Display */}
+                        <div className="flex items-center gap-4 mt-2.5">
+                          <div className="flex items-center gap-1.5 text-sm">
+                            <Weight className="h-3.5 w-3.5 text-blue-500" />
+                            <span className="text-muted-foreground text-xs">公斤重：</span>
+                            <span className="font-mono font-semibold text-blue-600">${cat.weightRate}/KG</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-sm">
+                            <Ruler className="h-3.5 w-3.5 text-emerald-500" />
+                            <span className="text-muted-foreground text-xs">材積重：</span>
+                            <span className="font-mono font-semibold text-emerald-600">${cat.volumeRate}/材</span>
+                          </div>
+                        </div>
                       </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+                      {/* Actions */}
+                      <div className="flex gap-1 shrink-0">
+                        <Button variant="ghost" size="sm" onClick={() => openEditCategory(key)} className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground">
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost" size="sm"
+                          onClick={() => setShowDeleteConfirm(key)}
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <div className="mt-3 p-2.5 rounded bg-blue-50 text-blue-700 text-xs flex items-start gap-1.5">
             <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span>計費方式：每件商品分別計算「總重量 × 公斤單價」和「總材積 × 材積單價」，取兩者較高者為該件運費。</span>
+            <span>計費方式：每件商品分別計算「總重量 × 公斤單價」和「總材積 × 材積單價」，取兩者較高者為該件運費。品類順序即為前台顯示順序。</span>
           </div>
         </CardContent>
       </Card>
@@ -466,6 +598,103 @@ function AdminRatesContent() {
           </div>
         </div>
       </div>
+
+      {/* ─── Add/Edit Category Dialog ─── */}
+      <Dialog open={showCategoryDialog} onOpenChange={setShowCategoryDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5" />
+              {editingCategoryKey ? "編輯品類" : "新增品類"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>品類名稱 <span className="text-destructive">*</span></Label>
+              <Input
+                value={categoryForm.name}
+                onChange={(e) => setCategoryForm(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="例如：一般傢俱"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label>品類說明</Label>
+              <textarea
+                value={categoryForm.description}
+                onChange={(e) => setCategoryForm(prev => ({ ...prev, description: e.target.value }))}
+                placeholder="例如：沙發、床架床組、桌椅、櫃子、書架..."
+                rows={2}
+                className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label className="flex items-center gap-1.5">
+                  <Weight className="h-3.5 w-3.5 text-blue-500" />
+                  公斤重費率 <span className="text-destructive">*</span>
+                </Label>
+                <div className="relative mt-1">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
+                  <Input
+                    type="number"
+                    value={categoryForm.weightRate || ""}
+                    onChange={(e) => setCategoryForm(prev => ({ ...prev, weightRate: Number(e.target.value) }))}
+                    className="pl-7 pr-10"
+                    placeholder="22"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/KG</span>
+                </div>
+              </div>
+              <div>
+                <Label className="flex items-center gap-1.5">
+                  <Ruler className="h-3.5 w-3.5 text-emerald-500" />
+                  材積重費率 <span className="text-destructive">*</span>
+                </Label>
+                <div className="relative mt-1">
+                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">$</span>
+                  <Input
+                    type="number"
+                    value={categoryForm.volumeRate || ""}
+                    onChange={(e) => setCategoryForm(prev => ({ ...prev, volumeRate: Number(e.target.value) }))}
+                    className="pl-7 pr-10"
+                    placeholder="125"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/材</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowCategoryDialog(false)}>取消</Button>
+            <Button onClick={handleSaveCategory}>{editingCategoryKey ? "更新品類" : "新增品類"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ─── Delete Category Confirm Dialog ─── */}
+      <Dialog open={!!showDeleteConfirm} onOpenChange={() => setShowDeleteConfirm(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-destructive flex items-center gap-2">
+              <Trash2 className="h-5 w-5" /> 確認刪除品類
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm">
+              確定要刪除品類「<span className="font-semibold">{showDeleteConfirm ? rates.categories[showDeleteConfirm]?.name : ""}</span>」嗎？
+            </p>
+            <div className="flex items-start gap-2 p-3 rounded bg-amber-50 text-amber-700 text-xs">
+              <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+              <span>刪除後需點擊「儲存費率」才會生效。如果有客戶的訂單使用了此品類，歷史紀錄不會受到影響。</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDeleteConfirm(null)}>取消</Button>
+            <Button variant="destructive" onClick={() => showDeleteConfirm && handleDeleteCategory(showDeleteConfirm)}>確認刪除</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ─── Add/Edit Remote Area Dialog ─── */}
       <Dialog open={showAddArea} onOpenChange={setShowAddArea}>

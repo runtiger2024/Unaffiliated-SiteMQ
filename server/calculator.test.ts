@@ -31,6 +31,15 @@ describe("calculator.config", () => {
       expect(rates.constants).toHaveProperty("OVERSIZED_LIMIT");
       expect(rates.constants).toHaveProperty("OVERWEIGHT_LIMIT");
     }
+
+    // Verify categoryOrder exists and matches category keys
+    if (rates?.categoryOrder) {
+      expect(Array.isArray(rates.categoryOrder)).toBe(true);
+      const catKeys = Object.keys(rates.categories || {});
+      for (const key of rates.categoryOrder) {
+        expect(catKeys).toContain(key);
+      }
+    }
   });
 });
 
