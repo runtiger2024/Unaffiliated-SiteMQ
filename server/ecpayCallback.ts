@@ -39,6 +39,12 @@ ecpayCallbackRouter.post("/api/ecpay/return", async (req, res) => {
     }
 
     if (rtnCode === "1") {
+      // 冪等性檢查：如果已經處理過，直接回傳成功不重複加值
+      if (payment.status === "paid") {
+        console.log(`[ECPay Return] 重複回調已忽略 (${merchantTradeNo})，付款已為 paid 狀態`);
+        return res.send("1|OK");
+      }
+
       // 付款成功
       await updatePayment(payment.id, {
         status: "paid",
@@ -65,6 +71,12 @@ ecpayCallbackRouter.post("/api/ecpay/return", async (req, res) => {
         });
       }
     } else {
+      // 冪等性檢查：如果已經處理過，不重複更新
+      if (payment.status === "paid" || payment.status === "failed") {
+        console.log(`[ECPay Return] 重複回調已忽略 (${merchantTradeNo})，付款狀態已為 ${payment.status}`);
+        return res.send("1|OK");
+      }
+
       // 付款失敗
       await updatePayment(payment.id, {
         status: "failed",

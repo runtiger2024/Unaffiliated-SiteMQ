@@ -160,6 +160,47 @@ describe("Pack request full flow (status transitions)", () => {
   });
 });
 
+describe("Transaction approval (idempotency & atomic deduction)", () => {
+  it("approve rejects non-existent transaction", async () => {
+    const ctx = createAdminContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(
+      caller.admin.transactions.approve({ id: 999999 })
+    ).rejects.toThrow("交易記錄不存在");
+  });
+
+  it("reject rejects non-existent transaction", async () => {
+    const ctx = createAdminContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(
+      caller.admin.transactions.reject({ id: 999999, reason: "test" })
+    ).rejects.toThrow("交易記錄不存在");
+  });
+
+  it("getTransactionById is exported and callable", async () => {
+    const { getTransactionById } = await import("./db");
+    expect(typeof getTransactionById).toBe("function");
+  });
+});
+
+describe("Bank transfer approval (idempotency)", () => {
+  it("approve rejects non-existent bank transfer", async () => {
+    const ctx = createAdminContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(
+      caller.admin.bankTransfers.approve({ id: 999999 })
+    ).rejects.toThrow();
+  });
+
+  it("reject rejects non-existent bank transfer", async () => {
+    const ctx = createAdminContext();
+    const caller = appRouter.createCaller(ctx);
+    await expect(
+      caller.admin.bankTransfers.reject({ id: 999999, reason: "test" })
+    ).rejects.toThrow();
+  });
+});
+
 describe("Wallet router", () => {
   it("user can view their wallet", async () => {
     const ctx = createUserContext();

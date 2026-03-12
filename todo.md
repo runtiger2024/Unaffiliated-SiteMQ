@@ -429,3 +429,16 @@
 ### 合併打包完整流程測試
 - [x] 驗證完整流程：用戶申請 → 管理員核准 → 處理中 → 完成
 - [x] 確認所有狀態轉換和通知正常（167 個測試全部通過）
+
+## V14.3 安全性改進
+
+### 提現流程原子化
+- [x] 管理員核准提現時使用 atomicDeductBalance 確保扣款安全
+
+### 合併打包狀態機限制
+- [x] 加入嚴格狀態轉換驗證（pending → approved/rejected，approved → processing/completed/rejected）
+- [x] 防止非法狀態跳轉（completed/rejected/cancelled 為終態狀態）
+
+### ECPay 回調冪等性
+- [x] 檢查 payment 是否已為 paid 狀態，避免重複加值
+- [x] 加入冪等性保護日誌（含銀行轉帳核准冪等性）

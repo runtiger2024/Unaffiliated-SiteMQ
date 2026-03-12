@@ -101,6 +101,27 @@ export const packRequestsRouter = router({
       const req = await getPackRequestById(input.id);
       if (!req) throw new TRPCError({ code: "NOT_FOUND" });
 
+      // 狀態機驗證：只允許合法的狀態轉換
+      const VALID_TRANSITIONS: Record<string, string[]> = {
+        pending:    ["approved", "rejected"],
+        approved:   ["processing", "completed", "rejected"],
+        processing: ["completed", "rejected"],
+        completed:  [],  // 終態狀態
+        rejected:   [],  // 終態狀態
+        cancelled:  [],  // 終態狀態
+      };
+      const allowed = VALID_TRANSITIONS[req.status] ?? [];
+      if (!allowed.includes(input.status)) {
+        const statusLabelsMap: Record<string, string> = {
+          pending: "待處理", approved: "已核准", processing: "處理中",
+          completed: "已完成", rejected: "已拒絕", cancelled: "已取消",
+        };
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `無法從「${statusLabelsMap[req.status] || req.status}」轉換為「${statusLabelsMap[input.status] || input.status}」`,
+        });
+      }
+
       await updatePackRequest(input.id, {
         status: input.status,
         adminNote: input.adminNote,

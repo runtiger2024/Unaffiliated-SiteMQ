@@ -5,7 +5,7 @@ import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage,
   listAllShipments, getShipmentById, updateShipment, getShipmentPackages,
-  listAllTransactions, updateTransaction, getOrCreateWallet,
+  listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet,
   atomicAddBalance, atomicDeductBalance,
   listSettings, upsertSetting, getSettingByKey,
   listActivityLogs, createActivityLog,
@@ -153,15 +153,32 @@ export const adminRouter = router({
     approve: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
+        const tx = await getTransactionById(input.id);
+        if (!tx) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
+        if (tx.status !== "PENDING") throw new TRPCError({ code: "BAD_REQUEST", message: `交易狀態為 ${tx.status}，無法核准` });
+
+        // 如果是提現交易，使用原子扣款確保餘額安全
+        if (tx.type === "WITHDRAWAL") {
+          const absAmount = Math.abs(tx.amount).toFixed(2);
+          const updated = await atomicDeductBalance(tx.walletId, absAmount);
+          if (!updated) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法核准提現" });
+          }
+        }
+
         await updateTransaction(input.id, { status: "APPROVED" });
-        await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
     reject: adminProcedure
       .input(z.object({ id: z.number(), reason: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
+        const tx = await getTransactionById(input.id);
+        if (!tx) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
+        if (tx.status !== "PENDING") throw new TRPCError({ code: "BAD_REQUEST", message: `交易狀態為 ${tx.status}，無法拒絕` });
+
         await updateTransaction(input.id, { status: "REJECTED", note: input.reason });
-        await createActivityLog({ action: "REJECT_TRANSACTION", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        await createActivityLog({ action: "REJECT_TRANSACTION", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
   }),
@@ -380,7 +397,14 @@ export const adminRouter = router({
       .mutation(async ({ input, ctx }) => {
         const transfer = await getBankTransferById(input.id);
         if (!transfer) throw new TRPCError({ code: "NOT_FOUND" });
-        await updateBankTransfer(input.id, { status: "confirmed" as any });
+        // 冪等性檢查：防止重複核准導致重複加值
+        if (transfer.status === "approved") {
+          return { success: true, message: "該轉帳已經核准過" };
+        }
+        if (transfer.status === "rejected") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "該轉帳已被拒絕，無法核准" });
+        }
+        await updateBankTransfer(input.id, { status: "approved" });
         // 更新對應的付款記錄
         if (transfer.paymentId) {
           await updatePayment(transfer.paymentId, { status: "paid" as any, paymentDate: new Date() });

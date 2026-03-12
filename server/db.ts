@@ -309,6 +309,12 @@ export async function listAllTransactions(opts: { page: number; limit: number; s
   return { data, total: tot[0]?.count ?? 0 };
 }
 
+export async function getTransactionById(id: number) {
+  const db = await getDb(); if (!db) return undefined;
+  const rows = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
+  return rows[0];
+}
+
 export async function updateTransaction(id: number, data: any) {
   const db = await getDb(); if (!db) return;
   await db.update(transactions).set({ ...data, updatedAt: new Date() }).where(eq(transactions.id, id));
