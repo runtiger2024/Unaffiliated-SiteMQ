@@ -1012,3 +1012,17 @@
 - [x] LINE Flex Message：讀取 VITE_APP_LOGO 環境變數作為卡片標頭 Logo
 - [x] 管理端：綠界設定頁面加入「正式/測試環境切換」說明與目前環境狀態顯示
 - [x] 測試：新增推薦獎勵設定相關測試
+
+## V43 Email 驗證信 + LINE 測試推播 + 推薦獎勵集運單觸發
+
+- [x] Email 驗證信功能：Schema 新增 emailVerified/emailVerifyToken/emailVerifyExpiry 欄位
+- [x] 後端 auth.updateEmail 傳送驗證信（含 origin 參數）
+- [x] 後端 auth.verifyEmail 驗證 token
+- [x] 後端 auth.resendVerifyEmail 重寄驗證信
+- [x] 前端 /verify-email 驗證頁面
+- [x] EmailRequiredModal 更新：填寫 email 後顯示驗證信已寄出提示
+- [x] 管理後台 SMTP 設定頁面（系統設定新增 Email 設定 Tab）
+- [x] LINE 設定頁面新增「發送測試推播」按鈕
+- [x] 後端 admin.lineBroadcast.sendTest procedure
+- [x] 集運單狀態改為 DELIVERED 時自動發放推薦者 pointsPerShipment 積分
+- [x] 測試：新增 16 個 V43 測試（Email 服務、驗證邏輯、LINE 測試推播、推薦獎勵、SMTP 設定）

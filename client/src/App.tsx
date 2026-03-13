@@ -29,6 +29,7 @@ const Notes = lazy(() => import("./pages/dashboard/Notes"));
 const Invoices = lazy(() => import("./pages/dashboard/Invoices"));
 const Payments = lazy(() => import("./pages/dashboard/Payments"));
 const Referral = lazy(() => import("./pages/dashboard/Referral"));
+const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 
 // Admin pages
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
@@ -89,6 +90,7 @@ function Router() {
         <Route path="/dashboard/invoices" component={Invoices} />
         <Route path="/dashboard/payments" component={Payments} />
         <Route path="/dashboard/referral" component={Referral} />
+        <Route path="/verify-email" component={VerifyEmail} />
 
         {/* Admin pages */}
         <Route path="/admin" component={AdminDashboard} />

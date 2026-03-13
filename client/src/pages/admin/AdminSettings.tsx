@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard } from "lucide-react";
+import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -136,14 +136,15 @@ function AdminSettingsContent() {
       </div>
 
       <Tabs defaultValue="company" className="space-y-4">
-        <TabsList className="grid grid-cols-3 lg:grid-cols-6 h-auto">
+        <TabsList className="grid grid-cols-4 lg:grid-cols-8 h-auto">
           <TabsTrigger value="company" className="text-xs gap-1"><Building2 className="h-3.5 w-3.5" />公司資訊</TabsTrigger>
           <TabsTrigger value="warehouse" className="text-xs gap-1"><Warehouse className="h-3.5 w-3.5" />倉庫設定</TabsTrigger>
           <TabsTrigger value="bank" className="text-xs gap-1"><Landmark className="h-3.5 w-3.5" />銀行帳戶</TabsTrigger>
           <TabsTrigger value="announcement" className="text-xs gap-1"><Megaphone className="h-3.5 w-3.5" />公告管理</TabsTrigger>
-          <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />傢俱代購</TabsTrigger>
+          <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />偐信代購</TabsTrigger>
           <TabsTrigger value="member" className="text-xs gap-1"><Shield className="h-3.5 w-3.5" />會員設定</TabsTrigger>
           <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
+          <TabsTrigger value="smtp" className="text-xs gap-1"><Mail className="h-3.5 w-3.5" />Email 設定</TabsTrigger>
         </TabsList>
 
         {/* ─── 公司資訊 ─── */}
@@ -479,7 +480,165 @@ function AdminSettingsContent() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        {/* ─── SMTP Email 設定 ─── */}
+        <TabsContent value="smtp">
+          <SmtpSettingsTab />
+        </TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+// ─── SMTP Settings Tab Component ───
+function SmtpSettingsTab() {
+  const [smtpConfig, setSmtpConfig] = useState({
+    host: "",
+    port: "587",
+    user: "",
+    pass: "",
+    from: "",
+    fromName: "",
+    secure: false,
+  });
+  const [loading, setLoading] = useState(true);
+
+  const smtpQuery = trpc.admin.settings.get.useQuery({ key: "smtp_config" });
+  const upsertMutation = trpc.admin.settings.upsert.useMutation({
+    onSuccess: () => toast.success("SMTP 設定已儲存"),
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  useEffect(() => {
+    if (!smtpQuery.isLoading) {
+      if (smtpQuery.data?.value) {
+        try {
+          const stored = typeof smtpQuery.data.value === "string"
+            ? JSON.parse(smtpQuery.data.value)
+            : smtpQuery.data.value;
+          setSmtpConfig(prev => ({ ...prev, ...stored }));
+        } catch {}
+      }
+      setLoading(false);
+    }
+  }, [smtpQuery.isLoading, smtpQuery.data?.value]);
+
+  const handleSave = async () => {
+    upsertMutation.mutate({
+      key: "smtp_config",
+      value: JSON.stringify(smtpConfig),
+      category: "email",
+      group: "Email 設定",
+      type: "json",
+      description: "SMTP 郵件伺服器設定",
+    });
+  };
+
+  if (loading) return (
+    <div className="flex items-center justify-center py-12 text-muted-foreground">
+      <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Mail className="h-5 w-5 text-primary" />
+            SMTP 郵件伺服器設定
+          </CardTitle>
+          <CardDescription>
+            設定 SMTP 伺服器後，系統可寄送 Email 驗證信、發票通知等。支援 Gmail SMTP、Outlook、自架 SMTP 等。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <SettingField label="SMTP 伺服器位址" description="例如：smtp.gmail.com">
+              <Input
+                value={smtpConfig.host}
+                onChange={(e) => setSmtpConfig(v => ({ ...v, host: e.target.value }))}
+                placeholder="smtp.gmail.com"
+              />
+            </SettingField>
+            <SettingField label="連接埠" description="一般為 587（TLS）或 465（SSL）">
+              <Input
+                type="number"
+                value={smtpConfig.port}
+                onChange={(e) => setSmtpConfig(v => ({ ...v, port: e.target.value }))}
+                placeholder="587"
+              />
+            </SettingField>
+            <SettingField label="登入帳號" description="SMTP 登入使用的郵件地址">
+              <Input
+                type="email"
+                value={smtpConfig.user}
+                onChange={(e) => setSmtpConfig(v => ({ ...v, user: e.target.value }))}
+                placeholder="your@gmail.com"
+              />
+            </SettingField>
+            <SettingField label="登入密碼" description="Gmail 請使用《應用程式密碼》，非登入密碼">
+              <Input
+                type="password"
+                value={smtpConfig.pass}
+                onChange={(e) => setSmtpConfig(v => ({ ...v, pass: e.target.value }))}
+                placeholder="應用程式密碼"
+              />
+            </SettingField>
+            <SettingField label="發件人 Email" description="顧客收到郵件時看到的發件地址">
+              <Input
+                type="email"
+                value={smtpConfig.from}
+                onChange={(e) => setSmtpConfig(v => ({ ...v, from: e.target.value }))}
+                placeholder="noreply@yourdomain.com"
+              />
+            </SettingField>
+            <SettingField label="發件人名稱" description="顧客收到郵件時看到的發件人名稱">
+              <Input
+                value={smtpConfig.fromName}
+                onChange={(e) => setSmtpConfig(v => ({ ...v, fromName: e.target.value }))}
+                placeholder="小跡豬家具專線"
+              />
+            </SettingField>
+          </div>
+          <div className="flex items-center gap-3">
+            <Switch
+              checked={smtpConfig.secure}
+              onCheckedChange={(v) => setSmtpConfig(prev => ({ ...prev, secure: v }))}
+              id="smtp-secure"
+            />
+            <Label htmlFor="smtp-secure">啟用 SSL/TLS（連接埠 465 時選擇）</Label>
+          </div>
+          <div className="flex gap-3 pt-2 border-t">
+            <Button onClick={handleSave} disabled={upsertMutation.isPending}>
+              {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+              儲存 SMTP 設定
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">設定說明</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground space-y-3">
+          <div>
+            <p className="font-medium text-foreground mb-1">Gmail SMTP 設定步驟</p>
+            <ol className="list-decimal list-inside space-y-1">
+              <li>登入 Google 帳號，前往《帳戶設定》 → 《安全性》</li>
+              <li>開啟《兩步驗證》</li>
+              <li>前往《應用程式密碼》，生成一組密碼</li>
+              <li>將應用程式密碼填入上方《登入密碼》欄位</li>
+              <li>SMTP 伺服器：<code className="bg-muted px-1 rounded">smtp.gmail.com</code>，連接埠：587</li>
+            </ol>
+          </div>
+          <div>
+            <p className="font-medium text-foreground mb-1">未設定 SMTP 時的行為</p>
+            <p>若 SMTP 未設定，系統將不寄送 Email 驗證信，但不影響其他功能。客戶仍可正常使用系統，僅 Email 驗證狀態會顯示「未驗證」。</p>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

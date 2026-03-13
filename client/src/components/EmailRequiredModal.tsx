@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Mail, Receipt, ShieldCheck, AlertCircle } from "lucide-react";
+import { Mail, Receipt, ShieldCheck, AlertCircle, CheckCircle2, Send } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 
@@ -17,6 +17,8 @@ export function EmailRequiredModal() {
   const { user, refresh } = useAuth();
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [emailSaved, setEmailSaved] = useState(false);
+  const [verifyEmailSent, setVerifyEmailSent] = useState(false);
 
   const needsEmailQuery = trpc.auth.needsEmail.useQuery(undefined, {
     enabled: !!user,
@@ -25,6 +27,8 @@ export function EmailRequiredModal() {
 
   const updateEmailMutation = trpc.auth.updateEmail.useMutation({
     onSuccess: async () => {
+      setEmailSaved(true);
+      setVerifyEmailSent(true);
       // 重新載入用戶資料，讓 Modal 消失
       await refresh?.();
       needsEmailQuery.refetch();
@@ -41,7 +45,10 @@ export function EmailRequiredModal() {
       setError("請輸入 Email");
       return;
     }
-    updateEmailMutation.mutate({ email: email.trim() });
+    updateEmailMutation.mutate({
+      email: email.trim(),
+      origin: window.location.origin,
+    });
   };
 
   // 只在需要時顯示
@@ -93,37 +100,58 @@ export function EmailRequiredModal() {
         </div>
 
         {/* Email 輸入表單 */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="email-required-input">
-              Email <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              id="email-required-input"
-              type="email"
-              placeholder="example@email.com"
-              value={email}
-              onChange={(e) => { setEmail(e.target.value); setError(""); }}
-              autoFocus
-              disabled={updateEmailMutation.isPending}
-            />
-          </div>
-
-          {error && (
-            <Alert variant="destructive" className="py-2">
-              <AlertCircle className="h-4 w-4" />
-              <AlertDescription>{error}</AlertDescription>
+        {!emailSaved ? (
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="email-required-input">
+                Email <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="email-required-input"
+                type="email"
+                placeholder="example@email.com"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setError(""); }}
+                autoFocus
+                disabled={updateEmailMutation.isPending}
+              />
+            </div>
+            {error && (
+              <Alert variant="destructive" className="py-2">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={updateEmailMutation.isPending || !email.trim()}
+            >
+              {updateEmailMutation.isPending ? "儲存中..." : "確認並繼續"}
+            </Button>
+          </form>
+        ) : (
+          /* 儲存成功後顯示驗證信提示 */
+          <div className="space-y-4">
+            <Alert className="border-emerald-500/30 bg-emerald-500/10">
+              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              <AlertDescription className="text-emerald-700 dark:text-emerald-400">
+                Email 已儲存成功！
+              </AlertDescription>
             </Alert>
-          )}
-
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={updateEmailMutation.isPending || !email.trim()}
-          >
-            {updateEmailMutation.isPending ? "儲存中..." : "確認並繼續"}
-          </Button>
-        </form>
+            {verifyEmailSent && (
+              <div className="rounded-lg border bg-blue-500/10 border-blue-500/30 p-3 flex items-start gap-2.5">
+                <Send className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" />
+                <div>
+                  <p className="text-sm font-medium text-blue-700 dark:text-blue-400">驗證信已寄出</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    驗證信已寄送至 <strong>{email}</strong>，請點擊信中連結完成驗證（24 小時內有效）。
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

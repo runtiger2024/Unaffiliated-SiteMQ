@@ -1,0 +1,148 @@
+/**
+ * Email Service
+ * Handles sending emails via SMTP (configured in system settings).
+ * Falls back gracefully when SMTP is not configured.
+ */
+import nodemailer from "nodemailer";
+import { getSettingByKey } from "../db";
+
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  pass: string;
+  from: string;
+}
+
+/** Get SMTP config from system settings */
+async function getSmtpConfig(): Promise<SmtpConfig | null> {
+  try {
+    const setting = await getSettingByKey("smtp_config");
+    if (!setting?.value) return null;
+    const config = typeof setting.value === "string" ? JSON.parse(setting.value) : setting.value;
+    if (!config?.host || !config?.user || !config?.pass) return null;
+    return {
+      host: config.host,
+      port: Number(config.port) || 587,
+      secure: config.secure === true || config.port === 465,
+      user: config.user,
+      pass: config.pass,
+      from: config.from || config.user,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Send an email. Returns true on success, false if SMTP not configured or send failed. */
+export async function sendEmail(opts: {
+  to: string;
+  subject: string;
+  html: string;
+  text?: string;
+}): Promise<{ success: boolean; error?: string; smtpNotConfigured?: boolean }> {
+  const config = await getSmtpConfig();
+  if (!config) {
+    return { success: false, smtpNotConfigured: true, error: "SMTP 尚未設定" };
+  }
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: { user: config.user, pass: config.pass },
+    });
+
+    await transporter.sendMail({
+      from: `小跑豬家具專線 <${config.from}>`,
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      text: opts.text,
+    });
+
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Email] Send failed:", err?.message);
+    return { success: false, error: err?.message || "Email 發送失敗" };
+  }
+}
+
+/** Build HTML for email verification email */
+export function buildVerifyEmailHtml(opts: {
+  userName: string;
+  verifyUrl: string;
+  expiryHours: number;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Email 驗證</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:'Noto Sans TC',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:40px 0;">
+    <tr>
+      <td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+          <!-- Header -->
+          <tr>
+            <td style="background:#1e40af;padding:32px 40px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;letter-spacing:0.5px;">🐷 小跑豬家具專線</h1>
+              <p style="margin:8px 0 0;color:#bfdbfe;font-size:14px;">Email 驗證通知</p>
+            </td>
+          </tr>
+          <!-- Body -->
+          <tr>
+            <td style="padding:40px;">
+              <p style="margin:0 0 16px;color:#374151;font-size:16px;">親愛的 <strong>${opts.userName}</strong>，您好！</p>
+              <p style="margin:0 0 24px;color:#6b7280;font-size:15px;line-height:1.6;">
+                感謝您設定 Email。請點擊下方按鈕完成驗證，驗證後您的電子發票將寄送至此信箱。
+              </p>
+              <!-- CTA Button -->
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="padding:8px 0 32px;">
+                    <a href="${opts.verifyUrl}"
+                       style="display:inline-block;background:#1e40af;color:#ffffff;text-decoration:none;padding:14px 40px;border-radius:8px;font-size:16px;font-weight:600;letter-spacing:0.3px;">
+                      ✉️ 驗證我的 Email
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <!-- Info Box -->
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#eff6ff;border-radius:8px;border-left:4px solid #3b82f6;">
+                <tr>
+                  <td style="padding:16px 20px;">
+                    <p style="margin:0 0 8px;color:#1e40af;font-size:14px;font-weight:600;">📋 重要說明</p>
+                    <ul style="margin:0;padding-left:20px;color:#374151;font-size:13px;line-height:1.8;">
+                      <li>此驗證連結有效期為 <strong>${opts.expiryHours} 小時</strong></li>
+                      <li>驗證後，集運完成時電子發票將寄送至此信箱</li>
+                      <li>若非您本人操作，請忽略此郵件</li>
+                    </ul>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:24px 0 0;color:#9ca3af;font-size:12px;">
+                若按鈕無法點擊，請複製以下連結至瀏覽器：<br>
+                <a href="${opts.verifyUrl}" style="color:#3b82f6;word-break:break-all;">${opts.verifyUrl}</a>
+              </p>
+            </td>
+          </tr>
+          <!-- Footer -->
+          <tr>
+            <td style="background:#f9fafb;padding:20px 40px;border-top:1px solid #e5e7eb;text-align:center;">
+              <p style="margin:0;color:#9ca3af;font-size:12px;">此郵件由系統自動發送，請勿直接回覆。</p>
+              <p style="margin:4px 0 0;color:#9ca3af;font-size:12px;">© 小跑豬家具專線</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}

@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import {
   MessageCircle, Save, Loader2, ExternalLink, Shield, Key, Hash, Bell, BellOff,
-  Clock, CheckCircle2, XCircle, MinusCircle, History, Settings2, RefreshCw,
+  Clock, CheckCircle2, XCircle, MinusCircle, History, Settings2, RefreshCw, Send,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
@@ -219,6 +219,22 @@ function LineSettingsContent() {
   const enabledCount = Object.values(pushSettings).filter(Boolean).length;
   const totalCount = Object.keys(DEFAULT_PUSH_SETTINGS).length;
 
+  // 測試推播
+  const [testLineUserId, setTestLineUserId] = useState("");
+  const [showTestInput, setShowTestInput] = useState(false);
+  const sendTestMutation = trpc.admin.lineBroadcast.sendTest.useMutation({
+    onSuccess: (data) => {
+      if (data.success) {
+        toast.success("測試推播已發送！請檢查您的 LINE 訊息。");
+        setShowTestInput(false);
+        setTestLineUserId("");
+      } else {
+        toast.error("發送失敗，請檢查 Channel Access Token 設定。");
+      }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   return (
     <div className="space-y-6">
       <div>
@@ -283,6 +299,59 @@ function LineSettingsContent() {
                       {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
                       <Save className="h-4 w-4 mr-1" /> 儲存所有設定
                     </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 測試推播區塊 */}
+          <Card className="mt-4 border-[#06C755]/20">
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Send className="h-4 w-4 text-[#06C755]" />
+                發送測試推播
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                發送一則測試訊息給指定的 LINE 用戶，確認推播格式與品牌 Logo 是否正確顯示。
+              </p>
+            </CardHeader>
+            <CardContent>
+              {!showTestInput ? (
+                <Button
+                  variant="outline"
+                  className="border-[#06C755]/40 text-[#06C755] hover:bg-[#06C755]/10"
+                  onClick={() => setShowTestInput(true)}
+                >
+                  <Send className="h-4 w-4 mr-2" />
+                  發送測試推播
+                </Button>
+              ) : (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="test-line-user-id">測試對象的 LINE User ID</Label>
+                    <p className="text-xs text-muted-foreground">
+                      可在《會員管理》頁面查看會員的 LINE User ID，或輸入您自己的 LINE User ID。
+                    </p>
+                    <div className="flex gap-2">
+                      <Input
+                        id="test-line-user-id"
+                        placeholder="U1234567890abcdef..."
+                        value={testLineUserId}
+                        onChange={(e) => setTestLineUserId(e.target.value)}
+                        className="font-mono text-sm"
+                      />
+                      <Button
+                        onClick={() => sendTestMutation.mutate({ lineUserId: testLineUserId.trim() })}
+                        disabled={!testLineUserId.trim() || sendTestMutation.isPending}
+                        className="bg-[#06C755] hover:bg-[#06C755]/90 text-white"
+                      >
+                        {sendTestMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                      </Button>
+                      <Button variant="ghost" onClick={() => { setShowTestInput(false); setTestLineUserId(""); }}>
+                        取消
+                      </Button>
+                    </div>
                   </div>
                 </div>
               )}

@@ -24,7 +24,7 @@ import {
   listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
   listPayments, getPaymentById, updatePayment,
   listBankTransfers, getBankTransferById, updateBankTransfer,
-  listReferralRewards, updateReferralReward, listAllReferralRewards, getReferralNetwork,
+  listReferralRewards, createReferralReward, updateReferralReward, listAllReferralRewards, getReferralNetwork,
   getUserReferrerInfo, getReferredByUser,
   listLinePushLogs,
   getUserByMemberNo,
@@ -392,6 +392,79 @@ export const adminRouter = router({
           }
         }
 
+        // When shipment is DELIVERED, trigger referral reward (pointsPerShipment) for referrer
+        if (input.status === "DELIVERED" && shipment) {
+          try {
+            const shipmentUser = await getUserById(shipment.userId);
+            if (shipmentUser?.referrerId) {
+              // Get member_config for pointsPerShipment setting
+              const memberConfigSetting = await getSettingByKey("member_config");
+              let memberConfig: any = {};
+              if (memberConfigSetting?.value) {
+                try { memberConfig = typeof memberConfigSetting.value === "string" ? JSON.parse(memberConfigSetting.value) : memberConfigSetting.value; } catch {}
+              }
+              const pointsPerShipment = Number(memberConfig.pointsPerShipment) || 0;
+              if (pointsPerShipment > 0) {
+                const referrer = await getUserById(shipmentUser.referrerId);
+                if (referrer) {
+                  // Check monthly cap if configured
+                  const monthlyMax = Number(memberConfig.monthlyMaxPoints) || 0;
+                  let canGiveReward = true;
+                  if (monthlyMax > 0) {
+                    const thisMonth = new Date();
+                    const monthStart = new Date(thisMonth.getFullYear(), thisMonth.getMonth(), 1);
+                    const monthlyRewards = await listReferralRewards(referrer.id, "referrer");
+                    const shipmentRewardsThisMonth = monthlyRewards.filter((r: any) =>
+                      r.rewardType === "shipment" && r.referredId === shipmentUser.id && new Date(r.createdAt) >= monthStart
+                    );
+                    const totalThisMonth = shipmentRewardsThisMonth.reduce((sum: number, r: any) => sum + Number(r.points || 0), 0);
+                    if (totalThisMonth >= monthlyMax) canGiveReward = false;
+                  }
+                  if (canGiveReward) {
+                    await createReferralReward({
+                      referrerId: referrer.id,
+                      referredId: shipmentUser.id,
+                      rewardType: "shipment",
+                      points: String(pointsPerShipment),
+                      status: "credited",
+                    });
+                    const referrerWallet = await getOrCreateWallet(referrer.id);
+                    const pointsBefore = referrerWallet.points;
+                    await atomicAddPoints(referrerWallet.id, String(pointsPerShipment));
+                    await createTransaction({
+                      walletId: referrerWallet.id,
+                      type: "POINTS_EARN",
+                      amount: String(pointsPerShipment),
+                      balanceBefore: pointsBefore,
+                      balanceAfter: String(Number(pointsBefore) + pointsPerShipment),
+                      description: `推薦好友集運完成獎勵 (${shipmentUser.name || shipmentUser.memberNo || ""} - ${shipment.shipmentNo})`,
+                      status: "COMPLETED",
+                    });
+                    // Notify referrer
+                    await createNotification({
+                      userId: referrer.id,
+                      title: "推薦好友集運獎勵",
+                      message: `您推薦的好友 ${shipmentUser.name || ""} 集運單已送達，您獲得 ${pointsPerShipment} 積分獎勵！`,
+                      type: "REWARD",
+                      link: "/dashboard/referral",
+                    });
+                    // LINE push if referrer has LINE linked
+                    if (referrer.lineUserId) {
+                      sendLinePush({
+                        lineUserId: referrer.lineUserId,
+                        message: `【推薦好友集運獎勵】\n\n您推薦的好友 ${shipmentUser.name || ""} 集運單已送達！\n\n獎勵積分：+${pointsPerShipment} 點\n\n感謝您的推薦，繼續推薦好友可獲得更多獎勵！`,
+                        event: "status_delivered",
+                        userId: referrer.id,
+                      }).catch(err => console.error("[LINE Push] Referral reward push failed:", err));
+                    }
+                  }
+                }
+              }
+            }
+          } catch (referralErr) {
+            console.error("[Referral] DELIVERED reward trigger failed:", referralErr);
+          }
+        }
         await createActivityLog({ action: "UPDATE_SHIPMENT_STATUS", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
@@ -999,6 +1072,23 @@ export const adminRouter = router({
         return { sentCount, failedCount };
       }),
     linkedUsers: adminProcedure.query(() => getLineLinkedUsers()),
+    // 發送測試推播給管理員自己（驗證 Logo 與格式）
+    sendTest: adminProcedure
+      .input(z.object({ lineUserId: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        const channelToken = await getSettingByKey("line_channel_access_token");
+        if (!channelToken?.value) throw new TRPCError({ code: "BAD_REQUEST", message: "LINE Channel Access Token 尚未設定" });
+        const now = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei" });
+        const testMessage = `【測試推播】\n\n這是一則測試訊息，用於確認 LINE 推播格式與品牌 Logo 是否正確顯示。\n\n發送者：${ctx.user.name || ctx.user.email || "管理員"}\n時間：${now}`;
+        const result = await sendLinePush({
+          lineUserId: input.lineUserId,
+          message: testMessage,
+          event: "status_delivered",
+          userId: ctx.user.id,
+        });
+        await createActivityLog({ action: "SEND_LINE_TEST", targetId: input.lineUserId, details: `result:${result}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: result };
+      }),
   }),
 
   // 發票管理
