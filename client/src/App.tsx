@@ -5,6 +5,7 @@ import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { ImpersonationBanner } from "./components/ImpersonationBanner";
+import { EmailRequiredModal } from "./components/EmailRequiredModal";
 import { lazy, Suspense } from "react";
 import { Loader2 } from "lucide-react";
 
@@ -130,6 +131,7 @@ function App() {
         <TooltipProvider>
           <Toaster richColors />
           <ImpersonationBanner />
+          <EmailRequiredModal />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

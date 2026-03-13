@@ -38,6 +38,7 @@ import {
   Calculator,
   ExternalLink,
   MessageCircle,
+  Gift,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { CSSProperties, useEffect, useRef, useState } from "react";
@@ -97,16 +98,27 @@ function LoginScreen() {
   );
 }
 
+// ─── Badge Dot Component ───
+function BadgeDot({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground leading-none">
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
 const ALL_MENU_ITEMS = [
-  { icon: LayoutDashboard, label: "總覽", path: "/dashboard", requiresWallet: false },
-  { icon: Package, label: "我的包裹", path: "/dashboard/packages", requiresWallet: false },
-  { icon: Truck, label: "集運單", path: "/dashboard/shipments", requiresWallet: false },
-  { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true },
-  { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false },
-  { icon: Sofa, label: "傢俧代購", path: "/dashboard/furniture", requiresWallet: false },
-  { icon: StickyNote, label: "筆記社區", path: "/dashboard/notes", requiresWallet: false },
-  { icon: Bell, label: "通知", path: "/dashboard/notifications", requiresWallet: false },
-  { icon: User, label: "個人資料", path: "/dashboard/profile", requiresWallet: false },
+  { icon: LayoutDashboard, label: "總覽", path: "/dashboard", requiresWallet: false, badgeKey: null },
+  { icon: Package, label: "我的包裹", path: "/dashboard/packages", requiresWallet: false, badgeKey: null },
+  { icon: Truck, label: "集運單", path: "/dashboard/shipments", requiresWallet: false, badgeKey: "shipments" },
+  { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true, badgeKey: null },
+  { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false, badgeKey: null },
+  { icon: Sofa, label: "傢俧代購", path: "/dashboard/furniture", requiresWallet: false, badgeKey: null },
+  { icon: StickyNote, label: "筆記社區", path: "/dashboard/notes", requiresWallet: false, badgeKey: null },
+  { icon: Bell, label: "通知", path: "/dashboard/notifications", requiresWallet: false, badgeKey: "notifications" },
+  { icon: Gift, label: "推薦好友", path: "/dashboard/referral", requiresWallet: false, badgeKey: "referralRewards" },
+  { icon: User, label: "個人資料", path: "/dashboard/profile", requiresWallet: false, badgeKey: null },
 ];
 
 const SIDEBAR_WIDTH_KEY = "piggy-sidebar-width";
@@ -177,6 +189,25 @@ function UserDashboardContent({
   })();
   const walletEnabled = featureConfig.walletEnabled !== false;
 
+  // 紅點提醒計數（每 60 秒刷新一次）
+  const { data: badgeCounts } = trpc.notifications.badgeCounts.useQuery(undefined, {
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+
+  // 計算集運單紅點：待付款 + 待審核（憑證已上傳）
+  const shipmentBadge = (badgeCounts?.pendingPayment ?? 0) + (badgeCounts?.pendingReview ?? 0);
+
+  const getBadgeCount = (badgeKey: string | null): number => {
+    if (!badgeKey || !badgeCounts) return 0;
+    switch (badgeKey) {
+      case "notifications": return badgeCounts.notifications ?? 0;
+      case "shipments": return shipmentBadge;
+      case "referralRewards": return badgeCounts.referralRewards ?? 0;
+      default: return 0;
+    }
+  };
+
   const menuItems = ALL_MENU_ITEMS.filter(item => !item.requiresWallet || walletEnabled);
   const activeMenuItem = menuItems.find((item) => item.path === location);
 
@@ -208,6 +239,9 @@ function UserDashboardContent({
       document.body.style.userSelect = "";
     };
   }, [isResizing, setSidebarWidth]);
+
+  // 總紅點數（用於行動版 header）
+  const totalBadge = (badgeCounts?.notifications ?? 0) + shipmentBadge + (badgeCounts?.referralRewards ?? 0);
 
   return (
     <>
@@ -252,6 +286,7 @@ function UserDashboardContent({
               <div className="my-1 mx-2 border-b" />
               {menuItems.map((item) => {
                 const isActive = location === item.path;
+                const badgeCount = getBadgeCount(item.badgeKey);
                 return (
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
@@ -260,10 +295,20 @@ function UserDashboardContent({
                       tooltip={item.label}
                       className="h-10 transition-all font-normal"
                     >
-                      <item.icon
-                        className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
-                      />
-                      <span>{item.label}</span>
+                      {/* 圖示 + 收合時的紅點 */}
+                      <div className="relative shrink-0">
+                        <item.icon
+                          className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
+                        />
+                        {isCollapsed && badgeCount > 0 && (
+                          <span className="absolute -top-1.5 -right-1.5 h-3.5 min-w-3.5 flex items-center justify-center rounded-full bg-destructive text-[8px] font-bold text-destructive-foreground leading-none px-0.5">
+                            {badgeCount > 9 ? "9+" : badgeCount}
+                          </span>
+                        )}
+                      </div>
+                      {/* 展開時的文字 + 紅點數字 */}
+                      <span className="flex-1">{item.label}</span>
+                      {!isCollapsed && <BadgeDot count={badgeCount} />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );
@@ -335,7 +380,14 @@ function UserDashboardContent({
         {isMobile && (
           <div className="flex border-b h-14 items-center justify-between bg-background/95 px-2 backdrop-blur sticky top-0 z-40">
             <div className="flex items-center gap-2">
-              <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
+              <div className="relative">
+                <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
+                {totalBadge > 0 && (
+                  <span className="absolute -top-1 -right-1 h-4 min-w-4 flex items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground leading-none px-0.5 pointer-events-none">
+                    {totalBadge > 99 ? "99+" : totalBadge}
+                  </span>
+                )}
+              </div>
               <span className="tracking-tight text-foreground">
                 {activeMenuItem?.label ?? "選單"}
               </span>

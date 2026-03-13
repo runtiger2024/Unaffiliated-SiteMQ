@@ -994,3 +994,11 @@
 - [x] 功能4：已登入Manus帳號無法綁定LINE帳號 - 修復
 - [x] 功能5：推薦人功能完善（介紹人與被介紹人關聯、完整追蹤）
 - [x] 功能6：LINE推播訊息美化（Flex Message 卡片樣式）
+
+## V41 LINE Email 強制填寫 + 客戶端紅點提醒完善
+
+- [x] LINE 登入後強制填寫 email Modal（告知發票寄送用途，需先完成才能使用系統）
+- [x] 後端新增 auth.updateEmail 端點（驗證 email 格式、唯一性，更新用戶資料）
+- [x] 後端新增 auth.needsEmail query（判斷當前用戶是否需要填寫 email）
+- [x] 前端 App.tsx 全域攔截：已登入但無 email 的用戶強制顯示 EmailRequiredModal
+- [x] 客戶端紅點提醒全面盤點：未讀通知、待付款集運單、待上傳憑證、推薦獎勵待領取

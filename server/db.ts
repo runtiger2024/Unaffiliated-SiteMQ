@@ -1371,3 +1371,39 @@ export async function getReferredByUser(referrerId: number) {
   return db.select({ id: users.id, name: users.name, memberNo: users.memberNo, email: users.email, createdAt: users.createdAt })
     .from(users).where(eq(users.referrerId, referrerId)).orderBy(desc(users.createdAt));
 }
+
+// ─── 客戶端紅點提醒計數 ───
+export async function getUserBadgeCounts(userId: number) {
+  const db = await getDb();
+  if (!db) return { notifications: 0, pendingPayment: 0, pendingReview: 0, referralRewards: 0 };
+  const [
+    unreadNotifications,
+    pendingPaymentShipments,
+    pendingReviewShipments,
+    pendingReferralRewards,
+  ] = await Promise.all([
+    // 未讀通知數
+    db.select({ count: count() }).from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.isRead, false))),
+    // 待付款集運單（PENDING_PAYMENT 狀態）
+    db.select({ count: count() }).from(shipments)
+      .where(and(eq(shipments.userId, userId), eq(shipments.status, "PENDING_PAYMENT"))),
+    // 已上傳憑證待審核集運單（AWAITING_REVIEW + paymentProof 已上傳）
+    db.select({ count: count() }).from(shipments)
+      .where(and(
+        eq(shipments.userId, userId),
+        eq(shipments.status, "AWAITING_REVIEW"),
+        isNotNull(shipments.paymentProof),
+        ne(shipments.paymentProof, "WALLET_PAY"),
+      )),
+    // 待領取推薦獎勵（pending 狀態）
+    db.select({ count: count() }).from(referralRewards)
+      .where(and(eq(referralRewards.referrerId, userId), eq(referralRewards.status, "pending"))),
+  ]);
+  return {
+    notifications: unreadNotifications[0]?.count ?? 0,
+    pendingPayment: pendingPaymentShipments[0]?.count ?? 0,
+    pendingReview: pendingReviewShipments[0]?.count ?? 0,
+    referralRewards: pendingReferralRewards[0]?.count ?? 0,
+  };
+}
