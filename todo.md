@@ -922,3 +922,13 @@
 - [x] 處理 line_error URL 參數顯示對應錯誤提示（missing_code/token_failed/profile_failed/server_error）
 - [x] 登入對話框自動帶入 pendingRefCode（推薦碼自動綁定）
 - [x] 全部 258 個測試通過
+
+## V35 LINE 推播開關管理
+
+- [x] 後端：建立 server/linePush.ts 共用工具，包含 sendLinePush() 自動讀取開關設定
+- [x] 後端：admin.settings.get/upsert 已支援 line_push_settings JSON 儲存
+- [x] 前端：AdminLineSettings.tsx 加入推播開關區塊（分組顯示、全部啟用/停用、儲存按鈕）
+- [x] 後端：shipment 狀態變更推播改用 sendLinePush()，自動檢查開關
+- [x] 後端：費用調整推播改用 sendLinePush()，自動檢查開關
+- [x] 後端：儲値審核通過/拒絕加入 LINE 推播（包含開關支援）
+- [x] 全部 258 個測試通過

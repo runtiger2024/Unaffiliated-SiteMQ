@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import * as XLSX from "xlsx";
+import { sendLinePush } from "../linePush";
 import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
@@ -245,27 +246,21 @@ export const adminRouter = router({
           });
           // LINE push notification if user has LINE linked
           try {
-            const channelToken = await getSettingByKey("line_channel_access_token");
-            if (channelToken?.value) {
-              const userRecord = await getUserById(shipment.userId);
-              if (userRecord?.lineUserId) {
-                const statusLabel: Record<string, string> = {
-                  PENDING: "已審核",
-                  PROCESSING: "已裝櫃",
-                  SHIPPED: "派送中",
-                  DELIVERED: "已送達",
-                  CANCELLED: "已取消",
-                  RETURNED: "已退回",
-                  PENDING_PAYMENT: "待付款",
-                  AWAITING_REVIEW: "審核中",
-                };
-                const lineMsg = `【小跡豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
-                await fetch("https://api.line.me/v2/bot/message/push", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
-                  body: JSON.stringify({ to: userRecord.lineUserId, messages: [{ type: "text", text: lineMsg }] }),
-                });
-              }
+            const userRecord = await getUserById(shipment.userId);
+            if (userRecord?.lineUserId) {
+              const statusLabel: Record<string, string> = {
+                PENDING: "已審核",
+                PROCESSING: "已裝櫃",
+                SHIPPED: "派送中",
+                DELIVERED: "已送達",
+                CANCELLED: "已取消",
+                RETURNED: "已退回",
+                PENDING_PAYMENT: "待付款",
+                AWAITING_REVIEW: "審核中",
+              };
+              const eventKey = `status_${input.status.toLowerCase()}` as any;
+              const lineMsg = `【小跡豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
+              await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: eventKey });
             }
           } catch (lineErr) {
             console.error("[LINE Push] Status change notification failed:", lineErr);
@@ -288,17 +283,10 @@ export const adminRouter = router({
           });
           // Also send LINE push notification if user has LINE linked
           try {
-            const channelToken = await getSettingByKey("line_channel_access_token");
-            if (channelToken?.value) {
-              const userRecord = await getUserById(shipmentBefore.userId);
-              if (userRecord?.lineUserId) {
-                const lineMsg = `【小跑豬家具專線】集運單費用調整通知\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n請登入系統查看詳情。`;
-                await fetch("https://api.line.me/v2/bot/message/push", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
-                  body: JSON.stringify({ to: userRecord.lineUserId, messages: [{ type: "text", text: lineMsg }] }),
-                });
-              }
+            const userRecord = await getUserById(shipmentBefore.userId);
+            if (userRecord?.lineUserId) {
+              const lineMsg = `【小跡豬家具專線】集運單費用調整通知\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n請登入系統查看詳情。`;
+              await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "fee_adjusted" });
             }
           } catch (lineErr) {
             console.error("[LINE Push] Fee adjustment notification failed:", lineErr);
@@ -686,11 +674,21 @@ export const adminRouter = router({
             if (tx.type === "DEPOSIT") {
               await createNotification({
                 userId: wallet.userId,
-                title: "儲值審核通過",
-                message: `您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過，目前錢包餘額為 NT$${Number(wallet.balance).toLocaleString()}。`,
+                title: "儲値審核通過",
+                message: `您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過，目前錢包餘額為 NT$${Number(wallet.balance).toLocaleString()}。`,
                 type: "wallet",
                 link: "/dashboard/wallet",
               });
+              // LINE push for deposit approval
+              try {
+                const userRecord = await getUserById(wallet.userId);
+                if (userRecord?.lineUserId) {
+                  const lineMsg = `【小跡豬家具專線】儲値審核通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`;
+                  await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "deposit_approved" });
+                }
+              } catch (lineErr) {
+                console.error("[LINE Push] Deposit approval notification failed:", lineErr);
+              }
             } else {
               await createNotification({
                 userId: wallet.userId,
@@ -720,14 +718,24 @@ export const adminRouter = router({
           const wallet = await getWalletById(tx.walletId);
           if (wallet) {
             if (tx.type === "DEPOSIT") {
-              const reasonText = input.reason ? `原因：${input.reason}` : "請聯繫客服了解詳情。";
+              const reasonText = input.reason ? `原因：${input.reason}` : "請聯絡客服了解詳情。";
               await createNotification({
                 userId: wallet.userId,
-                title: "儲值審核未通過",
-                message: `您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。${reasonText}`,
+                title: "儲値審核未通過",
+                message: `您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。${reasonText}`,
                 type: "wallet",
                 link: "/dashboard/wallet",
               });
+              // LINE push for deposit rejection
+              try {
+                const userRecord = await getUserById(wallet.userId);
+                if (userRecord?.lineUserId) {
+                  const lineMsg = `【小跡豬家具專線】儲値審核未通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。\n${reasonText}\n\n請登入系統查看詳情。`;
+                  await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "deposit_rejected" });
+                }
+              } catch (lineErr) {
+                console.error("[LINE Push] Deposit rejection notification failed:", lineErr);
+              }
             } else {
               const reasonText = input.reason ? `原因：${input.reason}` : "";
               await createNotification({
