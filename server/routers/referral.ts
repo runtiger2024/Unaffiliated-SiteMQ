@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import {
   getUserById, updateUserProfile, getUserByReferralCode,
@@ -36,7 +37,7 @@ export const referralRouter = router({
   getMyCode: protectedProcedure
     .query(async ({ ctx }) => {
       const user = await getUserById(ctx.user.id);
-      if (!user) throw new Error("使用者不存在");
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "使用者不存在" });
 
       // 會員編號即推薦碼
       const referralCode = user.memberNo || user.referralCode || "生成中";
@@ -62,14 +63,14 @@ export const referralRouter = router({
     .input(z.object({ code: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
       const user = await getUserById(ctx.user.id);
-      if (!user) throw new Error("使用者不存在");
-      if (user.referrerId) throw new Error("您已經使用過推薦碼");
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "使用者不存在" });
+      if (user.referrerId) throw new TRPCError({ code: "BAD_REQUEST", message: "您已經使用過推薦碼" });
 
       const code = input.code.toUpperCase().trim();
 
       // 先用 memberNo 查找，再用 referralCode 查找
       const db = await getDb();
-      if (!db) throw new Error("資料庫連線失敗");
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
       let referrer: any = null;
       const byMemberNo = await db.select().from(users).where(eq(users.memberNo, code)).limit(1);
@@ -79,8 +80,8 @@ export const referralRouter = router({
         referrer = await getUserByReferralCode(code);
       }
 
-      if (!referrer) throw new Error("推薦碼不存在，請確認會員編號是否正確");
-      if (referrer.id === ctx.user.id) throw new Error("不能使用自己的推薦碼");
+      if (!referrer) throw new TRPCError({ code: "NOT_FOUND", message: "推薦碼不存在，請確認會員編號是否正確" });
+      if (referrer.id === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "不能使用自己的推薦碼" });
 
       // 取得推薦獎勵設定（從 member_config JSON 讀取，與管理後台設定一致）
       const memberConfigSetting = await getSettingByKey("member_config");

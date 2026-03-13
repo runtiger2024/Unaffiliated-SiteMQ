@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import {
   createPayment, getPaymentByMerchantTradeNo, getPaymentById,
@@ -80,18 +81,24 @@ export const paymentRouter = router({
   // ─── 查詢單筆付款 ───
   getById: protectedProcedure
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
-      return getPaymentById(input.id);
+    .query(async ({ ctx, input }) => {
+      const payment = await getPaymentById(input.id);
+      if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "付款記錄不存在" });
+      // 所有權檢查：只允許查看自己的付款記錄
+      if (payment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限查看此付款記錄" });
+      return payment;
     }),
 
   // ─── 信用卡退款 ───
   refund: protectedProcedure
     .input(z.object({ paymentId: z.number(), amount: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const payment = await getPaymentById(input.paymentId);
-      if (!payment) throw new Error("付款記錄不存在");
-      if (payment.paymentMethod !== "credit_card") throw new Error("僅支援信用卡退款");
-      if (!payment.ecpayTradeNo) throw new Error("無綠界交易編號");
+      if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "付款記錄不存在" });
+      // 所有權檢查：只允許退款自己的付款記錄
+      if (payment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此付款記錄" });
+      if (payment.paymentMethod !== "credit_card") throw new TRPCError({ code: "BAD_REQUEST", message: "僅支援信用卡退款" });
+      if (!payment.ecpayTradeNo) throw new TRPCError({ code: "BAD_REQUEST", message: "無綠界交易編號" });
 
       const result = await creditCardRefund(
         payment.merchantTradeNo,
@@ -156,8 +163,8 @@ export const paymentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const transfer = await getBankTransferById(input.transferId);
-      if (!transfer) throw new Error("轉帳記錄不存在");
-      if (transfer.userId !== ctx.user.id) throw new Error("無權限");
+      if (!transfer) throw new TRPCError({ code: "NOT_FOUND", message: "轉帳記錄不存在" });
+      if (transfer.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此轉帳記錄" });
 
       const buffer = Buffer.from(input.imageBase64, "base64");
       const ext = input.fileName.split(".").pop() || "jpg";

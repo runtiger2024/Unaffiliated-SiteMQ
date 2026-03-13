@@ -393,7 +393,8 @@ export const adminRouter = router({
         }
 
         // When shipment is DELIVERED, trigger referral reward (pointsPerShipment) for referrer
-        if (input.status === "DELIVERED" && shipment) {
+        // Guard: only trigger if the previous status was NOT already DELIVERED (prevent duplicate rewards on re-save)
+        if (input.status === "DELIVERED" && shipment && shipmentBefore?.status !== "DELIVERED") {
           try {
             const shipmentUser = await getUserById(shipment.userId);
             if (shipmentUser?.referrerId) {

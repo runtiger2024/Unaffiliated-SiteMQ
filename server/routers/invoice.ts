@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
 import {
   createInvoice, getInvoiceById, updateInvoice, listInvoices,
@@ -76,9 +77,12 @@ export const invoiceRouter = router({
   // ─── 作廢發票 ───
   void: protectedProcedure
     .input(z.object({ invoiceId: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const invoice = await getInvoiceById(input.invoiceId);
-      if (!invoice || !invoice.invoiceNumber) throw new Error("發票不存在");
+      if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      // 所有權檢查：只允許作廢自己的發票
+      if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限作廢此發票" });
+      if (!invoice.invoiceNumber) throw new TRPCError({ code: "BAD_REQUEST", message: "發票編號不存在，無法作廢" });
 
       const result = await voidInvoice([invoice.invoiceNumber]);
       if (result.code === 0) {
@@ -125,9 +129,12 @@ export const invoiceRouter = router({
       })),
       reason: z.string().optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const invoice = await getInvoiceById(input.invoiceId);
-      if (!invoice || !invoice.invoiceNumber) throw new Error("發票不存在");
+      if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      // 所有權檢查：只允許操作自己的發票
+      if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此發票" });
+      if (!invoice.invoiceNumber) throw new TRPCError({ code: "BAD_REQUEST", message: "發票編號不存在，無法開立折讓" });
 
       const result = await issueAllowance({
         invoiceNumber: invoice.invoiceNumber,
@@ -155,7 +162,11 @@ export const invoiceRouter = router({
   // ─── 折讓列表 ───
   allowances: protectedProcedure
     .input(z.object({ invoiceId: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      // 所有權檢查：確認發票屬於當前用戶
+      const invoice = await getInvoiceById(input.invoiceId);
+      if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限查看此發票的折讓記錄" });
       return listInvoiceAllowances(input.invoiceId);
     }),
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getSettingByKey, upsertSetting, createQuote, getQuoteById, getMemberLevelByCode, listMemberLevels } from "../db";
 import { detectRemoteArea, detectByZipCode, getAllCities, getDistrictsByCity } from "@shared/remoteAreaDetector";
@@ -163,7 +164,7 @@ export const calculatorRouter = router({
         const { name, type, calcMethod, quantity, weight: singleWeight } = item;
 
         if (singleWeight <= 0) {
-          throw new Error(`項目 "${name}" 的重量必須是大於 0 的數字。`);
+          throw new TRPCError({ code: "BAD_REQUEST", message: `項目 "${name}" 的重量必須是大於 0 的數字。` });
         }
 
         const rateInfo = (RATES as any)[type] || (RATES as any)["general"];
@@ -174,7 +175,7 @@ export const calculatorRouter = router({
         if (calcMethod === "dimensions") {
           const { length, width, height } = item;
           if (length <= 0 || width <= 0 || height <= 0) {
-            throw new Error(`項目 "${name}" 選擇依尺寸計算，但長/寬/高必須大於 0。`);
+            throw new TRPCError({ code: "BAD_REQUEST", message: `項目 "${name}" 選擇依尺寸計算，但長/寬/高必須大於 0。` });
           }
           const divisor = CONSTANTS.VOLUME_DIVISOR || 28317;
           singleVolume = Math.ceil((length * width * height) / divisor);
@@ -184,7 +185,7 @@ export const calculatorRouter = router({
           }
         } else if (calcMethod === "cbm") {
           if (item.cbm <= 0) {
-            throw new Error(`項目 "${name}" 選擇依立方米計算，但 CBM 必須大於 0。`);
+            throw new TRPCError({ code: "BAD_REQUEST", message: `項目 "${name}" 選擇依立方米計算，但 CBM 必須大於 0。` });
           }
           const factor = CONSTANTS.CBM_TO_CAI_FACTOR || 35.3;
           singleVolume = Math.ceil(item.cbm * factor);
@@ -280,7 +281,7 @@ export const calculatorRouter = router({
     .input(z.object({ id: z.number() }))
     .query(async ({ input }) => {
       const quote = await getQuoteById(input.id);
-      if (!quote) throw new Error("估價單不存在");
+      if (!quote) throw new TRPCError({ code: "NOT_FOUND", message: "估價單不存在" });
       return quote;
     }),
 
