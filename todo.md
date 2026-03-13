@@ -743,3 +743,23 @@
 - [x] 備註編輯區域支援展開/收起，儲存後自動刷新詳情
 - [x] 關閉對話框時自動重置編輯狀態
 - [x] 全部 216 個測試通過（18 個測試檔案）
+
+## V26 集運單批量審核 + 逾時提醒 + 操作日誌頁面
+
+### 1. 集運單批量審核
+- [x] 後端：admin.shipments.batchApprove mutation（批量將 AWAITING_REVIEW → PENDING，發送系統通知）
+- [x] 前端：AdminShipments 選取模式下新增「批量審核」綠色按鈕（自動篩選 AWAITING_REVIEW 訂單）
+- [x] 前端：批量審核後顯示成功/跳過數量並刷新列表
+
+### 2. 付款憑證上傳逾時 LINE 提醒
+- [x] 後端：admin.shipments.sendOverdueReminders mutation（查找 PENDING_PAYMENT 超過 N 天的集運單，發送 LINE 通知）
+- [x] 前端：AdminShipments 頁面加入「逾期付款提醒」按鈕，可設定逾時天數（預設 3 天）
+
+### 3. 管理員操作日誌頁面
+- [x] 後端：admin.activityLogs.list 程序已存在（支援分頁、按 action/userId/日期篩選）
+- [x] 前端：AdminLogs.tsx 頁面已存在，新增 V26 操作類型標籤（批量審核、逾期提醒、包裹批量操作等）
+- [x] 操作日誌導航項目已在 AdminDashboardLayout 側邊欄（「活動日誌」，路徑 /admin/logs）
+
+### 測試
+- [x] 新增 v26-batch-approve.test.ts（3 個測試）
+- [x] 全部 219 個測試通過（19 個測試檔案）

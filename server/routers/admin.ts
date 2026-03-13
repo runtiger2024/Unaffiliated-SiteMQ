@@ -435,8 +435,60 @@ export const adminRouter = router({
         await createActivityLog({ action: "EXPORT_SHIPMENTS", targetId: "-", details: JSON.stringify({ count: rows.length, filters: input }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { base64: buf, filename: `集運單匯出_${new Date().toISOString().slice(0, 10)}.xlsx`, count: rows.length };
       }),
-  }),
+    batchApprove: adminProcedure
+      .input(z.object({ ids: z.array(z.number()).min(1).max(200) }))
+      .mutation(async ({ ctx, input }) => {
+        let approved = 0, skipped = 0;
+        for (const id of input.ids) {
+          const shipment = await getShipmentById(id);
+          if (!shipment || shipment.status !== "AWAITING_REVIEW") { skipped++; continue; }
+          await updateShipment(id, { status: "PENDING" } as any);
+          await createNotification({
+            userId: shipment.userId,
+            title: "集運單審核通過",
+            message: `您的集運單已審核通過，正在安排處理（${shipment.shipmentNo}）`,
+            type: "SHIPMENT",
+          });
+          approved++;
+        }
+        await createActivityLog({ action: "BATCH_APPROVE_SHIPMENTS", targetId: input.ids.join(","), details: JSON.stringify({ approved, skipped }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, approved, skipped };
+      }),
+    sendOverdueReminders: adminProcedure
+      .input(z.object({ overdueDays: z.number().min(1).max(30).default(3) }))
+      .mutation(async ({ ctx, input }) => {
+        const channelToken = await getSettingByKey("line_channel_access_token");
+        if (!channelToken?.value) throw new TRPCError({ code: "BAD_REQUEST", message: "LINE Channel Access Token 尚未設定" });
+        const cutoffDate = new Date();
+        cutoffDate.setDate(cutoffDate.getDate() - input.overdueDays);
+        // Find PENDING_PAYMENT shipments older than overdueDays
+        const overdueShipments = await listAllShipments({ page: 1, limit: 500, status: "PENDING_PAYMENT" });
+        const overdue = overdueShipments.data.filter((s: any) => new Date(s.updatedAt) < cutoffDate);
+        let sent = 0, failed = 0;
+        for (const s of overdue) {
+          // Get user's LINE ID
+          const userRecord = await getUserById(s.userId);
+          if (!userRecord?.lineUserId) { failed++; continue; }
+          try {
+            const res = await fetch("https://api.line.me/v2/bot/message/push", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
+              body: JSON.stringify({
+                to: userRecord.lineUserId,
+                messages: [{ type: "text", text: `【小跑豬家具專線】付款提醒
 
+您的集運單 ${s.shipmentNo} 已等候付款 ${input.overdueDays} 天，請儘早上傳付款憑證以完成審核。
+
+如有問題請聯繫客服，謝謝。` }],
+              }),
+            });
+            if (res.ok) sent++; else failed++;
+          } catch { failed++; }
+        }
+        await createActivityLog({ action: "SEND_OVERDUE_REMINDERS", targetId: "-", details: JSON.stringify({ overdueDays: input.overdueDays, total: overdue.length, sent, failed }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, total: overdue.length, sent, failed };
+      }),
+  }),
   transactions: router({
     list: adminProcedure
       .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), type: z.string().optional() }))

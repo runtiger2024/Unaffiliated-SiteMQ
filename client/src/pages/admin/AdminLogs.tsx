@@ -32,6 +32,15 @@ const ACTION_LABELS: Record<string, string> = {
   APPROVE_TRANSFER: "審核轉帳通過",
   REJECT_TRANSFER: "拒絕轉帳",
   UPDATE_REFERRAL_STATUS: "更新推薦狀態",
+  BATCH_APPROVE_SHIPMENTS: "批量審核集運單",
+  BATCH_DELETE_SHIPMENTS: "批量删除集運單",
+  REJECT_SHIPMENT: "退回集運單",
+  SEND_OVERDUE_REMINDERS: "發送逾期付款提醒",
+  EXPORT_SHIPMENTS: "匯出集運單",
+  CREATE_PACKAGE: "建立包裹",
+  DELETE_PACKAGE: "删除包裹",
+  BATCH_UPDATE_PACKAGE_STATUS: "批量更新包裹狀態",
+  BATCH_DELETE_PACKAGES: "批量删除包裹",
   CREATE_ADMIN_ROLE: "建立管理角色",
   UPDATE_ADMIN_ROLE: "更新管理角色",
   DELETE_ADMIN_ROLE: "刪除管理角色",
@@ -45,7 +54,7 @@ const ACTION_LABELS: Record<string, string> = {
 
 // Group actions by category for easier filtering
 const ACTION_GROUPS = [
-  { label: "包裹/集運", actions: ["UPDATE_PACKAGE", "UPDATE_SHIPMENT_STATUS"] },
+  { label: "包裹/集運", actions: ["UPDATE_PACKAGE", "CREATE_PACKAGE", "DELETE_PACKAGE", "BATCH_UPDATE_PACKAGE_STATUS", "BATCH_DELETE_PACKAGES", "UPDATE_SHIPMENT_STATUS", "BATCH_APPROVE_SHIPMENTS", "BATCH_DELETE_SHIPMENTS", "REJECT_SHIPMENT", "EXPORT_SHIPMENTS", "SEND_OVERDUE_REMINDERS"] },
   { label: "財務", actions: ["APPROVE_TRANSACTION", "REJECT_TRANSACTION", "UPDATE_PAYMENT_STATUS", "APPROVE_TRANSFER", "REJECT_TRANSFER"] },
   { label: "用戶", actions: ["UPDATE_USER", "UPDATE_USER_LEVEL"] },
   { label: "系統設定", actions: ["UPDATE_SETTING"] },

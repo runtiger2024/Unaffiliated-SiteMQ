@@ -80,9 +80,29 @@ function AdminShipmentsContent() {
 
   const batchDeleteMutation = trpc.admin.shipments.batchDelete.useMutation({
     onSuccess: (result) => {
-      toast.success(`已刪除 ${result.deleted} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆無法刪除（狀態不符）` : ""}`);
+      toast.success(`已删除 ${result.deleted} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆無法删除（狀態不符）` : ""}`);
       setSelectedIds([]); setSelectMode(false);
       utils.admin.shipments.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const batchApproveMutation = trpc.admin.shipments.batchApprove.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已審核通過 ${result.approved} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆非待審核狀態已跳過` : ""}`);
+      setSelectedIds([]); setSelectMode(false);
+      utils.admin.shipments.list.invalidate();
+      utils.admin.badgeCounts.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const [overdueDays, setOverdueDays] = useState(3);
+  const [showOverduePanel, setShowOverduePanel] = useState(false);
+  const sendOverdueRemindersMutation = trpc.admin.shipments.sendOverdueReminders.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已發送 ${result.sent} 封提醒（共 ${result.total} 筆逾期）${result.failed > 0 ? `，${result.failed} 封發送失敗` : ""}`);
+      setShowOverduePanel(false);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -180,22 +200,73 @@ function AdminShipmentsContent() {
           {selectMode && (
             <>
               <Button variant="outline" size="sm" onClick={toggleSelectAll}>
-                {selectedIds.length === deletableItems.length && deletableItems.length > 0 ? "取消全選" : "全選可刪除"}
+                {selectedIds.length === deletableItems.length && deletableItems.length > 0 ? "取消全選" : "全選可删除"}
+              </Button>
+              <Button
+                size="sm"
+                className="bg-green-600 hover:bg-green-700 text-white"
+                disabled={selectedIds.length === 0 || batchApproveMutation.isPending}
+                onClick={() => {
+                  const awaitingIds = selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW");
+                  if (awaitingIds.length === 0) { toast.error("所選集運單中沒有待審核狀態的訂單"); return; }
+                  if (confirm(`確定審核通過 ${awaitingIds.length} 筆待審核集運單？`)) {
+                    batchApproveMutation.mutate({ ids: awaitingIds });
+                  }
+                }}
+              >
+                {batchApproveMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <CheckCircle2 className="h-3 w-3 mr-1" />}
+                批量審核 ({selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW").length})
               </Button>
               <Button
                 variant="destructive" size="sm"
                 disabled={selectedIds.length === 0 || batchDeleteMutation.isPending}
                 onClick={() => {
-                  if (confirm(`確定要批量刪除 ${selectedIds.length} 筆集運單？未取消的集運單將自動取消並退款，包裹將退回已入倉狀態。`)) {
+                  if (confirm(`確定要批量删除 ${selectedIds.length} 筆集運單？未取消的集運單將自動取消並退款，包裹將退回已入倉狀態。`)) {
                     batchDeleteMutation.mutate({ ids: selectedIds });
                   }
                 }}
               >
                 {batchDeleteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
-                批量刪除 ({selectedIds.length})
+                批量删除 ({selectedIds.length})
               </Button>
             </>
           )}
+          {/* Overdue Reminder Button */}
+          <Button
+            variant="outline" size="sm"
+            className="ml-auto border-amber-300 text-amber-700 hover:bg-amber-50"
+            onClick={() => setShowOverduePanel(!showOverduePanel)}
+          >
+            逾期付款提醒
+          </Button>
+        </div>
+      )}
+      {/* Overdue Reminder Panel */}
+      {showOverduePanel && (
+        <div className="flex items-center gap-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+          <span className="text-sm text-amber-800">對 PENDING_PAYMENT 超過</span>
+          <Input
+            type="number"
+            min={1} max={30}
+            value={overdueDays}
+            onChange={(e) => setOverdueDays(Number(e.target.value))}
+            className="w-16 h-8 text-center"
+          />
+          <span className="text-sm text-amber-800">天未上傳憑證的客戶發送 LINE 提醒</span>
+          <Button
+            size="sm"
+            className="bg-amber-600 hover:bg-amber-700 text-white"
+            disabled={sendOverdueRemindersMutation.isPending}
+            onClick={() => {
+              if (confirm(`確定對所有超過 ${overdueDays} 天未付款的客戶發送 LINE 提醒？`)) {
+                sendOverdueRemindersMutation.mutate({ overdueDays });
+              }
+            }}
+          >
+            {sendOverdueRemindersMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+            發送提醒
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setShowOverduePanel(false)}><X className="h-4 w-4" /></Button>
         </div>
       )}
 
