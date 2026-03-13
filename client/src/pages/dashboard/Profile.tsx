@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   User, Loader2, Save, Link2, Unlink, MessageCircle,
   Bell, Shield, MapPin, FileText, Copy, CheckCircle2,
-  Crown, TrendingUp,
+  Crown, TrendingUp, Mail, ShieldCheck, AlertCircle, Send,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
@@ -56,6 +56,29 @@ function ProfileContent() {
 function BasicProfileTab() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const [resendSent, setResendSent] = useState(false);
+
+  // Email verification status query
+  const emailVerifyQuery = trpc.auth.emailVerifyStatus.useQuery(undefined, {
+    enabled: !!user,
+    staleTime: 30_000,
+  });
+
+  const resendMutation = trpc.auth.resendVerifyEmail.useMutation({
+    onSuccess: (data) => {
+      if (data.alreadyVerified) {
+        toast.info("Email 已完成驗證，無需重寄");
+      } else if ((data as any).smtpNotConfigured) {
+        toast.warning("SMTP 尚未設定，請聯絡管理員設定 Email 服務");
+      } else {
+        setResendSent(true);
+        toast.success("驗證信已重新寄出，請查收信箱");
+        setTimeout(() => setResendSent(false), 60_000);
+      }
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -107,8 +130,51 @@ function BasicProfileTab() {
           <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
             <div>
               <Label>Email</Label>
-              <Input value={user?.email ?? ""} disabled className="bg-muted" />
-              <p className="text-xs text-muted-foreground mt-1">Email 為登入帳號，無法修改</p>
+              <div className="flex items-center gap-2 mt-1.5">
+                <Input value={user?.email ?? ""} disabled className="bg-muted flex-1" />
+                {emailVerifyQuery.data?.emailVerified ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    已驗證
+                  </span>
+                ) : user?.email ? (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-amber-500/15 text-amber-600 dark:text-amber-400 shrink-0">
+                    <AlertCircle className="h-3.5 w-3.5" />
+                    未驗證
+                  </span>
+                ) : null}
+              </div>
+              {user?.email && !emailVerifyQuery.data?.emailVerified && (
+                <div className="mt-2 flex items-center gap-2">
+                  <p className="text-xs text-muted-foreground flex-1">
+                    Email 尚未驗證，發票將無法正常寄送。請點擊驗證信中的連結完成驗證。
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 text-xs h-7 bg-background"
+                    disabled={resendMutation.isPending || resendSent}
+                    onClick={() => resendMutation.mutate({ origin: window.location.origin })}
+                  >
+                    {resendMutation.isPending ? (
+                      <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                    ) : (
+                      <Send className="h-3 w-3 mr-1" />
+                    )}
+                    {resendSent ? "已寄出" : "重寄驗證信"}
+                  </Button>
+                </div>
+              )}
+              {emailVerifyQuery.data?.emailVerified && (
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Email 已驗證，發票將正常寄送至此信箱
+                </p>
+              )}
+              {!user?.email && (
+                <p className="text-xs text-muted-foreground mt-1">Email 為登入帳號，無法修改</p>
+              )}
             </div>
             <div>
               <Label>姓名 <span className="text-destructive">*</span></Label>

@@ -1026,3 +1026,12 @@
 - [x] 後端 admin.lineBroadcast.sendTest procedure
 - [x] 集運單狀態改為 DELIVERED 時自動發放推薦者 pointsPerShipment 積分
 - [x] 測試：新增 16 個 V43 測試（Email 服務、驗證邏輯、LINE 測試推播、推薦獎勵、SMTP 設定）
+
+## V44 Email 驗證狀態徽章 + 推薦獎勵通知整合
+
+- [x] 個人資料頁：Email 驗證狀態徽章（已驗證綠色/未驗證橙色）
+- [x] 個人資料頁：未驗證時顯示「重寄驗證信」按鈕
+- [x] 後端 auth.resendVerifyEmail 確認可從個人資料頁呼叫
+- [x] 推薦獎勵通知整合：集運單 DELIVERED 時同步建立系統內通知給推薦者
+- [x] 通知內容包含：積分金額、被推薦人名稱、集運單編號
+- [x] 測試：新增 V44 相關測試
