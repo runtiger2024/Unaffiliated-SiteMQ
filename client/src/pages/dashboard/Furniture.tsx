@@ -58,21 +58,30 @@ function FurnitureContent() {
   };
 
   // ─── Price Calculation ───
+  // 傢俱代購設定從 rates.procurement 讀取（由管理後台傢俱代購設定頁統一管理）
   const exchangeRate = useMemo(() => {
-    const rates = configData?.rates;
-    if (rates?.constants?.EXCHANGE_RATE_RMB_TWD) return rates.constants.EXCHANGE_RATE_RMB_TWD;
-    return 4.55;
+    const proc = (configData?.rates as any)?.procurement;
+    if (proc?.exchangeRate) return proc.exchangeRate;
+    return 4.65;
   }, [configData]);
 
   const serviceFeeRate = useMemo(() => {
-    const rates = configData?.rates;
-    if (rates?.constants?.PROCUREMENT_SERVICE_FEE_RATE) return rates.constants.PROCUREMENT_SERVICE_FEE_RATE;
-    return 0.1;
+    const proc = (configData?.rates as any)?.procurement;
+    if (proc?.serviceFeeRate != null) return proc.serviceFeeRate;
+    return 0.05;
+  }, [configData]);
+
+  const minServiceFee = useMemo(() => {
+    const proc = (configData?.rates as any)?.procurement;
+    if (proc?.minServiceFee != null) return proc.minServiceFee;
+    return 500;
   }, [configData]);
 
   const subtotalRMB = form.priceRMB * form.quantity;
-  const serviceFee = subtotalRMB * serviceFeeRate;
-  const totalTWD = Math.round((subtotalRMB + serviceFee) * exchangeRate);
+  const rawServiceFee = subtotalRMB * serviceFeeRate;
+  const serviceFee = Math.max(rawServiceFee, minServiceFee > 0 ? minServiceFee / exchangeRate : 0); // 最低服務費以人民幣計算
+  const serviceFeeActual = Math.max(rawServiceFee * exchangeRate, minServiceFee); // 實際收取的服務費（TWD）
+  const totalTWD = Math.round(subtotalRMB * exchangeRate + serviceFeeActual);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -84,7 +93,7 @@ function FurnitureContent() {
       productName: `[${form.factoryName}] ${form.productName}`,
       productUrl: form.productUrl || undefined,
       quantity: form.quantity,
-      budget: `¥${subtotalRMB.toFixed(2)} + 服務費¥${serviceFee.toFixed(2)} ≈ NT$${totalTWD.toLocaleString()}`,
+      budget: `¥${subtotalRMB.toFixed(2)} + 服務費NT$${serviceFeeActual.toLocaleString()} ≈ NT$${totalTWD.toLocaleString()}`,
       description: `工廠: ${form.factoryName} | 單價: ¥${form.priceRMB} | 數量: ${form.quantity}${imageUrls.length > 0 ? ` | 照片: ${imageUrls.join(", ")}` : ""}`,
       contactInfo: form.note || undefined,
     });
@@ -110,7 +119,13 @@ function FurnitureContent() {
         <Info className="h-4 w-4 shrink-0" />
         <span>當前匯率：<strong>1 RMB = {exchangeRate} TWD</strong></span>
         <span className="text-blue-300 hidden sm:inline">|</span>
-        <span>服務費率：<strong>{(serviceFeeRate * 100).toFixed(0)}%（含 5% 品項發票）</strong></span>
+        <span>服務費率：<strong>{(serviceFeeRate * 100).toFixed(0)}%</strong></span>
+        {minServiceFee > 0 && (
+          <>
+            <span className="text-blue-300 hidden sm:inline">|</span>
+            <span>最低服務費：<strong>NT${minServiceFee.toLocaleString()}</strong></span>
+          </>
+        )}
       </div>
 
       {/* ─── Procurement Form ─── */}

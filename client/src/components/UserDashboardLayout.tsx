@@ -47,7 +47,8 @@ import { Button } from "./ui/button";
 
 // ─── Login Screen ───
 function LoginScreen() {
-  const { data: lineLoginData } = trpc.public.lineLoginUrl.useQuery({ origin: window.location.origin });
+  const pendingRefCode = typeof window !== "undefined" ? localStorage.getItem("pendingRefCode") || undefined : undefined;
+  const { data: lineLoginData } = trpc.public.lineLoginUrl.useQuery({ origin: window.location.origin, refCode: pendingRefCode });
 
   return (
     <div className="flex items-center justify-center min-h-screen bg-background">

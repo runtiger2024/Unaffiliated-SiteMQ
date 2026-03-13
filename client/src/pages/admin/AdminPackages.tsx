@@ -14,7 +14,7 @@ import {
   UserCog, Weight, Ruler, CheckSquare, XSquare, ArrowUpDown,
   ChevronLeft, ChevronRight as ChevronRightIcon,
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 import { Image as ImageIcon } from "lucide-react";
@@ -58,7 +58,13 @@ function AdminPackagesContent() {
   const [batchStatus, setBatchStatus] = useState("RECEIVED");
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
 
-  // Create form
+  // Create form - memberNo search
+  const [memberNoSearch, setMemberNoSearch] = useState("");
+  const [memberNoResult, setMemberNoResult] = useState<{ id: number; name: string; memberNo: string } | null>(null);
+  const [memberNoError, setMemberNoError] = useState("");
+  const [memberNoSearching, setMemberNoSearching] = useState(false);
+  const memberNoDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const [createForm, setCreateForm] = useState({
     userId: "",
     trackingNumber: "",
@@ -87,6 +93,31 @@ function AdminPackagesContent() {
   const [editWarehouseImages, setEditWarehouseImages] = useState<string[]>([]);
 
   const utils = trpc.useUtils();
+
+  // Search user by memberNo
+  const searchUserByMemberNo = async (memberNo: string) => {
+    if (!memberNo.trim()) { setMemberNoResult(null); setMemberNoError(""); return; }
+    setMemberNoSearching(true);
+    setMemberNoError("");
+    try {
+      const result = await utils.admin.users.list.fetch({ page: 1, limit: 5, search: memberNo.trim() });
+      const found = (result as any)?.data?.find((u: any) => u.memberNo === memberNo.trim());
+      if (found) {
+        setMemberNoResult({ id: found.id, name: found.name || found.email || "", memberNo: found.memberNo });
+        setCreateForm(f => ({ ...f, userId: String(found.id) }));
+        setMemberNoError("");
+      } else {
+        setMemberNoResult(null);
+        setMemberNoError("找不到此會員編號");
+        setCreateForm(f => ({ ...f, userId: "" }));
+      }
+    } catch {
+      setMemberNoError("搜尋失敗，請重試");
+    } finally {
+      setMemberNoSearching(false);
+    }
+  };
+
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
     page, limit: 20, status: statusFilter, search: search || undefined,
   });
@@ -96,6 +127,7 @@ function AdminPackagesContent() {
       toast.success("包裹已新增");
       setCreateOpen(false);
       setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "PENDING" });
+      setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
       utils.admin.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -334,8 +366,26 @@ function AdminPackagesContent() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>用戶 ID <span className="text-destructive">*</span></Label>
-                <Input type="number" placeholder="輸入用戶 ID" value={createForm.userId} onChange={(e) => setCreateForm(f => ({ ...f, userId: e.target.value }))} />
+                <Label>會員編號 <span className="text-destructive">*</span></Label>
+                <div className="relative">
+                  <Input
+                    placeholder="輸入會員編號搜尋"
+                    value={memberNoSearch}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setMemberNoSearch(v);
+                      if (memberNoDebounce.current) clearTimeout(memberNoDebounce.current);
+                      memberNoDebounce.current = setTimeout(() => searchUserByMemberNo(v), 500);
+                    }}
+                  />
+                  {memberNoSearching && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
+                </div>
+                {memberNoResult && (
+                  <p className="text-xs text-green-600 mt-1">✓ {memberNoResult.name}（ID: {memberNoResult.id}）</p>
+                )}
+                {memberNoError && (
+                  <p className="text-xs text-destructive mt-1">{memberNoError}</p>
+                )}
               </div>
               <div>
                 <Label>狀態</Label>
@@ -380,7 +430,11 @@ function AdminPackagesContent() {
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
             <Button
               onClick={() => {
-                if (!createForm.userId || !createForm.trackingNumber || !createForm.productName) {
+                if (!createForm.userId || !memberNoResult) {
+                  toast.error("請輸入有效的會員編號");
+                  return;
+                }
+                if (!createForm.trackingNumber || !createForm.productName) {
                   toast.error("請填寫必填欄位");
                   return;
                 }

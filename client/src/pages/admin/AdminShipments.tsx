@@ -473,7 +473,7 @@ function AdminShipmentsContent() {
 
       {/* Detail Dialog */}
       <Dialog open={viewId !== null} onOpenChange={(o) => { if (!o) { setViewId(null); setEditingNote(false); } }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           {detailLoading ? (
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
@@ -1067,7 +1067,10 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
     <div style={{ fontFamily: "'Noto Sans TC', 'Microsoft JhengHei', sans-serif", color: "#111", fontSize: "13px" }}>
       {/* Header */}
       <div style={{ textAlign: "center", borderBottom: "2px solid #333", paddingBottom: "8px", marginBottom: "12px" }}>
-        <h1 style={{ fontSize: "20px", margin: "0 0 4px", letterSpacing: "2px" }}>🐷 小跑豬物流 — 集運單</h1>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", marginBottom: "4px" }}>
+          <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" style={{ height: "36px", width: "auto", objectFit: "contain" }} />
+          <h1 style={{ fontSize: "20px", margin: "0", letterSpacing: "2px" }}>小跑豬物流 — 集運單</h1>
+        </div>
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#555", marginTop: "4px" }}>
           <span>集運單號：<strong>{detail.shipmentNo}</strong></span>
           <span>狀態：{detail.status === "PENDING" ? "已審核" : detail.status === "PROCESSING" ? "已裝櫃" : detail.status === "SHIPPED" ? "派送中" : detail.status === "DELIVERED" ? "已送達" : detail.status}</span>

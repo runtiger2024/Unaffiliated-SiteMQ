@@ -254,6 +254,23 @@ export const adminRouter = router({
             type: "SHIPMENT",
             link: "/dashboard/shipments",
           });
+          // Also send LINE push notification if user has LINE linked
+          try {
+            const channelToken = await getSettingByKey("line_channel_access_token");
+            if (channelToken?.value) {
+              const userRecord = await getUserById(shipmentBefore.userId);
+              if (userRecord?.lineUserId) {
+                const lineMsg = `【小跑豬家具專線】集運單費用調整通知\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n請登入系統查看詳情。`;
+                await fetch("https://api.line.me/v2/bot/message/push", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
+                  body: JSON.stringify({ to: userRecord.lineUserId, messages: [{ type: "text", text: lineMsg }] }),
+                });
+              }
+            }
+          } catch (lineErr) {
+            console.error("[LINE Push] Fee adjustment notification failed:", lineErr);
+          }
           await createActivityLog({
             action: "ADJUST_SHIPMENT_FEE",
             targetId: String(id),

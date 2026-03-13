@@ -86,16 +86,17 @@ export const publicRouter = router({
     }),
   // LINE 登入 URL（未登入用戶使用）
   lineLoginUrl: publicProcedure
-    .input(z.object({ origin: z.string() }))
+    .input(z.object({ origin: z.string(), refCode: z.string().optional() }))
     .query(async ({ input }) => {
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) {
         return { url: null, configured: false };
       }
       const redirectUri = `${input.origin}/api/line/callback`;
-      // state format for login flow: "login_{base64origin}_{timestamp}"
-      const originBase64 = Buffer.from(input.origin).toString("base64");
-      const state = `login_${originBase64}_${Date.now()}`;
+      // state format for login flow: "login_{base64(JSON{origin,refCode})}_{timestamp}"
+      const statePayload = JSON.stringify({ origin: input.origin, refCode: input.refCode });
+      const stateBase64 = Buffer.from(statePayload).toString("base64");
+      const state = `login_${stateBase64}_${Date.now()}`;
       const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&scope=profile%20openid`;
       return { url, configured: true };
     }),

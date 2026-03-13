@@ -42,12 +42,25 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     const isLoginFlow = state.startsWith("login_");
     let origin = `${req.protocol}://${req.get("host")}`;
 
+    let refCode: string | undefined;
     if (isLoginFlow) {
-      // Extract origin from state: "login_{base64origin}_{timestamp}"
-      const parts = state.split("_");
-      if (parts.length >= 2) {
+      // Extract origin from state: "login_{base64(JSON{origin,refCode})}_{timestamp}"
+      // Also supports legacy: "login_{base64origin}_{timestamp}"
+      const firstUnderscore = state.indexOf("_");
+      const lastUnderscore = state.lastIndexOf("_");
+      if (firstUnderscore !== -1 && lastUnderscore > firstUnderscore) {
+        const base64Part = state.substring(firstUnderscore + 1, lastUnderscore);
         try {
-          origin = Buffer.from(parts[1], "base64").toString("utf-8");
+          const decoded = Buffer.from(base64Part, "base64").toString("utf-8");
+          // Try JSON first (new format)
+          if (decoded.startsWith("{")) {
+            const obj = JSON.parse(decoded) as { origin?: string; refCode?: string };
+            if (obj.origin) origin = obj.origin;
+            if (obj.refCode) refCode = obj.refCode;
+          } else {
+            // Legacy: plain URL
+            origin = decoded;
+          }
         } catch {
           // fallback to host
         }
@@ -97,7 +110,9 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       // Check if a user with this LINE ID already exists
       let user = await getUserByLineId(lineUserId);
 
+      let isNewUser = false;
       if (!user) {
+        isNewUser = true;
         // New user: create account using LINE ID as openId prefix
         const openId = `line_${lineUserId}`;
         await upsertUser({
@@ -119,6 +134,20 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
             });
             // Re-fetch user with LINE info
             user = await getUserByLineId(lineUserId) ?? undefined;
+          }
+        }
+
+        // Bind referral relationship for new users
+        if (refCode && user) {
+          try {
+            const db = await import("./db");
+            const referrer = await db.getUserByReferralCode(refCode);
+            if (referrer && referrer.id !== user.id) {
+              await db.updateUserProfile(user.id, { referrerId: referrer.id });
+              console.log(`[Referral] LINE: Bound user ${user.id} to referrer ${referrer.id} via code ${refCode}`);
+            }
+          } catch (e) {
+            console.error("[Referral] LINE: Failed to bind referral", e);
           }
         }
       } else {

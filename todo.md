@@ -901,3 +901,14 @@
 - [x] 後端：新增 payments 計數到 badgeCounts
 - [x] 前端：AdminDashboardLayout badgeMap 更新：集運單頁面顯示 AWAITING_REVIEW 總數，轉帳對帳頁面加入 shipmentsWithProof，付款管理頁面加入 payments 計數
 - [x] 測試：TypeScript 編譯通過，紅點連結正確
+
+## V33 八項功能修正
+
+- [x] 1. AdminPackages：新增包裹對話框「用戶 ID」改為「會員編號」，輸入框改為文字型搜尋會員編號找到對應 userId
+- [x] 2. Shipments.tsx：fillFromRecipient 快速填入後觸發 handleAddressChange 自動偉測偏造地區
+- [x] 3. AdminShipments：列印集運單標題 🐷 emoji 改為 LOGO 圖片
+- [x] 4. AdminShipments：集運單詳情 DialogContent 加上 max-h-[85vh] overflow-y-auto 可滾動
+- [x] 5. 傢俱代購前後端同步：Furniture.tsx 改為讀取 rates.procurement；AdminFurniture 加入目前匯率/服務費/低消顯示及快速跳轉設定連結
+- [x] 6. lineCallback.ts：LINE 登入新用戶時讀取 state 中的 refCode 並綁定推薦關係
+- [x] 7. AdminWallet.tsx：加入「管理員調整」類型筛選按鈕（type=ADMIN_ADJUST）
+- [x] 8. admin.ts updateStatus：費用調整後同時發送 LINE 推播給已綁定 LINE 的客戶

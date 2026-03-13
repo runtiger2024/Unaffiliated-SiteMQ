@@ -434,6 +434,10 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
       shippingAddress: r.address || "",
       idNumber: r.idNumber || "",
     }));
+    // 快速填入後自動觸發偏遠地區偵測
+    if (r.address) {
+      handleAddressChange(r.address);
+    }
   };
 
   const handleAddressChange = (addr: string) => {

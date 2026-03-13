@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 const TX_TYPE_MAP: Record<string, string> = {
-  DEPOSIT: "儲值", WITHDRAWAL: "提款", PAYMENT: "付款", REFUND: "退款", REWARD: "獎勵",
+  DEPOSIT: "儲値", WITHDRAWAL: "提款", PAYMENT: "付款", REFUND: "退款", REWARD: "獎勵", ADMIN_ADJUST: "管理員調整",
 };
 const TX_STATUS_MAP: Record<string, { label: string; color: string }> = {
   PENDING: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
@@ -25,11 +25,12 @@ export default function AdminWallet() {
 function AdminWalletContent() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>("PENDING");
+  const [typeFilter, setTypeFilter] = useState<string | undefined>();
   const [rejectId, setRejectId] = useState<number | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.transactions.list.useQuery({ page, limit: 20, status: statusFilter });
+  const { data, isLoading } = trpc.admin.transactions.list.useQuery({ page, limit: 20, status: statusFilter, type: typeFilter });
 
   const approveMutation = trpc.admin.transactions.approve.useMutation({
     onSuccess: () => { toast.success("交易已通過"); utils.admin.transactions.list.invalidate(); },
@@ -54,6 +55,23 @@ function AdminWalletContent() {
         <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
         {Object.entries(TX_STATUS_MAP).map(([key, { label }]) => (
           <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
+        ))}
+      </div>
+      {/* Type filter - highlight ADMIN_ADJUST for audit */}
+      <div className="flex gap-2 flex-wrap items-center">
+        <span className="text-xs text-muted-foreground">類型：</span>
+        <Button variant={!typeFilter ? "secondary" : "outline"} size="sm" onClick={() => { setTypeFilter(undefined); setPage(1); }}>全部</Button>
+        {Object.entries(TX_TYPE_MAP).map(([key, label]) => (
+          <Button
+            key={key}
+            variant={typeFilter === key ? "default" : "outline"}
+            size="sm"
+            className={key === "ADMIN_ADJUST" ? "border-orange-400 text-orange-600 hover:bg-orange-50" : ""}
+            onClick={() => { setTypeFilter(typeFilter === key ? undefined : key); setPage(1); }}
+          >
+            {label}
+            {key === "ADMIN_ADJUST" && <span className="ml-1 text-[10px] bg-orange-100 text-orange-600 px-1 rounded">稽核</span>}
+          </Button>
         ))}
       </div>
 
