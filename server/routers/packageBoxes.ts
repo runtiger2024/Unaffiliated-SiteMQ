@@ -9,7 +9,9 @@ import {
   getPackageById,
   updatePackage,
   createActivityLog,
+  getUserById,
 } from "../db";
+import { sendLinePush } from "../linePush";
 
 export const packageBoxesRouter = router({
   // List boxes for a package (both admin and user can view)
@@ -103,7 +105,9 @@ export const packageBoxesRouter = router({
 
 // Sync package totals from its boxes
 async function syncPackageTotals(packageId: number) {
-  const summary = await getPackageBoxesSummary(packageId);
+  const pkgBefore = await getPackageById(packageId);
+  const wasNotReceived = pkgBefore?.status !== "RECEIVED";
+
   const boxes = await listPackageBoxes(packageId);
   // Build arrivedBoxesJson from boxes
   const arrivedBoxesJson = boxes.map(b => ({
@@ -121,4 +125,23 @@ async function syncPackageTotals(packageId: number) {
     updateData.status = "RECEIVED";
   }
   await updatePackage(packageId, updateData as any);
+
+  // Send LINE push when package first becomes RECEIVED (入庫通知)
+  if (boxes.length > 0 && wasNotReceived && pkgBefore?.userId) {
+    try {
+      const user = await getUserById(pkgBefore.userId);
+      if (user?.lineUserId) {
+        const trackingNo = pkgBefore.trackingNumber || `#${packageId}`;
+        const productName = pkgBefore.productName || "";
+        await sendLinePush({
+          lineUserId: user.lineUserId,
+          event: "package_received",
+          userId: pkgBefore.userId,
+          message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+        });
+      }
+    } catch (err) {
+      console.error("[LINE Push] Failed to send package_received push:", err);
+    }
+  }
 }

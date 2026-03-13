@@ -6,6 +6,7 @@ import {
   getOrCreateWallet, createTransaction,
   atomicAddPoints,
   getSettingByKey, getDb,
+  getUserReferrerInfo, getReferredByUser,
 } from "../db";
 import { wallets, users } from "../../drizzle/schema";
 import { eq, sql } from "drizzle-orm";
@@ -145,6 +146,14 @@ export const referralRouter = router({
       }));
       return enriched;
     }),
+
+  // ─── 我的介紹人 ───
+  myReferrer: protectedProcedure
+    .query(({ ctx }) => getUserReferrerInfo(ctx.user.id)),
+
+  // ─── 我介紹的所有人 ───
+  myReferredUsers: protectedProcedure
+    .query(({ ctx }) => getReferredByUser(ctx.user.id)),
 
   // ─── 生成分享連結 ───
   getShareLink: protectedProcedure

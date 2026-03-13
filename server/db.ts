@@ -1323,3 +1323,51 @@ export async function getLastReminderDate(): Promise<string | null> {
 export async function setLastReminderDate(date: string): Promise<void> {
   await upsertSetting("scheduler_last_reminder_date", date);
 }
+
+// ─── Referral Network (介紹人 ↔ 被介紹人關聯) ───
+export async function getReferralNetwork(opts: { page: number; limit: number; search?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const { page, limit, search } = opts;
+  const conds: any[] = [isNotNull(users.referrerId)];
+  if (search) {
+    conds.push(or(like(users.name, `%${search}%`), like(users.memberNo, `%${search}%`), like(users.email, `%${search}%`)));
+  }
+  const where = and(...conds);
+  const [referredUsers, [tot]] = await Promise.all([
+    db.select({ id: users.id, name: users.name, email: users.email, memberNo: users.memberNo, referrerId: users.referrerId, createdAt: users.createdAt })
+      .from(users).where(where).orderBy(desc(users.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(users).where(where),
+  ]);
+  const referrerIds = Array.from(new Set(referredUsers.map(u => u.referrerId!).filter(Boolean)));
+  let referrerMap: Record<number, { id: number; name: string | null; email: string | null; memberNo: string | null }> = {};
+  if (referrerIds.length > 0) {
+    const referrers = await db.select({ id: users.id, name: users.name, email: users.email, memberNo: users.memberNo })
+      .from(users).where(inArray(users.id, referrerIds));
+    referrers.forEach(r => { referrerMap[r.id] = r; });
+  }
+  const rewardCounts = await db.select({ referredId: referralRewards.referredId, cnt: count() })
+    .from(referralRewards).where(inArray(referralRewards.referredId, referredUsers.map(u => u.id))).groupBy(referralRewards.referredId);
+  const rewardCountMap: Record<number, number> = {};
+  rewardCounts.forEach(r => { rewardCountMap[r.referredId] = r.cnt; });
+  const data = referredUsers.map(u => ({
+    ...u,
+    referrer: u.referrerId ? (referrerMap[u.referrerId] ?? null) : null,
+    rewardCount: rewardCountMap[u.id] ?? 0,
+  }));
+  return { data, total: tot?.count ?? 0 };
+}
+
+export async function getUserReferrerInfo(userId: number) {
+  const db = await getDb(); if (!db) return null;
+  const [user] = await db.select({ referrerId: users.referrerId }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!user?.referrerId) return null;
+  const [referrer] = await db.select({ id: users.id, name: users.name, memberNo: users.memberNo, email: users.email })
+    .from(users).where(eq(users.id, user.referrerId)).limit(1);
+  return referrer ?? null;
+}
+
+export async function getReferredByUser(referrerId: number) {
+  const db = await getDb(); if (!db) return [];
+  return db.select({ id: users.id, name: users.name, memberNo: users.memberNo, email: users.email, createdAt: users.createdAt })
+    .from(users).where(eq(users.referrerId, referrerId)).orderBy(desc(users.createdAt));
+}

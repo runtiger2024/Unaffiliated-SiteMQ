@@ -15,7 +15,10 @@ export const lineRouter = router({
         return { url: null, configured: false };
       }
       const redirectUri = `${input.origin}/api/line/callback`;
-      const state = `${ctx.user.id}_${Date.now()}`;
+      // Encode origin in state so the callback can reconstruct the correct redirect_uri
+      // Format: "bind_{base64(JSON{userId,origin})}_{timestamp}"
+      const stateData = { userId: ctx.user.id, origin: input.origin };
+      const state = `bind_${Buffer.from(JSON.stringify(stateData)).toString("base64")}_${Date.now()}`;
       const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&scope=profile%20openid`;
       return { url, configured: true };
     }),

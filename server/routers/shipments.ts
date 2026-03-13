@@ -61,6 +61,7 @@ function calculateShipmentCost(
   deliveryRate: number,
   discountRate: number,
   deliveryLocationName?: string,
+  additionalServiceItems?: Array<{ id: string; name: string; price: number }>,
 ) {
   const CONSTANTS = rates?.constants || DEFAULT_RATES.constants;
   let totalRawBaseCost = 0;
@@ -177,11 +178,23 @@ function calculateShipmentCost(
     breakdown.surcharges.push({ name: "超長附加費", amount: totalOversizedSurcharge, reason: "內含超長物品" });
   }
 
-  // Raw total before discount
+  // Additional services cost (not subject to member discount)
+  let additionalServicesCost = 0;
+  if (additionalServiceItems && additionalServiceItems.length > 0) {
+    for (const svc of additionalServiceItems) {
+      if (svc.price > 0) {
+        additionalServicesCost += svc.price;
+        breakdown.surcharges.push({ name: `附加服務：${svc.name}`, amount: svc.price, reason: "附加服務費用" });
+      }
+    }
+  }
+
+  // Raw total before discount (exclude additional services from discount)
   const rawTotal = finalBaseCost + remoteFee + totalOverweightSurcharge + totalOversizedSurcharge;
-  // Apply member level discount
-  const totalCost = Math.round(rawTotal * discountRate);
-  const savedAmount = rawTotal - totalCost;
+  // Apply member level discount (only on shipping cost, not additional services)
+  const discountedShipping = Math.round(rawTotal * discountRate);
+  const savedAmount = rawTotal - discountedShipping;
+  const totalCost = discountedShipping + additionalServicesCost;
 
   breakdown.levelInfo = { discountRate, savedAmount };
   if (savedAmount > 0) {
@@ -198,6 +211,7 @@ function calculateShipmentCost(
     totalCbm: displayTotalCbm,
     totalActualWeight: Number(totalActualWeight.toFixed(2)),
     totalVolumetricCai,
+    additionalServicesCost,
     breakdown,
   };
 }
@@ -249,6 +263,7 @@ export const shipmentsRouter = router({
       packageIds: z.array(z.number()).min(1),
       deliveryLocationRate: z.number().min(0).default(0),
       deliveryLocationName: z.string().optional(),
+      selectedServiceIds: z.array(z.string()).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.packageIds);
@@ -281,7 +296,16 @@ export const shipmentsRouter = router({
       const rewardSetting = await getSettingByKey("reward_config");
       const rewardConfig = parseSetting(rewardSetting?.value, { points_to_cash_rate: 1, max_redeem_percent: 0.5 });
 
-      const result = calculateShipmentCost(validPkgs, rates, input.deliveryLocationRate, discountRate, input.deliveryLocationName);
+      // Resolve selected additional service items with prices
+      let additionalServiceItems: Array<{ id: string; name: string; price: number }> = [];
+      if (input.selectedServiceIds && input.selectedServiceIds.length > 0) {
+        const allServices = await listServiceItems() as any[];
+        additionalServiceItems = allServices
+          .filter((s: any) => input.selectedServiceIds!.includes(String(s.id)))
+          .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
+      }
+
+      const result = calculateShipmentCost(validPkgs, rates, input.deliveryLocationRate, discountRate, input.deliveryLocationName, additionalServiceItems);
 
       return {
         ...result,
@@ -292,6 +316,7 @@ export const shipmentsRouter = router({
         pointsToCashRate: rewardConfig.points_to_cash_rate || 1,
         maxRedeemPercent: rewardConfig.max_redeem_percent || 0.5,
         packageCount: validPkgs.length,
+        additionalServiceItems,
       };
     }),
 
@@ -339,8 +364,18 @@ export const shipmentsRouter = router({
         if (levelInfo) discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
       } catch { /* fallback */ }
 
+      // Resolve additional service items with prices from DB
+      let additionalServiceItems: Array<{ id: string; name: string; price: number }> = [];
+      if (input.additionalServices && Object.keys(input.additionalServices).length > 0) {
+        const allServices = await listServiceItems() as any[];
+        const selectedIds = Object.keys(input.additionalServices);
+        additionalServiceItems = allServices
+          .filter((s: any) => selectedIds.includes(String(s.id)))
+          .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
+      }
+
       const calcResult = calculateShipmentCost(
-        validPkgs, rates, input.deliveryLocationRate || 0, discountRate, input.deliveryLocationName,
+        validPkgs, rates, input.deliveryLocationRate || 0, discountRate, input.deliveryLocationName, additionalServiceItems,
       );
 
       // 3. Points redemption

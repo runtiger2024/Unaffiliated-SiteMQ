@@ -373,10 +373,14 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
       return;
     }
     try {
+      const selectedServiceIds = Object.entries(selectedServices)
+        .filter(([, v]) => v.selected)
+        .map(([k]) => k);
       await previewMutation.mutateAsync({
         packageIds: selectedPkgIds,
         deliveryLocationRate: deliveryRate,
         deliveryLocationName: deliveryLocationName || undefined,
+        selectedServiceIds: selectedServiceIds.length > 0 ? selectedServiceIds : undefined,
       });
       setStep("preview");
     } catch { /* error handled by mutation */ }
@@ -626,16 +630,28 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
                   <p className="text-sm text-muted-foreground text-center py-4">目前無可選附加服務，請聯繫客服</p>
                 ) : dynamicServiceItems.map((svc: any) => (
                   <div key={svc.id} className="border rounded p-3">
-                    <label className="flex items-center gap-2 cursor-pointer">
+                    <label className="flex items-start gap-2 cursor-pointer">
                       <Checkbox
+                        className="mt-0.5"
                         checked={selectedServices[svc.id]?.selected || false}
                         onCheckedChange={() => setSelectedServices(prev => ({
                           ...prev,
                           [svc.id]: { selected: !prev[svc.id]?.selected, note: prev[svc.id]?.note || "" },
                         }))}
                       />
-                      <span className="text-sm font-medium">{svc.name}</span>
-                      <span className="text-xs text-muted-foreground">({svc.description})</span>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-medium">{svc.name}</span>
+                          {svc.price > 0 ? (
+                            <span className="text-xs font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">+NT$ {svc.price.toLocaleString()}</span>
+                          ) : (
+                            <span className="text-xs text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">需另行報價</span>
+                          )}
+                        </div>
+                        {svc.description && svc.description !== `NT$ ${svc.price}` && (
+                          <p className="text-xs text-muted-foreground mt-0.5">{svc.description}</p>
+                        )}
+                      </div>
                     </label>
                     {selectedServices[svc.id]?.selected && (
                       <Input
@@ -990,6 +1006,72 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   );
 }
 
+// ─── Proof Upload Section with Preview ───
+function ProofUploadSection({ detail, proofInputRef, proofUploading, onUploadProof }: {
+  detail: any; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
+}) {
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string>("");
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (ev) => setPreviewUrl(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="border rounded-lg p-4 border-amber-200 bg-amber-50 space-y-3">
+      <h4 className="font-medium text-sm text-amber-700">上傳付款憑證</h4>
+      <p className="text-xs text-muted-foreground">請上傳轉帳截圖或存款證明，管理員審核後將更新集運單狀態</p>
+
+      {/* File picker */}
+      <div className="flex items-center gap-2">
+        <input
+          type="file"
+          ref={proofInputRef}
+          accept="image/*"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+        <button
+          type="button"
+          onClick={() => proofInputRef.current?.click()}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-amber-500 hover:bg-amber-600 text-white rounded-md transition-colors cursor-pointer"
+        >
+          <Upload className="h-4 w-4" />
+          選擇憑證檔案
+        </button>
+        {fileName && <span className="text-xs text-muted-foreground truncate max-w-[160px]">{fileName}</span>}
+      </div>
+
+      {/* Image preview */}
+      {previewUrl && (
+        <div className="relative">
+          <p className="text-xs font-medium text-amber-700 mb-1.5">預覽：</p>
+          <img
+            src={previewUrl}
+            alt="付款憑證預覽"
+            className="max-w-full max-h-48 rounded-lg border border-amber-200 object-contain bg-white"
+          />
+        </div>
+      )}
+
+      <Button
+        size="sm"
+        onClick={() => onUploadProof(detail.id)}
+        disabled={proofUploading || !previewUrl}
+        className="bg-amber-600 hover:bg-amber-700 text-white"
+      >
+        {proofUploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Upload className="h-4 w-4 mr-1" />}
+        {proofUploading ? "上傳中..." : "確認上傳憑證"}
+      </Button>
+    </div>
+  );
+}
+
 // ─── Shipment Detail Component ───
 function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }: {
   detail: any; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
@@ -1249,26 +1331,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
           )}
         </div>
       ) : detail.status === "PENDING_PAYMENT" && (
-        <div className="border rounded-lg p-4 border-amber-200 bg-amber-50">
-          <h4 className="font-medium text-sm mb-2 text-amber-700">上傳付款憑證</h4>
-          <label className="block mb-2">
-            <span className="sr-only">選擇憑證檔案</span>
-            <input type="file" ref={proofInputRef} accept="image/*" className="hidden" />
-            <button
-              type="button"
-              onClick={() => proofInputRef.current?.click()}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-amber-500 hover:bg-amber-600 text-white rounded-md transition-colors cursor-pointer"
-            >
-              <Upload className="h-4 w-4" />
-              選擇憑證檔案
-            </button>
-            <span id="proof-filename" className="ml-2 text-xs text-muted-foreground">未選擇檔案</span>
-          </label>
-          <Button size="sm" onClick={() => onUploadProof(detail.id)} disabled={proofUploading}>
-            {proofUploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Upload className="h-4 w-4 mr-1" />}
-            上傳憑證
-          </Button>
-        </div>
+        <ProofUploadSection detail={detail} proofInputRef={proofInputRef} proofUploading={proofUploading} onUploadProof={onUploadProof} />
       )}
 
       <p className="text-xs text-muted-foreground">

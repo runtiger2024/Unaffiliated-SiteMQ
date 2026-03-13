@@ -505,10 +505,30 @@ function LineBindingCard() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    // Handle redirect back from LINE callback with line_code/line_state params
-    const lineCode = params.get("line_code");
+    // Handle redirect back from LINE callback
+    const lineSuccess = params.get("line_success");
+    const lineError = params.get("line_error");
+    const lineCode = params.get("line_code"); // legacy fallback
     const lineOrigin = params.get("line_origin");
-    if (lineCode) {
+
+    if (lineSuccess === "1") {
+      // Server-side binding completed successfully
+      window.history.replaceState({}, "", window.location.pathname);
+      toast.success("LINE 帳號綁定成功！將可接收即時推播通知");
+      lineStatus.refetch();
+      utils.auth.me.invalidate();
+    } else if (lineError) {
+      window.history.replaceState({}, "", window.location.pathname);
+      const errorMessages: Record<string, string> = {
+        already_linked: "此 LINE 帳號已綁定到其他帳號，請先解除綁定再重試",
+        invalid_state: "綁定誊息無效，請重新進行綁定",
+        token_failed: "LINE 授權失敗，請重試",
+        profile_failed: "無法取得 LINE 個人資料，請重試",
+        not_configured: "LINE Login 尚未設定，請聯繫管理員",
+      };
+      toast.error(errorMessages[lineError] || `LINE 綁定失敗：${lineError}`);
+    } else if (lineCode) {
+      // Legacy fallback: server passed code back to frontend
       window.history.replaceState({}, "", window.location.pathname);
       setAutoLinking(true);
       linkMutation.mutate({

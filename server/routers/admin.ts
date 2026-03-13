@@ -24,7 +24,8 @@ import {
   listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
   listPayments, getPaymentById, updatePayment,
   listBankTransfers, getBankTransferById, updateBankTransfer,
-  listReferralRewards, updateReferralReward, listAllReferralRewards,
+  listReferralRewards, updateReferralReward, listAllReferralRewards, getReferralNetwork,
+  getUserReferrerInfo, getReferredByUser,
   listLinePushLogs,
   getUserByMemberNo,
   getLinePushStats,
@@ -154,8 +155,29 @@ export const adminRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         const { id, ...data } = input;
+        // Check if status is changing to RECEIVED for push notification
+        const pkgBefore = data.status === "RECEIVED" ? await getPackageById(id) : null;
+        const wasNotReceived = pkgBefore?.status !== "RECEIVED";
         await updatePackage(id, data as any);
         await createActivityLog({ action: "UPDATE_PACKAGE", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        // Send LINE push when package status changes to RECEIVED (入庫通知)
+        if (data.status === "RECEIVED" && wasNotReceived && pkgBefore?.userId) {
+          try {
+            const user = await getUserById(pkgBefore.userId);
+            if (user?.lineUserId) {
+              const trackingNo = pkgBefore.trackingNumber || `#${id}`;
+              const productName = pkgBefore.productName || "";
+              await sendLinePush({
+                lineUserId: user.lineUserId,
+                event: "package_received",
+                userId: pkgBefore.userId,
+                message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+              });
+            }
+          } catch (err) {
+            console.error("[LINE Push] Failed to send package_received push:", err);
+          }
+        }
         return { success: true };
       }),
     delete: adminProcedure
@@ -177,8 +199,27 @@ export const adminRouter = router({
         const pkgs = await getPackagesByIds(input.ids);
         let updated = 0;
         for (const pkg of pkgs) {
+          const wasNotReceived = pkg.status !== "RECEIVED";
           await updatePackage(pkg.id, { status: input.status } as any);
           updated++;
+          // Send LINE push when status changes to RECEIVED (入庫通知)
+          if (input.status === "RECEIVED" && wasNotReceived && pkg.userId) {
+            try {
+              const user = await getUserById(pkg.userId);
+              if (user?.lineUserId) {
+                const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
+                const productName = pkg.productName || "";
+                await sendLinePush({
+                  lineUserId: user.lineUserId,
+                  event: "package_received",
+                  userId: pkg.userId,
+                  message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+                });
+              }
+            } catch (err) {
+              console.error("[LINE Push] Failed to send package_received push:", err);
+            }
+          }
         }
         await createActivityLog({ action: "BATCH_UPDATE_PACKAGE_STATUS", targetId: String(input.ids.length) + "_packages", details: JSON.stringify({ ids: input.ids, count: updated, status: input.status }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, updated };
@@ -1062,8 +1103,17 @@ export const adminRouter = router({
     list: adminProcedure
       .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional() }))
       .query(async ({ input }) => {
-        // 修復：改用 listAllReferralRewards，不再傳入 userId=0
-        return listAllReferralRewards({ page: input.page, limit: input.limit, status: input.status });
+        const result = await listAllReferralRewards({ page: input.page, limit: input.limit, status: input.status });
+        // Enrich with referred user info
+        const enriched = await Promise.all(result.data.map(async (r: any) => {
+          const referred = await getUserById(r.referredId);
+          return {
+            ...r,
+            referredName: referred?.name || "用戶",
+            referredMemberNo: referred?.memberNo || "",
+          };
+        }));
+        return { data: enriched, total: result.total };
       }),
     updateStatus: adminProcedure
       .input(z.object({ id: z.number(), status: z.enum(["pending", "credited", "expired"]) }))
@@ -1072,5 +1122,17 @@ export const adminRouter = router({
         await createActivityLog({ action: "UPDATE_REFERRAL_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    // 推薦人網絡（介紹人 ↔ 被介紹人關聯）
+    network: adminProcedure
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), search: z.string().optional() }))
+      .query(({ input }) => getReferralNetwork(input)),
+    // 取得某用戶的介紹人
+    getReferrer: adminProcedure
+      .input(z.object({ userId: z.number() }))
+      .query(({ input }) => getUserReferrerInfo(input.userId)),
+    // 取得某用戶介紹的所有人
+    getReferredUsers: adminProcedure
+      .input(z.object({ referrerId: z.number() }))
+      .query(({ input }) => getReferredByUser(input.referrerId)),
   }),
 });

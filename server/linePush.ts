@@ -1,6 +1,7 @@
 /**
  * LINE Messaging API Push Notification Utility
- * Handles all LINE push notifications with per-event toggle support and DB logging
+ * Handles all LINE push notifications with per-event toggle support and DB logging.
+ * Uses Flex Message (bubble card) format for rich visual presentation.
  */
 import { getSettingByKey, getDb } from "./db";
 import { linePushLogs } from "../drizzle/schema";
@@ -19,7 +20,8 @@ export type LinePushEvent =
   | "deposit_approved"       // 儲值審核通過
   | "deposit_rejected"       // 儲值審核拒絕
   | "overdue_reminder"       // 逐期付款提醒
-  | "furniture_status";      // 家具訂單狀態更新
+  | "furniture_status"       // 家具訂單狀態更新
+  | "package_received";      // 包裹已入庫通知
 
 /** Default push settings (all enabled) */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
@@ -36,6 +38,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   deposit_rejected: true,
   overdue_reminder: true,
   furniture_status: true,
+  package_received: true,
 };
 
 /** Human-readable labels for each push event */
@@ -53,7 +56,212 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   deposit_rejected: "儲值審核拒絕通知",
   overdue_reminder: "逐期付款提醒",
   furniture_status: "家具訂單狀態更新",
+  package_received: "包裹已入庫通知",
 };
+
+/** Event → header color mapping */
+const EVENT_COLORS: Record<LinePushEvent, string> = {
+  status_pending:         "#4CAF50",  // 綠
+  status_processing:      "#2196F3",  // 藍
+  status_shipped:         "#2196F3",  // 藍
+  status_delivered:       "#4CAF50",  // 綠
+  status_cancelled:       "#9E9E9E",  // 灰
+  status_returned:        "#FF9800",  // 橙
+  status_pending_payment: "#FF5722",  // 紅橙
+  status_awaiting_review: "#FF9800",  // 橙
+  fee_adjusted:           "#9C27B0",  // 紫
+  deposit_approved:       "#4CAF50",  // 綠
+  deposit_rejected:       "#F44336",  // 紅
+  overdue_reminder:       "#FF5722",  // 紅橙
+  furniture_status:       "#795548",  // 棕
+  package_received:       "#009688",  // 青
+};
+
+/** Event → icon emoji */
+const EVENT_ICONS: Record<LinePushEvent, string> = {
+  status_pending:         "✅",
+  status_processing:      "📦",
+  status_shipped:         "🚢",
+  status_delivered:       "🎉",
+  status_cancelled:       "❌",
+  status_returned:        "↩️",
+  status_pending_payment: "💳",
+  status_awaiting_review: "🔍",
+  fee_adjusted:           "💰",
+  deposit_approved:       "✅",
+  deposit_rejected:       "❌",
+  overdue_reminder:       "⏰",
+  furniture_status:       "🛋️",
+  package_received:       "📬",
+};
+
+/**
+ * Build a LINE Flex Message bubble from a plain text message.
+ * Parses lines like "Key：Value" into a table layout inside the card body.
+ */
+function buildFlexMessage(opts: {
+  event: LinePushEvent;
+  title: string;
+  message: string;
+  actionUrl?: string;
+}): object {
+  const color = EVENT_COLORS[opts.event] ?? "#1E88E5";
+  const icon = EVENT_ICONS[opts.event] ?? "📢";
+
+  // Parse message into lines, split "key：value" pairs
+  const rawLines = opts.message
+    .split("\n")
+    .map(l => l.trim())
+    .filter(l => l.length > 0 && !l.startsWith("【") && !l.includes("請登入"));
+
+  const rows: { key: string; value: string }[] = [];
+  const freeLines: string[] = [];
+
+  for (const line of rawLines) {
+    const colonIdx = line.indexOf("：");
+    if (colonIdx > 0 && colonIdx < 12) {
+      rows.push({ key: line.slice(0, colonIdx), value: line.slice(colonIdx + 1) });
+    } else {
+      freeLines.push(line);
+    }
+  }
+
+  // Build body contents
+  const bodyContents: object[] = [];
+
+  // Key-value rows
+  if (rows.length > 0) {
+    for (const row of rows) {
+      bodyContents.push({
+        type: "box",
+        layout: "horizontal",
+        contents: [
+          {
+            type: "text",
+            text: row.key,
+            color: "#888888",
+            size: "sm",
+            flex: 2,
+          },
+          {
+            type: "text",
+            text: row.value,
+            color: "#333333",
+            size: "sm",
+            flex: 3,
+            wrap: true,
+            weight: "bold",
+          },
+        ],
+        margin: "sm",
+      });
+    }
+  }
+
+  // Free-form lines
+  if (freeLines.length > 0) {
+    if (rows.length > 0) {
+      bodyContents.push({ type: "separator", margin: "md" });
+    }
+    for (const line of freeLines) {
+      bodyContents.push({
+        type: "text",
+        text: line,
+        color: "#555555",
+        size: "sm",
+        wrap: true,
+        margin: "sm",
+      });
+    }
+  }
+
+  // Footer action button
+  const footerContents: object[] = [
+    {
+      type: "button",
+      style: "primary",
+      color: color,
+      height: "sm",
+      action: {
+        type: "uri",
+        label: "查看詳情",
+        uri: opts.actionUrl ?? "https://line.me",
+      },
+    },
+  ];
+
+  return {
+    type: "flex",
+    altText: opts.message.slice(0, 400),
+    contents: {
+      type: "bubble",
+      size: "kilo",
+      header: {
+        type: "box",
+        layout: "vertical",
+        backgroundColor: color,
+        paddingAll: "16px",
+        contents: [
+          {
+            type: "box",
+            layout: "horizontal",
+            contents: [
+              {
+                type: "text",
+                text: icon,
+                size: "xl",
+                flex: 0,
+              },
+              {
+                type: "text",
+                text: opts.title,
+                color: "#FFFFFF",
+                size: "md",
+                weight: "bold",
+                flex: 1,
+                margin: "sm",
+                wrap: true,
+              },
+            ],
+          },
+        ],
+      },
+      body: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "16px",
+        spacing: "none",
+        contents: bodyContents.length > 0 ? bodyContents : [
+          {
+            type: "text",
+            text: opts.message.slice(0, 200),
+            wrap: true,
+            size: "sm",
+            color: "#555555",
+          },
+        ],
+      },
+      footer: {
+        type: "box",
+        layout: "vertical",
+        paddingAll: "12px",
+        contents: footerContents,
+      },
+      styles: {
+        header: { separator: false },
+        footer: { separator: true },
+      },
+    },
+  };
+}
+
+/** Extract title from the plain text message (first line or event label) */
+function extractTitle(message: string, event: LinePushEvent): string {
+  const firstLine = message.split("\n")[0].trim();
+  // Strip 【...】 prefix if present
+  const stripped = firstLine.replace(/^【.*?】/, "").trim();
+  return stripped || PUSH_EVENT_LABELS[event] || "小跑豬家具專線";
+}
 
 /** Load push settings from DB, merging with defaults */
 export async function getLinePushSettings(): Promise<Record<LinePushEvent, boolean>> {
@@ -99,7 +307,7 @@ export async function writePushLog(opts: {
 }
 
 /**
- * Send a LINE push message to a user.
+ * Send a LINE push message to a user using Flex Message card format.
  * Automatically checks:
  * 1. Whether the event is enabled in push settings
  * 2. Whether the channel access token is configured
@@ -111,6 +319,8 @@ export async function sendLinePush(opts: {
   message: string;
   event: LinePushEvent;
   userId?: number;
+  /** Optional deep link URL shown in the "查看詳情" button */
+  actionUrl?: string;
 }): Promise<boolean> {
   try {
     // Check if this event is enabled
@@ -129,6 +339,15 @@ export async function sendLinePush(opts: {
       return false;
     }
 
+    // Build Flex Message
+    const title = extractTitle(opts.message, opts.event);
+    const flexMsg = buildFlexMessage({
+      event: opts.event,
+      title,
+      message: opts.message,
+      actionUrl: opts.actionUrl,
+    });
+
     // Send push message
     const res = await fetch("https://api.line.me/v2/bot/message/push", {
       method: "POST",
@@ -138,18 +357,33 @@ export async function sendLinePush(opts: {
       },
       body: JSON.stringify({
         to: opts.lineUserId,
-        messages: [{ type: "text", text: opts.message }],
+        messages: [flexMsg],
       }),
     });
 
     if (!res.ok) {
       const body = await res.text();
       console.error(`[LINE Push] Failed (${res.status}): ${body}`);
-      await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: `HTTP ${res.status}: ${body}` });
-      return false;
+      // Fallback to plain text if Flex Message fails
+      const fallbackRes = await fetch("https://api.line.me/v2/bot/message/push", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${channelToken.value}`,
+        },
+        body: JSON.stringify({
+          to: opts.lineUserId,
+          messages: [{ type: "text", text: opts.message.slice(0, 5000) }],
+        }),
+      });
+      if (!fallbackRes.ok) {
+        const fallbackBody = await fallbackRes.text();
+        await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: `HTTP ${res.status}: ${body} | Fallback: ${fallbackBody}` });
+        return false;
+      }
     }
 
-    console.log(`[LINE Push] Sent "${opts.event}" to ${opts.lineUserId}`);
+    console.log(`[LINE Push] Sent "${opts.event}" (Flex) to ${opts.lineUserId}`);
     await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "sent" });
     return true;
   } catch (err: any) {

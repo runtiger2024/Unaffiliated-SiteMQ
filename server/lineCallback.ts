@@ -38,12 +38,32 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     }
 
     // Determine redirect URI from state
-    // state format: "{userId}_{timestamp}" for binding, "login_{origin_encoded}_{timestamp}" for login
+    // state format:
+    //   "bind_{base64(JSON{userId,origin})}_{timestamp}" for binding (new)
+    //   "{userId}_{timestamp}" for binding (legacy)
+    //   "login_{base64(JSON{origin,refCode})}_{timestamp}" for login
     const isLoginFlow = state.startsWith("login_");
+    const isBindFlow = state.startsWith("bind_");
     let origin = `${req.protocol}://${req.get("host")}`;
-
+    let bindUserId: number | null = null;
     let refCode: string | undefined;
-    if (isLoginFlow) {
+
+    if (isBindFlow) {
+      // New bind format: "bind_{base64(JSON{userId,origin})}_{timestamp}"
+      const firstUnderscore = state.indexOf("_");
+      const lastUnderscore = state.lastIndexOf("_");
+      if (firstUnderscore !== -1 && lastUnderscore > firstUnderscore) {
+        const base64Part = state.substring(firstUnderscore + 1, lastUnderscore);
+        try {
+          const decoded = Buffer.from(base64Part, "base64").toString("utf-8");
+          const obj = JSON.parse(decoded) as { userId?: number; origin?: string };
+          if (obj.origin) origin = obj.origin;
+          if (obj.userId) bindUserId = obj.userId;
+        } catch {
+          // fallback to host
+        }
+      }
+    } else if (isLoginFlow) {
       // Extract origin from state: "login_{base64(JSON{origin,refCode})}_{timestamp}"
       // Also supports legacy: "login_{base64origin}_{timestamp}"
       const firstUnderscore = state.indexOf("_");
@@ -64,6 +84,13 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
         } catch {
           // fallback to host
         }
+      }
+    } else {
+      // Legacy bind format: "{userId}_{timestamp}" - extract userId from state
+      const parts = state.split("_");
+      if (parts.length >= 1) {
+        const uid = parseInt(parts[0]);
+        if (!isNaN(uid)) bindUserId = uid;
       }
     }
 
@@ -181,12 +208,28 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       return res.redirect("/dashboard");
     } else {
       // ── LINE Account Binding Flow (for logged-in users) ──
-      // The state is "{userId}_{timestamp}" - we need the session to identify the user
-      // The linkAccount mutation handles the actual binding via tRPC
-      // This route just redirects back to the profile page with the code
-      // The frontend Profile.tsx calls trpc.line.linkAccount with the code
-      const returnUrl = `/dashboard/profile?line_code=${encodeURIComponent(code)}&line_state=${encodeURIComponent(state)}&line_origin=${encodeURIComponent(origin)}`;
-      return res.redirect(returnUrl);
+      // Complete the binding server-side to avoid double-use of the authorization code
+      if (!bindUserId) {
+        console.error("[LINE Callback] Binding flow: could not determine userId from state");
+        return res.redirect(`/dashboard/profile?line_error=invalid_state`);
+      }
+
+      // Check if this LINE account is already linked to another user
+      const existingUser = await getUserByLineId(lineUserId);
+      if (existingUser && existingUser.id !== bindUserId) {
+        console.warn(`[LINE Callback] LINE account already linked to user ${existingUser.id}`);
+        return res.redirect(`/dashboard/profile?line_error=already_linked`);
+      }
+
+      // Complete the binding
+      await linkLineAccount(bindUserId, {
+        lineUserId,
+        lineDisplayName: displayName,
+        linePictureUrl: pictureUrl,
+      });
+
+      console.log(`[LINE Callback] Binding success: user ${bindUserId} linked to LINE ${lineUserId} (${displayName})`);
+      return res.redirect(`/dashboard/profile?line_success=1`);
     }
   } catch (error) {
     console.error("[LINE Callback] Unexpected error:", error);

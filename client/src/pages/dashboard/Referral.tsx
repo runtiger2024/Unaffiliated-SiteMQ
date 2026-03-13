@@ -8,8 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
-  Gift, Copy, Share2, Users, Coins, ArrowRight,
-  IdCard, CheckCircle2, Clock, Sparkles,
+  Gift, Copy, Share2, Users, Coins,
+  IdCard, Sparkles, UserCheck, UserPlus,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -21,6 +21,8 @@ export default function Referral() {
   const { data: myCode, isLoading } = trpc.referral.getMyCode.useQuery();
   const { data: shareLink } = trpc.referral.getShareLink.useQuery({ origin });
   const { data: rewards } = trpc.referral.myRewards.useQuery();
+  const { data: myReferrer } = trpc.referral.myReferrer.useQuery();
+  const { data: myReferredUsers } = trpc.referral.myReferredUsers.useQuery();
 
   const useCodeMutation = trpc.referral.useCode.useMutation({
     onSuccess: (data) => {
@@ -72,6 +74,29 @@ export default function Referral() {
           <h1 className="text-2xl font-bold">推薦好友</h1>
           <p className="text-muted-foreground mt-1">分享您的會員編號，邀請好友加入，雙方都能獲得積分獎勵</p>
         </div>
+
+        {/* 我的介紹人 */}
+        {myReferrer && (
+          <Card className="border-green-200 bg-green-50/50 dark:bg-green-950/20 dark:border-green-800">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center flex-shrink-0">
+                  <UserCheck className="w-5 h-5 text-green-600 dark:text-green-400" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-green-800 dark:text-green-300">您是由以下好友介紹加入的</p>
+                  <p className="text-base font-bold text-green-900 dark:text-green-200">
+                    {(myReferrer as any).name || "好友"}
+                    {(myReferrer as any).memberNo && (
+                      <span className="ml-2 text-sm font-mono text-green-700 dark:text-green-400">({(myReferrer as any).memberNo})</span>
+                    )}
+                  </p>
+                </div>
+                <Badge variant="outline" className="ml-auto border-green-400 text-green-700 dark:text-green-400">介紹人</Badge>
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         {/* 會員編號 + 推薦碼 */}
         <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-primary/10">
@@ -153,8 +178,43 @@ export default function Referral() {
           </Card>
         </div>
 
+        {/* 我介紹的好友列表 */}
+        {myReferredUsers && (myReferredUsers as any[]).length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-primary" />
+                我介紹的好友
+                <Badge variant="secondary" className="ml-auto">{(myReferredUsers as any[]).length} 人</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {(myReferredUsers as any[]).map((u: any) => (
+                  <div key={u.id} className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Users className="w-4 h-4 text-primary" />
+                      </div>
+                      <div>
+                        <p className="font-medium text-sm">{u.name || "用戶"}</p>
+                        {u.memberNo && (
+                          <p className="text-xs text-muted-foreground font-mono">{u.memberNo}</p>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {format(new Date(u.createdAt), "yyyy/MM/dd")} 加入
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* 使用推薦碼 */}
-        <Card>
+        {!myReferrer && <Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-primary" />
@@ -180,7 +240,7 @@ export default function Referral() {
               </Button>
             </div>
           </CardContent>
-        </Card>
+        </Card>}
 
         {/* 獎勵規則 */}
         <Card>
@@ -217,7 +277,7 @@ export default function Referral() {
         {/* 推薦紀錄 */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">推薦紀錄</CardTitle>
+            <CardTitle className="text-lg">推薦獎勵紀錄</CardTitle>
           </CardHeader>
           <CardContent>
             {!rewards || rewards.length === 0 ? (
