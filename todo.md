@@ -950,3 +950,25 @@
 - [x] 前端：AdminLineSettings.tsx 加入「自動排程」Tab（啟用開關 + 逾期天數設定）
 - [x] 推播開關新增 overdue_reminder 項目（可在「推播開關」Tab 控制）
 - [x] 全部 258 個測試通過
+
+## V37 全面修復（代碼檢閱報告）
+
+### 高優先級
+- [x] 修復推薦獎勵管理 userId=0 bug（admin.referrals.list 改用 listAllReferralRewards）
+- [x] 通知偏好持久化：schema 新增 notificationPrefs 欄位、API 支援讀寫、Profile.tsx 加入儲存按鈕
+- [x] 筆記管理頁面確認功能正確（獨立社群筆記功能，非活動日誌）
+- [x] 傢俱訂單狀態變更加入 LINE 推播通知（新增 furniture_status 事件）
+- [x] 費用調整備註在客戶端集運單詳情中顯示（Shipments.tsx 加入 feeAdjustNote 顯示）
+
+### 中優先級
+- [x] 後端新增 admin.users.getByMemberNo 精確查詢 API（db.ts + admin.ts）
+- [x] AdminPackages.tsx 改用精確查詢 API（getByMemberNo）
+- [x] 後端 packages.delete 狀態驗證確認已正確實作（僅 IN_TRANSIT 可刪除）
+- [x] 廣播推播發送後批量寫入 line_push_logs（改用 writePushLog）
+- [x] 排程器 lastReminderDate 改為儲存在 settings 表（持久化，重啟不重複發送）
+
+### 低優先級
+- [x] 儀表板加入 LINE 推播統計卡片（本月發送數 + 失敗數）
+- [x] 傢俱訂單客戶端顯示 adminRemark（修正欄位名稱錯誤 adminNote → adminRemark）
+- [x] db.ts 新增 listAllReferralRewards、getUserByMemberNo、getLinePushStats 輔助函式
+- [x] 全部 258 個測試通過

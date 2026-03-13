@@ -829,6 +829,11 @@ export async function getAdminDashboardStats() {
   // Today's activity count
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const [todayActivity] = await db.select({ count: count() }).from(activityLogs).where(gte(activityLogs.createdAt, todayStart));
+  // LINE push stats (this month)
+  const [linePushSent, linePushFailed] = await Promise.all([
+    db.select({ count: count() }).from(linePushLogs).where(and(gte(linePushLogs.createdAt, monthStart), eq(linePushLogs.status, "sent"))),
+    db.select({ count: count() }).from(linePushLogs).where(and(gte(linePushLogs.createdAt, monthStart), eq(linePushLogs.status, "failed"))),
+  ]);
 
   return {
     totalUsers: uc[0]?.count ?? 0,
@@ -850,6 +855,9 @@ export async function getAdminDashboardStats() {
     // Trends (last 30 days)
     dailyShipments: dailyShipments.map(d => ({ date: String(d.date), count: d.count })),
     dailyUsers: dailyUsers.map(d => ({ date: String(d.date), count: d.count })),
+    // LINE push stats (this month)
+    monthLinePushSent: linePushSent[0]?.count ?? 0,
+    monthLinePushFailed: linePushFailed[0]?.count ?? 0,
   };
 }
 
@@ -1247,4 +1255,71 @@ export async function listLinePushLogs(opts: { page?: number; limit?: number; st
     db.select({ count: count() }).from(linePushLogs).where(where),
   ]);
   return { data: rows, total: totalRows[0]?.count ?? 0 };
+}
+
+// ─── Admin: List All Referral Rewards (修復 userId=0 bug) ───
+export async function listAllReferralRewards(opts: { page: number; limit: number; status?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const { page, limit, status } = opts;
+  const conds: any[] = [];
+  if (status) conds.push(eq(referralRewards.status, status as any));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select({
+      id: referralRewards.id,
+      referrerId: referralRewards.referrerId,
+      referredId: referralRewards.referredId,
+      rewardType: referralRewards.rewardType,
+      points: referralRewards.points,
+      relatedShipmentId: referralRewards.relatedShipmentId,
+      status: referralRewards.status,
+      creditedAt: referralRewards.creditedAt,
+      createdAt: referralRewards.createdAt,
+      referrerName: users.name,
+      referrerMemberNo: users.memberNo,
+    })
+      .from(referralRewards)
+      .leftJoin(users, eq(users.id, referralRewards.referrerId))
+      .where(where)
+      .orderBy(desc(referralRewards.createdAt))
+      .limit(limit)
+      .offset((page - 1) * limit),
+    db.select({ count: count() }).from(referralRewards).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+// ─── Admin: Get User By MemberNo (精確查詢，修復搜尋 limit=5 問題) ───
+export async function getUserByMemberNo(memberNo: string) {
+  const db = await getDb(); if (!db) return undefined;
+  const r = await db.select().from(users).where(eq(users.memberNo, memberNo)).limit(1);
+  return r[0];
+}
+// ─── LINE Push Stats (for dashboard) ───
+export async function getLinePushStats() {
+  const db = await getDb(); if (!db) return { total: 0, sent: 0, failed: 0, disabled: 0, successRate: 0 };
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const [total, sent, failed, disabled] = await Promise.all([
+    db.select({ count: count() }).from(linePushLogs).where(gte(linePushLogs.createdAt, monthStart)),
+    db.select({ count: count() }).from(linePushLogs).where(and(gte(linePushLogs.createdAt, monthStart), eq(linePushLogs.status, "sent"))),
+    db.select({ count: count() }).from(linePushLogs).where(and(gte(linePushLogs.createdAt, monthStart), eq(linePushLogs.status, "failed"))),
+    db.select({ count: count() }).from(linePushLogs).where(and(gte(linePushLogs.createdAt, monthStart), eq(linePushLogs.status, "disabled"))),
+  ]);
+  const t = total[0]?.count ?? 0;
+  const s = sent[0]?.count ?? 0;
+  return {
+    total: t,
+    sent: s,
+    failed: failed[0]?.count ?? 0,
+    disabled: disabled[0]?.count ?? 0,
+    successRate: t > 0 ? Math.round((s / t) * 100) : 0,
+  };
+}
+// ─── Scheduler: Last Reminder Date Persistence ───
+export async function getLastReminderDate(): Promise<string | null> {
+  const setting = await getSettingByKey("scheduler_last_reminder_date");
+  return setting?.value ?? null;
+}
+export async function setLastReminderDate(date: string): Promise<void> {
+  await upsertSetting("scheduler_last_reminder_date", date);
 }

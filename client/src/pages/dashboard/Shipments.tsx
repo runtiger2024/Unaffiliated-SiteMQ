@@ -1048,8 +1048,13 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             </div>
             {detail.pointsDiscount && Number(detail.pointsDiscount) > 0 && (
               <div className="flex justify-between text-sm mt-1">
-                <span className="text-green-600">積分折抵</span>
+                <span className="text-green-600">積分折抄</span>
                 <span className="text-green-600">-NT$ {Number(detail.pointsDiscount).toLocaleString()}</span>
+              </div>
+            )}
+            {(detail as any).feeAdjustNote && (
+              <div className="mt-2 pt-2 border-t border-dashed">
+                <p className="text-xs text-muted-foreground">費用調整備註：<span className="text-foreground">{(detail as any).feeAdjustNote}</span></p>
               </div>
             )}
           </div>

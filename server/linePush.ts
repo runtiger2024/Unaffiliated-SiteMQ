@@ -18,7 +18,8 @@ export type LinePushEvent =
   | "fee_adjusted"           // 集運單費用調整
   | "deposit_approved"       // 儲值審核通過
   | "deposit_rejected"       // 儲值審核拒絕
-  | "overdue_reminder";      // 逾期付款提醒
+  | "overdue_reminder"       // 逐期付款提醒
+  | "furniture_status";      // 家具訂單狀態更新
 
 /** Default push settings (all enabled) */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
@@ -34,6 +35,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   deposit_approved: true,
   deposit_rejected: true,
   overdue_reminder: true,
+  furniture_status: true,
 };
 
 /** Human-readable labels for each push event */
@@ -49,7 +51,8 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   fee_adjusted: "集運單費用調整通知",
   deposit_approved: "儲值審核通過通知",
   deposit_rejected: "儲值審核拒絕通知",
-  overdue_reminder: "逾期付款提醒",
+  overdue_reminder: "逐期付款提醒",
+  furniture_status: "家具訂單狀態更新",
 };
 
 /** Load push settings from DB, merging with defaults */
@@ -71,7 +74,7 @@ export async function isLinePushEnabled(event: LinePushEvent): Promise<boolean> 
 }
 
 /** Write a push log entry to DB (fire-and-forget, never throws) */
-async function writePushLog(opts: {
+export async function writePushLog(opts: {
   event: LinePushEvent;
   lineUserId?: string | null;
   userId?: number | null;

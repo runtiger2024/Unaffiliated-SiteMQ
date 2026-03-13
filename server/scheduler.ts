@@ -3,7 +3,7 @@
  * Runs periodic tasks on the server (e.g., overdue payment reminders)
  * Uses simple setInterval-based scheduling (no external cron dependency needed)
  */
-import { getSettingByKey, listAllShipments, getUserById, createActivityLog } from "./db";
+import { getSettingByKey, upsertSetting, listAllShipments, getUserById, createActivityLog } from "./db";
 import { sendLinePush } from "./linePush";
 
 /** Check if it's time to run the daily task (based on HH:MM in Asia/Taipei) */
@@ -12,6 +12,11 @@ function isScheduledTime(targetHour: number, targetMinute: number): boolean {
   // Convert to Asia/Taipei time
   const taipeiTime = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
   return taipeiTime.getHours() === targetHour && taipeiTime.getMinutes() === targetMinute;
+}
+
+/** Get today's date string in Asia/Taipei timezone */
+function getTodayTaipei(): string {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Taipei" }); // YYYY-MM-DD
 }
 
 /** Run overdue payment reminders */
@@ -72,7 +77,6 @@ async function runOverdueReminders(): Promise<void> {
 }
 
 let schedulerInterval: ReturnType<typeof setInterval> | null = null;
-let lastReminderDate: string | null = null;
 
 /** Start the background scheduler */
 export function startScheduler(): void {
@@ -80,12 +84,15 @@ export function startScheduler(): void {
 
   // Check every minute
   schedulerInterval = setInterval(async () => {
-    const today = new Date().toDateString();
-
     // Run overdue reminders at 09:00 Asia/Taipei, once per day
-    if (isScheduledTime(9, 0) && lastReminderDate !== today) {
-      lastReminderDate = today;
-      console.log("[Scheduler] Running daily overdue payment reminders...");
+    if (isScheduledTime(9, 0)) {
+      const today = getTodayTaipei();
+      // Check DB to see if we already ran today (survives restarts)
+      const lastRunSetting = await getSettingByKey("scheduler_last_overdue_reminder_date");
+      if (lastRunSetting?.value === today) return; // Already ran today
+      // Mark as ran before executing to prevent duplicate runs
+      await upsertSetting("scheduler_last_overdue_reminder_date", today);
+      console.log(`[Scheduler] Running daily overdue payment reminders for ${today}...`);
       await runOverdueReminders();
     }
   }, 60 * 1000); // Check every minute

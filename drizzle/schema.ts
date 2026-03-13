@@ -39,6 +39,7 @@ export const users = mysqlTable(
     lineDisplayName: varchar("lineDisplayName", { length: 128 }),
     linePictureUrl: text("linePictureUrl"),
     lineLinkedAt: timestamp("lineLinkedAt"),
+    notificationPrefs: json("notificationPrefs").$type<Record<string, boolean>>(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
     lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),

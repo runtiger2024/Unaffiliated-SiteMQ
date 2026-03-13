@@ -3,7 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Package, Truck, Users, Wallet, Loader2, Activity,
-  TrendingUp, TrendingDown, DollarSign, UserPlus, BarChart3,
+  TrendingUp, TrendingDown, DollarSign, UserPlus, BarChart3, MessageSquare,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
@@ -193,6 +193,12 @@ function AdminDashboardContent() {
           value={stats.todayActivity ?? 0}
           icon={Activity}
           description="操作紀錄"
+        />
+        <StatCard
+          title="本月 LINE 推播"
+          value={stats.monthLinePushSent ?? 0}
+          icon={MessageSquare}
+          description={(stats.monthLinePushFailed ?? 0) > 0 ? `失敗 ${stats.monthLinePushFailed} 筆` : "全部成功"}
         />
         <StatCard
           title="總集運單"

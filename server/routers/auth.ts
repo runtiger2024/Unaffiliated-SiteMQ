@@ -26,10 +26,15 @@ export const authRouter = router({
         defaultTaxId: z.string().max(32).optional(),
         defaultInvoiceTitle: z.string().max(128).optional(),
         avatar: z.string().url().optional(),
+        notificationPrefs: z.record(z.string(), z.boolean()).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      await updateUserProfile(ctx.user.id, input);
+      const { notificationPrefs, ...rest } = input;
+      await updateUserProfile(ctx.user.id, {
+        ...rest,
+        ...(notificationPrefs !== undefined ? { notificationPrefs: notificationPrefs as Record<string, boolean> } : {}),
+      });
       return { success: true };
     }),
 });

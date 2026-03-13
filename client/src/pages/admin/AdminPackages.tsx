@@ -100,19 +100,15 @@ function AdminPackagesContent() {
     setMemberNoSearching(true);
     setMemberNoError("");
     try {
-      const result = await utils.admin.users.list.fetch({ page: 1, limit: 5, search: memberNo.trim() });
-      const found = (result as any)?.data?.find((u: any) => u.memberNo === memberNo.trim());
-      if (found) {
-        setMemberNoResult({ id: found.id, name: found.name || found.email || "", memberNo: found.memberNo });
-        setCreateForm(f => ({ ...f, userId: String(found.id) }));
-        setMemberNoError("");
-      } else {
-        setMemberNoResult(null);
-        setMemberNoError("找不到此會員編號");
-        setCreateForm(f => ({ ...f, userId: "" }));
-      }
-    } catch {
-      setMemberNoError("搜尋失敗，請重試");
+      // 修復：改用精確查詢 API，避免 limit=5 導致找不到目標用戶
+      const found = await utils.admin.users.getByMemberNo.fetch({ memberNo: memberNo.trim() });
+      setMemberNoResult({ id: found.id, name: found.name || found.email || "", memberNo: found.memberNo || memberNo.trim() });
+      setCreateForm(f => ({ ...f, userId: String(found.id) }));
+      setMemberNoError("");
+    } catch (err: any) {
+      setMemberNoResult(null);
+      setMemberNoError(err?.message === "找不到此會員編號" ? "找不到此會員編號" : "搜尋失敗，請重試");
+      setCreateForm(f => ({ ...f, userId: "" }));
     } finally {
       setMemberNoSearching(false);
     }

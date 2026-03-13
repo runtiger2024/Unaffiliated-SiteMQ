@@ -2,7 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import * as XLSX from "xlsx";
-import { sendLinePush } from "../linePush";
+import { sendLinePush, writePushLog } from "../linePush";
 import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
@@ -24,8 +24,10 @@ import {
   listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
   listPayments, getPaymentById, updatePayment,
   listBankTransfers, getBankTransferById, updateBankTransfer,
-  listReferralRewards, updateReferralReward,
+  listReferralRewards, updateReferralReward, listAllReferralRewards,
   listLinePushLogs,
+  getUserByMemberNo,
+  getLinePushStats,
 } from "../db";
 
 export const adminRouter = router({
@@ -39,6 +41,13 @@ export const adminRouter = router({
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
       .query(({ input }) => getUserById(input.id)),
+    getByMemberNo: adminProcedure
+      .input(z.object({ memberNo: z.string().min(1) }))
+      .query(async ({ input }) => {
+        const user = await getUserByMemberNo(input.memberNo.trim());
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此會員編號" });
+        return user;
+      }),
     update: adminProcedure
       .input(z.object({
         id: z.number(),
@@ -827,7 +836,34 @@ export const adminRouter = router({
       .input(z.object({ id: z.number(), status: z.string().optional(), adminNote: z.string().optional(), quotedPrice: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
         const { id, ...data } = input;
+        // Get furniture order before update to find user
+        const orderBefore = await listAllFurnitureOrders({ page: 1, limit: 1, status: undefined });
+        const order = (await listAllFurnitureOrders({ page: 1, limit: 1000 })).data.find((o: any) => o.id === id);
         await updateFurnitureOrder(id, data);
+        // Send LINE push if status changed
+        if (input.status && order) {
+          const userRecord = await getUserById(order.userId);
+          if (userRecord?.lineUserId) {
+            const statusLabels: Record<string, string> = {
+              PENDING: "待處理",
+              QUOTED: "已報價",
+              CONFIRMED: "已確認",
+              PROCESSING: "處理中",
+              SHIPPED: "已發貨",
+              COMPLETED: "已完成",
+              CANCELLED: "已取消",
+            };
+            const statusLabel = statusLabels[input.status] ?? input.status;
+            const noteText = input.adminNote ? `\n\n管理員備註：${input.adminNote}` : "";
+            const priceText = input.quotedPrice ? `\n報價：NT$${input.quotedPrice}` : "";
+            await sendLinePush({
+              lineUserId: userRecord.lineUserId,
+              message: `【小跑豬家具專線】家具訂單狀態更新\n\n您的家具訂單已更新為「${statusLabel}」。${priceText}${noteText}\n\n如有問題請聯繫客服，謝謝。`,
+              event: "furniture_status",
+              userId: userRecord.id,
+            });
+          }
+        }
         await createActivityLog({ action: "UPDATE_FURNITURE_ORDER", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
@@ -893,18 +929,29 @@ export const adminRouter = router({
         let sentCount = 0, failedCount = 0;
         for (const u of targets) {
           if (!u.lineUserId) continue;
+          // Use sendLinePush to record push logs automatically
+          // For broadcast, we bypass the event toggle check and send directly
           try {
-            const messages: any[] = [{ type: "text", text: `${broadcast.title}\n\n${broadcast.message}` }];
-            if (broadcast.imageUrl) {
-              messages.push({ type: "image", originalContentUrl: broadcast.imageUrl, previewImageUrl: broadcast.imageUrl });
-            }
+            const messageText = `${broadcast.title}\n\n${broadcast.message}`;
             const res = await fetch("https://api.line.me/v2/bot/message/push", {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
-              body: JSON.stringify({ to: u.lineUserId, messages }),
+              body: JSON.stringify({
+                to: u.lineUserId,
+                messages: [
+                  { type: "text", text: messageText },
+                  ...(broadcast.imageUrl ? [{ type: "image", originalContentUrl: broadcast.imageUrl, previewImageUrl: broadcast.imageUrl }] : []),
+                ],
+              }),
             });
-            if (res.ok) sentCount++; else failedCount++;
-          } catch { failedCount++; }
+            if (res.ok) {
+              sentCount++;
+              await writePushLog({ event: "broadcast" as any, lineUserId: u.lineUserId, userId: u.id, message: messageText, status: "sent" });
+            } else {
+              failedCount++;
+              await writePushLog({ event: "broadcast" as any, lineUserId: u.lineUserId, userId: u.id, message: messageText, status: "failed", errorMessage: `HTTP ${res.status}` });
+            }
+          } catch (err: any) { failedCount++; }
         }
         await updateLineBroadcast(input.id, { status: "sent", sentCount, failedCount, sentAt: new Date() });
         await createActivityLog({ action: "SEND_LINE_BROADCAST", targetId: String(input.id), details: `sent:${sentCount},failed:${failedCount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
@@ -1013,11 +1060,10 @@ export const adminRouter = router({
   // 推薦獎勵管理
   referrals: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().default(1), limit: z.number().default(20) }))
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional() }))
       .query(async ({ input }) => {
-        // 列出所有推薦獎勵紀錄
-        const rewards = await listReferralRewards(0, "referrer");
-        return { data: rewards, total: rewards.length };
+        // 修復：改用 listAllReferralRewards，不再傳入 userId=0
+        return listAllReferralRewards({ page: input.page, limit: input.limit, status: input.status });
       }),
     updateStatus: adminProcedure
       .input(z.object({ id: z.number(), status: z.enum(["pending", "credited", "expired"]) }))

@@ -269,21 +269,50 @@ function BasicProfileTab() {
 }
 
 // ─── Notifications Tab ───
+const DEFAULT_PREFS = {
+  emailPackageArrival: true,
+  emailShipmentUpdate: true,
+  emailPaymentReminder: true,
+  emailPromotion: false,
+  linePackageArrival: true,
+  lineShipmentUpdate: true,
+  linePaymentReminder: true,
+  linePromotion: false,
+};
+
 function NotificationsTab() {
-  const [prefs, setPrefs] = useState({
-    emailPackageArrival: true,
-    emailShipmentUpdate: true,
-    emailPaymentReminder: true,
-    emailPromotion: false,
-    linePackageArrival: true,
-    lineShipmentUpdate: true,
-    linePaymentReminder: true,
-    linePromotion: false,
+  const { user } = useAuth();
+  const utils = trpc.useUtils();
+  const [prefs, setPrefs] = useState(DEFAULT_PREFS);
+  const [isDirty, setIsDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Load prefs from user data on mount
+  useEffect(() => {
+    if (user?.notificationPrefs) {
+      const savedPrefs = user.notificationPrefs as unknown as Record<string, boolean>;
+      setPrefs({ ...DEFAULT_PREFS, ...savedPrefs });
+    }
+  }, [user?.id]);
+
+  const updateProfileMutation = trpc.auth.updateProfile.useMutation({
+    onSuccess: () => {
+      utils.auth.me.invalidate();
+      toast.success("通知偏好已儲存");
+      setIsDirty(false);
+    },
+    onError: (e) => toast.error(e.message),
+    onSettled: () => setSaving(false),
   });
 
   const toggle = (key: keyof typeof prefs) => {
     setPrefs(p => ({ ...p, [key]: !p[key] }));
-    toast.success("通知偏好已更新");
+    setIsDirty(true);
+  };
+
+  const handleSave = () => {
+    setSaving(true);
+    updateProfileMutation.mutate({ notificationPrefs: prefs });
   };
 
   return (
@@ -359,6 +388,14 @@ function NotificationsTab() {
           />
         </CardContent>
       </Card>
+
+      {isDirty && (
+        <div className="flex justify-end">
+          <Button onClick={handleSave} disabled={saving}>
+            {saving ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />儲存中...</> : <><Save className="h-4 w-4 mr-2" />儲存通知設定</>}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
