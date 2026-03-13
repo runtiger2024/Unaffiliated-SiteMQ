@@ -9,7 +9,7 @@ import { nanoid } from "nanoid";
 
 export const packagesRouter = router({
   list: protectedProcedure
-    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) }))
+    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), noShipment: z.boolean().optional() }))
     .query(({ ctx, input }) => listPackagesByUser(ctx.user.id, input)),
 
   getById: protectedProcedure

@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, ne } from "drizzle-orm";
+import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users, InsertUser,
@@ -118,11 +118,12 @@ export async function getPackageById(id: number) {
   return r[0];
 }
 
-export async function listPackagesByUser(userId: number, opts?: { status?: string; page?: number; limit?: number }) {
+export async function listPackagesByUser(userId: number, opts?: { status?: string; page?: number; limit?: number; noShipment?: boolean }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
   const conds = [eq(packages.userId, userId)];
   if (opts?.status) conds.push(eq(packages.status, opts.status));
+  if (opts?.noShipment) conds.push(isNull(packages.shipmentId));
   const [data, tot] = await Promise.all([
     db.select().from(packages).where(and(...conds)).orderBy(desc(packages.createdAt)).limit(limit).offset((page - 1) * limit),
     db.select({ count: count() }).from(packages).where(and(...conds)),

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose, DialogDescription } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
@@ -198,6 +198,8 @@ function ShipmentsContent() {
             <Button><Plus className="h-4 w-4 mr-1" />建立集運單</Button>
           </DialogTrigger>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
+            <DialogTitle className="sr-only">建立集運單</DialogTitle>
+            <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
             <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} />
           </DialogContent>
         </Dialog>
@@ -307,7 +309,8 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   const shipAddrDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const utils = trpc.useUtils();
-  const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "RECEIVED" });
+  // noShipment: true ensures only packages not yet assigned to a shipment are shown
+  const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "RECEIVED", noShipment: true });
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: walletData } = trpc.wallet.my.useQuery();
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });

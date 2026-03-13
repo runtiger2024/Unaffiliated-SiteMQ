@@ -779,3 +779,20 @@
 - [x] 只對可刪除狀態顯示刪除按鈕（CANCELLED/RETURNED/PENDING_PAYMENT/AWAITING_REVIEW/PENDING）
 - [x] 更新 v19 測試 mock 加入 mockDeleteShipment
 - [x] 全部 219 個測試通過（19 個測試檔案）
+
+## V28 修復 DialogTitle 無障礙警告 + shipments.preview 找不到包裹錯誤
+
+### 問題根源（深度檢閱發現）
+- [x] Bug 1：packages.list 查詢沒有過濾 shipmentId 為 null 的包裹，已加入集運單的包裹被列入可選清單，導致 preview 失敗
+- [x] Bug 2：Shipments.tsx CreateShipmentWizard DialogContent 缺少 DialogTitle
+- [x] Bug 3：ManusDialog.tsx 當 title prop 未傳入時，DialogTitle 不會渲染
+- [x] Bug 4：command.tsx 的 DialogHeader 在 DialogContent 外面（結構錯誤）
+
+### 修復內容
+- [x] db.ts listPackagesByUser 新增 noShipment?: boolean 篩選（isNull(packages.shipmentId)）
+- [x] packages.ts list procedure 新增 noShipment 輸入參數
+- [x] Shipments.tsx 查詢可用包裹加入 noShipment: true
+- [x] Shipments.tsx CreateShipmentWizard DialogContent 加入 sr-only DialogTitle + DialogDescription
+- [x] ManusDialog.tsx 當 title 未傳入時加入 sr-only fallback DialogTitle
+- [x] command.tsx 將 DialogHeader 移入 DialogContent 內部
+- [x] 全部 219 個測試通過（19 個測試檔案）
