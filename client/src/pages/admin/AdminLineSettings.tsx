@@ -6,7 +6,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { MessageCircle, Save, Loader2, ExternalLink, Shield, Key, Hash, Bell, BellOff } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import {
+  MessageCircle, Save, Loader2, ExternalLink, Shield, Key, Hash, Bell, BellOff,
+  Clock, CheckCircle2, XCircle, MinusCircle, History, Settings2, RefreshCw,
+} from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -16,7 +21,6 @@ const LINE_SETTINGS = [
   { key: "line_channel_access_token", label: "LINE Messaging API Channel Access Token", icon: Shield, description: "LINE Messaging API 的 Channel Access Token，用於推播訊息", placeholder: "長效 Token", sensitive: true },
 ];
 
-// Push event definitions with grouping
 const PUSH_EVENT_GROUPS = [
   {
     group: "集運單狀態變更",
@@ -41,6 +45,13 @@ const PUSH_EVENT_GROUPS = [
       { key: "deposit_rejected", label: "儲值審核拒絕", description: "儲值申請審核拒絕時通知客戶" },
     ],
   },
+  {
+    group: "自動提醒",
+    description: "系統自動排程發送的提醒通知",
+    events: [
+      { key: "overdue_reminder", label: "逾期付款提醒", description: "系統每日自動提醒逾期未付款的客戶" },
+    ],
+  },
 ];
 
 const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
@@ -55,6 +66,28 @@ const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
   fee_adjusted: true,
   deposit_approved: true,
   deposit_rejected: true,
+  overdue_reminder: true,
+};
+
+const LOG_STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
+  sent: { label: "發送成功", icon: CheckCircle2, color: "text-green-600" },
+  failed: { label: "發送失敗", icon: XCircle, color: "text-red-500" },
+  disabled: { label: "已停用", icon: MinusCircle, color: "text-gray-400" },
+};
+
+const EVENT_LABEL_MAP: Record<string, string> = {
+  status_pending: "已審核",
+  status_processing: "已裝櫃",
+  status_shipped: "派送中",
+  status_delivered: "已送達",
+  status_cancelled: "已取消",
+  status_returned: "已退回",
+  status_pending_payment: "待付款",
+  status_awaiting_review: "付款審核中",
+  fee_adjusted: "費用調整",
+  deposit_approved: "儲值通過",
+  deposit_rejected: "儲值拒絕",
+  overdue_reminder: "逾期提醒",
 };
 
 export default function AdminLineSettings() {
@@ -62,46 +95,61 @@ export default function AdminLineSettings() {
 }
 
 function LineSettingsContent() {
+  const [activeTab, setActiveTab] = useState("settings");
   const [values, setValues] = useState<Record<string, string>>({});
   const [pushSettings, setPushSettings] = useState<Record<string, boolean>>(DEFAULT_PUSH_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [savingPush, setSavingPush] = useState(false);
+  // Overdue scheduler settings
+  const [overdueAutoEnabled, setOverdueAutoEnabled] = useState(false);
+  const [overdueDays, setOverdueDays] = useState("3");
+  const [savingScheduler, setSavingScheduler] = useState(false);
+  // Push logs
+  const [logPage, setLogPage] = useState(1);
+  const [logStatusFilter, setLogStatusFilter] = useState<string | undefined>(undefined);
+  const [logEventFilter, setLogEventFilter] = useState<string | undefined>(undefined);
+
   const utils = trpc.useUtils();
 
-  // Load all LINE settings
   const settingsQueries = LINE_SETTINGS.map(s =>
     trpc.admin.settings.get.useQuery({ key: s.key })
   );
   const pushSettingsQuery = trpc.admin.settings.get.useQuery({ key: "line_push_settings" });
+  const overdueAutoQuery = trpc.admin.settings.get.useQuery({ key: "overdue_reminder_auto" });
+  const overdueDaysQuery = trpc.admin.settings.get.useQuery({ key: "overdue_reminder_days" });
+
+  const { data: logsData, isLoading: logsLoading, refetch: refetchLogs } = trpc.admin.linePushLogs.list.useQuery(
+    { page: logPage, limit: 50, status: logStatusFilter, event: logEventFilter },
+    { enabled: activeTab === "logs" }
+  );
 
   useEffect(() => {
-    const allLoaded = settingsQueries.every(q => !q.isLoading) && !pushSettingsQuery.isLoading;
+    const allLoaded = settingsQueries.every(q => !q.isLoading)
+      && !pushSettingsQuery.isLoading
+      && !overdueAutoQuery.isLoading
+      && !overdueDaysQuery.isLoading;
     if (allLoaded) {
       const vals: Record<string, string> = {};
-      LINE_SETTINGS.forEach((s, i) => {
-        vals[s.key] = settingsQueries[i].data?.value ?? "";
-      });
+      LINE_SETTINGS.forEach((s, i) => { vals[s.key] = settingsQueries[i].data?.value ?? ""; });
       setValues(vals);
-
-      // Parse push settings
       if (pushSettingsQuery.data?.value) {
         try {
           const stored = typeof pushSettingsQuery.data.value === "string"
             ? JSON.parse(pushSettingsQuery.data.value)
             : pushSettingsQuery.data.value;
           setPushSettings({ ...DEFAULT_PUSH_SETTINGS, ...stored });
-        } catch {
-          setPushSettings(DEFAULT_PUSH_SETTINGS);
-        }
+        } catch { setPushSettings(DEFAULT_PUSH_SETTINGS); }
       }
-
+      setOverdueAutoEnabled(overdueAutoQuery.data?.value === "true");
+      setOverdueDays(overdueDaysQuery.data?.value ?? "3");
       setLoading(false);
     }
   }, [
     settingsQueries.map(q => q.isLoading).join(","),
     settingsQueries.map(q => q.data?.value).join(","),
-    pushSettingsQuery.isLoading,
-    pushSettingsQuery.data?.value,
+    pushSettingsQuery.isLoading, pushSettingsQuery.data?.value,
+    overdueAutoQuery.isLoading, overdueAutoQuery.data?.value,
+    overdueDaysQuery.isLoading, overdueDaysQuery.data?.value,
   ]);
 
   const upsertMutation = trpc.admin.settings.upsert.useMutation({
@@ -111,11 +159,8 @@ function LineSettingsContent() {
 
   const handleSave = async (key: string) => {
     await upsertMutation.mutateAsync({
-      key,
-      value: values[key] || "",
-      category: "line",
-      group: "LINE 整合",
-      type: "string",
+      key, value: values[key] || "",
+      category: "line", group: "LINE 整合", type: "string",
       description: LINE_SETTINGS.find(s => s.key === key)?.description,
     });
   };
@@ -123,12 +168,8 @@ function LineSettingsContent() {
   const handleSaveAll = async () => {
     for (const s of LINE_SETTINGS) {
       await upsertMutation.mutateAsync({
-        key: s.key,
-        value: values[s.key] || "",
-        category: "line",
-        group: "LINE 整合",
-        type: "string",
-        description: s.description,
+        key: s.key, value: values[s.key] || "",
+        category: "line", group: "LINE 整合", type: "string", description: s.description,
       });
     }
     toast.success("所有 LINE 設定已儲存");
@@ -150,17 +191,29 @@ function LineSettingsContent() {
     setSavingPush(true);
     try {
       await upsertMutation.mutateAsync({
-        key: "line_push_settings",
-        value: JSON.stringify(pushSettings),
-        category: "line",
-        group: "LINE 推播設定",
-        type: "json",
+        key: "line_push_settings", value: JSON.stringify(pushSettings),
+        category: "line", group: "LINE 推播設定", type: "json",
         description: "LINE 推播事件開關設定",
       });
       toast.success("推播設定已儲存");
-    } finally {
-      setSavingPush(false);
-    }
+    } finally { setSavingPush(false); }
+  };
+
+  const handleSaveScheduler = async () => {
+    setSavingScheduler(true);
+    try {
+      await upsertMutation.mutateAsync({
+        key: "overdue_reminder_auto", value: overdueAutoEnabled ? "true" : "false",
+        category: "line", group: "LINE 排程設定", type: "boolean",
+        description: "逾期付款提醒自動排程開關",
+      });
+      await upsertMutation.mutateAsync({
+        key: "overdue_reminder_days", value: overdueDays,
+        category: "line", group: "LINE 排程設定", type: "number",
+        description: "逾期付款提醒天數",
+      });
+      toast.success("排程設定已儲存");
+    } finally { setSavingScheduler(false); }
   };
 
   const enabledCount = Object.values(pushSettings).filter(Boolean).length;
@@ -173,201 +226,343 @@ function LineSettingsContent() {
         <p className="text-muted-foreground">設定 LINE Login 和 Messaging API 的金鑰，啟用 LINE 綁定和推播功能</p>
       </div>
 
-      {/* API Keys Card */}
-      <Card className="border-[#06C755]/20">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MessageCircle className="h-5 w-5 text-[#06C755]" />
-            LINE 開發者設定
-          </CardTitle>
-          <CardDescription>
-            請前往{" "}
-            <a href="https://developers.line.biz/console/" target="_blank" rel="noopener noreferrer" className="text-primary underline inline-flex items-center gap-1">
-              LINE Developers Console <ExternalLink className="h-3 w-3" />
-            </a>{" "}
-            取得以下設定值。您需要建立一個 LINE Login Channel 和一個 Messaging API Channel。
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {LINE_SETTINGS.map((s) => (
-                <div key={s.key} className="space-y-2">
-                  <div className="flex items-center gap-2">
-                    <s.icon className="h-4 w-4 text-muted-foreground" />
-                    <Label className="font-medium">{s.label}</Label>
-                  </div>
-                  <p className="text-xs text-muted-foreground">{s.description}</p>
-                  <div className="flex gap-2">
-                    <Input
-                      type={s.sensitive ? "password" : "text"}
-                      value={values[s.key] ?? ""}
-                      onChange={(e) => setValues(v => ({ ...v, [s.key]: e.target.value }))}
-                      placeholder={s.placeholder}
-                      className="font-mono text-sm"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleSave(s.key)}
-                      disabled={upsertMutation.isPending}
-                    >
-                      <Save className="h-3.5 w-3.5" />
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList>
+          <TabsTrigger value="settings" className="gap-1.5"><Settings2 className="h-4 w-4" />API 金鑰設定</TabsTrigger>
+          <TabsTrigger value="push" className="gap-1.5"><Bell className="h-4 w-4" />推播開關</TabsTrigger>
+          <TabsTrigger value="scheduler" className="gap-1.5"><Clock className="h-4 w-4" />自動排程</TabsTrigger>
+          <TabsTrigger value="logs" className="gap-1.5"><History className="h-4 w-4" />推播記錄</TabsTrigger>
+        </TabsList>
+
+        {/* ── Tab 1: API Keys ── */}
+        <TabsContent value="settings" className="mt-4">
+          <Card className="border-[#06C755]/20">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MessageCircle className="h-5 w-5 text-[#06C755]" />
+                LINE 開發者設定
+              </CardTitle>
+              <CardDescription>
+                請前往{" "}
+                <a href="https://developers.line.biz/console/" target="_blank" rel="noopener noreferrer" className="text-primary underline inline-flex items-center gap-1">
+                  LINE Developers Console <ExternalLink className="h-3 w-3" />
+                </a>{" "}
+                取得以下設定值。您需要建立一個 LINE Login Channel 和一個 Messaging API Channel。
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {LINE_SETTINGS.map((s) => (
+                    <div key={s.key} className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <s.icon className="h-4 w-4 text-muted-foreground" />
+                        <Label className="font-medium">{s.label}</Label>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{s.description}</p>
+                      <div className="flex gap-2">
+                        <Input
+                          type={s.sensitive ? "password" : "text"}
+                          value={values[s.key] ?? ""}
+                          onChange={(e) => setValues(v => ({ ...v, [s.key]: e.target.value }))}
+                          placeholder={s.placeholder}
+                          className="font-mono text-sm"
+                        />
+                        <Button variant="outline" size="sm" onClick={() => handleSave(s.key)} disabled={upsertMutation.isPending}>
+                          <Save className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                  <div className="pt-4 border-t">
+                    <Button onClick={handleSaveAll} disabled={upsertMutation.isPending}>
+                      {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                      <Save className="h-4 w-4 mr-1" /> 儲存所有設定
                     </Button>
                   </div>
                 </div>
-              ))}
+              )}
+            </CardContent>
+          </Card>
 
-              <div className="pt-4 border-t">
-                <Button onClick={handleSaveAll} disabled={upsertMutation.isPending}>
-                  {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-                  <Save className="h-4 w-4 mr-1" /> 儲存所有設定
+          <Card className="mt-4">
+            <CardHeader><CardTitle className="text-lg">設定說明</CardTitle></CardHeader>
+            <CardContent className="text-sm text-muted-foreground space-y-3">
+              <div>
+                <p className="font-medium text-foreground mb-1">1. LINE Login Channel</p>
+                <p>用於會員綁定 LINE 帳號。在 LINE Developers Console 建立 LINE Login Channel，取得 Channel ID 和 Channel Secret。</p>
+              </div>
+              <div>
+                <p className="font-medium text-foreground mb-1">2. Messaging API Channel</p>
+                <p>用於推播訊息給已綁定 LINE 的會員。在 LINE Developers Console 建立 Messaging API Channel，取得 Channel Access Token（長效）。</p>
+              </div>
+              <div>
+                <p className="font-medium text-foreground mb-1">3. Callback URL 設定</p>
+                <p>在 LINE Login Channel 的設定中，將 Callback URL 設為：<code className="bg-muted px-1.5 py-0.5 rounded text-xs">{window.location.origin}/dashboard/profile</code></p>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ── Tab 2: Push Toggles ── */}
+        <TabsContent value="push" className="mt-4">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Bell className="h-5 w-5 text-amber-500" />
+                    推播通知開關
+                  </CardTitle>
+                  <CardDescription className="mt-1">
+                    控制哪些事件要推播 LINE 訊息給已綁定 LINE 的客戶。目前已啟用 {enabledCount}/{totalCount} 項。
+                  </CardDescription>
+                </div>
+                <Button onClick={handleSavePushSettings} disabled={savingPush || upsertMutation.isPending} size="sm">
+                  {savingPush ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+                  儲存開關設定
                 </Button>
               </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Push Notification Toggles Card */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <Bell className="h-5 w-5 text-amber-500" />
-                推播通知開關
-              </CardTitle>
-              <CardDescription className="mt-1">
-                控制哪些事件要推播 LINE 訊息給已綁定 LINE 的客戶。目前已啟用 {enabledCount}/{totalCount} 項。
-              </CardDescription>
-            </div>
-            <Button
-              onClick={handleSavePushSettings}
-              disabled={savingPush || upsertMutation.isPending}
-              size="sm"
-            >
-              {savingPush ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
-              儲存開關設定
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center py-8 text-muted-foreground">
-              <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {PUSH_EVENT_GROUPS.map((group, gi) => {
-                const groupEnabled = group.events.every(e => pushSettings[e.key]);
-                const groupPartial = group.events.some(e => pushSettings[e.key]) && !groupEnabled;
-                return (
-                  <div key={gi}>
-                    {/* Group header */}
-                    <div className="flex items-center justify-between mb-3">
-                      <div>
-                        <p className="font-medium text-sm">{group.group}</p>
-                        <p className="text-xs text-muted-foreground">{group.description}</p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs text-muted-foreground">
-                          {groupPartial ? "部分啟用" : groupEnabled ? "全部啟用" : "全部停用"}
-                        </span>
-                        <Switch
-                          checked={groupEnabled}
-                          onCheckedChange={(v) => handleToggleGroup(group.events, v)}
-                          className="data-[state=checked]:bg-[#06C755]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Individual events */}
-                    <div className="space-y-2 pl-4 border-l-2 border-border">
-                      {group.events.map((event) => (
-                        <div key={event.key} className="flex items-center justify-between py-2">
-                          <div className="flex items-center gap-2">
-                            {pushSettings[event.key]
-                              ? <Bell className="h-3.5 w-3.5 text-[#06C755]" />
-                              : <BellOff className="h-3.5 w-3.5 text-muted-foreground" />
-                            }
-                            <div>
-                              <p className="text-sm font-medium">{event.label}</p>
-                              <p className="text-xs text-muted-foreground">{event.description}</p>
-                            </div>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {PUSH_EVENT_GROUPS.map((group, gi) => {
+                    const groupEnabled = group.events.every(e => pushSettings[e.key]);
+                    const groupPartial = group.events.some(e => pushSettings[e.key]) && !groupEnabled;
+                    return (
+                      <div key={gi}>
+                        <div className="flex items-center justify-between mb-3">
+                          <div>
+                            <p className="font-medium text-sm">{group.group}</p>
+                            <p className="text-xs text-muted-foreground">{group.description}</p>
                           </div>
-                          <Switch
-                            checked={pushSettings[event.key] ?? true}
-                            onCheckedChange={(v) => handleTogglePush(event.key, v)}
-                            className="data-[state=checked]:bg-[#06C755]"
-                          />
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              {groupPartial ? "部分啟用" : groupEnabled ? "全部啟用" : "全部停用"}
+                            </span>
+                            <Switch
+                              checked={groupEnabled}
+                              onCheckedChange={(v) => handleToggleGroup(group.events, v)}
+                              className="data-[state=checked]:bg-[#06C755]"
+                            />
+                          </div>
                         </div>
-                      ))}
-                    </div>
-
-                    {gi < PUSH_EVENT_GROUPS.length - 1 && <Separator className="mt-4" />}
+                        <div className="space-y-2 pl-4 border-l-2 border-border">
+                          {group.events.map((event) => (
+                            <div key={event.key} className="flex items-center justify-between py-2">
+                              <div className="flex items-center gap-2">
+                                {pushSettings[event.key]
+                                  ? <Bell className="h-3.5 w-3.5 text-[#06C755]" />
+                                  : <BellOff className="h-3.5 w-3.5 text-muted-foreground" />}
+                                <div>
+                                  <p className="text-sm font-medium">{event.label}</p>
+                                  <p className="text-xs text-muted-foreground">{event.description}</p>
+                                </div>
+                              </div>
+                              <Switch
+                                checked={pushSettings[event.key] ?? true}
+                                onCheckedChange={(v) => handleTogglePush(event.key, v)}
+                                className="data-[state=checked]:bg-[#06C755]"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        {gi < PUSH_EVENT_GROUPS.length - 1 && <Separator className="mt-4" />}
+                      </div>
+                    );
+                  })}
+                  <div className="flex gap-2 pt-2 border-t">
+                    <Button variant="outline" size="sm" onClick={() => {
+                      const all: Record<string, boolean> = {};
+                      Object.keys(DEFAULT_PUSH_SETTINGS).forEach(k => { all[k] = true; });
+                      setPushSettings(all);
+                    }}>全部啟用</Button>
+                    <Button variant="outline" size="sm" onClick={() => {
+                      const all: Record<string, boolean> = {};
+                      Object.keys(DEFAULT_PUSH_SETTINGS).forEach(k => { all[k] = false; });
+                      setPushSettings(all);
+                    }}>全部停用</Button>
                   </div>
-                );
-              })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-              {/* Quick actions */}
-              <div className="flex gap-2 pt-2 border-t">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const all: Record<string, boolean> = {};
-                    Object.keys(DEFAULT_PUSH_SETTINGS).forEach(k => { all[k] = true; });
-                    setPushSettings(all);
-                  }}
-                >
-                  全部啟用
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const all: Record<string, boolean> = {};
-                    Object.keys(DEFAULT_PUSH_SETTINGS).forEach(k => { all[k] = false; });
-                    setPushSettings(all);
-                  }}
-                >
-                  全部停用
+        {/* ── Tab 3: Scheduler ── */}
+        <TabsContent value="scheduler" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Clock className="h-5 w-5 text-blue-500" />
+                逾期付款提醒自動排程
+              </CardTitle>
+              <CardDescription>
+                系統每天早上 09:00（台灣時間）自動檢查逾期未付款的集運單，並推播 LINE 提醒給已綁定 LINE 的客戶。
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {loading ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  <div className="flex items-center justify-between p-4 bg-muted/30 rounded-lg">
+                    <div>
+                      <p className="font-medium">啟用自動逾期提醒</p>
+                      <p className="text-sm text-muted-foreground">每天 09:00 自動執行，推播給逾期未付款的客戶</p>
+                    </div>
+                    <Switch
+                      checked={overdueAutoEnabled}
+                      onCheckedChange={setOverdueAutoEnabled}
+                      className="data-[state=checked]:bg-blue-500"
+                    />
+                  </div>
+
+                  <div className={`space-y-2 ${!overdueAutoEnabled ? "opacity-50 pointer-events-none" : ""}`}>
+                    <Label>逾期天數門檻</Label>
+                    <p className="text-xs text-muted-foreground">集運單狀態為「待付款」超過幾天後才發送提醒</p>
+                    <div className="flex items-center gap-3">
+                      <Input
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={overdueDays}
+                        onChange={(e) => setOverdueDays(e.target.value)}
+                        className="w-24"
+                      />
+                      <span className="text-sm text-muted-foreground">天</span>
+                    </div>
+                  </div>
+
+                  <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-4 text-sm space-y-1">
+                    <p className="font-medium text-blue-700 dark:text-blue-300">排程說明</p>
+                    <p className="text-blue-600 dark:text-blue-400">• 每天台灣時間 09:00 自動執行一次</p>
+                    <p className="text-blue-600 dark:text-blue-400">• 僅推播給已綁定 LINE 帳號的客戶</p>
+                    <p className="text-blue-600 dark:text-blue-400">• 需同時啟用「推播開關」中的「逾期付款提醒」</p>
+                    <p className="text-blue-600 dark:text-blue-400">• 推播記錄可在「推播記錄」Tab 查詢</p>
+                  </div>
+
+                  <div className="pt-2">
+                    <Button onClick={handleSaveScheduler} disabled={savingScheduler}>
+                      {savingScheduler ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+                      儲存排程設定
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ── Tab 4: Push Logs ── */}
+        <TabsContent value="logs" className="mt-4">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <History className="h-5 w-5 text-purple-500" />
+                    推播記錄
+                  </CardTitle>
+                  <CardDescription>顯示最近的 LINE 推播發送記錄，包含成功、失敗和被開關停用的記錄。</CardDescription>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => refetchLogs()} disabled={logsLoading}>
+                  <RefreshCw className={`h-4 w-4 mr-1 ${logsLoading ? "animate-spin" : ""}`} /> 重新整理
                 </Button>
               </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </CardHeader>
+            <CardContent>
+              {/* Filters */}
+              <div className="flex gap-3 mb-4">
+                <div className="flex gap-1.5">
+                  {[undefined, "sent", "failed", "disabled"].map((s) => (
+                    <Button
+                      key={s ?? "all"}
+                      variant={logStatusFilter === s ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => { setLogStatusFilter(s); setLogPage(1); }}
+                    >
+                      {s === undefined ? "全部" : s === "sent" ? "成功" : s === "failed" ? "失敗" : "已停用"}
+                    </Button>
+                  ))}
+                </div>
+                <select
+                  className="text-sm border rounded-md px-2 py-1 bg-background"
+                  value={logEventFilter ?? ""}
+                  onChange={(e) => { setLogEventFilter(e.target.value || undefined); setLogPage(1); }}
+                >
+                  <option value="">全部事件</option>
+                  {Object.entries(EVENT_LABEL_MAP).map(([k, v]) => (
+                    <option key={k} value={k}>{v}</option>
+                  ))}
+                </select>
+              </div>
 
-      {/* Setup Guide Card */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">設定說明</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground space-y-3">
-          <div>
-            <p className="font-medium text-foreground mb-1">1. LINE Login Channel</p>
-            <p>用於會員綁定 LINE 帳號。在 LINE Developers Console 建立 LINE Login Channel，取得 Channel ID 和 Channel Secret。</p>
-          </div>
-          <div>
-            <p className="font-medium text-foreground mb-1">2. Messaging API Channel</p>
-            <p>用於推播訊息給已綁定 LINE 的會員。在 LINE Developers Console 建立 Messaging API Channel，取得 Channel Access Token（長效）。</p>
-          </div>
-          <div>
-            <p className="font-medium text-foreground mb-1">3. Callback URL 設定</p>
-            <p>在 LINE Login Channel 的設定中，將 Callback URL 設為：<code className="bg-muted px-1.5 py-0.5 rounded text-xs">{window.location.origin}/dashboard/profile</code></p>
-          </div>
-          <div>
-            <p className="font-medium text-foreground mb-1">4. 推播通知說明</p>
-            <p>推播通知僅會發送給已在個人資料頁面綁定 LINE 帳號的會員。廣播推播不受此開關影響，可在「LINE 廣播推播」頁面管理。</p>
-          </div>
-        </CardContent>
-      </Card>
+              {logsLoading ? (
+                <div className="flex items-center justify-center py-8 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入記錄中...
+                </div>
+              ) : !logsData?.data?.length ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  {logStatusFilter || logEventFilter ? "沒有符合條件的記錄" : "尚無推播記錄"}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {logsData.data.map((log: any) => {
+                    const statusCfg = LOG_STATUS_CONFIG[log.status] ?? LOG_STATUS_CONFIG.failed;
+                    const StatusIcon = statusCfg.icon;
+                    return (
+                      <div key={log.id} className="flex items-start gap-3 p-3 border rounded-lg hover:bg-muted/20 transition-colors">
+                        <StatusIcon className={`h-4 w-4 mt-0.5 flex-shrink-0 ${statusCfg.color}`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <Badge variant="outline" className="text-xs">
+                              {EVENT_LABEL_MAP[log.event] ?? log.event}
+                            </Badge>
+                            <span className={`text-xs font-medium ${statusCfg.color}`}>{statusCfg.label}</span>
+                            <span className="text-xs text-muted-foreground ml-auto">
+                              {new Date(log.createdAt).toLocaleString("zh-TW")}
+                            </span>
+                          </div>
+                          {log.message && (
+                            <p className="text-xs text-muted-foreground mt-1 truncate">{log.message}</p>
+                          )}
+                          {log.errorMessage && (
+                            <p className="text-xs text-red-500 mt-1 truncate">{log.errorMessage}</p>
+                          )}
+                          {log.lineUserId && (
+                            <p className="text-xs text-muted-foreground mt-0.5">LINE ID: {log.lineUserId.slice(0, 12)}...</p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {/* Pagination */}
+                  <div className="flex items-center justify-between pt-4 border-t">
+                    <p className="text-sm text-muted-foreground">共 {logsData.total} 筆記錄</p>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" disabled={logPage <= 1} onClick={() => setLogPage(p => p - 1)}>上一頁</Button>
+                      <span className="text-sm text-muted-foreground py-2">第 {logPage} 頁</span>
+                      <Button variant="outline" size="sm" disabled={logPage * 50 >= logsData.total} onClick={() => setLogPage(p => p + 1)}>下一頁</Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

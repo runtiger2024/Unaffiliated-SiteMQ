@@ -25,6 +25,7 @@ import {
   listPayments, getPaymentById, updatePayment,
   listBankTransfers, getBankTransferById, updateBankTransfer,
   listReferralRewards, updateReferralReward,
+  listLinePushLogs,
 } from "../db";
 
 export const adminRouter = router({
@@ -995,6 +996,18 @@ export const adminRouter = router({
         await createActivityLog({ action: "REJECT_TRANSFER", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+  }),
+
+  // LINE 推播記錄
+  linePushLogs: router({
+    list: adminProcedure
+      .input(z.object({
+        page: z.number().min(1).default(1),
+        limit: z.number().min(1).max(100).default(50),
+        status: z.string().optional(),
+        event: z.string().optional(),
+      }))
+      .query(({ input }) => listLinePushLogs(input)),
   }),
 
   // 推薦獎勵管理

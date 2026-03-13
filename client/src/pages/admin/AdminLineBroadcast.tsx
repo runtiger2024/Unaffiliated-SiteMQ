@@ -6,10 +6,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import {
-  MessageCircle, Plus, Send, Trash2, Loader2, Users, Edit, Eye,
+  MessageCircle, Plus, Send, Trash2, Loader2, Users, Eye, AlertTriangle,
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -29,6 +29,7 @@ function LineBroadcastContent() {
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const [showDetail, setShowDetail] = useState<number | null>(null);
+  const [confirmSend, setConfirmSend] = useState<{ id: number; title: string; message: string; targetType: string; targetFilter?: any } | null>(null);
   const utils = trpc.useUtils();
 
   const { data, isLoading } = trpc.admin.lineBroadcast.list.useQuery({ page, limit: 20 });
@@ -40,9 +41,23 @@ function LineBroadcastContent() {
   });
 
   const sendMutation = trpc.admin.lineBroadcast.send.useMutation({
-    onSuccess: (r) => { toast.success(`推播完成：成功 ${r.sentCount}，失敗 ${r.failedCount}`); utils.admin.lineBroadcast.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: (r) => {
+      toast.success(`推播完成：成功 ${r.sentCount}，失敗 ${r.failedCount}`);
+      utils.admin.lineBroadcast.list.invalidate();
+      setConfirmSend(null);
+    },
+    onError: (e) => { toast.error(e.message); setConfirmSend(null); },
   });
+
+  // Calculate estimated recipients for confirmation dialog
+  const estimatedRecipients = (() => {
+    if (!confirmSend || !linkedUsers.data) return 0;
+    if (confirmSend.targetType === "all") return linkedUsers.data.length;
+    if (confirmSend.targetType === "level" && confirmSend.targetFilter?.level) {
+      return linkedUsers.data.filter((u: any) => u.level === confirmSend.targetFilter.level).length;
+    }
+    return 0;
+  })();
 
   return (
     <div className="space-y-6">
@@ -105,11 +120,7 @@ function LineBroadcastContent() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
-                              if (confirm(`確定要發送推播「${b.title}」嗎？`)) {
-                                sendMutation.mutate({ id: b.id });
-                              }
-                            }}
+                            onClick={() => setConfirmSend({ id: b.id, title: b.title, message: b.message, targetType: b.targetType, targetFilter: b.targetFilter })}
                             disabled={sendMutation.isPending}
                             className="gap-1"
                           >
@@ -143,6 +154,7 @@ function LineBroadcastContent() {
         </CardContent>
       </Card>
 
+      {/* Create Dialog */}
       {showCreate && (
         <CreateBroadcastDialog
           onClose={() => setShowCreate(false)}
@@ -150,11 +162,71 @@ function LineBroadcastContent() {
         />
       )}
 
+      {/* Detail Dialog */}
       {showDetail && (
         <BroadcastDetailDialog
           id={showDetail}
           onClose={() => setShowDetail(null)}
         />
+      )}
+
+      {/* Send Confirmation Dialog */}
+      {confirmSend && (
+        <Dialog open onOpenChange={() => setConfirmSend(null)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-amber-500" />
+                確認發送推播
+              </DialogTitle>
+              <DialogDescription>
+                此操作無法撤銷，請確認以下資訊後再發送。
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="bg-muted/50 rounded-lg p-4 space-y-3">
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1">推播標題</p>
+                  <p className="font-medium">{confirmSend.title}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1">訊息內容</p>
+                  <p className="text-sm whitespace-pre-wrap line-clamp-4">{confirmSend.message}</p>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t">
+                  <div>
+                    <p className="text-xs text-muted-foreground">發送對象</p>
+                    <p className="text-sm font-medium">
+                      {confirmSend.targetType === "all" ? "全部已綁定 LINE 會員" :
+                       confirmSend.targetType === "level" ? `等級 ${confirmSend.targetFilter?.level} 會員` : "指定會員"}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-xs text-muted-foreground">預計發送人數</p>
+                    <p className="text-2xl font-bold text-[#06C755]">{estimatedRecipients}</p>
+                  </div>
+                </div>
+              </div>
+              {estimatedRecipients === 0 && (
+                <div className="flex items-center gap-2 text-amber-600 text-sm bg-amber-50 rounded-lg p-3">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                  <span>目前沒有符合條件的已綁定 LINE 會員，發送後不會有人收到訊息。</span>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setConfirmSend(null)}>取消</Button>
+              <Button
+                onClick={() => sendMutation.mutate({ id: confirmSend.id })}
+                disabled={sendMutation.isPending}
+                className="bg-[#06C755] hover:bg-[#05b34a] text-white"
+              >
+                {sendMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Send className="h-4 w-4 mr-1" />}
+                確認發送 ({estimatedRecipients} 人)
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );
@@ -179,6 +251,7 @@ function CreateBroadcastDialog({ onClose, onCreated }: { onClose: () => void; on
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>新增 LINE 推播</DialogTitle>
+          <DialogDescription>建立後為草稿狀態，確認內容後再手動發送。</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div>

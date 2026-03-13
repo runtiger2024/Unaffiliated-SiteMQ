@@ -30,6 +30,7 @@ import {
   adminRoles, InsertAdminRole,
   adminRoleAssignments, InsertAdminRoleAssignment,
   packageBoxes, InsertPackageBox,
+  linePushLogs, InsertLinePushLog,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1229,4 +1230,21 @@ export async function countNewForecastPackages() {
   const db = await getDb(); if (!db) return 0;
   const r = await db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING"));
   return r[0]?.count ?? 0;
+}
+
+// ─── LINE Push Logs ───
+export async function listLinePushLogs(opts: { page?: number; limit?: number; status?: string; event?: string }) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const { page = 1, limit = 50, status, event } = opts;
+  const offset = (page - 1) * limit;
+  const conditions: any[] = [];
+  if (status) conditions.push(eq(linePushLogs.status, status as any));
+  if (event) conditions.push(eq(linePushLogs.event, event));
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const [rows, totalRows] = await Promise.all([
+    db.select().from(linePushLogs).where(where).orderBy(desc(linePushLogs.createdAt)).limit(limit).offset(offset),
+    db.select({ count: count() }).from(linePushLogs).where(where),
+  ]);
+  return { data: rows, total: totalRows[0]?.count ?? 0 };
 }

@@ -730,3 +730,26 @@ export const packageBoxes = mysqlTable(
 export type PackageBox = typeof packageBoxes.$inferSelect;
 export type InsertPackageBox = typeof packageBoxes.$inferInsert;
 
+
+// ─── 30. LINE Push Logs (LINE 推播記錄) ───
+export const linePushLogs = mysqlTable(
+  "line_push_logs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    event: varchar("event", { length: 64 }).notNull(),        // e.g. status_pending, fee_adjusted
+    lineUserId: varchar("lineUserId", { length: 128 }),        // LINE user ID (null if disabled)
+    userId: int("userId"),                                      // Internal user ID (for reference)
+    message: text("message"),                                   // Message content sent
+    status: mysqlEnum("status", ["sent", "failed", "disabled"]).notNull(), // Result
+    errorMessage: text("errorMessage"),                         // Error detail if failed
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("linePushLogs_event_idx").on(t.event),
+    index("linePushLogs_status_idx").on(t.status),
+    index("linePushLogs_createdAt_idx").on(t.createdAt),
+    index("linePushLogs_userId_idx").on(t.userId),
+  ]
+);
+export type LinePushLog = typeof linePushLogs.$inferSelect;
+export type InsertLinePushLog = typeof linePushLogs.$inferInsert;

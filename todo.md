@@ -932,3 +932,21 @@
 - [x] 後端：費用調整推播改用 sendLinePush()，自動檢查開關
 - [x] 後端：儲値審核通過/拒絕加入 LINE 推播（包含開關支援）
 - [x] 全部 258 個測試通過
+
+## V36 LINE 推播三項改進
+
+### 1. 廣播二次確認
+- [x] AdminLineBroadcast.tsx：發送前加入確認對話框（顯示目標人數、訊息預覽）
+
+### 2. 推播記錄查詢
+- [x] Schema：新增 line_push_logs 資料表（event, lineUserId, message, status, createdAt）
+- [x] 後端：sendLinePush() 寫入推播記錄（成功/失敗/disabled）
+- [x] 後端：admin.linePushLogs.list 查詢 API（分頁、狀態/事件篩選）
+- [x] 前端：AdminLineSettings.tsx 改為 Tabs 介面，加入「推播記錄」Tab（含篩選、分頁）
+- [x] 資料庫遷移：pnpm db:push
+
+### 3. 逾期付款提醒自動排程
+- [x] 後端：server/scheduler.ts 每天 09:00 自動執行逾期提醒（讀取 overdue_reminder_auto 設定）
+- [x] 前端：AdminLineSettings.tsx 加入「自動排程」Tab（啟用開關 + 逾期天數設定）
+- [x] 推播開關新增 overdue_reminder 項目（可在「推播開關」Tab 控制）
+- [x] 全部 258 個測試通過
