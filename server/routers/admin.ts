@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
-  listAllShipments, getShipmentById, updateShipment, getShipmentPackages, exportAllShipments,
+  listAllShipments, getShipmentById, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
   listSettings, upsertSetting, getSettingByKey,
@@ -308,6 +308,52 @@ export const adminRouter = router({
         await createActivityLog({ action: "REJECT_SHIPMENT", targetId: String(input.id), details: JSON.stringify({ reason: input.returnReason }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const shipment = await getShipmentById(input.id);
+        if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+        // Only allow deleting CANCELLED, RETURNED, or pre-payment statuses
+        if (!["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `無法刪除狀態為「${shipment.status}」的集運單，只能刪除已取消、已退回或付款前的集運單` });
+        }
+        // Release packages and refund if pre-payment status
+        if (["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
+          if (shipment.totalCost && Number(shipment.totalCost) > 0) {
+            const wallet = await getOrCreateWallet(shipment.userId);
+            const refundNote = shipment.paymentProof === "WALLET_PAY"
+              ? `管理員刪除集運單退款: ${shipment.shipmentNo}`
+              : `管理員刪除集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
+            await atomicAddBalance(wallet.id, String(shipment.totalCost));
+            await createTransaction({
+              walletId: wallet.id, type: "REFUND", amount: String(shipment.totalCost),
+              balanceBefore: wallet.balance,
+              balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
+              description: refundNote, status: "COMPLETED",
+            });
+          }
+          const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
+          if (pointsUsed > 0) {
+            const wallet = await getOrCreateWallet(shipment.userId);
+            await atomicAddPoints(wallet.id, String(pointsUsed));
+            await createTransaction({
+              walletId: wallet.id, type: "POINTS_EARN", amount: "0", pointsChange: pointsUsed,
+              balanceBefore: wallet.points,
+              balanceAfter: String(Number(wallet.points) + pointsUsed),
+              description: `管理員刪除集運單退還積分: ${shipment.shipmentNo}`, status: "COMPLETED",
+            });
+          }
+        }
+        // Release all packages
+        const pkgs = await getShipmentPackages(input.id);
+        for (const pkg of pkgs) {
+          await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
+        }
+        // Actually delete from database
+        await deleteShipment(input.id);
+        await createActivityLog({ action: "DELETE_SHIPMENT", targetId: String(input.id), details: JSON.stringify({ shipmentNo: shipment.shipmentNo, status: shipment.status, userId: shipment.userId }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
     batchDelete: adminProcedure
       .input(z.object({ ids: z.array(z.number()).min(1).max(50) }))
       .mutation(async ({ ctx, input }) => {
@@ -362,7 +408,8 @@ export const adminRouter = router({
               await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
             }
           }
-          await updateShipment(id, { status: "CANCELLED" } as any);
+          // Actually delete the shipment from database
+          await deleteShipment(id);
           deleted++;
         }
         await createActivityLog({ action: "BATCH_DELETE_SHIPMENTS", targetId: input.ids.join(","), details: JSON.stringify({ deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });

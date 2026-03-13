@@ -763,3 +763,19 @@
 ### 測試
 - [x] 新增 v26-batch-approve.test.ts（3 個測試）
 - [x] 全部 219 個測試通過（19 個測試檔案）
+
+## V27 修復管理端集運單刪除與批量刪除問題
+
+### 問題根源（深度檢閱發現）
+- [x] Bug 1：batchDelete 將集運單狀態改為 CANCELLED 而非真正刪除（誤導管理員以為已刪除）
+- [x] Bug 2：前端 AdminShipments 列表操作欄完全沒有單筆刪除按鈕
+- [x] Bug 3：db.ts 中根本沒有 deleteShipment 函式
+
+### 修復內容
+- [x] 新增 db.ts deleteShipment 函式（真正從資料庫刪除）
+- [x] 新增 admin.shipments.delete 單筆刪除 procedure（附退款、釋放包裹、記錄日誌）
+- [x] 修復 batchDelete 改為真正從資料庫刪除（呼叫 deleteShipment）
+- [x] 前端 AdminShipments 列表加入單筆刪除按鈕（紅色垂桶圖示，帶確認對話框）
+- [x] 只對可刪除狀態顯示刪除按鈕（CANCELLED/RETURNED/PENDING_PAYMENT/AWAITING_REVIEW/PENDING）
+- [x] 更新 v19 測試 mock 加入 mockDeleteShipment
+- [x] 全部 219 個測試通過（19 個測試檔案）

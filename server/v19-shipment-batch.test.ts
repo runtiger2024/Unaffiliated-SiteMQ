@@ -25,7 +25,7 @@ const mockAtomicDeductPoints = vi.fn();
 const mockCreateShipment = vi.fn();
 const mockListAllShipments = vi.fn();
 const mockExportAllShipments = vi.fn();
-
+const mockDeleteShipment = vi.fn();
 vi.mock("./db", () => ({
   getShipmentById: (...args: any[]) => mockGetShipmentById(...args),
   getShipmentPackages: (...args: any[]) => mockGetShipmentPackages(...args),
@@ -48,6 +48,7 @@ vi.mock("./db", () => ({
   createShipment: (...args: any[]) => mockCreateShipment(...args),
   listAllShipments: (...args: any[]) => mockListAllShipments(...args),
   exportAllShipments: (...args: any[]) => mockExportAllShipments(...args),
+  deleteShipment: (...args: any[]) => mockDeleteShipment(...args),
 }));
 
 vi.mock("nanoid", () => ({ nanoid: () => "ABCD" }));

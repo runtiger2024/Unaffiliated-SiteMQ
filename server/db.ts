@@ -279,7 +279,10 @@ export async function updateShipment(id: number, data: Partial<InsertShipment>) 
   const db = await getDb(); if (!db) return;
   await db.update(shipments).set({ ...data, updatedAt: new Date() }).where(eq(shipments.id, id));
 }
-
+export async function deleteShipment(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(shipments).where(eq(shipments.id, id));
+}
 export async function getShipmentPackages(shipmentId: number) {
   const db = await getDb(); if (!db) return [];
   return db.select().from(packages).where(eq(packages.shipmentId, shipmentId)).orderBy(desc(packages.createdAt));

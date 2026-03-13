@@ -107,6 +107,15 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const deleteMutation = trpc.admin.shipments.delete.useMutation({
+    onSuccess: () => {
+      toast.success("集運單已刪除");
+      utils.admin.shipments.list.invalidate();
+      utils.admin.badgeCounts.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const exportMutation = trpc.admin.shipments.export.useMutation({
     onSuccess: (result) => {
       // Convert base64 to blob and download
@@ -335,6 +344,21 @@ function AdminShipmentsContent() {
                           setRejectReason("");
                         }} title="退回"><XCircle className="h-4 w-4" /></Button>
                       </>
+                    )}
+                    {["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(s.status) && (
+                      <Button
+                        variant="ghost" size="icon"
+                        className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                        disabled={deleteMutation.isPending}
+                        onClick={() => {
+                          if (confirm(`確定要永久刪除集運單 ${s.shipmentNo}？\n此操作無法復原，相關包裹將被釋放回包裹清單。`)) {
+                            deleteMutation.mutate({ id: s.id });
+                          }
+                        }}
+                        title="永久刪除"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     )}
                   </td>
                 </tr>
