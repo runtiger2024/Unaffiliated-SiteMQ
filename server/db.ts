@@ -79,15 +79,15 @@ export async function upsertUser(user: InsertUser): Promise<void> {
 }
 
 export async function getUserByOpenId(openId: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function getUserById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(users).where(eq(users.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function updateUserProfile(userId: number, data: Partial<InsertUser>) {
@@ -114,9 +114,9 @@ export async function createPackage(data: InsertPackage) {
 }
 
 export async function getPackageById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(packages).where(eq(packages.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function listPackagesByUser(userId: number, opts?: { status?: string; page?: number; limit?: number; noShipment?: boolean }) {
@@ -204,9 +204,9 @@ export async function createShipment(data: InsertShipment) {
 }
 
 export async function getShipmentById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(shipments).where(eq(shipments.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function listShipmentsByUser(userId: number, opts?: { status?: string; page?: number; limit?: number }) {
@@ -292,7 +292,7 @@ export async function getShipmentPackages(shipmentId: number) {
 
 // ─── Wallet ───
 export async function getWalletById(walletId: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
   return wallet;
 }
@@ -408,9 +408,9 @@ export async function listAllTransactions(opts: { page: number; limit: number; s
 }
 
 export async function getTransactionById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const rows = await db.select().from(transactions).where(eq(transactions.id, id)).limit(1);
-  return rows[0];
+  return rows[0] ?? null;
 }
 
 export async function updateTransaction(id: number, data: any) {
@@ -516,9 +516,9 @@ export async function createQuote(calculationResult: any) {
 }
 
 export async function getQuoteById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(calculationQuotes).where(eq(calculationQuotes.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 // ─── Furniture Orders ───
@@ -584,9 +584,9 @@ export async function listAllNews(opts: { page: number; limit: number }) {
 }
 
 export async function getNewsById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(news).where(eq(news.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function createNews(data: any) {
@@ -630,9 +630,9 @@ export async function deleteFaq(id: number) {
 
 // ─── Static Content ───
 export async function getStaticContent(key: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(staticContents).where(eq(staticContents.key, key)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function upsertStaticContent(key: string, title: string, content: string) {
@@ -654,9 +654,9 @@ export async function listPublishedNotes(opts?: { page?: number; limit?: number;
 }
 
 export async function getNoteById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(userNotes).where(eq(userNotes.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function createNote(data: any) {
@@ -722,9 +722,9 @@ export async function unlinkLineAccount(userId: number) {
 }
 
 export async function getUserByLineId(lineUserId: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(users).where(eq(users.lineUserId, lineUserId)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function getLineLinkedUsers() {
@@ -754,9 +754,9 @@ export async function listLineBroadcasts(opts?: { page?: number; limit?: number;
 }
 
 export async function getLineBroadcastById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(lineBroadcasts).where(eq(lineBroadcasts.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function updateLineBroadcast(id: number, data: Partial<InsertLineBroadcast>) {
@@ -906,15 +906,15 @@ export async function createInvoice(data: InsertInvoice) {
 }
 
 export async function getInvoiceById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(invoices).where(eq(invoices.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function getInvoiceByOrderId(orderId: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(invoices).where(eq(invoices.orderId, orderId)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function updateInvoice(id: number, data: Partial<InsertInvoice>) {
@@ -955,9 +955,9 @@ export async function createPayment(data: InsertPayment) {
 }
 
 export async function getPaymentByMerchantTradeNo(merchantTradeNo: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(payments).where(eq(payments.merchantTradeNo, merchantTradeNo)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 export async function getPaymentByShipmentId(shipmentId: number) {
   const db = await getDb(); if (!db) return null;
@@ -969,9 +969,9 @@ export async function getPaymentByShipmentId(shipmentId: number) {
 }
 
 export async function getPaymentById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(payments).where(eq(payments.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function updatePayment(id: number, data: Partial<InsertPayment>) {
@@ -1001,9 +1001,9 @@ export async function createBankTransfer(data: InsertBankTransfer) {
 }
 
 export async function getBankTransferById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(bankTransfers).where(eq(bankTransfers.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function updateBankTransfer(id: number, data: Partial<InsertBankTransfer>) {
@@ -1038,9 +1038,9 @@ export async function listReferralRewards(userId: number, type: "referrer" | "re
 }
 
 export async function getUserByReferralCode(code: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(users).where(eq(users.referralCode, code)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function updateReferralReward(id: number, data: Partial<InsertReferralReward>) {
@@ -1056,15 +1056,15 @@ export async function listMemberLevels(includeInactive = false) {
 }
 
 export async function getMemberLevelById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(memberLevels).where(eq(memberLevels.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function getMemberLevelByCode(code: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(memberLevels).where(eq(memberLevels.code, code)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function upsertMemberLevel(data: InsertMemberLevel & { id?: number }) {
@@ -1084,9 +1084,9 @@ export async function deleteMemberLevel(id: number) {
 }
 
 export async function getDefaultMemberLevel() {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(memberLevels).where(and(eq(memberLevels.isDefault, true), eq(memberLevels.isActive, true))).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function getUserLevelStats(userId: number) {
@@ -1121,9 +1121,9 @@ export async function listAdminRoles(includeInactive = false) {
 }
 
 export async function getAdminRoleById(id: number) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(adminRoles).where(eq(adminRoles.id, id)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function upsertAdminRole(data: InsertAdminRole & { id?: number }) {
@@ -1290,9 +1290,9 @@ export async function listAllReferralRewards(opts: { page: number; limit: number
 }
 // ─── Admin: Get User By MemberNo (精確查詢，修復搜尋 limit=5 問題) ───
 export async function getUserByMemberNo(memberNo: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(users).where(eq(users.memberNo, memberNo)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 // ─── LINE Push Stats (for dashboard) ───
 export async function getLinePushStats() {

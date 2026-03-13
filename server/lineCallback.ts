@@ -121,7 +121,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
           loginMethod: "line",
           lastSignedIn: new Date(),
         });
-        user = await getUserByLineId(lineUserId) ?? undefined;
+        user = await getUserByLineId(lineUserId) ?? null;
 
         if (!user) {
           // Link LINE account to the newly created user
@@ -133,7 +133,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
               linePictureUrl: pictureUrl,
             });
             // Re-fetch user with LINE info
-            user = await getUserByLineId(lineUserId) ?? undefined;
+            user = await getUserByLineId(lineUserId) ?? null;
           }
         }
 

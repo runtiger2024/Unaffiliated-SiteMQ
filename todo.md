@@ -972,3 +972,9 @@
 - [x] 傢俱訂單客戶端顯示 adminRemark（修正欄位名稱錯誤 adminNote → adminRemark）
 - [x] db.ts 新增 listAllReferralRewards、getUserByMemberNo、getLinePushStats 輔助函式
 - [x] 全部 258 個測試通過
+
+## V38 修復 admin.staticContent.get data is undefined 錯誤
+
+- [ ] 調查後端 admin.staticContent.get 實作
+- [ ] 修復當靜態內容不存在時拋出錯誤的問題（應返回預設空值）
+- [ ] 優化前端使用 staticContent 的頁面，加入 fallback 處理
