@@ -19,7 +19,7 @@ import { useLocation } from "wouter";
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   PENDING: { label: "待入庫", color: "bg-blue-100 text-blue-700" },
   RECEIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
-  SHIPPED: { label: "已出貨", color: "bg-amber-100 text-amber-700" },
+  SHIPPED: { label: "已集運", color: "bg-amber-100 text-amber-700" },
   EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
   RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
 };

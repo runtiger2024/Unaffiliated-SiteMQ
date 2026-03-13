@@ -29,14 +29,10 @@ function ProfileContent() {
       </div>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-4 max-w-lg">
+        <TabsList className="grid w-full grid-cols-3 max-w-md">
           <TabsTrigger value="profile" className="gap-1.5">
             <User className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">基本資料</span>
-          </TabsTrigger>
-          <TabsTrigger value="addresses" className="gap-1.5">
-            <MapPin className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">地址管理</span>
           </TabsTrigger>
           <TabsTrigger value="notifications" className="gap-1.5">
             <Bell className="h-3.5 w-3.5" />
@@ -49,7 +45,6 @@ function ProfileContent() {
         </TabsList>
 
         <TabsContent value="profile"><BasicProfileTab /></TabsContent>
-        <TabsContent value="addresses"><AddressesTab /></TabsContent>
         <TabsContent value="notifications"><NotificationsTab /></TabsContent>
         <TabsContent value="security"><SecurityTab /></TabsContent>
       </Tabs>
@@ -230,135 +225,30 @@ function BasicProfileTab() {
         </CardContent>
       </Card>
 
-      {/* LINE Binding */}
-      <LineBindingCard />
-    </div>
-  );
-}
-
-// ─── Addresses Tab ───
-function AddressesTab() {
-  const { user } = useAuth();
-  const utils = trpc.useUtils();
-  const [addresses, setAddresses] = useState<{ label: string; address: string; isDefault: boolean }[]>([]);
-  const [newLabel, setNewLabel] = useState("");
-  const [newAddress, setNewAddress] = useState("");
-
-  useEffect(() => {
-    // Initialize with default address from user profile
-    const defaultAddr = (user as any)?.defaultAddress;
-    if (defaultAddr) {
-      setAddresses([{ label: "預設地址", address: defaultAddr, isDefault: true }]);
-    }
-  }, [user]);
-
-  const updateMutation = trpc.auth.updateProfile.useMutation({
-    onSuccess: () => { toast.success("地址已更新"); utils.auth.me.invalidate(); },
-    onError: (e: any) => toast.error(e.message),
-  });
-
-  const addAddress = () => {
-    if (!newAddress.trim()) { toast.error("請輸入地址"); return; }
-    const isFirst = addresses.length === 0;
-    setAddresses(prev => [...prev, {
-      label: newLabel.trim() || `地址 ${prev.length + 1}`,
-      address: newAddress.trim(),
-      isDefault: isFirst,
-    }]);
-    setNewLabel("");
-    setNewAddress("");
-    if (isFirst) {
-      updateMutation.mutate({ defaultAddress: newAddress.trim() });
-    }
-    toast.success("地址已新增");
-  };
-
-  const setDefault = (idx: number) => {
-    setAddresses(prev => prev.map((a, i) => ({ ...a, isDefault: i === idx })));
-    updateMutation.mutate({ defaultAddress: addresses[idx].address });
-  };
-
-  const removeAddress = (idx: number) => {
-    const wasDefault = addresses[idx].isDefault;
-    setAddresses(prev => {
-      const next = prev.filter((_, i) => i !== idx);
-      if (wasDefault && next.length > 0) {
-        next[0].isDefault = true;
-        updateMutation.mutate({ defaultAddress: next[0].address });
-      }
-      return next;
-    });
-    toast.success("地址已刪除");
-  };
-
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MapPin className="h-5 w-5" />
-            常用地址
-          </CardTitle>
-          <CardDescription>管理您的收件地址，建立集運單時可快速選用</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {addresses.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <MapPin className="h-10 w-10 mx-auto mb-3 opacity-30" />
-              <p>尚未新增任何地址</p>
+      {/* Recipients Redirect */}
+      <Card className="border-primary/20 bg-primary/5">
+        <CardContent className="pt-5">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <MapPin className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <p className="font-medium text-sm">收件人管理</p>
+                <p className="text-xs text-muted-foreground">建立集運單時可快速選用的完整收件人資料（姓名、電話、地址、身分證、統編）</p>
+              </div>
             </div>
-          ) : (
-            <div className="space-y-3">
-              {addresses.map((addr, i) => (
-                <div key={i} className={`flex items-start gap-3 p-3 rounded-lg border ${addr.isDefault ? "border-primary/30 bg-primary/5" : ""}`}>
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-medium text-sm">{addr.label}</span>
-                      {addr.isDefault && (
-                        <span className="text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">預設</span>
-                      )}
-                    </div>
-                    <p className="text-sm text-muted-foreground">{addr.address}</p>
-                  </div>
-                  <div className="flex gap-1">
-                    {!addr.isDefault && (
-                      <Button variant="ghost" size="sm" onClick={() => setDefault(i)}>
-                        <CheckCircle2 className="h-3.5 w-3.5 mr-1" />設為預設
-                      </Button>
-                    )}
-                    <Button variant="ghost" size="sm" className="text-destructive" onClick={() => removeAddress(i)}>
-                      刪除
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <Separator />
-
-          <div className="space-y-3">
-            <Label>新增地址</Label>
-            <div className="grid grid-cols-4 gap-3">
-              <Input
-                className="col-span-1"
-                placeholder="標籤（如：家）"
-                value={newLabel}
-                onChange={(e) => setNewLabel(e.target.value)}
-              />
-              <Input
-                className="col-span-3"
-                placeholder="完整地址"
-                value={newAddress}
-                onChange={(e) => setNewAddress(e.target.value)}
-              />
-            </div>
-            <Button variant="outline" onClick={addAddress}>
-              <MapPin className="h-4 w-4 mr-1" />新增地址
-            </Button>
+            <a href="/dashboard/recipients">
+              <Button variant="outline" size="sm" className="shrink-0 bg-background">
+                前往管理
+              </Button>
+            </a>
           </div>
         </CardContent>
       </Card>
+
+      {/* LINE Binding */}
+      <LineBindingCard />
     </div>
   );
 }

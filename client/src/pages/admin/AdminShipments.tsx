@@ -15,9 +15,9 @@ import { toast } from "sonner";
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   PENDING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700" },
   AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
-  PENDING: { label: "待處理", color: "bg-blue-100 text-blue-700" },
-  PROCESSING: { label: "處理中", color: "bg-indigo-100 text-indigo-700" },
-  SHIPPED: { label: "已出貨", color: "bg-purple-100 text-purple-700" },
+  PENDING: { label: "已審核", color: "bg-blue-100 text-blue-700" },
+  PROCESSING: { label: "已裝櫃", color: "bg-indigo-100 text-indigo-700" },
+  SHIPPED: { label: "派送中", color: "bg-purple-100 text-purple-700" },
   DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700" },
   CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700" },
   RETURNED: { label: "已退回", color: "bg-red-100 text-red-700" },
@@ -454,20 +454,50 @@ function AdminShipmentsContent() {
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
           ) : detail ? (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-muted-foreground">集運單號：</span>{detail.shipmentNo}</div>
-                <div><span className="text-muted-foreground">狀態：</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
-                    {STATUS_MAP[detail.status]?.label ?? detail.status}
-                  </span>
+              {/* Basic Info */}
+              <div className="border rounded-lg p-3 bg-muted/20">
+                <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Info className="h-3.5 w-3.5 text-primary" />集運單基本資訊</h4>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono font-medium">{detail.shipmentNo}</span></div>
+                  <div><span className="text-muted-foreground">狀態：</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
+                      {STATUS_MAP[detail.status]?.label ?? detail.status}
+                    </span>
+                  </div>
+                  <div><span className="text-muted-foreground">建立時間：</span>{detail.createdAt ? new Date(detail.createdAt).toLocaleString("zh-TW") : "-"}</div>
+                  {detail.loadingDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{new Date(detail.loadingDate).toLocaleDateString("zh-TW")}</div>}
+                  {detail.carrierType && <div><span className="text-muted-foreground">配送方式：</span>{detail.carrierType}</div>}
+                  {detail.paymentMethod && <div><span className="text-muted-foreground">付款方式：</span>{
+                    detail.paymentMethod === "TRANSFER" ? "銀行轉帳" :
+                    detail.paymentMethod === "WALLET" ? "錢包扣款" :
+                    detail.paymentMethod === "ECPAY_CREDIT" ? "綠界信用卡" :
+                    detail.paymentMethod === "ECPAY_ATM" ? "綠界ATM" :
+                    detail.paymentMethod === "ECPAY_CVS" ? "綠界超商" :
+                    detail.paymentMethod
+                  }</div>}
                 </div>
-                <div><span className="text-muted-foreground">收件人：</span>{detail.recipientName}</div>
-                <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
-                <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
-                {detail.idNumber && <div><span className="text-muted-foreground">身分證：</span>{detail.idNumber}</div>}
-                {detail.totalCost && <div><span className="text-muted-foreground">費用：</span>NT$ {detail.totalCost}</div>}
-                {detail.totalWeight && <div><span className="text-muted-foreground">總重：</span>{detail.totalWeight} kg</div>}
-                {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>}
+              </div>
+              {/* Recipient Info */}
+              <div className="border rounded-lg p-3">
+                <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Tag className="h-3.5 w-3.5 text-primary" />收件人資訊</h4>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  <div><span className="text-muted-foreground">收件人：</span><span className="font-medium">{detail.recipientName}</span></div>
+                  <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
+                  <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
+                  {detail.idNumber && <div><span className="text-muted-foreground">身分證：</span><span className="font-mono">{detail.idNumber}</span></div>}
+                  {(detail as any).taxId && <div><span className="text-muted-foreground">統一編號：</span><span className="font-mono">{(detail as any).taxId}</span></div>}
+                  {detail.note && <div className="col-span-2"><span className="text-muted-foreground">備註：</span>{detail.note}</div>}
+                </div>
+              </div>
+              {/* Cost Summary */}
+              <div className="border rounded-lg p-3">
+                <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-primary" />費用摘要</h4>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  {detail.totalWeight && <div><span className="text-muted-foreground">總重量：</span><span className="font-medium">{detail.totalWeight} kg</span></div>}
+                  {(detail as any).totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{(detail as any).totalCbm} CBM</span></div>}
+                  {detail.totalCost && <div><span className="text-muted-foreground">總費用：</span><span className="font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span></div>}
+                  {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span><span className="font-mono">{detail.trackingNumberTW}</span></div>}
+                </div>
               </div>
               {/* Payment Proof Section */}
               {detail.paymentProof && (
@@ -655,24 +685,85 @@ function AdminShipmentsContent() {
                     包裹明細 ({(detail as any).packages.length} 件)
                   </h4>
                   <div className="space-y-3">
-                    {(detail as any).packages.map((pkg: any, pkgIdx: number) => (
+                    {(detail as any).packages.map((pkg: any, pkgIdx: number) => {
+                      // Find matching breakdown entries for this package
+                      const bdPkgs = ((detail as any).breakdownJson?.packages || []).filter(
+                        (bp: any) => bp.trackingNumber === pkg.trackingNumber
+                      );
+                      return (
                       <div key={pkg.id} className="border rounded-lg p-3 bg-muted/30">
                         {/* Package Header */}
                         <div className="flex items-start justify-between gap-2 mb-2">
                           <div className="flex-1 min-w-0">
                             <p className="font-medium text-sm">{pkg.productName || "未命名"}</p>
-                            <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
+                              {pkg.productUrl && (
+                                <a href={pkg.productUrl} target="_blank" rel="noopener noreferrer"
+                                  className="text-xs text-blue-600 hover:underline">商品連結</a>
+                              )}
+                            </div>
                           </div>
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0">第 {pkgIdx + 1} 件</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {pkg.status && (
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700">
+                                {pkg.status === "SHIPPED" ? "已集運" : pkg.status === "IN_WAREHOUSE" ? "在庫" : pkg.status === "PENDING" ? "待入庫" : pkg.status}
+                              </span>
+                            )}
+                            <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">第 {pkgIdx + 1} 件</span>
+                          </div>
                         </div>
                         {/* Package Fields Grid */}
                         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs mb-2">
-                          {pkg.quantity > 1 && <div><span className="text-muted-foreground">數量：</span>{pkg.quantity}</div>}
+                          {pkg.quantity > 1 && <div><span className="text-muted-foreground">數量：</span><span className="font-medium">{pkg.quantity} 件</span></div>}
                           {pkg.spec && <div className="col-span-2"><span className="text-muted-foreground">規格：</span>{pkg.spec}</div>}
                           {pkg.modelNumber && <div className="col-span-2"><span className="text-muted-foreground">型號：</span>{pkg.modelNumber}</div>}
+                          {pkg.note && <div className="col-span-2"><span className="text-muted-foreground">備註：</span>{pkg.note}</div>}
                           {pkg.warehouseRemark && <div className="col-span-2"><span className="text-muted-foreground">入庫備註：</span><span className="text-amber-700">{pkg.warehouseRemark}</span></div>}
                           {pkg.exceptionStatus && <div className="col-span-2"><span className="text-muted-foreground">異常：</span><span className="text-red-600">{pkg.exceptionStatus} - {pkg.exceptionNote}</span></div>}
+                          {pkg.totalCalculatedFee != null && bdPkgs.length === 0 && (
+                            <div><span className="text-muted-foreground">計費：</span><span className="font-medium text-primary">NT$ {Number(pkg.totalCalculatedFee).toLocaleString()}</span></div>
+                          )}
                         </div>
+                        {/* Breakdown per box from breakdownJson */}
+                        {bdPkgs.length > 0 && (
+                          <div className="mt-2 pt-2 border-t">
+                            <p className="text-xs font-medium text-muted-foreground mb-1.5">計費明細</p>
+                            <div className="space-y-1.5">
+                              {bdPkgs.map((bp: any, bpIdx: number) => (
+                                <div key={bpIdx} className="bg-white border rounded p-2 text-xs">
+                                  <div className="flex items-center justify-between mb-1">
+                                    <div className="flex items-center gap-1.5">
+                                      {bp.boxIndex && <span className="font-medium">第 {bp.boxIndex} 筱</span>}
+                                      {bp.type && (
+                                        <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-medium">{bp.type}</span>
+                                      )}
+                                    </div>
+                                    {bp.rawFee != null && (
+                                      <span className="font-bold text-primary">NT$ {Number(bp.rawFee).toLocaleString()}</span>
+                                    )}
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
+                                    {bp.dims && <div><span>尺寸：</span><span className="text-foreground">{bp.dims}</span></div>}
+                                    {bp.weight && <div><span>重量：</span><span className="text-foreground">{bp.weight}</span></div>}
+                                    {bp.cai != null && <div><span>材積（才）：</span><span className="text-foreground">{bp.cai} 才</span></div>}
+                                    {bp.calcMethod && (
+                                      <div><span>計費：</span>
+                                        <span className={`font-medium ${bp.calcMethod.includes("材積") ? "text-blue-600" : "text-orange-600"}`}>
+                                          {bp.calcMethod}
+                                        </span>
+                                      </div>
+                                    )}
+                                    {bp.categoryWeightRate != null && <div><span>重量費率：</span><span className="text-foreground">NT$ {bp.categoryWeightRate}/kg</span></div>}
+                                    {bp.categoryVolumeRate != null && <div><span>材積費率：</span><span className="text-foreground">NT$ {bp.categoryVolumeRate}/才</span></div>}
+                                    {bp.appliedRate != null && <div><span>適用費率：</span><span className="font-medium text-foreground">NT$ {bp.appliedRate}</span></div>}
+                                    {bp.notes && <div className="col-span-2"><span className="text-red-600">注意：{bp.notes}</span></div>}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                         {/* Arrived Boxes */}
                         {pkg.arrivedBoxesJson?.length > 0 && (
                           <div className="mt-2">
@@ -763,7 +854,8 @@ function AdminShipmentsContent() {
                           </div>
                         )}
                       </div>
-                    ))}
+                    );
+                    })}
                   </div>
                 </div>
               )}
@@ -925,90 +1017,127 @@ function PrintCustomsDialog({ open, onOpenChange, detail, loading }: {
 }
 
 function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
+  const bd = detail.breakdownJson;
+  const bdPkgMap: Record<string, any[]> = {};
+  if (bd?.packages) {
+    for (const bp of bd.packages) {
+      if (!bdPkgMap[bp.trackingNumber]) bdPkgMap[bp.trackingNumber] = [];
+      bdPkgMap[bp.trackingNumber].push(bp);
+    }
+  }
+  const S = (v: string | number | undefined | null) => v != null ? String(v) : "-";
+  const cell = (content: React.ReactNode, opts?: { bold?: boolean; center?: boolean; bg?: boolean; colSpan?: number; w?: string }) => (
+    <td style={{ border: "1px solid #333", padding: "5px 8px", background: opts?.bg ? "#f0f0f0" : undefined, fontWeight: opts?.bold ? 600 : undefined, textAlign: opts?.center ? "center" : "left", width: opts?.w, fontSize: "12px" }} colSpan={opts?.colSpan}>{content}</td>
+  );
+  const hcell = (content: React.ReactNode, opts?: { w?: string; center?: boolean }) => (
+    <th style={{ border: "1px solid #333", padding: "5px 8px", background: "#e8e8e8", fontWeight: 700, textAlign: opts?.center ? "center" : "left", width: opts?.w, fontSize: "12px" }}>{content}</th>
+  );
   return (
-    <div>
-      <h1>小跑豬物流 - 集運單</h1>
-      <div className="header-info" style={{ display: "flex", justifyContent: "space-between", fontSize: "12px", color: "#555", marginBottom: "16px" }}>
-        <span>集運單號：{detail.shipmentNo}</span>
-        <span>日期：{new Date(detail.createdAt).toLocaleDateString("zh-TW")}</span>
+    <div style={{ fontFamily: "'Noto Sans TC', 'Microsoft JhengHei', sans-serif", color: "#111", fontSize: "13px" }}>
+      {/* Header */}
+      <div style={{ textAlign: "center", borderBottom: "2px solid #333", paddingBottom: "8px", marginBottom: "12px" }}>
+        <h1 style={{ fontSize: "20px", margin: "0 0 4px", letterSpacing: "2px" }}>🐷 小跑豬物流 — 集運單</h1>
+        <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#555", marginTop: "4px" }}>
+          <span>集運單號：<strong>{detail.shipmentNo}</strong></span>
+          <span>狀態：{detail.status === "PENDING" ? "已審核" : detail.status === "PROCESSING" ? "已裝櫃" : detail.status === "SHIPPED" ? "派送中" : detail.status === "DELIVERED" ? "已送達" : detail.status}</span>
+          <span>建立日期：{new Date(detail.createdAt).toLocaleDateString("zh-TW")}</span>
+          {detail.loadingDate && <span>裝櫃日期：{new Date(detail.loadingDate).toLocaleDateString("zh-TW")}</span>}
+        </div>
       </div>
 
-      <h2 style={{ fontSize: "15px", margin: "16px 0 8px", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>收件人資訊</h2>
-      <table style={{ width: "100%", borderCollapse: "collapse", margin: "12px 0" }}>
+      {/* Recipient Info */}
+      <h2 style={{ fontSize: "13px", margin: "12px 0 6px", background: "#333", color: "#fff", padding: "3px 8px" }}>▌ 收件人資訊</h2>
+      <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 10px" }}>
         <tbody>
-          <tr>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600, width: "120px" }}>收件人</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.recipientName}</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600, width: "120px" }}>電話</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.phone}</td>
-          </tr>
-          <tr>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>身分證號</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.idNumber || "-"}</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>配送方式</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.carrierType || "專車派送"}</td>
-          </tr>
-          <tr>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>地址</td>
-            <td colSpan={3} style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.shippingAddress}</td>
-          </tr>
-          {detail.note && (
-            <tr>
-              <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>備註</td>
-              <td colSpan={3} style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.note}</td>
-            </tr>
-          )}
+          <tr>{cell("收件人", { bg: true, bold: true, w: "100px" })}{cell(detail.recipientName)}{cell("電話", { bg: true, bold: true, w: "80px" })}{cell(detail.phone)}</tr>
+          <tr>{cell("身分證號", { bg: true, bold: true })}{cell(S(detail.idNumber))}{cell("統一編號", { bg: true, bold: true })}{cell(S(detail.taxId))}</tr>
+          <tr>{cell("配送方式", { bg: true, bold: true })}{cell(detail.carrierType || "專車派送")}{cell("台灣物流編號", { bg: true, bold: true })}{cell(S(detail.trackingNumberTW))}</tr>
+          <tr>{cell("收件地址", { bg: true, bold: true })}{cell(detail.shippingAddress, { colSpan: 3 })}</tr>
+          {detail.note && <tr>{cell("備註", { bg: true, bold: true })}{cell(detail.note, { colSpan: 3 })}</tr>}
         </tbody>
       </table>
 
-      <h2 style={{ fontSize: "15px", margin: "16px 0 8px", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>包裹明細 ({pkgs.length} 件)</h2>
-      <table style={{ width: "100%", borderCollapse: "collapse", margin: "12px 0" }}>
+      {/* Packages Detail */}
+      <h2 style={{ fontSize: "13px", margin: "12px 0 6px", background: "#333", color: "#fff", padding: "3px 8px" }}>▌ 包裹明細（共 {pkgs.length} 件）</h2>
+      <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 10px" }}>
         <thead>
           <tr>
-            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>#</th>
-            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>物流編號</th>
-            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>商品名稱</th>
-            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>數量</th>
+            {hcell("#", { w: "28px", center: true })}
+            {hcell("物流編號", { w: "130px" })}
+            {hcell("商品名稱")}
+            {hcell("類別", { w: "70px" })}
+            {hcell("數量", { w: "40px", center: true })}
+            {hcell("尺寸 (cm)", { w: "110px" })}
+            {hcell("重量", { w: "55px", center: true })}
+            {hcell("計費方式", { w: "65px" })}
+            {hcell("費用", { w: "70px", center: true })}
           </tr>
         </thead>
         <tbody>
-          {pkgs.map((pkg: any, idx: number) => (
-            <tr key={pkg.id}>
-              <td style={{ border: "1px solid #333", padding: "6px 10px", textAlign: "center" }}>{idx + 1}</td>
-              <td style={{ border: "1px solid #333", padding: "6px 10px", fontFamily: "monospace", fontSize: "12px" }}>{pkg.trackingNumber || "-"}</td>
-              <td style={{ border: "1px solid #333", padding: "6px 10px" }}>{pkg.productName || "未命名"}</td>
-              <td style={{ border: "1px solid #333", padding: "6px 10px", textAlign: "center" }}>{pkg.quantity ?? 1}</td>
-            </tr>
-          ))}
+          {pkgs.map((pkg: any, idx: number) => {
+            const bps = bdPkgMap[pkg.trackingNumber] || [];
+            // If multiple boxes, show sub-rows
+            if (bps.length > 1) {
+              return bps.map((bp: any, bpIdx: number) => (
+                <tr key={`${pkg.id}-${bpIdx}`} style={{ background: bpIdx % 2 === 1 ? "#fafafa" : undefined }}>
+                  {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontSize: "12px", verticalAlign: "middle" }}>{idx + 1}</td> : null}
+                  {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #333", padding: "5px 8px", fontFamily: "monospace", fontSize: "11px", verticalAlign: "middle" }}>{pkg.trackingNumber || "-"}</td> : null}
+                  {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "12px", verticalAlign: "middle" }}>{pkg.productName || "未命名"}<br/><span style={{ fontSize: "10px", color: "#888" }}>箱 {bp.boxIndex || bpIdx + 1}</span></td> : null}
+                  <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "11px" }}>{bp.type || "-"}</td>
+                  {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontSize: "12px", verticalAlign: "middle" }}>{pkg.quantity ?? 1}</td> : null}
+                  <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "11px" }}>{bp.dims || "-"}</td>
+                  <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>{bp.weight || "-"}</td>
+                  <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "11px" }}>{bp.calcMethod || "-"}</td>
+                  <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "right", fontSize: "11px", fontWeight: 600 }}>{bp.rawFee != null ? `NT$ ${Number(bp.rawFee).toLocaleString()}` : "-"}</td>
+                </tr>
+              ));
+            }
+            const bp = bps[0];
+            return (
+              <tr key={pkg.id} style={{ background: idx % 2 === 1 ? "#fafafa" : undefined }}>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontSize: "12px" }}>{idx + 1}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", fontFamily: "monospace", fontSize: "11px" }}>{pkg.trackingNumber || "-"}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "12px" }}>{pkg.productName || "未命名"}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "11px" }}>{bp?.type || "-"}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontSize: "12px" }}>{pkg.quantity ?? 1}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "11px" }}>{bp?.dims || (pkg.arrivedBoxesJson?.[0] ? `${pkg.arrivedBoxesJson[0].length}×${pkg.arrivedBoxesJson[0].width}×${pkg.arrivedBoxesJson[0].height}` : "-")}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>{bp?.weight || (pkg.arrivedBoxesJson?.[0]?.weight ? `${pkg.arrivedBoxesJson[0].weight} kg` : "-")}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", fontSize: "11px" }}>{bp?.calcMethod || "-"}</td>
+                <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "right", fontSize: "11px", fontWeight: 600 }}>{bp?.rawFee != null ? `NT$ ${Number(bp.rawFee).toLocaleString()}` : (pkg.totalCalculatedFee != null ? `NT$ ${Number(pkg.totalCalculatedFee).toLocaleString()}` : "-")}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
 
-      <h2 style={{ fontSize: "15px", margin: "16px 0 8px", borderBottom: "1px solid #ccc", paddingBottom: "4px" }}>費用摘要</h2>
-      <table style={{ width: "100%", borderCollapse: "collapse", margin: "12px 0" }}>
+      {/* Cost Breakdown */}
+      <h2 style={{ fontSize: "13px", margin: "12px 0 6px", background: "#333", color: "#fff", padding: "3px 8px" }}>▌ 費用明細</h2>
+      <table style={{ width: "60%", borderCollapse: "collapse", margin: "0 0 10px", marginLeft: "auto" }}>
         <tbody>
-          <tr>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600, width: "150px" }}>總重量</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.totalWeight ? `${detail.totalWeight} kg` : "待秤重"}</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600, width: "150px" }}>總費用</td>
-            <td style={{ border: "1px solid #333", padding: "6px 10px", fontWeight: 600 }}>{detail.totalCost ? `NT$ ${Number(detail.totalCost).toLocaleString()}` : "待報價"}</td>
+          {bd?.baseFreight != null && <tr>{cell("基本運費", { bg: true, bold: true })}{cell(`NT$ ${Number(bd.baseFreight).toLocaleString()}`, { center: true })}</tr>}
+          {bd?.deliveryFee != null && bd.deliveryFee > 0 && <tr>{cell("配送費用", { bg: true, bold: true })}{cell(`NT$ ${Number(bd.deliveryFee).toLocaleString()}`, { center: true })}</tr>}
+          {bd?.additionalServicesFee != null && bd.additionalServicesFee > 0 && <tr>{cell("加值服務費", { bg: true, bold: true })}{cell(`NT$ ${Number(bd.additionalServicesFee).toLocaleString()}`, { center: true })}</tr>}
+          {bd?.totalCost != null && <tr style={{ borderTop: "2px solid #333" }}>{cell("小計", { bg: true, bold: true })}{cell(`NT$ ${Number(bd.totalCost).toLocaleString()}`, { center: true })}</tr>}
+          {bd?.pointsDiscount != null && bd.pointsDiscount > 0 && <tr>{cell("積分折抵", { bg: true, bold: true })}{cell(`-NT$ ${Number(bd.pointsDiscount).toLocaleString()}`, { center: true })}</tr>}
+          <tr style={{ background: "#fff3cd" }}>
+            {cell("實付金額", { bold: true })}
+            <td style={{ border: "1px solid #333", padding: "5px 8px", textAlign: "center", fontWeight: 700, fontSize: "14px", color: "#c00" }}>
+              {bd?.finalPayable != null ? `NT$ ${Number(bd.finalPayable).toLocaleString()}` : (detail.totalCost ? `NT$ ${Number(detail.totalCost).toLocaleString()}` : "待報價")}
+            </td>
           </tr>
-          {detail.trackingNumberTW && (
-            <tr>
-              <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>台灣物流編號</td>
-              <td colSpan={3} style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.trackingNumberTW}</td>
-            </tr>
-          )}
         </tbody>
       </table>
 
-      <div style={{ marginTop: "40px", display: "flex", justifyContent: "space-around" }}>
-        <div style={{ textAlign: "center", width: "120px" }}>
-          <div style={{ borderTop: "1px solid #333", marginTop: "60px", paddingTop: "4px", fontSize: "12px" }}>倉庫確認</div>
-        </div>
-        <div style={{ textAlign: "center", width: "120px" }}>
-          <div style={{ borderTop: "1px solid #333", marginTop: "60px", paddingTop: "4px", fontSize: "12px" }}>客戶簽收</div>
-        </div>
+      {/* Signatures */}
+      <div style={{ marginTop: "32px", display: "flex", justifyContent: "space-around", borderTop: "1px dashed #aaa", paddingTop: "16px" }}>
+        {["倉庫確認", "客戶簽收", "業務確認"].map(label => (
+          <div key={label} style={{ textAlign: "center", width: "120px" }}>
+            <div style={{ height: "50px" }} />
+            <div style={{ borderTop: "1px solid #333", paddingTop: "4px", fontSize: "11px" }}>{label}</div>
+          </div>
+        ))}
       </div>
+      <div style={{ marginTop: "8px", fontSize: "10px", color: "#888", textAlign: "center" }}>本單據由系統自動產生，如有疑問請聯繫客服。</div>
     </div>
   );
 }

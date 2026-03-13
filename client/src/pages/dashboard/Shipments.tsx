@@ -18,9 +18,9 @@ import { useSearch, useLocation } from "wouter";
 const STATUS_MAP: Record<string, { label: string; color: string; step: number }> = {
   PENDING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700", step: 0 },
   AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700", step: 1 },
-  PENDING: { label: "待處理", color: "bg-blue-100 text-blue-700", step: 2 },
-  PROCESSING: { label: "處理中", color: "bg-indigo-100 text-indigo-700", step: 3 },
-  SHIPPED: { label: "已出貨", color: "bg-purple-100 text-purple-700", step: 4 },
+  PENDING: { label: "已審核", color: "bg-blue-100 text-blue-700", step: 2 },
+  PROCESSING: { label: "已裝櫃", color: "bg-indigo-100 text-indigo-700", step: 3 },
+  SHIPPED: { label: "派送中", color: "bg-purple-100 text-purple-700", step: 4 },
   DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700", step: 5 },
   CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700", step: -1 },
   RETURNED: { label: "已退回", color: "bg-red-100 text-red-700", step: -2 },
@@ -29,9 +29,9 @@ const STATUS_MAP: Record<string, { label: string; color: string; step: number }>
 const TIMELINE_STEPS = [
   { key: "PENDING_PAYMENT", label: "待付款" },
   { key: "AWAITING_REVIEW", label: "待審核" },
-  { key: "PENDING", label: "待處理" },
-  { key: "PROCESSING", label: "處理中" },
-  { key: "SHIPPED", label: "已出貨" },
+  { key: "PENDING", label: "已審核" },
+  { key: "PROCESSING", label: "已裝櫃" },
+  { key: "SHIPPED", label: "派送中" },
   { key: "DELIVERED", label: "已送達" },
 ];
 

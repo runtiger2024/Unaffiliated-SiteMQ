@@ -18,9 +18,9 @@ export default function AdminDashboard() {
 const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   AWAITING_REVIEW: "待審核",
   APPROVED: "已審核",
-  PROCESSING: "處理中",
+  PROCESSING: "已裝櫃",
   IN_WAREHOUSE: "已入庫",
-  SHIPPED: "已出貨",
+  SHIPPED: "已集運",
   PENDING: "待入庫",
   RECEIVED: "已入庫",
   DELIVERING: "配送中",
@@ -32,7 +32,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
 const PKG_STATUS_LABELS: Record<string, string> = {
   PENDING: "待入庫",
   RECEIVED: "已入庫",
-  SHIPPED: "已出貨",
+  SHIPPED: "已集運",
   UNCLAIMED: "無人認領",
   EXCEPTION: "異常",
   RETURNED: "已退回",
