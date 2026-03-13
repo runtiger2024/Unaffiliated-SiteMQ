@@ -159,7 +159,7 @@ export const adminRouter = router({
     updateStatus: adminProcedure
       .input(z.object({
         id: z.number(),
-        status: z.string(),
+        status: z.string().optional(),
         adminNote: z.string().optional(),
         totalCost: z.number().optional(),
         totalWeight: z.number().optional(),
@@ -181,7 +181,7 @@ export const adminRouter = router({
           CANCELLED: "您的集運單已取消",
         };
         const shipment = await getShipmentById(id);
-        if (shipment && statusMessages[input.status]) {
+        if (shipment && input.status && statusMessages[input.status]) {
           await createNotification({
             userId: shipment.userId,
             title: "集運單狀態更新",

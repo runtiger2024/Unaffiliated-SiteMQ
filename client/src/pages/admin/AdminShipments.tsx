@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
@@ -55,9 +55,21 @@ function AdminShipmentsContent() {
   const [rejectReason, setRejectReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
+  const [editingNote, setEditingNote] = useState(false);
+  const [noteValue, setNoteValue] = useState("");
 
   const updateMutation = trpc.admin.shipments.updateStatus.useMutation({
-    onSuccess: () => { toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); },
+    onSuccess: () => { toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); utils.admin.shipments.getById.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const saveNoteMutation = trpc.admin.shipments.updateStatus.useMutation({
+    onSuccess: () => {
+      toast.success("備註已儲存");
+      setEditingNote(false);
+      utils.admin.shipments.list.invalidate();
+      utils.admin.shipments.getById.invalidate();
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -315,7 +327,7 @@ function AdminShipmentsContent() {
       </Dialog>
 
       {/* Detail Dialog */}
-      <Dialog open={viewId !== null} onOpenChange={(o) => !o && setViewId(null)}>
+      <Dialog open={viewId !== null} onOpenChange={(o) => { if (!o) { setViewId(null); setEditingNote(false); } }}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           {detailLoading ? (
@@ -374,6 +386,63 @@ function AdminShipmentsContent() {
                   )}
                 </div>
               )}
+              {/* Admin Note Inline Edit */}
+              <div className="border rounded-lg p-3">
+                <div className="flex items-center justify-between mb-2">
+                  <h4 className="font-medium text-sm flex items-center gap-1.5">
+                    <Pencil className="h-3.5 w-3.5" />
+                    管理員備註
+                  </h4>
+                  {!editingNote && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 px-2 text-xs"
+                      onClick={() => { setNoteValue(detail.adminNote ?? ""); setEditingNote(true); }}
+                    >
+                      <Pencil className="h-3 w-3 mr-1" />
+                      編輯
+                    </Button>
+                  )}
+                </div>
+                {editingNote ? (
+                  <div className="space-y-2">
+                    <Textarea
+                      value={noteValue}
+                      onChange={(e) => setNoteValue(e.target.value)}
+                      placeholder="輸入管理員備註..."
+                      rows={3}
+                      className="text-sm"
+                      autoFocus
+                    />
+                    <div className="flex gap-2 justify-end">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() => setEditingNote(false)}
+                        disabled={saveNoteMutation.isPending}
+                      >
+                        <X className="h-3 w-3 mr-1" />
+                        取消
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-7 px-3 text-xs"
+                        onClick={() => saveNoteMutation.mutate({ id: detail.id, adminNote: noteValue })}
+                        disabled={saveNoteMutation.isPending}
+                      >
+                        {saveNoteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Save className="h-3 w-3 mr-1" />}
+                        儲存
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground min-h-[2rem]">
+                    {detail.adminNote || <span className="italic">尚無備註</span>}
+                  </p>
+                )}
+              </div>
               {/* Quick Approve/Reject for AWAITING_REVIEW */}
               {detail.status === "AWAITING_REVIEW" && (
                 <div className="flex gap-2 pt-1">
