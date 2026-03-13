@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert } from "lucide-react";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
@@ -305,6 +306,11 @@ function ShipmentsContent() {
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
 function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: () => void; initialPackageIds?: number[] }) {
+  const { user } = useAuth();
+  const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
+    enabled: !!user,
+    staleTime: 60_000,
+  });
   const [step, setStep] = useState<WizardStep>(initialPackageIds.length > 0 ? "recipient" : "packages");
   const [selectedPkgIds, setSelectedPkgIds] = useState<number[]>(initialPackageIds);
   const [recipientData, setRecipientData] = useState({
@@ -477,6 +483,19 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
 
   return (
     <div>
+      {/* Email Verification Warning */}
+      {user?.email && emailVerifyStatus && !emailVerifyStatus.emailVerified && (
+        <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">
+          <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Email 尚未驗證</p>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">電子發票將無法寄送至您的信箱，請先完成 Email 驗證。</p>
+          </div>
+          <a href="/dashboard/profile" className="shrink-0 text-xs font-medium text-amber-700 dark:text-amber-300 underline underline-offset-2 hover:no-underline">
+            前往驗證
+          </a>
+        </div>
+      )}
       {/* Wizard Header */}
       <div className="px-6 pt-6 pb-4 border-b">
         <h2 className="text-lg font-bold">建立集運單</h2>

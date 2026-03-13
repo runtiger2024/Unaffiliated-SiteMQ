@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FileText, Search, Download, Receipt } from "lucide-react";
+import { FileText, Search, Receipt, ShieldAlert } from "lucide-react";
 import { format } from "date-fns";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { Link } from "wouter";
 
 const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   issued: { label: "已開立", variant: "default" },
@@ -17,7 +19,12 @@ const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondar
 
 export default function Invoices() {
   const [search, setSearch] = useState("");
+  const { user } = useAuth();
   const { data: result, isLoading } = trpc.invoice.list.useQuery({});
+  const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
+    enabled: !!user,
+    staleTime: 60_000,
+  });
   const invoices = result?.data || [];
 
   const filtered = invoices.filter((inv: any) =>
@@ -36,6 +43,24 @@ export default function Invoices() {
             <Receipt className="w-8 h-8 text-primary" />
           </div>
         </div>
+
+        {/* Email Verification Warning */}
+        {user?.email && emailVerifyStatus && !emailVerifyStatus.emailVerified && (
+          <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-4 py-3">
+            <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Email 尚未驗證</p>
+              <p className="text-sm text-amber-700 dark:text-amber-400 mt-0.5">
+                電子發票將無法寄送至您的信箱（{user.email}），請先完成 Email 驗證，確保發票正常送達。
+              </p>
+            </div>
+            <Link href="/dashboard/profile">
+              <Button size="sm" variant="outline" className="shrink-0 border-amber-400 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:border-amber-700 dark:hover:bg-amber-900/30">
+                前往驗證
+              </Button>
+            </Link>
+          </div>
+        )}
 
         {/* 搜尋 */}
         <div className="relative max-w-sm">
