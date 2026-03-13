@@ -97,7 +97,7 @@ export async function updateUserProfile(userId: number, data: Partial<InsertUser
 export async function listUsers(opts: { page: number; limit: number; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const offset = (opts.page - 1) * opts.limit;
-  const cond = opts.search ? or(like(users.name, `%${opts.search}%`), like(users.email, `%${opts.search}%`), like(users.piggyId, `%${opts.search}%`)) : undefined;
+  const cond = opts.search ? or(like(users.name, `%${opts.search}%`), like(users.email, `%${opts.search}%`), like(users.piggyId, `%${opts.search}%`), like(users.memberNo, `%${opts.search}%`)) : undefined;
   const [data, tot] = await Promise.all([
     db.select().from(users).where(cond).orderBy(desc(users.createdAt)).limit(opts.limit).offset(offset),
     db.select({ count: count() }).from(users).where(cond),

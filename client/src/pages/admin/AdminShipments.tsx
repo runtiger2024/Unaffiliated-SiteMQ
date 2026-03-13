@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
@@ -702,6 +702,24 @@ function AdminShipmentsContent() {
                         {bp.billingWeight != null && <div className="flex justify-between"><span className="text-muted-foreground">計費重量</span><span>{bp.billingWeight} kg</span></div>}
                         {bp.unitRate != null && <div className="flex justify-between"><span className="text-muted-foreground">單價</span><span>NT$ {bp.unitRate}/kg</span></div>}
                         {bp.subtotal != null && <div className="flex justify-between font-medium"><span>小計</span><span>NT$ {Number(bp.subtotal).toLocaleString()}</span></div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Additional Services */}
+              {(detail as any).additionalServices && Object.keys((detail as any).additionalServices).length > 0 && (
+                <div className="border rounded-lg p-3">
+                  <h4 className="font-medium text-sm mb-3 flex items-center gap-1.5">
+                    <Wrench className="h-4 w-4 text-primary" />
+                    附加服務
+                  </h4>
+                  <div className="space-y-2">
+                    {Object.entries((detail as any).additionalServices).map(([key, svc]: [string, any]) => (
+                      <div key={key} className="flex items-start gap-2 p-2 bg-muted/30 rounded">
+                        <span className="text-xs font-medium bg-primary/10 text-primary px-2 py-0.5 rounded">{svc.name || key}</span>
+                        {svc.note && <span className="text-xs text-muted-foreground">{svc.note}</span>}
                       </div>
                     ))}
                   </div>

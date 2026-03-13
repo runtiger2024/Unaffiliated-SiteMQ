@@ -894,7 +894,7 @@
 - [x] 前端：Profile.tsx 推薦碼區塊新增「複製邀請連結」按鈕（連結格式：/?ref=RPXXXXXXX）
 - [x] 前端：Home.tsx 讀取 URL ref 參數並存入 localStorage，登入按鈕將 refCode 帶入 OAuth state
 - [x] 後端：OAuth callback 解析 state JSON，新用戶首次登入時自動綁定 referrerId
-- [ ] 後端：LINE 登入/註冊流程同樣支援 ref 參數自動綁定（待實作）
+- [x] 後端：LINE 登入/註冊流程同樣支援 ref 參數自動綁定（已在 lineCallback.ts 實作）
 
 ### 4. 管理端側邊欄紅點提醒完善
 - [x] 確認現有 badgeCounts 已包含 shipments（AWAITING_REVIEW）和 shipmentsWithProof
@@ -912,3 +912,13 @@
 - [x] 6. lineCallback.ts：LINE 登入新用戶時讀取 state 中的 refCode 並綁定推薦關係
 - [x] 7. AdminWallet.tsx：加入「管理員調整」類型筛選按鈕（type=ADMIN_ADJUST）
 - [x] 8. admin.ts updateStatus：費用調整後同時發送 LINE 推播給已綁定 LINE 的客戶
+
+## V34 LINE 登入對話框 + 錯誤處理
+
+- [x] 首頁「會員登入」按鈕改為開啟登入選擇對話框（LoginDialog）
+- [x] 對話框提供「Manus 帳號登入」和「LINE 帳號登入」兩個選項
+- [x] LINE 登入按鈕動態讀取 lineLoginUrl（已設定才顯示，否則隱藏）
+- [x] 行動版選單同步加入登入按鈕
+- [x] 處理 line_error URL 參數顯示對應錯誤提示（missing_code/token_failed/profile_failed/server_error）
+- [x] 登入對話框自動帶入 pendingRefCode（推薦碼自動綁定）
+- [x] 全部 258 個測試通過

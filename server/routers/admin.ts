@@ -225,19 +225,51 @@ export const adminRouter = router({
 
         const statusMessages: Record<string, string> = {
           PENDING: "您的集運單已審核通過，正在安排處理",
-          PROCESSING: "您的集運單正在處理中",
-          SHIPPED: "您的集運單已出貨",
-          DELIVERED: "您的集運單已送達",
+          PROCESSING: "您的集運單已裝櫃，正在運輸中",
+          SHIPPED: "您的集運單已出貨，正在派送中",
+          DELIVERED: "您的集運單已送達，請確認收貨",
           CANCELLED: "您的集運單已取消",
+          RETURNED: "您的集運單已退回，請登入系統查看原因並重新操作",
+          PENDING_PAYMENT: "您的集運單已建立，請完成付款以繼續處理",
+          AWAITING_REVIEW: "您的付款已收到，正在審核中，請耐心等候",
         };
         const shipment = await getShipmentById(id);
         if (shipment && input.status && statusMessages[input.status]) {
+          // In-app notification
           await createNotification({
             userId: shipment.userId,
             title: "集運單狀態更新",
             message: `${statusMessages[input.status]}（${shipment.shipmentNo}）`,
             type: "SHIPMENT",
+            link: "/dashboard/shipments",
           });
+          // LINE push notification if user has LINE linked
+          try {
+            const channelToken = await getSettingByKey("line_channel_access_token");
+            if (channelToken?.value) {
+              const userRecord = await getUserById(shipment.userId);
+              if (userRecord?.lineUserId) {
+                const statusLabel: Record<string, string> = {
+                  PENDING: "已審核",
+                  PROCESSING: "已裝櫃",
+                  SHIPPED: "派送中",
+                  DELIVERED: "已送達",
+                  CANCELLED: "已取消",
+                  RETURNED: "已退回",
+                  PENDING_PAYMENT: "待付款",
+                  AWAITING_REVIEW: "審核中",
+                };
+                const lineMsg = `【小跡豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
+                await fetch("https://api.line.me/v2/bot/message/push", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
+                  body: JSON.stringify({ to: userRecord.lineUserId, messages: [{ type: "text", text: lineMsg }] }),
+                });
+              }
+            }
+          } catch (lineErr) {
+            console.error("[LINE Push] Status change notification failed:", lineErr);
+          }
         }
 
         await updateShipment(id, updateData);

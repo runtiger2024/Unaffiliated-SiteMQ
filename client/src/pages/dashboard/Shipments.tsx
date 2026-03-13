@@ -35,12 +35,7 @@ const TIMELINE_STEPS = [
   { key: "DELIVERED", label: "已送達" },
 ];
 
-const ADDITIONAL_SERVICES = [
-  { id: "floor", name: "送貨上樓", price: 0, description: "需另行報價" },
-  { id: "wood", name: "木架打框", price: 0, description: "需另行報價" },
-  { id: "assembly", name: "家具組裝", price: 0, description: "需另行報價" },
-  { id: "old", name: "舊家具清運", price: 0, description: "需另行報價" },
-];
+// ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
 
 export default function Shipments() {
   return (
@@ -340,6 +335,18 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
   const bankInfo = bankSetting?.value ? (() => { try { return JSON.parse(bankSetting.value); } catch { return null; } })() : null;
   const detectRemoteMutation = trpc.calculator.detectRemoteArea.useMutation();
+  // Fetch service items from backend (replaces hardcoded ADDITIONAL_SERVICES)
+  const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();
+  const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string }> = useMemo(() => {
+    const items = serviceItemsData as any[];
+    if (!items?.length) return [];
+    return items.map((item: any) => ({
+      id: String(item.id),
+      name: item.name,
+      price: item.price ?? 0,
+      description: item.description || (item.price > 0 ? `NT$ ${item.price}` : "需另行報價"),
+    }));
+  }, [serviceItemsData]);
 
   const previewMutation = trpc.shipments.preview.useMutation({
     onError: (e) => toast.error(e.message),
@@ -379,7 +386,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
     const services: Record<string, any> = {};
     for (const [key, svc] of Object.entries(selectedServices)) {
       if (svc.selected) {
-        const svcInfo = ADDITIONAL_SERVICES.find(s => s.id === key);
+        const svcInfo = dynamicServiceItems.find((s: any) => s.id === key);
         services[key] = { selected: true, name: svcInfo?.name || key, note: svc.note };
       }
     }
@@ -615,7 +622,9 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
             <div className="border rounded-lg p-4 space-y-3">
               <h3 className="font-semibold text-sm">附加服務（選填）</h3>
               <div className="space-y-2">
-                {ADDITIONAL_SERVICES.map(svc => (
+                {dynamicServiceItems.length === 0 ? (
+                  <p className="text-sm text-muted-foreground text-center py-4">目前無可選附加服務，請聯繫客服</p>
+                ) : dynamicServiceItems.map((svc: any) => (
                   <div key={svc.id} className="border rounded p-3">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <Checkbox

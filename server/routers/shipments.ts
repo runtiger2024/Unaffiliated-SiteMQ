@@ -7,7 +7,7 @@ import {
   getPackagesByIds, getUserById, getOrCreateWallet,
   atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
-  createPayment, getPaymentByShipmentId,
+  createPayment, getPaymentByShipmentId, listServiceItems,
 } from "../db";
 import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
@@ -203,6 +203,10 @@ function calculateShipmentCost(
 }
 
 export const shipmentsRouter = router({
+  // Public: list active service items for client shipment form
+  listServiceItems: protectedProcedure
+    .query(() => listServiceItems()),
+
   list: protectedProcedure
     .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) }))
     .query(({ ctx, input }) => listShipmentsByUser(ctx.user.id, input)),

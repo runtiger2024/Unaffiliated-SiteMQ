@@ -46,11 +46,65 @@ function createEmptyItem(id: number): ItemData {
   return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 };
 }
 
+// ─── LINE Login Icon ───
+const LINE_ICON = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+    <path d="M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314" />
+  </svg>
+);
+
+// ─── Login Dialog Component ───
+function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const refCode = typeof localStorage !== "undefined" ? localStorage.getItem("pendingRefCode") || undefined : undefined;
+  const { data: lineLoginData } = trpc.public.lineLoginUrl.useQuery(
+    { origin: window.location.origin, refCode },
+    { enabled: open }
+  );
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-center">選擇登入方式</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3 py-2">
+          <Button
+            className="w-full h-12 text-base gap-3"
+            onClick={() => { window.location.href = getLoginUrl("/", refCode); }}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><circle cx="12" cy="12" r="12" fill="white" /><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9V8h2v8zm4 0h-2V8h2v8z" fill="#5865F2" /></svg>
+            Manus 帳號登入
+          </Button>
+          {lineLoginData?.configured && lineLoginData?.url ? (
+            <Button
+              variant="outline"
+              className="w-full h-12 text-base gap-3 bg-[#06C755] hover:bg-[#05a847] text-white border-[#06C755] hover:border-[#05a847]"
+              onClick={() => { window.location.href = lineLoginData.url!; }}
+            >
+              <LINE_ICON />
+              LINE 帳號登入
+            </Button>
+          ) : lineLoginData?.configured === false ? null : (
+            <Button variant="outline" className="w-full h-12 text-base gap-3" disabled>
+              <LINE_ICON />
+              LINE 帳號登入（設定中）
+            </Button>
+          )}
+          <p className="text-xs text-center text-muted-foreground pt-1">
+            首次登入即自動完成註冊，無需額外填寫資料
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── Navbar Component ───
 function Navbar() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [showLoginDialog, setShowLoginDialog] = useState(false);
 
   return (
     <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -71,19 +125,23 @@ function Navbar() {
           {isAuthenticated ? (
             <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
           ) : (
-            <Button size="sm" onClick={() => { window.location.href = getLoginUrl("/", localStorage.getItem("pendingRefCode") || undefined); }}>會員登入</Button>
+            <Button size="sm" onClick={() => setShowLoginDialog(true)}>會員登入</Button>
           )}
           <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
         </div>
       </div>
+      <LoginDialog open={showLoginDialog} onClose={() => setShowLoginDialog(false)} />
       {mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">運費試算</button>
           <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">會員中心</button>
-          <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俱代採</button>
+          <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俣代採</button>
           <button onClick={() => { setLocation("/dashboard/notes"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">心得筆記</button>
+          {!isAuthenticated && (
+            <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">會員登入</button>
+          )}
         </div>
       )}
     </nav>
@@ -687,11 +745,26 @@ export default function Home() {
   const [, setLocation] = useLocation();
 
   // Capture referral code from URL ?ref=XXXX and store in localStorage for OAuth flow
+  // Also handle LINE login errors
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const refCode = params.get("ref");
     if (refCode) {
       localStorage.setItem("pendingRefCode", refCode);
+    }
+    const lineError = params.get("line_error");
+    if (lineError) {
+      const errorMessages: Record<string, string> = {
+        missing_code: "LINE 登入失敗：未收到授權碼，請再試一次",
+        token_failed: "LINE 登入失敗：無法取得授權令牌，請再試一次",
+        profile_failed: "LINE 登入失敗：無法取得用戶資料，請再試一次",
+        server_error: "LINE 登入失敗：伺服器錯誤，請稍後再試",
+      };
+      const msg = errorMessages[lineError] || `LINE 登入失敗：${lineError}`;
+      toast.error(msg);
+      // Clean up URL
+      const newUrl = window.location.pathname;
+      window.history.replaceState({}, "", newUrl);
     }
   }, []);
 
