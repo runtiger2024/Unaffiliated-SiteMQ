@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, name, email, memberNo FROM users WHERE name LIKE '%BBRO%' OR name LIKE '%軟迪%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT id, name, email, memberNo FROM users WHERE name LIKE '%BBRO%' OR name LIKE '%軟迪%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "BBRO 軟迪",
+      "email": "randyhuang1007@gmail.com",
+      "memberNo": "RP1079241"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\tmemberNo\n1\tBBRO 軟迪\trandyhuang1007@gmail.com\tRP1079241\n",
+  "stderr": "",
+  "execution_time_ms": 1674
+}

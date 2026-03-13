@@ -1,0 +1,20 @@
+{
+  "query": "\n-- 找用戶\nSELECT id, name, email, memberNo FROM users WHERE name LIKE '%BBRO%' OR name LIKE '%軟迪%';\n\n-- 找包裹\nSELECT p.id, p.trackingNumber, p.status, p.shipmentId, p.userId,\n       s.id as shipment_id, s.shipmentNo, s.status as shipment_status\nFROM packages p\nLEFT JOIN shipments s ON p.shipmentId = s.id\nWHERE p.trackingNumber IN ('YT1223456', 'SF456789');\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute \n-- 找用戶\nSELECT id, name, email, memberNo FROM users WHERE name LIKE '%BBRO%' OR name LIKE '%軟迪%';\n\n-- 找包裹\nSELECT p.id, p.trackingNumber, p.status, p.shipmentId, p.userId,\n       s.id as shipment_id, s.shipmentNo, s.status as shipment_status\nFROM packages p\nLEFT JOIN shipments s ON p.shipmentId = s.id\nWHERE p.trackingNumber IN ('YT1223456', 'SF456789');\n",
+  "rows": [
+    {
+      "id": "1",
+      "name": "BBRO 軟迪",
+      "email": "randyhuang1007@gmail.com",
+      "memberNo": "RP1079241"
+    }
+  ],
+  "messages": [
+    "id\ttrackingNumber\tstatus\tshipmentId\tuserId\tshipment_id\tshipmentNo\tshipment_status",
+    "120037\tSF456789\tRECEIVED\t1\t1\tNULL\tNULL\tNULL",
+    "120038\tYT1223456\tEXCEPTION\t1\t1\tNULL\tNULL\tNULL"
+  ],
+  "stdout": "id\tname\temail\tmemberNo\n1\tBBRO 軟迪\trandyhuang1007@gmail.com\tRP1079241\nid\ttrackingNumber\tstatus\tshipmentId\tuserId\tshipment_id\tshipmentNo\tshipment_status\n120037\tSF456789\tRECEIVED\t1\t1\tNULL\tNULL\tNULL\n120038\tYT1223456\tEXCEPTION\t1\t1\tNULL\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1862
+}

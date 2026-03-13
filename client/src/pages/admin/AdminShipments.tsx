@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
@@ -36,7 +36,8 @@ function AdminShipmentsContent() {
   const [viewId, setViewId] = useState<number | null>(null);
   const [printId, setPrintId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
-    status: "", adminNote: "", totalCost: "", totalWeight: "", trackingNumberTW: "",
+    status: "", adminNote: "", totalCost: "", totalWeight: "", totalCbm: "",
+    trackingNumberTW: "", loadingDate: "",
   });
 
   const utils = trpc.useUtils();
@@ -328,7 +329,9 @@ function AdminShipmentsContent() {
                       setEditForm({
                         status: s.status, adminNote: s.adminNote ?? "",
                         totalCost: s.totalCost ?? "", totalWeight: s.totalWeight ?? "",
+                        totalCbm: s.totalCbm ?? "",
                         trackingNumberTW: s.trackingNumberTW ?? "",
+                        loadingDate: s.loadingDate ? new Date(s.loadingDate).toISOString().split("T")[0] : "",
                       });
                     }} title="編輯"><Edit className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
@@ -382,9 +385,12 @@ function AdminShipmentsContent() {
 
       {/* Edit Dialog */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>更新集運單 - {editItem?.shipmentNo}</DialogTitle></DialogHeader>
-          <div className="space-y-4">
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle className="flex items-center gap-2">
+            <Edit className="h-4 w-4" />更新集運單 - {editItem?.shipmentNo}
+          </DialogTitle></DialogHeader>
+          <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+            {/* Status */}
             <div>
               <Label>狀態</Label>
               <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
@@ -396,12 +402,29 @@ function AdminShipmentsContent() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div><Label>費用 (NT$)</Label><Input value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" /></div>
-              <div><Label>總重 (kg)</Label><Input value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" /></div>
+            {/* Cost & Weight */}
+            <div className="grid grid-cols-3 gap-3">
+              <div><Label>費用 (NT$)</Label><Input value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>總重 (kg)</Label><Input value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>總材積 (CBM)</Label><Input value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
             </div>
-            <div><Label>台灣追蹤號</Label><Input value={editForm.trackingNumberTW} onChange={(e) => setEditForm(f => ({ ...f, trackingNumberTW: e.target.value }))} /></div>
-            <div><Label>管理員備註</Label><Textarea value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} /></div>
+            {/* Tracking & Loading Date */}
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>台灣物流編號</Label><Input value={editForm.trackingNumberTW} onChange={(e) => setEditForm(f => ({ ...f, trackingNumberTW: e.target.value }))} placeholder="如：9876543210" /></div>
+              <div><Label>裝車日期</Label><Input value={editForm.loadingDate} onChange={(e) => setEditForm(f => ({ ...f, loadingDate: e.target.value }))} type="date" /></div>
+            </div>
+            {/* Package Summary (read-only) */}
+            {editItem?.packageCount > 0 && (
+              <div className="bg-muted/50 rounded-lg p-3 text-sm">
+                <p className="font-medium mb-1 flex items-center gap-1.5">
+                  <Package className="h-4 w-4" />包裹概況
+                </p>
+                <p className="text-muted-foreground text-xs">共 {editItem.packageCount} 件包裹，收件人：{editItem.recipientName}</p>
+                {editItem.totalCost && <p className="text-xs mt-1">目前費用：<span className="font-medium text-primary">NT$ {Number(editItem.totalCost).toLocaleString()}</span></p>}
+              </div>
+            )}
+            {/* Admin Note */}
+            <div><Label>管理員備註</Label><Textarea value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
               <Button onClick={() => {
@@ -411,7 +434,9 @@ function AdminShipmentsContent() {
                   adminNote: editForm.adminNote || undefined,
                   totalCost: editForm.totalCost ? parseFloat(editForm.totalCost) : undefined,
                   totalWeight: editForm.totalWeight ? parseFloat(editForm.totalWeight) : undefined,
+                  totalCbm: editForm.totalCbm ? parseFloat(editForm.totalCbm) : undefined,
                   trackingNumberTW: editForm.trackingNumberTW || undefined,
+                  loadingDate: editForm.loadingDate || undefined,
                 });
               }} disabled={updateMutation.isPending}>
                 {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
@@ -442,7 +467,7 @@ function AdminShipmentsContent() {
                 {detail.idNumber && <div><span className="text-muted-foreground">身分證：</span>{detail.idNumber}</div>}
                 {detail.totalCost && <div><span className="text-muted-foreground">費用：</span>NT$ {detail.totalCost}</div>}
                 {detail.totalWeight && <div><span className="text-muted-foreground">總重：</span>{detail.totalWeight} kg</div>}
-                {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣追蹤號：</span>{detail.trackingNumberTW}</div>}
+                {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>}
               </div>
               {/* Payment Proof Section */}
               {detail.paymentProof && (
@@ -450,12 +475,28 @@ function AdminShipmentsContent() {
                   <h4 className="font-medium mb-2 flex items-center gap-2">
                     <ImageIcon className="h-4 w-4" />
                     付款憑證
-                    {detail.paymentProof !== "WALLET_PAY" && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 font-normal">銀行轉帳</span>
+                    {detail.paymentProof === "WALLET_PAY" && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-normal">錢包付款</span>
+                    )}
+                    {detail.paymentProof?.startsWith("ECPAY:") && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-normal">綠界支付</span>
+                    )}
+                    {detail.paymentProof && !detail.paymentProof.startsWith("ECPAY:") && detail.paymentProof !== "WALLET_PAY" && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-normal">銀行轉帳</span>
                     )}
                   </h4>
                   {detail.paymentProof === "WALLET_PAY" ? (
-                    <p className="text-sm text-muted-foreground">此訂單使用錢包餘額付款</p>
+                    <p className="text-sm text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />此訂單已通過錢包餘額付款</p>
+                  ) : detail.paymentProof?.startsWith("ECPAY:") ? (
+                    <div className="space-y-1.5 text-sm">
+                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />綠界線上付款成功（自動確認）</p>
+                      <p className="text-xs text-muted-foreground font-mono">交易編號：{detail.paymentProof.replace("ECPAY:", "")}</p>
+                      {(detail as any).paymentProofUploadedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          付款時間：{new Date((detail as any).paymentProofUploadedAt).toLocaleString("zh-TW")}
+                        </p>
+                      )}
+                    </div>
                   ) : (
                     <div className="space-y-2">
                       <div
@@ -568,15 +609,159 @@ function AdminShipmentsContent() {
                   </Button>
                 </div>
               )}
+                      {/* Cost Breakdown */}
+              {(detail as any).breakdownJson && (
+                <div className="border rounded-lg p-3">
+                  <h4 className="font-medium text-sm mb-2 flex items-center gap-1.5">
+                    <Calculator className="h-4 w-4 text-primary" />
+                    費用明細
+                  </h4>
+                  <div className="space-y-1.5 text-xs">
+                    {(() => {
+                      const bd = (detail as any).breakdownJson;
+                      const rows: { label: string; value: string; highlight?: boolean }[] = [];
+                      if (bd?.baseFreight != null) rows.push({ label: "基本運費", value: `NT$ ${Number(bd.baseFreight).toLocaleString()}` });
+                      if (bd?.deliveryFee != null && bd.deliveryFee > 0) rows.push({ label: "配送費用", value: `NT$ ${Number(bd.deliveryFee).toLocaleString()}` });
+                      if (bd?.additionalServicesFee != null && bd.additionalServicesFee > 0) rows.push({ label: "加值服務費", value: `NT$ ${Number(bd.additionalServicesFee).toLocaleString()}` });
+                      if (bd?.totalCost != null) rows.push({ label: "小計", value: `NT$ ${Number(bd.totalCost).toLocaleString()}`, highlight: true });
+                      if (bd?.pointsDiscount != null && bd.pointsDiscount > 0) rows.push({ label: "積分折抄", value: `-NT$ ${Number(bd.pointsDiscount).toLocaleString()}` });
+                      if (bd?.finalPayable != null) rows.push({ label: "實付金額", value: `NT$ ${Number(bd.finalPayable).toLocaleString()}`, highlight: true });
+                      if (rows.length === 0 && detail.totalCost) rows.push({ label: "總費用", value: `NT$ ${Number(detail.totalCost).toLocaleString()}`, highlight: true });
+                      return rows.map((r, i) => (
+                        <div key={i} className={`flex justify-between ${r.highlight ? "font-semibold border-t pt-1 mt-1" : ""}`}>
+                          <span className="text-muted-foreground">{r.label}</span>
+                          <span className={r.highlight ? "text-primary" : ""}>{r.value}</span>
+                        </div>
+                      ));
+                    })()}
+                    {(detail as any).breakdownJson?.packages?.map((bp: any, i: number) => (
+                      <div key={i} className="mt-2 pt-2 border-t space-y-0.5">
+                        <div className="font-medium text-foreground">{bp.productName || `包裹 ${i + 1}`}</div>
+                        {bp.calcMethod && <div className="flex justify-between"><span className="text-muted-foreground">計費方式</span><span>{bp.calcMethod === "volumetric" ? "材積重" : bp.calcMethod === "actual" ? "實重" : bp.calcMethod}</span></div>}
+                        {bp.billingWeight != null && <div className="flex justify-between"><span className="text-muted-foreground">計費重量</span><span>{bp.billingWeight} kg</span></div>}
+                        {bp.unitRate != null && <div className="flex justify-between"><span className="text-muted-foreground">單價</span><span>NT$ {bp.unitRate}/kg</span></div>}
+                        {bp.subtotal != null && <div className="flex justify-between font-medium"><span>小計</span><span>NT$ {Number(bp.subtotal).toLocaleString()}</span></div>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Packages Detail */}
               {(detail as any).packages?.length > 0 && (
-                <div>
-                  <h4 className="font-medium mb-2">包含包裹 ({(detail as any).packages.length})</h4>
-                  <div className="space-y-2">
-                    {(detail as any).packages.map((pkg: any) => (
-                      <div key={pkg.id} className="flex items-center gap-2 text-sm p-2 bg-muted/50 rounded">
-                        <Package className="h-4 w-4 text-muted-foreground" />
-                        <span>{pkg.productName || "未命名"}</span>
-                        <span className="text-muted-foreground">({pkg.trackingNumber})</span>
+                <div className="border rounded-lg p-3">
+                  <h4 className="font-medium text-sm mb-3 flex items-center gap-1.5">
+                    <Boxes className="h-4 w-4 text-primary" />
+                    包裹明細 ({(detail as any).packages.length} 件)
+                  </h4>
+                  <div className="space-y-3">
+                    {(detail as any).packages.map((pkg: any, pkgIdx: number) => (
+                      <div key={pkg.id} className="border rounded-lg p-3 bg-muted/30">
+                        {/* Package Header */}
+                        <div className="flex items-start justify-between gap-2 mb-2">
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-sm">{pkg.productName || "未命名"}</p>
+                            <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
+                          </div>
+                          <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 shrink-0">第 {pkgIdx + 1} 件</span>
+                        </div>
+                        {/* Package Fields Grid */}
+                        <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs mb-2">
+                          {pkg.quantity > 1 && <div><span className="text-muted-foreground">數量：</span>{pkg.quantity}</div>}
+                          {pkg.spec && <div className="col-span-2"><span className="text-muted-foreground">規格：</span>{pkg.spec}</div>}
+                          {pkg.modelNumber && <div className="col-span-2"><span className="text-muted-foreground">型號：</span>{pkg.modelNumber}</div>}
+                          {pkg.warehouseRemark && <div className="col-span-2"><span className="text-muted-foreground">入庫備註：</span><span className="text-amber-700">{pkg.warehouseRemark}</span></div>}
+                          {pkg.exceptionStatus && <div className="col-span-2"><span className="text-muted-foreground">異常：</span><span className="text-red-600">{pkg.exceptionStatus} - {pkg.exceptionNote}</span></div>}
+                        </div>
+                        {/* Arrived Boxes */}
+                        {pkg.arrivedBoxesJson?.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
+                              <Boxes className="h-3 w-3" />分箱入庫明細（{pkg.arrivedBoxesJson.length} 箱）
+                            </p>
+                            <div className="space-y-1.5">
+                              {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
+                                <div key={idx} className="bg-white border rounded p-2 text-xs">
+                                  <div className="flex items-center justify-between mb-1">
+                                    <span className="font-medium">箱 {box.boxNumber || idx + 1}</span>
+                                    {box.weight && (
+                                      <span className="flex items-center gap-0.5 text-muted-foreground">
+                                        <Weight className="h-3 w-3" />{box.weight} kg
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap gap-3 text-muted-foreground">
+                                    {(box.length || box.width || box.height) && (
+                                      <span className="flex items-center gap-0.5">
+                                        <Ruler className="h-3 w-3" />{box.length} × {box.width} × {box.height} cm
+                                      </span>
+                                    )}
+                                    {box.volumetricWeight && (
+                                      <span>材積重：{box.volumetricWeight} kg</span>
+                                    )}
+                                    {box.billingWeight && (
+                                      <span className="font-medium text-foreground">計費：{box.billingWeight} kg</span>
+                                    )}
+                                    {box.calcMethod && (
+                                      <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700">
+                                        {box.calcMethod === "volumetric" ? "材積重計費" : box.calcMethod === "actual" ? "實重計費" : box.calcMethod}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {box.fee != null && (
+                                    <div className="mt-1 text-right font-medium text-primary">NT$ {Number(box.fee).toLocaleString()}</div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {/* Warehouse Images */}
+                        {pkg.warehouseImages?.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
+                              <Camera className="h-3 w-3" />入庫照片（{pkg.warehouseImages.length} 張）
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {pkg.warehouseImages.map((url: string, imgIdx: number) => (
+                                <img
+                                  key={imgIdx}
+                                  src={url}
+                                  alt={`入庫照片 ${imgIdx + 1}`}
+                                  className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80 transition-opacity"
+                                  onClick={() => setProofImageUrl(url)}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {/* Product Images */}
+                        {pkg.productImages?.length > 0 && (
+                          <div className="mt-2">
+                            <p className="text-xs font-medium text-muted-foreground mb-1.5 flex items-center gap-1">
+                              <ImageIcon className="h-3 w-3" />商品圖片（{pkg.productImages.length} 張）
+                            </p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {pkg.productImages.map((url: string, imgIdx: number) => (
+                                <img
+                                  key={imgIdx}
+                                  src={url}
+                                  alt={`商品圖片 ${imgIdx + 1}`}
+                                  className="h-16 w-16 object-cover rounded border cursor-pointer hover:opacity-80 transition-opacity"
+                                  onClick={() => setProofImageUrl(url)}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {/* Product URL */}
+                        {pkg.productUrl && (
+                          <div className="mt-1">
+                            <a href={pkg.productUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline truncate block">
+                              🔗 商品連結
+                            </a>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -781,7 +966,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         <thead>
           <tr>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>#</th>
-            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>追蹤號碼</th>
+            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>物流編號</th>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>商品名稱</th>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>數量</th>
           </tr>
@@ -809,7 +994,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
           </tr>
           {detail.trackingNumberTW && (
             <tr>
-              <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>台灣追蹤號</td>
+              <td style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>台灣物流編號</td>
               <td colSpan={3} style={{ border: "1px solid #333", padding: "6px 10px" }}>{detail.trackingNumberTW}</td>
             </tr>
           )}
@@ -864,7 +1049,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         <thead>
           <tr>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>序號</th>
-            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>追蹤號碼</th>
+            <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>物流編號</th>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>品名</th>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>數量</th>
             <th style={{ border: "1px solid #333", padding: "6px 10px", background: "#f0f0f0", fontWeight: 600 }}>商品連結</th>

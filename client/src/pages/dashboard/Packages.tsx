@@ -168,8 +168,8 @@ function PackagesContent() {
                   <Input name="productName" required placeholder="例：辦公桌、沙發" />
                 </div>
                 <div>
-                  <Label>追蹤號碼 (選填)</Label>
-                  <Input name="trackingNumber" placeholder="如有追蹤號碼請填寫" />
+                  <Label>物流編號 (選填)</Label>
+                  <Input name="trackingNumber" placeholder="如有物流編號請填寫" />
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
@@ -410,7 +410,7 @@ function PackagesContent() {
           {viewPkg && (
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><span className="text-muted-foreground">追蹤號碼：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
+                <div><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
                 <div><span className="text-muted-foreground">狀態：</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[viewPkg.status]?.color ?? ""}`}>
                     {STATUS_MAP[viewPkg.status]?.label ?? viewPkg.status}
@@ -500,7 +500,7 @@ function PackagesContent() {
               {editPkg.status === "PENDING" ? (
                 <>
                   <div><Label>商品名稱</Label><Input name="productName" defaultValue={editPkg.productName} /></div>
-                  <div><Label>追蹤號碼</Label><Input name="trackingNumber" defaultValue={editPkg.trackingNumber} /></div>
+                  <div><Label>物流編號</Label><Input name="trackingNumber" defaultValue={editPkg.trackingNumber} /></div>
                   <div className="grid grid-cols-2 gap-3">
                     <div><Label>數量</Label><Input name="quantity" type="number" defaultValue={editPkg.quantity} min="1" /></div>
                     <div><Label>商品型號</Label><Input name="modelNumber" defaultValue={editPkg.modelNumber} placeholder="電器類必填" /></div>
@@ -514,7 +514,7 @@ function PackagesContent() {
               ) : (
                 <>
                   <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
-                    <p><span className="text-muted-foreground">追蹤號碼：</span><span className="font-mono">{editPkg.trackingNumber}</span></p>
+                    <p><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{editPkg.trackingNumber}</span></p>
                     <p><span className="text-muted-foreground">商品名稱：</span>{editPkg.productName}</p>
                     <p className="text-xs text-muted-foreground">已入庫的包裹僅可修改商品連結和商品照片</p>
                   </div>

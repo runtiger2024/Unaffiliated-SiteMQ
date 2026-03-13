@@ -154,7 +154,7 @@ function DashboardContent() {
                 <div key={pkg.id} className="flex items-center justify-between py-2.5 border-b last:border-0">
                   <div className="min-w-0">
                     <p className="font-medium text-sm truncate">{pkg.productName || "未命名商品"}</p>
-                    <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber || "無追蹤號"}</p>
+                    <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber || "無物流編號"}</p>
                   </div>
                   <StatusBadge status={pkg.status} />
                 </div>
@@ -304,8 +304,8 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
         <form onSubmit={handleSubmit} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">追蹤號碼 (選填)</Label>
-              <Input placeholder="如有追蹤號碼請填寫" value={form.trackingNumber} onChange={(e) => setForm({ ...form, trackingNumber: e.target.value })} className="h-9 mt-1" />
+              <Label className="text-xs">物流編號 (選填)</Label>
+              <Input placeholder="如有物流編號請填寫" value={form.trackingNumber} onChange={(e) => setForm({ ...form, trackingNumber: e.target.value })} className="h-9 mt-1" />
             </div>
             <div>
               <Label className="text-xs">商品名稱 <span className="text-destructive">*</span></Label>
@@ -376,7 +376,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
 
   const handleSearch = () => {
     if (!searchTerm.trim()) {
-      toast.error("請輸入追蹤號碼");
+      toast.error("請輸入物流編號");
       return;
     }
     setSearched(true);
@@ -398,11 +398,11 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         </DialogHeader>
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            輸入您的包裹追蹤號碼，搜尋倉庫中尚未認領的包裹並將其加入您的帳戶。
+            輸入您的包裹物流編號，搜尋倉庫中尚未認領的包裹並將其加入您的帳戶。
           </p>
           <div className="flex gap-2">
             <Input
-              placeholder="輸入追蹤號碼..."
+              placeholder="輸入物流編號..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
@@ -447,7 +447,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 <div className="text-center py-8">
                   <Package className="h-8 w-8 text-muted-foreground/30 mx-auto mb-2" />
                   <p className="text-sm text-muted-foreground">沒有找到符合的未認領包裹</p>
-                  <p className="text-xs text-muted-foreground mt-1">請確認追蹤號碼是否正確，或聯繫客服</p>
+                  <p className="text-xs text-muted-foreground mt-1">請確認物流編號是否正確，或聯繫客服</p>
                 </div>
               )}
             </div>
@@ -576,7 +576,7 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                     className="h-9 text-sm flex-1"
                   />
                   <Input
-                    placeholder="追蹤號碼 (選填)"
+                    placeholder="物流編號 (選填)"
                     value={item.trackingNumber}
                     onChange={(e) => updateRow(item.id, "trackingNumber", e.target.value)}
                     className="h-9 text-sm flex-1"

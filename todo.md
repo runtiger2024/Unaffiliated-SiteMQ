@@ -796,3 +796,48 @@
 - [x] ManusDialog.tsx 當 title 未傳入時加入 sr-only fallback DialogTitle
 - [x] command.tsx 將 DialogHeader 移入 DialogContent 內部
 - [x] 全部 219 個測試通過（19 個測試檔案）
+
+## V29 功能改進批次
+### 1. 全域「追蹤號」改名「物流編號」
+- [ ] dashboard/Packages.tsx：追蹤號碼 → 物流編號
+- [ ] dashboard/Shipments.tsx：追蹤號 → 物流編號
+- [ ] admin/AdminPackages.tsx：追蹤號 → 物流編號
+- [ ] admin/AdminShipments.tsx：追蹤號碼 → 物流編號
+- [ ] admin/AdminUnclaimed.tsx：追蹤號 → 物流編號
+### 2. 費用預覽明細透明化
+- [ ] 費用預覽頁面：每個包裹顯示物流編號、商品名稱、重量、材積尺寸、計費方式（重量/材積）、單價、費用
+- [ ] 費用預覽頁面：加入計費說明區塊
+- [ ] 費用預覽頁面：顯示每箱明細（若有分箱）
+### 3. 銀行資訊一鍵複製
+- [ ] 確認付款頁面銀行轉帳區塊：帳號旁加入複製按鈕
+- [ ] 複製成功顯示 toast 提示
+### 4. 選擇檔案按鈕顏色改善
+- [ ] 上傳付款憑證的 input[type=file] 改為明顯的 Button 樣式
+### 5. 客戶端集運單未付款/未上傳憑證明顯提示
+- [ ] 集運單列表：PENDING_PAYMENT 狀態顯示橘色警示橫幅
+- [ ] 集運單詳情：未付款時顯示明顯行動呼籲
+### 6. 管理端集運單詳情完整化
+- [ ] 更新集運單對話框：加入包裹列表（物流編號、商品名、重量、尺寸、類別、計費方式）
+- [ ] 集運單詳情對話框：顯示完整包裹資訊（尺寸/重量/類別/計費/照片）
+- [ ] 集運單詳情對話框：顯示費用明細 breakdownJson
+### 7. 綠界支付完整實裝
+- [ ] 客戶端確認付款頁面：加入「綠界線上付款」選項（信用卡/ATM/超商代碼）
+- [ ] 後端：shipments.createEcpayPayment mutation（建立綠界訂單並關聯集運單）
+- [ ] 後端：ecpayCallback 處理集運單付款成功（更新集運單狀態為 AWAITING_REVIEW）
+- [ ] 後端：shipments.getEcpayPaymentStatus query（查詢付款狀態）
+- [ ] 管理端：集運單詳情顯示綠界付款資訊（交易號、付款方式、付款時間）
+- [ ] 客戶端：付款結果頁面（成功/失敗）
+
+## V29 功能改進批次
+- [x] 全域「追蹤號」改名「物流編號」（Packages.tsx, AdminPackages.tsx, AdminShipments.tsx, AdminUnclaimed.tsx, Dashboard.tsx）
+- [x] 客戶端建立集運單費用預覽明細透明化（逐件包裹費率、材積/實重計費說明）
+- [x] 銀行轉帳資訊一鍵複製功能（每欄位獨立複製 + 一鍵複製全部）
+- [x] 選擇付款憑證檔案按鈕改為明顯的 amber 橘色
+- [x] 客戶端集運單未付款/未上傳憑證明顯提示 Banner
+- [x] 綠界支付完整實裝（信用卡/ATM/超商代碼三種方式）
+- [x] ECPay 付款成功後自動更新集運單狀態為 AWAITING_REVIEW
+- [x] ECPay 付款結果頁面正確重導至集運單頁面（含成功/失敗 toast）
+- [x] 管理端集運單詳情完整化（包裹尺寸/重量/類別/計費/照片/商品連結）
+- [x] 管理端更新集運單加入更多可編輯欄位（totalCbm、loadingDate）
+- [x] 管理端付款憑證顯示區分三種類型（銀行轉帳/錢包/綠界）
+- [x] v29-features.test.ts 測試通過（225 tests all passed）

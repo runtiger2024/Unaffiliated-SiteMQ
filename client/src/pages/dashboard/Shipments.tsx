@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2 } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
@@ -108,7 +108,7 @@ function ShipmentsContent() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
 
-  // Handle URL params: ?create=1&packageIds=1,2,3
+  // Handle URL params: ?create=1&packageIds=1,2,3 and ?payment=success/failed
   useEffect(() => {
     const params = new URLSearchParams(searchString);
     if (params.get("create") === "1") {
@@ -118,7 +118,23 @@ function ShipmentsContent() {
         setPreSelectedPkgIds(pkgIds);
       }
       setShowCreate(true);
-      // Clean URL
+      navigate("/dashboard/shipments", { replace: true });
+    }
+    // Handle ECPay payment result redirect
+    const paymentResult = params.get("payment");
+    if (paymentResult === "success") {
+      const shipmentNo = params.get("shipmentNo") || "";
+      toast.success(shipmentNo
+        ? `集運單 ${shipmentNo} 綠界付款成功！已進入待審核階段。`
+        : "綠界付款成功！集運單已進入待審核階段。",
+        { duration: 6000 }
+      );
+      navigate("/dashboard/shipments", { replace: true });
+    } else if (paymentResult === "failed") {
+      toast.error("綠界付款未完成，請重試或改用其他付款方式。", { duration: 6000 });
+      navigate("/dashboard/shipments", { replace: true });
+    } else if (paymentResult === "error") {
+      toast.error("付款處理發生錯誤，請聯繫客服。", { duration: 6000 });
       navigate("/dashboard/shipments", { replace: true });
     }
   }, []);  // eslint-disable-line react-hooks/exhaustive-deps
@@ -302,8 +318,16 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   const [deliveryRate, setDeliveryRate] = useState(0);
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
-  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET">("TRANSFER");
+  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS">("TRANSFER");
   const [usePoints, setUsePoints] = useState(0);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const copyToClipboard = (text: string, field: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedField(field);
+      toast.success(`已複製 ${field}`);
+      setTimeout(() => setCopiedField(null), 2000);
+    });
+  };
   const [shipRemoteResult, setShipRemoteResult] = useState<any>(null);
   const [shipAddrDetecting, setShipAddrDetecting] = useState(false);
   const shipAddrDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -372,8 +396,24 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
       additionalServices: Object.keys(services).length > 0 ? services : undefined,
       deliveryLocationRate: deliveryRate || undefined,
       deliveryLocationName: deliveryLocationName || undefined,
-      paymentMethod,
+      paymentMethod: paymentMethod as any,
       usePoints,
+      origin: window.location.origin,
+    } as any, {
+      onSuccess: (result: any) => {
+        // If ECPay payment, submit the form to redirect to payment page
+        if (result.ecpayResult?.formHtml) {
+          const div = document.createElement("div");
+          div.innerHTML = result.ecpayResult.formHtml;
+          document.body.appendChild(div);
+          const form = div.querySelector("form");
+          if (form) {
+            form.submit();
+          } else {
+            toast.error("綠界付款表單產生失敗，請對照集運單号手動付款");
+          }
+        }
+      },
     });
   };
 
@@ -622,21 +662,43 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
               費用預覽
             </h3>
 
-            {/* Breakdown */}
+            {/* Detailed Breakdown per package */}
             <div className="border rounded-lg divide-y">
               <div className="p-4">
-                <h4 className="text-sm font-medium mb-3">包裹運費明細</h4>
-                <div className="space-y-2">
+                <h4 className="text-sm font-medium mb-3 flex items-center gap-1.5">
+                  <Package className="h-4 w-4 text-muted-foreground" />
+                  逐件包裹運費明細
+                </h4>
+                <div className="space-y-3">
                   {preview.breakdown?.packages?.map((pkg: any, i: number) => (
-                    <div key={i} className="flex justify-between items-center text-sm">
-                      <div className="flex-1 min-w-0">
-                        <span className="font-medium">{pkg.productName || pkg.trackingNumber}</span>
-                        {pkg.boxIndex && <span className="text-xs text-muted-foreground ml-1">第{pkg.boxIndex}箱</span>}
-                        {pkg.type && <span className="text-xs text-muted-foreground ml-1">({pkg.type})</span>}
-                        {pkg.dims && <span className="text-xs text-muted-foreground ml-1">{pkg.dims}</span>}
-                        {pkg.calcMethod && <span className="text-xs text-primary ml-1">{pkg.calcMethod}</span>}
+                    <div key={i} className="bg-muted/30 rounded-lg p-3 space-y-1.5">
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-sm">{pkg.productName || "未命名商品"}</span>
+                            {pkg.boxIndex && <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">第{pkg.boxIndex}箱</span>}
+                          </div>
+                          {pkg.trackingNumber && (
+                            <p className="text-xs text-muted-foreground font-mono mt-0.5">物流編號：{pkg.trackingNumber}</p>
+                          )}
+                        </div>
+                        <span className="font-mono font-bold text-sm ml-2">NT$ {(pkg.rawFee ?? pkg.finalFee ?? 0).toLocaleString()}</span>
                       </div>
-                      <span className="font-mono text-sm">NT$ {(pkg.rawFee ?? pkg.finalFee ?? 0).toLocaleString()}</span>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                        {pkg.type && <div><span className="text-muted-foreground">品類：</span><span className="font-medium">{pkg.type}</span></div>}
+                        {pkg.dims && <div><span className="text-muted-foreground">尺寸：</span><span className="font-mono">{pkg.dims}</span></div>}
+                        {pkg.weight && <div><span className="text-muted-foreground">重量：</span><span className="font-mono">{pkg.weight}</span></div>}
+                        {pkg.cai != null && <div><span className="text-muted-foreground">材積：</span><span className="font-mono">{pkg.cai} 材</span></div>}
+                        {pkg.calcMethod && (
+                          <div className="col-span-2">
+                            <span className="text-muted-foreground">計費方式：</span>
+                            <span className={`font-medium ${pkg.calcMethod === "材積計費" ? "text-orange-600" : "text-blue-600"}`}>{pkg.calcMethod}</span>
+                            {pkg.appliedRate && <span className="text-muted-foreground ml-1">（費率 NT${pkg.appliedRate}/{pkg.calcMethod === "材積計費" ? "材" : "kg"}）</span>}
+                          </div>
+                        )}
+                        {pkg.notes && <div className="col-span-2 text-amber-600">⚠ {pkg.notes}</div>}
+                        {pkg.note && <div className="col-span-2 text-muted-foreground italic">{pkg.note}</div>}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -644,21 +706,27 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
 
               {/* Subtotal */}
               <div className="p-4 space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span>基本運費小計</span>
+                <div className="flex justify-between text-sm font-medium">
+                  <span>包裹運費小計</span>
                   <span className="font-mono">NT$ {(preview.breakdown?.subtotal ?? 0).toLocaleString()}</span>
                 </div>
                 {preview.breakdown?.surcharges?.map((s: any, i: number) => (
                   <div key={i} className="flex justify-between text-sm">
                     <span className={s.amount < 0 ? "text-green-600" : "text-muted-foreground"}>
                       {s.name}
-                      {s.reason && <span className="text-xs ml-1">({s.reason})</span>}
+                      {s.reason && <span className="text-xs ml-1 opacity-70">（{s.reason}）</span>}
                     </span>
                     <span className={`font-mono ${s.amount < 0 ? "text-green-600" : ""}`}>
                       {s.amount < 0 ? "-" : "+"}NT$ {Math.abs(s.amount).toLocaleString()}
                     </span>
                   </div>
                 ))}
+                {preview.breakdown?.levelInfo?.savedAmount > 0 && (
+                  <div className="flex justify-between text-sm text-green-600">
+                    <span>會員等級折扣</span>
+                    <span className="font-mono">-NT$ {preview.breakdown.levelInfo.savedAmount.toLocaleString()}</span>
+                  </div>
+                )}
               </div>
 
               {/* Total */}
@@ -668,6 +736,16 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
                   <span className="text-xl font-bold text-primary">NT$ {preview.totalCost.toLocaleString()}</span>
                 </div>
               </div>
+            </div>
+
+            {/* Pricing Explanation */}
+            <div className="bg-muted/30 rounded-lg p-3 text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground text-xs mb-1.5">📋 計費說明</p>
+              <p>• 每件包裹依「材積重量」與「實際重量」取較高者計費，確保公平計算。</p>
+              <p>• 材積計算公式：長(cm) × 寬(cm) × 高(cm) ÷ 28,317 = 材數</p>
+              <p>• 偏遠地區附加費依派送地址自動判別，以實際材積(CBM)計算。</p>
+              <p>• 超重（單箱 ≥100kg）或超長（單邊 ≥300cm）將加收附加費。</p>
+              <p>• 單筆低消：未達最低消費金額時，補足至低消金額。</p>
             </div>
 
             {/* Physical stats */}
@@ -739,53 +817,121 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
             {/* Payment Method */}
             <div className="border rounded-lg p-4 space-y-3">
               <h4 className="text-sm font-medium">選擇付款方式</h4>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
+              <div className="grid grid-cols-2 gap-2">
+                {/* Bank Transfer */}
+                <button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "TRANSFER" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
-                  onClick={() => setPaymentMethod("TRANSFER")}
-                >
+                  onClick={() => setPaymentMethod("TRANSFER")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1" />
                   銀行轉帳
                   <p className="text-xs text-muted-foreground mt-1">需上傳付款憑證</p>
                 </button>
-                <button
-                  type="button"
+                {/* Wallet */}
+                <button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "WALLET" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
-                  onClick={() => setPaymentMethod("WALLET")}
-                >
+                  onClick={() => setPaymentMethod("WALLET")}>
                   <Wallet className="h-5 w-5 mx-auto mb-1" />
                   錢包付款
-                  <p className="text-xs text-muted-foreground mt-1">
-                    餘額：NT$ {walletBalance.toLocaleString()}
-                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">餘額：NT$ {walletBalance.toLocaleString()}</p>
+                </button>
+                {/* ECPay Credit */}
+                <button type="button"
+                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CREDIT" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
+                  onClick={() => setPaymentMethod("ECPAY_CREDIT")}>
+                  <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
+                  信用卡付款
+                  <p className="text-xs text-muted-foreground mt-1">綠界線上刷卡</p>
+                </button>
+                {/* ECPay ATM */}
+                <button type="button"
+                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_ATM" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
+                  onClick={() => setPaymentMethod("ECPAY_ATM")}>
+                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-green-600" />
+                  ATM 轉帳
+                  <p className="text-xs text-muted-foreground mt-1">綠界虛擬帳號</p>
+                </button>
+                {/* ECPay CVS */}
+                <button type="button"
+                  className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CVS" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
+                  onClick={() => setPaymentMethod("ECPAY_CVS")}>
+                  <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
+                  超商代碼繳費
+                  <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
                 </button>
               </div>
+
+              {/* Wallet insufficient */}
               {paymentMethod === "WALLET" && finalPayable > walletBalance && (
-                <p className="text-xs text-red-500">錢包餘額不足，請先儲値或選擇銀行轉帳</p>
+                <p className="text-xs text-red-500">錢包餘額不足，請先儲值或選擇其他付款方式</p>
               )}
+
+              {/* Bank Transfer Info with Copy */}
               {paymentMethod === "TRANSFER" && (
-                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm space-y-1.5">
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm space-y-2">
                   <p className="font-semibold text-blue-700 text-xs flex items-center gap-1">
                     <CreditCard className="h-3.5 w-3.5" />請轉帳至以下帳戶
                   </p>
                   {bankInfo ? (
-                    <div className="space-y-1">
-                      {bankInfo.bankName && <div className="flex justify-between text-xs"><span className="text-muted-foreground">銀行</span><span className="font-medium">{bankInfo.bankName}</span></div>}
-                      {bankInfo.branch && <div className="flex justify-between text-xs"><span className="text-muted-foreground">分行</span><span className="font-medium">{bankInfo.branch}</span></div>}
-                      {bankInfo.account && (
-                        <div className="flex justify-between text-xs items-center">
-                          <span className="text-muted-foreground">帳號</span>
-                          <span className="font-mono font-bold tracking-wider">{bankInfo.account}</span>
+                    <div className="space-y-2">
+                      {[
+                        { label: "銀行", value: bankInfo.bankName, field: "bankName" },
+                        { label: "分行", value: bankInfo.branch, field: "branch" },
+                        { label: "帳號", value: bankInfo.account, field: "account", mono: true, bold: true },
+                        { label: "戶名", value: bankInfo.holder, field: "holder" },
+                        { label: "SWIFT", value: bankInfo.swiftCode, field: "swiftCode", mono: true },
+                      ].filter(f => f.value).map(f => (
+                        <div key={f.field} className="flex justify-between items-center text-xs">
+                          <span className="text-muted-foreground">{f.label}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span className={`${f.mono ? "font-mono" : ""} ${f.bold ? "font-bold tracking-wider" : "font-medium"}`}>{f.value}</span>
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(f.value!, f.label)}
+                              className="p-0.5 rounded hover:bg-blue-200 transition-colors text-blue-600"
+                              title={`複製${f.label}`}
+                            >
+                              {copiedField === f.label ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
+                            </button>
+                          </div>
                         </div>
+                      ))}
+                      {bankInfo.account && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const info = [
+                              bankInfo.bankName && `銀行：${bankInfo.bankName}`,
+                              bankInfo.branch && `分行：${bankInfo.branch}`,
+                              bankInfo.account && `帳號：${bankInfo.account}`,
+                              bankInfo.holder && `戶名：${bankInfo.holder}`,
+                            ].filter(Boolean).join("\n");
+                            copyToClipboard(info, "全部銀行資訊");
+                          }}
+                          className="w-full mt-1 py-1.5 px-3 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          {copiedField === "全部銀行資訊" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          一鍵複製全部銀行資訊
+                        </button>
                       )}
-                      {bankInfo.holder && <div className="flex justify-between text-xs"><span className="text-muted-foreground">戶名</span><span className="font-medium">{bankInfo.holder}</span></div>}
-                      {bankInfo.swiftCode && <div className="flex justify-between text-xs"><span className="text-muted-foreground">SWIFT</span><span className="font-mono">{bankInfo.swiftCode}</span></div>}
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">請聯繫客服取得收款帳號資訊</p>
                   )}
                   <p className="text-xs text-blue-600">轉帳完成後，請在下方上傳轉帳憑證，管理員審核後將確認訂單</p>
+                </div>
+              )}
+
+              {/* ECPay Info */}
+              {["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) && (
+                <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-xs space-y-1.5">
+                  <p className="font-semibold text-green-700 flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    綠界科技安全支付
+                  </p>
+                  {paymentMethod === "ECPAY_CREDIT" && <p className="text-green-600">點擊「前往付款」後將跳轉至綠界信用卡付款頁面，支援 VISA / MasterCard / JCB，可分期付款。</p>}
+                  {paymentMethod === "ECPAY_ATM" && <p className="text-green-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>}
+                  {paymentMethod === "ECPAY_CVS" && <p className="text-green-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>}
+                  <p className="text-green-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
                 </div>
               )}
             </div>
@@ -816,9 +962,12 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
               <Button
                 onClick={handleSubmit}
                 disabled={createMutation.isPending || (paymentMethod === "WALLET" && finalPayable > walletBalance)}
+                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ""}
               >
                 {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
-                {paymentMethod === "WALLET" ? "確認付款並提交" : "提交訂單"}
+                {paymentMethod === "WALLET" ? "確認付款並提交" :
+                 ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "前往綠界付款" :
+                 "提交訂單"}
               </Button>
             </div>
           </div>
@@ -855,7 +1004,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         <div><span className="text-muted-foreground">收件人：</span>{detail.recipientName}</div>
         <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
         <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
-        {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣追蹤號：</span>{detail.trackingNumberTW}</div>}
+        {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>}
       </div>
 
       {/* Physical Stats */}
@@ -988,7 +1137,19 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       ) : detail.status === "PENDING_PAYMENT" && (
         <div className="border rounded-lg p-4 border-amber-200 bg-amber-50">
           <h4 className="font-medium text-sm mb-2 text-amber-700">上傳付款憑證</h4>
-          <input type="file" ref={proofInputRef} accept="image/*" className="text-sm mb-2" />
+          <label className="block mb-2">
+            <span className="sr-only">選擇憑證檔案</span>
+            <input type="file" ref={proofInputRef} accept="image/*" className="hidden" />
+            <button
+              type="button"
+              onClick={() => proofInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium bg-amber-500 hover:bg-amber-600 text-white rounded-md transition-colors cursor-pointer"
+            >
+              <Upload className="h-4 w-4" />
+              選擇憑證檔案
+            </button>
+            <span id="proof-filename" className="ml-2 text-xs text-muted-foreground">未選擇檔案</span>
+          </label>
           <Button size="sm" onClick={() => onUploadProof(detail.id)} disabled={proofUploading}>
             {proofUploading ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Upload className="h-4 w-4 mr-1" />}
             上傳憑證
@@ -1047,6 +1208,38 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             </Button>
           </div>
         </div>
+        {/* Pending Payment / Proof Upload Warning */}
+        {s.status === "PENDING_PAYMENT" && (
+          <div className="mt-3 flex items-start gap-2 bg-red-50 border border-red-300 rounded-lg p-3 animate-pulse-once">
+            <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-red-700">⚠️ 尚未付款</p>
+              {s.paymentMethod === "TRANSFER" ? (
+                <p className="text-xs text-red-600 mt-0.5">請完成銀行轉帳後，點擊「查看詳情」上傳付款憑證，管理員審核後將確認訂單。</p>
+              ) : ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(s.paymentMethod) ? (
+                <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成綠界支付，付款完成後系統自動確認。</p>
+              ) : (
+                <p className="text-xs text-red-600 mt-0.5">請將訂單金額轉帳後上傳憑證，或選擇其他付款方式。</p>
+              )}
+            </div>
+            <Button size="sm" variant="outline" className="shrink-0 text-red-700 border-red-400 hover:bg-red-100" onClick={onView}>
+              查看詳情
+            </Button>
+          </div>
+        )}
+        {/* Awaiting Review but no proof (edge case) */}
+        {s.status === "AWAITING_REVIEW" && !s.paymentProof && (
+          <div className="mt-3 flex items-start gap-2 bg-amber-50 border border-amber-300 rounded-lg p-3">
+            <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-amber-700">⚠️ 尚未上傳付款憑證</p>
+              <p className="text-xs text-amber-600 mt-0.5">請點擊「查看詳情」上傳轉帳憑證，管理員才能審核訂單。</p>
+            </div>
+            <Button size="sm" variant="outline" className="shrink-0 text-amber-700 border-amber-400 hover:bg-amber-100" onClick={onView}>
+              上傳憑證
+            </Button>
+          </div>
+        )}
         {expanded && (
           <div className="mt-3 pt-3 border-t">
             <Timeline currentStatus={s.status} />

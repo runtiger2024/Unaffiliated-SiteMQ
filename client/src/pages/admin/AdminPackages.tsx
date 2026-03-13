@@ -201,7 +201,7 @@ function AdminPackagesContent() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="搜尋追蹤號或商品名..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <Input className="pl-9" placeholder="搜尋物流編號或商品名..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
@@ -244,7 +244,7 @@ function AdminPackagesContent() {
                     aria-label="全選"
                   />
                 </th>
-                <th className="pb-2 font-medium text-muted-foreground">追蹤號</th>
+                <th className="pb-2 font-medium text-muted-foreground">物流編號</th>
                 <th className="pb-2 font-medium text-muted-foreground">商品名</th>
                 <th className="pb-2 font-medium text-muted-foreground">用戶</th>
                 <th className="pb-2 font-medium text-muted-foreground">狀態</th>
@@ -350,8 +350,8 @@ function AdminPackagesContent() {
               </div>
             </div>
             <div>
-              <Label>物流追蹤號 <span className="text-destructive">*</span></Label>
-              <Input placeholder="輸入物流追蹤號" value={createForm.trackingNumber} onChange={(e) => setCreateForm(f => ({ ...f, trackingNumber: e.target.value }))} />
+              <Label>物流編號 <span className="text-destructive">*</span></Label>
+              <Input placeholder="輸入物流編號" value={createForm.trackingNumber} onChange={(e) => setCreateForm(f => ({ ...f, trackingNumber: e.target.value }))} />
             </div>
             <div>
               <Label>商品名稱 <span className="text-destructive">*</span></Label>
@@ -413,7 +413,7 @@ function AdminPackagesContent() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
-                  <p className="text-muted-foreground text-xs">追蹤號</p>
+                  <p className="text-muted-foreground text-xs">物流編號</p>
                   <p className="font-mono font-medium">{viewItem.trackingNumber || "-"}</p>
                 </div>
                 <div>
@@ -530,7 +530,7 @@ function AdminPackagesContent() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>追蹤號</Label>
+                <Label>物流編號</Label>
                 <Input value={editForm.trackingNumber} onChange={(e) => setEditForm(f => ({ ...f, trackingNumber: e.target.value }))} />
               </div>
               <div>

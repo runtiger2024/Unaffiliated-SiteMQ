@@ -82,7 +82,7 @@ function AdminUnclaimedContent() {
     const fd = new FormData(e.currentTarget);
     const trackingNumber = (fd.get("trackingNumber") as string)?.trim();
     const productName = (fd.get("productName") as string)?.trim();
-    if (!trackingNumber) { toast.error("請填寫追蹤號碼"); return; }
+    if (!trackingNumber) { toast.error("請填寫物流編號"); return; }
     createPkg.mutate({
       userId: 0, // unclaimed
       trackingNumber,
@@ -131,7 +131,7 @@ function AdminUnclaimedContent() {
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="搜尋追蹤號或商品名..."
+          placeholder="搜尋物流編號或商品名..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-9"
@@ -164,7 +164,7 @@ function AdminUnclaimedContent() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b bg-muted/30">
-                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">追蹤號</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">物流編號</th>
                       <th className="text-left px-4 py-3 font-medium text-muted-foreground">商品名稱</th>
                       <th className="text-left px-4 py-3 font-medium text-muted-foreground">到倉日期</th>
                       <th className="text-left px-4 py-3 font-medium text-muted-foreground">重量</th>
@@ -270,8 +270,8 @@ function AdminUnclaimedContent() {
           </DialogHeader>
           <form onSubmit={handleCreate} className="space-y-4">
             <div>
-              <Label>追蹤號碼 <span className="text-destructive">*</span></Label>
-              <Input name="trackingNumber" required placeholder="輸入物流追蹤號碼" />
+              <Label>物流編號 <span className="text-destructive">*</span></Label>
+              <Input name="trackingNumber" required placeholder="輸入物流物流編號" />
             </div>
             <div>
               <Label>商品名稱</Label>
@@ -307,7 +307,7 @@ function AdminUnclaimedContent() {
           {viewPkg && (
             <div className="space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2">
-                <div><span className="text-muted-foreground">追蹤號碼：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
+                <div><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
                 <div><span className="text-muted-foreground">商品名稱：</span>{viewPkg.productName || "未知"}</div>
                 <div><span className="text-muted-foreground">數量：</span>{viewPkg.quantity}</div>
                 {viewPkg.weight && <div><span className="text-muted-foreground">重量：</span>{viewPkg.weight} kg</div>}

@@ -1,0 +1,8 @@
+{
+  "query": "\n-- 查找用戶\nSELECT id, name, email, member_no FROM users WHERE name LIKE '%BBRO%' OR name LIKE '%軟迪%' LIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute \n-- 查找用戶\nSELECT id, name, email, member_no FROM users WHERE name LIKE '%BBRO%' OR name LIKE '%軟迪%' LIMIT 5;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 3: Unknown column 'member_no' in 'field list'"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "query": "\n-- 先確認這兩個包裹的狀態\nSELECT id, trackingNumber, status, shipmentId FROM packages WHERE trackingNumber IN ('YT1223456', 'SF456789');\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute \n-- 先確認這兩個包裹的狀態\nSELECT id, trackingNumber, status, shipmentId FROM packages WHERE trackingNumber IN ('YT1223456', 'SF456789');\n",
+  "rows": [
+    {
+      "id": "120038",
+      "trackingNumber": "YT1223456",
+      "status": "EXCEPTION",
+      "shipmentId": "1"
+    },
+    {
+      "id": "120037",
+      "trackingNumber": "SF456789",
+      "status": "RECEIVED",
+      "shipmentId": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttrackingNumber\tstatus\tshipmentId\n120038\tYT1223456\tEXCEPTION\t1\n120037\tSF456789\tRECEIVED\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1659
+}

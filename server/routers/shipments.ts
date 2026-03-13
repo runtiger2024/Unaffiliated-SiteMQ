@@ -7,8 +7,18 @@ import {
   getPackagesByIds, getUserById, getOrCreateWallet,
   atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
+  createPayment,
 } from "../db";
 import { nanoid } from "nanoid";
+import { createPaymentOrder } from "../services/ecpay";
+
+// Generate unique trade number for ECPay
+function generateTradeNo() {
+  const now = new Date();
+  const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+  const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
+  return `SHP${dateStr}${rand}`;
+}
 
 // ─── Default rates (fallback) ───
 const DEFAULT_RATES = {
@@ -278,7 +288,7 @@ export const shipmentsRouter = router({
         additionalServices: z.record(z.string(), z.any()).optional(),
         deliveryLocationRate: z.number().optional(),
         deliveryLocationName: z.string().max(64).optional(),
-        paymentMethod: z.enum(["TRANSFER", "WALLET"]),
+        paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"]),
         packageIds: z.array(z.number()).min(1),
         usePoints: z.number().min(0).default(0),
       })
@@ -287,6 +297,7 @@ export const shipmentsRouter = router({
       const { packageIds, paymentMethod, usePoints, ...shipmentData } = input;
       const userId = ctx.user.id;
       const isWalletPay = paymentMethod === "WALLET";
+      const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
@@ -366,6 +377,7 @@ export const shipmentsRouter = router({
         shipmentNo,
         userId,
         status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
+        // ECPAY orders also start as PENDING_PAYMENT until callback confirms
         carrierType: input.carrierType ?? "專車派送",
         additionalServices: input.additionalServices,
         deliveryLocationRate: input.deliveryLocationRate,
@@ -392,11 +404,59 @@ export const shipmentsRouter = router({
       await createNotification({
         userId,
         title: "集運單已建立",
-        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : "請完成付款"}`,
+        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付完成付款" : "請完成付款"}`,
         type: "SHIPMENT",
       });
 
-      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount };
+      // 9. If ECPAY payment, create payment record and return payment form
+      let ecpayResult: any = null;
+      if (isEcpay && finalPayable > 0) {
+        try {
+          const merchantTradeNo = generateTradeNo();
+          const ecpayMethodMap: Record<string, string> = {
+            ECPAY_CREDIT: "credit_card",
+            ECPAY_ATM: "atm",
+            ECPAY_CVS: "cvs_code",
+          };
+          const ecpayChoosePayment: Record<string, "Credit" | "ATM" | "CVS"> = {
+            ECPAY_CREDIT: "Credit",
+            ECPAY_ATM: "ATM",
+            ECPAY_CVS: "CVS",
+          };
+          await createPayment({
+            merchantTradeNo,
+            userId,
+            relatedType: "shipment",
+            relatedId: id,
+            amount: String(finalPayable),
+            paymentMethod: ecpayMethodMap[paymentMethod] as any,
+            status: "pending",
+          });
+          const origin = (input as any).origin || "";
+          const returnUrl = `${origin}/api/ecpay/return`;
+          const clientBackUrl = `${origin}/dashboard/shipments?payment=result&shipmentNo=${shipmentNo}`;
+          const orderResultUrl = `${origin}/api/ecpay/result`;
+          const paymentInfoUrl = `${origin}/api/ecpay/payment-info`;
+          const ecpayOrder = await createPaymentOrder({
+            merchantTradeNo,
+            totalAmount: finalPayable,
+            tradeDesc: `小跑豬物流集運單 ${shipmentNo}`,
+            itemName: `集運單 ${shipmentNo} x${validPkgs.length}件`,
+            returnUrl,
+            clientBackUrl,
+            orderResultUrl,
+            paymentInfoUrl,
+            choosePayment: ecpayChoosePayment[paymentMethod],
+            expireDate: paymentMethod === "ECPAY_ATM" ? 3 : undefined,
+          });
+          ecpayResult = ecpayOrder;
+        } catch (e) {
+          console.error("[ECPay Create] Error:", e);
+          // Don't fail shipment creation; user can pay later via payment page
+        }
+      }
+
+      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, ecpayResult };
     }),
 
   cancel: protectedProcedure
