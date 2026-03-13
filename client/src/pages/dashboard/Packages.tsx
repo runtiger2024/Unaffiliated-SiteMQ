@@ -107,9 +107,9 @@ function PackagesContent() {
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
 
-  // Selectable items: RECEIVED packages without shipmentId
+  // Selectable items: RECEIVED or RETURNED packages without shipmentId
   const selectableItems = useMemo(() =>
-    items.filter((pkg: any) => pkg.status === "RECEIVED" && !pkg.shipmentId),
+    items.filter((pkg: any) => (pkg.status === "RECEIVED" || pkg.status === "RETURNED") && !pkg.shipmentId),
     [items]
   );
 
@@ -252,7 +252,7 @@ function PackagesContent() {
       ) : items.length > 0 ? (
         <div className="space-y-3">
           {items.map((pkg: any) => {
-            const isSelectable = pkg.status === "RECEIVED" && !pkg.shipmentId;
+            const isSelectable = (pkg.status === "RECEIVED" || pkg.status === "RETURNED") && !pkg.shipmentId;
             const isSelected = selectedIds.has(pkg.id);
             return (
               <Card key={pkg.id} className={`hover:shadow-sm transition-all ${isSelected ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}>

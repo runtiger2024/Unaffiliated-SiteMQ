@@ -52,6 +52,7 @@ function AdminPackagesContent() {
   const [boxPkg, setBoxPkg] = useState<any>(null);
   const [showAddBox, setShowAddBox] = useState(false);
   const [newBox, setNewBox] = useState({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
+  const [newBoxImages, setNewBoxImages] = useState<string[]>([]);
 
   // Batch dialogs
   const [batchStatusOpen, setBatchStatusOpen] = useState(false);
@@ -735,6 +736,8 @@ function AdminPackagesContent() {
               setShowAddBox={setShowAddBox}
               newBox={newBox}
               setNewBox={setNewBox}
+              newBoxImages={newBoxImages}
+              setNewBoxImages={setNewBoxImages}
             />
           )}
         </DialogContent>
@@ -751,6 +754,8 @@ function BoxManagement({
   setShowAddBox,
   newBox,
   setNewBox,
+  newBoxImages,
+  setNewBoxImages,
 }: {
   packageId: number;
   onUpdate: () => void;
@@ -758,6 +763,8 @@ function BoxManagement({
   setShowAddBox: (v: boolean) => void;
   newBox: { length: string; width: string; height: string; weight: string; type: string; remark: string };
   setNewBox: (v: any) => void;
+  newBoxImages: string[];
+  setNewBoxImages: (v: string[]) => void;
 }) {
   const utils = trpc.useUtils();
   const { data: boxes, isLoading } = trpc.packageBoxes.list.useQuery({ packageId });
@@ -768,6 +775,7 @@ function BoxManagement({
       toast.success("分箱已新增");
       setShowAddBox(false);
       setNewBox({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
+      setNewBoxImages([]);
       utils.packageBoxes.list.invalidate();
       utils.packageBoxes.summary.invalidate();
       onUpdate();
@@ -796,6 +804,7 @@ function BoxManagement({
       weight: newBox.weight ? parseFloat(newBox.weight) : undefined,
       type: newBox.type || "general",
       remark: newBox.remark || undefined,
+      warehouseImages: newBoxImages.length > 0 ? newBoxImages : undefined,
     });
   };
 
@@ -915,8 +924,15 @@ function BoxManagement({
                 <Input placeholder="選填" value={newBox.remark} onChange={(e) => setNewBox((p: any) => ({ ...p, remark: e.target.value }))} />
               </div>
             </div>
+            {/* 入庫照片上傳 */}
+            <div>
+              <Label className="text-xs">入庫照片（選填）</Label>
+              <div className="mt-1">
+                <ImageUpload value={newBoxImages} onChange={setNewBoxImages} maxFiles={8} label="上傳入庫照片" />
+              </div>
+            </div>
             <div className="flex gap-2 justify-end">
-              <Button variant="outline" size="sm" onClick={() => setShowAddBox(false)}>取消</Button>
+              <Button variant="outline" size="sm" onClick={() => { setShowAddBox(false); setNewBoxImages([]); }}>取消</Button>
               <Button size="sm" onClick={handleAddBox} disabled={createMutation.isPending}>
                 {createMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
                 新增

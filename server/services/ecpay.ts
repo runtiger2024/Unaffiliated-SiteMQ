@@ -105,9 +105,18 @@ export async function createPaymentOrder(params: CreatePaymentParams) {
   // 產生 CheckMacValue
   tradeParams.CheckMacValue = generateCheckMacValue(tradeParams, config.hashKey, config.hashIv);
 
+  const actionUrl = `${config.baseUrl}/Cashier/AioCheckOut/V5`;
+
+  // 產生 HTML form 供前端直接 submit（POST 跳轉至綠界付款頁面）
+  const inputFields = Object.entries(tradeParams)
+    .map(([k, v]) => `<input type="hidden" name="${k}" value="${v}">`)
+    .join("");
+  const formHtml = `<form id="ecpay-form" method="POST" action="${actionUrl}">${inputFields}</form>`;
+
   return {
-    actionUrl: `${config.baseUrl}/Cashier/AioCheckOut/V5`,
+    actionUrl,
     params: tradeParams,
+    formHtml,
   };
 }
 

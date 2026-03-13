@@ -253,7 +253,7 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.packageIds);
       // Verify ownership and status
-      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && p.status === "RECEIVED" && !p.shipmentId);
+      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "找不到可集運的包裹" });
 
       // Get rates from DB
@@ -325,7 +325,7 @@ export const shipmentsRouter = router({
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
-      const validPkgs = pkgs.filter(p => p.userId === userId && p.status === "RECEIVED" && !p.shipmentId);
+      const validPkgs = pkgs.filter(p => p.userId === userId && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無可集運包裹" });
 
       // 2. Calculate cost
@@ -614,5 +614,62 @@ export const shipmentsRouter = router({
         cancelled++;
       }
       return { success: true, cancelled, skipped: skipped.length };
+    }),
+
+  // 重新取得綠界付款連結（對於 PENDING_PAYMENT 狀態的集運單）
+  retryEcpayPayment: protectedProcedure
+    .input(z.object({
+      shipmentId: z.number(),
+      origin: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const shipment = await getShipmentById(input.shipmentId);
+      if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+      if (shipment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限" });
+      if (shipment.status !== "PENDING_PAYMENT") throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單不需要付款或已完成付款" });
+
+      const paymentMethodRaw = (shipment as any).paymentMethod as string;
+      const ecpayChoosePayment: Record<string, "Credit" | "ATM" | "CVS"> = {
+        ECPAY_CREDIT: "Credit",
+        ECPAY_ATM: "ATM",
+        ECPAY_CVS: "CVS",
+      };
+      if (!ecpayChoosePayment[paymentMethodRaw]) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單的付款方式不支援重新付款" });
+      }
+
+      const totalCost = Number(shipment.totalCost) || 0;
+      if (totalCost <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "集運單金額異常" });
+
+      const merchantTradeNo = generateTradeNo();
+      await createPayment({
+        merchantTradeNo,
+        userId: ctx.user.id,
+        relatedType: "shipment",
+        relatedId: input.shipmentId,
+        amount: String(totalCost),
+        paymentMethod: paymentMethodRaw === "ECPAY_CREDIT" ? "credit_card" : paymentMethodRaw === "ECPAY_ATM" ? "atm" : "cvs_code",
+        status: "pending",
+      });
+
+      const returnUrl = `${input.origin}/api/ecpay/return`;
+      const clientBackUrl = `${input.origin}/dashboard/shipments?payment=result&shipmentNo=${shipment.shipmentNo}`;
+      const orderResultUrl = `${input.origin}/api/ecpay/result`;
+      const paymentInfoUrl = `${input.origin}/api/ecpay/payment-info`;
+
+      const ecpayOrder = await createPaymentOrder({
+        merchantTradeNo,
+        totalAmount: totalCost,
+        tradeDesc: `小跑豬物流集運單 ${shipment.shipmentNo}`,
+        itemName: `集運單 ${shipment.shipmentNo}`,
+        returnUrl,
+        clientBackUrl,
+        orderResultUrl,
+        paymentInfoUrl,
+        choosePayment: ecpayChoosePayment[paymentMethodRaw],
+        expireDate: paymentMethodRaw === "ECPAY_ATM" ? 3 : undefined,
+      });
+
+      return { ecpayResult: ecpayOrder };
     }),
 });

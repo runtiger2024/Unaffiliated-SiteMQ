@@ -6,6 +6,7 @@ import {
   updatePackageBox,
   deletePackageBox,
   getPackageBoxesSummary,
+  getPackageById,
   updatePackage,
   createActivityLog,
 } from "../db";
@@ -32,15 +33,24 @@ export const packageBoxesRouter = router({
       weight: z.number().positive().optional(),
       type: z.string().default("general"),
       remark: z.string().optional(),
+      warehouseImages: z.array(z.string()).optional(), // 入庫照片（合並至包裹的 warehouseImages）
     }))
     .mutation(async ({ ctx, input }) => {
-      const id = await createPackageBox(input);
+      const { warehouseImages: newImages, ...boxInput } = input;
+      const id = await createPackageBox(boxInput);
       // Update package totals from boxes
       await syncPackageTotals(input.packageId);
+      // Merge new warehouseImages into package's existing warehouseImages
+      if (newImages && newImages.length > 0) {
+        const pkg = await getPackageById(input.packageId);
+        const existing: string[] = (pkg?.warehouseImages as string[] | null) ?? [];
+        const merged = [...existing, ...newImages];
+        await updatePackage(input.packageId, { warehouseImages: merged } as any);
+      }
       await createActivityLog({
         action: "CREATE_PACKAGE_BOX",
         targetId: String(input.packageId),
-        details: `新增分箱 #${input.boxNumber}：${input.length || 0}x${input.width || 0}x${input.height || 0}cm, ${input.weight || 0}kg`,
+        details: `新增分箱 #${input.boxNumber}：${input.length || 0}x${input.width || 0}x${input.height || 0}cm, ${input.weight || 0}kg${newImages?.length ? `, 上傳${newImages.length}張入庫照片` : ""}`,
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });

@@ -975,6 +975,13 @@
 
 ## V38 修復 admin.staticContent.get data is undefined 錯誤
 
-- [ ] 調查後端 admin.staticContent.get 實作
-- [ ] 修復當靜態內容不存在時拋出錯誤的問題（應返回預設空值）
-- [ ] 優化前端使用 staticContent 的頁面，加入 fallback 處理
+- [x] 調查後端 admin.staticContent.get 實作
+- [x] 修復當靜態內容不存在時拋出錯誤的問題（應返回預設空值）
+- [x] 優化前端使用 staticContent 的頁面，加入 fallback 處理
+
+## V39 四項功能修復
+
+- [x] 問題1：管理端分箱新增/編輯時可上傳入庫照片（warehouseImages）
+- [x] 問題2：被管理員退回（RETURNED/CANCELLED）的包裹，客戶端可勾選再次集運
+- [x] 問題3：綠界支付視窗關閉後可繼續支付（重新取得付款連結）
+- [x] 問題4：深度檢閱綠界支付無法跳出彈窗的根本原因並修復（後端未生成 formHtml）
