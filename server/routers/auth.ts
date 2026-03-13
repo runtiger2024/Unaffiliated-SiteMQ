@@ -3,11 +3,17 @@ import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "../_core/cookies";
-import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { publicProcedure, protectedProcedure, router, createRateLimitedProtectedProcedure, createRateLimitedProcedure } from "../_core/trpc";
 import { updateUserProfile, getOrCreateWallet, getDb, getUserById } from "../db";
 import { users } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { sendEmail, buildVerifyEmailHtml } from "../services/email";
+
+// Rate-limited procedures for sensitive auth operations
+// 5 requests per minute per user
+const rateLimitedAuthProcedure = createRateLimitedProtectedProcedure("auth", 5, 60_000);
+// 3 requests per minute per IP for public token verification
+const rateLimitedPublicProcedure = createRateLimitedProcedure("auth-public", 10, 60_000);
 
 export const authRouter = router({
   me: publicProcedure.query(async (opts) => {
@@ -31,7 +37,8 @@ export const authRouter = router({
   }),
 
   // 更新 email（LINE 登入用戶首次設定 email）並自動寄送驗證信
-  updateEmail: protectedProcedure
+  // Rate limited: 5 requests per minute per user
+  updateEmail: rateLimitedAuthProcedure
     .input(z.object({
       email: z.string().email("請輸入有效的 Email 格式").max(320),
       origin: z.string().optional(),
@@ -75,7 +82,8 @@ export const authRouter = router({
     }),
 
   // 重新寄送驗證信
-  resendVerifyEmail: protectedProcedure
+  // Rate limited: 5 requests per minute per user
+  resendVerifyEmail: rateLimitedAuthProcedure
     .input(z.object({ origin: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const user = await getUserById(ctx.user.id);
@@ -106,7 +114,8 @@ export const authRouter = router({
     }),
 
   // 驗證 email token（點擊驗證連結後呼叫）
-  verifyEmail: publicProcedure
+  // Rate limited: 10 requests per minute per IP (public endpoint)
+  verifyEmail: rateLimitedPublicProcedure
     .input(z.object({ token: z.string().min(1) }))
     .mutation(async ({ input }) => {
       const db = await getDb();

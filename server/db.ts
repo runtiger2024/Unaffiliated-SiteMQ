@@ -95,10 +95,19 @@ export async function updateUserProfile(userId: number, data: Partial<InsertUser
   await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
-export async function listUsers(opts: { page: number; limit: number; search?: string }) {
+export async function listUsers(opts: { page: number; limit: number; search?: string; hasLine?: boolean }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const offset = (opts.page - 1) * opts.limit;
-  const cond = opts.search ? or(like(users.name, `%${opts.search}%`), like(users.email, `%${opts.search}%`), like(users.piggyId, `%${opts.search}%`), like(users.memberNo, `%${opts.search}%`)) : undefined;
+  const conds: any[] = [];
+  if (opts.search) {
+    conds.push(or(like(users.name, `%${opts.search}%`), like(users.email, `%${opts.search}%`), like(users.piggyId, `%${opts.search}%`), like(users.memberNo, `%${opts.search}%`)));
+  }
+  if (opts.hasLine === true) {
+    conds.push(isNotNull(users.lineUserId));
+  } else if (opts.hasLine === false) {
+    conds.push(isNull(users.lineUserId));
+  }
+  const cond = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
     db.select().from(users).where(cond).orderBy(desc(users.createdAt)).limit(opts.limit).offset(offset),
     db.select({ count: count() }).from(users).where(cond),

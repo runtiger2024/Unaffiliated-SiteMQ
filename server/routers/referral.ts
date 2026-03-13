@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure, createRateLimitedProtectedProcedure } from "../_core/trpc";
 import {
   getUserById, updateUserProfile, getUserByReferralCode,
   createReferralReward, listReferralRewards,
@@ -11,6 +11,9 @@ import {
 } from "../db";
 import { wallets, users } from "../../drizzle/schema";
 import { eq, sql } from "drizzle-orm";
+
+// Rate limited: 5 requests per minute per user for referral code usage
+const rateLimitedReferralProcedure = createRateLimitedProtectedProcedure("referral-useCode", 5, 60_000);
 
 /**
  * 推薦碼 = 會員編號 (RP 開頭)
@@ -59,7 +62,8 @@ export const referralRouter = router({
     }),
 
   // ─── 使用推薦碼（會員編號）───
-  useCode: protectedProcedure
+  // Rate limited: 5 requests per minute per user
+  useCode: rateLimitedReferralProcedure
     .input(z.object({ code: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
       const user = await getUserById(ctx.user.id);

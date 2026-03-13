@@ -124,6 +124,7 @@ export const shipments = mysqlTable(
     carrierId: varchar("carrierId", { length: 64 }),
     loadingDate: timestamp("loadingDate"),
     feeAdjustNote: text("feeAdjustNote"),
+    originalFee: float("originalFee"),  // 費用調整前的原始金額（有值表示費用曾被調整）
     returnReason: text("returnReason"),
     invoiceNumber: varchar("invoiceNumber", { length: 64 }),
     invoiceDate: timestamp("invoiceDate"),

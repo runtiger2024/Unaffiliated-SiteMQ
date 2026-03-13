@@ -1126,6 +1126,33 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         </div>
       )}
 
+      {/* Fee adjustment alert banner */}
+      {(detail as any).originalFee != null && Number((detail as any).originalFee) !== Number(detail.totalCost) && (
+        <div className="border border-orange-300 rounded-lg p-4 bg-orange-50">
+          <div className="flex items-start gap-2">
+            <span className="text-orange-500 text-lg leading-none mt-0.5">⚠</span>
+            <div className="flex-1">
+              <h4 className="font-semibold text-sm text-orange-800 mb-1">費用已調整</h4>
+              <div className="flex flex-wrap gap-4 text-sm">
+                <div>
+                  <span className="text-orange-600 text-xs">原始費用</span>
+                  <p className="font-mono text-orange-700 line-through">NT$ {Number((detail as any).originalFee).toLocaleString()}</p>
+                </div>
+                <div>
+                  <span className="text-orange-600 text-xs">調整後費用</span>
+                  <p className="font-mono font-bold text-orange-900">NT$ {Number(detail.totalCost).toLocaleString()}</p>
+                </div>
+              </div>
+              {(detail as any).feeAdjustNote && (
+                <p className="text-xs text-orange-700 mt-2">
+                  <span className="font-medium">調整備註：</span>{(detail as any).feeAdjustNote}
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Basic Info */}
       <div className="grid grid-cols-2 gap-3 text-sm border rounded-lg p-4">
         <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono">{detail.shipmentNo}</span></div>

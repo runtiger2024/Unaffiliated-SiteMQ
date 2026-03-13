@@ -3,6 +3,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { ENV } from "./env";
+import { checkRateLimit, getClientIp } from "./rateLimiter";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -56,3 +57,68 @@ export const adminProcedure = t.procedure.use(
     throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
   }),
 );
+
+/**
+ * Create a rate-limited public procedure.
+ * @param maxRequests - Max requests per window (default: 5)
+ * @param windowMs - Window duration in ms (default: 60_000 = 1 minute)
+ * @param procedureName - Used as part of the rate limit key for isolation
+ */
+export function createRateLimitedProcedure(
+  procedureName: string,
+  maxRequests = 5,
+  windowMs = 60_000
+) {
+  return t.procedure.use(
+    t.middleware(async opts => {
+      const { ctx, next } = opts;
+      const ip = getClientIp(ctx.req as any);
+      const key = `rl:${procedureName}:${ip}`;
+      const result = checkRateLimit(key, maxRequests, windowMs);
+
+      if (!result.allowed) {
+        const retryAfterSec = Math.ceil((result.resetAt - Date.now()) / 1000);
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `請求過於頻繁，請 ${retryAfterSec} 秒後再試。`,
+        });
+      }
+
+      return next({ ctx });
+    })
+  );
+}
+
+/**
+ * Create a rate-limited protected procedure (requires auth + rate limit).
+ */
+export function createRateLimitedProtectedProcedure(
+  procedureName: string,
+  maxRequests = 5,
+  windowMs = 60_000
+) {
+  return t.procedure.use(
+    t.middleware(async opts => {
+      const { ctx, next } = opts;
+
+      // Auth check
+      if (!ctx.user) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+      }
+
+      // Rate limit by userId (more reliable than IP for authenticated users)
+      const key = `rl:${procedureName}:user:${ctx.user.id}`;
+      const result = checkRateLimit(key, maxRequests, windowMs);
+
+      if (!result.allowed) {
+        const retryAfterSec = Math.ceil((result.resetAt - Date.now()) / 1000);
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `請求過於頻繁，請 ${retryAfterSec} 秒後再試。`,
+        });
+      }
+
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    })
+  );
+}

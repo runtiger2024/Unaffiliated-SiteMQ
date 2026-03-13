@@ -106,6 +106,13 @@
       "when": 1773404593685,
       "tag": "0014_burly_electro",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1773409725971,
+      "tag": "0015_chemical_yellowjacket",
+      "breakpoints": true
     }
   ]
 }

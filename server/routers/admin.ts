@@ -37,7 +37,7 @@ export const adminRouter = router({
 
   users: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), search: z.string().optional() }))
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), search: z.string().optional(), hasLine: z.boolean().optional() }))
       .query(({ input }) => listUsers(input)),
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
@@ -274,6 +274,10 @@ export const adminRouter = router({
         // Log fee adjustment if totalCost changed and note provided
         const shipmentBefore = await getShipmentById(id);
         const feeChanged = input.totalCost !== undefined && shipmentBefore && Number(shipmentBefore.totalCost) !== input.totalCost;
+        // Save originalFee only on first adjustment (if not already set)
+        if (feeChanged && shipmentBefore && !shipmentBefore.originalFee) {
+          updateData.originalFee = Number(shipmentBefore.totalCost || 0);
+        }
 
         const statusMessages: Record<string, string> = {
           PENDING: "您的集運單已審核通過，正在安排處理",

@@ -21,6 +21,7 @@ export default function AdminUsers() {
 function AdminUsersContent() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [hasLine, setHasLine] = useState<string>("all"); // "all" | "yes" | "no"
   const [editItem, setEditItem] = useState<any>(null);
   const [editForm, setEditForm] = useState({ name: "", phone: "", role: "user", level: "", isActive: true });
 
@@ -29,7 +30,8 @@ function AdminUsersContent() {
   const [walletForm, setWalletForm] = useState({ amount: "", note: "", type: "add" });
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.users.list.useQuery({ page, limit: 20, search: search || undefined });
+  const hasLineFilter = hasLine === "all" ? undefined : hasLine === "yes";
+  const { data, isLoading } = trpc.admin.users.list.useQuery({ page, limit: 20, search: search || undefined, hasLine: hasLineFilter });
   const { data: memberLevels } = trpc.memberLevels.adminList.useQuery();
 
   const updateMutation = trpc.admin.users.update.useMutation({
@@ -126,9 +128,21 @@ function AdminUsersContent() {
         <p className="text-muted-foreground">管理所有註冊用戶、會員等級和管理員角色</p>
       </div>
 
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input className="pl-9" placeholder="搜尋用戶名、Email 或會員編號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+      <div className="flex flex-wrap gap-3 items-center">
+        <div className="relative flex-1 min-w-[200px] max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Input className="pl-9" placeholder="搜尋用戶名、Email 或會員編號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+        </div>
+        <Select value={hasLine} onValueChange={(v) => { setHasLine(v); setPage(1); }}>
+          <SelectTrigger className="w-[160px]">
+            <SelectValue placeholder="LINE 綁定狀態" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部用戶</SelectItem>
+            <SelectItem value="yes">已綁定 LINE</SelectItem>
+            <SelectItem value="no">未綁定 LINE</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {isLoading ? (

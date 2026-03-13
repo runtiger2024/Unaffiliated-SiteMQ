@@ -1051,3 +1051,12 @@
 - [x] 修復後端問題（驗證、错誤處理、資料安全、邏輯錯誤）
 - [x] 修復前端問題（型別錯誤、UX 缺陷、資料處理錯誤）
 - [x] 測試：新增 V46 相關測試
+
+## V47 API Rate Limiting + 費用調整通知 + 用戶搜尋增強
+
+- [x] API Rate Limiting：tRPC middleware 實作 IP 限速（auth.updateEmail、auth.resendVerifyEmail、referral.useCode 每分鐘最多 5 次）
+- [x] 集運單費用調整：updateFee 時同步建立系統內通知給客戶
+- [x] 集運單詳情頁：顯示「費用已調整」橙色提示（含原始費用 vs 調整後費用）
+- [x] AdminUsers 搜尋：支援 email / 會員編號 / LINE 綁定狀態複合搜尋
+- [x] AdminUsers 搜尋：加入 LINE 綁定狀態篩選下拉選單
+- [x] 測試：新增 V47 相關測試（21 個測試，全部通過）
