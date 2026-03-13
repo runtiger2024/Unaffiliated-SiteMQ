@@ -470,9 +470,9 @@ export async function markAllNotificationsRead(userId: number) {
 
 // ─── System Settings ───
 export async function getSettingByKey(key: string) {
-  const db = await getDb(); if (!db) return undefined;
+  const db = await getDb(); if (!db) return null;
   const r = await db.select().from(systemSettings).where(eq(systemSettings.key, key)).limit(1);
-  return r[0];
+  return r[0] ?? null;
 }
 
 export async function upsertSetting(key: string, value: any, opts?: { category?: string; group?: string; type?: string; description?: string }) {
@@ -944,6 +944,14 @@ export async function getPaymentByMerchantTradeNo(merchantTradeNo: string) {
   const db = await getDb(); if (!db) return undefined;
   const r = await db.select().from(payments).where(eq(payments.merchantTradeNo, merchantTradeNo)).limit(1);
   return r[0];
+}
+export async function getPaymentByShipmentId(shipmentId: number) {
+  const db = await getDb(); if (!db) return null;
+  const r = await db.select().from(payments)
+    .where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipmentId)))
+    .orderBy(desc(payments.createdAt))
+    .limit(1);
+  return r[0] ?? null;
 }
 
 export async function getPaymentById(id: number) {

@@ -7,7 +7,7 @@ import {
   getPackagesByIds, getUserById, getOrCreateWallet,
   atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
-  createPayment,
+  createPayment, getPaymentByShipmentId,
 } from "../db";
 import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
@@ -213,7 +213,27 @@ export const shipmentsRouter = router({
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
       const packages = await getShipmentPackages(input.id);
-      return { ...shipment, packages };
+      // 如果是 ECPay 付款，取得付款資訊（ATM 虛擬帳號、超商代碼等）
+      let ecpayInfo: { bankCode?: string | null; vAccount?: string | null; paymentNo?: string | null; expireDate?: Date | null; barcode1?: string | null; barcode2?: string | null; barcode3?: string | null; merchantTradeNo?: string | null; paymentMethod?: string | null; status?: string | null; } | null = null;
+      const paymentProof = shipment.paymentProof as string | null;
+      if (paymentProof?.startsWith("ECPAY:") || ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes((shipment as any).paymentMethod)) {
+        const payment = await getPaymentByShipmentId(input.id);
+        if (payment) {
+          ecpayInfo = {
+            bankCode: payment.bankCode,
+            vAccount: payment.vAccount,
+            paymentNo: payment.paymentNo,
+            expireDate: payment.expireDate,
+            barcode1: payment.barcode1,
+            barcode2: payment.barcode2,
+            barcode3: payment.barcode3,
+            merchantTradeNo: payment.merchantTradeNo,
+            paymentMethod: payment.paymentMethod,
+            status: payment.status,
+          };
+        }
+      }
+      return { ...shipment, packages, ecpayInfo };
     }),
 
   /**

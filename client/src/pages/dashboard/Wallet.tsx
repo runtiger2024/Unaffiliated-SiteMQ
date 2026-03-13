@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle } from "lucide-react";
+import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2 } from "lucide-react";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 
@@ -39,6 +39,8 @@ function WalletContent() {
   const [page, setPage] = useState(1);
   const [txFilter, setTxFilter] = useState<string | undefined>();
   const [showDeposit, setShowDeposit] = useState(false);
+  const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS">("BANK_TRANSFER");
+  const [depositAmount, setDepositAmount] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const proofRef = useRef<HTMLInputElement>(null);
@@ -47,6 +49,20 @@ function WalletContent() {
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery();
   const { data: transactions, isLoading: txLoading } = trpc.wallet.transactions.useQuery({ page, limit: 20, type: txFilter });
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+
+  // Parse feature config
+  const featureConfig = (() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayFeeRate: 0.03 };
+    } catch { return { walletEnabled: true, ecpayFeeRate: 0.03 }; }
+  })();
+  const ecpayFeeRate: number = featureConfig.ecpayFeeRate ?? 0.03;
+  const isEcpayMethod = depositMethod !== "BANK_TRANSFER";
+  const parsedAmount = parseFloat(depositAmount) || 0;
+  const ecpayFee = isEcpayMethod ? Math.round(parsedAmount * ecpayFeeRate) : 0;
+  const totalAmount = parsedAmount + ecpayFee;
 
   const depositMutation = trpc.wallet.deposit.useMutation({
     onSuccess: () => {
@@ -54,8 +70,27 @@ function WalletContent() {
       setShowDeposit(false);
       setProofFile(null);
       setProofPreview(null);
+      setDepositAmount("");
       utils.wallet.my.invalidate();
       utils.wallet.transactions.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const ecpayDepositMutation = trpc.payment.createEcpayOrder.useMutation({
+    onSuccess: (data: any) => {
+      if (data?.paymentUrl) {
+        window.location.href = data.paymentUrl;
+      } else if (data?.formHtml) {
+        // POST form submission
+        const div = document.createElement("div");
+        div.innerHTML = data.formHtml;
+        document.body.appendChild(div);
+        const form = div.querySelector("form");
+        if (form) form.submit();
+      } else {
+        toast.error("無法建立綠界支付訂單");
+      }
     },
     onError: (e) => toast.error(e.message),
   });
@@ -73,6 +108,30 @@ function WalletContent() {
   const handleDeposit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    const amount = fd.get("amount") as string;
+
+    // Handle ECPay payment methods
+    if (depositMethod !== "BANK_TRANSFER") {
+      const ecpayMethodMap: Record<string, "credit_card" | "atm" | "cvs_code"> = {
+        ECPAY_CREDIT: "credit_card",
+        ECPAY_ATM: "atm",
+        ECPAY_CVS: "cvs_code",
+      };
+      const paymentMethod = ecpayMethodMap[depositMethod] ?? "credit_card";
+      const returnUrl = `${window.location.origin}/api/ecpay/callback`;
+      const clientBackUrl = `${window.location.origin}/dashboard/wallet?payment=success`;
+      ecpayDepositMutation.mutate({
+        amount: totalAmount,
+        relatedType: "wallet_topup",
+        paymentMethod,
+        itemName: `小跑豬錢包儲值 NT$${totalAmount}`,
+        returnUrl,
+        clientBackUrl,
+      });
+      return;
+    }
+
+    // Bank transfer
     let proofBase64: string | undefined;
     if (proofFile) {
       const reader = new FileReader();
@@ -85,7 +144,7 @@ function WalletContent() {
       });
     }
     depositMutation.mutate({
-      amount: fd.get("amount") as string,
+      amount,
       paymentMethod: "BANK_TRANSFER",
       proofImageBase64: proofBase64,
       note: (fd.get("note") as string) || undefined,
@@ -133,7 +192,7 @@ function WalletContent() {
                 <DialogTrigger asChild>
                   <Button size="sm"><Plus className="h-4 w-4 mr-1" />儲值</Button>
                 </DialogTrigger>
-                <DialogContent className="max-w-md">
+                <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                   <DialogHeader><DialogTitle>錢包儲值</DialogTitle></DialogHeader>
                   <form onSubmit={handleDeposit} className="space-y-4">
                     {/* Important Notice */}
@@ -149,8 +208,38 @@ function WalletContent() {
                       </ul>
                     </div>
 
-                    {/* Bank Info */}
-                    {bankInfo ? (
+                    {/* Payment Method Selection */}
+                    <div>
+                      <Label className="text-sm font-medium">儲值方式</Label>
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        {[
+                          { value: "BANK_TRANSFER", icon: Building2, label: "銀行轉帳", desc: "管理員審核後入帳" },
+                          { value: "ECPAY_CREDIT", icon: CreditCard, label: "信用卡", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                          { value: "ECPAY_ATM", icon: Building2, label: "ATM 轉帳", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                          { value: "ECPAY_CVS", icon: CreditCard, label: "超商代碼", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                        ].map(opt => (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            onClick={() => setDepositMethod(opt.value as any)}
+                            className={`flex items-center gap-2 p-3 rounded-lg border-2 text-left transition-all ${
+                              depositMethod === opt.value
+                                ? "border-primary bg-primary/5"
+                                : "border-border hover:border-primary/40"
+                            }`}
+                          >
+                            <opt.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                            <div>
+                              <p className="text-xs font-semibold">{opt.label}</p>
+                              <p className="text-[10px] text-muted-foreground">{opt.desc}</p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Bank Info - only show for bank transfer */}
+                    {depositMethod === "BANK_TRANSFER" && bankInfo ? (
                       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm space-y-2">
                         <p className="font-semibold text-blue-700 flex items-center gap-1.5">
                           <Info className="h-4 w-4 flex-shrink-0" />請轉帳至以下帳戶
@@ -195,52 +284,92 @@ function WalletContent() {
                         </div>
                         <p className="text-xs text-blue-600 mt-1">轉帳完成後，請填寫金額並上傳轉帳截圖，管理員審核後將自動入帳</p>
                       </div>
-                    ) : (
+                    ) : depositMethod === "BANK_TRANSFER" ? (
                       <div className="bg-muted/50 border rounded-lg p-3 text-sm text-center text-muted-foreground">
                         <Info className="h-4 w-4 mx-auto mb-1" />
-                        請聯繫客服取得收款帳號資訊
+                        請聯絡客服取得收款帳號資訊
+                      </div>
+                    ) : null}
+
+                    {/* ECPay notice */}
+                    {depositMethod !== "BANK_TRANSFER" && (
+                      <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm">
+                        <p className="font-semibold text-green-700 flex items-center gap-1.5 mb-1">
+                          <CreditCard className="h-4 w-4 flex-shrink-0" />綠界支付
+                        </p>
+                        <p className="text-green-700 text-xs">使用綠界支付將加收 <strong>{(ecpayFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至綠界付款頁面，付款完成後錢包將自動儲入儲值金額（不含手續費）。</p>
                       </div>
                     )}
 
                     <div>
                       <Label>儲值金額 (NT$) <span className="text-red-500">*</span></Label>
-                      <Input name="amount" type="number" min="1" step="1" required placeholder="請輸入轉帳金額" className="mt-1" />
-                    </div>
-
-                    {/* Proof Upload */}
-                    <div>
-                      <Label>轉帳憑證截圖 <span className="text-muted-foreground text-xs">（建議上傳）</span></Label>
-                      <div className="mt-1">
-                        <input type="file" ref={proofRef} accept="image/*" onChange={handleProofChange} className="hidden" />
-                        {proofPreview ? (
-                          <div className="relative">
-                            <img src={proofPreview} alt="憑證預覽" className="w-full max-h-40 object-contain rounded-lg border" />
-                            <button type="button"
-                              className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600"
-                              onClick={() => { setProofFile(null); setProofPreview(null); if (proofRef.current) proofRef.current.value = ""; }}>
-                              ×
-                            </button>
+                      <Input
+                        name="amount"
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        placeholder="請輸入儲值金額"
+                        className="mt-1"
+                        value={depositAmount}
+                        onChange={(e) => setDepositAmount(e.target.value)}
+                      />
+                      {/* Fee breakdown for ECPay */}
+                      {isEcpayMethod && parsedAmount > 0 && (
+                        <div className="mt-2 p-2.5 rounded-lg bg-muted/50 text-xs space-y-1">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">儲值金額</span>
+                            <span>NT$ {parsedAmount.toLocaleString()}</span>
                           </div>
-                        ) : (
-                          <button type="button" onClick={() => proofRef.current?.click()}
-                            className="w-full border-2 border-dashed rounded-lg p-4 text-center text-sm text-muted-foreground hover:border-primary/50 hover:bg-primary/5 transition-colors">
-                            <ImageIcon className="h-6 w-6 mx-auto mb-1 text-muted-foreground/50" />
-                            點擊上傳轉帳截圖
-                          </button>
-                        )}
-                      </div>
+                          <div className="flex justify-between text-orange-600">
+                            <span>手續費 ({(ecpayFeeRate * 100).toFixed(0)}%)</span>
+                            <span>+ NT$ {ecpayFee.toLocaleString()}</span>
+                          </div>
+                          <div className="flex justify-between font-semibold border-t pt-1">
+                            <span>實際付款金額</span>
+                            <span className="text-primary">NT$ {totalAmount.toLocaleString()}</span>
+                          </div>
+                        </div>
+                      )}
                     </div>
 
-                    <div>
-                      <Label>備註 <span className="text-muted-foreground text-xs">（轉帳後五碼、轉帳時間等）</span></Label>
-                      <Textarea name="note" placeholder="例：轉帳後五碼 12345，轉帳時間 14:30" className="mt-1" />
-                    </div>
+                    {/* Proof Upload - only for bank transfer */}
+                    {depositMethod === "BANK_TRANSFER" && (
+                      <>
+                        <div>
+                          <Label>轉帳憑證截圖 <span className="text-muted-foreground text-xs">（建議上傳）</span></Label>
+                          <div className="mt-1">
+                            <input type="file" ref={proofRef} accept="image/*" onChange={handleProofChange} className="hidden" />
+                            {proofPreview ? (
+                              <div className="relative">
+                                <img src={proofPreview} alt="憑證預覽" className="w-full max-h-40 object-contain rounded-lg border" />
+                                <button type="button"
+                                  className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600"
+                                  onClick={() => { setProofFile(null); setProofPreview(null); if (proofRef.current) proofRef.current.value = ""; }}>
+                                  ×
+                                </button>
+                              </div>
+                            ) : (
+                              <button type="button" onClick={() => proofRef.current?.click()}
+                                className="w-full border-2 border-dashed rounded-lg p-4 text-center text-sm text-muted-foreground hover:border-primary/50 hover:bg-primary/5 transition-colors">
+                                <ImageIcon className="h-6 w-6 mx-auto mb-1 text-muted-foreground/50" />
+                                點擊上傳轉帳截圖
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <div>
+                          <Label>備註 <span className="text-muted-foreground text-xs">（轉帳後五碼、轉帳時間等）</span></Label>
+                          <Textarea name="note" placeholder="例：轉帳後五碼 12345，轉帳時間 14:30" className="mt-1" />
+                        </div>
+                      </>
+                    )}
 
                     <DialogFooter>
                       <DialogClose asChild><Button variant="outline" type="button">取消</Button></DialogClose>
-                      <Button type="submit" disabled={depositMutation.isPending}>
-                        {depositMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-                        提交儲值申請
+                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending}>
+                        {(depositMutation.isPending || ecpayDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                        {depositMethod === "BANK_TRANSFER" ? "提交儲值申請" : "前往綠界付款"}
                       </Button>
                     </DialogFooter>
                   </form>

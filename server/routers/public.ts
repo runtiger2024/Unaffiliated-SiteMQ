@@ -9,6 +9,7 @@ const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
   "announcement", "contact_info", "delivery_locations",
   "bank_info", // 收款帳號資訊，客戶儲值/付款時需要顯示
+  "feature_config", // 功能開關設定（錢包啟用、綠界手續費率）
 ];
 
 export const publicRouter = router({
@@ -82,5 +83,20 @@ export const publicRouter = router({
     .query(async ({ input }) => {
       if (!PUBLIC_SETTINGS_WHITELIST.includes(input.key)) return null;
       return getSettingByKey(input.key);
+    }),
+  // LINE 登入 URL（未登入用戶使用）
+  lineLoginUrl: publicProcedure
+    .input(z.object({ origin: z.string() }))
+    .query(async ({ input }) => {
+      const channelId = await getSettingByKey("line_channel_id");
+      if (!channelId?.value) {
+        return { url: null, configured: false };
+      }
+      const redirectUri = `${input.origin}/api/line/callback`;
+      // state format for login flow: "login_{base64origin}_{timestamp}"
+      const originBase64 = Buffer.from(input.origin).toString("base64");
+      const state = `login_${originBase64}_${Date.now()}`;
+      const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&scope=profile%20openid`;
+      return { url, configured: true };
     }),
 });

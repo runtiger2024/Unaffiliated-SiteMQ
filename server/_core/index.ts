@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { uploadRouter } from "../uploadRoute";
 import { ecpayCallbackRouter } from "../ecpayCallback";
+import { lineCallbackRouter } from "../lineCallback";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -61,6 +62,8 @@ async function startServer() {
   app.use(uploadRouter);
   // ECPay callback endpoints
   app.use(ecpayCallbackRouter);
+  // LINE OAuth callback
+  app.use(lineCallbackRouter);
   // tRPC API
   app.use(
     "/api/trpc",

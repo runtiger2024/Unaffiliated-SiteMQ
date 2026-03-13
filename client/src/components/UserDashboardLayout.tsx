@@ -37,22 +37,75 @@ import {
   Shield,
   Calculator,
   ExternalLink,
+  MessageCircle,
 } from "lucide-react";
+import { trpc } from "@/lib/trpc";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
 
-const menuItems = [
-  { icon: LayoutDashboard, label: "總覽", path: "/dashboard" },
-  { icon: Package, label: "我的包裹", path: "/dashboard/packages" },
-  { icon: Truck, label: "集運單", path: "/dashboard/shipments" },
-  { icon: Wallet, label: "錢包", path: "/dashboard/wallet" },
-  { icon: Users, label: "收件人", path: "/dashboard/recipients" },
-  { icon: Sofa, label: "傢俱代購", path: "/dashboard/furniture" },
-  { icon: StickyNote, label: "筆記社區", path: "/dashboard/notes" },
-  { icon: Bell, label: "通知", path: "/dashboard/notifications" },
-  { icon: User, label: "個人資料", path: "/dashboard/profile" },
+// ─── Login Screen ───
+function LoginScreen() {
+  const { data: lineLoginData } = trpc.public.lineLoginUrl.useQuery({ origin: window.location.origin });
+
+  return (
+    <div className="flex items-center justify-center min-h-screen bg-background">
+      <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
+        <div className="flex flex-col items-center gap-4">
+          <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-12 w-auto object-contain" />
+          <h1 className="text-2xl font-semibold tracking-tight text-center">
+            登入小跑豬
+          </h1>
+          <p className="text-sm text-muted-foreground text-center max-w-sm">
+            請先登入以使用集運服務
+          </p>
+        </div>
+        <div className="flex flex-col gap-3 w-full">
+          <Button
+            onClick={() => { window.location.href = getLoginUrl(); }}
+            size="lg"
+            className="w-full"
+          >
+            登入 / 註冊
+          </Button>
+          {lineLoginData?.configured && lineLoginData?.url && (
+            <>
+              <div className="flex items-center gap-3">
+                <div className="flex-1 border-t" />
+                <span className="text-xs text-muted-foreground">or</span>
+                <div className="flex-1 border-t" />
+              </div>
+              <Button
+                variant="outline"
+                size="lg"
+                className="w-full bg-[#06C755] hover:bg-[#05B04C] text-white border-[#06C755] hover:border-[#05B04C]"
+                onClick={() => { window.location.href = lineLoginData.url!; }}
+              >
+                <MessageCircle className="h-5 w-5 mr-2" />
+                使用 LINE 登入
+              </Button>
+            </>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground text-center">
+          登入即表示同意我們的服務條款與隱私政策
+        </p>
+      </div>
+    </div>
+  );
+}
+
+const ALL_MENU_ITEMS = [
+  { icon: LayoutDashboard, label: "總覽", path: "/dashboard", requiresWallet: false },
+  { icon: Package, label: "我的包裹", path: "/dashboard/packages", requiresWallet: false },
+  { icon: Truck, label: "集運單", path: "/dashboard/shipments", requiresWallet: false },
+  { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true },
+  { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false },
+  { icon: Sofa, label: "傢俧代購", path: "/dashboard/furniture", requiresWallet: false },
+  { icon: StickyNote, label: "筆記社區", path: "/dashboard/notes", requiresWallet: false },
+  { icon: Bell, label: "通知", path: "/dashboard/notifications", requiresWallet: false },
+  { icon: User, label: "個人資料", path: "/dashboard/profile", requiresWallet: false },
 ];
 
 const SIDEBAR_WIDTH_KEY = "piggy-sidebar-width";
@@ -80,30 +133,7 @@ export default function UserDashboardLayout({
   }
 
   if (!user) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-          <div className="flex flex-col items-center gap-4">
-            <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-12 w-auto object-contain" />
-            <h1 className="text-2xl font-semibold tracking-tight text-center">
-              登入小跑豬
-            </h1>
-            <p className="text-sm text-muted-foreground text-center max-w-sm">
-              請先登入以使用集運服務
-            </p>
-          </div>
-          <Button
-            onClick={() => {
-              window.location.href = getLoginUrl();
-            }}
-            size="lg"
-            className="w-full"
-          >
-            登入 / 註冊
-          </Button>
-        </div>
-      </div>
-    );
+    return <LoginScreen />;
   }
 
   return (
@@ -134,8 +164,20 @@ function UserDashboardContent({
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
-  const activeMenuItem = menuItems.find((item) => item.path === location);
   const isMobile = useIsMobile();
+
+  // 讀取功能設定（錢包啟用開關）
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const featureConfig = (() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayFeeRate: 0.03 };
+    } catch { return { walletEnabled: true, ecpayFeeRate: 0.03 }; }
+  })();
+  const walletEnabled = featureConfig.walletEnabled !== false;
+
+  const menuItems = ALL_MENU_ITEMS.filter(item => !item.requiresWallet || walletEnabled);
+  const activeMenuItem = menuItems.find((item) => item.path === location);
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);

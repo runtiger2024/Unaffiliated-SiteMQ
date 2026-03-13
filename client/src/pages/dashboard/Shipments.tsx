@@ -1122,17 +1122,78 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         </div>
       )}
 
+      {/* ECPay ATM/CVS Payment Info */}
+      {(detail as any).ecpayInfo && ((detail as any).ecpayInfo.vAccount || (detail as any).ecpayInfo.paymentNo) && (
+        <div className="border-2 border-green-400 rounded-lg p-4 bg-green-50">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
+            <h4 className="font-semibold text-sm text-green-800">
+              {(detail as any).ecpayInfo.vAccount ? '🏧 ATM 虛擬帳號付款資訊' : '🏪 超商繳費代碼'}
+            </h4>
+          </div>
+          {(detail as any).ecpayInfo.vAccount ? (
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between items-center p-2 bg-white rounded border">
+                <span className="text-muted-foreground">銀行代碼</span>
+                <span className="font-mono font-bold text-lg">{(detail as any).ecpayInfo.bankCode}</span>
+              </div>
+              <div className="flex justify-between items-center p-2 bg-white rounded border">
+                <span className="text-muted-foreground">虛擬帳號</span>
+                <span className="font-mono font-bold text-lg tracking-wider">{(detail as any).ecpayInfo.vAccount}</span>
+              </div>
+              {(detail as any).ecpayInfo.expireDate && (
+                <div className="flex justify-between items-center p-2 bg-amber-50 rounded border border-amber-200">
+                  <span className="text-amber-700">繳費期限</span>
+                  <span className="font-medium text-amber-700">{new Date((detail as any).ecpayInfo.expireDate).toLocaleString('zh-TW')}</span>
+                </div>
+              )}
+              <p className="text-xs text-green-700 mt-2">請於期限內至任意 ATM 轉帳，付款後系統將自動確認。</p>
+            </div>
+          ) : (
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between items-center p-2 bg-white rounded border">
+                <span className="text-muted-foreground">繳費代碼</span>
+                <span className="font-mono font-bold text-xl tracking-widest">{(detail as any).ecpayInfo.paymentNo}</span>
+              </div>
+              {(detail as any).ecpayInfo.expireDate && (
+                <div className="flex justify-between items-center p-2 bg-amber-50 rounded border border-amber-200">
+                  <span className="text-amber-700">繳費期限</span>
+                  <span className="font-medium text-amber-700">{new Date((detail as any).ecpayInfo.expireDate).toLocaleString('zh-TW')}</span>
+                </div>
+              )}
+              {(detail as any).ecpayInfo.barcode1 && (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">條碼（可至 7-11、全家、萊爾富、OK 超商繳費）</p>
+                  <div className="font-mono text-sm space-y-1">
+                    <div className="p-1.5 bg-white rounded border text-center">{(detail as any).ecpayInfo.barcode1}</div>
+                    <div className="p-1.5 bg-white rounded border text-center">{(detail as any).ecpayInfo.barcode2}</div>
+                    <div className="p-1.5 bg-white rounded border text-center">{(detail as any).ecpayInfo.barcode3}</div>
+                  </div>
+                </div>
+              )}
+              <p className="text-xs text-green-700 mt-2">請於期限內至超商繳費，付款後系統將自動確認。</p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Payment Proof */}
       {detail.paymentProof ? (
         <div className="border rounded-lg p-4">
           <h4 className="font-medium text-sm mb-2">付款憑證</h4>
           {detail.paymentProof === "WALLET_PAY" ? (
             <p className="text-sm text-green-600 bg-green-50 p-2 rounded">此訂單已通過錢包結清</p>
+          ) : detail.paymentProof?.startsWith("ECPAY:") ? (
+            <p className="text-sm text-green-600 bg-green-50 p-2 rounded">✅ 綠界支付已完成，交易編號：{detail.paymentProof.replace("ECPAY:", "")}</p>
           ) : (
             <a href={detail.paymentProof} target="_blank" rel="noopener noreferrer" className="block">
               <img src={detail.paymentProof} alt="付款憑證" className="max-w-full rounded-lg border max-h-60 object-contain" />
             </a>
           )}
+        </div>
+      ) : detail.status === "PENDING_PAYMENT" && (detail as any).ecpayInfo?.status === "pending" ? (
+        <div className="border rounded-lg p-4 border-blue-200 bg-blue-50">
+          <p className="text-sm text-blue-700">⏳ 等待您完成付款，付款後系統將自動確認，無需上傳憑證。</p>
         </div>
       ) : detail.status === "PENDING_PAYMENT" && (
         <div className="border rounded-lg p-4 border-amber-200 bg-amber-50">

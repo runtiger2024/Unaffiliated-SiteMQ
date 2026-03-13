@@ -841,3 +841,24 @@
 - [x] 管理端更新集運單加入更多可編輯欄位（totalCbm、loadingDate）
 - [x] 管理端付款憑證顯示區分三種類型（銀行轉帳/錢包/綠界）
 - [x] v29-features.test.ts 測試通過（225 tests all passed）
+
+## V30 功能改進批次
+- [ ] 錢包隱藏開關（管理後台設定 + 前端隱藏）
+- [ ] 綠界3%手續費全域顯示
+- [ ] 錢包儲值綠界支付
+- [ ] 修復LINE設定API錯誤（data is undefined）
+- [ ] 集運單ATM/超商付款資訊顯示
+- [ ] 修復LINE綁定400錯誤
+- [ ] LINE登入/註冊功能
+
+## V30 功能改進批次
+- [x] 錢包隱藏開關（管理後台「功能設定」Tab 可開關錢包功能）
+- [x] 全域綠界支付加收3%手續費顯示（集運單付款、錢包儲值均顯示）
+- [x] 錢包儲值加入綠界支付選項（信用卡/ATM/超商代碼）
+- [x] 修復LINE設定API錯誤（getSettingByKey回傳null而非undefined）
+- [x] 集運單ECPay ATM/超商付款資訊顯示（虛擬帳號/繳費代碼/有效期限）
+- [x] 建立/api/line/callback路由（修復LINE綁定400錯誤）
+- [x] 實作LINE登入/註冊功能（未登入用戶可使用LINE登入）
+- [x] 登入頁面加入LINE登入按鈕
+- [x] Profile.tsx修復LINE綁定自動完成邏輯
+- [x] 公開路由加入LINE登入URL生成（lineLoginUrl）

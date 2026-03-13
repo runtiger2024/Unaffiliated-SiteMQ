@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield } from "lucide-react";
+import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -73,6 +73,11 @@ function AdminSettingsContent() {
     minServiceFee: 500,
   });
 
+  const [featureConfig, setFeatureConfig] = useState({
+    walletEnabled: true,
+    ecpayFeeRate: 0.03,
+  });
+
   const [memberConfig, setMemberConfig] = useState({
     memberNoPrefix: "RP",
     memberNoStart: 1079241,
@@ -108,6 +113,9 @@ function AdminSettingsContent() {
     if (settingsMap.member_config) {
       try { setMemberConfig(prev => ({ ...prev, ...(typeof settingsMap.member_config === "string" ? JSON.parse(settingsMap.member_config) : settingsMap.member_config) })); } catch {}
     }
+    if (settingsMap.feature_config) {
+      try { setFeatureConfig(prev => ({ ...prev, ...(typeof settingsMap.feature_config === "string" ? JSON.parse(settingsMap.feature_config) : settingsMap.feature_config) })); } catch {}
+    }
   }, [allSettings]);
 
   const saveSection = (key: string, value: any, category: string) => {
@@ -135,6 +143,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="announcement" className="text-xs gap-1"><Megaphone className="h-3.5 w-3.5" />公告管理</TabsTrigger>
           <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />傢俱代購</TabsTrigger>
           <TabsTrigger value="member" className="text-xs gap-1"><Shield className="h-3.5 w-3.5" />會員設定</TabsTrigger>
+          <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
         </TabsList>
 
         {/* ─── 公司資訊 ─── */}
@@ -341,6 +350,78 @@ function AdminSettingsContent() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* ─── 功能設定 ─── */}
+        <TabsContent value="features">
+          <div className="space-y-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><Wallet className="h-5 w-5 text-primary" />錢包功能設定</CardTitle>
+                <CardDescription>控制錢包相關功能的顯示與隱藏，關閉後客戶端將看不到錢包、儲值、積分等功能</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用錢包功能</Label>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端側邊欄將隱藏「錢包」選項，集運單付款也不會顯示「錢包扣款」選項</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.walletEnabled}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, walletEnabled: v }))}
+                  />
+                </div>
+                {!featureConfig.walletEnabled && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>錢包功能已關閉。客戶端將無法看到錢包餘額、儲值功能和積分資訊。集運單付款將只顯示銀行轉帳和綠界支付選項。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存功能設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><CreditCard className="h-5 w-5 text-green-600" />綠界支付手續費設定</CardTitle>
+                <CardDescription>設定使用綠界支付時加收的手續費率，此費率會在付款頁面明確告知客戶</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <SettingField label="綠界支付手續費率" description={`目前設定：${(featureConfig.ecpayFeeRate * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${(1000 * featureConfig.ecpayFeeRate).toFixed(0)}）`}>
+                  <div className="flex items-center gap-3 max-w-xs">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      max="0.1"
+                      value={featureConfig.ecpayFeeRate}
+                      onChange={(e) => setFeatureConfig(v => ({ ...v, ecpayFeeRate: Number(e.target.value) }))}
+                    />
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">
+                      = {(featureConfig.ecpayFeeRate * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                </SettingField>
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 text-blue-700 text-sm">
+                  <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium mb-1">手續費計算說明</p>
+                    <p>手續費 = 原始金額 × 手續費率，四捨五入至整數。例如：NT$1,000 × 3% = NT$30，客戶實際付款 NT$1,030。</p>
+                    <p className="mt-1">此費率適用於：集運單綠界支付、錢包儲值綠界支付。</p>
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存手續費設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         </TabsContent>
 
         {/* ─── 會員設定 ─── */}

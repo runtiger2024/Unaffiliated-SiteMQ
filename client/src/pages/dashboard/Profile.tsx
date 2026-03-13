@@ -537,6 +537,9 @@ function SecurityTab() {
 function LineBindingCard() {
   const lineStatus = trpc.line.getStatus.useQuery();
   const lineLoginUrl = trpc.line.getLoginUrl.useQuery({ origin: window.location.origin });
+  const [autoLinking, setAutoLinking] = useState(false);
+  const utils = trpc.useUtils();
+
   const unlinkMutation = trpc.line.unlinkAccount.useMutation({
     onSuccess: () => {
       toast.success("已解除 LINE 綁定");
@@ -545,14 +548,33 @@ function LineBindingCard() {
     onError: (e: any) => toast.error(e.message),
   });
 
+  const linkMutation = trpc.line.linkAccount.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`LINE 帳號綁定成功！歡迎 ${data.displayName}`);
+      lineStatus.refetch();
+      utils.auth.me.invalidate();
+      setAutoLinking(false);
+    },
+    onError: (e: any) => {
+      toast.error(`LINE 綁定失敗：${e.message}`);
+      setAutoLinking(false);
+    },
+  });
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    const state = params.get("state");
-    if (code && state) {
+    // Handle redirect back from LINE callback with line_code/line_state params
+    const lineCode = params.get("line_code");
+    const lineOrigin = params.get("line_origin");
+    if (lineCode) {
       window.history.replaceState({}, "", window.location.pathname);
+      setAutoLinking(true);
+      linkMutation.mutate({
+        code: lineCode,
+        origin: lineOrigin || window.location.origin,
+      });
     }
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const linked = lineStatus.data?.linked;
 
@@ -566,9 +588,10 @@ function LineBindingCard() {
         <CardDescription>綁定 LINE 帳號以接收即時推播通知</CardDescription>
       </CardHeader>
       <CardContent>
-        {lineStatus.isLoading ? (
+        {(lineStatus.isLoading || autoLinking) ? (
           <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> 載入中...
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {autoLinking ? "LINE 綁定中，請稍候..." : "載入中..."}
           </div>
         ) : linked ? (
           <div className="space-y-4 max-w-md">
