@@ -115,6 +115,7 @@ export const shipments = mysqlTable(
     packageCount: int("packageCount").default(0),
     trackingNumberTW: varchar("trackingNumberTW", { length: 128 }),
     paymentProof: text("paymentProof"),
+    paymentProofUploadedAt: timestamp("paymentProofUploadedAt"),
     carrierType: varchar("carrierType", { length: 32 }).default("專車派送"),
     carrierId: varchar("carrierId", { length: 64 }),
     loadingDate: timestamp("loadingDate"),

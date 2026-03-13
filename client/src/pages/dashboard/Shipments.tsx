@@ -144,6 +144,15 @@ function ShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const submitProofMutation = trpc.shipments.submitProof.useMutation({
+    onSuccess: () => {
+      toast.success("付款憑證已上傳，集運單狀態已更新為待審核");
+      utils.shipments.list.invalidate();
+      utils.shipments.getById.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const handleProofUpload = async (shipmentId: number) => {
     const file = proofInputRef.current?.files?.[0];
     if (!file) { toast.error("請選擇付款憑證照片"); return; }
@@ -151,16 +160,15 @@ function ShipmentsContent() {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("folder", "payment-proofs");
       const res = await fetch("/api/upload", { method: "POST", body: formData, credentials: "include" });
       const result = await res.json();
       if (result.url) {
-        toast.success("付款憑證已上傳");
-        utils.shipments.list.invalidate();
-        utils.shipments.getById.invalidate();
+        await submitProofMutation.mutateAsync({ id: shipmentId, proofUrl: result.url });
+      } else {
+        toast.error(result.error ?? "上傳失敗");
       }
-    } catch {
-      toast.error("上傳失敗");
+    } catch (err: any) {
+      toast.error(err?.message ?? "上傳失敗");
     } finally {
       setProofUploading(false);
     }

@@ -31,6 +31,7 @@ function AdminShipmentsContent() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
+  const [hasProofFilter, setHasProofFilter] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const [viewId, setViewId] = useState<number | null>(null);
   const [printId, setPrintId] = useState<number | null>(null);
@@ -39,7 +40,7 @@ function AdminShipmentsContent() {
   });
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined });
+  const { data, isLoading } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined, hasProof: hasProofFilter || undefined });
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, { refetchInterval: 30000 });
   const proofPendingCount = (badgeCounts as any)?.shipmentsWithProof ?? 0;
   const { data: detail, isLoading: detailLoading } = trpc.admin.shipments.getById.useQuery(
@@ -116,7 +117,7 @@ function AdminShipmentsContent() {
         {proofPendingCount > 0 && (
           <div
             className="flex items-center gap-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-red-700 cursor-pointer hover:bg-red-100 transition-colors"
-            onClick={() => { setStatusFilter("AWAITING_REVIEW"); setPage(1); }}
+            onClick={() => { setStatusFilter("AWAITING_REVIEW"); setHasProofFilter(false); setPage(1); }}
             title="有付款憑證待審核"
           >
             <ImageIcon className="h-4 w-4" />
@@ -142,10 +143,19 @@ function AdminShipmentsContent() {
           匯出 Excel
         </Button>
         <div className="flex gap-2 flex-wrap">
-          <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
+          <Button variant={!statusFilter && !hasProofFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setHasProofFilter(false); setPage(1); }}>全部</Button>
           {Object.entries(STATUS_MAP).slice(0, 5).map(([key, { label }]) => (
-            <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
+            <Button key={key} variant={statusFilter === key && !hasProofFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setHasProofFilter(false); setPage(1); }}>{label}</Button>
           ))}
+          <Button
+            variant={hasProofFilter ? "default" : "outline"}
+            size="sm"
+            className={hasProofFilter ? "" : "border-orange-300 text-orange-700 hover:bg-orange-50"}
+            onClick={() => { setHasProofFilter(!hasProofFilter); setStatusFilter(undefined); setPage(1); }}
+          >
+            <ImageIcon className="h-3.5 w-3.5 mr-1" />
+            有憑證
+          </Button>
         </div>
       </div>
 
@@ -355,8 +365,43 @@ function AdminShipmentsContent() {
                         </div>
                       </div>
                       <p className="text-xs text-muted-foreground">點擊圖片可放大查看</p>
+                      {(detail as any).paymentProofUploadedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          上傳時間：{new Date((detail as any).paymentProofUploadedAt).toLocaleString("zh-TW")}
+                        </p>
+                      )}
                     </div>
                   )}
+                </div>
+              )}
+              {/* Quick Approve/Reject for AWAITING_REVIEW */}
+              {detail.status === "AWAITING_REVIEW" && (
+                <div className="flex gap-2 pt-1">
+                  <Button
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                    onClick={() => {
+                      if (confirm(`確定審核通過集運單 ${detail.shipmentNo}？`)) {
+                        updateMutation.mutate({ id: detail.id, status: "PENDING" });
+                        setViewId(null);
+                      }
+                    }}
+                    disabled={updateMutation.isPending}
+                  >
+                    <CheckCircle2 className="h-4 w-4 mr-1" />
+                    審核通過
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    className="flex-1"
+                    onClick={() => {
+                      setRejectItem(detail);
+                      setRejectReason("");
+                      setViewId(null);
+                    }}
+                  >
+                    <XCircle className="h-4 w-4 mr-1" />
+                    退回
+                  </Button>
                 </div>
               )}
               {(detail as any).packages?.length > 0 && (

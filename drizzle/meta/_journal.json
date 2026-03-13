@@ -71,6 +71,13 @@
       "when": 1773316231461,
       "tag": "0009_bent_silvermane",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1773360046800,
+      "tag": "0010_dazzling_jack_murdock",
+      "breakpoints": true
     }
   ]
 }

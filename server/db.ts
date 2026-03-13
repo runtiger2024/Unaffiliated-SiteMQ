@@ -219,11 +219,12 @@ export async function listShipmentsByUser(userId: number, opts?: { status?: stri
   return { data, total: tot[0]?.count ?? 0 };
 }
 
-export async function listAllShipments(opts: { page: number; limit: number; status?: string; search?: string }) {
+export async function listAllShipments(opts: { page: number; limit: number; status?: string; search?: string; hasProof?: boolean }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(shipments.status, opts.status));
   if (opts.search) conds.push(or(like(shipments.shipmentNo, `%${opts.search}%`), like(shipments.recipientName, `%${opts.search}%`)));
+  if (opts.hasProof) conds.push(and(isNotNull(shipments.paymentProof), ne(shipments.paymentProof, "WALLET_PAY")));
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
     db.select().from(shipments).where(where).orderBy(desc(shipments.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),

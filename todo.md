@@ -712,3 +712,26 @@
 - [x] 儲值通知功能已整合至現有 transactions.approve/reject 流程（211 個測試通過）
 - [x] shipmentsWithProof 計數已加入 getAdminBadgeCounts（現有 badgeCounts 測試覆蓋）
 - [x] 全部 211 個測試通過（17 個測試檔案）
+
+## V24 集運單詳情快速審核 + 憑證時間戳記 + 有憑證篩選
+
+### 1. 付款憑證上傳時間戳記
+- [x] Schema: shipments 表新增 paymentProofUploadedAt 欄位（datetime nullable）
+- [x] 推送資料庫遷移（pnpm db:push）
+- [x] 後端：shipments.submitProof mutation 上傳憑證時自動記錄 paymentProofUploadedAt + 狀態改為 AWAITING_REVIEW
+- [x] 後端：listAllShipments 回傳 paymentProofUploadedAt 欄位
+- [x] 前端：AdminShipments 詳情對話框顯示憑證上傳時間
+- [x] 客戶端 Shipments.tsx：handleProofUpload 修正為先上傳 S3 再呼叫 submitProof mutation（修復憑證 URL 未儲存到資料庫的 bug）
+
+### 2. 管理端集運單詳情快速審核按鈕
+- [x] 前端：詳情對話框加入「審核通過」和「退回」按鈕（僅當 status === AWAITING_REVIEW 時顯示）
+- [x] 前端：審核後自動關閉對話框並刷新列表
+
+### 3. 集運單「有憑證」篩選按鈕
+- [x] 後端：listAllShipments 支援 hasProof?: boolean 篩選參數
+- [x] 後端：admin.shipments.list 程序新增 hasProof 輸入參數
+- [x] 前端：狀態篩選列新增「有憑證」篩選按鈕（橘色邊框，選中時變默認樣式）
+
+### 測試
+- [x] 新增 v24-proof-features.test.ts（5 個測試）
+- [x] 全部 216 個測試通過（18 個測試檔案）

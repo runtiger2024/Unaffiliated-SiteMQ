@@ -457,6 +457,24 @@ export const shipmentsRouter = router({
       return { success: true };
     }),
 
+  submitProof: protectedProcedure
+    .input(z.object({ id: z.number(), proofUrl: z.string().url() }))
+    .mutation(async ({ ctx, input }) => {
+      const shipment = await getShipmentById(input.id);
+      if (!shipment || shipment.userId !== ctx.user.id) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+      }
+      if (shipment.status !== "PENDING_PAYMENT") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單狀態不允許上傳付款憑證" });
+      }
+      await updateShipment(input.id, {
+        paymentProof: input.proofUrl,
+        paymentProofUploadedAt: new Date(),
+        status: "AWAITING_REVIEW",
+      } as any);
+      return { success: true };
+    }),
+
   batchCancel: protectedProcedure
     .input(z.object({ ids: z.array(z.number()).min(1).max(50) }))
     .mutation(async ({ ctx, input }) => {

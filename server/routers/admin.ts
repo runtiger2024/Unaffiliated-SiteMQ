@@ -146,7 +146,7 @@ export const adminRouter = router({
 
   shipments: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional() }))
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional(), hasProof: z.boolean().optional() }))
       .query(({ input }) => listAllShipments(input)),
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
