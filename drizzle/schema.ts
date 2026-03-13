@@ -119,6 +119,7 @@ export const shipments = mysqlTable(
     carrierType: varchar("carrierType", { length: 32 }).default("專車派送"),
     carrierId: varchar("carrierId", { length: 64 }),
     loadingDate: timestamp("loadingDate"),
+    feeAdjustNote: text("feeAdjustNote"),
     returnReason: text("returnReason"),
     invoiceNumber: varchar("invoiceNumber", { length: 64 }),
     invoiceDate: timestamp("invoiceDate"),

@@ -9,7 +9,8 @@ import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 
@@ -22,25 +23,26 @@ function AdminUsersContent() {
   const [search, setSearch] = useState("");
   const [editItem, setEditItem] = useState<any>(null);
   const [editForm, setEditForm] = useState({ name: "", phone: "", role: "user", level: "", isActive: true });
-  const [editRoleIds, setEditRoleIds] = useState<number[]>([]);
+
+  // Wallet adjust dialog state
+  const [walletItem, setWalletItem] = useState<any>(null);
+  const [walletForm, setWalletForm] = useState({ amount: "", note: "", type: "add" });
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.users.list.useQuery({ page, limit: 20, search: search || undefined });
   const { data: memberLevels } = trpc.memberLevels.adminList.useQuery();
-  const { data: adminRoles } = trpc.adminRoles.list.useQuery();
 
   const updateMutation = trpc.admin.users.update.useMutation({
     onSuccess: () => { toast.success("用戶已更新"); setEditItem(null); utils.admin.users.list.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 
-  const assignRoleMutation = trpc.adminRoles.assign.useMutation({
-    onSuccess: () => utils.adminRoles.getUserRoles.invalidate(),
-    onError: (e) => toast.error(e.message),
-  });
-
-  const removeRoleMutation = trpc.adminRoles.remove.useMutation({
-    onSuccess: () => utils.adminRoles.getUserRoles.invalidate(),
+  const adjustWalletMutation = trpc.admin.users.adjustWallet.useMutation({
+    onSuccess: (data) => {
+      toast.success(`錢包餘額已調整，新餘額：NT$ ${Number(data.newBalance).toLocaleString()}`);
+      setWalletItem(null);
+      setWalletForm({ amount: "", note: "", type: "add" });
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -91,6 +93,29 @@ function AdminUsersContent() {
       role: u.role ?? "user",
       level: u.level ?? "",
       isActive: u.isActive !== false,
+    });
+  };
+
+  const openWalletAdjust = (u: any) => {
+    setWalletItem(u);
+    setWalletForm({ amount: "", note: "", type: "add" });
+  };
+
+  const handleWalletSubmit = () => {
+    const amt = parseFloat(walletForm.amount);
+    if (!walletForm.amount || isNaN(amt) || amt <= 0) {
+      toast.error("請輸入有效的調整金額（大於 0）");
+      return;
+    }
+    if (!walletForm.note.trim()) {
+      toast.error("請填寫調整原因");
+      return;
+    }
+    const finalAmount = walletForm.type === "add" ? amt : -amt;
+    adjustWalletMutation.mutate({
+      userId: walletItem.id,
+      amount: finalAmount,
+      note: walletForm.note.trim(),
     });
   };
 
@@ -150,8 +175,17 @@ function AdminUsersContent() {
                   <td className="py-3 text-muted-foreground text-xs">{new Date(u.createdAt).toLocaleDateString("zh-TW")}</td>
                   <td className="py-3">
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(u)}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="編輯用戶" onClick={() => openEdit(u)}>
                         <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-emerald-600"
+                        title="調整錢包餘額"
+                        onClick={() => openWalletAdjust(u)}
+                      >
+                        <Wallet className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
@@ -305,6 +339,101 @@ function AdminUsersContent() {
               )}
             </TabsContent>
           </Tabs>
+        </DialogContent>
+      </Dialog>
+
+      {/* Wallet Adjust Dialog */}
+      <Dialog open={!!walletItem} onOpenChange={(o) => { if (!o) { setWalletItem(null); setWalletForm({ amount: "", note: "", type: "add" }); } }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wallet className="h-5 w-5 text-emerald-600" />
+              調整錢包餘額
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="bg-muted/50 rounded-lg p-3 text-sm">
+              <p className="text-muted-foreground">用戶</p>
+              <p className="font-semibold">{walletItem?.name || walletItem?.email}</p>
+              <p className="font-mono text-xs text-primary">{walletItem?.memberNo}</p>
+            </div>
+
+            <div>
+              <Label className="mb-2 block">調整方向</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWalletForm(f => ({ ...f, type: "add" }))}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                    walletForm.type === "add"
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700"
+                      : "border-border hover:bg-muted/50"
+                  }`}
+                >
+                  <Plus className="h-4 w-4" />
+                  增加餘額
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWalletForm(f => ({ ...f, type: "deduct" }))}
+                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                    walletForm.type === "deduct"
+                      ? "border-red-500 bg-red-50 text-red-700"
+                      : "border-border hover:bg-muted/50"
+                  }`}
+                >
+                  <Minus className="h-4 w-4" />
+                  扣減餘額
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <Label>調整金額 (NT$)</Label>
+              <Input
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder="請輸入金額"
+                value={walletForm.amount}
+                onChange={(e) => setWalletForm(f => ({ ...f, amount: e.target.value }))}
+                className="mt-1"
+              />
+            </div>
+
+            <div>
+              <Label>調整原因 <span className="text-destructive">*</span></Label>
+              <Textarea
+                placeholder="請說明調整原因（此說明會顯示在客戶的交易記錄中）"
+                value={walletForm.note}
+                onChange={(e) => setWalletForm(f => ({ ...f, note: e.target.value }))}
+                rows={3}
+                className="mt-1"
+              />
+            </div>
+
+            {walletForm.amount && parseFloat(walletForm.amount) > 0 && (
+              <div className={`rounded-lg p-3 text-sm ${walletForm.type === "add" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-red-50 text-red-700 border border-red-200"}`}>
+                <p className="font-medium">
+                  {walletForm.type === "add" ? "＋" : "－"} NT$ {parseFloat(walletForm.amount || "0").toLocaleString()}
+                </p>
+                <p className="text-xs mt-0.5 opacity-80">
+                  {walletForm.type === "add" ? "將增加客戶錢包餘額" : "將扣減客戶錢包餘額"}
+                </p>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button
+              onClick={handleWalletSubmit}
+              disabled={adjustWalletMutation.isPending}
+              className={walletForm.type === "add" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"}
+            >
+              {adjustWalletMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              確認調整
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

@@ -172,9 +172,12 @@ function AdminDashboardContent({
     const bc: any = badgeCounts;
     return {
       "/admin/packages": Number(bc.packages || 0),
+      // Show total AWAITING_REVIEW shipments (new applications + those with proof)
       "/admin/shipments": Number(bc.shipments || 0),
+      // Show payment proof pending count on transfers page
+      "/admin/transfers": Number(bc.transfers || 0) + Number(bc.shipmentsWithProof || 0),
       "/admin/wallet": Number(bc.transactions || 0),
-      "/admin/transfers": Number(bc.transfers || 0),
+      "/admin/payments": Number(bc.payments || 0),
       "/admin/furniture": Number(bc.furnitureOrders || 0),
     };
   }, [badgeCounts]);

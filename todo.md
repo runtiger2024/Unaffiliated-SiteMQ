@@ -876,3 +876,28 @@
 - [x] 包裹狀態「已出貨」改名為「已集運」（全域）
 - [x] 集運單狀態改名：待處理→已審核、處理中→已裝櫃、已出貨→派送中
 - [x] 收件人與地址管理去重複（移除個人資料的地址管理Tab，改為引導至收件人頁面）
+
+## V32 四項功能實作
+
+### 1. 管理端變更客戶錢包餘額
+- [x] 後端：admin.users.adjustWallet procedure（加減餘額 + 備註，記錄 ADMIN_ADJUST 交易）
+- [x] 前端：AdminUsers 用戶管理頁加入「調整錢包」按鈕和對話框（顯示目前餘額、輸入調整金額/備註）
+
+### 2. 管理端修改集運單價格
+- [x] Schema：shipments 表新增 feeAdjustNote 欄位（價格調整備註）
+- [x] 資料庫遷移：pnpm db:push
+- [x] 後端：admin.shipments.updateStatus 已支援 totalCost，補充 feeAdjustNote 欄位傳遞
+- [x] 前端：AdminShipments 編輯對話框加入「價格調整備註」欄位，並顯示原始費用 vs 調整後費用
+- [x] 前端：集運單詳情對話框顯示價格調整備註（若有）
+
+### 3. 推薦碼分享連結 + 自動綁定
+- [x] 前端：Profile.tsx 推薦碼區塊新增「複製邀請連結」按鈕（連結格式：/?ref=RPXXXXXXX）
+- [x] 前端：Home.tsx 讀取 URL ref 參數並存入 localStorage，登入按鈕將 refCode 帶入 OAuth state
+- [x] 後端：OAuth callback 解析 state JSON，新用戶首次登入時自動綁定 referrerId
+- [ ] 後端：LINE 登入/註冊流程同樣支援 ref 參數自動綁定（待實作）
+
+### 4. 管理端側邊欄紅點提醒完善
+- [x] 確認現有 badgeCounts 已包含 shipments（AWAITING_REVIEW）和 shipmentsWithProof
+- [x] 後端：新增 payments 計數到 badgeCounts
+- [x] 前端：AdminDashboardLayout badgeMap 更新：集運單頁面顯示 AWAITING_REVIEW 總數，轉帳對帳頁面加入 shipmentsWithProof，付款管理頁面加入 payments 計數
+- [x] 測試：TypeScript 編譯通過，紅點連結正確

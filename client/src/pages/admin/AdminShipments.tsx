@@ -37,7 +37,7 @@ function AdminShipmentsContent() {
   const [printId, setPrintId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
     status: "", adminNote: "", totalCost: "", totalWeight: "", totalCbm: "",
-    trackingNumberTW: "", loadingDate: "",
+    trackingNumberTW: "", loadingDate: "", feeAdjustNote: "",
   });
 
   const utils = trpc.useUtils();
@@ -332,6 +332,7 @@ function AdminShipmentsContent() {
                         totalCbm: s.totalCbm ?? "",
                         trackingNumberTW: s.trackingNumberTW ?? "",
                         loadingDate: s.loadingDate ? new Date(s.loadingDate).toISOString().split("T")[0] : "",
+                        feeAdjustNote: s.feeAdjustNote ?? "",
                       });
                     }} title="編輯"><Edit className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
@@ -423,11 +424,34 @@ function AdminShipmentsContent() {
                 {editItem.totalCost && <p className="text-xs mt-1">目前費用：<span className="font-medium text-primary">NT$ {Number(editItem.totalCost).toLocaleString()}</span></p>}
               </div>
             )}
+            {/* Fee Adjust Note */}
+            {editForm.totalCost !== String(editItem?.totalCost ?? "") && (
+              <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
+                <div className="flex items-center gap-1.5 text-amber-700 text-sm font-medium">
+                  <span>⚠</span> 價格調整備註
+                </div>
+                <div>
+                  <Label className="text-xs text-amber-700">調整原因 <span className="text-destructive">*</span></Label>
+                  <Textarea
+                    value={editForm.feeAdjustNote}
+                    onChange={(e) => setEditForm(f => ({ ...f, feeAdjustNote: e.target.value }))}
+                    rows={2}
+                    placeholder="請說明調整價格的原因（客戶會收到通知）..."
+                    className="mt-1 border-amber-300 focus:border-amber-500"
+                  />
+                </div>
+              </div>
+            )}
             {/* Admin Note */}
             <div><Label>管理員備註</Label><Textarea value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
               <Button onClick={() => {
+                const costChanged = editForm.totalCost !== String(editItem?.totalCost ?? "");
+                if (costChanged && !editForm.feeAdjustNote.trim()) {
+                  toast.error("調整價格時必須填寫調整原因");
+                  return;
+                }
                 updateMutation.mutate({
                   id: editItem.id,
                   status: editForm.status,
@@ -437,6 +461,7 @@ function AdminShipmentsContent() {
                   totalCbm: editForm.totalCbm ? parseFloat(editForm.totalCbm) : undefined,
                   trackingNumberTW: editForm.trackingNumberTW || undefined,
                   loadingDate: editForm.loadingDate || undefined,
+                  feeAdjustNote: editForm.feeAdjustNote || undefined,
                 });
               }} disabled={updateMutation.isPending}>
                 {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
@@ -497,6 +522,12 @@ function AdminShipmentsContent() {
                   {(detail as any).totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{(detail as any).totalCbm} CBM</span></div>}
                   {detail.totalCost && <div><span className="text-muted-foreground">總費用：</span><span className="font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span></div>}
                   {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span><span className="font-mono">{detail.trackingNumberTW}</span></div>}
+                  {(detail as any).feeAdjustNote && (
+                    <div className="col-span-2 mt-1 bg-amber-50 border border-amber-200 rounded p-2">
+                      <span className="text-amber-700 text-xs font-medium">⚠ 價格調整備註：</span>
+                      <span className="text-amber-800 text-xs ml-1">{(detail as any).feeAdjustNote}</span>
+                    </div>
+                  )}
                 </div>
               </div>
               {/* Payment Proof Section */}

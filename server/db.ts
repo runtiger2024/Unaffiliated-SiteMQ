@@ -863,6 +863,7 @@ export async function getAdminBadgeCounts() {
     pendingTransfers,
     pendingFurniture,
     shipmentsWithProof,
+    pendingPayments,
   ] = await Promise.all([
     db.select({ count: count() }).from(packages).where(eq(packages.status, "UNCLAIMED")),
     db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
@@ -871,16 +872,20 @@ export async function getAdminBadgeCounts() {
     db.select({ count: count() }).from(bankTransfers).where(eq(bankTransfers.status, "pending")),
     db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
     db.select({ count: count() }).from(shipments).where(and(eq(shipments.status, "AWAITING_REVIEW"), isNotNull(shipments.paymentProof), ne(shipments.paymentProof, "WALLET_PAY"))),
+    db.select({ count: count() }).from(payments).where(eq(payments.status, "pending")),
   ]);
   return {
     packages: (unclaimedPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
     unclaimedPackages: unclaimedPkgs[0]?.count ?? 0,
     forecastPackages: forecastPkgs[0]?.count ?? 0,
+    // shipments = new applications (AWAITING_REVIEW without proof)
+    // shipmentsWithProof = payment proof uploaded and awaiting review
     shipments: pendingShipments[0]?.count ?? 0,
     shipmentsWithProof: shipmentsWithProof[0]?.count ?? 0,
     transactions: pendingTransactions[0]?.count ?? 0,
     transfers: pendingTransfers[0]?.count ?? 0,
     furnitureOrders: pendingFurniture[0]?.count ?? 0,
+    payments: pendingPayments[0]?.count ?? 0,
   };
 }
 

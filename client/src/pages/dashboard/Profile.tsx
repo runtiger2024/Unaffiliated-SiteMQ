@@ -204,16 +204,31 @@ function BasicProfileTab() {
                 <span className="font-mono">{(user as any)?.memberNo || (user as any)?.referralCode || "-"}</span>
                 <span className="text-xs text-muted-foreground">(即會員編號)</span>
                 {((user as any)?.memberNo || (user as any)?.referralCode) && (
-                  <Button
-                    variant="ghost" size="icon" className="h-6 w-6"
-                    onClick={() => {
-                      const code = (user as any).memberNo || (user as any).referralCode;
-                      navigator.clipboard.writeText(code);
-                      toast.success("推薦碼已複製");
-                    }}
-                  >
-                    <Copy className="h-3 w-3" />
-                  </Button>
+                  <>
+                    <Button
+                      variant="ghost" size="icon" className="h-6 w-6"
+                      title="複製推薦碼"
+                      onClick={() => {
+                        const code = (user as any).memberNo || (user as any).referralCode;
+                        navigator.clipboard.writeText(code);
+                        toast.success("推薦碼已複製");
+                      }}
+                    >
+                      <Copy className="h-3 w-3" />
+                    </Button>
+                    <Button
+                      variant="outline" size="sm" className="h-6 text-xs px-2"
+                      title="複製邀請連結"
+                      onClick={() => {
+                        const code = (user as any).memberNo || (user as any).referralCode;
+                        const link = `${window.location.origin}/?ref=${code}`;
+                        navigator.clipboard.writeText(link);
+                        toast.success("邀請連結已複製！分享給好友即可自動綁定推薦關係");
+                      }}
+                    >
+                      🔗 複製邀請連結
+                    </Button>
+                  </>
                 )}
               </div>
             </div>

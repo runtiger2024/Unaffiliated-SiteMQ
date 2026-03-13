@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import SEOHead from "@/components/SEOHead";
@@ -71,7 +71,7 @@ function Navbar() {
           {isAuthenticated ? (
             <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
           ) : (
-            <Button size="sm" onClick={() => { window.location.href = getLoginUrl(); }}>會員登入</Button>
+            <Button size="sm" onClick={() => { window.location.href = getLoginUrl("/", localStorage.getItem("pendingRefCode") || undefined); }}>會員登入</Button>
           )}
           <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -327,7 +327,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
   const handleForecast = async () => {
     if (!isAuthenticated) {
       toast.error("請先登入會員才能預報包裹");
-      window.location.href = getLoginUrl();
+      window.location.href = getLoginUrl("/", localStorage.getItem("pendingRefCode") || undefined);
       return;
     }
     setIsForecastLoading(true);
@@ -685,6 +685,16 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
 export default function Home() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
+
+  // Capture referral code from URL ?ref=XXXX and store in localStorage for OAuth flow
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const refCode = params.get("ref");
+    if (refCode) {
+      localStorage.setItem("pendingRefCode", refCode);
+    }
+  }, []);
+
   const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
   const calculateMutation = trpc.calculator.calculateSea.useMutation();
 

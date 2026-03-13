@@ -52,6 +52,52 @@ export const adminRouter = router({
         await createActivityLog({ action: "UPDATE_USER", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    adjustWallet: adminProcedure
+      .input(z.object({
+        userId: z.number(),
+        amount: z.number().refine(v => v !== 0, { message: "調整金額不可為 0" }),
+        note: z.string().min(1, "請填寫調整原因"),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { userId, amount, note } = input;
+        const user = await getUserById(userId);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+        const wallet = await getOrCreateWallet(userId);
+        const absAmount = Math.abs(amount).toFixed(2);
+        let updatedWallet;
+        if (amount > 0) {
+          updatedWallet = await atomicAddBalance(wallet.id, absAmount);
+        } else {
+          updatedWallet = await atomicDeductBalance(wallet.id, absAmount);
+          if (!updatedWallet) throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法扣款" });
+        }
+        const balanceBefore = wallet.balance;
+        const balanceAfter = updatedWallet!.balance;
+        await createTransaction({
+          walletId: wallet.id,
+          type: "ADMIN_ADJUST",
+          amount: amount.toFixed(2),
+          status: "COMPLETED",
+          description: `管理員調整：${note}`,
+          balanceBefore: String(balanceBefore),
+          balanceAfter: String(balanceAfter),
+        });
+        await createNotification({
+          userId,
+          title: amount > 0 ? "錢包餘額增加" : "錢包餘額調整",
+          message: `管理員已調整您的錢包餘額 ${amount > 0 ? "+" : ""}NT$${amount.toLocaleString()}。原因：${note}`,
+          type: "wallet",
+          link: "/dashboard/wallet",
+        });
+        await createActivityLog({
+          action: "ADJUST_WALLET",
+          targetId: String(userId),
+          details: JSON.stringify({ amount, note, balanceBefore, balanceAfter }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true, newBalance: balanceAfter };
+      }),
   }),
 
   packages: router({
@@ -167,11 +213,15 @@ export const adminRouter = router({
         trackingNumberTW: z.string().optional(),
         loadingDate: z.string().optional(),
         returnReason: z.string().optional(),
+        feeAdjustNote: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const { id, loadingDate, ...data } = input;
         const updateData: any = { ...data };
         if (loadingDate) updateData.loadingDate = new Date(loadingDate);
+        // Log fee adjustment if totalCost changed and note provided
+        const shipmentBefore = await getShipmentById(id);
+        const feeChanged = input.totalCost !== undefined && shipmentBefore && Number(shipmentBefore.totalCost) !== input.totalCost;
 
         const statusMessages: Record<string, string> = {
           PENDING: "您的集運單已審核通過，正在安排處理",
@@ -191,6 +241,27 @@ export const adminRouter = router({
         }
 
         await updateShipment(id, updateData);
+
+        // Notify user if fee was changed
+        if (feeChanged && shipmentBefore) {
+          const oldFee = Number(shipmentBefore.totalCost || 0);
+          const newFee = input.totalCost!;
+          const noteText = input.feeAdjustNote ? `（備註：${input.feeAdjustNote}）` : "";
+          await createNotification({
+            userId: shipmentBefore.userId,
+            title: "集運單費用已調整",
+            message: `您的集運單 ${shipmentBefore.shipmentNo} 費用已由 NT$${oldFee.toLocaleString()} 調整為 NT$${newFee.toLocaleString()}${noteText}`,
+            type: "SHIPMENT",
+            link: "/dashboard/shipments",
+          });
+          await createActivityLog({
+            action: "ADJUST_SHIPMENT_FEE",
+            targetId: String(id),
+            details: JSON.stringify({ shipmentNo: shipmentBefore.shipmentNo, oldFee, newFee, note: input.feeAdjustNote }),
+            userId: ctx.user.id,
+            userEmail: ctx.user.email ?? "",
+          });
+        }
 
         // When admin cancels a shipment, release packages back to RECEIVED
         if (input.status === "CANCELLED" && shipment) {
