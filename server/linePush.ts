@@ -98,15 +98,19 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
 /**
  * Build a LINE Flex Message bubble from a plain text message.
  * Parses lines like "Key：Value" into a table layout inside the card body.
+ * If VITE_APP_LOGO env var is set, shows brand logo image in header.
  */
 function buildFlexMessage(opts: {
   event: LinePushEvent;
   title: string;
   message: string;
   actionUrl?: string;
+  logoUrl?: string;
 }): object {
   const color = EVENT_COLORS[opts.event] ?? "#1E88E5";
   const icon = EVENT_ICONS[opts.event] ?? "📢";
+  // Brand logo URL from env var or passed in opts
+  const logoUrl = opts.logoUrl || process.env.VITE_APP_LOGO || "";
 
   // Parse message into lines, split "key：value" pairs
   const rawLines = opts.message
@@ -206,12 +210,25 @@ function buildFlexMessage(opts: {
             type: "box",
             layout: "horizontal",
             contents: [
-              {
-                type: "text",
-                text: icon,
-                size: "xl",
-                flex: 0,
-              },
+              // 如果有 Logo URL，顯示品牌圖片；否則顯示 emoji icon
+              ...(logoUrl ? [
+                {
+                  type: "image",
+                  url: logoUrl,
+                  size: "xxs",
+                  flex: 0,
+                  aspectMode: "fit",
+                  aspectRatio: "1:1",
+                  margin: "none",
+                }
+              ] : [
+                {
+                  type: "text",
+                  text: icon,
+                  size: "xl",
+                  flex: 0,
+                }
+              ]),
               {
                 type: "text",
                 text: opts.title,

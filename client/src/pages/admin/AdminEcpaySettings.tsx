@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { CreditCard, Save, TestTube, ShieldCheck } from "lucide-react";
+import { CreditCard, Save, TestTube, ShieldCheck, AlertTriangle, Info } from "lucide-react";
 
 const ECPAY_KEYS = [
   { key: "ecpay_merchant_id", label: "特店編號 (MerchantID)", placeholder: "例：2000132" },
@@ -81,6 +81,33 @@ export default function AdminEcpaySettings() {
             {isTestMode ? <><TestTube className="w-3 h-3 mr-1" /> 測試模式</> : <><ShieldCheck className="w-3 h-3 mr-1" /> 正式模式</>}
           </Badge>
         </div>
+
+        {/* 正式環境警告 */}
+        {!isTestMode && (
+          <div className="flex items-start gap-3 p-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold text-amber-800 dark:text-amber-400">目前為正式環境—真實金流已啟用</p>
+              <p className="text-amber-700 dark:text-amber-500 mt-1">正式環境的付款會真實扣款。請確認 MerchantID、HashKey、HashIV 均為綠界正式帳號的資料，而非測試帳號資料。</p>
+            </div>
+          </div>
+        )}
+
+        {/* 正式環境設定步驟說明 */}
+        <Card className="border-blue-200 dark:border-blue-800">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base"><Info className="w-4 h-4 text-blue-600" /> 正式環境設定步驟</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-2 text-sm text-muted-foreground list-decimal list-inside">
+              <li>登入綠界 <a href="https://vendor.ecpay.com.tw" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">vendor.ecpay.com.tw</a> 正式帳號</li>
+              <li>從「帳號管理 → API 金鑰管理」取得正式 <strong>MerchantID</strong>、<strong>HashKey</strong>、<strong>HashIV</strong></li>
+              <li>將三組數值填入下方表單，並將「環境模式」切換為「正式環境」</li>
+              <li>點擊「儲存所有設定」後，以小額訂單實際測試跟轉至綠界付款頁面</li>
+              <li>測試成功後即可正式上線</li>
+            </ol>
+          </CardContent>
+        </Card>
 
         {/* 綠界設定 */}
         <Card>

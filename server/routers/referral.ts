@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { router, protectedProcedure } from "../_core/trpc";
+import { router, protectedProcedure, publicProcedure } from "../_core/trpc";
 import {
   getUserById, updateUserProfile, getUserByReferralCode,
   createReferralReward, listReferralRewards,
@@ -16,6 +16,22 @@ import { eq, sql } from "drizzle-orm";
  * 用戶可以直接用會員編號作為推薦碼分享給好友
  */
 export const referralRouter = router({
+  // ─── 公開取得推薦獎勵規則設定（客戶端顯示用）───
+  getConfig: publicProcedure.query(async () => {
+    const memberConfigSetting = await getSettingByKey("member_config");
+    let memberConfig: any = {};
+    if (memberConfigSetting?.value) {
+      try { memberConfig = JSON.parse(memberConfigSetting.value); } catch {}
+    }
+    return {
+      enableReferral: memberConfig.enableReferral !== false,
+      referrerPoints: Number(memberConfig.referrerPoints) || 100,
+      refereePoints: Number(memberConfig.refereePoints) || 50,
+      pointsPerShipment: Number(memberConfig.pointsPerShipment) || 10,
+      maxMonthlyReferralPoints: Number(memberConfig.maxMonthlyReferralPoints) || 1000,
+    };
+  }),
+
   // ─── 取得我的推薦資訊（會員編號即推薦碼）───
   getMyCode: protectedProcedure
     .query(async ({ ctx }) => {
@@ -66,12 +82,16 @@ export const referralRouter = router({
       if (!referrer) throw new Error("推薦碼不存在，請確認會員編號是否正確");
       if (referrer.id === ctx.user.id) throw new Error("不能使用自己的推薦碼");
 
-      // 取得推薦獎勵設定
-      const rewardSetting = await getSettingByKey("referral_reward_points");
-      const rewardPoints = rewardSetting ? parseInt(rewardSetting.value) : 50;
-
-      const referredRewardSetting = await getSettingByKey("referral_referred_reward_points");
-      const referredRewardPoints = referredRewardSetting ? parseInt(referredRewardSetting.value) : 30;
+      // 取得推薦獎勵設定（從 member_config JSON 讀取，與管理後台設定一致）
+      const memberConfigSetting = await getSettingByKey("member_config");
+      let memberConfig: any = {};
+      if (memberConfigSetting?.value) {
+        try { memberConfig = JSON.parse(memberConfigSetting.value); } catch {}
+      }
+      // 推薦者獎勵積分（預設 100）
+      const rewardPoints = Number(memberConfig.referrerPoints) || 100;
+      // 被推薦者獎勵積分（預設 50）
+      const referredRewardPoints = Number(memberConfig.refereePoints) || 50;
 
       // 更新被推薦者的 referrerId
       await updateUserProfile(ctx.user.id, { referrerId: referrer.id });

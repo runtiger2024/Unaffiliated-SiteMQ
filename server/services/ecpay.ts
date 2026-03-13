@@ -11,18 +11,22 @@ async function getEcpayConfig() {
   const merchantId = await getSettingByKey("ecpay_merchant_id");
   const hashKey = await getSettingByKey("ecpay_hash_key");
   const hashIv = await getSettingByKey("ecpay_hash_iv");
-  const isTestMode = await getSettingByKey("ecpay_test_mode");
+  // ecpay_mode 儲存 "production" 或 "test"（與管理後台 AdminEcpaySettings 一致）
+  const ecpayMode = await getSettingByKey("ecpay_mode");
 
   if (!merchantId || !hashKey || !hashIv) {
-    throw new Error("綠界金流 API 尚未設定，請至管理後台設定 MerchantID/HashKey/HashIV");
+    throw new Error("綠界金流 API 尚未設定，請至管理後台「金流設定」填入 MerchantID/HashKey/HashIV");
   }
+
+  // 預設為測試模式，只有明確設定為 "production" 才使用正式環境
+  const isTestMode = ecpayMode?.value !== "production";
 
   return {
     merchantId: merchantId.value,
     hashKey: hashKey.value,
     hashIv: hashIv.value,
-    isTestMode: isTestMode?.value === "true",
-    baseUrl: isTestMode?.value === "true"
+    isTestMode,
+    baseUrl: isTestMode
       ? "https://payment-stage.ecpay.com.tw"
       : "https://payment.ecpay.com.tw",
   };

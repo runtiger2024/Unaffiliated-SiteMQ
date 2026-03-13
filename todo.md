@@ -1002,3 +1002,13 @@
 - [x] 後端新增 auth.needsEmail query（判斷當前用戶是否需要填寫 email）
 - [x] 前端 App.tsx 全域攔截：已登入但無 email 的用戶強制顯示 EmailRequiredModal
 - [x] 客戶端紅點提醒全面盤點：未讀通知、待付款集運單、待上傳憑證、推薦獎勵待領取
+
+## V42 推薦獎勵規則設定 + LINE Logo 整合 + 綠界正式環境
+
+- [x] 分析推薦獎勵硬編碼位置（referral.ts / db.ts）
+- [x] 後端：新增推薦獎勵設定到 SystemSetting（referral_reward_amount、referral_reward_type）
+- [x] 後端：推薦獎勵計算改為讀取系統設定動態金額
+- [x] 管理端：推薦獎勵設定 UI（在系統設定頁面新增「推薦獎勵設定」區塊）
+- [x] LINE Flex Message：讀取 VITE_APP_LOGO 環境變數作為卡片標頭 Logo
+- [x] 管理端：綠界設定頁面加入「正式/測試環境切換」說明與目前環境狀態顯示
+- [x] 測試：新增推薦獎勵設定相關測試

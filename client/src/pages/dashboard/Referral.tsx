@@ -23,6 +23,8 @@ export default function Referral() {
   const { data: rewards } = trpc.referral.myRewards.useQuery();
   const { data: myReferrer } = trpc.referral.myReferrer.useQuery();
   const { data: myReferredUsers } = trpc.referral.myReferredUsers.useQuery();
+  // 推薦獎勵規則設定（從管理後台動態讀取）
+  const { data: referralConfig } = trpc.referral.getConfig.useQuery();
 
   const useCodeMutation = trpc.referral.useCode.useMutation({
     onSuccess: (data) => {
@@ -247,7 +249,7 @@ export default function Referral() {
           <CardHeader>
             <CardTitle className="text-lg">推薦獎勵規則</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
                 <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold flex-shrink-0">1</div>
@@ -271,6 +273,27 @@ export default function Referral() {
                 </div>
               </div>
             </div>
+            {/* 動態獎勵金額顯示（從管理後台讀取） */}
+            {referralConfig && (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
+                <div className="text-center p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30">
+                  <p className="text-2xl font-bold text-amber-600">{referralConfig.referrerPoints}</p>
+                  <p className="text-xs text-muted-foreground mt-1">推薦者獲得積分</p>
+                </div>
+                <div className="text-center p-3 rounded-lg bg-green-50 dark:bg-green-950/30">
+                  <p className="text-2xl font-bold text-green-600">{referralConfig.refereePoints}</p>
+                  <p className="text-xs text-muted-foreground mt-1">新會員獲得積分</p>
+                </div>
+                <div className="text-center p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30">
+                  <p className="text-2xl font-bold text-blue-600">{referralConfig.pointsPerShipment}</p>
+                  <p className="text-xs text-muted-foreground mt-1">每筆集運單獎勵</p>
+                </div>
+                <div className="text-center p-3 rounded-lg bg-purple-50 dark:bg-purple-950/30">
+                  <p className="text-2xl font-bold text-purple-600">{referralConfig.maxMonthlyReferralPoints}</p>
+                  <p className="text-xs text-muted-foreground mt-1">每月上限積分</p>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
