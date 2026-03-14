@@ -9,15 +9,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle } from "lucide-react";
-import { format } from "date-fns";
 
-const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "待審核", variant: "secondary" },
-  reviewing: { label: "審核中", variant: "outline" },
-  approved: { label: "已確認", variant: "default" },
-  confirmed: { label: "已確認", variant: "default" },
-  rejected: { label: "已拒絕", variant: "destructive" },
-};
+import { TRANSFER_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminTransfers() {
   const [page, setPage] = useState(1);
@@ -100,8 +95,8 @@ export default function AdminTransfers() {
                           · 帳號末五碼：{t.accountLast5 || "-"}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {format(new Date(t.createdAt), "yyyy/MM/dd HH:mm")}
-                          {t.transferDate && ` · 轉帳日期：${format(new Date(t.transferDate), "yyyy/MM/dd")}`}
+                          {formatDate(t.createdAt)}
+                          {t.transferDate && ` · 轉帳日期：${formatDateShort(t.transferDate)}`}
                         </p>
                         {t.rejectReason && (
                           <p className="text-xs text-red-600">拒絕原因：{t.rejectReason}</p>
@@ -134,13 +129,7 @@ export default function AdminTransfers() {
           </div>
         )}
 
-        {total > 20 && (
-          <div className="flex justify-center gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-            <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-            <Button variant="outline" size="sm" disabled={page * 20 >= total} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-          </div>
-        )}
+        <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
       </div>
 
       {/* 拒絕 Dialog */}

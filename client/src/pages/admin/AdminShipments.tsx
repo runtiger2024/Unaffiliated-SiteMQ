@@ -12,16 +12,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 
-const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700" },
-  AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
-  PENDING: { label: "已審核", color: "bg-blue-100 text-blue-700" },
-  PROCESSING: { label: "已裝櫃", color: "bg-indigo-100 text-indigo-700" },
-  SHIPPED: { label: "派送中", color: "bg-purple-100 text-purple-700" },
-  DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700" },
-  CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700" },
-  RETURNED: { label: "已退回", color: "bg-red-100 text-red-700" },
-};
+import { SHIPMENT_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminShipments() {
   return <AdminDashboardLayout><AdminShipmentsContent /></AdminDashboardLayout>;
@@ -321,7 +314,7 @@ function AdminShipmentsContent() {
                     </span>
                   </td>
                   <td className="py-3">{s.totalCost ? `NT$ ${s.totalCost}` : "-"}</td>
-                  <td className="py-3 text-muted-foreground text-xs">{new Date(s.createdAt).toLocaleDateString("zh-TW")}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(s.createdAt)}</td>
                   <td className="py-3 flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewId(s.id)} title="查看詳情"><Eye className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => {
@@ -369,13 +362,7 @@ function AdminShipmentsContent() {
               ))}
             </tbody>
           </table>
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} / {Math.ceil(total / 20)} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">
@@ -490,7 +477,7 @@ function AdminShipmentsContent() {
                     </span>
                   </div>
                   <div><span className="text-muted-foreground">建立時間：</span>{detail.createdAt ? new Date(detail.createdAt).toLocaleString("zh-TW") : "-"}</div>
-                  {detail.loadingDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{new Date(detail.loadingDate).toLocaleDateString("zh-TW")}</div>}
+                  {detail.loadingDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{formatDateShort(detail.loadingDate)}</div>}
                   {detail.carrierType && <div><span className="text-muted-foreground">配送方式：</span>{detail.carrierType}</div>}
                   {detail.paymentMethod && <div><span className="text-muted-foreground">付款方式：</span>{
                     detail.paymentMethod === "TRANSFER" ? "銀行轉帳" :
@@ -1092,8 +1079,8 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         <div style={{ display: "flex", justifyContent: "space-between", fontSize: "11px", color: "#555", marginTop: "4px" }}>
           <span>集運單號：<strong>{detail.shipmentNo}</strong></span>
           <span>狀態：{detail.status === "PENDING" ? "已審核" : detail.status === "PROCESSING" ? "已裝櫃" : detail.status === "SHIPPED" ? "派送中" : detail.status === "DELIVERED" ? "已送達" : detail.status}</span>
-          <span>建立日期：{new Date(detail.createdAt).toLocaleDateString("zh-TW")}</span>
-          {detail.loadingDate && <span>裝櫃日期：{new Date(detail.loadingDate).toLocaleDateString("zh-TW")}</span>}
+          <span>建立日期：{formatDateShort(detail.createdAt)}</span>
+          {detail.loadingDate && <span>裝櫃日期：{formatDateShort(detail.loadingDate)}</span>}
         </div>
       </div>
 

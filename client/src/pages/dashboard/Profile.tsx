@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function Profile() {
   return <UserDashboardLayout><ProfileContent /></UserDashboardLayout>;
@@ -300,7 +301,7 @@ function BasicProfileTab() {
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">註冊時間</span>
-              <span>{user?.createdAt ? new Date(user.createdAt).toLocaleDateString("zh-TW") : "-"}</span>
+              <span>{user?.createdAt ? formatDateShort(user.createdAt) : "-"}</span>
             </div>
           </div>
         </CardContent>
@@ -630,7 +631,7 @@ function LineBindingCard() {
               <div className="flex-1">
                 <p className="font-medium text-sm">{lineStatus.data?.displayName}</p>
                 <p className="text-xs text-muted-foreground">
-                  已綁定 {lineStatus.data?.linkedAt ? new Date(lineStatus.data.linkedAt).toLocaleDateString("zh-TW") : ""}
+                  已綁定 {lineStatus.data?.linkedAt ? formatDateShort(lineStatus.data.linkedAt) : ""}
                 </p>
               </div>
               <Button

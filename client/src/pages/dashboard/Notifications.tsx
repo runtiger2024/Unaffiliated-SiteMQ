@@ -4,6 +4,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Bell, Loader2, CheckCheck } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function Notifications() {
   return <UserDashboardLayout><NotificationsContent /></UserDashboardLayout>;
@@ -83,20 +85,14 @@ function NotificationsContent() {
                     <p className="font-medium text-sm">{n.title}</p>
                     <p className="text-sm text-muted-foreground mt-1">{n.message}</p>
                     <p className="text-xs text-muted-foreground mt-2">
-                      {new Date(n.createdAt).toLocaleString("zh-TW")}
+                      {formatDate(n.createdAt)}
                     </p>
                   </div>
                 </div>
               </CardContent>
             </Card>
           ))}
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">

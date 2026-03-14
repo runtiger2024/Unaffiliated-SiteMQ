@@ -3,15 +3,10 @@ import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CreditCard, Building2, Store, ArrowLeftRight, Clock, CheckCircle2, XCircle } from "lucide-react";
-import { format } from "date-fns";
+import { formatDate, formatCurrency } from "@/lib/format";
+import { PAYMENT_STATUS_MAP } from "@/lib/statusMaps";
 
-const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "處理中", variant: "secondary" },
-  paid: { label: "已付款", variant: "default" },
-  failed: { label: "付款失敗", variant: "destructive" },
-  refunded: { label: "已退款", variant: "outline" },
-  expired: { label: "已過期", variant: "destructive" },
-};
+
 
 const METHOD_MAP: Record<string, { label: string; icon: any }> = {
   credit_card: { label: "信用卡", icon: CreditCard },
@@ -47,7 +42,7 @@ export default function Payments() {
             {payments.map((p: any) => {
               const method = METHOD_MAP[p.paymentMethod] || { label: p.paymentMethod, icon: CreditCard };
               const MethodIcon = method.icon;
-              const status = STATUS_MAP[p.status] || { label: p.status, variant: "outline" as const };
+              const status = PAYMENT_STATUS_MAP[p.status] || { label: p.status, variant: "outline" as const };
 
               return (
                 <Card key={p.id} className="hover:shadow-md transition-shadow">
@@ -66,7 +61,7 @@ export default function Payments() {
                             {p.relatedType === "shipment" ? "集運單付款" :
                              p.relatedType === "wallet_topup" ? "錢包儲值" : "傢俱訂單"}
                             {" · "}
-                            {format(new Date(p.createdAt), "yyyy/MM/dd HH:mm")}
+                            {formatDate(p.createdAt)}
                           </p>
                           <p className="text-xs text-muted-foreground font-mono">
                             {p.merchantTradeNo}
@@ -74,7 +69,7 @@ export default function Payments() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-lg font-bold">NT$ {Number(p.amount).toLocaleString()}</p>
+                        <p className="text-lg font-bold">{formatCurrency(p.amount)}</p>
                         {p.bankCode && p.vAccount && (
                           <p className="text-xs text-muted-foreground">
                             {p.bankCode} - {p.vAccount}

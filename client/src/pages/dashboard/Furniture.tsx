@@ -12,16 +12,8 @@ import {
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
-
-const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待處理", color: "bg-yellow-100 text-yellow-700" },
-  QUOTED: { label: "已報價", color: "bg-blue-100 text-blue-700" },
-  CONFIRMED: { label: "已確認", color: "bg-indigo-100 text-indigo-700" },
-  PURCHASED: { label: "已採購", color: "bg-purple-100 text-purple-700" },
-  SHIPPED: { label: "已出貨", color: "bg-teal-100 text-teal-700" },
-  COMPLETED: { label: "已完成", color: "bg-green-100 text-green-700" },
-  CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700" },
-};
+import { FURNITURE_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function Furniture() {
   return <UserDashboardLayout><FurnitureContent /></UserDashboardLayout>;
@@ -301,7 +293,7 @@ function FurnitureContent() {
                     {items.map((item: any) => (
                       <tr key={item.id} className="border-b last:border-0 hover:bg-muted/20">
                         <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                          {new Date(item.createdAt).toLocaleDateString("zh-TW")}
+                          {formatDateShort(item.createdAt)}
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-medium">{item.productName}</p>
@@ -334,7 +326,7 @@ function FurnitureContent() {
                       </span>
                     </div>
                     <div className="flex justify-between text-xs text-muted-foreground">
-                      <span>{new Date(item.createdAt).toLocaleDateString("zh-TW")}</span>
+                      <span>{formatDateShort(item.createdAt)}</span>
                       <span>數量：{item.quantity}</span>
                     </div>
                     {item.budget && <p className="text-xs font-mono">{item.budget}</p>}

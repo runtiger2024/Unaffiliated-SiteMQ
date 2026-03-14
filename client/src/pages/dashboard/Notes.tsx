@@ -14,6 +14,8 @@ import { ImageUpload } from "@/components/ImageUpload";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 const CATEGORIES = [
   { key: "all", label: "全部" },
@@ -113,7 +115,7 @@ function NotesContent() {
               <h1 className="text-2xl font-bold mb-2">{detail.title}</h1>
               <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                 <span className="font-medium">{(detail as any).authorName ?? "匿名"}</span>
-                <span>{new Date(detail.createdAt).toLocaleDateString("zh-TW")}</span>
+                <span>{formatDateShort(detail.createdAt)}</span>
                 {detail.category && (
                   <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
                     {CATEGORIES.find(c => c.key === detail.category)?.label ?? detail.category}
@@ -271,13 +273,7 @@ function NotesContent() {
               </Card>
             ))}
           </div>
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-              <Button variant="outline" size="sm" disabled={filteredItems.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </>
       ) : (
         <div className="text-center py-16">

@@ -1060,3 +1060,31 @@
 - [x] AdminUsers 搜尋：支援 email / 會員編號 / LINE 綁定狀態複合搜尋
 - [x] AdminUsers 搜尋：加入 LINE 綁定狀態篩選下拉選單
 - [x] 測試：新增 V47 相關測試（21 個測試，全部通過）
+
+## V48 深度代碼整合與功能完善
+
+### Favicon 更新
+- [x] Favicon 更新為 Logo 圖案（16/32/48px ICO + 180px Apple Touch Icon + 192px PNG）
+- [x] index.html 加入 apple-touch-icon 和 PNG icon 連結
+
+### 共用元件建立（消除重複代碼）
+- [x] 建立 client/src/lib/statusMaps.ts（PACKAGE/SHIPMENT/TX/FURNITURE/PAYMENT/INVOICE/BROADCAST/REFERRAL/TRANSFER 狀態映射）
+- [x] 建立 client/src/lib/format.ts（formatCurrency、formatDate、formatDateShort、formatDatetime）
+- [x] 建立 client/src/components/StatusBadge.tsx（含 PaginationBar、ConfirmDialog 共用元件）
+
+### 重複代碼整合
+- [x] 整合所有頁面的內聯 STATUS_MAP 定義 → 改用共用 statusMaps.ts（12+ 個頁面）
+- [x] 整合所有頁面的內聯分頁按鈕 → 改用共用 PaginationBar（10+ 個頁面）
+- [x] 整合所有頁面的 toLocaleDateString/toLocaleString/date-fns → 改用共用 format.ts（15+ 個頁面）
+
+### 功能完善
+- [x] AdminSettings SMTP 設定頁：新增「發送測試信」功能（輸入收件信箱 → 發送 HTML 測試信）
+- [x] 後端 admin.settings.testEmail 程序：使用 sendEmail 服務發送測試信
+- [x] AdminServiceItems：新增刪除服務項目功能（軟刪除 isActive=false）
+- [x] 後端 admin.serviceItems.delete 程序 + db.ts deleteServiceItem 函式
+- [x] 後端 db.ts：新增 listAllNotes、deleteNote 函式
+- [x] 後端 admin.notes router：新增 list/delete/togglePublish/toggleFeatured 程序
+- [x] AdminNotes 頁面：完整重寫，支援搜尋、發布/取消發布、精選標記、刪除
+
+### 測試
+- [x] 全部 387 個測試通過（31 個測試檔案）

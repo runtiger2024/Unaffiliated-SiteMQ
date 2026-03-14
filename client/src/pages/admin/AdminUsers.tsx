@@ -13,6 +13,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminUsers() {
   return <AdminDashboardLayout><AdminUsersContent /></AdminDashboardLayout>;
@@ -186,7 +188,7 @@ function AdminUsersContent() {
                       {u.isActive !== false ? "啟用" : "停用"}
                     </span>
                   </td>
-                  <td className="py-3 text-muted-foreground text-xs">{new Date(u.createdAt).toLocaleDateString("zh-TW")}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(u.createdAt)}</td>
                   <td className="py-3">
                     <div className="flex gap-1">
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="編輯用戶" onClick={() => openEdit(u)}>
@@ -217,13 +219,7 @@ function AdminUsersContent() {
               ))}
             </tbody>
           </table>
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} / {Math.ceil(total / 20)} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">

@@ -13,13 +13,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { BROADCAST_STATUS_MAP } from "@/lib/statusMaps";
 
-const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  draft: { label: "草稿", color: "bg-gray-100 text-gray-700" },
-  sending: { label: "發送中", color: "bg-blue-100 text-blue-700" },
-  sent: { label: "已發送", color: "bg-green-100 text-green-700" },
-  failed: { label: "失敗", color: "bg-red-100 text-red-700" },
-};
+
 
 export default function AdminLineBroadcast() {
   return <AdminDashboardLayout><LineBroadcastContent /></AdminDashboardLayout>;
@@ -96,7 +94,7 @@ function LineBroadcastContent() {
           ) : (
             <div className="space-y-3">
               {data.data.map((b: any) => {
-                const status = STATUS_MAP[b.status] ?? STATUS_MAP.draft;
+                const status = BROADCAST_STATUS_MAP[b.status] ?? BROADCAST_STATUS_MAP.draft;
                 return (
                   <div key={b.id} className="flex items-center gap-4 p-4 border rounded-lg hover:bg-muted/30 transition-colors">
                     <div className="flex-1 min-w-0">
@@ -142,13 +140,7 @@ function LineBroadcastContent() {
                   </div>
                 );
               })}
-              {data.total > 20 && (
-                <div className="flex justify-center gap-2 pt-4">
-                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-                  <span className="text-sm text-muted-foreground py-2">第 {page} 頁</span>
-                  <Button variant="outline" size="sm" disabled={page * 20 >= data.total} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-                </div>
-              )}
+              <PaginationBar page={page} total={data.total} limit={20} onPageChange={setPage} />
             </div>
           )}
         </CardContent>
@@ -341,7 +333,7 @@ function BroadcastDetailDialog({ id, onClose }: { id: number; onClose: () => voi
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <Label className="text-muted-foreground text-xs">狀態</Label>
-                <p>{STATUS_MAP[data.status]?.label ?? data.status}</p>
+                <p>{BROADCAST_STATUS_MAP[data.status]?.label ?? data.status}</p>
               </div>
               <div>
                 <Label className="text-muted-foreground text-xs">發送對象</Label>

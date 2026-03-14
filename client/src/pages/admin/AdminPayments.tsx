@@ -7,15 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { CreditCard, Building2, Store, ArrowLeftRight } from "lucide-react";
-import { format } from "date-fns";
 
-const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "處理中", variant: "secondary" },
-  paid: { label: "已付款", variant: "default" },
-  failed: { label: "失敗", variant: "destructive" },
-  refunded: { label: "已退款", variant: "outline" },
-  expired: { label: "已過期", variant: "destructive" },
-};
+import { PAYMENT_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 const METHOD_ICONS: Record<string, any> = {
   credit_card: CreditCard, atm: Building2, cvs_code: Store, barcode: Store, transfer: ArrowLeftRight,
@@ -108,7 +103,7 @@ export default function AdminPayments() {
                           </div>
                           <p className="text-sm text-muted-foreground font-mono">{p.merchantTradeNo}</p>
                           <p className="text-xs text-muted-foreground">
-                            {format(new Date(p.createdAt), "yyyy/MM/dd HH:mm")}
+                            {formatDate(p.createdAt)}
                             {p.ecpayTradeNo && ` · ECPay: ${p.ecpayTradeNo}`}
                           </p>
                         </div>
@@ -130,13 +125,7 @@ export default function AdminPayments() {
           </div>
         )}
 
-        {total > 20 && (
-          <div className="flex justify-center gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-            <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-            <Button variant="outline" size="sm" disabled={page * 20 >= total} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-          </div>
-        )}
+        <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
       </div>
     </AdminDashboardLayout>
   );

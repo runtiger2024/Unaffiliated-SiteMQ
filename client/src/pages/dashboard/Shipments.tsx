@@ -15,26 +15,9 @@ import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { useSearch, useLocation } from "wouter";
-
-const STATUS_MAP: Record<string, { label: string; color: string; step: number }> = {
-  PENDING_PAYMENT: { label: "待付款", color: "bg-orange-100 text-orange-700", step: 0 },
-  AWAITING_REVIEW: { label: "待審核", color: "bg-yellow-100 text-yellow-700", step: 1 },
-  PENDING: { label: "已審核", color: "bg-blue-100 text-blue-700", step: 2 },
-  PROCESSING: { label: "已裝櫃", color: "bg-indigo-100 text-indigo-700", step: 3 },
-  SHIPPED: { label: "派送中", color: "bg-purple-100 text-purple-700", step: 4 },
-  DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700", step: 5 },
-  CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700", step: -1 },
-  RETURNED: { label: "已退回", color: "bg-red-100 text-red-700", step: -2 },
-};
-
-const TIMELINE_STEPS = [
-  { key: "PENDING_PAYMENT", label: "待付款" },
-  { key: "AWAITING_REVIEW", label: "待審核" },
-  { key: "PENDING", label: "已審核" },
-  { key: "PROCESSING", label: "已裝櫃" },
-  { key: "SHIPPED", label: "派送中" },
-  { key: "DELIVERED", label: "已送達" },
-];
+import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 // ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
 
@@ -271,13 +254,7 @@ function ShipmentsContent() {
               onToggleSelect={() => toggleSelect(s.id)}
             />
           ))}
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">
@@ -1412,7 +1389,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             </div>
             <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
             <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
-              <span>{new Date(s.createdAt).toLocaleDateString("zh-TW")}</span>
+              <span>{formatDateShort(s.createdAt)}</span>
               {s.totalCost ? <span className="font-medium text-foreground">NT$ {Number(s.totalCost).toLocaleString()}</span> : null}
               {s.packageCount ? <span>{s.packageCount} 件</span> : null}
             </div>

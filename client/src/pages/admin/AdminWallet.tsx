@@ -11,12 +11,9 @@ import { toast } from "sonner";
 const TX_TYPE_MAP: Record<string, string> = {
   DEPOSIT: "儲値", WITHDRAWAL: "提款", PAYMENT: "付款", REFUND: "退款", REWARD: "獎勵", ADMIN_ADJUST: "管理員調整",
 };
-const TX_STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
-  APPROVED: { label: "已通過", color: "bg-green-100 text-green-700" },
-  REJECTED: { label: "已拒絕", color: "bg-red-100 text-red-700" },
-  COMPLETED: { label: "已完成", color: "bg-blue-100 text-blue-700" },
-};
+import { TX_STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminWallet() {
   return <AdminDashboardLayout><AdminWalletContent /></AdminDashboardLayout>;
@@ -105,7 +102,7 @@ function AdminWalletContent() {
                     </span>
                   </td>
                   <td className="py-3 text-muted-foreground text-xs max-w-[150px] truncate">{tx.note || "-"}</td>
-                  <td className="py-3 text-muted-foreground text-xs">{new Date(tx.createdAt).toLocaleDateString("zh-TW")}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(tx.createdAt)}</td>
                   <td className="py-3">
                     {tx.status === "PENDING" && (
                       <div className="flex gap-1">
@@ -122,13 +119,7 @@ function AdminWalletContent() {
               ))}
             </tbody>
           </table>
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} / {Math.ceil(total / 20)} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">

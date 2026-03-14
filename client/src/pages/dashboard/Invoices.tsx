@@ -6,16 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FileText, Search, Receipt, ShieldAlert } from "lucide-react";
-import { format } from "date-fns";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Link } from "wouter";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { INVOICE_STATUS_MAP } from "@/lib/statusMaps";
 
-const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  issued: { label: "已開立", variant: "default" },
-  voided: { label: "已作廢", variant: "destructive" },
-  allowance: { label: "已折讓", variant: "secondary" },
-  failed: { label: "開立失敗", variant: "destructive" },
-};
+
 
 export default function Invoices() {
   const [search, setSearch] = useState("");
@@ -129,8 +125,8 @@ export default function Invoices() {
                         <span className="font-mono font-semibold">
                           {inv.invoiceNumber || "待開立"}
                         </span>
-                        <Badge variant={STATUS_MAP[inv.status]?.variant || "outline"}>
-                          {STATUS_MAP[inv.status]?.label || inv.status}
+                        <Badge variant={INVOICE_STATUS_MAP[inv.status]?.variant || "outline"}>
+                          {INVOICE_STATUS_MAP[inv.status]?.label || inv.status}
                         </Badge>
                       </div>
                       <div className="text-sm text-muted-foreground">
@@ -138,7 +134,7 @@ export default function Invoices() {
                         {inv.buyerTaxId && <span className="ml-3">統編：{inv.buyerTaxId}</span>}
                       </div>
                       <div className="text-sm text-muted-foreground">
-                        開立日期：{inv.invoiceDate ? format(new Date(inv.invoiceDate), "yyyy/MM/dd") : "-"}
+                        開立日期：{inv.invoiceDate ? formatDateShort(inv.invoiceDate) : "-"}
                       </div>
                     </div>
                     <div className="text-right">

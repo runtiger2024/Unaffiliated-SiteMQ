@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { PaginationBar } from "@/components/StatusBadge";
 
 const LINE_SETTINGS = [
   { key: "line_channel_id", label: "LINE Login Channel ID", icon: Hash, description: "LINE Login 的 Channel ID，用於用戶綁定 LINE 帳號", placeholder: "例：1234567890" },
@@ -618,13 +619,8 @@ function LineSettingsContent() {
                     );
                   })}
                   {/* Pagination */}
-                  <div className="flex items-center justify-between pt-4 border-t">
-                    <p className="text-sm text-muted-foreground">共 {logsData.total} 筆記錄</p>
-                    <div className="flex gap-2">
-                      <Button variant="outline" size="sm" disabled={logPage <= 1} onClick={() => setLogPage(p => p - 1)}>上一頁</Button>
-                      <span className="text-sm text-muted-foreground py-2">第 {logPage} 頁</span>
-                      <Button variant="outline" size="sm" disabled={logPage * 50 >= logsData.total} onClick={() => setLogPage(p => p + 1)}>下一頁</Button>
-                    </div>
+                  <div className="pt-4 border-t">
+                    <PaginationBar page={logPage} total={logsData.total} limit={50} onPageChange={setLogPage} />
                   </div>
                 </div>
               )}

@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Wrench, Plus, Loader2, Save, Edit, DollarSign } from "lucide-react";
+import { Wrench, Plus, Loader2, Save, Edit, DollarSign, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -20,6 +20,10 @@ function ServiceItemsContent() {
   const [showForm, setShowForm] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const utils = trpc.useUtils();
+  const deleteMutation = trpc.admin.serviceItems.delete.useMutation({
+    onSuccess: () => { toast.success("已刪除服務項目"); utils.admin.serviceItems.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: items, isLoading } = trpc.admin.serviceItems.list.useQuery();
 
@@ -71,6 +75,15 @@ function ServiceItemsContent() {
                     </span>
                     <Button variant="ghost" size="icon" onClick={() => { setEditItem(item); setShowForm(true); }}>
                       <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => { if (confirm(`確定要刪除「${item.name}」嗎？`)) deleteMutation.mutate({ id: item.id }); }}
+                      disabled={deleteMutation.isPending}
+                    >
+                      <Trash2 className="h-4 w-4" />
                     </Button>
                   </div>
                 </div>

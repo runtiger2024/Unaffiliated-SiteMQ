@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { ClipboardList, Loader2, ChevronLeft, ChevronRight, Search, Eye, Calendar, User, Filter, X } from "lucide-react";
 import { useState, useMemo } from "react";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 // Comprehensive action labels
 const ACTION_LABELS: Record<string, string> = {

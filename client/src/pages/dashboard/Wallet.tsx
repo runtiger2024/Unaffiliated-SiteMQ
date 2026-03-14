@@ -9,6 +9,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2 } from "lucide-react";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
+import { TX_STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 const TX_TYPE_MAP: Record<string, { label: string; icon: any; color: string }> = {
   DEPOSIT: { label: "儲值", icon: ArrowDownRight, color: "text-green-600" },
@@ -20,12 +23,7 @@ const TX_TYPE_MAP: Record<string, { label: string; icon: any; color: string }> =
   POINTS_EARN: { label: "積分退還", icon: ArrowDownRight, color: "text-purple-600" },
 };
 
-const TX_STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待審核", color: "bg-yellow-100 text-yellow-700" },
-  APPROVED: { label: "已通過", color: "bg-green-100 text-green-700" },
-  REJECTED: { label: "已拒絕", color: "bg-red-100 text-red-700" },
-  COMPLETED: { label: "已完成", color: "bg-blue-100 text-blue-700" },
-};
+// TX_STATUS_MAP imported from @/lib/statusMaps
 
 export default function Wallet() {
   return (
@@ -454,11 +452,9 @@ function WalletContent() {
                   </div>
                 );
               })}
-              {txTotal > 20 && (
-                <div className="flex justify-center gap-2 pt-4">
-                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-                  <span className="text-sm text-muted-foreground self-center">第 {page} 頁，共 {Math.ceil(txTotal / 20)} 頁</span>
-                  <Button variant="outline" size="sm" disabled={txItems.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
+              {true && (
+                <div className="pt-2">
+                  <PaginationBar page={page} total={txTotal} limit={20} onPageChange={setPage} />
                 </div>
               )}
             </div>

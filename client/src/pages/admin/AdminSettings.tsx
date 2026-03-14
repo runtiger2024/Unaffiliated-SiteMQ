@@ -503,7 +503,12 @@ function SmtpSettingsTab() {
   });
   const [loading, setLoading] = useState(true);
 
+  const [testEmailTo, setTestEmailTo] = useState("");
   const smtpQuery = trpc.admin.settings.get.useQuery({ key: "smtp_config" });
+  const testEmailMutation = trpc.admin.settings.testEmail.useMutation({
+    onSuccess: () => toast.success("測試信件已發送，請檢查收件匣"),
+    onError: (e) => toast.error(e.message),
+  });
   const upsertMutation = trpc.admin.settings.upsert.useMutation({
     onSuccess: () => toast.success("SMTP 設定已儲存"),
     onError: (e: any) => toast.error(e.message),
@@ -609,11 +614,28 @@ function SmtpSettingsTab() {
             />
             <Label htmlFor="smtp-secure">啟用 SSL/TLS（連接埠 465 時選擇）</Label>
           </div>
-          <div className="flex gap-3 pt-2 border-t">
+          <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t">
             <Button onClick={handleSave} disabled={upsertMutation.isPending}>
               {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
               儲存 SMTP 設定
             </Button>
+            <div className="flex gap-2 items-center">
+              <Input
+                type="email"
+                placeholder="測試收件信箱"
+                value={testEmailTo}
+                onChange={(e) => setTestEmailTo(e.target.value)}
+                className="h-9 w-52"
+              />
+              <Button
+                variant="outline"
+                onClick={() => testEmailMutation.mutate({ to: testEmailTo })}
+                disabled={testEmailMutation.isPending || !testEmailTo}
+              >
+                {testEmailMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Mail className="h-4 w-4 mr-1" />}
+                發送測試信
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

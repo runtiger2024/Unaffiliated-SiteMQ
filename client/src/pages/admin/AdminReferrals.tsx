@@ -8,13 +8,10 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Gift, Users, Search, ArrowRight, UserCheck } from "lucide-react";
-import { format } from "date-fns";
+import { REFERRAL_STATUS_MAP } from "@/lib/statusMaps";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
-const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  pending: { label: "待發放", variant: "secondary" },
-  credited: { label: "已發放", variant: "default" },
-  expired: { label: "已過期", variant: "destructive" },
-};
+
 
 export default function AdminReferrals() {
   const [page, setPage] = useState(1);
@@ -76,7 +73,7 @@ export default function AdminReferrals() {
             ) : (
               <div className="space-y-2">
                 {rewards.map((r: any) => {
-                  const status = STATUS_MAP[r.status] || { label: r.status, variant: "outline" as const };
+                  const status = REFERRAL_STATUS_MAP[r.status] || { label: r.status, variant: "outline" as const };
                   return (
                     <Card key={r.id}>
                       <CardContent className="p-4">
@@ -101,7 +98,7 @@ export default function AdminReferrals() {
                                 )}
                               </p>
                               <p className="text-xs text-muted-foreground">
-                                {format(new Date(r.createdAt), "yyyy/MM/dd HH:mm")}
+                                {formatDate(r.createdAt)}
                               </p>
                             </div>
                           </div>
@@ -215,7 +212,7 @@ export default function AdminReferrals() {
                               {u.rewardCount} 筆獎勵
                             </Badge>
                           )}
-                          <span className="text-xs">{format(new Date(u.createdAt), "yyyy/MM/dd")} 加入</span>
+                          <span className="text-xs">{formatDateShort(u.createdAt)} 加入</span>
                         </div>
                       </div>
                     </CardContent>

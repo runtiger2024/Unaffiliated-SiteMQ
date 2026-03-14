@@ -26,14 +26,9 @@ const CATEGORY_MAP: Record<string, string> = {
   special_c: "特殊傢俱C (電器類)",
 };
 
-const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待入庫", color: "bg-blue-100 text-blue-700" },
-  RECEIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
-  SHIPPED: { label: "已集運", color: "bg-amber-100 text-amber-700" },
-  EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
-  UNCLAIMED: { label: "無人認領", color: "bg-purple-100 text-purple-700" },
-  RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
-};
+import { PACKAGE_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminPackages() {
   return <AdminDashboardLayout><AdminPackagesContent /></AdminDashboardLayout>;
@@ -308,7 +303,7 @@ function AdminPackagesContent() {
                       ) : "管理"}
                     </Button>
                   </td>
-                  <td className="py-3 text-muted-foreground text-xs">{new Date(pkg.createdAt).toLocaleDateString("zh-TW")}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(pkg.createdAt)}</td>
                   <td className="py-3">
                     <div className="flex gap-1">
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="查看詳情" onClick={() => setViewItem(pkg)}>
@@ -335,19 +330,7 @@ function AdminPackagesContent() {
             </tbody>
           </table>
           {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-4">
-              <span className="text-sm text-muted-foreground">共 {total} 筆，第 {page} / {totalPages} 頁</span>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
-                  <ChevronLeft className="h-4 w-4 mr-1" /> 上一頁
-                </Button>
-                <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
-                  下一頁 <ChevronRightIcon className="h-4 w-4 ml-1" />
-                </Button>
-              </div>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">

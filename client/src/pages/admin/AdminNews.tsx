@@ -9,6 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Newspaper, Plus, Loader2, Edit, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminNews() {
   return <AdminDashboardLayout><AdminNewsContent /></AdminDashboardLayout>;
@@ -115,7 +117,7 @@ function AdminNewsContent() {
                     </span>
                   </td>
                   <td className="py-3">{n.isImportant ? "⭐" : "-"}</td>
-                  <td className="py-3 text-muted-foreground text-xs">{new Date(n.createdAt).toLocaleDateString("zh-TW")}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(n.createdAt)}</td>
                   <td className="py-3 flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditItem(n)}><Edit className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => {
@@ -126,12 +128,7 @@ function AdminNewsContent() {
               ))}
             </tbody>
           </table>
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">

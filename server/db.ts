@@ -571,6 +571,10 @@ export async function upsertServiceItem(data: any) {
   const r = await db.insert(shipmentServiceItems).values(data);
   return r[0].insertId;
 }
+export async function deleteServiceItem(id: number) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  await db.update(shipmentServiceItems).set({ isActive: false, updatedAt: new Date() }).where(eq(shipmentServiceItems.id, id));
+}
 
 // ─── News ───
 export async function listPublishedNews(opts?: { page?: number; limit?: number }) {
@@ -650,6 +654,25 @@ export async function upsertStaticContent(key: string, title: string, content: s
 }
 
 // ─── User Notes ───
+export async function listAllNotes(opts?: { page?: number; limit?: number; search?: string; isPublished?: boolean }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  const conds: any[] = [];
+  if (opts?.search) conds.push(like(userNotes.title, `%${opts.search}%`));
+  if (opts?.isPublished !== undefined) conds.push(eq(userNotes.isPublished, opts.isPublished));
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db.select().from(userNotes).where(where).orderBy(desc(userNotes.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(userNotes).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function deleteNote(id: number) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(userNotes).where(eq(userNotes.id, id));
+}
+
 export async function listPublishedNotes(opts?: { page?: number; limit?: number; category?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const page = opts?.page ?? 1, limit = opts?.limit ?? 20;

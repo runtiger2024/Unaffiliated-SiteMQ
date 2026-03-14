@@ -7,11 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import {
   Gift, Copy, Share2, Users, Coins,
   IdCard, Sparkles, UserCheck, UserPlus,
 } from "lucide-react";
-import { format } from "date-fns";
 
 export default function Referral() {
   const [inputCode, setInputCode] = useState("");
@@ -206,7 +206,7 @@ export default function Referral() {
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {format(new Date(u.createdAt), "yyyy/MM/dd")} 加入
+                      {formatDateShort(u.createdAt)} 加入
                     </p>
                   </div>
                 ))}
@@ -328,7 +328,7 @@ export default function Referral() {
                           )}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {format(new Date(r.createdAt), "yyyy/MM/dd HH:mm")}
+                          {formatDate(r.createdAt)}
                         </p>
                       </div>
                     </div>

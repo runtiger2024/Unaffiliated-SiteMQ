@@ -15,6 +15,7 @@ import { useLocation } from "wouter";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function Dashboard() {
   return (
@@ -428,7 +429,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                         <p className="text-sm font-medium truncate">{pkg.productName || "未命名商品"}</p>
                         <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
                         <p className="text-xs text-muted-foreground">
-                          到倉：{pkg.createdAt ? new Date(pkg.createdAt).toLocaleDateString("zh-TW") : "-"}
+                          到倉：{pkg.createdAt ? formatDateShort(pkg.createdAt) : "-"}
                         </p>
                       </div>
                       <Button

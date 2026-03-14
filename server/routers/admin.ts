@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import * as XLSX from "xlsx";
 import { sendLinePush, writePushLog } from "../linePush";
+import { sendEmail } from "../services/email";
 import {
   listUsers, getUserById, updateUserProfile,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
@@ -16,7 +17,7 @@ import {
   listAllNews, createNews, updateNews, deleteNews,
   listAllFaqs, upsertFaq, deleteFaq,
   getStaticContent, upsertStaticContent,
-  listServiceItems, upsertServiceItem,
+  listServiceItems, upsertServiceItem, deleteServiceItem,
   listAllFurnitureOrders, updateFurnitureOrder,
   createNotification,
   createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
@@ -29,6 +30,7 @@ import {
   listLinePushLogs,
   getUserByMemberNo,
   getLinePushStats,
+  listAllNotes, deleteNote, updateNote, getNoteById,
 } from "../db";
 
 export const adminRouter = router({
@@ -904,6 +906,23 @@ export const adminRouter = router({
         await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: JSON.stringify(value), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    testEmail: adminProcedure
+      .input(z.object({ to: z.string().email() }))
+      .mutation(async ({ input }) => {
+        const ok = await sendEmail({
+          to: input.to,
+          subject: "【小跑豬家具專線】SMTP 測試信件",
+          html: `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px">
+            <h2 style="color:#e67e22">✅ SMTP 設定測試成功</h2>
+            <p>此信件由系統自動發送，用於確認 SMTP 設定是否正確。</p>
+            <p>若您收到此信，代表 SMTP 設定已完成，系統可正常寄送郵件。</p>
+            <hr style="border:none;border-top:1px solid #eee;margin:16px 0"/>
+            <p style="color:#999;font-size:12px">小跑豬家具專線 · 系統自動發送，請勿回覆</p>
+          </div>`,
+        });
+        if (!ok) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "SMTP 設定有誤或伺服器連線失敗，請確認設定後再試。" });
+        return { success: true };
+      }),
   }),
 
   news: router({
@@ -945,6 +964,13 @@ export const adminRouter = router({
     upsert: adminProcedure
       .input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), isActive: z.boolean().default(true) }))
       .mutation(async ({ input }) => { const id = await upsertServiceItem(input); return { id }; }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await deleteServiceItem(input.id);
+        await createActivityLog({ action: "DELETE_SERVICE_ITEM", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
   }),
 
   furnitureOrders: router({
@@ -1229,5 +1255,45 @@ export const adminRouter = router({
     getReferredUsers: adminProcedure
       .input(z.object({ referrerId: z.number() }))
       .query(({ input }) => getReferredByUser(input.referrerId)),
+  }),
+
+  // ─── 筆記管理 ───
+  notes: router({
+    list: adminProcedure
+      .input(z.object({
+        page: z.number().min(1).default(1),
+        limit: z.number().min(1).max(100).default(20),
+        search: z.string().optional(),
+        isPublished: z.boolean().optional(),
+      }))
+      .query(({ input }) => listAllNotes(input)),
+    get: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        const note = await getNoteById(input.id);
+        if (!note) throw new TRPCError({ code: "NOT_FOUND", message: "筆記不存在" });
+        return note;
+      }),
+    togglePublish: adminProcedure
+      .input(z.object({ id: z.number(), isPublished: z.boolean() }))
+      .mutation(async ({ input, ctx }) => {
+        await updateNote(input.id, { isPublished: input.isPublished });
+        await createActivityLog({ action: "ADMIN_TOGGLE_NOTE_PUBLISH", targetId: String(input.id), details: `isPublished:${input.isPublished}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    toggleFeatured: adminProcedure
+      .input(z.object({ id: z.number(), isFeatured: z.boolean() }))
+      .mutation(async ({ input, ctx }) => {
+        await updateNote(input.id, { isFeatured: input.isFeatured });
+        await createActivityLog({ action: "ADMIN_TOGGLE_NOTE_FEATURED", targetId: String(input.id), details: `isFeatured:${input.isFeatured}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        await deleteNote(input.id);
+        await createActivityLog({ action: "ADMIN_DELETE_NOTE", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
   }),
 });

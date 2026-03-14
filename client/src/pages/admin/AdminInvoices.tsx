@@ -10,14 +10,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { FileText, Search, Ban, Receipt } from "lucide-react";
-import { format } from "date-fns";
 
-const STATUS_MAP: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline" }> = {
-  issued: { label: "已開立", variant: "default" },
-  voided: { label: "已作廢", variant: "destructive" },
-  allowance: { label: "已折讓", variant: "secondary" },
-  failed: { label: "開立失敗", variant: "destructive" },
-};
+import { INVOICE_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { PaginationBar } from "@/components/StatusBadge";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminInvoices() {
   const [page, setPage] = useState(1);
@@ -104,7 +100,7 @@ export default function AdminInvoices() {
                         {inv.buyerTaxId && ` · 統編：${inv.buyerTaxId}`}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {inv.invoiceDate ? format(new Date(inv.invoiceDate), "yyyy/MM/dd") : "-"}
+                        {inv.invoiceDate ? formatDateShort(inv.invoiceDate) : "-"}
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
@@ -127,13 +123,7 @@ export default function AdminInvoices() {
           </div>
         )}
 
-        {total > 20 && (
-          <div className="flex justify-center gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-            <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-            <Button variant="outline" size="sm" disabled={page * 20 >= total} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-          </div>
-        )}
+        <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
       </div>
 
       {/* 作廢 Dialog */}

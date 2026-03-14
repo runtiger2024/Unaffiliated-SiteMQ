@@ -15,14 +15,9 @@ import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useLocation } from "wouter";
-
-const STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PENDING: { label: "待入庫", color: "bg-blue-100 text-blue-700" },
-  RECEIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
-  SHIPPED: { label: "已集運", color: "bg-amber-100 text-amber-700" },
-  EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
-  RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
-};
+import { StatusBadge , PaginationBar} from "@/components/StatusBadge";
+import { PACKAGE_STATUS_MAP } from "@/lib/statusMaps";
+import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function Packages() {
   return (
@@ -217,7 +212,7 @@ function PackagesContent() {
         <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>
           全部 ({total})
         </Button>
-        {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+        {Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => (
           <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
         ))}
       </div>
@@ -271,8 +266,8 @@ function PackagesContent() {
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <Package className="h-4 w-4 text-muted-foreground shrink-0" />
                         <span className="font-medium">{pkg.productName || "未命名商品"}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${STATUS_MAP[pkg.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
-                          {STATUS_MAP[pkg.status]?.label ?? pkg.status}
+                        <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${PACKAGE_STATUS_MAP[pkg.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
+                          {PACKAGE_STATUS_MAP[pkg.status]?.label ?? pkg.status}
                         </span>
                         {pkg.isOverweight && (
                           <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-700 flex items-center gap-0.5">
@@ -298,7 +293,7 @@ function PackagesContent() {
                             <Ruler className="h-3 w-3" />{pkg.length}x{pkg.width}x{pkg.height} cm
                           </span>
                         )}
-                        <span>{new Date(pkg.createdAt).toLocaleDateString("zh-TW")}</span>
+                        <span>{formatDateShort(pkg.createdAt)}</span>
                       </div>
                       {pkg.note && <p className="text-xs text-muted-foreground mt-1">備註：{pkg.note}</p>}
                       {pkg.productUrl && (
@@ -378,13 +373,7 @@ function PackagesContent() {
               </Card>
             );
           })}
-          {total > 20 && (
-            <div className="flex justify-center gap-2 pt-4">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
-              <span className="text-sm text-muted-foreground self-center">第 {page} 頁</span>
-              <Button variant="outline" size="sm" disabled={items.length < 20} onClick={() => setPage(p => p + 1)}>下一頁</Button>
-            </div>
-          )}
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
         <div className="text-center py-20">
@@ -412,8 +401,8 @@ function PackagesContent() {
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
                 <div><span className="text-muted-foreground">狀態：</span>
-                  <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[viewPkg.status]?.color ?? ""}`}>
-                    {STATUS_MAP[viewPkg.status]?.label ?? viewPkg.status}
+                  <span className={`text-xs px-2 py-0.5 rounded-full ${PACKAGE_STATUS_MAP[viewPkg.status]?.color ?? ""}`}>
+                    {PACKAGE_STATUS_MAP[viewPkg.status]?.label ?? viewPkg.status}
                   </span>
                 </div>
                 <div><span className="text-muted-foreground">商品名稱：</span>{viewPkg.productName || "未命名"}</div>
@@ -620,7 +609,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                         <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
                         {pkg.weight && <p className="text-xs text-muted-foreground">{pkg.weight} kg</p>}
                         <p className="text-xs text-muted-foreground">
-                          到倉：{pkg.createdAt ? new Date(pkg.createdAt).toLocaleDateString("zh-TW") : "-"}
+                          到倉：{pkg.createdAt ? formatDateShort(pkg.createdAt) : "-"}
                         </p>
                       </div>
                       <Button
