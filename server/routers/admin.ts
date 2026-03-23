@@ -255,16 +255,18 @@ export const adminRouter = router({
         await updatePackage(id, data as any);
         await createActivityLog({ action: "UPDATE_PACKAGE", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         // Send LINE push when package status changes to RECEIVED (入庫通知)
-        if (data.status === "RECEIVED" && wasNotReceived && pkgBefore?.userId) {
+        // Use input.userId if provided (admin assigning unclaimed package), else use pkgBefore.userId
+        const notifyUserId = data.userId ?? pkgBefore?.userId;
+        if (data.status === "RECEIVED" && wasNotReceived && notifyUserId && notifyUserId !== 0) {
           try {
-            const user = await getUserById(pkgBefore.userId);
+            const user = await getUserById(notifyUserId);
             if (user?.lineUserId) {
-              const trackingNo = pkgBefore.trackingNumber || `#${id}`;
-              const productName = pkgBefore.productName || "";
+              const trackingNo = pkgBefore?.trackingNumber || `#${id}`;
+              const productName = pkgBefore?.productName || "";
               await sendLinePush({
                 lineUserId: user.lineUserId,
                 event: "package_received",
-                userId: pkgBefore.userId,
+                userId: notifyUserId,
                 message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
               });
             }
@@ -881,7 +883,7 @@ export const adminRouter = router({
   }),
   transactions: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), type: z.string().optional() }))
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), type: z.string().optional(), search: z.string().optional() }))
       .query(({ input }) => listAllTransactions(input)),
     approve: adminProcedure
       .input(z.object({ id: z.number() }))
@@ -1088,7 +1090,7 @@ export const adminRouter = router({
 
   furnitureOrders: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional() }))
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional() }))
       .query(({ input }) => listAllFurnitureOrders(input)),
     update: adminProcedure
       .input(z.object({ id: z.number(), status: z.string().optional(), adminNote: z.string().optional(), quotedPrice: z.string().optional() }))

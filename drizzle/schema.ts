@@ -323,6 +323,7 @@ export const furnitureOrders = pgTable(
     status: varchar("status", { length: 32 }).default("PENDING").notNull(),
     note: text("note"),
     adminRemark: text("adminRemark"),
+    quotedPrice: numeric("quotedPrice", { precision: 12, scale: 2 }),
     refImageUrl: text("refImageUrl"),
     invoiceUrl: text("invoiceUrl"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),

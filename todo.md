@@ -1354,3 +1354,12 @@
 - [x] 用戶管理列表加入重新生成會員編號按鈕（顯示於無 RP 開頭編號的用戶列）
 - [x] 包裹管理搜尋支援會員編號和姓名同時搜尋（後端 SQL UPPER 不分大小寫）
 - [x] 儲值審核通過後自動發送 LINE 通知（已存在，修正品牌名稱 小跡豬→小跑豬）
+
+### V56 多項修復與功能完善
+- [x] 修復 generateMemberNo 使用 MySQL REGEXP 語法（改為 PostgreSQL ~ 運算子）
+- [x] 修復 claimPackage 認領後未更新狀態（現在同時更新 userId 和 status=RECEIVED）
+- [x] 完善管理端錢包管理：JOIN 用戶表顯示姓名/會員編號、搜尋功能、手動調整餘額
+- [x] 完善管理端傢俱訂單：JOIN 用戶表、搜尋、詳情展開（商品連結/參考圖片/報價）
+- [x] 新增 furnitureOrders.quotedPrice 欄位並執行 migration
+- [x] 修復 drizzle.config.ts SSL 設定（Render.com 需要 sslmode=require）
+- [x] 修復管理端指派無人認領包裹後 LINE 通知使用舊 userId（改用 input.userId）

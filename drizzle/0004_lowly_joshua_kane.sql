@@ -1,0 +1,1 @@
+ALTER TABLE "furniture_orders" ADD COLUMN "quotedPrice" numeric(12, 2);

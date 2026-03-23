@@ -60,7 +60,7 @@ export async function generateMemberNo(offset = 0): Promise<string> {
   if (!db) return `RP${1079241 + offset}`;
   const BASE = 1079241;
   // Use MAX instead of COUNT to avoid collision when users are deleted
-  const [result] = await db.select({ maxNo: sql<string | null>`MAX(${users.memberNo})` }).from(users).where(sql`${users.memberNo} REGEXP '^RP[0-9]+'`);
+  const [result] = await db.select({ maxNo: sql<string | null>`MAX(${users.memberNo})` }).from(users).where(sql`${users.memberNo} ~ '^RP[0-9]+'`);
   let nextNum: number;
   if (result?.maxNo) {
     // Parse the numeric part from the max memberNo (e.g. "RP1079245" -> 1079245)
@@ -258,7 +258,7 @@ export async function searchUnclaimedPackages(trackingNumber: string) {
 
 export async function claimPackage(packageId: number, userId: number) {
   const db = await getDb(); if (!db) return;
-  await db.update(packages).set({ userId, updatedAt: new Date() }).where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
+  await db.update(packages).set({ userId, status: "RECEIVED", updatedAt: new Date() }).where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
 }
 
 // ─── Shipments ───
@@ -464,15 +464,52 @@ export async function listTransactions(walletId: number, opts?: { page?: number;
   return { data, total: tot[0]?.count ?? 0 };
 }
 
-export async function listAllTransactions(opts: { page: number; limit: number; status?: string; type?: string }) {
+export async function listAllTransactions(opts: { page: number; limit: number; status?: string; type?: string; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(transactions.status, opts.status));
   if (opts.type) conds.push(eq(transactions.type, opts.type));
+  if (opts.search) {
+    const s = `%${opts.search}%`;
+    conds.push(
+      sql`(${users.name} ILIKE ${s} OR ${users.memberNo} ILIKE ${s} OR CAST(${transactions.id} AS TEXT) LIKE ${s})`
+    );
+  }
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
-    db.select().from(transactions).where(where).orderBy(desc(transactions.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
-    db.select({ count: count() }).from(transactions).where(where),
+    db.select({
+      id: transactions.id,
+      walletId: transactions.walletId,
+      amount: transactions.amount,
+      type: transactions.type,
+      status: transactions.status,
+      description: transactions.description,
+      relatedType: transactions.relatedType,
+      relatedId: transactions.relatedId,
+      proofImage: transactions.proofImage,
+      note: transactions.description,
+      balanceBefore: sql<string>`${transactions.description}`,
+      balanceAfter: sql<string>`${transactions.description}`,
+      pointsChange: transactions.pointsChange,
+      createdAt: transactions.createdAt,
+      updatedAt: transactions.updatedAt,
+      userName: users.name,
+      userEmail: users.email,
+      memberNo: users.memberNo,
+      userId: wallets.userId,
+    })
+    .from(transactions)
+    .leftJoin(wallets, eq(transactions.walletId, wallets.id))
+    .leftJoin(users, eq(wallets.userId, users.id))
+    .where(where)
+    .orderBy(desc(transactions.createdAt))
+    .limit(opts.limit)
+    .offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() })
+    .from(transactions)
+    .leftJoin(wallets, eq(transactions.walletId, wallets.id))
+    .leftJoin(users, eq(wallets.userId, users.id))
+    .where(where),
   ]);
   return { data, total: tot[0]?.count ?? 0 };
 }
@@ -603,14 +640,51 @@ export async function listFurnitureOrdersByUser(userId: number) {
   return db.select().from(furnitureOrders).where(eq(furnitureOrders.userId, userId)).orderBy(desc(furnitureOrders.createdAt));
 }
 
-export async function listAllFurnitureOrders(opts: { page: number; limit: number; status?: string }) {
+export async function listAllFurnitureOrders(opts: { page: number; limit: number; status?: string; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(furnitureOrders.status, opts.status));
+  if (opts.search) {
+    const s = `%${opts.search}%`;
+    conds.push(
+      sql`(${users.name} ILIKE ${s} OR ${users.memberNo} ILIKE ${s} OR ${furnitureOrders.productName} ILIKE ${s} OR ${furnitureOrders.factoryName} ILIKE ${s})`
+    );
+  }
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
-    db.select().from(furnitureOrders).where(where).orderBy(desc(furnitureOrders.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
-    db.select({ count: count() }).from(furnitureOrders).where(where),
+    db.select({
+      id: furnitureOrders.id,
+      userId: furnitureOrders.userId,
+      factoryName: furnitureOrders.factoryName,
+      productName: furnitureOrders.productName,
+      productUrl: furnitureOrders.productUrl,
+      quantity: furnitureOrders.quantity,
+      priceRMB: furnitureOrders.priceRMB,
+      serviceFeeRMB: furnitureOrders.serviceFeeRMB,
+      exchangeRate: furnitureOrders.exchangeRate,
+      serviceFeeRate: furnitureOrders.serviceFeeRate,
+      totalAmountTWD: furnitureOrders.totalAmountTWD,
+      status: furnitureOrders.status,
+      note: furnitureOrders.note,
+      adminRemark: furnitureOrders.adminRemark,
+      refImageUrl: furnitureOrders.refImageUrl,
+      invoiceUrl: furnitureOrders.invoiceUrl,
+      createdAt: furnitureOrders.createdAt,
+      updatedAt: furnitureOrders.updatedAt,
+      userName: users.name,
+      userEmail: users.email,
+      memberNo: users.memberNo,
+    })
+    .from(furnitureOrders)
+    .leftJoin(users, eq(furnitureOrders.userId, users.id))
+    .where(where)
+    .orderBy(desc(furnitureOrders.createdAt))
+    .limit(opts.limit)
+    .offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() })
+    .from(furnitureOrders)
+    .leftJoin(users, eq(furnitureOrders.userId, users.id))
+    .where(where),
   ]);
   return { data, total: tot[0]?.count ?? 0 };
 }
