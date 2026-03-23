@@ -316,7 +316,14 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: walletData } = trpc.wallet.my.useQuery();
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
-  const bankInfo = bankSetting?.value ? (() => { try { return JSON.parse(bankSetting.value); } catch { return null; } })() : null;
+  // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)
+  const bankInfo = (() => {
+    const raw = bankSetting?.value;
+    if (!raw) return null;
+    if (typeof raw === "object") return raw as any;
+    if (typeof raw === "string") { try { return JSON.parse(raw); } catch { return null; } }
+    return null;
+  })();
   const detectRemoteMutation = trpc.calculator.detectRemoteArea.useMutation();
   // Fetch service items from backend (replaces hardcoded ADDITIONAL_SERVICES)
   const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();

@@ -119,7 +119,8 @@ function AdminSettingsContent() {
   }, [allSettings]);
 
   const saveSection = (key: string, value: any, category: string) => {
-    upsertMutation.mutate({ key, value: JSON.stringify(value), category });
+    // Pass the value directly (object) - the json column handles serialization
+    upsertMutation.mutate({ key, value, category });
   };
 
   if (isLoading) {

@@ -158,10 +158,16 @@ function WalletContent() {
   const balance = wallet ? parseFloat(wallet.balance as string) : 0;
   const points = wallet ? parseFloat(wallet.points as string) : 0;
 
-  // Parse bank info
-  const bankInfo = bankSetting?.value ? (() => {
-    try { return JSON.parse(bankSetting.value); } catch { return null; }
-  })() : null;
+  // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)
+  const bankInfo = (() => {
+    const raw = bankSetting?.value;
+    if (!raw) return null;
+    if (typeof raw === "object") return raw as any;
+    if (typeof raw === "string") {
+      try { return JSON.parse(raw); } catch { return null; }
+    }
+    return null;
+  })();
 
   return (
     <div className="space-y-6">
