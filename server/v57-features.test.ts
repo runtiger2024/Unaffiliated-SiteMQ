@@ -18,7 +18,8 @@ describe("V57: Box dimensions in package creation", () => {
 
     it("should destructure box fields from input and call createPackageBox when provided", () => {
       const adminTs = readFileSync(resolve(__dirname, "routers/admin.ts"), "utf-8");
-      expect(adminTs).toContain("const { boxLength, boxWidth, boxHeight, boxWeight, ...packageData } = input;");
+      // V58 multi-box: destructure includes boxes array as well
+      expect(adminTs).toContain("const { boxLength, boxWidth, boxHeight, boxWeight, boxes, ...packageData } = input;");
       expect(adminTs).toContain("if (boxLength || boxWidth || boxHeight || boxWeight)");
       expect(adminTs).toContain("await createPackageBox(");
     });
@@ -51,15 +52,17 @@ describe("V57: Box dimensions in package creation", () => {
       expect(adminPackages).toContain("boxWeight: \"\"");
     });
 
-    it("should pass box dimensions to createMutation.mutate", () => {
+    it("should pass box dimensions to createMutation.mutate via createBoxes array", () => {
       const adminPackages = readFileSync(
         resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
         "utf-8"
       );
-      expect(adminPackages).toContain("boxLength: createForm.boxLength ? parseFloat(createForm.boxLength) : undefined");
-      expect(adminPackages).toContain("boxWidth: createForm.boxWidth ? parseFloat(createForm.boxWidth) : undefined");
-      expect(adminPackages).toContain("boxHeight: createForm.boxHeight ? parseFloat(createForm.boxHeight) : undefined");
-      expect(adminPackages).toContain("boxWeight: createForm.boxWeight ? parseFloat(createForm.boxWeight) : undefined");
+      // V58 multi-box: uses createBoxes array instead of single createForm.boxLength
+      expect(adminPackages).toContain("boxes: createBoxes");
+      expect(adminPackages).toContain("length: b.length ? parseFloat(b.length) : undefined");
+      expect(adminPackages).toContain("width: b.width ? parseFloat(b.width) : undefined");
+      expect(adminPackages).toContain("height: b.height ? parseFloat(b.height) : undefined");
+      expect(adminPackages).toContain("weight: b.weight ? parseFloat(b.weight) : undefined");
     });
 
     it("should render box dimension input fields in the create dialog", () => {
@@ -93,15 +96,17 @@ describe("V57: Box dimensions in package creation", () => {
       expect(adminUnclaimed).toContain("const [createBox, setCreateBox] = useState({ length: \"\", width: \"\", height: \"\", weight: \"\" })");
     });
 
-    it("should pass box dimensions to createPkg.mutate", () => {
+    it("should pass box dimensions to createPkg.mutate via createBoxes array", () => {
       const adminUnclaimed = readFileSync(
         resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
         "utf-8"
       );
-      expect(adminUnclaimed).toContain("boxLength: createBox.length ? parseFloat(createBox.length) : undefined");
-      expect(adminUnclaimed).toContain("boxWidth: createBox.width ? parseFloat(createBox.width) : undefined");
-      expect(adminUnclaimed).toContain("boxHeight: createBox.height ? parseFloat(createBox.height) : undefined");
-      expect(adminUnclaimed).toContain("boxWeight: createBox.weight ? parseFloat(createBox.weight) : undefined");
+      // V58 multi-box: uses createBoxes array instead of single createBox
+      expect(adminUnclaimed).toContain("boxes: createBoxes");
+      expect(adminUnclaimed).toContain("length: b.length ? parseFloat(b.length) : undefined");
+      expect(adminUnclaimed).toContain("width: b.width ? parseFloat(b.width) : undefined");
+      expect(adminUnclaimed).toContain("height: b.height ? parseFloat(b.height) : undefined");
+      expect(adminUnclaimed).toContain("weight: b.weight ? parseFloat(b.weight) : undefined");
     });
 
     it("should render box dimension input fields in the create dialog", () => {

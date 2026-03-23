@@ -1377,3 +1377,12 @@
 - [x] 新增包裹支援多分箱（createBoxes 陣列，+ 新增第 N 箱按鈕）
 - [x] 包裹列表快速入庫 inline 表單（Zap 按鈕展開，支援多箱）
 - [x] 包裹列表分箱欄位 tooltip 顯示各箱尺寸重量 CBM
+
+### V59 照片上傳功能與自動狀態更新
+- [x] 後端 createPackage 接受 warehouseImages 陣列參數（JSON array 儲存）
+- [x] 後端 admin 建立包裹預設狀態改為 RECEIVED（已入庫）
+- [x] AdminPackages 新增包裹表單加入 ImageUpload 元件（最多 5 張）
+- [x] AdminUnclaimed 新增無人認領包裹表單加入 ImageUpload 元件（最多 5 張）
+- [x] AdminUnclaimed 修復文字編碼問題（亂碼）
+- [x] 修復 v57-features.test.ts 三個失敗測試（更新為符合 V58 多分箱實作）
+- [x] V59 測試全部通過（16 個靜態測試）

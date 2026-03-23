@@ -105,6 +105,7 @@ function AdminPackagesContent() {
     exceptionNote: "",
   });
   const [editWarehouseImages, setEditWarehouseImages] = useState<string[]>([]);
+  const [createWarehouseImages, setCreateWarehouseImages] = useState<string[]>([]);
 
   const utils = trpc.useUtils();
 
@@ -169,8 +170,9 @@ function AdminPackagesContent() {
     onSuccess: () => {
       toast.success("包裹已新增");
       setCreateOpen(false);
-      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "PENDING", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
+      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
       setCreateBoxes([emptyBox()]);
+      setCreateWarehouseImages([]);
       setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
       utils.admin.packages.list.invalidate();
     },
@@ -669,6 +671,11 @@ function AdminPackagesContent() {
               ))}
             </div>
           </div>
+          {/* ─── Warehouse Images ─── */}
+          <div className="space-y-2">
+            <Label className="text-sm font-medium">入庫照片（選填）</Label>
+            <ImageUpload value={createWarehouseImages} onChange={setCreateWarehouseImages} maxFiles={5} />
+          </div>
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
             <Button
@@ -690,7 +697,8 @@ function AdminPackagesContent() {
                   productUrl: createForm.productUrl || undefined,
                   modelNumber: createForm.modelNumber || undefined,
                   spec: createForm.spec || undefined,
-                  status: createForm.status,
+                  status: "RECEIVED",
+                  warehouseImages: createWarehouseImages.length > 0 ? createWarehouseImages : undefined,
                   boxes: createBoxes
                     .filter(b => b.length || b.width || b.height || b.weight)
                     .map(b => ({

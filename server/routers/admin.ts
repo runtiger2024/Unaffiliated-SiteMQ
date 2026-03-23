@@ -228,7 +228,8 @@ export const adminRouter = router({
         productUrl: z.string().optional(),
         modelNumber: z.string().optional(),
         spec: z.string().optional(),
-        status: z.string().default("PENDING"),
+        status: z.string().default("RECEIVED"),
+        warehouseImages: z.array(z.string()).optional(),
         // Optional single box (legacy support)
         boxLength: z.number().positive().optional(),
         boxWidth: z.number().positive().optional(),
@@ -244,7 +245,7 @@ export const adminRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         const { boxLength, boxWidth, boxHeight, boxWeight, boxes, ...packageData } = input;
-        const id = await createPackage(packageData as any);
+        const id = await createPackage({ ...packageData, warehouseImages: packageData.warehouseImages ?? [] } as any);
         // If boxes array provided, create multiple box records
         if (boxes && boxes.length > 0) {
           for (let i = 0; i < boxes.length; i++) {

@@ -26,6 +26,7 @@ function AdminUnclaimedContent() {
   const [viewPkg, setViewPkg] = useState<any>(null);
   const [warehouseImages, setWarehouseImages] = useState<string[]>([]);
   const [createBox, setCreateBox] = useState({ length: "", width: "", height: "", weight: "" });
+  const [createBoxes, setCreateBoxes] = useState([{ length: "", width: "", height: "", weight: "" }]);
 
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
     page: 1,
@@ -39,6 +40,7 @@ function AdminUnclaimedContent() {
       setShowCreate(false);
       setWarehouseImages([]);
       setCreateBox({ length: "", width: "", height: "", weight: "" });
+      setCreateBoxes([{ length: "", width: "", height: "", weight: "" }]);
       utils.admin.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -92,10 +94,15 @@ function AdminUnclaimedContent() {
       quantity: parseInt(fd.get("quantity") as string) || 1,
       note: (fd.get("note") as string) || undefined,
       status: "UNCLAIMED",
-      boxLength: createBox.length ? parseFloat(createBox.length) : undefined,
-      boxWidth: createBox.width ? parseFloat(createBox.width) : undefined,
-      boxHeight: createBox.height ? parseFloat(createBox.height) : undefined,
-      boxWeight: createBox.weight ? parseFloat(createBox.weight) : undefined,
+      warehouseImages: warehouseImages.length > 0 ? warehouseImages : undefined,
+      boxes: createBoxes
+        .filter(b => b.length || b.width || b.height || b.weight)
+        .map(b => ({
+          length: b.length ? parseFloat(b.length) : undefined,
+          width: b.width ? parseFloat(b.width) : undefined,
+          height: b.height ? parseFloat(b.height) : undefined,
+          weight: b.weight ? parseFloat(b.weight) : undefined,
+        })),
     });
   };
 
@@ -293,27 +300,58 @@ function AdminUnclaimedContent() {
               <Label>備註</Label>
               <Textarea name="note" placeholder="包裹外觀描述、特殊標記等" />
             </div>
-            {/* Box Dimensions */}
+            {/* Box Dimensions - Multi-box */}
             <div className="rounded-md border border-dashed border-border p-3 space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">分箱規格（選填，入庫時可直接填入）</p>
-              <div className="grid grid-cols-4 gap-2">
-                <div>
-                  <Label className="text-xs">長 (cm)</Label>
-                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createBox.length} onChange={(e) => setCreateBox(b => ({ ...b, length: e.target.value }))} />
-                </div>
-                <div>
-                  <Label className="text-xs">寬 (cm)</Label>
-                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createBox.width} onChange={(e) => setCreateBox(b => ({ ...b, width: e.target.value }))} />
-                </div>
-                <div>
-                  <Label className="text-xs">高 (cm)</Label>
-                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createBox.height} onChange={(e) => setCreateBox(b => ({ ...b, height: e.target.value }))} />
-                </div>
-                <div>
-                  <Label className="text-xs">重量 (kg)</Label>
-                  <Input type="number" min="0" step="0.01" placeholder="kg" value={createBox.weight} onChange={(e) => setCreateBox(b => ({ ...b, weight: e.target.value }))} />
-                </div>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-medium text-muted-foreground">分箱規格（選填，入庫時可直接填入）</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-primary"
+                  onClick={() => setCreateBoxes(b => [...b, { length: "", width: "", height: "", weight: "" }])}
+                >
+                  + 新增第 {createBoxes.length + 1} 箱
+                </Button>
               </div>
+              {createBoxes.map((box, idx) => (
+                <div key={idx} className="space-y-1">
+                  {createBoxes.length > 1 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs text-muted-foreground">第 {idx + 1} 箱</span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 text-xs text-destructive px-2"
+                        onClick={() => setCreateBoxes(b => b.filter((_, i) => i !== idx))}
+                      >刪除</Button>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-4 gap-2">
+                    <div>
+                      <Label className="text-xs">長 (cm)</Label>
+                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.length}
+                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, length: e.target.value } : bx))} />
+                    </div>
+                    <div>
+                      <Label className="text-xs">寬 (cm)</Label>
+                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.width}
+                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, width: e.target.value } : bx))} />
+                    </div>
+                    <div>
+                      <Label className="text-xs">高 (cm)</Label>
+                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.height}
+                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, height: e.target.value } : bx))} />
+                    </div>
+                    <div>
+                      <Label className="text-xs">重量 (kg)</Label>
+                      <Input type="number" min="0" step="0.01" placeholder="kg" value={box.weight}
+                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, weight: e.target.value } : bx))} />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
