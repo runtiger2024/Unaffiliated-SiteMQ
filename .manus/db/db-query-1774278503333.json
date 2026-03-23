@@ -1,0 +1,14 @@
+{
+  "query": "SELECT LEFT(\"memberNo\", 2) as prefix, COUNT(*) as count FROM users WHERE \"memberNo\" IS NOT NULL GROUP BY LEFT(\"memberNo\", 2) ORDER BY count DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT LEFT(\"memberNo\", 2) as prefix, COUNT(*) as count FROM users WHERE \"memberNo\" IS NOT NULL GROUP BY LEFT(\"memberNo\", 2) ORDER BY count DESC LIMIT 20;",
+  "rows": [
+    {
+      "prefix": "me",
+      "count": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "prefix\tcount\nme\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1593
+}

@@ -60,7 +60,7 @@ export async function generateMemberNo(offset = 0): Promise<string> {
   if (!db) return `RP${1079241 + offset}`;
   const BASE = 1079241;
   // Use MAX instead of COUNT to avoid collision when users are deleted
-  const [result] = await db.select({ maxNo: sql<string | null>`MAX(${users.memberNo})` }).from(users).where(sql`${users.memberNo} IS NOT NULL`);
+  const [result] = await db.select({ maxNo: sql<string | null>`MAX(${users.memberNo})` }).from(users).where(sql`${users.memberNo} REGEXP '^RP[0-9]+'`);
   let nextNum: number;
   if (result?.maxNo) {
     // Parse the numeric part from the max memberNo (e.g. "RP1079245" -> 1079245)
@@ -1377,7 +1377,7 @@ export async function getUserByMemberNo(memberNo: string) {
   const db = await getDb(); if (!db) return null;
   // Normalize to uppercase to handle case-insensitive input (e.g. "rp1079241" -> "RP1079241")
   const normalized = memberNo.trim().toUpperCase();
-  const r = await db.select().from(users).where(eq(users.memberNo, normalized)).limit(1);
+  const r = await db.select().from(users).where(sql`UPPER(${users.memberNo}) = ${normalized}`).limit(1);
   return r[0] ?? null;
 }
 // ─── LINE Push Stats (for dashboard) ───
