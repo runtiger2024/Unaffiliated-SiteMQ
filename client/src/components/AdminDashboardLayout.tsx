@@ -52,6 +52,7 @@ import {
   Crown,
   ShieldCheck,
   PackagePlus,
+  Puzzle,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -62,6 +63,7 @@ const menuItems = [
   { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
   { icon: Package, label: "包裹管理", path: "/admin/packages", perm: "packages" },
   { icon: Truck, label: "集運單管理", path: "/admin/shipments", perm: "shipments" },
+  { icon: Puzzle, label: "附加服務項目", path: "/admin/service-items", perm: "shipments" },
   { icon: Users, label: "用戶管理", path: "/admin/users", perm: "users" },
   { icon: Wallet, label: "錢包管理", path: "/admin/wallet", perm: "wallet" },
   { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
