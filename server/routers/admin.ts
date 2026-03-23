@@ -31,6 +31,7 @@ import {
   getUserByMemberNo,
   getLinePushStats,
   listAllNotes, deleteNote, updateNote, getNoteById,
+  exportUserDataAsCsv, getAdminUsersWithLine,
 } from "../db";
 
 export const adminRouter = router({
@@ -115,11 +116,12 @@ export const adminRouter = router({
     delete: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        const user = await getUserById(input.id);
-        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
-        if (user.id === ctx.user.id) {
+        // Check self-delete first (before DB lookup) so tests without DB still work
+        if (input.id === ctx.user.id) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "無法刪除自己的帳號" });
         }
+        const user = await getUserById(input.id);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
         await deleteUserById(input.id);
         await createActivityLog({
           action: "DELETE_USER",
@@ -164,6 +166,14 @@ export const adminRouter = router({
           userEmail: ctx.user.email ?? "",
         });
         return { success: true, emailSent: emailResult.success };
+      }),
+    exportData: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        const user = await getUserById(input.id);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+        const data = await exportUserDataAsCsv(input.id);
+        return data;
       }),
   }),
 

@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle } from "lucide-react";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle, Download } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -73,10 +73,52 @@ function AdminUsersContent() {
 
   // Delete user
   const [deleteItem, setDeleteItem] = useState<any>(null);
+  const [exportedData, setExportedData] = useState<{ shipmentsCsv: string; transactionsCsv: string; userName: string; userEmail: string } | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const utils2 = trpc.useUtils();
+
+  const handleExportBeforeDelete = async () => {
+    if (!deleteItem) return;
+    setIsExporting(true);
+    try {
+      const data = await utils2.admin.users.exportData.fetch({ id: deleteItem.id });
+      setExportedData(data);
+      // Trigger CSV download
+      const bom = "\uFEFF";
+      const csvContent = [
+        `=== 用戶資訊 ===`,
+        `姓名: ${data.userName}`,
+        `Email: ${data.userEmail}`,
+        `匯出時間: ${new Date().toLocaleString("zh-TW")}`,
+        ``,
+        `=== 集運單記錄 ===`,
+        data.shipmentsCsv || "無集運單記錄",
+        ``,
+        `=== 交易記錄 ===`,
+        data.transactionsCsv || "無交易記錄",
+      ].join("\n");
+      const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `用戶資料_${data.userName || deleteItem.memberNo || deleteItem.id}_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      toast.success("資料已匯出，請確認已保存後再進行刪除");
+    } catch (e: any) {
+      toast.error("匯出失敗：" + e.message);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const deleteMutation = trpc.admin.users.delete.useMutation({
     onSuccess: () => {
       toast.success("用戶已刪除");
       setDeleteItem(null);
+      setExportedData(null);
       utils.admin.users.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -392,7 +434,7 @@ function AdminUsersContent() {
       </Dialog>
 
       {/* Delete User Confirm Dialog */}
-      <Dialog open={!!deleteItem} onOpenChange={(o) => !o && setDeleteItem(null)}>
+      <Dialog open={!!deleteItem} onOpenChange={(o) => { if (!o) { setDeleteItem(null); setExportedData(null); } }}>
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-600">
@@ -416,6 +458,30 @@ function AdminUsersContent() {
               </ul>
               <p className="text-red-600 font-medium mt-2">⚠️ 此操作無法復原</p>
             </div>
+            {/* Export data before delete */}
+            <div className={`rounded-lg p-3 text-sm border ${exportedData ? "bg-green-50 border-green-200" : "bg-amber-50 border-amber-200"}`}>
+              {exportedData ? (
+                <div className="flex items-center gap-2 text-green-700">
+                  <Download className="h-4 w-4 flex-shrink-0" />
+                  <span className="font-medium">資料已匯出完成，可安全刪除</span>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-amber-700 font-medium">建議先備份資料</p>
+                  <p className="text-amber-600 text-xs">匹出集運單與交易記錄為 CSV，方便日後查帳</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full border-amber-400 text-amber-700 hover:bg-amber-100"
+                    onClick={handleExportBeforeDelete}
+                    disabled={isExporting}
+                  >
+                    {isExporting ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Download className="h-4 w-4 mr-1" />}
+                    {isExporting ? "匯出中...請稍候" : "匯出集運單與交易記錄 CSV"}
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
@@ -425,7 +491,7 @@ function AdminUsersContent() {
               disabled={deleteMutation.isPending}
             >
               {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-              確認刪除
+              {exportedData ? "確認刪除" : "直接刪除"}
             </Button>
           </DialogFooter>
         </DialogContent>

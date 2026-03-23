@@ -55,12 +55,20 @@ export async function getDb() {
 }
 
 // ─── Users ───
-export async function generateMemberNo(): Promise<string> {
+export async function generateMemberNo(offset = 0): Promise<string> {
   const db = await getDb();
-  if (!db) return "RP1079241";
+  if (!db) return `RP${1079241 + offset}`;
   const BASE = 1079241;
-  const [result] = await db.select({ count: sql<number>`COUNT(*)` }).from(users).where(sql`${users.memberNo} IS NOT NULL`);
-  const nextNum = BASE + (result?.count ?? 0);
+  // Use MAX instead of COUNT to avoid collision when users are deleted
+  const [result] = await db.select({ maxNo: sql<string | null>`MAX(${users.memberNo})` }).from(users).where(sql`${users.memberNo} IS NOT NULL`);
+  let nextNum: number;
+  if (result?.maxNo) {
+    // Parse the numeric part from the max memberNo (e.g. "RP1079245" -> 1079245)
+    const parsed = parseInt(result.maxNo.replace(/^RP/, ""), 10);
+    nextNum = (isNaN(parsed) ? BASE : parsed) + 1 + offset;
+  } else {
+    nextNum = BASE + offset;
+  }
   return `RP${nextNum}`;
 }
 
@@ -82,13 +90,39 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   const existing = await db.select({ id: users.id, memberNo: users.memberNo }).from(users).where(eq(users.openId, user.openId)).limit(1);
   if (existing.length === 0) {
     // New user - assign memberNo and referralCode
-    const memberNo = await generateMemberNo();
-    values.memberNo = memberNo;
-    values.referralCode = memberNo; // Use memberNo as referralCode
+    // Retry up to 10 times in case of concurrent registration causing memberNo collision
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const memberNo = await generateMemberNo(attempt);
+      values.memberNo = memberNo;
+      values.referralCode = memberNo; // Use memberNo as referralCode
+      try {
+        await db.insert(users).values(values)
+          .onConflictDoUpdate({ target: users.openId, set: updateSet })
+          .returning({ id: users.id });
+        return; // success
+      } catch (err: any) {
+        // PostgreSQL unique violation code: 23505
+        const isUniqueViolation =
+          err?.cause?.code === "23505" ||
+          err?.code === "23505" ||
+          (err?.message ?? "").includes("unique constraint") ||
+          (err?.cause?.message ?? "").includes("unique constraint");
+        if (isUniqueViolation && (err?.cause?.constraint ?? err?.constraint ?? "").includes("memberNo")) {
+          console.warn(`[upsertUser] memberNo collision on attempt ${attempt + 1} (${memberNo}), retrying...`);
+          lastError = err;
+          continue;
+        }
+        throw err; // non-memberNo error, rethrow immediately
+      }
+    }
+    throw lastError; // exhausted retries
+  } else {
+    // Existing user - just update
+    await db.insert(users).values(values)
+      .onConflictDoUpdate({ target: users.openId, set: updateSet })
+      .returning({ id: users.id });
   }
-  const [inserted] = await db.insert(users).values(values)
-    .onConflictDoUpdate({ target: users.openId, set: updateSet })
-    .returning({ id: users.id });
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -1495,4 +1529,68 @@ export async function getUserByEmail(email: string) {
   if (!db) return null;
   const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
   return result[0] ?? null;
+}
+
+/**
+ * Export user data as CSV strings for pre-deletion backup.
+ * Returns shipments and transactions as two CSV sections.
+ */
+export async function exportUserDataAsCsv(userId: number): Promise<{ shipmentsCsv: string; transactionsCsv: string; userName: string; userEmail: string }> {
+  const db = await getDb();
+  const user = await getUserById(userId);
+  const userName = user?.name ?? "";
+  const userEmail = user?.email ?? "";
+
+  if (!db) return { shipmentsCsv: "", transactionsCsv: "", userName, userEmail };
+
+  // Fetch all shipments for this user
+  const userShipments = await db.select().from(shipments).where(eq(shipments.userId, userId)).orderBy(desc(shipments.createdAt));
+
+  // Fetch wallet and transactions
+  const wallet = await db.select({ id: wallets.id }).from(wallets).where(eq(wallets.userId, userId)).limit(1);
+  let userTransactions: any[] = [];
+  if (wallet.length > 0) {
+    userTransactions = await db.select().from(transactions).where(eq(transactions.walletId, wallet[0].id)).orderBy(desc(transactions.createdAt));
+  }
+
+  // Build shipments CSV
+  const shipmentHeaders = ["集運單編號", "狀態", "收件人", "包裹數量", "總費用(NT$)", "付款方式", "建立時間"];
+  const shipmentRows = userShipments.map((s: any) => [
+    s.shipmentNo ?? "",
+    s.status ?? "",
+    s.recipientName ?? "",
+    String(s.packageCount ?? 0),
+    String(s.totalCost ?? 0),
+    s.paymentMethod ?? "",
+    s.createdAt ? new Date(s.createdAt).toLocaleString("zh-TW") : "",
+  ]);
+  const shipmentsCsv = [shipmentHeaders, ...shipmentRows].map((row: string[]) => row.map((cell: string) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+
+  // Build transactions CSV
+  const txHeaders = ["交易類型", "金額(NT$)", "積分變動", "說明", "狀態", "建立時間"];
+  const txRows = userTransactions.map((t: any) => [
+    t.type ?? "",
+    String(t.amount ?? 0),
+    String(t.pointsChange ?? 0),
+    t.description ?? "",
+    t.status ?? "",
+    t.createdAt ? new Date(t.createdAt).toLocaleString("zh-TW") : "",
+  ]);
+  const transactionsCsv = [txHeaders, ...txRows].map((row: string[]) => row.map((cell: string) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+
+  return { shipmentsCsv, transactionsCsv, userName, userEmail };
+}
+
+/**
+ * Get all admin users who have a LINE user ID bound.
+ */
+export async function getAdminUsersWithLine(): Promise<Array<{ id: number; name: string | null; lineUserId: string }>> {
+  const db = await getDb();
+  if (!db) return [];
+  const result = await db.select({
+    id: users.id,
+    name: users.name,
+    lineUserId: users.lineUserId,
+  }).from(users).where(eq(users.role, "admin"));
+  return result.filter((u: any) => u.lineUserId) as Array<{ id: number; name: string | null; lineUserId: string }>;
 }

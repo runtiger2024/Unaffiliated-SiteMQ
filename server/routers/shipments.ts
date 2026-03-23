@@ -8,7 +8,9 @@ import {
   atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
   createPayment, getPaymentByShipmentId, listServiceItems,
+  getAdminUsersWithLine,
 } from "../db";
+import { sendLinePush, writePushLog } from "../linePush";
 import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
 
@@ -515,9 +517,43 @@ export const shipmentsRouter = router({
         }
       }
 
+       // 10. Notify all admin users with LINE bound about new shipment
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const customerUser = await getUserById(userId);
+          const customerName = customerUser?.name || customerUser?.email || `用戶 #${userId}`;
+          const paymentMethodLabel: Record<string, string> = {
+            WALLET: "錢包付款",
+            BANK_TRANSFER: "銀行轉帳",
+            ECPAY_CREDIT: "信用卡",
+            ECPAY_ATM: "ATM轉帳",
+            ECPAY_CVS: "超商代缴",
+          };
+          const payLabel = paymentMethodLabel[paymentMethod] || paymentMethod || "未知";
+          const adminMsg = [
+            `🆕 新集運單建立`,
+            `集運單號：${shipmentNo}`,
+            `客戶：${customerName}`,
+            `包裹數：${validPkgs.length} 件`,
+            `金額：NT$${finalPayable.toLocaleString()}`,
+            `付款方式：${payLabel}`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "new_shipment_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `${(input as any).origin || ""}/admin/shipments`,
+            }).catch(err => console.error("[LINE Push] Admin notify failed:", err));
+          }
+        }
+      } catch (err) {
+        console.error("[LINE Push] Admin shipment notify error:", err);
+      }
       return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, ecpayResult };
     }),
-
   cancel: protectedProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {

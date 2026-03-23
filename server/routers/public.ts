@@ -13,6 +13,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
+import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -379,9 +380,27 @@ export const publicRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "此帳號尚未設定密碼，請使用 LINE 登入或聯絡客服重設密碼" });
       }
 
+      // Rate limit: max 5 attempts per IP per minute
+      const clientIp = getClientIp(ctx.req as any);
+      const rlKey = `emailPasswordLogin:${clientIp}:${input.email}`;
+      const rl = checkRateLimit(rlKey, 5, 60 * 1000);
+      if (!rl.allowed) {
+        const resetInSec = Math.ceil((rl.resetAt - Date.now()) / 1000);
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `登入嘗試次數過多，請 ${resetInSec} 秒後再試（建議使用忘記密碼功能）`,
+        });
+      }
       const valid = await bcrypt.compare(input.password, user.passwordHash);
       if (!valid) {
-        throw new TRPCError({ code: "UNAUTHORIZED", message: "密碼錯誤，請重新輸入" });
+        const remaining = rl.remaining;
+        const hint = remaining <= 1 ? "（建議使用「忘記密碼」功能）" : "";
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: remaining > 0
+            ? `密碼錯誤，還有 ${remaining} 次嘗試機會${hint}`
+            : `密碼錯誤，已達到最大嘗試次數，請稍後再試或使用忘記密碼功能`,
+        });
       }
 
       const { updateUserProfile } = await import("../db");

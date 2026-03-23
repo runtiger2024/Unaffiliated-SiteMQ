@@ -1211,3 +1211,30 @@
 - [x] 前端：Rate Limit 錯誤時顯示友善提示（「嘗試次數過多，請稍後再試」）
 - [x] 後端：auth.changePassword procedure（需登入，輸入舊密碼 + 新密碼）
 - [x] 前端：個人設定頁面新增「修改密碼」區塊（輸入舊密碼 + 新密碼 + 確認新密碼）
+
+## V51 三項功能
+
+### 刪除帳號前自動匯出 CSV
+- [ ] 後端：admin.users.exportData procedure（匯出用戶集運單/交易紀錄為 CSV 格式）
+- [ ] 前端：AdminUsers 刪除帳號對話框新增「先下載資料」按鈕（匯出後才可確認刪除）
+
+### 登入失敗次數顯示
+- [ ] 後端：emailPasswordLogin 回傳剩餘嘗試次數（Rate Limit 資訊）
+- [ ] 前端：登入對話框密碼錯誤時顯示「剩餘 X 次嘗試機會」提示
+
+### 新集運單 LINE 推播給管理員
+- [ ] 後端：集運單建立時，查詢所有管理員帳號的 LINE ID，發送推播通知
+- [ ] 推播內容：客戶姓名、會員編號、集運單編號、包裹數量、建立時間
+- [ ] 測試：LINE 推播管理員通知邏輯測試
+
+## LINE 登入失敗修復
+
+- [ ] 診斷 LINE callback 處理邏輯，找出「unexpected」錯誤原因
+- [ ] 修復 LINE 登入失敗問題（部分客戶無法登入）
+- [ ] 加入詳細錯誤日誌方便未來排查
+
+## LINE 登入失敗修復（memberNo Race Condition）
+
+- [x] 修復 upsertUser 的 memberNo 唯一鍵衝突（Race Condition）
+- [x] 加入重試機制：memberNo 衝突時自動遞増再重試
+- [x] 撰寫測試驗證修復

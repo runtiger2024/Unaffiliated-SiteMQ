@@ -21,7 +21,8 @@ export type LinePushEvent =
   | "deposit_rejected"       // 儲值審核拒絕
   | "overdue_reminder"       // 逐期付款提醒
   | "furniture_status"       // 家具訂單狀態更新
-  | "package_received";      // 包裹已入庫通知
+  | "package_received"       // 包裹已入庫通知
+  | "new_shipment_admin";     // 新集運單通知（推播給管理員）
 
 /** Default push settings (all enabled) */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
@@ -39,6 +40,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   overdue_reminder: true,
   furniture_status: true,
   package_received: true,
+  new_shipment_admin: true,
 };
 
 /** Human-readable labels for each push event */
@@ -57,6 +59,7 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   overdue_reminder: "逐期付款提醒",
   furniture_status: "家具訂單狀態更新",
   package_received: "包裹已入庫通知",
+  new_shipment_admin: "新集運單通知（管理員）",
 };
 
 /** Event → header color mapping */
@@ -75,6 +78,7 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
   overdue_reminder:       "#FF5722",  // 紅橙
   furniture_status:       "#795548",  // 棕
   package_received:       "#009688",  // 青
+  new_shipment_admin:     "#1565C0",  // 深藍（管理員用）
 };
 
 /** Event → icon emoji */
@@ -93,6 +97,7 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
   overdue_reminder:       "⏰",
   furniture_status:       "🛋️",
   package_received:       "📬",
+  new_shipment_admin:     "🆕",
 };
 
 /**
