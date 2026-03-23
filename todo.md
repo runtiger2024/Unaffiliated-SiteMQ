@@ -1159,3 +1159,16 @@
 - [ ] 排查 sendOtp 流程（public.ts → email.ts → SendGrid）
 - [ ] 修復 Email 發送問題並加入詳細錯誤日誌
 - [ ] 在 Render 生產環境驗證修復結果
+
+## Email 發送品質改善
+
+- [ ] 優化 OTP Email 內容降低垃圾郵件評分（移除過多 emoji、加入純文字版本）
+- [ ] 改善前端 OTP 等待體驗（倒數計時、提示查看垃圾郵件）
+- [ ] 提供 SendGrid Domain Authentication 設定指南
+
+## LINE 登入恢復 + Email 驗證移除
+
+- [x] 修復並完善 LINE 登入後端（callback route、token 交換、session cookie）
+- [x] 移除 Email 驗證流程（新增 emailDirectLogin，直接登入不需 OTP）
+- [x] 修復前端 TypeScript 重複 import 錯誤
+- [x] LINE 登入推薦碼綁定流程已完善（lineCallback.ts）

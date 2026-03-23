@@ -14,7 +14,7 @@ import {
   Warehouse, Copy, Tags, Calculator, Plus, Trash2, MapPin,
   ArrowRight, Loader2, ChevronDown, ChevronUp, Info, Download,
   AlertTriangle, CheckCircle2, Package, Sofa, Menu, X,
-  Send, Share2, ClipboardCopy, ExternalLink, Search,
+  Send, Share2, ClipboardCopy, ExternalLink, Search, Mail,
 } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -60,161 +60,87 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     { origin: window.location.origin, refCode },
     { enabled: open }
   );
-  const [step, setStep] = useState<"choose" | "email" | "otp">("choose");
   const [email, setEmail] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpSending, setOtpSending] = useState(false);
-  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [loading, setLoading] = useState(false);
   const { refetch: refetchMe } = trpc.auth.me.useQuery(undefined, { enabled: false });
-  const sendOtp = trpc.public.sendOtp.useMutation();
-  const verifyOtp = trpc.public.verifyOtp.useMutation();
+  const emailLoginMut = trpc.public.emailDirectLogin.useMutation();
 
-  const handleSendOtp = async () => {
+  const handleEmailLogin = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error("請輸入有效的 Email 地址");
       return;
     }
-    setOtpSending(true);
+    setLoading(true);
     try {
-      await sendOtp.mutateAsync({ email });
-      toast.success("驗證碼已發送至您的信箱");
-      setStep("otp");
-    } catch (e: any) {
-      toast.error(e?.message || "發送失敗，請稍後再試");
-    } finally {
-      setOtpSending(false);
-    }
-  };
-
-  const handleVerifyOtp = async () => {
-    if (otp.length !== 6) {
-      toast.error("請輸入 6 位數驗證碼");
-      return;
-    }
-    setOtpVerifying(true);
-    try {
-      await verifyOtp.mutateAsync({ email, otp, refCode });
+      await emailLoginMut.mutateAsync({ email, refCode });
       toast.success("登入成功！");
       await refetchMe();
-      handleClose();
+      onClose();
       window.location.reload();
     } catch (e: any) {
-      toast.error(e?.message || "驗證碼錯誤或已過期");
+      toast.error(e?.message || "登入失敗，請稍後再試");
     } finally {
-      setOtpVerifying(false);
+      setLoading(false);
     }
-  };
-
-  const handleClose = () => {
-    setStep("choose");
-    setEmail("");
-    setOtp("");
-    onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) { setEmail(""); onClose(); } }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="text-center">
-            {step === "choose" && "選擇登入方式"}
-            {step === "email" && "Email 登入"}
-            {step === "otp" && "輸入驗證碼"}
-          </DialogTitle>
-          {step === "otp" && (
-            <DialogDescription className="text-center text-sm">
-              驗證碼已發送至 <strong>{email}</strong>
-            </DialogDescription>
-          )}
+          <DialogTitle className="text-center">登入 / 註冊</DialogTitle>
+          <DialogDescription className="text-center text-sm">
+            首次登入即自動完成註冊
+          </DialogDescription>
         </DialogHeader>
 
-        {step === "choose" && (
-          <div className="space-y-3 py-2">
+        <div className="space-y-3 py-2">
+          {/* Email login */}
+          <div className="space-y-2">
+            <Label htmlFor="login-email">Email 地址</Label>
+            <Input
+              id="login-email"
+              type="email"
+              placeholder="your@email.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleEmailLogin()}
+              autoFocus
+            />
+          </div>
+          <Button className="w-full h-11" onClick={handleEmailLogin} disabled={loading}>
+            {loading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />登入中...</> : "Email 登入 / 註冊"}
+          </Button>
+
+          {/* Divider */}
+          {lineLoginData?.configured !== false && (
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <span className="w-full border-t" />
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-background px-2 text-muted-foreground">或</span>
+              </div>
+            </div>
+          )}
+
+          {/* LINE login */}
+          {lineLoginData?.configured && lineLoginData?.url ? (
             <Button
-              className="w-full h-12 text-base gap-3"
-              onClick={() => setStep("email")}
+              variant="outline"
+              className="w-full h-11 gap-3 bg-[#06C755] hover:bg-[#05a847] text-white border-[#06C755] hover:border-[#05a847]"
+              onClick={() => { window.location.href = lineLoginData.url!; }}
             >
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect width="20" height="16" x="2" y="4" rx="2"/>
-                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-              </svg>
-              Email 登入 / 註冊
+              <LINE_ICON />
+              LINE 帳號登入
             </Button>
-            {lineLoginData?.configured && lineLoginData?.url ? (
-              <Button
-                variant="outline"
-                className="w-full h-12 text-base gap-3 bg-[#06C755] hover:bg-[#05a847] text-white border-[#06C755] hover:border-[#05a847]"
-                onClick={() => { window.location.href = lineLoginData.url!; }}
-              >
-                <LINE_ICON />
-                LINE 帳號登入
-              </Button>
-            ) : lineLoginData?.configured === false ? null : (
-              <Button variant="outline" className="w-full h-12 text-base gap-3" disabled>
-                <LINE_ICON />
-                LINE 帳號登入（設定中）
-              </Button>
-            )}
-            <p className="text-xs text-center text-muted-foreground pt-1">
-              首次登入即自動完成註冊，無需額外填寫資料
-            </p>
-          </div>
-        )}
-
-        {step === "email" && (
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="login-email">Email 地址</Label>
-              <Input
-                id="login-email"
-                type="email"
-                placeholder="your@email.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSendOtp()}
-                autoFocus
-              />
-            </div>
-            <Button className="w-full" onClick={handleSendOtp} disabled={otpSending}>
-              {otpSending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />發送中...</> : "發送驗證碼"}
+          ) : lineLoginData?.configured === false ? null : (
+            <Button variant="outline" className="w-full h-11 gap-3" disabled>
+              <LINE_ICON />
+              LINE 帳號登入（設定中）
             </Button>
-            <Button variant="ghost" className="w-full" onClick={() => setStep("choose")}>
-              返回
-            </Button>
-          </div>
-        )}
-
-        {step === "otp" && (
-          <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="login-otp">6 位數驗證碼</Label>
-              <Input
-                id="login-otp"
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                maxLength={6}
-                placeholder="123456"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
-                onKeyDown={(e) => e.key === "Enter" && handleVerifyOtp()}
-                autoFocus
-                className="text-center text-2xl tracking-widest font-mono"
-              />
-            </div>
-            <Button className="w-full" onClick={handleVerifyOtp} disabled={otpVerifying}>
-              {otpVerifying ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />驗證中...</> : "確認登入"}
-            </Button>
-            <div className="flex gap-2">
-              <Button variant="ghost" className="flex-1" onClick={() => setStep("email")}>
-                重新輸入 Email
-              </Button>
-              <Button variant="ghost" className="flex-1" onClick={handleSendOtp} disabled={otpSending}>
-                {otpSending ? "發送中..." : "重新發送"}
-              </Button>
-            </div>
-          </div>
-        )}
+          )}
+        </div>
       </DialogContent>
     </Dialog>
   );

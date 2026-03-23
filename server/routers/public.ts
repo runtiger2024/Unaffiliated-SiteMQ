@@ -134,19 +134,56 @@ export const publicRouter = router({
       // Send OTP email
       const result = await sendEmail({
         to: input.email,
-        subject: "小跑豬家具專線 - 登入驗證碼",
-        html: `
-          <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px;">
-            <h2 style="color:#1e40af;margin-bottom:16px;">🐷 小跑豬家具專線</h2>
-            <p style="color:#374151;font-size:16px;">您的登入驗證碼為：</p>
-            <div style="background:#eff6ff;border-radius:8px;padding:24px;text-align:center;margin:24px 0;">
-              <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#1e40af;">${otp}</span>
-            </div>
-            <p style="color:#6b7280;font-size:14px;">此驗證碼將於 <strong>10 分鐘</strong>後失效。</p>
-            <p style="color:#6b7280;font-size:14px;">若非您本人操作，請忽略此郵件。</p>
-          </div>
-        `,
-        text: `您的小跑豬家具專線登入驗證碼為：${otp}（10分鐘內有效）`,
+        subject: `[${otp}] 小跑豬家具專線 登入驗證碼`,
+        html: `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登入驗證碼</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f4f5;font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f4f5;padding:40px 0;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="background-color:#ffffff;border-radius:8px;overflow:hidden;">
+          <tr>
+            <td style="background-color:#1e3a8a;padding:28px 40px;">
+              <p style="margin:0;color:#ffffff;font-size:20px;font-weight:bold;小跑豬家具專線">小跑豬家具專線</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:40px;">
+              <p style="margin:0 0 16px;color:#111827;font-size:16px;">您好，</p>
+              <p style="margin:0 0 24px;color:#374151;font-size:15px;line-height:1.6;">您申請登入小跑豬家具專線。請使用以下驗證碼完成登入：</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="padding:8px 0 32px;">
+                    <div style="display:inline-block;background-color:#eff6ff;border:2px solid #bfdbfe;border-radius:8px;padding:20px 40px;">
+                      <span style="font-size:40px;font-weight:bold;letter-spacing:12px;color:#1e3a8a;font-family:'Courier New',monospace;">${otp}</span>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:0 0 8px;color:#6b7280;font-size:14px;">此驗證碼有效期為 <strong>10 分鐘</strong>。</p>
+              <p style="margin:0;color:#6b7280;font-size:14px;">若非您本人操作，請忽略此郵件，您的帳號不會受影響。</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color:#f9fafb;padding:20px 40px;border-top:1px solid #e5e7eb;">
+              <p style="margin:0;color:#9ca3af;font-size:12px;text-align:center;">此郵件由系統自動發送，請勿直接回覆。</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+        text: `您的小跑豬家具專線登入驗證碼為: ${otp}
+
+此驗證碼有效期為 10 分鐘。
+若非您本人操作，請忽略此郵件。`,
       });
 
       if (!result.success) {
@@ -217,6 +254,50 @@ export const publicRouter = router({
       }
 
       // Create session token
+      const token = await sdk.createSessionToken(openId, { name: userName });
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
+
+      return { success: true, message: "登入成功" };
+    }),
+
+  // Email 直接登入（不需要 OTP 驗證）
+  emailDirectLogin: publicProcedure
+    .input(z.object({ email: z.string().email(), refCode: z.string().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const openId = `email:${input.email}`;
+      const existing = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+
+      let userName = input.email.split("@")[0];
+      if (existing.length === 0) {
+        // 建立新用戶
+        const { upsertUser } = await import("../db");
+        await upsertUser({
+          openId,
+          email: input.email,
+          name: userName,
+          loginMethod: "email",
+          lastSignedIn: new Date(),
+        });
+        // 處理推薦碼
+        if (input.refCode) {
+          const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
+          const referrer = await getUserByReferralCode(input.refCode);
+          const newUser = await getUserByOpenId(openId);
+          if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
+            await updateUserProfile(newUser.id, { referrerId: referrer.id });
+          }
+        }
+      } else {
+        const { updateUserProfile } = await import("../db");
+        await updateUserProfile(existing[0].id, { lastSignedIn: new Date() });
+        userName = existing[0].name || userName;
+      }
+
+      // 建立 session token
       const token = await sdk.createSessionToken(openId, { name: userName });
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
