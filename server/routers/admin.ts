@@ -7,7 +7,7 @@ import { sendEmail } from "../services/email";
 import {
   listUsers, getUserById, updateUserProfile, deleteUserById,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
-  listAllShipments, getShipmentById, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
+  listAllShipments, getShipmentById, getShipmentsByIds, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
   listSettings, upsertSetting, getSettingByKey,
@@ -318,6 +318,18 @@ export const adminRouter = router({
         if (!shipment) throw new TRPCError({ code: "NOT_FOUND" });
         const pkgs = await getShipmentPackages(input.id);
         return { ...shipment, packages: pkgs };
+      }),
+    getByIds: adminProcedure
+      .input(z.object({ ids: z.array(z.number()).min(1).max(100) }))
+      .query(async ({ input }) => {
+        const shipmentsData = await getShipmentsByIds(input.ids);
+        const results = await Promise.all(
+          shipmentsData.map(async (s) => {
+            const pkgs = await getShipmentPackages(s.id);
+            return { ...s, packages: pkgs };
+          })
+        );
+        return results;
       }),
     updateStatus: adminProcedure
       .input(z.object({
@@ -1025,7 +1037,7 @@ export const adminRouter = router({
   serviceItems: router({
     list: adminProcedure.query(() => listServiceItems()),
     upsert: adminProcedure
-      .input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), isActive: z.boolean().default(true) }))
+      .input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), remark: z.string().optional(), isActive: z.boolean().default(true) }))
       .mutation(async ({ input }) => { const id = await upsertServiceItem(input); return { id }; }),
     delete: adminProcedure
       .input(z.object({ id: z.number() }))

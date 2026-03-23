@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Wrench, Plus, Loader2, Save, Edit, DollarSign, Trash2 } from "lucide-react";
+import { Wrench, Plus, Loader2, Save, Edit, DollarSign, Trash2, AlertTriangle } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -39,6 +39,14 @@ function ServiceItemsContent() {
         </Button>
       </div>
 
+      {/* Remark hint */}
+      <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+        <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
+        <p className="text-sm text-amber-800">
+          <strong>備註提示功能：</strong>若某項附加服務的費用需由客戶現場直接支付給司機或師傅（非由本司收取），請在「客戶提示備註」欄位填寫說明，系統會在客戶選擇該服務時以橙色警示框顯示。
+        </p>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -56,7 +64,7 @@ function ServiceItemsContent() {
           ) : (
             <div className="space-y-3">
               {(items as any[]).map((item: any) => (
-                <div key={item.id} className="flex items-center gap-4 p-4 border rounded-lg hover:bg-muted/30 transition-colors">
+                <div key={item.id} className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/30 transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
                       <span className="font-medium">{item.name}</span>
@@ -66,6 +74,12 @@ function ServiceItemsContent() {
                     </div>
                     {item.description && (
                       <p className="text-sm text-muted-foreground">{item.description}</p>
+                    )}
+                    {item.remark && (
+                      <div className="flex items-start gap-1.5 mt-1.5 bg-amber-50 border border-amber-200 rounded px-2.5 py-1.5">
+                        <AlertTriangle className="h-3.5 w-3.5 text-amber-500 mt-0.5 flex-shrink-0" />
+                        <p className="text-xs text-amber-800">{item.remark}</p>
+                      </div>
                     )}
                   </div>
                   <div className="flex items-center gap-3 flex-shrink-0">
@@ -109,6 +123,7 @@ function ServiceItemForm({ item, onClose, onSaved }: { item: any; onClose: () =>
     name: item?.name ?? "",
     price: item?.price ?? 0,
     description: item?.description ?? "",
+    remark: item?.remark ?? "",
     isActive: item?.isActive ?? true,
   });
 
@@ -134,7 +149,20 @@ function ServiceItemForm({ item, onClose, onSaved }: { item: any; onClose: () =>
           </div>
           <div>
             <Label>描述</Label>
-            <Textarea value={form.description} onChange={(e) => setForm(f => ({ ...f, description: e.target.value }))} placeholder="服務說明..." rows={3} />
+            <Textarea value={form.description} onChange={(e) => setForm(f => ({ ...f, description: e.target.value }))} placeholder="服務說明..." rows={2} />
+          </div>
+          <div>
+            <Label className="flex items-center gap-1.5">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+              客戶提示備註（選填）
+            </Label>
+            <Textarea
+              value={form.remark}
+              onChange={(e) => setForm(f => ({ ...f, remark: e.target.value }))}
+              placeholder="例：此服務費用需由客戶現場直接支付給搬運師傅，本司不代收。"
+              rows={3}
+            />
+            <p className="text-xs text-muted-foreground mt-1">填寫後，客戶在集運精靈選擇此服務時會看到橙色警示提示。</p>
           </div>
           <div className="flex items-center gap-2">
             <Switch checked={form.isActive} onCheckedChange={(v) => setForm(f => ({ ...f, isActive: v }))} />
@@ -149,6 +177,7 @@ function ServiceItemForm({ item, onClose, onSaved }: { item: any; onClose: () =>
               name: form.name,
               price: form.price,
               description: form.description || undefined,
+              remark: form.remark || undefined,
               isActive: form.isActive,
             })}
             disabled={!form.name || upsertMutation.isPending}

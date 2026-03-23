@@ -265,6 +265,11 @@ export async function getShipmentById(id: number) {
   return r[0] ?? null;
 }
 
+export async function getShipmentsByIds(ids: number[]) {
+  const db = await getDb(); if (!db || !ids.length) return [];
+  return db.select().from(shipments).where(inArray(shipments.id, ids)).orderBy(asc(shipments.id));
+}
+
 export async function listShipmentsByUser(userId: number, opts?: { status?: string; page?: number; limit?: number }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const page = opts?.page ?? 1, limit = opts?.limit ?? 20;

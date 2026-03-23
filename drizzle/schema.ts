@@ -341,6 +341,7 @@ export const shipmentServiceItems = pgTable("shipment_service_items", {
   id: serial("id").primaryKey(),
   name: varchar("name", { length: 128 }).notNull(),
   description: text("description"),
+  remark: text("remark"),
   price: real("price").default(0).notNull(),
   unit: varchar("unit", { length: 16 }).default("PIECE").notNull(),
   isActive: boolean("isActive").default(true).notNull(),

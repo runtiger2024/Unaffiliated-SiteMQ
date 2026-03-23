@@ -1,12 +1,15 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { useState } from "react";
 import {
   Package, Truck, Users, Wallet, Loader2, Activity,
   TrendingUp, TrendingDown, DollarSign, UserPlus, BarChart3, MessageSquare,
 } from "lucide-react";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
 
@@ -73,6 +76,117 @@ function StatCard({
         {description && !trend && (
           <p className="text-xs text-muted-foreground mt-1">{description}</p>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── New Member Trend Chart with daily/weekly toggle ───
+function NewMemberTrendChart({ trendData }: { trendData: { date: string; label: string; shipments: number; users: number }[] }) {
+  const [viewMode, setViewMode] = useState<"daily" | "weekly">("daily");
+
+  // Get current month data only
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonth = now.getMonth();
+
+  const monthlyDailyData = trendData.filter((d) => {
+    const date = new Date(d.date);
+    return date.getFullYear() === currentYear && date.getMonth() === currentMonth;
+  });
+
+  // Build weekly aggregated data for current month
+  const weeklyData = (() => {
+    const weeks: { label: string; users: number }[] = [];
+    let weekNum = 1;
+    let weekUsers = 0;
+    let weekStart = "";
+    monthlyDailyData.forEach((d, i) => {
+      if (i % 7 === 0) {
+        if (i > 0) {
+          weeks.push({ label: `第 ${weekNum} 週 (${weekStart})`, users: weekUsers });
+          weekNum++;
+        }
+        weekStart = d.label;
+        weekUsers = 0;
+      }
+      weekUsers += d.users;
+      if (i === monthlyDailyData.length - 1) {
+        weeks.push({ label: `第 ${weekNum} 週 (${weekStart})`, users: weekUsers });
+      }
+    });
+    return weeks;
+  })();
+
+  const chartData = viewMode === "daily" ? monthlyDailyData : weeklyData;
+  const dataKey = "users";
+  const xKey = viewMode === "daily" ? "label" : "label";
+  const totalUsers = monthlyDailyData.reduce((sum, d) => sum + d.users, 0);
+  const peakDay = monthlyDailyData.reduce((max, d) => d.users > max.users ? d : max, { label: "-", users: 0 });
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <CardTitle className="text-base">本月新增會員趨勢</CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              本月共 <span className="font-semibold text-foreground">{totalUsers}</span> 位新會員
+              {peakDay.users > 0 && <span className="ml-2">峰値日：{peakDay.label} ({peakDay.users} 位)</span>}
+            </p>
+          </div>
+          <div className="flex gap-1">
+            <Button
+              size="sm" variant={viewMode === "daily" ? "default" : "outline"}
+              className="h-7 px-3 text-xs"
+              onClick={() => setViewMode("daily")}
+            >每日</Button>
+            <Button
+              size="sm" variant={viewMode === "weekly" ? "default" : "outline"}
+              className="h-7 px-3 text-xs"
+              onClick={() => setViewMode("weekly")}
+            >每週</Button>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="h-[280px]">
+          {chartData.length === 0 ? (
+            <div className="flex items-center justify-center h-full text-muted-foreground text-sm">本月尚無會員資料</div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                <defs>
+                  <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.15} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <XAxis
+                  dataKey={xKey}
+                  tick={{ fontSize: 11 }}
+                  interval={viewMode === "daily" ? "preserveStartEnd" : 0}
+                />
+                <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                <Tooltip
+                  contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
+                  labelFormatter={(v) => `${viewMode === "daily" ? "日期" : "週次"}：${v}`}
+                  formatter={(value: number) => [`${value} 位`, "新會員"]}
+                />
+                <Line
+                  type="monotone"
+                  dataKey={dataKey}
+                  name="新會員"
+                  stroke="#10b981"
+                  strokeWidth={2.5}
+                  dot={{ r: 3, fill: "#10b981", strokeWidth: 0 }}
+                  activeDot={{ r: 5, fill: "#10b981" }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </div>
       </CardContent>
     </Card>
   );
@@ -246,27 +360,7 @@ function AdminDashboardContent() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">近 30 天新會員趨勢</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="h-[280px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={trendData}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11 }} interval="preserveStartEnd" />
-                  <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 8, fontSize: 12, border: "1px solid hsl(var(--border))", background: "hsl(var(--card))" }}
-                    labelFormatter={(v) => `日期：${v}`}
-                  />
-                  <Bar dataKey="users" name="新會員" fill="#10b981" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
+        <NewMemberTrendChart trendData={trendData} />
       </div>
 
       {/* Charts Row 2: Pie Charts */}

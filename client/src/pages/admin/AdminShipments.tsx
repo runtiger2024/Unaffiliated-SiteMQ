@@ -49,6 +49,11 @@ function AdminShipmentsContent() {
   const [rejectReason, setRejectReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
+  const [batchPrintIds, setBatchPrintIds] = useState<number[]>([]);
+  const [showBatchPrint, setShowBatchPrint] = useState(false);
+  const { data: batchPrintData, isLoading: batchPrintLoading } = trpc.admin.shipments.getByIds.useQuery(
+    { ids: batchPrintIds }, { enabled: batchPrintIds.length > 0 && showBatchPrint }
+  );
   const [editingNote, setEditingNote] = useState(false);
   const [noteValue, setNoteValue] = useState("");
 
@@ -231,6 +236,15 @@ function AdminShipmentsContent() {
               >
                 {batchDeleteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
                 批量删除 ({selectedIds.length})
+              </Button>
+              <Button
+                variant="outline" size="sm"
+                disabled={selectedIds.length === 0}
+                className="border-blue-300 text-blue-700 hover:bg-blue-50"
+                onClick={() => { setBatchPrintIds(selectedIds); setShowBatchPrint(true); }}
+              >
+                <Printer className="h-3 w-3 mr-1" />
+                列印報關清單 ({selectedIds.length})
               </Button>
             </>
           )}
@@ -924,6 +938,14 @@ function AdminShipmentsContent() {
         loading={printLoading}
       />
 
+      {/* Batch Print Customs Dialog */}
+      <BatchPrintCustomsDialog
+        open={showBatchPrint}
+        onOpenChange={(o) => { if (!o) { setShowBatchPrint(false); } }}
+        details={batchPrintData as any[] ?? []}
+        loading={batchPrintLoading}
+      />
+
       {/* Reject Dialog */}
       <Dialog open={!!rejectItem} onOpenChange={(o) => !o && setRejectItem(null)}>
         <DialogContent>
@@ -1268,5 +1290,172 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// ─── Batch Print Customs Declaration Dialog ───
+function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  details: any[];
+  loading: boolean;
+}) {
+  const printRef = useRef<HTMLDivElement>(null);
+
+  const handlePrint = () => {
+    if (!printRef.current) return;
+    const printContent = printRef.current.innerHTML;
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗"); return; }
+    win.document.write(`
+      <!DOCTYPE html>
+      <html><head><title>批量報關清單 - ${details.length} 筆集運單</title>
+      <style>
+        body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; padding: 16px; color: #111; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+        th, td { border: 1px solid #333; padding: 5px 8px; text-align: left; font-size: 11px; }
+        th { background: #e8e8e8; font-weight: 700; }
+        h1 { font-size: 18px; text-align: center; margin-bottom: 4px; }
+        h2 { font-size: 13px; margin: 10px 0 6px; background: #333; color: #fff; padding: 3px 8px; }
+        .shipment-block { page-break-inside: avoid; margin-bottom: 20px; border: 1px solid #aaa; padding: 10px; border-radius: 4px; }
+        .shipment-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #ccc; }
+        .shipment-no { font-size: 14px; font-weight: 700; }
+        .print-date { font-size: 11px; color: #666; }
+        @media print {
+          body { padding: 8px; }
+          .shipment-block { page-break-after: always; }
+          .shipment-block:last-child { page-break-after: avoid; }
+        }
+      </style></head><body>${printContent}</body></html>
+    `);
+    win.document.close();
+    win.focus();
+    setTimeout(() => { win.print(); }, 400);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Printer className="h-5 w-5" />
+            批量報關清單 ({details.length} 筆集運單)
+          </DialogTitle>
+        </DialogHeader>
+
+        {loading ? (
+          <div className="flex flex-col items-center justify-center py-12 gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm text-muted-foreground">載入集運單資料中...</p>
+          </div>
+        ) : details.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">無資料</div>
+        ) : (
+          <>
+            <div className="text-sm text-muted-foreground mb-2">
+              共 {details.length} 筆集運單，包含 {details.reduce((acc, d) => acc + (d.packages?.length ?? 0), 0)} 件包裹
+            </div>
+            <div ref={printRef} className="border rounded-lg p-4 bg-white text-black text-sm space-y-4">
+              {/* Print header */}
+              <div style={{ textAlign: "center", borderBottom: "2px solid #333", paddingBottom: "8px", marginBottom: "12px" }}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "8px", marginBottom: "4px" }}>
+                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" style={{ height: "32px", width: "auto", objectFit: "contain" }} />
+                  <h1 style={{ fontSize: "18px", margin: "0", letterSpacing: "2px" }}>小跑豬物流 — 批量報關清單</h1>
+                </div>
+                <div style={{ fontSize: "11px", color: "#555" }}>
+                  列印日期：{new Date().toLocaleDateString("zh-TW")} &nbsp;|&nbsp; 共 {details.length} 筆集運單
+                </div>
+              </div>
+
+              {details.map((detail, idx) => {
+                const pkgs = detail.packages ?? [];
+                return (
+                  <div key={detail.id} style={{ border: "1px solid #aaa", padding: "10px", borderRadius: "4px", marginBottom: "16px", pageBreakInside: "avoid" }}>
+                    {/* Shipment header */}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", paddingBottom: "6px", borderBottom: "1px solid #ccc" }}>
+                      <span style={{ fontSize: "14px", fontWeight: 700 }}>
+                        #{idx + 1} &nbsp; 集運單：{detail.shipmentNo}
+                      </span>
+                      <span style={{ fontSize: "11px", color: "#666" }}>
+                        狀態：{detail.status === "PENDING" ? "已審核" : detail.status === "PROCESSING" ? "已裝櫃" : detail.status === "SHIPPED" ? "派送中" : detail.status === "DELIVERED" ? "已送達" : detail.status}
+                      </span>
+                    </div>
+
+                    {/* Recipient */}
+                    <h2 style={{ fontSize: "12px", margin: "8px 0 5px", background: "#555", color: "#fff", padding: "2px 6px" }}>收件人資訊</h2>
+                    <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: "8px" }}>
+                      <tbody>
+                        <tr>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#f5f5f5", fontWeight: 600, width: "90px", fontSize: "11px" }}>收件人</td>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "11px" }}>{detail.recipientName}</td>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#f5f5f5", fontWeight: 600, width: "70px", fontSize: "11px" }}>電話</td>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "11px" }}>{detail.phone}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#f5f5f5", fontWeight: 600, fontSize: "11px" }}>身分證號</td>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "11px" }}>{detail.idNumber || "-"}</td>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#f5f5f5", fontWeight: 600, fontSize: "11px" }}>統一編號</td>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "11px" }}>{detail.taxId || "-"}</td>
+                        </tr>
+                        <tr>
+                          <td style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#f5f5f5", fontWeight: 600, fontSize: "11px" }}>收件地址</td>
+                          <td colSpan={3} style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "11px" }}>{detail.shippingAddress}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+
+                    {/* Packages */}
+                    <h2 style={{ fontSize: "12px", margin: "8px 0 5px", background: "#555", color: "#fff", padding: "2px 6px" }}>品項明細（共 {pkgs.length} 件）</h2>
+                    <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                      <thead>
+                        <tr>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px", width: "28px", textAlign: "center" }}>#</th>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px", width: "130px" }}>物流編號</th>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px" }}>品名</th>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px", width: "40px", textAlign: "center" }}>數量</th>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px", width: "100px" }}>尺寸 (cm)</th>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px", width: "60px", textAlign: "center" }}>重量</th>
+                          <th style={{ border: "1px solid #ccc", padding: "4px 7px", background: "#e8e8e8", fontSize: "11px", width: "120px" }}>商品連結</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pkgs.map((pkg: any, pIdx: number) => (
+                          <tr key={pkg.id} style={{ background: pIdx % 2 === 1 ? "#fafafa" : undefined }}>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", textAlign: "center", fontSize: "11px" }}>{pIdx + 1}</td>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontFamily: "monospace", fontSize: "10px" }}>{pkg.trackingNumber || "-"}</td>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "11px" }}>{pkg.productName || "未命名"}</td>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", textAlign: "center", fontSize: "11px" }}>{pkg.quantity ?? 1}</td>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "10px" }}>
+                              {pkg.arrivedBoxesJson?.[0] ? `${pkg.arrivedBoxesJson[0].length}×${pkg.arrivedBoxesJson[0].width}×${pkg.arrivedBoxesJson[0].height}` : "-"}
+                            </td>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", textAlign: "center", fontSize: "10px" }}>
+                              {pkg.arrivedBoxesJson?.[0]?.weight ? `${pkg.arrivedBoxesJson[0].weight} kg` : "-"}
+                            </td>
+                            <td style={{ border: "1px solid #ccc", padding: "4px 7px", fontSize: "9px", wordBreak: "break-all" }}>
+                              {pkg.productUrl ? pkg.productUrl.substring(0, 40) + (pkg.productUrl.length > 40 ? "..." : "") : "-"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+
+              <div style={{ marginTop: "8px", fontSize: "10px", color: "#888", textAlign: "center" }}>
+                * 本報關清單由系統自動產生，如有疑問請聯繫客服。
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2">
+              <DialogClose asChild><Button variant="outline">關閉</Button></DialogClose>
+              <Button onClick={handlePrint} className="gap-1">
+                <Printer className="h-4 w-4" /> 列印全部 ({details.length} 筆)
+              </Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
@@ -320,7 +320,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
   const detectRemoteMutation = trpc.calculator.detectRemoteArea.useMutation();
   // Fetch service items from backend (replaces hardcoded ADDITIONAL_SERVICES)
   const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();
-  const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string }> = useMemo(() => {
+  const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string; remark?: string }> = useMemo(() => {
     const items = serviceItemsData as any[];
     if (!items?.length) return [];
     return items.map((item: any) => ({
@@ -328,6 +328,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
       name: item.name,
       price: item.price ?? 0,
       description: item.description || (item.price > 0 ? `NT$ ${item.price}` : "需另行報價"),
+      remark: item.remark || undefined,
     }));
   }, [serviceItemsData]);
 
@@ -625,7 +626,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
                 {dynamicServiceItems.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-4">目前無可選附加服務，請聯繫客服</p>
                 ) : dynamicServiceItems.map((svc: any) => (
-                  <div key={svc.id} className="border rounded p-3">
+                  <div key={svc.id} className="border rounded p-3 space-y-2">
                     <label className="flex items-start gap-2 cursor-pointer">
                       <Checkbox
                         className="mt-0.5"
@@ -649,9 +650,15 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
                         )}
                       </div>
                     </label>
+                    {svc.remark && (
+                      <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+                        <span className="text-amber-500 mt-0.5 flex-shrink-0">⚠️</span>
+                        <p className="text-xs text-amber-800 leading-relaxed">{svc.remark}</p>
+                      </div>
+                    )}
                     {selectedServices[svc.id]?.selected && (
                       <Input
-                        className="mt-2"
+                        className="mt-1"
                         placeholder="備註說明（如樓層、數量等）"
                         value={selectedServices[svc.id]?.note || ""}
                         onChange={(e) => setSelectedServices(prev => ({
@@ -1072,6 +1079,88 @@ function ProofUploadSection({ detail, proofInputRef, proofUploading, onUploadPro
 function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }: {
   detail: any; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
 }) {
+  const handlePrintPdf = () => {
+    const bd = detail.breakdownJson;
+    const pkgs = detail.packages ?? [];
+    const win = window.open("", "_blank", "width=800,height=700");
+    if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗"); return; }
+    const pkgRows = pkgs.map((pkg: any, i: number) => {
+      const bps = bd?.packages?.filter((bp: any) => bp.trackingNumber === pkg.trackingNumber) ?? [];
+      if (bps.length > 1) {
+        return bps.map((bp: any, bpIdx: number) => `
+          <tr style="background:${bpIdx % 2 === 1 ? '#fafafa' : ''}">` +
+          (bpIdx === 0 ? `<td rowspan="${bps.length}" style="border:1px solid #ccc;padding:4px 8px;text-align:center;vertical-align:middle">${i + 1}</td>` : '') +
+          (bpIdx === 0 ? `<td rowspan="${bps.length}" style="border:1px solid #ccc;padding:4px 8px;font-family:monospace;font-size:11px;vertical-align:middle">${pkg.trackingNumber || '-'}</td>` : '') +
+          (bpIdx === 0 ? `<td rowspan="${bps.length}" style="border:1px solid #ccc;padding:4px 8px;vertical-align:middle">${pkg.productName || '未命名'}</td>` : '') +
+          `<td style="border:1px solid #ccc;padding:4px 8px;text-align:center">${pkg.quantity ?? 1}</td>` +
+          `<td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp.dims || '-'}</td>` +
+          `<td style="border:1px solid #ccc;padding:4px 8px;text-align:center;font-size:11px">${bp.weight || '-'}</td>` +
+          `<td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp.calcMethod || '-'}</td>` +
+          `<td style="border:1px solid #ccc;padding:4px 8px;text-align:right;font-weight:600">${bp.rawFee != null ? 'NT$ ' + Number(bp.rawFee).toLocaleString() : '-'}</td>` +
+          '</tr>'
+        ).join('');
+      }
+      const bp = bps[0];
+      return `<tr style="background:${i % 2 === 1 ? '#fafafa' : ''}">
+        <td style="border:1px solid #ccc;padding:4px 8px;text-align:center">${i + 1}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;font-family:monospace;font-size:11px">${pkg.trackingNumber || '-'}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px">${pkg.productName || '未命名'}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;text-align:center">${pkg.quantity ?? 1}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp?.dims || (pkg.arrivedBoxesJson?.[0] ? `${pkg.arrivedBoxesJson[0].length}×${pkg.arrivedBoxesJson[0].width}×${pkg.arrivedBoxesJson[0].height}` : '-')}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;text-align:center;font-size:11px">${bp?.weight || (pkg.arrivedBoxesJson?.[0]?.weight ? pkg.arrivedBoxesJson[0].weight + ' kg' : '-')}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp?.calcMethod || '-'}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;text-align:right;font-weight:600">${bp?.rawFee != null ? 'NT$ ' + Number(bp.rawFee).toLocaleString() : (pkg.totalCalculatedFee != null ? 'NT$ ' + Number(pkg.totalCalculatedFee).toLocaleString() : '-')}</td>
+      </tr>`;
+    }).join('');
+    const surchargeRows = bd?.surcharges?.map((s: any) => `<tr><td colspan="7" style="border:1px solid #ccc;padding:4px 8px;${s.amount < 0 ? 'color:#16a34a' : ''}">${s.name}</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right;font-weight:600;${s.amount < 0 ? 'color:#16a34a' : ''}">${s.amount < 0 ? '-' : '+'}NT$ ${Math.abs(s.amount).toLocaleString()}</td></tr>`).join('') ?? '';
+    win.document.write(`<!DOCTYPE html><html><head><title>費用明細 - ${detail.shipmentNo}</title>
+      <style>
+        body{font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;padding:20px;color:#111;font-size:13px}
+        table{width:100%;border-collapse:collapse;margin:8px 0}
+        th{border:1px solid #333;padding:5px 8px;background:#e8e8e8;font-weight:700;font-size:12px}
+        h1{font-size:18px;text-align:center;margin-bottom:4px}
+        h2{font-size:13px;margin:12px 0 6px;background:#333;color:#fff;padding:3px 8px}
+        .total-row{background:#fff3cd;font-weight:700;font-size:14px;color:#c00}
+        @media print{body{padding:10px}}
+      </style></head><body>
+      <div style="text-align:center;border-bottom:2px solid #333;padding-bottom:8px;margin-bottom:12px">
+        <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:4px">
+          <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" style="height:32px;width:auto;object-fit:contain" />
+          <h1>小跑豬物流 — 費用明細</h1>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:11px;color:#555;margin-top:4px">
+          <span>集運單號：<strong>${detail.shipmentNo}</strong></span>
+          <span>收件人：${detail.recipientName}</span>
+          <span>列印日期：${new Date().toLocaleDateString('zh-TW')}</span>
+        </div>
+      </div>
+      <h2>▌ 包裹明細（共 ${pkgs.length} 件）</h2>
+      <table><thead><tr>
+        <th style="width:28px;text-align:center">#</th>
+        <th style="width:130px">物流編號</th>
+        <th>品名</th>
+        <th style="width:40px;text-align:center">數量</th>
+        <th style="width:110px">尺寸 (cm)</th>
+        <th style="width:55px;text-align:center">重量</th>
+        <th style="width:65px">計費方式</th>
+        <th style="width:80px;text-align:right">費用</th>
+      </tr></thead><tbody>${pkgRows}${surchargeRows}</tbody></table>
+      <h2>▌ 費用明細</h2>
+      <table style="width:55%;margin-left:auto"><tbody>
+        ${bd?.baseFreight != null ? `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600">基本運費</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right">NT$ ${Number(bd.baseFreight).toLocaleString()}</td></tr>` : ''}
+        ${bd?.deliveryFee != null && bd.deliveryFee > 0 ? `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600">配送費用</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right">NT$ ${Number(bd.deliveryFee).toLocaleString()}</td></tr>` : ''}
+        ${bd?.additionalServicesFee != null && bd.additionalServicesFee > 0 ? `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600">加值服務費</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right">NT$ ${Number(bd.additionalServicesFee).toLocaleString()}</td></tr>` : ''}
+        ${bd?.totalCost != null ? `<tr style="border-top:2px solid #333"><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600">小計</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right">NT$ ${Number(bd.totalCost).toLocaleString()}</td></tr>` : ''}
+        ${bd?.pointsDiscount != null && bd.pointsDiscount > 0 ? `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600;color:#16a34a">積分折抵</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right;color:#16a34a">-NT$ ${Number(bd.pointsDiscount).toLocaleString()}</td></tr>` : ''}
+        <tr class="total-row"><td style="border:1px solid #ccc;padding:5px 8px;background:#fff3cd">實付金額</td><td style="border:1px solid #ccc;padding:5px 8px;text-align:right;font-size:15px;color:#c00;font-weight:700">${bd?.finalPayable != null ? 'NT$ ' + Number(bd.finalPayable).toLocaleString() : (detail.totalCost ? 'NT$ ' + Number(detail.totalCost).toLocaleString() : '待報價')}</td></tr>
+      </tbody></table>
+      <div style="margin-top:16px;font-size:10px;color:#888;text-align:center">本費用明細由系統自動產生，如有疑問請聯繫客服。</div>
+    </body></html>`);
+    win.document.close();
+    win.focus();
+    setTimeout(() => { win.print(); }, 300);
+  };
+
   const retryEcpayMutation = trpc.shipments.retryEcpayPayment.useMutation({
     onSuccess: (result: any) => {
       if (result?.ecpayResult?.formHtml) {
@@ -1168,7 +1257,13 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
           <div className="p-4 bg-primary/5">
             <div className="flex justify-between items-center">
               <span className="text-sm text-muted-foreground">總費用</span>
-              <span className="text-xl font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xl font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-foreground" onClick={handlePrintPdf} title="列印/下載費用明細">
+                  <Printer className="h-3.5 w-3.5 mr-1" />
+                  <span className="text-xs">明細</span>
+                </Button>
+              </div>
             </div>
             {detail.pointsDiscount && Number(detail.pointsDiscount) > 0 && (
               <div className="flex justify-between text-sm mt-1">

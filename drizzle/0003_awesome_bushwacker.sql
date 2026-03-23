@@ -1,0 +1,1 @@
+ALTER TABLE "shipment_service_items" ADD COLUMN "remark" text;
