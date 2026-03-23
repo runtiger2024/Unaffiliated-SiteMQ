@@ -12,6 +12,7 @@ import { getSessionCookieOptions } from "../_core/cookies";
 import { COOKIE_NAME } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -261,7 +262,7 @@ export const publicRouter = router({
       return { success: true, message: "登入成功" };
     }),
 
-  // Email 直接登入（不需要 OTP 驗證）
+  // Email 直接登入（不需要 OTP 驗證，保留舊版相容）
   emailDirectLogin: publicProcedure
     .input(z.object({ email: z.string().email(), refCode: z.string().optional() }))
     .mutation(async ({ input, ctx }) => {
@@ -273,7 +274,6 @@ export const publicRouter = router({
 
       let userName = input.email.split("@")[0];
       if (existing.length === 0) {
-        // 建立新用戶
         const { upsertUser } = await import("../db");
         await upsertUser({
           openId,
@@ -282,7 +282,6 @@ export const publicRouter = router({
           loginMethod: "email",
           lastSignedIn: new Date(),
         });
-        // 處理推薦碼
         if (input.refCode) {
           const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
           const referrer = await getUserByReferralCode(input.refCode);
@@ -297,11 +296,105 @@ export const publicRouter = router({
         userName = existing[0].name || userName;
       }
 
-      // 建立 session token
       const token = await sdk.createSessionToken(openId, { name: userName });
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
       return { success: true, message: "登入成功" };
     }),
+
+  // ─── Email + 密碼 註冊 ───
+  register: publicProcedure
+    .input(z.object({
+      email: z.string().email(),
+      password: z.string().min(8, "密碼至少 8 個字元"),
+      name: z.string().min(1, "請輸入姓名").optional(),
+      refCode: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const openId = `email:${input.email}`;
+      const existing = await db.select({ id: users.id }).from(users).where(eq(users.openId, openId)).limit(1);
+      if (existing.length > 0) {
+        throw new TRPCError({ code: "CONFLICT", message: "此 Email 已被註冊，請直接登入" });
+      }
+
+      const passwordHash = await bcrypt.hash(input.password, 12);
+      const userName = input.name || input.email.split("@")[0];
+
+      const { upsertUser } = await import("../db");
+      await upsertUser({
+        openId,
+        email: input.email,
+        name: userName,
+        loginMethod: "email",
+        lastSignedIn: new Date(),
+      });
+
+      // 儲存密碼 hash
+      await db.update(users).set({ passwordHash }).where(eq(users.openId, openId));
+
+      // 處理推薦碼
+      if (input.refCode) {
+        const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
+        const referrer = await getUserByReferralCode(input.refCode);
+        const newUser = await getUserByOpenId(openId);
+        if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
+          await updateUserProfile(newUser.id, { referrerId: referrer.id });
+        }
+      }
+
+      // 自動登入
+      const token = await sdk.createSessionToken(openId, { name: userName });
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
+
+      return { success: true, message: "註冊成功，歡迎加入小跑豬！" };
+    }),
+
+  // ─── Email + 密碼 登入 ───
+  emailPasswordLogin: publicProcedure
+    .input(z.object({
+      email: z.string().email(),
+      password: z.string().min(1),
+      refCode: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const openId = `email:${input.email}`;
+      const existing = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+
+      if (existing.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "此 Email 尚未註冊，請先建立帳號" });
+      }
+
+      const user = existing[0];
+
+      // 如果沒有密碼（舊帳號），提示設定密碼
+      if (!user.passwordHash) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此帳號尚未設定密碼，請使用 LINE 登入或聯絡客服重設密碼" });
+      }
+
+      const valid = await bcrypt.compare(input.password, user.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "密碼錯誤，請重新輸入" });
+      }
+
+      const { updateUserProfile } = await import("../db");
+      await updateUserProfile(user.id, { lastSignedIn: new Date() });
+
+      const token = await sdk.createSessionToken(openId, { name: user.name || input.email.split("@")[0] });
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
+
+      return { success: true, message: "登入成功" };
+    }),
 });
+
+// ─── 修改密碼（需登入）─── 放在 authRouter 中，這裡僅做重設密碼（透過 email OTP 驗證後）
+export { };
+

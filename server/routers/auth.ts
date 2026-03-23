@@ -36,6 +36,29 @@ export const authRouter = router({
     return { needsEmail: isLineUser && !hasEmail };
   }),
 
+  // 直接更新 Email（兩次確認，不需驗證信）
+  updateEmailDirect: protectedProcedure
+    .input(z.object({
+      email: z.string().email("請輸入有效的 Email 格式").max(320),
+      confirmEmail: z.string().email().max(320),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const email = input.email.trim().toLowerCase();
+      const confirmEmail = input.confirmEmail.trim().toLowerCase();
+      if (email !== confirmEmail) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "兩次輸入的 Email 不一致" });
+      }
+      const db = await getDb();
+      if (db) {
+        const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+        if (existing.length > 0 && existing[0].id !== ctx.user.id) {
+          throw new TRPCError({ code: "CONFLICT", message: "此 Email 已被其他帳號使用" });
+        }
+      }
+      await updateUserProfile(ctx.user.id, { email, emailVerified: true });
+      return { success: true, email };
+    }),
+
   // 更新 email（LINE 登入用戶首次設定 email）並自動寄送驗證信
   // Rate limited: 5 requests per minute per user
   updateEmail: rateLimitedAuthProcedure

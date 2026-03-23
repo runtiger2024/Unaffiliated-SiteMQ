@@ -60,43 +60,70 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     { origin: window.location.origin, refCode },
     { enabled: open }
   );
+  // mode: 'login' | 'register'
+  const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [name, setName] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { refetch: refetchMe } = trpc.auth.me.useQuery(undefined, { enabled: false });
-  const emailLoginMut = trpc.public.emailDirectLogin.useMutation();
+  const loginMut = trpc.public.emailPasswordLogin.useMutation();
+  const registerMut = trpc.public.register.useMutation();
 
-  const handleEmailLogin = async () => {
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      toast.error("請輸入有效的 Email 地址");
-      return;
-    }
+  const resetForm = () => {
+    setEmail(""); setPassword(""); setConfirmPassword(""); setName(""); setShowPassword(false);
+  };
+
+  const handleClose = () => { resetForm(); setMode("login"); onClose(); };
+
+  const handleLogin = async () => {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast.error("請輸入有效的 Email"); return; }
+    if (!password) { toast.error("請輸入密碼"); return; }
     setLoading(true);
     try {
-      await emailLoginMut.mutateAsync({ email, refCode });
+      await loginMut.mutateAsync({ email, password, refCode });
       toast.success("登入成功！");
       await refetchMe();
-      onClose();
+      handleClose();
       window.location.reload();
     } catch (e: any) {
       toast.error(e?.message || "登入失敗，請稍後再試");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
+  };
+
+  const handleRegister = async () => {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast.error("請輸入有效的 Email"); return; }
+    if (password.length < 8) { toast.error("密碼至少 8 個字元"); return; }
+    if (password !== confirmPassword) { toast.error("兩次輸入的密碼不一致"); return; }
+    setLoading(true);
+    try {
+      await registerMut.mutateAsync({ email, password, name: name || undefined, refCode });
+      toast.success("註冊成功，歡迎加入小跑豬！");
+      await refetchMe();
+      handleClose();
+      window.location.reload();
+    } catch (e: any) {
+      toast.error(e?.message || "註冊失敗，請稍後再試");
+    } finally { setLoading(false); }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) { setEmail(""); onClose(); } }}>
+    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="text-center">登入 / 註冊</DialogTitle>
+          <DialogTitle className="text-center">
+            {mode === "login" ? "登入帳號" : "建立新帳號"}
+          </DialogTitle>
           <DialogDescription className="text-center text-sm">
-            首次登入即自動完成註冊
+            {mode === "login" ? "請輸入您的 Email 和密碼" : "註冊小跑豬會員，引進家具更方便"}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-2">
-          {/* Email login */}
-          <div className="space-y-2">
+          {/* Email */}
+          <div className="space-y-1.5">
             <Label htmlFor="login-email">Email 地址</Label>
             <Input
               id="login-email"
@@ -104,13 +131,101 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
               placeholder="your@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && handleEmailLogin()}
               autoFocus
             />
           </div>
-          <Button className="w-full h-11" onClick={handleEmailLogin} disabled={loading}>
-            {loading ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />登入中...</> : "Email 登入 / 註冊"}
+
+          {/* Name (register only) */}
+          {mode === "register" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="login-name">姓名（選填）</Label>
+              <Input
+                id="login-name"
+                type="text"
+                placeholder="您的姓名"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </div>
+          )}
+
+          {/* Password */}
+          <div className="space-y-1.5">
+            <Label htmlFor="login-password">密碼{mode === "register" && <span className="text-muted-foreground text-xs ml-1">(至少 8 個字元)</span>}</Label>
+            <div className="relative">
+              <Input
+                id="login-password"
+                type={showPassword ? "text" : "password"}
+                placeholder={mode === "register" ? "設定登入密碼" : "請輸入密碼"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && mode === "login" && handleLogin()}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                onClick={() => setShowPassword(!showPassword)}
+                tabIndex={-1}
+              >
+                {showPassword ? <span className="text-xs">隱藏</span> : <span className="text-xs">顯示</span>}
+              </button>
+            </div>
+          </div>
+
+          {/* Confirm Password (register only) */}
+          {mode === "register" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="login-confirm-password">確認密碼</Label>
+              <Input
+                id="login-confirm-password"
+                type={showPassword ? "text" : "password"}
+                placeholder="再次輸入密碼"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && handleRegister()}
+              />
+            </div>
+          )}
+
+          {/* Submit button */}
+          <Button
+            className="w-full h-11 mt-1"
+            onClick={mode === "login" ? handleLogin : handleRegister}
+            disabled={loading}
+          >
+            {loading
+              ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />{mode === "login" ? "登入中..." : "註冊中..."}</>
+              : mode === "login" ? "登入" : "建立帳號"
+            }
           </Button>
+
+          {/* Switch mode */}
+          <div className="text-center text-sm">
+            {mode === "login" ? (
+              <span className="text-muted-foreground">
+                還沒有帳號？ 
+                <button
+                  type="button"
+                  className="text-primary hover:underline font-medium"
+                  onClick={() => { resetForm(); setMode("register"); }}
+                >
+                  立即註冊
+                </button>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">
+                已有帳號？ 
+                <button
+                  type="button"
+                  className="text-primary hover:underline font-medium"
+                  onClick={() => { resetForm(); setMode("login"); }}
+                >
+                  直接登入
+                </button>
+              </span>
+            )}
+          </div>
 
           {/* Divider */}
           {lineLoginData?.configured !== false && (
@@ -119,7 +234,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
                 <span className="w-full border-t" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-background px-2 text-muted-foreground">或</span>
+                <span className="bg-background px-2 text-muted-foreground">或使用</span>
               </div>
             </div>
           )}

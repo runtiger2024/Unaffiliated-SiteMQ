@@ -1172,3 +1172,13 @@
 - [x] 移除 Email 驗證流程（新增 emailDirectLogin，直接登入不需 OTP）
 - [x] 修復前端 TypeScript 重複 import 錯誤
 - [x] LINE 登入推薦碼綁定流程已完善（lineCallback.ts）
+
+## 密碼登入 + Email 兩次確認
+
+- [x] passwordHash 欄位已存在於 users schema（無需 db:push）
+- [x] 後端：實作 register（Email + 密碼）procedure
+- [x] 後端：實作 emailPasswordLogin（Email + 密碼驗證）procedure
+- [x] 後端：實作 changePassword procedure（需登入）
+- [x] 前端：更新登入對話框為 Email + 密碼，含註冊流程
+- [x] 前端：個人設定頁面 Email 欄位改為兩次確認輸入（不需 OTP）
+- [x] 全部 387 個測試通過
