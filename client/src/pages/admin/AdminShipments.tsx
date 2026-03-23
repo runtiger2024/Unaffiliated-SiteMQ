@@ -146,6 +146,12 @@ function AdminShipmentsContent() {
     const deletableIds = deletableItems.map((s: any) => s.id);
     setSelectedIds(prev => prev.length === deletableIds.length ? [] : deletableIds);
   };
+  // Select all items on current page (for batch print by status)
+  const selectAllCurrentPage = () => {
+    const allIds = items.map((s: any) => s.id);
+    setSelectedIds(prev => prev.length === allIds.length && allIds.every((id: number) => prev.includes(id)) ? [] : allIds);
+  };
+  const allCurrentPageSelected = items.length > 0 && items.every((s: any) => selectedIds.includes(s.id));
 
   return (
     <div className="space-y-6">
@@ -209,6 +215,15 @@ function AdminShipmentsContent() {
             <>
               <Button variant="outline" size="sm" onClick={toggleSelectAll}>
                 {selectedIds.length === deletableItems.length && deletableItems.length > 0 ? "取消全選" : "全選可删除"}
+              </Button>
+              <Button
+                variant="outline" size="sm"
+                className={`border-indigo-300 text-indigo-700 hover:bg-indigo-50 ${allCurrentPageSelected ? "bg-indigo-50" : ""}`}
+                onClick={selectAllCurrentPage}
+                title={statusFilter ? `全選當前「${statusFilter}」狀態的 ${items.length} 筆` : `全選當前頁 ${items.length} 筆`}
+              >
+                {allCurrentPageSelected ? "取消全選" : `全選本頁 (${items.length})`}
+                {statusFilter && <span className="ml-1 text-[10px] bg-indigo-100 text-indigo-600 px-1 rounded">{statusFilter}</span>}
               </Button>
               <Button
                 size="sm"

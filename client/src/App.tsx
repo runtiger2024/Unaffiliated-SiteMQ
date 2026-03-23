@@ -14,8 +14,6 @@ const Home = lazy(() => import("./pages/Home"));
 const Quote = lazy(() => import("./pages/Quote"));
 const About = lazy(() => import("./pages/About"));
 const NewsPage = lazy(() => import("./pages/News"));
-const FaqPage = lazy(() => import("./pages/Faq"));
-
 // User dashboard pages
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Packages = lazy(() => import("./pages/dashboard/Packages"));
@@ -41,7 +39,6 @@ const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 const AdminWallet = lazy(() => import("./pages/admin/AdminWallet"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
 const AdminNews = lazy(() => import("./pages/admin/AdminNews"));
-const AdminFaq = lazy(() => import("./pages/admin/AdminFaq"));
 const AdminFurniture = lazy(() => import("./pages/admin/AdminFurniture"));
 const AdminNotes = lazy(() => import("./pages/admin/AdminNotes"));
 const AdminRates = lazy(() => import("./pages/admin/AdminRates"));
@@ -77,7 +74,6 @@ function Router() {
         <Route path="/quote" component={Quote} />
         <Route path="/about" component={About} />
         <Route path="/news" component={NewsPage} />
-        <Route path="/faq" component={FaqPage} />
 
         {/* User dashboard */}
         <Route path="/dashboard" component={Dashboard} />
@@ -104,7 +100,6 @@ function Router() {
         <Route path="/admin/wallet" component={AdminWallet} />
         <Route path="/admin/settings" component={AdminSettings} />
         <Route path="/admin/news" component={AdminNews} />
-        <Route path="/admin/faq" component={AdminFaq} />
         <Route path="/admin/furniture" component={AdminFurniture} />
         <Route path="/admin/notes" component={AdminNotes} />
         <Route path="/admin/rates" component={AdminRates} />

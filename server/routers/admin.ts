@@ -870,6 +870,15 @@ export const adminRouter = router({
           }
         }
 
+        // 如果是儲值交易，審核通過後增加錢包餘額
+        if (tx.type === "DEPOSIT") {
+          const absAmount = Math.abs(tx.amount).toFixed(2);
+          const updated = await atomicAddBalance(tx.walletId, absAmount);
+          if (!updated) {
+            throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "錢包餘額更新失敗，請重試" });
+          }
+        }
+
         await updateTransaction(input.id, { status: "APPROVED" });
         await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
 

@@ -86,13 +86,8 @@ export const calculatorRouter = router({
       getSettingByKey("total_usage"),
     ]);
 
-    // Increment usage count
-    let currentUsage = parseInt(String(parseSetting(usageSetting?.value, "0"))) || 0;
-    const randomIncrement = Math.floor(Math.random() * 5) + 1;
-    const nextUsage = currentUsage + randomIncrement;
-    try {
-      await upsertSetting("total_usage", nextUsage, { category: "system" });
-    } catch {}
+    // Usage count is now incremented only on actual calculation (calculateSea)
+    const currentUsage = parseInt(String(parseSetting(usageSetting?.value, "0"))) || 0;
 
     // Merge procurement config into rates
     const furnitureConfig = parseSetting(furnitureConfigSetting?.value, DEFAULT_FURNITURE_CONFIG);
@@ -101,7 +96,7 @@ export const calculatorRouter = router({
     }
 
     return {
-      usageCount: BASELINE_USAGE + nextUsage,
+      usageCount: BASELINE_USAGE + currentUsage,
       rates,
       remoteAreas: parseSetting(remoteAreasSetting?.value, DEFAULT_REMOTE_AREAS),
       warehouseInfo: parseSetting(warehouseSetting?.value, DEFAULT_WAREHOUSE_INFO),
@@ -264,6 +259,14 @@ export const calculatorRouter = router({
         totalSaved: Math.round(rawTotalBeforeDiscount - initialSeaFreightCost),
         finalTotal: Math.round(finalTotal),
       };
+
+      // Increment usage count on actual calculation (1-3 per calculation)
+      try {
+        const usageSetting = await getSettingByKey("total_usage");
+        const currentUsage = parseInt(String(usageSetting?.value ?? "0")) || 0;
+        const increment = Math.floor(Math.random() * 3) + 1;
+        await upsertSetting("total_usage", currentUsage + increment, { category: "system" });
+      } catch {}
 
       // Save quote to DB
       const quoteId = await createQuote({ calculationResult, rulesApplied: CONSTANTS });

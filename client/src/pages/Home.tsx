@@ -305,7 +305,6 @@ function Navbar() {
           <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">運費試算</button>
           <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">會員中心</button>
           <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">傢俱代採</button>
-          <button onClick={() => setLocation("/dashboard/notes")} className="text-muted-foreground hover:text-foreground transition-colors">心得筆記</button>
         </div>
         <div className="flex items-center gap-2">
           {isAuthenticated ? (
@@ -324,7 +323,6 @@ function Navbar() {
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">運費試算</button>
           <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">會員中心</button>
           <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俣代採</button>
-          <button onClick={() => { setLocation("/dashboard/notes"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">心得筆記</button>
           {!isAuthenticated && (
             <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">會員登入</button>
           )}
@@ -340,98 +338,132 @@ function WarehouseCard({ info }: { info: any }) {
     const txt = `收件：${info.recipient}\n電話：${info.phone}\n郵編：${info.zip}\n地址：${info.address}`;
     navigator.clipboard.writeText(txt).then(() => toast.success("倉庫地址已複製到剪貼簿！"));
   };
+  const fields = [
+    { icon: "👤", label: "收件人", value: info.recipient, highlight: true },
+    { icon: "📞", label: "電話", value: info.phone },
+    { icon: "📮", label: "郵編", value: info.zip },
+    { icon: "📍", label: "地址", value: info.address },
+  ];
   return (
-    <Card className="border-primary/20 bg-gradient-to-br from-primary/5 to-background">
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="h-9 w-9 rounded-lg bg-primary/10 flex items-center justify-center">
+    <div className="relative overflow-hidden rounded-xl border border-primary/20 bg-gradient-to-br from-primary/8 via-background to-primary/3 shadow-sm">
+      {/* Decorative background circles */}
+      <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full bg-primary/5 pointer-events-none" />
+      <div className="absolute -bottom-4 -left-4 w-20 h-20 rounded-full bg-primary/5 pointer-events-none" />
+      <div className="relative p-4">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-primary/15 flex items-center justify-center shadow-sm">
               <Warehouse className="h-5 w-5 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-base">傢俱倉地址</CardTitle>
-              <span className="text-[10px] bg-primary/15 text-primary font-semibold px-1.5 py-0.5 rounded">官方認證</span>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-base">傢俱倉地址</h3>
+                <span className="text-[10px] bg-primary text-primary-foreground font-semibold px-1.5 py-0.5 rounded-full">官方認證</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">廣東東莞虎門倉庫</p>
             </div>
           </div>
-          <Button variant="outline" size="sm" onClick={handleCopy} className="gap-1.5">
+          <Button size="sm" onClick={handleCopy} className="gap-1.5 shadow-sm">
             <Copy className="h-3.5 w-3.5" /> 一鍵複製
           </Button>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        <div className="grid grid-cols-[4rem_1fr] gap-y-2">
-          <span className="text-muted-foreground">收件人</span>
-          <span className="font-medium">{info.recipient}</span>
-          <span className="text-muted-foreground">電話</span>
-          <span className="font-medium">{info.phone}</span>
-          <span className="text-muted-foreground">郵編</span>
-          <span className="font-medium">{info.zip}</span>
-          <span className="text-muted-foreground">地址</span>
-          <span className="font-medium">{info.address}</span>
+        {/* Fields */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
+          {fields.map((f) => (
+            <div key={f.label} className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${f.highlight ? 'bg-primary/10 border border-primary/20' : 'bg-background/60 border border-border/50'}`}>
+              <span className="text-base leading-none mt-0.5">{f.icon}</span>
+              <div className="min-w-0">
+                <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">{f.label}</div>
+                <div className={`font-semibold text-sm truncate ${f.highlight ? 'text-primary' : ''}`}>{f.value}</div>
+              </div>
+            </div>
+          ))}
         </div>
-        <div className="flex items-start gap-2 bg-warning/10 text-warning-foreground rounded-md p-2.5 mt-3 text-xs">
-          <AlertTriangle className="h-4 w-4 text-warning flex-shrink-0 mt-0.5" />
-          <span>請務必在收件人後方加上您的會員姓名或 ID，以免包裹無法識別。</span>
+        {/* Warning */}
+        <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
+          <span><strong>重要：</strong>請務必在收件人後方加上您的會員姓名或 ID，以免包裹無法識別。</span>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
 // ─── Rate Table ───
+// Category color config for visual distinction
+const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
+  general:   { bg: "bg-blue-50 dark:bg-blue-950/30",   text: "text-blue-700 dark:text-blue-300",   border: "border-blue-200 dark:border-blue-800",   dot: "bg-blue-500" },
+  special_a: { bg: "bg-amber-50 dark:bg-amber-950/30", text: "text-amber-700 dark:text-amber-300", border: "border-amber-200 dark:border-amber-800", dot: "bg-amber-500" },
+  special_b: { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500" },
+  special_c: { bg: "bg-red-50 dark:bg-red-950/30",     text: "text-red-700 dark:text-red-300",     border: "border-red-200 dark:border-red-800",     dot: "bg-red-500" },
+};
+const DEFAULT_COLOR = { bg: "bg-muted/40", text: "text-foreground", border: "border-border", dot: "bg-muted-foreground" };
+
 function RateTable({ categories, categoryOrder }: { categories: Record<string, CategoryRate>; categoryOrder: string[] }) {
   const [expanded, setExpanded] = useState(true);
   const orderedKeys = categoryOrder.length > 0 ? categoryOrder.filter(k => k in categories) : Object.keys(categories);
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Tags className="h-5 w-5 text-primary" />
-            <CardTitle className="text-base">収費標準</CardTitle>
+    <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30">
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+            <Tags className="h-4 w-4 text-primary" />
           </div>
-          <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} className="gap-1 text-xs">
-            {expanded ? "收起" : "展開"} {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          </Button>
+          <div>
+            <h3 className="font-bold text-sm">收費標準</h3>
+            <p className="text-[10px] text-muted-foreground">重量費 vs 材積費，取較高者</p>
+          </div>
         </div>
-      </CardHeader>
+        <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} className="gap-1 text-xs h-7">
+          {expanded ? "收起" : "展開"} {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+        </Button>
+      </div>
       {expanded && (
-        <CardContent className="pt-0">
-          <div className="overflow-x-auto -mx-6 px-6">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
-                  <th className="text-left py-2.5 font-semibold text-muted-foreground">類別</th>
-                  <th className="text-left py-2.5 font-semibold text-muted-foreground hidden sm:table-cell">說明</th>
-                  <th className="text-right py-2.5 font-semibold text-muted-foreground whitespace-nowrap">重量 ($/KG)</th>
-                  <th className="text-right py-2.5 font-semibold text-muted-foreground whitespace-nowrap">材積 ($/材)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orderedKeys.map((key) => {
-                  const cat = categories[key];
-                  if (!cat) return null;
-                  return (
-                  <tr key={key} className="border-b last:border-0">
-                    <td className="py-2.5 font-medium">{cat.name}</td>
-                    <td className="py-2.5 text-muted-foreground text-xs hidden sm:table-cell max-w-[200px] truncate">{cat.description || "-"}</td>
-                    <td className="py-2.5 text-right font-mono font-semibold text-primary">${cat.weightRate}</td>
-                    <td className="py-2.5 text-right font-mono font-semibold text-primary">${cat.volumeRate}</td>
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        <div className="p-4 space-y-3">
+          {/* Category cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {orderedKeys.map((key, idx) => {
+              const cat = categories[key];
+              if (!cat) return null;
+              const colors = CATEGORY_COLORS[key] || DEFAULT_COLOR;
+              return (
+                <div key={key} className={`rounded-lg border p-3 ${colors.bg} ${colors.border}`}>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
+                      <span className={`text-xs font-bold ${colors.text}`}>{cat.name}</span>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded">類別 {idx + 1}</span>
+                  </div>
+                  {cat.description && (
+                    <p className="text-[10px] text-muted-foreground mb-2 leading-relaxed line-clamp-2">{cat.description}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
+                      <div className="text-[9px] text-muted-foreground">重量</div>
+                      <div className={`text-sm font-bold font-mono ${colors.text}`}>${cat.weightRate}<span className="text-[9px] font-normal">/kg</span></div>
+                    </div>
+                    <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
+                      <div className="text-[9px] text-muted-foreground">材積</div>
+                      <div className={`text-sm font-bold font-mono ${colors.text}`}>${cat.volumeRate}<span className="text-[9px] font-normal">/材</span></div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-          <div className="mt-4 bg-muted/50 rounded-md p-3 text-xs text-muted-foreground space-y-1">
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>運費以「重量費」和「材積費」兩者取較高者計費。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>材積計算：長(cm) x 寬(cm) x 高(cm) / 28,317 = 材數。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>1 CBM (立方米) ≈ 35.3 材。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" /><span>整筆訂單設有單筆低消，超長費及超重費各僅收取一次。</span></div>
+          {/* Notes */}
+          <div className="bg-muted/40 rounded-lg p-3 text-xs text-muted-foreground space-y-1.5">
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>運費以「重量費」和「材積費」兩者取較高者計費。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>材積計算：長(cm) x 寬(cm) x 高(cm) / 28,317 = 材數。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>1 CBM (立方米) ≈ 35.3 材。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>整筆訂單設有單筆低消，超長費及超重費各僅收取一次。</span></div>
           </div>
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -444,19 +476,23 @@ function ItemInput({
   onRemove: (id: number) => void; canRemove: boolean;
 }) {
   return (
-    <Card className="border-l-4 border-l-primary/40">
-      <CardContent className="p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <Package className="h-4 w-4 text-primary" />
-            商品 #{index + 1}
+    <div className="rounded-lg border border-border/60 bg-card overflow-hidden shadow-sm">
+      {/* Item header */}
+      <div className="flex items-center justify-between px-4 py-2.5 bg-primary/5 border-b border-primary/10">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <div className="h-6 w-6 rounded-full bg-primary/15 flex items-center justify-center">
+            <span className="text-xs font-bold text-primary">{index + 1}</span>
           </div>
-          {canRemove && (
-            <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive" onClick={() => onRemove(item.id)}>
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          )}
+          <Package className="h-4 w-4 text-primary" />
+          <span>商品 #{index + 1}</span>
         </div>
+        {canRemove && (
+          <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => onRemove(item.id)}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+      <div className="p-4 space-y-3">
 
         <div className="space-y-3">
           <div>
@@ -540,8 +576,8 @@ function ItemInput({
             </div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -1193,6 +1229,21 @@ export default function Home() {
                 </div>
               </details>
             </div>
+            {/* Calculate Button & Result Preview */}
+            <div className="border-t pt-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-sm">
+                  <span className="text-muted-foreground">預估總運費：</span>
+                  <span className="text-xl font-bold text-primary ml-1">
+                    ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
+                  </span>
+                </div>
+                <Button onClick={handleCalculate} disabled={calculateMutation.isPending} className="gap-2 px-6">
+                  {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                  {calculateMutation.isPending ? "計算中..." : "開始計算"}
+                </Button>
+              </div>
+            </div>
           </CardContent>
         </Card>
 
@@ -1204,30 +1255,13 @@ export default function Home() {
         )}
       </div>
 
-      {/* Sticky Footer Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-background/95 backdrop-blur border-t z-40">
-        <div className="container max-w-2xl flex items-center justify-between py-3">
-          <div className="text-sm">
-            <span className="text-muted-foreground">預估總運費：</span>
-            <span className="text-xl font-bold text-primary ml-1">
-              ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
-            </span>
-          </div>
-          <Button onClick={handleCalculate} disabled={calculateMutation.isPending} className="gap-2 px-6">
-            {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
-            {calculateMutation.isPending ? "計算中..." : "開始計算"}
-          </Button>
-        </div>
-      </div>
-
       {/* Footer */}
-      <footer className="border-t py-6 mb-16">
+      <footer className="border-t py-6">
         <div className="container max-w-2xl flex flex-col items-center gap-3">
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             <a href="https://lin.ee/ZHj6bL7" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LINE 客服</a>
             <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">Email</a>
             <button onClick={() => setLocation("/about")} className="hover:text-foreground transition-colors">關於我們</button>
-            <button onClick={() => setLocation("/faq")} className="hover:text-foreground transition-colors">常見問題</button>
           </div>
           <p className="text-[11px] text-muted-foreground/60">&copy; {new Date().getFullYear()} 兩隻老虎國際貿易有限公司</p>
         </div>

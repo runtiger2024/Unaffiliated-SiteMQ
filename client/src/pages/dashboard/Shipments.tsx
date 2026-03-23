@@ -770,6 +770,50 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
               </div>
             </div>
 
+            {/* Selected Additional Services */}
+            {(() => {
+              const selectedSvcList = dynamicServiceItems.filter((svc: any) => selectedServices[svc.id]?.selected);
+              if (selectedSvcList.length === 0) return null;
+              return (
+                <div className="border rounded-lg overflow-hidden">
+                  <div className="px-4 py-2.5 bg-muted/30 border-b">
+                    <h4 className="text-sm font-medium flex items-center gap-1.5">
+                      <span className="text-base">🔧</span> 已選附加服務
+                    </h4>
+                  </div>
+                  <div className="divide-y">
+                    {selectedSvcList.map((svc: any) => {
+                      const userNote = selectedServices[svc.id]?.note;
+                      return (
+                        <div key={svc.id} className="p-3 space-y-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <span className="text-sm font-medium">{svc.name}</span>
+                              {svc.description && svc.description !== `NT$ ${svc.price}` && (
+                                <p className="text-xs text-muted-foreground mt-0.5">{svc.description}</p>
+                              )}
+                            </div>
+                            <span className="text-sm font-mono font-semibold flex-shrink-0">
+                              {svc.price > 0 ? `+NT$ ${svc.price.toLocaleString()}` : <span className="text-amber-600 text-xs">另行報價</span>}
+                            </span>
+                          </div>
+                          {svc.remark && (
+                            <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-md px-3 py-2">
+                              <span className="text-amber-500 flex-shrink-0">⚠️</span>
+                              <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">{svc.remark}</p>
+                            </div>
+                          )}
+                          {userNote && (
+                            <p className="text-xs text-muted-foreground bg-muted/40 rounded px-2 py-1">備註：{userNote}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Pricing Explanation */}
             <div className="bg-muted/30 rounded-lg p-3 text-xs text-muted-foreground space-y-1">
               <p className="font-medium text-foreground text-xs mb-1.5">📋 計費說明</p>
