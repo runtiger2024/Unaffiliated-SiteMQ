@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle, Download } from "lucide-react";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle, Download, RefreshCw } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -119,6 +119,15 @@ function AdminUsersContent() {
       toast.success("用戶已刪除");
       setDeleteItem(null);
       setExportedData(null);
+      utils.admin.users.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // Regenerate member number
+  const regenerateMemberNoMutation = trpc.admin.users.regenerateMemberNo.useMutation({
+    onSuccess: (data) => {
+      toast.success(`會員編號已更新：${data.oldMemberNo || '(無)'} → ${data.newMemberNo}`);
       utils.admin.users.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -276,6 +285,23 @@ function AdminUsersContent() {
                       >
                         <UserCog className="h-4 w-4" />
                       </Button>
+                      {/* Regenerate member number - show for users without valid RP-prefixed memberNo */}
+                      {(!u.memberNo || !u.memberNo.startsWith('RP')) && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-purple-600"
+                          title={`重新產生會員編號${u.memberNo ? ` (目前: ${u.memberNo})` : ' (無編號)'}`}
+                          onClick={() => {
+                            if (confirm(`確定要重新產生會員編號？\n目前編號：${u.memberNo || '(無)'}\n新編號將自動指派 RP 開頭的編號。`)) {
+                              regenerateMemberNoMutation.mutate({ id: u.id });
+                            }
+                          }}
+                          disabled={regenerateMemberNoMutation.isPending}
+                        >
+                          <RefreshCw className="h-4 w-4" />
+                        </Button>
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"

@@ -192,7 +192,16 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(packages.status, opts.status));
-  if (opts.search) conds.push(or(like(packages.trackingNumber, `%${opts.search}%`), like(packages.productName, `%${opts.search}%`)));
+  if (opts.search) {
+    const s = opts.search.trim();
+    // Search by tracking number, product name, user name, or member number (case-insensitive)
+    conds.push(or(
+      like(packages.trackingNumber, `%${s}%`),
+      like(packages.productName, `%${s}%`),
+      sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
+    ));
+  }
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
     db.select({

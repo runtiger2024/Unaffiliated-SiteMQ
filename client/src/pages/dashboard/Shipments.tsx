@@ -172,6 +172,16 @@ function ShipmentsContent() {
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
 
+  // Fetch bank info for unpaid shipment reminders
+  const { data: bankSettingForList } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const bankInfoForList = (() => {
+    const raw = (bankSettingForList as any)?.value;
+    if (!raw) return null;
+    if (typeof raw === "object") return raw as any;
+    if (typeof raw === "string") { try { return JSON.parse(raw); } catch { return null; } }
+    return null;
+  })();
+
   // Cancellable statuses for batch selection
   const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"];
   const cancellableItems = items.filter((s: any) => CANCELLABLE.includes(s.status));
@@ -252,6 +262,7 @@ function ShipmentsContent() {
               selectMode={selectMode}
               selected={selectedIds.includes(s.id)}
               onToggleSelect={() => toggleSelect(s.id)}
+              bankInfo={bankInfoForList}
             />
           ))}
           <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
@@ -1511,9 +1522,10 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
 }
 
 // ─── Shipment Card ───
-function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect }: {
+function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect, bankInfo }: {
   shipment: any; onView: () => void; onCancel: () => void;
   selectMode?: boolean; selected?: boolean; onToggleSelect?: () => void;
+  bankInfo?: any;
 }) {
   const [expanded, setExpanded] = useState(false);
   const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"];
@@ -1556,21 +1568,66 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
         </div>
         {/* Pending Payment / Proof Upload Warning */}
         {s.status === "PENDING_PAYMENT" && (
-          <div className="mt-3 flex items-start gap-2 bg-red-50 border border-red-300 rounded-lg p-3 animate-pulse-once">
-            <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-red-700">⚠️ 尚未付款</p>
-              {s.paymentMethod === "TRANSFER" ? (
-                <p className="text-xs text-red-600 mt-0.5">請完成銀行轉帳後，點擊「查看詳情」上傳付款憑證，管理員審核後將確認訂單。</p>
-              ) : ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(s.paymentMethod) ? (
-                <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成綠界支付，付款完成後系統自動確認。</p>
-              ) : (
-                <p className="text-xs text-red-600 mt-0.5">請將訂單金額轉帳後上傳憑證，或選擇其他付款方式。</p>
-              )}
+          <div className="mt-3 bg-red-50 border border-red-300 rounded-lg p-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-red-700">⚠️ 尚未付款</p>
+                {s.paymentMethod === "TRANSFER" ? (
+                  <p className="text-xs text-red-600 mt-0.5">請完成銀行轉帳後，點擊「查看詳情」上傳付款憑證，管理員審核後將確認訂單。</p>
+                ) : ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(s.paymentMethod) ? (
+                  <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成綠界支付，付款完成後系統自動確認。</p>
+                ) : (
+                  <p className="text-xs text-red-600 mt-0.5">請將訂單金額轉帳後上傳憑證，或選擇其他付款方式。</p>
+                )}
+              </div>
+              <Button size="sm" variant="outline" className="shrink-0 text-red-700 border-red-400 hover:bg-red-100" onClick={onView}>
+                查看詳情
+              </Button>
             </div>
-            <Button size="sm" variant="outline" className="shrink-0 text-red-700 border-red-400 hover:bg-red-100" onClick={onView}>
-              查看詳情
-            </Button>
+            {/* Show bank info inline for TRANSFER payment */}
+            {s.paymentMethod === "TRANSFER" && bankInfo && (
+              <div className="mt-2 ml-7 bg-white border border-red-200 rounded-md p-2.5">
+                <p className="text-xs font-semibold text-gray-700 mb-1.5">🏦 匯款帳號資訊</p>
+                <div className="space-y-1">
+                  {[
+                    { label: "銀行", value: bankInfo.bankName },
+                    { label: "分行", value: bankInfo.branch },
+                    { label: "帳號", value: bankInfo.account, mono: true, bold: true },
+                    { label: "戶名", value: bankInfo.holder },
+                  ].filter(r => r.value).map(row => (
+                    <div key={row.label} className="flex items-center gap-1.5">
+                      <span className="text-xs text-gray-500 w-8 shrink-0">{row.label}：</span>
+                      <span className={`text-xs ${row.bold ? 'font-bold text-gray-900' : 'text-gray-700'} ${row.mono ? 'font-mono' : ''}`}>{row.value}</span>
+                    </div>
+                  ))}
+                </div>
+                {bankInfo.account && (
+                  <button
+                    className="mt-2 w-full text-xs text-center text-red-600 border border-red-300 rounded py-1 hover:bg-red-50 transition-colors"
+                    onClick={() => {
+                      const text = [
+                        bankInfo.bankName && `銀行：${bankInfo.bankName}`,
+                        bankInfo.branch && `分行：${bankInfo.branch}`,
+                        bankInfo.account && `帳號：${bankInfo.account}`,
+                        bankInfo.holder && `戶名：${bankInfo.holder}`,
+                      ].filter(Boolean).join('\n');
+                      navigator.clipboard.writeText(text).then(() => {
+                        const btn = document.activeElement as HTMLButtonElement;
+                        const orig = btn.textContent;
+                        btn.textContent = '✅ 已複製';
+                        setTimeout(() => { if (btn) btn.textContent = orig; }, 2000);
+                      });
+                    }}
+                  >
+                    📋 一鍵複製帳號資訊
+                  </button>
+                )}
+              </div>
+            )}
+            {s.paymentMethod === "TRANSFER" && !bankInfo && (
+              <p className="mt-1.5 ml-7 text-xs text-red-500">請聯絡客服取得匯款帳號資訊</p>
+            )}
           </div>
         )}
         {/* Awaiting Review but no proof (edge case) */}

@@ -175,6 +175,35 @@ export const adminRouter = router({
         const data = await exportUserDataAsCsv(input.id);
         return data;
       }),
+    regenerateMemberNo: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const { getDb, generateMemberNo } = await import("../db");
+        const { users } = await import("../../drizzle/schema");
+        const { eq } = await import("drizzle-orm");
+        const user = await getUserById(input.id);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        // Generate a new unique member number
+        let newMemberNo: string | null = null;
+        for (let attempt = 0; attempt < 10; attempt++) {
+          const candidate = await generateMemberNo(attempt);
+          // Check if already taken
+          const existing = await db.select({ id: users.id }).from(users).where(eq(users.memberNo, candidate)).limit(1);
+          if (existing.length === 0) { newMemberNo = candidate; break; }
+        }
+        if (!newMemberNo) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "無法產生唯一會員編號，請稍後再試" });
+        await db.update(users).set({ memberNo: newMemberNo, updatedAt: new Date() }).where(eq(users.id, input.id));
+        await createActivityLog({
+          action: "REGENERATE_MEMBER_NO",
+          targetId: String(input.id),
+          details: JSON.stringify({ oldMemberNo: user.memberNo, newMemberNo }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true, newMemberNo, oldMemberNo: user.memberNo };
+      }),
   }),
 
   packages: router({
@@ -391,7 +420,7 @@ export const adminRouter = router({
                 AWAITING_REVIEW: "審核中",
               };
               const eventKey = `status_${input.status.toLowerCase()}` as any;
-              const lineMsg = `【小跡豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
+              const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
               await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: eventKey });
             }
           } catch (lineErr) {
@@ -417,7 +446,7 @@ export const adminRouter = router({
           try {
             const userRecord = await getUserById(shipmentBefore.userId);
             if (userRecord?.lineUserId) {
-              const lineMsg = `【小跡豬家具專線】集運單費用調整通知\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n請登入系統查看詳情。`;
+              const lineMsg = `【小跑豬家具專線】集運單費用調整通知\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n請登入系統查看詳情。`;
               await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "fee_adjusted" });
             }
           } catch (lineErr) {
@@ -898,7 +927,7 @@ export const adminRouter = router({
               try {
                 const userRecord = await getUserById(wallet.userId);
                 if (userRecord?.lineUserId) {
-                  const lineMsg = `【小跡豬家具專線】儲値審核通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`;
+                  const lineMsg = `【小跑豬家具專線】儲值審核通過\n\n您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`;
                   await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "deposit_approved" });
                 }
               } catch (lineErr) {
@@ -945,7 +974,7 @@ export const adminRouter = router({
               try {
                 const userRecord = await getUserById(wallet.userId);
                 if (userRecord?.lineUserId) {
-                  const lineMsg = `【小跡豬家具專線】儲値審核未通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。\n${reasonText}\n\n請登入系統查看詳情。`;
+                  const lineMsg = `【小跑豬家具專線】儲值審核未通過\n\n您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。\n${reasonText}\n\n請登入系統查看詳情。`;
                   await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "deposit_rejected" });
                 }
               } catch (lineErr) {

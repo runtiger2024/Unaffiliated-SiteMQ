@@ -225,7 +225,7 @@ function AdminPackagesContent() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="搜尋物流編號或商品名..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <Input className="pl-9" placeholder="搜尋物流編號、商品名、會員編號或姓名..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
