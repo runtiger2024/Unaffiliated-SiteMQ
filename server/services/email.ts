@@ -180,3 +180,142 @@ export function buildVerifyEmailHtml(opts: {
 </body>
 </html>`;
 }
+
+/** Build HTML for forgot password email */
+export function buildForgotPasswordHtml(opts: {
+  userName: string;
+  resetUrl: string;
+  expiryHours: number;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>重設密碼</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:'Noto Sans TC',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:40px 0;">
+    <tr>
+      <td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+          <tr>
+            <td style="background:#1e40af;padding:32px 40px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;">🐷 小跑豬家具專線</h1>
+              <p style="margin:8px 0 0;color:#bfdbfe;font-size:14px;">密碼重設通知</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:40px;">
+              <p style="margin:0 0 16px;color:#374151;font-size:16px;">親愛的 <strong>${opts.userName}</strong>，您好！</p>
+              <p style="margin:0 0 24px;color:#6b7280;font-size:15px;line-height:1.6;">
+                我們收到了您的密碼重設申請。請點擊下方按鈕設定新密碼，連結有效期為 <strong>${opts.expiryHours} 小時</strong>。
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center" style="padding:8px 0 32px;">
+                    <a href="${opts.resetUrl}"
+                       style="display:inline-block;background:#1e40af;color:#ffffff;text-decoration:none;padding:14px 40px;border-radius:8px;font-size:16px;font-weight:600;">
+                      🔑 重設我的密碼
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#fef3c7;border-radius:8px;border-left:4px solid #f59e0b;">
+                <tr>
+                  <td style="padding:16px 20px;">
+                    <p style="margin:0 0 8px;color:#92400e;font-size:14px;font-weight:600;">⚠️ 安全提醒</p>
+                    <ul style="margin:0;padding-left:20px;color:#374151;font-size:13px;line-height:1.8;">
+                      <li>此連結有效期為 <strong>${opts.expiryHours} 小時</strong>，過期後需重新申請</li>
+                      <li>若非您本人操作，請忽略此郵件，您的帳號仍然安全</li>
+                      <li>請勿將此連結分享給任何人</li>
+                    </ul>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:24px 0 0;color:#9ca3af;font-size:12px;">
+                若按鈕無法點擊，請複製以下連結至瀏覽器：<br>
+                <a href="${opts.resetUrl}" style="color:#3b82f6;word-break:break-all;">${opts.resetUrl}</a>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#f9fafb;padding:20px 40px;border-top:1px solid #e5e7eb;text-align:center;">
+              <p style="margin:0;color:#9ca3af;font-size:12px;">此郵件由系統自動發送，請勿直接回覆。</p>
+              <p style="margin:4px 0 0;color:#9ca3af;font-size:12px;">© 小跑豬家具專線</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+/** Build HTML for admin-reset password notification */
+export function buildAdminResetPasswordHtml(opts: {
+  userName: string;
+  email: string;
+  tempPassword: string;
+}): string {
+  return `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>密碼已重設</title>
+</head>
+<body style="margin:0;padding:0;background:#f5f5f5;font-family:'Noto Sans TC',Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f5f5;padding:40px 0;">
+    <tr>
+      <td align="center">
+        <table width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
+          <tr>
+            <td style="background:#1e40af;padding:32px 40px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:22px;font-weight:700;">🐷 小跑豬家具專線</h1>
+              <p style="margin:8px 0 0;color:#bfdbfe;font-size:14px;">密碼重設通知</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:40px;">
+              <p style="margin:0 0 16px;color:#374151;font-size:16px;">親愛的 <strong>${opts.userName}</strong>，您好！</p>
+              <p style="margin:0 0 24px;color:#6b7280;font-size:15px;line-height:1.6;">
+                您的帳號密碼已由管理員重設為臨時密碼，請使用以下資訊登入，並<strong>立即修改為您自己的密碼</strong>。
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#eff6ff;border-radius:8px;border:1px solid #bfdbfe;">
+                <tr>
+                  <td style="padding:20px 24px;">
+                    <p style="margin:0 0 8px;color:#1e40af;font-size:14px;font-weight:600;">📋 登入資訊</p>
+                    <p style="margin:0 0 4px;color:#374151;font-size:14px;">Email：<strong>${opts.email}</strong></p>
+                    <p style="margin:0;color:#374151;font-size:14px;">臨時密碼：<strong style="font-family:monospace;font-size:18px;color:#dc2626;">${opts.tempPassword}</strong></p>
+                  </td>
+                </tr>
+              </table>
+              <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;background:#fef2f2;border-radius:8px;border-left:4px solid #ef4444;">
+                <tr>
+                  <td style="padding:16px 20px;">
+                    <p style="margin:0 0 8px;color:#991b1b;font-size:14px;font-weight:600;">🔒 重要提醒</p>
+                    <ul style="margin:0;padding-left:20px;color:#374151;font-size:13px;line-height:1.8;">
+                      <li>請登入後立即前往「個人設定 → 修改密碼」更改為您自己的密碼</li>
+                      <li>臨時密碼請勿分享給任何人</li>
+                      <li>若非您本人申請重設，請立即聯絡客服</li>
+                    </ul>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#f9fafb;padding:20px 40px;border-top:1px solid #e5e7eb;text-align:center;">
+              <p style="margin:0;color:#9ca3af;font-size:12px;">此郵件由系統自動發送，請勿直接回覆。</p>
+              <p style="margin:4px 0 0;color:#9ca3af;font-size:12px;">© 小跑豬家具專線</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}

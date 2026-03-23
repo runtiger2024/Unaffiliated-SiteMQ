@@ -1452,3 +1452,47 @@ export async function getUserBadgeCounts(userId: number) {
     referralRewards: pendingReferralRewards[0]?.count ?? 0,
   };
 }
+
+// ─── User Deletion ───
+/**
+ * Delete a user and all their associated data.
+ * Order matters: delete child records before parent (users).
+ */
+export async function deleteUserById(userId: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+
+  // Delete in dependency order (children first)
+  await db.delete(commentLikes).where(eq(commentLikes.userId, userId));
+  await db.delete(noteLikes).where(eq(noteLikes.userId, userId));
+  await db.delete(comments).where(eq(comments.userId, userId));
+  await db.delete(userNotes).where(eq(userNotes.userId, userId));
+  await db.delete(notifications).where(eq(notifications.userId, userId));
+  await db.delete(recipients).where(eq(recipients.userId, userId));
+  await db.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
+  await db.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
+  await db.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
+  // emailOtps doesn't have userId; skip (OTPs are keyed by email and expire naturally)
+  // await db.delete(emailOtps).where(eq(emailOtps.email, ...))  // would need email lookup first
+  // Nullify userId on packages/shipments (keep records for audit, set to 0)
+  await db.update(packages).set({ userId: 0 }).where(eq(packages.userId, userId));
+  await db.update(shipments).set({ userId: 0 }).where(eq(shipments.userId, userId));
+  // Delete wallet + transactions
+  const wallet = await db.select({ id: wallets.id }).from(wallets).where(eq(wallets.userId, userId)).limit(1);
+  if (wallet.length > 0) {
+    await db.delete(transactions).where(eq(transactions.walletId, wallet[0].id));
+    await db.delete(wallets).where(eq(wallets.id, wallet[0].id));
+  }
+  // Finally delete the user
+  await db.delete(users).where(eq(users.id, userId));
+}
+
+/**
+ * Get user by email address.
+ */
+export async function getUserByEmail(email: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  return result[0] ?? null;
+}

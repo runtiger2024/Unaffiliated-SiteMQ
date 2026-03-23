@@ -5,7 +5,7 @@ import * as XLSX from "xlsx";
 import { sendLinePush, writePushLog } from "../linePush";
 import { sendEmail } from "../services/email";
 import {
-  listUsers, getUserById, updateUserProfile,
+  listUsers, getUserById, updateUserProfile, deleteUserById,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
   listAllShipments, getShipmentById, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
@@ -111,6 +111,59 @@ export const adminRouter = router({
           userEmail: ctx.user.email ?? "",
         });
         return { success: true, newBalance: balanceAfter };
+      }),
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const user = await getUserById(input.id);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+        if (user.id === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "無法刪除自己的帳號" });
+        }
+        await deleteUserById(input.id);
+        await createActivityLog({
+          action: "DELETE_USER",
+          targetId: String(input.id),
+          details: JSON.stringify({ deletedUser: { id: user.id, name: user.name, email: user.email } }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true };
+      }),
+    resetPassword: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const { buildAdminResetPasswordHtml } = await import("../services/email");
+        const bcrypt = await import("bcryptjs");
+        const { getDb } = await import("../db");
+        const { users } = await import("../../drizzle/schema");
+        const { eq } = await import("drizzle-orm");
+        const user = await getUserById(input.id);
+        if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+        if (!user.email) throw new TRPCError({ code: "BAD_REQUEST", message: "此用戶沒有設定 Email，無法發送通知" });
+        const tempPassword = "8888";
+        const passwordHash = await bcrypt.default.hash(tempPassword, 12);
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, input.id));
+        const emailResult = await sendEmail({
+          to: user.email,
+          subject: "【小跑豬家具專線】密碼已重設通知",
+          html: buildAdminResetPasswordHtml({
+            userName: user.name || user.email.split("@")[0],
+            email: user.email,
+            tempPassword,
+          }),
+          text: `您的密碼已被管理員重設為臨時密碼: ${tempPassword}，請登入後立即修改。`,
+        });
+        await createActivityLog({
+          action: "ADMIN_RESET_PASSWORD",
+          targetId: String(input.id),
+          details: JSON.stringify({ userId: input.id, email: user.email, emailSent: emailResult.success }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true, emailSent: emailResult.success };
       }),
   }),
 

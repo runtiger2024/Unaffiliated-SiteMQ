@@ -200,11 +200,23 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             }
           </Button>
 
+          {/* Forgot password link (login mode only) */}
+          {mode === "login" && (
+            <div className="text-center">
+              <a
+                href="/forgot-password"
+                className="text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                忘記密碼？
+              </a>
+            </div>
+          )}
+
           {/* Switch mode */}
           <div className="text-center text-sm">
             {mode === "login" ? (
               <span className="text-muted-foreground">
-                還沒有帳號？ 
+                還沒有帳號？ 
                 <button
                   type="button"
                   className="text-primary hover:underline font-medium"

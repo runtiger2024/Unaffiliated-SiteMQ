@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   User, Loader2, Save, Link2, Unlink, MessageCircle,
   Bell, Shield, MapPin, FileText, Copy, CheckCircle2,
-  Crown, TrendingUp, Mail, ShieldCheck, AlertCircle, Send,
+  Crown, TrendingUp, Mail, ShieldCheck, AlertCircle, Send, Lock, Eye, EyeOff,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
@@ -478,6 +478,40 @@ function NotifRow({ label, desc, checked, onChange }: { label: string; desc: str
 // ─── Security Tab ───
 function SecurityTab() {
   const { user, logout } = useAuth();
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [showOld, setShowOld] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [pwError, setPwError] = useState("");
+
+  const changePasswordMutation = trpc.auth.changePassword.useMutation({
+    onSuccess: () => {
+      toast.success("密碼已成功更新");
+      setShowChangePassword(false);
+      setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      setPwError("");
+    },
+    onError: (e) => setPwError(e.message),
+  });
+
+  const handleChangePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError("");
+    if (pwForm.newPassword.length < 8) {
+      setPwError("新密碼長度至少需要 8 個字元");
+      return;
+    }
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      setPwError("兩次輸入的新密碼不一致");
+      return;
+    }
+    changePasswordMutation.mutate({
+      currentPassword: pwForm.currentPassword,
+      newPassword: pwForm.newPassword,
+      confirmPassword: pwForm.confirmPassword,
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -490,13 +524,6 @@ function SecurityTab() {
           <CardDescription>管理您的帳號安全設定</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 max-w-md">
-          <div className="flex items-center justify-between py-3 border-b">
-            <div>
-              <p className="text-sm font-medium">登入方式</p>
-              <p className="text-xs text-muted-foreground">目前使用 Manus OAuth 登入</p>
-            </div>
-            <span className="text-xs bg-primary/10 text-primary px-2.5 py-1 rounded-full font-medium">OAuth</span>
-          </div>
           <div className="flex items-center justify-between py-3 border-b">
             <div>
               <p className="text-sm font-medium">Email</p>
@@ -515,6 +542,105 @@ function SecurityTab() {
               </p>
             </div>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Change Password Card */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Lock className="h-5 w-5" />
+            修改密碼
+          </CardTitle>
+          <CardDescription>若您記得目前密碼，可在此直接修改</CardDescription>
+        </CardHeader>
+        <CardContent className="max-w-md">
+          {!showChangePassword ? (
+            <Button
+              variant="outline"
+              onClick={() => setShowChangePassword(true)}
+              className="gap-2"
+            >
+              <Lock className="h-4 w-4" />
+              修改密碼
+            </Button>
+          ) : (
+            <form onSubmit={handleChangePassword} className="space-y-4">
+              <div className="space-y-2">
+                <Label>目前密碼</Label>
+                <div className="relative">
+                  <Input
+                    type={showOld ? "text" : "password"}
+                    placeholder="請輸入目前密碼"
+                    value={pwForm.currentPassword}
+                    onChange={(e) => setPwForm(f => ({ ...f, currentPassword: e.target.value }))}
+                    required
+                    autoFocus
+                    className="pr-10"
+                  />
+                  <button type="button" onClick={() => setShowOld(!showOld)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    {showOld ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>新密碼</Label>
+                <div className="relative">
+                  <Input
+                    type={showNew ? "text" : "password"}
+                    placeholder="請輸入新密碼（至少6個字元）"
+                    value={pwForm.newPassword}
+                    onChange={(e) => setPwForm(f => ({ ...f, newPassword: e.target.value }))}
+                    required
+                    className="pr-10"
+                  />
+                  <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>確認新密碼</Label>
+                <div className="relative">
+                  <Input
+                    type={showConfirm ? "text" : "password"}
+                    placeholder="請再次輸入新密碼"
+                    value={pwForm.confirmPassword}
+                    onChange={(e) => setPwForm(f => ({ ...f, confirmPassword: e.target.value }))}
+                    required
+                    className="pr-10"
+                  />
+                  <button type="button" onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {pwForm.confirmPassword && pwForm.newPassword !== pwForm.confirmPassword && (
+                  <p className="text-destructive text-xs">密碼不一致</p>
+                )}
+              </div>
+
+              {pwError && <p className="text-destructive text-sm">{pwError}</p>}
+
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => { setShowChangePassword(false); setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setPwError(""); }}
+                >
+                  取消
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={changePasswordMutation.isPending || !pwForm.currentPassword || !pwForm.newPassword || !pwForm.confirmPassword}
+                >
+                  {changePasswordMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                  確認更新
+                </Button>
+              </div>
+            </form>
+          )}
         </CardContent>
       </Card>
 

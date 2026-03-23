@@ -1182,3 +1182,32 @@
 - [x] 前端：更新登入對話框為 Email + 密碼，含註冊流程
 - [x] 前端：個人設定頁面 Email 欄位改為兩次確認輸入（不需 OTP）
 - [x] 全部 387 個測試通過
+
+## V50 三項新功能
+
+### 管理後台刪除帳號
+- [x] 後端：admin.users.delete procedure（刪除用戶及其關聯資料，需 admin 權限）
+- [x] 前端：AdminUsers 頁面新增「刪除帳號」按鈕（含確認對話框）
+- [x] 測試：deleteUser 權限控制與刪除邏輯測試
+
+### 忘記密碼流程
+- [x] Schema：users 表新增 passwordResetToken、passwordResetExpiry 欄位，執行 db:push
+- [x] 後端：auth.forgotPassword procedure（生成重設 token，發送 Email）
+- [x] 後端：auth.resetPassword procedure（驗證 token，更新密碼）
+- [x] 前端：登入對話框新增「忘記密碼？」連結
+- [x] 前端：/forgot-password 頁面（輸入 Email 送出申請）
+- [x] 前端：/reset-password?token=xxx 頁面（輸入新密碼）
+- [x] Email：忘記密碼重設連結 Email 模板
+
+### 管理員重設密碼為 8888
+- [x] 後端：admin.users.resetPassword procedure（重設為 8888，發 Email 通知客戶）
+- [x] 前端：AdminUsers 頁面新增「重設密碼」按鈕
+- [x] Email：管理員重設密碼通知 Email 模板
+
+### 登入 Rate Limiting
+- [x] 後端：emailPasswordLogin 加入 Rate Limiting（同一 IP 每分鐘最多 5 次）
+- [x] 後端：register 加入 Rate Limiting（同一 IP 每分鐘最多 3 次）
+- [x] 後端：forgotPassword 加入 Rate Limiting（同一 IP 每分鐘最多 3 次）
+- [x] 前端：Rate Limit 錯誤時顯示友善提示（「嘗試次數過多，請稍後再試」）
+- [x] 後端：auth.changePassword procedure（需登入，輸入舊密碼 + 新密碼）
+- [x] 前端：個人設定頁面新增「修改密碼」區塊（輸入舊密碼 + 新密碼 + 確認新密碼）

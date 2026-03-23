@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus } from "lucide-react";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -67,6 +67,27 @@ function AdminUsersContent() {
     onSuccess: (data) => {
       toast.success(`已切換為用戶 ${data.targetUser.name || data.targetUser.email}`);
       window.location.href = "/dashboard";
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // Delete user
+  const [deleteItem, setDeleteItem] = useState<any>(null);
+  const deleteMutation = trpc.admin.users.delete.useMutation({
+    onSuccess: () => {
+      toast.success("用戶已刪除");
+      setDeleteItem(null);
+      utils.admin.users.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // Reset password
+  const [resetPasswordItem, setResetPasswordItem] = useState<any>(null);
+  const resetPasswordMutation = trpc.admin.users.resetPassword.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.emailSent ? "密碼已重設為 8888，通知 Email 已發送" : "密碼已重設為 8888（Email 發送失敗，請手動通知客戶）");
+      setResetPasswordItem(null);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -213,6 +234,24 @@ function AdminUsersContent() {
                       >
                         <UserCog className="h-4 w-4" />
                       </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-amber-600"
+                        title="重設密碼為 8888"
+                        onClick={() => setResetPasswordItem(u)}
+                      >
+                        <KeyRound className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-red-600"
+                        title="刪除帳號"
+                        onClick={() => setDeleteItem(u)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </td>
                 </tr>
@@ -349,6 +388,84 @@ function AdminUsersContent() {
               )}
             </TabsContent>
           </Tabs>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete User Confirm Dialog */}
+      <Dialog open={!!deleteItem} onOpenChange={(o) => !o && setDeleteItem(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-red-600">
+              <AlertTriangle className="h-5 w-5" />
+              確認刪除帳號
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm">
+              <p className="font-semibold text-red-700">{deleteItem?.name || deleteItem?.email}</p>
+              <p className="text-red-600 text-xs mt-1">{deleteItem?.email}</p>
+              <p className="font-mono text-xs text-red-500">{deleteItem?.memberNo}</p>
+            </div>
+            <div className="text-sm text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground">此操作將永久刪除以下資料：</p>
+              <ul className="list-disc list-inside space-y-0.5 text-xs">
+                <li>帳號基本資料與登入憑證</li>
+                <li>通知、收件人、錢包與交易記錄</li>
+                <li>推薦獎勵與管理角色</li>
+                <li>包裹與集運單將保留但解除關聯</li>
+              </ul>
+              <p className="text-red-600 font-medium mt-2">⚠️ 此操作無法復原</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => deleteMutation.mutate({ id: deleteItem.id })}
+              disabled={deleteMutation.isPending}
+            >
+              {deleteMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              確認刪除
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Confirm Dialog */}
+      <Dialog open={!!resetPasswordItem} onOpenChange={(o) => !o && setResetPasswordItem(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-600">
+              <KeyRound className="h-5 w-5" />
+              確認重設密碼
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm">
+              <p className="font-semibold text-amber-700">{resetPasswordItem?.name || resetPasswordItem?.email}</p>
+              <p className="text-amber-600 text-xs mt-1">{resetPasswordItem?.email}</p>
+            </div>
+            <div className="text-sm space-y-2">
+              <p>將把此用戶的密碼重設為臨時密碼：</p>
+              <p className="text-center text-2xl font-mono font-bold bg-muted rounded-lg py-3">8888</p>
+              {resetPasswordItem?.email ? (
+                <p className="text-xs text-muted-foreground">系統將自動發送 Email 通知客戶，提醒其盡快修改密碼。</p>
+              ) : (
+                <p className="text-xs text-red-600">⚠️ 此用戶沒有設定 Email，請手動通知客戶新密碼。</p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button
+              className="bg-amber-600 hover:bg-amber-700"
+              onClick={() => resetPasswordMutation.mutate({ id: resetPasswordItem.id })}
+              disabled={resetPasswordMutation.isPending}
+            >
+              {resetPasswordMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              確認重設
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

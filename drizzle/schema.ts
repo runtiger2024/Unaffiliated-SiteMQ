@@ -58,6 +58,8 @@ export const users = pgTable(
     emailVerified: boolean("emailVerified").default(false).notNull(),
     emailVerifyToken: varchar("emailVerifyToken", { length: 128 }),
     emailVerifyExpiry: timestamp("emailVerifyExpiry"),
+    passwordResetToken: varchar("passwordResetToken", { length: 128 }),
+    passwordResetExpiry: timestamp("passwordResetExpiry"),
     notificationPrefs: json("notificationPrefs").$type<Record<string, boolean>>(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),

@@ -4,10 +4,11 @@ import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { publicProcedure, protectedProcedure, router, createRateLimitedProtectedProcedure, createRateLimitedProcedure } from "../_core/trpc";
-import { updateUserProfile, getOrCreateWallet, getDb, getUserById } from "../db";
+import { updateUserProfile, getOrCreateWallet, getDb, getUserById, getUserByEmail } from "../db";
 import { users } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
-import { sendEmail, buildVerifyEmailHtml } from "../services/email";
+import { sendEmail, buildVerifyEmailHtml, buildForgotPasswordHtml } from "../services/email";
+import bcrypt from "bcryptjs";
 
 // Rate-limited procedures for sensitive auth operations
 // 5 requests per minute per user
@@ -187,6 +188,103 @@ export const authRouter = router({
         ...rest,
         ...(notificationPrefs !== undefined ? { notificationPrefs: notificationPrefs as Record<string, boolean> } : {}),
       });
+      return { success: true };
+    }),
+
+  // ─── 忘記密碼：發送重設連結 ───
+  // Rate limited: 3 requests per 10 minutes per IP
+  forgotPassword: createRateLimitedProcedure("forgot-password", 3, 10 * 60_000)
+    .input(z.object({
+      email: z.string().email("請輸入有效的 Email"),
+      origin: z.string().min(1, "缺少來源網址"),
+    }))
+    .mutation(async ({ input }) => {
+      const email = input.email.trim().toLowerCase();
+      const user = await getUserByEmail(email);
+      // Always return success to prevent email enumeration
+      if (!user || !user.passwordHash) {
+        return { success: true };
+      }
+      const db = await getDb();
+      if (!db) return { success: true };
+      const token = crypto.randomBytes(32).toString("hex");
+      const expiry = new Date(Date.now() + 2 * 60 * 60 * 1000); // 2 hours
+      await db.update(users).set({
+        passwordResetToken: token,
+        passwordResetExpiry: expiry,
+      }).where(eq(users.id, user.id));
+      const resetUrl = `${input.origin}/reset-password?token=${token}`;
+      sendEmail({
+        to: email,
+        subject: "【小跑豬家具專線】密碼重設申請",
+        html: buildForgotPasswordHtml({
+          userName: user.name || email.split("@")[0],
+          resetUrl,
+          expiryHours: 2,
+        }),
+        text: `請點擊以下連結重設您的密碼：${resetUrl}\n連結有效期為 2 小時。`,
+      }).catch(err => console.error("[Email] Forgot password send failed:", err));
+      return { success: true };
+    }),
+
+  // ─── 重設密碼：驗證 token 並設定新密碼 ───
+  // Rate limited: 5 requests per 10 minutes per IP
+  resetPassword: createRateLimitedProcedure("reset-password", 5, 10 * 60_000)
+    .input(z.object({
+      token: z.string().min(1, "缺少重設 token"),
+      newPassword: z.string().min(8, "新密碼至少 8 個字元"),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const found = await db.select().from(users)
+        .where(eq(users.passwordResetToken, input.token))
+        .limit(1);
+      if (found.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "重設連結無效或已過期，請重新申請" });
+      }
+      const user = found[0];
+      if (!user.passwordResetExpiry || new Date() > user.passwordResetExpiry) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "重設連結已過期，請重新申請忘記密碼" });
+      }
+      const passwordHash = await bcrypt.hash(input.newPassword, 12);
+      await db.update(users).set({
+        passwordHash,
+        passwordResetToken: null,
+        passwordResetExpiry: null,
+        updatedAt: new Date(),
+      }).where(eq(users.id, user.id));
+      return { success: true };
+    }),
+
+  // ─── 修改密碼（已登入用戶，需輸入舊密碼）───
+  // Rate limited: 5 requests per minute per user
+  changePassword: rateLimitedAuthProcedure
+    .input(z.object({
+      currentPassword: z.string().min(1, "請輸入目前密碼"),
+      newPassword: z.string().min(8, "新密碼至少 8 個字元"),
+      confirmPassword: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (input.newPassword !== input.confirmPassword) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "兩次輸入的新密碼不一致" });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const user = await getUserById(ctx.user.id);
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+      if (!user.passwordHash) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此帳號尚未設定密碼，請使用忘記密碼功能設定" });
+      }
+      const valid = await bcrypt.compare(input.currentPassword, user.passwordHash);
+      if (!valid) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "目前密碼錯誤，請重新輸入" });
+      }
+      const newHash = await bcrypt.hash(input.newPassword, 12);
+      await db.update(users).set({
+        passwordHash: newHash,
+        updatedAt: new Date(),
+      }).where(eq(users.id, user.id));
       return { success: true };
     }),
 });
