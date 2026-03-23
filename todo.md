@@ -1369,3 +1369,11 @@
 - [x] 後端建立包裹時若有分箱資料，自動呼叫 createPackageBox 一併建立分箱記錄（含 CBM 自動計算）
 - [x] AdminPackages 新增包裹表單加入分箱規格區塊（長/寬/高/重量，虛線框標示選填）
 - [x] AdminUnclaimed 新增無人認領包裹表單加入分箱規格區塊
+
+### V58 六項功能
+- [x] 新增包裹支援姓名搜尋用戶（searchUserByKeyword，下拉建議列表）
+- [x] 主頁倉庫地址收件人改為「小跑豬(會員編號)」
+- [x] 全域右下角可拖曳 LINE 圓形圖示（pointer events 拖曳，連結 lineOfficialUrl）
+- [x] 新增包裹支援多分箱（createBoxes 陣列，+ 新增第 N 箱按鈕）
+- [x] 包裹列表快速入庫 inline 表單（Zap 按鈕展開，支援多箱）
+- [x] 包裹列表分箱欄位 tooltip 顯示各箱尺寸重量 CBM

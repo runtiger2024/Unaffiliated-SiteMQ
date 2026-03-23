@@ -1463,6 +1463,26 @@ export async function getUserByMemberNo(memberNo: string) {
   const r = await db.select().from(users).where(sql`UPPER(${users.memberNo}) = ${normalized}`).limit(1);
   return r[0] ?? null;
 }
+export async function searchUserByKeyword(keyword: string) {
+  const db = await getDb(); if (!db) return [];
+  const normalized = keyword.trim();
+  if (!normalized) return [];
+  const upper = normalized.toUpperCase();
+  // Search by memberNo (exact, case-insensitive) or by name (partial, case-insensitive)
+  const r = await db.select({
+    id: users.id,
+    name: users.name,
+    email: users.email,
+    memberNo: users.memberNo,
+  }).from(users).where(
+    or(
+      sql`UPPER(${users.memberNo}) = ${upper}`,
+      sql`UPPER(${users.name}) LIKE ${'%' + upper + '%'}`
+    )
+  ).limit(10);
+  return r;
+}
+
 // ─── LINE Push Stats (for dashboard) ───
 export async function getLinePushStats() {
   const db = await getDb(); if (!db) return { total: 0, sent: 0, failed: 0, disabled: 0, successRate: 0 };

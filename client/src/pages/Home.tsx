@@ -963,7 +963,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
 
 // ─── Main Home Page ───
 export default function Home() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const [, setLocation] = useLocation();
 
   // Capture referral code from URL ?ref=XXXX and store in localStorage for OAuth flow
@@ -1022,8 +1022,14 @@ export default function Home() {
   }, [config]);
 
   const warehouseInfo = useMemo(() => {
-    return config?.warehouseInfo || { recipient: "小跑豬+[您的姓名]", phone: "載入中...", zip: "載入中...", address: "載入中..." };
-  }, [config]);
+    const base = config?.warehouseInfo || { recipient: "小跑豬+[您的姓名]", phone: "載入中...", zip: "載入中...", address: "載入中..." };
+    // If user is logged in, show personalized recipient: 小跑豬(會員編號)
+    if (isAuthenticated && user) {
+      const identifier = user.memberNo || user.name || `ID:${user.id}`;
+      return { ...base, recipient: `小跑豬(${identifier})` };
+    }
+    return base;
+  }, [config, isAuthenticated, user]);
 
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));

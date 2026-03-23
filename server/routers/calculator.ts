@@ -77,13 +77,14 @@ export const calculatorRouter = router({
     const rates = parseSetting(ratesSetting?.value, DEFAULT_RATES);
 
     // Read other settings
-    const [remoteAreasSetting, warehouseSetting, bankSetting, announcementSetting, furnitureConfigSetting, usageSetting] = await Promise.all([
+    const [remoteAreasSetting, warehouseSetting, bankSetting, announcementSetting, furnitureConfigSetting, usageSetting, companyInfoSetting] = await Promise.all([
       getSettingByKey("remote_areas"),
       getSettingByKey("warehouse_info"),
       getSettingByKey("bank_info"),
       getSettingByKey("announcement"),
       getSettingByKey("furniture_config"),
       getSettingByKey("total_usage"),
+      getSettingByKey("company_info"),
     ]);
 
     // Usage count is now incremented only on actual calculation (calculateSea)
@@ -95,6 +96,7 @@ export const calculatorRouter = router({
       (rates as any).procurement = furnitureConfig;
     }
 
+    const companyInfo = parseSetting(companyInfoSetting?.value, { lineOfficialUrl: "" }) as any;
     return {
       usageCount: BASELINE_USAGE + currentUsage,
       rates,
@@ -102,6 +104,7 @@ export const calculatorRouter = router({
       warehouseInfo: parseSetting(warehouseSetting?.value, DEFAULT_WAREHOUSE_INFO),
       bankInfo: parseSetting(bankSetting?.value, DEFAULT_BANK_INFO),
       announcement: parseSetting(announcementSetting?.value, { enabled: false, text: "", color: "info" }),
+      lineOfficialUrl: (companyInfo?.lineOfficialUrl as string) || "",
     };
   }),
 

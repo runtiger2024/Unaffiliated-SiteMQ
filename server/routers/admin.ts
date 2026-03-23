@@ -7,6 +7,7 @@ import { sendEmail } from "../services/email";
 import {
   listUsers, getUserById, updateUserProfile, deleteUserById,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds, createPackageBox,
+  listPackageBoxes, updatePackageBox, deletePackageBox,
   listAllShipments, getShipmentById, getShipmentsByIds, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
@@ -29,6 +30,7 @@ import {
   getUserReferrerInfo, getReferredByUser,
   listLinePushLogs,
   getUserByMemberNo,
+  searchUserByKeyword,
   getLinePushStats,
   listAllNotes, deleteNote, updateNote, getNoteById,
   exportUserDataAsCsv, getAdminUsersWithLine,
@@ -51,6 +53,12 @@ export const adminRouter = router({
         const user = await getUserByMemberNo(input.memberNo.trim().toUpperCase());
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此會員編號" });
         return user;
+      }),
+    searchByKeyword: adminProcedure
+      .input(z.object({ keyword: z.string().min(1) }))
+      .query(async ({ input }) => {
+        const results = await searchUserByKeyword(input.keyword);
+        return results;
       }),
     update: adminProcedure
       .input(z.object({
@@ -221,17 +229,39 @@ export const adminRouter = router({
         modelNumber: z.string().optional(),
         spec: z.string().optional(),
         status: z.string().default("PENDING"),
-        // Optional box dimensions - if provided, create a box record immediately
+        // Optional single box (legacy support)
         boxLength: z.number().positive().optional(),
         boxWidth: z.number().positive().optional(),
         boxHeight: z.number().positive().optional(),
         boxWeight: z.number().positive().optional(),
+        // Optional multiple boxes array
+        boxes: z.array(z.object({
+          length: z.number().positive().optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+          weight: z.number().positive().optional(),
+        })).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { boxLength, boxWidth, boxHeight, boxWeight, ...packageData } = input;
+        const { boxLength, boxWidth, boxHeight, boxWeight, boxes, ...packageData } = input;
         const id = await createPackage(packageData as any);
-        // If any box dimension is provided, create a box record
-        if (boxLength || boxWidth || boxHeight || boxWeight) {
+        // If boxes array provided, create multiple box records
+        if (boxes && boxes.length > 0) {
+          for (let i = 0; i < boxes.length; i++) {
+            const b = boxes[i];
+            if (b.length || b.width || b.height || b.weight) {
+              await createPackageBox({
+                packageId: id,
+                boxNumber: i + 1,
+                length: b.length ?? null,
+                width: b.width ?? null,
+                height: b.height ?? null,
+                weight: b.weight ?? null,
+              } as any);
+            }
+          }
+        } else if (boxLength || boxWidth || boxHeight || boxWeight) {
+          // Legacy single box support
           await createPackageBox({
             packageId: id,
             boxNumber: 1,
@@ -353,6 +383,50 @@ export const adminRouter = router({
         await createActivityLog({ action: "BATCH_DELETE_PACKAGES", targetId: String(input.ids.length) + "_packages", details: JSON.stringify({ ids: input.ids, deleted, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, deleted, skipped: skipped.length };
       }),
+    // ─── Package Boxes CRUD ───
+    boxes: router({
+      list: adminProcedure
+        .input(z.object({ packageId: z.number() }))
+        .query(({ input }) => listPackageBoxes(input.packageId)),
+      create: adminProcedure
+        .input(z.object({
+          packageId: z.number(),
+          boxNumber: z.number().min(1).optional(),
+          length: z.number().positive().optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+          weight: z.number().positive().optional(),
+        }))
+        .mutation(async ({ ctx, input }) => {
+          // Auto-assign boxNumber if not provided
+          const existingBoxes = await listPackageBoxes(input.packageId);
+          const boxNumber = input.boxNumber ?? (existingBoxes.length + 1);
+          const id = await createPackageBox({ ...input, boxNumber } as any);
+          await createActivityLog({ action: "CREATE_BOX", targetId: String(input.packageId), details: JSON.stringify({ boxNumber }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          return { success: true, id };
+        }),
+      update: adminProcedure
+        .input(z.object({
+          id: z.number(),
+          length: z.number().positive().optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+          weight: z.number().positive().optional(),
+        }))
+        .mutation(async ({ ctx, input }) => {
+          const { id, ...data } = input;
+          await updatePackageBox(id, data as any);
+          await createActivityLog({ action: "UPDATE_BOX", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          return { success: true };
+        }),
+      delete: adminProcedure
+        .input(z.object({ id: z.number() }))
+        .mutation(async ({ ctx, input }) => {
+          await deletePackageBox(input.id);
+          await createActivityLog({ action: "DELETE_BOX", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          return { success: true };
+        }),
+    }),
   }),
 
   shipments: router({
