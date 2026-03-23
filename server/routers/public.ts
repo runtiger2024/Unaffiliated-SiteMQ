@@ -153,7 +153,8 @@ export const publicRouter = router({
         if (result.smtpNotConfigured) {
           throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Email 服務尚未設定，請聯繫管理員" });
         }
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Email 發送失敗，請稍後再試" });
+        // Return the actual error message so it shows up in the UI for debugging
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: result.error || "Email 發送失敗，請稍後再試" });
       }
 
       return { success: true, message: "驗證碼已發送至您的信箱" };

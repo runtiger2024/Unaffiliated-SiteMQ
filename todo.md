@@ -1153,3 +1153,9 @@
 - [x] 設定 Cloudinary 圖片上傳
 - [x] 修復所有 TypeScript 錯誤（移除 Manus SDK 依賴）
 - [x] 全部 387 個測試通過
+
+## Bug Fix：Email OTP 無法發送
+
+- [ ] 排查 sendOtp 流程（public.ts → email.ts → SendGrid）
+- [ ] 修復 Email 發送問題並加入詳細錯誤日誌
+- [ ] 在 Render 生產環境驗證修復結果

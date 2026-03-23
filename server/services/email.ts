@@ -48,6 +48,7 @@ export async function sendEmail(opts: {
   // ── 1. Try SendGrid if API key is available ──
   const sgApiKey = process.env.SENDGRID_API_KEY;
   const sgFromEmail = process.env.SENDGRID_FROM_EMAIL;
+  console.log(`[Email] Attempting to send to: ${opts.to}, SendGrid configured: ${!!(sgApiKey && sgFromEmail)}, from: ${sgFromEmail || 'NOT SET'}`);
   if (sgApiKey && sgFromEmail) {
     try {
       sgMail.setApiKey(sgApiKey);
@@ -58,11 +59,19 @@ export async function sendEmail(opts: {
         html: opts.html,
         text: opts.text || opts.subject,
       });
+      console.log(`[Email/SendGrid] Successfully sent to: ${opts.to}`);
       return { success: true };
     } catch (err: any) {
-      const msg = err?.response?.body?.errors?.[0]?.message || err?.message || "SendGrid 發送失敗";
-      console.error("[Email/SendGrid] Send failed:", msg);
-      return { success: false, error: msg };
+      const statusCode = err?.code || err?.response?.statusCode;
+      const errors = err?.response?.body?.errors;
+      const msg = errors?.[0]?.message || err?.message || "SendGrid 發送失敗";
+      console.error(`[Email/SendGrid] Send failed to ${opts.to}:`, {
+        statusCode,
+        message: msg,
+        errors: JSON.stringify(errors),
+        fullError: err?.response?.body ? JSON.stringify(err.response.body) : err?.message,
+      });
+      return { success: false, error: `SendGrid error (${statusCode}): ${msg}` };
     }
   }
 
