@@ -1370,7 +1370,9 @@ export async function listAllReferralRewards(opts: { page: number; limit: number
 // ─── Admin: Get User By MemberNo (精確查詢，修復搜尋 limit=5 問題) ───
 export async function getUserByMemberNo(memberNo: string) {
   const db = await getDb(); if (!db) return null;
-  const r = await db.select().from(users).where(eq(users.memberNo, memberNo)).limit(1);
+  // Normalize to uppercase to handle case-insensitive input (e.g. "rp1079241" -> "RP1079241")
+  const normalized = memberNo.trim().toUpperCase();
+  const r = await db.select().from(users).where(eq(users.memberNo, normalized)).limit(1);
   return r[0] ?? null;
 }
 // ─── LINE Push Stats (for dashboard) ───

@@ -228,6 +228,8 @@ export const recipients = pgTable(
     phone: varchar("phone", { length: 32 }).notNull(),
     address: text("address").notNull(),
     idNumber: varchar("idNumber", { length: 32 }),
+    taxId: varchar("taxId", { length: 32 }),
+    invoiceTitle: varchar("invoiceTitle", { length: 128 }),
     isDefault: boolean("isDefault").default(false).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),

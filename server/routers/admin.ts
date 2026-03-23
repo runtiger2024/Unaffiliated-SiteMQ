@@ -48,7 +48,7 @@ export const adminRouter = router({
     getByMemberNo: adminProcedure
       .input(z.object({ memberNo: z.string().min(1) }))
       .query(async ({ input }) => {
-        const user = await getUserByMemberNo(input.memberNo.trim());
+        const user = await getUserByMemberNo(input.memberNo.trim().toUpperCase());
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此會員編號" });
         return user;
       }),

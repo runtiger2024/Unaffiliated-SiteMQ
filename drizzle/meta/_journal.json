@@ -15,6 +15,13 @@
       "when": 1774246629082,
       "tag": "0001_odd_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1774272717105,
+      "tag": "0002_unusual_sally_floyd",
+      "breakpoints": true
     }
   ]
 }
