@@ -1386,3 +1386,9 @@
 - [x] AdminUnclaimed 修復文字編碼問題（亂碼）
 - [x] 修復 v57-features.test.ts 三個失敗測試（更新為符合 V58 多分箱實作）
 - [x] V59 測試全部通過（16 個靜態測試）
+
+### V60 三項功能
+- [x] 快速入庫 Inline 表單提交後自動將包裹狀態更新為 RECEIVED
+- [x] AdminSettings 新增 LINE 官方帳號 URL 設定欄位（後端 upsertSetting + 前端設定頁）
+- [x] 首頁/全域 LINE 按鈕改為讀取 lineOfficialUrl 設定值（動態連結）
+- [x] 確認 AdminUnclaimed 指派後客戶端包裹詳情能正確顯示 warehouseImages

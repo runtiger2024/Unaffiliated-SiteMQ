@@ -217,6 +217,12 @@ function AdminPackagesContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Silent update mutation for quick entry (no toast, used internally)
+  const silentUpdateMutation = trpc.admin.packages.update.useMutation({
+    onSuccess: () => { utils.admin.packages.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+
   // Quick entry: create box(es) for a package inline
   const quickCreateBoxMutation = trpc.admin.packages.boxes.create.useMutation({
     onSuccess: () => {
@@ -241,7 +247,14 @@ function AdminPackagesContent() {
           weight: b.weight ? parseFloat(b.weight) : undefined,
         });
       }
-      toast.success(`已新增 ${validBoxes.length} 箱分箱資料`);
+      // Auto-set status to RECEIVED after quick entry
+      const pkg = items.find((p: any) => p.id === pkgId);
+      if (pkg && pkg.status !== "RECEIVED") {
+        await silentUpdateMutation.mutateAsync({ id: pkgId, status: "RECEIVED" });
+        toast.success(`已新增 ${validBoxes.length} 箱分箱資料，包裹狀態已更新為「已入庫」`);
+      } else {
+        toast.success(`已新增 ${validBoxes.length} 箱分箱資料`);
+      }
       setQuickEntryPkgId(null);
       setQuickBoxes([emptyQuickBox()]);
       // Refresh tooltip cache
