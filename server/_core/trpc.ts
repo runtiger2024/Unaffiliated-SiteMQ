@@ -37,8 +37,8 @@ export const adminProcedure = t.procedure.use(
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 
-    // Owner always has full access (check by openId)
-    if (ctx.user.openId && ENV.ownerOpenId && ctx.user.openId === ENV.ownerOpenId) {
+    // Owner always has full access (check by email)
+    if (ctx.user.email && ENV.adminEmail && ctx.user.email === ENV.adminEmail) {
       return next({ ctx: { ...ctx, user: ctx.user } });
     }
 

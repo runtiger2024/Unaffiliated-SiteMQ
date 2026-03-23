@@ -1,9 +1,12 @@
 /**
  * Email Service
- * Handles sending emails via SMTP (configured in system settings).
- * Falls back gracefully when SMTP is not configured.
+ * Priority:
+ *   1. SendGrid (env: SENDGRID_API_KEY + SENDGRID_FROM_EMAIL)
+ *   2. SMTP (configured in system settings via smtp_config)
+ * Falls back gracefully when neither is configured.
  */
 import nodemailer from "nodemailer";
+import sgMail from "@sendgrid/mail";
 import { getSettingByKey } from "../db";
 
 export interface SmtpConfig {
@@ -35,16 +38,38 @@ async function getSmtpConfig(): Promise<SmtpConfig | null> {
   }
 }
 
-/** Send an email. Returns true on success, false if SMTP not configured or send failed. */
+/** Send an email. Returns success/failure with optional error details. */
 export async function sendEmail(opts: {
   to: string;
   subject: string;
   html: string;
   text?: string;
 }): Promise<{ success: boolean; error?: string; smtpNotConfigured?: boolean }> {
+  // ── 1. Try SendGrid if API key is available ──
+  const sgApiKey = process.env.SENDGRID_API_KEY;
+  const sgFromEmail = process.env.SENDGRID_FROM_EMAIL;
+  if (sgApiKey && sgFromEmail) {
+    try {
+      sgMail.setApiKey(sgApiKey);
+      await sgMail.send({
+        to: opts.to,
+        from: { email: sgFromEmail, name: "小跑豬家具專線" },
+        subject: opts.subject,
+        html: opts.html,
+        text: opts.text || opts.subject,
+      });
+      return { success: true };
+    } catch (err: any) {
+      const msg = err?.response?.body?.errors?.[0]?.message || err?.message || "SendGrid 發送失敗";
+      console.error("[Email/SendGrid] Send failed:", msg);
+      return { success: false, error: msg };
+    }
+  }
+
+  // ── 2. Fallback to SMTP ──
   const config = await getSmtpConfig();
   if (!config) {
-    return { success: false, smtpNotConfigured: true, error: "SMTP 尚未設定" };
+    return { success: false, smtpNotConfigured: true, error: "Email 服務尚未設定（需要 SENDGRID_API_KEY 或 SMTP 設定）" };
   }
 
   try {
@@ -65,7 +90,7 @@ export async function sendEmail(opts: {
 
     return { success: true };
   } catch (err: any) {
-    console.error("[Email] Send failed:", err?.message);
+    console.error("[Email/SMTP] Send failed:", err?.message);
     return { success: false, error: err?.message || "Email 發送失敗" };
   }
 }

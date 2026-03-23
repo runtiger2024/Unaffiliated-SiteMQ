@@ -1,10 +1,18 @@
 export const ENV = {
-  appId: process.env.VITE_APP_ID ?? "",
+  // Core
   cookieSecret: process.env.JWT_SECRET ?? "",
   databaseUrl: process.env.DATABASE_URL ?? "",
-  oAuthServerUrl: process.env.OAUTH_SERVER_URL ?? "",
-  ownerOpenId: process.env.OWNER_OPEN_ID ?? "",
   isProduction: process.env.NODE_ENV === "production",
-  forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
-  forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
+
+  // Admin identity (replaces OWNER_OPEN_ID)
+  adminEmail: process.env.ADMIN_EMAIL ?? "",
+
+  // Cloudinary (replaces Manus S3)
+  cloudinaryCloudName: process.env.CLOUDINARY_CLOUD_NAME ?? "",
+  cloudinaryApiKey: process.env.CLOUDINARY_API_KEY ?? "",
+  cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET ?? "",
+
+  // App metadata (for emails, etc.)
+  appName: process.env.APP_NAME ?? "小跑豬家具專線",
+  appUrl: process.env.APP_URL ?? "",
 };

@@ -1088,3 +1088,68 @@
 
 ### 測試
 - [x] 全部 387 個測試通過（31 個測試檔案）
+
+## V49 Render 獨立部署遷移
+
+### 資料庫遷移（MySQL → PostgreSQL）
+- [ ] 安裝 pg / drizzle-orm postgres 驅動，移除 mysql2
+- [ ] 更新 drizzle.config.ts 使用 pg dialect
+- [ ] 更新 server/db.ts 使用 postgres drizzle client
+- [ ] 修改 schema.ts：mysqlTable → pgTable，調整型別（mysqlEnum → pgEnum、text().notNull() 等）
+- [ ] 更新 server/_core/env.ts 移除 MySQL 特定設定
+- [ ] 執行 pnpm db:push 驗證 schema
+
+### 認證系統重建（移除 Manus OAuth SDK）
+- [ ] 建立 server/_core/jwt.ts（自建 JWT 簽發/驗證，使用 jose）
+- [ ] 重寫 server/_core/context.ts（改用自建 JWT 驗證）
+- [ ] 重寫 server/_core/oauth.ts（移除 Manus OAuth 依賴）
+- [ ] 重寫 server/routers/auth.ts（移除 sdk.createSessionToken）
+- [ ] 新增 Email OTP 登入流程（server/routers/auth.ts）
+- [ ] 更新 server/lineCallback.ts（改用自建 JWT）
+- [ ] 更新 client/src/const.ts（移除 Manus OAuth URL 生成）
+- [ ] 更新 client/src/_core/hooks/useAuth.ts（移除 manus-runtime-user-info）
+- [ ] 移除 server/_core/sdk.ts 的 Manus OAuth 依賴
+
+### 圖片儲存（Manus S3 → Cloudinary）
+- [ ] 安裝 cloudinary npm 套件
+- [ ] 建立 server/cloudinary.ts（替換 server/storage.ts）
+- [ ] 更新 server/uploadRoute.ts 使用 Cloudinary
+- [ ] 更新所有使用 storagePut/storageGet 的路由
+- [ ] 移除 @aws-sdk 相關套件
+
+### 移除 Manus 特定元件與環境變數
+- [ ] 移除 ManusDialog.tsx（未被使用）
+- [ ] 移除 index.html 中的 Manus Analytics 腳本
+- [ ] 移除 VITE_APP_ID / VITE_OAUTH_PORTAL_URL / VITE_ANALYTICS_* 環境變數
+- [ ] 移除 BUILT_IN_FORGE_API_KEY / VITE_FRONTEND_FORGE_API_KEY 等未使用變數
+- [ ] 更新 server/_core/env.ts 清理 Manus 特定 env
+- [ ] 將 OWNER_OPEN_ID 改為 ADMIN_EMAIL 判斷管理員身份
+
+### 前端登入頁面更新
+- [ ] Home.tsx LoginDialog：加入 Email OTP 登入 Tab
+- [ ] 新增 OTP 輸入 UI（6 位數驗證碼）
+- [ ] 保留 LINE 登入按鈕
+- [ ] 移除 Manus 帳號登入選項
+
+### Render 部署設定
+- [ ] 建立 render.yaml（Web Service + 環境變數定義）
+- [ ] 建立 .env.example（完整環境變數說明）
+- [ ] 新增 /api/health 健康檢查端點
+- [ ] 確認 package.json build/start scripts 正確
+- [ ] 新增 engines 欄位（Node.js 版本）
+
+### 測試
+- [ ] 新增 V49 遷移相關測試（JWT 自建、Email OTP 流程）
+- [ ] 全部測試通過
+
+## Render 遷移 + Email OTP 登入
+
+- [x] 驗證 SendGrid API Key 可正常發送 Email
+- [x] 測試 Email OTP 登入完整流程（發送 OTP → 驗證 → 登入）
+- [x] 準備 Render 部署設定（render.yaml）
+- [x] 建立 .env.example 部署文件（RENDER_DEPLOY.md）
+- [x] 確認 Render 前後端部署流程
+- [x] 遷移至 Render PostgreSQL 資料庫
+- [x] 設定 Cloudinary 圖片上傳
+- [x] 修復所有 TypeScript 錯誤（移除 Manus SDK 依賴）
+- [x] 全部 387 個測試通過

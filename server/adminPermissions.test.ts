@@ -17,14 +17,14 @@ describe("admin procedure access control", () => {
   });
 
   it("allows owner access to admin endpoints", async () => {
-    // Owner is identified by OWNER_OPEN_ID env var
-    const ownerOpenId = process.env.OWNER_OPEN_ID || "";
-    if (!ownerOpenId) {
-      // Skip if no owner configured
+    // Owner is identified by ADMIN_EMAIL env var
+    const adminEmail = process.env.ADMIN_EMAIL || "";
+    if (!adminEmail) {
+      // Skip if no admin email configured
       return;
     }
     const ownerCaller = appRouter.createCaller({
-      user: { id: 1, role: "user", openId: ownerOpenId },
+      user: { id: 1, role: "user", openId: "owner-open-id", email: adminEmail },
     } as any);
     // Should not throw - owner has access
     const result = await ownerCaller.admin.badgeCounts();

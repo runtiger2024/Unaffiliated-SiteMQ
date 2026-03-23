@@ -2,8 +2,16 @@ import { z } from "zod";
 import { publicProcedure, router } from "../_core/trpc";
 import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
-  getSettingByKey, createQuote,
+  getSettingByKey, createQuote, getDb,
 } from "../db";
+import { emailOtps, users } from "../../drizzle/schema";
+import { eq, and, gt } from "drizzle-orm";
+import { sendEmail } from "../services/email";
+import { sdk } from "../_core/sdk";
+import { getSessionCookieOptions } from "../_core/cookies";
+import { COOKIE_NAME } from "@shared/const";
+import { TRPCError } from "@trpc/server";
+import crypto from "crypto";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -99,5 +107,119 @@ export const publicRouter = router({
       const state = `login_${stateBase64}_${Date.now()}`;
       const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&scope=profile%20openid`;
       return { url, configured: true };
+    }),
+
+  // Email OTP 登入 - 發送 OTP
+  sendOtp: publicProcedure
+    .input(z.object({ email: z.string().email() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // Generate 6-digit OTP
+      const otp = String(crypto.randomInt(100000, 999999));
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+      // Invalidate previous OTPs for this email
+      await db.update(emailOtps).set({ used: true }).where(eq(emailOtps.email, input.email));
+
+      // Create new OTP
+      await db.insert(emailOtps).values({
+        email: input.email,
+        otp,
+        expiresAt,
+        used: false,
+      });
+
+      // Send OTP email
+      const result = await sendEmail({
+        to: input.email,
+        subject: "小跑豬家具專線 - 登入驗證碼",
+        html: `
+          <div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px;">
+            <h2 style="color:#1e40af;margin-bottom:16px;">🐷 小跑豬家具專線</h2>
+            <p style="color:#374151;font-size:16px;">您的登入驗證碼為：</p>
+            <div style="background:#eff6ff;border-radius:8px;padding:24px;text-align:center;margin:24px 0;">
+              <span style="font-size:36px;font-weight:700;letter-spacing:8px;color:#1e40af;">${otp}</span>
+            </div>
+            <p style="color:#6b7280;font-size:14px;">此驗證碼將於 <strong>10 分鐘</strong>後失效。</p>
+            <p style="color:#6b7280;font-size:14px;">若非您本人操作，請忽略此郵件。</p>
+          </div>
+        `,
+        text: `您的小跑豬家具專線登入驗證碼為：${otp}（10分鐘內有效）`,
+      });
+
+      if (!result.success) {
+        if (result.smtpNotConfigured) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Email 服務尚未設定，請聯繫管理員" });
+        }
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Email 發送失敗，請稍後再試" });
+      }
+
+      return { success: true, message: "驗證碼已發送至您的信箱" };
+    }),
+
+  // Email OTP 登入 - 驗證 OTP
+  verifyOtp: publicProcedure
+    .input(z.object({ email: z.string().email(), otp: z.string().length(6), refCode: z.string().optional() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // Find valid OTP
+      const now = new Date();
+      const [otpRecord] = await db.select().from(emailOtps)
+        .where(and(
+          eq(emailOtps.email, input.email),
+          eq(emailOtps.otp, input.otp),
+          eq(emailOtps.used, false),
+          gt(emailOtps.expiresAt, now),
+        ))
+        .limit(1);
+
+      if (!otpRecord) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "驗證碼無效或已過期" });
+      }
+
+      // Mark OTP as used
+      await db.update(emailOtps).set({ used: true }).where(eq(emailOtps.id, otpRecord.id));
+
+      // Find or create user by email
+      const openId = `email:${input.email}`;
+      const existingUser = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+
+      let userName = input.email.split("@")[0];
+      if (existingUser.length === 0) {
+        // Create new user
+        const { upsertUser } = await import("../db");
+        await upsertUser({
+          openId,
+          email: input.email,
+          name: userName,
+          loginMethod: "email",
+          lastSignedIn: new Date(),
+        });
+        // Handle referral code
+        if (input.refCode) {
+          const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
+          const referrer = await getUserByReferralCode(input.refCode);
+          const newUser = await getUserByOpenId(openId);
+          if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
+            await updateUserProfile(newUser.id, { referrerId: referrer.id });
+          }
+        }
+      } else {
+        // Update last signed in
+        const { updateUserProfile } = await import("../db");
+        await updateUserProfile(existingUser[0].id, { lastSignedIn: new Date() });
+        userName = existingUser[0].name || userName;
+      }
+
+      // Create session token
+      const token = await sdk.createSessionToken(openId, { name: userName });
+      const cookieOptions = getSessionCookieOptions(ctx.req);
+      ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
+
+      return { success: true, message: "登入成功" };
     }),
 });

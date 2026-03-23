@@ -1,117 +1,12 @@
 {
   "version": "7",
-  "dialect": "mysql",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1773236141140,
-      "tag": "0000_strong_mauler",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "5",
-      "when": 1773270968831,
-      "tag": "0001_violet_calypso",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "5",
-      "when": 1773272198509,
-      "tag": "0002_easy_riptide",
-      "breakpoints": true
-    },
-    {
-      "idx": 3,
-      "version": "5",
-      "when": 1773275181802,
-      "tag": "0003_clumsy_rachel_grey",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "5",
-      "when": 1773277447030,
-      "tag": "0004_mysterious_natasha_romanoff",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "5",
-      "when": 1773290686538,
-      "tag": "0005_fast_tomas",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "5",
-      "when": 1773294031297,
-      "tag": "0006_tranquil_martin_li",
-      "breakpoints": true
-    },
-    {
-      "idx": 7,
-      "version": "5",
-      "when": 1773305184825,
-      "tag": "0007_futuristic_sersi",
-      "breakpoints": true
-    },
-    {
-      "idx": 8,
-      "version": "5",
-      "when": 1773307383456,
-      "tag": "0008_unusual_loa",
-      "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "5",
-      "when": 1773316231461,
-      "tag": "0009_bent_silvermane",
-      "breakpoints": true
-    },
-    {
-      "idx": 10,
-      "version": "5",
-      "when": 1773360046800,
-      "tag": "0010_dazzling_jack_murdock",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "5",
-      "when": 1773372492963,
-      "tag": "0011_yielding_molecule_man",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "5",
-      "when": 1773387130467,
-      "tag": "0012_watery_doctor_strange",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "5",
-      "when": 1773395413063,
-      "tag": "0013_new_slipstream",
-      "breakpoints": true
-    },
-    {
-      "idx": 14,
-      "version": "5",
-      "when": 1773404593685,
-      "tag": "0014_burly_electro",
-      "breakpoints": true
-    },
-    {
-      "idx": 15,
-      "version": "5",
-      "when": 1773409725971,
-      "tag": "0015_chemical_yellowjacket",
+      "version": "7",
+      "when": 1774239389804,
+      "tag": "0000_polite_captain_stacy",
       "breakpoints": true
     }
   ]

@@ -1,25 +1,11 @@
 export { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 
-// Generate login URL at runtime so redirect URI reflects the current origin.
-// Optionally pass refCode to bind referral relationship on first login.
+// Returns the login page URL (home page with login dialog).
+// returnPath and refCode are passed as query params.
 export const getLoginUrl = (returnPath?: string, refCode?: string) => {
-  const oauthPortalUrl = import.meta.env.VITE_OAUTH_PORTAL_URL;
-  const appId = import.meta.env.VITE_APP_ID;
-  const redirectUri = `${window.location.origin}/api/oauth/callback`;
-
-  // Encode extra metadata into state: origin + returnPath + refCode
-  const stateData: Record<string, string> = {
-    origin: window.location.origin,
-    returnPath: returnPath || "/",
-  };
-  if (refCode) stateData.refCode = refCode;
-  const state = btoa(JSON.stringify(stateData));
-
-  const url = new URL(`${oauthPortalUrl}/app-auth`);
-  url.searchParams.set("appId", appId);
-  url.searchParams.set("redirectUri", redirectUri);
-  url.searchParams.set("state", state);
-  url.searchParams.set("type", "signIn");
-
-  return url.toString();
+  const params = new URLSearchParams();
+  params.set("showLogin", "1");
+  if (returnPath) params.set("returnPath", returnPath);
+  if (refCode) params.set("refCode", refCode);
+  return `/?${params.toString()}`;
 };

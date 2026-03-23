@@ -106,7 +106,7 @@ export default function AdminDashboardLayout({
           <h1 className="text-2xl font-semibold">請先登入</h1>
           <Button
             onClick={() => {
-              window.location.href = getLoginUrl();
+              window.location.href = "/?showLogin=1";
             }}
             size="lg"
             className="w-full"

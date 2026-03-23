@@ -1,5 +1,6 @@
 import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 import {
   users, InsertUser,
   packages, InsertPackage,
@@ -31,14 +32,24 @@ import {
   adminRoleAssignments, InsertAdminRoleAssignment,
   packageBoxes, InsertPackageBox,
   linePushLogs, InsertLinePushLog,
+  emailOtps,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
-let _db: ReturnType<typeof drizzle> | null = null;
+let _pool: Pool | null = null;
+let _db: ReturnType<typeof drizzle<any>> | null = null;
 
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
-    try { _db = drizzle(process.env.DATABASE_URL); } catch (e) { console.warn("[DB] connect failed:", e); _db = null; }
+    try {
+      const dbUrl = process.env.DATABASE_URL;
+      const needsSsl = dbUrl?.includes('render.com') || dbUrl?.includes('sslmode=require') || process.env.NODE_ENV === 'production';
+      _pool = new Pool({
+        connectionString: dbUrl,
+        ssl: needsSsl ? { rejectUnauthorized: false } : false,
+      });
+      _db = drizzle(_pool);
+    } catch (e) { console.warn("[DB] connect failed:", e); _db = null; }
   }
   return _db;
 }
@@ -64,7 +75,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   });
   if (user.lastSignedIn !== undefined) { values.lastSignedIn = user.lastSignedIn; updateSet.lastSignedIn = user.lastSignedIn; }
   if (user.role !== undefined) { values.role = user.role; updateSet.role = user.role; }
-  else if (user.openId === ENV.ownerOpenId) { values.role = "admin"; updateSet.role = "admin"; }
+  else if (user.email && ENV.adminEmail && user.email === ENV.adminEmail) { values.role = "admin"; updateSet.role = "admin"; }
   if (!values.lastSignedIn) values.lastSignedIn = new Date();
   if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
   // Generate memberNo for new users
@@ -75,7 +86,9 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     values.memberNo = memberNo;
     values.referralCode = memberNo; // Use memberNo as referralCode
   }
-  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
+  const [inserted] = await db.insert(users).values(values)
+    .onConflictDoUpdate({ target: users.openId, set: updateSet })
+    .returning({ id: users.id });
 }
 
 export async function getUserByOpenId(openId: string) {
@@ -118,8 +131,8 @@ export async function listUsers(opts: { page: number; limit: number; search?: st
 // ─── Packages ───
 export async function createPackage(data: InsertPackage) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(packages).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(packages).values(data).returning({ id: packages.id });
+  return row.id;
 }
 
 export async function getPackageById(id: number) {
@@ -208,8 +221,8 @@ export async function claimPackage(packageId: number, userId: number) {
 // ─── Shipments ───
 export async function createShipment(data: InsertShipment) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(shipments).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(shipments).values(data).returning({ id: shipments.id });
+  return row.id;
 }
 
 export async function getShipmentById(id: number) {
@@ -387,8 +400,8 @@ export async function getPackagesByIds(ids: number[]) {
 
 export async function createTransaction(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(transactions).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(transactions).values(data).returning({ id: transactions.id });
+  return row.id;
 }
 
 export async function listTransactions(walletId: number, opts?: { page?: number; limit?: number; type?: string }) {
@@ -436,8 +449,8 @@ export async function listRecipientsByUser(userId: number) {
 export async function createRecipient(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
   if (data.isDefault) await db.update(recipients).set({ isDefault: false }).where(eq(recipients.userId, data.userId));
-  const r = await db.insert(recipients).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(recipients).values(data).returning({ id: recipients.id });
+  return row.id;
 }
 
 export async function updateRecipient(id: number, userId: number, data: any) {
@@ -487,7 +500,7 @@ export async function getSettingByKey(key: string) {
 
 export async function upsertSetting(key: string, value: any, opts?: { category?: string; group?: string; type?: string; description?: string }) {
   const db = await getDb(); if (!db) return;
-  await db.insert(systemSettings).values({ key, value, ...opts }).onDuplicateKeyUpdate({ set: { value, updatedAt: new Date() } });
+  await db.insert(systemSettings).values({ key, value, ...opts }).onConflictDoUpdate({ target: systemSettings.key, set: { value, updatedAt: new Date() } });
 }
 
 export async function listSettings(category?: string) {
@@ -520,8 +533,8 @@ export async function listActivityLogs(opts: { page: number; limit: number; acti
 // ─── Calculation Quotes ───
 export async function createQuote(calculationResult: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(calculationQuotes).values({ calculationResult });
-  return r[0].insertId;
+  const [row] = await db.insert(calculationQuotes).values({ calculationResult }).returning({ id: calculationQuotes.id });
+  return row.id;
 }
 
 export async function getQuoteById(id: number) {
@@ -533,8 +546,8 @@ export async function getQuoteById(id: number) {
 // ─── Furniture Orders ───
 export async function createFurnitureOrder(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(furnitureOrders).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(furnitureOrders).values(data).returning({ id: furnitureOrders.id });
+  return row.id;
 }
 
 export async function listFurnitureOrdersByUser(userId: number) {
@@ -568,8 +581,8 @@ export async function listServiceItems() {
 export async function upsertServiceItem(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
   if (data.id) { await db.update(shipmentServiceItems).set({ ...data, updatedAt: new Date() }).where(eq(shipmentServiceItems.id, data.id)); return data.id; }
-  const r = await db.insert(shipmentServiceItems).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(shipmentServiceItems).values(data).returning({ id: shipmentServiceItems.id });
+  return row.id;
 }
 export async function deleteServiceItem(id: number) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
@@ -604,8 +617,8 @@ export async function getNewsById(id: number) {
 
 export async function createNews(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(news).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(news).values(data).returning({ id: news.id });
+  return row.id;
 }
 
 export async function updateNews(id: number, data: any) {
@@ -632,8 +645,8 @@ export async function listAllFaqs() {
 export async function upsertFaq(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
   if (data.id) { await db.update(faqs).set({ ...data, updatedAt: new Date() }).where(eq(faqs.id, data.id)); return data.id; }
-  const r = await db.insert(faqs).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(faqs).values(data).returning({ id: faqs.id });
+  return row.id;
 }
 
 export async function deleteFaq(id: number) {
@@ -650,7 +663,7 @@ export async function getStaticContent(key: string) {
 
 export async function upsertStaticContent(key: string, title: string, content: string) {
   const db = await getDb(); if (!db) return;
-  await db.insert(staticContents).values({ key, title, content }).onDuplicateKeyUpdate({ set: { title, content, updatedAt: new Date() } });
+  await db.insert(staticContents).values({ key, title, content }).onConflictDoUpdate({ target: staticContents.key, set: { title, content, updatedAt: new Date() } });
 }
 
 // ─── User Notes ───
@@ -693,8 +706,8 @@ export async function getNoteById(id: number) {
 
 export async function createNote(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(userNotes).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(userNotes).values(data).returning({ id: userNotes.id });
+  return row.id;
 }
 
 export async function updateNote(id: number, data: any) {
@@ -733,8 +746,8 @@ export async function listComments(opts: { noteId?: number; newsId?: number }) {
 
 export async function createComment(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(comments).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(comments).values(data).returning({ id: comments.id });
+  return row.id;
 }
 
 export async function deleteComment(id: number, userId: number) {
@@ -768,8 +781,8 @@ export async function getLineLinkedUsers() {
 // ─── LINE Broadcasts ───
 export async function createLineBroadcast(data: InsertLineBroadcast) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(lineBroadcasts).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(lineBroadcasts).values(data).returning({ id: lineBroadcasts.id });
+  return row.id;
 }
 
 export async function listLineBroadcasts(opts?: { page?: number; limit?: number; status?: string }) {
@@ -844,12 +857,12 @@ export async function getAdminDashboardStats() {
   // Daily shipment counts for last 30 days (for trend chart)
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const dailyShipments: { date: string; count: number }[] = await db.execute(
-    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM shipments WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
+    sql`SELECT DATE("createdAt") as date, COUNT(*) as count FROM shipments WHERE "createdAt" >= ${thirtyDaysAgo} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`
   ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
 
   // Daily new users for last 30 days
   const dailyUsers: { date: string; count: number }[] = await db.execute(
-    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM users WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
+    sql`SELECT DATE("createdAt") as date, COUNT(*) as count FROM users WHERE "createdAt" >= ${thirtyDaysAgo} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`
   ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
 
   // Package status distribution
@@ -933,8 +946,8 @@ export async function getAdminBadgeCounts() {
 // ─── Invoices (發票) ───
 export async function createInvoice(data: InsertInvoice) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(invoices).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(invoices).values(data).returning({ id: invoices.id });
+  return row.id;
 }
 
 export async function getInvoiceById(id: number) {
@@ -970,8 +983,8 @@ export async function listInvoices(opts: { page: number; limit: number; status?:
 
 export async function createInvoiceAllowance(data: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(invoiceAllowances).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(invoiceAllowances).values(data).returning({ id: invoiceAllowances.id });
+  return row.id;
 }
 
 export async function listInvoiceAllowances(invoiceId: number) {
@@ -982,8 +995,8 @@ export async function listInvoiceAllowances(invoiceId: number) {
 // ─── Payments (付款) ───
 export async function createPayment(data: InsertPayment) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(payments).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(payments).values(data).returning({ id: payments.id });
+  return row.id;
 }
 
 export async function getPaymentByMerchantTradeNo(merchantTradeNo: string) {
@@ -1028,8 +1041,8 @@ export async function listPayments(opts: { page: number; limit: number; status?:
 // ─── Bank Transfers (轉帳) ───
 export async function createBankTransfer(data: InsertBankTransfer) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(bankTransfers).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(bankTransfers).values(data).returning({ id: bankTransfers.id });
+  return row.id;
 }
 
 export async function getBankTransferById(id: number) {
@@ -1059,8 +1072,8 @@ export async function listBankTransfers(opts: { page: number; limit: number; sta
 // ─── Referral Rewards (推薦獎勵) ───
 export async function createReferralReward(data: InsertReferralReward) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const r = await db.insert(referralRewards).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(referralRewards).values(data).returning({ id: referralRewards.id });
+  return row.id;
 }
 
 export async function listReferralRewards(userId: number, type: "referrer" | "referred" = "referrer") {
@@ -1106,8 +1119,8 @@ export async function upsertMemberLevel(data: InsertMemberLevel & { id?: number 
     await db.update(memberLevels).set({ ...updateData, updatedAt: new Date() }).where(eq(memberLevels.id, id));
     return id;
   }
-  const r = await db.insert(memberLevels).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(memberLevels).values(data).returning({ id: memberLevels.id });
+  return row.id;
 }
 
 export async function deleteMemberLevel(id: number) {
@@ -1165,8 +1178,8 @@ export async function upsertAdminRole(data: InsertAdminRole & { id?: number }) {
     await db.update(adminRoles).set({ ...updateData, updatedAt: new Date() }).where(eq(adminRoles.id, id));
     return id;
   }
-  const r = await db.insert(adminRoles).values(data);
-  return r[0].insertId;
+  const [row] = await db.insert(adminRoles).values(data).returning({ id: adminRoles.id });
+  return row.id;
 }
 
 export async function deleteAdminRole(id: number) {
@@ -1195,7 +1208,7 @@ export async function getUserPermissions(userId: number): Promise<string[]> {
   // Check if user is owner (super admin)
   const user = await getUserById(userId);
   if (!user) return [];
-  if (user.openId === ENV.ownerOpenId) return ["super_admin"];
+  if (user.email && ENV.adminEmail && user.email === ENV.adminEmail) return ["super_admin"];
   // Check user's direct permissions
   const directPerms: string[] = (user.permissions as string[]) || [];
   // Check role-based permissions
@@ -1206,7 +1219,7 @@ export async function getUserPermissions(userId: number): Promise<string[]> {
 
 export async function assignAdminRole(userId: number, roleId: number, assignedBy: number) {
   const db = await getDb(); if (!db) return;
-  await db.insert(adminRoleAssignments).values({ userId, roleId, assignedBy }).onDuplicateKeyUpdate({ set: { assignedBy } });
+  await db.insert(adminRoleAssignments).values({ userId, roleId, assignedBy }).onConflictDoUpdate({ target: [adminRoleAssignments.userId, adminRoleAssignments.roleId], set: { assignedBy } });
 }
 
 export async function removeAdminRole(userId: number, roleId: number) {
@@ -1233,8 +1246,8 @@ export async function createPackageBox(data: InsertPackageBox) {
   const cbm = (data.length && data.width && data.height)
     ? Number(((data.length * data.width * data.height) / 1000000).toFixed(6))
     : null;
-  const r = await db.insert(packageBoxes).values({ ...data, cbm });
-  return r[0].insertId;
+  const [row] = await db.insert(packageBoxes).values({ ...data, cbm }).returning({ id: packageBoxes.id });
+  return row.id;
 }
 
 export async function updatePackageBox(id: number, data: Partial<InsertPackageBox>) {

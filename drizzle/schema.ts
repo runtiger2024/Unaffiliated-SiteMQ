@@ -1,26 +1,42 @@
 import {
-  int,
-  mysqlEnum,
-  mysqlTable,
+  integer,
+  pgEnum,
+  pgTable,
   text,
   timestamp,
   varchar,
   boolean,
   json,
-  float,
-  decimal,
+  real,
+  numeric,
   uniqueIndex,
   index,
-} from "drizzle-orm/mysql-core";
+  serial,
+} from "drizzle-orm/pg-core";
+
+// ─── Enums ───
+export const roleEnum = pgEnum("role", ["user", "admin"]);
+export const broadcastTargetTypeEnum = pgEnum("broadcast_target_type", ["all", "specific", "level"]);
+export const broadcastStatusEnum = pgEnum("broadcast_status", ["draft", "sending", "sent", "failed"]);
+export const invoiceStatusEnum = pgEnum("invoice_status", ["issued", "voided", "allowance", "error"]);
+export const invoiceAllowanceStatusEnum = pgEnum("invoice_allowance_status", ["issued", "voided", "error"]);
+export const paymentRelatedTypeEnum = pgEnum("payment_related_type", ["shipment", "wallet_topup", "furniture"]);
+export const paymentMethodEnum = pgEnum("payment_method", ["credit_card", "atm", "cvs_code", "barcode", "transfer"]);
+export const paymentStatusEnum = pgEnum("payment_status", ["pending", "paid", "failed", "refunded", "expired"]);
+export const bankTransferStatusEnum = pgEnum("bank_transfer_status", ["pending", "reviewing", "approved", "rejected"]);
+export const referralRewardTypeEnum = pgEnum("referral_reward_type", ["signup", "first_shipment", "shipment"]);
+export const referralRewardStatusEnum = pgEnum("referral_reward_status", ["pending", "credited", "expired"]);
+export const linePushLogStatusEnum = pgEnum("line_push_log_status", ["sent", "failed", "disabled"]);
 
 // ─── 1. Users ───
-export const users = mysqlTable(
+export const users = pgTable(
   "users",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     openId: varchar("openId", { length: 64 }).notNull().unique(),
     piggyId: varchar("piggyId", { length: 64 }).unique(),
     email: varchar("email", { length: 320 }),
+    passwordHash: text("passwordHash"), // for email+password login
     name: text("name"),
     avatar: text("avatar"),
     phone: varchar("phone", { length: 32 }),
@@ -30,11 +46,11 @@ export const users = mysqlTable(
     permissions: json("permissions").$type<string[]>(),
     isActive: boolean("isActive").default(true).notNull(),
     loginMethod: varchar("loginMethod", { length: 64 }),
-    role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+    role: roleEnum("role").default("user").notNull(),
     level: varchar("level", { length: 16 }).default("NORMAL").notNull(),
     memberNo: varchar("memberNo", { length: 16 }).unique(),
     referralCode: varchar("referralCode", { length: 32 }).unique(),
-    referrerId: int("referrerId"),
+    referrerId: integer("referrerId"),
     lineUserId: varchar("lineUserId", { length: 128 }),
     lineDisplayName: varchar("lineDisplayName", { length: 128 }),
     linePictureUrl: text("linePictureUrl"),
@@ -44,7 +60,7 @@ export const users = mysqlTable(
     emailVerifyExpiry: timestamp("emailVerifyExpiry"),
     notificationPrefs: json("notificationPrefs").$type<Record<string, boolean>>(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
     lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
   },
   (t) => [
@@ -57,13 +73,13 @@ export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
 // ─── 2. Packages ───
-export const packages = mysqlTable(
+export const packages = pgTable(
   "packages",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     trackingNumber: varchar("trackingNumber", { length: 128 }).notNull().unique(),
     productName: varchar("productName", { length: 256 }).notNull(),
-    quantity: int("quantity").default(1).notNull(),
+    quantity: integer("quantity").default(1).notNull(),
     note: text("note"),
     productUrl: text("productUrl"),
     modelNumber: varchar("modelNumber", { length: 128 }),
@@ -73,15 +89,15 @@ export const packages = mysqlTable(
     warehouseThumbnails: json("warehouseThumbnails").$type<string[]>(),
     status: varchar("status", { length: 32 }).default("PENDING").notNull(),
     arrivedBoxesJson: json("arrivedBoxesJson").$type<any[]>(),
-    totalCalculatedFee: float("totalCalculatedFee"),
+    totalCalculatedFee: real("totalCalculatedFee"),
     warehouseRemark: text("warehouseRemark"),
     claimProof: text("claimProof"),
     exceptionStatus: varchar("exceptionStatus", { length: 32 }),
     exceptionNote: text("exceptionNote"),
-    userId: int("userId").notNull(),
-    shipmentId: int("shipmentId"),
+    userId: integer("userId").notNull(),
+    shipmentId: integer("shipmentId"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("packages_userId_idx").on(t.userId),
@@ -95,10 +111,10 @@ export type Package = typeof packages.$inferSelect;
 export type InsertPackage = typeof packages.$inferInsert;
 
 // ─── 3. Shipments ───
-export const shipments = mysqlTable(
+export const shipments = pgTable(
   "shipments",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     shipmentNo: varchar("shipmentNo", { length: 64 }).unique(),
     recipientName: varchar("recipientName", { length: 128 }).notNull(),
     phone: varchar("phone", { length: 32 }).notNull(),
@@ -109,14 +125,14 @@ export const shipments = mysqlTable(
     note: text("note"),
     adminNote: text("adminNote"),
     additionalServices: json("additionalServices").$type<Record<string, any>>(),
-    deliveryLocationRate: float("deliveryLocationRate"),
+    deliveryLocationRate: real("deliveryLocationRate"),
     deliveryLocationName: varchar("deliveryLocationName", { length: 64 }),
     status: varchar("status", { length: 32 }).default("AWAITING_REVIEW").notNull(),
-    totalCost: float("totalCost"),
-    totalWeight: float("totalWeight").default(0),
-    totalCbm: float("totalCbm").default(0),
-    totalCai: float("totalCai").default(0),
-    packageCount: int("packageCount").default(0),
+    totalCost: real("totalCost"),
+    totalWeight: real("totalWeight").default(0),
+    totalCbm: real("totalCbm").default(0),
+    totalCai: real("totalCai").default(0),
+    packageCount: integer("packageCount").default(0),
     trackingNumberTW: varchar("trackingNumberTW", { length: 128 }),
     paymentProof: text("paymentProof"),
     paymentProofUploadedAt: timestamp("paymentProofUploadedAt"),
@@ -124,7 +140,7 @@ export const shipments = mysqlTable(
     carrierId: varchar("carrierId", { length: 64 }),
     loadingDate: timestamp("loadingDate"),
     feeAdjustNote: text("feeAdjustNote"),
-    originalFee: float("originalFee"),  // 費用調整前的原始金額（有值表示費用曾被調整）
+    originalFee: real("originalFee"),
     returnReason: text("returnReason"),
     invoiceNumber: varchar("invoiceNumber", { length: 64 }),
     invoiceDate: timestamp("invoiceDate"),
@@ -133,13 +149,13 @@ export const shipments = mysqlTable(
     productUrl: text("productUrl"),
     shipmentProductImages: json("shipmentProductImages").$type<string[]>(),
     paymentMethod: varchar("paymentMethod", { length: 32 }),
-    pointsUsed: decimal("pointsUsed", { precision: 12, scale: 2 }).default("0"),
-    pointsDiscount: decimal("pointsDiscount", { precision: 12, scale: 2 }).default("0"),
+    pointsUsed: numeric("pointsUsed", { precision: 12, scale: 2 }).default("0"),
+    pointsDiscount: numeric("pointsDiscount", { precision: 12, scale: 2 }).default("0"),
     breakdownJson: json("breakdownJson").$type<any>(),
-    transactionId: int("transactionId").unique(),
-    userId: int("userId").notNull(),
+    transactionId: integer("transactionId").unique(),
+    userId: integer("userId").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("shipments_userId_idx").on(t.userId),
@@ -153,8 +169,8 @@ export type Shipment = typeof shipments.$inferSelect;
 export type InsertShipment = typeof shipments.$inferInsert;
 
 // ─── 4. CalculationQuotes ───
-export const calculationQuotes = mysqlTable("calculation_quotes", {
-  id: int("id").autoincrement().primaryKey(),
+export const calculationQuotes = pgTable("calculation_quotes", {
+  id: serial("id").primaryKey(),
   calculationResult: json("calculationResult").$type<any>(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
@@ -162,14 +178,14 @@ export const calculationQuotes = mysqlTable("calculation_quotes", {
 export type CalculationQuote = typeof calculationQuotes.$inferSelect;
 
 // ─── 5. ActivityLogs ───
-export const activityLogs = mysqlTable(
+export const activityLogs = pgTable(
   "activity_logs",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     action: varchar("action", { length: 128 }).notNull(),
     targetId: varchar("targetId", { length: 64 }),
     details: text("details"),
-    userId: int("userId").notNull(),
+    userId: integer("userId").notNull(),
     userEmail: varchar("userEmail", { length: 320 }).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
@@ -183,17 +199,17 @@ export const activityLogs = mysqlTable(
 export type ActivityLog = typeof activityLogs.$inferSelect;
 
 // ─── 6. SystemSettings ───
-export const systemSettings = mysqlTable(
+export const systemSettings = pgTable(
   "system_settings",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     key: varchar("settingKey", { length: 128 }).notNull().unique(),
     value: json("value").$type<any>(),
     category: varchar("category", { length: 64 }),
     group: varchar("settingGroup", { length: 64 }),
     type: varchar("settingType", { length: 32 }),
     description: text("description"),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [index("systemSettings_category_idx").on(t.category)]
 );
@@ -201,18 +217,18 @@ export const systemSettings = mysqlTable(
 export type SystemSetting = typeof systemSettings.$inferSelect;
 
 // ─── 7. Recipients ───
-export const recipients = mysqlTable(
+export const recipients = pgTable(
   "recipients",
   {
-    id: int("id").autoincrement().primaryKey(),
-    userId: int("userId").notNull(),
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
     name: varchar("name", { length: 128 }).notNull(),
     phone: varchar("phone", { length: 32 }).notNull(),
     address: text("address").notNull(),
     idNumber: varchar("idNumber", { length: 32 }),
     isDefault: boolean("isDefault").default(false).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [index("recipients_userId_idx").on(t.userId)]
 );
@@ -220,11 +236,11 @@ export const recipients = mysqlTable(
 export type Recipient = typeof recipients.$inferSelect;
 
 // ─── 8. Notifications ───
-export const notifications = mysqlTable(
+export const notifications = pgTable(
   "notifications",
   {
-    id: int("id").autoincrement().primaryKey(),
-    userId: int("userId").notNull(),
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
     title: varchar("title", { length: 256 }).notNull(),
     message: text("message").notNull(),
     type: varchar("type", { length: 32 }).notNull(),
@@ -241,27 +257,29 @@ export const notifications = mysqlTable(
 export type Notification = typeof notifications.$inferSelect;
 
 // ─── 9. Wallets ───
-export const wallets = mysqlTable("wallets", {
-  id: int("id").autoincrement().primaryKey(),
-  userId: int("userId").notNull().unique(),
-  balance: decimal("balance", { precision: 12, scale: 2 }).default("0").notNull(),
-  points: decimal("points", { precision: 12, scale: 2 }).default("0").notNull(),
+export const wallets = pgTable("wallets", {
+  id: serial("id").primaryKey(),
+  userId: integer("userId").notNull().unique(),
+  balance: numeric("balance", { precision: 12, scale: 2 }).default("0").notNull(),
+  points: numeric("points", { precision: 12, scale: 2 }).default("0").notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
 
 export type Wallet = typeof wallets.$inferSelect;
 
 // ─── 10. Transactions ───
-export const transactions = mysqlTable(
+export const transactions = pgTable(
   "transactions",
   {
-    id: int("id").autoincrement().primaryKey(),
-    walletId: int("walletId").notNull(),
-    amount: float("amount").notNull(),
+    id: serial("id").primaryKey(),
+    walletId: integer("walletId").notNull(),
+    amount: real("amount").notNull(),
     type: varchar("type", { length: 32 }).notNull(),
-    status: varchar("status", { length: 32 }).notNull(),
+    status: varchar("status", { length: 32 }).default("pending").notNull(),
     description: text("description"),
+    relatedType: varchar("relatedType", { length: 32 }),
+    relatedId: integer("relatedId"),
     proofImage: text("proofImage"),
     taxId: varchar("taxId", { length: 32 }),
     invoiceTitle: varchar("invoiceTitle", { length: 128 }),
@@ -269,9 +287,9 @@ export const transactions = mysqlTable(
     invoiceDate: timestamp("invoiceDate"),
     invoiceRandomCode: varchar("invoiceRandomCode", { length: 16 }),
     invoiceStatus: varchar("invoiceStatus", { length: 32 }),
-    pointsChange: float("pointsChange").default(0).notNull(),
+    pointsChange: real("pointsChange").default(0).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("transactions_walletId_idx").on(t.walletId),
@@ -284,27 +302,27 @@ export const transactions = mysqlTable(
 export type Transaction = typeof transactions.$inferSelect;
 
 // ─── 11. FurnitureOrders ───
-export const furnitureOrders = mysqlTable(
+export const furnitureOrders = pgTable(
   "furniture_orders",
   {
-    id: int("id").autoincrement().primaryKey(),
-    userId: int("userId").notNull(),
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
     factoryName: varchar("factoryName", { length: 256 }).notNull(),
     productName: varchar("productName", { length: 256 }).notNull(),
     productUrl: text("productUrl"),
-    quantity: int("quantity").notNull(),
-    priceRMB: float("priceRMB").notNull(),
-    serviceFeeRMB: float("serviceFeeRMB").notNull(),
-    exchangeRate: float("exchangeRate").notNull(),
-    serviceFeeRate: float("serviceFeeRate").notNull(),
-    totalAmountTWD: int("totalAmountTWD").notNull(),
+    quantity: integer("quantity").notNull(),
+    priceRMB: real("priceRMB").notNull(),
+    serviceFeeRMB: real("serviceFeeRMB").notNull(),
+    exchangeRate: real("exchangeRate").notNull(),
+    serviceFeeRate: real("serviceFeeRate").notNull(),
+    totalAmountTWD: integer("totalAmountTWD").notNull(),
     status: varchar("status", { length: 32 }).default("PENDING").notNull(),
     note: text("note"),
     adminRemark: text("adminRemark"),
     refImageUrl: text("refImageUrl"),
     invoiceUrl: text("invoiceUrl"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("furnitureOrders_userId_idx").on(t.userId),
@@ -315,31 +333,31 @@ export const furnitureOrders = mysqlTable(
 export type FurnitureOrder = typeof furnitureOrders.$inferSelect;
 
 // ─── 12. ShipmentServiceItems ───
-export const shipmentServiceItems = mysqlTable("shipment_service_items", {
-  id: int("id").autoincrement().primaryKey(),
+export const shipmentServiceItems = pgTable("shipment_service_items", {
+  id: serial("id").primaryKey(),
   name: varchar("name", { length: 128 }).notNull(),
   description: text("description"),
-  price: float("price").default(0).notNull(),
+  price: real("price").default(0).notNull(),
   unit: varchar("unit", { length: 16 }).default("PIECE").notNull(),
   isActive: boolean("isActive").default(true).notNull(),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
 
 export type ShipmentServiceItem = typeof shipmentServiceItems.$inferSelect;
 
 // ─── 13. News ───
-export const news = mysqlTable(
+export const news = pgTable(
   "news",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     title: varchar("title", { length: 256 }).notNull(),
     content: text("content").notNull(),
     category: varchar("category", { length: 32 }).default("GENERAL").notNull(),
     isImportant: boolean("isImportant").default(false).notNull(),
     isPublished: boolean("isPublished").default(true).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [index("news_createdAt_idx").on(t.createdAt)]
 );
@@ -347,28 +365,28 @@ export const news = mysqlTable(
 export type News = typeof news.$inferSelect;
 
 // ─── 14. StaticContent ───
-export const staticContents = mysqlTable("static_contents", {
-  id: int("id").autoincrement().primaryKey(),
+export const staticContents = pgTable("static_contents", {
+  id: serial("id").primaryKey(),
   key: varchar("contentKey", { length: 128 }).notNull().unique(),
   title: varchar("title", { length: 256 }).notNull(),
   content: text("content").notNull(),
   isActive: boolean("isActive").default(true).notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
 });
 
 export type StaticContent = typeof staticContents.$inferSelect;
 
 // ─── 15. FAQs ───
-export const faqs = mysqlTable(
+export const faqs = pgTable(
   "faqs",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     question: text("question").notNull(),
     answer: text("answer").notNull(),
     category: varchar("category", { length: 64 }),
-    order: int("sortOrder").default(0).notNull(),
+    order: integer("sortOrder").default(0).notNull(),
     isActive: boolean("isActive").default(true).notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [index("faqs_category_idx").on(t.category)]
 );
@@ -376,23 +394,23 @@ export const faqs = mysqlTable(
 export type FAQ = typeof faqs.$inferSelect;
 
 // ─── 16. UserNotes ───
-export const userNotes = mysqlTable(
+export const userNotes = pgTable(
   "user_notes",
   {
-    id: int("id").autoincrement().primaryKey(),
-    userId: int("userId"),
+    id: serial("id").primaryKey(),
+    userId: integer("userId"),
     userName: varchar("userName", { length: 128 }).notNull(),
     userAvatar: text("userAvatar"),
     title: varchar("title", { length: 256 }).notNull(),
     content: text("content").notNull(),
     images: json("images").$type<string[]>(),
     category: varchar("category", { length: 32 }).default("general").notNull(),
-    viewCount: int("viewCount").default(0).notNull(),
-    likeCount: int("likeCount").default(0).notNull(),
+    viewCount: integer("viewCount").default(0).notNull(),
+    likeCount: integer("likeCount").default(0).notNull(),
     isPublished: boolean("isPublished").default(false).notNull(),
     isFeatured: boolean("isFeatured").default(false).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("userNotes_isPublished_idx").on(t.isPublished, t.createdAt),
@@ -403,12 +421,12 @@ export const userNotes = mysqlTable(
 export type UserNote = typeof userNotes.$inferSelect;
 
 // ─── 17. NoteLikes ───
-export const noteLikes = mysqlTable(
+export const noteLikes = pgTable(
   "note_likes",
   {
-    id: int("id").autoincrement().primaryKey(),
-    noteId: int("noteId").notNull(),
-    userId: int("userId").notNull(),
+    id: serial("id").primaryKey(),
+    noteId: integer("noteId").notNull(),
+    userId: integer("userId").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
@@ -421,18 +439,18 @@ export const noteLikes = mysqlTable(
 export type NoteLike = typeof noteLikes.$inferSelect;
 
 // ─── 18. Comments ───
-export const comments = mysqlTable(
+export const comments = pgTable(
   "comments",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     content: text("content").notNull(),
-    userId: int("userId").notNull(),
-    noteId: int("noteId"),
-    newsId: int("newsId"),
-    parentId: int("parentId"),
-    likeCount: int("likeCount").default(0).notNull(),
+    userId: integer("userId").notNull(),
+    noteId: integer("noteId"),
+    newsId: integer("newsId"),
+    parentId: integer("parentId"),
+    likeCount: integer("likeCount").default(0).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("comments_noteId_idx").on(t.noteId),
@@ -446,12 +464,12 @@ export const comments = mysqlTable(
 export type Comment = typeof comments.$inferSelect;
 
 // ─── 19. CommentLikes ───
-export const commentLikes = mysqlTable(
+export const commentLikes = pgTable(
   "comment_likes",
   {
-    id: int("id").autoincrement().primaryKey(),
-    commentId: int("commentId").notNull(),
-    userId: int("userId").notNull(),
+    id: serial("id").primaryKey(),
+    commentId: integer("commentId").notNull(),
+    userId: integer("userId").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
@@ -464,22 +482,22 @@ export const commentLikes = mysqlTable(
 export type CommentLike = typeof commentLikes.$inferSelect;
 
 // ─── 20. LINE Broadcasts ───
-export const lineBroadcasts = mysqlTable(
+export const lineBroadcasts = pgTable(
   "line_broadcasts",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     title: varchar("title", { length: 256 }).notNull(),
     message: text("message").notNull(),
     imageUrl: text("imageUrl"),
-    targetType: mysqlEnum("targetType", ["all", "specific", "level"]).default("all").notNull(),
+    targetType: broadcastTargetTypeEnum("targetType").default("all").notNull(),
     targetFilter: json("targetFilter").$type<any>(),
-    sentCount: int("sentCount").default(0).notNull(),
-    failedCount: int("failedCount").default(0).notNull(),
-    status: mysqlEnum("status", ["draft", "sending", "sent", "failed"]).default("draft").notNull(),
+    sentCount: integer("sentCount").default(0).notNull(),
+    failedCount: integer("failedCount").default(0).notNull(),
+    status: broadcastStatusEnum("status").default("draft").notNull(),
     sentAt: timestamp("sentAt"),
-    sentBy: int("sentBy"),
+    sentBy: integer("sentBy"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("lineBroadcasts_status_idx").on(t.status),
@@ -490,15 +508,14 @@ export const lineBroadcasts = mysqlTable(
 export type LineBroadcast = typeof lineBroadcasts.$inferSelect;
 export type InsertLineBroadcast = typeof lineBroadcasts.$inferInsert;
 
-
 // ─── 21. Invoices (光茂電子發票) ───
-export const invoices = mysqlTable(
+export const invoices = pgTable(
   "invoices",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     orderId: varchar("orderId", { length: 64 }).notNull().unique(),
-    userId: int("userId"),
-    shipmentId: int("shipmentId"),
+    userId: integer("userId"),
+    shipmentId: integer("shipmentId"),
     invoiceNumber: varchar("invoiceNumber", { length: 20 }),
     invoiceDate: timestamp("invoiceDate"),
     randomNumber: varchar("randomNumber", { length: 10 }),
@@ -508,15 +525,15 @@ export const invoices = mysqlTable(
     carrierType: varchar("carrierType", { length: 20 }),
     carrierId: varchar("carrierId", { length: 128 }),
     npoban: varchar("npoban", { length: 20 }),
-    salesAmount: decimal("salesAmount", { precision: 12, scale: 2 }).default("0").notNull(),
-    taxAmount: decimal("taxAmount", { precision: 12, scale: 2 }).default("0").notNull(),
-    totalAmount: decimal("totalAmount", { precision: 12, scale: 2 }).default("0").notNull(),
+    salesAmount: numeric("salesAmount", { precision: 12, scale: 2 }).default("0").notNull(),
+    taxAmount: numeric("taxAmount", { precision: 12, scale: 2 }).default("0").notNull(),
+    totalAmount: numeric("totalAmount", { precision: 12, scale: 2 }).default("0").notNull(),
     items: json("items").$type<Array<{ description: string; quantity: number; unitPrice: number; amount: number }>>(),
-    status: mysqlEnum("status", ["issued", "voided", "allowance", "error"]).default("issued").notNull(),
+    status: invoiceStatusEnum("status").default("issued").notNull(),
     amegoResponse: json("amegoResponse").$type<any>(),
     errorMessage: text("errorMessage"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("invoices_userId_idx").on(t.userId),
@@ -529,16 +546,16 @@ export type Invoice = typeof invoices.$inferSelect;
 export type InsertInvoice = typeof invoices.$inferInsert;
 
 // ─── 22. Invoice Allowances (發票折讓) ───
-export const invoiceAllowances = mysqlTable(
+export const invoiceAllowances = pgTable(
   "invoice_allowances",
   {
-    id: int("id").autoincrement().primaryKey(),
-    invoiceId: int("invoiceId").notNull(),
+    id: serial("id").primaryKey(),
+    invoiceId: integer("invoiceId").notNull(),
     invoiceNumber: varchar("invoiceNumber", { length: 20 }).notNull(),
     allowanceNumber: varchar("allowanceNumber", { length: 20 }),
-    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     reason: text("reason"),
-    status: mysqlEnum("status", ["issued", "voided", "error"]).default("issued").notNull(),
+    status: invoiceAllowanceStatusEnum("status").default("issued").notNull(),
     amegoResponse: json("amegoResponse").$type<any>(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
@@ -549,21 +566,17 @@ export const invoiceAllowances = mysqlTable(
 export type InvoiceAllowance = typeof invoiceAllowances.$inferSelect;
 
 // ─── 23. Payments (綠界金流) ───
-export const payments = mysqlTable(
+export const payments = pgTable(
   "payments",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     merchantTradeNo: varchar("merchantTradeNo", { length: 64 }).notNull().unique(),
-    userId: int("userId").notNull(),
-    relatedType: mysqlEnum("relatedType", ["shipment", "wallet_topup", "furniture"]).notNull(),
-    relatedId: int("relatedId"),
-    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
-    paymentMethod: mysqlEnum("paymentMethod", [
-      "credit_card", "atm", "cvs_code", "barcode", "transfer"
-    ]).notNull(),
-    status: mysqlEnum("status", [
-      "pending", "paid", "failed", "refunded", "expired"
-    ]).default("pending").notNull(),
+    userId: integer("userId").notNull(),
+    relatedType: paymentRelatedTypeEnum("relatedType").notNull(),
+    relatedId: integer("relatedId"),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    paymentMethod: paymentMethodEnum("paymentMethod").notNull(),
+    status: paymentStatusEnum("status").default("pending").notNull(),
     ecpayTradeNo: varchar("ecpayTradeNo", { length: 64 }),
     paymentDate: timestamp("paymentDate"),
     expireDate: timestamp("expireDate"),
@@ -573,11 +586,11 @@ export const payments = mysqlTable(
     barcode1: varchar("barcode1", { length: 20 }),
     barcode2: varchar("barcode2", { length: 20 }),
     barcode3: varchar("barcode3", { length: 20 }),
-    refundAmount: decimal("refundAmount", { precision: 12, scale: 2 }),
+    refundAmount: numeric("refundAmount", { precision: 12, scale: 2 }),
     ecpayResponse: json("ecpayResponse").$type<any>(),
     errorMessage: text("errorMessage"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("payments_userId_idx").on(t.userId),
@@ -590,26 +603,24 @@ export type Payment = typeof payments.$inferSelect;
 export type InsertPayment = typeof payments.$inferInsert;
 
 // ─── 24. Bank Transfers (轉帳支付) ───
-export const bankTransfers = mysqlTable(
+export const bankTransfers = pgTable(
   "bank_transfers",
   {
-    id: int("id").autoincrement().primaryKey(),
-    userId: int("userId").notNull(),
-    paymentId: int("paymentId"),
-    amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    paymentId: integer("paymentId"),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     bankName: varchar("bankName", { length: 64 }),
     accountLast5: varchar("accountLast5", { length: 10 }),
     transferDate: timestamp("transferDate"),
     receiptImageUrl: text("receiptImageUrl"),
-    status: mysqlEnum("status", [
-      "pending", "reviewing", "approved", "rejected"
-    ]).default("pending").notNull(),
-    reviewedBy: int("reviewedBy"),
+    status: bankTransferStatusEnum("status").default("pending").notNull(),
+    reviewedBy: integer("reviewedBy"),
     reviewedAt: timestamp("reviewedAt"),
     rejectReason: text("rejectReason"),
     note: text("note"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("bankTransfers_userId_idx").on(t.userId),
@@ -621,16 +632,16 @@ export type BankTransfer = typeof bankTransfers.$inferSelect;
 export type InsertBankTransfer = typeof bankTransfers.$inferInsert;
 
 // ─── 25. Referral Rewards (推薦獎勵) ───
-export const referralRewards = mysqlTable(
+export const referralRewards = pgTable(
   "referral_rewards",
   {
-    id: int("id").autoincrement().primaryKey(),
-    referrerId: int("referrerId").notNull(),
-    referredId: int("referredId").notNull(),
-    rewardType: mysqlEnum("rewardType", ["signup", "first_shipment", "shipment"]).notNull(),
-    points: decimal("points", { precision: 12, scale: 2 }).default("0").notNull(),
-    relatedShipmentId: int("relatedShipmentId"),
-    status: mysqlEnum("status", ["pending", "credited", "expired"]).default("pending").notNull(),
+    id: serial("id").primaryKey(),
+    referrerId: integer("referrerId").notNull(),
+    referredId: integer("referredId").notNull(),
+    rewardType: referralRewardTypeEnum("rewardType").notNull(),
+    points: numeric("points", { precision: 12, scale: 2 }).default("0").notNull(),
+    relatedShipmentId: integer("relatedShipmentId"),
+    status: referralRewardStatusEnum("status").default("pending").notNull(),
     creditedAt: timestamp("creditedAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
@@ -643,21 +654,19 @@ export type ReferralReward = typeof referralRewards.$inferSelect;
 export type InsertReferralReward = typeof referralRewards.$inferInsert;
 
 // ─── 26. Member Levels (會員等級定義) ───
-export const memberLevels = mysqlTable(
+export const memberLevels = pgTable(
   "member_levels",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     name: varchar("name", { length: 64 }).notNull(),
     code: varchar("code", { length: 32 }).notNull().unique(),
-    sortOrder: int("sortOrder").default(0).notNull(),
+    sortOrder: integer("sortOrder").default(0).notNull(),
     color: varchar("color", { length: 16 }).default("#6B7280").notNull(),
     icon: varchar("icon", { length: 16 }).default("⭐").notNull(),
-    // 升級門檻條件
-    minShipments: int("minShipments").default(0).notNull(),
-    minSpending: decimal("minSpending", { precision: 12, scale: 2 }).default("0").notNull(),
-    // 等級權益
-    discountRate: decimal("discountRate", { precision: 5, scale: 2 }).default("0").notNull(),
-    pointsMultiplier: decimal("pointsMultiplier", { precision: 5, scale: 2 }).default("1.00").notNull(),
+    minShipments: integer("minShipments").default(0).notNull(),
+    minSpending: numeric("minSpending", { precision: 12, scale: 2 }).default("0").notNull(),
+    discountRate: numeric("discountRate", { precision: 5, scale: 2 }).default("0").notNull(),
+    pointsMultiplier: numeric("pointsMultiplier", { precision: 5, scale: 2 }).default("1.00").notNull(),
     freeInsurance: boolean("freeInsurance").default(false).notNull(),
     prioritySupport: boolean("prioritySupport").default(false).notNull(),
     description: text("description"),
@@ -665,7 +674,7 @@ export const memberLevels = mysqlTable(
     isDefault: boolean("isDefault").default(false).notNull(),
     isActive: boolean("isActive").default(true).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("memberLevels_sortOrder_idx").on(t.sortOrder),
@@ -676,30 +685,30 @@ export type MemberLevel = typeof memberLevels.$inferSelect;
 export type InsertMemberLevel = typeof memberLevels.$inferInsert;
 
 // ─── 27. Admin Roles (管理員角色) ───
-export const adminRoles = mysqlTable(
+export const adminRoles = pgTable(
   "admin_roles",
   {
-    id: int("id").autoincrement().primaryKey(),
+    id: serial("id").primaryKey(),
     name: varchar("name", { length: 64 }).notNull().unique(),
     description: text("description"),
     permissions: json("permissions").$type<string[]>().notNull(),
     isSystem: boolean("isSystem").default(false).notNull(),
     isActive: boolean("isActive").default(true).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   }
 );
 export type AdminRole = typeof adminRoles.$inferSelect;
 export type InsertAdminRole = typeof adminRoles.$inferInsert;
 
 // ─── 28. Admin Role Assignments (管理員角色指派) ───
-export const adminRoleAssignments = mysqlTable(
+export const adminRoleAssignments = pgTable(
   "admin_role_assignments",
   {
-    id: int("id").autoincrement().primaryKey(),
-    userId: int("userId").notNull(),
-    roleId: int("roleId").notNull(),
-    assignedBy: int("assignedBy").notNull(),
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    roleId: integer("roleId").notNull(),
+    assignedBy: integer("assignedBy").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
@@ -712,21 +721,21 @@ export type AdminRoleAssignment = typeof adminRoleAssignments.$inferSelect;
 export type InsertAdminRoleAssignment = typeof adminRoleAssignments.$inferInsert;
 
 // ─── 29. Package Boxes (包裹分箱) ───
-export const packageBoxes = mysqlTable(
+export const packageBoxes = pgTable(
   "package_boxes",
   {
-    id: int("id").autoincrement().primaryKey(),
-    packageId: int("packageId").notNull(),
-    boxNumber: int("boxNumber").default(1).notNull(),
-    length: float("length"), // cm
-    width: float("width"),   // cm
-    height: float("height"), // cm
-    weight: float("weight"), // kg
-    cbm: float("cbm"),       // 材積 (自動計算)
-    type: varchar("type", { length: 32 }).default("general").notNull(), // 計價類別: general, special_a, special_b, special_c
+    id: serial("id").primaryKey(),
+    packageId: integer("packageId").notNull(),
+    boxNumber: integer("boxNumber").default(1).notNull(),
+    length: real("length"),
+    width: real("width"),
+    height: real("height"),
+    weight: real("weight"),
+    cbm: real("cbm"),
+    type: varchar("type", { length: 32 }).default("general").notNull(),
     remark: text("remark"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
-    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
     index("packageBoxes_packageId_idx").on(t.packageId),
@@ -735,18 +744,17 @@ export const packageBoxes = mysqlTable(
 export type PackageBox = typeof packageBoxes.$inferSelect;
 export type InsertPackageBox = typeof packageBoxes.$inferInsert;
 
-
 // ─── 30. LINE Push Logs (LINE 推播記錄) ───
-export const linePushLogs = mysqlTable(
+export const linePushLogs = pgTable(
   "line_push_logs",
   {
-    id: int("id").autoincrement().primaryKey(),
-    event: varchar("event", { length: 64 }).notNull(),        // e.g. status_pending, fee_adjusted
-    lineUserId: varchar("lineUserId", { length: 128 }),        // LINE user ID (null if disabled)
-    userId: int("userId"),                                      // Internal user ID (for reference)
-    message: text("message"),                                   // Message content sent
-    status: mysqlEnum("status", ["sent", "failed", "disabled"]).notNull(), // Result
-    errorMessage: text("errorMessage"),                         // Error detail if failed
+    id: serial("id").primaryKey(),
+    event: varchar("event", { length: 64 }).notNull(),
+    lineUserId: varchar("lineUserId", { length: 128 }),
+    userId: integer("userId"),
+    message: text("message"),
+    status: linePushLogStatusEnum("status").notNull(),
+    errorMessage: text("errorMessage"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
@@ -758,3 +766,21 @@ export const linePushLogs = mysqlTable(
 );
 export type LinePushLog = typeof linePushLogs.$inferSelect;
 export type InsertLinePushLog = typeof linePushLogs.$inferInsert;
+
+// ─── 31. Email OTP (Email 驗證碼登入) ───
+export const emailOtps = pgTable(
+  "email_otps",
+  {
+    id: serial("id").primaryKey(),
+    email: varchar("email", { length: 320 }).notNull(),
+    otp: varchar("otp", { length: 6 }).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    used: boolean("used").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("emailOtps_email_idx").on(t.email),
+    index("emailOtps_expiresAt_idx").on(t.expiresAt),
+  ]
+);
+export type EmailOtp = typeof emailOtps.$inferSelect;

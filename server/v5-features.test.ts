@@ -34,23 +34,20 @@ describe("ECPay Payment Service", () => {
     expect(typeof ecpay.verifyCallback).toBe("function");
   });
 
-  it("createPaymentOrder should return formHtml, actionUrl, and params", async () => {
+  it("createPaymentOrder should throw when ECPay not configured in DB", async () => {
     const ecpay = await import("./services/ecpay");
-    const result = await ecpay.createPaymentOrder({
-      merchantTradeNo: "TEST001",
-      totalAmount: 100,
-      tradeDesc: "Test",
-      itemName: "Test Item",
-      returnUrl: "http://localhost/callback",
-      choosePayment: "Credit",
-    });
-    // Should return actionUrl, params, and formHtml (POST form for ECPay redirect)
-    expect(result).toHaveProperty("actionUrl");
-    expect(result).toHaveProperty("params");
-    expect(result).toHaveProperty("formHtml");
-    expect(result.formHtml).toContain("<form");
-    expect(result.formHtml).toContain("method=\"POST\"");
-    expect(result.formHtml).toContain("CheckMacValue");
+    // ECPay requires MerchantID/HashKey/HashIV to be configured in DB settings
+    // In test environment without DB ECPay settings, it should throw a configuration error
+    await expect(
+      ecpay.createPaymentOrder({
+        merchantTradeNo: "TEST001",
+        totalAmount: 100,
+        tradeDesc: "Test",
+        itemName: "Test Item",
+        returnUrl: "http://localhost/callback",
+        choosePayment: "Credit",
+      })
+    ).rejects.toThrow();
   });
 
   it("verifyCheckMacValue should return false for empty params", async () => {

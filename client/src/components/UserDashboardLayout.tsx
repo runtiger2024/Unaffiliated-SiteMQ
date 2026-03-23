@@ -65,7 +65,7 @@ function LoginScreen() {
         </div>
         <div className="flex flex-col gap-3 w-full">
           <Button
-            onClick={() => { window.location.href = getLoginUrl(); }}
+            onClick={() => { window.location.href = "/?showLogin=1"; }}
             size="lg"
             className="w-full"
           >

@@ -1,1 +1,0 @@
-ALTER TABLE `package_boxes` ADD `type` varchar(32) DEFAULT 'general' NOT NULL;
