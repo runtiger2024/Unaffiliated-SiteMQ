@@ -1392,3 +1392,6 @@
 - [x] AdminSettings 新增 LINE 官方帳號 URL 設定欄位（後端 upsertSetting + 前端設定頁）
 - [x] 首頁/全域 LINE 按鈕改為讀取 lineOfficialUrl 設定值（動態連結）
 - [x] 確認 AdminUnclaimed 指派後客戶端包裹詳情能正確顯示 warehouseImages
+
+### V61 Bug 修復
+- [x] 修復模擬客戶身份登入後，切換回管理員身份仍停留在客戶帳號的 bug

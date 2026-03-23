@@ -1,0 +1,13 @@
+{
+  "query": "\n-- 步驟1：把 LINE ID 更新到管理員帳號 (id=1)\nUPDATE users SET\n  \"openId\" = 'line_U2f5af766941d0ba18674b5155b86de3d',\n  \"lineUserId\" = 'U2f5af766941d0ba18674b5155b86de3d',\n  \"lineDisplayName\" = '勇勝 Randy 跑得快國際貿易',\n  \"loginMethod\" = 'line',\n  \"updatedAt\" = NOW()\nWHERE id = 1;\n\n-- 步驟2：刪除臨時帳號 (id=230)\nDELETE FROM users WHERE id = 230;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute \n-- 步驟1：把 LINE ID 更新到管理員帳號 (id=1)\nUPDATE users SET\n  \"openId\" = 'line_U2f5af766941d0ba18674b5155b86de3d',\n  \"lineUserId\" = 'U2f5af766941d0ba18674b5155b86de3d',\n  \"lineDisplayName\" = '勇勝 Randy 跑得快國際貿易',\n  \"loginMethod\" = 'line',\n  \"updatedAt\" = NOW()\nWHERE id = 1;\n\n-- 步驟2：刪除臨時帳號 (id=230)\nDELETE FROM users WHERE id = 230;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1064 (42000) at line 3: You have an error in your SQL syntax; check the manual that corresponds to your TiDB version for the right syntax to use line 2 column 11 near \"\"openId\" = 'line_U2f5af766941d0ba18674b5155b86de3d',",
+    "  \"lineUserId\" = 'U2f5af766941d0ba18674b5155b86de3d',",
+    "  \"lineDisplayName\" = '勇勝 Randy 跑得快國際貿易',",
+    "  \"loginMethod\" = 'line',",
+    "  \"updatedAt\" = NOW()",
+    "WHERE id = 1\""
+  ]
+}
