@@ -6,7 +6,7 @@ import { sendLinePush, writePushLog } from "../linePush";
 import { sendEmail } from "../services/email";
 import {
   listUsers, getUserById, updateUserProfile, deleteUserById,
-  listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds,
+  listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds, createPackageBox,
   listAllShipments, getShipmentById, getShipmentsByIds, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
@@ -221,9 +221,26 @@ export const adminRouter = router({
         modelNumber: z.string().optional(),
         spec: z.string().optional(),
         status: z.string().default("PENDING"),
+        // Optional box dimensions - if provided, create a box record immediately
+        boxLength: z.number().positive().optional(),
+        boxWidth: z.number().positive().optional(),
+        boxHeight: z.number().positive().optional(),
+        boxWeight: z.number().positive().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const id = await createPackage(input as any);
+        const { boxLength, boxWidth, boxHeight, boxWeight, ...packageData } = input;
+        const id = await createPackage(packageData as any);
+        // If any box dimension is provided, create a box record
+        if (boxLength || boxWidth || boxHeight || boxWeight) {
+          await createPackageBox({
+            packageId: id,
+            boxNumber: 1,
+            length: boxLength ?? null,
+            width: boxWidth ?? null,
+            height: boxHeight ?? null,
+            weight: boxWeight ?? null,
+          } as any);
+        }
         await createActivityLog({ action: "CREATE_PACKAGE", targetId: String(id), details: JSON.stringify({ trackingNumber: input.trackingNumber, userId: input.userId }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, id };
       }),

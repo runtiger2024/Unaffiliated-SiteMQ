@@ -71,6 +71,10 @@ function AdminPackagesContent() {
     modelNumber: "",
     spec: "",
     status: "PENDING",
+    boxLength: "",
+    boxWidth: "",
+    boxHeight: "",
+    boxWeight: "",
   });
 
   // Edit form
@@ -118,7 +122,7 @@ function AdminPackagesContent() {
     onSuccess: () => {
       toast.success("包裹已新增");
       setCreateOpen(false);
-      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "PENDING" });
+      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "PENDING", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
       setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
       utils.admin.packages.list.invalidate();
     },
@@ -405,6 +409,28 @@ function AdminPackagesContent() {
               <Label>備註</Label>
               <Textarea placeholder="選填" value={createForm.note} onChange={(e) => setCreateForm(f => ({ ...f, note: e.target.value }))} />
             </div>
+            {/* Box Dimensions */}
+            <div className="rounded-md border border-dashed border-border p-3 space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">分箱規格（選填，入庫時可直接填入）</p>
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <Label className="text-xs">長 (cm)</Label>
+                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createForm.boxLength} onChange={(e) => setCreateForm(f => ({ ...f, boxLength: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">寬 (cm)</Label>
+                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createForm.boxWidth} onChange={(e) => setCreateForm(f => ({ ...f, boxWidth: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">高 (cm)</Label>
+                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createForm.boxHeight} onChange={(e) => setCreateForm(f => ({ ...f, boxHeight: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">重量 (kg)</Label>
+                  <Input type="number" min="0" step="0.01" placeholder="kg" value={createForm.boxWeight} onChange={(e) => setCreateForm(f => ({ ...f, boxWeight: e.target.value }))} />
+                </div>
+              </div>
+            </div>
           </div>
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
@@ -428,6 +454,10 @@ function AdminPackagesContent() {
                   modelNumber: createForm.modelNumber || undefined,
                   spec: createForm.spec || undefined,
                   status: createForm.status,
+                  boxLength: createForm.boxLength ? parseFloat(createForm.boxLength) : undefined,
+                  boxWidth: createForm.boxWidth ? parseFloat(createForm.boxWidth) : undefined,
+                  boxHeight: createForm.boxHeight ? parseFloat(createForm.boxHeight) : undefined,
+                  boxWeight: createForm.boxWeight ? parseFloat(createForm.boxWeight) : undefined,
                 });
               }}
               disabled={createMutation.isPending}

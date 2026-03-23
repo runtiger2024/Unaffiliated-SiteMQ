@@ -1363,3 +1363,9 @@
 - [x] 新增 furnitureOrders.quotedPrice 欄位並執行 migration
 - [x] 修復 drizzle.config.ts SSL 設定（Render.com 需要 sslmode=require）
 - [x] 修復管理端指派無人認領包裹後 LINE 通知使用舊 userId（改用 input.userId）
+
+### V57 新增包裹分箱規格直接填入
+- [x] 後端 admin.packages.create 加入 boxLength/boxWidth/boxHeight/boxWeight 選填參數
+- [x] 後端建立包裹時若有分箱資料，自動呼叫 createPackageBox 一併建立分箱記錄（含 CBM 自動計算）
+- [x] AdminPackages 新增包裹表單加入分箱規格區塊（長/寬/高/重量，虛線框標示選填）
+- [x] AdminUnclaimed 新增無人認領包裹表單加入分箱規格區塊

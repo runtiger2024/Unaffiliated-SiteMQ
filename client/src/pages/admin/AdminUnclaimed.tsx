@@ -25,6 +25,7 @@ function AdminUnclaimedContent() {
   const [showCreate, setShowCreate] = useState(false);
   const [viewPkg, setViewPkg] = useState<any>(null);
   const [warehouseImages, setWarehouseImages] = useState<string[]>([]);
+  const [createBox, setCreateBox] = useState({ length: "", width: "", height: "", weight: "" });
 
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
     page: 1,
@@ -37,6 +38,7 @@ function AdminUnclaimedContent() {
       toast.success("無人認領包裹已新增");
       setShowCreate(false);
       setWarehouseImages([]);
+      setCreateBox({ length: "", width: "", height: "", weight: "" });
       utils.admin.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -90,9 +92,11 @@ function AdminUnclaimedContent() {
       quantity: parseInt(fd.get("quantity") as string) || 1,
       note: (fd.get("note") as string) || undefined,
       status: "UNCLAIMED",
+      boxLength: createBox.length ? parseFloat(createBox.length) : undefined,
+      boxWidth: createBox.width ? parseFloat(createBox.width) : undefined,
+      boxHeight: createBox.height ? parseFloat(createBox.height) : undefined,
+      boxWeight: createBox.weight ? parseFloat(createBox.weight) : undefined,
     });
-    // If warehouse images provided, update after create
-    // We'll handle this in onSuccess
   };
 
   const handleAssign = () => {
@@ -288,6 +292,28 @@ function AdminUnclaimedContent() {
             <div>
               <Label>備註</Label>
               <Textarea name="note" placeholder="包裹外觀描述、特殊標記等" />
+            </div>
+            {/* Box Dimensions */}
+            <div className="rounded-md border border-dashed border-border p-3 space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">分箱規格（選填，入庫時可直接填入）</p>
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <Label className="text-xs">長 (cm)</Label>
+                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createBox.length} onChange={(e) => setCreateBox(b => ({ ...b, length: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">寬 (cm)</Label>
+                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createBox.width} onChange={(e) => setCreateBox(b => ({ ...b, width: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">高 (cm)</Label>
+                  <Input type="number" min="0" step="0.1" placeholder="cm" value={createBox.height} onChange={(e) => setCreateBox(b => ({ ...b, height: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-xs">重量 (kg)</Label>
+                  <Input type="number" min="0" step="0.01" placeholder="kg" value={createBox.weight} onChange={(e) => setCreateBox(b => ({ ...b, weight: e.target.value }))} />
+                </div>
+              </div>
             </div>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
