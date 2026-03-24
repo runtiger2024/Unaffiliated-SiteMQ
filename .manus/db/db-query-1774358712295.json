@@ -1,0 +1,9 @@
+{
+  "query": "SELECT settingKey, LEFT(CAST(value AS CHAR), 800) as value_preview FROM system_settings WHERE settingKey = 'rates_config';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT settingKey, LEFT(CAST(value AS CHAR), 800) as value_preview FROM system_settings WHERE settingKey = 'rates_config';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1524
+}

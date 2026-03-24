@@ -1403,3 +1403,12 @@
 - [x] 合併前顯示確認提示（來源帳號與目標帳號資訊）
 - [x] 合併完成後刪除來源帳號
 - [x] 撰寫 V62 測試（34 個測試全部通過）
+
+### V63 收費標準同步修復
+- [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
+- [x] 修復 calculator.config 後端：rates_config 存的是物件，parseSetting 要正確處理 json 欄位回傳的物件（不只是字串）
+- [x] 修復 categoryOrder 未被存入 DB 的問題（直接修復 DB 資料，加入 categoryOrder 欄位）
+- [x] 修復 AdminPackages.tsx 的 CATEGORY_MAP 硬編碼，改為從 calculator.config 動態讀取
+- [x] 修復 AdminSettings.tsx / AdminLineSettings.tsx 的 JSON.stringify 問題（smtp_config、line_push_settings）
+- [x] 修復 referral.ts 的 member_config 双格式處理
+- [x] 撰寫 V63 測試（16 個測試全部通過）

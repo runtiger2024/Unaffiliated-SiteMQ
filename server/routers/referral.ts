@@ -25,7 +25,8 @@ export const referralRouter = router({
     const memberConfigSetting = await getSettingByKey("member_config");
     let memberConfig: any = {};
     if (memberConfigSetting?.value) {
-      try { memberConfig = JSON.parse(memberConfigSetting.value); } catch {}
+      const v = memberConfigSetting.value;
+      try { memberConfig = typeof v === "string" ? JSON.parse(v) : v; } catch {}
     }
     return {
       enableReferral: memberConfig.enableReferral !== false,
@@ -91,7 +92,8 @@ export const referralRouter = router({
       const memberConfigSetting = await getSettingByKey("member_config");
       let memberConfig: any = {};
       if (memberConfigSetting?.value) {
-        try { memberConfig = JSON.parse(memberConfigSetting.value); } catch {}
+        const v = memberConfigSetting.value;
+        try { memberConfig = typeof v === "string" ? JSON.parse(v) : v; } catch {}
       }
       // 推薦者獎勵積分（預設 100）
       const rewardPoints = Number(memberConfig.referrerPoints) || 100;

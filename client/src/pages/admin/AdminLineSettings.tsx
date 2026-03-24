@@ -197,7 +197,7 @@ function LineSettingsContent() {
     setSavingPush(true);
     try {
       await upsertMutation.mutateAsync({
-        key: "line_push_settings", value: JSON.stringify(pushSettings),
+        key: "line_push_settings", value: pushSettings,
         category: "line", group: "LINE 推播設定", type: "json",
         description: "LINE 推播事件開關設定",
       });

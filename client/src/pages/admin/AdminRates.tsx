@@ -152,7 +152,7 @@ function AdminRatesContent() {
 
   // ─── Save Handlers ───
   const handleSaveRates = () => {
-    upsertSetting.mutate({ key: "rates_config", value: JSON.stringify(rates), category: "shipping" });
+    upsertSetting.mutate({ key: "rates_config", value: rates, category: "shipping" });
   };
 
   const handleSaveRemoteAreas = () => {
@@ -161,7 +161,7 @@ function AdminRatesContent() {
     remoteAreas.forEach((item) => {
       remoteAreasObj[String(item.fee)] = item.areas.length > 0 ? item.areas : [item.name];
     });
-    upsertSetting.mutate({ key: "remote_areas", value: JSON.stringify(remoteAreasObj), category: "shipping" });
+    upsertSetting.mutate({ key: "remote_areas", value: remoteAreasObj, category: "shipping" });
 
     // Save new zipcode-based config
     const zones = remoteAreas.map((item) => ({
@@ -171,7 +171,7 @@ function AdminRatesContent() {
       fee: item.fee,
       zipCodes: item.zipCodes,
     }));
-    upsertSetting.mutate({ key: "remote_area_zipcodes", value: JSON.stringify({ zones }), category: "shipping" });
+    upsertSetting.mutate({ key: "remote_area_zipcodes", value: { zones }, category: "shipping" });
   };
 
   // ─── Category Rate Update (inline) ───

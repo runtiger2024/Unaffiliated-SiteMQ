@@ -532,7 +532,7 @@ function SmtpSettingsTab() {
   const handleSave = async () => {
     upsertMutation.mutate({
       key: "smtp_config",
-      value: JSON.stringify(smtpConfig),
+      value: smtpConfig,
       category: "email",
       group: "Email 設定",
       type: "json",

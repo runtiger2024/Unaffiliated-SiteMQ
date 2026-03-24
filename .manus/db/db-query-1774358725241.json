@@ -1,0 +1,22 @@
+{
+  "query": "SELECT settingKey, category FROM system_settings WHERE settingKey > 'line_channel_id' ORDER BY settingKey LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT settingKey, category FROM system_settings WHERE settingKey > 'line_channel_id' ORDER BY settingKey LIMIT 20;",
+  "rows": [
+    {
+      "settingKey": "line_channel_secret",
+      "category": "line"
+    },
+    {
+      "settingKey": "member_config",
+      "category": "member"
+    },
+    {
+      "settingKey": "total_usage",
+      "category": "system"
+    }
+  ],
+  "messages": [],
+  "stdout": "settingKey\tcategory\nline_channel_secret\tline\nmember_config\tmember\ntotal_usage\tsystem\n",
+  "stderr": "",
+  "execution_time_ms": 1622
+}

@@ -1,0 +1,102 @@
+{
+  "query": "SELECT settingKey, category FROM system_settings ORDER BY settingKey LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT settingKey, category FROM system_settings ORDER BY settingKey LIMIT 30;",
+  "rows": [
+    {
+      "settingKey": "amego_api_key",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "amego_api_url",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "amego_company_ban",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "amego_mode",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "amego_seller_name",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "bank_account",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "bank_account_name",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "bank_branch",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "bank_code",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "bank_info",
+      "category": "payment"
+    },
+    {
+      "settingKey": "bank_name",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "company_info",
+      "category": "company"
+    },
+    {
+      "settingKey": "ecpay_hash_iv",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "ecpay_hash_key",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "ecpay_merchant_id",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "ecpay_mode",
+      "category": "NULL"
+    },
+    {
+      "settingKey": "feature_config",
+      "category": "features"
+    },
+    {
+      "settingKey": "furniture_config",
+      "category": "procurement"
+    },
+    {
+      "settingKey": "line_channel_access_token",
+      "category": "line"
+    },
+    {
+      "settingKey": "line_channel_id",
+      "category": "line"
+    },
+    {
+      "settingKey": "line_channel_secret",
+      "category": "line"
+    },
+    {
+      "settingKey": "member_config",
+      "category": "member"
+    },
+    {
+      "settingKey": "total_usage",
+      "category": "system"
+    }
+  ],
+  "messages": [],
+  "stdout": "settingKey\tcategory\namego_api_key\tNULL\namego_api_url\tNULL\namego_company_ban\tNULL\namego_mode\tNULL\namego_seller_name\tNULL\nbank_account\tNULL\nbank_account_name\tNULL\nbank_branch\tNULL\nbank_code\tNULL\nbank_info\tpayment\nbank_name\tNULL\ncompany_info\tcompany\necpay_hash_iv\tNULL\necpay_hash_key\tNULL\necpay_merchant_id\tNULL\necpay_mode\tNULL\nfeature_config\tfeatures\nfurniture_config\tprocurement\nline_channel_access_token\tline\nline_channel_id\tline\nline_channel_secret\tline\nmember_config\tmember\ntotal_usage\tsystem\n",
+  "stderr": "",
+  "execution_time_ms": 1518
+}

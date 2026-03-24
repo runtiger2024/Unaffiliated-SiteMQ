@@ -19,12 +19,8 @@ import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 import { Image as ImageIcon } from "lucide-react";
 
-const CATEGORY_MAP: Record<string, string> = {
-  general: "一般傢俱",
-  special_a: "特殊傢俱A",
-  special_b: "特殊傢俱B",
-  special_c: "特殊傢俱C (電器類)",
-};
+// CATEGORY_MAP is now loaded dynamically from calculator.config (see useCategoryMap hook below)
+
 
 import { PACKAGE_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -165,6 +161,16 @@ function AdminPackagesContent() {
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
     page, limit: 20, status: statusFilter, search: search || undefined,
   });
+
+  // Dynamic category map from DB (synced with AdminRates)
+  const { data: calcConfig } = trpc.calculator.config.useQuery();
+  const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
+    const cats = (calcConfig?.rates as any)?.categories as Record<string, { name: string }> | undefined;
+    if (cats && Object.keys(cats).length > 0) {
+      return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
+    }
+    return { general: "一般傢俣", special_a: "特殊傢俣A", special_b: "特殊傢俣B", special_c: "特殊傢俣C (電器類)" };
+  }, [calcConfig]);
 
   const createMutation = trpc.admin.packages.create.useMutation({
     onSuccess: () => {
@@ -1044,6 +1050,16 @@ function BoxManagement({
   const utils = trpc.useUtils();
   const { data: boxes, isLoading } = trpc.packageBoxes.list.useQuery({ packageId });
   const { data: summary } = trpc.packageBoxes.summary.useQuery({ packageId });
+
+  // Dynamic category map from DB (synced with AdminRates)
+  const { data: calcConfig } = trpc.calculator.config.useQuery();
+  const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
+    const cats = (calcConfig?.rates as any)?.categories as Record<string, { name: string }> | undefined;
+    if (cats && Object.keys(cats).length > 0) {
+      return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
+    }
+    return { general: "一般傢俣", special_a: "特殊傢俣A", special_b: "特殊傢俣B", special_c: "特殊傢俣C (電器類)" };
+  }, [calcConfig]);
 
   const createMutation = trpc.packageBoxes.create.useMutation({
     onSuccess: () => {
