@@ -76,6 +76,7 @@ const menuItems = [
   { icon: CreditCard, label: "付款管理", path: "/admin/payments", perm: "payments" },
   { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers", perm: "transfers" },
   { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
+  { icon: FileText, label: "發票設定", path: "/admin/invoice-settings", perm: "invoice_settings" },
   { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings", perm: "ecpay_settings", requiresEcpay: true },
   { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },

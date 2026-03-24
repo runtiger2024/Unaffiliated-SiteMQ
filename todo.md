@@ -1472,3 +1472,12 @@
 - [x] 集運單列表：加入批量狀態更新下拉選單 + 確認按鈕（紫色風格）
 - [x] 後端：加入 admin.shipments.batchUpdateStatus 程序（含通知和 LINE 推播）
 - [x] 撰寫 V70 測試（21 個測試全部通過）
+
+### V71 修復管理端側欄欄 API 設定選單遺失
+- [x] 調查：確認 AdminEcpaySettings 頁面同時包含綠界和光茂兩個設定區塊
+- [x] 調查：確認 AdminInvoiceSettings 頁面未被加入側欄欄（路由存在但選單缺失）
+- [x] 修復：側欄欄加入獨立「發票設定」選單項目（不受 ECPay 開關影響）
+- [x] 修復：將 AdminEcpaySettings 精簡為純綠界設定，移除其中重複的發票 Tab
+- [x] 修復：AdminEcpaySettings 標題確認為「金流設定」，只保留綠界相關設定
+- [x] 確認所有 API 設定頁面路由正確且可存取
+- [x] 撰寫 V71 測試（26 個測試全部通過）
