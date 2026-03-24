@@ -3,7 +3,7 @@
  * Handles all LINE push notifications with per-event toggle support and DB logging.
  * Uses Flex Message (bubble card) format for rich visual presentation.
  */
-import { getSettingByKey, getDb } from "./db";
+import { getSettingByKey, getDb, getLinePushTemplateByEvent } from "./db";
 import { linePushLogs } from "../drizzle/schema";
 
 /** All LINE push event keys */
@@ -22,7 +22,12 @@ export type LinePushEvent =
   | "overdue_reminder"       // 逐期付款提醒
   | "furniture_status"       // 家具訂單狀態更新
   | "package_received"       // 包裹已入庫通知
-  | "new_shipment_admin";     // 新集運單通知（推播給管理員）
+  | "new_shipment_admin"      // 新集運單通知（推播給管理員）
+  | "claim_review_approved"   // 無主包裹認領審核通過
+  | "claim_review_rejected"   // 無主包裹認領審核拒絕
+  | "topup_request_admin"     // 新儲值申請通知（推播給管理員）
+  | "payment_proof_admin"     // 新付款憑證通知（推播給管理員）
+  | "claim_request_admin";    // 無主包裹認領申請通知（推播給管理員）
 
 /** Default push settings (all enabled) */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
@@ -41,6 +46,11 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   furniture_status: true,
   package_received: true,
   new_shipment_admin: true,
+  claim_review_approved: true,
+  claim_review_rejected: true,
+  topup_request_admin: true,
+  payment_proof_admin: true,
+  claim_request_admin: true,
 };
 
 /** Human-readable labels for each push event */
@@ -60,6 +70,11 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   furniture_status: "家具訂單狀態更新",
   package_received: "包裹已入庫通知",
   new_shipment_admin: "新集運單通知（管理員）",
+  claim_review_approved: "無主包裹認領審核通過",
+  claim_review_rejected: "無主包裹認領審核拒絕",
+  topup_request_admin: "新儲值申請通知（管理員）",
+  payment_proof_admin: "新付款憑證通知（管理員）",
+  claim_request_admin: "無主包裹認領申請通知（管理員）",
 };
 
 /** Event → header color mapping */
@@ -79,6 +94,11 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
   furniture_status:       "#795548",  // 棕
   package_received:       "#009688",  // 青
   new_shipment_admin:     "#1565C0",  // 深藍（管理員用）
+  claim_review_approved:  "#4CAF50",  // 綠
+  claim_review_rejected:  "#F44336",  // 紅
+  topup_request_admin:    "#1565C0",  // 深藍（管理員用）
+  payment_proof_admin:    "#1565C0",  // 深藍（管理員用）
+  claim_request_admin:    "#1565C0",  // 深藍（管理員用）
 };
 
 /** Event → icon emoji */
@@ -98,6 +118,11 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
   furniture_status:       "🛋️",
   package_received:       "📬",
   new_shipment_admin:     "🆕",
+  claim_review_approved:  "✅",
+  claim_review_rejected:  "⚠️",
+  topup_request_admin:    "💰",
+  payment_proof_admin:    "🧾",
+  claim_request_admin:    "📦",
 };
 
 /**
@@ -361,12 +386,28 @@ export async function sendLinePush(opts: {
       return false;
     }
 
+    // Check DB template for custom message override
+    let finalMessage = opts.message;
+    let finalTitle: string;
+    try {
+      const tmpl = await getLinePushTemplateByEvent(opts.event);
+      if (tmpl && tmpl.isEnabled) {
+        // Replace placeholders in template body with actual message content
+        // Template can use {{message}} as a placeholder for the original message
+        finalMessage = tmpl.body.includes('{{message}}') ? tmpl.body.replace('{{message}}', opts.message) : tmpl.body;
+        finalTitle = tmpl.title || extractTitle(finalMessage, opts.event);
+      } else {
+        finalTitle = extractTitle(finalMessage, opts.event);
+      }
+    } catch {
+      finalTitle = extractTitle(finalMessage, opts.event);
+    }
+
     // Build Flex Message
-    const title = extractTitle(opts.message, opts.event);
     const flexMsg = buildFlexMessage({
       event: opts.event,
-      title,
-      message: opts.message,
+      title: finalTitle,
+      message: finalMessage,
       actionUrl: opts.actionUrl,
     });
 

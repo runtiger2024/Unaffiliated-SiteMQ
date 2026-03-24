@@ -43,19 +43,33 @@ const PUSH_EVENT_GROUPS = [
     ],
   },
   {
-    group: "費用與儲值",
-    description: "費用調整及儲值相關通知",
+    group: "費用與儲値",
+    description: "費用調整及儲値相關通知",
     events: [
       { key: "fee_adjusted", label: "集運單費用調整", description: "管理員調整集運單費用時通知客戶" },
-      { key: "deposit_approved", label: "儲值審核通過", description: "儲值申請審核通過時通知客戶" },
-      { key: "deposit_rejected", label: "儲值審核拒絕", description: "儲值申請審核拒絕時通知客戶" },
+      { key: "deposit_approved", label: "儲値審核通過", description: "儲値申請審核通過時通知客戶" },
+      { key: "deposit_rejected", label: "儲値審核拒絕", description: "儲値申請審核拒絕時通知客戶" },
     ],
   },
   {
     group: "自動提醒",
     description: "系統自動排程發送的提醒通知",
     events: [
-      { key: "overdue_reminder", label: "逾期付款提醒", description: "系統每日自動提醒逾期未付款的客戶" },
+      { key: "overdue_reminder", label: "逆期付款提醒", description: "系統每日自動提醒逆期未付款的客戶" },
+    ],
+  },
+];
+
+/** 管理員推播事件組 */
+const ADMIN_PUSH_EVENT_GROUPS = [
+  {
+    group: "管理員通知",
+    description: "當客戶執行以下操作時，自動推播通知給已綁定 LINE 的管理員",
+    events: [
+      { key: "new_shipment_admin", label: "新集運單建立", description: "客戶建立新集運單時通知管理員" },
+      { key: "topup_request_admin", label: "新儲値申請", description: "客戶提交儲値申請時通知管理員審核" },
+      { key: "payment_proof_admin", label: "新付款憑證上傳", description: "客戶上傳集運單付款憑證時通知管理員審核" },
+      { key: "claim_request_admin", label: "無主包裹認領申請", description: "客戶認領無主包裹時通知管理員審核" },
     ],
   },
 ];
@@ -73,6 +87,10 @@ const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
   deposit_approved: true,
   deposit_rejected: true,
   overdue_reminder: true,
+  new_shipment_admin: true,
+  topup_request_admin: true,
+  payment_proof_admin: true,
+  claim_request_admin: true,
 };
 
 const LOG_STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
@@ -91,9 +109,13 @@ const EVENT_LABEL_MAP: Record<string, string> = {
   status_pending_payment: "待付款",
   status_awaiting_review: "付款審核中",
   fee_adjusted: "費用調整",
-  deposit_approved: "儲值通過",
-  deposit_rejected: "儲值拒絕",
-  overdue_reminder: "逾期提醒",
+  deposit_approved: "儲値通過",
+  deposit_rejected: "儲値拒絕",
+  overdue_reminder: "逆期提醒",
+  new_shipment_admin: "新集運單（管理員）",
+  topup_request_admin: "新儲値申請（管理員）",
+  payment_proof_admin: "新付款憑證（管理員）",
+  claim_request_admin: "無主包裹認領（管理員）",
 };
 
 export default function AdminLineSettings() {
@@ -222,8 +244,14 @@ function LineSettingsContent() {
     } finally { setSavingScheduler(false); }
   };
 
-  const enabledCount = Object.values(pushSettings).filter(Boolean).length;
-  const totalCount = Object.keys(DEFAULT_PUSH_SETTINGS).length;
+  // Count only customer-facing events for the header display
+  const customerEventKeys = PUSH_EVENT_GROUPS.flatMap(g => g.events.map(e => e.key));
+  const enabledCount = customerEventKeys.filter(k => pushSettings[k]).length;
+  const totalCount = customerEventKeys.length;
+  // Count admin events
+  const adminEventKeys = ADMIN_PUSH_EVENT_GROUPS.flatMap(g => g.events.map(e => e.key));
+  const adminEnabledCount = adminEventKeys.filter(k => pushSettings[k]).length;
+  const adminTotalCount = adminEventKeys.length;
 
   // 測試推播
   const [testLineUserId, setTestLineUserId] = useState("");
@@ -395,7 +423,7 @@ function LineSettingsContent() {
                     推播通知開關
                   </CardTitle>
                   <CardDescription className="mt-1">
-                    控制哪些事件要推播 LINE 訊息給已綁定 LINE 的客戶。目前已啟用 {enabledCount}/{totalCount} 項。
+                    控制哪些事件要推播 LINE 訊息。客戶通知已啟用 {enabledCount}/{totalCount} 項；管理員通知已啟用 {adminEnabledCount}/{adminTotalCount} 項。
                   </CardDescription>
                 </div>
                 <Button onClick={handleSavePushSettings} disabled={savingPush || upsertMutation.isPending} size="sm">
@@ -411,6 +439,10 @@ function LineSettingsContent() {
                 </div>
               ) : (
                 <div className="space-y-6">
+                  {/* Customer push events */}
+                  <div className="mb-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">客戶通知</p>
+                  </div>
                   {PUSH_EVENT_GROUPS.map((group, gi) => {
                     const groupEnabled = group.events.every(e => pushSettings[e.key]);
                     const groupPartial = group.events.some(e => pushSettings[e.key]) && !groupEnabled;
@@ -456,6 +488,62 @@ function LineSettingsContent() {
                       </div>
                     );
                   })}
+                  {/* Admin push events section */}
+                  <Separator className="my-2" />
+                  <div className="mt-4">
+                    <div className="flex items-center gap-2 mb-3">
+                      <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">管理員通知</p>
+                      <span className="text-xs bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-2 py-0.5 rounded-full">
+                        已啟用 {adminEnabledCount}/{adminTotalCount}
+                      </span>
+                    </div>
+                    <p className="text-xs text-muted-foreground mb-4">管理員推播會發送給所有已綁定 LINE 的管理員帳號（角色為 admin 的會員）</p>
+                    {ADMIN_PUSH_EVENT_GROUPS.map((group, gi) => {
+                      const groupEnabled = group.events.every(e => pushSettings[e.key]);
+                      const groupPartial = group.events.some(e => pushSettings[e.key]) && !groupEnabled;
+                      return (
+                        <div key={gi}>
+                          <div className="flex items-center justify-between mb-3">
+                            <div>
+                              <p className="font-medium text-sm">{group.group}</p>
+                              <p className="text-xs text-muted-foreground">{group.description}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-muted-foreground">
+                                {groupPartial ? "部分啟用" : groupEnabled ? "全部啟用" : "全部停用"}
+                              </span>
+                              <Switch
+                                checked={groupEnabled}
+                                onCheckedChange={(v) => handleToggleGroup(group.events, v)}
+                                className="data-[state=checked]:bg-blue-500"
+                              />
+                            </div>
+                          </div>
+                          <div className="space-y-2 pl-4 border-l-2 border-blue-200 dark:border-blue-800">
+                            {group.events.map((event) => (
+                              <div key={event.key} className="flex items-center justify-between py-2">
+                                <div className="flex items-center gap-2">
+                                  {pushSettings[event.key]
+                                    ? <Bell className="h-3.5 w-3.5 text-blue-500" />
+                                    : <BellOff className="h-3.5 w-3.5 text-muted-foreground" />}
+                                  <div>
+                                    <p className="text-sm font-medium">{event.label}</p>
+                                    <p className="text-xs text-muted-foreground">{event.description}</p>
+                                  </div>
+                                </div>
+                                <Switch
+                                  checked={pushSettings[event.key] ?? true}
+                                  onCheckedChange={(v) => handleTogglePush(event.key, v)}
+                                  className="data-[state=checked]:bg-blue-500"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
                   <div className="flex gap-2 pt-2 border-t">
                     <Button variant="outline" size="sm" onClick={() => {
                       const all: Record<string, boolean> = {};

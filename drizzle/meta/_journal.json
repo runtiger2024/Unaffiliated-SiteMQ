@@ -43,6 +43,13 @@
       "when": 1774363703175,
       "tag": "0005_clumsy_prowler",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1774373244279,
+      "tag": "0006_volatile_mach_iv",
+      "breakpoints": true
     }
   ]
 }

@@ -169,7 +169,7 @@ function AdminPackagesContent() {
     if (cats && Object.keys(cats).length > 0) {
       return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
     }
-    return { general: "一般傢俣", special_a: "特殊傢俣A", special_b: "特殊傢俣B", special_c: "特殊傢俣C (電器類)" };
+    return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
   }, [calcConfig]);
 
   const createMutation = trpc.admin.packages.create.useMutation({
@@ -1058,7 +1058,7 @@ function BoxManagement({
     if (cats && Object.keys(cats).length > 0) {
       return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
     }
-    return { general: "一般傢俣", special_a: "特殊傢俣A", special_b: "特殊傢俣B", special_c: "特殊傢俣C (電器類)" };
+    return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
   }, [calcConfig]);
 
   const createMutation = trpc.packageBoxes.create.useMutation({

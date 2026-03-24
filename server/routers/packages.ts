@@ -3,9 +3,10 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   createPackage, getPackageById, listPackagesByUser, updatePackage, deletePackage,
-  searchUnclaimedPackages, claimPackage,
+  searchUnclaimedPackages, claimPackage, getAdminUsersWithLine,
 } from "../db";
 import { nanoid } from "nanoid";
+import { sendLinePush } from "../linePush";
 
 export const packagesRouter = router({
   list: protectedProcedure
@@ -125,12 +126,100 @@ export const packagesRouter = router({
     }),
 
   claim: protectedProcedure
-    .input(z.object({ packageId: z.number() }))
+    .input(z.object({ packageId: z.number(), origin: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.userId !== 0) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹已被認領" });
+      // 認領後狀態改為「待補充資訊」，需客戶補充商品資訊後由管理員審核計費類型
       await claimPackage(input.packageId, ctx.user.id);
+      await updatePackage(input.packageId, { status: "PENDING_INFO", claimReviewStatus: "pending_info" });
+      // Notify admins via LINE push
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const customerName = ctx.user.name || ctx.user.openId || "未知會員";
+          const adminMsg = [
+            `📦 無主包裹認領申請`,
+            `追蹤號：${(pkg as any).trackingNumber || input.packageId}`,
+            `客戶：${customerName}`,
+            `商品：${(pkg as any).productName || "未知"}`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "claim_request_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `${input.origin || ""}/admin/unclaimed`,
+            }).catch(err => console.error("[LINE Push] Admin claim notify failed:", err));
+          }
+        }
+      } catch (err) {
+        console.error("[LINE Push] Admin claim notify error:", err);
+      }
+      return { success: true };
+    }),
+
+  submitClaimInfo: protectedProcedure
+    .input(z.object({
+      packageId: z.number(),
+      productName: z.string().min(1).max(256),
+      quantity: z.number().int().min(1),
+      productUrl: z.string().max(512).optional(),
+      modelNumber: z.string().max(128).optional(),
+      spec: z.string().max(512).optional(),
+      billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]),
+      note: z.string().max(500).optional(),
+      origin: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.packageId);
+      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此包裹" });
+      if (pkg.status !== "PENDING_INFO") throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹無需補充資訊" });
+      await updatePackage(input.packageId, {
+        productName: input.productName,
+        quantity: input.quantity,
+        productUrl: input.productUrl,
+        modelNumber: input.modelNumber,
+        spec: input.spec,
+        billingCategory: input.billingCategory,
+        note: input.note,
+        status: "PENDING_REVIEW",
+        claimReviewStatus: "pending_review",
+      });
+      // Notify admins via LINE push (info submitted, ready for review)
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const customerName = ctx.user.name || ctx.user.openId || "未知會員";
+          const billingCategoryMap: Record<string, string> = {
+            general: "一般傢俱",
+            special_a: "特殊傢俱A",
+            special_b: "特殊傢俱B",
+            special_c: "特殊傢俱C (電器類)",
+          };
+          const adminMsg = [
+            `📦 無主包裹認領資訊已提交`,
+            `追蹤號：${(pkg as any).trackingNumber || input.packageId}`,
+            `客戶：${customerName}`,
+            `商品：${input.productName}`,
+            `計費類型：${billingCategoryMap[input.billingCategory] || input.billingCategory}`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "claim_request_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `${input.origin || ""}/admin/unclaimed`,
+            }).catch(err => console.error("[LINE Push] Admin claim info notify failed:", err));
+          }
+        }
+      } catch (err) {
+        console.error("[LINE Push] Admin claim info notify error:", err);
+      }
       return { success: true };
     }),
 });

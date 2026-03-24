@@ -3,10 +3,11 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
   getOrCreateWallet, createTransaction, listTransactions, updateTransaction,
-  atomicAddBalance, atomicDeductBalance,
+  atomicAddBalance, atomicDeductBalance, getAdminUsersWithLine,
 } from "../db";
 import { storagePut } from "../storage";
 import { nanoid } from "nanoid";
+import { sendLinePush } from "../linePush";
 
 export const walletRouter = router({
   my: protectedProcedure.query(async ({ ctx }) => {
@@ -28,6 +29,7 @@ export const walletRouter = router({
         paymentMethod: z.string().max(32).default("BANK_TRANSFER"),
         proofImageBase64: z.string().optional(),
         note: z.string().max(500).optional(),
+        origin: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -48,6 +50,31 @@ export const walletRouter = router({
         proofImage: proofUrl,
         note: input.note,
       });
+      // Notify admins via LINE push
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const customerName = ctx.user.name || ctx.user.openId || "未知會員";
+          const adminMsg = [
+            `💰 新儲值申請`,
+            `客戶：${customerName}`,
+            `金額：NT$${parseFloat(input.amount).toLocaleString()}`,
+            `付款方式：${input.paymentMethod === "BANK_TRANSFER" ? "銀行轉帳" : input.paymentMethod}`,
+            proofUrl ? `憑證：已上傳` : `憑證：未上傳`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "topup_request_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `${input.origin || ""}/admin/payments`,
+            }).catch(err => console.error("[LINE Push] Admin topup notify failed:", err));
+          }
+        }
+      } catch (err) {
+        console.error("[LINE Push] Admin topup notify error:", err);
+      }
       return { transactionId: txId };
     }),
 

@@ -34,6 +34,7 @@ import {
   getLinePushStats,
   listAllNotes, deleteNote, updateNote, getNoteById,
   exportUserDataAsCsv, getAdminUsersWithLine,
+  listLinePushTemplates, upsertLinePushTemplate, deleteLinePushTemplate,
 } from "../db";
 
 // ─── Default Disclaimer Clauses ───
@@ -536,8 +537,52 @@ export const adminRouter = router({
           return { success: true };
         }),
     }),
+    reviewClaim: adminProcedure
+      .input(z.object({
+        packageId: z.number(),
+        billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]),
+        action: z.enum(["approve", "reject"]),
+        rejectReason: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const pkg = await getPackageById(input.packageId);
+        if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+        if (pkg.status !== "PENDING_REVIEW") throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹不在待審核狀態" });
+        if (input.action === "approve") {
+          await updatePackage(input.packageId, {
+            billingCategory: input.billingCategory,
+            status: "ARRIVED",
+            claimReviewStatus: "approved",
+          });
+          await createActivityLog({ action: "APPROVE_CLAIM_REVIEW", targetId: String(input.packageId), details: JSON.stringify({ billingCategory: input.billingCategory }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          try {
+            const user = await getUserById(pkg.userId);
+            if (user?.lineUserId) {
+              await sendLinePush({ lineUserId: user.lineUserId, event: "claim_review_approved", userId: pkg.userId, message: `✅ 包裹認領審核通過\n\n物流單號：${pkg.trackingNumber}\n計費類型已確認，包裹已到倉，可安排集運單` });
+            }
+          } catch {}
+        } else {
+          await updatePackage(input.packageId, { status: "PENDING_INFO", claimReviewStatus: "rejected", exceptionNote: input.rejectReason });
+          await createActivityLog({ action: "REJECT_CLAIM_REVIEW", targetId: String(input.packageId), details: JSON.stringify({ reason: input.rejectReason }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          try {
+            const user = await getUserById(pkg.userId);
+            if (user?.lineUserId) {
+              await sendLinePush({ lineUserId: user.lineUserId, event: "claim_review_rejected", userId: pkg.userId, message: `⚠️ 包裹認領審核需修正\n\n物流單號：${pkg.trackingNumber}\n${input.rejectReason ? `原因：${input.rejectReason}\n` : ""}請重新補充商品資訊` });
+            }
+          } catch {}
+        }
+        return { success: true };
+      }),
+    listPendingReview: adminProcedure
+      .query(async () => {
+        const { getDb } = await import("../db");
+        const { packages } = await import("../../drizzle/schema");
+        const { eq, or } = await import("drizzle-orm");
+        const db = await getDb();
+        if (!db) return [];
+        return db.select().from(packages).where(or(eq(packages.status, "PENDING_INFO"), eq(packages.status, "PENDING_REVIEW"))).orderBy(packages.updatedAt);
+      }),
   }),
-
   shipments: router({
     list: adminProcedure
       .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional(), hasProof: z.boolean().optional() }))
@@ -1530,7 +1575,7 @@ export const adminRouter = router({
   // 付款管理
   payments: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional() }))
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional() }))
       .query(({ input }) => listPayments(input)),
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
@@ -1547,7 +1592,7 @@ export const adminRouter = router({
   // 轉帳管理
   transfers: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional() }))
+      .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), search: z.string().optional() }))
       .query(({ input }) => listBankTransfers(input)),
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
@@ -1673,6 +1718,73 @@ export const adminRouter = router({
       .mutation(async ({ input, ctx }) => {
         await deleteNote(input.id);
         await createActivityLog({ action: "ADMIN_DELETE_NOTE", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+  }),
+
+  // ─── Cloudinary 設定管理 ───
+  cloudinary: router({
+    getSettings: adminProcedure
+      .query(async () => {
+        const [cloudNameSetting, apiKeySetting] = await Promise.all([
+          getSettingByKey("cloudinary_cloud_name"),
+          getSettingByKey("cloudinary_api_key"),
+        ]);
+        return {
+          cloudName: cloudNameSetting?.value ?? "",
+          apiKey: apiKeySetting?.value ?? "",
+          // Never return apiSecret to frontend
+        };
+      }),
+    saveSettings: adminProcedure
+      .input(z.object({
+        cloudName: z.string().min(1, "請填寫 Cloud Name"),
+        apiKey: z.string().min(1, "請填寫 API Key"),
+        apiSecret: z.string().min(1, "請填寫 API Secret"),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await Promise.all([
+          upsertSetting("cloudinary_cloud_name", input.cloudName),
+          upsertSetting("cloudinary_api_key", input.apiKey),
+          upsertSetting("cloudinary_api_secret", input.apiSecret),
+        ]);
+        await createActivityLog({ action: "UPDATE_CLOUDINARY_SETTINGS", targetId: "cloudinary", details: `cloud_name:${input.cloudName}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    testConnection: adminProcedure
+      .input(z.object({
+        cloudName: z.string().min(1),
+        apiKey: z.string().min(1),
+        apiSecret: z.string().min(1),
+      }))
+      .mutation(async ({ input }) => {
+        const { testCloudinaryConnection } = await import("../storage");
+        return testCloudinaryConnection(input.cloudName, input.apiKey, input.apiSecret);
+      }),
+  }),
+
+  // ─── LINE 推播模板管理 ───
+  pushTemplates: router({
+    list: adminProcedure
+      .query(() => listLinePushTemplates()),
+    upsert: adminProcedure
+      .input(z.object({
+        event: z.string().min(1),
+        title: z.string().min(1),
+        body: z.string().min(1),
+        isAdminTarget: z.boolean().optional().default(false),
+        isEnabled: z.boolean().optional().default(true),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await upsertLinePushTemplate(input);
+        await createActivityLog({ action: "UPSERT_PUSH_TEMPLATE", targetId: input.event, details: JSON.stringify({ title: input.title }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    delete: adminProcedure
+      .input(z.object({ event: z.string().min(1) }))
+      .mutation(async ({ ctx, input }) => {
+        await deleteLinePushTemplate(input.event);
+        await createActivityLog({ action: "DELETE_PUSH_TEMPLATE", targetId: input.event, details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
   }),

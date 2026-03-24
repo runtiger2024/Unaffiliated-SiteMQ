@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2 } from "lucide-react";
+import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2, Shield } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
 import { toast } from "sonner";
 import { TX_STATUS_MAP } from "@/lib/statusMaps";
@@ -37,6 +38,8 @@ function WalletContent() {
   const [page, setPage] = useState(1);
   const [txFilter, setTxFilter] = useState<string | undefined>();
   const [showDeposit, setShowDeposit] = useState(false);
+  const [showDisclaimerDialog, setShowDisclaimerDialog] = useState(false);
+  const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
   const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS">("BANK_TRANSFER");
   const [depositAmount, setDepositAmount] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -193,9 +196,58 @@ function WalletContent() {
               <WalletIcon className="h-10 w-10 text-primary/30" />
             </div>
             <div className="flex gap-2 mt-4">
+              {/* Disclaimer Dialog - shown before deposit dialog */}
+              <Dialog open={showDisclaimerDialog} onOpenChange={(o) => { setShowDisclaimerDialog(o); if (!o) setDisclaimerAgreed(false); }}>
+                <DialogContent className="max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                      <Shield className="h-5 w-5 text-amber-500" />
+                      儲値免責聲明
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4 text-sm">
+                      <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">請仔細閱讀以下暉款：</p>
+                      <ol className="text-amber-700 dark:text-amber-300 space-y-2 text-xs list-decimal list-inside">
+                        <li>錢包餘額<strong>僅限消費使用</strong>，不可提現或轉出至任何外部帳戶</li>
+                        <li>儲値後<strong>不可轉讓</strong>給其他帳號，也不可用於任何商業目的</li>
+                        <li>儲値金額<strong>不可兌換現金</strong>，亦不計息</li>
+                        <li>帳號停用時，未使用餘額依本公司服務條款處理，不保證退款</li>
+                        <li>儲値實際入帳時間依審核流程而定，一般為 1-3 個工作日</li>
+                        <li>本公司保留對儲値金額進行審核的權利，如發現異常儲値將不予入帳</li>
+                      </ol>
+                    </div>
+                    <div className="flex items-start gap-3 p-3 border rounded-lg">
+                      <Checkbox
+                        id="disclaimer-agree"
+                        checked={disclaimerAgreed}
+                        onCheckedChange={(v) => setDisclaimerAgreed(v === true)}
+                        className="mt-0.5"
+                      />
+                      <label htmlFor="disclaimer-agree" className="text-sm cursor-pointer">
+                        我已閱讀並同意上述免責聲明，確認儲値金額不可提現且不可轉讓
+                      </label>
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <Button variant="outline" onClick={() => setShowDisclaimerDialog(false)}>取消</Button>
+                      <Button
+                        disabled={!disclaimerAgreed}
+                        onClick={() => {
+                          setShowDisclaimerDialog(false);
+                          setDisclaimerAgreed(false);
+                          setShowDeposit(true);
+                        }}
+                      >
+                        同意並繼續儲値
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
+
               <Dialog open={showDeposit} onOpenChange={(o) => { setShowDeposit(o); if (!o) { setProofFile(null); setProofPreview(null); } }}>
                 <DialogTrigger asChild>
-                  <Button size="sm"><Plus className="h-4 w-4 mr-1" />儲值</Button>
+                  <Button size="sm" onClick={(e) => { e.preventDefault(); setShowDisclaimerDialog(true); }}><Plus className="h-4 w-4 mr-1" />儲値</Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                   <DialogHeader><DialogTitle>錢包儲值</DialogTitle></DialogHeader>
@@ -344,7 +396,7 @@ function WalletContent() {
                     {depositMethod === "BANK_TRANSFER" && (
                       <>
                         <div>
-                          <Label>轉帳憑證截圖 <span className="text-muted-foreground text-xs">（建議上傳）</span></Label>
+                          <Label>轉帳憑證截圖 <span className="text-destructive text-xs ml-1">（必填）</span></Label>
                           <div className="mt-1">
                             <input type="file" ref={proofRef} accept="image/*" onChange={handleProofChange} className="hidden" />
                             {proofPreview ? (
@@ -374,7 +426,7 @@ function WalletContent() {
 
                     <DialogFooter>
                       <DialogClose asChild><Button variant="outline" type="button">取消</Button></DialogClose>
-                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending}>
+                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending || (depositMethod === "BANK_TRANSFER" && !proofPreview)}>
                         {(depositMutation.isPending || ecpayDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
                         {depositMethod === "BANK_TRANSFER" ? "提交儲值申請" : "前往綠界付款"}
                       </Button>

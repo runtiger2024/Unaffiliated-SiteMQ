@@ -32,6 +32,7 @@ import {
   adminRoleAssignments, InsertAdminRoleAssignment,
   packageBoxes, InsertPackageBox,
   linePushLogs, InsertLinePushLog,
+  linePushTemplates, InsertLinePushTemplate,
   emailOtps,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -1146,18 +1147,55 @@ export async function updatePayment(id: number, data: Partial<InsertPayment>) {
   await db.update(payments).set({ ...data, updatedAt: new Date() }).where(eq(payments.id, id));
 }
 
-export async function listPayments(opts: { page: number; limit: number; status?: string; userId?: number; relatedType?: string }) {
+export async function listPayments(opts: { page: number; limit: number; status?: string; userId?: number; relatedType?: string; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(payments.status, opts.status as any));
   if (opts.userId) conds.push(eq(payments.userId, opts.userId));
   if (opts.relatedType) conds.push(eq(payments.relatedType, opts.relatedType as any));
+  if (opts.search) {
+    const s = opts.search.trim();
+    conds.push(or(
+      like(payments.merchantTradeNo, `%${s}%`),
+      sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`,
+    ));
+  }
   const where = conds.length > 0 ? and(...conds) : undefined;
-  const [data, tot] = await Promise.all([
-    db.select().from(payments).where(where).orderBy(desc(payments.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
-    db.select({ count: count() }).from(payments).where(where),
+  const [rows, tot] = await Promise.all([
+    db.select({
+      id: payments.id,
+      merchantTradeNo: payments.merchantTradeNo,
+      userId: payments.userId,
+      relatedType: payments.relatedType,
+      relatedId: payments.relatedId,
+      amount: payments.amount,
+      paymentMethod: payments.paymentMethod,
+      status: payments.status,
+      ecpayTradeNo: payments.ecpayTradeNo,
+      paymentDate: payments.paymentDate,
+      expireDate: payments.expireDate,
+      bankCode: payments.bankCode,
+      vAccount: payments.vAccount,
+      paymentNo: payments.paymentNo,
+      refundAmount: payments.refundAmount,
+      errorMessage: payments.errorMessage,
+      createdAt: payments.createdAt,
+      updatedAt: payments.updatedAt,
+      userName: users.name,
+      userEmail: users.email,
+      userMemberNo: users.memberNo,
+      userPhone: users.phone,
+    }).from(payments)
+      .leftJoin(users, eq(payments.userId, users.id))
+      .where(where)
+      .orderBy(desc(payments.createdAt))
+      .limit(opts.limit)
+      .offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(payments).leftJoin(users, eq(payments.userId, users.id)).where(where),
   ]);
-  return { data, total: tot[0]?.count ?? 0 };
+  return { data: rows, total: tot[0]?.count ?? 0 };
 }
 
 // ─── Bank Transfers (轉帳) ───
@@ -1178,17 +1216,50 @@ export async function updateBankTransfer(id: number, data: Partial<InsertBankTra
   await db.update(bankTransfers).set({ ...data, updatedAt: new Date() }).where(eq(bankTransfers.id, id));
 }
 
-export async function listBankTransfers(opts: { page: number; limit: number; status?: string; userId?: number }) {
+export async function listBankTransfers(opts: { page: number; limit: number; status?: string; userId?: number; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(bankTransfers.status, opts.status as any));
   if (opts.userId) conds.push(eq(bankTransfers.userId, opts.userId));
+  if (opts.search) {
+    const s = opts.search.trim();
+    conds.push(or(
+      sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`,
+    ));
+  }
   const where = conds.length > 0 ? and(...conds) : undefined;
-  const [data, tot] = await Promise.all([
-    db.select().from(bankTransfers).where(where).orderBy(desc(bankTransfers.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
-    db.select({ count: count() }).from(bankTransfers).where(where),
+  const [rows, tot] = await Promise.all([
+    db.select({
+      id: bankTransfers.id,
+      userId: bankTransfers.userId,
+      paymentId: bankTransfers.paymentId,
+      amount: bankTransfers.amount,
+      bankName: bankTransfers.bankName,
+      accountLast5: bankTransfers.accountLast5,
+      transferDate: bankTransfers.transferDate,
+      receiptImageUrl: bankTransfers.receiptImageUrl,
+      status: bankTransfers.status,
+      reviewedBy: bankTransfers.reviewedBy,
+      reviewedAt: bankTransfers.reviewedAt,
+      rejectReason: bankTransfers.rejectReason,
+      note: bankTransfers.note,
+      createdAt: bankTransfers.createdAt,
+      updatedAt: bankTransfers.updatedAt,
+      userName: users.name,
+      userEmail: users.email,
+      userMemberNo: users.memberNo,
+      userPhone: users.phone,
+    }).from(bankTransfers)
+      .leftJoin(users, eq(bankTransfers.userId, users.id))
+      .where(where)
+      .orderBy(desc(bankTransfers.createdAt))
+      .limit(opts.limit)
+      .offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(bankTransfers).leftJoin(users, eq(bankTransfers.userId, users.id)).where(where),
   ]);
-  return { data, total: tot[0]?.count ?? 0 };
+  return { data: rows, total: tot[0]?.count ?? 0 };
 }
 
 // ─── Referral Rewards (推薦獎勵) ───
@@ -1706,4 +1777,42 @@ export async function getAdminUsersWithLine(): Promise<Array<{ id: number; name:
     lineUserId: users.lineUserId,
   }).from(users).where(eq(users.role, "admin"));
   return result.filter((u: any) => u.lineUserId) as Array<{ id: number; name: string | null; lineUserId: string }>;
+}
+
+// ─── LINE Push Templates ───
+export async function listLinePushTemplates() {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(linePushTemplates).orderBy(asc(linePushTemplates.event));
+}
+
+export async function getLinePushTemplateByEvent(event: string) {
+  const db = await getDb(); if (!db) return null;
+  const r = await db.select().from(linePushTemplates).where(eq(linePushTemplates.event, event)).limit(1);
+  return r[0] ?? null;
+}
+
+export async function upsertLinePushTemplate(data: { event: string; title: string; body: string; isAdminTarget?: boolean; isEnabled?: boolean }) {
+  const db = await getDb(); if (!db) return;
+  await db.insert(linePushTemplates).values({
+    event: data.event,
+    title: data.title,
+    body: data.body,
+    isAdminTarget: data.isAdminTarget ?? false,
+    isEnabled: data.isEnabled ?? true,
+    updatedAt: new Date(),
+  }).onConflictDoUpdate({
+    target: linePushTemplates.event,
+    set: {
+      title: data.title,
+      body: data.body,
+      isAdminTarget: data.isAdminTarget ?? false,
+      isEnabled: data.isEnabled ?? true,
+      updatedAt: new Date(),
+    },
+  });
+}
+
+export async function deleteLinePushTemplate(event: string) {
+  const db = await getDb(); if (!db) return;
+  await db.delete(linePushTemplates).where(eq(linePushTemplates.event, event));
 }

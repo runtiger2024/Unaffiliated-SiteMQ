@@ -18,6 +18,7 @@ import { useLocation } from "wouter";
 import { StatusBadge , PaginationBar} from "@/components/StatusBadge";
 import { PACKAGE_STATUS_MAP } from "@/lib/statusMaps";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export default function Packages() {
   return (
@@ -37,6 +38,8 @@ function PackagesContent() {
   const [productImages, setProductImages] = useState<string[]>([]);
   const [showClaim, setShowClaim] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [claimInfoPkg, setClaimInfoPkg] = useState<any>(null);
+  const [claimInfoForm, setClaimInfoForm] = useState({ productName: "", quantity: "1", productUrl: "", modelNumber: "", spec: "", billingCategory: "general", note: "" });
   // Edit product images for RECEIVED packages
   const [editProductImages, setEditProductImages] = useState<string[]>([]);
 
@@ -54,6 +57,14 @@ function PackagesContent() {
   });
   const updateMutation = trpc.packages.update.useMutation({
     onSuccess: () => { toast.success("包裹已更新"); setEditPkg(null); setEditProductImages([]); utils.packages.list.invalidate(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const submitClaimInfoMutation = trpc.packages.submitClaimInfo.useMutation({
+    onSuccess: () => {
+      toast.success("資訊已提交，等待管理員審核計費類型");
+      setClaimInfoPkg(null);
+      utils.packages.list.invalidate();
+    },
     onError: (e) => toast.error(e.message),
   });
   const deleteMutation = trpc.packages.delete.useMutation({
@@ -367,6 +378,24 @@ function PackagesContent() {
                           <Edit className="h-4 w-4" />
                         </Button>
                       )}
+                      {/* PENDING_INFO: show fill-in info button */}
+                      {pkg.status === "PENDING_INFO" && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1 text-xs border-orange-300 text-orange-700 hover:bg-orange-50"
+                          onClick={() => {
+                            setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: pkg.billingCategory || "general", note: pkg.note || "" });
+                            setClaimInfoPkg(pkg);
+                          }}
+                        >
+                          <Edit className="h-3 w-3" />補充資訊
+                        </Button>
+                      )}
+                      {/* PENDING_REVIEW: show waiting badge */}
+                      {pkg.status === "PENDING_REVIEW" && (
+                        <span className="text-xs text-yellow-600 bg-yellow-50 px-2 py-1 rounded border border-yellow-200">等待審核中</span>
+                      )}
                     </div>
                   </div>
                 </CardContent>
@@ -391,6 +420,83 @@ function PackagesContent() {
 
       {/* Claim Package Dialog */}
       <ClaimPackageDialog open={showClaim} onOpenChange={setShowClaim} />
+
+      {/* Submit Claim Info Dialog */}
+      <Dialog open={!!claimInfoPkg} onOpenChange={(o) => !o && setClaimInfoPkg(null)}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>補充包裹資訊</DialogTitle>
+          </DialogHeader>
+          <div className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3 border border-amber-200">
+            您已認領此包裹，請補充商品資訊並選擇計費類型，管理員審核後將確認入庫。
+          </div>
+          <div className="space-y-3">
+            <div>
+              <Label>商品名稱 <span className="text-destructive">*</span></Label>
+              <Input value={claimInfoForm.productName} onChange={e => setClaimInfoForm(p => ({ ...p, productName: e.target.value }))} placeholder="例：沙發、床架" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>數量</Label>
+                <Input type="number" min="1" value={claimInfoForm.quantity} onChange={e => setClaimInfoForm(p => ({ ...p, quantity: e.target.value }))} />
+              </div>
+              <div>
+                <Label>商品型號（電器類必填）</Label>
+                <Input value={claimInfoForm.modelNumber} onChange={e => setClaimInfoForm(p => ({ ...p, modelNumber: e.target.value }))} placeholder="例：V10" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>商品規格（電器類必填）</Label>
+                <Input value={claimInfoForm.spec} onChange={e => setClaimInfoForm(p => ({ ...p, spec: e.target.value }))} placeholder="例：220V" />
+              </div>
+              <div>
+                <Label>商品連結（報關必填）</Label>
+                <Input value={claimInfoForm.productUrl} onChange={e => setClaimInfoForm(p => ({ ...p, productUrl: e.target.value }))} placeholder="淡寶商品網址" />
+              </div>
+            </div>
+            <div>
+              <Label>計費類型（請選擇最接近的類型） <span className="text-destructive">*</span></Label>
+              <Select value={claimInfoForm.billingCategory} onValueChange={v => setClaimInfoForm(p => ({ ...p, billingCategory: v }))}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="general">一般傢俣（沙發、床架、桌椅、櫃子、書架…）</SelectItem>
+                  <SelectItem value="special_a">特殊傢俣A（大理石、岩板傢俣、一般馬桶、床墯、地板…）</SelectItem>
+                  <SelectItem value="special_b">特殊傢俣B（門、背景岩板、鏡子、玻璃屏風、智能傢俣…）</SelectItem>
+                  <SelectItem value="special_c">特殊傢俣C（電器類：智能馬桶、冰算、洗衣機、熱泵…）</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">管理員審核後將根據實際包裹狀況確認最終計費類型</p>
+            </div>
+            <div>
+              <Label>備註（選填）</Label>
+              <Textarea value={claimInfoForm.note} onChange={e => setClaimInfoForm(p => ({ ...p, note: e.target.value }))} placeholder="其他說明" className="h-20" />
+            </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button
+              onClick={() => {
+                if (!claimInfoForm.productName.trim()) { toast.error("請填寫商品名稱"); return; }
+                submitClaimInfoMutation.mutate({
+                  packageId: claimInfoPkg.id,
+                  productName: claimInfoForm.productName,
+                  quantity: parseInt(claimInfoForm.quantity) || 1,
+                  productUrl: claimInfoForm.productUrl || undefined,
+                  modelNumber: claimInfoForm.modelNumber || undefined,
+                  spec: claimInfoForm.spec || undefined,
+                  billingCategory: claimInfoForm.billingCategory as any,
+                  note: claimInfoForm.note || undefined,
+                });
+              }}
+              disabled={submitClaimInfoMutation.isPending}
+            >
+              {submitClaimInfoMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+              提交審核
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* View Detail Dialog */}
       <Dialog open={!!viewPkg} onOpenChange={(o) => !o && setViewPkg(null)}>

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef } from "react";
+import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
 
 import { SHIPMENT_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
@@ -97,6 +98,14 @@ function AdminShipmentsContent() {
   });
 
   const [batchStatusTarget, setBatchStatusTarget] = useState<string>("");
+  const { data: feeReasonsData } = trpc.admin.settings.get.useQuery({ key: "fee_adjust_reasons" });
+  const feeAdjustPresets: string[] = (() => {
+    try {
+      const v = (feeReasonsData as any)?.value;
+      const arr = typeof v === "string" ? JSON.parse(v) : v;
+      return Array.isArray(arr) && arr.length > 0 ? arr : ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"];
+    } catch { return ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"]; }
+  })();
   const batchUpdateStatusMutation = trpc.admin.shipments.batchUpdateStatus.useMutation({
     onSuccess: (result) => {
       toast.success(`已更新 ${result.updated} 筆集運單狀態${result.skipped > 0 ? `，${result.skipped} 筆未找到已跳過` : ""}`);
@@ -259,6 +268,7 @@ function AdminShipmentsContent() {
                   <SelectContent>
                     <SelectItem value="PENDING">待處理</SelectItem>
                     <SelectItem value="PROCESSING">已裝櫃</SelectItem>
+                    <SelectItem value="OCEAN_EXPRESS">轉海快包裹</SelectItem>
                     <SelectItem value="SHIPPED">已出貨</SelectItem>
                     <SelectItem value="DELIVERED">已送達</SelectItem>
                     <SelectItem value="CANCELLED">已取消</SelectItem>
@@ -269,14 +279,16 @@ function AdminShipmentsContent() {
                   className="bg-violet-600 hover:bg-violet-700 text-white h-8 text-xs"
                   disabled={selectedIds.length === 0 || !batchStatusTarget || batchUpdateStatusMutation.isPending}
                   onClick={() => {
-                    const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", SHIPPED: "已出貨", DELIVERED: "已送達", CANCELLED: "已取消" };
-                    if (confirm(`確定將 ${selectedIds.length} 筆集運單狀態更新為「${statusLabels[batchStatusTarget]}」？系統將發送通知給客戶。`)) {
+                    const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達", CANCELLED: "已取消" };
+                    const count = selectedIds.length;
+                    const label = statusLabels[batchStatusTarget];
+                    if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
                       batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget as any });
-                    }
                   }}
                 >
-                  {batchUpdateStatusMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
-                  確認 ({selectedIds.length})
+                  {batchUpdateStatusMutation.isPending ? (
+                    <><Loader2 className="h-3 w-3 animate-spin mr-1" />處理中…</>
+                  ) : `確認 (${selectedIds.length})`}
                 </Button>
               </div>
               <Button
@@ -494,7 +506,7 @@ function AdminShipmentsContent() {
                 <div>
                   <Label className="text-xs text-amber-700">調整原因 <span className="text-destructive">*</span></Label>
                   <div className="flex flex-wrap gap-1.5 mt-1 mb-1.5">
-                    {["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"].map(preset => (
+                    {feeAdjustPresets.map(preset => (
                       <button
                         key={preset}
                         type="button"
@@ -1073,33 +1085,26 @@ function PrintCustomsDialog({ open, onOpenChange, detail, loading }: {
 }) {
   const printRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"shipment" | "customs">("shipment");
-
-  const handlePrint = () => {
-    if (!printRef.current) return;
-    const printContent = printRef.current.innerHTML;
-    const win = window.open("", "_blank", "width=800,height=600");
-    if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗"); return; }
-    win.document.write(`
-      <!DOCTYPE html>
-      <html><head><title>${mode === "shipment" ? "集運單" : "報關明細"} - ${detail?.shipmentNo ?? ""}</title>
-      <style>
-        body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; padding: 20px; color: #111; }
-        table { width: 100%; border-collapse: collapse; margin: 12px 0; }
-        th, td { border: 1px solid #333; padding: 6px 10px; text-align: left; font-size: 13px; }
-        th { background: #f0f0f0; font-weight: 600; }
-        h1 { font-size: 20px; text-align: center; margin-bottom: 4px; }
-        h2 { font-size: 15px; margin: 16px 0 8px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
-        .header-info { display: flex; justify-content: space-between; font-size: 12px; color: #555; margin-bottom: 16px; }
-        .stamp-area { margin-top: 40px; display: flex; justify-content: space-around; }
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `${mode === "shipment" ? "集運單" : "報關明細"} - ${detail?.shipmentNo ?? ""}`,
+    pageStyle: `
+      @page { size: A4; margin: 15mm; }
+      @media print {
+        body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #111; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+        th, td { border: 1px solid #333; padding: 5px 8px; text-align: left; font-size: 11px; }
+        th { background: #f0f0f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: 600; }
+        h1 { font-size: 18px; text-align: center; margin-bottom: 4px; }
+        h2 { font-size: 14px; margin: 12px 0 6px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+        .header-info { display: flex; justify-content: space-between; font-size: 11px; color: #555; margin-bottom: 12px; }
+        .stamp-area { margin-top: 30px; display: flex; justify-content: space-around; }
         .stamp-box { text-align: center; width: 120px; }
-        .stamp-box .line { border-top: 1px solid #333; margin-top: 60px; padding-top: 4px; font-size: 12px; }
-        @media print { body { padding: 10px; } }
-      </style></head><body>${printContent}</body></html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => { win.print(); }, 300);
-  };
+        .stamp-box .line { border-top: 1px solid #333; margin-top: 50px; padding-top: 4px; font-size: 11px; }
+        img { max-width: 60px; max-height: 60px; object-fit: contain; }
+      }
+    `,
+  });
 
   const pkgs = (detail as any)?.packages ?? [];
 
@@ -1604,36 +1609,24 @@ function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
 }) {
   const printRef = useRef<HTMLDivElement>(null);
 
-  const handlePrint = () => {
-    if (!printRef.current) return;
-    const printContent = printRef.current.innerHTML;
-    const win = window.open("", "_blank", "width=900,height=700");
-    if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗"); return; }
-    win.document.write(`
-      <!DOCTYPE html>
-      <html><head><title>批量報關清單 - ${details.length} 筆集運單</title>
-      <style>
-        body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; padding: 16px; color: #111; font-size: 12px; }
-        table { width: 100%; border-collapse: collapse; margin: 8px 0; }
-        th, td { border: 1px solid #333; padding: 5px 8px; text-align: left; font-size: 11px; }
-        th { background: #e8e8e8; font-weight: 700; }
-        h1 { font-size: 18px; text-align: center; margin-bottom: 4px; }
-        h2 { font-size: 13px; margin: 10px 0 6px; background: #333; color: #fff; padding: 3px 8px; }
-        .shipment-block { page-break-inside: avoid; margin-bottom: 20px; border: 1px solid #aaa; padding: 10px; border-radius: 4px; }
-        .shipment-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #ccc; }
-        .shipment-no { font-size: 14px; font-weight: 700; }
-        .print-date { font-size: 11px; color: #666; }
-        @media print {
-          body { padding: 8px; }
-          .shipment-block { page-break-after: always; }
-          .shipment-block:last-child { page-break-after: avoid; }
-        }
-      </style></head><body>${printContent}</body></html>
-    `);
-    win.document.close();
-    win.focus();
-    setTimeout(() => { win.print(); }, 400);
-  };
+  const handlePrint = useReactToPrint({
+    contentRef: printRef,
+    documentTitle: `批量報關清單 - ${details.length} 筆集運單`,
+    pageStyle: `
+      @page { size: A4; margin: 12mm; }
+      @media print {
+        body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #111; font-size: 11px; }
+        table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+        th, td { border: 1px solid #333; padding: 4px 7px; text-align: left; font-size: 10px; }
+        th { background: #e8e8e8 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: 700; }
+        h1 { font-size: 16px; text-align: center; margin-bottom: 4px; }
+        h2 { font-size: 12px; margin: 8px 0 5px; background: #333 !important; color: #fff !important; padding: 3px 8px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .shipment-block { page-break-after: always; border: 1px solid #aaa; padding: 8px; border-radius: 4px; }
+        .shipment-block:last-child { page-break-after: avoid; }
+        img { max-width: 50px; max-height: 50px; object-fit: contain; }
+      }
+    `,
+  });
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

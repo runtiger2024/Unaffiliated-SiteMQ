@@ -96,6 +96,8 @@ export const packages = pgTable(
     claimProof: text("claimProof"),
     exceptionStatus: varchar("exceptionStatus", { length: 32 }),
     exceptionNote: text("exceptionNote"),
+    billingCategory: varchar("billingCategory", { length: 64 }),
+    claimReviewStatus: varchar("claimReviewStatus", { length: 32 }),
     userId: integer("userId").notNull(),
     shipmentId: integer("shipmentId"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -791,3 +793,20 @@ export const emailOtps = pgTable(
   ]
 );
 export type EmailOtp = typeof emailOtps.$inferSelect;
+
+// ─── 32. LINE 推播模板 ───
+export const linePushTemplates = pgTable(
+  "line_push_templates",
+  {
+    id: serial("id").primaryKey(),
+    event: varchar("event", { length: 64 }).notNull().unique(),
+    title: varchar("title", { length: 128 }).notNull(),
+    body: text("body").notNull(),
+    isAdminTarget: boolean("isAdminTarget").default(false).notNull(),
+    isEnabled: boolean("isEnabled").default(true).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (t) => [index("linePushTemplates_event_idx").on(t.event)]
+);
+export type LinePushTemplate = typeof linePushTemplates.$inferSelect;
+export type InsertLinePushTemplate = typeof linePushTemplates.$inferInsert;

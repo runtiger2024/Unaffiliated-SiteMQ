@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail, FileText, Plus, Trash2, GripVertical } from "lucide-react";
+import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail, FileText, Plus, Trash2, GripVertical, Cloud, MessageSquare, Eye, EyeOff, CheckCircle2, XCircle } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -148,6 +148,9 @@ function AdminSettingsContent() {
           <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
           <TabsTrigger value="smtp" className="text-xs gap-1"><Mail className="h-3.5 w-3.5" />Email 設定</TabsTrigger>
           <TabsTrigger value="disclaimer" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />免責聲明</TabsTrigger>
+          <TabsTrigger value="fee_reasons" className="text-xs gap-1"><Settings className="h-3.5 w-3.5" />費用調整原因</TabsTrigger>
+          <TabsTrigger value="cloudinary" className="text-xs gap-1"><Cloud className="h-3.5 w-3.5" />Cloudinary</TabsTrigger>
+          <TabsTrigger value="push_templates" className="text-xs gap-1"><MessageSquare className="h-3.5 w-3.5" />LINE 推播模板</TabsTrigger>
         </TabsList>
 
         {/* ─── 公司資訊 ─── */}
@@ -523,6 +526,15 @@ function AdminSettingsContent() {
         <TabsContent value="disclaimer">
           <DisclaimerSettingsTab />
         </TabsContent>
+        <TabsContent value="fee_reasons">
+          <FeeAdjustReasonsTab allSettings={allSettings} saveSection={saveSection} isPending={upsertMutation.isPending} />
+        </TabsContent>
+        <TabsContent value="cloudinary">
+          <CloudinarySettingsTab />
+        </TabsContent>
+        <TabsContent value="push_templates">
+          <PushTemplatesTab />
+        </TabsContent>
       </Tabs>
     </div>
   );
@@ -842,6 +854,407 @@ function DisclaimerSettingsTab() {
           <p>• 建議修改條款後通知客戶，讓客戶有機會重新閱讀最新版本。</p>
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+// ─── Fee Adjust Reasons Tab ───
+const DEFAULT_FEE_REASONS = ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"];
+
+function FeeAdjustReasonsTab({ allSettings, saveSection, isPending }: {
+  allSettings: any;
+  saveSection: (key: string, value: any, category: string) => void;
+  isPending: boolean;
+}) {
+  const [reasons, setReasons] = useState<string[]>(DEFAULT_FEE_REASONS);
+  const [newReason, setNewReason] = useState("");
+
+  useEffect(() => {
+    if (!allSettings) return;
+    const settingsMap: Record<string, any> = {};
+    (allSettings as any[]).forEach((s: any) => { settingsMap[s.key] = s.value; });
+    if (settingsMap.fee_adjust_reasons) {
+      try {
+        const parsed = typeof settingsMap.fee_adjust_reasons === "string"
+          ? JSON.parse(settingsMap.fee_adjust_reasons)
+          : settingsMap.fee_adjust_reasons;
+        if (Array.isArray(parsed) && parsed.length > 0) setReasons(parsed);
+      } catch {}
+    }
+  }, [allSettings]);
+
+  const addReason = () => {
+    const trimmed = newReason.trim();
+    if (!trimmed) return;
+    if (reasons.includes(trimmed)) { toast.error("此原因已存在"); return; }
+    setReasons(prev => [...prev, trimmed]);
+    setNewReason("");
+  };
+
+  const removeReason = (idx: number) => {
+    setReasons(prev => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSave = () => {
+    saveSection("fee_adjust_reasons", reasons, "shipment");
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">費用調整常用原因管理</CardTitle>
+        <CardDescription>管理集運單費用調整時的快選按鈕文字，管理員可在此新增或刪除常用原因，無需修改程式碼</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-2">
+          <Label className="text-sm font-medium">目前快選按鈕</Label>
+          <p className="text-xs text-muted-foreground">以下原因會顯示在集運單費用調整對話框中，點選可快速填入調整備註</p>
+          <div className="flex flex-wrap gap-2 p-3 border rounded-lg bg-muted/30 min-h-[60px]">
+            {reasons.length === 0 ? (
+              <p className="text-sm text-muted-foreground">尚無快選原因，請在下方新增</p>
+            ) : reasons.map((reason, idx) => (
+              <div key={idx} className="flex items-center gap-1 px-3 py-1 rounded-full border border-amber-300 bg-amber-50 text-amber-800 text-sm">
+                <span>{reason}</span>
+                <button
+                  type="button"
+                  onClick={() => removeReason(idx)}
+                  className="ml-1 text-amber-500 hover:text-red-500 transition-colors"
+                  title="刪除此原因"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Input
+            value={newReason}
+            onChange={(e) => setNewReason(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addReason(); } }}
+            placeholder="輸入新的調整原因..."
+            className="flex-1"
+            maxLength={30}
+          />
+          <Button type="button" variant="outline" onClick={addReason} disabled={!newReason.trim()}>
+            <Plus className="h-4 w-4 mr-1" />新增
+          </Button>
+        </div>
+        <div className="flex items-center justify-between pt-2 border-t">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setReasons(DEFAULT_FEE_REASONS)}
+            className="text-muted-foreground"
+          >
+            還原預設
+          </Button>
+          <Button onClick={handleSave} disabled={isPending}>
+            {isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+            儲存快選原因
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Cloudinary Settings Tab Component ───
+function CloudinarySettingsTab() {
+  const utils = trpc.useUtils();
+  const { data: settings, isLoading } = trpc.admin.cloudinary.getSettings.useQuery();
+  const [form, setForm] = useState({ cloudName: "", apiKey: "", apiSecret: "" });
+  const [showSecret, setShowSecret] = useState(false);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    if (settings) {
+      setForm(prev => ({ ...prev, cloudName: settings.cloudName, apiKey: settings.apiKey }));
+    }
+  }, [settings]);
+
+  const saveMutation = trpc.admin.cloudinary.saveSettings.useMutation({
+    onSuccess: () => {
+      toast.success("Cloudinary 設定已儲存");
+      utils.admin.cloudinary.getSettings.invalidate();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  const testMutation = trpc.admin.cloudinary.testConnection.useMutation({
+    onSuccess: (result: any) => {
+      setTestResult(result);
+      if (result.success) toast.success("Cloudinary 連線測試成功！");
+      else toast.error(`連線測試失敗：${result.message}`);
+    },
+    onError: (e: any) => {
+      setTestResult({ success: false, message: e.message });
+      toast.error(`連線測試失敗：${e.message}`);
+    },
+  });
+
+  const handleSave = () => {
+    if (!form.cloudName || !form.apiKey || !form.apiSecret) {
+      toast.error("請填寫所有欄位");
+      return;
+    }
+    saveMutation.mutate(form);
+  };
+
+  const handleTest = () => {
+    if (!form.cloudName || !form.apiKey || !form.apiSecret) {
+      toast.error("請先填寫所有欄位再測試");
+      return;
+    }
+    setTestResult(null);
+    testMutation.mutate(form);
+  };
+
+  if (isLoading) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg flex items-center gap-2"><Cloud className="h-5 w-5" />Cloudinary 設定</CardTitle>
+        <CardDescription>設定 Cloudinary 圖片上傳憑證，管理員在此填寫後即可覆蓋環境變數設定</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3 text-sm text-amber-800 dark:text-amber-200">
+          <p className="font-medium mb-1">⚠️ 安全提醒</p>
+          <p>API Secret 為高度敏感資訊，儲存後不會顯示於畫面。請確保只有授權人員可存取此頁面。</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <SettingField label="Cloud Name" description="Cloudinary 帳號的 Cloud Name">
+            <Input
+              value={form.cloudName}
+              onChange={(e) => setForm(v => ({ ...v, cloudName: e.target.value }))}
+              placeholder="your-cloud-name"
+            />
+          </SettingField>
+          <SettingField label="API Key" description="Cloudinary API Key">
+            <Input
+              value={form.apiKey}
+              onChange={(e) => setForm(v => ({ ...v, apiKey: e.target.value }))}
+              placeholder="123456789012345"
+            />
+          </SettingField>
+          <SettingField label="API Secret" description="Cloudinary API Secret（填寫後才能儲存）">
+            <div className="relative">
+              <Input
+                type={showSecret ? "text" : "password"}
+                value={form.apiSecret}
+                onChange={(e) => setForm(v => ({ ...v, apiSecret: e.target.value }))}
+                placeholder={settings?.cloudName ? "已設定（重新輸入以更新）" : "輸入 API Secret"}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowSecret(!showSecret)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </SettingField>
+        </div>
+        {testResult && (
+          <div className={`flex items-center gap-2 p-3 rounded-lg text-sm ${testResult.success ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 border border-emerald-200" : "bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 border border-red-200"}`}>
+            {testResult.success ? <CheckCircle2 className="h-4 w-4 flex-shrink-0" /> : <XCircle className="h-4 w-4 flex-shrink-0" />}
+            <span>{testResult.success ? "連線成功！Cloudinary 憑證有效。" : `連線失敗：${testResult.message}`}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-2 justify-end">
+          <Button
+            variant="outline"
+            onClick={handleTest}
+            disabled={testMutation.isPending || !form.cloudName || !form.apiKey || !form.apiSecret}
+          >
+            {testMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+            測試連線
+          </Button>
+          <Button onClick={handleSave} disabled={saveMutation.isPending}>
+            {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+            儲存設定
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ─── Push Templates Tab Component ───
+const LINE_PUSH_EVENT_LABELS: Record<string, string> = {
+  package_received: "包裹入庫通知",
+  package_status_changed: "包裹狀態變更",
+  shipment_created: "集運單建立",
+  shipment_status_changed: "集運單狀態變更",
+  shipment_arrived: "集運單抵台",
+  shipment_delivered: "集運單已送達",
+  payment_received: "付款確認通知",
+  payment_rejected: "付款退回通知",
+  wallet_topup: "錢包儲值通知",
+  wallet_deduct: "錢包扣款通知",
+  wallet_admin_adjust: "錢包管理員調整",
+  claim_review_approved: "認領審核通過",
+  claim_review_rejected: "認領審核退回",
+  overdue_reminder: "逾期未付款提醒",
+  broadcast: "廣播訊息",
+};
+
+function PushTemplatesTab() {
+  const utils = trpc.useUtils();
+  const { data: templates, isLoading } = trpc.admin.pushTemplates.list.useQuery();
+  const [editingEvent, setEditingEvent] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ title: "", body: "", isAdminTarget: false, isEnabled: true });
+
+  const upsertMutation = trpc.admin.pushTemplates.upsert.useMutation({
+    onSuccess: () => {
+      toast.success("推播模板已儲存");
+      setEditingEvent(null);
+      utils.admin.pushTemplates.list.invalidate();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  const deleteMutation = trpc.admin.pushTemplates.delete.useMutation({
+    onSuccess: () => {
+      toast.success("已刪除自訂模板，將使用預設內容");
+      utils.admin.pushTemplates.list.invalidate();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  const handleEdit = (event: string) => {
+    const existing = (templates as any[])?.find((t: any) => t.event === event);
+    setEditForm({
+      title: existing?.title ?? "",
+      body: existing?.body ?? "",
+      isAdminTarget: existing?.isAdminTarget ?? false,
+      isEnabled: existing?.isEnabled ?? true,
+    });
+    setEditingEvent(event);
+  };
+
+  const handleSave = () => {
+    if (!editingEvent) return;
+    if (!editForm.title.trim() || !editForm.body.trim()) {
+      toast.error("請填寫標題和內容");
+      return;
+    }
+    upsertMutation.mutate({ event: editingEvent, ...editForm });
+  };
+
+  if (isLoading) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+
+  const templateMap = new Map((templates as any[] ?? []).map((t: any) => [t.event, t]));
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2"><MessageSquare className="h-5 w-5" />LINE 推播模板管理</CardTitle>
+          <CardDescription>自訂各類 LINE 推播通知的標題和內容。未自訂的事件將使用系統預設模板。</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="text-xs text-muted-foreground mb-3 p-2 bg-muted rounded-lg">
+            <p className="font-medium mb-1">可用變數說明：</p>
+            <p>{'{{userName}}'} - 會員姓名 &nbsp;|&nbsp; {'{{memberNo}}'} - 會員編號 &nbsp;|&nbsp; {'{{amount}}'} - 金額 &nbsp;|&nbsp; {'{{status}}'} - 狀態 &nbsp;|&nbsp; {'{{trackingNo}}'} - 追蹤號</p>
+          </div>
+          <div className="space-y-2">
+            {Object.entries(LINE_PUSH_EVENT_LABELS).map(([event, label]) => {
+              const template = templateMap.get(event);
+              const isCustomized = !!template;
+              return (
+                <div key={event} className="flex items-center justify-between p-3 border rounded-lg">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">{label}</span>
+                      {isCustomized ? (
+                        <span className="text-xs px-1.5 py-0.5 bg-primary/10 text-primary rounded-full">已自訂</span>
+                      ) : (
+                        <span className="text-xs px-1.5 py-0.5 bg-muted text-muted-foreground rounded-full">使用預設</span>
+                      )}
+                      {isCustomized && !template.isEnabled && (
+                        <span className="text-xs px-1.5 py-0.5 bg-red-100 text-red-600 rounded-full">已停用</span>
+                      )}
+                    </div>
+                    {isCustomized && (
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate">{template.title}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 ml-2">
+                    <Button size="sm" variant="outline" onClick={() => handleEdit(event)}>
+                      編輯
+                    </Button>
+                    {isCustomized && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-red-500 hover:text-red-700"
+                        onClick={() => deleteMutation.mutate({ event })}
+                        disabled={deleteMutation.isPending}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Edit Dialog */}
+      {editingEvent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <Card className="w-full max-w-lg mx-4">
+            <CardHeader>
+              <CardTitle className="text-base">編輯推播模板：{LINE_PUSH_EVENT_LABELS[editingEvent] ?? editingEvent}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <SettingField label="推播標題">
+                <Input
+                  value={editForm.title}
+                  onChange={(e) => setEditForm(v => ({ ...v, title: e.target.value }))}
+                  placeholder="例：【小跑豬】包裹已入庫"
+                />
+              </SettingField>
+              <SettingField label="推播內容" description="可使用 {{userName}}、{{memberNo}}、{{amount}} 等變數">
+                <Textarea
+                  value={editForm.body}
+                  onChange={(e) => setEditForm(v => ({ ...v, body: e.target.value }))}
+                  placeholder="例：親愛的 {{userName}} 您好，您的包裹已入庫..."
+                  rows={4}
+                />
+              </SettingField>
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={editForm.isEnabled}
+                    onCheckedChange={(v) => setEditForm(prev => ({ ...prev, isEnabled: v }))}
+                  />
+                  <Label className="text-sm">啟用此推播</Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    checked={editForm.isAdminTarget}
+                    onCheckedChange={(v) => setEditForm(prev => ({ ...prev, isAdminTarget: v }))}
+                  />
+                  <Label className="text-sm">同時推播給管理員</Label>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setEditingEvent(null)}>取消</Button>
+                <Button onClick={handleSave} disabled={upsertMutation.isPending}>
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+                  儲存模板
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

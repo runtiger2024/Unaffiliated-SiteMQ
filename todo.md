@@ -1491,3 +1491,75 @@
 - [x] CustomsPrintContent：商品連結欄位已包含在貨物明細表格中
 - [x] batchUpdateStatus TypeScript 零錯誤（npx tsc --noEmit 確認，LSP 快取問題）
 - [x] 撰寫 V72 測試（29 個測試全部通過）
+
+### V73 功能改善（13 項）
+
+#### 功能 1：無主包裹認領審核流程
+- [ ] Schema：packages 表加入 `billingCategory`（計費類型）、`claimReviewStatus`（認領審核狀態）欄位
+- [ ] DB：修改 `claimPackage` 函式，認領後狀態改為 `PENDING_INFO`（待補充資訊）
+- [ ] 後端：新增 `packages.submitClaimInfo`（客戶補充商品資訊）procedure
+- [ ] 後端：新增 `admin.packages.reviewClaim`（管理員審核計費類型）procedure
+- [ ] 前端：客戶端「我的包裹」加入「待補充資訊」狀態提示和補充表單
+- [ ] 前端：管理端「包裹管理」加入認領審核頁面/彈窗
+
+#### 功能 2：全站計費類型中文化
+- [ ] 建立 `BILLING_CATEGORY_MAP` 常數（英文 key → 中文顯示名稱）
+- [ ] 全站所有顯示計費類型的地方改用中文顯示
+
+#### 功能 3：付款管理詳細資訊
+- [ ] DB：`listPayments` 加入 JOIN users 取得會員名稱、Email
+- [ ] DB：`listPayments` 加入相關單號（shipmentNo 或 transactionId）
+- [ ] 前端：AdminPayments.tsx 顯示會員資訊、付款方式、相關單號等詳細資訊
+- [ ] 前端：加入搜尋（依會員名稱/Email）和日期範圍篩選
+
+#### 功能 4：列印改用 react-to-print
+- [ ] 安裝 `react-to-print` 套件
+- [ ] AdminShipments.tsx：ShipmentPrintContent 改用 react-to-print
+- [ ] AdminShipments.tsx：CustomsPrintContent 改用 react-to-print
+- [ ] 列印時自動隱藏彈窗外框、支援自動分頁
+
+#### 功能 5：批量狀態更新進度條
+- [ ] 前端：批量更新時顯示「正在更新 X/N 筆...」進度提示（分批呼叫 API）
+
+#### 功能 6：快選按鈕自訂管理
+- [ ] 後端：新增 `admin.settings.getFeeAdjustReasons` 和 `upsertFeeAdjustReasons` procedure
+- [ ] 前端：管理端系統設定頁加入「費用調整常用原因管理」區塊
+- [ ] 前端：費用調整彈窗的快選按鈕改為從 DB 讀取
+
+#### 功能 7：Cloudinary 設定頁面
+- [ ] 後端：新增 Cloudinary 設定相關 procedure（get/upsert/test）
+- [ ] 前端：管理端加入「Cloudinary 設定」頁面（Cloud Name、API Key、API Secret、連線測試）
+- [ ] 前端：AdminDashboardLayout 加入 Cloudinary 設定導航項目
+
+#### 功能 8：LINE 推播內容管理
+- [ ] Schema/DB：新增 `linePushTemplates` 表（event, title, body）並推送 migration
+- [ ] 後端：新增 LINE 推播模板 CRUD procedure
+- [ ] 前端：AdminLineSettings.tsx 加入「推播內容管理」分頁
+- [ ] 後端：LINE 推播時改為從 DB 讀取模板內容
+
+#### 功能 9：轉帳憑證必填
+- [ ] 前端：錢包儲值（transfer 方式）上傳憑證設為必填
+- [ ] 前端：集運單付款（transfer 方式）上傳憑證設為必填
+- [ ] 後端：驗證 transfer 付款方式時 proofImage 為必填
+
+#### 功能 10：新增「轉海快包裹」集運單狀態
+- [ ] statusMaps.ts 加入 `OCEAN_EXPRESS` 狀態（轉海快包裹）
+- [ ] 後端：batchUpdateStatus 支援 OCEAN_EXPRESS 狀態
+- [ ] 前端：管理端批量更新、狀態篩選加入此狀態
+- [ ] 後端：LINE 推播加入 OCEAN_EXPRESS 狀態通知
+- [ ] 前端：客戶端集運單狀態顯示加入此狀態
+
+#### 功能 11：錢包儲值免責聲明
+- [ ] 前端：Wallet.tsx 儲值按鈕加入免責聲明彈窗（勾選同意後才能繼續）
+- [ ] 後端：複用現有 `public.getDisclaimer` API 或新增錢包專用免責聲明
+
+#### 功能 12：修復發票自動開立設定 + 完善 Amego API
+- [ ] 修復 Amego API 請求格式（改為 application/x-www-form-urlencoded + time + sign MD5 簽名）
+- [ ] 修復 `AdminInvoiceSettings.tsx` 自動開立設定儲存後跳回關閉的 bug
+- [ ] 完善發票 API：加入發票列表查詢（/json/invoice_list）
+- [ ] 完善發票 API：加入伺服器時間查詢（/json/time）確保時間戳記同步
+
+#### 功能 13：LINE 管理員推播開關
+- [x] 後端：LINE 推播邏輯加入管理員推播功能（推播給有綁定 LINE 的管理員）
+- [x] 前端：AdminLineSettings.tsx 加入「管理員推播設定」區塊（儲値申請、付款確認等事件開關）
+- [x] 後端：相關事件（儲値申請、付款確認等）觸發時同時推播給管理員

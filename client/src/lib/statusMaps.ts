@@ -13,6 +13,8 @@ export const PACKAGE_STATUS_MAP: Record<string, { label: string; color: string }
   SHIPPED: { label: "已集運", color: "bg-amber-100 text-amber-700" },
   EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
   UNCLAIMED: { label: "無人認領", color: "bg-purple-100 text-purple-700" },
+  PENDING_INFO: { label: "待補充資訊", color: "bg-orange-100 text-orange-700" },
+  PENDING_REVIEW: { label: "待審核計費", color: "bg-yellow-100 text-yellow-700" },
   RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
 };
 
@@ -24,6 +26,7 @@ export const SHIPMENT_STATUS_MAP: Record<string, { label: string; color: string;
   PROCESSING: { label: "已裝櫃", color: "bg-indigo-100 text-indigo-700", step: 3 },
   SHIPPED: { label: "派送中", color: "bg-purple-100 text-purple-700", step: 4 },
   DELIVERED: { label: "已送達", color: "bg-green-100 text-green-700", step: 5 },
+  OCEAN_EXPRESS: { label: "轉海快包裹", color: "bg-cyan-100 text-cyan-700", step: 3 },
   CANCELLED: { label: "已取消", color: "bg-gray-100 text-gray-700", step: -1 },
   RETURNED: { label: "已退回", color: "bg-red-100 text-red-700", step: -2 },
 };
@@ -80,6 +83,19 @@ export const TRANSFER_STATUS_MAP: Record<string, { label: string; color: string;
   approved: { label: "已核准", color: "bg-green-100 text-green-700", variant: "default" },
   rejected: { label: "已拒絕", color: "bg-red-100 text-red-700", variant: "destructive" },
 };
+
+// ─── Billing Category Map (計費類型中文化) ───
+export const BILLING_CATEGORY_MAP: Record<string, string> = {
+  general: "一般傢俱",
+  special_a: "特殊傢俱A",
+  special_b: "特殊傢俱B",
+  special_c: "特殊傢俱C（電器類）",
+};
+
+export function billingCategoryLabel(category: string | null | undefined): string {
+  if (!category) return "未設定";
+  return BILLING_CATEGORY_MAP[category] ?? category;
+}
 
 // ─── Helper: render status badge className ───
 export function statusBadgeClass(

@@ -615,7 +615,7 @@ export const shipmentsRouter = router({
     }),
 
   submitProof: protectedProcedure
-    .input(z.object({ id: z.number(), proofUrl: z.string().url() }))
+    .input(z.object({ id: z.number(), proofUrl: z.string().url(), origin: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) {
@@ -629,6 +629,31 @@ export const shipmentsRouter = router({
         paymentProofUploadedAt: new Date(),
         status: "AWAITING_REVIEW",
       } as any);
+      // Notify admins via LINE push
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const customer = await getUserById(ctx.user.id);
+          const customerName = customer?.name || ctx.user.openId || "未知會員";
+          const adminMsg = [
+            `🧾 新付款憑證上傳`,
+            `集運單：${(shipment as any).shipmentNo || input.id}`,
+            `客戶：${customerName}`,
+            `金額：NT$${Number((shipment as any).totalCost || 0).toLocaleString()}`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "payment_proof_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `${input.origin || ""}/admin/shipments`,
+            }).catch(err => console.error("[LINE Push] Admin payment proof notify failed:", err));
+          }
+        }
+      } catch (err) {
+        console.error("[LINE Push] Admin payment proof notify error:", err);
+      }
       return { success: true };
     }),
 
