@@ -506,6 +506,7 @@ function AdminShipmentsContent() {
                     </span>
                   </div>
                   <div><span className="text-muted-foreground">建立時間：</span>{detail.createdAt ? new Date(detail.createdAt).toLocaleString("zh-TW") : "-"}</div>
+                  <div><span className="text-muted-foreground">免責聲明同意時間：</span>{(detail as any).disclaimerAgreedAt ? <span className="text-green-600 font-medium">{new Date((detail as any).disclaimerAgreedAt).toLocaleString("zh-TW")}</span> : <span className="text-muted-foreground italic">未記錄</span>}</div>
                   {detail.loadingDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{formatDateShort(detail.loadingDate)}</div>}
                   {detail.carrierType && <div><span className="text-muted-foreground">配送方式：</span>{detail.carrierType}</div>}
                   {detail.paymentMethod && <div><span className="text-muted-foreground">付款方式：</span>{

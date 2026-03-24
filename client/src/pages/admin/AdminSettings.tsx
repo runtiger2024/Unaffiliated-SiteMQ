@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail } from "lucide-react";
+import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail, FileText, Plus, Trash2, GripVertical } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -146,6 +146,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="member" className="text-xs gap-1"><Shield className="h-3.5 w-3.5" />會員設定</TabsTrigger>
           <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
           <TabsTrigger value="smtp" className="text-xs gap-1"><Mail className="h-3.5 w-3.5" />Email 設定</TabsTrigger>
+          <TabsTrigger value="disclaimer" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />免責聲明</TabsTrigger>
         </TabsList>
 
         {/* ─── 公司資訊 ─── */}
@@ -486,6 +487,11 @@ function AdminSettingsContent() {
         <TabsContent value="smtp">
           <SmtpSettingsTab />
         </TabsContent>
+
+        {/* ─── 免責聲明編輯 ─── */}
+        <TabsContent value="disclaimer">
+          <DisclaimerSettingsTab />
+        </TabsContent>
       </Tabs>
     </div>
   );
@@ -660,6 +666,149 @@ function SmtpSettingsTab() {
             <p className="font-medium text-foreground mb-1">未設定 SMTP 時的行為</p>
             <p>若 SMTP 未設定，系統將不寄送 Email 驗證信，但不影響其他功能。客戶仍可正常使用系統，僅 Email 驗證狀態會顯示「未驗證」。</p>
           </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ─── Disclaimer Settings Tab Component ───
+function DisclaimerSettingsTab() {
+  const DEFAULT_CLAUSES = [
+    { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" },
+    { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" },
+    { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" },
+    { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" },
+    { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
+    { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
+  ];
+
+  const [clauses, setClauses] = useState<{ num: number; text: string }[]>([]);
+  const [loaded, setLoaded] = useState(false);
+
+  const query = trpc.admin.settings.get.useQuery({ key: "disclaimer_clauses" });
+  const upsertMutation = trpc.admin.settings.upsert.useMutation({
+    onSuccess: () => toast.success("免責聲明已儲存"),
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  useEffect(() => {
+    if (query.isLoading) return;
+    if (query.data?.value) {
+      try {
+        const val = typeof query.data.value === "string"
+          ? JSON.parse(query.data.value)
+          : query.data.value;
+        if (Array.isArray(val) && val.length > 0) {
+          setClauses(val);
+          setLoaded(true);
+          return;
+        }
+      } catch {}
+    }
+    setClauses(DEFAULT_CLAUSES);
+    setLoaded(true);
+  }, [query.isLoading, query.data?.value]);
+
+  const handleSave = () => {
+    const normalized = clauses.map((c, i) => ({ num: i + 1, text: c.text }));
+    upsertMutation.mutate({
+      key: "disclaimer_clauses",
+      value: normalized,
+      category: "legal",
+      group: "法律聲明",
+      type: "json",
+      description: "客戶建立集運單前顯示的免責聲明條款",
+    });
+  };
+
+  const addClause = () => {
+    setClauses(prev => [...prev, { num: prev.length + 1, text: "" }]);
+  };
+
+  const removeClause = (idx: number) => {
+    setClauses(prev => prev.filter((_, i) => i !== idx).map((c, i) => ({ ...c, num: i + 1 })));
+  };
+
+  const updateClause = (idx: number, text: string) => {
+    setClauses(prev => prev.map((c, i) => i === idx ? { ...c, text } : c));
+  };
+
+  const resetToDefault = () => {
+    setClauses(DEFAULT_CLAUSES);
+    toast.info("已還原為預設條款（尚未儲存）");
+  };
+
+  if (!loaded) return (
+    <div className="flex items-center justify-center py-12 text-muted-foreground">
+      <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入設定中...
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" />
+            免責聲明條款管理
+          </CardTitle>
+          <CardDescription>
+            客戶建立集運單前必須閱讀並同意的免責聲明。修改後即時生效，客戶下次建立集運單時將看到最新版本。
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-3">
+            {clauses.map((clause, idx) => (
+              <div key={idx} className="flex gap-2 items-start group">
+                <div className="flex-shrink-0 w-7 h-7 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center mt-1">
+                  {idx + 1}
+                </div>
+                <Textarea
+                  value={clause.text}
+                  onChange={(e) => updateClause(idx, e.target.value)}
+                  rows={3}
+                  className="flex-1 text-sm resize-none"
+                  placeholder={`第 ${idx + 1} 條條款內容...`}
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="flex-shrink-0 h-7 w-7 mt-1 text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                  onClick={() => removeClause(idx)}
+                  disabled={clauses.length <= 1}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2 pt-2 border-t">
+            <Button variant="outline" size="sm" onClick={addClause}>
+              <Plus className="h-4 w-4 mr-1" />
+              新增條款
+            </Button>
+            <Button variant="outline" size="sm" onClick={resetToDefault}>
+              還原預設
+            </Button>
+            <Button onClick={handleSave} disabled={upsertMutation.isPending} className="ml-auto">
+              {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}
+              儲存免責聲明
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">使用說明</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground space-y-2">
+          <p>• 客戶每次建立集運單時，系統會顯示最新版本的免責聲明，客戶必須勾選同意後才能繼續。</p>
+          <p>• 每筆集運單的同意時間戳會記錄在資料庫中，可在集運單詳情頁查閱，作為日後糾紛處理的佐證。</p>
+          <p>• 條款順序即為顯示順序，可透過刪除後重新新增的方式調整順序。</p>
+          <p>• 建議修改條款後通知客戶，讓客戶有機會重新閱讀最新版本。</p>
         </CardContent>
       </Card>
     </div>

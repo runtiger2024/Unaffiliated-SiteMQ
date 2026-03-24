@@ -36,6 +36,13 @@
       "when": 1774280752438,
       "tag": "0004_lowly_joshua_kane",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1774363703175,
+      "tag": "0005_clumsy_prowler",
+      "breakpoints": true
     }
   ]
 }

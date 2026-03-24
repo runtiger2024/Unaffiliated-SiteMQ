@@ -174,6 +174,17 @@ function ShipmentsContent() {
   const items = (data as any)?.data ?? [];
   const total = (data as any)?.total ?? 0;
 
+  // Fetch disclaimer clauses dynamically from backend
+  const { data: disclaimerData, isLoading: disclaimerLoading } = trpc.public.getDisclaimer.useQuery();
+  const disclaimerClauses = disclaimerData?.clauses ?? [
+    { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" },
+    { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" },
+    { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" },
+    { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" },
+    { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
+    { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
+  ];
+
   // Fetch bank info for unpaid shipment reminders
   const { data: bankSettingForList } = trpc.public.setting.useQuery({ key: "bank_info" });
   const bankInfoForList = (() => {
@@ -211,14 +222,9 @@ function ShipmentsContent() {
               <DialogDescription>下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。</DialogDescription>
             </DialogHeader>
             <div className="space-y-3 text-sm">
-              {[
-                { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" },
-                { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" },
-                { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" },
-                { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" },
-                { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
-                { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
-              ].map(({ num, text }) => (
+              {disclaimerLoading ? (
+                <div className="flex items-center justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+              ) : disclaimerClauses.map(({ num, text }) => (
                 <div key={num} className="flex gap-3 p-3 rounded-lg bg-muted/50 border border-border">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-amber-100 text-amber-700 text-xs font-bold flex items-center justify-center mt-0.5">{num}</span>
                   <p className="text-muted-foreground leading-relaxed">{text}</p>
@@ -254,7 +260,7 @@ function ShipmentsContent() {
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
             <DialogTitle className="sr-only">建立集運單</DialogTitle>
             <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
-            <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} />
+            <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} disclaimerAgreedByUser={true} />
           </DialogContent>
         </Dialog>
       </div>
@@ -342,7 +348,7 @@ function ShipmentsContent() {
 // ─── Create Shipment Wizard (Step-by-step) ───
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
-function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: () => void; initialPackageIds?: number[] }) {
+function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false }: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean }) {
   const { user } = useAuth();
   const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
     enabled: !!user,
@@ -461,6 +467,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [] }: { onClose: ()
       paymentMethod: paymentMethod as any,
       usePoints,
       origin: window.location.origin,
+      disclaimerAgreed: disclaimerAgreedByUser,
     } as any, {
       onSuccess: (result: any) => {
         // If ECPay payment, submit the form to redirect to payment page

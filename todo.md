@@ -1433,3 +1433,14 @@
 - [x] 修復空狀態「建立第一個集運單」按鈕也先顯示免責聲明
 - [x] 修復 URL 參數跳轉流程也先顯示免責聲明
 - [x] 撰寫 V66 測試（13 個測試全部通過）
+
+### V67 免責聲明版本管理與同意記錄
+- [x] DB Schema：shipments 表加入 disclaimerAgreedAt 欄位（timestamp 型別）
+- [x] 後端：admin.settings 加入 getDisclaimer / upsertDisclaimer 程序
+- [x] 後端：createShipment 程序加入 disclaimerAgreedAt 參數並寫入 DB
+- [x] 後端：getShipmentDetail 回傳 disclaimerAgreedAt 欄位（Drizzle ORM select * 自動包含）
+- [x] 前端：管理端設定頁加入「免責聲明」分頁，支援新增/編輯/刪除條款
+- [x] 前端：客戶端免責聲明彈窗改為動態讀取 DB 條款（fallback 到預設值）
+- [x] 前端：建立集運單時傳入 disclaimerAgreed: true
+- [x] 前端：管理端集運單詳情頁顯示「客戶同意免責聲明時間」
+- [x] 撰寫 V67 測試（33 個測試全部通過）

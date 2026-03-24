@@ -342,10 +342,11 @@ export const shipmentsRouter = router({
         paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"]),
         packageIds: z.array(z.number()).min(1),
         usePoints: z.number().min(0).default(0),
+        disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, paymentMethod, usePoints, ...shipmentData } = input;
+      const { packageIds, paymentMethod, usePoints, disclaimerAgreed, ...shipmentData } = input;
       const userId = ctx.user.id;
       const isWalletPay = paymentMethod === "WALLET";
       const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
@@ -454,6 +455,7 @@ export const shipmentsRouter = router({
         pointsDiscount: String(pointsDiscount),
         breakdownJson: calcResult.breakdown,
         transactionId,
+        disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
       });
 
       // 7. Update packages to IN_SHIPMENT

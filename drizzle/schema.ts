@@ -156,6 +156,7 @@ export const shipments = pgTable(
     breakdownJson: json("breakdownJson").$type<any>(),
     transactionId: integer("transactionId").unique(),
     userId: integer("userId").notNull(),
+    disclaimerAgreedAt: timestamp("disclaimerAgreedAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
