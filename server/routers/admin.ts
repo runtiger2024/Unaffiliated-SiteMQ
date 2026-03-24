@@ -1046,6 +1046,52 @@ export const adminRouter = router({
         await createActivityLog({ action: "BATCH_APPROVE_SHIPMENTS", targetId: input.ids.join(","), details: JSON.stringify({ approved, skipped }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, approved, skipped };
       }),
+    batchUpdateStatus: adminProcedure
+      .input(z.object({
+        ids: z.array(z.number()).min(1).max(200),
+        status: z.enum(["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"]),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const statusMessages: Record<string, string> = {
+          PENDING: "您的集運單已審核通過，正在安排處理",
+          PROCESSING: "您的集運單已裝櫃，正在運輸中",
+          SHIPPED: "您的集運單已出貨，正在派送中",
+          DELIVERED: "您的集運單已送達，請確認收貨",
+          CANCELLED: "您的集運單已取消",
+        };
+        let updated = 0;
+        const skipped: number[] = [];
+        for (const id of input.ids) {
+          const shipment = await getShipmentById(id);
+          if (!shipment) { skipped.push(id); continue; }
+          await updateShipment(id, { status: input.status } as any);
+          updated++;
+          // Send in-app notification
+          await createNotification({
+            userId: shipment.userId,
+            title: "集運單狀態更新",
+            message: `${statusMessages[input.status]}（${shipment.shipmentNo}）`,
+            type: "SHIPMENT",
+            link: "/dashboard/shipments",
+          });
+          // LINE push if user has LINE linked
+          try {
+            const userRecord = await getUserById(shipment.userId);
+            if (userRecord?.lineUserId) {
+              const statusLabel: Record<string, string> = {
+                PENDING: "已審核", PROCESSING: "已裝櫃", SHIPPED: "派送中",
+                DELIVERED: "已送達", CANCELLED: "已取消",
+              };
+              const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
+              await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: `status_${input.status.toLowerCase()}` as any });
+            }
+          } catch (lineErr) {
+            console.error("[LINE Push] Batch status notification failed:", lineErr);
+          }
+        }
+        await createActivityLog({ action: "BATCH_UPDATE_SHIPMENT_STATUS", targetId: input.ids.join(","), details: JSON.stringify({ ids: input.ids, status: input.status, updated, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true, updated, skipped: skipped.length };
+      }),
     sendOverdueReminders: adminProcedure
       .input(z.object({ overdueDays: z.number().min(1).max(30).default(3) }))
       .mutation(async ({ ctx, input }) => {

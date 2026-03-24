@@ -1462,3 +1462,13 @@
 - [x] 修復前端：setEditForm 初始化時將 totalCost 統一轉為字串，feeAdjustNote 清空
 - [x] 修復前端：費用比較改為數字比較（parseFloat），避免浮點數誤判
 - [x] 撰寫 V69 測試（27 個測試全部通過）
+
+### V70 集運單管理三項優化
+- [x] 修復列印/報關彈窗：查明資料讀取問題根源（arrivedBoxesJson 未被使用）
+- [x] 修復列印/報關彈窗：確保集運單基本資訊、包裹明細、收件人資訊正確顯示
+- [x] 優化列印/報關彈窗：重寫 ShipmentPrintContent 和 CustomsPrintContent，提供完整訂單內容
+- [x] 費用調整備註：加入 6 個快選按鈕（超重補收、尺寸重新計算、體積計費調整、偏遠地區加收、特殊包裹加收、客戶申請調整）
+- [x] 集運單列表：已有 checkbox 多選功能（已存在）
+- [x] 集運單列表：加入批量狀態更新下拉選單 + 確認按鈕（紫色風格）
+- [x] 後端：加入 admin.shipments.batchUpdateStatus 程序（含通知和 LINE 推播）
+- [x] 撰寫 V70 測試（21 個測試全部通過）
