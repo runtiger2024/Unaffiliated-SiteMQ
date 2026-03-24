@@ -1,0 +1,90 @@
+{
+  "query": "SELECT settingKey, updatedAt FROM system_settings ORDER BY updatedAt DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT settingKey, updatedAt FROM system_settings ORDER BY updatedAt DESC LIMIT 20;",
+  "rows": [
+    {
+      "settingKey": "total_usage",
+      "updatedAt": "2026-03-23 04:10:59"
+    },
+    {
+      "settingKey": "feature_config",
+      "updatedAt": "2026-03-13 10:46:12"
+    },
+    {
+      "settingKey": "bank_account",
+      "updatedAt": "2026-03-13 10:29:45"
+    },
+    {
+      "settingKey": "bank_account_name",
+      "updatedAt": "2026-03-13 10:29:45"
+    },
+    {
+      "settingKey": "bank_branch",
+      "updatedAt": "2026-03-13 10:29:45"
+    },
+    {
+      "settingKey": "ecpay_mode",
+      "updatedAt": "2026-03-13 10:29:44"
+    },
+    {
+      "settingKey": "bank_name",
+      "updatedAt": "2026-03-13 10:29:44"
+    },
+    {
+      "settingKey": "bank_code",
+      "updatedAt": "2026-03-13 10:29:44"
+    },
+    {
+      "settingKey": "ecpay_merchant_id",
+      "updatedAt": "2026-03-13 10:29:43"
+    },
+    {
+      "settingKey": "ecpay_hash_key",
+      "updatedAt": "2026-03-13 10:29:43"
+    },
+    {
+      "settingKey": "ecpay_hash_iv",
+      "updatedAt": "2026-03-13 10:29:43"
+    },
+    {
+      "settingKey": "company_info",
+      "updatedAt": "2026-03-13 10:10:55"
+    },
+    {
+      "settingKey": "amego_seller_name",
+      "updatedAt": "2026-03-13 04:09:51"
+    },
+    {
+      "settingKey": "amego_company_ban",
+      "updatedAt": "2026-03-13 04:09:50"
+    },
+    {
+      "settingKey": "amego_mode",
+      "updatedAt": "2026-03-13 04:09:50"
+    },
+    {
+      "settingKey": "amego_api_url",
+      "updatedAt": "2026-03-13 04:09:50"
+    },
+    {
+      "settingKey": "amego_api_key",
+      "updatedAt": "2026-03-13 04:09:50"
+    },
+    {
+      "settingKey": "member_config",
+      "updatedAt": "2026-03-13 03:51:08"
+    },
+    {
+      "settingKey": "bank_info",
+      "updatedAt": "2026-03-13 03:50:52"
+    },
+    {
+      "settingKey": "furniture_config",
+      "updatedAt": "2026-03-13 03:34:54"
+    }
+  ],
+  "messages": [],
+  "stdout": "settingKey\tupdatedAt\ntotal_usage\t2026-03-23 04:10:59\nfeature_config\t2026-03-13 10:46:12\nbank_account\t2026-03-13 10:29:45\nbank_account_name\t2026-03-13 10:29:45\nbank_branch\t2026-03-13 10:29:45\necpay_mode\t2026-03-13 10:29:44\nbank_name\t2026-03-13 10:29:44\nbank_code\t2026-03-13 10:29:44\necpay_merchant_id\t2026-03-13 10:29:43\necpay_hash_key\t2026-03-13 10:29:43\necpay_hash_iv\t2026-03-13 10:29:43\ncompany_info\t2026-03-13 10:10:55\namego_seller_name\t2026-03-13 04:09:51\namego_company_ban\t2026-03-13 04:09:50\namego_mode\t2026-03-13 04:09:50\namego_api_url\t2026-03-13 04:09:50\namego_api_key\t2026-03-13 04:09:50\nmember_config\t2026-03-13 03:51:08\nbank_info\t2026-03-13 03:50:52\nfurniture_config\t2026-03-13 03:34:54\n",
+  "stderr": "",
+  "execution_time_ms": 1666
+}

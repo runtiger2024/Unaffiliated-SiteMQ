@@ -141,40 +141,61 @@ function AdminRatesContent() {
     ? rates.categoryOrder.filter(k => k in rates.categories)
     : Object.keys(rates.categories);
 
-  // ─── Load from DB ───
+  // ─── Load from DB (only once on initial load) ───
+  const hasLoadedRates = useRef(false);
+  const hasLoadedRemoteAreas = useRef(false);
+
   useEffect(() => {
-    if (configData?.rates) {
+    // Only load rates from DB once — never overwrite local edits after initial load
+    if (!hasLoadedRates.current && configData?.rates) {
       const r = configData.rates as any;
       if (r.categories) {
-        setRates(prev => ({
-          categories: r.categories || prev.categories,
-          constants: { ...prev.constants, ...(r.constants || {}) },
-          categoryOrder: r.categoryOrder || Object.keys(r.categories || prev.categories),
-        }));
+        hasLoadedRates.current = true;
+        setRates({
+          categories: r.categories,
+          constants: { ...{
+            VOLUME_DIVISOR: 28317,
+            CBM_TO_CAI_FACTOR: 35.3,
+            MINIMUM_CHARGE: 2000,
+            OVERSIZED_LIMIT: 300,
+            OVERSIZED_FEE: 800,
+            OVERWEIGHT_LIMIT: 100,
+            OVERWEIGHT_FEE: 800,
+          }, ...(r.constants || {}) },
+          categoryOrder: r.categoryOrder || Object.keys(r.categories),
+        });
       }
     }
-    // Load remote area zipcode config
-    if (remoteAreaConfig?.zones) {
-      const items: RemoteAreaItem[] = remoteAreaConfig.zones.map((z: any) => ({
-        id: z.id,
-        name: z.label,
-        fee: z.fee,
-        areas: z.zipCodes.length > 0 ? [] : ["一般地區"],
-        level: z.level,
-        zipCodes: z.zipCodes,
-      }));
-      if (items.length > 0) setRemoteAreas(items);
-    } else if (configData?.remoteAreas) {
-      const ra = configData.remoteAreas as Record<string, string[]>;
-      const items: RemoteAreaItem[] = Object.entries(ra).map(([fee, areas]) => ({
-        id: fee,
-        name: areas.join("/"),
-        fee: Number(fee),
-        areas,
-        level: "remote_1" as const,
-        zipCodes: [],
-      }));
-      if (items.length > 0) setRemoteAreas(items);
+    // Load remote area zipcode config (also only once)
+    if (!hasLoadedRemoteAreas.current) {
+      if (remoteAreaConfig?.zones) {
+        const items: RemoteAreaItem[] = remoteAreaConfig.zones.map((z: any) => ({
+          id: z.id,
+          name: z.label,
+          fee: z.fee,
+          areas: z.zipCodes.length > 0 ? [] : ["一般地區"],
+          level: z.level,
+          zipCodes: z.zipCodes,
+        }));
+        if (items.length > 0) {
+          hasLoadedRemoteAreas.current = true;
+          setRemoteAreas(items);
+        }
+      } else if (configData?.remoteAreas) {
+        const ra = configData.remoteAreas as Record<string, string[]>;
+        const items: RemoteAreaItem[] = Object.entries(ra).map(([fee, areas]) => ({
+          id: fee,
+          name: areas.join("/"),
+          fee: Number(fee),
+          areas,
+          level: "remote_1" as const,
+          zipCodes: [],
+        }));
+        if (items.length > 0) {
+          hasLoadedRemoteAreas.current = true;
+          setRemoteAreas(items);
+        }
+      }
     }
   }, [configData, remoteAreaConfig]);
 

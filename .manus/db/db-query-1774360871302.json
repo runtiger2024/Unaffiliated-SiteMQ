@@ -1,0 +1,22 @@
+{
+  "query": "SELECT settingKey, updatedAt FROM system_settings WHERE settingKey LIKE '%rate%' OR settingKey LIKE '%config%' OR settingKey LIKE '%remote%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT settingKey, updatedAt FROM system_settings WHERE settingKey LIKE '%rate%' OR settingKey LIKE '%config%' OR settingKey LIKE '%remote%';",
+  "rows": [
+    {
+      "settingKey": "furniture_config",
+      "updatedAt": "2026-03-13 03:34:54"
+    },
+    {
+      "settingKey": "feature_config",
+      "updatedAt": "2026-03-13 10:46:12"
+    },
+    {
+      "settingKey": "member_config",
+      "updatedAt": "2026-03-13 03:51:08"
+    }
+  ],
+  "messages": [],
+  "stdout": "settingKey\tupdatedAt\nfurniture_config\t2026-03-13 03:34:54\nfeature_config\t2026-03-13 10:46:12\nmember_config\t2026-03-13 03:51:08\n",
+  "stderr": "",
+  "execution_time_ms": 1580
+}

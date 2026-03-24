@@ -1420,3 +1420,8 @@
 - [x] Home.tsx 收費標準卡片動態套用品類顏色（取代硬編碼 CATEGORY_COLORS）
 - [x] 向後相容：舊品類（general/special_a/b/c）自動對映到原有顏色
 - [x] 撰寫 V64 測試（14 個測試全部通過）
+
+### V65 修復儲存費率無效問題
+- [x] 診斷儲存費率 API 失敗原因：useEffect 在 onSuccess invalidate 後重覆蓋本地 rates state
+- [x] 修復 AdminRates.tsx useEffect：加入 hasLoadedRates / hasLoadedRemoteAreas ref，確保只在首次載入時從 DB 同步資料
+- [x] 撰寫 V65 測試（9 個測試全部通過）
