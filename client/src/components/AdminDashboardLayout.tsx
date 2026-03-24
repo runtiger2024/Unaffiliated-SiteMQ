@@ -76,7 +76,7 @@ const menuItems = [
   { icon: CreditCard, label: "付款管理", path: "/admin/payments", perm: "payments" },
   { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers", perm: "transfers" },
   { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
-  { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings", perm: "ecpay_settings" },
+  { icon: CreditCard, label: "金流設定", path: "/admin/ecpay-settings", perm: "ecpay_settings", requiresEcpay: true },
   { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
@@ -146,16 +146,28 @@ function AdminDashboardContent({
   const { data: permissions, isLoading: permLoading, isError: permError } = trpc.adminRoles.myPermissions.useQuery(undefined, {
     retry: 2,
   });
+  // Fetch ecpayEnabled from feature_config
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const ecpayEnabled = useMemo(() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
+      return cfg?.ecpayEnabled !== false;
+    } catch { return true; }
+  }, [featureConfigSetting]);
   const filteredMenuItems = useMemo(() => {
     if (permLoading) return []; // Show nothing while loading
     // If permissions query failed or returned empty, fallback for admin role users
     if (!permissions || permissions.length === 0) {
       // Admin role users or owner should see all items
-      if (user?.role === 'admin') return menuItems;
+      if (user?.role === 'admin') return menuItems.filter(item => !('requiresEcpay' in item) || ecpayEnabled);
       return [];
     }
-    return menuItems.filter(item => hasPermission(permissions, item.perm as PermissionModule));
-  }, [permissions, permLoading, user?.role]);
+    return menuItems.filter(item =>
+      hasPermission(permissions, item.perm as PermissionModule) &&
+      (!('requiresEcpay' in item) || ecpayEnabled)
+    );
+  }, [permissions, permLoading, user?.role, ecpayEnabled]);
   // Fetch badge counts for sidebar red dots
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, {
     refetchInterval: 30000, // Refresh every 30 seconds

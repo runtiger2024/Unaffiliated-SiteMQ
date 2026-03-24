@@ -75,6 +75,7 @@ function AdminSettingsContent() {
 
   const [featureConfig, setFeatureConfig] = useState({
     walletEnabled: true,
+    ecpayEnabled: true,
     ecpayFeeRate: 0.03,
   });
 
@@ -383,6 +384,36 @@ function AdminSettingsContent() {
                 <div className="flex justify-end">
                   <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
                     {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存功能設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><CreditCard className="h-5 w-5 text-green-600" />綠界支付功能開關</CardTitle>
+                <CardDescription>一鍵開啟或關閉所有綠界相關功能，包含信用卡、ATM、超商付款選項及金流設定頁面</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用綠界支付</Label>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲値頁面將隱藏所有綠界付款選項，管理端側欄也將隱藏「金流設定」項目</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.ecpayEnabled !== false}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, ecpayEnabled: v }))}
+                  />
+                </div>
+                {featureConfig.ecpayEnabled === false && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>綠界支付已關閉。客戶端集運單和錢包儲値頁面將不顯示綠界付款選項，管理端側欄也將隱藏「金流設定」項目。即使客戶端嘗試呼叫綠界 API，後端也會拒絕處理。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存綠界開關設定
                   </Button>
                 </div>
               </CardContent>

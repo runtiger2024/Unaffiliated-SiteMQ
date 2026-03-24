@@ -178,15 +178,16 @@ function UserDashboardContent({
   const sidebarRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
 
-  // 讀取功能設定（錢包啟用開關）
+  // 讀取功能設定（錢包、綠界開關）
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const featureConfig = (() => {
     try {
       const raw = (featureConfigSetting as any)?.value;
-      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayFeeRate: 0.03 };
-    } catch { return { walletEnabled: true, ecpayFeeRate: 0.03 }; }
+      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
+    } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
   })();
   const walletEnabled = featureConfig.walletEnabled !== false;
+  const ecpayEnabled = featureConfig.ecpayEnabled !== false;
 
   // 紅點提醒計數（每 60 秒刷新一次）
   const { data: badgeCounts } = trpc.notifications.badgeCounts.useQuery(undefined, {

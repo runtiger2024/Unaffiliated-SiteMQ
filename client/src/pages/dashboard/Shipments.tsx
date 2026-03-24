@@ -382,6 +382,14 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: walletData } = trpc.wallet.my.useQuery();
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const ecpayEnabled = (() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
+      return cfg?.ecpayEnabled !== false;
+    } catch { return true; }
+  })();
   // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)
   const bankInfo = (() => {
     const raw = bankSetting?.value;
@@ -985,29 +993,29 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
                   <p className="text-xs text-muted-foreground mt-1">餘額：NT$ {walletBalance.toLocaleString()}</p>
                 </button>
                 {/* ECPay Credit */}
-                <button type="button"
+                {ecpayEnabled && <button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CREDIT" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CREDIT")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   信用卡付款
                   <p className="text-xs text-muted-foreground mt-1">綠界線上刷卡</p>
-                </button>
+                </button>}
                 {/* ECPay ATM */}
-                <button type="button"
+                {ecpayEnabled && <button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_ATM" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_ATM")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   ATM 轉帳
                   <p className="text-xs text-muted-foreground mt-1">綠界虛擬帳號</p>
-                </button>
+                </button>}
                 {/* ECPay CVS */}
-                <button type="button"
+                {ecpayEnabled && <button type="button"
                   className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CVS" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CVS")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   超商代碼繳費
                   <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
-                </button>
+                </button>}
               </div>
 
               {/* Wallet insufficient */}

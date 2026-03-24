@@ -6,6 +6,7 @@ import {
   updatePayment, listPayments,
   createBankTransfer, getBankTransferById, updateBankTransfer, listBankTransfers,
   getOrCreateWallet, atomicAddBalance, atomicDeductBalance, createTransaction,
+  getSettingByKey,
 } from "../db";
 import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
 import { storagePut } from "../storage";
@@ -15,6 +16,18 @@ function generateTradeNo() {
   const now = new Date();
   const ts = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}${String(now.getSeconds()).padStart(2, "0")}`;
   return `PG${ts}${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+/** 取得 feature_config 並回傳 ecpayEnabled 狀態（預設 true） */
+async function isEcpayEnabled(): Promise<boolean> {
+  try {
+    const raw = await getSettingByKey("feature_config");
+    if (!raw) return true;
+    const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
+    return val?.ecpayEnabled !== false;
+  } catch {
+    return true;
+  }
 }
 
 export const paymentRouter = router({
@@ -30,6 +43,11 @@ export const paymentRouter = router({
       clientBackUrl: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      // 檢查綠界支付開關
+      if (!(await isEcpayEnabled())) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "綠界支付功能目前已關閉，請改用其他付款方式" });
+      }
+
       const merchantTradeNo = generateTradeNo();
 
       // 儲存付款記錄

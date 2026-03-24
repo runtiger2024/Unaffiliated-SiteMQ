@@ -53,9 +53,10 @@ function WalletContent() {
   const featureConfig = (() => {
     try {
       const raw = (featureConfigSetting as any)?.value;
-      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayFeeRate: 0.03 };
-    } catch { return { walletEnabled: true, ecpayFeeRate: 0.03 }; }
+      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
+    } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
   })();
+  const ecpayEnabled: boolean = featureConfig.ecpayEnabled !== false;
   const ecpayFeeRate: number = featureConfig.ecpayFeeRate ?? 0.03;
   const isEcpayMethod = depositMethod !== "BANK_TRANSFER";
   const parsedAmount = parseFloat(depositAmount) || 0;
@@ -218,9 +219,11 @@ function WalletContent() {
                       <div className="grid grid-cols-2 gap-2 mt-2">
                         {[
                           { value: "BANK_TRANSFER", icon: Building2, label: "銀行轉帳", desc: "管理員審核後入帳" },
-                          { value: "ECPAY_CREDIT", icon: CreditCard, label: "信用卡", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
-                          { value: "ECPAY_ATM", icon: Building2, label: "ATM 轉帳", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
-                          { value: "ECPAY_CVS", icon: CreditCard, label: "超商代碼", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                          ...(ecpayEnabled ? [
+                            { value: "ECPAY_CREDIT", icon: CreditCard, label: "信用卡", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                            { value: "ECPAY_ATM", icon: Building2, label: "ATM 轉帳", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                            { value: "ECPAY_CVS", icon: CreditCard, label: "超商代碼", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                          ] : []),
                         ].map(opt => (
                           <button
                             key={opt.value}

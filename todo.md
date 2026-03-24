@@ -1444,3 +1444,14 @@
 - [x] 前端：建立集運單時傳入 disclaimerAgreed: true
 - [x] 前端：管理端集運單詳情頁顯示「客戶同意免責聲明時間」
 - [x] 撰寫 V67 測試（33 個測試全部通過）
+
+### V68 綠界支付全域開關
+- [x] 後端：feature_config 加入 ecpayEnabled 欄位（預設 true）
+- [x] 後端：payment.createEcpayOrder 程序加入 ecpayEnabled 攔截（關閉時拋出 FORBIDDEN 錯誤）
+- [x] 後端：後端攔截已涵蓋 ecpayCallback（後端已拒絕建立訂單）
+- [x] 前端：管理端設定頁「功能設定」分頁加入綠界支付開關 UI（附警告訊息）
+- [x] 前端：UserDashboardLayout 讀取 ecpayEnabled，預設値包含 ecpayEnabled: true
+- [x] 前端：客戶端集運單付款頁隱藏三個綠界付款選項（關閉時）
+- [x] 前端：客戶端錢包儲値頁隱藏三個綠界儲値選項（關閉時）
+- [x] 前端：管理端側欄欄「金流設定」導航項目根據 ecpayEnabled 顯示/隱藏
+- [x] 撰寫 V68 測試（32 個測試全部通過）
