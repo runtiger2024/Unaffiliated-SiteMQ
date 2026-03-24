@@ -86,6 +86,8 @@ function ShipmentsContent() {
   const [preSelectedPkgIds, setPreSelectedPkgIds] = useState<number[]>([]);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
+  const [showDisclaimer, setShowDisclaimer] = useState(false);
+  const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
 
   // Handle URL params: ?create=1&packageIds=1,2,3 and ?payment=success/failed
   useEffect(() => {
@@ -96,7 +98,7 @@ function ShipmentsContent() {
         const pkgIds = ids.split(",").map(Number).filter(Boolean);
         setPreSelectedPkgIds(pkgIds);
       }
-      setShowCreate(true);
+      setShowDisclaimer(true);
       navigate("/dashboard/shipments", { replace: true });
     }
     // Handle ECPay payment result redirect
@@ -198,10 +200,57 @@ function ShipmentsContent() {
           <h1 className="text-2xl font-bold tracking-tight">集運單</h1>
           <p className="text-muted-foreground">選擇已入庫包裹建立集運，系統將自動計算費用</p>
         </div>
+        {/* Disclaimer Dialog */}
+        <Dialog open={showDisclaimer} onOpenChange={(o) => { setShowDisclaimer(o); if (!o) setDisclaimerAgreed(false); }}>
+          <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-amber-600">
+                <ShieldAlert className="h-5 w-5" />
+                免責聲明
+              </DialogTitle>
+              <DialogDescription>下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 text-sm">
+              {[
+                { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" },
+                { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" },
+                { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" },
+                { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" },
+                { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
+                { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
+              ].map(({ num, text }) => (
+                <div key={num} className="flex gap-3 p-3 rounded-lg bg-muted/50 border border-border">
+                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-amber-100 text-amber-700 text-xs font-bold flex items-center justify-center mt-0.5">{num}</span>
+                  <p className="text-muted-foreground leading-relaxed">{text}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex items-start gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 mt-2">
+              <Checkbox
+                id="disclaimer-agree"
+                checked={disclaimerAgreed}
+                onCheckedChange={(v) => setDisclaimerAgreed(!!v)}
+                className="mt-0.5"
+              />
+              <label htmlFor="disclaimer-agree" className="text-sm font-medium cursor-pointer leading-relaxed">
+                我已詳細閱讀並充分理解以上免責聲明，同意接受上述所有條款約定。
+              </label>
+            </div>
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); }}>取消</Button>
+              <Button
+                disabled={!disclaimerAgreed}
+                onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); setShowCreate(true); }}
+              >
+                同意並繼續
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* Create Shipment Dialog */}
+        <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />建立集運單</Button>
         <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); }}>
-          <DialogTrigger asChild>
-            <Button><Plus className="h-4 w-4 mr-1" />建立集運單</Button>
-          </DialogTrigger>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
             <DialogTitle className="sr-only">建立集運單</DialogTitle>
             <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
@@ -271,7 +320,7 @@ function ShipmentsContent() {
         <div className="text-center py-20">
           <Truck className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
           <p className="text-muted-foreground mb-4">暫無集運單</p>
-          <Button onClick={() => setShowCreate(true)}><Plus className="h-4 w-4 mr-1" />建立第一個集運單</Button>
+          <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />建立第一個集運單</Button>
         </div>
       )}
 

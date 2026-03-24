@@ -1425,3 +1425,11 @@
 - [x] 診斷儲存費率 API 失敗原因：useEffect 在 onSuccess invalidate 後重覆蓋本地 rates state
 - [x] 修復 AdminRates.tsx useEffect：加入 hasLoadedRates / hasLoadedRemoteAreas ref，確保只在首次載入時從 DB 同步資料
 - [x] 撰寫 V65 測試（9 個測試全部通過）
+
+### V66 彈窗修復與免責聲明
+- [x] 修復 AdminPackages 新增包裹彈窗無法滾動問題（加入 max-h-[85vh] overflow-y-auto）
+- [x] 客戶端建立集運單前加入免責聲明同意彈窗（含 6 條款項）
+- [x] 免責聲明彈窗：客戶勾選同意後才能繼續操作
+- [x] 修復空狀態「建立第一個集運單」按鈕也先顯示免責聲明
+- [x] 修復 URL 參數跳轉流程也先顯示免責聲明
+- [x] 撰寫 V66 測試（13 個測試全部通過）
