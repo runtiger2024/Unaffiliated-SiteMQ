@@ -350,11 +350,12 @@ function AdminShipmentsContent() {
                       setEditItem(s);
                       setEditForm({
                         status: s.status, adminNote: s.adminNote ?? "",
-                        totalCost: s.totalCost ?? "", totalWeight: s.totalWeight ?? "",
-                        totalCbm: s.totalCbm ?? "",
+                        totalCost: s.totalCost != null ? String(s.totalCost) : "",
+                        totalWeight: s.totalWeight != null ? String(s.totalWeight) : "",
+                        totalCbm: s.totalCbm != null ? String(s.totalCbm) : "",
                         trackingNumberTW: s.trackingNumberTW ?? "",
                         loadingDate: s.loadingDate ? new Date(s.loadingDate).toISOString().split("T")[0] : "",
-                        feeAdjustNote: s.feeAdjustNote ?? "",
+                        feeAdjustNote: "",
                       });
                     }} title="編輯"><Edit className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
@@ -440,8 +441,13 @@ function AdminShipmentsContent() {
                 {editItem.totalCost && <p className="text-xs mt-1">目前費用：<span className="font-medium text-primary">NT$ {Number(editItem.totalCost).toLocaleString()}</span></p>}
               </div>
             )}
-            {/* Fee Adjust Note */}
-            {editForm.totalCost !== String(editItem?.totalCost ?? "") && (
+            {/* Fee Adjust Note - only show when cost is actually changed */}
+            {(() => {
+              const originalCost = editItem?.totalCost != null ? parseFloat(String(editItem.totalCost)) : NaN;
+              const currentCost = editForm.totalCost !== "" ? parseFloat(editForm.totalCost) : NaN;
+              const costChanged = !isNaN(originalCost) && !isNaN(currentCost) && originalCost !== currentCost;
+              return costChanged;
+            })() && (
               <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-amber-700 text-sm font-medium">
                   <span>⚠</span> 價格調整備註
@@ -463,7 +469,9 @@ function AdminShipmentsContent() {
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
               <Button onClick={() => {
-                const costChanged = editForm.totalCost !== String(editItem?.totalCost ?? "");
+                const originalCost = editItem?.totalCost != null ? parseFloat(String(editItem.totalCost)) : NaN;
+                const currentCost = editForm.totalCost !== "" ? parseFloat(editForm.totalCost) : NaN;
+                const costChanged = !isNaN(originalCost) && !isNaN(currentCost) && originalCost !== currentCost;
                 if (costChanged && !editForm.feeAdjustNote.trim()) {
                   toast.error("調整價格時必須填寫調整原因");
                   return;
