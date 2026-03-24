@@ -1481,3 +1481,13 @@
 - [x] 修復：AdminEcpaySettings 標題確認為「金流設定」，只保留綠界相關設定
 - [x] 確認所有 API 設定頁面路由正確且可存取
 - [x] 撰寫 V71 測試（26 個測試全部通過）
+
+### V72 改善集運單列印/報關彈窗（方案 A）
+- [x] 調查：根本原因確認（測試資料無包裹關聯，不是代碼 bug）
+- [x] 改善「無包裹資料」提示：顯示 packageCount 及說明文字
+- [x] ShipmentPrintContent：加入包裹照片顯示（warehouseImages/productImages 縮圖）
+- [x] ShipmentPrintContent：商品連結欄位已包含在包裹明細表格中
+- [x] CustomsPrintContent：加入包裹照片縮圖（報關參考）
+- [x] CustomsPrintContent：商品連結欄位已包含在貨物明細表格中
+- [x] batchUpdateStatus TypeScript 零錯誤（npx tsc --noEmit 確認，LSP 快取問題）
+- [x] 撰寫 V72 測試（29 個測試全部通過）

@@ -1,0 +1,16 @@
+{
+  "query": "SELECT \n  (SELECT COUNT(*) FROM packages) as total_packages,\n  (SELECT COUNT(*) FROM packages WHERE shipmentId IS NOT NULL) as packages_with_shipment,\n  (SELECT COUNT(*) FROM shipments) as total_shipments,\n  (SELECT COUNT(*) FROM packages WHERE status = 'SHIPPED') as shipped_packages;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT \n  (SELECT COUNT(*) FROM packages) as total_packages,\n  (SELECT COUNT(*) FROM packages WHERE shipmentId IS NOT NULL) as packages_with_shipment,\n  (SELECT COUNT(*) FROM shipments) as total_shipments,\n  (SELECT COUNT(*) FROM packages WHERE status = 'SHIPPED') as shipped_packages;",
+  "rows": [
+    {
+      "total_packages": "2",
+      "packages_with_shipment": "0",
+      "total_shipments": "4",
+      "shipped_packages": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "total_packages\tpackages_with_shipment\ttotal_shipments\tshipped_packages\n2\t0\t4\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1706
+}

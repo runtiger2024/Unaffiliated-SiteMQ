@@ -1298,10 +1298,36 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
       </table>
 
       {/* Packages Detail */}
-      <h2 style={{ fontSize: "12px", margin: "10px 0 5px", background: "#333", color: "#fff", padding: "3px 8px", letterSpacing: "1px" }}>▌ 包裹明細（共 {pkgs.length} 件）</h2>
+      <h2 style={{ fontSize: "12px", margin: "10px 0 5px", background: "#333", color: "#fff", padding: "3px 8px", letterSpacing: "1px" }}>▌ 包裹明細（共 {pkgs.length > 0 ? pkgs.length : (detail.packageCount ?? 0)} 件）</h2>
       {pkgs.length === 0 ? (
-        <p style={{ color: "#888", fontSize: "12px", padding: "8px" }}>暫無包裹資料</p>
+        <div style={{ color: "#666", fontSize: "12px", padding: "10px", background: "#fafafa", border: "1px solid #eee", borderRadius: "4px", marginBottom: "10px" }}>
+          <p style={{ margin: "0 0 4px", fontWeight: 600 }}>包裹資料尚未同步</p>
+          <p style={{ margin: "0", color: "#888" }}>此集運單包含 {detail.packageCount ?? 0} 件包裹，包裹詳細資料將在系統完成同步後顯示。如需查看包裹明細，請至集運單詳情頁確認。</p>
+        </div>
       ) : (
+        <>
+        {/* Package Photos */}
+        {pkgs.some((p: any) => (p.warehouseImages?.length > 0) || (p.productImages?.length > 0)) && (
+          <div style={{ marginBottom: "10px" }}>
+            <div style={{ fontSize: "11px", color: "#555", marginBottom: "6px", fontWeight: 600 }}>包裹照片</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+              {pkgs.flatMap((pkg: any) => [
+                ...(pkg.warehouseImages ?? []).slice(0, 2).map((url: string, i: number) => (
+                  <div key={`wh-${pkg.id}-${i}`} style={{ textAlign: "center" }}>
+                    <img src={url} alt="倉庫照" style={{ width: "80px", height: "80px", objectFit: "cover", border: "1px solid #ccc", borderRadius: "3px" }} />
+                    <div style={{ fontSize: "9px", color: "#888", marginTop: "2px" }}>{pkg.trackingNumber?.slice(-6) || pkg.id}</div>
+                  </div>
+                )),
+                ...(pkg.productImages ?? []).slice(0, 1).map((url: string, i: number) => (
+                  <div key={`pi-${pkg.id}-${i}`} style={{ textAlign: "center" }}>
+                    <img src={url} alt="商品照" style={{ width: "80px", height: "80px", objectFit: "cover", border: "1px solid #ccc", borderRadius: "3px" }} />
+                    <div style={{ fontSize: "9px", color: "#888", marginTop: "2px" }}>{pkg.trackingNumber?.slice(-6) || pkg.id}</div>
+                  </div>
+                )),
+              ])}
+            </div>
+          </div>
+        )}
         <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 10px" }}>
           <thead>
             <tr>
@@ -1320,6 +1346,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
             {pkgs.flatMap((pkg: any, idx: number) => buildPkgRows(pkg, idx))}
           </tbody>
         </table>
+        </>
       )}
 
       {/* Summary Row */}
@@ -1475,10 +1502,36 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
       </table>
 
       {/* Goods Detail */}
-      <h2 style={{ fontSize: "12px", margin: "10px 0 5px", background: "#333", color: "#fff", padding: "3px 8px", letterSpacing: "1px" }}>▌ 貨物明細</h2>
+      <h2 style={{ fontSize: "12px", margin: "10px 0 5px", background: "#333", color: "#fff", padding: "3px 8px", letterSpacing: "1px" }}>▌ 貨物明細（共 {pkgs.length > 0 ? pkgs.length : (detail.packageCount ?? 0)} 件）</h2>
       {pkgs.length === 0 ? (
-        <p style={{ color: "#888", fontSize: "12px", padding: "8px" }}>暫無包裹資料</p>
+        <div style={{ color: "#666", fontSize: "12px", padding: "10px", background: "#fafafa", border: "1px solid #eee", borderRadius: "4px", marginBottom: "10px" }}>
+          <p style={{ margin: "0 0 4px", fontWeight: 600 }}>包裹資料尚未同步</p>
+          <p style={{ margin: "0", color: "#888" }}>此集運單包含 {detail.packageCount ?? 0} 件包裹，包裹詳細資料將在系統完成同步後顯示。</p>
+        </div>
       ) : (
+        <>
+        {/* Package Photos for customs */}
+        {pkgs.some((p: any) => (p.warehouseImages?.length > 0) || (p.productImages?.length > 0)) && (
+          <div style={{ marginBottom: "10px" }}>
+            <div style={{ fontSize: "11px", color: "#555", marginBottom: "6px", fontWeight: 600 }}>包裹照片（報關參考）</div>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+              {pkgs.flatMap((pkg: any) => [
+                ...(pkg.warehouseImages ?? []).slice(0, 2).map((url: string, i: number) => (
+                  <div key={`cwh-${pkg.id}-${i}`} style={{ textAlign: "center" }}>
+                    <img src={url} alt="倉庫照" style={{ width: "70px", height: "70px", objectFit: "cover", border: "1px solid #ccc", borderRadius: "3px" }} />
+                    <div style={{ fontSize: "9px", color: "#888", marginTop: "2px" }}>{pkg.trackingNumber?.slice(-6) || pkg.id}</div>
+                  </div>
+                )),
+                ...(pkg.productImages ?? []).slice(0, 1).map((url: string, i: number) => (
+                  <div key={`cpi-${pkg.id}-${i}`} style={{ textAlign: "center" }}>
+                    <img src={url} alt="商品照" style={{ width: "70px", height: "70px", objectFit: "cover", border: "1px solid #ccc", borderRadius: "3px" }} />
+                    <div style={{ fontSize: "9px", color: "#888", marginTop: "2px" }}>{pkg.trackingNumber?.slice(-6) || pkg.id}</div>
+                  </div>
+                )),
+              ])}
+            </div>
+          </div>
+        )}
         <table style={{ width: "100%", borderCollapse: "collapse", margin: "0 0 10px" }}>
           <thead>
             <tr>
@@ -1497,6 +1550,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
             {pkgs.flatMap((pkg: any, idx: number) => buildCustomsRows(pkg, idx))}
           </tbody>
         </table>
+        </>
       )}
 
       {/* Transport Info */}
