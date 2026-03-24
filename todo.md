@@ -1412,3 +1412,11 @@
 - [x] 修復 AdminSettings.tsx / AdminLineSettings.tsx 的 JSON.stringify 問題（smtp_config、line_push_settings）
 - [x] 修復 referral.ts 的 member_config 双格式處理
 - [x] 撰寫 V63 測試（16 個測試全部通過）
+
+### V64 品類顏色自訂功能
+- [x] 擴充 CategoryRate 型別加入 color 欄位（預設顏色 key）
+- [x] AdminRates 品類對話框加入顏色選擇器（9 種顏色 + 即時預覽卡片）
+- [x] 品類列表顯示顏色小圓點預覽
+- [x] Home.tsx 收費標準卡片動態套用品類顏色（取代硬編碼 CATEGORY_COLORS）
+- [x] 向後相容：舊品類（general/special_a/b/c）自動對映到原有顏色
+- [x] 撰寫 V64 測試（14 個測試全部通過）

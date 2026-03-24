@@ -391,14 +391,28 @@ function WarehouseCard({ info }: { info: any }) {
 }
 
 // ─── Rate Table ───
-// Category color config for visual distinction
-const CATEGORY_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-  general:   { bg: "bg-blue-50 dark:bg-blue-950/30",   text: "text-blue-700 dark:text-blue-300",   border: "border-blue-200 dark:border-blue-800",   dot: "bg-blue-500" },
-  special_a: { bg: "bg-amber-50 dark:bg-amber-950/30", text: "text-amber-700 dark:text-amber-300", border: "border-amber-200 dark:border-amber-800", dot: "bg-amber-500" },
-  special_b: { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500" },
-  special_c: { bg: "bg-red-50 dark:bg-red-950/30",     text: "text-red-700 dark:text-red-300",     border: "border-red-200 dark:border-red-800",     dot: "bg-red-500" },
+// Dynamic color palette — must stay in sync with PRESET_COLORS in AdminRates.tsx
+const DYNAMIC_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
+  blue:    { bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500" },
+  amber:   { bg: "bg-amber-50 dark:bg-amber-950/30",   text: "text-amber-700 dark:text-amber-300",   border: "border-amber-200 dark:border-amber-800",   dot: "bg-amber-500" },
+  purple:  { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500" },
+  red:     { bg: "bg-red-50 dark:bg-red-950/30",       text: "text-red-700 dark:text-red-300",       border: "border-red-200 dark:border-red-800",       dot: "bg-red-500" },
+  emerald: { bg: "bg-emerald-50 dark:bg-emerald-950/30", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800", dot: "bg-emerald-500" },
+  rose:    { bg: "bg-rose-50 dark:bg-rose-950/30",     text: "text-rose-700 dark:text-rose-300",     border: "border-rose-200 dark:border-rose-800",     dot: "bg-rose-500" },
+  cyan:    { bg: "bg-cyan-50 dark:bg-cyan-950/30",     text: "text-cyan-700 dark:text-cyan-300",     border: "border-cyan-200 dark:border-cyan-800",     dot: "bg-cyan-500" },
+  orange:  { bg: "bg-orange-50 dark:bg-orange-950/30", text: "text-orange-700 dark:text-orange-300", border: "border-orange-200 dark:border-orange-800", dot: "bg-orange-500" },
+  gray:    { bg: "bg-muted/40",                        text: "text-foreground",                     border: "border-border",                           dot: "bg-muted-foreground" },
 };
-const DEFAULT_COLOR = { bg: "bg-muted/40", text: "text-foreground", border: "border-border", dot: "bg-muted-foreground" };
+// Legacy key → color mapping for backward compatibility (categories without a color field)
+const LEGACY_COLOR_MAP: Record<string, string> = {
+  general: "blue", special_a: "amber", special_b: "purple", special_c: "red",
+};
+const DEFAULT_COLOR = DYNAMIC_COLORS.gray;
+
+function getCatColor(key: string, cat: CategoryRate) {
+  const colorKey = (cat as any).color || LEGACY_COLOR_MAP[key] || "gray";
+  return DYNAMIC_COLORS[colorKey] || DEFAULT_COLOR;
+}
 
 function RateTable({ categories, categoryOrder }: { categories: Record<string, CategoryRate>; categoryOrder: string[] }) {
   const [expanded, setExpanded] = useState(true);
@@ -427,7 +441,7 @@ function RateTable({ categories, categoryOrder }: { categories: Record<string, C
             {orderedKeys.map((key, idx) => {
               const cat = categories[key];
               if (!cat) return null;
-              const colors = CATEGORY_COLORS[key] || DEFAULT_COLOR;
+              const colors = getCatColor(key, cat);
               return (
                 <div key={key} className={`rounded-lg border p-3 ${colors.bg} ${colors.border}`}>
                   <div className="flex items-center justify-between mb-1.5">

@@ -28,6 +28,33 @@ interface CategoryRate {
   description: string;
   weightRate: number;
   volumeRate: number;
+  color?: string; // color key from PRESET_COLORS, e.g. "blue", "amber", "purple"
+}
+
+// ─── Preset color palette for category cards ───
+const PRESET_COLORS: Record<string, { label: string; bg: string; text: string; border: string; dot: string; preview: string }> = {
+  blue:   { label: "蓝色",   bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500",   preview: "#3b82f6" },
+  amber:  { label: "琥珀黃", bg: "bg-amber-50 dark:bg-amber-950/30",   text: "text-amber-700 dark:text-amber-300",   border: "border-amber-200 dark:border-amber-800",   dot: "bg-amber-500",  preview: "#f59e0b" },
+  purple: { label: "紫色",   bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500", preview: "#a855f7" },
+  red:    { label: "紅色",   bg: "bg-red-50 dark:bg-red-950/30",       text: "text-red-700 dark:text-red-300",       border: "border-red-200 dark:border-red-800",       dot: "bg-red-500",    preview: "#ef4444" },
+  emerald:{ label: "綠色",   bg: "bg-emerald-50 dark:bg-emerald-950/30", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800", dot: "bg-emerald-500", preview: "#10b981" },
+  rose:   { label: "玫瑰",   bg: "bg-rose-50 dark:bg-rose-950/30",     text: "text-rose-700 dark:text-rose-300",     border: "border-rose-200 dark:border-rose-800",     dot: "bg-rose-500",   preview: "#f43f5e" },
+  cyan:   { label: "青色",   bg: "bg-cyan-50 dark:bg-cyan-950/30",     text: "text-cyan-700 dark:text-cyan-300",     border: "border-cyan-200 dark:border-cyan-800",     dot: "bg-cyan-500",   preview: "#06b6d4" },
+  orange: { label: "橙色",   bg: "bg-orange-50 dark:bg-orange-950/30", text: "text-orange-700 dark:text-orange-300", border: "border-orange-200 dark:border-orange-800", dot: "bg-orange-500", preview: "#f97316" },
+  gray:   { label: "灰色",   bg: "bg-muted/40",                        text: "text-foreground",                     border: "border-border",                           dot: "bg-muted-foreground", preview: "#6b7280" },
+};
+
+// Default color assignments for legacy keys
+const LEGACY_COLOR_MAP: Record<string, string> = {
+  general: "blue",
+  special_a: "amber",
+  special_b: "purple",
+  special_c: "red",
+};
+
+function getCategoryColor(key: string, cat: CategoryRate) {
+  const colorKey = cat.color || LEGACY_COLOR_MAP[key] || "gray";
+  return PRESET_COLORS[colorKey] || PRESET_COLORS.gray;
 }
 
 interface RatesConfig {
@@ -84,6 +111,7 @@ function AdminRatesContent() {
     description: "",
     weightRate: 0,
     volumeRate: 0,
+    color: "blue",
   });
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
 
@@ -195,7 +223,7 @@ function AdminRatesContent() {
   // ─── Category CRUD ───
   const openAddCategory = () => {
     setEditingCategoryKey(null);
-    setCategoryForm({ key: "", name: "", description: "", weightRate: 0, volumeRate: 0 });
+    setCategoryForm({ key: "", name: "", description: "", weightRate: 0, volumeRate: 0, color: "blue" });
     setShowCategoryDialog(true);
   };
 
@@ -209,6 +237,7 @@ function AdminRatesContent() {
       description: cat.description,
       weightRate: cat.weightRate,
       volumeRate: cat.volumeRate,
+      color: cat.color || LEGACY_COLOR_MAP[key] || "gray",
     });
     setShowCategoryDialog(true);
   };
@@ -228,6 +257,7 @@ function AdminRatesContent() {
       description: categoryForm.description.trim(),
       weightRate: categoryForm.weightRate,
       volumeRate: categoryForm.volumeRate,
+      color: categoryForm.color || "gray",
     };
 
     if (editingCategoryKey) {
@@ -398,6 +428,11 @@ function AdminRatesContent() {
                       {/* Category Info */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
+                          {/* Color dot preview */}
+                          <span
+                            className={`w-3 h-3 rounded-full flex-shrink-0 ${getCategoryColor(key, cat).dot}`}
+                            title={`顏色：${PRESET_COLORS[cat.color || LEGACY_COLOR_MAP[key] || "gray"]?.label || "灰色"}`}
+                          />
                           <span className="font-semibold text-sm">{cat.name}</span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono">{key}</span>
                         </div>
@@ -777,6 +812,57 @@ function AdminRatesContent() {
                     placeholder="125"
                   />
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/材</span>
+                </div>
+              </div>
+            </div>
+            {/* ─── Color Picker ─── */}
+            <div>
+              <Label className="flex items-center gap-1.5 mb-2">
+                <span
+                  className="w-3.5 h-3.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: PRESET_COLORS[categoryForm.color]?.preview || "#6b7280" }}
+                />
+                卡片顏色
+                <span className="text-xs text-muted-foreground ml-1">(在客戶端收費標準顯示)</span>
+              </Label>
+              <div className="grid grid-cols-9 gap-1.5">
+                {Object.entries(PRESET_COLORS).map(([colorKey, colorDef]) => (
+                  <button
+                    key={colorKey}
+                    type="button"
+                    title={colorDef.label}
+                    onClick={() => setCategoryForm(prev => ({ ...prev, color: colorKey }))}
+                    className={`w-7 h-7 rounded-full transition-all focus:outline-none ${
+                      categoryForm.color === colorKey
+                        ? "ring-2 ring-offset-2 ring-foreground scale-110"
+                        : "hover:scale-110 opacity-80 hover:opacity-100"
+                    }`}
+                    style={{ backgroundColor: colorDef.preview }}
+                  />
+                ))}
+              </div>
+              {/* Preview card */}
+              <div className={`mt-3 rounded-lg border p-2.5 ${PRESET_COLORS[categoryForm.color]?.bg || "bg-muted/40"} ${PRESET_COLORS[categoryForm.color]?.border || "border-border"}`}>
+                <div className="flex items-center gap-1.5">
+                  <div className={`w-2 h-2 rounded-full ${PRESET_COLORS[categoryForm.color]?.dot || "bg-muted-foreground"}`} />
+                  <span className={`text-xs font-bold ${PRESET_COLORS[categoryForm.color]?.text || "text-foreground"}`}>
+                    {categoryForm.name || "品類名稱"}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground ml-auto">預覽</span>
+                </div>
+                <div className="flex gap-2 mt-1.5">
+                  <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
+                    <div className="text-[9px] text-muted-foreground">重量</div>
+                    <div className={`text-xs font-bold font-mono ${PRESET_COLORS[categoryForm.color]?.text || "text-foreground"}`}>
+                      ${categoryForm.weightRate || 0}<span className="text-[9px] font-normal">/kg</span>
+                    </div>
+                  </div>
+                  <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
+                    <div className="text-[9px] text-muted-foreground">材積</div>
+                    <div className={`text-xs font-bold font-mono ${PRESET_COLORS[categoryForm.color]?.text || "text-foreground"}`}>
+                      ${categoryForm.volumeRate || 0}<span className="text-[9px] font-normal">/材</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
