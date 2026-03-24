@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle, Download, RefreshCw } from "lucide-react";
+import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Plus, Minus, Trash2, KeyRound, AlertTriangle, Download, RefreshCw, GitMerge } from "lucide-react";
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -133,6 +133,33 @@ function AdminUsersContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  // Merge accounts
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [mergeSourceSearch, setMergeSourceSearch] = useState("");
+  const [mergeTargetSearch, setMergeTargetSearch] = useState("");
+  const [mergeSourceUser, setMergeSourceUser] = useState<any>(null);
+  const [mergeTargetUser, setMergeTargetUser] = useState<any>(null);
+  const { data: mergeSourceResults } = trpc.admin.users.searchByKeyword.useQuery(
+    { keyword: mergeSourceSearch },
+    { enabled: mergeSourceSearch.length >= 2 }
+  );
+  const { data: mergeTargetResults } = trpc.admin.users.searchByKeyword.useQuery(
+    { keyword: mergeTargetSearch },
+    { enabled: mergeTargetSearch.length >= 2 }
+  );
+  const mergeAccountsMutation = trpc.admin.users.mergeAccounts.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      setMergeOpen(false);
+      setMergeSourceSearch("");
+      setMergeTargetSearch("");
+      setMergeSourceUser(null);
+      setMergeTargetUser(null);
+      utils.admin.users.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   // Reset password
   const [resetPasswordItem, setResetPasswordItem] = useState<any>(null);
   const resetPasswordMutation = trpc.admin.users.resetPassword.useMutation({
@@ -217,6 +244,10 @@ function AdminUsersContent() {
             <SelectItem value="no">未綁定 LINE</SelectItem>
           </SelectContent>
         </Select>
+        <Button variant="outline" className="gap-2 border-violet-400 text-violet-700 hover:bg-violet-50" onClick={() => setMergeOpen(true)}>
+          <GitMerge className="h-4 w-4" />
+          帳號合併
+        </Button>
       </div>
 
       {isLoading ? (
@@ -651,6 +682,127 @@ function AdminUsersContent() {
             >
               {adjustWalletMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
               確認調整
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Merge Accounts Dialog */}
+      <Dialog open={mergeOpen} onOpenChange={(o) => { if (!o) { setMergeOpen(false); setMergeSourceSearch(""); setMergeTargetSearch(""); setMergeSourceUser(null); setMergeTargetUser(null); } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-violet-700">
+              <GitMerge className="h-5 w-5" />
+              帳號合併工具
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-5">
+            <div className="bg-violet-50 border border-violet-200 rounded-lg p-3 text-sm text-violet-800">
+              <p className="font-medium mb-1">使用說明</p>
+              <p className="text-xs">將「來源帳號」的所有包裹、集運單、錢包餘額、收件人等資料，全部轉移到「目標帳號」，並刪除來源帳號。適用於舊 Email 帳號與新 LINE 帳號的合併。</p>
+            </div>
+
+            {/* Source account */}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">來源帳號（將被刪除）</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  placeholder="搜尋 Email、姓名或會員編號..."
+                  value={mergeSourceSearch}
+                  onChange={(e) => { setMergeSourceSearch(e.target.value); setMergeSourceUser(null); }}
+                />
+              </div>
+              {mergeSourceSearch.length >= 2 && mergeSourceResults && !mergeSourceUser && (
+                <div className="border rounded-lg divide-y max-h-40 overflow-y-auto">
+                  {(mergeSourceResults as any[]).length === 0 ? (
+                    <p className="text-xs text-muted-foreground p-3">找不到符合的帳號</p>
+                  ) : (mergeSourceResults as any[]).map((u: any) => (
+                    <button key={u.id} className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeSourceUser(u); setMergeSourceSearch(u.email || u.name || ""); }}>
+                      <span className="font-medium">{u.name || "(無名稱)"}</span>
+                      <span className="text-muted-foreground ml-2 text-xs">{u.email}</span>
+                      <span className="text-primary ml-2 text-xs font-mono">{u.memberNo}</span>
+                      {u.lineUserId && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 rounded">LINE</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {mergeSourceUser && (
+                <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg p-2.5 text-sm">
+                  <div className="flex-1">
+                    <span className="font-medium text-red-800">{mergeSourceUser.name || "(無名稱)"}</span>
+                    <span className="text-red-600 ml-2 text-xs">{mergeSourceUser.email}</span>
+                    <span className="text-red-500 ml-2 text-xs font-mono">{mergeSourceUser.memberNo}</span>
+                    {mergeSourceUser.lineUserId && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 rounded">LINE</span>}
+                  </div>
+                  <button className="text-red-400 hover:text-red-600 text-xs" onClick={() => { setMergeSourceUser(null); setMergeSourceSearch(""); }}>✕</button>
+                </div>
+              )}
+            </div>
+
+            {/* Target account */}
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">目標帳號（資料保留到此帳號）</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  placeholder="搜尋 Email、姓名或會員編號..."
+                  value={mergeTargetSearch}
+                  onChange={(e) => { setMergeTargetSearch(e.target.value); setMergeTargetUser(null); }}
+                />
+              </div>
+              {mergeTargetSearch.length >= 2 && mergeTargetResults && !mergeTargetUser && (
+                <div className="border rounded-lg divide-y max-h-40 overflow-y-auto">
+                  {(mergeTargetResults as any[]).length === 0 ? (
+                    <p className="text-xs text-muted-foreground p-3">找不到符合的帳號</p>
+                  ) : (mergeTargetResults as any[]).map((u: any) => (
+                    <button key={u.id} className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeTargetUser(u); setMergeTargetSearch(u.email || u.name || ""); }}>
+                      <span className="font-medium">{u.name || "(無名稱)"}</span>
+                      <span className="text-muted-foreground ml-2 text-xs">{u.email}</span>
+                      <span className="text-primary ml-2 text-xs font-mono">{u.memberNo}</span>
+                      {u.lineUserId && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 rounded">LINE</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {mergeTargetUser && (
+                <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-lg p-2.5 text-sm">
+                  <div className="flex-1">
+                    <span className="font-medium text-green-800">{mergeTargetUser.name || "(無名稱)"}</span>
+                    <span className="text-green-600 ml-2 text-xs">{mergeTargetUser.email}</span>
+                    <span className="text-green-500 ml-2 text-xs font-mono">{mergeTargetUser.memberNo}</span>
+                    {mergeTargetUser.lineUserId && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 rounded">LINE</span>}
+                  </div>
+                  <button className="text-green-400 hover:text-green-600 text-xs" onClick={() => { setMergeTargetUser(null); setMergeTargetSearch(""); }}>✕</button>
+                </div>
+              )}
+            </div>
+
+            {/* Merge preview */}
+            {mergeSourceUser && mergeTargetUser && mergeSourceUser.id !== mergeTargetUser.id && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+                <p className="font-medium mb-1">合併確認</p>
+                <p className="text-xs">將把 <strong>{mergeSourceUser.name || mergeSourceUser.email}</strong> 的所有資料轉移到 <strong>{mergeTargetUser.name || mergeTargetUser.email}</strong>，並永久刪除來源帳號。此操作無法復原。</p>
+              </div>
+            )}
+            {mergeSourceUser && mergeTargetUser && mergeSourceUser.id === mergeTargetUser.id && (
+              <p className="text-sm text-red-600">⚠️ 來源帳號與目標帳號不能相同</p>
+            )}
+          </div>
+          <DialogFooter>
+            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button
+              className="bg-violet-600 hover:bg-violet-700"
+              disabled={!mergeSourceUser || !mergeTargetUser || mergeSourceUser?.id === mergeTargetUser?.id || mergeAccountsMutation.isPending}
+              onClick={() => {
+                if (!mergeSourceUser || !mergeTargetUser) return;
+                if (!confirm(`確定要將「${mergeSourceUser.name || mergeSourceUser.email}」合併到「${mergeTargetUser.name || mergeTargetUser.email}」？\n\n此操作無法復原，來源帳號將被永久刪除。`)) return;
+                mergeAccountsMutation.mutate({ sourceId: mergeSourceUser.id, targetId: mergeTargetUser.id });
+              }}
+            >
+              {mergeAccountsMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              確認合併
             </Button>
           </DialogFooter>
         </DialogContent>

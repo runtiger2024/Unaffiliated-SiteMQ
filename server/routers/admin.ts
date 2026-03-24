@@ -212,6 +212,104 @@ export const adminRouter = router({
         });
         return { success: true, newMemberNo, oldMemberNo: user.memberNo };
       }),
+
+    mergeAccounts: adminProcedure
+      .input(z.object({
+        sourceId: z.number().describe("來源帳號 ID（將被刪除）"),
+        targetId: z.number().describe("目標帳號 ID（保留）"),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { getDb } = await import("../db");
+        const schema = await import("../../drizzle/schema");
+        const { eq } = await import("drizzle-orm");
+
+        if (input.sourceId === input.targetId) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "來源帳號與目標帳號不能相同" });
+        }
+        // Prevent merging self
+        if (input.sourceId === ctx.user.id || input.targetId === ctx.user.id) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "不能將自己的帳號列入合併操作" });
+        }
+
+        const sourceUser = await getUserById(input.sourceId);
+        const targetUser = await getUserById(input.targetId);
+        if (!sourceUser) throw new TRPCError({ code: "NOT_FOUND", message: "來源帳號不存在" });
+        if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "目標帳號不存在" });
+        if (sourceUser.role === "admin" || targetUser.role === "admin") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "管理員帳號不可進行合併操作" });
+        }
+
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+        // 1. Transfer packages
+        await db.update(schema.packages)
+          .set({ userId: input.targetId, updatedAt: new Date() })
+          .where(eq(schema.packages.userId, input.sourceId));
+
+        // 2. Transfer shipments
+        await db.update(schema.shipments)
+          .set({ userId: input.targetId, updatedAt: new Date() })
+          .where(eq(schema.shipments.userId, input.sourceId));
+
+        // 3. Transfer recipients
+        await db.update(schema.recipients)
+          .set({ userId: input.targetId })
+          .where(eq(schema.recipients.userId, input.sourceId));
+
+        // 4. Transfer notifications
+        await db.update(schema.notifications)
+          .set({ userId: input.targetId })
+          .where(eq(schema.notifications.userId, input.sourceId));
+
+        // 5. Transfer activityLogs
+        await db.update(schema.activityLogs)
+          .set({ userId: input.targetId })
+          .where(eq(schema.activityLogs.userId, input.sourceId));
+
+        // 6. Transfer furnitureOrders
+        await db.update(schema.furnitureOrders)
+          .set({ userId: input.targetId })
+          .where(eq(schema.furnitureOrders.userId, input.sourceId));
+
+        // 7. Merge wallets: transfer transactions + add balance/points
+        const sourceWallets = await db.select().from(schema.wallets).where(eq(schema.wallets.userId, input.sourceId)).limit(1);
+        const targetWallet = await getOrCreateWallet(input.targetId);
+
+        if (sourceWallets.length > 0 && sourceWallets[0]) {
+          const srcWallet = sourceWallets[0];
+          // Transfer transactions from source wallet to target wallet
+          await db.update(schema.transactions)
+            .set({ walletId: targetWallet.id })
+            .where(eq(schema.transactions.walletId, srcWallet.id));
+          // Add source balance/points to target
+          const srcBalance = parseFloat(srcWallet.balance ?? "0");
+          const srcPoints = parseFloat(srcWallet.points ?? "0");
+          if (srcBalance > 0) await atomicAddBalance(targetWallet.id, srcBalance.toFixed(2));
+          if (srcPoints > 0) await atomicAddPoints(targetWallet.id, srcPoints.toFixed(2));
+          // Delete source wallet
+          await db.delete(schema.wallets).where(eq(schema.wallets.id, srcWallet.id));
+        }
+
+        // 8. Delete source user
+        await db.delete(schema.users).where(eq(schema.users.id, input.sourceId));
+
+        await createActivityLog({
+          action: "MERGE_ACCOUNTS",
+          targetId: String(input.targetId),
+          details: JSON.stringify({
+            sourceId: input.sourceId, sourceName: sourceUser.name, sourceEmail: sourceUser.email,
+            targetId: input.targetId, targetName: targetUser.name, targetEmail: targetUser.email,
+          }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+
+        return {
+          success: true,
+          message: `已成功將 ${sourceUser.name || sourceUser.email || `ID:${input.sourceId}`} 的資料合併至 ${targetUser.name || targetUser.email || `ID:${input.targetId}`}`,
+        };
+      }),
   }),
 
   packages: router({

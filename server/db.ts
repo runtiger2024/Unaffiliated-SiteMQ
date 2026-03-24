@@ -1468,16 +1468,19 @@ export async function searchUserByKeyword(keyword: string) {
   const normalized = keyword.trim();
   if (!normalized) return [];
   const upper = normalized.toUpperCase();
-  // Search by memberNo (exact, case-insensitive) or by name (partial, case-insensitive)
+  const likeUpper = '%' + upper + '%';
+  // Search by memberNo (exact), email (partial), or name (partial) — case-insensitive
   const r = await db.select({
     id: users.id,
     name: users.name,
     email: users.email,
     memberNo: users.memberNo,
+    lineUserId: users.lineUserId,
   }).from(users).where(
     or(
       sql`UPPER(${users.memberNo}) = ${upper}`,
-      sql`UPPER(${users.name}) LIKE ${'%' + upper + '%'}`
+      sql`UPPER(${users.email}) LIKE ${likeUpper}`,
+      sql`UPPER(${users.name}) LIKE ${likeUpper}`
     )
   ).limit(10);
   return r;
