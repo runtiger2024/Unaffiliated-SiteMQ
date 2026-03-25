@@ -37,10 +37,16 @@ queryClient.getMutationCache().subscribe(event => {
   }
 });
 
+// APP 環境（Capacitor 打包）使用 VITE_APP_API_URL 指向 Render 後端
+// 網頁環境使用相對路徑 /api/trpc（前後端同一伺服器）
+const API_BASE_URL = import.meta.env.VITE_APP_API_URL
+  ? `${import.meta.env.VITE_APP_API_URL.replace(/\/$/, "")}/api/trpc`
+  : "/api/trpc";
+
 const trpcClient = trpc.createClient({
   links: [
     httpBatchLink({
-      url: "/api/trpc",
+      url: API_BASE_URL,
       transformer: superjson,
       fetch(input, init) {
         return globalThis.fetch(input, {

@@ -1638,3 +1638,14 @@
 - [x] 修復一般消費者（無統編）發票開立失敗：BuyerIdentifier 應填 0000000000，CarrierType 格式修正（"1"→"amego", "2"→"CQ0001", "3"→"3J0002"）
 - [x] 修復主頁運費試算切換模式開關中「傢俱海運」文字錯誤（原為「傂俧海運」錯字）
 - [x] 修復管理端包裹分箱無法編輯原有分箱的問題，並優化實作全部分箱功能
+
+## V84 Capacitor APP 打包設定
+
+- [x] 安裝 @capacitor/core、@capacitor/cli、@capacitor/android、@capacitor/ios
+- [x] 設定 capacitor.config.ts（appId, appName, webDir）
+- [x] 設定 VITE_APP_API_URL 環境變數，讓 APP 可指向 Render 後端
+- [x] 修改 tRPC 客戶端支援絕對路徑（APP 環境用 VITE_APP_API_URL）
+- [x] 設定 Android 平台（capacitor add android）
+- [x] 設定 iOS 平台（capacitor add ios）
+- [x] 設定 APP 圖示與啟動畫面（@capacitor/assets）
+- [x] 撰寫 APP 打包教學文件（BUILD_APP.md）

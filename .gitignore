@@ -108,3 +108,9 @@ temp/
 
 # Webdev artifacts (checkpoint zips, migrations, etc.)
 .webdev/
+
+# Capacitor native platform directories
+# These are generated locally via `pnpm cap:sync`
+# Keep android/ and ios/ in git for CI/CD, or uncomment to exclude:
+# android/
+# ios/
