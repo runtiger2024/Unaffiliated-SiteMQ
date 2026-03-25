@@ -6,6 +6,11 @@
  * 2. 集運單銀行轉帳付款核准後 → autoIssueShipmentInvoice
  * 3. 集運單錢包付款（即時扣款）→ 不開立（充值時已開立，避免重複）
  *
+ * 載具規則：
+ * - 有填統編（B2B）→ 發票歸公司，不設載具
+ * - 無統編 + 無指定載具 → 自動以 email 作為會員載具（CarrierType=1）
+ * - 無統編 + 有手機條碼 → CarrierType=3
+ *
  * 設計原則：
  * - 所有函式均為 fire-and-forget，不拋出錯誤，避免影響主流程
  * - 冪等性保護：透過 orderId 唯一性避免重複開立
@@ -57,6 +62,10 @@ export async function autoIssueTopupInvoice(opts: {
   amount: number;
   /** 唯一訂單 ID，通常為 "TOPUP-{transactionId}" 或 "TOPUP-TRANSFER-{transferId}" */
   orderId: string;
+  /** 覆寫統編（儲值申請時填寫的），優先於會員預設 */
+  overrideTaxId?: string;
+  /** 覆寫發票抬頭（儲值申請時填寫的），優先於會員預設 */
+  overrideInvoiceTitle?: string;
 }) {
   try {
     const config = await getAutoInvoiceConfig();
@@ -75,21 +84,26 @@ export async function autoIssueTopupInvoice(opts: {
     const user = await getUserById(opts.userId);
     if (!user) throw new Error(`找不到使用者 userId=${opts.userId}`);
 
-    const buyerIdentifier = user.defaultTaxId || "0000000000";
-    const buyerName = user.defaultInvoiceTitle || user.name || "消費者";
+    // 優先使用本次申請填寫的統編/抬頭，其次使用會員預設值
+    const taxId = opts.overrideTaxId || user.defaultTaxId || "";
+    const invoiceTitle = opts.overrideInvoiceTitle || user.defaultInvoiceTitle || user.name || "消費者";
     const buyerEmail = user.email || "";
+
+    const buyerIdentifier = taxId || "0000000000";
+    const buyerName = invoiceTitle;
     const amount = Math.round(opts.amount);
-    const hasTaxId = !!user.defaultTaxId && user.defaultTaxId !== "0000000000";
+    const hasTaxId = !!taxId && taxId !== "0000000000";
     const { salesAmount, taxAmount } = calcTaxAmounts(amount, hasTaxId);
 
     // 呼叫光茂 API 開立發票
+    // 無統編時，amego.ts 會自動以 email 作為會員載具（CarrierType=1）
     const result = await issueInvoice({
       orderId: opts.orderId,
       buyerIdentifier,
       buyerName,
       buyerEmail,
-      // carrierType "0" 表示不使用載具（紙本）
-      carrierType: config.carrierType !== "0" ? config.carrierType : undefined,
+      // 有統編時不設載具；無統編時 amego.ts 自動設 email 載具
+      carrierType: hasTaxId ? undefined : (config.carrierType !== "0" ? config.carrierType : undefined),
       taxType: config.taxType,
       items: [{
         description: "錢包儲值",
@@ -112,7 +126,7 @@ export async function autoIssueTopupInvoice(opts: {
       buyerIdentifier,
       buyerName,
       buyerEmail,
-      carrierType: config.carrierType !== "0" ? config.carrierType : null,
+      carrierType: hasTaxId ? null : (config.carrierType !== "0" ? config.carrierType : null),
       salesAmount: String(salesAmount),
       taxAmount: String(taxAmount),
       totalAmount: String(amount),
@@ -160,6 +174,10 @@ export async function autoIssueShipmentInvoice(opts: {
   amount: number;
   /** 付款方式：WALLET 付款不開立（充值時已開立）*/
   paymentMethod?: string;
+  /** 覆寫統編（集運單上填寫的），優先於會員預設 */
+  overrideTaxId?: string;
+  /** 覆寫發票抬頭（集運單上填寫的），優先於會員預設 */
+  overrideInvoiceTitle?: string;
 }) {
   try {
     // 錢包付款不開立集運單發票（充值時已開立，避免重複）
@@ -186,11 +204,15 @@ export async function autoIssueShipmentInvoice(opts: {
     const user = await getUserById(opts.userId);
     if (!user) throw new Error(`找不到使用者 userId=${opts.userId}`);
 
-    const buyerIdentifier = user.defaultTaxId || "0000000000";
-    const buyerName = user.defaultInvoiceTitle || user.name || "消費者";
+    // 優先使用本次集運單填寫的統編/抬頭，其次使用會員預設值
+    const taxId = opts.overrideTaxId || user.defaultTaxId || "";
+    const invoiceTitle = opts.overrideInvoiceTitle || user.defaultInvoiceTitle || user.name || "消費者";
     const buyerEmail = user.email || "";
+
+    const buyerIdentifier = taxId || "0000000000";
+    const buyerName = invoiceTitle;
     const amount = Math.round(opts.amount);
-    const hasTaxId = !!user.defaultTaxId && user.defaultTaxId !== "0000000000";
+    const hasTaxId = !!taxId && taxId !== "0000000000";
     const { salesAmount, taxAmount } = calcTaxAmounts(amount, hasTaxId);
 
     // 呼叫光茂 API 開立發票
@@ -199,7 +221,8 @@ export async function autoIssueShipmentInvoice(opts: {
       buyerIdentifier,
       buyerName,
       buyerEmail,
-      carrierType: config.carrierType !== "0" ? config.carrierType : undefined,
+      // 有統編時不設載具；無統編時 amego.ts 自動設 email 載具
+      carrierType: hasTaxId ? undefined : (config.carrierType !== "0" ? config.carrierType : undefined),
       taxType: config.taxType,
       items: [{
         description: `集運單 ${opts.shipmentNo}`,
@@ -223,7 +246,7 @@ export async function autoIssueShipmentInvoice(opts: {
       buyerIdentifier,
       buyerName,
       buyerEmail,
-      carrierType: config.carrierType !== "0" ? config.carrierType : null,
+      carrierType: hasTaxId ? null : (config.carrierType !== "0" ? config.carrierType : null),
       salesAmount: String(salesAmount),
       taxAmount: String(taxAmount),
       totalAmount: String(amount),

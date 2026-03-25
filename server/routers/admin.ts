@@ -1213,6 +1213,9 @@ export const adminRouter = router({
               userId: wallet.userId,
               amount: Math.abs(Number(tx.amount)),
               orderId: `TOPUP-${input.id}`,
+              // 將儲值申請時填寫的統編/抬頭傳入，優先於會員預設
+              overrideTaxId: tx.taxId ?? undefined,
+              overrideInvoiceTitle: tx.invoiceTitle ?? undefined,
             }).catch(err => console.error("[AutoInvoice] DEPOSIT 自動開立失敗", err));
           }
         }

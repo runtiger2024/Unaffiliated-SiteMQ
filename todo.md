@@ -1592,3 +1592,17 @@
 - [x] 完善 AdminInvoices.tsx：統計摘要卡片、錯誤訊息顯示、重試按鈕、詳情展開、手動開立 Dialog
 - [x] 修復 autoInvoice.ts：成功判斷邏輯（isAmegoSuccess 正確判斷 code=0 + InvoiceNumber）
 - [x] 新增 admin.ts invoices.testConnection：後端測試 API 連線（取代前端直接 fetch）
+
+## V81 發票載具 email 邏輯 + 儲值申請加入統編/發票抬頭
+
+- [x] 修復 amego.ts：無統編時以 email 作為載具號碼（CarrierType=1, CarrierId=email）
+- [x] 修復 autoInvoice.ts：傳入 buyerEmail 給 issueInvoice，無統編時自動設定 email 載具
+- [x] Schema：transactions 已有 taxId/invoiceTitle 欄位，不需 migration
+- [x] db.ts：createTransaction 已支援 taxId/invoiceTitle 欄位
+- [x] 後端 wallet router：deposit 接受 taxId/invoiceTitle 參數
+- [x] 後端 admin.ts：transactions.approve 開立發票時傳入 tx.taxId/tx.invoiceTitle
+- [x] 前端儲值申請頁面：加入統編/發票抬頭欄位（非必要），並傳給後端
+- [x] 前端轉帳儲值頁面：同樣加入統編/發票抬頭欄位（非必要）
+- [x] autoInvoice.ts：overrideTaxId/overrideInvoiceTitle 優先於會員預設值
+- [x] 有統編時不設載具（B2B），無統編時自動設定 email 載具
+- [x] 測試：v81-invoice-email-carrier.test.ts 9 個測試全部通過

@@ -130,11 +130,23 @@ export async function issueInvoice(params: IssueInvoiceParams) {
     TotalAmount: totalAmount,
   };
 
-  // 載具設定
-  if (params.carrierType && params.carrierType !== "0") {
-    body.CarrierType = params.carrierType;
-    body.CarrierId1 = params.carrierId1 || "";
-    body.CarrierId2 = params.carrierId2 || "";
+  // 載具設定邏輯：
+  //   1. 打統編（B2B）→ 不設載具（發票歸公司）
+  //   2. 無統編 + 有 email → 自動設 CarrierType=1（會員載具），CarrierId1=email
+  //   3. 無統編 + 有手機條碼 → CarrierType=3
+  //   4. 捐贈碼優先於載具
+  if (!hasTaxId && !params.npoban) {
+    if (params.carrierType && params.carrierType !== "0") {
+      // 明確指定載具（手機條碼等）
+      body.CarrierType = params.carrierType;
+      body.CarrierId1 = params.carrierId1 || "";
+      body.CarrierId2 = params.carrierId2 || "";
+    } else if (params.buyerEmail) {
+      // 無統編且無指定載具 → 以 email 作為會員載具（CarrierType=1）
+      body.CarrierType = "1";
+      body.CarrierId1 = params.buyerEmail;
+      body.CarrierId2 = params.buyerEmail;
+    }
   }
 
   // 捐贈碼

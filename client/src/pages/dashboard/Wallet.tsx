@@ -45,6 +45,9 @@ function WalletContent() {
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
   const proofRef = useRef<HTMLInputElement>(null);
+  // 發票資訊（非必填）
+  const [depositTaxId, setDepositTaxId] = useState("");
+  const [depositInvoiceTitle, setDepositInvoiceTitle] = useState("");
 
   const utils = trpc.useUtils();
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery();
@@ -73,6 +76,8 @@ function WalletContent() {
       setProofFile(null);
       setProofPreview(null);
       setDepositAmount("");
+      setDepositTaxId("");
+      setDepositInvoiceTitle("");
       utils.wallet.my.invalidate();
       utils.wallet.transactions.invalidate();
     },
@@ -150,6 +155,8 @@ function WalletContent() {
       paymentMethod: "BANK_TRANSFER",
       proofImageBase64: proofBase64,
       note: (fd.get("note") as string) || undefined,
+      taxId: depositTaxId.trim() || undefined,
+      invoiceTitle: depositInvoiceTitle.trim() || undefined,
     });
   };
 
@@ -420,6 +427,36 @@ function WalletContent() {
                         <div>
                           <Label>備註 <span className="text-muted-foreground text-xs">（轉帳後五碼、轉帳時間等）</span></Label>
                           <Textarea name="note" placeholder="例：轉帳後五碼 12345，轉帳時間 14:30" className="mt-1" />
+                        </div>
+                        {/* 發票資訊（非必填） */}
+                        <div className="border rounded-lg p-3 space-y-3 bg-muted/30">
+                          <p className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
+                            🧧 發票資訊（非必填）
+                          </p>
+                          <div>
+                            <Label className="text-xs">統一編號</Label>
+                            <Input
+                              value={depositTaxId}
+                              onChange={(e) => setDepositTaxId(e.target.value)}
+                              placeholder="如需打統編請填寫，留空則以 email 為載具"
+                              maxLength={10}
+                              className="mt-1 text-sm"
+                            />
+                          </div>
+                          <div>
+                            <Label className="text-xs">發票抬頭</Label>
+                            <Input
+                              value={depositInvoiceTitle}
+                              onChange={(e) => setDepositInvoiceTitle(e.target.value)}
+                              placeholder="公司名稱或姓名（預設為會員姓名）"
+                              maxLength={128}
+                              className="mt-1 text-sm"
+                            />
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">
+                            • 有填統編：發票打統編，發票抬頭為填寫的公司名稱<br />
+                            • 無統編：發票自動存入會員 email 載具
+                          </p>
                         </div>
                       </>
                     )}

@@ -30,6 +30,10 @@ export const walletRouter = router({
         proofImageBase64: z.string().optional(),
         note: z.string().max(500).optional(),
         origin: z.string().optional(),
+        /** 統一編號（非必填），如填寫則發票打統編，否則以 email 為載具 */
+        taxId: z.string().max(32).optional(),
+        /** 發票抬頭（非必填） */
+        invoiceTitle: z.string().max(128).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -49,6 +53,8 @@ export const walletRouter = router({
         paymentMethod: input.paymentMethod,
         proofImage: proofUrl,
         note: input.note,
+        taxId: input.taxId || null,
+        invoiceTitle: input.invoiceTitle || null,
       });
       // Notify admins via LINE push
       try {
