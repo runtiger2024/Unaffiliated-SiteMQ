@@ -1115,6 +1115,30 @@ export async function listInvoiceAllowances(invoiceId: number) {
   return db.select().from(invoiceAllowances).where(eq(invoiceAllowances.invoiceId, invoiceId)).orderBy(desc(invoiceAllowances.createdAt));
 }
 
+export async function getInvoiceStats() {
+  const db = await getDb();
+  if (!db) return { issued: 0, voided: 0, allowance: 0, error: 0, totalAmount: 0, monthAmount: 0, monthCount: 0 };
+  const now = new Date();
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const [statusCounts, totalAmt, monthAmt, monthCnt] = await Promise.all([
+    db.select({ status: invoices.status, count: count() }).from(invoices).groupBy(invoices.status),
+    db.select({ total: sql<number>`COALESCE(SUM(CAST(${invoices.totalAmount} AS NUMERIC)), 0)` }).from(invoices).where(eq(invoices.status, 'issued')),
+    db.select({ total: sql<number>`COALESCE(SUM(CAST(${invoices.totalAmount} AS NUMERIC)), 0)` }).from(invoices).where(and(eq(invoices.status, 'issued'), gte(invoices.createdAt, monthStart))),
+    db.select({ count: count() }).from(invoices).where(and(eq(invoices.status, 'issued'), gte(invoices.createdAt, monthStart))),
+  ]);
+  const counts: Record<string, number> = {};
+  for (const row of statusCounts) counts[row.status] = row.count;
+  return {
+    issued: counts['issued'] ?? 0,
+    voided: counts['voided'] ?? 0,
+    allowance: counts['allowance'] ?? 0,
+    error: counts['error'] ?? 0,
+    totalAmount: Number(totalAmt[0]?.total ?? 0),
+    monthAmount: Number(monthAmt[0]?.total ?? 0),
+    monthCount: monthCnt[0]?.count ?? 0,
+  };
+}
+
 // ─── Payments (付款) ───
 export async function createPayment(data: InsertPayment) {
   const db = await getDb(); if (!db) throw new Error("DB not available");

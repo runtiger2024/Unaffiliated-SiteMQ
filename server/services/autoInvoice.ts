@@ -13,7 +13,7 @@
  */
 
 import { getSettingByKey, getUserById, createInvoice, getInvoiceByOrderId } from "../db";
-import { issueInvoice } from "./amego";
+import { issueInvoice, isAmegoSuccess } from "./amego";
 
 // ─── 解析布林設定值（處理 PostgreSQL JSON 欄位返回 boolean 或 string 的情況）───
 function parseBool(val: any): boolean {
@@ -34,18 +34,18 @@ async function getAutoInvoiceConfig() {
     onTopup: parseBool(onTopup?.value),
     onShipment: parseBool(onShipment?.value),
     // carrierType "0" 表示不使用載具（紙本）
-    carrierType: (carrierType?.value as string) || "1",
-    taxType: parseInt((taxType?.value as string) || "1", 10),
+    carrierType: String(carrierType?.value ?? "1"),
+    taxType: parseInt(String(taxType?.value ?? "1"), 10),
   };
 }
 
 // ─── 計算稅額（根據光茂 API 規格）───
 function calcTaxAmounts(totalAmount: number, hasTaxId: boolean) {
   if (!hasTaxId) {
-    // 不打統編：SalesAmount = TotalAmount, TaxAmount = 0
+    // 不打統編（B2C）：SalesAmount = TotalAmount, TaxAmount = 0
     return { salesAmount: totalAmount, taxAmount: 0 };
   }
-  // 打統編：TaxAmount = TotalAmount - Round(TotalAmount / 1.05), SalesAmount = TotalAmount - TaxAmount
+  // 打統編（B2B）：TaxAmount = TotalAmount - Round(TotalAmount / 1.05), SalesAmount = TotalAmount - TaxAmount
   const taxAmount = totalAmount - Math.round(totalAmount / 1.05);
   const salesAmount = totalAmount - taxAmount;
   return { salesAmount, taxAmount };
@@ -55,7 +55,7 @@ function calcTaxAmounts(totalAmount: number, hasTaxId: boolean) {
 export async function autoIssueTopupInvoice(opts: {
   userId: number;
   amount: number;
-  /** 唯一訂單 ID，通常為 "TOPUP-{transactionId}" */
+  /** 唯一訂單 ID，通常為 "TOPUP-{transactionId}" 或 "TOPUP-TRANSFER-{transferId}" */
   orderId: string;
 }) {
   try {
@@ -99,16 +99,16 @@ export async function autoIssueTopupInvoice(opts: {
       }],
     });
 
-    // 判斷是否成功
-    const isSuccess = result?.code === 0 || !!result?.InvoiceNumber;
+    // 使用統一的成功判斷函式
+    const isSuccess = isAmegoSuccess(result);
 
     // 儲存發票記錄至資料庫
     await createInvoice({
       orderId: opts.orderId,
       userId: opts.userId,
-      invoiceNumber: result?.InvoiceNumber || null,
+      invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
       invoiceDate: isSuccess ? new Date() : null,
-      randomNumber: result?.RandomNumber || null,
+      randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
       buyerIdentifier,
       buyerName,
       buyerEmail,
@@ -123,15 +123,31 @@ export async function autoIssueTopupInvoice(opts: {
     });
 
     if (isSuccess) {
-      console.log(`[AutoInvoice] 錢包儲值發票開立成功 orderId=${opts.orderId} invoiceNumber=${result?.InvoiceNumber}`);
+      console.log(`[AutoInvoice] 錢包儲值發票開立成功 orderId=${opts.orderId} invoiceNumber=${result.InvoiceNumber}`);
     } else {
-      console.error(`[AutoInvoice] 錢包儲值發票開立失敗 orderId=${opts.orderId}`, result);
+      console.error(`[AutoInvoice] 錢包儲值發票開立失敗 orderId=${opts.orderId} code=${result?.code} msg=${result?.msg}`);
     }
 
     return result;
   } catch (err) {
     // 不拋出錯誤，避免影響主流程（儲值核准）
     console.error(`[AutoInvoice] 錢包儲值發票開立異常 orderId=${opts.orderId}`, err);
+    // 嘗試記錄錯誤到資料庫（best-effort）
+    try {
+      const existing = await getInvoiceByOrderId(opts.orderId);
+      if (!existing) {
+        await createInvoice({
+          orderId: opts.orderId,
+          userId: opts.userId,
+          salesAmount: "0",
+          taxAmount: "0",
+          totalAmount: String(Math.round(opts.amount)),
+          items: [{ description: "錢包儲值", quantity: 1, unitPrice: Math.round(opts.amount), amount: Math.round(opts.amount) }],
+          status: "error",
+          errorMessage: err instanceof Error ? err.message : String(err),
+        });
+      }
+    } catch { /* ignore */ }
     return null;
   }
 }
@@ -193,17 +209,17 @@ export async function autoIssueShipmentInvoice(opts: {
       }],
     });
 
-    // 判斷是否成功
-    const isSuccess = result?.code === 0 || !!result?.InvoiceNumber;
+    // 使用統一的成功判斷函式
+    const isSuccess = isAmegoSuccess(result);
 
     // 儲存發票記錄至資料庫
     await createInvoice({
       orderId,
       userId: opts.userId,
       shipmentId: opts.shipmentId,
-      invoiceNumber: result?.InvoiceNumber || null,
+      invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
       invoiceDate: isSuccess ? new Date() : null,
-      randomNumber: result?.RandomNumber || null,
+      randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
       buyerIdentifier,
       buyerName,
       buyerEmail,
@@ -218,15 +234,33 @@ export async function autoIssueShipmentInvoice(opts: {
     });
 
     if (isSuccess) {
-      console.log(`[AutoInvoice] 集運單發票開立成功 orderId=${orderId} invoiceNumber=${result?.InvoiceNumber}`);
+      console.log(`[AutoInvoice] 集運單發票開立成功 orderId=${orderId} invoiceNumber=${result.InvoiceNumber}`);
     } else {
-      console.error(`[AutoInvoice] 集運單發票開立失敗 orderId=${orderId}`, result);
+      console.error(`[AutoInvoice] 集運單發票開立失敗 orderId=${orderId} code=${result?.code} msg=${result?.msg}`);
     }
 
     return result;
   } catch (err) {
     // 不拋出錯誤，避免影響主流程
     console.error(`[AutoInvoice] 集運單發票開立異常 shipmentNo=${opts.shipmentNo}`, err);
+    // 嘗試記錄錯誤到資料庫（best-effort）
+    try {
+      const orderId = `SH-${opts.shipmentNo}`;
+      const existing = await getInvoiceByOrderId(orderId);
+      if (!existing) {
+        await createInvoice({
+          orderId,
+          userId: opts.userId,
+          shipmentId: opts.shipmentId,
+          salesAmount: "0",
+          taxAmount: "0",
+          totalAmount: String(Math.round(opts.amount)),
+          items: [{ description: `集運單 ${opts.shipmentNo}`, quantity: 1, unitPrice: Math.round(opts.amount), amount: Math.round(opts.amount) }],
+          status: "error",
+          errorMessage: err instanceof Error ? err.message : String(err),
+        });
+      }
+    } catch { /* ignore */ }
     return null;
   }
 }

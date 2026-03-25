@@ -1573,9 +1573,22 @@
 
 ## V80 深度修復自動開立發票邏輯
 
-- [ ] 深度檢閱：梳理所有付款流程（儲值申請、銀行轉帳、錢包付款集運單）的完整代碼路徑
-- [ ] 修復：錢包儲值申請（transactions.approve DEPOSIT）→ 自動開立發票
-- [ ] 修復：集運單銀行轉帳付款（transfers.approve shipment）→ 自動開立發票
-- [ ] 修復：錢包付款集運單（walletPayShipment）→ 不開立發票（因儲值時已開立）
-- [ ] 確認：autoInvoice.ts 的邏輯是否已正確實作上述三個規則
-- [ ] 測試：補充完整的發票開立規則測試
+- [x] 深度檢閱：梳理所有付款流程（儲值申請、銀行轉帳、錢包付款集運單）的完整代碼路徑
+- [x] 修復：錢包儲值申請（transactions.approve DEPOSIT）→ 自動開立發票
+- [x] 修復：集運單銀行轉帳付款（transfers.approve shipment）→ 自動開立發票
+- [x] 修復：錢包付款集運單（walletPayShipment）→ 不開立發票（因儲值時已開立）
+- [x] 確認：autoInvoice.ts 的邏輯已正確實作上述三個規則
+- [x] 測試：補充完整的發票開立規則測試（25 個測試全部通過）
+
+### V80 發票系統深度修復與完善
+- [x] 修復 amego.ts：設定 key 統一（amego_company_id → amego_company_ban，amego_app_key → amego_api_key）
+- [x] 修復 AdminInvoiceSettings.tsx：設定 key 與後端一致，移除 amego_api_url（非必要），加入 amego_company_ban 欄位
+- [x] 修復 admin.ts invoices.void：加入實際呼叫 Amego API voidInvoice
+- [x] 修復 admin.ts invoices.allowance：加入實際呼叫 Amego API issueAllowance，修正欄位名稱
+- [x] 新增 admin.ts invoices.retry：重試失敗發票
+- [x] 新增 admin.ts invoices.issue：管理員手動開立發票
+- [x] 新增 admin.ts invoices.stats：發票統計（各狀態數量、本月金額）
+- [x] 新增 admin.ts invoices.allowances：查詢折讓列表
+- [x] 完善 AdminInvoices.tsx：統計摘要卡片、錯誤訊息顯示、重試按鈕、詳情展開、手動開立 Dialog
+- [x] 修復 autoInvoice.ts：成功判斷邏輯（isAmegoSuccess 正確判斷 code=0 + InvoiceNumber）
+- [x] 新增 admin.ts invoices.testConnection：後端測試 API 連線（取代前端直接 fetch）

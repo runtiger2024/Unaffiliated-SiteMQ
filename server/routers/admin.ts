@@ -24,7 +24,7 @@ import {
   createNotification,
   createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
   updateLineBroadcast, deleteLineBroadcast, getLineLinkedUsers,
-  listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
+  listInvoices, getInvoiceById, updateInvoice, createInvoice, createInvoiceAllowance, listInvoiceAllowances, getInvoiceStats,
   listPayments, getPaymentById, updatePayment,
   listBankTransfers, getBankTransferById, updateBankTransfer,
   listReferralRewards, createReferralReward, updateReferralReward, listAllReferralRewards, getReferralNetwork,
@@ -1568,20 +1568,170 @@ export const adminRouter = router({
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
       .query(({ input }) => getInvoiceById(input.id)),
+    stats: adminProcedure
+      .query(() => getInvoiceStats()),
+    allowances: adminProcedure
+      .input(z.object({ invoiceId: z.number() }))
+      .query(({ input }) => listInvoiceAllowances(input.invoiceId)),
+    testConnection: adminProcedure
+      .mutation(async () => {
+        const { testAmegoConnection } = await import('../services/amego');
+        return testAmegoConnection();
+      }),
+    // 手動開立發票
+    issue: adminProcedure
+      .input(z.object({
+        orderId: z.string().min(1),
+        userId: z.number().optional(),
+        shipmentId: z.number().optional(),
+        buyerIdentifier: z.string().optional(),
+        buyerName: z.string().optional(),
+        buyerEmail: z.string().optional(),
+        carrierType: z.string().optional(),
+        carrierId: z.string().optional(),
+        npoban: z.string().optional(),
+        taxType: z.number().optional(),
+        items: z.array(z.object({
+          description: z.string(),
+          quantity: z.number(),
+          unitPrice: z.number(),
+          amount: z.number(),
+        })),
+        mainRemark: z.string().optional(),
+      }))
+      .mutation(async ({ input, ctx }) => {
+        const { issueInvoice, isAmegoSuccess } = await import('../services/amego');
+        const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
+        const hasTaxId = !!input.buyerIdentifier && input.buyerIdentifier !== '0000000000';
+        const taxAmount = hasTaxId ? totalAmount - Math.round(totalAmount / 1.05) : 0;
+        const salesAmount = totalAmount - taxAmount;
+        const result = await issueInvoice({
+          orderId: input.orderId,
+          buyerIdentifier: input.buyerIdentifier,
+          buyerName: input.buyerName,
+          buyerEmail: input.buyerEmail,
+          carrierType: input.carrierType,
+          carrierId1: input.carrierId,
+          carrierId2: input.carrierId,
+          npoban: input.npoban,
+          taxType: input.taxType,
+          items: input.items,
+          mainRemark: input.mainRemark,
+        });
+        const isSuccess = isAmegoSuccess(result);
+        const invoiceId = await createInvoice({
+          orderId: input.orderId,
+          userId: input.userId ?? ctx.user.id,
+          shipmentId: input.shipmentId ?? null,
+          invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
+          invoiceDate: isSuccess ? new Date() : null,
+          randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
+          buyerIdentifier: input.buyerIdentifier || '0000000000',
+          buyerName: input.buyerName || '消費者',
+          buyerEmail: input.buyerEmail || null,
+          carrierType: input.carrierType || null,
+          carrierId: input.carrierId || null,
+          npoban: input.npoban || null,
+          salesAmount: String(salesAmount),
+          taxAmount: String(taxAmount),
+          totalAmount: String(totalAmount),
+          items: input.items,
+          status: isSuccess ? 'issued' : 'error',
+          amegoResponse: result,
+          errorMessage: isSuccess ? null : (result?.msg || JSON.stringify(result)),
+        });
+        await createActivityLog({ action: 'ISSUE_INVOICE', targetId: String(invoiceId), details: `orderId:${input.orderId} amount:${totalAmount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
+        if (!isSuccess) throw new TRPCError({ code: 'BAD_REQUEST', message: `發票開立失敗：${result?.msg || '光茂 API 回應異常'}` });
+        return { success: true, invoiceId, invoiceNumber: result.InvoiceNumber };
+      }),
+    // 作廢發票（實際呼叫光茂 API）
     void: adminProcedure
       .input(z.object({ id: z.number(), reason: z.string() }))
       .mutation(async ({ input, ctx }) => {
-        await updateInvoice(input.id, { status: "voided" as any });
-        await createActivityLog({ action: "VOID_INVOICE", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        const invoice = await getInvoiceById(input.id);
+        if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
+        if (invoice.status === 'voided') throw new TRPCError({ code: 'BAD_REQUEST', message: '發票已經作廢' });
+        if (!invoice.invoiceNumber) throw new TRPCError({ code: 'BAD_REQUEST', message: '發票編號不存在，無法作廢' });
+        const { voidInvoice } = await import('../services/amego');
+        const result = await voidInvoice([invoice.invoiceNumber]);
+        if (result?.code !== 0) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: `作廢失敗：${result?.msg || '光茂 API 回應異常'}` });
+        }
+        await updateInvoice(input.id, { status: 'voided' as any, amegoResponse: result });
+        await createActivityLog({ action: 'VOID_INVOICE', targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
         return { success: true };
       }),
+    // 開立折讓（實際呼叫光茂 API）
     allowance: adminProcedure
-      .input(z.object({ invoiceId: z.number(), amount: z.number(), reason: z.string() }))
+      .input(z.object({
+        invoiceId: z.number(),
+        items: z.array(z.object({
+          description: z.string(),
+          quantity: z.number(),
+          unitPrice: z.number(),
+          amount: z.number(),
+        })),
+        reason: z.string(),
+      }))
       .mutation(async ({ input, ctx }) => {
-        await createInvoiceAllowance({ invoiceId: input.invoiceId, allowanceAmount: String(input.amount), reason: input.reason, status: "issued" });
-        await updateInvoice(input.invoiceId, { status: "allowance" as any });
-        await createActivityLog({ action: "CREATE_ALLOWANCE", targetId: String(input.invoiceId), details: `amount:${input.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
-        return { success: true };
+        const invoice = await getInvoiceById(input.invoiceId);
+        if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
+        if (invoice.status === 'voided') throw new TRPCError({ code: 'BAD_REQUEST', message: '已作廢發票無法開立折讓' });
+        if (!invoice.invoiceNumber) throw new TRPCError({ code: 'BAD_REQUEST', message: '發票編號不存在，無法開立折讓' });
+        const { issueAllowance, isAmegoAllowanceSuccess } = await import('../services/amego');
+        const result = await issueAllowance({
+          invoiceNumber: invoice.invoiceNumber,
+          buyerIdentifier: invoice.buyerIdentifier ?? undefined,
+          items: input.items,
+        });
+        const isSuccess = isAmegoAllowanceSuccess(result);
+        const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
+        await createInvoiceAllowance({
+          invoiceId: input.invoiceId,
+          invoiceNumber: invoice.invoiceNumber,
+          allowanceNumber: isSuccess ? (result.AllowanceNumber ?? null) : null,
+          amount: String(totalAmount),
+          reason: input.reason,
+          status: isSuccess ? 'issued' : 'error',
+          amegoResponse: result,
+        });
+        if (isSuccess) {
+          await updateInvoice(input.invoiceId, { status: 'allowance' as any });
+        }
+        await createActivityLog({ action: 'CREATE_ALLOWANCE', targetId: String(input.invoiceId), details: `amount:${totalAmount} reason:${input.reason}`, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
+        if (!isSuccess) throw new TRPCError({ code: 'BAD_REQUEST', message: `折讓開立失敗：${result?.msg || '光茂 API 回應異常'}` });
+        return { success: true, allowanceNumber: result.AllowanceNumber };
+      }),
+    // 重試失敗發票
+    retry: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        const invoice = await getInvoiceById(input.id);
+        if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
+        if (invoice.status !== 'error') throw new TRPCError({ code: 'BAD_REQUEST', message: '只能重試狀態為 error 的發票' });
+        const { issueInvoice, isAmegoSuccess } = await import('../services/amego');
+        const items = (invoice.items as any[]) || [{ description: '服務費用', quantity: 1, unitPrice: Number(invoice.totalAmount), amount: Number(invoice.totalAmount) }];
+        const result = await issueInvoice({
+          orderId: invoice.orderId,
+          buyerIdentifier: invoice.buyerIdentifier ?? undefined,
+          buyerName: invoice.buyerName ?? undefined,
+          buyerEmail: invoice.buyerEmail ?? undefined,
+          carrierType: invoice.carrierType ?? undefined,
+          npoban: invoice.npoban ?? undefined,
+          items,
+        });
+        const isSuccess = isAmegoSuccess(result);
+        await updateInvoice(input.id, {
+          invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
+          invoiceDate: isSuccess ? new Date() : null,
+          randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
+          status: isSuccess ? 'issued' : 'error',
+          amegoResponse: result,
+          errorMessage: isSuccess ? null : (result?.msg || JSON.stringify(result)),
+        });
+        await createActivityLog({ action: 'RETRY_INVOICE', targetId: String(input.id), details: `success:${isSuccess}`, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
+        if (!isSuccess) throw new TRPCError({ code: 'BAD_REQUEST', message: `重試失敗：${result?.msg || '光茂 API 回應異常'}` });
+        return { success: true, invoiceNumber: result.InvoiceNumber };
       }),
   }),
 
