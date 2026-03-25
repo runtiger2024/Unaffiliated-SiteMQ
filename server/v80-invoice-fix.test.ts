@@ -13,21 +13,22 @@ import { describe, it, expect } from "vitest";
 import { isAmegoSuccess, isAmegoAllowanceSuccess } from "./services/amego";
 
 // ─── 測試 isAmegoSuccess 判斷邏輯 ───
+// 注意：Amego API f0401 成功回應使用小寫欄位名稱（invoice_number），非 InvoiceNumber
 describe("isAmegoSuccess", () => {
-  it("應在 code=0 且有 InvoiceNumber 時回傳 true", () => {
-    expect(isAmegoSuccess({ code: 0, InvoiceNumber: "AB12345678" })).toBe(true);
+  it("應在 code=0 且有 invoice_number 時回傳 true（新版 API 格式）", () => {
+    expect(isAmegoSuccess({ code: 0, invoice_number: "AB12345678" })).toBe(true);
   });
 
-  it("應在 code=0 但無 InvoiceNumber 時回傳 false", () => {
+  it("應在 code=0 但無 invoice_number 時回傳 false", () => {
     expect(isAmegoSuccess({ code: 0 })).toBe(false);
-    expect(isAmegoSuccess({ code: 0, InvoiceNumber: "" })).toBe(false);
-    expect(isAmegoSuccess({ code: 0, InvoiceNumber: null })).toBe(false);
+    expect(isAmegoSuccess({ code: 0, invoice_number: "" })).toBe(false);
+    expect(isAmegoSuccess({ code: 0, invoice_number: null })).toBe(false);
   });
 
   it("應在 code 非 0 時回傳 false", () => {
-    expect(isAmegoSuccess({ code: 1001, msg: "CompanyId 錯誤" })).toBe(false);
+    expect(isAmegoSuccess({ code: 11, msg: "invoice(統編)不可為空" })).toBe(false);
     expect(isAmegoSuccess({ code: -1, msg: "系統錯誤" })).toBe(false);
-    expect(isAmegoSuccess({ code: 400, InvoiceNumber: "AB12345678" })).toBe(false);
+    expect(isAmegoSuccess({ code: 400, invoice_number: "AB12345678" })).toBe(false);
   });
 
   it("應在 result 為 null/undefined/空物件 時回傳 false", () => {

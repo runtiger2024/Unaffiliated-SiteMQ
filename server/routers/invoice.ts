@@ -136,9 +136,14 @@ export const invoiceRouter = router({
       if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此發票" });
       if (!invoice.invoiceNumber) throw new TRPCError({ code: "BAD_REQUEST", message: "發票編號不存在，無法開立折讓" });
 
+      const invoiceDateNum = invoice.invoiceDate
+        ? parseInt(invoice.invoiceDate.toISOString().slice(0, 10).replace(/-/g, ''))
+        : parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''));
       const result = await issueAllowance({
         invoiceNumber: invoice.invoiceNumber,
-        buyerIdentifier: invoice.buyerIdentifier,
+        invoiceDate: invoiceDateNum,
+        buyerIdentifier: invoice.buyerIdentifier ?? undefined,
+        buyerName: invoice.buyerName ?? undefined,
         items: input.items,
       });
 

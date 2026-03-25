@@ -23,6 +23,7 @@ vi.mock("./db", () => ({
 
 vi.mock("./services/amego", () => ({
   issueInvoice: vi.fn(),
+  isAmegoSuccess: vi.fn((result: any) => result?.code === 0 && !!result?.invoice_number),
 }));
 
 import { getSettingByKey, getUserById, createInvoice, getInvoiceByOrderId } from "./db";
@@ -92,7 +93,7 @@ describe("parseBool - PostgreSQL JSON 欄位相容性", () => {
   it("應正確解析 boolean true（PostgreSQL JSON 返回原生布林值）", async () => {
     setupAutoInvoiceEnabled(true, true);
     mockGetUserById.mockResolvedValue(mockUserNoTaxId);
-    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+    mockIssueInvoice.mockResolvedValue({ code: 0, invoice_number: "AA12345678" } as any);
 
     const result = await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-1" });
     // 如果 parseBool 正確，應呼叫 issueInvoice
@@ -111,7 +112,7 @@ describe("parseBool - PostgreSQL JSON 欄位相容性", () => {
       return map[key] ?? null;
     });
     mockGetUserById.mockResolvedValue(mockUserNoTaxId);
-    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+    mockIssueInvoice.mockResolvedValue({ code: 0, invoice_number: "AA12345678" } as any);
 
     await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-2" });
     expect(mockIssueInvoice).toHaveBeenCalledTimes(1);
@@ -130,7 +131,7 @@ describe("calcTaxAmounts - 稅額計算", () => {
   it("不打統編：SalesAmount = TotalAmount, TaxAmount = 0", async () => {
     setupAutoInvoiceEnabled();
     mockGetUserById.mockResolvedValue(mockUserNoTaxId);
-    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+    mockIssueInvoice.mockResolvedValue({ code: 0, invoice_number: "AA12345678" } as any);
 
     await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-TAX-1" });
 
@@ -146,7 +147,7 @@ describe("calcTaxAmounts - 稅額計算", () => {
   it("打統編：正確拆分稅額（5% 含稅）", async () => {
     setupAutoInvoiceEnabled();
     mockGetUserById.mockResolvedValue(mockUserWithTaxId);
-    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+    mockIssueInvoice.mockResolvedValue({ code: 0, invoice_number: "AA12345678" } as any);
 
     await autoIssueTopupInvoice({ userId: 2, amount: 1050, orderId: "TOPUP-TAX-2" });
 
@@ -167,7 +168,7 @@ describe("autoIssueTopupInvoice - 儲值發票", () => {
   it("自動開立設定啟用時應呼叫 issueInvoice", async () => {
     setupAutoInvoiceEnabled();
     mockGetUserById.mockResolvedValue(mockUserNoTaxId);
-    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678", RandomNumber: "1234" } as any);
+    mockIssueInvoice.mockResolvedValue({ code: 0, invoice_number: "AA12345678", random_number: "1234" } as any);
 
     await autoIssueTopupInvoice({ userId: 1, amount: 500, orderId: "TOPUP-10" });
 
@@ -210,7 +211,7 @@ describe("autoIssueShipmentInvoice - 集運單發票", () => {
   it("銀行轉帳付款應開立集運單發票", async () => {
     setupAutoInvoiceEnabled();
     mockGetUserById.mockResolvedValue(mockUserNoTaxId);
-    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "BB12345678" } as any);
+    mockIssueInvoice.mockResolvedValue({ code: 0, invoice_number: "BB12345678" } as any);
 
     await autoIssueShipmentInvoice({
       userId: 1,

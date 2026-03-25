@@ -1626,9 +1626,9 @@ export const adminRouter = router({
           orderId: input.orderId,
           userId: input.userId ?? ctx.user.id,
           shipmentId: input.shipmentId ?? null,
-          invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
+          invoiceNumber: isSuccess ? (result?.invoice_number ?? null) : null,
           invoiceDate: isSuccess ? new Date() : null,
-          randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
+          randomNumber: isSuccess ? (result?.random_number ?? null) : null,
           buyerIdentifier: input.buyerIdentifier || '0000000000',
           buyerName: input.buyerName || '消費者',
           buyerEmail: input.buyerEmail || null,
@@ -1645,7 +1645,7 @@ export const adminRouter = router({
         });
         await createActivityLog({ action: 'ISSUE_INVOICE', targetId: String(invoiceId), details: `orderId:${input.orderId} amount:${totalAmount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
         if (!isSuccess) throw new TRPCError({ code: 'BAD_REQUEST', message: `發票開立失敗：${result?.msg || '光茂 API 回應異常'}` });
-        return { success: true, invoiceId, invoiceNumber: result.InvoiceNumber };
+        return { success: true, invoiceId, invoiceNumber: result?.invoice_number };
       }),
     // 作廢發票（實際呼叫光茂 API）
     void: adminProcedure
@@ -1681,10 +1681,15 @@ export const adminRouter = router({
         if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
         if (invoice.status === 'voided') throw new TRPCError({ code: 'BAD_REQUEST', message: '已作廢發票無法開立折讓' });
         if (!invoice.invoiceNumber) throw new TRPCError({ code: 'BAD_REQUEST', message: '發票編號不存在，無法開立折讓' });
-        const { issueAllowance, isAmegoAllowanceSuccess } = await import('../services/amego');
+        const { issueAllowance, isAmegoAllowanceSuccess, getAllowanceNumber } = await import('../services/amego');
+        const invoiceDateNum = invoice.invoiceDate
+          ? parseInt(invoice.invoiceDate.toISOString().slice(0, 10).replace(/-/g, ''))
+          : parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''));
         const result = await issueAllowance({
           invoiceNumber: invoice.invoiceNumber,
+          invoiceDate: invoiceDateNum,
           buyerIdentifier: invoice.buyerIdentifier ?? undefined,
+          buyerName: invoice.buyerName ?? undefined,
           items: input.items,
         });
         const isSuccess = isAmegoAllowanceSuccess(result);
@@ -1692,7 +1697,7 @@ export const adminRouter = router({
         await createInvoiceAllowance({
           invoiceId: input.invoiceId,
           invoiceNumber: invoice.invoiceNumber,
-          allowanceNumber: isSuccess ? (result.AllowanceNumber ?? null) : null,
+          allowanceNumber: isSuccess ? (getAllowanceNumber(result) ?? null) : null,
           amount: String(totalAmount),
           reason: input.reason,
           status: isSuccess ? 'issued' : 'error',
@@ -1703,7 +1708,7 @@ export const adminRouter = router({
         }
         await createActivityLog({ action: 'CREATE_ALLOWANCE', targetId: String(input.invoiceId), details: `amount:${totalAmount} reason:${input.reason}`, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
         if (!isSuccess) throw new TRPCError({ code: 'BAD_REQUEST', message: `折讓開立失敗：${result?.msg || '光茂 API 回應異常'}` });
-        return { success: true, allowanceNumber: result.AllowanceNumber };
+        return { success: true, allowanceNumber: getAllowanceNumber(result) };
       }),
     // 重試失敗發票
     retry: adminProcedure
@@ -1725,16 +1730,16 @@ export const adminRouter = router({
         });
         const isSuccess = isAmegoSuccess(result);
         await updateInvoice(input.id, {
-          invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
+          invoiceNumber: isSuccess ? (result?.invoice_number ?? null) : null,
           invoiceDate: isSuccess ? new Date() : null,
-          randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
+          randomNumber: isSuccess ? (result?.random_number ?? null) : null,
           status: isSuccess ? 'issued' : 'error',
           amegoResponse: result,
           errorMessage: isSuccess ? null : (result?.msg || JSON.stringify(result)),
         });
         await createActivityLog({ action: 'RETRY_INVOICE', targetId: String(input.id), details: `success:${isSuccess}`, userId: ctx.user.id, userEmail: ctx.user.email ?? '' });
         if (!isSuccess) throw new TRPCError({ code: 'BAD_REQUEST', message: `重試失敗：${result?.msg || '光茂 API 回應異常'}` });
-        return { success: true, invoiceNumber: result.InvoiceNumber };
+        return { success: true, invoiceNumber: result?.invoice_number };
       }),
   }),
 

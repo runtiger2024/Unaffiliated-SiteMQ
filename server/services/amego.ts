@@ -3,19 +3,25 @@
  * API 文件: https://invoice.amego.tw/api_doc/
  * Base URL: https://invoice-api.amego.tw
  *
- * 認證方式：HTTP Header
- *   CompanyId: 公司統一編號（8 碼）
- *   AppKey:    光茂提供的 App Key
+ * 認證方式：application/x-www-form-urlencoded
+ *   invoice: 公司統一編號（8 碼）
+ *   data:    API 的 JSON 格式字串（需 url encode）
+ *   time:    Unix Timestamp 10位數（不含毫秒）
+ *   sign:    md5(data + time + APP Key)
+ *
+ * 注意：POST Header Content-Type 應為 application/x-www-form-urlencoded
+ *       不可使用 Content-Type: application/json
  */
+import { createHash } from "crypto";
 import { getSettingByKey } from "../db";
 
 const AMEGO_API_BASE = "https://invoice-api.amego.tw";
 
-// ─── 讀取光茂設定（統一 key 名稱）───
+// ─── 讀取光茂設定 ───
 async function getAmegoConfig() {
   // 設定 key 對照：
-  //   amego_company_ban  → 公司統一編號（CompanyId header）
-  //   amego_api_key      → 光茂 App Key（AppKey header）
+  //   amego_company_ban  → 公司統一編號（8 碼）
+  //   amego_api_key      → 光茂 App Key
   const [companyBan, appKey] = await Promise.all([
     getSettingByKey("amego_company_ban"),
     getSettingByKey("amego_api_key"),
@@ -24,24 +30,44 @@ async function getAmegoConfig() {
     throw new Error("光茂發票 API 尚未設定，請至管理後台「發票設定 → API 設定」填入統一編號和 App Key");
   }
   return {
-    companyId: String(companyBan.value),
+    companyBan: String(companyBan.value),
     appKey: String(appKey.value),
   };
 }
 
+/**
+ * 發送 Amego API 請求
+ * 使用 form-urlencoded + MD5 簽名認證（官方規格）
+ */
 async function amegoRequest(endpoint: string, body: any) {
-  const { companyId, appKey } = await getAmegoConfig();
+  const { companyBan, appKey } = await getAmegoConfig();
   const url = `${AMEGO_API_BASE}${endpoint}`;
+
+  // 1. 將 body 轉為 JSON 字串
+  const dataString = JSON.stringify(body);
+
+  // 2. 計算 Unix timestamp（10位數，不含毫秒）
+  const time = Math.floor(Date.now() / 1000).toString();
+
+  // 3. 計算 MD5 簽名：md5(data + time + APP Key)
+  const signSource = dataString + time + appKey;
+  const sign = createHash("md5").update(signSource, "utf8").digest("hex");
+
+  // 4. 組成 form-urlencoded 格式
+  const formData = new URLSearchParams();
+  formData.append("invoice", companyBan);
+  formData.append("data", dataString);
+  formData.append("time", time);
+  formData.append("sign", sign);
+
   let response: Response;
   try {
     response = await fetch(url, {
       method: "POST",
       headers: {
-        "Content-Type": "application/json",
-        "CompanyId": companyId,
-        "AppKey": appKey,
+        "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: JSON.stringify(body),
+      body: formData.toString(),
     });
   } catch (networkErr: any) {
     throw new Error(`光茂 API 網路錯誤（${endpoint}）：${networkErr.message}`);
@@ -66,9 +92,9 @@ async function amegoRequest(endpoint: string, body: any) {
 // ─── 測試 API 連線 ───
 export async function testAmegoConnection() {
   try {
-    // 使用查詢公司名稱 API 測試連線（需要有效的統編）
-    const { companyId } = await getAmegoConfig();
-    const data = await amegoRequest("/json/ban_query", { ban: companyId });
+    const { companyBan } = await getAmegoConfig();
+    // 使用查詢公司名稱 API 測試連線
+    const data = await amegoRequest("/json/ban_query", [{ ban: companyBan }]);
     return { success: true, data };
   } catch (err: any) {
     return { success: false, error: err.message };
@@ -125,25 +151,26 @@ export async function issueInvoice(params: IssueInvoiceParams) {
     SalesAmount: salesAmount,
     FreeTaxSalesAmount: 0,
     ZeroTaxSalesAmount: 0,
-    TaxRate: hasTaxId ? "0.05" : "0",
+    TaxRate: hasTaxId ? "0.05" : "0.05",
     TaxAmount: taxAmount,
     TotalAmount: totalAmount,
   };
 
   // 載具設定邏輯：
   //   1. 打統編（B2B）→ 不設載具（發票歸公司）
-  //   2. 無統編 + 有 email → 自動設 CarrierType=1（會員載具），CarrierId1=email
-  //   3. 無統編 + 有手機條碼 → CarrierType=3
+  //   2. 無統編 + 有 email → 自動設 CarrierType=amego（光茂會員載具），CarrierId1=email
+  //   3. 無統編 + 有手機條碼 → CarrierType=3J0002
   //   4. 捐贈碼優先於載具
   if (!hasTaxId && !params.npoban) {
     if (params.carrierType && params.carrierType !== "0") {
       // 明確指定載具（手機條碼等）
+      // 手機條碼 CarrierType 應為 "3J0002"，自然人憑證為 "CQ0001"
       body.CarrierType = params.carrierType;
       body.CarrierId1 = params.carrierId1 || "";
       body.CarrierId2 = params.carrierId2 || "";
     } else if (params.buyerEmail) {
-      // 無統編且無指定載具 → 以 email 作為會員載具（CarrierType=1）
-      body.CarrierType = "1";
+      // 無統編且無指定載具 → 以 email 作為光茂會員載具（CarrierType=amego）
+      body.CarrierType = "amego";
       body.CarrierId1 = params.buyerEmail;
       body.CarrierId2 = params.buyerEmail;
     }
@@ -159,21 +186,17 @@ export async function issueInvoice(params: IssueInvoiceParams) {
 
 // ─── 作廢發票 ───
 export async function voidInvoice(invoiceNumbers: string[]) {
-  return amegoRequest("/json/f0501", {
-    array: invoiceNumbers.map((n) => ({ CancelInvoiceNumber: n })),
-  });
+  return amegoRequest("/json/f0501", invoiceNumbers.map((n) => ({ CancelInvoiceNumber: n })));
 }
 
 // ─── 發票狀態查詢 ───
 export async function getInvoiceStatus(invoiceNumbers: string[]) {
-  return amegoRequest("/json/invoice_status", {
-    array: invoiceNumbers.map((n) => ({ InvoiceNumber: n })),
-  });
+  return amegoRequest("/json/invoice_status", invoiceNumbers.map((n) => ({ InvoiceNumber: n })));
 }
 
 // ─── 發票查詢（依訂單編號或發票號碼）───
 export async function queryInvoice(type: "order" | "invoice", id: string) {
-  const body: any = {};
+  const body: any = { type };
   if (type === "order") {
     body.order_id = id;
   } else {
@@ -185,7 +208,9 @@ export async function queryInvoice(type: "order" | "invoice", id: string) {
 // ─── 開立折讓 ───
 export interface IssueAllowanceParams {
   invoiceNumber: string;
+  invoiceDate: number; // YYYYMMDD 格式
   buyerIdentifier?: string;
+  buyerName?: string;
   items: Array<{
     description: string;
     quantity: number;
@@ -201,26 +226,32 @@ export async function issueAllowance(params: IssueAllowanceParams) {
     ? totalAmount - Math.round(totalAmount / 1.05)
     : 0;
 
-  return amegoRequest("/json/g0401", {
-    AllowanceInvoiceNumber: params.invoiceNumber,
-    BuyerIdentifier: params.buyerIdentifier || "0000000000",
-    AllowanceItem: params.items.map((item) => ({
-      Description: item.description,
-      Quantity: item.quantity,
-      UnitPrice: item.unitPrice,
-      Amount: item.amount,
-    })),
-    TaxType: 1,
-    TaxAmount: taxAmount,
-    TotalAmount: totalAmount,
-  });
+  // 折讓 API 接受陣列格式
+  return amegoRequest("/json/g0401", [
+    {
+      OriginalInvoiceDate: params.invoiceDate,
+      OriginalInvoiceNumber: params.invoiceNumber,
+      BuyerIdentifier: params.buyerIdentifier || "0000000000",
+      BuyerName: params.buyerName || "消費者",
+      AllowanceType: 2, // 2: 一般折讓
+      ProductItem: params.items.map((item) => ({
+        OriginalDescription: item.description,
+        Quantity: item.quantity,
+        UnitPrice: item.unitPrice,
+        Amount: item.amount,
+        Tax: hasTaxId ? Math.round(item.amount - item.amount / 1.05) : 0,
+        TaxType: 1,
+      })),
+      TaxType: 1,
+      TaxAmount: taxAmount,
+      TotalAmount: totalAmount,
+    },
+  ]);
 }
 
 // ─── 作廢折讓 ───
 export async function voidAllowance(allowanceNumbers: string[]) {
-  return amegoRequest("/json/g0501", {
-    array: allowanceNumbers.map((n) => ({ AllowanceNumber: n })),
-  });
+  return amegoRequest("/json/g0501", allowanceNumbers.map((n) => ({ CancelAllowanceNumber: n })));
 }
 
 // ─── 手機條碼查詢 ───
@@ -230,16 +261,31 @@ export async function queryBarcode(barcode: string) {
 
 // ─── 公司名稱查詢 ───
 export async function queryCompanyName(ban: string) {
-  return amegoRequest("/json/ban_query", { ban });
+  return amegoRequest("/json/ban_query", [{ ban }]);
 }
 
 // ─── 判斷 API 回應是否成功 ───
+// f0401 成功時：code === 0，且有 invoice_number 欄位
 export function isAmegoSuccess(result: any): boolean {
-  // 光茂 API 成功時 code === 0，且有 InvoiceNumber
-  return result?.code === 0 && !!result?.InvoiceNumber;
+  return result?.code === 0 && !!result?.invoice_number;
 }
 
 // ─── 判斷折讓 API 回應是否成功 ───
+// g0401 成功時：code === 0，且 data 陣列第一筆有 allowance_number
 export function isAmegoAllowanceSuccess(result: any): boolean {
-  return result?.code === 0 && !!result?.AllowanceNumber;
+  if (result?.code !== 0) return false;
+  // 折讓回應可能是 data 陣列或直接物件
+  if (Array.isArray(result?.data) && result.data[0]?.allowance_number) return true;
+  if (result?.data?.allowance_number) return true;
+  // 舊版回應格式
+  if (result?.AllowanceNumber) return true;
+  return false;
+}
+
+// ─── 從折讓回應中取得折讓號碼 ───
+export function getAllowanceNumber(result: any): string | null {
+  if (Array.isArray(result?.data) && result.data[0]?.allowance_number) return result.data[0].allowance_number;
+  if (result?.data?.allowance_number) return result.data.allowance_number;
+  if (result?.AllowanceNumber) return result.AllowanceNumber;
+  return null;
 }

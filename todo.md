@@ -1626,3 +1626,12 @@
 - [x] 前端試算器：顯示海快計費明細（拋貨/實重判斷過程、未滿11kg附加費、拋貨公式）
 - [x] 前端試算結果：海快拋貨時顯示拋貨計算公式
 - [x] 測試：v82-sea-express.test.ts 15 個測試全部通過
+
+## V83 發票開立失敗修復（光茂 API 統編不可為空）
+
+- [ ] 深度檢閱 amego.ts：找出 BAN（統編）傳遞邏輯問題
+- [ ] 深度檢閱 autoInvoice.ts：確認設定讀取和傳遞流程
+- [ ] 深度檢閱 admin.ts invoices.retry：確認重試流程
+- [ ] 修復根本原因並驗證
+- [ ] 撰寫測試確認修復
+- [x] 修復發票開立錯誤：Amego API 認證方式改為 form-urlencoded + MD5 簽名，修正回應欄位名稱（invoice_number 小寫），修復 getAllowanceNumber import 問題

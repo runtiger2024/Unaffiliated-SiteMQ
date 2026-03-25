@@ -120,9 +120,9 @@ export async function autoIssueTopupInvoice(opts: {
     await createInvoice({
       orderId: opts.orderId,
       userId: opts.userId,
-      invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
+      invoiceNumber: isSuccess ? (result?.invoice_number ?? null) : null,
       invoiceDate: isSuccess ? new Date() : null,
-      randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
+      randomNumber: isSuccess ? (result?.random_number ?? null) : null,
       buyerIdentifier,
       buyerName,
       buyerEmail,
@@ -137,7 +137,7 @@ export async function autoIssueTopupInvoice(opts: {
     });
 
     if (isSuccess) {
-      console.log(`[AutoInvoice] 錢包儲值發票開立成功 orderId=${opts.orderId} invoiceNumber=${result.InvoiceNumber}`);
+      console.log(`[AutoInvoice] 錢包儲值發票開立成功 orderId=${opts.orderId} invoiceNumber=${result?.invoice_number}`);
     } else {
       console.error(`[AutoInvoice] 錢包儲值發票開立失敗 orderId=${opts.orderId} code=${result?.code} msg=${result?.msg}`);
     }
@@ -240,9 +240,9 @@ export async function autoIssueShipmentInvoice(opts: {
       orderId,
       userId: opts.userId,
       shipmentId: opts.shipmentId,
-      invoiceNumber: isSuccess ? (result.InvoiceNumber ?? null) : null,
+      invoiceNumber: isSuccess ? (result?.invoice_number ?? null) : null,
       invoiceDate: isSuccess ? new Date() : null,
-      randomNumber: isSuccess ? (result.RandomNumber ?? null) : null,
+      randomNumber: isSuccess ? (result?.random_number ?? null) : null,
       buyerIdentifier,
       buyerName,
       buyerEmail,
@@ -257,7 +257,7 @@ export async function autoIssueShipmentInvoice(opts: {
     });
 
     if (isSuccess) {
-      console.log(`[AutoInvoice] 集運單發票開立成功 orderId=${orderId} invoiceNumber=${result.InvoiceNumber}`);
+      console.log(`[AutoInvoice] 集運單發票開立成功 orderId=${orderId} invoiceNumber=${result?.invoice_number}`);
     } else {
       console.error(`[AutoInvoice] 集運單發票開立失敗 orderId=${orderId} code=${result?.code} msg=${result?.msg}`);
     }
