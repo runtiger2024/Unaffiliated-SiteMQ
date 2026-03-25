@@ -82,11 +82,11 @@ function BasicProfileTab() {
   useEffect(() => {
     if (user) {
       setForm({
-        name: (user as any).name ?? "",
-        phone: (user as any).phone ?? "",
-        defaultAddress: (user as any).defaultAddress ?? "",
-        defaultTaxId: (user as any).defaultTaxId ?? "",
-        defaultInvoiceTitle: (user as any).defaultInvoiceTitle ?? "",
+        name: (user).name ?? "",
+        phone: (user).phone ?? "",
+        defaultAddress: (user).defaultAddress ?? "",
+        defaultTaxId: (user).defaultTaxId ?? "",
+        defaultInvoiceTitle: (user).defaultInvoiceTitle ?? "",
       });
     }
   }, [user]);
@@ -243,12 +243,12 @@ function BasicProfileTab() {
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">會員編號</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-primary text-base">{(user as any)?.memberNo ?? "生成中..."}</span>
-                {(user as any)?.memberNo && (
+                <span className="font-mono font-bold text-primary text-base">{(user)?.memberNo ?? "生成中..."}</span>
+                {(user)?.memberNo && (
                   <Button
                     variant="ghost" size="icon" className="h-6 w-6"
                     onClick={() => {
-                      navigator.clipboard.writeText((user as any).memberNo);
+                      navigator.clipboard.writeText((user).memberNo);
                       toast.success("會員編號已複製");
                     }}
                   >
@@ -259,20 +259,20 @@ function BasicProfileTab() {
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">會員等級</span>
-              <MemberLevelBadge level={(user as any)?.level} />
+              <MemberLevelBadge level={(user)?.level} />
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">推薦碼</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono">{(user as any)?.memberNo || (user as any)?.referralCode || "-"}</span>
+                <span className="font-mono">{(user)?.memberNo || (user)?.referralCode || "-"}</span>
                 <span className="text-xs text-muted-foreground">(即會員編號)</span>
-                {((user as any)?.memberNo || (user as any)?.referralCode) && (
+                {((user)?.memberNo || (user)?.referralCode) && (
                   <>
                     <Button
                       variant="ghost" size="icon" className="h-6 w-6"
                       title="複製推薦碼"
                       onClick={() => {
-                        const code = (user as any).memberNo || (user as any).referralCode;
+                        const code = (user).memberNo || (user).referralCode;
                         navigator.clipboard.writeText(code);
                         toast.success("推薦碼已複製");
                       }}
@@ -283,7 +283,7 @@ function BasicProfileTab() {
                       variant="outline" size="sm" className="h-6 text-xs px-2"
                       title="複製邀請連結"
                       onClick={() => {
-                        const code = (user as any).memberNo || (user as any).referralCode;
+                        const code = (user).memberNo || (user).referralCode;
                         const link = `${window.location.origin}/?ref=${code}`;
                         navigator.clipboard.writeText(link);
                         toast.success("邀請連結已複製！分享給好友即可自動綁定推薦關係");
@@ -535,8 +535,8 @@ function SecurityTab() {
             <div>
               <p className="text-sm font-medium">最後登入</p>
               <p className="text-xs text-muted-foreground">
-                {(user as any)?.lastSignedIn
-                  ? new Date((user as any).lastSignedIn).toLocaleString("zh-TW")
+                {(user)?.lastSignedIn
+                  ? new Date((user).lastSignedIn).toLocaleString("zh-TW")
                   : "-"
                 }
               </p>

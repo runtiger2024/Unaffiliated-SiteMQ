@@ -93,7 +93,8 @@ describe("V57: Box dimensions in package creation", () => {
         resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
         "utf-8"
       );
-      expect(adminUnclaimed).toContain("const [createBox, setCreateBox] = useState({ length: \"\", width: \"\", height: \"\", weight: \"\" })");
+      // V58 upgrade: single createBox replaced by createBoxes array for multi-box support
+      expect(adminUnclaimed).toContain("const [createBoxes, setCreateBoxes] = useState");
     });
 
     it("should pass box dimensions to createPkg.mutate via createBoxes array", () => {
@@ -126,7 +127,8 @@ describe("V57: Box dimensions in package creation", () => {
         resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
         "utf-8"
       );
-      expect(adminUnclaimed).toContain("setCreateBox({ length: \"\", width: \"\", height: \"\", weight: \"\" })");
+      // V58 upgrade: reset now uses setCreateBoxes with array
+      expect(adminUnclaimed).toContain("setCreateBoxes(");
     });
   });
 

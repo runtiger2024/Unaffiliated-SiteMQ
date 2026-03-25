@@ -8,6 +8,10 @@ import {
 import { storagePut } from "../storage";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "../linePush";
+import { logger } from "../utils/logger";
+
+/** Max Base64 string length for 5MB image (base64 overhead ~1.37x) */
+const MAX_PROOF_BASE64_LEN = 7_000_000;
 
 export const walletRouter = router({
   my: protectedProcedure.query(async ({ ctx }) => {
@@ -27,7 +31,7 @@ export const walletRouter = router({
       z.object({
         amount: z.string().refine((v) => parseFloat(v) > 0, "金額必須大於 0"),
         paymentMethod: z.string().max(32).default("BANK_TRANSFER"),
-        proofImageBase64: z.string().optional(),
+        proofImageBase64: z.string().max(MAX_PROOF_BASE64_LEN, `圖片 Base64 不可超過 5MB（目前上限 ${MAX_PROOF_BASE64_LEN} 字元）`).optional(),
         note: z.string().max(500).optional(),
         origin: z.string().optional(),
         /** 統一編號（非必填），如填寫則發票打統編，否則以 email 為載具 */
@@ -68,18 +72,19 @@ export const walletRouter = router({
             `付款方式：${input.paymentMethod === "BANK_TRANSFER" ? "銀行轉帳" : input.paymentMethod}`,
             proofUrl ? `憑證：已上傳` : `憑證：未上傳`,
           ].join("\n");
-          for (const admin of adminUsers) {
+          // Parallel LINE push to all admins
+          await Promise.allSettled(adminUsers.map(admin =>
             sendLinePush({
               lineUserId: admin.lineUserId,
               event: "topup_request_admin",
               userId: admin.id,
               message: adminMsg,
               actionUrl: `${input.origin || ""}/admin/payments`,
-            }).catch(err => console.error("[LINE Push] Admin topup notify failed:", err));
-          }
+            }).catch(err => logger.error("LINE Push", "Admin topup notify failed", err))
+          ));
         }
       } catch (err) {
-        console.error("[LINE Push] Admin topup notify error:", err);
+        logger.error("LINE Push", "Admin topup notify error", err);
       }
       return { transactionId: txId };
     }),

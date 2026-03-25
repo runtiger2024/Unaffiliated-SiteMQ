@@ -110,8 +110,8 @@ function PackagesContent() {
     updateMutation.mutate(updateData);
   };
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   // Selectable items: RECEIVED or RETURNED packages without shipmentId
   const selectableItems = useMemo(() =>
@@ -485,7 +485,7 @@ function PackagesContent() {
                   productUrl: claimInfoForm.productUrl || undefined,
                   modelNumber: claimInfoForm.modelNumber || undefined,
                   spec: claimInfoForm.spec || undefined,
-                  billingCategory: claimInfoForm.billingCategory as any,
+                  billingCategory: claimInfoForm.billingCategory,
                   note: claimInfoForm.note || undefined,
                 });
               }}
@@ -706,9 +706,9 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
-              ) : (results as any[])?.length > 0 ? (
+              ) : (results)?.length > 0 ? (
                 <div className="divide-y max-h-60 overflow-y-auto">
-                  {(results as any[]).map((pkg: any) => (
+                  {(results).map((pkg: any) => (
                     <div key={pkg.id} className="flex items-center justify-between p-3 hover:bg-muted/50">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{pkg.productName || "未命名商品"}</p>

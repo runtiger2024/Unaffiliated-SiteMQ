@@ -925,7 +925,7 @@ function BroadcastCreateDialog({ onClose, onCreated }: { onClose: () => void; on
     message: "",
     imageUrl: "",
     targetType: "all" as "all" | "specific" | "level",
-    targetFilter: {} as any,
+    targetFilter: {},
   });
 
   const createMutation = trpc.admin.lineBroadcast.create.useMutation({

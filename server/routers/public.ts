@@ -3,6 +3,7 @@ import { publicProcedure, router } from "../_core/trpc";
 import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
   getSettingByKey, createQuote, getDb,
+  upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId,
 } from "../db";
 import { emailOtps, users } from "../../drizzle/schema";
 import { eq, and, gt } from "drizzle-orm";
@@ -231,7 +232,7 @@ export const publicRouter = router({
       let userName = input.email.split("@")[0];
       if (existingUser.length === 0) {
         // Create new user
-        const { upsertUser } = await import("../db");
+        
         await upsertUser({
           openId,
           email: input.email,
@@ -241,7 +242,7 @@ export const publicRouter = router({
         });
         // Handle referral code
         if (input.refCode) {
-          const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
+          
           const referrer = await getUserByReferralCode(input.refCode);
           const newUser = await getUserByOpenId(openId);
           if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
@@ -250,7 +251,7 @@ export const publicRouter = router({
         }
       } else {
         // Update last signed in
-        const { updateUserProfile } = await import("../db");
+        
         await updateUserProfile(existingUser[0].id, { lastSignedIn: new Date() });
         userName = existingUser[0].name || userName;
       }
@@ -275,7 +276,7 @@ export const publicRouter = router({
 
       let userName = input.email.split("@")[0];
       if (existing.length === 0) {
-        const { upsertUser } = await import("../db");
+        
         await upsertUser({
           openId,
           email: input.email,
@@ -284,7 +285,7 @@ export const publicRouter = router({
           lastSignedIn: new Date(),
         });
         if (input.refCode) {
-          const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
+          
           const referrer = await getUserByReferralCode(input.refCode);
           const newUser = await getUserByOpenId(openId);
           if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
@@ -292,7 +293,7 @@ export const publicRouter = router({
           }
         }
       } else {
-        const { updateUserProfile } = await import("../db");
+        
         await updateUserProfile(existing[0].id, { lastSignedIn: new Date() });
         userName = existing[0].name || userName;
       }
@@ -325,7 +326,7 @@ export const publicRouter = router({
       const passwordHash = await bcrypt.hash(input.password, 12);
       const userName = input.name || input.email.split("@")[0];
 
-      const { upsertUser } = await import("../db");
+      
       await upsertUser({
         openId,
         email: input.email,
@@ -339,7 +340,7 @@ export const publicRouter = router({
 
       // 處理推薦碼
       if (input.refCode) {
-        const { getUserByReferralCode, updateUserProfile, getUserByOpenId } = await import("../db");
+        
         const referrer = await getUserByReferralCode(input.refCode);
         const newUser = await getUserByOpenId(openId);
         if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
@@ -403,7 +404,7 @@ export const publicRouter = router({
         });
       }
 
-      const { updateUserProfile } = await import("../db");
+      
       await updateUserProfile(user.id, { lastSignedIn: new Date() });
 
       const token = await sdk.createSessionToken(openId, { name: user.name || input.email.split("@")[0] });

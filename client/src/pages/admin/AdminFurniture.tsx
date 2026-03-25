@@ -43,8 +43,8 @@ function AdminFurnitureContent() {
 
   const handleSearch = () => { setSearch(searchInput); setPage(1); };
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   return (
     <div className="space-y-5">

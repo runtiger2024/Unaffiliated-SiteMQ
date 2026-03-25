@@ -84,7 +84,7 @@ function AdminRolesContent() {
     if (!editItem) return;
     const allSelected = modules.every(m => editItem.permissions.includes(m));
     if (allSelected) {
-      setEditItem({ ...editItem, permissions: editItem.permissions.filter(p => !modules.includes(p as any)) });
+      setEditItem({ ...editItem, permissions: editItem.permissions.filter(p => !modules.includes(p)) });
     } else {
       const newPerms = Array.from(new Set([...editItem.permissions, ...modules]));
       setEditItem({ ...editItem, permissions: newPerms });
@@ -233,7 +233,7 @@ function AdminRolesContent() {
 
               <DialogFooter>
                 <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                <Button onClick={() => upsertMutation.mutate(editItem as any)} disabled={upsertMutation.isPending || !editItem.name}>
+                <Button onClick={() => upsertMutation.mutate(editItem)} disabled={upsertMutation.isPending || !editItem.name}>
                   {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
                   {editItem.id ? "更新" : "建立"}
                 </Button>

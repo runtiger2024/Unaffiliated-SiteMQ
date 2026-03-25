@@ -55,6 +55,16 @@ export async function getDb() {
   return _db;
 }
 
+/**
+ * Run a callback inside a PostgreSQL transaction.
+ * If the callback throws, the transaction is rolled back automatically.
+ */
+export async function withTransaction<T>(fn: (tx: ReturnType<typeof drizzle<any>>) => Promise<T>): Promise<T> {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  return db.transaction(fn);
+}
+
 // ─── Users ───
 export async function generateMemberNo(offset = 0): Promise<string> {
   const db = await getDb();
@@ -243,6 +253,12 @@ export async function updatePackage(id: number, data: Partial<InsertPackage>) {
 export async function deletePackage(id: number) {
   const db = await getDb(); if (!db) return;
   await db.delete(packages).where(eq(packages.id, id));
+}
+export async function listPendingReviewPackages() {
+  const db = await getDb(); if (!db) return [];
+  return db.select().from(packages)
+    .where(or(eq(packages.status, "PENDING_INFO"), eq(packages.status, "PENDING_REVIEW")))
+    .orderBy(packages.updatedAt);
 }
 
 export async function searchUnclaimedPackages(trackingNumber: string) {
@@ -690,6 +706,37 @@ export async function listAllFurnitureOrders(opts: { page: number; limit: number
   return { data, total: tot[0]?.count ?? 0 };
 }
 
+export async function getFurnitureOrderById(id: number) {
+  const db = await getDb(); if (!db) return null;
+  const [row] = await db.select({
+    id: furnitureOrders.id,
+    userId: furnitureOrders.userId,
+    factoryName: furnitureOrders.factoryName,
+    productName: furnitureOrders.productName,
+    productUrl: furnitureOrders.productUrl,
+    quantity: furnitureOrders.quantity,
+    priceRMB: furnitureOrders.priceRMB,
+    serviceFeeRMB: furnitureOrders.serviceFeeRMB,
+    exchangeRate: furnitureOrders.exchangeRate,
+    serviceFeeRate: furnitureOrders.serviceFeeRate,
+    totalAmountTWD: furnitureOrders.totalAmountTWD,
+    status: furnitureOrders.status,
+    note: furnitureOrders.note,
+    adminRemark: furnitureOrders.adminRemark,
+    refImageUrl: furnitureOrders.refImageUrl,
+    invoiceUrl: furnitureOrders.invoiceUrl,
+    createdAt: furnitureOrders.createdAt,
+    updatedAt: furnitureOrders.updatedAt,
+    userName: users.name,
+    userEmail: users.email,
+    memberNo: users.memberNo,
+  })
+  .from(furnitureOrders)
+  .leftJoin(users, eq(furnitureOrders.userId, users.id))
+  .where(eq(furnitureOrders.id, id))
+  .limit(1);
+  return row ?? null;
+}
 export async function updateFurnitureOrder(id: number, data: any) {
   const db = await getDb(); if (!db) return;
   await db.update(furnitureOrders).set({ ...data, updatedAt: new Date() }).where(eq(furnitureOrders.id, id));

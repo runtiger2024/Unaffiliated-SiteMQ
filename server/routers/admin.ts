@@ -2,13 +2,17 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../_core/trpc";
 import * as XLSX from "xlsx";
+import bcrypt from "bcryptjs";
+import { eq, or } from "drizzle-orm";
 import { sendLinePush, writePushLog } from "../linePush";
-import { sendEmail } from "../services/email";
+import { sendEmail, buildAdminResetPasswordHtml } from "../services/email";
 import { autoIssueTopupInvoice, autoIssueShipmentInvoice } from "../services/autoInvoice";
+import { testAmegoConnection, issueInvoice, isAmegoSuccess, voidInvoice, issueAllowance, isAmegoAllowanceSuccess, getAllowanceNumber } from "../services/amego";
+import { testCloudinaryConnection } from "../storage";
 import {
-  listUsers, getUserById, updateUserProfile, deleteUserById,
+  listUsers, getUserById, updateUserProfile, deleteUserById, getDb, generateMemberNo,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds, createPackageBox,
-  listPackageBoxes, updatePackageBox, deletePackageBox,
+  listPackageBoxes, updatePackageBox, deletePackageBox, listPendingReviewPackages,
   listAllShipments, getShipmentById, getShipmentsByIds, updateShipment, deleteShipment, getShipmentPackages, exportAllShipments,
   listAllTransactions, getTransactionById, updateTransaction, getOrCreateWallet, getWalletById,
   atomicAddBalance, atomicDeductBalance, atomicAddPoints, createTransaction,
@@ -20,7 +24,7 @@ import {
   listAllFaqs, upsertFaq, deleteFaq,
   getStaticContent, upsertStaticContent,
   listServiceItems, upsertServiceItem, deleteServiceItem,
-  listAllFurnitureOrders, updateFurnitureOrder,
+  listAllFurnitureOrders, getFurnitureOrderById, updateFurnitureOrder,
   createNotification,
   createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
   updateLineBroadcast, deleteLineBroadcast, getLineLinkedUsers,
@@ -37,6 +41,43 @@ import {
   exportUserDataAsCsv, getAdminUsersWithLine,
   listLinePushTemplates, upsertLinePushTemplate, deleteLinePushTemplate,
 } from "../db";
+import {
+  users, packages as packagesSchema, shipments as shipmentsSchema,
+  recipients, notifications as notificationsSchema, activityLogs as activityLogsSchema,
+  furnitureOrders as furnitureOrdersSchema, wallets, transactions as transactionsSchema,
+} from "../../drizzle/schema";
+import { logger } from "../utils/logger";
+
+// ─── Shared Status Constants ───
+export const SHIPMENT_STATUS_MESSAGES: Record<string, string> = {
+  PENDING: "您的集運單已審核通過，正在安排處理",
+  PROCESSING: "您的集運單已裝櫃，正在運輸中",
+  SHIPPED: "您的集運單已出貨，正在派送中",
+  DELIVERED: "您的集運單已送達，請確認收貨",
+  CANCELLED: "您的集運單已取消",
+  RETURNED: "您的集運單已退回，請登入系統查看原因並重新操作",
+  PENDING_PAYMENT: "您的集運單已建立，請完成付款以繼續處理",
+  AWAITING_REVIEW: "您的付款已收到，正在審核中，請耐心等候",
+};
+export const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING: "已審核",
+  PROCESSING: "已裝櫃",
+  SHIPPED: "派送中",
+  DELIVERED: "已送達",
+  CANCELLED: "已取消",
+  RETURNED: "已退回",
+  PENDING_PAYMENT: "待付款",
+  AWAITING_REVIEW: "審核中",
+};
+export const FURNITURE_STATUS_LABELS: Record<string, string> = {
+  PENDING: "待處理",
+  QUOTED: "已報價",
+  CONFIRMED: "已確認",
+  PROCESSING: "處理中",
+  SHIPPED: "已發貨",
+  COMPLETED: "已完成",
+  CANCELLED: "已取消",
+};
 
 // ─── Default Disclaimer Clauses ───
 export const DEFAULT_DISCLAIMER_CLAUSES = [
@@ -155,16 +196,13 @@ export const adminRouter = router({
     resetPassword: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        const { buildAdminResetPasswordHtml } = await import("../services/email");
-        const bcrypt = await import("bcryptjs");
-        const { getDb } = await import("../db");
-        const { users } = await import("../../drizzle/schema");
-        const { eq } = await import("drizzle-orm");
         const user = await getUserById(input.id);
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
         if (!user.email) throw new TRPCError({ code: "BAD_REQUEST", message: "此用戶沒有設定 Email，無法發送通知" });
-        const tempPassword = "8888";
-        const passwordHash = await bcrypt.default.hash(tempPassword, 12);
+        // Generate a random 10-character temporary password
+        const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        const tempPassword = Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+        const passwordHash = await bcrypt.hash(tempPassword, 12);
         const db = await getDb();
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
         await db.update(users).set({ passwordHash, updatedAt: new Date() }).where(eq(users.id, input.id));
@@ -198,9 +236,6 @@ export const adminRouter = router({
     regenerateMemberNo: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        const { getDb, generateMemberNo } = await import("../db");
-        const { users } = await import("../../drizzle/schema");
-        const { eq } = await import("drizzle-orm");
         const user = await getUserById(input.id);
         if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
         const db = await getDb();
@@ -230,11 +265,7 @@ export const adminRouter = router({
         sourceId: z.number().describe("來源帳號 ID（將被刪除）"),
         targetId: z.number().describe("目標帳號 ID（保留）"),
       }))
-      .mutation(async ({ ctx, input }) => {
-        const { getDb } = await import("../db");
-        const schema = await import("../../drizzle/schema");
-        const { eq } = await import("drizzle-orm");
-
+       .mutation(async ({ ctx, input }) => {
         if (input.sourceId === input.targetId) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "來源帳號與目標帳號不能相同" });
         }
@@ -255,56 +286,56 @@ export const adminRouter = router({
         if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
         // 1. Transfer packages
-        await db.update(schema.packages)
+        await db.update(packagesSchema)
           .set({ userId: input.targetId, updatedAt: new Date() })
-          .where(eq(schema.packages.userId, input.sourceId));
+          .where(eq(packagesSchema.userId, input.sourceId));
 
         // 2. Transfer shipments
-        await db.update(schema.shipments)
+        await db.update(shipmentsSchema)
           .set({ userId: input.targetId, updatedAt: new Date() })
-          .where(eq(schema.shipments.userId, input.sourceId));
+          .where(eq(shipmentsSchema.userId, input.sourceId));
 
         // 3. Transfer recipients
-        await db.update(schema.recipients)
+        await db.update(recipients)
           .set({ userId: input.targetId })
-          .where(eq(schema.recipients.userId, input.sourceId));
+          .where(eq(recipients.userId, input.sourceId));
 
         // 4. Transfer notifications
-        await db.update(schema.notifications)
+        await db.update(notificationsSchema)
           .set({ userId: input.targetId })
-          .where(eq(schema.notifications.userId, input.sourceId));
+          .where(eq(notificationsSchema.userId, input.sourceId));
 
         // 5. Transfer activityLogs
-        await db.update(schema.activityLogs)
+        await db.update(activityLogsSchema)
           .set({ userId: input.targetId })
-          .where(eq(schema.activityLogs.userId, input.sourceId));
+          .where(eq(activityLogsSchema.userId, input.sourceId));
 
         // 6. Transfer furnitureOrders
-        await db.update(schema.furnitureOrders)
+        await db.update(furnitureOrdersSchema)
           .set({ userId: input.targetId })
-          .where(eq(schema.furnitureOrders.userId, input.sourceId));
+          .where(eq(furnitureOrdersSchema.userId, input.sourceId));
 
         // 7. Merge wallets: transfer transactions + add balance/points
-        const sourceWallets = await db.select().from(schema.wallets).where(eq(schema.wallets.userId, input.sourceId)).limit(1);
+        const sourceWallets = await db.select().from(wallets).where(eq(wallets.userId, input.sourceId)).limit(1);
         const targetWallet = await getOrCreateWallet(input.targetId);
 
         if (sourceWallets.length > 0 && sourceWallets[0]) {
           const srcWallet = sourceWallets[0];
           // Transfer transactions from source wallet to target wallet
-          await db.update(schema.transactions)
+          await db.update(transactionsSchema)
             .set({ walletId: targetWallet.id })
-            .where(eq(schema.transactions.walletId, srcWallet.id));
+            .where(eq(transactionsSchema.walletId, srcWallet.id));
           // Add source balance/points to target
           const srcBalance = parseFloat(srcWallet.balance ?? "0");
           const srcPoints = parseFloat(srcWallet.points ?? "0");
           if (srcBalance > 0) await atomicAddBalance(targetWallet.id, srcBalance.toFixed(2));
           if (srcPoints > 0) await atomicAddPoints(targetWallet.id, srcPoints.toFixed(2));
           // Delete source wallet
-          await db.delete(schema.wallets).where(eq(schema.wallets.id, srcWallet.id));
+          await db.delete(wallets).where(eq(wallets.id, srcWallet.id));
         }
 
         // 8. Delete source user
-        await db.delete(schema.users).where(eq(schema.users.id, input.sourceId));
+        await db.delete(users).where(eq(users.id, input.sourceId));
 
         await createActivityLog({
           action: "MERGE_ACCOUNTS",
@@ -429,7 +460,7 @@ export const adminRouter = router({
               });
             }
           } catch (err) {
-            console.error("[LINE Push] Failed to send package_received push:", err);
+            logger.error("LINE Push", "Failed to send package_received push", err);
           }
         }
         return { success: true };
@@ -471,7 +502,7 @@ export const adminRouter = router({
                 });
               }
             } catch (err) {
-              console.error("[LINE Push] Failed to send package_received push:", err);
+              logger.error("LINE Push", "Failed to send package_received push", err);
             }
           }
         }
@@ -575,14 +606,7 @@ export const adminRouter = router({
         return { success: true };
       }),
     listPendingReview: adminProcedure
-      .query(async () => {
-        const { getDb } = await import("../db");
-        const { packages } = await import("../../drizzle/schema");
-        const { eq, or } = await import("drizzle-orm");
-        const db = await getDb();
-        if (!db) return [];
-        return db.select().from(packages).where(or(eq(packages.status, "PENDING_INFO"), eq(packages.status, "PENDING_REVIEW"))).orderBy(packages.updatedAt);
-      }),
+      .query(() => listPendingReviewPackages()),
   }),
   shipments: router({
     list: adminProcedure
@@ -633,23 +657,13 @@ export const adminRouter = router({
           updateData.originalFee = Number(shipmentBefore.totalCost || 0);
         }
 
-        const statusMessages: Record<string, string> = {
-          PENDING: "您的集運單已審核通過，正在安排處理",
-          PROCESSING: "您的集運單已裝櫃，正在運輸中",
-          SHIPPED: "您的集運單已出貨，正在派送中",
-          DELIVERED: "您的集運單已送達，請確認收貨",
-          CANCELLED: "您的集運單已取消",
-          RETURNED: "您的集運單已退回，請登入系統查看原因並重新操作",
-          PENDING_PAYMENT: "您的集運單已建立，請完成付款以繼續處理",
-          AWAITING_REVIEW: "您的付款已收到，正在審核中，請耐心等候",
-        };
         const shipment = await getShipmentById(id);
-        if (shipment && input.status && statusMessages[input.status]) {
+        if (shipment && input.status && SHIPMENT_STATUS_MESSAGES[input.status]) {
           // In-app notification
           await createNotification({
             userId: shipment.userId,
             title: "集運單狀態更新",
-            message: `${statusMessages[input.status]}（${shipment.shipmentNo}）`,
+            message: `${SHIPMENT_STATUS_MESSAGES[input.status]}（${shipment.shipmentNo}）`,
             type: "SHIPMENT",
             link: "/dashboard/shipments",
           });
@@ -657,22 +671,12 @@ export const adminRouter = router({
           try {
             const userRecord = await getUserById(shipment.userId);
             if (userRecord?.lineUserId) {
-              const statusLabel: Record<string, string> = {
-                PENDING: "已審核",
-                PROCESSING: "已裝櫃",
-                SHIPPED: "派送中",
-                DELIVERED: "已送達",
-                CANCELLED: "已取消",
-                RETURNED: "已退回",
-                PENDING_PAYMENT: "待付款",
-                AWAITING_REVIEW: "審核中",
-              };
               const eventKey = `status_${input.status.toLowerCase()}` as any;
-              const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
+              const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${SHIPMENT_STATUS_LABELS[input.status] || input.status}\n\n${SHIPMENT_STATUS_MESSAGES[input.status]}\n\n請登入系統查看詳情。`;
               await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: eventKey });
             }
           } catch (lineErr) {
-            console.error("[LINE Push] Status change notification failed:", lineErr);
+            logger.error("LINE Push", "Status change notification failed", lineErr);
           }
         }
 
@@ -698,7 +702,7 @@ export const adminRouter = router({
               await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "fee_adjusted" });
             }
           } catch (lineErr) {
-            console.error("[LINE Push] Fee adjustment notification failed:", lineErr);
+            logger.error("LINE Push", "Fee adjustment notification failed", lineErr);
           }
           await createActivityLog({
             action: "ADJUST_SHIPMENT_FEE",
@@ -814,14 +818,14 @@ export const adminRouter = router({
                         message: `【推薦好友集運獎勵】\n\n您推薦的好友 ${shipmentUser.name || ""} 集運單已送達！\n\n獎勵積分：+${pointsPerShipment} 點\n\n感謝您的推薦，繼續推薦好友可獲得更多獎勵！`,
                         event: "status_delivered",
                         userId: referrer.id,
-                      }).catch(err => console.error("[LINE Push] Referral reward push failed:", err));
+                      }).catch(err => logger.error("LINE Push", "Referral reward push failed", err));
                     }
                   }
                 }
               }
             }
           } catch (referralErr) {
-            console.error("[Referral] DELIVERED reward trigger failed:", referralErr);
+            logger.error("Referral", "DELIVERED reward trigger failed", referralErr);
           }
         }
         await createActivityLog({ action: "UPDATE_SHIPMENT_STATUS", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
@@ -1098,43 +1102,31 @@ export const adminRouter = router({
         status: z.enum(["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"]),
       }))
       .mutation(async ({ ctx, input }) => {
-        const statusMessages: Record<string, string> = {
-          PENDING: "您的集運單已審核通過，正在安排處理",
-          PROCESSING: "您的集運單已裝櫃，正在運輸中",
-          SHIPPED: "您的集運單已出貨，正在派送中",
-          DELIVERED: "您的集運單已送達，請確認收貨",
-          CANCELLED: "您的集運單已取消",
-        };
         let updated = 0;
         const skipped: number[] = [];
-        for (const id of input.ids) {
+        // Process all shipments in parallel for LINE push; DB updates are sequential to avoid lock contention
+        const tasks = input.ids.map(async (id) => {
           const shipment = await getShipmentById(id);
-          if (!shipment) { skipped.push(id); continue; }
+          if (!shipment) { skipped.push(id); return; }
           await updateShipment(id, { status: input.status } as any);
           updated++;
-          // Send in-app notification
+          // In-app notification
           await createNotification({
             userId: shipment.userId,
             title: "集運單狀態更新",
-            message: `${statusMessages[input.status]}（${shipment.shipmentNo}）`,
+            message: `${SHIPMENT_STATUS_MESSAGES[input.status] ?? input.status}（${shipment.shipmentNo}）`,
             type: "SHIPMENT",
             link: "/dashboard/shipments",
           });
-          // LINE push if user has LINE linked
-          try {
-            const userRecord = await getUserById(shipment.userId);
-            if (userRecord?.lineUserId) {
-              const statusLabel: Record<string, string> = {
-                PENDING: "已審核", PROCESSING: "已裝櫃", SHIPPED: "派送中",
-                DELIVERED: "已送達", CANCELLED: "已取消",
-              };
-              const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${statusLabel[input.status] || input.status}\n\n${statusMessages[input.status]}\n\n請登入系統查看詳情。`;
-              await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: `status_${input.status.toLowerCase()}` as any });
-            }
-          } catch (lineErr) {
-            console.error("[LINE Push] Batch status notification failed:", lineErr);
+          // LINE push (fire-and-forget, non-blocking)
+          const userRecord = await getUserById(shipment.userId);
+          if (userRecord?.lineUserId) {
+            const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${SHIPMENT_STATUS_LABELS[input.status] || input.status}\n\n${SHIPMENT_STATUS_MESSAGES[input.status] ?? ""}\n\n請登入系統查看詳情。`;
+            sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: `status_${input.status.toLowerCase()}` as any })
+              .catch(err => logger.error("LINE Push", "Batch status notification failed", err));
           }
-        }
+        });
+        await Promise.all(tasks);
         await createActivityLog({ action: "BATCH_UPDATE_SHIPMENT_STATUS", targetId: input.ids.join(","), details: JSON.stringify({ ids: input.ids, status: input.status, updated, skipped: skipped.length }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, updated, skipped: skipped.length };
       }),
@@ -1149,25 +1141,22 @@ export const adminRouter = router({
         const overdueShipments = await listAllShipments({ page: 1, limit: 500, status: "PENDING_PAYMENT" });
         const overdue = overdueShipments.data.filter((s: any) => new Date(s.updatedAt) < cutoffDate);
         let sent = 0, failed = 0;
-        for (const s of overdue) {
-          // Get user's LINE ID
+        // LINE push in parallel (concurrent HTTP requests instead of serial)
+        const results = await Promise.allSettled(overdue.map(async (s: any) => {
           const userRecord = await getUserById(s.userId);
-          if (!userRecord?.lineUserId) { failed++; continue; }
-          try {
-            const res = await fetch("https://api.line.me/v2/bot/message/push", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
-              body: JSON.stringify({
-                to: userRecord.lineUserId,
-                messages: [{ type: "text", text: `【小跑豬家具專線】付款提醒
-
-您的集運單 ${s.shipmentNo} 已等候付款 ${input.overdueDays} 天，請儘早上傳付款憑證以完成審核。
-
-如有問題請聯繫客服，謝謝。` }],
-              }),
-            });
-            if (res.ok) sent++; else failed++;
-          } catch { failed++; }
+          if (!userRecord?.lineUserId) throw new Error("no_line");
+          const res = await fetch("https://api.line.me/v2/bot/message/push", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
+            body: JSON.stringify({
+              to: userRecord.lineUserId,
+              messages: [{ type: "text", text: `【小跑豬家具專線】付款提醒\n您的集運單 ${s.shipmentNo} 已等候付款 ${input.overdueDays} 天，請盡早上傳付款憑證以完成審核。\n如有問題請聯繫客服，謝謝。` }],
+            }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        }));
+        for (const r of results) {
+          if (r.status === "fulfilled") sent++; else failed++;
         }
         await createActivityLog({ action: "SEND_OVERDUE_REMINDERS", targetId: "-", details: JSON.stringify({ overdueDays: input.overdueDays, total: overdue.length, sent, failed }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true, total: overdue.length, sent, failed };
@@ -1216,7 +1205,7 @@ export const adminRouter = router({
               // 將儲值申請時填寫的統編/抬頭傳入，優先於會員預設
               overrideTaxId: tx.taxId ?? undefined,
               overrideInvoiceTitle: tx.invoiceTitle ?? undefined,
-            }).catch(err => console.error("[AutoInvoice] DEPOSIT 自動開立失敗", err));
+            }).catch(err => logger.error("AutoInvoice", "DEPOSIT 自動開立失敗", err));
           }
         }
 
@@ -1240,7 +1229,7 @@ export const adminRouter = router({
                   await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "deposit_approved" });
                 }
               } catch (lineErr) {
-                console.error("[LINE Push] Deposit approval notification failed:", lineErr);
+                logger.error("LINE Push", "Deposit approval notification failed", lineErr);
               }
             } else {
               await createNotification({
@@ -1287,7 +1276,7 @@ export const adminRouter = router({
                   await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "deposit_rejected" });
                 }
               } catch (lineErr) {
-                console.error("[LINE Push] Deposit rejection notification failed:", lineErr);
+                logger.error("LINE Push", "Deposit rejection notification failed", lineErr);
               }
             } else {
               const reasonText = input.reason ? `原因：${input.reason}` : "";
@@ -1422,24 +1411,14 @@ export const adminRouter = router({
       .input(z.object({ id: z.number(), status: z.string().optional(), adminNote: z.string().optional(), quotedPrice: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
         const { id, ...data } = input;
-        // Get furniture order before update to find user
-        const orderBefore = await listAllFurnitureOrders({ page: 1, limit: 1, status: undefined });
-        const order = (await listAllFurnitureOrders({ page: 1, limit: 1000 })).data.find((o: any) => o.id === id);
+        // P-01 Fix: use getFurnitureOrderById instead of limit:1000 scan
+        const order = await getFurnitureOrderById(id);
         await updateFurnitureOrder(id, data);
         // Send LINE push if status changed
         if (input.status && order) {
           const userRecord = await getUserById(order.userId);
           if (userRecord?.lineUserId) {
-            const statusLabels: Record<string, string> = {
-              PENDING: "待處理",
-              QUOTED: "已報價",
-              CONFIRMED: "已確認",
-              PROCESSING: "處理中",
-              SHIPPED: "已發貨",
-              COMPLETED: "已完成",
-              CANCELLED: "已取消",
-            };
-            const statusLabel = statusLabels[input.status] ?? input.status;
+            const statusLabel = FURNITURE_STATUS_LABELS[input.status] ?? input.status;
             const noteText = input.adminNote ? `\n\n管理員備註：${input.adminNote}` : "";
             const priceText = input.quotedPrice ? `\n報價：NT$${input.quotedPrice}` : "";
             await sendLinePush({
@@ -1512,13 +1491,10 @@ export const adminRouter = router({
           targets = linkedUsers.filter(u => u.level === broadcast.targetFilter.level);
         }
         await updateLineBroadcast(input.id, { status: "sending" });
-        let sentCount = 0, failedCount = 0;
-        for (const u of targets) {
-          if (!u.lineUserId) continue;
-          // Use sendLinePush to record push logs automatically
-          // For broadcast, we bypass the event toggle check and send directly
-          try {
-            const messageText = `${broadcast.title}\n\n${broadcast.message}`;
+        const messageText = `${broadcast.title}\n\n${broadcast.message}`;
+        // LINE broadcast in parallel (concurrent HTTP requests instead of serial)
+        const pushResults = await Promise.allSettled(
+          targets.filter(u => !!u.lineUserId).map(async (u) => {
             const res = await fetch("https://api.line.me/v2/bot/message/push", {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${channelToken.value}` },
@@ -1531,14 +1507,15 @@ export const adminRouter = router({
               }),
             });
             if (res.ok) {
-              sentCount++;
               await writePushLog({ event: "broadcast" as any, lineUserId: u.lineUserId, userId: u.id, message: messageText, status: "sent" });
             } else {
-              failedCount++;
               await writePushLog({ event: "broadcast" as any, lineUserId: u.lineUserId, userId: u.id, message: messageText, status: "failed", errorMessage: `HTTP ${res.status}` });
+              throw new Error(`HTTP ${res.status}`);
             }
-          } catch (err: any) { failedCount++; }
-        }
+          })
+        );
+        const sentCount = pushResults.filter(r => r.status === "fulfilled").length;
+        const failedCount = pushResults.filter(r => r.status === "rejected").length;
         await updateLineBroadcast(input.id, { status: "sent", sentCount, failedCount, sentAt: new Date() });
         await createActivityLog({ action: "SEND_LINE_BROADCAST", targetId: String(input.id), details: `sent:${sentCount},failed:${failedCount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { sentCount, failedCount };
@@ -1578,7 +1555,7 @@ export const adminRouter = router({
       .query(({ input }) => listInvoiceAllowances(input.invoiceId)),
     testConnection: adminProcedure
       .mutation(async () => {
-        const { testAmegoConnection } = await import('../services/amego');
+        
         return testAmegoConnection();
       }),
     // 手動開立發票
@@ -1603,7 +1580,7 @@ export const adminRouter = router({
         mainRemark: z.string().optional(),
       }))
       .mutation(async ({ input, ctx }) => {
-        const { issueInvoice, isAmegoSuccess } = await import('../services/amego');
+        
         const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
         const hasTaxId = !!input.buyerIdentifier && input.buyerIdentifier !== '0000000000';
         const taxAmount = hasTaxId ? totalAmount - Math.round(totalAmount / 1.05) : 0;
@@ -1655,7 +1632,7 @@ export const adminRouter = router({
         if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
         if (invoice.status === 'voided') throw new TRPCError({ code: 'BAD_REQUEST', message: '發票已經作廢' });
         if (!invoice.invoiceNumber) throw new TRPCError({ code: 'BAD_REQUEST', message: '發票編號不存在，無法作廢' });
-        const { voidInvoice } = await import('../services/amego');
+        
         const result = await voidInvoice([invoice.invoiceNumber]);
         if (result?.code !== 0) {
           throw new TRPCError({ code: 'BAD_REQUEST', message: `作廢失敗：${result?.msg || '光茂 API 回應異常'}` });
@@ -1681,7 +1658,7 @@ export const adminRouter = router({
         if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
         if (invoice.status === 'voided') throw new TRPCError({ code: 'BAD_REQUEST', message: '已作廢發票無法開立折讓' });
         if (!invoice.invoiceNumber) throw new TRPCError({ code: 'BAD_REQUEST', message: '發票編號不存在，無法開立折讓' });
-        const { issueAllowance, isAmegoAllowanceSuccess, getAllowanceNumber } = await import('../services/amego');
+        
         const invoiceDateNum = invoice.invoiceDate
           ? parseInt(invoice.invoiceDate.toISOString().slice(0, 10).replace(/-/g, ''))
           : parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''));
@@ -1717,7 +1694,7 @@ export const adminRouter = router({
         const invoice = await getInvoiceById(input.id);
         if (!invoice) throw new TRPCError({ code: 'NOT_FOUND', message: '發票不存在' });
         if (invoice.status !== 'error') throw new TRPCError({ code: 'BAD_REQUEST', message: '只能重試狀態為 error 的發票' });
-        const { issueInvoice, isAmegoSuccess } = await import('../services/amego');
+        
         const items = (invoice.items as any[]) || [{ description: '服務費用', quantity: 1, unitPrice: Number(invoice.totalAmount), amount: Number(invoice.totalAmount) }];
         const result = await issueInvoice({
           orderId: invoice.orderId,
@@ -1794,7 +1771,7 @@ export const adminRouter = router({
               userId: payment.userId,
               amount: Math.abs(Number(payment.amount)),
               orderId: `TOPUP-TRANSFER-${input.id}`,
-            }).catch(err => console.error("[AutoInvoice] TOPUP TRANSFER 自動開立失敗", err));
+            }).catch(err => logger.error("AutoInvoice", "TOPUP TRANSFER 自動開立失敗", err));
           } else if (payment?.relatedType === "shipment" && payment.userId && payment.relatedId) {
             // 如果是集運單轉帳付款，自動開立集運單發票（fire-and-forget）
             const shipment = await getShipmentById(payment.relatedId);
@@ -1805,7 +1782,7 @@ export const adminRouter = router({
                 shipmentNo: shipment.shipmentNo ?? "",
                 amount: Math.abs(Number(payment.amount)),
                 paymentMethod: "BANK_TRANSFER",
-              }).catch(err => console.error("[AutoInvoice] SHIPMENT TRANSFER 自動開立失敗", err));
+              }).catch(err => logger.error("AutoInvoice", "SHIPMENT TRANSFER 自動開立失敗", err));
             }
           }
         }
@@ -1947,7 +1924,7 @@ export const adminRouter = router({
         apiSecret: z.string().min(1),
       }))
       .mutation(async ({ input }) => {
-        const { testCloudinaryConnection } = await import("../storage");
+        
         return testCloudinaryConnection(input.cloudName, input.apiKey, input.apiSecret);
       }),
   }),

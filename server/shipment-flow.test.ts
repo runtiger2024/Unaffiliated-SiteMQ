@@ -44,6 +44,8 @@ vi.mock("./db", () => ({
   listShipmentsByUser: (...args: any[]) => mockListShipmentsByUser(...args),
   listRecipientsByUser: (...args: any[]) => mockListRecipientsByUser(...args),
   updateShipment: (...args: any[]) => mockUpdateShipment(...args),
+  withTransaction: vi.fn((fn) => fn(null)),
+  getAdminUsersWithLine: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("nanoid", () => ({ nanoid: () => "ABCD" }));
@@ -231,6 +233,7 @@ describe("shipments.create", () => {
     packageIds: [101],
     paymentMethod: "WALLET" as const,
     usePoints: 0,
+    disclaimerAgreed: true,
   };
 
   it("creates shipment with wallet payment", async () => {

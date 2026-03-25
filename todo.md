@@ -1649,3 +1649,14 @@
 - [x] 設定 iOS 平台（capacitor add ios）
 - [x] 設定 APP 圖示與啟動畫面（@capacitor/assets）
 - [x] 撰寫 APP 打包教學文件（BUILD_APP.md）
+
+## V85 代碼深度優化修復
+
+- [x] P-01: admin.ts:1427 limit:1000 改為直接 getById 查詢
+- [x] 原子性: 集運單建立流程包裝在 DB transaction 中
+- [x] admin.ts Dynamic Import 全部改為靜態引入，statusMessages 重複定義清除
+- [x] LINE 廣播改為並行 Promise.allSettled（sendOverdueReminders + broadcast）
+- [x] 前端 as any 清理（373 → 3 處，剩餘 3 處為合理的 isComposing 屬性存取）
+- [x] Dynamic Import 改為靜態引入（admin.ts + public.ts 全部清除）
+- [x] Base64 上傳伺服器端大小限制（wallet.ts 加入 5MB 驗證）
+- [x] 生產環境 console.log 改為結構化日誌（server/utils/logger.ts + admin.ts 全部替換）

@@ -58,7 +58,7 @@ function WalletContent() {
   // Parse feature config
   const featureConfig = (() => {
     try {
-      const raw = (featureConfigSetting as any)?.value;
+      const raw = (featureConfigSetting)?.value;
       return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
     } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
   })();
@@ -164,8 +164,8 @@ function WalletContent() {
     navigator.clipboard.writeText(text).then(() => toast.success("已複製到剪貼簿"));
   };
 
-  const txItems = (transactions as any)?.data ?? [];
-  const txTotal = (transactions as any)?.total ?? 0;
+  const txItems = (transactions)?.data ?? [];
+  const txTotal = (transactions)?.total ?? 0;
   const balance = wallet ? parseFloat(wallet.balance as string) : 0;
   const points = wallet ? parseFloat(wallet.points as string) : 0;
 
@@ -173,7 +173,7 @@ function WalletContent() {
   const bankInfo = (() => {
     const raw = bankSetting?.value;
     if (!raw) return null;
-    if (typeof raw === "object") return raw as any;
+    if (typeof raw === "object") return raw;
     if (typeof raw === "string") {
       try { return JSON.parse(raw); } catch { return null; }
     }
@@ -287,7 +287,7 @@ function WalletContent() {
                           <button
                             key={opt.value}
                             type="button"
-                            onClick={() => setDepositMethod(opt.value as any)}
+                            onClick={() => setDepositMethod(opt.value)}
                             className={`flex items-center gap-2 p-3 rounded-lg border-2 text-left transition-all ${
                               depositMethod === opt.value
                                 ? "border-primary bg-primary/5"

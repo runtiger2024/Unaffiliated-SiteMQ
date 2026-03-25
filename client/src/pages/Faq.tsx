@@ -36,9 +36,9 @@ export default function Faq() {
           <div className="flex justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        ) : data && (data as any[]).length > 0 ? (
+        ) : data && (data).length > 0 ? (
           <Accordion type="single" collapsible className="w-full">
-            {(data as any[]).map((faq: any) => (
+            {(data).map((faq: any) => (
               <AccordionItem key={faq.id} value={`faq-${faq.id}`}>
                 <AccordionTrigger className="text-left">
                   {faq.question}

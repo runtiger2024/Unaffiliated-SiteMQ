@@ -410,7 +410,7 @@ const LEGACY_COLOR_MAP: Record<string, string> = {
 const DEFAULT_COLOR = DYNAMIC_COLORS.gray;
 
 function getCatColor(key: string, cat: CategoryRate) {
-  const colorKey = (cat as any).color || LEGACY_COLOR_MAP[key] || "gray";
+  const colorKey = (cat).color || LEGACY_COLOR_MAP[key] || "gray";
   return DYNAMIC_COLORS[colorKey] || DEFAULT_COLOR;
 }
 
@@ -1212,7 +1212,7 @@ export default function Home() {
   }, [config]);
 
   const categoryOrder = useMemo(() => {
-    const rates = config?.rates as any;
+    const rates = config?.rates;
     if (rates?.categoryOrder && Array.isArray(rates.categoryOrder)) {
       return (rates.categoryOrder as string[]).filter((k: string) => k in (rates.categories || {}));
     }

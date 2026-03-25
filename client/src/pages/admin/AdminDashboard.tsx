@@ -203,7 +203,7 @@ function AdminDashboardContent() {
     );
   }
 
-  const stats = data as any;
+  const stats = data;
   if (!stats) {
     return (
       <div className="text-center py-20 text-muted-foreground">

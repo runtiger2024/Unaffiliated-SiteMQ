@@ -162,7 +162,7 @@ function AdminPackagesContent() {
   // Dynamic category map from DB (synced with AdminRates)
   const { data: calcConfig } = trpc.calculator.config.useQuery();
   const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
-    const cats = (calcConfig?.rates as any)?.categories as Record<string, { name: string }> | undefined;
+    const cats = (calcConfig?.rates)?.categories as Record<string, { name: string }> | undefined;
     if (cats && Object.keys(cats).length > 0) {
       return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
     }
@@ -278,8 +278,8 @@ function AdminPackagesContent() {
     }
   };
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
 
   // Selection helpers
@@ -1033,7 +1033,7 @@ function BoxManagement({
   // Dynamic category map from DB (synced with AdminRates)
   const { data: calcConfig } = trpc.calculator.config.useQuery();
   const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
-    const cats = (calcConfig?.rates as any)?.categories as Record<string, { name: string }> | undefined;
+    const cats = (calcConfig?.rates)?.categories as Record<string, { name: string }> | undefined;
     if (cats && Object.keys(cats).length > 0) {
       return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
     }

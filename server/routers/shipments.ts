@@ -8,7 +8,7 @@ import {
   atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
   createPayment, getPaymentByShipmentId, listServiceItems,
-  getAdminUsersWithLine,
+  getAdminUsersWithLine, withTransaction,
 } from "../db";
 import { sendLinePush, writePushLog } from "../linePush";
 import { nanoid } from "nanoid";
@@ -399,69 +399,70 @@ export const shipmentsRouter = router({
       const finalPayable = Math.max(0, calcResult.totalCost - pointsDiscount);
       const shipmentNo = `SH${Date.now().toString(36).toUpperCase()}${nanoid(4).toUpperCase()}`;
 
-      // 4. Deduct points if applicable
-      if (pointsToDeduct > 0) {
-        const wallet = await getOrCreateWallet(userId);
-        const deducted = await atomicDeductPoints(wallet.id, String(pointsToDeduct));
-        if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "積分餘額不足" });
-        await createTransaction({
-          walletId: wallet.id,
-          type: "POINTS_REDEEM",
-          amount: "0",
-          pointsChange: -pointsToDeduct,
-          balanceBefore: wallet.points,
-          balanceAfter: String(Number(wallet.points) - pointsToDeduct),
-          description: `集運單 ${shipmentNo} 積分折抵 $${pointsDiscount}`,
-          status: "COMPLETED",
+      // Steps 4-7: Atomic transaction — deduct points, deduct balance, create shipment, update packages
+      // If any step fails, the entire operation rolls back to prevent partial state
+      const { id, transactionId } = await withTransaction(async (_tx) => {
+        let txTransactionId: number | null = null;
+        // 4. Deduct points if applicable
+        if (pointsToDeduct > 0) {
+          const wallet = await getOrCreateWallet(userId);
+          const deducted = await atomicDeductPoints(wallet.id, String(pointsToDeduct));
+          if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "積分餘額不足" });
+          await createTransaction({
+            walletId: wallet.id,
+            type: "POINTS_REDEEM",
+            amount: "0",
+            pointsChange: -pointsToDeduct,
+            balanceBefore: wallet.points,
+            balanceAfter: String(Number(wallet.points) - pointsToDeduct),
+            description: `集運單 ${shipmentNo} 積分折抵 $${pointsDiscount}`,
+            status: "COMPLETED",
+          });
+        }
+        // 5. Wallet payment if applicable
+        if (isWalletPay) {
+          const wallet = await getOrCreateWallet(userId);
+          const deducted = await atomicDeductBalance(wallet.id, String(finalPayable));
+          if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "錢包餘額不足，支付失敗" });
+          txTransactionId = await createTransaction({
+            walletId: wallet.id,
+            type: "PAYMENT",
+            amount: String(-finalPayable),
+            balanceBefore: wallet.balance,
+            balanceAfter: String(Number(wallet.balance) - finalPayable),
+            description: `支付集運單: ${shipmentNo}`,
+            status: "COMPLETED",
+          });
+        }
+        // 6. Create shipment
+        const newId = await createShipment({
+          ...shipmentData,
+          shipmentNo,
+          userId,
+          status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
+          carrierType: input.carrierType ?? "專車派送",
+          additionalServices: input.additionalServices,
+          deliveryLocationRate: input.deliveryLocationRate,
+          deliveryLocationName: input.deliveryLocationName,
+          packageCount: validPkgs.length,
+          totalCost: finalPayable,
+          totalWeight: calcResult.totalActualWeight,
+          totalCbm: calcResult.totalCbm,
+          totalCai: calcResult.totalVolumetricCai,
+          paymentProof: isWalletPay ? "WALLET_PAY" : null,
+          paymentMethod,
+          pointsUsed: String(pointsToDeduct),
+          pointsDiscount: String(pointsDiscount),
+          breakdownJson: calcResult.breakdown,
+          transactionId: txTransactionId,
+          disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
         });
-      }
-
-      // 5. Wallet payment if applicable
-      let transactionId: number | null = null;
-      if (isWalletPay) {
-        const wallet = await getOrCreateWallet(userId);
-        const deducted = await atomicDeductBalance(wallet.id, String(finalPayable));
-        if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "錢包餘額不足，支付失敗" });
-        transactionId = await createTransaction({
-          walletId: wallet.id,
-          type: "PAYMENT",
-          amount: String(-finalPayable),
-          balanceBefore: wallet.balance,
-          balanceAfter: String(Number(wallet.balance) - finalPayable),
-          description: `支付集運單: ${shipmentNo}`,
-          status: "COMPLETED",
-        });
-      }
-
-      // 6. Create shipment
-      const id = await createShipment({
-        ...shipmentData,
-        shipmentNo,
-        userId,
-        status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
-        // ECPAY orders also start as PENDING_PAYMENT until callback confirms
-        carrierType: input.carrierType ?? "專車派送",
-        additionalServices: input.additionalServices,
-        deliveryLocationRate: input.deliveryLocationRate,
-        deliveryLocationName: input.deliveryLocationName,
-        packageCount: validPkgs.length,
-        totalCost: finalPayable,
-        totalWeight: calcResult.totalActualWeight,
-        totalCbm: calcResult.totalCbm,
-        totalCai: calcResult.totalVolumetricCai,
-        paymentProof: isWalletPay ? "WALLET_PAY" : null,
-        paymentMethod,
-        pointsUsed: String(pointsToDeduct),
-        pointsDiscount: String(pointsDiscount),
-        breakdownJson: calcResult.breakdown,
-        transactionId,
-        disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
+        // 7. Update packages to IN_SHIPMENT
+        for (const pkg of validPkgs) {
+          await updatePackage(pkg.id, { shipmentId: newId, status: "SHIPPED" } as any);
+        }
+        return { id: newId, transactionId: txTransactionId };
       });
-
-      // 7. Update packages to IN_SHIPMENT
-      for (const pkg of validPkgs) {
-        await updatePackage(pkg.id, { shipmentId: id, status: "SHIPPED" } as any);
-      }
 
       // 8. Notify
       await createNotification({

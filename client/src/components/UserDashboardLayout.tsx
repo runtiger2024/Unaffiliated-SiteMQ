@@ -182,7 +182,7 @@ function UserDashboardContent({
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const featureConfig = (() => {
     try {
-      const raw = (featureConfigSetting as any)?.value;
+      const raw = (featureConfigSetting)?.value;
       return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
     } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
   })();

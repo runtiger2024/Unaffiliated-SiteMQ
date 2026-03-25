@@ -29,6 +29,8 @@ vi.mock("./db", () => ({
   createTransaction: vi.fn(),
   listRecipients: vi.fn(),
   searchUsers: vi.fn(),
+  withTransaction: vi.fn(),
+  getAdminUsersWithLine: vi.fn(),
 }));
 
 import { appRouter } from "./routers";
@@ -62,8 +64,12 @@ function createCaller(user = normalUser) {
   return appRouter.createCaller({ user: user as any, setCookie: vi.fn() as any, removeCookie: vi.fn() as any });
 }
 
+import { withTransaction, getAdminUsersWithLine } from "./db";
 beforeEach(() => {
   vi.clearAllMocks();
+  // withTransaction mock: execute callback directly (no real DB transaction)
+  (withTransaction as any).mockImplementation(async (fn: any) => fn(null));
+  (getAdminUsersWithLine as any).mockResolvedValue([]);
 });
 
 // ─── 1. Unclaimed Package Claim Feature ───
@@ -288,6 +294,7 @@ describe("shipments.create", () => {
       packageIds: [1],
       paymentMethod: "WALLET",
       usePoints: 0,
+      disclaimerAgreed: true,
     });
     expect(result.id).toBe(100);
     expect(result.shipmentNo).toBeTruthy();
@@ -328,6 +335,7 @@ describe("shipments.create", () => {
       packageIds: [2],
       paymentMethod: "TRANSFER",
       usePoints: 0,
+      disclaimerAgreed: true,
     });
     expect(result.id).toBe(101);
     expect(atomicDeductBalance).not.toHaveBeenCalled();

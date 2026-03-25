@@ -38,24 +38,30 @@ describe("V62: admin.users.mergeAccounts procedure", () => {
   });
 
   it("transfers packages from source to target", () => {
-    expect(adminContent).toContain("schema.packages");
+    // After static import refactor: schema.packages is aliased as packagesSchema
+    expect(adminContent).toContain("packagesSchema");
     expect(adminContent).toContain("userId: input.targetId");
   });
 
   it("transfers shipments from source to target", () => {
-    expect(adminContent).toContain("schema.shipments");
+    // After static import refactor: schema.shipments is aliased as shipmentsSchema
+    expect(adminContent).toContain("shipmentsSchema");
   });
 
   it("transfers recipients from source to target", () => {
-    expect(adminContent).toContain("schema.recipients");
+    // After static import refactor: schema.recipients is imported as 'recipients'
+    expect(adminContent).toContain("recipients");
+    expect(adminContent).toContain("userId: input.targetId");
   });
 
   it("transfers notifications from source to target", () => {
-    expect(adminContent).toContain("schema.notifications");
+    // After static import refactor: schema.notifications is aliased as notificationsSchema
+    expect(adminContent).toContain("notificationsSchema");
   });
 
   it("transfers activityLogs from source to target", () => {
-    expect(adminContent).toContain("schema.activityLogs");
+    // After static import refactor: schema.activityLogs is aliased as activityLogsSchema
+    expect(adminContent).toContain("activityLogsSchema");
   });
 
   it("merges wallet balances using atomicAddBalance", () => {
@@ -63,12 +69,14 @@ describe("V62: admin.users.mergeAccounts procedure", () => {
   });
 
   it("transfers transactions from source wallet to target wallet", () => {
-    expect(adminContent).toContain("schema.transactions");
+    // After static import refactor: schema.transactions is aliased as transactionsSchema
+    expect(adminContent).toContain("transactionsSchema");
     expect(adminContent).toContain("walletId: targetWallet.id");
   });
 
   it("deletes source user after merge", () => {
-    expect(adminContent).toContain("db.delete(schema.users).where(eq(schema.users.id, input.sourceId))");
+    // After static import refactor: users table imported directly as 'users'
+    expect(adminContent).toContain("db.delete(users).where(eq(users.id, input.sourceId))");
   });
 
   it("creates activity log for merge operation", () => {

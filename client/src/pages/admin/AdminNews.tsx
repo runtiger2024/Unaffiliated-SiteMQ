@@ -60,8 +60,8 @@ function AdminNewsContent() {
     });
   };
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   const NewsForm = ({ onSubmit, defaults, isPending, submitLabel }: any) => (
     <form onSubmit={onSubmit} className="space-y-4">

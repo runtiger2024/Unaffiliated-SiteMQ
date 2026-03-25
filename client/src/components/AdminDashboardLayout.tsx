@@ -151,7 +151,7 @@ function AdminDashboardContent({
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const ecpayEnabled = useMemo(() => {
     try {
-      const raw = (featureConfigSetting as any)?.value;
+      const raw = (featureConfigSetting)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
       return cfg?.ecpayEnabled !== false;
     } catch { return true; }

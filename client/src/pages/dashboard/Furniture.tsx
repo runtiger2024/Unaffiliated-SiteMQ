@@ -52,19 +52,19 @@ function FurnitureContent() {
   // ─── Price Calculation ───
   // 傢俱代購設定從 rates.procurement 讀取（由管理後台傢俱代購設定頁統一管理）
   const exchangeRate = useMemo(() => {
-    const proc = (configData?.rates as any)?.procurement;
+    const proc = (configData?.rates)?.procurement;
     if (proc?.exchangeRate) return proc.exchangeRate;
     return 4.65;
   }, [configData]);
 
   const serviceFeeRate = useMemo(() => {
-    const proc = (configData?.rates as any)?.procurement;
+    const proc = (configData?.rates)?.procurement;
     if (proc?.serviceFeeRate != null) return proc.serviceFeeRate;
     return 0.05;
   }, [configData]);
 
   const minServiceFee = useMemo(() => {
-    const proc = (configData?.rates as any)?.procurement;
+    const proc = (configData?.rates)?.procurement;
     if (proc?.minServiceFee != null) return proc.minServiceFee;
     return 500;
   }, [configData]);
@@ -91,7 +91,7 @@ function FurnitureContent() {
     });
   };
 
-  const items = (data as any[]) ?? [];
+  const items = (data) ?? [];
 
   return (
     <div className="space-y-5">

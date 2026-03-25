@@ -94,7 +94,7 @@ function AdminSettingsContent() {
   useEffect(() => {
     if (!allSettings) return;
     const settingsMap: Record<string, any> = {};
-    (allSettings as any[]).forEach((s: any) => { settingsMap[s.key] = s.value; });
+    (allSettings).forEach((s: any) => { settingsMap[s.key] = s.value; });
 
     if (settingsMap.company_info) {
       try { setCompanyInfo(prev => ({ ...prev, ...(typeof settingsMap.company_info === "string" ? JSON.parse(settingsMap.company_info) : settingsMap.company_info) })); } catch {}
@@ -872,7 +872,7 @@ function FeeAdjustReasonsTab({ allSettings, saveSection, isPending }: {
   useEffect(() => {
     if (!allSettings) return;
     const settingsMap: Record<string, any> = {};
-    (allSettings as any[]).forEach((s: any) => { settingsMap[s.key] = s.value; });
+    (allSettings).forEach((s: any) => { settingsMap[s.key] = s.value; });
     if (settingsMap.fee_adjust_reasons) {
       try {
         const parsed = typeof settingsMap.fee_adjust_reasons === "string"
@@ -1125,7 +1125,7 @@ function PushTemplatesTab() {
   });
 
   const handleEdit = (event: string) => {
-    const existing = (templates as any[])?.find((t: any) => t.event === event);
+    const existing = (templates)?.find((t: any) => t.event === event);
     setEditForm({
       title: existing?.title ?? "",
       body: existing?.body ?? "",
@@ -1146,7 +1146,7 @@ function PushTemplatesTab() {
 
   if (isLoading) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
 
-  const templateMap = new Map((templates as any[] ?? []).map((t: any) => [t.event, t]));
+  const templateMap = new Map((templates ?? []).map((t: any) => [t.event, t]));
 
   return (
     <div className="space-y-4">

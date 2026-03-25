@@ -16,6 +16,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { useSearch, useLocation } from "wouter";
 import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS } from "@/lib/statusMaps";
+import type { ShipmentDetail, PaginatedResponse, Recipient } from "@/types/shipment";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
@@ -171,8 +172,8 @@ function ShipmentsContent() {
     }
   };
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data as PaginatedResponse<(typeof items)[0]>)?.data ?? [];
+  const total = (data as PaginatedResponse<unknown>)?.total ?? 0;
 
   // Fetch disclaimer clauses dynamically from backend
   const { data: disclaimerData, isLoading: disclaimerLoading } = trpc.public.getDisclaimer.useQuery();
@@ -188,9 +189,9 @@ function ShipmentsContent() {
   // Fetch bank info for unpaid shipment reminders
   const { data: bankSettingForList } = trpc.public.setting.useQuery({ key: "bank_info" });
   const bankInfoForList = (() => {
-    const raw = (bankSettingForList as any)?.value;
+    const raw = (bankSettingForList as { value?: unknown } | null | undefined)?.value;
     if (!raw) return null;
-    if (typeof raw === "object") return raw as any;
+    if (typeof raw === "object") return raw as Record<string, unknown>;
     if (typeof raw === "string") { try { return JSON.parse(raw); } catch { return null; } }
     return null;
   })();
@@ -385,7 +386,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const ecpayEnabled = (() => {
     try {
-      const raw = (featureConfigSetting as any)?.value;
+      const raw = (featureConfigSetting as { value?: unknown } | null | undefined)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
       return cfg?.ecpayEnabled !== false;
     } catch { return true; }
@@ -394,7 +395,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   const bankInfo = (() => {
     const raw = bankSetting?.value;
     if (!raw) return null;
-    if (typeof raw === "object") return raw as any;
+    if (typeof raw === "object") return raw as Record<string, unknown>;
     if (typeof raw === "string") { try { return JSON.parse(raw); } catch { return null; } }
     return null;
   })();
@@ -402,7 +403,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   // Fetch service items from backend (replaces hardcoded ADDITIONAL_SERVICES)
   const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();
   const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string; remark?: string }> = useMemo(() => {
-    const items = serviceItemsData as any[];
+    const items = (serviceItemsData as Array<{ id: number; name: string; price: string | number; description?: string | null; isActive?: boolean }>) ?? [];
     if (!items?.length) return [];
     return items.map((item: any) => ({
       id: String(item.id),
@@ -428,7 +429,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
     onError: (e) => toast.error(e.message),
   });
 
-  const availPkgs = useMemo(() => (availablePackages as any)?.data ?? [], [availablePackages]);
+  const availPkgs = useMemo(() => (availablePackages as PaginatedResponse<(typeof availPkgs)[0]> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = walletData ? parseFloat(walletData.balance as string) : 0;
 
   // When moving to preview step, call the preview API
@@ -472,11 +473,11 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
       additionalServices: Object.keys(services).length > 0 ? services : undefined,
       deliveryLocationRate: deliveryRate || undefined,
       deliveryLocationName: deliveryLocationName || undefined,
-      paymentMethod: paymentMethod as any,
+      paymentMethod: paymentMethod,
       usePoints,
       origin: window.location.origin,
       disclaimerAgreed: disclaimerAgreedByUser,
-    } as any, {
+    }, {
       onSuccess: (result: any) => {
         // If ECPay payment, submit the form to redirect to payment page
         if (result.ecpayResult?.formHtml) {
@@ -502,7 +503,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   ) : 0;
 
   const fillFromRecipient = (recipientId: string) => {
-    const r = (recipients as any[])?.find((r: any) => String(r.id) === recipientId);
+    const r = (recipients as Recipient[] | undefined)?.find((r: Recipient) => String(r.id) === recipientId);
     if (!r) return;
     setRecipientData(prev => ({
       ...prev,
@@ -637,14 +638,14 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
               收件人資訊
             </h3>
 
-            {(recipients as any[])?.length > 0 && (
+            {(recipients as Recipient[] | undefined)?.length && (
               <div>
                 <Label className="text-xs text-muted-foreground">快速填入常用收件人</Label>
                 <select className="w-full border rounded-md px-3 py-2 text-sm bg-background mt-1" onChange={(e) => {
                   if (e.target.value) fillFromRecipient(e.target.value);
                 }}>
                   <option value="">選擇常用收件人...</option>
-                  {(recipients as any[]).map((r: any) => (
+                  {(recipients as Recipient[]).map((r: Recipient) => (
                     <option key={r.id} value={r.id}>{r.name} - {r.phone}</option>
                   ))}
                 </select>
@@ -1137,7 +1138,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
 
 // ─── Proof Upload Section with Preview ───
 function ProofUploadSection({ detail, proofInputRef, proofUploading, onUploadProof }: {
-  detail: any; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
+  detail: ShipmentDetail; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
 }) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string>("");
@@ -1203,7 +1204,7 @@ function ProofUploadSection({ detail, proofInputRef, proofUploading, onUploadPro
 
 // ─── Shipment Detail Component ───
 function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }: {
-  detail: any; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
+  detail: ShipmentDetail; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
 }) {
   const handlePrintPdf = () => {
     const bd = detail.breakdownJson;
@@ -1319,7 +1320,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* Fee adjustment alert banner */}
-      {(detail as any).originalFee != null && Number((detail as any).originalFee) !== Number(detail.totalCost) && (
+      {detail.originalFee != null && Number(detail.originalFee) !== Number(detail.totalCost) && (
         <div className="border border-orange-300 rounded-lg p-4 bg-orange-50">
           <div className="flex items-start gap-2">
             <span className="text-orange-500 text-lg leading-none mt-0.5">⚠</span>
@@ -1328,16 +1329,16 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
               <div className="flex flex-wrap gap-4 text-sm">
                 <div>
                   <span className="text-orange-600 text-xs">原始費用</span>
-                  <p className="font-mono text-orange-700 line-through">NT$ {Number((detail as any).originalFee).toLocaleString()}</p>
+                  <p className="font-mono text-orange-700 line-through">NT$ {Number(detail.originalFee).toLocaleString()}</p>
                 </div>
                 <div>
                   <span className="text-orange-600 text-xs">調整後費用</span>
                   <p className="font-mono font-bold text-orange-900">NT$ {Number(detail.totalCost).toLocaleString()}</p>
                 </div>
               </div>
-              {(detail as any).feeAdjustNote && (
+              {detail.feeAdjustNote && (
                 <p className="text-xs text-orange-700 mt-2">
-                  <span className="font-medium">調整備註：</span>{(detail as any).feeAdjustNote}
+                  <span className="font-medium">調整備註：</span>{detail.feeAdjustNote}
                 </p>
               )}
             </div>
@@ -1371,7 +1372,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             <p className="text-xs text-muted-foreground">總材積</p>
           </div>
           <div className="text-center p-3 bg-muted/50 rounded-lg">
-            <p className="text-lg font-bold">{detail.packageCount ?? (detail as any).packages?.length ?? 0} 件</p>
+            <p className="text-lg font-bold">{detail.packageCount ?? detail.packages?.length ?? 0} 件</p>
             <p className="text-xs text-muted-foreground">包裹數</p>
           </div>
         </div>
@@ -1397,9 +1398,9 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
                 <span className="text-green-600">-NT$ {Number(detail.pointsDiscount).toLocaleString()}</span>
               </div>
             )}
-            {(detail as any).feeAdjustNote && (
+            {detail.feeAdjustNote && (
               <div className="mt-2 pt-2 border-t border-dashed">
-                <p className="text-xs text-muted-foreground">費用調整備註：<span className="text-foreground">{(detail as any).feeAdjustNote}</span></p>
+                <p className="text-xs text-muted-foreground">費用調整備註：<span className="text-foreground">{detail.feeAdjustNote}</span></p>
               </div>
             )}
           </div>
@@ -1444,11 +1445,11 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* Packages */}
-      {(detail as any).packages?.length > 0 && (
+      {detail.packages?.length > 0 && (
         <div className="border rounded-lg p-4">
-          <h4 className="font-medium text-sm mb-2">包含包裹 ({(detail as any).packages.length} 件)</h4>
+          <h4 className="font-medium text-sm mb-2">包含包裹 ({detail.packages.length} 件)</h4>
           <div className="space-y-3">
-            {(detail as any).packages.map((pkg: any) => (
+            {detail.packages.map((pkg: any) => (
               <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
                 <div className="flex items-center gap-2 text-sm">
                   <Package className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -1486,28 +1487,28 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* ECPay ATM/CVS Payment Info */}
-      {(detail as any).ecpayInfo && ((detail as any).ecpayInfo.vAccount || (detail as any).ecpayInfo.paymentNo) && (
+      {detail.ecpayInfo && (detail.ecpayInfo.vAccount || detail.ecpayInfo.paymentNo) && (
         <div className="border-2 border-green-400 rounded-lg p-4 bg-green-50">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
             <h4 className="font-semibold text-sm text-green-800">
-              {(detail as any).ecpayInfo.vAccount ? '🏧 ATM 虛擬帳號付款資訊' : '🏪 超商繳費代碼'}
+              {detail.ecpayInfo.vAccount ? '🏧 ATM 虛擬帳號付款資訊' : '🏪 超商繳費代碼'}
             </h4>
           </div>
-          {(detail as any).ecpayInfo.vAccount ? (
+          {detail.ecpayInfo.vAccount ? (
             <div className="space-y-2 text-sm">
               <div className="flex justify-between items-center p-2 bg-white rounded border">
                 <span className="text-muted-foreground">銀行代碼</span>
-                <span className="font-mono font-bold text-lg">{(detail as any).ecpayInfo.bankCode}</span>
+                <span className="font-mono font-bold text-lg">{detail.ecpayInfo.bankCode}</span>
               </div>
               <div className="flex justify-between items-center p-2 bg-white rounded border">
                 <span className="text-muted-foreground">虛擬帳號</span>
-                <span className="font-mono font-bold text-lg tracking-wider">{(detail as any).ecpayInfo.vAccount}</span>
+                <span className="font-mono font-bold text-lg tracking-wider">{detail.ecpayInfo.vAccount}</span>
               </div>
-              {(detail as any).ecpayInfo.expireDate && (
+              {detail.ecpayInfo.expireDate && (
                 <div className="flex justify-between items-center p-2 bg-amber-50 rounded border border-amber-200">
                   <span className="text-amber-700">繳費期限</span>
-                  <span className="font-medium text-amber-700">{new Date((detail as any).ecpayInfo.expireDate).toLocaleString('zh-TW')}</span>
+                  <span className="font-medium text-amber-700">{new Date(detail.ecpayInfo.expireDate).toLocaleString('zh-TW')}</span>
                 </div>
               )}
               <p className="text-xs text-green-700 mt-2">請於期限內至任意 ATM 轉帳，付款後系統將自動確認。</p>
@@ -1516,21 +1517,21 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             <div className="space-y-2 text-sm">
               <div className="flex justify-between items-center p-2 bg-white rounded border">
                 <span className="text-muted-foreground">繳費代碼</span>
-                <span className="font-mono font-bold text-xl tracking-widest">{(detail as any).ecpayInfo.paymentNo}</span>
+                <span className="font-mono font-bold text-xl tracking-widest">{detail.ecpayInfo.paymentNo}</span>
               </div>
-              {(detail as any).ecpayInfo.expireDate && (
+              {detail.ecpayInfo.expireDate && (
                 <div className="flex justify-between items-center p-2 bg-amber-50 rounded border border-amber-200">
                   <span className="text-amber-700">繳費期限</span>
-                  <span className="font-medium text-amber-700">{new Date((detail as any).ecpayInfo.expireDate).toLocaleString('zh-TW')}</span>
+                  <span className="font-medium text-amber-700">{new Date(detail.ecpayInfo.expireDate).toLocaleString('zh-TW')}</span>
                 </div>
               )}
-              {(detail as any).ecpayInfo.barcode1 && (
+              {detail.ecpayInfo.barcode1 && (
                 <div className="space-y-1">
                   <p className="text-xs text-muted-foreground">條碼（可至 7-11、全家、萊爾富、OK 超商繳費）</p>
                   <div className="font-mono text-sm space-y-1">
-                    <div className="p-1.5 bg-white rounded border text-center">{(detail as any).ecpayInfo.barcode1}</div>
-                    <div className="p-1.5 bg-white rounded border text-center">{(detail as any).ecpayInfo.barcode2}</div>
-                    <div className="p-1.5 bg-white rounded border text-center">{(detail as any).ecpayInfo.barcode3}</div>
+                    <div className="p-1.5 bg-white rounded border text-center">{detail.ecpayInfo.barcode1}</div>
+                    <div className="p-1.5 bg-white rounded border text-center">{detail.ecpayInfo.barcode2}</div>
+                    <div className="p-1.5 bg-white rounded border text-center">{detail.ecpayInfo.barcode3}</div>
                   </div>
                 </div>
               )}
@@ -1554,11 +1555,11 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             </a>
           )}
         </div>
-      ) : detail.status === "PENDING_PAYMENT" && (detail as any).ecpayInfo?.status === "pending" ? (
+      ) : detail.status === "PENDING_PAYMENT" && detail.ecpayInfo?.status === "pending" ? (
         <div className="border rounded-lg p-4 border-blue-200 bg-blue-50 space-y-3">
           <p className="text-sm text-blue-700">⏳ 等待您完成付款，付款後系統將自動確認，無需上傳憑證。</p>
           {/* 綠界支付：若客戶不小心關閉綠界視窗，可重新取得付款連結 */}
-          {["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes((detail as any).paymentMethod) && (
+          {["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(detail.paymentMethod) && (
             <div className="flex items-center gap-2">
               <p className="text-xs text-blue-600">如果您不小心關閉了綠界付款視窗，可點擊下方按鈕重新進入付款頁面。</p>
               <Button

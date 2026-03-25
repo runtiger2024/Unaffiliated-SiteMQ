@@ -94,10 +94,10 @@ function AdminUnclaimedContent() {
     { page: 1, limit: 10, search: assignSearch },
     { enabled: assignSearch.length >= 2 }
   );
-  const userResults = ((usersData as any)?.data ?? []) as any[];
+  const userResults = ((usersData)?.data ?? []);
 
-  const items = ((data as any)?.data ?? []) as any[];
-  const reviewItems = ((reviewData as any)?.data ?? []) as any[];
+  const items = ((data)?.data ?? []);
+  const reviewItems = ((reviewData)?.data ?? []);
 
   const filtered = search
     ? items.filter((p: any) =>
@@ -459,7 +459,7 @@ function AdminUnclaimedContent() {
                 reviewClaimMutation.mutate({
                   packageId: reviewPkg.id,
                   action: "reject",
-                  billingCategory: reviewBillingCategory as any,
+                  billingCategory: reviewBillingCategory,
                   rejectReason: reviewNote || undefined,
                 });
               }}
@@ -474,7 +474,7 @@ function AdminUnclaimedContent() {
                 reviewClaimMutation.mutate({
                   packageId: reviewPkg.id,
                   action: "approve",
-                  billingCategory: reviewBillingCategory as any,
+                  billingCategory: reviewBillingCategory,
                   rejectReason: reviewNote || undefined,
                 });
               }}

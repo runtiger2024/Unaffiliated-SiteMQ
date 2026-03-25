@@ -96,8 +96,8 @@ function AdminLogsContent() {
 
   const { data, isLoading } = trpc.admin.activityLogs.list.useQuery(queryInput);
 
-  const logs = ((data as any)?.data ?? []) as any[];
-  const total = (data as any)?.total ?? 0;
+  const logs = ((data)?.data ?? []);
+  const total = (data)?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
 
   const clearFilters = () => {

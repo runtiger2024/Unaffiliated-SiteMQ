@@ -4,7 +4,7 @@ import type { TrpcContext } from "./_core/context";
 
 type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
 
-function createAuthContext(role: "user" | "admin" = "user", id = 1): { ctx: TrpcContext } {
+function createAuthContext(role: "user" | "admin" = "user", id = 99999): { ctx: TrpcContext } {
   const user: AuthenticatedUser = {
     id,
     openId: `test-user-open-id-${id}`,

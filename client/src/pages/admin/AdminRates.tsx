@@ -162,7 +162,7 @@ function AdminRatesContent() {
   // Load sea express rates from DB once
   useEffect(() => {
     if (!hasLoadedSeaExpress.current && configData?.rates) {
-      const r = configData.rates as any;
+      const r = configData.rates;
       if (r.seaExpress) {
         hasLoadedSeaExpress.current = true;
         setSeaExpressRates(prev => ({
@@ -176,7 +176,7 @@ function AdminRatesContent() {
   useEffect(() => {
     // Only load rates from DB once — never overwrite local edits after initial load
     if (!hasLoadedRates.current && configData?.rates) {
-      const r = configData.rates as any;
+      const r = configData.rates;
       if (r.categories) {
         hasLoadedRates.current = true;
         setRates({
@@ -1098,7 +1098,7 @@ function AdminRatesContent() {
                 <Label>偏遠等級</Label>
                 <select
                   value={newAreaLevel}
-                  onChange={(e) => setNewAreaLevel(e.target.value as any)}
+                  onChange={(e) => setNewAreaLevel(e.target.value)}
                   className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
                   <option value="normal">一般地區</option>

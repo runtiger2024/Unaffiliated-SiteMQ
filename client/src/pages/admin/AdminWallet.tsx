@@ -59,7 +59,7 @@ function AdminWalletContent() {
     { page: 1, limit: 10, search: adjustUserSearch },
     { enabled: adjustUserSearch.length >= 2 }
   );
-  const userResults = ((userSearchData as any)?.data ?? []) as any[];
+  const userResults = ((userSearchData)?.data ?? []);
 
   const approveMutation = trpc.admin.transactions.approve.useMutation({
     onSuccess: () => { toast.success("交易已通過，錢包餘額已更新"); utils.admin.transactions.list.invalidate(); },
@@ -96,8 +96,8 @@ function AdminWalletContent() {
     adjustMutation.mutate({ userId: adjustSelectedUser.id, amount: finalAmount, note: adjustNote });
   };
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   return (
     <div className="space-y-5">

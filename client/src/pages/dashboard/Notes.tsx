@@ -67,8 +67,8 @@ function NotesContent() {
     });
   };
 
-  const allItems = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const allItems = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   // Client-side filtering
   const filteredItems = useMemo(() => {
@@ -114,7 +114,7 @@ function NotesContent() {
             <div>
               <h1 className="text-2xl font-bold mb-2">{detail.title}</h1>
               <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                <span className="font-medium">{(detail as any).authorName ?? "匿名"}</span>
+                <span className="font-medium">{(detail).authorName ?? "匿名"}</span>
                 <span>{formatDateShort(detail.createdAt)}</span>
                 {detail.category && (
                   <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">
@@ -150,10 +150,10 @@ function NotesContent() {
               <CardContent className="p-5 space-y-4">
                 <h3 className="font-semibold flex items-center gap-2">
                   <MessageSquare className="h-4 w-4" />
-                  留言 ({(detail as any).comments?.length ?? 0})
+                  留言 ({(detail).comments?.length ?? 0})
                 </h3>
                 <div className="space-y-3">
-                  {(detail as any).comments?.map((c: any) => (
+                  {(detail).comments?.map((c: any) => (
                     <div key={c.id} className="border-b last:border-0 pb-3">
                       <div className="flex items-center gap-2 mb-1">
                         <span className="text-sm font-medium">{c.authorName ?? "匿名"}</span>

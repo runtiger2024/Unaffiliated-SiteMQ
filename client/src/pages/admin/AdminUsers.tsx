@@ -170,8 +170,8 @@ function AdminUsersContent() {
     onError: (e) => toast.error(e.message),
   });
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   const getLevelName = (code: string) => {
     const level = memberLevels?.find((l: any) => l.code === code);
@@ -715,9 +715,9 @@ function AdminUsersContent() {
               </div>
               {mergeSourceSearch.length >= 2 && mergeSourceResults && !mergeSourceUser && (
                 <div className="border rounded-lg divide-y max-h-40 overflow-y-auto">
-                  {(mergeSourceResults as any[]).length === 0 ? (
+                  {(mergeSourceResults).length === 0 ? (
                     <p className="text-xs text-muted-foreground p-3">找不到符合的帳號</p>
-                  ) : (mergeSourceResults as any[]).map((u: any) => (
+                  ) : (mergeSourceResults).map((u: any) => (
                     <button key={u.id} className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeSourceUser(u); setMergeSourceSearch(u.email || u.name || ""); }}>
                       <span className="font-medium">{u.name || "(無名稱)"}</span>
                       <span className="text-muted-foreground ml-2 text-xs">{u.email}</span>
@@ -754,9 +754,9 @@ function AdminUsersContent() {
               </div>
               {mergeTargetSearch.length >= 2 && mergeTargetResults && !mergeTargetUser && (
                 <div className="border rounded-lg divide-y max-h-40 overflow-y-auto">
-                  {(mergeTargetResults as any[]).length === 0 ? (
+                  {(mergeTargetResults).length === 0 ? (
                     <p className="text-xs text-muted-foreground p-3">找不到符合的帳號</p>
-                  ) : (mergeTargetResults as any[]).map((u: any) => (
+                  ) : (mergeTargetResults).map((u: any) => (
                     <button key={u.id} className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeTargetUser(u); setMergeTargetSearch(u.email || u.name || ""); }}>
                       <span className="font-medium">{u.name || "(無名稱)"}</span>
                       <span className="text-muted-foreground ml-2 text-xs">{u.email}</span>

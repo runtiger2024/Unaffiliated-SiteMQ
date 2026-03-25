@@ -37,7 +37,7 @@ function AdminShipmentsContent() {
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined, hasProof: hasProofFilter || undefined });
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, { refetchInterval: 30000 });
-  const proofPendingCount = (badgeCounts as any)?.shipmentsWithProof ?? 0;
+  const proofPendingCount = (badgeCounts as Record<string, number> | undefined)?.shipmentsWithProof ?? 0;
   const { data: detail, isLoading: detailLoading } = trpc.admin.shipments.getById.useQuery(
     { id: viewId! }, { enabled: viewId !== null }
   );
@@ -101,7 +101,7 @@ function AdminShipmentsContent() {
   const { data: feeReasonsData } = trpc.admin.settings.get.useQuery({ key: "fee_adjust_reasons" });
   const feeAdjustPresets: string[] = (() => {
     try {
-      const v = (feeReasonsData as any)?.value;
+      const v = (feeReasonsData as { value?: unknown } | null | undefined)?.value;
       const arr = typeof v === "string" ? JSON.parse(v) : v;
       return Array.isArray(arr) && arr.length > 0 ? arr : ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"];
     } catch { return ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"]; }
@@ -155,8 +155,8 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(`匯出失敗: ${e.message}`),
   });
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data as { data: unknown[]; total: number } | undefined)?.data ?? [];
+  const total = (data as { data: unknown[]; total: number } | undefined)?.total ?? 0;
 
   const DELETABLE = ["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"];
   const deletableItems = items.filter((s: any) => DELETABLE.includes(s.status));
@@ -283,7 +283,7 @@ function AdminShipmentsContent() {
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
-                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget as any });
+                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget });
                   }}
                 >
                   {batchUpdateStatusMutation.isPending ? (
@@ -577,7 +577,7 @@ function AdminShipmentsContent() {
                     </span>
                   </div>
                   <div><span className="text-muted-foreground">建立時間：</span>{detail.createdAt ? new Date(detail.createdAt).toLocaleString("zh-TW") : "-"}</div>
-                  <div><span className="text-muted-foreground">免責聲明同意時間：</span>{(detail as any).disclaimerAgreedAt ? <span className="text-green-600 font-medium">{new Date((detail as any).disclaimerAgreedAt).toLocaleString("zh-TW")}</span> : <span className="text-muted-foreground italic">未記錄</span>}</div>
+                  <div><span className="text-muted-foreground">免責聲明同意時間：</span>{detail.disclaimerAgreedAt ? <span className="text-green-600 font-medium">{new Date(detail.disclaimerAgreedAt).toLocaleString("zh-TW")}</span> : <span className="text-muted-foreground italic">未記錄</span>}</div>
                   {detail.loadingDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{formatDateShort(detail.loadingDate)}</div>}
                   {detail.carrierType && <div><span className="text-muted-foreground">配送方式：</span>{detail.carrierType}</div>}
                   {detail.paymentMethod && <div><span className="text-muted-foreground">付款方式：</span>{
@@ -598,7 +598,7 @@ function AdminShipmentsContent() {
                   <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
                   <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
                   {detail.idNumber && <div><span className="text-muted-foreground">身分證：</span><span className="font-mono">{detail.idNumber}</span></div>}
-                  {(detail as any).taxId && <div><span className="text-muted-foreground">統一編號：</span><span className="font-mono">{(detail as any).taxId}</span></div>}
+                  {detail.taxId && <div><span className="text-muted-foreground">統一編號：</span><span className="font-mono">{detail.taxId}</span></div>}
                   {detail.note && <div className="col-span-2"><span className="text-muted-foreground">備註：</span>{detail.note}</div>}
                 </div>
               </div>
@@ -607,13 +607,13 @@ function AdminShipmentsContent() {
                 <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><DollarSign className="h-3.5 w-3.5 text-primary" />費用摘要</h4>
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
                   {detail.totalWeight && <div><span className="text-muted-foreground">總重量：</span><span className="font-medium">{detail.totalWeight} kg</span></div>}
-                  {(detail as any).totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{(detail as any).totalCbm} CBM</span></div>}
+                  {detail.totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{detail.totalCbm} CBM</span></div>}
                   {detail.totalCost && <div><span className="text-muted-foreground">總費用：</span><span className="font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span></div>}
                   {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span><span className="font-mono">{detail.trackingNumberTW}</span></div>}
-                  {(detail as any).feeAdjustNote && (
+                  {detail.feeAdjustNote && (
                     <div className="col-span-2 mt-1 bg-amber-50 border border-amber-200 rounded p-2">
                       <span className="text-amber-700 text-xs font-medium">⚠ 價格調整備註：</span>
-                      <span className="text-amber-800 text-xs ml-1">{(detail as any).feeAdjustNote}</span>
+                      <span className="text-amber-800 text-xs ml-1">{detail.feeAdjustNote}</span>
                     </div>
                   )}
                 </div>
@@ -640,9 +640,9 @@ function AdminShipmentsContent() {
                     <div className="space-y-1.5 text-sm">
                       <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />綠界線上付款成功（自動確認）</p>
                       <p className="text-xs text-muted-foreground font-mono">交易編號：{detail.paymentProof.replace("ECPAY:", "")}</p>
-                      {(detail as any).paymentProofUploadedAt && (
+                      {detail.paymentProofUploadedAt && (
                         <p className="text-xs text-muted-foreground">
-                          付款時間：{new Date((detail as any).paymentProofUploadedAt).toLocaleString("zh-TW")}
+                          付款時間：{new Date(detail.paymentProofUploadedAt).toLocaleString("zh-TW")}
                         </p>
                       )}
                     </div>
@@ -662,9 +662,9 @@ function AdminShipmentsContent() {
                         </div>
                       </div>
                       <p className="text-xs text-muted-foreground">點擊圖片可放大查看</p>
-                      {(detail as any).paymentProofUploadedAt && (
+                      {detail.paymentProofUploadedAt && (
                         <p className="text-xs text-muted-foreground">
-                          上傳時間：{new Date((detail as any).paymentProofUploadedAt).toLocaleString("zh-TW")}
+                          上傳時間：{new Date(detail.paymentProofUploadedAt).toLocaleString("zh-TW")}
                         </p>
                       )}
                     </div>
@@ -759,7 +759,7 @@ function AdminShipmentsContent() {
                 </div>
               )}
                       {/* Cost Breakdown */}
-              {(detail as any).breakdownJson && (
+              {detail.breakdownJson && (
                 <div className="border rounded-lg p-3">
                   <h4 className="font-medium text-sm mb-2 flex items-center gap-1.5">
                     <Calculator className="h-4 w-4 text-primary" />
@@ -767,7 +767,7 @@ function AdminShipmentsContent() {
                   </h4>
                   <div className="space-y-1.5 text-xs">
                     {(() => {
-                      const bd = (detail as any).breakdownJson;
+                      const bd = detail.breakdownJson;
                       const rows: { label: string; value: string; highlight?: boolean }[] = [];
                       if (bd?.baseFreight != null) rows.push({ label: "基本運費", value: `NT$ ${Number(bd.baseFreight).toLocaleString()}` });
                       if (bd?.deliveryFee != null && bd.deliveryFee > 0) rows.push({ label: "配送費用", value: `NT$ ${Number(bd.deliveryFee).toLocaleString()}` });
@@ -783,7 +783,7 @@ function AdminShipmentsContent() {
                         </div>
                       ));
                     })()}
-                    {(detail as any).breakdownJson?.packages?.map((bp: any, i: number) => (
+                    {detail.breakdownJson?.packages?.map((bp: any, i: number) => (
                       <div key={i} className="mt-2 pt-2 border-t space-y-0.5">
                         <div className="font-medium text-foreground">{bp.productName || `包裹 ${i + 1}`}</div>
                         {bp.calcMethod && <div className="flex justify-between"><span className="text-muted-foreground">計費方式</span><span>{bp.calcMethod === "volumetric" ? "材積重" : bp.calcMethod === "actual" ? "實重" : bp.calcMethod}</span></div>}
@@ -797,14 +797,14 @@ function AdminShipmentsContent() {
               )}
 
               {/* Additional Services */}
-              {(detail as any).additionalServices && Object.keys((detail as any).additionalServices).length > 0 && (
+              {detail.additionalServices && Object.keys(detail.additionalServices).length > 0 && (
                 <div className="border rounded-lg p-3">
                   <h4 className="font-medium text-sm mb-3 flex items-center gap-1.5">
                     <Wrench className="h-4 w-4 text-primary" />
                     附加服務
                   </h4>
                   <div className="space-y-2">
-                    {Object.entries((detail as any).additionalServices).map(([key, svc]: [string, any]) => (
+                    {Object.entries(detail.additionalServices).map(([key, svc]: [string, any]) => (
                       <div key={key} className="flex items-start gap-2 p-2 bg-muted/30 rounded">
                         <span className="text-xs font-medium bg-primary/10 text-primary px-2 py-0.5 rounded">{svc.name || key}</span>
                         {svc.note && <span className="text-xs text-muted-foreground">{svc.note}</span>}
@@ -815,16 +815,16 @@ function AdminShipmentsContent() {
               )}
 
               {/* Packages Detail */}
-              {(detail as any).packages?.length > 0 && (
+              {detail.packages?.length > 0 && (
                 <div className="border rounded-lg p-3">
                   <h4 className="font-medium text-sm mb-3 flex items-center gap-1.5">
                     <Boxes className="h-4 w-4 text-primary" />
-                    包裹明細 ({(detail as any).packages.length} 件)
+                    包裹明細 ({detail.packages.length} 件)
                   </h4>
                   <div className="space-y-3">
-                    {(detail as any).packages.map((pkg: any, pkgIdx: number) => {
+                    {detail.packages.map((pkg: any, pkgIdx: number) => {
                       // Find matching breakdown entries for this package
-                      const bdPkgs = ((detail as any).breakdownJson?.packages || []).filter(
+                      const bdPkgs = (detail.breakdownJson?.packages || []).filter(
                         (bp: any) => bp.trackingNumber === pkg.trackingNumber
                       );
                       return (
@@ -1029,7 +1029,7 @@ function AdminShipmentsContent() {
       <BatchPrintCustomsDialog
         open={showBatchPrint}
         onOpenChange={(o) => { if (!o) { setShowBatchPrint(false); } }}
-        details={batchPrintData as any[] ?? []}
+        details={batchPrintData ?? []}
         loading={batchPrintLoading}
       />
 
@@ -1106,7 +1106,7 @@ function PrintCustomsDialog({ open, onOpenChange, detail, loading }: {
     `,
   });
 
-  const pkgs = (detail as any)?.packages ?? [];
+  const pkgs = (detail)?.packages ?? [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

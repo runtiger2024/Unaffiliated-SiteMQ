@@ -57,13 +57,13 @@ function ServiceItemsContent() {
         <CardContent>
           {isLoading ? (
             <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
-          ) : !(items as any[])?.length ? (
+          ) : !(items)?.length ? (
             <div className="text-center py-8 text-muted-foreground">
               尚無服務項目，點擊「新增服務」建立第一個服務項目。
             </div>
           ) : (
             <div className="space-y-3">
-              {(items as any[]).map((item: any) => (
+              {(items).map((item: any) => (
                 <div key={item.id} className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/30 transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">

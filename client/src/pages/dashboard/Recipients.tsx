@@ -64,7 +64,7 @@ function RecipientsContent() {
     });
   };
 
-  const items = (data as any[]) ?? [];
+  const items = (data) ?? [];
 
   const RecipientForm = ({ onSubmit, defaults, isPending, submitLabel }: any) => {
     const [addrRemoteResult, setAddrRemoteResult] = useState<any>(null);

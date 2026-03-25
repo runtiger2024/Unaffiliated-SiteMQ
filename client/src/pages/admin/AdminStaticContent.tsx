@@ -59,8 +59,8 @@ function ContentEditor({ pageKey, label, description }: { pageKey: string; label
 
   useEffect(() => {
     if (data) {
-      setTitle((data as any).title ?? label);
-      setContent((data as any).content ?? "");
+      setTitle((data).title ?? label);
+      setContent((data).content ?? "");
     } else if (!isLoading) {
       setTitle(label);
       setContent("");

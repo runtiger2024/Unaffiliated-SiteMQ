@@ -42,8 +42,8 @@ function NotificationsContent() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const items = (data as any)?.data ?? [];
-  const total = (data as any)?.total ?? 0;
+  const items = (data)?.data ?? [];
+  const total = (data)?.total ?? 0;
 
   return (
     <div className="space-y-6">

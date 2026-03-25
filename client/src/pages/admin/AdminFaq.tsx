@@ -52,7 +52,7 @@ function AdminFaqContent() {
     });
   };
 
-  const items = (data as any[]) ?? [];
+  const items = (data) ?? [];
 
   const FaqForm = ({ onSubmit, defaults, isPending, submitLabel }: any) => (
     <form onSubmit={onSubmit} className="space-y-4">

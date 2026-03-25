@@ -109,7 +109,7 @@ function AdminMemberLevelsContent() {
 
   const handleSave = () => {
     if (!editItem) return;
-    upsertMutation.mutate(editItem as any);
+    upsertMutation.mutate(editItem);
   };
 
   return (

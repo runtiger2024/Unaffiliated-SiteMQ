@@ -47,9 +47,9 @@ function DashboardContent() {
             </h1>
             <div className="flex items-center gap-3 mt-2 text-sm opacity-90 flex-wrap">
               <span className="bg-white/15 border border-white/25 px-2 py-0.5 rounded text-xs font-mono">
-                {(user as any)?.memberNo || `ID: ${user?.openId?.slice(0, 8) || "---"}`}
+                {(user)?.memberNo || `ID: ${user?.openId?.slice(0, 8) || "---"}`}
               </span>
-              <DashboardLevelBadge level={(user as any)?.level} />
+              <DashboardLevelBadge level={(user)?.level} />
               <span className="text-xs">
                 {user?.email || ""}
               </span>
@@ -116,19 +116,19 @@ function DashboardContent() {
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="我的包裹"
-          value={(packages as any)?.total ?? 0}
+          value={(packages)?.total ?? 0}
           icon={Package}
           onClick={() => setLocation("/dashboard/packages")}
         />
         <StatCard
           title="集運單"
-          value={(shipments as any)?.total ?? 0}
+          value={(shipments)?.total ?? 0}
           icon={Truck}
           onClick={() => setLocation("/dashboard/shipments")}
         />
         <StatCard
           title="未讀通知"
-          value={(notifications as any)?.unreadCount ?? 0}
+          value={(notifications)?.unreadCount ?? 0}
           icon={Bell}
           onClick={() => setLocation("/dashboard/notifications")}
         />
@@ -149,9 +149,9 @@ function DashboardContent() {
           </Button>
         </CardHeader>
         <CardContent>
-          {(packages as any)?.data?.length > 0 ? (
+          {(packages)?.data?.length > 0 ? (
             <div className="space-y-2">
-              {(packages as any).data.slice(0, 5).map((pkg: any) => (
+              {(packages).data.slice(0, 5).map((pkg: any) => (
                 <div key={pkg.id} className="flex items-center justify-between py-2.5 border-b last:border-0">
                   <div className="min-w-0">
                     <p className="font-medium text-sm truncate">{pkg.productName || "未命名商品"}</p>
@@ -182,9 +182,9 @@ function DashboardContent() {
           </Button>
         </CardHeader>
         <CardContent>
-          {(shipments as any)?.data?.length > 0 ? (
+          {(shipments)?.data?.length > 0 ? (
             <div className="space-y-2">
-              {(shipments as any).data.slice(0, 3).map((s: any) => (
+              {(shipments).data.slice(0, 3).map((s: any) => (
                 <div key={s.id} className="flex items-center justify-between py-2.5 border-b last:border-0">
                   <div className="min-w-0">
                     <p className="font-medium text-sm">集運單 #{s.id}</p>
@@ -421,9 +421,9 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
-              ) : (results as any[])?.length > 0 ? (
+              ) : (results)?.length > 0 ? (
                 <div className="divide-y max-h-60 overflow-y-auto">
-                  {(results as any[]).map((pkg: any) => (
+                  {(results).map((pkg: any) => (
                     <div key={pkg.id} className="flex items-center justify-between p-3 hover:bg-muted/50">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{pkg.productName || "未命名商品"}</p>
