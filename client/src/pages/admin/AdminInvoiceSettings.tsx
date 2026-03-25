@@ -13,8 +13,7 @@ import { toast } from "sonner";
 import { FileText, Save, TestTube, ShieldCheck, Loader2, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
 
 const INVOICE_KEYS = [
-  { key: "amego_api_url", label: "API 網址", placeholder: "例：https://invoice.amego.tw/api" },
-  { key: "amego_api_key", label: "API Key", placeholder: "填入光茂提供的 API Key" },
+  { key: "amego_app_key", label: "App Key", placeholder: "填入光茂提供的 App Key" },
   { key: "amego_company_ban", label: "公司統一編號", placeholder: "填入公司統編（8 碼）" },
   { key: "amego_seller_name", label: "賣方名稱", placeholder: "填入公司名稱" },
   { key: "amego_mode", label: "環境模式", placeholder: "test 或 production" },
@@ -124,34 +123,22 @@ export default function AdminInvoiceSettings() {
     }
   };
 
+  const testConnectionMutation = trpc.admin.invoices.testConnection.useMutation();
+
   const handleTestConnection = async () => {
-    const apiUrl = invoiceSettings.amego_api_url;
-    const apiKey = invoiceSettings.amego_api_key;
-    if (!apiUrl || !apiKey) {
-      toast.error("請先填寫 API 網址和 API Key");
+    const appKey = invoiceSettings.amego_app_key;
+    const ban = invoiceSettings.amego_company_ban;
+    if (!appKey || !ban) {
+      toast.error("請先填寫 App Key 和公司統一編號，並儲存設定後再測試");
       return;
     }
     setTestingConnection(true);
     setConnectionStatus("idle");
     try {
-      // Test connection by calling the invoice query API
-      const params = new URLSearchParams({
-        invoice: "query_invoice",
-        data: JSON.stringify({ ban: invoiceSettings.amego_company_ban || "" }),
-        time: String(Math.floor(Date.now() / 1000)),
-        sign: "test",
-      });
-      const res = await fetch(`${apiUrl}?${params.toString()}`, {
-        headers: { "Authorization": `Bearer ${apiKey}` },
-      });
-      if (res.ok || res.status === 400) {
-        // 400 means API is reachable but params are invalid (expected for test)
-        setConnectionStatus("success");
-        toast.success("API 連線成功！");
-      } else {
-        setConnectionStatus("error");
-        toast.error(`API 連線失敗：HTTP ${res.status}`);
-      }
+      // 透過後端 proxy 發送請求，避免 CORS 問題
+      await testConnectionMutation.mutateAsync();
+      setConnectionStatus("success");
+      toast.success("光茂 API 連線成功！發票功能已就緒。");
     } catch (err: any) {
       setConnectionStatus("error");
       toast.error(`連線失敗：${err.message}`);

@@ -43,11 +43,13 @@ vi.mock("../db", () => ({
 vi.mock("../services/amego", () => ({
   issueInvoice: vi.fn(),
   voidInvoice: vi.fn(),
-  queryInvoice: vi.fn(),
+  queryInvoiceByOrder: vi.fn(),
+  queryInvoiceByNumber: vi.fn(),
   getInvoiceStatus: vi.fn(),
   issueAllowance: vi.fn(),
   voidAllowance: vi.fn(),
   queryBarcode: vi.fn(),
+  testAmegoConnection: vi.fn(),
 }));
 
 vi.mock("../services/ecpay", () => ({

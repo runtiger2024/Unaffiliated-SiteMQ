@@ -6,8 +6,8 @@ import {
   createInvoiceAllowance, listInvoiceAllowances,
 } from "../db";
 import {
-  issueInvoice, voidInvoice, queryInvoice, getInvoiceStatus,
-  issueAllowance, voidAllowance, queryBarcode,
+  issueInvoice, voidInvoice, queryInvoiceByOrder, queryInvoiceByNumber, getInvoiceStatus,
+  issueAllowance, voidAllowance, queryBarcode, testAmegoConnection,
 } from "../services/amego";
 
 export const invoiceRouter = router({
@@ -102,7 +102,11 @@ export const invoiceRouter = router({
   query: protectedProcedure
     .input(z.object({ type: z.enum(["order", "invoice"]), id: z.string() }))
     .query(async ({ input }) => {
-      return queryInvoice(input.type, input.id);
+      if (input.type === "order") {
+        return queryInvoiceByOrder(input.id);
+      } else {
+        return queryInvoiceByNumber(input.id);
+      }
     }),
 
   // ─── 列出發票 ───

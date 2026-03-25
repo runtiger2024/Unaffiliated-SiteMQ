@@ -1570,6 +1570,17 @@ export const adminRouter = router({
         await createActivityLog({ action: "CREATE_ALLOWANCE", targetId: String(input.invoiceId), details: `amount:${input.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    // ─── 測試光茂 API 連線（後端 proxy，避免 CORS）───
+    testConnection: adminProcedure
+      .mutation(async () => {
+        const { testAmegoConnection } = await import("../services/amego");
+        try {
+          const result = await testAmegoConnection();
+          return { success: true, data: result };
+        } catch (err: any) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: err.message || "光茂 API 連線失敗" });
+        }
+      }),
   }),
 
   // 付款管理

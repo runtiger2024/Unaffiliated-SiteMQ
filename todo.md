@@ -1608,3 +1608,10 @@
 - [x] 前端：分箱列表每筆加入「編輯」按鈕
 - [x] 前端：點擊編輯後開啟預填資料的編輯表單（長/寬/高/重量）
 - [x] 前端：儲存後更新分箱列表
+
+## V77 發票 API CORS 修復
+
+- [x] 後端：新增 invoice proxy procedures（testConnection、queryInvoice、issueInvoice 等）
+- [x] 後端：所有發票 API 呼叫從後端伺服器發送，避免 CORS
+- [x] 前端：AdminInvoiceSettings.tsx 改用 tRPC 呼叫後端 proxy
+- [x] 前端：移除所有直接呼叫 invoice-api.amego.tw 的前端程式碼

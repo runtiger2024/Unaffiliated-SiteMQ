@@ -7,7 +7,7 @@ describe("Amego Invoice Service", () => {
     expect(typeof amego.issueInvoice).toBe("function");
     expect(typeof amego.voidInvoice).toBe("function");
     expect(typeof amego.issueAllowance).toBe("function");
-    expect(typeof amego.queryInvoice).toBe("function");
+    expect(typeof amego.queryInvoiceByOrder).toBe("function");
     expect(typeof amego.queryBarcode).toBe("function");
   });
 
