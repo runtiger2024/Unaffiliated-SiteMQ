@@ -41,9 +41,6 @@ function AdminPackagesContent() {
   const [viewItem, setViewItem] = useState<any>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [boxPkg, setBoxPkg] = useState<any>(null);
-  const [showAddBox, setShowAddBox] = useState(false);
-  const [newBox, setNewBox] = useState({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
-  const [newBoxImages, setNewBoxImages] = useState<string[]>([]);
 
   // Quick entry state: packageId -> box form
   const [quickEntryPkgId, setQuickEntryPkgId] = useState<number | null>(null);
@@ -1001,7 +998,7 @@ function AdminPackagesContent() {
       </Dialog>
 
       {/* ─── Box Management Dialog ─── */}
-      <Dialog open={!!boxPkg} onOpenChange={(o) => { if (!o) { setBoxPkg(null); setShowAddBox(false); } }}>
+      <Dialog open={!!boxPkg} onOpenChange={(o) => { if (!o) setBoxPkg(null); }}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -1013,12 +1010,6 @@ function AdminPackagesContent() {
             <BoxManagement
               packageId={boxPkg.id}
               onUpdate={() => utils.admin.packages.list.invalidate()}
-              showAddBox={showAddBox}
-              setShowAddBox={setShowAddBox}
-              newBox={newBox}
-              setNewBox={setNewBox}
-              newBoxImages={newBoxImages}
-              setNewBoxImages={setNewBoxImages}
             />
           )}
         </DialogContent>
@@ -1027,25 +1018,13 @@ function AdminPackagesContent() {
   );
 }
 
-// ─── Box Management Component ───
+// ─── Box Management Component (self-managed state) ───
 function BoxManagement({
   packageId,
   onUpdate,
-  showAddBox,
-  setShowAddBox,
-  newBox,
-  setNewBox,
-  newBoxImages,
-  setNewBoxImages,
 }: {
   packageId: number;
   onUpdate: () => void;
-  showAddBox: boolean;
-  setShowAddBox: (v: boolean) => void;
-  newBox: { length: string; width: string; height: string; weight: string; type: string; remark: string };
-  setNewBox: (v: any) => void;
-  newBoxImages: string[];
-  setNewBoxImages: (v: string[]) => void;
 }) {
   const utils = trpc.useUtils();
   const { data: boxes, isLoading } = trpc.packageBoxes.list.useQuery({ packageId });
@@ -1061,15 +1040,37 @@ function BoxManagement({
     return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
   }, [calcConfig]);
 
+  // ─── Local state ───
+  type BoxFormState = { length: string; width: string; height: string; weight: string; type: string; remark: string };
+  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: "general", remark: "" };
+  const [showAddBox, setShowAddBox] = useState(false);
+  const [newBox, setNewBox] = useState<BoxFormState>(emptyBoxForm);
+  const [newBoxImages, setNewBoxImages] = useState<string[]>([]);
+  const [editingBoxId, setEditingBoxId] = useState<number | null>(null);
+  const [editBox, setEditBox] = useState<BoxFormState>(emptyBoxForm);
+
+  const invalidateAll = () => {
+    utils.packageBoxes.list.invalidate();
+    utils.packageBoxes.summary.invalidate();
+    onUpdate();
+  };
+
   const createMutation = trpc.packageBoxes.create.useMutation({
     onSuccess: () => {
       toast.success("分箱已新增");
       setShowAddBox(false);
-      setNewBox({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
+      setNewBox(emptyBoxForm);
       setNewBoxImages([]);
-      utils.packageBoxes.list.invalidate();
-      utils.packageBoxes.summary.invalidate();
-      onUpdate();
+      invalidateAll();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const updateMutation = trpc.packageBoxes.update.useMutation({
+    onSuccess: () => {
+      toast.success("分箱已更新");
+      setEditingBoxId(null);
+      invalidateAll();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -1077,9 +1078,7 @@ function BoxManagement({
   const deleteMutation = trpc.packageBoxes.delete.useMutation({
     onSuccess: () => {
       toast.success("分箱已刪除");
-      utils.packageBoxes.list.invalidate();
-      utils.packageBoxes.summary.invalidate();
-      onUpdate();
+      invalidateAll();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -1096,6 +1095,32 @@ function BoxManagement({
       type: newBox.type || "general",
       remark: newBox.remark || undefined,
       warehouseImages: newBoxImages.length > 0 ? newBoxImages : undefined,
+    });
+  };
+
+  const handleStartEdit = (box: any) => {
+    setEditingBoxId(box.id);
+    setShowAddBox(false);
+    setEditBox({
+      length: box.length != null ? String(box.length) : "",
+      width: box.width != null ? String(box.width) : "",
+      height: box.height != null ? String(box.height) : "",
+      weight: box.weight != null ? String(box.weight) : "",
+      type: box.type || "general",
+      remark: box.remark || "",
+    });
+  };
+
+  const handleSaveEdit = (boxId: number) => {
+    updateMutation.mutate({
+      id: boxId,
+      packageId,
+      length: editBox.length ? parseFloat(editBox.length) : undefined,
+      width: editBox.width ? parseFloat(editBox.width) : undefined,
+      height: editBox.height ? parseFloat(editBox.height) : undefined,
+      weight: editBox.weight ? parseFloat(editBox.weight) : undefined,
+      type: editBox.type || "general",
+      remark: editBox.remark || undefined,
     });
   };
 
@@ -1127,44 +1152,109 @@ function BoxManagement({
       {boxes && boxes.length > 0 ? (
         <div className="space-y-2">
           {boxes.map((box: any) => (
-            <Card key={box.id} className="border">
+            <Card key={box.id} className={`border transition-colors ${editingBoxId === box.id ? "border-primary/50 bg-primary/5" : ""}`}>
               <CardContent className="p-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
-                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                      <Badge variant="secondary" className="text-[10px]">
-                        {CATEGORY_MAP[box.type as string] || box.type || "一般"}
-                      </Badge>
-                      {(box.length || box.width || box.height) && (
-                        <span className="flex items-center gap-1">
-                          <Ruler className="h-3.5 w-3.5" />
-                          {box.length}×{box.width}×{box.height} cm
-                        </span>
-                      )}
-                      {box.weight && (
-                        <span className="flex items-center gap-1">
-                          <Weight className="h-3.5 w-3.5" />
-                          {box.weight} kg
-                        </span>
-                      )}
-                      {box.cbm && (
-                        <span className="text-xs">{box.cbm.toFixed(4)} CBM</span>
-                      )}
+                {editingBoxId === box.id ? (
+                  // ─── Inline Edit Form ───
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between mb-1">
+                      <p className="font-medium text-sm">編輯分箱 #{box.boxNumber}</p>
+                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditingBoxId(null)}>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <Label className="text-xs">長 (cm)</Label>
+                        <Input type="number" placeholder="長" value={editBox.length} onChange={(e) => setEditBox((p) => ({ ...p, length: e.target.value }))} />
+                      </div>
+                      <div>
+                        <Label className="text-xs">寬 (cm)</Label>
+                        <Input type="number" placeholder="寬" value={editBox.width} onChange={(e) => setEditBox((p) => ({ ...p, width: e.target.value }))} />
+                      </div>
+                      <div>
+                        <Label className="text-xs">高 (cm)</Label>
+                        <Input type="number" placeholder="高" value={editBox.height} onChange={(e) => setEditBox((p) => ({ ...p, height: e.target.value }))} />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <Label className="text-xs">重量 (kg)</Label>
+                        <Input type="number" placeholder="重量" value={editBox.weight} onChange={(e) => setEditBox((p) => ({ ...p, weight: e.target.value }))} />
+                      </div>
+                      <div>
+                        <Label className="text-xs">計價類別</Label>
+                        <Select value={editBox.type || "general"} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
+                          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(CATEGORY_MAP).map(([key, label]) => (
+                              <SelectItem key={key} value={key}>{label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div>
+                        <Label className="text-xs">備註</Label>
+                        <Input placeholder="選填" value={editBox.remark} onChange={(e) => setEditBox((p) => ({ ...p, remark: e.target.value }))} />
+                      </div>
+                    </div>
+                    <div className="flex gap-2 justify-end">
+                      <Button variant="outline" size="sm" onClick={() => setEditingBoxId(null)}>取消</Button>
+                      <Button size="sm" onClick={() => handleSaveEdit(box.id)} disabled={updateMutation.isPending}>
+                        {updateMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+                        儲存
+                      </Button>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost" size="icon" className="h-7 w-7 text-destructive"
-                    onClick={() => {
-                      if (confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
-                        deleteMutation.mutate({ id: box.id, packageId });
-                      }
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-                {box.remark && <p className="text-xs text-muted-foreground mt-1">備註：{box.remark}</p>}
+                ) : (
+                  // ─── Display Mode ───
+                  <>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
+                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                          <Badge variant="secondary" className="text-[10px]">
+                            {CATEGORY_MAP[box.type as string] || box.type || "一般"}
+                          </Badge>
+                          {(box.length || box.width || box.height) && (
+                            <span className="flex items-center gap-1">
+                              <Ruler className="h-3.5 w-3.5" />
+                              {box.length}×{box.width}×{box.height} cm
+                            </span>
+                          )}
+                          {box.weight && (
+                            <span className="flex items-center gap-1">
+                              <Weight className="h-3.5 w-3.5" />
+                              {box.weight} kg
+                            </span>
+                          )}
+                          {box.cbm && (
+                            <span className="text-xs">{box.cbm.toFixed(4)} CBM</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          onClick={() => handleStartEdit(box)}
+                        >
+                          <Edit className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost" size="icon" className="h-7 w-7 text-destructive"
+                          onClick={() => {
+                            if (confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
+                              deleteMutation.mutate({ id: box.id, packageId });
+                            }
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                    {box.remark && <p className="text-xs text-muted-foreground mt-1">備註：{box.remark}</p>}
+                  </>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -1183,25 +1273,25 @@ function BoxManagement({
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <Label className="text-xs">長 (cm)</Label>
-                <Input type="number" placeholder="長" value={newBox.length} onChange={(e) => setNewBox((p: any) => ({ ...p, length: e.target.value }))} />
+                <Input type="number" placeholder="長" value={newBox.length} onChange={(e) => setNewBox((p) => ({ ...p, length: e.target.value }))} />
               </div>
               <div>
                 <Label className="text-xs">寬 (cm)</Label>
-                <Input type="number" placeholder="寬" value={newBox.width} onChange={(e) => setNewBox((p: any) => ({ ...p, width: e.target.value }))} />
+                <Input type="number" placeholder="寬" value={newBox.width} onChange={(e) => setNewBox((p) => ({ ...p, width: e.target.value }))} />
               </div>
               <div>
                 <Label className="text-xs">高 (cm)</Label>
-                <Input type="number" placeholder="高" value={newBox.height} onChange={(e) => setNewBox((p: any) => ({ ...p, height: e.target.value }))} />
+                <Input type="number" placeholder="高" value={newBox.height} onChange={(e) => setNewBox((p) => ({ ...p, height: e.target.value }))} />
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
                 <Label className="text-xs">重量 (kg)</Label>
-                <Input type="number" placeholder="重量" value={newBox.weight} onChange={(e) => setNewBox((p: any) => ({ ...p, weight: e.target.value }))} />
+                <Input type="number" placeholder="重量" value={newBox.weight} onChange={(e) => setNewBox((p) => ({ ...p, weight: e.target.value }))} />
               </div>
               <div>
                 <Label className="text-xs">計價類別</Label>
-                <Select value={newBox.type || "general"} onValueChange={(v) => setNewBox((p: any) => ({ ...p, type: v }))}>
+                <Select value={newBox.type || "general"} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
                   <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {Object.entries(CATEGORY_MAP).map(([key, label]) => (
@@ -1212,7 +1302,7 @@ function BoxManagement({
               </div>
               <div>
                 <Label className="text-xs">備註</Label>
-                <Input placeholder="選填" value={newBox.remark} onChange={(e) => setNewBox((p: any) => ({ ...p, remark: e.target.value }))} />
+                <Input placeholder="選填" value={newBox.remark} onChange={(e) => setNewBox((p) => ({ ...p, remark: e.target.value }))} />
               </div>
             </div>
             {/* 入庫照片上傳 */}
@@ -1223,7 +1313,7 @@ function BoxManagement({
               </div>
             </div>
             <div className="flex gap-2 justify-end">
-              <Button variant="outline" size="sm" onClick={() => { setShowAddBox(false); setNewBoxImages([]); }}>取消</Button>
+              <Button variant="outline" size="sm" onClick={() => { setShowAddBox(false); setNewBoxImages([]); setNewBox(emptyBoxForm); }}>取消</Button>
               <Button size="sm" onClick={handleAddBox} disabled={createMutation.isPending}>
                 {createMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
                 新增
@@ -1232,7 +1322,7 @@ function BoxManagement({
           </CardContent>
         </Card>
       ) : (
-        <Button variant="outline" className="w-full border-dashed" onClick={() => setShowAddBox(true)}>
+        <Button variant="outline" className="w-full border-dashed" onClick={() => { setShowAddBox(true); setEditingBoxId(null); }}>
           <Plus className="h-4 w-4 mr-1" />新增分箱
         </Button>
       )}
