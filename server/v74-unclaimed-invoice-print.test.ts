@@ -166,27 +166,40 @@ describe("Feature 12: Invoice Settings Save Bug Fix", () => {
       expect(secondLoad.data).toBeNull(); // Should not override
     });
 
-    it("should parse boolean settings correctly from string values", () => {
-      const parseAutoSettings = (settings: Array<{ key: string; value: string }>) => {
+    it("should parse boolean settings correctly from string or boolean values", () => {
+      // JSON column in PostgreSQL returns actual boolean values (not strings)
+      // So parseBool must handle both string "true" and boolean true
+      const parseBool = (v: any) => v === true || v === "true";
+      const parseAutoSettings = (settings: Array<{ key: string; value: any }>) => {
         const auto: Record<string, boolean> = {};
         const AUTO_KEYS = ["auto_invoice_enabled", "auto_invoice_on_shipment", "auto_invoice_on_topup"];
         settings.forEach(s => {
           if (AUTO_KEYS.includes(s.key)) {
-            auto[s.key] = s.value === "true";
+            auto[s.key] = parseBool(s.value);
           }
         });
         return auto;
       };
 
-      const result = parseAutoSettings([
+      // Test with string values (legacy format)
+      const resultStr = parseAutoSettings([
         { key: "auto_invoice_enabled", value: "true" },
         { key: "auto_invoice_on_shipment", value: "false" },
         { key: "auto_invoice_on_topup", value: "true" },
       ]);
+      expect(resultStr["auto_invoice_enabled"]).toBe(true);
+      expect(resultStr["auto_invoice_on_shipment"]).toBe(false);
+      expect(resultStr["auto_invoice_on_topup"]).toBe(true);
 
-      expect(result["auto_invoice_enabled"]).toBe(true);
-      expect(result["auto_invoice_on_shipment"]).toBe(false);
-      expect(result["auto_invoice_on_topup"]).toBe(true);
+      // Test with boolean values (from PostgreSQL JSON column)
+      const resultBool = parseAutoSettings([
+        { key: "auto_invoice_enabled", value: true },
+        { key: "auto_invoice_on_shipment", value: false },
+        { key: "auto_invoice_on_topup", value: true },
+      ]);
+      expect(resultBool["auto_invoice_enabled"]).toBe(true);
+      expect(resultBool["auto_invoice_on_shipment"]).toBe(false);
+      expect(resultBool["auto_invoice_on_topup"]).toBe(true);
     });
 
     it("should not reset toggle state when query cache is updated after save", () => {

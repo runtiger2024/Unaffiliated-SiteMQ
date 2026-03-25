@@ -168,7 +168,7 @@ function LineSettingsContent() {
           setPushSettings({ ...DEFAULT_PUSH_SETTINGS, ...stored });
         } catch { setPushSettings(DEFAULT_PUSH_SETTINGS); }
       }
-      setOverdueAutoEnabled(overdueAutoQuery.data?.value === "true");
+      setOverdueAutoEnabled(overdueAutoQuery.data?.value === "true" || overdueAutoQuery.data?.value === true);
       setOverdueDays(overdueDaysQuery.data?.value ?? "3");
       setLoading(false);
     }

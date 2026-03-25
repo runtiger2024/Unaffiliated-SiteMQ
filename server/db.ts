@@ -585,8 +585,18 @@ export async function getSettingByKey(key: string) {
 }
 
 export async function upsertSetting(key: string, value: any, opts?: { category?: string; group?: string; type?: string; description?: string }) {
-  const db = await getDb(); if (!db) return;
-  await db.insert(systemSettings).values({ key, value, ...opts }).onConflictDoUpdate({ target: systemSettings.key, set: { value, updatedAt: new Date() } });
+  const db = await getDb();
+  if (!db) {
+    console.error(`[upsertSetting] DB not available, cannot save key: ${key}`);
+    throw new Error("資料庫連線失敗，無法儲存設定");
+  }
+  try {
+    await db.insert(systemSettings).values({ key, value, ...opts }).onConflictDoUpdate({ target: systemSettings.key, set: { value, updatedAt: new Date() } });
+    console.log(`[upsertSetting] Saved key: ${key}, value: ${JSON.stringify(value)}`);
+  } catch (e) {
+    console.error(`[upsertSetting] Failed to save key: ${key}`, e);
+    throw e;
+  }
 }
 
 export async function listSettings(category?: string) {

@@ -60,11 +60,15 @@ export default function AdminInvoiceSettings() {
     const auto: Record<string, boolean> = {};
     let carrier = "1";
     let tax = "1";
+    // Helper: JSON column may return boolean true/false or string "true"/"false"
+    const parseBool = (v: any) => v === true || v === "true";
+    // Helper: JSON column may return number or string
+    const parseStr = (v: any) => (v !== null && v !== undefined) ? String(v) : "";
     list.forEach((s: any) => {
-      if (INVOICE_KEYS.some(k => k.key === s.key)) inv[s.key] = s.value;
-      if (AUTO_INVOICE_KEYS.some(k => k.key === s.key)) auto[s.key] = s.value === "true";
-      if (s.key === "invoice_default_carrier_type") carrier = s.value || "1";
-      if (s.key === "invoice_default_tax_type") tax = s.value || "1";
+      if (INVOICE_KEYS.some(k => k.key === s.key)) inv[s.key] = parseStr(s.value);
+      if (AUTO_INVOICE_KEYS.some(k => k.key === s.key)) auto[s.key] = parseBool(s.value);
+      if (s.key === "invoice_default_carrier_type") carrier = parseStr(s.value) || "1";
+      if (s.key === "invoice_default_tax_type") tax = parseStr(s.value) || "1";
     });
     return { inv, auto, carrier, tax };
   }, []);

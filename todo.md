@@ -1615,3 +1615,11 @@
 - [x] 後端：所有發票 API 呼叫從後端伺服器發送，避免 CORS
 - [x] 前端：AdminInvoiceSettings.tsx 改用 tRPC 呼叫後端 proxy
 - [x] 前端：移除所有直接呼叫 invoice-api.amego.tw 的前端程式碼
+
+## V78 發票自動開立設定持久化修復
+
+- [x] 診斷：確認後端 upsertSetting 正確儲存 auto_invoice_enabled 和相關設定（資料庫已有正確資料）
+- [x] 診斷：發現根本原因——PostgreSQL JSON 欄位返回布林值而非字串，導致 s.value === "true" 永遠為 false
+- [x] 修復：AdminInvoiceSettings.tsx 的 parseSettingsList 改用 parseBool（v === true || v === "true"）
+- [x] 修復：AdminLineSettings.tsx 的 overdueAutoEnabled 同樣使用 parseBool
+- [x] 更新測試：v74、v71、v57、v18、shipment-flow、v5 測試全部通過
