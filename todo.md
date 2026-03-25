@@ -1636,3 +1636,4 @@
 - [ ] 撰寫測試確認修復
 - [x] 修復發票開立錯誤：Amego API 認證方式改為 form-urlencoded + MD5 簽名，修正回應欄位名稱（invoice_number 小寫），修復 getAllowanceNumber import 問題
 - [x] 修復一般消費者（無統編）發票開立失敗：BuyerIdentifier 應填 0000000000，CarrierType 格式修正（"1"→"amego", "2"→"CQ0001", "3"→"3J0002"）
+- [x] 修復主頁運費試算切換模式開關中「傢俱海運」文字錯誤（原為「傂俧海運」錯字）

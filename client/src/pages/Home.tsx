@@ -1193,7 +1193,7 @@ export default function Home() {
   const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
   const calculateMutation = trpc.calculator.calculateSea.useMutation();
   const calculateSeaExpressMutation = trpc.calculator.calculateSeaExpress.useMutation();
-  // 計費模式： sea = 傂俧海運, sea_express = 海快包裹
+  // 計費模式： sea = 傢俱海運, sea_express = 海快包裹
   const [calcMode, setCalcMode] = useState<"sea" | "sea_express">("sea");
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
@@ -1374,7 +1374,7 @@ export default function Home() {
                 }`}
               >
                 <Sofa className="h-4 w-4" />
-                傂俧海運
+                傢俱海運
               </button>
               <button
                 onClick={() => { setCalcMode("sea_express"); setCalcResult(null); }}
