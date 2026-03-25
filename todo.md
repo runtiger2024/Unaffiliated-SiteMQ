@@ -1563,3 +1563,21 @@
 - [x] 後端：LINE 推播邏輯加入管理員推播功能（推播給有綁定 LINE 的管理員）
 - [x] 前端：AdminLineSettings.tsx 加入「管理員推播設定」區塊（儲値申請、付款確認等事件開關）
 - [x] 後端：相關事件（儲値申請、付款確認等）觸發時同時推播給管理員
+
+## ## V73 第二批功能實作
+### 功能 1：無主包裹認領審核流程
+- [x] Schema：packages 表加入 `billingCategory`（計費類型）、`claimReviewStatus`（認領審核狀態）欄位
+- [x] DB migration：pnpm db:push
+- [x] DB：修改 `claimPackage` 函式，認領後狀態改為 `PENDING_INFO`（待補充資訊）
+- [x] 後端：新增 `packages.submitClaimInfo`（客戶補充商品資訊）procedure
+- [x] 後端：新增 `admin.packages.reviewClaim`（管理員審核計費類型）procedure
+- [x] 前端：客戶端「我的包裹」加入「待補充資訊」狀態提示和補充表單
+- [x] 前端：管理端「包裹管理」加入認領審核彈窗
+### 功能 12：修復發票自動開立設定儲存 bug
+- [x] 調查 AdminInvoiceSettings.tsx 儲存後跳回關閉狀態的根本原因
+- [x] 修復儲存邏輯，確保設定正確持久化
+### 功能 4：改用 react-to-print 列印
+- [x] 安裝 react-to-print 套件
+- [x] AdminShipments.tsx：ShipmentPrintContent 改用 react-to-print
+- [x] AdminShipments.tsx：CustomsPrintContent 改用 react-to-print
+- [x] 列印時隱藏彈窗外框、支援自動分頁

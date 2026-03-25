@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { trpc } from "@/lib/trpc";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -50,32 +50,38 @@ export default function AdminInvoiceSettings() {
   const [saving, setSaving] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<"idle" | "success" | "error">("idle");
-  // Ref to prevent useEffect from overriding state after save
-  const skipNextEffect = useRef(false);
-
   const { data: settingsList } = trpc.admin.settings.list.useQuery({});
   const upsertSetting = trpc.admin.settings.upsert.useMutation();
   const utils = trpc.useUtils();
+  // Track whether local state has been initialized from server data
+  const initializedRef = useRef(false);
+
+  const parseSettingsList = useCallback((list: any[]) => {
+    const inv: Record<string, string> = {};
+    const auto: Record<string, boolean> = {};
+    let carrier = "1";
+    let tax = "1";
+    list.forEach((s: any) => {
+      if (INVOICE_KEYS.some(k => k.key === s.key)) inv[s.key] = s.value;
+      if (AUTO_INVOICE_KEYS.some(k => k.key === s.key)) auto[s.key] = s.value === "true";
+      if (s.key === "invoice_default_carrier_type") carrier = s.value || "1";
+      if (s.key === "invoice_default_tax_type") tax = s.value || "1";
+    });
+    return { inv, auto, carrier, tax };
+  }, []);
 
   useEffect(() => {
-    if (settingsList) {
-      // Skip re-initialization after save to prevent overriding user's changes
-      if (skipNextEffect.current) {
-        skipNextEffect.current = false;
-        return;
-      }
-      const inv: Record<string, string> = {};
-      const auto: Record<string, boolean> = {};
-      settingsList.forEach((s: any) => {
-        if (INVOICE_KEYS.some(k => k.key === s.key)) inv[s.key] = s.value;
-        if (AUTO_INVOICE_KEYS.some(k => k.key === s.key)) auto[s.key] = s.value === "true";
-        if (s.key === "invoice_default_carrier_type") setDefaultCarrierType(s.value || "1");
-        if (s.key === "invoice_default_tax_type") setDefaultTaxType(s.value || "1");
-      });
+    // Only initialize from server data once (on first load)
+    // After user edits, we never override local state from server
+    if (settingsList && !initializedRef.current) {
+      initializedRef.current = true;
+      const { inv, auto, carrier, tax } = parseSettingsList(settingsList as any[]);
       setInvoiceSettings(inv);
       setAutoSettings(auto);
+      setDefaultCarrierType(carrier);
+      setDefaultTaxType(tax);
     }
-  }, [settingsList]);
+  }, [settingsList, parseSettingsList]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -89,9 +95,28 @@ export default function AdminInvoiceSettings() {
       await upsertSetting.mutateAsync({ key: "invoice_default_carrier_type", value: defaultCarrierType });
       await upsertSetting.mutateAsync({ key: "invoice_default_tax_type", value: defaultTaxType });
       toast.success("發票設定已儲存");
-      // Mark to skip next useEffect to prevent overriding the saved state
-      skipNextEffect.current = true;
-      utils.admin.settings.list.invalidate();
+      // Update the query cache directly with the new values so that
+      // if the user navigates away and back, the data is fresh.
+      // We do NOT call invalidate() here because that would trigger
+      // a refetch which re-runs useEffect and resets the UI state.
+      utils.admin.settings.list.setData({}, (old: any) => {
+        if (!old) return old;
+        const updatedKeys: Record<string, string> = {
+          ...Object.fromEntries(Object.entries(invoiceSettings)),
+          ...Object.fromEntries(Object.entries(autoSettings).map(([k, v]) => [k, String(v)])),
+          invoice_default_carrier_type: defaultCarrierType,
+          invoice_default_tax_type: defaultTaxType,
+        };
+        return old.map((item: any) =>
+          updatedKeys[item.key] !== undefined
+            ? { ...item, value: updatedKeys[item.key] }
+            : item
+        ).concat(
+          Object.keys(updatedKeys)
+            .filter(k => !old.some((item: any) => item.key === k))
+            .map(k => ({ key: k, value: updatedKeys[k] }))
+        );
+      });
     } catch (err: any) {
       toast.error(err.message || "儲存失敗");
     } finally {
