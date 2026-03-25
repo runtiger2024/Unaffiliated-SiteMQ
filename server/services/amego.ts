@@ -161,13 +161,34 @@ export async function issueInvoice(params: IssueInvoiceParams) {
   //   2. 無統編 + 有 email → 自動設 CarrierType=amego（光茂會員載具），CarrierId1=email
   //   3. 無統編 + 有手機條碼 → CarrierType=3J0002
   //   4. 捐贈碼優先於載具
+  //
+  // 內部代碼對應 Amego API 代碼：
+  //   "0" → 不使用載具（紙本發票）
+  //   "1" → 光茂會員載具（"amego"）
+  //   "2" → 自然人憑證（"CQ0001"）
+  //   "3" → 手機條碼（"3J0002"）
+  const CARRIER_TYPE_MAP: Record<string, string> = {
+    "1": "amego",
+    "2": "CQ0001",
+    "3": "3J0002",
+  };
+
   if (!hasTaxId && !params.npoban) {
-    if (params.carrierType && params.carrierType !== "0") {
-      // 明確指定載具（手機條碼等）
-      // 手機條碼 CarrierType 應為 "3J0002"，自然人憑證為 "CQ0001"
-      body.CarrierType = params.carrierType;
-      body.CarrierId1 = params.carrierId1 || "";
-      body.CarrierId2 = params.carrierId2 || "";
+    const rawCarrierType = params.carrierType || "";
+    const amegoCarrierType = CARRIER_TYPE_MAP[rawCarrierType] || rawCarrierType;
+
+    if (amegoCarrierType && amegoCarrierType !== "0") {
+      if (amegoCarrierType === "amego") {
+        // 光茂會員載具：CarrierId1 和 CarrierId2 都填 email
+        body.CarrierType = "amego";
+        body.CarrierId1 = params.carrierId1 || params.buyerEmail || "";
+        body.CarrierId2 = params.carrierId2 || params.buyerEmail || "";
+      } else {
+        // 手機條碼或自然人憑證
+        body.CarrierType = amegoCarrierType;
+        body.CarrierId1 = params.carrierId1 || "";
+        body.CarrierId2 = params.carrierId2 || "";
+      }
     } else if (params.buyerEmail) {
       // 無統編且無指定載具 → 以 email 作為光茂會員載具（CarrierType=amego）
       body.CarrierType = "amego";

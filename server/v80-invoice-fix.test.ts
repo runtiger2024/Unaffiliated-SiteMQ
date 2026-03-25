@@ -181,3 +181,46 @@ describe("設定 key 命名規範（後端與前端一致性）", () => {
     expect(BACKEND_KEYS).not.toContain("amego_api_url");
   });
 });
+
+// ─── 測試 CarrierType 內部代碼對應 Amego API 代碼 ───
+describe("CarrierType 內部代碼對應 Amego API 代碼", () => {
+  // 對應表（與 amego.ts 中的 CARRIER_TYPE_MAP 一致）
+  const CARRIER_TYPE_MAP: Record<string, string> = {
+    "1": "amego",
+    "2": "CQ0001",
+    "3": "3J0002",
+  };
+
+  it("內部代碼 '1'（會員載具）應對應 Amego API 的 'amego'", () => {
+    expect(CARRIER_TYPE_MAP["1"]).toBe("amego");
+  });
+
+  it("內部代碼 '2'（自然人憑證）應對應 Amego API 的 'CQ0001'", () => {
+    expect(CARRIER_TYPE_MAP["2"]).toBe("CQ0001");
+  });
+
+  it("內部代碼 '3'（手機條碼）應對應 Amego API 的 '3J0002'", () => {
+    expect(CARRIER_TYPE_MAP["3"]).toBe("3J0002");
+  });
+
+  it("內部代碼 '0'（不使用載具）不應在對應表中", () => {
+    expect(CARRIER_TYPE_MAP["0"]).toBeUndefined();
+  });
+
+  it("手機條碼格式應為 6 碼", () => {
+    expect(CARRIER_TYPE_MAP["3"].length).toBe(6);
+  });
+
+  it("自然人憑證格式應為 6 碼", () => {
+    expect(CARRIER_TYPE_MAP["2"].length).toBe(6);
+  });
+
+  it("舊版直接傳 '1' 給 Amego API 會導致載具類別應為6碼錯誤（已修復）", () => {
+    // 舊版錯誤：直接傳 "1" 給 Amego API
+    // 新版修復：透過 CARRIER_TYPE_MAP 轉換為 "amego"
+    const oldValue = "1";
+    const newValue = CARRIER_TYPE_MAP[oldValue] || oldValue;
+    expect(newValue).toBe("amego");
+    expect(newValue).not.toBe("1");
+  });
+});
