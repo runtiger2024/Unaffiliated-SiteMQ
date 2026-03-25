@@ -231,7 +231,6 @@ describe("shipments.create", () => {
     packageIds: [101],
     paymentMethod: "WALLET" as const,
     usePoints: 0,
-    disclaimerAgreed: true,
   };
 
   it("creates shipment with wallet payment", async () => {

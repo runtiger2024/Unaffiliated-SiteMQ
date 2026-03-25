@@ -88,13 +88,12 @@ describe("V57: Box dimensions in package creation", () => {
   });
 
   describe("Frontend: AdminUnclaimed.tsx create form", () => {
-    it("should include createBoxes state for box dimensions", () => {
+    it("should include createBox state for box dimensions", () => {
       const adminUnclaimed = readFileSync(
         resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
         "utf-8"
       );
-      // V58 multi-box: uses createBoxes array instead of single createBox
-      expect(adminUnclaimed).toContain("const [createBoxes, setCreateBoxes] = useState");
+      expect(adminUnclaimed).toContain("const [createBox, setCreateBox] = useState({ length: \"\", width: \"\", height: \"\", weight: \"\" })");
     });
 
     it("should pass box dimensions to createPkg.mutate via createBoxes array", () => {
@@ -122,13 +121,12 @@ describe("V57: Box dimensions in package creation", () => {
       expect(adminUnclaimed).toContain("重量 (kg)");
     });
 
-    it("should reset createBoxes state on successful creation", () => {
+    it("should reset createBox state on successful creation", () => {
       const adminUnclaimed = readFileSync(
         resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
         "utf-8"
       );
-      // V58 multi-box: resets createBoxes array
-      expect(adminUnclaimed).toContain("setCreateBoxes([{ length: \"\", width: \"\", height: \"\", weight: \"\" }])");
+      expect(adminUnclaimed).toContain("setCreateBox({ length: \"\", width: \"\", height: \"\", weight: \"\" })");
     });
   });
 

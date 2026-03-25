@@ -8,8 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle, Download, Search, User, Hash, Phone, Mail } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle } from "lucide-react";
 
 import { TRANSFER_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -18,8 +17,6 @@ import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 export default function AdminTransfers() {
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [search, setSearch] = useState("");
-  const [searchInput, setSearchInput] = useState("");
   const [rejectDialog, setRejectDialog] = useState<{ open: boolean; id: number | null }>({ open: false, id: null });
   const [rejectReason, setRejectReason] = useState("");
   const [previewImg, setPreviewImg] = useState<string | null>(null);
@@ -28,7 +25,6 @@ export default function AdminTransfers() {
   const { data: result, isLoading } = trpc.admin.transfers.list.useQuery({
     page, limit: 20,
     status: statusFilter === "all" ? undefined : statusFilter,
-    search: search || undefined,
   });
 
   const approveMutation = trpc.admin.transfers.approve.useMutation({
@@ -45,27 +41,6 @@ export default function AdminTransfers() {
   const total = result?.total || 0;
   const pendingCount = transfers.filter((t: any) => t.status === "pending" || t.status === "reviewing").length;
 
-  const handleExportCsv = async () => {
-    try {
-      const csvData = await utils.admin.transfers.exportCsv.fetch({
-        status: statusFilter === "all" ? undefined : statusFilter,
-        search: search || undefined,
-      });
-      if (!csvData) return;
-      const bom = "\uFEFF";
-      const blob = new Blob([bom + csvData], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `轉帳對帳_${new Date().toLocaleDateString("zh-TW").replace(/\//g, "-")}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("CSV 匯出成功");
-    } catch (e) {
-      toast.error("匯出失敗");
-    }
-  };
-
   return (
     <AdminDashboardLayout>
       <div className="space-y-6">
@@ -81,27 +56,10 @@ export default function AdminTransfers() {
               </Badge>
             )}
             <Badge variant="outline" className="text-lg px-3 py-1">共 {total} 筆</Badge>
-            <Button variant="outline" size="sm" onClick={handleExportCsv} className="flex items-center gap-1.5">
-              <Download className="w-4 h-4" /> 匯出 CSV
-            </Button>
           </div>
         </div>
 
-        {/* 搜尋和籠選列 */}
-        <div className="flex flex-wrap gap-3">
-          <div className="flex gap-2 flex-1 min-w-[200px]">
-            <Input
-              placeholder="搜尋會員姓名、編號、Email..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") { setSearch(searchInput); setPage(1); } }}
-              className="flex-1"
-            />
-            <Button variant="outline" size="icon" onClick={() => { setSearch(searchInput); setPage(1); }}>
-              <Search className="w-4 h-4" />
-            </Button>
-          </div>
-          <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
+        <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setPage(1); }}>
           <SelectTrigger className="w-[140px]"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部狀態</SelectItem>
@@ -109,9 +67,9 @@ export default function AdminTransfers() {
             <SelectItem value="reviewing">審核中</SelectItem>
             <SelectItem value="confirmed">已確認</SelectItem>
             <SelectItem value="rejected">已拒絕</SelectItem>
-           </SelectContent>
-          </Select>
-        </div>
+          </SelectContent>
+        </Select>
+
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">載入中...</div>
         ) : transfers.length === 0 ? (

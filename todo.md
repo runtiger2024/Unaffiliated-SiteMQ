@@ -149,6 +149,13 @@
 - [x] 管理後台: 發票管理頁面（查詢/開立/作廢/折讓）
 - [x] 管理後台: 光茂 API 設定頁面（統編/App Key）
 - [x] 自動開立: 集運單付款完成自動開立發票
+- [x] V78 修復: AdminInvoiceSettings.tsx parseBool bug（PostgreSQL JSON 返回 boolean 而非 string）
+- [x] V78 修復: AdminLineSettings.tsx overdueAutoEnabled 同樣使用 parseBool
+- [x] V79 實作: server/services/autoInvoice.ts 自動開立發票服務
+- [x] V79 實作: admin.ts transactions.approve DEPOSIT 觸發點
+- [x] V79 實作: admin.ts transfers.approve 儲值轉帳觸發點
+- [x] V79 實作: admin.ts transfers.approve 集運單轉帳觸發點
+- [x] V79 測試: v79-auto-invoice.test.ts 13 個測試全部通過
 - [x] 用戶端: 發票查詢頁面（查看個人發票紀錄）
 
 ### 綠界 ECPay API
@@ -1564,72 +1571,11 @@
 - [x] 前端：AdminLineSettings.tsx 加入「管理員推播設定」區塊（儲値申請、付款確認等事件開關）
 - [x] 後端：相關事件（儲値申請、付款確認等）觸發時同時推播給管理員
 
-## ## V73 第二批功能實作
-### 功能 1：無主包裹認領審核流程
-- [x] Schema：packages 表加入 `billingCategory`（計費類型）、`claimReviewStatus`（認領審核狀態）欄位
-- [x] DB migration：pnpm db:push
-- [x] DB：修改 `claimPackage` 函式，認領後狀態改為 `PENDING_INFO`（待補充資訊）
-- [x] 後端：新增 `packages.submitClaimInfo`（客戶補充商品資訊）procedure
-- [x] 後端：新增 `admin.packages.reviewClaim`（管理員審核計費類型）procedure
-- [x] 前端：客戶端「我的包裹」加入「待補充資訊」狀態提示和補充表單
-- [x] 前端：管理端「包裹管理」加入認領審核彈窗
-### 功能 12：修復發票自動開立設定儲存 bug
-- [x] 調查 AdminInvoiceSettings.tsx 儲存後跳回關閉狀態的根本原因
-- [x] 修復儲存邏輯，確保設定正確持久化
-### 功能 4：改用 react-to-print 列印
-- [x] 安裝 react-to-print 套件
-- [x] AdminShipments.tsx：ShipmentPrintContent 改用 react-to-print
-- [x] AdminShipments.tsx：CustomsPrintContent 改用 react-to-print
-- [x] 列印時隱藏彈窗外框、支援自動分頁
+## V80 深度修復自動開立發票邏輯
 
-## V75 三項功能實作
-
-### 功能 3：付款管理詳細資訊與 CSV 匯出
-- [x] 後端：付款管理 list API 加入會員姓名、Email、付款方式、金額、狀態等詳細欄位
-- [x] 後端：新增 CSV 匯出 API（回傳 CSV 格式的付款記錄）
-- [x] 前端：AdminFinance.tsx 付款管理 Tab 顯示會員姓名、付款方式等詳細資訊
-- [x] 前端：加入「匯出 CSV」按鈕，支援依篩選條件匯出
-
-### 功能 6：費用調整快選按鈕自訂管理
-- [x] 後端：系統設定中新增 `fee_adjust_reasons` key，儲存快選原因陣列
-- [x] 後端：新增 admin.settings.getFeeAdjustReasons / upsertFeeAdjustReasons procedure
-- [x] 前端：AdminSettings.tsx 加入「費用調整常用原因管理」區塊（新增/刪除/排序）
-- [x] 前端：AdminShipments.tsx 費用調整彈窗讀取動態快選按鈕
-
-### 功能 8：LINE 推播內容管理
-- [x] 後端：系統設定中新增 `line_push_templates` key，儲存各事件的推播模板
-- [x] 後端：linePush.ts 讀取自訂模板，若無則使用預設模板
-- [x] 前端：AdminLineSettings.tsx 新增「推播內容管理」 Tab，可編輯每個事件的推播訊息模板
-- [x] 前端：模板支援變數替換提示（如 {shipmentNo}、{amount} 等）
-
-## V76 分箱管理編輯功能修復
-
-- [x] 確認後端 updateBox API 是否存在
-- [x] 前端：分箱列表每筆加入「編輯」按鈕
-- [x] 前端：點擊編輯後開啟預填資料的編輯表單（長/寬/高/重量）
-- [x] 前端：儲存後更新分箱列表
-
-## V77 發票 API CORS 修復
-
-- [x] 後端：新增 invoice proxy procedures（testConnection、queryInvoice、issueInvoice 等）
-- [x] 後端：所有發票 API 呼叫從後端伺服器發送，避免 CORS
-- [x] 前端：AdminInvoiceSettings.tsx 改用 tRPC 呼叫後端 proxy
-- [x] 前端：移除所有直接呼叫 invoice-api.amego.tw 的前端程式碼
-
-## V78 發票自動開立設定持久化修復
-
-- [x] 診斷：確認後端 upsertSetting 正確儲存 auto_invoice_enabled 和相關設定（資料庫已有正確資料）
-- [x] 診斷：發現根本原因——PostgreSQL JSON 欄位返回布林值而非字串，導致 s.value === "true" 永遠為 false
-- [x] 修復：AdminInvoiceSettings.tsx 的 parseSettingsList 改用 parseBool（v === true || v === "true"）
-- [x] 修復：AdminLineSettings.tsx 的 overdueAutoEnabled 同樣使用 parseBool
-- [x] 更新測試：v74、v71、v57、v18、shipment-flow、v5 測試全部通過
-
-## V79 自動開立發票流程診斷與修復
-
-- [x] 追蹤：發現 issueInvoice 完全沒有自動觸發點，需實作自動開立發票的連接邏輯
-- [x] 診斷：確認資料庫中 auto_invoice_enabled/on_topup/on_shipment 已正確儲存
-- [x] 修復：建立 server/services/autoInvoice.ts 服務，包含 autoIssueTopupInvoice 和 autoIssueShipmentInvoice
-- [x] 修復：在 admin.transactions.approve 核准 DEPOSIT 後自動呼叫 autoIssueTopupInvoice
-- [x] 修復：在 admin.transfers.approve 核准銀行轉帳儲値/集運單付款後自動呼叫對應函式
-- [x] 修復：修正 issueInvoice 的 SalesAmount 計算邏輯（不打統編=TotalAmount，打統編需拆分稅額）
-- [x] 測試：建立 v79-auto-invoice.test.ts，8 個測試全部通過
+- [ ] 深度檢閱：梳理所有付款流程（儲值申請、銀行轉帳、錢包付款集運單）的完整代碼路徑
+- [ ] 修復：錢包儲值申請（transactions.approve DEPOSIT）→ 自動開立發票
+- [ ] 修復：集運單銀行轉帳付款（transfers.approve shipment）→ 自動開立發票
+- [ ] 修復：錢包付款集運單（walletPayShipment）→ 不開立發票（因儲值時已開立）
+- [ ] 確認：autoInvoice.ts 的邏輯是否已正確實作上述三個規則
+- [ ] 測試：補充完整的發票開立規則測試

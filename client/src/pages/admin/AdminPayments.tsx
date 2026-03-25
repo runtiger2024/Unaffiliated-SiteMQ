@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { CreditCard, Building2, Store, ArrowLeftRight, Search, User, Phone, Mail, Hash, Calendar, ExternalLink, RefreshCw, Download } from "lucide-react";
+import { CreditCard, Building2, Store, ArrowLeftRight, Search, User, Phone, Mail, Hash, Calendar, ExternalLink, RefreshCw } from "lucide-react";
 import { PAYMENT_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatCurrency } from "@/lib/format";
@@ -47,28 +47,6 @@ export default function AdminPayments() {
 
   const handleSearch = () => { setSearch(searchInput); setPage(1); };
 
-  const handleExportCsv = async () => {
-    try {
-      const csvData = await utils.admin.payments.exportCsv.fetch({
-        status: statusFilter === "all" ? undefined : statusFilter,
-        relatedType: typeFilter === "all" ? undefined : typeFilter,
-        search: search || undefined,
-      });
-      if (!csvData) return;
-      const bom = "\uFEFF";
-      const blob = new Blob([bom + csvData], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `付款紀錄_${new Date().toLocaleDateString("zh-TW").replace(/\//g, "-")}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("CSV 匯出成功");
-    } catch (e) {
-      toast.error("匯出失敗");
-    }
-  };
-
   return (
     <AdminDashboardLayout>
       <div className="space-y-6">
@@ -77,12 +55,7 @@ export default function AdminPayments() {
             <h1 className="text-2xl font-bold">付款管理</h1>
             <p className="text-muted-foreground mt-1">管理所有付款紀錄和交易狀態</p>
           </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="text-lg px-3 py-1">共 {total} 筆</Badge>
-            <Button variant="outline" size="sm" onClick={handleExportCsv} className="flex items-center gap-1.5">
-              <Download className="w-4 h-4" /> 匯出 CSV
-            </Button>
-          </div>
+          <Badge variant="outline" className="text-lg px-3 py-1">共 {total} 筆</Badge>
         </div>
 
         {/* 篩選列 */}

@@ -1061,10 +1061,6 @@ function BoxManagement({
     return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
   }, [calcConfig]);
 
-  // Edit box state (local to BoxManagement)
-  const [editingBoxId, setEditingBoxId] = useState<number | null>(null);
-  const [editBoxForm, setEditBoxForm] = useState({ length: "", width: "", height: "", weight: "", type: "general", remark: "" });
-
   const createMutation = trpc.packageBoxes.create.useMutation({
     onSuccess: () => {
       toast.success("分箱已新增");
@@ -1077,43 +1073,6 @@ function BoxManagement({
     },
     onError: (e) => toast.error(e.message),
   });
-
-  const updateBoxMutation = trpc.packageBoxes.update.useMutation({
-    onSuccess: () => {
-      toast.success("分箱已更新");
-      setEditingBoxId(null);
-      utils.packageBoxes.list.invalidate();
-      utils.packageBoxes.summary.invalidate();
-      onUpdate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const handleEditBox = (box: any) => {
-    setEditingBoxId(box.id);
-    setEditBoxForm({
-      length: box.length ? String(box.length) : "",
-      width: box.width ? String(box.width) : "",
-      height: box.height ? String(box.height) : "",
-      weight: box.weight ? String(box.weight) : "",
-      type: box.type || "general",
-      remark: box.remark || "",
-    });
-    setShowAddBox(false);
-  };
-
-  const handleSaveEditBox = (boxId: number) => {
-    updateBoxMutation.mutate({
-      id: boxId,
-      packageId,
-      length: editBoxForm.length ? parseFloat(editBoxForm.length) : undefined,
-      width: editBoxForm.width ? parseFloat(editBoxForm.width) : undefined,
-      height: editBoxForm.height ? parseFloat(editBoxForm.height) : undefined,
-      weight: editBoxForm.weight ? parseFloat(editBoxForm.weight) : undefined,
-      type: editBoxForm.type || "general",
-      remark: editBoxForm.remark || undefined,
-    });
-  };
 
   const deleteMutation = trpc.packageBoxes.delete.useMutation({
     onSuccess: () => {
@@ -1168,109 +1127,44 @@ function BoxManagement({
       {boxes && boxes.length > 0 ? (
         <div className="space-y-2">
           {boxes.map((box: any) => (
-            <Card key={box.id} className={`border ${editingBoxId === box.id ? "border-primary" : ""}`}>
+            <Card key={box.id} className="border">
               <CardContent className="p-3">
-                {editingBoxId === box.id ? (
-                  // ─── Inline Edit Form ───
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-medium text-sm">編輯分箱 #{box.boxNumber}</span>
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditingBoxId(null)}>
-                        <X className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <Label className="text-xs">長 (cm)</Label>
-                        <Input type="number" placeholder="長" value={editBoxForm.length} onChange={(e) => setEditBoxForm(p => ({ ...p, length: e.target.value }))} />
-                      </div>
-                      <div>
-                        <Label className="text-xs">寬 (cm)</Label>
-                        <Input type="number" placeholder="寬" value={editBoxForm.width} onChange={(e) => setEditBoxForm(p => ({ ...p, width: e.target.value }))} />
-                      </div>
-                      <div>
-                        <Label className="text-xs">高 (cm)</Label>
-                        <Input type="number" placeholder="高" value={editBoxForm.height} onChange={(e) => setEditBoxForm(p => ({ ...p, height: e.target.value }))} />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      <div>
-                        <Label className="text-xs">重量 (kg)</Label>
-                        <Input type="number" placeholder="重量" value={editBoxForm.weight} onChange={(e) => setEditBoxForm(p => ({ ...p, weight: e.target.value }))} />
-                      </div>
-                      <div>
-                        <Label className="text-xs">計價類別</Label>
-                        <Select value={editBoxForm.type || "general"} onValueChange={(v) => setEditBoxForm(p => ({ ...p, type: v }))}>
-                          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
-                          <SelectContent>
-                            {Object.entries(CATEGORY_MAP).map(([key, label]) => (
-                              <SelectItem key={key} value={key}>{label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div>
-                        <Label className="text-xs">備註</Label>
-                        <Input placeholder="選填" value={editBoxForm.remark} onChange={(e) => setEditBoxForm(p => ({ ...p, remark: e.target.value }))} />
-                      </div>
-                    </div>
-                    <div className="flex gap-2 justify-end">
-                      <Button variant="outline" size="sm" onClick={() => setEditingBoxId(null)}>取消</Button>
-                      <Button size="sm" onClick={() => handleSaveEditBox(box.id)} disabled={updateBoxMutation.isPending}>
-                        {updateBoxMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
-                        儲存
-                      </Button>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                      <Badge variant="secondary" className="text-[10px]">
+                        {CATEGORY_MAP[box.type as string] || box.type || "一般"}
+                      </Badge>
+                      {(box.length || box.width || box.height) && (
+                        <span className="flex items-center gap-1">
+                          <Ruler className="h-3.5 w-3.5" />
+                          {box.length}×{box.width}×{box.height} cm
+                        </span>
+                      )}
+                      {box.weight && (
+                        <span className="flex items-center gap-1">
+                          <Weight className="h-3.5 w-3.5" />
+                          {box.weight} kg
+                        </span>
+                      )}
+                      {box.cbm && (
+                        <span className="text-xs">{box.cbm.toFixed(4)} CBM</span>
+                      )}
                     </div>
                   </div>
-                ) : (
-                  // ─── Display Mode ───
-                  <>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <Badge variant="secondary" className="text-[10px]">
-                            {CATEGORY_MAP[box.type as string] || box.type || "一般"}
-                          </Badge>
-                          {(box.length || box.width || box.height) && (
-                            <span className="flex items-center gap-1">
-                              <Ruler className="h-3.5 w-3.5" />
-                              {box.length}×{box.width}×{box.height} cm
-                            </span>
-                          )}
-                          {box.weight && (
-                            <span className="flex items-center gap-1">
-                              <Weight className="h-3.5 w-3.5" />
-                              {box.weight} kg
-                            </span>
-                          )}
-                          {box.cbm && (
-                            <span className="text-xs">{box.cbm.toFixed(4)} CBM</span>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                          onClick={() => handleEditBox(box)}
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost" size="icon" className="h-7 w-7 text-destructive"
-                          onClick={() => {
-                            if (confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
-                              deleteMutation.mutate({ id: box.id, packageId });
-                            }
-                          }}
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </div>
-                    {box.remark && <p className="text-xs text-muted-foreground mt-1">備註：{box.remark}</p>}
-                  </>
-                )}
+                  <Button
+                    variant="ghost" size="icon" className="h-7 w-7 text-destructive"
+                    onClick={() => {
+                      if (confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
+                        deleteMutation.mutate({ id: box.id, packageId });
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                {box.remark && <p className="text-xs text-muted-foreground mt-1">備註：{box.remark}</p>}
               </CardContent>
             </Card>
           ))}

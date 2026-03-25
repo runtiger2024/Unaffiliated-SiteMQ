@@ -1,9 +1,0 @@
-{
-  "query": "SELECT settingKey, value, updatedAt FROM system_settings WHERE settingKey LIKE 'auto_invoice%' OR settingKey LIKE 'invoice_default%' ORDER BY settingKey;",
-  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute SELECT settingKey, value, updatedAt FROM system_settings WHERE settingKey LIKE 'auto_invoice%' OR settingKey LIKE 'invoice_default%' ORDER BY settingKey;",
-  "rows": [],
-  "messages": [],
-  "stdout": "",
-  "stderr": "",
-  "execution_time_ms": 1610
-}

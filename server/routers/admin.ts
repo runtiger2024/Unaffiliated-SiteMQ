@@ -25,8 +25,8 @@ import {
   createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
   updateLineBroadcast, deleteLineBroadcast, getLineLinkedUsers,
   listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
-  listPayments, getPaymentById, updatePayment, exportPaymentsAsCsv,
-  listBankTransfers, getBankTransferById, updateBankTransfer, exportTransfersAsCsv,
+  listPayments, getPaymentById, updatePayment,
+  listBankTransfers, getBankTransferById, updateBankTransfer,
   listReferralRewards, createReferralReward, updateReferralReward, listAllReferralRewards, getReferralNetwork,
   getUserReferrerInfo, getReferredByUser,
   listLinePushLogs,
@@ -1205,6 +1205,18 @@ export const adminRouter = router({
         await updateTransaction(input.id, { status: "APPROVED" });
         await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
 
+        // 自動開立儲值發票（fire-and-forget，不影響主流程）
+        if (tx.type === "DEPOSIT") {
+          const wallet = await getWalletById(tx.walletId);
+          if (wallet?.userId) {
+            autoIssueTopupInvoice({
+              userId: wallet.userId,
+              amount: Math.abs(Number(tx.amount)),
+              orderId: `TOPUP-${input.id}`,
+            }).catch(err => console.error("[AutoInvoice] DEPOSIT 自動開立失敗", err));
+          }
+        }
+
         // Send notification to user based on transaction type
         if (tx.type === "DEPOSIT" || tx.type === "WITHDRAWAL") {
           const wallet = await getWalletById(tx.walletId);
@@ -1226,17 +1238,6 @@ export const adminRouter = router({
                 }
               } catch (lineErr) {
                 console.error("[LINE Push] Deposit approval notification failed:", lineErr);
-              }
-              // 自動開立發票（不阻斷主流程）
-              try {
-                await autoIssueTopupInvoice({
-                  userId: wallet.userId,
-                  walletId: wallet.id,
-                  transactionId: input.id,
-                  amount: Math.abs(Number(tx.amount)),
-                });
-              } catch (invoiceErr) {
-                console.error("[AutoInvoice] Topup invoice failed silently:", invoiceErr);
               }
             } else {
               await createNotification({
@@ -1582,17 +1583,6 @@ export const adminRouter = router({
         await createActivityLog({ action: "CREATE_ALLOWANCE", targetId: String(input.invoiceId), details: `amount:${input.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
-    // ─── 測試光茂 API 連線（後端 proxy，避免 CORS）───
-    testConnection: adminProcedure
-      .mutation(async () => {
-        const { testAmegoConnection } = await import("../services/amego");
-        try {
-          const result = await testAmegoConnection();
-          return { success: true, data: result };
-        } catch (err: any) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: err.message || "光茂 API 連線失敗" });
-        }
-      }),
   }),
 
   // 付款管理
@@ -1610,10 +1600,8 @@ export const adminRouter = router({
         await createActivityLog({ action: "UPDATE_PAYMENT_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
-    exportCsv: adminProcedure
-      .input(z.object({ status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional() }))
-      .query(({ input }) => exportPaymentsAsCsv(input)),
   }),
+
   // 轉帳管理
   transfers: router({
     list: adminProcedure
@@ -1638,39 +1626,28 @@ export const adminRouter = router({
         // 更新對應的付款記錄
         if (transfer.paymentId) {
           await updatePayment(transfer.paymentId, { status: "paid" as any, paymentDate: new Date() });
-          // 如果是錢包儲值，原子加值（防止並發 Race Condition）
+          // 如果是錢包儲值，原子加値（防止並發 Race Condition）
           const payment = await getPaymentById(transfer.paymentId);
           if (payment?.relatedType === "wallet_topup" && payment.userId) {
             const wallet = await getOrCreateWallet(payment.userId);
             await atomicAddBalance(wallet.id, String(payment.amount));
-            // 自動開立儲值發票
-            try {
-              await autoIssueTopupInvoice({
-                userId: payment.userId,
-                walletId: wallet.id,
-                transactionId: transfer.id,
-                amount: Math.abs(Number(payment.amount)),
-              });
-            } catch (invoiceErr) {
-              console.error("[AutoInvoice] Transfer topup invoice failed silently:", invoiceErr);
-            }
+            // 自動開立儲值發票（fire-and-forget）
+            autoIssueTopupInvoice({
+              userId: payment.userId,
+              amount: Math.abs(Number(payment.amount)),
+              orderId: `TOPUP-TRANSFER-${input.id}`,
+            }).catch(err => console.error("[AutoInvoice] TOPUP TRANSFER 自動開立失敗", err));
           } else if (payment?.relatedType === "shipment" && payment.userId && payment.relatedId) {
-            // 自動開立集運單發票
-            try {
-              const shipment = await getShipmentById(payment.relatedId);
-              if (shipment) {
-                await autoIssueShipmentInvoice({
-                  userId: payment.userId,
-                  shipmentId: shipment.id,
-                  shipmentNo: shipment.shipmentNo || String(shipment.id),
-                  amount: Math.abs(Number(payment.amount)),
-                  taxId: shipment.taxId,
-                  invoiceTitle: shipment.invoiceTitle,
-                  buyerEmail: null,
-                });
-              }
-            } catch (invoiceErr) {
-              console.error("[AutoInvoice] Transfer shipment invoice failed silently:", invoiceErr);
+            // 如果是集運單轉帳付款，自動開立集運單發票（fire-and-forget）
+            const shipment = await getShipmentById(payment.relatedId);
+            if (shipment) {
+              autoIssueShipmentInvoice({
+                userId: payment.userId,
+                shipmentId: shipment.id,
+                shipmentNo: shipment.shipmentNo ?? "",
+                amount: Math.abs(Number(payment.amount)),
+                paymentMethod: "BANK_TRANSFER",
+              }).catch(err => console.error("[AutoInvoice] SHIPMENT TRANSFER 自動開立失敗", err));
             }
           }
         }
@@ -1684,11 +1661,9 @@ export const adminRouter = router({
         await createActivityLog({ action: "REJECT_TRANSFER", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
-    exportCsv: adminProcedure
-      .input(z.object({ status: z.string().optional(), search: z.string().optional() }))
-      .query(({ input }) => exportTransfersAsCsv(input)),
   }),
-  // LINE 推播記錄錄
+
+  // LINE 推播記錄
   linePushLogs: router({
     list: adminProcedure
       .input(z.object({

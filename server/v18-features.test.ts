@@ -288,7 +288,6 @@ describe("shipments.create", () => {
       packageIds: [1],
       paymentMethod: "WALLET",
       usePoints: 0,
-      disclaimerAgreed: true,
     });
     expect(result.id).toBe(100);
     expect(result.shipmentNo).toBeTruthy();
@@ -329,7 +328,6 @@ describe("shipments.create", () => {
       packageIds: [2],
       paymentMethod: "TRANSFER",
       usePoints: 0,
-      disclaimerAgreed: true,
     });
     expect(result.id).toBe(101);
     expect(atomicDeductBalance).not.toHaveBeenCalled();

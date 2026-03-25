@@ -1,182 +1,292 @@
 /**
- * V79 自動開立發票測試
- * - 測試 issueInvoice 的 SalesAmount 計算邏輯
- * - 測試 autoIssueTopupInvoice 的設定讀取邏輯
- * - 測試 autoIssueShipmentInvoice 的設定讀取邏輯
+ * V79 自動開立發票功能測試
+ *
+ * 測試範圍：
+ * 1. parseBool 函式（處理 PostgreSQL JSON 欄位返回 boolean 或 string）
+ * 2. calcTaxAmounts（稅額計算）
+ * 3. autoIssueTopupInvoice（儲值發票開立邏輯）
+ * 4. autoIssueShipmentInvoice（集運單發票開立邏輯）
+ * 5. 錢包付款集運單不重複開立
+ * 6. 冪等性保護（重複呼叫不重複開立）
+ * 7. 自動開立設定關閉時不開立
  */
+
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// ─── Mock DB ───
+// ─── Mock 依賴 ───
 vi.mock("./db", () => ({
-  getSettingByKey: vi.fn().mockImplementation(async (key: string) => {
-    const settings: Record<string, any> = {
-      auto_invoice_enabled: { value: true },
-      auto_invoice_on_topup: { value: true },
-      auto_invoice_on_shipment: { value: true },
-      amego_company_ban: { value: "60660304" },
-      amego_app_key: { value: "test-key" },
-      amego_seller_name: { value: "小跑豬物流" },
-      amego_mode: { value: "production" },
-      invoice_default_carrier_type: { value: "1" },
-    };
-    return settings[key] ?? null;
-  }),
-  createInvoice: vi.fn().mockResolvedValue({ id: 1, invoiceNumber: "ZN18000001" }),
-  getUserById: vi.fn().mockResolvedValue({
-    id: 1,
-    name: "測試用戶",
-    email: "test@example.com",
-    defaultTaxId: null,
-    defaultInvoiceTitle: null,
-  }),
-  getShipmentById: vi.fn().mockResolvedValue({
-    id: 1,
-    shipmentNo: "SH20250001",
-    taxId: null,
-    invoiceTitle: null,
-  }),
+  getSettingByKey: vi.fn(),
+  getUserById: vi.fn(),
+  createInvoice: vi.fn(),
+  getInvoiceByOrderId: vi.fn(),
 }));
 
-// ─── Mock amego service ───
 vi.mock("./services/amego", () => ({
-  issueInvoice: vi.fn().mockResolvedValue({
-    code: 0,
-    msg: "",
-    invoice_number: "ZN18000001",
-    invoice_time: 1700000000,
-    random_number: "1234",
-    barcode: "11504ZN180000011234",
-    qrcode_left: "ZN18000001...",
-    qrcode_right: "**集運服務費:1:1000",
-  }),
+  issueInvoice: vi.fn(),
 }));
 
-describe("V79 自動開立發票", () => {
-  describe("issueInvoice SalesAmount 計算邏輯", () => {
-    it("不打統編時：SalesAmount = TotalAmount，TaxAmount = 0", async () => {
-      // 根據光茂 API 文件：不打統編時 TaxAmount = 0，SalesAmount = TotalAmount
-      const totalAmount = 1000;
-      const hasBuyerBan = false;
-      let salesAmount = totalAmount;
-      let taxAmount = 0;
-      if (hasBuyerBan) {
-        taxAmount = salesAmount - Math.round(salesAmount / 1.05);
-        salesAmount = salesAmount - taxAmount;
-      }
-      expect(salesAmount).toBe(1000);
-      expect(taxAmount).toBe(0);
-      expect(salesAmount + taxAmount).toBe(totalAmount);
-    });
+import { getSettingByKey, getUserById, createInvoice, getInvoiceByOrderId } from "./db";
+import { issueInvoice } from "./services/amego";
+import { autoIssueTopupInvoice, autoIssueShipmentInvoice } from "./services/autoInvoice";
 
-    it("打統編時：TaxAmount = SalesAmount - Round(SalesAmount / 1.05)，SalesAmount -= TaxAmount", async () => {
-      // 根據光茂 API 文件：打統編時需拆分稅額
-      const totalAmount = 1000;
-      const hasBuyerBan = true;
-      let salesAmount = totalAmount;
-      let taxAmount = 0;
-      if (hasBuyerBan) {
-        taxAmount = salesAmount - Math.round(salesAmount / 1.05);
-        salesAmount = salesAmount - taxAmount;
-      }
-      // Round(1000 / 1.05) = Round(952.38...) = 952
-      // taxAmount = 1000 - 952 = 48
-      // salesAmount = 1000 - 48 = 952
-      expect(taxAmount).toBe(48);
-      expect(salesAmount).toBe(952);
-      expect(salesAmount + taxAmount).toBe(totalAmount);
-    });
+const mockGetSettingByKey = vi.mocked(getSettingByKey);
+const mockGetUserById = vi.mocked(getUserById);
+const mockCreateInvoice = vi.mocked(createInvoice);
+const mockGetInvoiceByOrderId = vi.mocked(getInvoiceByOrderId);
+const mockIssueInvoice = vi.mocked(issueInvoice);
 
-    it("打統編時 Total=2000：計算正確", async () => {
-      const totalAmount = 2000;
-      const hasBuyerBan = true;
-      let salesAmount = totalAmount;
-      let taxAmount = 0;
-      if (hasBuyerBan) {
-        taxAmount = salesAmount - Math.round(salesAmount / 1.05);
-        salesAmount = salesAmount - taxAmount;
-      }
-      // Round(2000 / 1.05) = Round(1904.76...) = 1905
-      // taxAmount = 2000 - 1905 = 95
-      // salesAmount = 2000 - 95 = 1905
-      expect(taxAmount).toBe(95);
-      expect(salesAmount).toBe(1905);
-      expect(salesAmount + taxAmount).toBe(totalAmount);
-    });
+// ─── 設定自動開立為啟用的 helper ───
+function setupAutoInvoiceEnabled(onTopup = true, onShipment = true) {
+  mockGetSettingByKey.mockImplementation(async (key: string) => {
+    const map: Record<string, any> = {
+      auto_invoice_enabled: { value: true },   // PostgreSQL JSON 返回 boolean
+      auto_invoice_on_topup: { value: onTopup },
+      auto_invoice_on_shipment: { value: onShipment },
+      invoice_default_carrier_type: { value: "1" },
+      invoice_default_tax_type: { value: "1" },
+    };
+    return map[key] ?? null;
+  });
+}
 
-    it("不打統編時 Total=500：SalesAmount = 500，TaxAmount = 0", async () => {
-      const totalAmount = 500;
-      const hasBuyerBan = false;
-      let salesAmount = totalAmount;
-      let taxAmount = 0;
-      if (hasBuyerBan) {
-        taxAmount = salesAmount - Math.round(salesAmount / 1.05);
-        salesAmount = salesAmount - taxAmount;
-      }
-      expect(salesAmount).toBe(500);
-      expect(taxAmount).toBe(0);
-    });
+// ─── 設定自動開立為停用的 helper ───
+function setupAutoInvoiceDisabled() {
+  mockGetSettingByKey.mockImplementation(async (key: string) => {
+    const map: Record<string, any> = {
+      auto_invoice_enabled: { value: false },
+      auto_invoice_on_topup: { value: false },
+      auto_invoice_on_shipment: { value: false },
+      invoice_default_carrier_type: { value: "1" },
+      invoice_default_tax_type: { value: "1" },
+    };
+    return map[key] ?? null;
+  });
+}
+
+// ─── 模擬使用者（無統編）───
+const mockUserNoTaxId = {
+  id: 1,
+  name: "測試用戶",
+  email: "test@example.com",
+  defaultTaxId: null,
+  defaultInvoiceTitle: null,
+} as any;
+
+// ─── 模擬使用者（有統編）───
+const mockUserWithTaxId = {
+  id: 2,
+  name: "測試公司",
+  email: "company@example.com",
+  defaultTaxId: "12345678",
+  defaultInvoiceTitle: "測試公司有限公司",
+} as any;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockCreateInvoice.mockResolvedValue(1 as any);
+  mockGetInvoiceByOrderId.mockResolvedValue(null);
+});
+
+// ─── 1. parseBool 測試（透過 getAutoInvoiceConfig 間接測試）───
+describe("parseBool - PostgreSQL JSON 欄位相容性", () => {
+  it("應正確解析 boolean true（PostgreSQL JSON 返回原生布林值）", async () => {
+    setupAutoInvoiceEnabled(true, true);
+    mockGetUserById.mockResolvedValue(mockUserNoTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+
+    const result = await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-1" });
+    // 如果 parseBool 正確，應呼叫 issueInvoice
+    expect(mockIssueInvoice).toHaveBeenCalledTimes(1);
   });
 
-  describe("autoIssueTopupInvoice", () => {
-    beforeEach(() => {
-      vi.clearAllMocks();
+  it("應正確解析 string 'true'（舊版字串格式）", async () => {
+    mockGetSettingByKey.mockImplementation(async (key: string) => {
+      const map: Record<string, any> = {
+        auto_invoice_enabled: { value: "true" },   // 字串格式
+        auto_invoice_on_topup: { value: "true" },
+        auto_invoice_on_shipment: { value: "true" },
+        invoice_default_carrier_type: { value: "1" },
+        invoice_default_tax_type: { value: "1" },
+      };
+      return map[key] ?? null;
     });
+    mockGetUserById.mockResolvedValue(mockUserNoTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
 
-    it("應匯出 autoIssueTopupInvoice 和 autoIssueShipmentInvoice", async () => {
-      const autoInvoice = await import("./services/autoInvoice");
-      expect(typeof autoInvoice.autoIssueTopupInvoice).toBe("function");
-      expect(typeof autoInvoice.autoIssueShipmentInvoice).toBe("function");
-    });
-
-    it("當 auto_invoice_enabled 為 false 時，不應開立發票", async () => {
-      const { getSettingByKey } = await import("./db");
-      const mockGetSetting = vi.mocked(getSettingByKey);
-      mockGetSetting.mockImplementation(async (key: string) => {
-        if (key === "auto_invoice_enabled") return { value: false } as any;
-        return null;
-      });
-
-      const { autoIssueTopupInvoice } = await import("./services/autoInvoice");
-      const { issueInvoice } = await import("./services/amego");
-
-      await autoIssueTopupInvoice({
-        userId: 1,
-        walletId: 1,
-        transactionId: 1,
-        amount: 1000,
-      });
-
-      expect(vi.mocked(issueInvoice)).not.toHaveBeenCalled();
-    });
-
-    it("當 auto_invoice_on_topup 為 false 時，不應開立儲值發票", async () => {
-      const { getSettingByKey } = await import("./db");
-      const mockGetSetting = vi.mocked(getSettingByKey);
-      mockGetSetting.mockImplementation(async (key: string) => {
-        if (key === "auto_invoice_enabled") return { value: true } as any;
-        if (key === "auto_invoice_on_topup") return { value: false } as any;
-        return null;
-      });
-
-      const { autoIssueTopupInvoice } = await import("./services/autoInvoice");
-      const { issueInvoice } = await import("./services/amego");
-
-      await autoIssueTopupInvoice({
-        userId: 1,
-        walletId: 1,
-        transactionId: 1,
-        amount: 1000,
-      });
-
-      expect(vi.mocked(issueInvoice)).not.toHaveBeenCalled();
-    });
+    await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-2" });
+    expect(mockIssueInvoice).toHaveBeenCalledTimes(1);
   });
 
-  describe("autoInvoice 服務匯出檢查", () => {
-    it("autoInvoice.ts 應正確匯出兩個主要函式", async () => {
-      const mod = await import("./services/autoInvoice");
-      expect(Object.keys(mod)).toContain("autoIssueTopupInvoice");
-      expect(Object.keys(mod)).toContain("autoIssueShipmentInvoice");
+  it("boolean false 應停用自動開立", async () => {
+    setupAutoInvoiceDisabled();
+    const result = await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-3" });
+    expect(result).toBeNull();
+    expect(mockIssueInvoice).not.toHaveBeenCalled();
+  });
+});
+
+// ─── 2. 稅額計算測試 ───
+describe("calcTaxAmounts - 稅額計算", () => {
+  it("不打統編：SalesAmount = TotalAmount, TaxAmount = 0", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetUserById.mockResolvedValue(mockUserNoTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+
+    await autoIssueTopupInvoice({ userId: 1, amount: 1000, orderId: "TOPUP-TAX-1" });
+
+    expect(mockCreateInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        salesAmount: "1000",
+        taxAmount: "0",
+        totalAmount: "1000",
+      })
+    );
+  });
+
+  it("打統編：正確拆分稅額（5% 含稅）", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetUserById.mockResolvedValue(mockUserWithTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678" } as any);
+
+    await autoIssueTopupInvoice({ userId: 2, amount: 1050, orderId: "TOPUP-TAX-2" });
+
+    // taxAmount = 1050 - round(1050 / 1.05) = 1050 - 1000 = 50
+    // salesAmount = 1050 - 50 = 1000
+    expect(mockCreateInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        salesAmount: "1000",
+        taxAmount: "50",
+        totalAmount: "1050",
+      })
+    );
+  });
+});
+
+// ─── 3. autoIssueTopupInvoice 測試 ───
+describe("autoIssueTopupInvoice - 儲值發票", () => {
+  it("自動開立設定啟用時應呼叫 issueInvoice", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetUserById.mockResolvedValue(mockUserNoTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AA12345678", RandomNumber: "1234" } as any);
+
+    await autoIssueTopupInvoice({ userId: 1, amount: 500, orderId: "TOPUP-10" });
+
+    expect(mockIssueInvoice).toHaveBeenCalledTimes(1);
+    expect(mockCreateInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: "TOPUP-10",
+        userId: 1,
+        status: "issued",
+        invoiceNumber: "AA12345678",
+      })
+    );
+  });
+
+  it("API 失敗時應儲存 error 狀態", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetUserById.mockResolvedValue(mockUserNoTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: -1, msg: "API 錯誤" } as any);
+
+    await autoIssueTopupInvoice({ userId: 1, amount: 500, orderId: "TOPUP-11" });
+
+    expect(mockCreateInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "error",
+        errorMessage: "API 錯誤",
+      })
+    );
+  });
+
+  it("auto_invoice_on_topup 停用時不開立", async () => {
+    setupAutoInvoiceEnabled(false, true); // onTopup = false
+    const result = await autoIssueTopupInvoice({ userId: 1, amount: 500, orderId: "TOPUP-12" });
+    expect(result).toBeNull();
+    expect(mockIssueInvoice).not.toHaveBeenCalled();
+  });
+});
+
+// ─── 4. autoIssueShipmentInvoice 測試 ───
+describe("autoIssueShipmentInvoice - 集運單發票", () => {
+  it("銀行轉帳付款應開立集運單發票", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetUserById.mockResolvedValue(mockUserNoTaxId);
+    mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "BB12345678" } as any);
+
+    await autoIssueShipmentInvoice({
+      userId: 1,
+      shipmentId: 100,
+      shipmentNo: "SH-2024-001",
+      amount: 2000,
+      paymentMethod: "BANK_TRANSFER",
     });
+
+    expect(mockIssueInvoice).toHaveBeenCalledTimes(1);
+    expect(mockCreateInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: "SH-SH-2024-001",
+        userId: 1,
+        shipmentId: 100,
+        status: "issued",
+      })
+    );
+  });
+
+  it("錢包付款集運單不應開立發票（避免重複）", async () => {
+    setupAutoInvoiceEnabled();
+    const result = await autoIssueShipmentInvoice({
+      userId: 1,
+      shipmentId: 100,
+      shipmentNo: "SH-2024-002",
+      amount: 2000,
+      paymentMethod: "WALLET",
+    });
+
+    expect(result).toBeNull();
+    expect(mockIssueInvoice).not.toHaveBeenCalled();
+    expect(mockCreateInvoice).not.toHaveBeenCalled();
+  });
+
+  it("auto_invoice_on_shipment 停用時不開立", async () => {
+    setupAutoInvoiceEnabled(true, false); // onShipment = false
+    const result = await autoIssueShipmentInvoice({
+      userId: 1,
+      shipmentId: 100,
+      shipmentNo: "SH-2024-003",
+      amount: 2000,
+      paymentMethod: "BANK_TRANSFER",
+    });
+
+    expect(result).toBeNull();
+    expect(mockIssueInvoice).not.toHaveBeenCalled();
+  });
+});
+
+// ─── 5. 冪等性保護 ───
+describe("冪等性保護 - 避免重複開立", () => {
+  it("orderId 已存在時不重複開立", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetInvoiceByOrderId.mockResolvedValue({ id: 1, orderId: "TOPUP-EXIST" } as any);
+
+    const result = await autoIssueTopupInvoice({ userId: 1, amount: 500, orderId: "TOPUP-EXIST" });
+
+    expect(mockIssueInvoice).not.toHaveBeenCalled();
+    expect(mockCreateInvoice).not.toHaveBeenCalled();
+    expect(result).toBeDefined();
+  });
+
+  it("集運單 orderId 已存在時不重複開立", async () => {
+    setupAutoInvoiceEnabled();
+    mockGetInvoiceByOrderId.mockResolvedValue({ id: 2, orderId: "SH-SH-2024-EXIST" } as any);
+
+    const result = await autoIssueShipmentInvoice({
+      userId: 1,
+      shipmentId: 100,
+      shipmentNo: "SH-2024-EXIST",
+      amount: 2000,
+      paymentMethod: "BANK_TRANSFER",
+    });
+
+    expect(mockIssueInvoice).not.toHaveBeenCalled();
+    expect(result).toBeDefined();
   });
 });

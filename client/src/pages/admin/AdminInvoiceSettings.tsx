@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -13,7 +13,8 @@ import { toast } from "sonner";
 import { FileText, Save, TestTube, ShieldCheck, Loader2, RefreshCw, CheckCircle2, XCircle } from "lucide-react";
 
 const INVOICE_KEYS = [
-  { key: "amego_app_key", label: "App Key", placeholder: "填入光茂提供的 App Key" },
+  { key: "amego_api_url", label: "API 網址", placeholder: "例：https://invoice.amego.tw/api" },
+  { key: "amego_api_key", label: "API Key", placeholder: "填入光茂提供的 API Key" },
   { key: "amego_company_ban", label: "公司統一編號", placeholder: "填入公司統編（8 碼）" },
   { key: "amego_seller_name", label: "賣方名稱", placeholder: "填入公司名稱" },
   { key: "amego_mode", label: "環境模式", placeholder: "test 或 production" },
@@ -49,42 +50,32 @@ export default function AdminInvoiceSettings() {
   const [saving, setSaving] = useState(false);
   const [testingConnection, setTestingConnection] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<"idle" | "success" | "error">("idle");
+  // Ref to prevent useEffect from overriding state after save
+  const skipNextEffect = useRef(false);
+
   const { data: settingsList } = trpc.admin.settings.list.useQuery({});
   const upsertSetting = trpc.admin.settings.upsert.useMutation();
   const utils = trpc.useUtils();
-  // Track whether local state has been initialized from server data
-  const initializedRef = useRef(false);
-
-  const parseSettingsList = useCallback((list: any[]) => {
-    const inv: Record<string, string> = {};
-    const auto: Record<string, boolean> = {};
-    let carrier = "1";
-    let tax = "1";
-    // Helper: JSON column may return boolean true/false or string "true"/"false"
-    const parseBool = (v: any) => v === true || v === "true";
-    // Helper: JSON column may return number or string
-    const parseStr = (v: any) => (v !== null && v !== undefined) ? String(v) : "";
-    list.forEach((s: any) => {
-      if (INVOICE_KEYS.some(k => k.key === s.key)) inv[s.key] = parseStr(s.value);
-      if (AUTO_INVOICE_KEYS.some(k => k.key === s.key)) auto[s.key] = parseBool(s.value);
-      if (s.key === "invoice_default_carrier_type") carrier = parseStr(s.value) || "1";
-      if (s.key === "invoice_default_tax_type") tax = parseStr(s.value) || "1";
-    });
-    return { inv, auto, carrier, tax };
-  }, []);
 
   useEffect(() => {
-    // Only initialize from server data once (on first load)
-    // After user edits, we never override local state from server
-    if (settingsList && !initializedRef.current) {
-      initializedRef.current = true;
-      const { inv, auto, carrier, tax } = parseSettingsList(settingsList as any[]);
+    if (settingsList) {
+      // Skip re-initialization after save to prevent overriding user's changes
+      if (skipNextEffect.current) {
+        skipNextEffect.current = false;
+        return;
+      }
+      const inv: Record<string, string> = {};
+      const auto: Record<string, boolean> = {};
+      settingsList.forEach((s: any) => {
+        if (INVOICE_KEYS.some(k => k.key === s.key)) inv[s.key] = s.value;
+        if (AUTO_INVOICE_KEYS.some(k => k.key === s.key)) auto[s.key] = s.value === true || s.value === "true";
+        if (s.key === "invoice_default_carrier_type") setDefaultCarrierType(s.value || "1");
+        if (s.key === "invoice_default_tax_type") setDefaultTaxType(s.value || "1");
+      });
       setInvoiceSettings(inv);
       setAutoSettings(auto);
-      setDefaultCarrierType(carrier);
-      setDefaultTaxType(tax);
     }
-  }, [settingsList, parseSettingsList]);
+  }, [settingsList]);
 
   const handleSave = async () => {
     setSaving(true);
@@ -98,28 +89,9 @@ export default function AdminInvoiceSettings() {
       await upsertSetting.mutateAsync({ key: "invoice_default_carrier_type", value: defaultCarrierType });
       await upsertSetting.mutateAsync({ key: "invoice_default_tax_type", value: defaultTaxType });
       toast.success("發票設定已儲存");
-      // Update the query cache directly with the new values so that
-      // if the user navigates away and back, the data is fresh.
-      // We do NOT call invalidate() here because that would trigger
-      // a refetch which re-runs useEffect and resets the UI state.
-      utils.admin.settings.list.setData({}, (old: any) => {
-        if (!old) return old;
-        const updatedKeys: Record<string, string> = {
-          ...Object.fromEntries(Object.entries(invoiceSettings)),
-          ...Object.fromEntries(Object.entries(autoSettings).map(([k, v]) => [k, String(v)])),
-          invoice_default_carrier_type: defaultCarrierType,
-          invoice_default_tax_type: defaultTaxType,
-        };
-        return old.map((item: any) =>
-          updatedKeys[item.key] !== undefined
-            ? { ...item, value: updatedKeys[item.key] }
-            : item
-        ).concat(
-          Object.keys(updatedKeys)
-            .filter(k => !old.some((item: any) => item.key === k))
-            .map(k => ({ key: k, value: updatedKeys[k] }))
-        );
-      });
+      // Mark to skip next useEffect to prevent overriding the saved state
+      skipNextEffect.current = true;
+      utils.admin.settings.list.invalidate();
     } catch (err: any) {
       toast.error(err.message || "儲存失敗");
     } finally {
@@ -127,22 +99,34 @@ export default function AdminInvoiceSettings() {
     }
   };
 
-  const testConnectionMutation = trpc.admin.invoices.testConnection.useMutation();
-
   const handleTestConnection = async () => {
-    const appKey = invoiceSettings.amego_app_key;
-    const ban = invoiceSettings.amego_company_ban;
-    if (!appKey || !ban) {
-      toast.error("請先填寫 App Key 和公司統一編號，並儲存設定後再測試");
+    const apiUrl = invoiceSettings.amego_api_url;
+    const apiKey = invoiceSettings.amego_api_key;
+    if (!apiUrl || !apiKey) {
+      toast.error("請先填寫 API 網址和 API Key");
       return;
     }
     setTestingConnection(true);
     setConnectionStatus("idle");
     try {
-      // 透過後端 proxy 發送請求，避免 CORS 問題
-      await testConnectionMutation.mutateAsync();
-      setConnectionStatus("success");
-      toast.success("光茂 API 連線成功！發票功能已就緒。");
+      // Test connection by calling the invoice query API
+      const params = new URLSearchParams({
+        invoice: "query_invoice",
+        data: JSON.stringify({ ban: invoiceSettings.amego_company_ban || "" }),
+        time: String(Math.floor(Date.now() / 1000)),
+        sign: "test",
+      });
+      const res = await fetch(`${apiUrl}?${params.toString()}`, {
+        headers: { "Authorization": `Bearer ${apiKey}` },
+      });
+      if (res.ok || res.status === 400) {
+        // 400 means API is reachable but params are invalid (expected for test)
+        setConnectionStatus("success");
+        toast.success("API 連線成功！");
+      } else {
+        setConnectionStatus("error");
+        toast.error(`API 連線失敗：HTTP ${res.status}`);
+      }
     } catch (err: any) {
       setConnectionStatus("error");
       toast.error(`連線失敗：${err.message}`);
