@@ -24,8 +24,8 @@ import {
   createLineBroadcast, listLineBroadcasts, getLineBroadcastById,
   updateLineBroadcast, deleteLineBroadcast, getLineLinkedUsers,
   listInvoices, getInvoiceById, updateInvoice, createInvoiceAllowance,
-  listPayments, getPaymentById, updatePayment,
-  listBankTransfers, getBankTransferById, updateBankTransfer,
+  listPayments, getPaymentById, updatePayment, exportPaymentsAsCsv,
+  listBankTransfers, getBankTransferById, updateBankTransfer, exportTransfersAsCsv,
   listReferralRewards, createReferralReward, updateReferralReward, listAllReferralRewards, getReferralNetwork,
   getUserReferrerInfo, getReferredByUser,
   listLinePushLogs,
@@ -1587,8 +1587,10 @@ export const adminRouter = router({
         await createActivityLog({ action: "UPDATE_PAYMENT_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    exportCsv: adminProcedure
+      .input(z.object({ status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional() }))
+      .query(({ input }) => exportPaymentsAsCsv(input)),
   }),
-
   // 轉帳管理
   transfers: router({
     list: adminProcedure
@@ -1630,9 +1632,11 @@ export const adminRouter = router({
         await createActivityLog({ action: "REJECT_TRANSFER", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
+    exportCsv: adminProcedure
+      .input(z.object({ status: z.string().optional(), search: z.string().optional() }))
+      .query(({ input }) => exportTransfersAsCsv(input)),
   }),
-
-  // LINE 推播記錄
+  // LINE 推播記錄錄
   linePushLogs: router({
     list: adminProcedure
       .input(z.object({

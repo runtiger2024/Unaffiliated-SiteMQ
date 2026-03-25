@@ -1816,3 +1816,130 @@ export async function deleteLinePushTemplate(event: string) {
   const db = await getDb(); if (!db) return;
   await db.delete(linePushTemplates).where(eq(linePushTemplates.event, event));
 }
+
+// ─── CSV Export ───
+export async function exportPaymentsAsCsv(opts: { status?: string; relatedType?: string; search?: string }) {
+  const db = await getDb(); if (!db) return "";
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(payments.status, opts.status as any));
+  if (opts.relatedType) conds.push(eq(payments.relatedType, opts.relatedType as any));
+  if (opts.search) {
+    const s = opts.search.trim();
+    conds.push(or(
+      like(payments.merchantTradeNo, `%${s}%`),
+      sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`,
+    ));
+  }
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const rows = await db.select({
+    id: payments.id,
+    merchantTradeNo: payments.merchantTradeNo,
+    ecpayTradeNo: payments.ecpayTradeNo,
+    relatedType: payments.relatedType,
+    relatedId: payments.relatedId,
+    amount: payments.amount,
+    paymentMethod: payments.paymentMethod,
+    status: payments.status,
+    paymentDate: payments.paymentDate,
+    createdAt: payments.createdAt,
+    userName: users.name,
+    userEmail: users.email,
+    userMemberNo: users.memberNo,
+    userPhone: users.phone,
+  }).from(payments)
+    .leftJoin(users, eq(payments.userId, users.id))
+    .where(where)
+    .orderBy(desc(payments.createdAt))
+    .limit(5000);
+
+  const PAYMENT_METHOD_LABELS: Record<string, string> = {
+    credit_card: "信用卡", atm: "ATM轉帳", cvs_code: "超商代碼", barcode: "超商條碼", transfer: "銀行轉帳",
+  };
+  const RELATED_TYPE_LABELS: Record<string, string> = {
+    shipment: "集運單", wallet_topup: "錢包儲值", furniture: "傢俱訂單",
+  };
+  const STATUS_LABELS: Record<string, string> = {
+    pending: "處理中", paid: "已付款", failed: "失敗", refunded: "已退款", expired: "已過期", cancelled: "已取消",
+  };
+
+  const header = ["付款ID", "訂單號", "ECPay單號", "付款類型", "關聯ID", "金額", "付款方式", "狀態", "會員姓名", "會員編號", "電話", "Email", "付款時間", "建立時間"];
+  const csvRows = rows.map(r => [
+    r.id,
+    r.merchantTradeNo ?? "",
+    r.ecpayTradeNo ?? "",
+    RELATED_TYPE_LABELS[r.relatedType ?? ""] ?? r.relatedType ?? "",
+    r.relatedId ?? "",
+    r.amount,
+    PAYMENT_METHOD_LABELS[r.paymentMethod ?? ""] ?? r.paymentMethod ?? "",
+    STATUS_LABELS[r.status ?? ""] ?? r.status ?? "",
+    r.userName ?? "",
+    r.userMemberNo ?? "",
+    r.userPhone ?? "",
+    r.userEmail ?? "",
+    r.paymentDate ? new Date(r.paymentDate).toLocaleString("zh-TW") : "",
+    r.createdAt ? new Date(r.createdAt).toLocaleString("zh-TW") : "",
+  ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+
+  return [header.map(h => `"${h}"`).join(","), ...csvRows].join("\n");
+}
+
+export async function exportTransfersAsCsv(opts: { status?: string; search?: string }) {
+  const db = await getDb(); if (!db) return "";
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(bankTransfers.status, opts.status as any));
+  if (opts.search) {
+    const s = opts.search.trim();
+    conds.push(or(
+      sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`,
+    ));
+  }
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const rows = await db.select({
+    id: bankTransfers.id,
+    amount: bankTransfers.amount,
+    bankName: bankTransfers.bankName,
+    accountLast5: bankTransfers.accountLast5,
+    transferDate: bankTransfers.transferDate,
+    status: bankTransfers.status,
+    rejectReason: bankTransfers.rejectReason,
+    note: bankTransfers.note,
+    createdAt: bankTransfers.createdAt,
+    reviewedAt: bankTransfers.reviewedAt,
+    userName: users.name,
+    userEmail: users.email,
+    userMemberNo: users.memberNo,
+    userPhone: users.phone,
+  }).from(bankTransfers)
+    .leftJoin(users, eq(bankTransfers.userId, users.id))
+    .where(where)
+    .orderBy(desc(bankTransfers.createdAt))
+    .limit(5000);
+
+  const STATUS_LABELS: Record<string, string> = {
+    pending: "待審核", approved: "已核准", rejected: "已拒絕",
+  };
+
+  const header = ["轉帳ID", "金額", "銀行名稱", "帳號末5碼", "轉帳日期", "狀態", "拒絕原因", "備註", "會員姓名", "會員編號", "電話", "Email", "審核時間", "建立時間"];
+  const csvRows = rows.map(r => [
+    r.id,
+    r.amount,
+    r.bankName ?? "",
+    r.accountLast5 ?? "",
+    r.transferDate ? new Date(r.transferDate).toLocaleDateString("zh-TW") : "",
+    STATUS_LABELS[r.status ?? ""] ?? r.status ?? "",
+    r.rejectReason ?? "",
+    r.note ?? "",
+    r.userName ?? "",
+    r.userMemberNo ?? "",
+    r.userPhone ?? "",
+    r.userEmail ?? "",
+    r.reviewedAt ? new Date(r.reviewedAt).toLocaleString("zh-TW") : "",
+    r.createdAt ? new Date(r.createdAt).toLocaleString("zh-TW") : "",
+  ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(","));
+
+  return [header.map(h => `"${h}"`).join(","), ...csvRows].join("\n");
+}

@@ -1581,3 +1581,23 @@
 - [x] AdminShipments.tsx：ShipmentPrintContent 改用 react-to-print
 - [x] AdminShipments.tsx：CustomsPrintContent 改用 react-to-print
 - [x] 列印時隱藏彈窗外框、支援自動分頁
+
+## V75 三項功能實作
+
+### 功能 3：付款管理詳細資訊與 CSV 匯出
+- [x] 後端：付款管理 list API 加入會員姓名、Email、付款方式、金額、狀態等詳細欄位
+- [x] 後端：新增 CSV 匯出 API（回傳 CSV 格式的付款記錄）
+- [x] 前端：AdminFinance.tsx 付款管理 Tab 顯示會員姓名、付款方式等詳細資訊
+- [x] 前端：加入「匯出 CSV」按鈕，支援依篩選條件匯出
+
+### 功能 6：費用調整快選按鈕自訂管理
+- [x] 後端：系統設定中新增 `fee_adjust_reasons` key，儲存快選原因陣列
+- [x] 後端：新增 admin.settings.getFeeAdjustReasons / upsertFeeAdjustReasons procedure
+- [x] 前端：AdminSettings.tsx 加入「費用調整常用原因管理」區塊（新增/刪除/排序）
+- [x] 前端：AdminShipments.tsx 費用調整彈窗讀取動態快選按鈕
+
+### 功能 8：LINE 推播內容管理
+- [x] 後端：系統設定中新增 `line_push_templates` key，儲存各事件的推播模板
+- [x] 後端：linePush.ts 讀取自訂模板，若無則使用預設模板
+- [x] 前端：AdminLineSettings.tsx 新增「推播內容管理」 Tab，可編輯每個事件的推播訊息模板
+- [x] 前端：模板支援變數替換提示（如 {shipmentNo}、{amount} 等）

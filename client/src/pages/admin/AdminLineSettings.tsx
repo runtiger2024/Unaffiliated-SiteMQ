@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import {
   MessageCircle, Save, Loader2, ExternalLink, Shield, Key, Hash, Bell, BellOff,
   Clock, CheckCircle2, XCircle, MinusCircle, History, Settings2, RefreshCw, Send,
-  Plus, Trash2, Users, Eye, AlertTriangle,
+  Plus, Trash2, Users, Eye, AlertTriangle, FileText, Edit3, RotateCcw,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
@@ -283,6 +283,7 @@ function LineSettingsContent() {
           <TabsTrigger value="scheduler" className="gap-1.5"><Clock className="h-4 w-4" />自動排程</TabsTrigger>
           <TabsTrigger value="logs" className="gap-1.5"><History className="h-4 w-4" />推播記錄</TabsTrigger>
           <TabsTrigger value="broadcast" className="gap-1.5"><Users className="h-4 w-4" />群發推播</TabsTrigger>
+          <TabsTrigger value="templates" className="gap-1.5"><FileText className="h-4 w-4" />推播內容</TabsTrigger>
         </TabsList>
 
         {/* ── Tab 1: API Keys ── */}
@@ -725,6 +726,10 @@ function LineSettingsContent() {
         <TabsContent value="broadcast" className="mt-4">
           <BroadcastTabContent />
         </TabsContent>
+        {/* ── Tab 6: Push Templates ── */}
+        <TabsContent value="templates" className="mt-4">
+          <PushTemplatesTabContent />
+        </TabsContent>
       </Tabs>
     </div>
   );
@@ -1056,5 +1061,205 @@ function BroadcastDetailDialog({ id, onClose }: { id: number; onClose: () => voi
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ─── All push events with their default templates ───
+const ALL_PUSH_EVENTS: { event: string; label: string; defaultTitle: string; defaultBody: string; isAdminTarget: boolean }[] = [
+  // Customer events
+  { event: "status_pending", label: "集運單已審核", defaultTitle: "【小跑豬家具專線】集運單審核通過", defaultBody: "您的集運單 {shipmentNo} 已審核通過，請登入系統查看詳情。", isAdminTarget: false },
+  { event: "status_processing", label: "集運單已裝櫃", defaultTitle: "【小跑豬家具專線】集運單已裝櫃", defaultBody: "您的集運單 {shipmentNo} 已裝櫃，正在運輸中，請耐心等候。", isAdminTarget: false },
+  { event: "status_shipped", label: "集運單派送中", defaultTitle: "【小跑豬家具專線】集運單派送中", defaultBody: "您的集運單 {shipmentNo} 已出貨，正在派送，請準備收貨。", isAdminTarget: false },
+  { event: "status_delivered", label: "集運單已送達", defaultTitle: "【小跑豬家具專線】集運單已送達", defaultBody: "您的集運單 {shipmentNo} 已送達，請確認收貨並登入系統確認。", isAdminTarget: false },
+  { event: "status_cancelled", label: "集運單已取消", defaultTitle: "【小跑豬家具專線】集運單已取消", defaultBody: "您的集運單 {shipmentNo} 已取消，如有疑問請聯繫客服。", isAdminTarget: false },
+  { event: "status_returned", label: "集運單已退回", defaultTitle: "【小跑豬家具專線】集運單審核不通過", defaultBody: "您的集運單 {shipmentNo} 審核不通過已退回，請登入系統查看原因。", isAdminTarget: false },
+  { event: "status_pending_payment", label: "集運單待付款", defaultTitle: "【小跑豬家具專線】集運單待付款", defaultBody: "您的集運單 {shipmentNo} 已建立，費用 NT${fee}，請登入系統完成付款。", isAdminTarget: false },
+  { event: "status_awaiting_review", label: "付款審核中", defaultTitle: "【小跑豬家具專線】付款審核中", defaultBody: "您的集運單 {shipmentNo} 付款憑證已收到，正在審核，請耐心等候。", isAdminTarget: false },
+  { event: "fee_adjusted", label: "費用調整通知", defaultTitle: "【小跑豬家具專線】集運單費用調整通知", defaultBody: "您的集運單 {shipmentNo} 費用已調整，原始費用 NT${oldFee}，調整後費用 NT${newFee}，請登入系統查看詳情。", isAdminTarget: false },
+  { event: "deposit_approved", label: "儲值審核通過", defaultTitle: "【小跑豬家具專線】儲值審核通過", defaultBody: "您的儲值申請 NT${amount} 已審核通過，款項已入帳，請登入系統查看。", isAdminTarget: false },
+  { event: "deposit_rejected", label: "儲值審核拒絕", defaultTitle: "【小跑豬家具專線】儲值審核拒絕", defaultBody: "您的儲值申請 NT${amount} 審核未通過，原因：{reason}，請聯繫客服。", isAdminTarget: false },
+  { event: "overdue_reminder", label: "逾期付款提醒", defaultTitle: "【小跑豬家具專線】逾期付款提醒", defaultBody: "您有集運單 {shipmentNo} 已逾期 {days} 天未付款，請儘速完成付款，以免影響您的集運服務。", isAdminTarget: false },
+  // Admin events
+  { event: "new_shipment_admin", label: "新集運單（管理員）", defaultTitle: "【管理通知】新集運單建立", defaultBody: "客戶 {customerName} 建立了新集運單 {shipmentNo}，費用 NT${fee}，請登入後台審核。", isAdminTarget: true },
+  { event: "topup_request_admin", label: "新儲值申請（管理員）", defaultTitle: "【管理通知】新儲值申請", defaultBody: "客戶 {customerName} 提交了儲值申請 NT${amount}，請登入後台審核。", isAdminTarget: true },
+  { event: "payment_proof_admin", label: "新付款憑證（管理員）", defaultTitle: "【管理通知】新付款憑證上傳", defaultBody: "客戶 {customerName} 上傳了集運單 {shipmentNo} 的付款憑證，請登入後台審核。", isAdminTarget: true },
+  { event: "claim_request_admin", label: "無主包裹認領（管理員）", defaultTitle: "【管理通知】無主包裹認領申請", defaultBody: "客戶 {customerName} 認領了無主包裹 {trackingNo}，請登入後台審核計費類型。", isAdminTarget: true },
+];
+
+function PushTemplatesTabContent() {
+  const utils = trpc.useUtils();
+  const { data: templates, isLoading } = trpc.admin.pushTemplates.list.useQuery();
+  const [editingEvent, setEditingEvent] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<{ title: string; body: string }>({ title: "", body: "" });
+
+  const upsertMutation = trpc.admin.pushTemplates.upsert.useMutation({
+    onSuccess: () => {
+      toast.success("推播模板已儲存");
+      utils.admin.pushTemplates.list.invalidate();
+      setEditingEvent(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const getTemplate = (event: string) => {
+    return (templates as any[] | undefined)?.find((t: any) => t.event === event);
+  };
+
+  const startEdit = (eventDef: typeof ALL_PUSH_EVENTS[0]) => {
+    const existing = getTemplate(eventDef.event);
+    setEditForm({
+      title: existing?.title ?? eventDef.defaultTitle,
+      body: existing?.body ?? eventDef.defaultBody,
+    });
+    setEditingEvent(eventDef.event);
+  };
+
+  const handleSave = (eventDef: typeof ALL_PUSH_EVENTS[0]) => {
+    upsertMutation.mutate({
+      event: eventDef.event,
+      title: editForm.title,
+      body: editForm.body,
+      isAdminTarget: eventDef.isAdminTarget,
+      isEnabled: true,
+    });
+  };
+
+  const handleReset = (eventDef: typeof ALL_PUSH_EVENTS[0]) => {
+    setEditForm({ title: eventDef.defaultTitle, body: eventDef.defaultBody });
+  };
+
+  const customerEvents = ALL_PUSH_EVENTS.filter(e => !e.isAdminTarget);
+  const adminEvents = ALL_PUSH_EVENTS.filter(e => e.isAdminTarget);
+
+  const renderEventGroup = (title: string, description: string, events: typeof ALL_PUSH_EVENTS, accentColor: string) => (
+    <Card className={`border-${accentColor}/20`}>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-base">{title}</CardTitle>
+        <CardDescription>{description}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {events.map((eventDef) => {
+          const existing = getTemplate(eventDef.event);
+          const isCustomized = !!existing;
+          const isEditing = editingEvent === eventDef.event;
+          return (
+            <div key={eventDef.event} className="border rounded-lg p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium text-sm">{eventDef.label}</span>
+                  {isCustomized ? (
+                    <Badge variant="secondary" className="text-xs">已自訂</Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-xs text-muted-foreground">使用預設</Badge>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => isEditing ? setEditingEvent(null) : startEdit(eventDef)}
+                  className="h-7 px-2 text-xs"
+                >
+                  {isEditing ? "收起" : <><Edit3 className="w-3 h-3 mr-1" />編輯</>}
+                </Button>
+              </div>
+              {!isEditing && (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium">標題：</span>{existing?.title ?? eventDef.defaultTitle}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium">內容：</span>{existing?.body ?? eventDef.defaultBody}
+                  </p>
+                </div>
+              )}
+              {isEditing && (
+                <div className="space-y-3 pt-2 border-t">
+                  <div className="space-y-1">
+                    <Label className="text-xs">推播標題</Label>
+                    <Input
+                      value={editForm.title}
+                      onChange={(e) => setEditForm(f => ({ ...f, title: e.target.value }))}
+                      placeholder="推播標題"
+                      className="text-sm"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-xs">推播內容</Label>
+                    <Textarea
+                      value={editForm.body}
+                      onChange={(e) => setEditForm(f => ({ ...f, body: e.target.value }))}
+                      placeholder="推播內容（可使用 {shipmentNo}、{customerName} 等變數）"
+                      rows={3}
+                      className="text-sm"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      可用變數：{'{shipmentNo}'} 集運單號、{'{customerName}'} 客戶姓名、{'{fee}'} 費用、{'{amount}'} 金額、{'{reason}'} 原因、{'{days}'} 天數
+                    </p>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleReset(eventDef)}
+                      className="text-xs text-muted-foreground"
+                    >
+                      <RotateCcw className="w-3 h-3 mr-1" />還原預設
+                    </Button>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setEditingEvent(null)} className="text-xs">取消</Button>
+                      <Button
+                        size="sm"
+                        onClick={() => handleSave(eventDef)}
+                        disabled={!editForm.title.trim() || !editForm.body.trim() || upsertMutation.isPending}
+                        className="text-xs"
+                      >
+                        {upsertMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Save className="w-3 h-3 mr-1" />}
+                        儲存
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card className="border-blue-200 bg-blue-50/30">
+        <CardContent className="pt-4 pb-3">
+          <div className="flex items-start gap-2">
+            <FileText className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" />
+            <div className="text-sm text-blue-800">
+              <p className="font-medium">推播內容管理</p>
+              <p className="text-xs mt-0.5 text-blue-700">在此自訂每個推播事件的標題和訊息內容。未自訂的事件將使用系統預設模板。儲存後，下次觸發該事件時即套用新內容。</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      {renderEventGroup(
+        "客戶通知模板",
+        "推播給已綁定 LINE 客戶的訊息模板",
+        customerEvents,
+        "green-500"
+      )}
+      {renderEventGroup(
+        "管理員通知模板",
+        "推播給已綁定 LINE 管理員的訊息模板",
+        adminEvents,
+        "blue-500"
+      )}
+    </div>
   );
 }
