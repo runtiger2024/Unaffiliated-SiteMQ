@@ -1623,3 +1623,13 @@
 - [x] 修復：AdminInvoiceSettings.tsx 的 parseSettingsList 改用 parseBool（v === true || v === "true"）
 - [x] 修復：AdminLineSettings.tsx 的 overdueAutoEnabled 同樣使用 parseBool
 - [x] 更新測試：v74、v71、v57、v18、shipment-flow、v5 測試全部通過
+
+## V79 自動開立發票流程診斷與修復
+
+- [x] 追蹤：發現 issueInvoice 完全沒有自動觸發點，需實作自動開立發票的連接邏輯
+- [x] 診斷：確認資料庫中 auto_invoice_enabled/on_topup/on_shipment 已正確儲存
+- [x] 修復：建立 server/services/autoInvoice.ts 服務，包含 autoIssueTopupInvoice 和 autoIssueShipmentInvoice
+- [x] 修復：在 admin.transactions.approve 核准 DEPOSIT 後自動呼叫 autoIssueTopupInvoice
+- [x] 修復：在 admin.transfers.approve 核准銀行轉帳儲値/集運單付款後自動呼叫對應函式
+- [x] 修復：修正 issueInvoice 的 SalesAmount 計算邏輯（不打統編=TotalAmount，打統編需拆分稅額）
+- [x] 測試：建立 v79-auto-invoice.test.ts，8 個測試全部通過

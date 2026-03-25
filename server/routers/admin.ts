@@ -4,6 +4,7 @@ import { adminProcedure, router } from "../_core/trpc";
 import * as XLSX from "xlsx";
 import { sendLinePush, writePushLog } from "../linePush";
 import { sendEmail } from "../services/email";
+import { autoIssueTopupInvoice, autoIssueShipmentInvoice } from "../services/autoInvoice";
 import {
   listUsers, getUserById, updateUserProfile, deleteUserById,
   listAllPackages, getPackageById, updatePackage, deletePackage, createPackage, getPackagesByIds, createPackageBox,
@@ -1226,6 +1227,17 @@ export const adminRouter = router({
               } catch (lineErr) {
                 console.error("[LINE Push] Deposit approval notification failed:", lineErr);
               }
+              // 自動開立發票（不阻斷主流程）
+              try {
+                await autoIssueTopupInvoice({
+                  userId: wallet.userId,
+                  walletId: wallet.id,
+                  transactionId: input.id,
+                  amount: Math.abs(Number(tx.amount)),
+                });
+              } catch (invoiceErr) {
+                console.error("[AutoInvoice] Topup invoice failed silently:", invoiceErr);
+              }
             } else {
               await createNotification({
                 userId: wallet.userId,
@@ -1631,6 +1643,35 @@ export const adminRouter = router({
           if (payment?.relatedType === "wallet_topup" && payment.userId) {
             const wallet = await getOrCreateWallet(payment.userId);
             await atomicAddBalance(wallet.id, String(payment.amount));
+            // 自動開立儲值發票
+            try {
+              await autoIssueTopupInvoice({
+                userId: payment.userId,
+                walletId: wallet.id,
+                transactionId: transfer.id,
+                amount: Math.abs(Number(payment.amount)),
+              });
+            } catch (invoiceErr) {
+              console.error("[AutoInvoice] Transfer topup invoice failed silently:", invoiceErr);
+            }
+          } else if (payment?.relatedType === "shipment" && payment.userId && payment.relatedId) {
+            // 自動開立集運單發票
+            try {
+              const shipment = await getShipmentById(payment.relatedId);
+              if (shipment) {
+                await autoIssueShipmentInvoice({
+                  userId: payment.userId,
+                  shipmentId: shipment.id,
+                  shipmentNo: shipment.shipmentNo || String(shipment.id),
+                  amount: Math.abs(Number(payment.amount)),
+                  taxId: shipment.taxId,
+                  invoiceTitle: shipment.invoiceTitle,
+                  buyerEmail: null,
+                });
+              }
+            } catch (invoiceErr) {
+              console.error("[AutoInvoice] Transfer shipment invoice failed silently:", invoiceErr);
+            }
           }
         }
         await createActivityLog({ action: "APPROVE_TRANSFER", targetId: String(input.id), details: `amount:${transfer.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });

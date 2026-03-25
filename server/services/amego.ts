@@ -141,10 +141,16 @@ export interface IssueInvoiceParams {
 
 export async function issueInvoice(params: IssueInvoiceParams) {
   const totalAmount = params.items.reduce((sum, item) => sum + item.amount, 0);
-  // 含稅計算：稅額 = round(含稅總額 / 1.05 * 0.05)
+  // 光茂 API 規格（含稅商品金額計算邏輯）：
+  // - 不打統編：SalesAmount = TotalAmount，TaxAmount = 0
+  // - 打統編：TaxAmount = SalesAmount - Round(SalesAmount / 1.05)，然後 SalesAmount -= TaxAmount
   const hasBuyerBan = params.buyerIdentifier && params.buyerIdentifier !== "0000000000";
-  const taxAmount = hasBuyerBan ? Math.round(totalAmount / 1.05 * 0.05) : 0;
-  const salesAmount = totalAmount - taxAmount;
+  let salesAmount = totalAmount;
+  let taxAmount = 0;
+  if (hasBuyerBan) {
+    taxAmount = salesAmount - Math.round(salesAmount / 1.05);
+    salesAmount = salesAmount - taxAmount;
+  }
 
   const data: Record<string, any> = {
     OrderId: params.orderId,
