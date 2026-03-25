@@ -86,6 +86,12 @@ export function RemoteAreaBadge({
             判別結果：{matchedCity || ""}{matchedDistrict || ""}
           </p>
         )}
+        {isRemote && (
+          <p className="text-xs text-amber-600 dark:text-amber-400 mt-1 flex items-center gap-1">
+            <AlertTriangle className="h-3 w-3 flex-shrink-0" />
+            偏遠地區派送費僅供參考，實際費用依客服提供為準
+          </p>
+        )}
       </div>
     </div>
   );

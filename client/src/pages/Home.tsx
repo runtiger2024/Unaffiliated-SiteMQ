@@ -595,6 +595,192 @@ function ItemInput({
   );
 }
 
+// ─── Sea Express Results Display ───
+function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: number }) {
+  const [showShareDialog, setShowShareDialog] = useState(false);
+
+  const generateShareText = () => {
+    const items = result.allItemsData || [];
+    let text = `《小跡豬海快包裹運費試算》\n`;
+    text += `報僷編號：#${quoteId || "-"}\n`;
+    text += `報僷日期：${new Date().toLocaleDateString("zh-TW")}\n\n`;
+    items.forEach((item: any, i: number) => {
+      text += `${i + 1}. ${item.name || `包裹 #${i + 1}`}\n`;
+      text += `   尺寸：${item.length}x${item.width}x${item.height}cm | 實重：${item.singleWeight}kg\n`;
+      text += `   拋貨重：${item.volumetricWeight}kg | 計費重：${item.chargeableWeight}kg${item.isBubble ? " (拋貨)" : ""}\n`;
+      text += `   運費：NT$${item.freight?.toLocaleString()}${item.deliveryFee > 0 ? ` + 派送費 NT$${item.deliveryFee}` : ""}\n\n`;
+    });
+    text += `─────────────\n`;
+    text += `總運費：NT$ ${result.finalTotal?.toLocaleString()}\n`;
+    if (result.isDiscounted) text += `會員折扣：${result.userLevelName} (${Math.round((1 - result.discountRate) * 100)}% off)\n`;
+    text += `\n線上試算：${window.location.origin}\n`;
+    return text;
+  };
+
+  const items = result.allItemsData || [];
+  const bubbleCount = items.filter((it: any) => it.isBubble).length;
+  const deliveryFeeCount = items.filter((it: any) => it.deliveryFee > 0).length;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-lg font-bold flex items-center gap-2">
+          <CheckCircle2 className="h-5 w-5 text-green-500" /> 海快包裹試算結果
+        </h3>
+        <Button variant="outline" size="sm" onClick={() => setShowShareDialog(true)} className="gap-1.5 text-xs">
+          <Share2 className="h-3.5 w-3.5" /> 分享
+        </Button>
+      </div>
+
+      {/* Share Dialog */}
+      <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>分享試算結果</DialogTitle>
+            <DialogDescription>選擇分享方式，將試算結果傳送給朋友或客戶</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="bg-muted/50 rounded-lg p-3 text-xs font-mono max-h-48 overflow-y-auto whitespace-pre-wrap">
+              {generateShareText()}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={() => { navigator.clipboard.writeText(generateShareText()); toast.success("試算結果已複製！"); setShowShareDialog(false); }} className="gap-2">
+                <ClipboardCopy className="h-4 w-4" /> 複製文字
+              </Button>
+              <Button variant="outline" onClick={() => { const t = generateShareText(); window.open(`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(window.location.origin)}&text=${encodeURIComponent(t)}`, "_blank"); }} className="gap-2">
+                <ExternalLink className="h-4 w-4" /> LINE 分享
+              </Button>
+            </div>
+          </div>
+          <DialogFooter><Button variant="ghost" onClick={() => setShowShareDialog(false)}>關閉</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Summary badges */}
+      <div className="flex flex-wrap gap-2 text-xs">
+        {bubbleCount > 0 && (
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-700">
+            <AlertTriangle className="h-3 w-3" /> {bubbleCount} 件拋貨（體積重 &gt; 實重）
+          </span>
+        )}
+        {deliveryFeeCount > 0 && (
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700">
+            <Package className="h-3 w-3" /> {deliveryFeeCount} 件未滿 11kg 加收 NT$100 派送費
+          </span>
+        )}
+        {result.isDiscounted && (
+          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-700">
+            會員折扣 {Math.round((1 - result.discountRate) * 100)}% off
+          </span>
+        )}
+      </div>
+
+      {/* Per-item cards */}
+      {items.map((item: any, i: number) => (
+        <Card key={i} className="overflow-hidden">
+          <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between text-sm">
+            <span className="font-semibold flex items-center gap-1.5">
+              <Package className="h-4 w-4 text-primary" />
+              {item.name || `包裹 #${i + 1}`}
+            </span>
+            <div className="flex items-center gap-1.5">
+              {item.isBubble && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-700">拋貨</span>
+              )}
+              {item.deliveryFee > 0 && (
+                <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-700">未滿 11kg</span>
+              )}
+            </div>
+          </div>
+          <CardContent className="p-4 space-y-3 text-sm">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="bg-muted/30 rounded-lg p-2">
+                <div className="text-xs text-muted-foreground">實重</div>
+                <div className="font-semibold">{item.singleWeight} kg</div>
+              </div>
+              <div className={`rounded-lg p-2 ${item.isBubble ? "bg-orange-50 dark:bg-orange-950/30" : "bg-muted/30"}`}>
+                <div className="text-xs text-muted-foreground">拋貨重</div>
+                <div className={`font-semibold ${item.isBubble ? "text-orange-600 dark:text-orange-400" : ""}`}>{item.volumetricWeight} kg</div>
+              </div>
+              <div className="bg-primary/10 rounded-lg p-2">
+                <div className="text-xs text-muted-foreground">計費重</div>
+                <div className="font-semibold text-primary">{item.chargeableWeight} kg</div>
+              </div>
+            </div>
+            <div className="text-xs text-muted-foreground font-mono">
+              {item.length}cm × {item.width}cm × {item.height}cm
+              {item.isBubble && <span className="ml-2 text-orange-500">→ 體積重 {item.volumetricWeight}kg &gt; 實重 {item.singleWeight}kg，拋貨計費</span>}
+            </div>
+            <div className="flex justify-between items-center border-t pt-2">
+              <div className="text-muted-foreground">運費</div>
+              <div className="font-semibold">NT$ {item.freight?.toLocaleString()}</div>
+            </div>
+            {item.deliveryFee > 0 && (
+              <div className="flex justify-between items-center text-blue-600 dark:text-blue-400">
+                <div>未滿 11kg 台灣端派送費</div>
+                <div className="font-semibold">+NT$ {item.deliveryFee?.toLocaleString()}</div>
+              </div>
+            )}
+            <div className="flex justify-between items-center bg-primary/5 rounded-lg px-3 py-2">
+              <div className="font-medium">本件小計</div>
+              <div className="font-bold text-primary">NT$ {item.total?.toLocaleString()}</div>
+            </div>
+          </CardContent>
+        </Card>
+      ))}
+
+      {/* Summary Card */}
+      <Card className="border-primary/20">
+        <CardContent className="p-4 space-y-2 text-sm">
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">總運費（計費重 {result.totalChargeableWeight?.toFixed(2)} kg × NT${result.ratePerKg}/kg）</span>
+            <span>NT$ {result.totalFreight?.toLocaleString()}</span>
+          </div>
+          {result.totalDeliveryFee > 0 && (
+            <div className="flex justify-between text-blue-600 dark:text-blue-400">
+              <span>台灣端派送費（{items.filter((it: any) => it.deliveryFee > 0).length} 件 × NT$100）</span>
+              <span>+NT$ {result.totalDeliveryFee?.toLocaleString()}</span>
+            </div>
+          )}
+          {result.remoteFee > 0 && (
+            <div className="flex justify-between text-amber-600 dark:text-amber-400">
+              <div className="flex flex-col">
+                <span>偏遠地區派送費（NT${result.remoteAreaRate?.toLocaleString()}/方 × {result.totalVolumeCbm?.toFixed(4)} CBM）</span>
+                <span className="text-xs text-amber-500 flex items-center gap-1 mt-0.5">
+                  <AlertTriangle className="h-3 w-3" /> 僅供參考，實際費用依客服提供為準
+                </span>
+              </div>
+              <span>+NT$ {result.remoteFee?.toLocaleString()}</span>
+            </div>
+          )}
+          {result.remoteFee === 0 && (
+            <div className="flex justify-between text-muted-foreground">
+              <span>派送費</span>
+              <span>NT$0（一般地區）</span>
+            </div>
+          )}
+          {result.applyMinimum && (
+            <div className="flex justify-between text-amber-600 dark:text-amber-400 text-xs">
+              <span>低消門滿（NT${result.minimumCharge?.toLocaleString()}）</span>
+              <span>已適用</span>
+            </div>
+          )}
+          {result.isDiscounted && (
+            <div className="flex justify-between text-green-600 dark:text-green-400">
+              <span>會員折扣（{result.userLevelName}，{Math.round((1 - result.discountRate) * 100)}% off）</span>
+              <span>-NT$ {Math.round(result.totalFreight * (1 - result.discountRate))?.toLocaleString()}</span>
+            </div>
+          )}
+          <div className="border-t pt-3 mt-1 text-center">
+            <div className="text-xs text-muted-foreground mb-1">預估總運費 (台幣)</div>
+            <div className="text-3xl font-bold text-primary">NT$ {result.finalTotal?.toLocaleString()}</div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 // ─── Results Display ───
 function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void }) {
   const { isAuthenticated } = useAuth();
@@ -1006,6 +1192,9 @@ export default function Home() {
 
   const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
   const calculateMutation = trpc.calculator.calculateSea.useMutation();
+  const calculateSeaExpressMutation = trpc.calculator.calculateSeaExpress.useMutation();
+  // 計費模式： sea = 傂俧海運, sea_express = 海快包裹
+  const [calcMode, setCalcMode] = useState<"sea" | "sea_express">("sea");
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
   const [nextId, setNextId] = useState(2);
@@ -1063,34 +1252,57 @@ export default function Home() {
       toast.error("請輸入台灣派送地址以判別偏遠地區！");
       return;
     }
-    // 如果已判別但 deliveryRate 未設定，使用判別結果
     const finalRate = deliveryRate !== "" ? deliveryRate : String(remoteDetectResult?.fee || 0);
     const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
     if (hasInvalidWeight) {
       toast.error("請填寫每件商品的重量（必須大於 0）");
       return;
     }
+    if (calcMode === "sea_express") {
+      const missingDims = items.some((it) => it.length <= 0 || it.width <= 0 || it.height <= 0);
+      if (missingDims) {
+        toast.error("海快包裹計費需要填寫每件商品的長、寬、高（用於拋貨判斷）");
+        return;
+      }
+    }
     try {
-      const res = await calculateMutation.mutateAsync({
-        items: items.map((it) => ({
-          name: it.name || `商品 ${it.id}`,
-          type: it.type,
-          calcMethod: it.calcMethod,
-          length: it.length,
-          width: it.width,
-          height: it.height,
-          cbm: it.cbm,
-          weight: it.weight,
-          quantity: it.quantity,
-        })),
-        deliveryLocationRate: parseFloat(finalRate),
-      });
-      if (res.success) {
-        setCalcResult(res);
-        toast.success("運費計算完成！");
-        setTimeout(() => {
-          document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" });
-        }, 100);
+      if (calcMode === "sea_express") {
+        const res = await calculateSeaExpressMutation.mutateAsync({
+          items: items.map((it) => ({
+            name: it.name || `包裹 ${it.id}`,
+            length: it.length,
+            width: it.width,
+            height: it.height,
+            weight: it.weight,
+            quantity: it.quantity,
+          })),
+          deliveryLocationRate: parseFloat(finalRate),
+        });
+        if (res.success) {
+          setCalcResult(res);
+          toast.success("海快運費計算完成！");
+          setTimeout(() => { document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
+        }
+      } else {
+        const res = await calculateMutation.mutateAsync({
+          items: items.map((it) => ({
+            name: it.name || `商品 ${it.id}`,
+            type: it.type,
+            calcMethod: it.calcMethod,
+            length: it.length,
+            width: it.width,
+            height: it.height,
+            cbm: it.cbm,
+            weight: it.weight,
+            quantity: it.quantity,
+          })),
+          deliveryLocationRate: parseFloat(finalRate),
+        });
+        if (res.success) {
+          setCalcResult(res);
+          toast.success("運費計算完成！");
+          setTimeout(() => { document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
+        }
       }
     } catch (err: any) {
       toast.error(err.message || "計算失敗，請檢查輸入");
@@ -1151,6 +1363,37 @@ export default function Home() {
                 </span>
               )}
             </div>
+            {/* 計費模式切換 */}
+            <div className="flex gap-2 mt-3">
+              <button
+                onClick={() => { setCalcMode("sea"); setCalcResult(null); }}
+                className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm font-medium transition-all ${
+                  calcMode === "sea"
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                }`}
+              >
+                <Sofa className="h-4 w-4" />
+                傂俧海運
+              </button>
+              <button
+                onClick={() => { setCalcMode("sea_express"); setCalcResult(null); }}
+                className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm font-medium transition-all ${
+                  calcMode === "sea_express"
+                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
+                    : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                }`}
+              >
+                <Package className="h-4 w-4" />
+                海快包裹
+              </button>
+            </div>
+            {calcMode === "sea_express" && (
+              <div className="mt-2 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 p-2.5 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
+                <Info className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
+                <span>海快包裹依實重計費，若長×寬×高÷9000大於實重（拋貨）則改以拋貨計費。未滿 11 kg 加收 NT$100 台灣端派送費。</span>
+              </div>
+            )}
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Item List */}
@@ -1237,7 +1480,7 @@ export default function Home() {
                 <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors">
                   或手動選擇偏遠地區費率
                 </summary>
-                <div className="mt-2">
+                <div className="mt-2 space-y-2">
                   <Select value={deliveryRate} onValueChange={setDeliveryRate}>
                     <SelectTrigger className="text-sm"><SelectValue placeholder="選擇偏遠地區" /></SelectTrigger>
                     <SelectContent>
@@ -1246,6 +1489,10 @@ export default function Home() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <Info className="h-3 w-3 flex-shrink-0" />
+                    偏遠地區派送費僅供參考，實際費用依客服提供為準
+                  </p>
                 </div>
               </details>
             </div>
@@ -1258,10 +1505,15 @@ export default function Home() {
                     ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
                   </span>
                 </div>
-                <Button onClick={handleCalculate} disabled={calculateMutation.isPending} className="gap-2 px-6">
-                  {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
-                  {calculateMutation.isPending ? "計算中..." : "開始計算"}
-                </Button>
+                {(() => {
+                  const isPending = calcMode === "sea_express" ? calculateSeaExpressMutation.isPending : calculateMutation.isPending;
+                  return (
+                    <Button onClick={handleCalculate} disabled={isPending} className="gap-2 px-6">
+                      {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                      {isPending ? "計算中..." : "開始計算"}
+                    </Button>
+                  );
+                })()}
               </div>
             </div>
           </CardContent>
@@ -1270,7 +1522,11 @@ export default function Home() {
         {/* Results */}
         {calcResult?.calculationResult && (
           <div id="results-section">
-            <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} />
+            {calcResult.calculationResult.mode === "sea_express" ? (
+              <SeaExpressResultsDisplay result={calcResult.calculationResult} quoteId={calcResult.quoteId} />
+            ) : (
+              <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} />
+            )}
           </div>
         )}
       </div>

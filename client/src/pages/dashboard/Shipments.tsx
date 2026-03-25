@@ -901,7 +901,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
               <p className="font-medium text-foreground text-xs mb-1.5">📋 計費說明</p>
               <p>• 每件包裹依「材積重量」與「實際重量」取較高者計費，確保公平計算。</p>
               <p>• 材積計算公式：長(cm) × 寬(cm) × 高(cm) ÷ 28,317 = 材數</p>
-              <p>• 偏遠地區附加費依派送地址自動判別，以實際材積(CBM)計算。</p>
+              <p>• 偏遠地區附加費依派送地址自動判別，以實際材積(CBM)計算。偏遠地區費用僅供參考，實際派送依客服提供為準。</p>
               <p>• 超重（單箱 ≥100kg）或超長（單邊 ≥300cm）將加收附加費。</p>
               <p>• 單筆低消：未達最低消費金額時，補足至低消金額。</p>
             </div>

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, Weight, Ruler, Pencil, GripVertical, ArrowUp, ArrowDown, Package, Search, Mountain, CheckCircle2 } from "lucide-react";
+import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, Weight, Ruler, Pencil, GripVertical, ArrowUp, ArrowDown, Package, Search, Mountain, CheckCircle2, Zap } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
@@ -128,6 +128,20 @@ function AdminRatesContent() {
   const [newAreaZipCodes, setNewAreaZipCodes] = useState("");
   const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
 
+  // ─── Sea Express Rates State ───
+  const [seaExpressRates, setSeaExpressRates] = useState({
+    ratePerKg: 45,
+    volumeDivisor: 9000,
+    minWeightForFreeDelivery: 11,
+    underweightDeliveryFee: 100,
+    minimumCharge: 200,
+  });
+  const hasLoadedSeaExpress = useRef(false);
+  const updateSeaExpressMutation = trpc.calculator.updateSeaExpressRates.useMutation({
+    onSuccess: () => { toast.success("海快費率已儲存"); utils.calculator.config.invalidate(); },
+    onError: (e: any) => toast.error(e.message),
+  });
+
   // ─── Test Address Detection ───
   const [testAddress, setTestAddress] = useState("");
   const [testResult, setTestResult] = useState<any>(null);
@@ -144,6 +158,20 @@ function AdminRatesContent() {
   // ─── Load from DB (only once on initial load) ───
   const hasLoadedRates = useRef(false);
   const hasLoadedRemoteAreas = useRef(false);
+
+  // Load sea express rates from DB once
+  useEffect(() => {
+    if (!hasLoadedSeaExpress.current && configData?.rates) {
+      const r = configData.rates as any;
+      if (r.seaExpress) {
+        hasLoadedSeaExpress.current = true;
+        setSeaExpressRates(prev => ({
+          ...prev,
+          ...r.seaExpress,
+        }));
+      }
+    }
+  }, [configData]);
 
   useEffect(() => {
     // Only load rates from DB once — never overwrite local edits after initial load
@@ -752,6 +780,141 @@ function AdminRatesContent() {
                 </div>
               </div>
             )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ─── 海快包裹費率設定 ─── */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Zap className="h-4 w-4 text-amber-500" />
+                海快包裹費率
+              </CardTitle>
+              <CardDescription className="text-xs mt-1">
+                海運快遞（海快）包裹的計費標準：實重計費或拋貨計費（取較高者），未滿門滝重量加收台灣端派送費
+              </CardDescription>
+            </div>
+            <Button
+              onClick={() => updateSeaExpressMutation.mutate(seaExpressRates)}
+              disabled={updateSeaExpressMutation.isPending}
+              size="sm"
+              className="gap-1.5"
+            >
+              {updateSeaExpressMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存海快費率
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {/* 基本費率 */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="p-4 rounded-lg border bg-amber-50/50 border-amber-200/50">
+              <div className="flex items-center gap-2 mb-3">
+                <Weight className="h-4 w-4 text-amber-600" />
+                <span className="font-semibold text-sm text-amber-800">基本費率</span>
+              </div>
+              <div className="space-y-3">
+                <div>
+                  <Label className="text-xs text-muted-foreground">每公斤費率 (TWD/kg)</Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
+                    <Input
+                      type="number"
+                      value={seaExpressRates.ratePerKg}
+                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, ratePerKg: Number(e.target.value) }))}
+                      className="pl-10"
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/kg</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">實重或拋貨重量 × 此費率 = 運費</p>
+                </div>
+                <div>
+                  <Label className="text-xs text-muted-foreground">單筆低消 (TWD)</Label>
+                  <div className="relative mt-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
+                    <Input
+                      type="number"
+                      value={seaExpressRates.minimumCharge}
+                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, minimumCharge: Number(e.target.value) }))}
+                      className="pl-10"
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">每筆訂單的最低運費金額</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-lg border bg-blue-50/50 border-blue-200/50">
+              <div className="flex items-center gap-2 mb-3">
+                <Ruler className="h-4 w-4 text-blue-600" />
+                <span className="font-semibold text-sm text-blue-800">拋貨計算</span>
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">拋貨除數</Label>
+                <Input
+                  type="number"
+                  value={seaExpressRates.volumeDivisor}
+                  onChange={(e) => setSeaExpressRates(prev => ({ ...prev, volumeDivisor: Number(e.target.value) }))}
+                  className="mt-1"
+                />
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  拋貨重量 = 長(cm) × 寬(cm) × 高(cm) ÷ {seaExpressRates.volumeDivisor}
+                </p>
+                <div className="mt-3 p-2.5 rounded bg-blue-100/50 text-blue-700 text-xs">
+                  <p className="font-medium mb-1">拋貨判斷規則</p>
+                  <p>若拋貨重量 &gt; 實重，則改用拋貨重量計費</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 台灣端派送費 */}
+          <div className="p-4 rounded-lg border bg-orange-50/50 border-orange-200/50">
+            <div className="flex items-center gap-2 mb-3">
+              <MapPin className="h-4 w-4 text-orange-600" />
+              <span className="font-semibold text-sm text-orange-800">台灣端派送費（未滿門滝加收）</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <Label className="text-xs text-muted-foreground">免收派送費門滝 (kg)</Label>
+                <div className="relative mt-1">
+                  <Input
+                    type="number"
+                    step="0.5"
+                    value={seaExpressRates.minWeightForFreeDelivery}
+                    onChange={(e) => setSeaExpressRates(prev => ({ ...prev, minWeightForFreeDelivery: Number(e.target.value) }))}
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">計費重量未滿此值時加收派送費</p>
+              </div>
+              <div>
+                <Label className="text-xs text-muted-foreground">加收派送費金額 (TWD/件)</Label>
+                <div className="relative mt-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
+                  <Input
+                    type="number"
+                    value={seaExpressRates.underweightDeliveryFee}
+                    onChange={(e) => setSeaExpressRates(prev => ({ ...prev, underweightDeliveryFee: Number(e.target.value) }))}
+                    className="pl-10"
+                  />
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/件</span>
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">每件未滿門滝包裹加收此金額</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-2 p-3 rounded bg-amber-50 text-amber-700 text-xs flex items-start gap-1.5">
+            <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-medium">海快計費邏輯</p>
+              <p className="mt-0.5">1. 拋貨重量 = 長×寬×高 ÷ {seaExpressRates.volumeDivisor}，若拋貨重量 &gt; 實重，則改用拋貨重量計費</p>
+              <p className="mt-0.5">2. 運費 = 計費重量 × NT${seaExpressRates.ratePerKg}/kg，最低 NT${seaExpressRates.minimumCharge}</p>
+              <p className="mt-0.5">3. 計費重量 &lt; {seaExpressRates.minWeightForFreeDelivery}kg 時，每件加收 NT${seaExpressRates.underweightDeliveryFee} 台灣端派送費</p>
+            </div>
           </div>
         </CardContent>
       </Card>
