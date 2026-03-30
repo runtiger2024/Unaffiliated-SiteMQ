@@ -482,7 +482,7 @@ export const shipmentsRouter = router({
             relatedType: "shipment",
             relatedId: id,
             amount: String(finalPayable),
-            paymentMethod: "bank_transfer",
+            paymentMethod: "transfer",
             status: "pending",
           });
         } catch (e) {

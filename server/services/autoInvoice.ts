@@ -19,6 +19,7 @@
 
 import { getSettingByKey, getUserById, createInvoice, getInvoiceByOrderId } from "../db";
 import { issueInvoice, isAmegoSuccess } from "./amego";
+import { logger } from "../utils/logger";
 
 // ─── 解析布林設定值（處理 PostgreSQL JSON 欄位返回 boolean 或 string 的情況）───
 function parseBool(val: any): boolean {
@@ -70,14 +71,14 @@ export async function autoIssueTopupInvoice(opts: {
   try {
     const config = await getAutoInvoiceConfig();
     if (!config.enabled || !config.onTopup) {
-      console.log(`[AutoInvoice] 錢包儲值自動開立已停用，跳過 orderId=${opts.orderId}`);
+      logger.info("AutoInvoice", `錢包儲值自動開立已停用，跳過 orderId=${opts.orderId}`);
       return null;
     }
 
     // 冪等性檢查：避免重複開立
     const existing = await getInvoiceByOrderId(opts.orderId);
     if (existing) {
-      console.log(`[AutoInvoice] 發票已存在，跳過 orderId=${opts.orderId}`);
+      logger.info("AutoInvoice", `發票已存在，跳過 orderId=${opts.orderId}`);
       return existing;
     }
 
@@ -137,15 +138,15 @@ export async function autoIssueTopupInvoice(opts: {
     });
 
     if (isSuccess) {
-      console.log(`[AutoInvoice] 錢包儲值發票開立成功 orderId=${opts.orderId} invoiceNumber=${result?.invoice_number}`);
+      logger.info("AutoInvoice", `錢包儲值發票開立成功 orderId=${opts.orderId} invoiceNumber=${result?.invoice_number}`);
     } else {
-      console.error(`[AutoInvoice] 錢包儲值發票開立失敗 orderId=${opts.orderId} code=${result?.code} msg=${result?.msg}`);
+      logger.error("AutoInvoice", `錢包儲值發票開立失敗 orderId=${opts.orderId} code=${result?.code} msg=${result?.msg}`);
     }
 
     return result;
   } catch (err) {
     // 不拋出錯誤，避免影響主流程（儲值核准）
-    console.error(`[AutoInvoice] 錢包儲值發票開立異常 orderId=${opts.orderId}`, err);
+    logger.error("AutoInvoice", `錢包儲值發票開立異常 orderId=${opts.orderId}`, err);
     // 嘗試記錄錯誤到資料庫（best-effort）
     try {
       const existing = await getInvoiceByOrderId(opts.orderId);
@@ -182,13 +183,13 @@ export async function autoIssueShipmentInvoice(opts: {
   try {
     // 錢包付款不開立集運單發票（充值時已開立，避免重複）
     if (opts.paymentMethod === "WALLET") {
-      console.log(`[AutoInvoice] 錢包付款集運單不重複開立發票 shipmentNo=${opts.shipmentNo}`);
+      logger.info("AutoInvoice", `錢包付款集運單不重複開立發票 shipmentNo=${opts.shipmentNo}`);
       return null;
     }
 
     const config = await getAutoInvoiceConfig();
     if (!config.enabled || !config.onShipment) {
-      console.log(`[AutoInvoice] 集運單自動開立已停用，跳過 shipmentNo=${opts.shipmentNo}`);
+      logger.info("AutoInvoice", `集運單自動開立已停用，跳過 shipmentNo=${opts.shipmentNo}`);
       return null;
     }
 
@@ -197,7 +198,7 @@ export async function autoIssueShipmentInvoice(opts: {
     // 冪等性檢查：避免重複開立
     const existing = await getInvoiceByOrderId(orderId);
     if (existing) {
-      console.log(`[AutoInvoice] 集運單發票已存在，跳過 orderId=${orderId}`);
+      logger.info("AutoInvoice", `集運單發票已存在，跳過 orderId=${orderId}`);
       return existing;
     }
 
@@ -257,15 +258,15 @@ export async function autoIssueShipmentInvoice(opts: {
     });
 
     if (isSuccess) {
-      console.log(`[AutoInvoice] 集運單發票開立成功 orderId=${orderId} invoiceNumber=${result?.invoice_number}`);
+      logger.info("AutoInvoice", `集運單發票開立成功 orderId=${orderId} invoiceNumber=${result?.invoice_number}`);
     } else {
-      console.error(`[AutoInvoice] 集運單發票開立失敗 orderId=${orderId} code=${result?.code} msg=${result?.msg}`);
+      logger.error("AutoInvoice", `集運單發票開立失敗 orderId=${orderId} code=${result?.code} msg=${result?.msg}`);
     }
 
     return result;
   } catch (err) {
     // 不拋出錯誤，避免影響主流程
-    console.error(`[AutoInvoice] 集運單發票開立異常 shipmentNo=${opts.shipmentNo}`, err);
+    logger.error("AutoInvoice", `集運單發票開立異常 shipmentNo=${opts.shipmentNo}`, err);
     // 嘗試記錄錯誤到資料庫（best-effort）
     try {
       const orderId = `SH-${opts.shipmentNo}`;

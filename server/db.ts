@@ -59,7 +59,7 @@ export async function getDb() {
  * Run a callback inside a PostgreSQL transaction.
  * If the callback throws, the transaction is rolled back automatically.
  */
-export async function withTransaction<T>(fn: (tx: ReturnType<typeof drizzle<any>>) => Promise<T>): Promise<T> {
+export async function withTransaction<T>(fn: (tx: any) => Promise<T>): Promise<T> {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   return db.transaction(fn);
