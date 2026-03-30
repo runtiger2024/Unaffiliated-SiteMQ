@@ -13,6 +13,7 @@ import {
 import { sendLinePush, writePushLog } from "../linePush";
 import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
+import { logger } from "../utils/logger";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -472,7 +473,24 @@ export const shipmentsRouter = router({
         type: "SHIPMENT",
       });
 
-      // 9. If ECPAY payment, create payment record and return payment form
+      // 9. If TRANSFER payment, create payment record for invoice auto-issuance
+      if (paymentMethod === "TRANSFER" && finalPayable > 0) {
+        try {
+          await createPayment({
+            merchantTradeNo: `TRANSFER-${shipmentNo}`,
+            userId,
+            relatedType: "shipment",
+            relatedId: id,
+            amount: String(finalPayable),
+            paymentMethod: "bank_transfer",
+            status: "pending",
+          });
+        } catch (e) {
+          logger.error("Payment Record", "Failed to create transfer payment record", e);
+        }
+      }
+
+      // 10. If ECPAY payment, create payment record and return payment form
       let ecpayResult: any = null;
       if (isEcpay && finalPayable > 0) {
         try {
@@ -520,7 +538,7 @@ export const shipmentsRouter = router({
         }
       }
 
-       // 10. Notify all admin users with LINE bound about new shipment
+       // 11. Notify all admin users with LINE bound about new shipment
       try {
         const adminUsers = await getAdminUsersWithLine();
         if (adminUsers.length > 0) {

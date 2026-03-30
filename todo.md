@@ -1660,3 +1660,12 @@
 - [x] Dynamic Import 改為靜態引入（admin.ts + public.ts 全部清除）
 - [x] Base64 上傳伺服器端大小限制（wallet.ts 加入 5MB 驗證）
 - [x] 生產環境 console.log 改為結構化日誌（server/utils/logger.ts + admin.ts 全部替換）
+
+
+## V86 集運訂單發票自動開立問題修復
+
+- [x] 深度檢閱集運訂單流程和發票自動開立邏輯
+- [x] 比較客戶充值和管理端審核兩個流程的差異
+- [x] 找出管理端審核通過後為什麼沒有自動開立發票的根本原因（集運單轉帳付款時缺少 payment 記錄）
+- [x] 修復發票自動開立邏輯（shipments.ts 中轉帳付款時建立 payment 記錄）
+- [x] 測試驗證修復結果（917 個測試全部通過）
