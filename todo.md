@@ -1678,3 +1678,11 @@
 - [x] 追蹤發票建立流程中的資料流（根本原因：自動開立功能未啟用或光等性保護不成功）
 - [x] 找出問題根源並修復（autoInvoice.ts 改用結構化 logger）
 - [x] 測試驗證並儲存 checkpoint（908 個測試通過）
+## V89 深度修復：集運訂單轉帳付款後發票無法自動開立
+
+- [x] 追蹤完整流程：shipments.ts → admin.ts transfers.approve → autoInvoice.ts → amego.ts
+- [x] 確認根本問題：admin.shipments.updateStatus 審核通過時未觸發 autoIssueShipmentInvoice
+- [x] 修復 admin.ts updateStatus: AWAITING_REVIEW → PENDING 轉換時觸發發票開立
+- [x] 修復 admin.ts batchApprove: 每筆審核通過後觸發發票開立
+- [x] 撰寫 v89-shipment-invoice-on-approve.test.ts（7 個測試全部通過）
+- [x] 儲存 checkpoint

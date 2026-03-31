@@ -754,6 +754,23 @@ export const adminRouter = router({
           }
         }
 
+        // When shipment status changes to PENDING (審核通過), trigger auto invoice issuance
+        // Guard: only trigger if previous status was AWAITING_REVIEW (payment proof submitted and under review)
+        // Note: Admin approval sets status to PENDING (not PROCESSING)
+        if (input.status === "PENDING" && shipment && shipmentBefore?.status === "AWAITING_REVIEW") {
+          const payMethod = (shipment as any).paymentMethod || "";
+          // Only issue invoice for non-wallet payments (wallet topup already issued invoice at topup time)
+          if (payMethod !== "WALLET") {
+            autoIssueShipmentInvoice({
+              userId: shipment.userId,
+              shipmentId: shipment.id,
+              shipmentNo: (shipment as any).shipmentNo ?? "",
+              amount: Math.abs(Number((shipment as any).totalCost || 0)),
+              paymentMethod: payMethod,
+            }).catch(err => logger.error("AutoInvoice", "SHIPMENT updateStatus PENDING 審核通過自動開立失敗", err));
+          }
+        }
+
         // When shipment is DELIVERED, trigger referral reward (pointsPerShipment) for referrer
         // Guard: only trigger if the previous status was NOT already DELIVERED (prevent duplicate rewards on re-save)
         if (input.status === "DELIVERED" && shipment && shipmentBefore?.status !== "DELIVERED") {
@@ -1091,6 +1108,17 @@ export const adminRouter = router({
             message: `您的集運單已審核通過，正在安排處理（${shipment.shipmentNo}）`,
             type: "SHIPMENT",
           });
+          // Auto-issue invoice for non-wallet payments
+          const payMethod = (shipment as any).paymentMethod || "";
+          if (payMethod !== "WALLET") {
+            autoIssueShipmentInvoice({
+              userId: shipment.userId,
+              shipmentId: shipment.id,
+              shipmentNo: (shipment as any).shipmentNo ?? "",
+              amount: Math.abs(Number((shipment as any).totalCost || 0)),
+              paymentMethod: payMethod,
+            }).catch(err => logger.error("AutoInvoice", `batchApprove 自動開立失敗 id=${id}`, err));
+          }
           approved++;
         }
         await createActivityLog({ action: "BATCH_APPROVE_SHIPMENTS", targetId: input.ids.join(","), details: JSON.stringify({ approved, skipped }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
