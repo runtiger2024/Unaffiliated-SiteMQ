@@ -1697,3 +1697,14 @@
 - [x] 前端：Dashboard 快捷入口隱藏「傢俱代採」按鈕（Dashboard.tsx）
 - [x] 前端：直接訪問 /dashboard/furniture 時重導向至 /dashboard（Furniture.tsx）
 - [x] 儲存 checkpoint
+
+## V91 包裹入庫流程優化 + 移除快速入庫
+
+- [x] 移除快速入庫 Zap 按鈕和 inline row
+- [x] 移除 quickEntryPkgId、quickBoxes 相關 state 和 handleQuickEntry 函式
+- [x] 移除 quickCreateBoxMutation
+- [x] 重新設計「包裹入庫」 Dialog：精簡識別欄位（移除型號/規格、商品連結、狀態選擇）
+- [x] BoxForm 型別加入 type 欄位、emptyBox() 預設 general
+- [x] 分箱規格區突出顯示（藍色框線 + 淡色背景）、預設展開、加入類別選擇
+- [x] Dialog 標題改為「包裹入庫」、按鈕改為「入庫」
+- [x] 儲存 checkpoint

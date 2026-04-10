@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Package, Loader2, Search, Edit, Box, Plus, Trash2, Eye,
   UserCog, Weight, Ruler, CheckSquare, XSquare, ArrowUpDown,
-  ChevronLeft, ChevronRight as ChevronRightIcon, Zap, Check, X,
+  ChevronLeft, ChevronRight as ChevronRightIcon, X,
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useState, useMemo, useEffect, useRef } from "react";
@@ -42,11 +42,6 @@ function AdminPackagesContent() {
   const [createOpen, setCreateOpen] = useState(false);
   const [boxPkg, setBoxPkg] = useState<any>(null);
 
-  // Quick entry state: packageId -> box form
-  const [quickEntryPkgId, setQuickEntryPkgId] = useState<number | null>(null);
-  type QuickBoxForm = { length: string; width: string; height: string; weight: string };
-  const emptyQuickBox = (): QuickBoxForm => ({ length: "", width: "", height: "", weight: "" });
-  const [quickBoxes, setQuickBoxes] = useState<QuickBoxForm[]>([emptyQuickBox()]);
   // Tooltip boxes cache: packageId -> boxes
   const [tooltipBoxes, setTooltipBoxes] = useState<Record<number, any[]>>({});
 
@@ -64,8 +59,8 @@ function AdminPackagesContent() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const memberNoDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  type BoxForm = { length: string; width: string; height: string; weight: string };
-  const emptyBox = (): BoxForm => ({ length: "", width: "", height: "", weight: "" });
+  type BoxForm = { length: string; width: string; height: string; weight: string; type: string };
+  const emptyBox = (): BoxForm => ({ length: "", width: "", height: "", weight: "", type: "general" });
   const [createBoxes, setCreateBoxes] = useState<BoxForm[]>([emptyBox()]);
 
   const [createForm, setCreateForm] = useState({
@@ -220,53 +215,7 @@ function AdminPackagesContent() {
     onError: (e) => toast.error(e.message),
   });
 
-  // Silent update mutation for quick entry (no toast, used internally)
-  const silentUpdateMutation = trpc.admin.packages.update.useMutation({
-    onSuccess: () => { utils.admin.packages.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
-  });
 
-  // Quick entry: create box(es) for a package inline
-  const quickCreateBoxMutation = trpc.admin.packages.boxes.create.useMutation({
-    onSuccess: () => {
-      utils.admin.packages.list.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const handleQuickEntry = async (pkgId: number) => {
-    const validBoxes = quickBoxes.filter(b => b.length || b.width || b.height || b.weight);
-    if (validBoxes.length === 0) {
-      toast.error("請至少填寫一箱的尺寸或重量");
-      return;
-    }
-    try {
-      for (const b of validBoxes) {
-        await quickCreateBoxMutation.mutateAsync({
-          packageId: pkgId,
-          length: b.length ? parseFloat(b.length) : undefined,
-          width: b.width ? parseFloat(b.width) : undefined,
-          height: b.height ? parseFloat(b.height) : undefined,
-          weight: b.weight ? parseFloat(b.weight) : undefined,
-        });
-      }
-      // Auto-set status to RECEIVED after quick entry
-      const pkg = items.find((p: any) => p.id === pkgId);
-      if (pkg && pkg.status !== "RECEIVED") {
-        await silentUpdateMutation.mutateAsync({ id: pkgId, status: "RECEIVED" });
-        toast.success(`已新增 ${validBoxes.length} 箱分箱資料，包裹狀態已更新為「已入庫」`);
-      } else {
-        toast.success(`已新增 ${validBoxes.length} 箱分箱資料`);
-      }
-      setQuickEntryPkgId(null);
-      setQuickBoxes([emptyQuickBox()]);
-      // Refresh tooltip cache
-      const boxes = await utils.admin.packages.boxes.list.fetch({ packageId: pkgId });
-      setTooltipBoxes(prev => ({ ...prev, [pkgId]: boxes }));
-    } catch (e) {
-      // error already shown by mutation
-    }
-  };
 
   const loadTooltipBoxes = async (pkgId: number) => {
     if (tooltipBoxes[pkgId] !== undefined) return;
@@ -395,7 +344,7 @@ function AdminPackagesContent() {
             <tbody>
               {items.map((pkg: any) => (
                 <>
-                <tr key={pkg.id} className={`border-b hover:bg-muted/50 ${selectedIds.has(pkg.id) ? "bg-primary/5" : ""} ${quickEntryPkgId === pkg.id ? "bg-amber-50/50 dark:bg-amber-950/20" : ""}`}>
+                <tr key={pkg.id} className={`border-b hover:bg-muted/50 ${selectedIds.has(pkg.id) ? "bg-primary/5" : ""}`}>
                   <td className="py-3 pr-2">
                     <Checkbox
                       checked={selectedIds.has(pkg.id)}
@@ -453,20 +402,6 @@ function AdminPackagesContent() {
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
-                        variant="ghost" size="icon" className="h-8 w-8 text-amber-600" title="快速入庫"
-                        onClick={() => {
-                          if (quickEntryPkgId === pkg.id) {
-                            setQuickEntryPkgId(null);
-                            setQuickBoxes([emptyQuickBox()]);
-                          } else {
-                            setQuickEntryPkgId(pkg.id);
-                            setQuickBoxes([emptyQuickBox()]);
-                          }
-                        }}
-                      >
-                        <Zap className="h-4 w-4" />
-                      </Button>
-                      <Button
                         variant="ghost" size="icon" className="h-8 w-8 text-blue-600" title="模擬此用戶登入"
                         onClick={() => {
                           if (confirm(`確定要模擬用戶 ${pkg.userName || pkg.userId} 的登入？`)) {
@@ -480,60 +415,7 @@ function AdminPackagesContent() {
                     </div>
                   </td>
                 </tr>
-                {/* Quick Entry Inline Row */}
-                {quickEntryPkgId === pkg.id && (
-                  <tr className="border-b bg-amber-50/80 dark:bg-amber-950/30">
-                    <td colSpan={8} className="py-3 px-4">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                            <Zap className="h-3.5 w-3.5" />
-                            快速入庫：{pkg.trackingNumber}
-                          </span>
-                          <Button variant="ghost" size="sm" className="h-6 text-xs" onClick={() => { setQuickEntryPkgId(null); setQuickBoxes([emptyQuickBox()]); }}>
-                            <X className="h-3 w-3 mr-1" />取消
-                          </Button>
-                        </div>
-                        {quickBoxes.map((box, idx) => (
-                          <div key={idx} className="grid grid-cols-5 gap-2 items-end">
-                            <div>
-                              <Label className="text-[10px] text-muted-foreground">第 {idx + 1} 箱 長(cm)</Label>
-                              <Input className="h-7 text-xs" placeholder="長" value={box.length} onChange={e => setQuickBoxes(bs => bs.map((b, i) => i === idx ? { ...b, length: e.target.value } : b))} />
-                            </div>
-                            <div>
-                              <Label className="text-[10px] text-muted-foreground">寬(cm)</Label>
-                              <Input className="h-7 text-xs" placeholder="寬" value={box.width} onChange={e => setQuickBoxes(bs => bs.map((b, i) => i === idx ? { ...b, width: e.target.value } : b))} />
-                            </div>
-                            <div>
-                              <Label className="text-[10px] text-muted-foreground">高(cm)</Label>
-                              <Input className="h-7 text-xs" placeholder="高" value={box.height} onChange={e => setQuickBoxes(bs => bs.map((b, i) => i === idx ? { ...b, height: e.target.value } : b))} />
-                            </div>
-                            <div>
-                              <Label className="text-[10px] text-muted-foreground">重量(kg)</Label>
-                              <Input className="h-7 text-xs" placeholder="重量" value={box.weight} onChange={e => setQuickBoxes(bs => bs.map((b, i) => i === idx ? { ...b, weight: e.target.value } : b))} />
-                            </div>
-                            <div className="flex gap-1">
-                              {quickBoxes.length > 1 && (
-                                <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => setQuickBoxes(bs => bs.filter((_, i) => i !== idx))}>
-                                  <X className="h-3 w-3" />
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                        <div className="flex items-center gap-2">
-                          <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setQuickBoxes(bs => [...bs, emptyQuickBox()])}>
-                            <Plus className="h-3 w-3 mr-1" />新增第 {quickBoxes.length + 1} 箱
-                          </Button>
-                          <Button size="sm" className="h-7 text-xs bg-amber-600 hover:bg-amber-700 text-white" onClick={() => handleQuickEntry(pkg.id)} disabled={quickCreateBoxMutation.isPending}>
-                            {quickCreateBoxMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Check className="h-3 w-3 mr-1" />}
-                            確認入庫
-                          </Button>
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
+
                 </>
               ))}
             </tbody>
@@ -549,12 +431,27 @@ function AdminPackagesContent() {
       )}
 
       {/* ─── Create Package Dialog ─── */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>新增包裹</DialogTitle></DialogHeader>
-          <div className="space-y-4">
+      <Dialog open={createOpen} onOpenChange={(open) => {
+        setCreateOpen(open);
+        if (!open) {
+          setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
+          setCreateBoxes([emptyBox()]);
+          setCreateWarehouseImages([]);
+          setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
+        }
+      }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="h-5 w-5" />
+              包裹入庫
+            </DialogTitle>
+          </DialogHeader>
+
+          {/* ─── 識別資訊 ─── */}
+          <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
-              <div>
+              <div className="col-span-2 sm:col-span-1">
                 <Label>會員編號 / 姓名 <span className="text-destructive">*</span></Label>
                 <div className="relative">
                   <Input
@@ -595,104 +492,123 @@ function AdminPackagesContent() {
                   <p className="text-xs text-destructive mt-1">{memberNoError}</p>
                 )}
               </div>
-              <div>
-                <Label>狀態</Label>
-                <Select value={createForm.status} onValueChange={(v) => setCreateForm(f => ({ ...f, status: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(STATUS_MAP).map(([key, { label }]) => (
-                      <SelectItem key={key} value={key}>{label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="col-span-2 sm:col-span-1">
+                <Label>物流編號 <span className="text-destructive">*</span></Label>
+                <Input placeholder="輸入物流編號" value={createForm.trackingNumber} onChange={(e) => setCreateForm(f => ({ ...f, trackingNumber: e.target.value }))} />
               </div>
             </div>
-            <div>
-              <Label>物流編號 <span className="text-destructive">*</span></Label>
-              <Input placeholder="輸入物流編號" value={createForm.trackingNumber} onChange={(e) => setCreateForm(f => ({ ...f, trackingNumber: e.target.value }))} />
-            </div>
-            <div>
-              <Label>商品名稱 <span className="text-destructive">*</span></Label>
-              <Input placeholder="輸入商品名稱" value={createForm.productName} onChange={(e) => setCreateForm(f => ({ ...f, productName: e.target.value }))} />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2">
+                <Label>商品名稱 <span className="text-destructive">*</span></Label>
+                <Input placeholder="輸入商品名稱" value={createForm.productName} onChange={(e) => setCreateForm(f => ({ ...f, productName: e.target.value }))} />
+              </div>
               <div>
                 <Label>數量</Label>
-                <Input type="number" value={createForm.quantity} onChange={(e) => setCreateForm(f => ({ ...f, quantity: e.target.value }))} />
-              </div>
-              <div>
-                <Label>型號/規格</Label>
-                <Input placeholder="選填" value={createForm.modelNumber} onChange={(e) => setCreateForm(f => ({ ...f, modelNumber: e.target.value }))} />
+                <Input type="number" min="1" value={createForm.quantity} onChange={(e) => setCreateForm(f => ({ ...f, quantity: e.target.value }))} />
               </div>
             </div>
             <div>
-              <Label>商品連結</Label>
-              <Input placeholder="選填" value={createForm.productUrl} onChange={(e) => setCreateForm(f => ({ ...f, productUrl: e.target.value }))} />
+              <Label>備註 <span className="text-xs text-muted-foreground font-normal">（選填）</span></Label>
+              <Input placeholder="倉庫備註、特殊說明..." value={createForm.note} onChange={(e) => setCreateForm(f => ({ ...f, note: e.target.value }))} />
             </div>
-            <div>
-              <Label>備註</Label>
-              <Textarea placeholder="選填" value={createForm.note} onChange={(e) => setCreateForm(f => ({ ...f, note: e.target.value }))} />
-            </div>
-            {/* Multi-Box Dimensions */}
-            <div className="rounded-md border border-dashed border-border p-3 space-y-3">
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-muted-foreground">分箱規格（選填，入庫時可直接填入）</p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs text-primary"
-                  onClick={() => setCreateBoxes(b => [...b, emptyBox()])}
-                >
-                  + 新增第 {createBoxes.length + 1} 箱
-                </Button>
+          </div>
+
+          {/* ─── 分箱規格（主要填寫區） ─── */}
+          <div className="mt-4 rounded-lg border-2 border-primary/20 bg-primary/5 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Box className="h-4 w-4 text-primary" />
+                <p className="text-sm font-semibold text-primary">分箱規格</p>
+                <span className="text-xs text-muted-foreground">（共 {createBoxes.length} 箱）</span>
               </div>
-              {createBoxes.map((box, idx) => (
-                <div key={idx} className="space-y-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => setCreateBoxes(b => [...b, emptyBox()])}
+              >
+                <Plus className="h-3 w-3 mr-1" />
+                新增第 {createBoxes.length + 1} 箱
+              </Button>
+            </div>
+            {createBoxes.map((box, idx) => (
+              <div key={idx} className="bg-background rounded-md border border-border p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted-foreground">第 {idx + 1} 箱</span>
                   {createBoxes.length > 1 && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-muted-foreground">第 {idx + 1} 箱</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-6 text-xs text-destructive px-2"
-                        onClick={() => setCreateBoxes(b => b.filter((_, i) => i !== idx))}
-                      >刪除</Button>
-                    </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 text-xs text-destructive px-2"
+                      onClick={() => setCreateBoxes(b => b.filter((_, i) => i !== idx))}
+                    >
+                      <X className="h-3 w-3 mr-1" />移除
+                    </Button>
                   )}
-                  <div className="grid grid-cols-4 gap-2">
-                    <div>
-                      <Label className="text-xs">長 (cm)</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.length}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, length: e.target.value } : bx))} />
-                    </div>
-                    <div>
-                      <Label className="text-xs">寬 (cm)</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.width}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, width: e.target.value } : bx))} />
-                    </div>
-                    <div>
-                      <Label className="text-xs">高 (cm)</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="cm" value={box.height}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, height: e.target.value } : bx))} />
-                    </div>
-                    <div>
-                      <Label className="text-xs">重量 (kg)</Label>
-                      <Input type="number" min="0" step="0.01" placeholder="kg" value={box.weight}
-                        onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, weight: e.target.value } : bx))} />
-                    </div>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  <div>
+                    <Label className="text-xs text-muted-foreground">長 (cm)</Label>
+                    <Input
+                      type="number" min="0" step="0.1" placeholder="cm"
+                      value={box.length}
+                      onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, length: e.target.value } : bx))}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">寬 (cm)</Label>
+                    <Input
+                      type="number" min="0" step="0.1" placeholder="cm"
+                      value={box.width}
+                      onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, width: e.target.value } : bx))}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">高 (cm)</Label>
+                    <Input
+                      type="number" min="0" step="0.1" placeholder="cm"
+                      value={box.height}
+                      onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, height: e.target.value } : bx))}
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">重量 (kg)</Label>
+                    <Input
+                      type="number" min="0" step="0.01" placeholder="kg"
+                      value={box.weight}
+                      onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, weight: e.target.value } : bx))}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
+                <div>
+                  <Label className="text-xs text-muted-foreground">類別</Label>
+                  <Select
+                    value={box.type || "general"}
+                    onValueChange={(v) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, type: v } : bx))}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(CATEGORY_MAP).map(([k, label]) => (
+                        <SelectItem key={k} value={k} className="text-xs">{label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            ))}
           </div>
-          {/* ─── Warehouse Images ─── */}
-          <div className="space-y-2">
-            <Label className="text-sm font-medium">入庫照片（選填）</Label>
+
+          {/* ─── 入庫照片 ─── */}
+          <div className="mt-3 space-y-2">
+            <Label className="text-sm font-medium">入庫照片 <span className="text-xs text-muted-foreground font-normal">（選填）</span></Label>
             <ImageUpload value={createWarehouseImages} onChange={setCreateWarehouseImages} maxFiles={5} />
           </div>
-          <DialogFooter>
+
+          <DialogFooter className="mt-4">
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
             <Button
               onClick={() => {
@@ -710,9 +626,6 @@ function AdminPackagesContent() {
                   productName: createForm.productName,
                   quantity: parseInt(createForm.quantity) || 1,
                   note: createForm.note || undefined,
-                  productUrl: createForm.productUrl || undefined,
-                  modelNumber: createForm.modelNumber || undefined,
-                  spec: createForm.spec || undefined,
                   status: "RECEIVED",
                   warehouseImages: createWarehouseImages.length > 0 ? createWarehouseImages : undefined,
                   boxes: createBoxes
@@ -722,13 +635,15 @@ function AdminPackagesContent() {
                       width: b.width ? parseFloat(b.width) : undefined,
                       height: b.height ? parseFloat(b.height) : undefined,
                       weight: b.weight ? parseFloat(b.weight) : undefined,
+                      type: b.type || "general",
                     })),
                 });
               }}
               disabled={createMutation.isPending}
             >
               {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-              新增
+              <Package className="h-4 w-4 mr-1" />
+              入庫
             </Button>
           </DialogFooter>
         </DialogContent>
