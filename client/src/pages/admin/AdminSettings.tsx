@@ -77,6 +77,7 @@ function AdminSettingsContent() {
     walletEnabled: true,
     ecpayEnabled: true,
     ecpayFeeRate: 0.03,
+    furnitureEnabled: true,
   });
 
   const [memberConfig, setMemberConfig] = useState({
@@ -326,6 +327,38 @@ function AdminSettingsContent() {
 
         {/* ─── 傢俱代購設定 ─── */}
         <TabsContent value="procurement">
+          <div className="space-y-4">
+          {/* 傢俱代購功能開關 */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2"><ShoppingBag className="h-5 w-5 text-amber-600" />傢俱代購功能開關</CardTitle>
+              <CardDescription>控制傢俱代購相關功能的顯示與隱藏，關閉後客戶端和公開頁面將完全隱藏傢俱代採入口</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                <div className="space-y-1">
+                  <Label className="text-sm font-medium">啟用傢俱代購功能</Label>
+                  <p className="text-xs text-muted-foreground">關閉後，公開導航列、客戶端側邊欄和 Dashboard 快捷入口將隱藏「傢俱代採」選項，直接訪問頁面將被重導向</p>
+                </div>
+                <Switch
+                  checked={featureConfig.furnitureEnabled !== false}
+                  onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, furnitureEnabled: v }))}
+                />
+              </div>
+              {featureConfig.furnitureEnabled === false && (
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                  <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                  <p>傢俱代購功能已關閉。公開導航列、客戶端側邊欄和 Dashboard 快捷入口將不顯示傢俱代採選項。管理端傢俱訂單管理仍可正常使用。</p>
+                </div>
+              )}
+              <div className="flex justify-end">
+                <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                  {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存傢俱代購開關
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+          {/* 傢俱代購參數設定 */}
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">傢俱代購參數</CardTitle>
@@ -357,6 +390,7 @@ function AdminSettingsContent() {
               </div>
             </CardContent>
           </Card>
+          </div>
         </TabsContent>
 
         {/* ─── 功能設定 ─── */}

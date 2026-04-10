@@ -32,6 +32,14 @@ function DashboardContent() {
   const { data: packages } = trpc.packages.list.useQuery({ page: 1, limit: 5 });
   const { data: shipments } = trpc.shipments.list.useQuery({ page: 1, limit: 5 });
   const { data: notifications } = trpc.notifications.list.useQuery({ page: 1, limit: 5 });
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const furnitureEnabled = (() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
+      return cfg?.furnitureEnabled !== false;
+    } catch { return true; }
+  })();
   const [showForecast, setShowForecast] = useState(false);
   const [showBatchForecast, setShowBatchForecast] = useState(false);
   const [showClaim, setShowClaim] = useState(false);
@@ -87,7 +95,7 @@ function DashboardContent() {
         {[
           { icon: BoxIcon, label: "預報包裹", action: () => setShowForecast(!showForecast), color: "text-blue-500 bg-blue-50" },
           { icon: Truck, label: "申請集運", action: () => setLocation("/dashboard/shipments"), color: "text-green-500 bg-green-50" },
-          { icon: Sofa, label: "傢俱代採", action: () => setLocation("/dashboard/furniture"), color: "text-amber-500 bg-amber-50" },
+          ...(furnitureEnabled ? [{ icon: Sofa, label: "傢俱代採", action: () => setLocation("/dashboard/furniture"), color: "text-amber-500 bg-amber-50" }] : []),
           { icon: Search, label: "認領包裹", action: () => setShowClaim(true), color: "text-purple-500 bg-purple-50" },
         ].map((item) => (
           <button

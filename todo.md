@@ -1686,3 +1686,14 @@
 - [x] 修復 admin.ts batchApprove: 每筆審核通過後觸發發票開立
 - [x] 撰寫 v89-shipment-invoice-on-approve.test.ts（7 個測試全部通過）
 - [x] 儲存 checkpoint
+
+## V90 網頁標籤更名 + 傢俱代購開關
+
+- [x] 修改網頁標籤「小跑豬集運」→「小跑豬海運」（19 處全部更新）
+- [x] 後台系統設定：傢俱代購項目加入 furnitureEnabled 開關（儲存至 feature_config）
+- [x] 前端：公開導航列隱藏「傢俱代採」選項（Home.tsx Navbar）
+- [x] 前端：客戶端 Dashboard 側邊欄隱藏「傢俱代採」選項（UserDashboardLayout.tsx）
+- [x] 前端：管理端 Dashboard 側邊欄隱藏「傢俱訂單」選項（AdminDashboardLayout.tsx）
+- [x] 前端：Dashboard 快捷入口隱藏「傢俱代採」按鈕（Dashboard.tsx）
+- [x] 前端：直接訪問 /dashboard/furniture 時重導向至 /dashboard（Furniture.tsx）
+- [x] 儲存 checkpoint

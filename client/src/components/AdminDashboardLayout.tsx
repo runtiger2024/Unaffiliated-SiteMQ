@@ -147,28 +147,32 @@ function AdminDashboardContent({
   const { data: permissions, isLoading: permLoading, isError: permError } = trpc.adminRoles.myPermissions.useQuery(undefined, {
     retry: 2,
   });
-  // Fetch ecpayEnabled from feature_config
+  // Fetch ecpayEnabled and furnitureEnabled from feature_config
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
-  const ecpayEnabled = useMemo(() => {
+  const { ecpayEnabled, furnitureEnabled } = useMemo(() => {
     try {
       const raw = (featureConfigSetting)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
-      return cfg?.ecpayEnabled !== false;
-    } catch { return true; }
+      return { ecpayEnabled: cfg?.ecpayEnabled !== false, furnitureEnabled: cfg?.furnitureEnabled !== false };
+    } catch { return { ecpayEnabled: true, furnitureEnabled: true }; }
   }, [featureConfigSetting]);
   const filteredMenuItems = useMemo(() => {
     if (permLoading) return []; // Show nothing while loading
     // If permissions query failed or returned empty, fallback for admin role users
     if (!permissions || permissions.length === 0) {
       // Admin role users or owner should see all items
-      if (user?.role === 'admin') return menuItems.filter(item => !('requiresEcpay' in item) || ecpayEnabled);
+      if (user?.role === 'admin') return menuItems.filter(item =>
+        (!('requiresEcpay' in item) || ecpayEnabled) &&
+        (item.path !== '/admin/furniture' || furnitureEnabled)
+      );
       return [];
     }
     return menuItems.filter(item =>
       hasPermission(permissions, item.perm as PermissionModule) &&
-      (!('requiresEcpay' in item) || ecpayEnabled)
+      (!('requiresEcpay' in item) || ecpayEnabled) &&
+      (item.path !== '/admin/furniture' || furnitureEnabled)
     );
-  }, [permissions, permLoading, user?.role, ecpayEnabled]);
+  }, [permissions, permLoading, user?.role, ecpayEnabled, furnitureEnabled]);
   // Fetch badge counts for sidebar red dots
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, {
     refetchInterval: 30000, // Refresh every 30 seconds

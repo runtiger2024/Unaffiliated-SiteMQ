@@ -122,7 +122,7 @@ export default function Quote() {
   return (
     <div className="min-h-screen bg-background">
       <SEOHead
-        title="運費試算 | 小跑豬集運"
+        title="運費試算 | 小跑豬海運"
         description="即時計算海運集運費用，支援多種商品類別、偏遠地區加價、添加服務費用計算。"
         keywords="運費試算,海運費用,集運費用,傢俱運費"
       />

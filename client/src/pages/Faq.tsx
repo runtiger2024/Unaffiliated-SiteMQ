@@ -12,8 +12,8 @@ export default function Faq() {
   return (
     <div className="min-h-screen bg-background">
       <SEOHead
-        title="常見問題 | 小跑豬集運"
-        description="小跑豬集運常見問題解答，包含集運流程、費用計算、包裝要求、配送時間等。"
+        title="常見問題 | 小跑豬海運"
+        description="小跑豬海運常見問題解答，包含集運流程、費用計算、包裝要求、配送時間等。"
         keywords="集運常見問題,FAQ,海運問題"
       />
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">

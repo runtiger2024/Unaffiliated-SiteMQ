@@ -28,7 +28,7 @@ export default function SEOHead({
   useEffect(() => {
     // Update document title
     if (title) {
-      document.title = title.includes("小跑豬") ? title : `${title} | 小跑豬集運`;
+      document.title = title.includes("小跑豬") ? title : `${title} | 小跑豬海運`;
     }
 
     // Helper to set or create meta tag

@@ -9,7 +9,8 @@ import {
   Sofa, Plus, Loader2, Factory, Tag, Link2, Layers, DollarSign,
   Camera, MessageSquare, Send, Info, History, ExternalLink,
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 import { FURNITURE_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
@@ -21,6 +22,20 @@ export default function Furniture() {
 
 function FurnitureContent() {
   const utils = trpc.useUtils();
+  const [, setLocation] = useLocation();
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const furnitureEnabled = (() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
+      return cfg?.furnitureEnabled !== false;
+    } catch { return true; }
+  })();
+  useEffect(() => {
+    if (featureConfigSetting !== undefined && !furnitureEnabled) {
+      setLocation("/dashboard");
+    }
+  }, [featureConfigSetting, furnitureEnabled, setLocation]);
   const { data: configData } = trpc.calculator.config.useQuery();
   const { data, isLoading } = trpc.furniture.list.useQuery();
 

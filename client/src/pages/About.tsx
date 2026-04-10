@@ -12,8 +12,8 @@ export default function About() {
   return (
     <div className="min-h-screen bg-background">
       <SEOHead
-        title="關於我們 | 小跑豬集運"
-        description="了解小跑豬集運的服務理念、團隊介紹和公司資訊。"
+        title="關於我們 | 小跑豬海運"
+        description="了解小跑豬海運的服務理念、團隊介紹和公司資訊。"
         keywords="小跑豬,集運公司,關於我們"
       />
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
@@ -39,7 +39,7 @@ export default function About() {
         ) : (
           <div className="text-center py-20">
             <p className="text-2xl mb-4">🐷</p>
-            <h2 className="text-xl font-semibold mb-2">小跑豬集運</h2>
+            <h2 className="text-xl font-semibold mb-2">小跑豬海運</h2>
             <p className="text-muted-foreground max-w-lg mx-auto">
               小跑豬提供日本到台灣的集運代寄服務。我們致力於為客戶提供安全、快速、經濟的國際物流解決方案。
               無論是個人購物還是商業需求，小跑豬都能為您提供專業的集運服務。

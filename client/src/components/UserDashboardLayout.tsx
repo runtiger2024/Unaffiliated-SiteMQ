@@ -183,11 +183,12 @@ function UserDashboardContent({
   const featureConfig = (() => {
     try {
       const raw = (featureConfigSetting)?.value;
-      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
-    } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
+      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03, furnitureEnabled: true };
+    } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03, furnitureEnabled: true }; }
   })();
   const walletEnabled = featureConfig.walletEnabled !== false;
   const ecpayEnabled = featureConfig.ecpayEnabled !== false;
+  const furnitureEnabled = featureConfig.furnitureEnabled !== false;
 
   // 紅點提醒計數（每 60 秒刷新一次）
   const { data: badgeCounts } = trpc.notifications.badgeCounts.useQuery(undefined, {
@@ -208,7 +209,11 @@ function UserDashboardContent({
     }
   };
 
-  const menuItems = ALL_MENU_ITEMS.filter(item => !item.requiresWallet || walletEnabled);
+  const menuItems = ALL_MENU_ITEMS.filter(item => {
+    if (item.requiresWallet && !walletEnabled) return false;
+    if (item.path === "/dashboard/furniture" && !furnitureEnabled) return false;
+    return true;
+  });
   const activeMenuItem = menuItems.find((item) => item.path === location);
 
   useEffect(() => {

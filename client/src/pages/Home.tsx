@@ -278,6 +278,14 @@ function Navbar() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const furnitureEnabled = (() => {
+    try {
+      const raw = (featureConfigSetting as any)?.value;
+      const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
+      return cfg?.furnitureEnabled !== false;
+    } catch { return true; }
+  })();
   const [showLoginDialog, setShowLoginDialog] = useState(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -304,7 +312,7 @@ function Navbar() {
         <div className="hidden md:flex items-center gap-5 text-sm">
           <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">運費試算</button>
           <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">會員中心</button>
-          <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">傢俱代採</button>
+          {furnitureEnabled && <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">傢俱代採</button>}
         </div>
         <div className="flex items-center gap-2">
           {isAuthenticated ? (
@@ -322,7 +330,7 @@ function Navbar() {
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">運費試算</button>
           <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">會員中心</button>
-          <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俣代採</button>
+          {furnitureEnabled && <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俣代採</button>}
           {!isAuthenticated && (
             <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">會員登入</button>
           )}
@@ -1325,8 +1333,8 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-background">
       <SEOHead
-        title="小跑豬集運 - Piggy Express | 台灣最便利的集運代購服務"
-        description="小跑豬集運提供專業的海運集運、傢俱代購服務。即時運費試算、透明報價、安全包裝、快速送達。"
+        title="小跑豬海運 - Piggy Express | 台灣最便利的集運代購服務"
+        description="小跑豬海運提供專業的海運集運、傢俱代購服務。即時運費試算、透明報價、安全包裝、快速送達。"
         keywords="集運,海運,代購,傢俱代購,中國集運,台灣集運,運費試算,小跑豬"
       />
       <Navbar />

@@ -55,8 +55,8 @@ export default function News() {
   return (
     <div className="min-h-screen bg-background">
       <SEOHead
-        title="最新消息 | 小跑豬集運"
-        description="小跑豬集運最新公告、優惠活動和服務更新。"
+        title="最新消息 | 小跑豬海運"
+        description="小跑豬海運最新公告、優惠活動和服務更新。"
         keywords="集運新聞,最新消息,小跑豬公告"
       />
       <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
