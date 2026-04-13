@@ -381,16 +381,19 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   // noShipment: true ensures only packages not yet assigned to a shipment are shown
   const { data: availablePackages } = trpc.packages.list.useQuery({ page: 1, limit: 100, status: "RECEIVED", noShipment: true });
   const { data: recipients } = trpc.recipients.list.useQuery();
-  const { data: walletData } = trpc.wallet.my.useQuery();
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
-  const ecpayEnabled = (() => {
+  const { ecpayEnabled, walletEnabled } = (() => {
     try {
       const raw = (featureConfigSetting as { value?: unknown } | null | undefined)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
-      return cfg?.ecpayEnabled !== false;
-    } catch { return true; }
+      return {
+        ecpayEnabled: cfg?.ecpayEnabled !== false,
+        walletEnabled: cfg?.walletEnabled !== false,
+      };
+    } catch { return { ecpayEnabled: true, walletEnabled: true }; }
   })();
+  const { data: walletData } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)
   const bankInfo = (() => {
     const raw = bankSetting?.value;
@@ -986,13 +989,15 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
                   <p className="text-xs text-muted-foreground mt-1">需上傳付款憑證</p>
                 </button>
                 {/* Wallet */}
-                <button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "WALLET" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
-                  onClick={() => setPaymentMethod("WALLET")}>
-                  <Wallet className="h-5 w-5 mx-auto mb-1" />
-                  錢包付款
-                  <p className="text-xs text-muted-foreground mt-1">餘額：NT$ {walletBalance.toLocaleString()}</p>
-                </button>
+                {walletEnabled && (
+                  <button type="button"
+                    className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "WALLET" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
+                    onClick={() => setPaymentMethod("WALLET")}>
+                    <Wallet className="h-5 w-5 mx-auto mb-1" />
+                    錢包付款
+                    <p className="text-xs text-muted-foreground mt-1">餘額：NT$ {walletBalance.toLocaleString()}</p>
+                  </button>
+                )}
                 {/* ECPay Credit */}
                 {ecpayEnabled && <button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CREDIT" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}

@@ -1708,3 +1708,12 @@
 - [x] 分箱規格區突出顯示（藍色框線 + 淡色背景）、預設展開、加入類別選擇
 - [x] Dialog 標題改為「包裹入庫」、按鈕改為「入庫」
 - [x] 儲存 checkpoint
+
+## V92 錢包功能開關：補齊所有遺漏的隱藏位置
+
+- [x] Dashboard.tsx：Hero 區塊「可用餘額」卡片（walletEnabled=false 時隱藏）
+- [x] Dashboard.tsx：Stats Cards「積分」卡片（walletEnabled=false 時隱藏）
+- [x] Dashboard.tsx：wallet.my useQuery（walletEnabled=false 時停用）
+- [x] Shipments.tsx：付款方式選擇中的「錢包付款」選項（walletEnabled=false 時隱藏）
+- [x] Wallet.tsx：直接訪問 /dashboard/wallet 時重導向（walletEnabled=false）
+- [x] 儲存 checkpoint

@@ -8,11 +8,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2, Shield } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { TX_STATUS_MAP } from "@/lib/statusMaps";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { useLocation } from "wouter";
 
 const TX_TYPE_MAP: Record<string, { label: string; icon: any; color: string }> = {
   DEPOSIT: { label: "儲值", icon: ArrowDownRight, color: "text-green-600" },
@@ -50,9 +51,7 @@ function WalletContent() {
   const [depositInvoiceTitle, setDepositInvoiceTitle] = useState("");
 
   const utils = trpc.useUtils();
-  const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery();
-  const { data: transactions, isLoading: txLoading } = trpc.wallet.transactions.useQuery({ page, limit: 20, type: txFilter });
-  const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const [, setLocation] = useLocation();
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
 
   // Parse feature config
@@ -62,8 +61,20 @@ function WalletContent() {
       return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
     } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
   })();
+  const walletEnabled: boolean = featureConfig.walletEnabled !== false;
   const ecpayEnabled: boolean = featureConfig.ecpayEnabled !== false;
   const ecpayFeeRate: number = featureConfig.ecpayFeeRate ?? 0.03;
+
+  const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
+  const { data: transactions, isLoading: txLoading } = trpc.wallet.transactions.useQuery({ page, limit: 20, type: txFilter }, { enabled: walletEnabled });
+  const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" }, { enabled: walletEnabled });
+
+  // Redirect if wallet is disabled
+  useEffect(() => {
+    if (featureConfigSetting !== undefined && !walletEnabled) {
+      setLocation("/dashboard");
+    }
+  }, [walletEnabled, featureConfigSetting, setLocation]);
   const isEcpayMethod = depositMethod !== "BANK_TRANSFER";
   const parsedAmount = parseFloat(depositAmount) || 0;
   const ecpayFee = isEcpayMethod ? Math.round(parsedAmount * ecpayFeeRate) : 0;

@@ -28,18 +28,21 @@ export default function Dashboard() {
 function DashboardContent() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
-  const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery();
-  const { data: packages } = trpc.packages.list.useQuery({ page: 1, limit: 5 });
-  const { data: shipments } = trpc.shipments.list.useQuery({ page: 1, limit: 5 });
-  const { data: notifications } = trpc.notifications.list.useQuery({ page: 1, limit: 5 });
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
-  const furnitureEnabled = (() => {
+  const { walletEnabled, furnitureEnabled } = (() => {
     try {
       const raw = (featureConfigSetting as any)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
-      return cfg?.furnitureEnabled !== false;
-    } catch { return true; }
+      return {
+        walletEnabled: cfg?.walletEnabled !== false,
+        furnitureEnabled: cfg?.furnitureEnabled !== false,
+      };
+    } catch { return { walletEnabled: true, furnitureEnabled: true }; }
   })();
+  const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
+  const { data: packages } = trpc.packages.list.useQuery({ page: 1, limit: 5 });
+  const { data: shipments } = trpc.shipments.list.useQuery({ page: 1, limit: 5 });
+  const { data: notifications } = trpc.notifications.list.useQuery({ page: 1, limit: 5 });
   const [showForecast, setShowForecast] = useState(false);
   const [showBatchForecast, setShowBatchForecast] = useState(false);
   const [showClaim, setShowClaim] = useState(false);
@@ -71,22 +74,24 @@ function DashboardContent() {
               <User className="h-3.5 w-3.5 mr-1" /> 帳號設定
             </Button>
           </div>
-          <div
-            className="bg-white/10 backdrop-blur rounded-lg p-4 cursor-pointer hover:bg-white/15 transition-colors min-w-[160px]"
-            onClick={() => setLocation("/dashboard/wallet")}
-          >
-            <div className="text-xs opacity-80">可用餘額 (TWD)</div>
-            <div className="text-2xl sm:text-3xl font-bold mt-1">
-              {walletLoading ? (
-                <Loader2 className="h-6 w-6 animate-spin" />
-              ) : (
-                `$${Number(wallet?.balance ?? 0).toLocaleString()}`
-              )}
+          {walletEnabled && (
+            <div
+              className="bg-white/10 backdrop-blur rounded-lg p-4 cursor-pointer hover:bg-white/15 transition-colors min-w-[160px]"
+              onClick={() => setLocation("/dashboard/wallet")}
+            >
+              <div className="text-xs opacity-80">可用餘額 (TWD)</div>
+              <div className="text-2xl sm:text-3xl font-bold mt-1">
+                {walletLoading ? (
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                ) : (
+                  `$${Number(wallet?.balance ?? 0).toLocaleString()}`
+                )}
+              </div>
+              <div className="text-[11px] opacity-70 mt-1.5 flex items-center gap-1">
+                上傳憑證或查看帳務 <ChevronRight className="h-3 w-3" />
+              </div>
             </div>
-            <div className="text-[11px] opacity-70 mt-1.5 flex items-center gap-1">
-              上傳憑證或查看帳務 <ChevronRight className="h-3 w-3" />
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -140,12 +145,14 @@ function DashboardContent() {
           icon={Bell}
           onClick={() => setLocation("/dashboard/notifications")}
         />
-        <StatCard
-          title="積分"
-          value={wallet?.points ?? 0}
-          icon={Wallet}
-          onClick={() => setLocation("/dashboard/wallet")}
-        />
+        {walletEnabled && (
+          <StatCard
+            title="積分"
+            value={wallet?.points ?? 0}
+            icon={Wallet}
+            onClick={() => setLocation("/dashboard/wallet")}
+          />
+        )}
       </div>
 
       {/* ─── Recent Packages ─── */}
