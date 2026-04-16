@@ -1726,3 +1726,10 @@
 - [x] 優化排版：Markdown 格式、標題層級、粗體強調
 - [x] 保留後端 API 支援：若資料庫有內容則顯示，否則使用預設內容
 - [x] 儲存 checkpoint
+
+## V94 「關於我們」頁面加入 4 個分頁
+
+- [x] 重新設計 About.tsx：加入 Tabs 元件（隱私權保護政策、會員服務条款、消費者權益、運送流程與退換貨說明）
+- [x] 定義 4 個分頁的 Markdown 內容（PRIVACY_POLICY、TERMS_OF_SERVICE、CONSUMER_RIGHTS、SHIPPING_RETURNS）
+- [x] 使用 Streamdown 渲染 Markdown 內容
+- [x] 儲存 checkpoint

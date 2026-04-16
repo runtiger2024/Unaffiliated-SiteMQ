@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
@@ -7,7 +8,7 @@ import SEOHead from "@/components/SEOHead";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 
-const DEFAULT_ABOUT_CONTENT = `# 歡迎來到小跑豬傢俱物流專線
+const ABOUT_CONTENT = `# 歡迎來到小跑豬傢俱物流專線
 
 在構築理想居家空間的路上，選購心儀的傢俱總是充滿期待，但隨之而來的跨境運輸、不透明的運費，以及最令人擔心的貨損風險，往往成為成家之路的隱憂。小跑豬的誕生，就是為了打破這些隔閡，成為您最值得信賴的專業傢俱物流夥伴。
 
@@ -28,6 +29,109 @@ const DEFAULT_ABOUT_CONTENT = `# 歡迎來到小跑豬傢俱物流專線
 傢俱物流不只是搬運，更是一門守護美學的技術。從海外集貨、海關申報到台灣配送，我們全程監控流程。小跑豬結合了「十年的職人經驗」、「透明的計價機制」與「在地的法律保障」，讓跨境買傢俱不再是一場冒險。
 
 **小跑豬傢俱物流專線 —— 10 年專業護送，讓您買得安心，運得省心。**`;
+
+const PRIVACY_POLICY = `# 隱私權保護政策 (Privacy Policy)
+
+小跑豬傢俱物流專線（以下簡稱「本網站」）對於客戶的個人資料蒐集、處理及利用，均遵守中華民國《個人資料保護法》，內容如下：
+
+## 資料蒐集目的
+
+用於會員管理、物流配送、客戶服務及金流支付作業。
+
+## 資料類型
+
+包含姓名、聯絡電話、收件地址、電子郵件及貨物內容。
+
+## 資料利用期間與地區
+
+於本網站提供服務之地區及營運期間內，僅供物流與金流合作夥伴使用。
+
+## 金流安全
+
+本網站串接藍新金流（NewebPay），所有信用卡支付流程均符合 PCI-DSS 國際安全標準，本網站不儲存您的信用卡完整資訊。
+
+## 當事人權利
+
+您可隨時聯繫本公司客服，行使資料查詢、閱覽、補充或刪除之權利。`;
+
+const TERMS_OF_SERVICE = `# 會員服務條款 (Terms of Service)
+
+## 帳號規範
+
+用戶註冊會員應提供真實資料。帳號密碼請妥善保管，若因人為疏忽導致帳號遭冒用，用戶需自負損害責任。
+
+## 服務範圍
+
+提供中國至台灣之跨境傢俱物流代理服務。用戶需如實申報貨品類型與價值。
+
+## 禁運物品
+
+嚴禁委託運送台灣法律規定之違禁品、易燃易爆品或動植物。若因違法申報導致貨物被沒收或受罰，用戶需承擔法律責任。
+
+## 稅務規定
+
+本服務僅包含物流運費。若遇台灣海關依法課徵進口關稅，相關稅費需由進口人（收件者）自行承擔。
+
+## 契約效力
+
+當用戶於本網站完成下單或付款時，即視為同意本服務條款之所有內容。`;
+
+const CONSUMER_RIGHTS = `# 消費者權益 (Consumer Rights)
+
+## 價格保證
+
+本網站提供公開透明的「運費試算器」，最終費用以報價單為準，付款後絕不無故追加費用。
+
+## 交易發票
+
+所有消費金額皆依法開立台灣合法發票（可開立個人雲端發票或法人三聯式發票）。
+
+## 付款保障
+
+採用加密傳輸與安全金流機制，確保您的支付數據受到保護。
+
+## 諮詢渠道
+
+我們提供官方 Line 帳號及電話客服，針對貨物進度或報價疑慮，我們承諾於營業時間內盡速處理。`;
+
+const SHIPPING_RETURNS = `# 運送流程與退換貨說明 (Shipping & Returns)
+
+## 運送流程
+
+### 集貨收貨
+貨物抵達小跑豬海外轉運倉並簽收。
+
+### 入庫核對
+核對貨量、材積並更新至系統，產生運費。
+
+### 線上支付
+客戶確認金額，透過藍新金流完成支付。
+
+### 清關運輸
+安排裝櫃、出口報關、海運/空運及台灣境內清關。
+
+### 在地配送
+貨物清關後，由專業車隊配送至指定地點。
+
+## 退換貨與破損處理
+
+由於跨境物流涉及多段運輸且環境複雜，為明確界定責任，相關規範如下：
+
+### 運費退還
+若貨物尚未裝櫃出口前取消服務，我們將扣除已發生之當地段運費後，退還剩餘款項。
+
+### 破損理賠原則
+物流報價僅針對運輸勞務，不含貨物本身價值之保險。因難以判定破損發生於哪一段運輸（如賣家包裝問題、內陸轉運、國際段等），本公司不提供貨物價值之現金理賠。
+
+### 免運補發方案
+我們盡全力安全護送（破損率低於 1%）。若貨物抵達後發現損壞，請於 24 小時內提供完整開箱錄影。
+
+客戶可聯繫原始賣家進行更換或補發。
+
+針對該筆受損貨物之**「賣家補發件」，小跑豬將提供「免國際運費」**寄送至台灣之專案支援，協助您以最低成本解決問題。
+
+### 除外責任
+若因原廠包裝不足（如未打木架）、內容物為禁運品、或遇不可抗力之天災因素，則不在本補償範圍內。`;
 
 export default function About() {
   const [, setLocation] = useLocation();
@@ -50,7 +154,7 @@ export default function About() {
         </div>
       </nav>
 
-      <div className="container py-12 max-w-3xl">
+      <div className="container py-12 max-w-4xl">
         {/* Logo Section */}
         <div className="flex justify-center mb-12">
           <img 
@@ -64,14 +168,46 @@ export default function About() {
           <div className="flex justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
           </div>
-        ) : data?.content ? (
-          <div className="prose prose-neutral dark:prose-invert max-w-none">
-            <Streamdown>{data.content}</Streamdown>
-          </div>
         ) : (
-          <div className="prose prose-neutral dark:prose-invert max-w-none">
-            <Streamdown>{DEFAULT_ABOUT_CONTENT}</Streamdown>
-          </div>
+          <Tabs defaultValue="about" className="w-full">
+            <TabsList className="grid w-full grid-cols-5 mb-8">
+              <TabsTrigger value="about">關於我們</TabsTrigger>
+              <TabsTrigger value="privacy">隱私權保護</TabsTrigger>
+              <TabsTrigger value="terms">服務條款</TabsTrigger>
+              <TabsTrigger value="consumer">消費者權益</TabsTrigger>
+              <TabsTrigger value="shipping">運送與退換</TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="about" className="prose prose-neutral dark:prose-invert max-w-none">
+              <Streamdown>
+                {data?.content || ABOUT_CONTENT}
+              </Streamdown>
+            </TabsContent>
+
+            <TabsContent value="privacy" className="prose prose-neutral dark:prose-invert max-w-none">
+              <Streamdown>
+                {PRIVACY_POLICY}
+              </Streamdown>
+            </TabsContent>
+
+            <TabsContent value="terms" className="prose prose-neutral dark:prose-invert max-w-none">
+              <Streamdown>
+                {TERMS_OF_SERVICE}
+              </Streamdown>
+            </TabsContent>
+
+            <TabsContent value="consumer" className="prose prose-neutral dark:prose-invert max-w-none">
+              <Streamdown>
+                {CONSUMER_RIGHTS}
+              </Streamdown>
+            </TabsContent>
+
+            <TabsContent value="shipping" className="prose prose-neutral dark:prose-invert max-w-none">
+              <Streamdown>
+                {SHIPPING_RETURNS}
+              </Streamdown>
+            </TabsContent>
+          </Tabs>
         )}
       </div>
     </div>
