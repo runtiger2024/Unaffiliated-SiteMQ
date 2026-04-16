@@ -1717,3 +1717,12 @@
 - [x] Shipments.tsx：付款方式選擇中的「錢包付款」選項（walletEnabled=false 時隱藏）
 - [x] Wallet.tsx：直接訪問 /dashboard/wallet 時重導向（walletEnabled=false）
 - [x] 儲存 checkpoint
+
+## V93 主頁「關於我們」內容更新 + LOGO 替換
+
+- [x] 確認品牌 LOGO 位置（Home.tsx 左上角 PIGGY_LOGO）
+- [x] 修改 About.tsx：加入 LOGO 顯示（h-24 w-auto 保持比例）
+- [x] 新增 DEFAULT_ABOUT_CONTENT：5 個段落（歡迎、十載耕耘、在地經營、運費試算器、選擇安心）
+- [x] 優化排版：Markdown 格式、標題層級、粗體強調
+- [x] 保留後端 API 支援：若資料庫有內容則顯示，否則使用預設內容
+- [x] 儲存 checkpoint
