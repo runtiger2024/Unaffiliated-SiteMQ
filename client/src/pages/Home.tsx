@@ -1234,10 +1234,10 @@ export default function Home() {
 
   const warehouseInfo = useMemo(() => {
     const base = config?.warehouseInfo || { recipient: "小跑豬+[您的姓名]", phone: "載入中...", zip: "載入中...", address: "載入中..." };
-    // If user is logged in, show personalized recipient: 小跑豬(會員編號)
+    // If user is logged in, show personalized recipient: 小跑豬+您的姓名
     if (isAuthenticated && user) {
-      const identifier = user.memberNo || user.name || `ID:${user.id}`;
-      return { ...base, recipient: `小跑豬(${identifier})` };
+      const name = user.name || "會員";
+      return { ...base, recipient: `小跑豬+${name}` };
     }
     return base;
   }, [config, isAuthenticated, user]);

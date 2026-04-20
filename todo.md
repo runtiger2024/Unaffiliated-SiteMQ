@@ -1733,3 +1733,10 @@
 - [x] 定義 4 個分頁的 Markdown 內容（PRIVACY_POLICY、TERMS_OF_SERVICE、CONSUMER_RIGHTS、SHIPPING_RETURNS）
 - [x] 使用 Streamdown 渲染 Markdown 內容
 - [x] 儲存 checkpoint
+
+## V95 主頁家具倉庫地址收件人修改
+
+- [ ] 找出主頁家具倉庫地址卡片的收件人顯示位置
+- [ ] 修改收件人顯示為「小跑豬+您的姓名」（從 useAuth 讀取登入用戶的姓名）
+- [ ] 若未登入則顯示「小跑豬+會員」
+- [ ] 儲存 checkpoint
