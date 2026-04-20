@@ -84,9 +84,9 @@ function AdminRolesContent() {
     if (!editItem) return;
     const allSelected = modules.every(m => editItem.permissions.includes(m));
     if (allSelected) {
-      setEditItem({ ...editItem, permissions: editItem.permissions.filter(p => !modules.includes(p as PermissionModule)) });
+      setEditItem({ ...editItem, permissions: editItem.permissions.filter(p => !(modules as string[]).includes(p)) });
     } else {
-      const newPerms = Array.from(new Set([...editItem.permissions, ...modules]));
+      const newPerms = Array.from(new Set([...editItem.permissions, ...(modules as string[])]));
       setEditItem({ ...editItem, permissions: newPerms });
     }
   };
