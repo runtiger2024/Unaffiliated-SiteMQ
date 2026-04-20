@@ -18,7 +18,7 @@ const METHOD_MAP: Record<string, { label: string; icon: any }> = {
 
 export default function Payments() {
   const { data: result, isLoading } = trpc.payment.list.useQuery({});
-  const payments = (result)?.data || result || [];
+  const payments: any[] = Array.isArray((result as any)?.data) ? (result as any).data : Array.isArray(result) ? result : [];
 
   return (
     <UserDashboardLayout>

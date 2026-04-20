@@ -1098,7 +1098,7 @@ function AdminRatesContent() {
                 <Label>偏遠等級</Label>
                 <select
                   value={newAreaLevel}
-                  onChange={(e) => setNewAreaLevel(e.target.value)}
+                  onChange={(e) => setNewAreaLevel(e.target.value as "normal" | "remote_1" | "remote_2" | "island")}
                   className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
                   <option value="normal">一般地區</option>

@@ -39,7 +39,7 @@ function PackagesContent() {
   const [showClaim, setShowClaim] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [claimInfoPkg, setClaimInfoPkg] = useState<any>(null);
-  const [claimInfoForm, setClaimInfoForm] = useState({ productName: "", quantity: "1", productUrl: "", modelNumber: "", spec: "", billingCategory: "general", note: "" });
+  const [claimInfoForm, setClaimInfoForm] = useState<{ productName: string; quantity: string; productUrl: string; modelNumber: string; spec: string; billingCategory: "general" | "special_a" | "special_b" | "special_c"; note: string }>({ productName: "", quantity: "1", productUrl: "", modelNumber: "", spec: "", billingCategory: "general", note: "" });
   // Edit product images for RECEIVED packages
   const [editProductImages, setEditProductImages] = useState<string[]>([]);
 
@@ -385,7 +385,7 @@ function PackagesContent() {
                           size="sm"
                           className="gap-1 text-xs border-orange-300 text-orange-700 hover:bg-orange-50"
                           onClick={() => {
-                            setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: pkg.billingCategory || "general", note: pkg.note || "" });
+                            setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: (pkg.billingCategory || "general") as "general" | "special_a" | "special_b" | "special_c", note: pkg.note || "" });
                             setClaimInfoPkg(pkg);
                           }}
                         >
@@ -457,7 +457,7 @@ function PackagesContent() {
             </div>
             <div>
               <Label>計費類型（請選擇最接近的類型） <span className="text-destructive">*</span></Label>
-              <Select value={claimInfoForm.billingCategory} onValueChange={v => setClaimInfoForm(p => ({ ...p, billingCategory: v }))}>
+              <Select value={claimInfoForm.billingCategory} onValueChange={v => setClaimInfoForm(p => ({ ...p, billingCategory: v as "general" | "special_a" | "special_b" | "special_c" }))}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="general">一般傢俣（沙發、床架、桌椅、櫃子、書架…）</SelectItem>
@@ -706,9 +706,9 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
-              ) : (results)?.length > 0 ? (
+              ) : (results)?.length ?? 0 > 0 ? (
                 <div className="divide-y max-h-60 overflow-y-auto">
-                  {(results).map((pkg: any) => (
+                  {(results)?.map((pkg: any) => (
                     <div key={pkg.id} className="flex items-center justify-between p-3 hover:bg-muted/50">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{pkg.productName || "未命名商品"}</p>

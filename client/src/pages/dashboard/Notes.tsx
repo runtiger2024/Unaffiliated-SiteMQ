@@ -114,7 +114,7 @@ function NotesContent() {
             <div>
               <h1 className="text-2xl font-bold mb-2">{detail.title}</h1>
               <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                <span className="font-medium">{(detail).authorName ?? "匿名"}</span>
+                <span className="font-medium">{(detail as any).userName ?? "匿名"}</span>
                 <span>{formatDateShort(detail.createdAt)}</span>
                 {detail.category && (
                   <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs">

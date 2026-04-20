@@ -298,7 +298,7 @@ function WalletContent() {
                           <button
                             key={opt.value}
                             type="button"
-                            onClick={() => setDepositMethod(opt.value)}
+                            onClick={() => setDepositMethod(opt.value as "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "BANK_TRANSFER")}
                             className={`flex items-center gap-2 p-3 rounded-lg border-2 text-left transition-all ${
                               depositMethod === opt.value
                                 ? "border-primary bg-primary/5"

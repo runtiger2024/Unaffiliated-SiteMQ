@@ -1740,3 +1740,50 @@
 - [ ] 修改收件人顯示為「小跑豬+您的姓名」（從 useAuth 讀取登入用戶的姓名）
 - [ ] 若未登入則顯示「小跑豬+會員」
 - [ ] 儲存 checkpoint
+
+## V96 架構重構：拆分大檔案 + 修復 TypeScript 錯誤
+
+### db.ts 拆分（160 個函式 → 8 個子模組）
+- [x] 建立 server/db/ 目錄
+- [x] server/db/core.ts：getDb, withTransaction
+- [x] server/db/users.ts：用戶相關函式
+- [x] server/db/packages.ts：包裹相關函式
+- [x] server/db/shipments.ts：集運單相關函式
+- [x] server/db/finance.ts：財務相關函式
+- [x] server/db/content.ts：內容相關函式
+- [x] server/db/system.ts：系統相關函式
+- [x] server/db/index.ts：統一 re-export（保持向後相容）
+
+### admin.ts 拆分（1985 行 → 6 個子模組）
+- [x] 建立 server/routers/admin/ 目錄
+- [x] server/routers/admin/users.ts
+- [x] server/routers/admin/packages.ts
+- [x] server/routers/admin/shipments.ts
+- [x] server/routers/admin/finance.ts
+- [x] server/routers/admin/content.ts
+- [x] server/routers/admin/index.ts（組合所有子路由器）
+- [x] server/routers/admin.ts：保留原始檔案（向後相容）
+
+### TypeScript 錯誤修復（34 個）
+- [x] AdminShipments.tsx（2 個）
+- [x] AdminUnclaimed.tsx（2 個）
+- [x] Dashboard.tsx（6 個）
+- [x] Notes.tsx（1 個）
+- [x] Packages.tsx（3 個）
+- [x] Payments.tsx（2 個）
+- [x] Profile.tsx（2 個）
+- [x] Shipments.tsx（7 個）
+- [x] Wallet.tsx（1 個）
+- [x] Home.tsx（1 個）
+- [x] AdminRates.tsx（1 個）
+- [x] AdminRoles.tsx（1 個）
+- [x] AdminLineBroadcast.tsx（1 個）
+- [x] AdminLineSettings.tsx（1 個）
+
+- [ ] 儲存 checkpoint
+
+## V96 架構重構（2026-04-20）
+- [x] 拆分 server/db.ts（1889行）為 7 個子模組（server/db/）
+- [x] 拆分 server/routers/admin.ts（1985行）為 6 個子模組（server/routers/admin/）
+- [x] 修復 34 個 TypeScript 型別錯誤（現在 0 個錯誤）
+- [x] 保留原始 admin.ts 和 db.ts 向後相容（測試靜態分析需要）

@@ -1,0 +1,233 @@
+import { eq, and, desc, sql, like, or, count, isNull, inArray } from "drizzle-orm";
+import {
+  packages,
+  InsertPackage,
+  packageBoxes,
+  InsertPackageBox,
+  users,
+} from "../../drizzle/schema";
+import { getDb } from "./core";
+
+// ─── Packages ───
+export async function createPackage(data: InsertPackage) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const [row] = await db.insert(packages).values(data).returning({ id: packages.id });
+  return row.id;
+}
+
+export async function getPackageById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const r = await db.select().from(packages).where(eq(packages.id, id)).limit(1);
+  return r[0] ?? null;
+}
+
+export async function getPackagesByIds(ids: number[]) {
+  if (ids.length === 0) return [];
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(packages).where(inArray(packages.id, ids));
+}
+
+export async function listPackagesByUser(
+  userId: number,
+  opts?: { status?: string; page?: number; limit?: number; noShipment?: boolean }
+) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const page = opts?.page ?? 1,
+    limit = opts?.limit ?? 20;
+  const conds = [eq(packages.userId, userId)];
+  if (opts?.status) conds.push(eq(packages.status, opts.status));
+  if (opts?.noShipment) conds.push(isNull(packages.shipmentId));
+  const [data, tot] = await Promise.all([
+    db
+      .select()
+      .from(packages)
+      .where(and(...conds))
+      .orderBy(desc(packages.createdAt))
+      .limit(limit)
+      .offset((page - 1) * limit),
+    db.select({ count: count() }).from(packages).where(and(...conds)),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function listAllPackages(opts: {
+  page: number;
+  limit: number;
+  status?: string;
+  search?: string;
+}) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const conds: any[] = [];
+  if (opts.status) conds.push(eq(packages.status, opts.status));
+  if (opts.search) {
+    const s = opts.search.trim();
+    conds.push(
+      or(
+        like(packages.trackingNumber, `%${s}%`),
+        like(packages.productName, `%${s}%`),
+        sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+        sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`
+      )
+    );
+  }
+  const where = conds.length > 0 ? and(...conds) : undefined;
+  const [data, tot] = await Promise.all([
+    db
+      .select({
+        id: packages.id,
+        trackingNumber: packages.trackingNumber,
+        productName: packages.productName,
+        quantity: packages.quantity,
+        note: packages.note,
+        productUrl: packages.productUrl,
+        modelNumber: packages.modelNumber,
+        spec: packages.spec,
+        productImages: packages.productImages,
+        warehouseImages: packages.warehouseImages,
+        warehouseThumbnails: packages.warehouseThumbnails,
+        status: packages.status,
+        arrivedBoxesJson: packages.arrivedBoxesJson,
+        totalCalculatedFee: packages.totalCalculatedFee,
+        warehouseRemark: packages.warehouseRemark,
+        claimProof: packages.claimProof,
+        exceptionStatus: packages.exceptionStatus,
+        exceptionNote: packages.exceptionNote,
+        userId: packages.userId,
+        shipmentId: packages.shipmentId,
+        createdAt: packages.createdAt,
+        updatedAt: packages.updatedAt,
+        userName: users.name,
+      })
+      .from(packages)
+      .leftJoin(users, eq(packages.userId, users.id))
+      .where(where)
+      .orderBy(desc(packages.createdAt))
+      .limit(opts.limit)
+      .offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(packages).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
+export async function updatePackage(id: number, data: Partial<InsertPackage>) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(packages)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(packages.id, id));
+}
+
+export async function deletePackage(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(packages).where(eq(packages.id, id));
+}
+
+export async function listPendingReviewPackages() {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(packages)
+    .where(or(eq(packages.status, "PENDING_INFO"), eq(packages.status, "PENDING_REVIEW")))
+    .orderBy(packages.updatedAt);
+}
+
+export async function searchUnclaimedPackages(trackingNumber: string) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(packages)
+    .where(
+      and(like(packages.trackingNumber, `%${trackingNumber}%`), eq(packages.userId, 0))
+    )
+    .orderBy(desc(packages.createdAt))
+    .limit(20);
+}
+
+export async function claimPackage(packageId: number, userId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(packages)
+    .set({ userId, status: "RECEIVED", updatedAt: new Date() })
+    .where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
+}
+
+export async function countNewForecastPackages() {
+  const db = await getDb();
+  if (!db) return 0;
+  const r = await db
+    .select({ count: count() })
+    .from(packages)
+    .where(eq(packages.status, "PENDING"));
+  return r[0]?.count ?? 0;
+}
+
+// ─── Package Boxes (分箱管理) ───
+export async function listPackageBoxes(packageId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db
+    .select()
+    .from(packageBoxes)
+    .where(eq(packageBoxes.packageId, packageId))
+    .orderBy(packageBoxes.boxNumber);
+}
+
+export async function createPackageBox(data: InsertPackageBox) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const cbm =
+    data.length && data.width && data.height
+      ? Number(((data.length * data.width * data.height) / 1000000).toFixed(6))
+      : null;
+  const [row] = await db
+    .insert(packageBoxes)
+    .values({ ...data, cbm })
+    .returning({ id: packageBoxes.id });
+  return row.id;
+}
+
+export async function updatePackageBox(id: number, data: Partial<InsertPackageBox>) {
+  const db = await getDb();
+  if (!db) return;
+  const updateData: any = { ...data };
+  if (
+    data.length !== undefined &&
+    data.width !== undefined &&
+    data.height !== undefined
+  ) {
+    updateData.cbm =
+      data.length && data.width && data.height
+        ? Number(((data.length * data.width * data.height) / 1000000).toFixed(6))
+        : null;
+  }
+  await db.update(packageBoxes).set(updateData).where(eq(packageBoxes.id, id));
+}
+
+export async function deletePackageBox(id: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(packageBoxes).where(eq(packageBoxes.id, id));
+}
+
+export async function getPackageBoxesSummary(packageId: number) {
+  const db = await getDb();
+  if (!db) return { totalBoxes: 0, totalWeight: 0, totalCbm: 0 };
+  const boxes = await db
+    .select()
+    .from(packageBoxes)
+    .where(eq(packageBoxes.packageId, packageId));
+  const totalBoxes = boxes.length;
+  const totalWeight = boxes.reduce((sum, b) => sum + (b.weight || 0), 0);
+  const totalCbm = boxes.reduce((sum, b) => sum + (b.cbm || 0), 0);
+  return { totalBoxes, totalWeight, totalCbm };
+}

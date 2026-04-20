@@ -34,7 +34,7 @@ function AdminUnclaimedContent() {
 
   // Review dialog state
   const [reviewPkg, setReviewPkg] = useState<any>(null);
-  const [reviewBillingCategory, setReviewBillingCategory] = useState("general");
+  const [reviewBillingCategory, setReviewBillingCategory] = useState<"general" | "special_a" | "special_b" | "special_c">("general");
   const [reviewNote, setReviewNote] = useState("");
 
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
@@ -429,7 +429,7 @@ function AdminUnclaimedContent() {
               </div>
               <div>
                 <Label>確認計費類型 <span className="text-destructive">*</span></Label>
-                <Select value={reviewBillingCategory} onValueChange={setReviewBillingCategory}>
+                <Select value={reviewBillingCategory} onValueChange={v => setReviewBillingCategory(v as "general" | "special_a" | "special_b" | "special_c")}>
                   <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="general">一般傢俱（沙發、床架、桌椅、櫃子、書架…）</SelectItem>

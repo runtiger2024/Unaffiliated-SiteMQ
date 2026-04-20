@@ -40,6 +40,7 @@ interface CategoryRate {
   description?: string;
   weightRate: number;
   volumeRate: number;
+  color?: string;
 }
 
 function createEmptyItem(id: number): ItemData {

@@ -344,10 +344,11 @@ export const shipmentsRouter = router({
         packageIds: z.array(z.number()).min(1),
         usePoints: z.number().min(0).default(0),
         disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
+        origin: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, paymentMethod, usePoints, disclaimerAgreed, ...shipmentData } = input;
+      const { packageIds, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, ...shipmentData } = input;
       const userId = ctx.user.id;
       const isWalletPay = paymentMethod === "WALLET";
       const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
@@ -514,7 +515,7 @@ export const shipmentsRouter = router({
             paymentMethod: ecpayMethodMap[paymentMethod] as any,
             status: "pending",
           });
-          const origin = (input as any).origin || "";
+          const origin = inputOrigin || "";
           const returnUrl = `${origin}/api/ecpay/return`;
           const clientBackUrl = `${origin}/dashboard/shipments?payment=result&shipmentNo=${shipmentNo}`;
           const orderResultUrl = `${origin}/api/ecpay/result`;
@@ -566,7 +567,7 @@ export const shipmentsRouter = router({
               event: "new_shipment_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `${(input as any).origin || ""}/admin/shipments`,
+              actionUrl: `${inputOrigin || ""}/admin/shipments`,
             }).catch(err => console.error("[LINE Push] Admin notify failed:", err));
           }
         }

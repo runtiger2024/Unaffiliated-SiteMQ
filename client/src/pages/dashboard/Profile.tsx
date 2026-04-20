@@ -248,7 +248,7 @@ function BasicProfileTab() {
                   <Button
                     variant="ghost" size="icon" className="h-6 w-6"
                     onClick={() => {
-                      navigator.clipboard.writeText((user).memberNo);
+                      navigator.clipboard.writeText((user).memberNo ?? "");
                       toast.success("會員編號已複製");
                     }}
                   >
@@ -272,7 +272,7 @@ function BasicProfileTab() {
                       variant="ghost" size="icon" className="h-6 w-6"
                       title="複製推薦碼"
                       onClick={() => {
-                        const code = (user).memberNo || (user).referralCode;
+                        const code = (user).memberNo || (user).referralCode || "";
                         navigator.clipboard.writeText(code);
                         toast.success("推薦碼已複製");
                       }}

@@ -1,0 +1,389 @@
+/**
+ * server/routers/admin/packages.ts
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Admin procedures for package management:
+ *   list, create, update, delete, batchUpdateStatus, batchDelete,
+ *   boxes (CRUD), reviewClaim, listPendingReview
+ */
+
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { adminProcedure, router } from "../../_core/trpc";
+import { sendLinePush } from "../../linePush";
+import {
+  listAllPackages,
+  getPackageById,
+  updatePackage,
+  deletePackage,
+  createPackage,
+  getPackagesByIds,
+  createPackageBox,
+  listPackageBoxes,
+  updatePackageBox,
+  deletePackageBox,
+  listPendingReviewPackages,
+  getUserById,
+  createActivityLog,
+} from "../../db";
+import { logger } from "../../utils/logger";
+
+export const packagesRouter = router({
+  list: adminProcedure
+    .input(
+      z.object({
+        page: z.number().min(1).default(1),
+        limit: z.number().min(1).max(100).default(20),
+        status: z.string().optional(),
+        search: z.string().optional(),
+      })
+    )
+    .query(({ input }) => listAllPackages(input)),
+
+  create: adminProcedure
+    .input(
+      z.object({
+        userId: z.number(),
+        trackingNumber: z.string().min(1),
+        productName: z.string().min(1),
+        quantity: z.number().min(1).default(1),
+        note: z.string().optional(),
+        productUrl: z.string().optional(),
+        modelNumber: z.string().optional(),
+        spec: z.string().optional(),
+        status: z.string().default("RECEIVED"),
+        warehouseImages: z.array(z.string()).optional(),
+        boxLength: z.number().positive().optional(),
+        boxWidth: z.number().positive().optional(),
+        boxHeight: z.number().positive().optional(),
+        boxWeight: z.number().positive().optional(),
+        boxes: z
+          .array(
+            z.object({
+              length: z.number().positive().optional(),
+              width: z.number().positive().optional(),
+              height: z.number().positive().optional(),
+              weight: z.number().positive().optional(),
+            })
+          )
+          .optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { boxLength, boxWidth, boxHeight, boxWeight, boxes, ...packageData } = input;
+      const id = await createPackage({
+        ...packageData,
+        warehouseImages: packageData.warehouseImages ?? [],
+      } as any);
+      if (boxes && boxes.length > 0) {
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (b.length || b.width || b.height || b.weight) {
+            await createPackageBox({
+              packageId: id,
+              boxNumber: i + 1,
+              length: b.length ?? null,
+              width: b.width ?? null,
+              height: b.height ?? null,
+              weight: b.weight ?? null,
+            } as any);
+          }
+        }
+      } else if (boxLength || boxWidth || boxHeight || boxWeight) {
+        await createPackageBox({
+          packageId: id,
+          boxNumber: 1,
+          length: boxLength ?? null,
+          width: boxWidth ?? null,
+          height: boxHeight ?? null,
+          weight: boxWeight ?? null,
+        } as any);
+      }
+      await createActivityLog({
+        action: "CREATE_PACKAGE",
+        targetId: String(id),
+        details: JSON.stringify({ trackingNumber: input.trackingNumber, userId: input.userId }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true, id };
+    }),
+
+  update: adminProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        userId: z.number().optional(),
+        trackingNumber: z.string().optional(),
+        productName: z.string().optional(),
+        quantity: z.number().optional(),
+        note: z.string().optional(),
+        productUrl: z.string().optional(),
+        modelNumber: z.string().optional(),
+        spec: z.string().optional(),
+        status: z.string().optional(),
+        warehouseRemark: z.string().optional(),
+        warehouseImages: z.array(z.string()).optional(),
+        warehouseThumbnails: z.array(z.string()).optional(),
+        arrivedBoxesJson: z.any().optional(),
+        totalCalculatedFee: z.number().optional(),
+        exceptionStatus: z.string().optional(),
+        exceptionNote: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const { id, ...data } = input;
+      const pkgBefore = data.status === "RECEIVED" ? await getPackageById(id) : null;
+      const wasNotReceived = pkgBefore?.status !== "RECEIVED";
+      await updatePackage(id, data as any);
+      await createActivityLog({
+        action: "UPDATE_PACKAGE",
+        targetId: String(id),
+        details: JSON.stringify(data),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      const notifyUserId = data.userId ?? pkgBefore?.userId;
+      if (data.status === "RECEIVED" && wasNotReceived && notifyUserId && notifyUserId !== 0) {
+        try {
+          const user = await getUserById(notifyUserId);
+          if (user?.lineUserId) {
+            const trackingNo = pkgBefore?.trackingNumber || `#${id}`;
+            const productName = pkgBefore?.productName || "";
+            await sendLinePush({
+              lineUserId: user.lineUserId,
+              event: "package_received",
+              userId: notifyUserId,
+              message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+            });
+          }
+        } catch (err) {
+          logger.error("LINE Push", "Failed to send package_received push", err);
+        }
+      }
+      return { success: true };
+    }),
+
+  delete: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.id);
+      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.shipmentId)
+        throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹請先從集運單中移除" });
+      await deletePackage(input.id);
+      await createActivityLog({
+        action: "DELETE_PACKAGE",
+        targetId: String(input.id),
+        details: JSON.stringify({
+          trackingNumber: pkg.trackingNumber,
+          status: pkg.status,
+          userId: pkg.userId,
+        }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true };
+    }),
+
+  batchUpdateStatus: adminProcedure
+    .input(
+      z.object({
+        ids: z.array(z.number()).min(1).max(500),
+        status: z.string(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const pkgs = await getPackagesByIds(input.ids);
+      let updated = 0;
+      for (const pkg of pkgs) {
+        const wasNotReceived = pkg.status !== "RECEIVED";
+        await updatePackage(pkg.id, { status: input.status } as any);
+        updated++;
+        if (input.status === "RECEIVED" && wasNotReceived && pkg.userId) {
+          try {
+            const user = await getUserById(pkg.userId);
+            if (user?.lineUserId) {
+              const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
+              const productName = pkg.productName || "";
+              await sendLinePush({
+                lineUserId: user.lineUserId,
+                event: "package_received",
+                userId: pkg.userId,
+                message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+              });
+            }
+          } catch (err) {
+            logger.error("LINE Push", "Failed to send package_received push", err);
+          }
+        }
+      }
+      await createActivityLog({
+        action: "BATCH_UPDATE_PACKAGE_STATUS",
+        targetId: String(input.ids.length) + "_packages",
+        details: JSON.stringify({ ids: input.ids, count: updated, status: input.status }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true, updated };
+    }),
+
+  batchDelete: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      const pkgs = await getPackagesByIds(input.ids);
+      let deleted = 0;
+      const skipped: number[] = [];
+      for (const pkg of pkgs) {
+        if (pkg.shipmentId) {
+          skipped.push(pkg.id);
+          continue;
+        }
+        await deletePackage(pkg.id);
+        deleted++;
+      }
+      await createActivityLog({
+        action: "BATCH_DELETE_PACKAGES",
+        targetId: String(input.ids.length) + "_packages",
+        details: JSON.stringify({ ids: input.ids, deleted, skipped: skipped.length }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true, deleted, skipped: skipped.length };
+    }),
+
+  boxes: router({
+    list: adminProcedure
+      .input(z.object({ packageId: z.number() }))
+      .query(({ input }) => listPackageBoxes(input.packageId)),
+
+    create: adminProcedure
+      .input(
+        z.object({
+          packageId: z.number(),
+          boxNumber: z.number().min(1).optional(),
+          length: z.number().positive().optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+          weight: z.number().positive().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const existingBoxes = await listPackageBoxes(input.packageId);
+        const boxNumber = input.boxNumber ?? existingBoxes.length + 1;
+        const id = await createPackageBox({ ...input, boxNumber } as any);
+        await createActivityLog({
+          action: "CREATE_BOX",
+          targetId: String(input.packageId),
+          details: JSON.stringify({ boxNumber }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true, id };
+      }),
+
+    update: adminProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          length: z.number().positive().optional(),
+          width: z.number().positive().optional(),
+          height: z.number().positive().optional(),
+          weight: z.number().positive().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...data } = input;
+        await updatePackageBox(id, data as any);
+        await createActivityLog({
+          action: "UPDATE_BOX",
+          targetId: String(id),
+          details: JSON.stringify(data),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true };
+      }),
+
+    delete: adminProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await deletePackageBox(input.id);
+        await createActivityLog({
+          action: "DELETE_BOX",
+          targetId: String(input.id),
+          details: "",
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        return { success: true };
+      }),
+  }),
+
+  reviewClaim: adminProcedure
+    .input(
+      z.object({
+        packageId: z.number(),
+        billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]),
+        action: z.enum(["approve", "reject"]),
+        rejectReason: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.packageId);
+      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.status !== "PENDING_REVIEW")
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹不在待審核狀態" });
+      if (input.action === "approve") {
+        await updatePackage(input.packageId, {
+          billingCategory: input.billingCategory,
+          status: "ARRIVED",
+          claimReviewStatus: "approved",
+        });
+        await createActivityLog({
+          action: "APPROVE_CLAIM_REVIEW",
+          targetId: String(input.packageId),
+          details: JSON.stringify({ billingCategory: input.billingCategory }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        try {
+          const user = await getUserById(pkg.userId);
+          if (user?.lineUserId) {
+            await sendLinePush({
+              lineUserId: user.lineUserId,
+              event: "claim_review_approved",
+              userId: pkg.userId,
+              message: `✅ 包裹認領審核通過\n\n物流單號：${pkg.trackingNumber}\n計費類型已確認，包裹已到倉，可安排集運單`,
+            });
+          }
+        } catch {}
+      } else {
+        await updatePackage(input.packageId, {
+          status: "PENDING_INFO",
+          claimReviewStatus: "rejected",
+          exceptionNote: input.rejectReason,
+        });
+        await createActivityLog({
+          action: "REJECT_CLAIM_REVIEW",
+          targetId: String(input.packageId),
+          details: JSON.stringify({ reason: input.rejectReason }),
+          userId: ctx.user.id,
+          userEmail: ctx.user.email ?? "",
+        });
+        try {
+          const user = await getUserById(pkg.userId);
+          if (user?.lineUserId) {
+            await sendLinePush({
+              lineUserId: user.lineUserId,
+              event: "claim_review_rejected",
+              userId: pkg.userId,
+              message: `⚠️ 包裹認領審核需修正\n\n物流單號：${pkg.trackingNumber}\n${input.rejectReason ? `原因：${input.rejectReason}\n` : ""}請重新補充商品資訊`,
+            });
+          }
+        } catch {}
+      }
+      return { success: true };
+    }),
+
+  listPendingReview: adminProcedure.query(() => listPendingReviewPackages()),
+});

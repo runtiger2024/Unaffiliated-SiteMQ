@@ -155,7 +155,7 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(`匯出失敗: ${e.message}`),
   });
 
-  const items = (data as { data: unknown[]; total: number } | undefined)?.data ?? [];
+  const items = (data as { data: { id: number; status: string; [key: string]: unknown }[]; total: number } | undefined)?.data ?? [];
   const total = (data as { data: unknown[]; total: number } | undefined)?.total ?? 0;
 
   const DELETABLE = ["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"];
@@ -283,7 +283,7 @@ function AdminShipmentsContent() {
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
-                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget });
+                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget as "PENDING" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" });
                   }}
                 >
                   {batchUpdateStatusMutation.isPending ? (

@@ -172,7 +172,7 @@ function ShipmentsContent() {
     }
   };
 
-  const items = (data as PaginatedResponse<(typeof items)[0]>)?.data ?? [];
+  const items: any[] = (data as PaginatedResponse<any> | undefined)?.data ?? [];
   const total = (data as PaginatedResponse<unknown>)?.total ?? 0;
 
   // Fetch disclaimer clauses dynamically from backend
@@ -432,7 +432,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
     onError: (e) => toast.error(e.message),
   });
 
-  const availPkgs = useMemo(() => (availablePackages as PaginatedResponse<(typeof availPkgs)[0]> | undefined)?.data ?? [], [availablePackages]);
+  const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = walletData ? parseFloat(walletData.balance as string) : 0;
 
   // When moving to preview step, call the preview API
@@ -1450,11 +1450,11 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* Packages */}
-      {detail.packages?.length > 0 && (
+      {(detail.packages?.length ?? 0) > 0 && (
         <div className="border rounded-lg p-4">
-          <h4 className="font-medium text-sm mb-2">包含包裹 ({detail.packages.length} 件)</h4>
+          <h4 className="font-medium text-sm mb-2">包含包裹 ({detail.packages?.length ?? 0} 件)</h4>
           <div className="space-y-3">
-            {detail.packages.map((pkg: any) => (
+            {detail.packages?.map((pkg: any) => (
               <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
                 <div className="flex items-center gap-2 text-sm">
                   <Package className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -1564,7 +1564,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         <div className="border rounded-lg p-4 border-blue-200 bg-blue-50 space-y-3">
           <p className="text-sm text-blue-700">⏳ 等待您完成付款，付款後系統將自動確認，無需上傳憑證。</p>
           {/* 綠界支付：若客戶不小心關閉綠界視窗，可重新取得付款連結 */}
-          {["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(detail.paymentMethod) && (
+          {["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(detail.paymentMethod ?? "") && (
             <div className="flex items-center gap-2">
               <p className="text-xs text-blue-600">如果您不小心關閉了綠界付款視窗，可點擊下方按鈕重新進入付款頁面。</p>
               <Button

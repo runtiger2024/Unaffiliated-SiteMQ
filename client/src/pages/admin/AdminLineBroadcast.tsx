@@ -230,7 +230,7 @@ function CreateBroadcastDialog({ onClose, onCreated }: { onClose: () => void; on
     message: "",
     imageUrl: "",
     targetType: "all" as "all" | "specific" | "level",
-    targetFilter: {},
+    targetFilter: {} as { level?: string; userId?: number },
   });
 
   const createMutation = trpc.admin.lineBroadcast.create.useMutation({
