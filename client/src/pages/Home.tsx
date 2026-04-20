@@ -394,6 +394,10 @@ function WarehouseCard({ info }: { info: any }) {
           <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
           <span><strong>重要：</strong>請務必在收件人後方加上您的會員姓名或 ID，以免包裹無法識別。</span>
         </div>
+        <div className="flex items-start gap-2 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 text-red-800 dark:text-red-300 rounded-lg p-2.5 text-xs">
+          <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-red-500" />
+          <span><strong>提醒：</strong>請在購物平台中【關閉】號碼保護功能，避免入庫時無法正確顯示您的收件資訊，造成無法入庫。</span>
+        </div>
       </div>
     </div>
   );

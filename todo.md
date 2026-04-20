@@ -1739,7 +1739,7 @@
 - [ ] 找出主頁家具倉庫地址卡片的收件人顯示位置
 - [ ] 修改收件人顯示為「小跑豬+您的姓名」（從 useAuth 讀取登入用戶的姓名）
 - [ ] 若未登入則顯示「小跑豬+會員」
-- [ ] 儲存 checkpoint
+- [x] 儲存 checkpoint
 
 ## V96 架構重構：拆分大檔案 + 修復 TypeScript 錯誤
 
@@ -1780,7 +1780,7 @@
 - [x] AdminLineBroadcast.tsx（1 個）
 - [x] AdminLineSettings.tsx（1 個）
 
-- [ ] 儲存 checkpoint
+- [x] 儲存 checkpoint
 
 ## V96 架構重構（2026-04-20）
 - [x] 拆分 server/db.ts（1889行）為 7 個子模組（server/db/）
