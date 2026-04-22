@@ -193,17 +193,17 @@ export default function AdminInvoices() {
 
   const handleIssueSubmit = () => {
     const amt = Number(issueForm.amount);
-    if (!issueForm.orderId || !issueForm.description || !amt) {
-      toast.error("請填寫訂單編號、品項說明和金額");
+    if (!issueForm.orderId || !amt) {
+      toast.error("請填寫訂單編號和金額");
       return;
     }
     issueMutation.mutate({
       orderId: issueForm.orderId,
-      buyerIdentifier: issueForm.buyerIdentifier || undefined,
-      buyerName: issueForm.buyerName || undefined,
-      buyerEmail: issueForm.buyerEmail || undefined,
-      mainRemark: issueForm.mainRemark || undefined,
-      items: [{ description: issueForm.description, quantity: 1, unitPrice: amt, amount: amt }],
+      buyerIdentifier: issueForm.buyerIdentifier || "",
+      buyerName: issueForm.buyerName || "",
+      buyerEmail: issueForm.buyerEmail || "",
+      mainRemark: issueForm.mainRemark || "",
+      items: [{ description: "理貨費", quantity: 1, unitPrice: amt, amount: amt }],
     });
   };
 
@@ -521,11 +521,10 @@ export default function AdminInvoices() {
             </div>
             <div>
               <Label className="mb-1 block">品項說明 <span className="text-destructive">*</span></Label>
-              <Input
-                placeholder="例：集運服務費用"
-                value={issueForm.description}
-                onChange={(e) => setIssueForm(f => ({ ...f, description: e.target.value }))}
-              />
+              <div className="px-3 py-2 border border-input rounded-md bg-muted text-sm">
+                理貨費
+              </div>
+              <input type="hidden" value="理貨費" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -566,7 +565,7 @@ export default function AdminInvoices() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setIssueDialog(false)}>取消</Button>
             <Button
-              disabled={!issueForm.orderId || !issueForm.description || !issueForm.amount || issueMutation.isPending}
+              disabled={!issueForm.orderId || !issueForm.amount || issueMutation.isPending}
               onClick={handleIssueSubmit}
             >
               {issueMutation.isPending ? "開立中..." : "確認開立"}
