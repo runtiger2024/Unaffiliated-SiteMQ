@@ -1,16 +1,19 @@
 {
+  "id": "com.runpiggy.app",
   "name": "小跑豬海運 Piggy Express",
   "short_name": "小跑豬",
   "description": "台灣最便利的集運代購服務。即時運費試算、透明報價、安全包裝、快速送達。",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
   "orientation": "portrait",
   "background_color": "#ffffff",
   "theme_color": "#2563eb",
   "lang": "zh-TW",
   "dir": "ltr",
-  "categories": ["shopping", "logistics"],
+  "categories": ["shopping", "logistics", "utilities"],
+  "iarc_rating_id": "e84b072d-71b3-4d3e-86ae-31a8ce4e53b7",
   "icons": [
     {
       "src": "/icon-192.png",
@@ -31,6 +34,22 @@
       "purpose": "any"
     }
   ],
+  "screenshots": [
+    {
+      "src": "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/screenshot-home-clean_0250ab98.png",
+      "sizes": "720x1220",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "小跑豬海運首頁 - 運費試算"
+    },
+    {
+      "src": "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/screenshot-quote-clean_12a0cce7.png",
+      "sizes": "720x1220",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "運費試算頁面 - 即時計算海運費用"
+    }
+  ],
   "shortcuts": [
     {
       "name": "運費試算",
@@ -47,6 +66,12 @@
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
     }
   ],
-  "screenshots": [],
-  "prefer_related_applications": false
+  "prefer_related_applications": false,
+  "related_applications": [
+    {
+      "platform": "play",
+      "url": "https://play.google.com/store/apps/details?id=com.runpiggy.app",
+      "id": "com.runpiggy.app"
+    }
+  ]
 }

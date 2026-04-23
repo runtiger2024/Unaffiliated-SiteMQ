@@ -1814,3 +1814,11 @@
 - [ ] 使用者：部署到 Render 後，前往 PWABuilder.com 輸入 https://run-piggy.com/ 打包 APK
 - [ ] 使用者：取得 SHA-256 fingerprint 後，更新 assetlinksRoute.ts 並重新部署
 - [ ] 使用者：上架 Google Play Store
+
+## PWA APP 截圖 & Google Play 上架教學（2026-04-23）
+- [x] 截圖網站主要頁面（手機版 720x1280）
+- [x] 上傳截圖至 CDN
+- [x] 更新 manifest.json 加入 screenshots 欄位
+- [x] 更新 manifest.json 加入 IARC 年齡分級相關欄位
+- [x] 撰寫完整 Google Play 上架教學文件
+- [x] 儲存 checkpoint
