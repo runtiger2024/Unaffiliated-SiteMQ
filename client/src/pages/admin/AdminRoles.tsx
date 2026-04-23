@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ShieldCheck, Loader2, Plus, Edit, Trash2, Users, KeyRound } from "lucide-react";
+import { ShieldCheck, Loader2, Plus, Edit, Trash2, Users, KeyRound, Warehouse } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PERMISSION_GROUPS, PERMISSION_LABELS, type PermissionModule } from "../../../../shared/permissions";
@@ -36,6 +36,14 @@ function AdminRolesContent() {
 
   const utils = trpc.useUtils();
   const { data: roles, isLoading } = trpc.adminRoles.list.useQuery();
+
+  const seedWarehouseRoleMutation = trpc.warehouse.seedWarehouseRole.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      utils.adminRoles.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const upsertMutation = trpc.adminRoles.upsert.useMutation({
     onSuccess: () => {
@@ -105,7 +113,22 @@ function AdminRolesContent() {
           <h1 className="text-2xl font-bold tracking-tight">角色權限管理</h1>
           <p className="text-muted-foreground">建立管理員角色並分配功能模組存取權限</p>
         </div>
-        <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增角色</Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => seedWarehouseRoleMutation.mutate()}
+            disabled={seedWarehouseRoleMutation.isPending}
+            className="gap-2 text-amber-700 border-amber-300 hover:bg-amber-50"
+          >
+            {seedWarehouseRoleMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Warehouse className="h-4 w-4" />
+            )}
+            建立倉庫員工角色
+          </Button>
+          <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增角色</Button>
+        </div>
       </div>
 
       {isLoading ? (

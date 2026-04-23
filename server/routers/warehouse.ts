@@ -16,6 +16,7 @@ import {
   getUserById,
   createActivityLog,
   listAllPackages,
+  upsertAdminRole,
 } from "../db";
 import { getDb } from "../db";
 import { packages, users } from "../../drizzle/schema";
@@ -153,6 +154,7 @@ export const warehouseRouter = router({
         packageId: z.number().int().positive(),
         warehouseRemark: z.string().max(500).optional(),
         forceIn: z.boolean().default(false), // 強制入庫（即使已入庫也重新標記）
+        photoUrl: z.string().url().optional(), // 入庫照片 S3 URL
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -183,6 +185,11 @@ export const warehouseRouter = router({
       };
       if (input.warehouseRemark !== undefined) {
         updateData.warehouseRemark = input.warehouseRemark;
+      }
+      // 入庫照片：追加到 warehouseImages 陣列
+      if (input.photoUrl) {
+        const existingImages: string[] = (pkg as any).warehouseImages ?? [];
+        updateData.warehouseImages = [...existingImages, input.photoUrl];
       }
 
       await updatePackage(pkg.id, updateData);
@@ -286,5 +293,51 @@ export const warehouseRouter = router({
       ]);
 
       return { data, total: tot[0]?.count ?? 0 };
+    }),
+
+  /**
+   * 上傳入庫照片（接收 base64 圖片，上傳至 S3/Cloudinary 並回傳 URL）
+   */
+  uploadPhoto: adminProcedure
+    .input(
+      z.object({
+        base64: z.string().min(1), // data:image/jpeg;base64,... 或純 base64
+        mimeType: z.string().default("image/jpeg"),
+        packageId: z.number().int().positive().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { storagePut } = await import("../storage");
+      const suffix = Math.random().toString(36).slice(2, 8);
+      const ext = input.mimeType.split("/")[1] ?? "jpg";
+      const key = `warehouse-photos/${Date.now()}-${suffix}.${ext}`;
+      // base64 可能包含 data URL 前置，也可能是純 base64
+      const dataUrl = input.base64.startsWith("data:")
+        ? input.base64
+        : `data:${input.mimeType};base64,${input.base64}`;
+      const { url } = await storagePut(key, dataUrl, input.mimeType);
+      return { url };
+    }),
+
+  /**
+   * 建立倉庫員工專屬角色
+   * - 自動建立「倉庫員工」角色，只包含 WAREHOUSE_SCAN + PACKAGES 權限
+   * - 若同名角色已存在則更新權限
+   */
+  seedWarehouseRole: adminProcedure
+    .mutation(async ({ ctx }) => {
+      const roleId = await upsertAdminRole({
+        name: "倉庫員工",
+        permissions: ["warehouse_scan", "packages"],
+        isActive: true,
+      });
+      await createActivityLog({
+        action: "SEED_WAREHOUSE_ROLE",
+        targetId: String(roleId),
+        details: JSON.stringify({ roleName: "倉庫員工", permissions: ["warehouse_scan", "packages"] }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+      return { success: true, roleId, message: "倉庫員工角色建立/更新成功" };
     }),
 });

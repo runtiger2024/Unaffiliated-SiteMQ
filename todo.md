@@ -1775,7 +1775,7 @@
 - [ ] Shipments.tsx（7 個）
 - [ ] Wallet.tsx（1 個）
 
-- [ ] 儲存 checkpoint
+- [x] 儲存 checkpoint
 
 ## 倉庫掃碼入庫功能（2026-04-23）
 - [x] 後端：新增 `warehouse.scanIn` tRPC procedure（接收物流單號、查找/建立包裹、更新狀態為 RECEIVED）
@@ -1789,3 +1789,16 @@
 - [x] 前端：在 AdminDashboardLayout 加入「掃碼入庫」選單
 - [x] 前端：在 App.tsx 註冊 /admin/warehouse-scan 路由
 - [ ] 儲存 checkpoint
+
+## 倉庫功能擴充 V2（2026-04-23）
+- [x] 後端：warehouse.scanIn 加入 photoUrl 參數（支援入庫照片）
+- [x] 後端：warehouse.uploadPhoto procedure（接收 base64 上傳至 S3）
+- [x] 後端：warehouse.seedWarehouseRole procedure（初始化倉庫員工角色）
+- [x] 後端：packages schema 確認 warehouseImages 欄位存在
+- [x] 前端：WarehouseScan.tsx 加入批量模式切換（自動入庫不彈 Dialog）
+- [x] 前端：WarehouseScan.tsx 批量模式播放提示音（Web Audio API）
+- [x] 前端：WarehouseScan.tsx 確認 Dialog 加入相機拍照功能
+- [x] 前端：WarehouseScan.tsx 拍照後上傳 S3 並傳入 scanIn
+- [x] 前端：AdminRoles.tsx 加入「建立倉庫員工角色」快捷按鈕
+- [x] TypeScript 零錯誤驗證
+- [x] 儲存 checkpoint
