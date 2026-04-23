@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { uploadRouter } from "../uploadRoute";
 import { ecpayCallbackRouter } from "../ecpayCallback";
 import { lineCallbackRouter } from "../lineCallback";
+import { assetlinksRouter } from "../assetlinksRoute";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -65,6 +66,8 @@ async function startServer() {
   app.use(ecpayCallbackRouter);
   // LINE OAuth callback
   app.use(lineCallbackRouter);
+  // TWA domain verification (Android APP)
+  app.use(assetlinksRouter);
   // tRPC API
   app.use(
     "/api/trpc",

@@ -1802,3 +1802,15 @@
 - [x] 前端：AdminRoles.tsx 加入「建立倉庫員工角色」快捷按鈕
 - [x] TypeScript 零錯誤驗證
 - [x] 儲存 checkpoint
+
+## PWA Android APP 打包（2026-04-23）
+- [x] 建立 manifest.json（APP 名稱、圖示、shortcuts、display:standalone）
+- [x] 建立 sw.js Service Worker（Network-first API / Cache-first 靜態資源）
+- [x] 生成 icon-512.png（從 icon-192.png 放大）
+- [x] 建立 assetlinksRoute.ts（Express 端點：/.well-known/assetlinks.json）
+- [x] 更新 index.html：引用 manifest、theme-color、SW 註冊、修正 canonical URL
+- [x] TypeScript 零錯誤驗證
+- [x] 儲存 checkpoint
+- [ ] 使用者：部署到 Render 後，前往 PWABuilder.com 輸入 https://run-piggy.com/ 打包 APK
+- [ ] 使用者：取得 SHA-256 fingerprint 後，更新 assetlinksRoute.ts 並重新部署
+- [ ] 使用者：上架 Google Play Store
