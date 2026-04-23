@@ -4,7 +4,7 @@ android {
     namespace = "com.runpiggy.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.runpiggy.app"
+        applicationId "com.runpiggy.express"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 2
