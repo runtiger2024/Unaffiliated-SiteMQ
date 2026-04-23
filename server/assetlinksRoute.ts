@@ -20,7 +20,7 @@ import { Router } from "express";
 const assetlinksRouter = Router();
 
 const ANDROID_PACKAGE_NAME = "com.runpiggy.express";
-const SHA256_FINGERPRINT = "DD:11:93:04:2A:D5:B0:3D:14:29:87:18:ED:1C:97:F8:36:3E:40:ED:83:1E:B5:3C:E6:6E:7B:12:08:A1:3D:29";
+const SHA256_FINGERPRINT = "62:D2:37:E8:84:0D:7C:D7:B6:46:49:1F:8F:41:63:9D:3A:11:0F:91:E2:02:B7:69:1D:81:0E:95:84:5C:B5:E6";
 
 assetlinksRouter.get("/.well-known/assetlinks.json", (_req, res) => {
   res.setHeader("Content-Type", "application/json");
