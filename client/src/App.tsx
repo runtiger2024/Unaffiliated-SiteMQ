@@ -58,6 +58,7 @@ const AdminInvoiceSettings = lazy(() => import("./pages/admin/AdminInvoiceSettin
 const AdminMemberLevels = lazy(() => import("./pages/admin/AdminMemberLevels"));
 const AdminRoles = lazy(() => import("./pages/admin/AdminRoles"));
 const WarehouseScan = lazy(() => import("./pages/admin/WarehouseScan"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 
 function LoadingFallback() {
   return (
@@ -76,6 +77,7 @@ function Router() {
         <Route path="/quote" component={Quote} />
         <Route path="/about" component={About} />
         <Route path="/news" component={NewsPage} />
+        <Route path="/privacy" component={Privacy} />
 
         {/* User dashboard */}
         <Route path="/dashboard" component={Dashboard} />
