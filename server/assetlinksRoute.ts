@@ -19,9 +19,8 @@ import { Router } from "express";
 
 const assetlinksRouter = Router();
 
-// The fingerprint below is a PLACEHOLDER — replace after getting it from PWABuilder
 const ANDROID_PACKAGE_NAME = "com.runpiggy.app";
-const SHA256_FINGERPRINT = "REPLACE_WITH_YOUR_SHA256_FINGERPRINT_FROM_PWABUILDER";
+const SHA256_FINGERPRINT = "DD:11:93:04:2A:D5:B0:3D:14:29:87:18:ED:1C:97:F8:36:3E:40:ED:83:1E:B5:3C:E6:6E:7B:12:08:A1:3D:29";
 
 assetlinksRouter.get("/.well-known/assetlinks.json", (_req, res) => {
   res.setHeader("Content-Type", "application/json");
