@@ -19,6 +19,7 @@ import { memberLevelsRouter } from "./routers/memberLevels";
 import { adminRolesRouter } from "./routers/adminRoles";
 import { impersonateRouter } from "./routers/impersonate";
 import { packageBoxesRouter } from "./routers/packageBoxes";
+import { warehouseRouter } from "./routers/warehouse";
 
 export const appRouter = router({
   system: systemRouter,
@@ -41,6 +42,7 @@ export const appRouter = router({
   adminRoles: adminRolesRouter,
   impersonate: impersonateRouter,
   packageBoxes: packageBoxesRouter,
+  warehouse: warehouseRouter,
 });
 
 export type AppRouter = typeof appRouter;

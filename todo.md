@@ -1776,3 +1776,16 @@
 - [ ] Wallet.tsx（1 個）
 
 - [ ] 儲存 checkpoint
+
+## 倉庫掃碼入庫功能（2026-04-23）
+- [x] 後端：新增 `warehouse.scanIn` tRPC procedure（接收物流單號、查找/建立包裹、更新狀態為 RECEIVED）
+- [x] 後端：新增 `warehouse.scanLookup` procedure（查詢包裹資訊）
+- [x] 後端：新增 `warehouse.todayHistory` procedure（今日入庫紀錄）
+- [x] 前端：安裝 @zxing/browser 條碼掃描函式庫
+- [x] 前端：建立 `client/src/pages/admin/WarehouseScan.tsx` 掃碼入庫頁面
+- [x] 前端：相機串流 + 即時條碼解析（支援 Code128/QR Code）
+- [x] 前端：掃碼成功後顯示包裹資訊確認 Dialog（物流單號、會員、品名）
+- [x] 前端：確認入庫後更新狀態並顯示成功/失敗回饋
+- [x] 前端：在 AdminDashboardLayout 加入「掃碼入庫」選單
+- [x] 前端：在 App.tsx 註冊 /admin/warehouse-scan 路由
+- [ ] 儲存 checkpoint

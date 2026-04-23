@@ -53,6 +53,7 @@ import {
   ShieldCheck,
   PackagePlus,
   Puzzle,
+  ScanLine,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -81,6 +82,7 @@ const menuItems = [
   { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
+  { icon: ScanLine, label: "掃碼入庫", path: "/admin/warehouse-scan", perm: "warehouse_scan" },
 ];
 
 export default function AdminDashboardLayout({
