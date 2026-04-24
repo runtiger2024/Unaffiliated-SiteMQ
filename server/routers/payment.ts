@@ -9,6 +9,7 @@ import {
   getSettingByKey,
 } from "../db";
 import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
+import { createNewebpayFormHtml } from "../services/newebpay";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 
@@ -27,6 +28,18 @@ async function isEcpayEnabled(): Promise<boolean> {
     return val?.ecpayEnabled !== false;
   } catch {
     return true;
+  }
+}
+
+/** 取得 feature_config 並回傳 newebpayEnabled 狀態（預設 false） */
+async function isNewebpayEnabled(): Promise<boolean> {
+  try {
+    const raw = await getSettingByKey("feature_config");
+    if (!raw) return false;
+    const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
+    return val?.newebpayEnabled === true;
+  } catch {
+    return false;
   }
 }
 
@@ -130,6 +143,59 @@ export const paymentRouter = router({
       });
 
       return { success: true, result };
+    }),
+
+  // ─── 建立藍新金流付款訂單 ───
+  createNewebpayOrder: protectedProcedure
+    .input(z.object({
+      relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
+      relatedId: z.number().optional(),
+      amount: z.number().min(1),
+      paymentType: z.enum(["CREDIT", "VACC", "CVS"]),
+      itemDesc: z.string(),
+      origin: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      // 檢查藍新支付開關
+      if (!(await isNewebpayEnabled())) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "藍新金流功能目前已關閉，請改用其他付款方式" });
+      }
+
+      const merchantOrderNo = generateTradeNo();
+
+      // 付款方式對應
+      const methodMap: Record<string, "credit_card" | "atm" | "cvs_code"> = {
+        CREDIT: "credit_card",
+        VACC: "atm",
+        CVS: "cvs_code",
+      };
+
+      // 儲存付款記錄
+      const paymentId = await createPayment({
+        merchantTradeNo: merchantOrderNo,
+        userId: ctx.user.id,
+        relatedType: input.relatedType,
+        relatedId: input.relatedId ?? null,
+        amount: String(input.amount),
+        paymentMethod: methodMap[input.paymentType],
+        status: "pending",
+        paymentGateway: "newebpay",
+      });
+
+      // 建立藍新付款表單
+      const origin = input.origin.replace(/\/$/, "");
+      const result = await createNewebpayFormHtml({
+        merchantOrderNo,
+        amt: input.amount,
+        itemDesc: input.itemDesc,
+        email: ctx.user.email || "",
+        paymentType: input.paymentType,
+        returnUrl: `${origin}/api/newebpay/return`,
+        notifyUrl: `${origin}/api/newebpay/notify`,
+        clientBackUrl: `${origin}/dashboard/wallet`,
+      });
+
+      return { paymentId, ...result };
     }),
 
   // ─── 建立轉帳支付申請 ───

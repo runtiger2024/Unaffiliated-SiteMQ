@@ -597,6 +597,11 @@ export const payments = pgTable(
     barcode3: varchar("barcode3", { length: 20 }),
     refundAmount: numeric("refundAmount", { precision: 12, scale: 2 }),
     ecpayResponse: json("ecpayResponse").$type<any>(),
+    // ─── 藍新金流欄位 ───
+    newebpayTradeNo: varchar("newebpayTradeNo", { length: 64 }),
+    newebpayResponse: json("newebpayResponse").$type<any>(),
+    // ─── 付款平台識別 ───
+    paymentGateway: varchar("paymentGateway", { length: 32 }).default("ecpay"),
     errorMessage: text("errorMessage"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),

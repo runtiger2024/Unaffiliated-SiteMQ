@@ -1822,3 +1822,42 @@
 - [x] 更新 manifest.json 加入 IARC 年齡分級相關欄位
 - [x] 撰寫完整 Google Play 上架教學文件
 - [x] 儲存 checkpoint
+
+## V16 藍新金流（NewebPay）串接
+
+### 資料庫 Schema
+- [x] payments 表新增 paymentGateway 欄位（ecpay / newebpay）
+- [x] payments 表新增 newebpayTradeNo 欄位（藍新交易序號）
+- [x] payments 表新增 newebpayResponse 欄位（藍新完整回調資料）
+- [x] payments 表新增 bankCode 欄位（ATM 銀行代碼）
+- [x] payments 表新增 vAccount 欄位（ATM 虛擬帳號）
+- [x] payments 表新增 paymentNo 欄位（超商繳費代碼）
+- [x] payments 表新增 expireDate 欄位（繳費期限）
+- [x] 推送資料庫 Schema
+
+### 後端服務
+- [x] 建立 server/services/newebpay.ts（AES-256-CBC 加密/解密、SHA256 TradeSha、表單 HTML 生成）
+- [x] 實作 createNewebpayFormHtml（建立藍新付款表單）
+- [x] 實作 parseNewebpayCallback（解析並驗證藍新回調）
+- [x] 實作 createNewebpayOrder（包裝函式，供 shipments.ts 使用）
+- [x] 支援付款方式：信用卡（CREDIT）、ATM 轉帳（VACC）、超商代碼（CVS）
+
+### 後端路由
+- [x] payment.ts：新增 createNewebpayOrder tRPC procedure（含藍新開關檢查）
+- [x] payment.ts：新增 isNewebpayEnabled() 函式（讀取 feature_config）
+- [x] shipments.ts：新增 NEWEBPAY_CREDIT / NEWEBPAY_VACC / NEWEBPAY_CVS 付款方式
+- [x] shipments.ts：集運單建立時支援藍新金流付款流程
+- [x] 建立 server/newebpayCallback.ts（NotifyURL 後端通知 + ReturnURL 前端重導）
+- [x] 在 server/_core/index.ts 掛載藍新回調路由
+
+### 支付方式開關
+- [x] 管理後台：AdminEcpaySettings.tsx 整合支付方式開關（4 個開關：綠界/藍新/銀行轉帳/錢包）
+- [x] 管理後台：藍新金流設定頁面（商店代號、HashKey、HashIV、環境模式）
+- [x] 管理後台：正式/測試環境切換開關
+- [x] 管理後台：各付款方式啟用/停用 Switch 開關
+
+### 前端付款流程
+- [x] Wallet.tsx：儲值頁面新增藍新金流付款方式選項（信用卡/ATM/超商）
+- [x] Shipments.tsx：集運單建立新增藍新金流付款方式選項
+- [x] Shipments.tsx：handleSubmit 支援藍新金流回調（newebpayResult）
+- [x] 撰寫 v16-newebpay.test.ts（27 個測試全部通過）

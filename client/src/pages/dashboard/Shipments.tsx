@@ -363,7 +363,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   const [deliveryRate, setDeliveryRate] = useState(0);
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
-  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS">("TRANSFER");
+  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS">("TRANSFER");
   const [usePoints, setUsePoints] = useState(0);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyToClipboard = (text: string, field: string) => {
@@ -383,15 +383,16 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
-  const { ecpayEnabled, walletEnabled } = (() => {
+  const { ecpayEnabled, walletEnabled, newebpayEnabled } = (() => {
     try {
       const raw = (featureConfigSetting as { value?: unknown } | null | undefined)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
       return {
         ecpayEnabled: cfg?.ecpayEnabled !== false,
         walletEnabled: cfg?.walletEnabled !== false,
+        newebpayEnabled: cfg?.newebpayEnabled === true,
       };
-    } catch { return { ecpayEnabled: true, walletEnabled: true }; }
+    } catch { return { ecpayEnabled: true, walletEnabled: true, newebpayEnabled: false }; }
   })();
   const { data: walletData } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)
@@ -492,6 +493,18 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
             form.submit();
           } else {
             toast.error("綠界付款表單產生失敗，請對照集運單号手動付款");
+          }
+        }
+        // If NewebPay payment, submit the form to redirect to payment page
+        if (result.newebpayResult?.formHtml) {
+          const div = document.createElement("div");
+          div.innerHTML = result.newebpayResult.formHtml;
+          document.body.appendChild(div);
+          const form = div.querySelector("form");
+          if (form) {
+            form.submit();
+          } else {
+            toast.error("藍新付款表單產生失敗，請對照集運單号手動付款");
           }
         }
       },
@@ -1019,7 +1032,31 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
                   className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CVS" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CVS")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
-                  超商代碼繳費
+                  超商代碼 (綠界)
+                  <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
+                </button>}
+                {/* NewebPay Credit */}
+                {newebpayEnabled && <button type="button"
+                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_CREDIT" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
+                  onClick={() => setPaymentMethod("NEWEBPAY_CREDIT")}>
+                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
+                  信用卡 (藍新)
+                  <p className="text-xs text-muted-foreground mt-1">藍新金流線上刷卡</p>
+                </button>}
+                {/* NewebPay VACC */}
+                {newebpayEnabled && <button type="button"
+                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_VACC" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
+                  onClick={() => setPaymentMethod("NEWEBPAY_VACC")}>
+                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
+                  ATM 轉帳 (藍新)
+                  <p className="text-xs text-muted-foreground mt-1">藍新虛擬帳號</p>
+                </button>}
+                {/* NewebPay CVS */}
+                {newebpayEnabled && <button type="button"
+                  className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_CVS" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
+                  onClick={() => setPaymentMethod("NEWEBPAY_CVS")}>
+                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
+                  超商代碼 (藍新)
                   <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
                 </button>}
               </div>
@@ -1098,6 +1135,20 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
                   <p className="text-green-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
                 </div>
               )}
+
+              {/* NewebPay Info */}
+              {["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-xs space-y-1.5">
+                  <p className="font-semibold text-blue-700 flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    藍新金流安全支付
+                  </p>
+                  {paymentMethod === "NEWEBPAY_CREDIT" && <p className="text-blue-600">點擊「前往付款」後將跳轉至藍新金流信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>}
+                  {paymentMethod === "NEWEBPAY_VACC" && <p className="text-blue-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>}
+                  {paymentMethod === "NEWEBPAY_CVS" && <p className="text-blue-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>}
+                  <p className="text-blue-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
+                </div>
+              )}
             </div>
 
             {/* Order Summary */}
@@ -1126,11 +1177,12 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
               <Button
                 onClick={handleSubmit}
                 disabled={createMutation.isPending || (paymentMethod === "WALLET" && finalPayable > walletBalance)}
-                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ""}
+                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "bg-blue-600 hover:bg-blue-700" : ""}
               >
                 {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
                 {paymentMethod === "WALLET" ? "確認付款並提交" :
                  ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "前往綠界付款" :
+                 ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "前往藍新付款" :
                  "提交訂單"}
               </Button>
             </div>

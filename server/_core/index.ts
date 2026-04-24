@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { uploadRouter } from "../uploadRoute";
 import { ecpayCallbackRouter } from "../ecpayCallback";
+import { newebpayCallbackRouter } from "../newebpayCallback";
 import { lineCallbackRouter } from "../lineCallback";
 import { assetlinksRouter } from "../assetlinksRoute";
 import { appRouter } from "../routers";
@@ -64,6 +65,8 @@ async function startServer() {
   app.use(uploadRouter);
   // ECPay callback endpoints
   app.use(ecpayCallbackRouter);
+  // NewebPay callback endpoints
+  app.use(newebpayCallbackRouter);
   // LINE OAuth callback
   app.use(lineCallbackRouter);
   // TWA domain verification (Android APP)

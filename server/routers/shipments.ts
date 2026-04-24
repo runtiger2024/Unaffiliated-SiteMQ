@@ -13,6 +13,7 @@ import {
 import { sendLinePush, writePushLog } from "../linePush";
 import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
+import { createNewebpayOrder } from "../services/newebpay";
 import { logger } from "../utils/logger";
 
 // Generate unique trade number for ECPay
@@ -340,7 +341,7 @@ export const shipmentsRouter = router({
         additionalServices: z.record(z.string(), z.any()).optional(),
         deliveryLocationRate: z.number().optional(),
         deliveryLocationName: z.string().max(64).optional(),
-        paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"]),
+        paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"]),
         packageIds: z.array(z.number()).min(1),
         usePoints: z.number().min(0).default(0),
         disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
@@ -352,6 +353,7 @@ export const shipmentsRouter = router({
       const userId = ctx.user.id;
       const isWalletPay = paymentMethod === "WALLET";
       const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
+      const isNewebpay = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
@@ -470,7 +472,7 @@ export const shipmentsRouter = router({
       await createNotification({
         userId,
         title: "集運單已建立",
-        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付完成付款" : "請完成付款"}`,
+        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付完成付款" : isNewebpay ? "請透過藍新金流完成付款" : "請完成付款"}`,
         type: "SHIPMENT",
       });
 
@@ -574,7 +576,42 @@ export const shipmentsRouter = router({
       } catch (err) {
         console.error("[LINE Push] Admin shipment notify error:", err);
       }
-      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, ecpayResult };
+      // 11b. If NewebPay payment, create payment record and return payment form
+      let newebpayResult: any = null;
+      if (isNewebpay && finalPayable > 0) {
+        try {
+          const merchantTradeNo = generateTradeNo();
+          const newebpayMethodMap: Record<string, "CREDIT" | "VACC" | "CVS"> = {
+            NEWEBPAY_CREDIT: "CREDIT",
+            NEWEBPAY_VACC: "VACC",
+            NEWEBPAY_CVS: "CVS",
+          };
+          await createPayment({
+            merchantTradeNo,
+            userId,
+            relatedType: "shipment",
+            relatedId: id,
+            amount: String(finalPayable),
+            paymentMethod: "newebpay_" + newebpayMethodMap[paymentMethod].toLowerCase() as any,
+            status: "pending",
+          });
+          const origin = inputOrigin || "";
+          const newebpayOrder = await createNewebpayOrder({
+            merchantOrderNo: merchantTradeNo,
+            amt: finalPayable,
+            itemDesc: `小跑豬集運單 ${shipmentNo} x${validPkgs.length}件`,
+            paymentType: newebpayMethodMap[paymentMethod],
+            returnUrl: `${origin}/api/newebpay/callback`,
+            clientBackUrl: `${origin}/dashboard/shipments?payment=result&shipmentNo=${shipmentNo}`,
+          });
+          newebpayResult = newebpayOrder;
+        } catch (e) {
+          console.error("[NewebPay Create] Error:", e);
+          // Don't fail shipment creation; user can pay later via payment page
+        }
+      }
+
+      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, ecpayResult, newebpayResult };
     }),
   cancel: protectedProcedure
     .input(z.object({ id: z.number() }))

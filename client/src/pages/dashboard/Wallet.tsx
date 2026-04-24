@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
-import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2, Shield } from "lucide-react";
+import { Wallet as WalletIcon, Plus, Loader2, ArrowUpRight, ArrowDownRight, Star, Copy, Image as ImageIcon, Info, AlertTriangle, CreditCard, Building2, Shield, Zap } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState, useRef, useEffect } from "react";
 import { toast } from "sonner";
@@ -41,7 +41,7 @@ function WalletContent() {
   const [showDeposit, setShowDeposit] = useState(false);
   const [showDisclaimerDialog, setShowDisclaimerDialog] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
-  const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS">("BANK_TRANSFER");
+  const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS">("BANK_TRANSFER");
   const [depositAmount, setDepositAmount] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
@@ -63,6 +63,7 @@ function WalletContent() {
   })();
   const walletEnabled: boolean = featureConfig.walletEnabled !== false;
   const ecpayEnabled: boolean = featureConfig.ecpayEnabled !== false;
+  const newebpayEnabled: boolean = featureConfig.newebpayEnabled === true;
   const ecpayFeeRate: number = featureConfig.ecpayFeeRate ?? 0.03;
 
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
@@ -75,9 +76,11 @@ function WalletContent() {
       setLocation("/dashboard");
     }
   }, [walletEnabled, featureConfigSetting, setLocation]);
-  const isEcpayMethod = depositMethod !== "BANK_TRANSFER";
+  const isEcpayMethod = depositMethod.startsWith("ECPAY_");
+  const isNewebpayMethod = depositMethod.startsWith("NEWEBPAY_");
+  const isOnlinePayment = isEcpayMethod || isNewebpayMethod;
   const parsedAmount = parseFloat(depositAmount) || 0;
-  const ecpayFee = isEcpayMethod ? Math.round(parsedAmount * ecpayFeeRate) : 0;
+  const ecpayFee = isOnlinePayment ? Math.round(parsedAmount * ecpayFeeRate) : 0;
   const totalAmount = parsedAmount + ecpayFee;
 
   const depositMutation = trpc.wallet.deposit.useMutation({
@@ -113,6 +116,22 @@ function WalletContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const newebpayDepositMutation = trpc.payment.createNewebpayOrder.useMutation({
+    onSuccess: (data: any) => {
+      if (data?.formHtml) {
+        // POST form submission to NewebPay gateway
+        const div = document.createElement("div");
+        div.innerHTML = data.formHtml;
+        document.body.appendChild(div);
+        const form = div.querySelector("form");
+        if (form) form.submit();
+      } else {
+        toast.error("無法建立藍新支付訂單");
+      }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const handleProofChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -129,7 +148,7 @@ function WalletContent() {
     const amount = fd.get("amount") as string;
 
     // Handle ECPay payment methods
-    if (depositMethod !== "BANK_TRANSFER") {
+    if (isEcpayMethod) {
       const ecpayMethodMap: Record<string, "credit_card" | "atm" | "cvs_code"> = {
         ECPAY_CREDIT: "credit_card",
         ECPAY_ATM: "atm",
@@ -145,6 +164,24 @@ function WalletContent() {
         itemName: `小跑豬錢包儲值 NT$${totalAmount}`,
         returnUrl,
         clientBackUrl,
+      });
+      return;
+    }
+
+    // Handle NewebPay payment methods
+    if (isNewebpayMethod) {
+      const newebpayMethodMap: Record<string, "CREDIT" | "VACC" | "CVS"> = {
+        NEWEBPAY_CREDIT: "CREDIT",
+        NEWEBPAY_VACC: "VACC",
+        NEWEBPAY_CVS: "CVS",
+      };
+      const paymentType = newebpayMethodMap[depositMethod] ?? "CREDIT";
+      newebpayDepositMutation.mutate({
+        amount: totalAmount,
+        relatedType: "wallet_topup",
+        paymentType,
+        itemDesc: `小跑豬錢包儲值 NT$${totalAmount}`,
+        origin: window.location.origin,
       });
       return;
     }
@@ -288,11 +325,16 @@ function WalletContent() {
                       <Label className="text-sm font-medium">儲值方式</Label>
                       <div className="grid grid-cols-2 gap-2 mt-2">
                         {[
-                          { value: "BANK_TRANSFER", icon: Building2, label: "銀行轉帳", desc: "管理員審核後入帳" },
+                          { value: "BANK_TRANSFER", icon: Building2, label: "銀行轉帳", desc: "管理員審核後入帳", group: "" },
                           ...(ecpayEnabled ? [
-                            { value: "ECPAY_CREDIT", icon: CreditCard, label: "信用卡", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
-                            { value: "ECPAY_ATM", icon: Building2, label: "ATM 轉帳", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
-                            { value: "ECPAY_CVS", icon: CreditCard, label: "超商代碼", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費` },
+                            { value: "ECPAY_CREDIT", icon: CreditCard, label: "信用卡 (綠界)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "ecpay" },
+                            { value: "ECPAY_ATM", icon: Building2, label: "ATM 轉帳 (綠界)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "ecpay" },
+                            { value: "ECPAY_CVS", icon: CreditCard, label: "超商代碼 (綠界)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "ecpay" },
+                          ] : []),
+                          ...(newebpayEnabled ? [
+                            { value: "NEWEBPAY_CREDIT", icon: Zap, label: "信用卡 (藍新)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
+                            { value: "NEWEBPAY_VACC", icon: Building2, label: "ATM 轉帳 (藍新)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
+                            { value: "NEWEBPAY_CVS", icon: Zap, label: "超商代碼 (藍新)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
                           ] : []),
                         ].map(opt => (
                           <button
@@ -369,12 +411,22 @@ function WalletContent() {
                     ) : null}
 
                     {/* ECPay notice */}
-                    {depositMethod !== "BANK_TRANSFER" && (
+                    {isEcpayMethod && (
                       <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-sm">
                         <p className="font-semibold text-green-700 flex items-center gap-1.5 mb-1">
                           <CreditCard className="h-4 w-4 flex-shrink-0" />綠界支付
                         </p>
                         <p className="text-green-700 text-xs">使用綠界支付將加收 <strong>{(ecpayFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至綠界付款頁面，付款完成後錢包將自動儲入儲值金額（不含手續費）。</p>
+                      </div>
+                    )}
+
+                    {/* NewebPay notice */}
+                    {isNewebpayMethod && (
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm">
+                        <p className="font-semibold text-blue-700 flex items-center gap-1.5 mb-1">
+                          <Zap className="h-4 w-4 flex-shrink-0" />藍新金流支付
+                        </p>
+                        <p className="text-blue-700 text-xs">使用藍新金流將加收 <strong>{(ecpayFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至藍新金流付款頁面，付款完成後錢包將自動儲入儲值金額（不含手續費）。</p>
                       </div>
                     )}
 
@@ -474,9 +526,9 @@ function WalletContent() {
 
                     <DialogFooter>
                       <DialogClose asChild><Button variant="outline" type="button">取消</Button></DialogClose>
-                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending || (depositMethod === "BANK_TRANSFER" && !proofPreview)}>
-                        {(depositMutation.isPending || ecpayDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-                        {depositMethod === "BANK_TRANSFER" ? "提交儲值申請" : "前往綠界付款"}
+                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending || (depositMethod === "BANK_TRANSFER" && !proofPreview)}>
+                        {(depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                        {depositMethod === "BANK_TRANSFER" ? "提交儲值申請" : isNewebpayMethod ? "前往藍新付款" : "前往綠界付款"}
                       </Button>
                     </DialogFooter>
                   </form>
