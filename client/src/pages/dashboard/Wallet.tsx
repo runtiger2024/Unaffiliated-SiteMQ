@@ -64,7 +64,9 @@ function WalletContent() {
   const walletEnabled: boolean = featureConfig.walletEnabled !== false;
   const ecpayEnabled: boolean = featureConfig.ecpayEnabled !== false;
   const newebpayEnabled: boolean = featureConfig.newebpayEnabled === true;
-  const ecpayFeeRate: number = featureConfig.ecpayFeeRate ?? 0.03;
+  const ecpayFeeRate: number = Number(featureConfig.ecpayFeeRate ?? 0.03);
+  // 藍新手續費率：讀取 newebpayFeeRate，若未設定則預設與綠界相同
+  const newebpayFeeRate: number = Number(featureConfig.newebpayFeeRate ?? ecpayFeeRate);
 
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   const { data: transactions, isLoading: txLoading } = trpc.wallet.transactions.useQuery({ page, limit: 20, type: txFilter }, { enabled: walletEnabled });
@@ -80,8 +82,11 @@ function WalletContent() {
   const isNewebpayMethod = depositMethod.startsWith("NEWEBPAY_");
   const isOnlinePayment = isEcpayMethod || isNewebpayMethod;
   const parsedAmount = parseFloat(depositAmount) || 0;
-  const ecpayFee = isOnlinePayment ? Math.round(parsedAmount * ecpayFeeRate) : 0;
-  const totalAmount = parsedAmount + ecpayFee;
+  // 依付款方式選擇對應的手續費率
+  const activeFeeRate = isNewebpayMethod ? newebpayFeeRate : ecpayFeeRate;
+  const ecpayFee = isOnlinePayment ? Math.round(parsedAmount * activeFeeRate) : 0;
+  // 確保 totalAmount 為整數（藍新規格：Amt 必須為正整數）
+  const totalAmount = Math.round(parsedAmount + ecpayFee);
 
   const depositMutation = trpc.wallet.deposit.useMutation({
     onSuccess: () => {
@@ -343,9 +348,9 @@ function WalletContent() {
                             { value: "ECPAY_CVS", icon: CreditCard, label: "超商代碼 (綠界)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "ecpay" },
                           ] : []),
                           ...(newebpayEnabled ? [
-                            { value: "NEWEBPAY_CREDIT", icon: Zap, label: "信用卡 (藍新)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
-                            { value: "NEWEBPAY_VACC", icon: Building2, label: "ATM 轉帳 (藍新)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
-                            { value: "NEWEBPAY_CVS", icon: Zap, label: "超商代碼 (藍新)", desc: `加收 ${(ecpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
+                            { value: "NEWEBPAY_CREDIT", icon: Zap, label: "信用卡 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
+                            { value: "NEWEBPAY_VACC", icon: Building2, label: "ATM 轉帳 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
+                            { value: "NEWEBPAY_CVS", icon: Zap, label: "超商代碼 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
                           ] : []),
                         ].map(opt => (
                           <button
@@ -437,7 +442,7 @@ function WalletContent() {
                         <p className="font-semibold text-blue-700 flex items-center gap-1.5 mb-1">
                           <Zap className="h-4 w-4 flex-shrink-0" />藍新金流支付
                         </p>
-                        <p className="text-blue-700 text-xs">使用藍新金流將加收 <strong>{(ecpayFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至藍新金流付款頁面，付款完成後錢包將自動儲入儲值金額（不含手續費）。</p>
+                        <p className="text-blue-700 text-xs">使用藍新金流將加收 <strong>{(newebpayFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至藍新金流付款頁面，付款完成後錢包將自動儲入儲値金額（不含手續費）。</p>
                       </div>
                     )}
 
@@ -462,7 +467,7 @@ function WalletContent() {
                             <span>NT$ {parsedAmount.toLocaleString()}</span>
                           </div>
                           <div className="flex justify-between text-orange-600">
-                            <span>手續費 ({(ecpayFeeRate * 100).toFixed(0)}%)</span>
+                            <span>手續費 ({(activeFeeRate * 100).toFixed(0)}%)</span>
                             <span>+ NT$ {ecpayFee.toLocaleString()}</span>
                           </div>
                           <div className="flex justify-between font-semibold border-t pt-1">

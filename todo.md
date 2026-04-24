@@ -1896,3 +1896,12 @@
 - [x] 發現根本原因：toQueryString 错誤使用 encodeURIComponent，導致 ReturnURL 中的 :// 被編碼為 %3A%2F%2F
 - [x] 修復 toQueryString：改為純 key=value 格式，不做 URL 編碼（藍新官方規格）
 - [x] 新增測試驗證：加密後不含 %3A/%2F、TradeSha 基於未編碼內容計算（34 個測試全部通過）
+
+## V16.5 MPG03009 深度診斷與修復
+
+- [x] 修復 newebpay.ts：只傳入啟用的付款方式欄位（值為 1），不傳入其他付款方式（值為 0）
+- [x] 修復 newebpay.ts：Amt 強制 Math.round 確保為正整數
+- [x] 修復 Wallet.tsx：藍新付款改用 newebpayFeeRate，不再誤用 ecpayFeeRate
+- [x] 修復 Wallet.tsx：totalAmount 強制 Math.round 確保為整數
+- [x] 修復 Wallet.tsx：手續費顯示改用 activeFeeRate（依付款方式切換）
+- [x] 加入 debug log 印出實際送出的 TradeInfo 原始字串、加密內容、TradeSha

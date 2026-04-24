@@ -121,23 +121,25 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
     throw new Error("藍新金流尚未設定，請至管理後台「系統設定 → 金流 API 設定」完成設定");
   }
 
-  // 付款方式參數（只啟用指定的付款方式）
-  const paymentParams: Record<string, number> = {
-    CREDIT: 0,
-    VACC: 0,
-    CVS: 0,
-  };
+  // 付款方式參數（只傳入啟用的付款方式，值為 1；藍新規格不應傳入值為 0 的欄位）
+  const paymentParams: Record<string, number> = {};
   paymentParams[options.paymentType] = 1;
 
   // 交易資訊（TradeInfo 原始資料）
   // 注意：藍新規格要求特定欄位順序，不可隨意排序
+  // 藍新規格：Amt 必須為正整數，小數會導致 TradeSha 驗證失敗（MPG03009）
+  const amt = Math.round(options.amt);
+  if (amt < 1) {
+    throw new Error(`藍新金流 Amt 必須為正整數，收到：${options.amt}`);
+  }
+
   const tradeInfoParams: Record<string, string | number> = {
     MerchantID: config.merchantId,
     RespondType: "JSON",
     TimeStamp: Math.floor(Date.now() / 1000).toString(),
     Version: "2.0",
     MerchantOrderNo: options.merchantOrderNo,
-    Amt: options.amt,
+    Amt: amt,
     ItemDesc: options.itemDesc.substring(0, 50),
     Email: options.email,
     ReturnURL: options.returnUrl,
@@ -170,6 +172,15 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   const tradeInfoStr = toQueryString(tradeInfoParams as Record<string, string | number>);
   const tradeInfo = encryptAES(tradeInfoStr, config.hashKey, config.hashIV);
   const tradeSha = buildTradeSha(tradeInfo, config.hashKey, config.hashIV);
+
+  // DEBUG LOG: 印出實際送出的參數，方便對照藍新規格確認問題
+  console.log("[NewebPay DEBUG] MerchantID:", config.merchantId);
+  console.log("[NewebPay DEBUG] Mode:", config.mode);
+  console.log("[NewebPay DEBUG] GatewayURL:", config.gatewayUrl);
+  console.log("[NewebPay DEBUG] HashKey length:", config.hashKey.length, "| HashIV length:", config.hashIV.length);
+  console.log("[NewebPay DEBUG] TradeInfo raw string:", tradeInfoStr);
+  console.log("[NewebPay DEBUG] TradeInfo encrypted:", tradeInfo.substring(0, 50) + "...");
+  console.log("[NewebPay DEBUG] TradeSha:", tradeSha);
 
   // 建立 HTML Form（藍新要求以 POST 方式提交至 gateway）
   // 使用唯一 ID 避免多次呼叫衝突
