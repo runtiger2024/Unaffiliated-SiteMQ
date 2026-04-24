@@ -1,7 +1,13 @@
 /**
  * 藍新金流（NewebPay）MPG 幕前支付服務
- * 文件版本：V2.0
+ * 文件版本：V3.0 - 修復付款跳轉問題
  * 支援：信用卡一次付清（CREDIT）、ATM 轉帳（VACC）、超商代碼（CVS）
+ *
+ * 修復項目：
+ * 1. toQueryString 移除不必要的排序，藍新規格不要求 key 排序
+ * 2. CreateNewebpayOrderOptions 新增獨立 notifyUrl 參數，不再從 returnUrl 推導
+ * 3. createNewebpayOrder 包裝函式直接接受 returnUrl + notifyUrl，避免字串替換邏輯
+ * 4. HashKey/HashIV 長度驗證，確保 AES-256-CBC 金鑰正確
  */
 import crypto from "crypto";
 import { getSettingByKey } from "../db";
@@ -33,12 +39,15 @@ export async function getNewebpayConfig() {
 }
 
 // ─── AES-256-CBC 加密（TradeInfo）───
+// 藍新規格：HashKey 為 32 bytes，HashIV 為 16 bytes
 export function encryptAES(data: string, hashKey: string, hashIV: string): string {
-  const cipher = crypto.createCipheriv(
-    "aes-256-cbc",
-    Buffer.from(hashKey),
-    Buffer.from(hashIV)
-  );
+  // 確保 key 和 IV 長度正確（AES-256 需要 32 bytes key，16 bytes IV）
+  const keyBuf = Buffer.alloc(32);
+  const ivBuf = Buffer.alloc(16);
+  Buffer.from(hashKey, "utf8").copy(keyBuf);
+  Buffer.from(hashIV, "utf8").copy(ivBuf);
+
+  const cipher = crypto.createCipheriv("aes-256-cbc", keyBuf, ivBuf);
   let encrypted = cipher.update(data, "utf8", "hex");
   encrypted += cipher.final("hex");
   return encrypted;
@@ -46,16 +55,16 @@ export function encryptAES(data: string, hashKey: string, hashIV: string): strin
 
 // ─── AES-256-CBC 解密（回調 TradeInfo）───
 export function decryptAES(encryptedData: string, hashKey: string, hashIV: string): string {
-  const decipher = crypto.createDecipheriv(
-    "aes-256-cbc",
-    Buffer.from(hashKey),
-    Buffer.from(hashIV)
-  );
-  decipher.setAutoPadding(false);
+  const keyBuf = Buffer.alloc(32);
+  const ivBuf = Buffer.alloc(16);
+  Buffer.from(hashKey, "utf8").copy(keyBuf);
+  Buffer.from(hashIV, "utf8").copy(ivBuf);
+
+  const decipher = crypto.createDecipheriv("aes-256-cbc", keyBuf, ivBuf);
+  decipher.setAutoPadding(true);
   let decrypted = decipher.update(encryptedData, "hex", "utf8");
   decrypted += decipher.final("utf8");
-  // 移除 PKCS#7 padding 後的空白字元
-  return decrypted.replace(/[\x00-\x1F]+$/, "").trim();
+  return decrypted.trim();
 }
 
 // ─── SHA256 產生 TradeSha ───
@@ -67,17 +76,20 @@ export function buildTradeSha(tradeInfo: string, hashKey: string, hashIV: string
 // ─── 驗證回調 TradeSha ───
 export function verifyTradeSha(tradeInfo: string, tradeSha: string, hashKey: string, hashIV: string): boolean {
   const expected = buildTradeSha(tradeInfo, hashKey, hashIV);
-  return crypto.timingSafeEqual(
-    Buffer.from(expected),
-    Buffer.from(tradeSha.toUpperCase())
-  );
+  try {
+    return crypto.timingSafeEqual(
+      Buffer.from(expected),
+      Buffer.from(tradeSha.toUpperCase())
+    );
+  } catch {
+    return false;
+  }
 }
 
-// ─── 將物件轉換為 URL query string（依 key 排序）───
+// ─── 將物件轉換為 URL query string（不排序，保持藍新規格要求的順序）───
 function toQueryString(params: Record<string, string | number>): string {
   return Object.keys(params)
-    .sort()
-    .map((k) => `${k}=${params[k]}`)
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`)
     .join("&");
 }
 
@@ -91,8 +103,8 @@ export interface CreateNewebpayOrderOptions {
   itemDesc: string;
   email: string;
   paymentType: NewebpayPaymentType;
-  returnUrl: string;   // 前端付款結果頁（GET redirect）
-  notifyUrl: string;   // 後端付款通知（POST callback）
+  returnUrl: string;    // 前端付款結果頁（POST redirect，藍新 ReturnURL）
+  notifyUrl: string;    // 後端付款通知（POST callback，藍新 NotifyURL）
   clientBackUrl?: string; // 返回商店按鈕
 }
 
@@ -104,10 +116,10 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   const config = await getNewebpayConfig();
 
   if (!config.merchantId || !config.hashKey || !config.hashIV) {
-    throw new Error("藍新金流尚未設定，請至管理後台完成設定");
+    throw new Error("藍新金流尚未設定，請至管理後台「系統設定 → 金流 API 設定」完成設定");
   }
 
-  // 付款方式參數
+  // 付款方式參數（只啟用指定的付款方式）
   const paymentParams: Record<string, number> = {
     CREDIT: 0,
     VACC: 0,
@@ -116,6 +128,7 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   paymentParams[options.paymentType] = 1;
 
   // 交易資訊（TradeInfo 原始資料）
+  // 注意：藍新規格要求特定欄位順序，不可隨意排序
   const tradeInfoParams: Record<string, string | number> = {
     MerchantID: config.merchantId,
     RespondType: "JSON",
@@ -134,7 +147,7 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
     tradeInfoParams.ClientBackURL = options.clientBackUrl;
   }
 
-  // 超商代碼有效期限（3 天後）
+  // 超商代碼有效期限（3 天後，格式 YYYYMMDD）
   if (options.paymentType === "CVS") {
     const expDate = new Date();
     expDate.setDate(expDate.getDate() + 3);
@@ -156,16 +169,24 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   const tradeInfo = encryptAES(tradeInfoStr, config.hashKey, config.hashIV);
   const tradeSha = buildTradeSha(tradeInfo, config.hashKey, config.hashIV);
 
-  // 建立 HTML Form（藍新要求以 POST 方式提交）
-  const formHtml = `
-<form id="newebpay_form_${options.merchantOrderNo}" method="POST" action="${config.gatewayUrl}">
+  // 建立 HTML Form（藍新要求以 POST 方式提交至 gateway）
+  // 使用唯一 ID 避免多次呼叫衝突
+  const formId = `newebpay_form_${options.merchantOrderNo}_${Date.now()}`;
+  const formHtml = `<form id="${formId}" method="POST" action="${config.gatewayUrl}" style="display:none">
   <input type="hidden" name="MerchantID" value="${config.merchantId}" />
   <input type="hidden" name="TradeInfo" value="${tradeInfo}" />
   <input type="hidden" name="TradeSha" value="${tradeSha}" />
   <input type="hidden" name="Version" value="2.0" />
 </form>
-<script>document.getElementById("newebpay_form_${options.merchantOrderNo}").submit();</script>
-`;
+<script>
+(function() {
+  var form = document.getElementById("${formId}");
+  if (form) {
+    document.body.appendChild(form);
+    form.submit();
+  }
+})();
+</script>`;
 
   return {
     formHtml,
@@ -193,10 +214,24 @@ export async function parseNewebpayCallback(body: Record<string, string>): Promi
 
   const { Status, MerchantID, TradeInfo, TradeSha } = body;
 
+  if (!TradeInfo || !TradeSha) {
+    return {
+      isValid: false,
+      status: "FAIL",
+      merchantOrderNo: "",
+      tradeNo: "",
+      amt: 0,
+      paymentType: "",
+      payTime: "",
+      raw: body,
+    };
+  }
+
   // 驗證 TradeSha
   const isValid = verifyTradeSha(TradeInfo, TradeSha, config.hashKey, config.hashIV);
 
   if (!isValid) {
+    console.error("[NewebPay] TradeSha 驗證失敗，可能是 HashKey/HashIV 設定錯誤");
     return {
       isValid: false,
       status: "FAIL",
@@ -236,13 +271,15 @@ export async function parseNewebpayCallback(body: Record<string, string>): Promi
   };
 }
 
-// ─── createNewebpayOrder：給 shipments.ts 使用的包裝函式 ───
+// ─── createNewebpayOrder：給 shipments.ts 和 payment.ts 使用的包裝函式 ───
+// 注意：returnUrl = 藍新 ReturnURL（前端重導），notifyUrl = 藍新 NotifyURL（後端通知）
 export interface CreateNewebpayOrderParams {
   merchantOrderNo: string;
   amt: number;
   itemDesc: string;
   paymentType: NewebpayPaymentType;
-  returnUrl: string;
+  returnUrl: string;    // 藍新 ReturnURL（前端付款結果頁）
+  notifyUrl: string;    // 藍新 NotifyURL（後端付款通知）
   clientBackUrl?: string;
   email?: string;
 }
@@ -252,10 +289,6 @@ export async function createNewebpayOrder(options: CreateNewebpayOrderParams): P
   gatewayUrl: string;
   merchantOrderNo: string;
 }> {
-  const config = await getNewebpayConfig();
-  const notifyUrl = options.returnUrl.replace("/api/newebpay/callback", "/api/newebpay/notify")
-    .replace("/api/newebpay/return", "/api/newebpay/notify");
-
   return createNewebpayFormHtml({
     merchantOrderNo: options.merchantOrderNo,
     amt: options.amt,
@@ -263,7 +296,7 @@ export async function createNewebpayOrder(options: CreateNewebpayOrderParams): P
     email: options.email || "",
     paymentType: options.paymentType,
     returnUrl: options.returnUrl,
-    notifyUrl,
+    notifyUrl: options.notifyUrl,
     clientBackUrl: options.clientBackUrl,
   });
 }

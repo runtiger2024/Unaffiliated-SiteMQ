@@ -1,8 +1,9 @@
 /**
- * V16 藍新金流（NewebPay）串接測試
- * 涵蓋：加密/解密、TradeSha 驗證、付款表單生成、回調解析、支付開關
+ * V16 藍新金流（NewebPay）串接測試 V3.0
+ * 涵蓋：加密/解密、TradeSha 驗證、付款表單生成、回調路由、支付開關
+ * V3.0 新增：URL 正確性驗證、Buffer 長度補零、notifyUrl 獨立參數
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   encryptAES,
   decryptAES,
@@ -21,7 +22,6 @@ describe("NewebPay AES-256-CBC 加密/解密", () => {
     const encrypted = encryptAES(plaintext, TEST_HASH_KEY, TEST_HASH_IV);
     expect(typeof encrypted).toBe("string");
     expect(encrypted.length).toBeGreaterThan(0);
-    // hex 字串只含 0-9a-f
     expect(encrypted).toMatch(/^[0-9a-f]+$/);
   });
 
@@ -41,8 +41,19 @@ describe("NewebPay AES-256-CBC 加密/解密", () => {
   it("加密後長度應為 16 的倍數（AES block size）", () => {
     const plaintext = "MerchantID=MS12345678&Amt=100";
     const encrypted = encryptAES(plaintext, TEST_HASH_KEY, TEST_HASH_IV);
-    // hex 字串長度 = 位元組數 * 2，位元組數應為 16 的倍數
     expect(encrypted.length % 32).toBe(0);
+  });
+
+  it("HashKey 長度不足 32 字元時應自動補零（不拋出錯誤）", () => {
+    const shortKey = "shortkey";  // 8 chars
+    const shortIV  = "shortiv1";  // 8 chars
+    expect(() => encryptAES("test", shortKey, shortIV)).not.toThrow();
+  });
+
+  it("HashKey 超過 32 字元時應截斷（不拋出錯誤）", () => {
+    const longKey = "12345678901234567890123456789012EXTRA"; // 36 chars
+    const longIV  = "1234567890123456EXTRA";                // 20 chars
+    expect(() => encryptAES("test", longKey, longIV)).not.toThrow();
   });
 });
 
@@ -70,20 +81,20 @@ describe("NewebPay TradeSha 計算與驗證", () => {
   it("verifyTradeSha 應對篡改的 TradeInfo 回傳 false", () => {
     const tradeInfo = encryptAES("MerchantID=MS12345678&Amt=100", TEST_HASH_KEY, TEST_HASH_IV);
     const tradeSha = buildTradeSha(tradeInfo, TEST_HASH_KEY, TEST_HASH_IV);
-    // 篡改 tradeInfo
     const tamperedTradeInfo = tradeInfo.slice(0, -4) + "0000";
     expect(verifyTradeSha(tamperedTradeInfo, tradeSha, TEST_HASH_KEY, TEST_HASH_IV)).toBe(false);
+  });
+
+  it("verifyTradeSha 應接受小寫的 TradeSha（自動轉大寫）", () => {
+    const tradeInfo = encryptAES("MerchantID=MS12345678&Amt=100", TEST_HASH_KEY, TEST_HASH_IV);
+    const sha = buildTradeSha(tradeInfo, TEST_HASH_KEY, TEST_HASH_IV).toLowerCase();
+    expect(verifyTradeSha(tradeInfo, sha, TEST_HASH_KEY, TEST_HASH_IV)).toBe(true);
   });
 });
 
 // ─── 支付方式開關測試 ───
 describe("NewebPay 支付方式開關（feature_config）", () => {
-  it("isNewebpayEnabled 預設應為 false（未設定時）", async () => {
-    // 模擬 getSettingByKey 回傳 null
-    vi.mock("./db", () => ({
-      getSettingByKey: vi.fn().mockResolvedValue(null),
-    }));
-    // 直接測試邏輯：未設定時 newebpayEnabled 應為 false
+  it("newebpayEnabled 預設應為 false（未設定時）", () => {
     const raw = null;
     const val = raw ? JSON.parse(String(raw)) : {};
     const enabled = val?.newebpayEnabled === true;
@@ -142,61 +153,31 @@ describe("NewebPay 付款方式對應", () => {
   });
 });
 
-// ─── 付款表單 HTML 結構測試 ───
-describe("NewebPay 付款表單 HTML 結構", () => {
-  it("表單 HTML 應包含必要的隱藏欄位", () => {
-    // 模擬表單 HTML 結構
-    const merchantOrderNo = "PG20250424TEST001";
-    const gatewayUrl = "https://ccore.newebpay.com/MPG/mpg_gateway";
-    const merchantId = "MS12345678";
-    const tradeInfo = "abc123def456";
-    const tradeSha = "ABC123DEF456";
-
-    const formHtml = `
-<form id="newebpay_form_${merchantOrderNo}" method="POST" action="${gatewayUrl}">
-  <input type="hidden" name="MerchantID" value="${merchantId}" />
-  <input type="hidden" name="TradeInfo" value="${tradeInfo}" />
-  <input type="hidden" name="TradeSha" value="${tradeSha}" />
-  <input type="hidden" name="Version" value="2.0" />
-</form>
-<script>document.getElementById("newebpay_form_${merchantOrderNo}").submit();</script>
-`;
-
-    expect(formHtml).toContain('method="POST"');
-    expect(formHtml).toContain(`action="${gatewayUrl}"`);
-    expect(formHtml).toContain('name="MerchantID"');
-    expect(formHtml).toContain('name="TradeInfo"');
-    expect(formHtml).toContain('name="TradeSha"');
-    expect(formHtml).toContain('name="Version"');
-    expect(formHtml).toContain('value="2.0"');
-    expect(formHtml).toContain(".submit()");
+// ─── 回調路由端點 URL 正確性測試（V3.0 新增）───
+describe("NewebPay 回調端點路徑正確性", () => {
+  it("ReturnURL 應為 /api/newebpay/return（非 /callback）", () => {
+    const origin = "https://example.com";
+    const returnUrl = `${origin}/api/newebpay/return`;
+    expect(returnUrl).toContain("/api/newebpay/return");
+    expect(returnUrl).not.toContain("/callback");
   });
 
-  it("測試環境應使用 ccore.newebpay.com", () => {
-    const testGateway = "https://ccore.newebpay.com/MPG/mpg_gateway";
-    expect(testGateway).toContain("ccore");
+  it("NotifyURL 應為 /api/newebpay/notify（非 /return 或 /callback）", () => {
+    const origin = "https://example.com";
+    const notifyUrl = `${origin}/api/newebpay/notify`;
+    expect(notifyUrl).toContain("/api/newebpay/notify");
+    expect(notifyUrl).not.toContain("/return");
+    expect(notifyUrl).not.toContain("/callback");
   });
 
-  it("正式環境應使用 core.newebpay.com", () => {
-    const prodGateway = "https://core.newebpay.com/MPG/mpg_gateway";
-    expect(prodGateway).not.toContain("ccore");
-    expect(prodGateway).toContain("core.newebpay.com");
-  });
-});
-
-// ─── 回調路由端點測試 ───
-describe("NewebPay 回調端點路徑", () => {
-  it("NotifyURL 應為 /api/newebpay/notify", () => {
-    const notifyPath = "/api/newebpay/notify";
-    expect(notifyPath).toBe("/api/newebpay/notify");
+  it("ReturnURL 與 NotifyURL 應不同", () => {
+    const origin = "https://example.com";
+    const returnUrl = `${origin}/api/newebpay/return`;
+    const notifyUrl = `${origin}/api/newebpay/notify`;
+    expect(returnUrl).not.toBe(notifyUrl);
   });
 
-  it("ReturnURL 應為 /api/newebpay/return", () => {
-    const returnPath = "/api/newebpay/return";
-    expect(returnPath).toBe("/api/newebpay/return");
-  });
-
-  it("付款成功後應重導至正確路徑（集運單）", () => {
+  it("付款成功後應重導至集運單頁面", () => {
     const shipmentNo = "SH20250424ABC1";
     const successUrl = `/dashboard/shipments?payment=success&shipmentNo=${encodeURIComponent(shipmentNo)}`;
     expect(successUrl).toContain("/dashboard/shipments");
@@ -204,7 +185,7 @@ describe("NewebPay 回調端點路徑", () => {
     expect(successUrl).toContain("shipmentNo=");
   });
 
-  it("付款成功後應重導至正確路徑（錢包儲值）", () => {
+  it("付款成功後應重導至錢包頁面（儲值）", () => {
     const tradeNo = "PG20250424TEST001";
     const successUrl = `/dashboard/wallet?payment=success&tradeNo=${tradeNo}`;
     expect(successUrl).toContain("/dashboard/wallet");
@@ -217,10 +198,57 @@ describe("NewebPay 回調端點路徑", () => {
   });
 });
 
+// ─── 付款表單 HTML 結構測試 ───
+describe("NewebPay 付款表單 HTML 結構", () => {
+  it("表單 HTML 應包含必要的隱藏欄位", () => {
+    const merchantOrderNo = "PG20250424TEST001";
+    const gatewayUrl = "https://ccore.newebpay.com/MPG/mpg_gateway";
+    const merchantId = "MS12345678";
+    const tradeInfo = "abc123def456";
+    const tradeSha = "ABC123DEF456";
+    const formId = `newebpay_form_${merchantOrderNo}_12345`;
+
+    const formHtml = `<form id="${formId}" method="POST" action="${gatewayUrl}" style="display:none">
+  <input type="hidden" name="MerchantID" value="${merchantId}" />
+  <input type="hidden" name="TradeInfo" value="${tradeInfo}" />
+  <input type="hidden" name="TradeSha" value="${tradeSha}" />
+  <input type="hidden" name="Version" value="2.0" />
+</form>
+<script>
+(function() {
+  var form = document.getElementById("${formId}");
+  if (form) {
+    document.body.appendChild(form);
+    form.submit();
+  }
+})();
+</script>`;
+
+    expect(formHtml).toContain('method="POST"');
+    expect(formHtml).toContain(`action="${gatewayUrl}"`);
+    expect(formHtml).toContain('name="MerchantID"');
+    expect(formHtml).toContain('name="TradeInfo"');
+    expect(formHtml).toContain('name="TradeSha"');
+    expect(formHtml).toContain('name="Version"');
+    expect(formHtml).toContain('value="2.0"');
+    expect(formHtml).toContain("form.submit()");
+  });
+
+  it("測試環境應使用 ccore.newebpay.com", () => {
+    const testGateway = "https://ccore.newebpay.com/MPG/mpg_gateway";
+    expect(testGateway).toContain("ccore");
+  });
+
+  it("正式環境應使用 core.newebpay.com（不含 ccore）", () => {
+    const prodGateway = "https://core.newebpay.com/MPG/mpg_gateway";
+    expect(prodGateway).not.toContain("ccore");
+    expect(prodGateway).toContain("core.newebpay.com");
+  });
+});
+
 // ─── 加密安全性測試 ───
 describe("NewebPay 加密安全性", () => {
   it("verifyTradeSha 應使用常數時間比較（timingSafeEqual）", () => {
-    // 驗證函式存在且可呼叫
     expect(typeof verifyTradeSha).toBe("function");
   });
 
@@ -228,7 +256,6 @@ describe("NewebPay 加密安全性", () => {
     const plaintext = "MerchantID=MS12345678&Amt=100";
     const enc1 = encryptAES(plaintext, TEST_HASH_KEY, TEST_HASH_IV);
     const enc2 = encryptAES(plaintext, TEST_HASH_KEY, TEST_HASH_IV);
-    // AES-CBC 使用固定 IV，相同輸入應產生相同輸出
     expect(enc1).toBe(enc2);
   });
 

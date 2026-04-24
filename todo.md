@@ -1870,3 +1870,15 @@
 - [x] 在 AdminSettings.tsx 新增「金流 API 設定」Tab（整合綠界和藍新金鑰設定）
 - [x] 移除側邊欄的獨立「金流設定」導航入口（/admin/ecpay-settings）
 - [x] 清理 AdminDashboardLayout.tsx 中的 requiresEcpay 過濾邏輯
+
+## V16.2 藍新金流付款跳轉問題修復
+
+- [x] 修復 shipments.ts：returnUrl 錯誤使用 `/api/newebpay/callback`，已改為 `/api/newebpay/return`
+- [x] 修復 newebpay.ts：notifyUrl 改為獨立參數傳入，不從 ReturnURL 推導
+- [x] 修復 newebpay.ts：HashKey/HashIV Buffer 長度補零/截斷邏輯
+- [x] 修復 Wallet.tsx：form.submit() 改用 setTimeout + 移除 script 標籤，確保 React 環境可靠觸發
+- [x] 修復 Shipments.tsx：同上，form.submit() 改用可靠方式
+- [x] 新增 retryNewebpayPayment procedure（shipments.ts）
+- [x] 新增 retryNewebpayMutation（Shipments.tsx）+ 重新進入藍新付款按鈕
+- [x] 修復 PENDING_PAYMENT 條件判斷，涵蓋藍新付款方式
+- [x] 更新 v16-newebpay.test.ts（31 個測試全部通過）

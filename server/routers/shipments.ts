@@ -601,7 +601,8 @@ export const shipmentsRouter = router({
             amt: finalPayable,
             itemDesc: `小跑豬集運單 ${shipmentNo} x${validPkgs.length}件`,
             paymentType: newebpayMethodMap[paymentMethod],
-            returnUrl: `${origin}/api/newebpay/callback`,
+            returnUrl: `${origin}/api/newebpay/return`,
+            notifyUrl: `${origin}/api/newebpay/notify`,
             clientBackUrl: `${origin}/dashboard/shipments?payment=result&shipmentNo=${shipmentNo}`,
           });
           newebpayResult = newebpayOrder;
@@ -826,5 +827,56 @@ export const shipmentsRouter = router({
       });
 
       return { ecpayResult: ecpayOrder };
+    }),
+
+  // ─── 重新發起藍新金流付款 ───
+  retryNewebpayPayment: protectedProcedure
+    .input(z.object({
+      shipmentId: z.number(),
+      origin: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const shipment = await getShipmentById(input.shipmentId);
+      if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+      if (shipment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限" });
+      if (shipment.status !== "PENDING_PAYMENT") throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單不需要付款或已完成付款" });
+
+      const paymentMethodRaw = (shipment as any).paymentMethod as string;
+      const newebpayMethodMap: Record<string, "CREDIT" | "VACC" | "CVS"> = {
+        NEWEBPAY_CREDIT: "CREDIT",
+        NEWEBPAY_VACC: "VACC",
+        NEWEBPAY_CVS: "CVS",
+      };
+      if (!newebpayMethodMap[paymentMethodRaw]) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單的付款方式不支援藍新金流重新付款" });
+      }
+
+      const totalCost = Number(shipment.totalCost) || 0;
+      if (totalCost <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "集運單金額異常" });
+
+      const merchantTradeNo = generateTradeNo();
+      const newebpayType = newebpayMethodMap[paymentMethodRaw];
+      await createPayment({
+        merchantTradeNo,
+        userId: ctx.user.id,
+        relatedType: "shipment",
+        relatedId: input.shipmentId,
+        amount: String(totalCost),
+        paymentMethod: ("newebpay_" + newebpayType.toLowerCase()) as any,
+        status: "pending",
+      });
+
+      const origin = input.origin.replace(/\/$/, "");
+      const newebpayOrder = await createNewebpayOrder({
+        merchantOrderNo: merchantTradeNo,
+        amt: totalCost,
+        itemDesc: `小跑豬集運單 ${shipment.shipmentNo}`,
+        paymentType: newebpayType,
+        returnUrl: `${origin}/api/newebpay/return`,
+        notifyUrl: `${origin}/api/newebpay/notify`,
+        clientBackUrl: `${origin}/dashboard/shipments?payment=result&shipmentNo=${shipment.shipmentNo}`,
+      });
+
+      return { newebpayResult: newebpayOrder };
     }),
 });

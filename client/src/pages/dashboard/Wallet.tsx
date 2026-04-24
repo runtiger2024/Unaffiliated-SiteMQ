@@ -119,12 +119,23 @@ function WalletContent() {
   const newebpayDepositMutation = trpc.payment.createNewebpayOrder.useMutation({
     onSuccess: (data: any) => {
       if (data?.formHtml) {
-        // POST form submission to NewebPay gateway
-        const div = document.createElement("div");
-        div.innerHTML = data.formHtml;
-        document.body.appendChild(div);
-        const form = div.querySelector("form");
-        if (form) form.submit();
+        // 藍新金流需要以 POST 表單提交至 gateway
+        // 使用 setTimeout 確保在 React render cycle 完成後再提交
+        setTimeout(() => {
+          const container = document.createElement("div");
+          container.style.display = "none";
+          // 將 formHtml 中的 script 標籤移除，改用原生 JS 提交
+          const htmlWithoutScript = data.formHtml.replace(/<script[\s\S]*?<\/script>/gi, "");
+          container.innerHTML = htmlWithoutScript;
+          document.body.appendChild(container);
+          const form = container.querySelector("form") as HTMLFormElement | null;
+          if (form) {
+            form.submit();
+          } else {
+            document.body.removeChild(container);
+            toast.error("藍新付款表單產生失敗，請重試");
+          }
+        }, 100);
       } else {
         toast.error("無法建立藍新支付訂單");
       }

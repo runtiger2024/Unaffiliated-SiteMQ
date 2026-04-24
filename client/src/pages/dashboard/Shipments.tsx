@@ -497,15 +497,23 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
         }
         // If NewebPay payment, submit the form to redirect to payment page
         if (result.newebpayResult?.formHtml) {
-          const div = document.createElement("div");
-          div.innerHTML = result.newebpayResult.formHtml;
-          document.body.appendChild(div);
-          const form = div.querySelector("form");
-          if (form) {
-            form.submit();
-          } else {
-            toast.error("藍新付款表單產生失敗，請對照集運單号手動付款");
-          }
+          // 藍新金流需要以 POST 表單提交至 gateway
+          // 使用 setTimeout 確保在 React render cycle 完成後再提交
+          setTimeout(() => {
+            const container = document.createElement("div");
+            container.style.display = "none";
+            // 將 formHtml 中的 script 標籤移除，改用原生 JS 提交
+            const htmlWithoutScript = result.newebpayResult.formHtml.replace(/<script[\s\S]*?<\/script>/gi, "");
+            container.innerHTML = htmlWithoutScript;
+            document.body.appendChild(container);
+            const form = container.querySelector("form") as HTMLFormElement | null;
+            if (form) {
+              form.submit();
+            } else {
+              document.body.removeChild(container);
+              toast.error("藍新付款表單產生失敗，請對照集運單號手動付款");
+            }
+          }, 100);
         }
       },
     });
@@ -1345,6 +1353,30 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
     setTimeout(() => { win.print(); }, 300);
   };
 
+  const retryNewebpayMutation = trpc.shipments.retryNewebpayPayment.useMutation({
+    onSuccess: (result: any) => {
+      if (result?.newebpayResult?.formHtml) {
+        setTimeout(() => {
+          const container = document.createElement("div");
+          container.style.display = "none";
+          const htmlWithoutScript = result.newebpayResult.formHtml.replace(/<script[\s\S]*?<\/script>/gi, "");
+          container.innerHTML = htmlWithoutScript;
+          document.body.appendChild(container);
+          const form = container.querySelector("form") as HTMLFormElement | null;
+          if (form) {
+            form.submit();
+          } else {
+            document.body.removeChild(container);
+            toast.error("藍新付款表單產生失敗，請聯繫客服");
+          }
+        }, 100);
+      } else {
+        toast.error("無法取得藍新付款連結，請聯繫客服");
+      }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const retryEcpayMutation = trpc.shipments.retryEcpayPayment.useMutation({
     onSuccess: (result: any) => {
       if (result?.ecpayResult?.formHtml) {
@@ -1612,7 +1644,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             </a>
           )}
         </div>
-      ) : detail.status === "PENDING_PAYMENT" && detail.ecpayInfo?.status === "pending" ? (
+      ) : detail.status === "PENDING_PAYMENT" && (detail.ecpayInfo?.status === "pending" || ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(detail.paymentMethod ?? "")) ? (
         <div className="border rounded-lg p-4 border-blue-200 bg-blue-50 space-y-3">
           <p className="text-sm text-blue-700">⏳ 等待您完成付款，付款後系統將自動確認，無需上傳憑證。</p>
           {/* 綠界支付：若客戶不小心關閉綠界視窗，可重新取得付款連結 */}
@@ -1628,6 +1660,21 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
               >
                 {retryEcpayMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
                 重新進入付款
+              </Button>
+            </div>
+          )}
+          {["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(detail.paymentMethod ?? "") && (
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-blue-600">如果您不小心關閉了藍新金流付款視窗，可點擊下方按鈕重新進入付款頁面。</p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0 border-blue-400 text-blue-700 hover:bg-blue-100"
+                disabled={retryNewebpayMutation.isPending}
+                onClick={() => retryNewebpayMutation.mutate({ shipmentId: detail.id, origin: window.location.origin })}
+              >
+                {retryNewebpayMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
+                重新進入藍新付款
               </Button>
             </div>
           )}
