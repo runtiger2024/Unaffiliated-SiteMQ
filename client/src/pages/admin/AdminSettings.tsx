@@ -7,7 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail, FileText, Plus, Trash2, GripVertical, Cloud, MessageSquare, Eye, EyeOff, CheckCircle2, XCircle } from "lucide-react";
+import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail, FileText, Plus, Trash2, GripVertical, Cloud, MessageSquare, Eye, EyeOff, CheckCircle2, XCircle, Zap, ToggleLeft, ToggleRight, TestTube, ShieldCheck, AlertTriangle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -77,6 +79,9 @@ function AdminSettingsContent() {
     walletEnabled: true,
     ecpayEnabled: true,
     ecpayFeeRate: 0.03,
+    newebpayEnabled: false,
+    newebpayFeeRate: 0.02,
+    transferEnabled: true,
     furnitureEnabled: true,
   });
 
@@ -152,6 +157,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="fee_reasons" className="text-xs gap-1"><Settings className="h-3.5 w-3.5" />費用調整原因</TabsTrigger>
           <TabsTrigger value="cloudinary" className="text-xs gap-1"><Cloud className="h-3.5 w-3.5" />Cloudinary</TabsTrigger>
           <TabsTrigger value="push_templates" className="text-xs gap-1"><MessageSquare className="h-3.5 w-3.5" />LINE 推播模板</TabsTrigger>
+          <TabsTrigger value="payment_api" className="text-xs gap-1"><Zap className="h-3.5 w-3.5" />金流 API 設定</TabsTrigger>
         </TabsList>
 
         {/* ─── 公司資訊 ─── */}
@@ -492,6 +498,106 @@ function AdminSettingsContent() {
                 </div>
               </CardContent>
             </Card>
+
+            {/* ─── 藍新金流功能開關 ─── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><Zap className="h-5 w-5 text-blue-600" />藍新金流功能開關</CardTitle>
+                <CardDescription>一鍵開啟或關閉藍新金流付款選項，包含信用卡、ATM 轉帳、超商代碼</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用藍新金流</Label>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲值頁面將隱藏所有藍新付款選項</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.newebpayEnabled === true}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, newebpayEnabled: v }))}
+                  />
+                </div>
+                {!featureConfig.newebpayEnabled && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>藍新金流已關閉。客戶端集運單和錢包儲值頁面將不顯示藍新付款選項。即使客戶端嘗試呼叫藍新 API，後端也會拒絕處理。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存藍新開關設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ─── 藍新手續費設定 ─── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><Zap className="h-5 w-5 text-blue-600" />藍新支付手續費設定</CardTitle>
+                <CardDescription>設定使用藍新支付時加收的手續費率，此費率會在付款頁面明確告知客戶</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <SettingField label="藍新支付手續費率" description={`目前設定：${(featureConfig.newebpayFeeRate * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${(1000 * featureConfig.newebpayFeeRate).toFixed(0)}）`}>
+                  <div className="flex items-center gap-3 max-w-xs">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      max="0.1"
+                      value={featureConfig.newebpayFeeRate}
+                      onChange={(e) => setFeatureConfig(v => ({ ...v, newebpayFeeRate: Number(e.target.value) }))}
+                    />
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">
+                      = {(featureConfig.newebpayFeeRate * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                </SettingField>
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 text-blue-700 text-sm">
+                  <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium mb-1">手續費計算說明</p>
+                    <p>手續費 = 原始金額 × 手續費率，四捨五入至整數。例如：NT$1,000 × 2% = NT$20，客戶實際付款 NT$1,020。</p>
+                    <p className="mt-1">此費率適用於：集運單藍新支付、錢包儲值藍新支付。</p>
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存藍新手續費設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ─── 銀行轉帳開關 ─── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><Landmark className="h-5 w-5 text-amber-600" />銀行轉帳功能開關</CardTitle>
+                <CardDescription>控制銀行轉帳付款選項的顯示，關閉後客戶無法選擇手動上傳轉帳憑證</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用銀行轉帳</Label>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲值頁面將隱藏銀行轉帳選項</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.transferEnabled !== false}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, transferEnabled: v }))}
+                  />
+                </div>
+                {featureConfig.transferEnabled === false && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>銀行轉帳已關閉。客戶端將不顯示銀行轉帳付款選項。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存銀行轉帳開關
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
 
@@ -568,6 +674,9 @@ function AdminSettingsContent() {
         </TabsContent>
         <TabsContent value="push_templates">
           <PushTemplatesTab />
+        </TabsContent>
+        <TabsContent value="payment_api">
+          <PaymentApiSettingsTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1289,6 +1398,254 @@ function PushTemplatesTab() {
           </Card>
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── 金流 API 設定 Tab Component ───
+const ECPAY_KEYS = [
+  { key: "ecpay_merchant_id", label: "特店編號 (MerchantID)", placeholder: "例：2000132" },
+  { key: "ecpay_hash_key", label: "HashKey", placeholder: "填入綠界提供的 HashKey" },
+  { key: "ecpay_hash_iv", label: "HashIV", placeholder: "填入綠界提供的 HashIV" },
+  { key: "ecpay_mode", label: "環境模式", placeholder: "test 或 production" },
+];
+
+const NEWEBPAY_KEYS = [
+  { key: "newebpay_merchant_id", label: "商店代號 (MerchantID)", placeholder: "例：MS12345678" },
+  { key: "newebpay_hash_key", label: "HashKey", placeholder: "填入藍新提供的 HashKey" },
+  { key: "newebpay_hash_iv", label: "HashIV", placeholder: "填入藍新提供的 HashIV" },
+  { key: "newebpay_mode", label: "環境模式", placeholder: "test 或 production" },
+];
+
+function PaymentApiSettingsTab() {
+  const [ecpaySettings, setEcpaySettings] = useState<Record<string, string>>({});
+  const [newebpaySettings, setNewebpaySettings] = useState<Record<string, string>>({});
+  const [savingEcpay, setSavingEcpay] = useState(false);
+  const [savingNewebpay, setSavingNewebpay] = useState(false);
+
+  const { data: settingsList } = trpc.admin.settings.list.useQuery({});
+  const upsertSetting = trpc.admin.settings.upsert.useMutation();
+  const utils = trpc.useUtils();
+
+  useEffect(() => {
+    if (settingsList) {
+      const ecpay: Record<string, string> = {};
+      const newebpay: Record<string, string> = {};
+      settingsList.forEach((s: any) => {
+        if (ECPAY_KEYS.some(k => k.key === s.key)) {
+          ecpay[s.key] = typeof s.value === "string" ? s.value : String(s.value ?? "");
+        }
+        if (NEWEBPAY_KEYS.some(k => k.key === s.key)) {
+          newebpay[s.key] = typeof s.value === "string" ? s.value : String(s.value ?? "");
+        }
+      });
+      setEcpaySettings(ecpay);
+      setNewebpaySettings(newebpay);
+    }
+  }, [settingsList]);
+
+  const handleSaveEcpay = async () => {
+    setSavingEcpay(true);
+    try {
+      for (const { key } of ECPAY_KEYS) {
+        const value = ecpaySettings[key];
+        if (value !== undefined) {
+          await upsertSetting.mutateAsync({ key, value, category: "payment", group: "ecpay" });
+        }
+      }
+      toast.success("綠界設定已儲存");
+      utils.admin.settings.list.invalidate();
+    } catch (err: any) {
+      toast.error(err.message || "儲存失敗");
+    } finally {
+      setSavingEcpay(false);
+    }
+  };
+
+  const handleSaveNewebpay = async () => {
+    setSavingNewebpay(true);
+    try {
+      for (const { key } of NEWEBPAY_KEYS) {
+        const value = newebpaySettings[key];
+        if (value !== undefined) {
+          await upsertSetting.mutateAsync({ key, value, category: "payment", group: "newebpay" });
+        }
+      }
+      toast.success("藍新設定已儲存");
+      utils.admin.settings.list.invalidate();
+    } catch (err: any) {
+      toast.error(err.message || "儲存失敗");
+    } finally {
+      setSavingNewebpay(false);
+    }
+  };
+
+  const isEcpayTestMode = ecpaySettings.ecpay_mode !== "production";
+  const isNewebpayTestMode = newebpaySettings.newebpay_mode !== "production";
+
+  return (
+    <div className="space-y-8">
+      {/* ─── 綠界 ECPay 設定 ─── */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-green-600" />
+              綠界 ECPay 金鑰設定
+            </h2>
+            <p className="text-sm text-muted-foreground mt-0.5">設定綠界金流特店編號與加密金鑰</p>
+          </div>
+          <Badge variant={isEcpayTestMode ? "secondary" : "default"} className="text-sm px-3 py-1">
+            {isEcpayTestMode
+              ? <><TestTube className="w-3 h-3 mr-1 inline" /> 測試模式</>
+              : <><ShieldCheck className="w-3 h-3 mr-1 inline" /> 正式模式</>}
+          </Badge>
+        </div>
+
+        {!isEcpayTestMode && (
+          <div className="flex items-start gap-3 p-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold text-amber-800 dark:text-amber-400">目前為正式環境—真實金流已啟用</p>
+              <p className="text-amber-700 dark:text-amber-500 mt-1">正式環境的付款會真實扣款。請確認所有金鑰均為正式帳號資料。</p>
+            </div>
+          </div>
+        )}
+
+        <Card className="border-green-200 dark:border-green-800">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Info className="w-4 h-4 text-blue-600" /> 正式環境設定步驟
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-2 text-sm text-muted-foreground list-decimal list-inside">
+              <li>登入綠界 <a href="https://vendor.ecpay.com.tw" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">vendor.ecpay.com.tw</a> 正式帳號</li>
+              <li>從「帳號管理 → API 金鑰管理」取得正式 <strong>MerchantID</strong>、<strong>HashKey</strong>、<strong>HashIV</strong></li>
+              <li>填入下方表單，並切換環境模式為「正式環境」</li>
+              <li>點擊儲存後，以小額訂單測試跳轉至綠界付款頁面</li>
+            </ol>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6 space-y-4">
+            {ECPAY_KEYS.map(({ key, label, placeholder }) => (
+              <div key={key} className="space-y-1.5">
+                <Label>{label}</Label>
+                {key === "ecpay_mode" ? (
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      checked={ecpaySettings[key] === "production"}
+                      onCheckedChange={(checked) =>
+                        setEcpaySettings(prev => ({ ...prev, [key]: checked ? "production" : "test" }))
+                      }
+                    />
+                    <span className="text-sm">{ecpaySettings[key] === "production" ? "正式環境" : "測試環境"}</span>
+                  </div>
+                ) : (
+                  <Input
+                    type={key.includes("hash") ? "password" : "text"}
+                    placeholder={placeholder}
+                    value={ecpaySettings[key] || ""}
+                    onChange={(e) => setEcpaySettings(prev => ({ ...prev, [key]: e.target.value }))}
+                  />
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-end">
+          <Button onClick={handleSaveEcpay} disabled={savingEcpay} className="gap-2">
+            {savingEcpay ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            儲存綠界設定
+          </Button>
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* ─── 藍新 NewebPay 設定 ─── */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <Zap className="w-5 h-5 text-blue-600" />
+              藍新金流 NewebPay 金鑰設定
+            </h2>
+            <p className="text-sm text-muted-foreground mt-0.5">設定藍新金流商店代號與加密金鑰</p>
+          </div>
+          <Badge variant={isNewebpayTestMode ? "secondary" : "default"} className="text-sm px-3 py-1">
+            {isNewebpayTestMode
+              ? <><TestTube className="w-3 h-3 mr-1 inline" /> 測試模式</>
+              : <><ShieldCheck className="w-3 h-3 mr-1 inline" /> 正式模式</>}
+          </Badge>
+        </div>
+
+        {!isNewebpayTestMode && (
+          <div className="flex items-start gap-3 p-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold text-amber-800 dark:text-amber-400">目前為正式環境—真實金流已啟用</p>
+              <p className="text-amber-700 dark:text-amber-500 mt-1">正式環境的付款會真實扣款。請確認所有金鑰均為正式帳號資料。</p>
+            </div>
+          </div>
+        )}
+
+        <Card className="border-blue-200 dark:border-blue-800">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Info className="w-4 h-4 text-blue-600" /> 正式環境設定步驟
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-2 text-sm text-muted-foreground list-decimal list-inside">
+              <li>登入藍新金流 <a href="https://www.newebpay.com" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">newebpay.com</a> 後台</li>
+              <li>從「商店管理 → 商店資料」取得 <strong>商店代號（MerchantID）</strong></li>
+              <li>從「商店管理 → 商店資料 → API 串接金鑰」取得 <strong>HashKey</strong> 與 <strong>HashIV</strong></li>
+              <li>填入下方表單，並切換環境模式為「正式環境」</li>
+              <li>確認後端 NotifyURL 已設定為：<code className="bg-muted px-1 rounded text-xs">/api/newebpay/notify</code></li>
+              <li>點擊儲存後，以小額訂單測試跳轉至藍新付款頁面</li>
+            </ol>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6 space-y-4">
+            {NEWEBPAY_KEYS.map(({ key, label, placeholder }) => (
+              <div key={key} className="space-y-1.5">
+                <Label>{label}</Label>
+                {key === "newebpay_mode" ? (
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      checked={newebpaySettings[key] === "production"}
+                      onCheckedChange={(checked) =>
+                        setNewebpaySettings(prev => ({ ...prev, [key]: checked ? "production" : "test" }))
+                      }
+                    />
+                    <span className="text-sm">{newebpaySettings[key] === "production" ? "正式環境" : "測試環境"}</span>
+                  </div>
+                ) : (
+                  <Input
+                    type={key.includes("hash") ? "password" : "text"}
+                    placeholder={placeholder}
+                    value={newebpaySettings[key] || ""}
+                    onChange={(e) => setNewebpaySettings(prev => ({ ...prev, [key]: e.target.value }))}
+                  />
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-end">
+          <Button onClick={handleSaveNewebpay} disabled={savingNewebpay} className="gap-2">
+            {savingNewebpay ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            儲存藍新設定
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

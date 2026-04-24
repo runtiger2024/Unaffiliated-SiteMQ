@@ -1861,3 +1861,12 @@
 - [x] Shipments.tsx：集運單建立新增藍新金流付款方式選項
 - [x] Shipments.tsx：handleSubmit 支援藍新金流回調（newebpayResult）
 - [x] 撰寫 v16-newebpay.test.ts（27 個測試全部通過）
+
+## V16.1 金流設定整合到系統設定頁面
+
+- [x] 在 AdminSettings.tsx 功能設定 Tab 新增「藍新金流功能開關」卡片（含說明文字）
+- [x] 在 AdminSettings.tsx 功能設定 Tab 新增「藍新支付手續費設定」卡片（與綠界手續費格式一致）
+- [x] 在 AdminSettings.tsx 功能設定 Tab 新增「銀行轉帳功能開關」卡片
+- [x] 在 AdminSettings.tsx 新增「金流 API 設定」Tab（整合綠界和藍新金鑰設定）
+- [x] 移除側邊欄的獨立「金流設定」導航入口（/admin/ecpay-settings）
+- [x] 清理 AdminDashboardLayout.tsx 中的 requiresEcpay 過濾邏輯
