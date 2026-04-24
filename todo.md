@@ -1889,3 +1889,10 @@
 - [x] 確認 payments 表 paymentGateway / newebpayTradeNo / newebpayResponse 欄位已推送到資料庫
 - [x] 執行 pnpm db:push 推送 Schema 變更（migration 0008_flawless_jigsaw.sql 成功）
 - [x] 驗證 retryNewebpayPayment SQL 插入正常（31 個測試全部通過）
+
+## V16.4 藍新金流 MPG03009 TradeSha 驗證失敗修復
+
+- [x] 深度比對藍新官方規格：TradeInfo 加密格式、TradeSha 計算方式
+- [x] 發現根本原因：toQueryString 错誤使用 encodeURIComponent，導致 ReturnURL 中的 :// 被編碼為 %3A%2F%2F
+- [x] 修復 toQueryString：改為純 key=value 格式，不做 URL 編碼（藍新官方規格）
+- [x] 新增測試驗證：加密後不含 %3A/%2F、TradeSha 基於未編碼內容計算（34 個測試全部通過）

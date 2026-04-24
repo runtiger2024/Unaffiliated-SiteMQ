@@ -86,10 +86,12 @@ export function verifyTradeSha(tradeInfo: string, tradeSha: string, hashKey: str
   }
 }
 
-// ─── 將物件轉換為 URL query string（不排序，保持藍新規格要求的順序）───
+// ─── 將物件轉換為 URL query string（藍新規格：純 key=value 格式，不做 URL 編碼）───
+// 重要：藍新規格明確要求不對 key/value 做 encodeURIComponent，
+// 否則 ReturnURL 中的 :// 會被編碼為 %3A%2F%2F，導致 TradeSha 驗證失敗（MPG03009）
 function toQueryString(params: Record<string, string | number>): string {
   return Object.keys(params)
-    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`)
+    .map((k) => `${k}=${String(params[k])}`)
     .join("&");
 }
 

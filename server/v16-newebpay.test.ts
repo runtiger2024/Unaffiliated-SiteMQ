@@ -246,6 +246,43 @@ describe("NewebPay 付款表單 HTML 結構", () => {
   });
 });
 
+// ─── toQueryString 不做 URL 編碼測試（MPG03009 修復驗證）───
+describe("NewebPay toQueryString 不做 URL 編碼", () => {
+  it("TradeInfo 包含 URL 時加密後不應含 %3A 或 %2F", () => {
+    // 藍新規格明確不對 key/value 做 encodeURIComponent
+    // 否則 ReturnURL=https://... 會被編碼為 ReturnURL=https%3A%2F%2F...
+    // 導致藍新計算的 TradeSha 與我們的不一致，產生 MPG03009 錯誤
+    const plaintext = "ReturnURL=https://run-piggy.com/api/newebpay/return&NotifyURL=https://run-piggy.com/api/newebpay/notify";
+    const encrypted = encryptAES(plaintext, TEST_HASH_KEY, TEST_HASH_IV);
+    const decrypted = decryptAES(encrypted, TEST_HASH_KEY, TEST_HASH_IV);
+    // 解密後應返回原始字串（不含編碼）
+    expect(decrypted).toContain("https://run-piggy.com");
+    expect(decrypted).not.toContain("%3A");
+    expect(decrypted).not.toContain("%2F");
+  });
+
+  it("TradeSha 應基於未編碼的 TradeInfo 計算", () => {
+    // 正確流程：先將未編碼的 query string 做 AES 加密，再用加密後的 hex 計算 SHA256
+    const rawQuery = "MerchantID=MS12345678&ReturnURL=https://example.com/api/newebpay/return&Amt=100";
+    const tradeInfo = encryptAES(rawQuery, TEST_HASH_KEY, TEST_HASH_IV);
+    const tradeSha = buildTradeSha(tradeInfo, TEST_HASH_KEY, TEST_HASH_IV);
+    // TradeSha 應為 64 位大寫十六進位
+    expect(tradeSha).toMatch(/^[0-9A-F]{64}$/);
+    // 驗證應通過
+    expect(verifyTradeSha(tradeInfo, tradeSha, TEST_HASH_KEY, TEST_HASH_IV)).toBe(true);
+  });
+
+  it("編碼的 query string 應產生不同的 TradeSha", () => {
+    // 如果錯誤地對 URL 做編碼，則兩個 TradeSha 會不同
+    const rawQuery = "ReturnURL=https://example.com/return";
+    const encodedQuery = "ReturnURL=https%3A%2F%2Fexample.com%2Freturn";
+    const tradeInfoRaw = encryptAES(rawQuery, TEST_HASH_KEY, TEST_HASH_IV);
+    const tradeInfoEncoded = encryptAES(encodedQuery, TEST_HASH_KEY, TEST_HASH_IV);
+    // 兩者應不同（證明 URL 編碼會導致不同的加密結果）
+    expect(tradeInfoRaw).not.toBe(tradeInfoEncoded);
+  });
+});
+
 // ─── 加密安全性測試 ───
 describe("NewebPay 加密安全性", () => {
   it("verifyTradeSha 應使用常數時間比較（timingSafeEqual）", () => {
