@@ -1882,3 +1882,10 @@
 - [x] 新增 retryNewebpayMutation（Shipments.tsx）+ 重新進入藍新付款按鈕
 - [x] 修復 PENDING_PAYMENT 條件判斷，涵蓋藍新付款方式
 - [x] 更新 v16-newebpay.test.ts（31 個測試全部通過）
+
+## V16.3 藍新金流 500 錯誤修復
+
+- [x] 修復 paymentMethodEnum：新增 newebpay_credit / newebpay_vacc / newebpay_cvs 値
+- [x] 確認 payments 表 paymentGateway / newebpayTradeNo / newebpayResponse 欄位已推送到資料庫
+- [x] 執行 pnpm db:push 推送 Schema 變更（migration 0008_flawless_jigsaw.sql 成功）
+- [x] 驗證 retryNewebpayPayment SQL 插入正常（31 個測試全部通過）
