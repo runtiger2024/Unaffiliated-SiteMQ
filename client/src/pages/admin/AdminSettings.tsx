@@ -1422,6 +1422,8 @@ function PaymentApiSettingsTab() {
   const [newebpaySettings, setNewebpaySettings] = useState<Record<string, string>>({});
   const [savingEcpay, setSavingEcpay] = useState(false);
   const [savingNewebpay, setSavingNewebpay] = useState(false);
+  const [showEcpayKeys, setShowEcpayKeys] = useState<Record<string, boolean>>({});
+  const [showNewebpayKeys, setShowNewebpayKeys] = useState<Record<string, boolean>>({});
 
   const { data: settingsList } = trpc.admin.settings.list.useQuery({});
   const upsertSetting = trpc.admin.settings.upsert.useMutation();
@@ -1543,9 +1545,27 @@ function PaymentApiSettingsTab() {
                     />
                     <span className="text-sm">{ecpaySettings[key] === "production" ? "正式環境" : "測試環境"}</span>
                   </div>
+                ) : key.includes("hash") ? (
+                  <div className="relative">
+                    <Input
+                      type={showEcpayKeys[key] ? "text" : "password"}
+                      placeholder={placeholder}
+                      value={ecpaySettings[key] || ""}
+                      onChange={(e) => setEcpaySettings(prev => ({ ...prev, [key]: e.target.value }))}
+                      className="pr-10 font-mono text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEcpayKeys(prev => ({ ...prev, [key]: !prev[key] }))}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      title={showEcpayKeys[key] ? "隱藏" : "顯示"}
+                    >
+                      {showEcpayKeys[key] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 ) : (
                   <Input
-                    type={key.includes("hash") ? "password" : "text"}
+                    type="text"
                     placeholder={placeholder}
                     value={ecpaySettings[key] || ""}
                     onChange={(e) => setEcpaySettings(prev => ({ ...prev, [key]: e.target.value }))}
@@ -1626,9 +1646,27 @@ function PaymentApiSettingsTab() {
                     />
                     <span className="text-sm">{newebpaySettings[key] === "production" ? "正式環境" : "測試環境"}</span>
                   </div>
+                ) : key.includes("hash") ? (
+                  <div className="relative">
+                    <Input
+                      type={showNewebpayKeys[key] ? "text" : "password"}
+                      placeholder={placeholder}
+                      value={newebpaySettings[key] || ""}
+                      onChange={(e) => setNewebpaySettings(prev => ({ ...prev, [key]: e.target.value }))}
+                      className="pr-10 font-mono text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewebpayKeys(prev => ({ ...prev, [key]: !prev[key] }))}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      title={showNewebpayKeys[key] ? "隱藏" : "顯示"}
+                    >
+                      {showNewebpayKeys[key] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 ) : (
                   <Input
-                    type={key.includes("hash") ? "password" : "text"}
+                    type="text"
                     placeholder={placeholder}
                     value={newebpaySettings[key] || ""}
                     onChange={(e) => setNewebpaySettings(prev => ({ ...prev, [key]: e.target.value }))}

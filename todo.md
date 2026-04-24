@@ -1905,3 +1905,10 @@
 - [x] 修復 Wallet.tsx：totalAmount 強制 Math.round 確保為整數
 - [x] 修復 Wallet.tsx：手續費顯示改用 activeFeeRate（依付款方式切換）
 - [x] 加入 debug log 印出實際送出的 TradeInfo 原始字串、加密內容、TradeSha
+
+## V16.6 MPG03009 根本原因診斷（HashKey/HashIV 驗證）
+
+- [ ] 加入 debug log 印出 HashKey/HashIV 長度和前後字元（遮罩處理）
+- [ ] 建立 /api/newebpay/debug-encrypt 端點驗證加密結果
+- [ ] 比對藍新官方加密工具結果確認一致性
+- [ ] 修復根本原因
