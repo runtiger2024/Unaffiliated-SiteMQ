@@ -1051,22 +1051,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
                   信用卡 (藍新)
                   <p className="text-xs text-muted-foreground mt-1">藍新金流線上刷卡</p>
                 </button>}
-                {/* NewebPay VACC */}
-                {newebpayEnabled && <button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_VACC" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
-                  onClick={() => setPaymentMethod("NEWEBPAY_VACC")}>
-                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
-                  ATM 轉帳 (藍新)
-                  <p className="text-xs text-muted-foreground mt-1">藍新虛擬帳號</p>
-                </button>}
-                {/* NewebPay CVS */}
-                {newebpayEnabled && <button type="button"
-                  className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_CVS" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
-                  onClick={() => setPaymentMethod("NEWEBPAY_CVS")}>
-                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
-                  超商代碼 (藍新)
-                  <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
-                </button>}
+                {/* NewebPay VACC 和 CVS 已隱藏，僅開放信用卡付款 */}
               </div>
 
               {/* Wallet insufficient */}

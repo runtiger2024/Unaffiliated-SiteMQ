@@ -349,8 +349,7 @@ function WalletContent() {
                           ] : []),
                           ...(newebpayEnabled ? [
                             { value: "NEWEBPAY_CREDIT", icon: Zap, label: "信用卡 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
-                            { value: "NEWEBPAY_VACC", icon: Building2, label: "ATM 轉帳 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
-                            { value: "NEWEBPAY_CVS", icon: Zap, label: "超商代碼 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
+                            // NEWEBPAY_VACC 和 NEWEBPAY_CVS 已隱藏，僅開放信用卡付款
                           ] : []),
                         ].map(opt => (
                           <button
