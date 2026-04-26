@@ -21,7 +21,7 @@ import {
 } from "../db";
 import { getDb } from "../db";
 import { packages, users } from "../../drizzle/schema";
-import { eq, like, and, desc, gte } from "drizzle-orm";
+import { eq, like, and, desc, gte, or } from "drizzle-orm";
 import { logger } from "../utils/logger";
 
 // ─── 根據物流單號精確或模糊查找包裹（含會員資訊）───
@@ -364,6 +364,7 @@ export const warehouseRouter = router({
         quantity: z.number().int().min(1).default(1),
         warehouseRemark: z.string().max(500).optional(),
         photoUrl: z.string().url().optional(),
+        userId: z.number().int().positive().optional(), // 指定包裹主人（選填，不填則為無主包裹）
         boxes: z.array(
           z.object({
             boxNo: z.number().int().positive(),
@@ -385,13 +386,13 @@ export const warehouseRouter = router({
         });
       }
 
-      // 建立包裹（userId=0 代表未知會員）
+      // 建立包裹（若有指定 userId 則綁定會員，否則 userId=0 代表無主包裹）
       const newPkgId = await createPackage({
         trackingNumber: input.trackingNumber.trim(),
         productName: input.productName || "未知商品",
         quantity: input.quantity,
         status: "RECEIVED", // 直接設為已入庫
-        userId: 0,
+        userId: input.userId ?? 0,
         warehouseRemark: input.warehouseRemark ?? "",
         arrivedBoxesJson: input.boxes && input.boxes.length > 0 ? input.boxes : null,
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
@@ -406,7 +407,8 @@ export const warehouseRouter = router({
           trackingNumber: input.trackingNumber,
           productName: input.productName,
           operator: ctx.user.email,
-          note: "未預報包裹，倉庫直接建立並入庫",
+          assignedUserId: input.userId ?? null,
+          note: input.userId ? "未預報包裹，倉庫直接建立並入庫（已指定會員）" : "未預報包裹，倉庫直接建立並入庫（無主包裹）",
         }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
@@ -416,8 +418,40 @@ export const warehouseRouter = router({
         success: true,
         packageId: newPkgId,
         trackingNumber: input.trackingNumber,
-        message: `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，請記得補充會員資訊`,
+        message: input.userId
+          ? `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，已指定會員`
+          : `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，請記得補充會員資訊`,
       };
+    }),
+
+  /**
+   * 搜尋會員（用於未預報包裹入庫時指定包裹主人）
+   * - 支援姓名、Email、會員編號模糊搜尋
+   * - 最多回傳 10 筆
+   */
+  searchUsers: adminProcedure
+    .input(z.object({ keyword: z.string().min(1).max(100) }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const kw = `%${input.keyword.trim()}%`;
+      const results = await db
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          memberNo: users.memberNo,
+        })
+        .from(users)
+        .where(
+          or(
+            like(users.name, kw),
+            like(users.email, kw),
+            like(users.memberNo, kw),
+          )
+        )
+        .limit(10);
+      return results;
     }),
 
   /**

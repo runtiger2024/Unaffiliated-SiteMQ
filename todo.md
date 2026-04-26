@@ -1926,3 +1926,10 @@
 - [x] 前端：掃描到未預報包裹時自動彈出 UnregisteredDialog
 - [x] 前端：UnregisteredDialog 包含商品名稱、箱數/重量/尺寸填寫表單
 - [x] 前端：填寫完成後直接建立包裹並入庫，顯示成功提示
+
+## 未預報包裹入庫 - 選擇會員功能
+
+- [x] 後端：新增 warehouse.searchUsers procedure（支援姓名/Email/會員編號搜尋）
+- [x] 前端：UnregisteredDialog 加入會員搜尋選擇器（可選填，不選則為無主包裹）
+- [x] 前端：選擇會員後顯示會員名稱確認
+- [x] 後端：createAndScanIn 接受 userId 參數，若有指定則直接綁定會員
