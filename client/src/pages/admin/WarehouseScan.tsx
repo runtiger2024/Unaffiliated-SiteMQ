@@ -701,17 +701,47 @@ function WarehouseScanContent() {
       scanningRef.current = true;
       setCameraActive(true);
 
-      // 第四步：定時解碼（每 150ms 一次，而非 RAF 60fps）
+      // ─── 輔助函式：Canvas 對比度增強（提升條碼黑白對比）───
+      // 實驗證明：兩側直排文字是干擾主因，需要精確裁切排除
+      const applyContrast = (data: Uint8ClampedArray, factor: number) => {
+        // factor > 1 增強對比度，factor = 2.0 效果明顯
+        const intercept = 128 * (1 - factor);
+        for (let i = 0; i < data.length; i += 4) {
+          data[i]     = Math.min(255, Math.max(0, data[i]     * factor + intercept));
+          data[i + 1] = Math.min(255, Math.max(0, data[i + 1] * factor + intercept));
+          data[i + 2] = Math.min(255, Math.max(0, data[i + 2] * factor + intercept));
+        }
+      };
+
+      // ─── 單次解碼嘗試（傳入已截取的 ImageData）───
+      const tryDecode = (imageData: ImageData): string | null => {
+        try {
+          const luminance = new RGBLuminanceSource(
+            imageData.data as unknown as Uint8ClampedArray,
+            imageData.width,
+            imageData.height
+          );
+          const bitmap = new BinaryBitmap(new HybridBinarizer(luminance));
+          const result = zxingReader.decode(bitmap);
+          zxingReader.reset();
+          return result.getText().trim() || null;
+        } catch {
+          try { zxingReader.reset(); } catch {}
+          return null;
+        }
+      };
+
+      // 第四步：定時解碼（每 50ms 一次，約每秒 20 次）
       const decode = () => {
         if (!scanningRef.current) return;
         if (video.readyState < 2 || video.videoWidth === 0) {
-          decodeTimerRef.current = setTimeout(decode, 150);
+          decodeTimerRef.current = setTimeout(decode, 50);
           return;
         }
 
         // 防止重疊解碼（上一次還沒跑完就不再觸發）
         if (isDecodingRef.current || cooldownRef.current) {
-          decodeTimerRef.current = setTimeout(decode, 150);
+          decodeTimerRef.current = setTimeout(decode, 50);
           return;
         }
 
@@ -721,50 +751,51 @@ function WarehouseScanContent() {
           const vw = video.videoWidth;
           const vh = video.videoHeight;
 
-          // ✅ 優化 3：只截取畫面中央 60% 寬 × 40% 高的條碼區域
-          // 對應視覺引導框（w-3/4 h-1/3），減少 ~76% 像素處理量
-          const cropW = Math.floor(vw * 0.6);
-          const cropH = Math.floor(vh * 0.4);
-          const cropX = Math.floor((vw - cropW) / 2);
-          const cropY = Math.floor((vh - cropH) / 2);
+          // ✅ 關鍵優化：排除兩側直排文字干擾
+          // 實驗發現：中通快遞標籤兩側有直排物流單號文字，
+          // 當裁切包含這些文字時（x < 15%），zxing 完全無法識別
+          // 解決方案：左右各留 20%（只取中央 60%），高度取中央 50%
+          const cropW = Math.floor(vw * 0.60); // 中央 60% 寬
+          const cropH = Math.floor(vh * 0.50); // 中央 50% 高
+          const cropX = Math.floor(vw * 0.20); // 從 20% 開始（排除兩側文字）
+          const cropY = Math.floor(vh * 0.25); // 從 25% 開始
 
           canvas.width = cropW;
           canvas.height = cropH;
           ctx2d.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
 
-          const imageData = ctx2d.getImageData(0, 0, cropW, cropH);
-          const luminance = new RGBLuminanceSource(
-            imageData.data as unknown as Uint8ClampedArray,
-            cropW,
-            cropH
-          );
-          const bitmap = new BinaryBitmap(new HybridBinarizer(luminance));
-          const result = zxingReader.decode(bitmap);
-          zxingReader.reset();
+          // 嘗試 1：原始畫面
+          let imageData = ctx2d.getImageData(0, 0, cropW, cropH);
+          let text = tryDecode(imageData);
 
-          const text = result.getText().trim();
+          // 嘗試 2：對比度增強（條碼模糊或光線不足時有效）
+          if (!text) {
+            imageData = ctx2d.getImageData(0, 0, cropW, cropH);
+            applyContrast(imageData.data, 2.0);
+            text = tryDecode(imageData);
+          }
+
           if (text && text !== lastScannedRef.current) {
             cooldownRef.current = true;
             setTimeout(() => { cooldownRef.current = false; }, 1500);
             handleScanResult(text);
           }
         } catch {
-          // NotFoundException 是正常的（畫面中沒有條碼），靜默忽略
-          try { zxingReaderRef.current?.reset(); } catch {}
+          // 靜默忽略
         } finally {
           isDecodingRef.current = false;
         }
 
-        decodeTimerRef.current = setTimeout(decode, 150);
+        decodeTimerRef.current = setTimeout(decode, 50);
       };
 
       // 等 video 真正播放後再開始解碼
       const startDecode = () => {
         if (video.readyState >= 2) {
-          decodeTimerRef.current = setTimeout(decode, 300);
+          decodeTimerRef.current = setTimeout(decode, 200);
         } else {
           video.addEventListener("canplay", () => {
-            decodeTimerRef.current = setTimeout(decode, 300);
+            decodeTimerRef.current = setTimeout(decode, 200);
           }, { once: true });
         }
       };
@@ -952,17 +983,21 @@ function WarehouseScanContent() {
               </div>
             )}
 
-            {/* 掃描框指示線 */}
+            {/* 核心掃描區域框（寬度對應裁切比例 60%，高度 50%） */}
             {cameraActive && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-3/4 h-1/3 relative">
+                <div className="relative" style={{ width: '60%', height: '50%' }}>
                   {/* 四角框 */}
-                  <div className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-primary rounded-tl-sm" />
-                  <div className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] border-primary rounded-tr-sm" />
-                  <div className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] border-primary rounded-bl-sm" />
-                  <div className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] border-primary rounded-br-sm" />
+                  <div className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-primary rounded-tl-sm" />
+                  <div className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-primary rounded-tr-sm" />
+                  <div className="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-primary rounded-bl-sm" />
+                  <div className="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-primary rounded-br-sm" />
                   {/* 掃描線動畫 */}
                   <div className="absolute inset-x-0 h-0.5 bg-primary/80 shadow-[0_0_6px_2px_rgba(var(--primary),0.5)] animate-[scanline_2s_ease-in-out_infinite]" />
+                  {/* 提示文字 */}
+                  <div className="absolute -bottom-7 left-0 right-0 text-center text-xs text-white/70">
+                    將條碼對準此框內，避免兩側文字進入框內
+                  </div>
                 </div>
               </div>
             )}
