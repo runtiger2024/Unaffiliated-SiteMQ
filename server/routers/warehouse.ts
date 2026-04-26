@@ -17,6 +17,7 @@ import {
   createActivityLog,
   listAllPackages,
   upsertAdminRole,
+  createPackage,
 } from "../db";
 import { getDb } from "../db";
 import { packages, users } from "../../drizzle/schema";
@@ -348,6 +349,75 @@ export const warehouseRouter = router({
         : `data:${input.mimeType};base64,${input.base64}`;
       const { url } = await storagePut(key, dataUrl, input.mimeType);
       return { url };
+    }),
+
+  /**
+   * 建立未預報包裹並直接入庫
+   * - 用於掃碼到未預報包裹時，倉庫人員直接填寫資訊並入庫
+   * - userId = 0 代表「未知會員」，後續可由管理員補充指定
+   */
+  createAndScanIn: adminProcedure
+    .input(
+      z.object({
+        trackingNumber: z.string().min(1).max(200),
+        productName: z.string().max(256).default("未知商品"),
+        quantity: z.number().int().min(1).default(1),
+        warehouseRemark: z.string().max(500).optional(),
+        photoUrl: z.string().url().optional(),
+        boxes: z.array(
+          z.object({
+            boxNo: z.number().int().positive(),
+            weight: z.number().min(0).optional(),
+            length: z.number().min(0).optional(),
+            width: z.number().min(0).optional(),
+            height: z.number().min(0).optional(),
+          })
+        ).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // 防止重複：先確認此物流單號是否已存在
+      const existing = await findPackageByTrackingNo(input.trackingNumber);
+      if (existing) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `物流單號「${input.trackingNumber}」已存在，請使用一般入庫流程`,
+        });
+      }
+
+      // 建立包裹（userId=0 代表未知會員）
+      const newPkgId = await createPackage({
+        trackingNumber: input.trackingNumber.trim(),
+        productName: input.productName || "未知商品",
+        quantity: input.quantity,
+        status: "RECEIVED", // 直接設為已入庫
+        userId: 0,
+        warehouseRemark: input.warehouseRemark ?? "",
+        arrivedBoxesJson: input.boxes && input.boxes.length > 0 ? input.boxes : null,
+        warehouseImages: input.photoUrl ? [input.photoUrl] : null,
+        updatedAt: new Date(),
+      });
+
+      // 記錄活動日誌
+      await createActivityLog({
+        action: "CREATE_AND_SCAN_IN",
+        targetId: String(newPkgId),
+        details: JSON.stringify({
+          trackingNumber: input.trackingNumber,
+          productName: input.productName,
+          operator: ctx.user.email,
+          note: "未預報包裹，倉庫直接建立並入庫",
+        }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+
+      return {
+        success: true,
+        packageId: newPkgId,
+        trackingNumber: input.trackingNumber,
+        message: `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，請記得補充會員資訊`,
+      };
     }),
 
   /**

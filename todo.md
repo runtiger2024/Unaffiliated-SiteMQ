@@ -1912,3 +1912,17 @@
 - [ ] 建立 /api/newebpay/debug-encrypt 端點驗證加密結果
 - [ ] 比對藍新官方加密工具結果確認一致性
 - [ ] 修復根本原因
+
+## V掃碼優化 + 未預報包裹入庫
+
+### 掃碼入庫優化
+- [x] 改用 barcode-detector（ZXing-C++ WASM）取代 @zxing/browser，解決 object-fit:cover 座標偏移
+- [x] 全螢幕相機覆蓋層（類原生 App 體驗）
+- [x] 排除兩側直排文字干擾（裁切邊界 20%）
+- [x] 解碼頻率提升至 50ms
+
+### 未預報包裹入庫流程
+- [x] 後端：warehouse.createAndScanIn procedure（建立包裹 + 直接入庫）
+- [x] 前端：掃描到未預報包裹時自動彈出 UnregisteredDialog
+- [x] 前端：UnregisteredDialog 包含商品名稱、箱數/重量/尺寸填寫表單
+- [x] 前端：填寫完成後直接建立包裹並入庫，顯示成功提示

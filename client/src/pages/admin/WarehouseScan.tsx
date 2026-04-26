@@ -480,6 +480,236 @@ function ConfirmDialog({
   );
 }
 
+// ─── 未預報包裹入庫 Dialog ───
+interface UnregisteredDialogProps {
+  open: boolean;
+  trackingNumber: string;
+  onConfirm: (data: {
+    productName: string;
+    quantity: number;
+    remark: string;
+    photoUrl?: string;
+    boxes?: BoxInfo[];
+  }) => void;
+  onCancel: () => void;
+  isLoading: boolean;
+}
+
+function UnregisteredDialog({
+  open,
+  trackingNumber,
+  onConfirm,
+  onCancel,
+  isLoading,
+}: UnregisteredDialogProps) {
+  const [productName, setProductName] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [remark, setRemark] = useState("");
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const [boxCount, setBoxCount] = useState(1);
+  const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
+
+  const uploadPhotoMutation = trpc.warehouse.uploadPhoto.useMutation({
+    onSuccess: (data) => { setPhotoUrl(data.url); setUploadingPhoto(false); },
+    onError: (err) => { toast.error(`照片上傳失敗：${err.message}`); setUploadingPhoto(false); },
+  });
+
+  useEffect(() => {
+    if (open) {
+      setProductName("");
+      setQuantity(1);
+      setRemark("");
+      setPhotoPreview(null);
+      setPhotoUrl(null);
+      setBoxCount(1);
+      setBoxes([{ boxNo: 1 }]);
+    }
+  }, [open]);
+
+  const handleBoxCountChange = (count: number) => {
+    const newCount = Math.max(1, Math.min(20, count));
+    setBoxCount(newCount);
+    setBoxes(prev => {
+      const updated = [...prev];
+      while (updated.length < newCount) updated.push({ boxNo: updated.length + 1 });
+      return updated.slice(0, newCount);
+    });
+  };
+
+  const updateBox = (idx: number, field: keyof Omit<BoxInfo, 'boxNo'>, value: string) => {
+    const num = value === '' ? undefined : parseFloat(value);
+    setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
+  };
+
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const base64 = ev.target?.result as string;
+      setPhotoPreview(base64);
+      setUploadingPhoto(true);
+      uploadPhotoMutation.mutate({ base64, mimeType: file.type || "image/jpeg" });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const hasBoxData = boxes.some(b => b.weight || b.length || b.width || b.height);
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
+      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Package className="h-5 w-5 text-amber-500" />
+            未預報包裹入庫
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* 警示提示 */}
+          <div className="flex items-start gap-2 p-3 rounded-lg text-sm bg-amber-50 text-amber-700 border border-amber-200">
+            <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+            <div>
+              <p className="font-medium">此包裹尚未預報</p>
+              <p className="text-xs mt-0.5 font-mono">{trackingNumber}</p>
+              <p className="text-xs mt-1 text-amber-600">請填寫包裹資訊後入庫，後續可在包裹管理中补充會員資訊。</p>
+            </div>
+          </div>
+
+          {/* 商品名稱 */}
+          <div className="space-y-1.5">
+            <Label className="text-sm">商品名稱（選填）</Label>
+            <Input
+              value={productName}
+              onChange={(e) => setProductName(e.target.value)}
+              placeholder="例如：電子產品、服裝..."
+              className="text-sm"
+            />
+          </div>
+
+          {/* 數量 */}
+          <div className="space-y-1.5">
+            <Label className="text-sm">數量</Label>
+            <Input
+              type="number"
+              min="1"
+              value={quantity}
+              onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+              className="text-sm w-24"
+            />
+          </div>
+
+          {/* 包裹照片 */}
+          <div className="space-y-2">
+            <Label className="text-sm">包裹照片（選填）</Label>
+            {photoPreview ? (
+              <div className="relative">
+                <img src={photoPreview} alt="包裹照片" className="w-full rounded-lg object-cover max-h-48" />
+                {uploadingPhoto && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-black/40 rounded-lg">
+                    <Loader2 className="h-6 w-6 animate-spin text-white" />
+                  </div>
+                )}
+                {!uploadingPhoto && photoUrl && (
+                  <div className="absolute top-2 right-2 bg-green-500 text-white text-xs px-2 py-0.5 rounded-full">已上傳</div>
+                )}
+                <button
+                  onClick={() => { setPhotoPreview(null); setPhotoUrl(null); if (photoInputRef.current) photoInputRef.current.value = ""; }}
+                  className="absolute top-2 left-2 bg-black/60 text-white rounded-full p-1 hover:bg-black/80"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={() => photoInputRef.current?.click()}
+                className="w-full border-2 border-dashed border-border rounded-lg p-6 flex flex-col items-center gap-2 text-muted-foreground hover:border-primary/50 hover:text-primary transition-colors"
+              >
+                <ImagePlus className="h-8 w-8" />
+                <span className="text-sm">點擊拍攝或選取照片</span>
+              </button>
+            )}
+            <input ref={photoInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
+          </div>
+
+          {/* 分笱資訊 */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-medium">分笱資訊（選填）</Label>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">笱數：</span>
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => handleBoxCountChange(boxCount - 1)} className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted">-</button>
+                  <span className="w-6 text-center text-sm font-mono">{boxCount}</span>
+                  <button type="button" onClick={() => handleBoxCountChange(boxCount + 1)} className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted">+</button>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+              {boxes.map((box, idx) => (
+                <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">第 {box.boxNo} 笱</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-xs">重量（kg）</Label>
+                      <Input type="number" min="0" step="0.1" placeholder="0.0" value={box.weight ?? ''} onChange={e => updateBox(idx, 'weight', e.target.value)} className="h-8 text-sm" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">長（cm）</Label>
+                      <Input type="number" min="0" step="1" placeholder="0" value={box.length ?? ''} onChange={e => updateBox(idx, 'length', e.target.value)} className="h-8 text-sm" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">寬（cm）</Label>
+                      <Input type="number" min="0" step="1" placeholder="0" value={box.width ?? ''} onChange={e => updateBox(idx, 'width', e.target.value)} className="h-8 text-sm" />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">高（cm）</Label>
+                      <Input type="number" min="0" step="1" placeholder="0" value={box.height ?? ''} onChange={e => updateBox(idx, 'height', e.target.value)} className="h-8 text-sm" />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 倉庫備註 */}
+          <div className="space-y-1.5">
+            <Label className="text-sm">倉庫備註（選填）</Label>
+            <Textarea
+              value={remark}
+              onChange={(e) => setRemark(e.target.value)}
+              placeholder="例如：外笱輕微破損..."
+              className="resize-none h-16 text-sm"
+            />
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button variant="outline" onClick={onCancel} disabled={isLoading}>取消</Button>
+          <Button
+            onClick={() => onConfirm({
+              productName: productName.trim() || "未知商品",
+              quantity,
+              remark,
+              photoUrl: photoUrl ?? undefined,
+              boxes: hasBoxData ? boxes : undefined,
+            })}
+            disabled={isLoading || uploadingPhoto}
+            className="gap-2 bg-amber-500 hover:bg-amber-600 text-white"
+          >
+            {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+            建立並入庫
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ─── 批量模式結果閃爍提示 ───
 interface BulkResultFlashProps {
   result: { success: boolean; message: string } | null;
@@ -529,6 +759,8 @@ function WarehouseScanContent() {
   // 確認 Dialog 狀態
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [lookupTrackingNo, setLookupTrackingNo] = useState<string | null>(null);
+  // 未預報包裹 Dialog 狀態
+  const [unregisteredOpen, setUnregisteredOpen] = useState(false);
 
   // tRPC
   // ✅ 修復：enabled 改用 bulkMode state（ref 不觸發重新 render，useQuery 的 enabled 不會更新）
@@ -582,6 +814,39 @@ function WarehouseScanContent() {
       setTimeout(() => { cooldownRef.current = false; }, 2000);
     },
   });
+
+  // ─── createAndScanIn mutation（未預報包裹）───
+  const createAndScanInMutation = trpc.warehouse.createAndScanIn.useMutation({
+    onSuccess: (data) => {
+      playBeep("success");
+      triggerFlash("success");
+      toast.success(data.message);
+      setUnregisteredOpen(false);
+      setLookupTrackingNo(null);
+      setLastScannedDisplay(null);
+      lastScannedRef.current = null;
+      utils.warehouse.todayHistory.invalidate();
+      cooldownRef.current = true;
+      setTimeout(() => { cooldownRef.current = false; }, 1500);
+    },
+    onError: (err) => {
+      playBeep("error");
+      triggerFlash("error");
+      toast.error(err.message);
+      cooldownRef.current = true;
+      setTimeout(() => { cooldownRef.current = false; }, 2000);
+    },
+  });
+
+  // ─── 監聴 lookupResult：未預報時自動切換到未預報 Dialog ───
+  useEffect(() => {
+    if (!lookupTrackingNo || lookupLoading || bulkMode) return;
+    if (lookupResult && !lookupResult.found) {
+      // 未預報包裹：關閉一般確認 Dialog，開啟未預報 Dialog
+      setConfirmOpen(false);
+      setUnregisteredOpen(true);
+    }
+  }, [lookupResult, lookupLoading, lookupTrackingNo, bulkMode]);
 
   // ─── 批量模式直接查詢並入庫 ───
   const bulkScanAndIn = useCallback(async (trackingNo: string) => {
@@ -806,6 +1071,34 @@ function WarehouseScanContent() {
   // ─── 取消確認 ───
   const handleCancel = () => {
     setConfirmOpen(false);
+    setLookupTrackingNo(null);
+    setLastScannedDisplay(null);
+    lastScannedRef.current = null;
+    cooldownRef.current = false;
+  };
+
+  // ─── 未預報包裹入庫確認 ───
+  const handleUnregisteredConfirm = (data: {
+    productName: string;
+    quantity: number;
+    remark: string;
+    photoUrl?: string;
+    boxes?: BoxInfo[];
+  }) => {
+    if (!lookupTrackingNo) return;
+    createAndScanInMutation.mutate({
+      trackingNumber: lookupTrackingNo,
+      productName: data.productName,
+      quantity: data.quantity,
+      warehouseRemark: data.remark || undefined,
+      photoUrl: data.photoUrl || undefined,
+      boxes: data.boxes && data.boxes.length > 0 ? data.boxes : undefined,
+    });
+  };
+
+  // ─── 未預報包裹取消 ───
+  const handleUnregisteredCancel = () => {
+    setUnregisteredOpen(false);
     setLookupTrackingNo(null);
     setLastScannedDisplay(null);
     lastScannedRef.current = null;
@@ -1172,6 +1465,17 @@ function WarehouseScanContent() {
           onConfirm={handleConfirm}
           onCancel={handleCancel}
           isLoading={scanInMutation.isPending || lookupLoading}
+        />
+      )}
+
+      {/* 未預報包裹入庫 Dialog */}
+      {!bulkMode && (
+        <UnregisteredDialog
+          open={unregisteredOpen}
+          trackingNumber={lookupTrackingNo ?? ""}
+          onConfirm={handleUnregisteredConfirm}
+          onCancel={handleUnregisteredCancel}
+          isLoading={createAndScanInMutation.isPending}
         />
       )}
 
