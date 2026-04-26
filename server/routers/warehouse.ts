@@ -155,6 +155,15 @@ export const warehouseRouter = router({
         warehouseRemark: z.string().max(500).optional(),
         forceIn: z.boolean().default(false), // 強制入庫（即使已入庫也重新標記）
         photoUrl: z.string().url().optional(), // 入庫照片 S3 URL
+        boxes: z.array(
+          z.object({
+            boxNo: z.number().int().positive(),
+            weight: z.number().min(0).optional(),   // 公斤
+            length: z.number().min(0).optional(),   // 公分
+            width: z.number().min(0).optional(),    // 公分
+            height: z.number().min(0).optional(),   // 公分
+          })
+        ).optional(), // 分箱資訊（可選，入庫時填寫）
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -185,6 +194,10 @@ export const warehouseRouter = router({
       };
       if (input.warehouseRemark !== undefined) {
         updateData.warehouseRemark = input.warehouseRemark;
+      }
+      // 分箱資訊：儲存到 arrivedBoxesJson
+      if (input.boxes && input.boxes.length > 0) {
+        updateData.arrivedBoxesJson = input.boxes;
       }
       // 入庫照片：追加到 warehouseImages 陣列
       if (input.photoUrl) {
@@ -292,7 +305,25 @@ export const warehouseRouter = router({
           ),
       ]);
 
-      return { data, total: tot[0]?.count ?? 0 };
+      // 今日統計摘要：涉及的不重複會員數
+      const uniqueMemberCount = await db
+        .selectDistinct({ userId: packages.userId })
+        .from(packages)
+        .where(
+          and(
+            eq(packages.status, "RECEIVED"),
+            gte(packages.updatedAt, todayStart)
+          )
+        );
+
+      return {
+        data,
+        total: tot[0]?.count ?? 0,
+        todaySummary: {
+          totalPackages: tot[0]?.count ?? 0,
+          uniqueMembers: uniqueMemberCount.length,
+        },
+      };
     }),
 
   /**

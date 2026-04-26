@@ -129,6 +129,15 @@ function playBeep(type: "success" | "error" | "warning") {
   }
 }
 
+// ─── 分箱資訊型別 ───
+interface BoxInfo {
+  boxNo: number;
+  weight?: number;
+  length?: number;
+  width?: number;
+  height?: number;
+}
+
 // ─── 包裹資訊確認 Dialog（含拍照上傳）───
 interface ConfirmDialogProps {
   open: boolean;
@@ -144,7 +153,7 @@ interface ConfirmDialogProps {
     warehouseRemark: string;
   } | null;
   message: string;
-  onConfirm: (remark: string, photoUrl?: string) => void;
+  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[]) => void;
   onCancel: () => void;
   isLoading: boolean;
 }
@@ -162,6 +171,8 @@ function ConfirmDialog({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const [boxCount, setBoxCount] = useState(1);
+  const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
 
   const isAlreadyReceived = pkg?.status === "RECEIVED";
   const isInShipment = pkg?.status === "IN_SHIPMENT";
@@ -183,8 +194,25 @@ function ConfirmDialog({
       setRemark(pkg?.warehouseRemark ?? "");
       setPhotoPreview(null);
       setPhotoUrl(null);
+      setBoxCount(1);
+      setBoxes([{ boxNo: 1 }]);
     }
   }, [open, pkg?.warehouseRemark]);
+
+  const handleBoxCountChange = (count: number) => {
+    const newCount = Math.max(1, Math.min(20, count));
+    setBoxCount(newCount);
+    setBoxes(prev => {
+      const updated = [...prev];
+      while (updated.length < newCount) updated.push({ boxNo: updated.length + 1 });
+      return updated.slice(0, newCount);
+    });
+  };
+
+  const updateBox = (idx: number, field: keyof Omit<BoxInfo, 'boxNo'>, value: string) => {
+    const num = value === '' ? undefined : parseFloat(value);
+    setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
+  };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -318,6 +346,86 @@ function ConfirmDialog({
                   />
                 </div>
 
+                {/* 分箱資訊 */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-medium">分箱資訊（選填）</Label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">箱數：</span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleBoxCountChange(boxCount - 1)}
+                          className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted"
+                        >-</button>
+                        <span className="w-6 text-center text-sm font-mono">{boxCount}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleBoxCountChange(boxCount + 1)}
+                          className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted"
+                        >+</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                    {boxes.map((box, idx) => (
+                      <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
+                        <p className="text-xs font-medium text-muted-foreground">第 {box.boxNo} 箱</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="space-y-1">
+                            <Label className="text-xs">重量（kg）</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="0.1"
+                              placeholder="0.0"
+                              value={box.weight ?? ''}
+                              onChange={e => updateBox(idx, 'weight', e.target.value)}
+                              className="h-8 text-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">長（cm）</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              value={box.length ?? ''}
+                              onChange={e => updateBox(idx, 'length', e.target.value)}
+                              className="h-8 text-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">寬（cm）</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              value={box.width ?? ''}
+                              onChange={e => updateBox(idx, 'width', e.target.value)}
+                              className="h-8 text-sm"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">高（cm）</Label>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              value={box.height ?? ''}
+                              onChange={e => updateBox(idx, 'height', e.target.value)}
+                              className="h-8 text-sm"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="space-y-1.5">
                   <Label className="text-sm">倉庫備註（選填）</Label>
                   <Textarea
@@ -342,7 +450,7 @@ function ConfirmDialog({
           </Button>
           {canConfirm && (
             <Button
-              onClick={() => onConfirm(remark, photoUrl ?? undefined)}
+              onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined)}
               disabled={isLoading || uploadingPhoto}
               className="gap-2"
             >
@@ -618,12 +726,13 @@ function WarehouseScanContent() {
   };
 
   // ─── 確認入庫（一般模式）───
-  const handleConfirm = (remark: string, photoUrl?: string) => {
+  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[]) => {
     if (!lookupResult?.pkg) return;
     scanInMutation.mutate({
       packageId: lookupResult.pkg.id,
       warehouseRemark: remark || undefined,
       photoUrl: photoUrl || undefined,
+      boxes: boxes && boxes.length > 0 ? boxes : undefined,
     });
   };
 
@@ -863,6 +972,24 @@ function WarehouseScanContent() {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {/* 今日統計摘要 */}
+          {historyData?.todaySummary && historyData.todaySummary.totalPackages > 0 && (
+            <div className="flex items-center gap-4 mb-4 p-3 rounded-lg bg-green-50 border border-green-100">
+              <div className="flex items-center gap-2 text-green-700">
+                <Package className="h-4 w-4" />
+                <span className="text-sm font-medium">今日入庫</span>
+                <span className="text-lg font-bold font-mono">{historyData.todaySummary.totalPackages}</span>
+                <span className="text-sm">件</span>
+              </div>
+              <div className="w-px h-6 bg-green-200" />
+              <div className="flex items-center gap-2 text-green-700">
+                <User className="h-4 w-4" />
+                <span className="text-sm">涉及會員</span>
+                <span className="text-lg font-bold font-mono">{historyData.todaySummary.uniqueMembers}</span>
+                <span className="text-sm">人</span>
+              </div>
+            </div>
+          )}
           {historyLoading ? (
             <div className="flex items-center justify-center py-8">
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
