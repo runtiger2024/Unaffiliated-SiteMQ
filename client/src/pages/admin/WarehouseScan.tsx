@@ -27,8 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import { BrowserMultiFormatReader } from "@zxing/browser";
-import { NotFoundException } from "@zxing/library";
+// @zxing/library 改用動態 import 於 startCamera 中（避免首屏載入延遲）
 import {
   AlertCircle,
   Camera,
@@ -608,74 +607,140 @@ function WarehouseScanContent() {
     }
   }, [bulkScanAndIn]);
 
-  // ─── 啟動相機掃描（原生 getUserMedia + zxing decodeFromStream）───
+  // ─── canvas 逐幀解碼 ref ───
+  const rafRef = useRef<number | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const zxingReaderRef = useRef<any>(null);
+  const ocrFailCountRef = useRef(0); // 連續條碼失敗次數
+  const ocrActiveRef = useRef(false); // OCR 是否正在執行
+
+  // ─── 啟動相機掃描（原生 getUserMedia + canvas 逐幀 + zxing + OCR 備用）───
   const startCamera = useCallback(async () => {
     setCameraError(null);
     lastScannedRef.current = null;
     setLastScannedDisplay(null);
     cooldownRef.current = false;
+    ocrFailCountRef.current = 0;
+    ocrActiveRef.current = false;
 
     try {
-      // 預先 resume AudioContext（需要用戶互動後才能播音）
       getAudioCtx();
 
-      // ✅ 第一步：用原生 getUserMedia 強制後置相機
-      // ideal 不強制，若裝置沒有後置相機則自動 fallback 到前置
+      // 第一步：原生 getUserMedia 強制後置相機
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
           },
         });
       } catch {
-        // 如果失敗，降級到最簡約求
-        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "environment" } },
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        }
       }
       streamRef.current = stream;
 
-      // ✅ 第二步：把 stream 連到 video 元素，讓畫面顯示
+      // 第二步：把 stream 連到 video 元素
       const video = videoRef.current;
       if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
       video.srcObject = stream;
+      await video.play().catch(() => {});
 
-      // ✅ 第三步：把同一個 stream 傳給 zxing decodeFromStream 做条碼解碼
-      // zxing 會自己處理 video.play()，不需要我們手動 play()
-      const reader = new BrowserMultiFormatReader();
+      // 第三步：建立 canvas 和 zxing MultiFormatReader
+      const canvas = document.createElement("canvas");
+      canvasRef.current = canvas;
+      const ctx2d = canvas.getContext("2d", { willReadFrequently: true })!;
+
+      // 動態 import zxing MultiFormatReader（避免 SSR 問題）
+      const { MultiFormatReader, BinaryBitmap, HybridBinarizer, RGBLuminanceSource } = await import("@zxing/library");
+      const zxingReader = new MultiFormatReader();
+      zxingReaderRef.current = zxingReader;
+
       scanningRef.current = true;
       setCameraActive(true);
 
-      const controls = await reader.decodeFromStream(
-        stream,
-        video,
-        (result, err) => {
-          if (!scanningRef.current) return;
-          if (err) {
-            if (!(err instanceof NotFoundException)) {
-              // 其他錯誤静默忽略
-            }
-            return;
-          }
-          if (!result) return;
-
-          if (cooldownRef.current) return;
-
-          const text = result.getText().trim();
-          if (!text) return;
-          if (text === lastScannedRef.current) return;
-
-          cooldownRef.current = true;
-          setTimeout(() => { cooldownRef.current = false; }, 1500);
-          handleScanResult(text);
+      // 第四步：逐幀解碼
+      const tick = () => {
+        if (!scanningRef.current) return;
+        if (video.readyState < 2 || video.videoWidth === 0) {
+          rafRef.current = requestAnimationFrame(tick);
+          return;
         }
-      );
-      controlsRef.current = controls;
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx2d.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        if (!cooldownRef.current) {
+          try {
+            const imageData = ctx2d.getImageData(0, 0, canvas.width, canvas.height);
+            const luminance = new RGBLuminanceSource(imageData.data as unknown as Uint8ClampedArray, canvas.width, canvas.height);
+            const bitmap = new BinaryBitmap(new HybridBinarizer(luminance));
+            const result = zxingReader.decode(bitmap);
+            const text = result.getText().trim();
+            if (text && text !== lastScannedRef.current) {
+              ocrFailCountRef.current = 0;
+              cooldownRef.current = true;
+              setTimeout(() => { cooldownRef.current = false; }, 1500);
+              handleScanResult(text);
+            }
+          } catch {
+            // NotFoundException 是正常的（沒有條碼），計數連續失敗
+            ocrFailCountRef.current++;
+
+            // 連續 180 幀（約 3 秒）無法讀到條碼，且 OCR 未在執行中，嘗試 OCR
+            if (ocrFailCountRef.current >= 180 && !ocrActiveRef.current && !cooldownRef.current) {
+              ocrFailCountRef.current = 0;
+              ocrActiveRef.current = true;
+              // 截取目前畫面做 OCR
+              const dataUrl = canvas.toDataURL("image/png");
+              import("tesseract.js").then(({ createWorker }) => {
+                createWorker("eng+chi_sim").then(async (worker) => {
+                  try {
+                    const { data } = await worker.recognize(dataUrl);
+                    await worker.terminate();
+                    // 從 OCR 文字中提取物流單號（純數字或英數字混合，8-20 字元）
+                    const matches = data.text.match(/[A-Z0-9]{8,25}/g) ?? [];
+                    // 過濾掉常見的非單號字串
+                    const candidates = matches.filter(m =>
+                      m.length >= 8 &&
+                      !/^(YYYY|MMDD|HTTP|HTTPS|WWW)/.test(m)
+                    );
+                    if (candidates.length > 0 && !cooldownRef.current) {
+                      // 取最長的候選（通常是物流單號）
+                      const best = candidates.reduce((a, b) => a.length >= b.length ? a : b);
+                      if (best !== lastScannedRef.current) {
+                        cooldownRef.current = true;
+                        setTimeout(() => { cooldownRef.current = false; }, 2000);
+                        handleScanResult(best);
+                      }
+                    }
+                  } catch {
+                    // OCR 失敗靜默
+                  } finally {
+                    ocrActiveRef.current = false;
+                  }
+                }).catch(() => { ocrActiveRef.current = false; });
+              }).catch(() => { ocrActiveRef.current = false; });
+            }
+          }
+        }
+
+        rafRef.current = requestAnimationFrame(tick);
+      };
+
+      rafRef.current = requestAnimationFrame(tick);
+
     } catch (err: any) {
       scanningRef.current = false;
       setCameraActive(false);
-      // 停止已取得的 stream
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
         streamRef.current = null;
@@ -695,7 +760,16 @@ function WarehouseScanContent() {
   // ─── 停止相機 ───
   const stopCamera = useCallback(() => {
     scanningRef.current = false;
-    // 停止 zxing 控制器
+    // 取消 RAF 逐幀解碼
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    // 清理 canvas
+    canvasRef.current = null;
+    zxingReaderRef.current = null;
+    ocrActiveRef.current = false;
+    // 停止 zxing 控制器（舊版相容）
     if (controlsRef.current) {
       try { controlsRef.current.stop(); } catch {}
       controlsRef.current = null;

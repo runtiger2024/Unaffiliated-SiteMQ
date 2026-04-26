@@ -1035,16 +1035,22 @@ export async function getAdminDashboardStats() {
   }).from(shipments).groupBy(shipments.status);
 
   // Daily shipment counts for last 30 days (for trend chart)
-  // Use backtick-quoted column names for MySQL compatibility
+  // node-postgres returns { rows: [...] }, use TO_CHAR for date formatting
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const dailyShipments: { date: string; count: number }[] = await db.execute(
-    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM shipments WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
-  ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
+    sql`SELECT TO_CHAR("createdAt", 'YYYY-MM-DD') as date, COUNT(*) as count FROM shipments WHERE "createdAt" >= ${thirtyDaysAgo} GROUP BY TO_CHAR("createdAt", 'YYYY-MM-DD') ORDER BY date`
+  ).then((res: any) => {
+    const rows = Array.isArray(res) ? res : (res?.rows ?? []);
+    return rows.map((r: any) => ({ date: String(r.date), count: Number(r.count) }));
+  });
 
   // Daily new users for last 30 days
   const dailyUsers: { date: string; count: number }[] = await db.execute(
-    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM users WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
-  ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
+    sql`SELECT TO_CHAR("createdAt", 'YYYY-MM-DD') as date, COUNT(*) as count FROM users WHERE "createdAt" >= ${thirtyDaysAgo} GROUP BY TO_CHAR("createdAt", 'YYYY-MM-DD') ORDER BY date`
+  ).then((res: any) => {
+    const rows = Array.isArray(res) ? res : (res?.rows ?? []);
+    return rows.map((r: any) => ({ date: String(r.date), count: Number(r.count) }));
+  });
 
   // Package status distribution
   const pkgStatusDist = await db.select({
