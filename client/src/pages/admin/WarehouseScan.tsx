@@ -1,15 +1,16 @@
-/**
+/*
  * WarehouseScan.tsx
  * ─────────────────────────────────────────────────────────────────────────────
- * 倉庫端掃碼入庫頁面（V4 - 深度優化版）
+ * 倉庫端掃碼入庫頁面（V7 - 全螢幕 + barcode-detector WASM）
  *
- * 效能優化：
- * 1. 限制 zxing 只解碼 CODE_128（物流條碼），移除多格式嘗試
- * 2. 降低解碼頻率：從 RAF 60fps 改為每 150ms 解碼一次
- * 3. 只截取畫面中央 60% 寬 × 40% 高的條碼區域，減少 76% 像素處理量
- * 4. 移除 Tesseract OCR（初始化慢、準確率低），改為手動輸入按鈕
- * 5. zxing 使用 DecodeHintType.TRY_HARDER 提升一維條碼識別率
- * 6. 相機解析度改為 1280×720（720p）：足夠清晰且處理速度更快
+ * 架構改進：
+ * 1. 全螢幕相機覆蓋層（position: fixed; inset: 0）— 類原生 App 體驗
+ * 2. 改用 barcode-detector（ZXing-C++ WASM）取代 @zxing/browser
+ *    - 直接傳入 HTMLVideoElement，不需要手動 Canvas 操作
+ *    - 避免 object-fit:cover 座標偏移問題
+ *    - ZXing-C++ 比純 JS 版本快 3-5 倍
+ * 3. RAF 持續偵測，每幀呼叫 detector.detect(video)
+ * 4. 僅解碼 code_128 / code_39 / ean_13 / ean_8（物流條碼）
  */
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { Badge } from "@/components/ui/badge";
@@ -27,7 +28,6 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-// @zxing/library 動態 import 於 startCamera 中（避免首屏載入延遲）
 import {
   AlertCircle,
   Camera,
@@ -624,57 +624,89 @@ function WarehouseScanContent() {
     }
   }, [bulkScanAndIn]);
 
-  // ─── 解碼計時器 ref（降頻用）───
-  const decodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const zxingReaderRef = useRef<any>(null);
-  const isDecodingRef = useRef(false); // 防止重疊解碼
+  // ─── RAF ref（全螢幕掃描用）───
+  const rafRef = useRef<number | null>(null);
+  const detectorRef = useRef<any>(null);
+  // 全螢幕相機覆蓋層的 video ref
+  const fullscreenVideoRef = useRef<HTMLVideoElement>(null);
+  const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  // 儲存待連接的 stream（全螢幕覆蓋層打開後由 useEffect 連接）
+  const pendingStreamRef = useRef<MediaStream | null>(null);
 
-  // ─── 啟動相機掃描（V6 根本修復：改用 @zxing/browser 避免 object-fit:cover 座標偏移）───
+  // ─── 全螢幕覆蓋層打開後，自動連接 stream 並啟動解碼 ───
+  useEffect(() => {
+    if (!fullscreenOpen) return;
+    const video = fullscreenVideoRef.current;
+    const stream = pendingStreamRef.current;
+    const detector = detectorRef.current;
+    if (!video || !stream || !detector) return;
+
+    // 連接 stream
+    video.srcObject = stream;
+    video.play().catch(() => {});
+
+    // 啟動 RAF 持續偵測
+    const tick = async () => {
+      if (!scanningRef.current) return;
+      const vid = fullscreenVideoRef.current;
+      if (!vid || vid.readyState < 2 || vid.videoWidth === 0) {
+        rafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+      try {
+        const barcodes = await detector.detect(vid);
+        if (barcodes.length > 0 && !cooldownRef.current) {
+          const text = barcodes[0].rawValue.trim();
+          if (text && text !== lastScannedRef.current) {
+            cooldownRef.current = true;
+            setTimeout(() => { cooldownRef.current = false; }, 1500);
+            handleScanResult(text);
+          }
+        }
+      } catch {
+        // 偵測失敗靜默忽略
+      }
+      if (scanningRef.current) {
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    };
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [fullscreenOpen, handleScanResult]);
+
+  // ─── 啟動全螢幕相機掃描（V7：barcode-detector WASM + 全螢幕覆蓋層）───
   const startCamera = useCallback(async () => {
     setCameraError(null);
     lastScannedRef.current = null;
     setLastScannedDisplay(null);
     cooldownRef.current = false;
-    isDecodingRef.current = false;
 
     try {
       getAudioCtx();
 
-      // 第一步：動態 import @zxing/browser（避免首屏載入延遲）
-      const {
-        BrowserMultiFormatReader,
-      } = await import("@zxing/browser");
-      const {
-        BarcodeFormat,
-        DecodeHintType,
-      } = await import("@zxing/library");
+      // 第一步：動態 import barcode-detector（ZXing-C++ WASM）
+      const { BarcodeDetector } = await import("barcode-detector/ponyfill");
 
-      // 第二步：設定 hints（限制格式 + TRY_HARDER）
-      const hints = new Map();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-        BarcodeFormat.CODE_128,
-        BarcodeFormat.CODE_39,
-        BarcodeFormat.EAN_13,
-        BarcodeFormat.EAN_8,
-      ]);
-      hints.set(DecodeHintType.TRY_HARDER, true);
-
-      // 第三步：建立 reader（delayBetweenScanAttempts = 80ms，即每秒約 12 次）
-      const reader = new BrowserMultiFormatReader(hints, {
-        delayBetweenScanAttempts: 80,
-        delayBetweenScanSuccess: 1500,
+      // 第二步：建立 detector（只偵測物流條碼格式）
+      const detector = new BarcodeDetector({
+        formats: ["code_128", "code_39", "ean_13", "ean_8"],
       });
-      zxingReaderRef.current = reader;
+      detectorRef.current = detector;
 
-      // 第四步：取得後置相機 stream
+      // 第三步：取得後置相機 stream（高解析度）
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
           },
         });
       } catch {
@@ -687,35 +719,19 @@ function WarehouseScanContent() {
         }
       }
       streamRef.current = stream;
+      pendingStreamRef.current = stream; // 儲存待連接的 stream
 
-      // 第五步：把 stream 連到 video 元素
-      const video = videoRef.current;
-      if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
-
+      // 第四步：開啟全螢幕覆蓋層
+      // useEffect 監論 fullscreenOpen 變化後自動連接 stream 並啟動解碼
       scanningRef.current = true;
       setCameraActive(true);
-
-      // 第六步：用 decodeFromStream 持續解碼
-      // ✅ 核心優化：BrowserMultiFormatReader 內部自己擷取視頻幀，
-      // 不依賴容器 CSS 尺寸，完全避免 object-fit:cover 座標偏移問題
-      const controls = await reader.decodeFromStream(stream, video, (result, error) => {
-        if (!scanningRef.current) return;
-        if (result) {
-          const text = result.getText().trim();
-          if (text && text !== lastScannedRef.current && !cooldownRef.current) {
-            cooldownRef.current = true;
-            setTimeout(() => { cooldownRef.current = false; }, 1500);
-            handleScanResult(text);
-          }
-        }
-        // error 在沒有條碼時會觸發，屬正常現象，靜默忽略
-        void error;
-      });
-      controlsRef.current = controls;
+      setFullscreenOpen(true);
 
     } catch (err: any) {
       scanningRef.current = false;
       setCameraActive(false);
+      setFullscreenOpen(false);
+      pendingStreamRef.current = null;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(t => t.stop());
         streamRef.current = null;
@@ -735,30 +751,32 @@ function WarehouseScanContent() {
   // ─── 停止相機 ───
   const stopCamera = useCallback(() => {
     scanningRef.current = false;
-    isDecodingRef.current = false;
-    // 清除定時解碼
-    if (decodeTimerRef.current !== null) {
-      clearTimeout(decodeTimerRef.current);
-      decodeTimerRef.current = null;
+    // 停止 RAF
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
     }
-    // 清理 canvas 和 zxing
-    canvasRef.current = null;
-    zxingReaderRef.current = null;
+    detectorRef.current = null;
     // 停止 zxing 控制器（舊版相容）
     if (controlsRef.current) {
       try { controlsRef.current.stop(); } catch {}
       controlsRef.current = null;
     }
-    // 停止原生 stream（確保相機紅燈燅滅）
+    // 停止原生 stream（確保相機紅燈熄滅）
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(t => t.stop());
       streamRef.current = null;
     }
-    const video = videoRef.current;
+    const video = fullscreenVideoRef.current;
     if (video) {
       video.srcObject = null;
     }
+    const video2 = videoRef.current;
+    if (video2) {
+      video2.srcObject = null;
+    }
     setCameraActive(false);
+    setFullscreenOpen(false);
     setLastScannedDisplay(null);
     lastScannedRef.current = null;
   }, []);
@@ -861,6 +879,98 @@ function WarehouseScanContent() {
         </div>
       )}
 
+      {/* ── 全螢幕相機覆蓋層 ── */}
+      {fullscreenOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black flex flex-col"
+          style={{ touchAction: "none" }}
+        >
+          {/* 視頻全螢幕填滿 */}
+          <video
+            ref={fullscreenVideoRef}
+            className="absolute inset-0 w-full h-full object-cover"
+            autoPlay
+            playsInline
+            muted
+          />
+
+          {/* 半透明遮罩 + 掃描框 */}
+          <div className="absolute inset-0 pointer-events-none">
+            {/* 上方遮罩 */}
+            <div className="absolute top-0 left-0 right-0 bg-black/50" style={{ height: '30%' }} />
+            {/* 下方遮罩 */}
+            <div className="absolute bottom-0 left-0 right-0 bg-black/50" style={{ height: '35%' }} />
+            {/* 左側遮罩 */}
+            <div className="absolute left-0 bg-black/50" style={{ top: '30%', height: '35%', width: '8%' }} />
+            {/* 右側遮罩 */}
+            <div className="absolute right-0 bg-black/50" style={{ top: '30%', height: '35%', width: '8%' }} />
+
+            {/* 掃描框四角 */}
+            <div className="absolute" style={{ top: '30%', left: '8%', width: '92%', height: '35%' }}>
+              <div className="absolute top-0 left-0 w-8 h-8 border-t-[3px] border-l-[3px] border-white rounded-tl" />
+              <div className="absolute top-0 right-0 w-8 h-8 border-t-[3px] border-r-[3px] border-white rounded-tr" />
+              <div className="absolute bottom-0 left-0 w-8 h-8 border-b-[3px] border-l-[3px] border-white rounded-bl" />
+              <div className="absolute bottom-0 right-0 w-8 h-8 border-b-[3px] border-r-[3px] border-white rounded-br" />
+              {/* 掃描線 */}
+              <div className="absolute inset-x-0 h-0.5 bg-green-400 shadow-[0_0_8px_3px_rgba(74,222,128,0.6)] animate-[scanline_2s_ease-in-out_infinite]" />
+            </div>
+          </div>
+
+          {/* 頂部工具列 */}
+          <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 pt-safe-top pb-3 bg-gradient-to-b from-black/70 to-transparent">
+            <div className="flex items-center gap-2">
+              <ScanLine className="h-5 w-5 text-white" />
+              <span className="text-white font-medium text-sm">掃碼入庫</span>
+              {bulkMode && (
+                <span className="bg-amber-500 text-white text-xs px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <Zap className="h-3 w-3" />
+                  批量
+                </span>
+              )}
+            </div>
+            <button
+              onClick={stopCamera}
+              className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          {/* 掃描框說明文字 */}
+          <div className="absolute left-0 right-0 text-center" style={{ top: 'calc(30% + 35% + 12px)' }}>
+            <span className="text-white/80 text-sm">將條碼條紋對準框內，保持穩定</span>
+          </div>
+
+          {/* 掃描成功/失敗閃爍 */}
+          {scanFlash && (
+            <div className={`absolute inset-0 pointer-events-none ${
+              scanFlash === "success" ? "bg-green-400/25" : "bg-red-400/25"
+            }`} />
+          )}
+
+          {/* 最後掃描結果 */}
+          {lastScannedDisplay && (
+            <div className="absolute bottom-24 left-4 right-4 bg-black/80 text-white text-sm px-4 py-2.5 rounded-xl font-mono text-center">
+              ✓ {lastScannedDisplay}
+            </div>
+          )}
+
+          {/* 底部：手動輸入 */}
+          <div className="absolute bottom-0 left-0 right-0 px-4 pb-safe-bottom pb-6 bg-gradient-to-t from-black/80 to-transparent pt-8">
+            <button
+              onClick={() => {
+                stopCamera();
+                setShowManual(true);
+              }}
+              className="w-full py-3 rounded-xl bg-white/15 text-white text-sm font-medium flex items-center justify-center gap-2 hover:bg-white/25 transition-colors"
+            >
+              <Keyboard className="h-4 w-4" />
+              改用手動輸入
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 相機掃描區 */}
       <Card>
         <CardHeader className="pb-3">
@@ -874,76 +984,35 @@ function WarehouseScanContent() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* 相機畫面 */}
-          <div className={`relative w-full aspect-[4/3] bg-black rounded-lg overflow-hidden transition-all duration-150 ${
-            scanFlash === "success" ? "ring-4 ring-green-400" :
-            scanFlash === "error" ? "ring-4 ring-red-400" : ""
-          }`}>
-            <video
-              ref={videoRef}
-              className={`w-full h-full object-cover ${cameraActive ? "block" : "hidden"}`}
-              autoPlay
-              playsInline
-              muted
-            />
-
-            {!cameraActive && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/60">
-                <CameraOff className="h-12 w-12" />
-                <span className="text-sm">相機未啟動</span>
-                <span className="text-xs text-white/40">點擊下方「啟動相機」開始掃描</span>
-              </div>
-            )}
-
-            {/* 掃描框（純視覺提示，實際解碼範圍為全畫面） */}
-            {cameraActive && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="relative" style={{ width: '80%', height: '35%' }}>
-                  {/* 四角框 */}
-                  <div className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-primary rounded-tl-sm" />
-                  <div className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-primary rounded-tr-sm" />
-                  <div className="absolute bottom-0 left-0 w-7 h-7 border-b-[3px] border-l-[3px] border-primary rounded-bl-sm" />
-                  <div className="absolute bottom-0 right-0 w-7 h-7 border-b-[3px] border-r-[3px] border-primary rounded-br-sm" />
-                  {/* 掃描線動畫 */}
-                  <div className="absolute inset-x-0 h-0.5 bg-primary/80 shadow-[0_0_6px_2px_rgba(var(--primary),0.5)] animate-[scanline_2s_ease-in-out_infinite]" />
-                  {/* 提示文字 */}
-                  <div className="absolute -bottom-7 left-0 right-0 text-center text-xs text-white/70">
-                    將條碼對準此框，保持穩定待自動識別
-                  </div>
+          {/* 相機狀態提示 */}
+          <div className="flex flex-col items-center justify-center gap-4 py-6 text-center">
+            {cameraActive ? (
+              <>
+                <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
+                  <ScanLine className="h-8 w-8 text-green-600 animate-pulse" />
                 </div>
-              </div>
-            )}
-
-            {/* 批量模式標示 */}
-            {cameraActive && bulkMode && (
-              <div className="absolute top-3 left-3 bg-amber-500/90 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
-                <Zap className="h-3 w-3" />
-                批量模式
-              </div>
-            )}
-
-            {/* 掃描成功/失敗覆蓋層 */}
-            {scanFlash && (
-              <div className={`absolute inset-0 pointer-events-none transition-opacity ${
-                scanFlash === "success" ? "bg-green-400/20" : "bg-red-400/20"
-              }`} />
-            )}
-
-            {/* 最後掃描結果提示 */}
-            {lastScannedDisplay && cameraActive && (
-              <div className="absolute bottom-3 left-3 right-3 bg-black/70 text-white text-xs px-3 py-2 rounded-lg font-mono truncate">
-                已掃描：{lastScannedDisplay}
-              </div>
+                <div>
+                  <p className="font-medium text-green-700">相機掃描中</p>
+                  <p className="text-sm text-muted-foreground mt-1">全螢幕掃描視窗已開啟</p>
+                </div>
+                {lastScannedDisplay && (
+                  <div className="bg-muted/50 rounded-lg px-4 py-2 font-mono text-sm">
+                    最後掃描：{lastScannedDisplay}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
+                  <Camera className="h-8 w-8 text-muted-foreground" />
+                </div>
+                <div>
+                  <p className="font-medium">點擊下方按鈕開始掃描</p>
+                  <p className="text-sm text-muted-foreground mt-1">將開啟全螢幕相機，對準條碼即可自動識別</p>
+                </div>
+              </>
             )}
           </div>
-
-          {/* 使用提示 */}
-          {cameraActive && (
-            <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
-              <ScanLine className="h-3.5 w-3.5 shrink-0" />
-              <span>將條碼對準畫面中央的掃描框，保持穩定，系統偵測到條碼後會自動處理</span>
-            </div>
-          )}
 
           {/* 錯誤提示 */}
           {cameraError && (
@@ -956,9 +1025,9 @@ function WarehouseScanContent() {
           {/* 相機控制按鈕 */}
           <div className="flex gap-2">
             {!cameraActive ? (
-              <Button onClick={startCamera} className="flex-1 gap-2">
-                <Camera className="h-4 w-4" />
-                啟動相機
+              <Button onClick={startCamera} className="flex-1 gap-2 h-12 text-base">
+                <Camera className="h-5 w-5" />
+                開啟相機掃描
               </Button>
             ) : (
               <Button
@@ -1105,6 +1174,9 @@ function WarehouseScanContent() {
           isLoading={scanInMutation.isPending || lookupLoading}
         />
       )}
+
+      {/* 隱藏的 video ref（保留相容性）*/}
+      <video ref={videoRef} className="hidden" autoPlay playsInline muted />
     </div>
   );
 }
