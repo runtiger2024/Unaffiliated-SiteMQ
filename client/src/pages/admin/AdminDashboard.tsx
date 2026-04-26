@@ -19,14 +19,17 @@ export default function AdminDashboard() {
 
 // Status label mapping
 const SHIPMENT_STATUS_LABELS: Record<string, string> = {
+  PENDING_PAYMENT: "待付款",
   AWAITING_REVIEW: "待審核",
   APPROVED: "已審核",
   PROCESSING: "已裝櫃",
   IN_WAREHOUSE: "已入庫",
-  SHIPPED: "已集運",
-  PENDING: "待入庫",
+  SHIPPED: "已出貨",
+  OCEAN_EXPRESS: "海快包裹",
+  PENDING: "待處理",
   RECEIVED: "已入庫",
   DELIVERING: "配送中",
+  DELIVERED: "已送達",
   COMPLETED: "已完成",
   CANCELLED: "已取消",
   RETURNED: "已退回",

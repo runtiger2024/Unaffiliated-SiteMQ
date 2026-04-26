@@ -1010,12 +1010,22 @@ export async function getAdminDashboardStats() {
     db.select({ count: count() }).from(shipments).where(and(gte(shipments.createdAt, lastMonthStart), lte(shipments.createdAt, lastMonthEnd))),
   ]);
 
-  // Monthly revenue (from completed shipments)
+  // Monthly revenue (from paid shipments - those with paymentProof)
+  // We count shipments that have been paid (paymentProof is set), regardless of status
   const [monthRevenue, lastMonthRevenue] = await Promise.all([
     db.select({ total: sql<number>`COALESCE(SUM(${shipments.totalCost}), 0)` }).from(shipments)
-      .where(and(gte(shipments.createdAt, monthStart), eq(shipments.status, "COMPLETED"))),
+      .where(and(
+        gte(shipments.createdAt, monthStart),
+        isNotNull(shipments.paymentProof),
+        ne(shipments.paymentProof, "")
+      )),
     db.select({ total: sql<number>`COALESCE(SUM(${shipments.totalCost}), 0)` }).from(shipments)
-      .where(and(gte(shipments.createdAt, lastMonthStart), lte(shipments.createdAt, lastMonthEnd), eq(shipments.status, "COMPLETED"))),
+      .where(and(
+        gte(shipments.createdAt, lastMonthStart),
+        lte(shipments.createdAt, lastMonthEnd),
+        isNotNull(shipments.paymentProof),
+        ne(shipments.paymentProof, "")
+      )),
   ]);
 
   // Shipment status distribution
@@ -1025,14 +1035,15 @@ export async function getAdminDashboardStats() {
   }).from(shipments).groupBy(shipments.status);
 
   // Daily shipment counts for last 30 days (for trend chart)
+  // Use backtick-quoted column names for MySQL compatibility
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const dailyShipments: { date: string; count: number }[] = await db.execute(
-    sql`SELECT DATE("createdAt") as date, COUNT(*) as count FROM shipments WHERE "createdAt" >= ${thirtyDaysAgo} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`
+    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM shipments WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
   ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
 
   // Daily new users for last 30 days
   const dailyUsers: { date: string; count: number }[] = await db.execute(
-    sql`SELECT DATE("createdAt") as date, COUNT(*) as count FROM users WHERE "createdAt" >= ${thirtyDaysAgo} GROUP BY DATE("createdAt") ORDER BY DATE("createdAt")`
+    sql`SELECT DATE(createdAt) as date, COUNT(*) as count FROM users WHERE createdAt >= ${thirtyDaysAgo} GROUP BY DATE(createdAt) ORDER BY DATE(createdAt)`
   ).then((rows: any) => (Array.isArray(rows) ? rows[0] || [] : []).map((r: any) => ({ date: String(r.date), count: Number(r.count) })));
 
   // Package status distribution

@@ -27,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import { BrowserMultiFormatReader, BrowserQRCodeReader } from "@zxing/browser";
+import { BrowserMultiFormatReader } from "@zxing/browser";
 import { NotFoundException } from "@zxing/library";
 import {
   AlertCircle,
@@ -385,7 +385,7 @@ function BulkResultFlash({ result }: BulkResultFlashProps) {
 // ─── 主頁面 ───
 function WarehouseScanContent() {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const readerRef = useRef<BrowserMultiFormatReader | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
 
   // ✅ 關鍵修復：用 ref 管理掃碼狀態，避免 stale closure
@@ -500,7 +500,7 @@ function WarehouseScanContent() {
     }
   }, [bulkScanAndIn]);
 
-  // ─── 啟動相機掃描 ───
+  // ─── 啟動相機掃描（原生 getUserMedia + zxing decodeFromStream）───
   const startCamera = useCallback(async () => {
     setCameraError(null);
     lastScannedRef.current = null;
@@ -511,63 +511,55 @@ function WarehouseScanContent() {
       // 預先 resume AudioContext（需要用戶互動後才能播音）
       getAudioCtx();
 
-      const reader = new BrowserMultiFormatReader();
-      readerRef.current = reader;
-
-      const devices = await BrowserMultiFormatReader.listVideoInputDevices();
-      if (devices.length === 0) {
-        setCameraError("找不到相機裝置，請確認瀏覽器已授予相機權限");
-        return;
+      // ✅ 第一步：用原生 getUserMedia 強制後置相機
+      // ideal 不強制，若裝置沒有後置相機則自動 fallback 到前置
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+        });
+      } catch {
+        // 如果失敗，降級到最簡約求
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
       }
+      streamRef.current = stream;
 
-      // 優先選擇後置相機（手機）
-      const backCamera = devices.find(
-        (d) =>
-          d.label.toLowerCase().includes("back") ||
-          d.label.toLowerCase().includes("environment") ||
-          d.label.includes("後置") ||
-          d.label.includes("rear")
-      );
-      const deviceId = backCamera?.deviceId ?? devices[devices.length - 1].deviceId;
+      // ✅ 第二步：把 stream 連到 video 元素，讓畫面顯示
+      const video = videoRef.current;
+      if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
+      video.srcObject = stream;
 
+      // ✅ 第三步：把同一個 stream 傳給 zxing decodeFromStream 做条碼解碼
+      // zxing 會自己處理 video.play()，不需要我們手動 play()
+      const reader = new BrowserMultiFormatReader();
       scanningRef.current = true;
       setCameraActive(true);
 
-      // ✅ 關鍵修復：加入解析度約束，確保條碼清晰可讀
-      const videoConstraints: MediaTrackConstraints = {
-        deviceId: deviceId ? { exact: deviceId } : undefined,
-        width: { ideal: 1280, min: 640 },
-        height: { ideal: 720, min: 480 },
-        facingMode: backCamera ? "environment" : undefined,
-      };
-
-      const controls = await reader.decodeFromConstraints(
-        { video: videoConstraints },
-        videoRef.current!,
+      const controls = await reader.decodeFromStream(
+        stream,
+        video,
         (result, err) => {
           if (!scanningRef.current) return;
           if (err) {
-            // NotFoundException 是正常情況（當前幀沒有條碼），忽略
             if (!(err instanceof NotFoundException)) {
-              // 其他錯誤也靜默，避免 console 洗版
+              // 其他錯誤静默忽略
             }
             return;
           }
           if (!result) return;
 
-          // ✅ 關鍵修復：用 ref 讀取最新的 cooldown 和 lastScanned
           if (cooldownRef.current) return;
 
           const text = result.getText().trim();
           if (!text) return;
-
-          // 防止連續掃同一個條碼（需要移開再掃）
           if (text === lastScannedRef.current) return;
 
-          // 進入 cooldown
           cooldownRef.current = true;
           setTimeout(() => { cooldownRef.current = false; }, 1500);
-
           handleScanResult(text);
         }
       );
@@ -575,14 +567,17 @@ function WarehouseScanContent() {
     } catch (err: any) {
       scanningRef.current = false;
       setCameraActive(false);
+      // 停止已取得的 stream
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(t => t.stop());
+        streamRef.current = null;
+      }
       const msg = err?.message ?? "";
-      if (msg.toLowerCase().includes("permission") || msg.toLowerCase().includes("notallowed")) {
+      const name = err?.name ?? "";
+      if (name === "NotAllowedError" || msg.toLowerCase().includes("permission") || msg.toLowerCase().includes("notallowed")) {
         setCameraError("相機權限被拒絕，請在瀏覽器設定中允許相機存取後重試");
-      } else if (msg.toLowerCase().includes("notfound") || msg.toLowerCase().includes("devicenotfound")) {
+      } else if (name === "NotFoundError" || msg.toLowerCase().includes("notfound")) {
         setCameraError("找不到相機裝置，請確認設備有相機並已連接");
-      } else if (msg.toLowerCase().includes("overconstrained")) {
-        // 解析度約束失敗，降級重試
-        setCameraError("相機不支援指定解析度，請點擊「啟動相機」重試（將使用預設解析度）");
       } else {
         setCameraError(`相機啟動失敗：${msg || "未知錯誤"}`);
       }
@@ -592,12 +587,19 @@ function WarehouseScanContent() {
   // ─── 停止相機 ───
   const stopCamera = useCallback(() => {
     scanningRef.current = false;
+    // 停止 zxing 控制器
     if (controlsRef.current) {
       try { controlsRef.current.stop(); } catch {}
       controlsRef.current = null;
     }
-    if (readerRef.current) {
-      readerRef.current = null;
+    // 停止原生 stream（確保相機紅燈燅滅）
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(t => t.stop());
+      streamRef.current = null;
+    }
+    const video = videoRef.current;
+    if (video) {
+      video.srcObject = null;
     }
     setCameraActive(false);
     setLastScannedDisplay(null);
@@ -726,6 +728,7 @@ function WarehouseScanContent() {
               playsInline
               muted
             />
+
             {!cameraActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/60">
                 <CameraOff className="h-12 w-12" />
