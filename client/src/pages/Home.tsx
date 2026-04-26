@@ -79,6 +79,18 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
 
   const handleClose = () => { resetForm(); setMode("login"); onClose(); };
 
+  // After login/register, redirect admin users directly to admin panel
+  const redirectAfterAuth = async () => {
+    const result = await refetchMe();
+    handleClose();
+    const user = result.data;
+    if (user?.role === "admin") {
+      window.location.href = "/admin";
+    } else {
+      window.location.href = "/dashboard";
+    }
+  };
+
   const handleLogin = async () => {
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast.error("請輸入有效的 Email"); return; }
     if (!password) { toast.error("請輸入密碼"); return; }
@@ -86,9 +98,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     try {
       await loginMut.mutateAsync({ email, password, refCode });
       toast.success("登入成功！");
-      await refetchMe();
-      handleClose();
-      window.location.reload();
+      await redirectAfterAuth();
     } catch (e: any) {
       toast.error(e?.message || "登入失敗，請稍後再試");
     } finally { setLoading(false); }
@@ -102,9 +112,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     try {
       await registerMut.mutateAsync({ email, password, name: name || undefined, refCode });
       toast.success("註冊成功，歡迎加入小跑豬！");
-      await refetchMe();
-      handleClose();
-      window.location.reload();
+      await redirectAfterAuth();
     } catch (e: any) {
       toast.error(e?.message || "註冊失敗，請稍後再試");
     } finally { setLoading(false); }

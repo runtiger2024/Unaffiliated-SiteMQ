@@ -1,4 +1,7 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import { useEffect } from "react";
+import { useLocation } from "wouter";
+import { hasPermission } from "../../../../shared/permissions";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -196,7 +199,38 @@ function NewMemberTrendChart({ trendData }: { trendData: { date: string; label: 
 }
 
 function AdminDashboardContent() {
-  const { data, isLoading } = trpc.admin.dashboard.useQuery();
+  const [, setLocation] = useLocation();
+  const { data: permissions, isLoading: permLoading } = trpc.adminRoles.myPermissions.useQuery();
+
+  // Permission guard: if user has no dashboard permission, redirect to first allowed page
+  useEffect(() => {
+    if (permLoading || !permissions) return;
+    if (!hasPermission(permissions, "dashboard")) {
+      // Find first page the user has permission for
+      const permToPath: Record<string, string> = {
+        warehouse_scan: "/admin/warehouse-scan",
+        packages: "/admin/packages",
+        shipments: "/admin/shipments",
+        users: "/admin/users",
+        wallet: "/admin/wallet",
+        transfers: "/admin/transfers",
+        payments: "/admin/payments",
+        invoices: "/admin/invoices",
+        logs: "/admin/logs",
+        unclaimed: "/admin/unclaimed",
+      };
+      for (const perm of permissions) {
+        if (permToPath[perm]) {
+          setLocation(permToPath[perm]);
+          return;
+        }
+      }
+    }
+  }, [permissions, permLoading, setLocation]);
+
+  const { data, isLoading } = trpc.admin.dashboard.useQuery({
+    enabled: !permLoading && hasPermission(permissions ?? [], "dashboard"),
+  } as any);
 
   if (isLoading) {
     return (

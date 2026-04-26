@@ -165,6 +165,7 @@ export const warehouseRouter = router({
             height: z.number().min(0).optional(),   // 公分
           })
         ).optional(), // 分箱資訊（可選，入庫時填寫）
+        userId: z.number().int().positive().optional(), // 指定/更改包裹主人（選填）
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -196,6 +197,10 @@ export const warehouseRouter = router({
       if (input.warehouseRemark !== undefined) {
         updateData.warehouseRemark = input.warehouseRemark;
       }
+      // 指定/更改包裹主人
+      if (input.userId !== undefined) {
+        updateData.userId = input.userId;
+      }
       // 分箱資訊：儲存到 arrivedBoxesJson
       if (input.boxes && input.boxes.length > 0) {
         updateData.arrivedBoxesJson = input.boxes;
@@ -224,17 +229,18 @@ export const warehouseRouter = router({
         userEmail: ctx.user.email ?? "",
       });
 
-      // 發送 LINE 通知給會員
-      if (pkg.userId && pkg.userId !== 0) {
+      // 發送 LINE 通知給會員（優先使用 input.userId，否則用原本的 pkg.userId）
+      const notifyUserId = input.userId ?? pkg.userId;
+      if (notifyUserId && notifyUserId !== 0) {
         try {
-          const user = await getUserById(pkg.userId);
+          const user = await getUserById(notifyUserId);
           if (user?.lineUserId) {
             const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
             const productName = pkg.productName || "";
             await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
-              userId: pkg.userId,
+              userId: notifyUserId,
               message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
             });
           }

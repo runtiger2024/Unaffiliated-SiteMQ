@@ -159,19 +159,20 @@ function AdminDashboardContent({
   }, [featureConfigSetting]);
   const filteredMenuItems = useMemo(() => {
     if (permLoading) return []; // Show nothing while loading
-    // If permissions query failed or returned empty, fallback for admin role users
-    if (!permissions || permissions.length === 0) {
-      // Admin role users or owner should see all items
-      if (user?.role === 'admin') return menuItems.filter(item =>
+    // super_admin sees all items
+    if (permissions && permissions.includes('super_admin')) {
+      return menuItems.filter(item =>
         (item.path !== '/admin/furniture' || furnitureEnabled)
       );
-      return [];
     }
+    // No permissions assigned: show empty sidebar (no access)
+    if (!permissions || permissions.length === 0) return [];
+    // Role-based: show only permitted items
     return menuItems.filter(item =>
       hasPermission(permissions, item.perm as PermissionModule) &&
       (item.path !== '/admin/furniture' || furnitureEnabled)
     );
-  }, [permissions, permLoading, user?.role, ecpayEnabled, furnitureEnabled]);
+  }, [permissions, permLoading, furnitureEnabled]);
   // Fetch badge counts for sidebar red dots
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, {
     refetchInterval: 30000, // Refresh every 30 seconds

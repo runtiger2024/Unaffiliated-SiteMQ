@@ -205,7 +205,9 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
       console.log(`[LINE Callback] LINE Login success for user ${user.id} (${displayName})`);
-      return res.redirect("/dashboard");
+      // Redirect admin users directly to admin panel
+      const redirectPath = fullUser.role === "admin" ? "/admin" : "/dashboard";
+      return res.redirect(redirectPath);
     } else {
       // ── LINE Account Binding Flow (for logged-in users) ──
       // Complete the binding server-side to avoid double-use of the authorization code

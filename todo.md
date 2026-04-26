@@ -1933,3 +1933,12 @@
 - [x] 前端：UnregisteredDialog 加入會員搜尋選擇器（可選填，不選則為無主包裹）
 - [x] 前端：選擇會員後顯示會員名稱確認
 - [x] 後端：createAndScanIn 接受 userId 參數，若有指定則直接綁定會員
+
+## 權限架構修復 + 掃碼入庫選擇會員
+
+- [x] 設定 ADMIN_EMAIL=randyhuang1007@gmail.com（最高管理員）
+- [x] 倉庫人員登入後直接跳轉 /admin/warehouse-scan（跳過用戶介面）
+- [x] /admin 路由加入 permission 守衛：倉庫人員自動重導向 /admin/warehouse-scan
+- [x] AdminDashboard 頁面加入 dashboard permission 守衛
+- [x] 掃描已預報包裹入庫時，ConfirmDialog 加入選擇/更改會員功能
+- [ ] 無法辨識會員的包裹放到包裹認領（unclaimed）

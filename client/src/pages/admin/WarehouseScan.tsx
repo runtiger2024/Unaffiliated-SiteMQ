@@ -153,7 +153,7 @@ interface ConfirmDialogProps {
     warehouseRemark: string;
   } | null;
   message: string;
-  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[]) => void;
+  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number) => void;
   onCancel: () => void;
   isLoading: boolean;
 }
@@ -173,6 +173,22 @@ function ConfirmDialog({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [boxCount, setBoxCount] = useState(1);
   const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
+
+  // ─── 會員搜尋 ───
+  const [userSearchKeyword, setUserSearchKeyword] = useState("");
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
+  const [selectedUser, setSelectedUser] = useState<{ id: number; name: string | null; email: string | null; memberNo: string | null } | null>(null);
+  const [showUserDropdown, setShowUserDropdown] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedKeyword(userSearchKeyword), 300);
+    return () => clearTimeout(t);
+  }, [userSearchKeyword]);
+
+  const { data: userSearchResults, isLoading: userSearchLoading } = trpc.warehouse.searchUsers.useQuery(
+    { keyword: debouncedKeyword },
+    { enabled: debouncedKeyword.length >= 1 }
+  );
 
   const isAlreadyReceived = pkg?.status === "RECEIVED";
   const isInShipment = pkg?.status === "IN_SHIPMENT";
@@ -196,6 +212,10 @@ function ConfirmDialog({
       setPhotoUrl(null);
       setBoxCount(1);
       setBoxes([{ boxNo: 1 }]);
+      setUserSearchKeyword("");
+      setDebouncedKeyword("");
+      setSelectedUser(null);
+      setShowUserDropdown(false);
     }
   }, [open, pkg?.warehouseRemark]);
 
@@ -314,6 +334,83 @@ function ConfirmDialog({
 
             {canConfirm && (
               <>
+                {/* 更改包裹主人 */}
+                <div className="space-y-1.5">
+                  <Label className="text-sm font-medium">更改包裹主人（選填）</Label>
+                  {selectedUser ? (
+                    <div className="flex items-center justify-between p-2.5 rounded-lg border border-green-200 bg-green-50">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-green-100 flex items-center justify-center text-green-700 text-xs font-bold">
+                          {selectedUser.name?.charAt(0) ?? "?"}
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-green-800">{selectedUser.name}</p>
+                          <p className="text-xs text-green-600">
+                            {selectedUser.memberNo ? `#${selectedUser.memberNo}` : ""}
+                            {selectedUser.memberNo && selectedUser.email ? " · " : ""}
+                            {selectedUser.email}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedUser(null); setUserSearchKeyword(""); }}
+                        className="text-green-600 hover:text-green-800 p-1 rounded"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="relative">
+                      <div className="relative">
+                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                        <Input
+                          value={userSearchKeyword}
+                          onChange={(e) => { setUserSearchKeyword(e.target.value); setShowUserDropdown(true); }}
+                          onFocus={() => setShowUserDropdown(true)}
+                          placeholder="輸入姓名、Email 或會員編號搜尋..."
+                          className="pl-8 text-sm"
+                        />
+                        {userSearchLoading && (
+                          <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
+                        )}
+                      </div>
+                      {showUserDropdown && userSearchResults && userSearchResults.length > 0 && (
+                        <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg overflow-hidden">
+                          {userSearchResults.map((u) => (
+                            <button
+                              key={u.id}
+                              type="button"
+                              className="w-full text-left px-3 py-2.5 hover:bg-muted flex items-center gap-2.5 border-b border-border last:border-0"
+                              onClick={() => {
+                                setSelectedUser(u);
+                                setShowUserDropdown(false);
+                                setUserSearchKeyword("");
+                              }}
+                            >
+                              <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold shrink-0">
+                                {u.name?.charAt(0) ?? "?"}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-medium truncate">{u.name}</p>
+                                <p className="text-xs text-muted-foreground truncate">
+                                  {u.memberNo ? `#${u.memberNo} · ` : ""}{u.email}
+                                </p>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {showUserDropdown && debouncedKeyword.length >= 1 && !userSearchLoading && (!userSearchResults || userSearchResults.length === 0) && (
+                        <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-sm px-3 py-2.5 text-sm text-muted-foreground">
+                          找不到符合的會員
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">不更改則保持原有會員（{pkg.userName}）</p>
+                </div>
+
                 <div className="space-y-2">
                   <Label className="text-sm">包裹照片（選填）</Label>
                   {photoPreview ? (
@@ -463,7 +560,7 @@ function ConfirmDialog({
           </Button>
           {canConfirm && (
             <Button
-              onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined)}
+              onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined, selectedUser?.id)}
               disabled={isLoading || uploadingPhoto}
               className="gap-2"
             >
@@ -1159,13 +1256,14 @@ function WarehouseScanContent() {
   };
 
   // ─── 確認入庫（一般模式）───
-  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[]) => {
+  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number) => {
     if (!lookupResult?.pkg) return;
     scanInMutation.mutate({
       packageId: lookupResult.pkg.id,
       warehouseRemark: remark || undefined,
       photoUrl: photoUrl || undefined,
       boxes: boxes && boxes.length > 0 ? boxes : undefined,
+      userId: userId || undefined,
     });
   };
 
