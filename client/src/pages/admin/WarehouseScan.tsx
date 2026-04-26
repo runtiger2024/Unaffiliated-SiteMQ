@@ -630,7 +630,7 @@ function WarehouseScanContent() {
   const zxingReaderRef = useRef<any>(null);
   const isDecodingRef = useRef(false); // 防止重疊解碼
 
-  // ─── 啟動相機掃描（V4 深度優化：Code128 限定 + 降頻 + 中央裁切）───
+  // ─── 啟動相機掃描（V6 根本修復：改用 @zxing/browser 避免 object-fit:cover 座標偏移）───
   const startCamera = useCallback(async () => {
     setCameraError(null);
     lastScannedRef.current = null;
@@ -641,7 +641,33 @@ function WarehouseScanContent() {
     try {
       getAudioCtx();
 
-      // 第一步：原生 getUserMedia 強制後置相機（720p 足夠清晰且處理更快）
+      // 第一步：動態 import @zxing/browser（避免首屏載入延遲）
+      const {
+        BrowserMultiFormatReader,
+      } = await import("@zxing/browser");
+      const {
+        BarcodeFormat,
+        DecodeHintType,
+      } = await import("@zxing/library");
+
+      // 第二步：設定 hints（限制格式 + TRY_HARDER）
+      const hints = new Map();
+      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
+        BarcodeFormat.CODE_128,
+        BarcodeFormat.CODE_39,
+        BarcodeFormat.EAN_13,
+        BarcodeFormat.EAN_8,
+      ]);
+      hints.set(DecodeHintType.TRY_HARDER, true);
+
+      // 第三步：建立 reader（delayBetweenScanAttempts = 80ms，即每秒約 12 次）
+      const reader = new BrowserMultiFormatReader(hints, {
+        delayBetweenScanAttempts: 80,
+        delayBetweenScanSuccess: 1500,
+      });
+      zxingReaderRef.current = reader;
+
+      // 第四步：取得後置相機 stream
       let stream: MediaStream;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
@@ -662,144 +688,30 @@ function WarehouseScanContent() {
       }
       streamRef.current = stream;
 
-      // 第二步：把 stream 連到 video 元素
+      // 第五步：把 stream 連到 video 元素
       const video = videoRef.current;
       if (!video) { stream.getTracks().forEach(t => t.stop()); return; }
-      video.srcObject = stream;
-      await video.play().catch(() => {});
-
-      // 第三步：建立 canvas 和 zxing（限制只解碼 CODE_128）
-      const canvas = document.createElement("canvas");
-      canvasRef.current = canvas;
-      const ctx2d = canvas.getContext("2d", { willReadFrequently: true })!;
-
-      // 動態 import zxing（避免首屏載入延遲）
-      const {
-        MultiFormatReader,
-        BinaryBitmap,
-        HybridBinarizer,
-        RGBLuminanceSource,
-        BarcodeFormat,
-        DecodeHintType,
-      } = await import("@zxing/library");
-
-      // ✅ 優化 1：只解碼 CODE_128（物流條碼格式），移除多格式嘗試
-      const hints = new Map();
-      hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-        BarcodeFormat.CODE_128,
-        BarcodeFormat.CODE_39,
-        BarcodeFormat.EAN_13,
-        BarcodeFormat.EAN_8,
-      ]);
-      // ✅ 優化 2：TRY_HARDER 提升一維條碼識別率（對 Code128 有顯著效果）
-      hints.set(DecodeHintType.TRY_HARDER, true);
-
-      const zxingReader = new MultiFormatReader();
-      zxingReader.setHints(hints);
-      zxingReaderRef.current = zxingReader;
 
       scanningRef.current = true;
       setCameraActive(true);
 
-      // ─── 輔助函式：Canvas 對比度增強（提升條碼黑白對比）───
-      // 實驗證明：兩側直排文字是干擾主因，需要精確裁切排除
-      const applyContrast = (data: Uint8ClampedArray, factor: number) => {
-        // factor > 1 增強對比度，factor = 2.0 效果明顯
-        const intercept = 128 * (1 - factor);
-        for (let i = 0; i < data.length; i += 4) {
-          data[i]     = Math.min(255, Math.max(0, data[i]     * factor + intercept));
-          data[i + 1] = Math.min(255, Math.max(0, data[i + 1] * factor + intercept));
-          data[i + 2] = Math.min(255, Math.max(0, data[i + 2] * factor + intercept));
-        }
-      };
-
-      // ─── 單次解碼嘗試（傳入已截取的 ImageData）───
-      const tryDecode = (imageData: ImageData): string | null => {
-        try {
-          const luminance = new RGBLuminanceSource(
-            imageData.data as unknown as Uint8ClampedArray,
-            imageData.width,
-            imageData.height
-          );
-          const bitmap = new BinaryBitmap(new HybridBinarizer(luminance));
-          const result = zxingReader.decode(bitmap);
-          zxingReader.reset();
-          return result.getText().trim() || null;
-        } catch {
-          try { zxingReader.reset(); } catch {}
-          return null;
-        }
-      };
-
-      // 第四步：定時解碼（每 50ms 一次，約每秒 20 次）
-      const decode = () => {
+      // 第六步：用 decodeFromStream 持續解碼
+      // ✅ 核心優化：BrowserMultiFormatReader 內部自己擷取視頻幀，
+      // 不依賴容器 CSS 尺寸，完全避免 object-fit:cover 座標偏移問題
+      const controls = await reader.decodeFromStream(stream, video, (result, error) => {
         if (!scanningRef.current) return;
-        if (video.readyState < 2 || video.videoWidth === 0) {
-          decodeTimerRef.current = setTimeout(decode, 50);
-          return;
-        }
-
-        // 防止重疊解碼（上一次還沒跑完就不再觸發）
-        if (isDecodingRef.current || cooldownRef.current) {
-          decodeTimerRef.current = setTimeout(decode, 50);
-          return;
-        }
-
-        isDecodingRef.current = true;
-
-        try {
-          const vw = video.videoWidth;
-          const vh = video.videoHeight;
-
-          // ✅ 關鍵優化：排除兩側直排文字干擾
-          // 實驗發現：中通快遞標籤兩側有直排物流單號文字，
-          // 當裁切包含這些文字時（x < 15%），zxing 完全無法識別
-          // 解決方案：左右各留 20%（只取中央 60%），高度取中央 50%
-          const cropW = Math.floor(vw * 0.60); // 中央 60% 寬
-          const cropH = Math.floor(vh * 0.50); // 中央 50% 高
-          const cropX = Math.floor(vw * 0.20); // 從 20% 開始（排除兩側文字）
-          const cropY = Math.floor(vh * 0.25); // 從 25% 開始
-
-          canvas.width = cropW;
-          canvas.height = cropH;
-          ctx2d.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-
-          // 嘗試 1：原始畫面
-          let imageData = ctx2d.getImageData(0, 0, cropW, cropH);
-          let text = tryDecode(imageData);
-
-          // 嘗試 2：對比度增強（條碼模糊或光線不足時有效）
-          if (!text) {
-            imageData = ctx2d.getImageData(0, 0, cropW, cropH);
-            applyContrast(imageData.data, 2.0);
-            text = tryDecode(imageData);
-          }
-
-          if (text && text !== lastScannedRef.current) {
+        if (result) {
+          const text = result.getText().trim();
+          if (text && text !== lastScannedRef.current && !cooldownRef.current) {
             cooldownRef.current = true;
             setTimeout(() => { cooldownRef.current = false; }, 1500);
             handleScanResult(text);
           }
-        } catch {
-          // 靜默忽略
-        } finally {
-          isDecodingRef.current = false;
         }
-
-        decodeTimerRef.current = setTimeout(decode, 50);
-      };
-
-      // 等 video 真正播放後再開始解碼
-      const startDecode = () => {
-        if (video.readyState >= 2) {
-          decodeTimerRef.current = setTimeout(decode, 200);
-        } else {
-          video.addEventListener("canplay", () => {
-            decodeTimerRef.current = setTimeout(decode, 200);
-          }, { once: true });
-        }
-      };
-      startDecode();
+        // error 在沒有條碼時會觸發，屬正常現象，靜默忽略
+        void error;
+      });
+      controlsRef.current = controls;
 
     } catch (err: any) {
       scanningRef.current = false;
@@ -983,10 +895,10 @@ function WarehouseScanContent() {
               </div>
             )}
 
-            {/* 核心掃描區域框（寬度對應裁切比例 60%，高度 50%） */}
+            {/* 掃描框（純視覺提示，實際解碼範圍為全畫面） */}
             {cameraActive && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="relative" style={{ width: '60%', height: '50%' }}>
+                <div className="relative" style={{ width: '80%', height: '35%' }}>
                   {/* 四角框 */}
                   <div className="absolute top-0 left-0 w-7 h-7 border-t-[3px] border-l-[3px] border-primary rounded-tl-sm" />
                   <div className="absolute top-0 right-0 w-7 h-7 border-t-[3px] border-r-[3px] border-primary rounded-tr-sm" />
@@ -996,7 +908,7 @@ function WarehouseScanContent() {
                   <div className="absolute inset-x-0 h-0.5 bg-primary/80 shadow-[0_0_6px_2px_rgba(var(--primary),0.5)] animate-[scanline_2s_ease-in-out_infinite]" />
                   {/* 提示文字 */}
                   <div className="absolute -bottom-7 left-0 right-0 text-center text-xs text-white/70">
-                    將條碼對準此框內，避免兩側文字進入框內
+                    將條碼對準此框，保持穩定待自動識別
                   </div>
                 </div>
               </div>
