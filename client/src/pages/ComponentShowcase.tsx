@@ -172,9 +172,11 @@ import {
 import { useState } from "react";
 import { toast as sonnerToast } from "sonner";
 import { AIChatBox, type Message } from "@/components/AIChatBox";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function ComponentsShowcase() {
   const { theme, toggleTheme } = useTheme();
+  const { t } = useLanguage();
   const [date, setDate] = useState<Date | undefined>(new Date());
   const [datePickerDate, setDatePickerDate] = useState<Date>();
   const [selectedFruits, setSelectedFruits] = useState<string[]>([]);
@@ -409,7 +411,7 @@ export default function ComponentsShowcase() {
             <Card>
               <CardContent className="pt-6 space-y-6">
                 <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
+                  <Label htmlFor="email">{t("Email")}</Label>
                   <Input id="email" type="email" placeholder="Email" />
                 </div>
                 <div className="space-y-2">

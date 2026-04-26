@@ -13,6 +13,7 @@ import {
 import { useState, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 interface ItemData {
   id: number;
@@ -38,6 +39,7 @@ function createEmptyItem(id: number): ItemData {
 }
 
 export default function Quote() {
+  const { t } = useLanguage();
   const [, setLocation] = useLocation();
   const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
   const calculateMutation = trpc.calculator.calculateSea.useMutation();
@@ -132,7 +134,7 @@ export default function Quote() {
             <ArrowLeft className="h-4 w-4 mr-1" />
             返回首頁
           </Button>
-          <span className="font-semibold">運費試算</span>
+          <span className="font-semibold">{t("運費試算")}</span>
         </div>
       </nav>
 
@@ -141,7 +143,7 @@ export default function Quote() {
           <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
             <Calculator className="h-7 w-7 text-primary" />
           </div>
-          <h1 className="text-3xl font-bold mb-2">運費試算</h1>
+          <h1 className="text-3xl font-bold mb-2">{t("運費試算")}</h1>
           <p className="text-muted-foreground">輸入包裹資訊，即時計算海運運費</p>
         </div>
 
@@ -186,7 +188,7 @@ export default function Quote() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Calculator className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">運費試算</CardTitle>
+                    <CardTitle className="text-base">{t("運費試算")}</CardTitle>
                   </div>
                 </div>
               </CardHeader>
@@ -269,6 +271,7 @@ function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
   onRemove: (id: number) => void;
   canRemove: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <Card className="border-dashed">
       <CardContent className="p-3 space-y-3">
@@ -285,7 +288,7 @@ function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <Label className="text-xs">商品名稱</Label>
+            <Label className="text-xs">{t("商品名稱")}</Label>
             <Input className="h-8 text-sm" placeholder="例：沙發" value={item.name} onChange={(e) => onUpdate(item.id, { name: e.target.value })} />
           </div>
           <div>
@@ -343,7 +346,7 @@ function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
             <Input className="h-8 text-sm" type="number" placeholder="0.0" value={item.weight || ""} onChange={(e) => onUpdate(item.id, { weight: parseFloat(e.target.value) || 0 })} />
           </div>
           <div>
-            <Label className="text-xs">數量</Label>
+            <Label className="text-xs">{t("數量")}</Label>
             <Input className="h-8 text-sm" type="number" min={1} value={item.quantity} onChange={(e) => onUpdate(item.id, { quantity: parseInt(e.target.value) || 1 })} />
           </div>
         </div>
@@ -354,6 +357,7 @@ function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
 
 // ─── Results Display ───
 function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
+  const { t } = useLanguage();
   if (!result) return null;
   const items = result.allItemsData || [];
   return (
@@ -377,7 +381,7 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
             <CardContent className="p-4 space-y-3 text-sm">
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-muted/30 rounded p-2">
-                  <span className="text-muted-foreground">數量</span>
+                  <span className="text-muted-foreground">{t("數量")}</span>
                   <div className="font-semibold">{item.quantity} 件</div>
                 </div>
                 <div className="bg-muted/30 rounded p-2">

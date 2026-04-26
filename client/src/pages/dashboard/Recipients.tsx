@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,6 +18,7 @@ export default function Recipients() {
 }
 
 function RecipientsContent() {
+  const { t } = useLanguage();
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const utils = trpc.useUtils();
@@ -128,7 +130,7 @@ function RecipientsContent() {
           <span className="text-sm">設為預設收件人</span>
         </label>
         <DialogFooter>
-          <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+          <DialogClose asChild><Button variant="outline">{t("取消")}</Button></DialogClose>
           <Button type="submit" disabled={isPending}>
             {isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}{submitLabel}
           </Button>

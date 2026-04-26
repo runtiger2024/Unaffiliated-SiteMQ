@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -26,6 +27,7 @@ export default function Dashboard() {
 }
 
 function DashboardContent() {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
@@ -261,6 +263,7 @@ function StatusBadge({ status }: { status: string }) {
 
 // ─── Forecast Form ───
 function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () => void }) {
+  const { t } = useLanguage();
   const [form, setForm] = useState({
     trackingNumber: "",
     productName: "",
@@ -324,13 +327,13 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
               <Input placeholder="如有物流編號請填寫" value={form.trackingNumber} onChange={(e) => setForm({ ...form, trackingNumber: e.target.value })} className="h-9 mt-1" />
             </div>
             <div>
-              <Label className="text-xs">商品名稱 <span className="text-destructive">*</span></Label>
+              <Label className="text-xs">{t("商品名稱")} <span className="text-destructive">*</span></Label>
               <Input placeholder="例：佛山傢俱" value={form.productName} onChange={(e) => setForm({ ...form, productName: e.target.value })} className="h-9 mt-1" required />
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <Label className="text-xs">數量</Label>
+              <Label className="text-xs">{t("數量")}</Label>
               <Input type="number" min={1} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: parseInt(e.target.value) || 1 })} className="h-9 mt-1" />
             </div>
             <div>
@@ -353,7 +356,7 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
             label="商品照片 (選填)"
           />
           <div>
-            <Label className="text-xs">備註</Label>
+            <Label className="text-xs">{t("備註")}</Label>
             <Input placeholder="如有特殊包裝需求請在此備註" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className="h-9 mt-1" />
           </div>
           <div className="flex justify-end pt-1">
@@ -370,6 +373,7 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
 
 // ─── Claim Package Dialog ───
 function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState("");
   const [searched, setSearched] = useState(false);
   const utils = trpc.useUtils();
@@ -471,7 +475,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">關閉</Button>
+            <Button variant="outline">{t("關閉")}</Button>
           </DialogClose>
         </DialogFooter>
       </DialogContent>
@@ -492,6 +496,7 @@ interface BatchItem {
 }
 
 function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const { t } = useLanguage();
   const emptyItem = (): BatchItem => ({ id: String(Date.now() + Math.random()), trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" });
   const [items, setItems] = useState<BatchItem[]>([
     { ...emptyItem(), id: "1" },
@@ -654,7 +659,7 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <Label className="text-xs">備註</Label>
+                      <Label className="text-xs">{t("備註")}</Label>
                       <Input
                         placeholder="如有特殊包裝需求請在此備註"
                         value={item.note}
@@ -674,7 +679,7 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </div>
         <DialogFooter className="gap-2">
           <DialogClose asChild>
-            <Button variant="outline">取消</Button>
+            <Button variant="outline">{t("取消")}</Button>
           </DialogClose>
           <Button onClick={handleSubmit} disabled={submitting} className="gap-2">
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}

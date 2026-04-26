@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,6 +30,7 @@ export default function Packages() {
 }
 
 function PackagesContent() {
+  const { t } = useLanguage();
   const [, navigate] = useLocation();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -164,7 +166,7 @@ function PackagesContent() {
           </Button>
           <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) setProductImages([]); }}>
             <DialogTrigger asChild>
-              <Button><Plus className="h-4 w-4 mr-1" />預報包裹</Button>
+              <Button><Plus className="h-4 w-4 mr-1" />{t("預報包裹")}</Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader><DialogTitle>預報新包裹</DialogTitle></DialogHeader>
@@ -178,7 +180,7 @@ function PackagesContent() {
                   <span><strong>提醒：</strong>請在購物平台中【關閉】號碼保護功能，避免入庫時無法正確顯示您的收件資訊，造成無法入庫。</span>
                 </div>
                 <div>
-                  <Label>商品名稱 <span className="text-destructive">*</span></Label>
+                  <Label>{t("商品名稱")} <span className="text-destructive">*</span></Label>
                   <Input name="productName" required placeholder="例：辦公桌、沙發" />
                 </div>
                 <div>
@@ -187,7 +189,7 @@ function PackagesContent() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label>數量</Label>
+                    <Label>{t("數量")}</Label>
                     <Input name="quantity" type="number" defaultValue="1" min="1" />
                   </div>
                   <div>
@@ -210,11 +212,11 @@ function PackagesContent() {
                   <ImageUpload value={productImages} onChange={setProductImages} maxFiles={3} />
                 </div>
                 <div>
-                  <Label>備註</Label>
+                  <Label>{t("備註")}</Label>
                   <Textarea name="remark" placeholder="特殊需求或注意事項" />
                 </div>
                 <DialogFooter>
-                  <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+                  <DialogClose asChild><Button variant="outline">{t("取消")}</Button></DialogClose>
                   <Button type="submit" disabled={createMutation.isPending}>
                     {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
                     預報
@@ -440,12 +442,12 @@ function PackagesContent() {
           </div>
           <div className="space-y-3">
             <div>
-              <Label>商品名稱 <span className="text-destructive">*</span></Label>
+              <Label>{t("商品名稱")} <span className="text-destructive">*</span></Label>
               <Input value={claimInfoForm.productName} onChange={e => setClaimInfoForm(p => ({ ...p, productName: e.target.value }))} placeholder="例：沙發、床架" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>數量</Label>
+                <Label>{t("數量")}</Label>
                 <Input type="number" min="1" value={claimInfoForm.quantity} onChange={e => setClaimInfoForm(p => ({ ...p, quantity: e.target.value }))} />
               </div>
               <div>
@@ -482,7 +484,7 @@ function PackagesContent() {
             </div>
           </div>
           <DialogFooter>
-            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <DialogClose asChild><Button variant="outline">{t("取消")}</Button></DialogClose>
             <Button
               onClick={() => {
                 if (!claimInfoForm.productName.trim()) { toast.error("請填寫商品名稱"); return; }
@@ -602,17 +604,17 @@ function PackagesContent() {
             <form onSubmit={handleUpdate} className="space-y-4">
               {editPkg.status === "PENDING" ? (
                 <>
-                  <div><Label>商品名稱</Label><Input name="productName" defaultValue={editPkg.productName} /></div>
+                  <div><Label>{t("商品名稱")}</Label><Input name="productName" defaultValue={editPkg.productName} /></div>
                   <div><Label>物流編號</Label><Input name="trackingNumber" defaultValue={editPkg.trackingNumber} /></div>
                   <div className="grid grid-cols-2 gap-3">
-                    <div><Label>數量</Label><Input name="quantity" type="number" defaultValue={editPkg.quantity} min="1" /></div>
+                    <div><Label>{t("數量")}</Label><Input name="quantity" type="number" defaultValue={editPkg.quantity} min="1" /></div>
                     <div><Label>商品型號</Label><Input name="modelNumber" defaultValue={editPkg.modelNumber} placeholder="電器類必填" /></div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div><Label>商品規格</Label><Input name="spec" defaultValue={editPkg.spec} placeholder="電器類必填" /></div>
                     <div><Label>商品連結</Label><Input name="productUrl" defaultValue={editPkg.productUrl} /></div>
                   </div>
-                  <div><Label>備註</Label><Textarea name="note" defaultValue={editPkg.note} /></div>
+                  <div><Label>{t("備註")}</Label><Textarea name="note" defaultValue={editPkg.note} /></div>
                 </>
               ) : (
                 <>
@@ -632,7 +634,7 @@ function PackagesContent() {
                 <ImageUpload value={editProductImages} onChange={setEditProductImages} maxFiles={5} />
               </div>
               <DialogFooter>
-                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+                <DialogClose asChild><Button variant="outline">{t("取消")}</Button></DialogClose>
                 <Button type="submit" disabled={updateMutation.isPending}>
                   {updateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
                   更新

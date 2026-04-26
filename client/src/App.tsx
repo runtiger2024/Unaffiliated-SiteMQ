@@ -29,6 +29,7 @@ const Notes = lazy(() => import("./pages/dashboard/Notes"));
 const Invoices = lazy(() => import("./pages/dashboard/Invoices"));
 const Payments = lazy(() => import("./pages/dashboard/Payments"));
 const Referral = lazy(() => import("./pages/dashboard/Referral"));
+const ClaimPackage = lazy(() => import("./pages/dashboard/ClaimPackage"));
 const VerifyEmail = lazy(() => import("./pages/VerifyEmail"));
 const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword"));
@@ -93,6 +94,7 @@ function Router() {
         <Route path="/dashboard/invoices" component={Invoices} />
         <Route path="/dashboard/payments" component={Payments} />
         <Route path="/dashboard/referral" component={Referral} />
+        <Route path="/dashboard/claim-package" component={ClaimPackage} />
         <Route path="/verify-email" component={VerifyEmail} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />

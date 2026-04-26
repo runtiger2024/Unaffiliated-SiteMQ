@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -22,6 +23,7 @@ export default function Profile() {
 }
 
 function ProfileContent() {
+  const { t } = useLanguage();
   return (
     <div className="space-y-6">
       <div>
@@ -55,6 +57,7 @@ function ProfileContent() {
 
 // ─── Basic Profile Tab ───
 function BasicProfileTab() {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const utils = trpc.useUtils();
   // Email 直接更新（兩次確認）
@@ -121,7 +124,7 @@ function BasicProfileTab() {
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
             <div>
-              <Label>Email</Label>
+              <Label>{t("Email")}</Label>
               {!showEmailEdit ? (
                 <div className="flex items-center gap-2 mt-1.5">
                   <Input value={user?.email ?? "尚未設定"} disabled className="bg-muted flex-1" />
@@ -167,14 +170,14 @@ function BasicProfileTab() {
                       size="sm"
                       onClick={() => { setShowEmailEdit(false); setNewEmail(""); setConfirmEmail(""); }}
                     >
-                      取消
+                      {t("取消")}
                     </Button>
                   </div>
                 </div>
               )}
             </div>
             <div>
-              <Label>姓名 <span className="text-destructive">*</span></Label>
+              <Label>{t("姓名")} <span className="text-destructive">*</span></Label>
               <Input
                 value={form.name}
                 onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
@@ -182,7 +185,7 @@ function BasicProfileTab() {
               />
             </div>
             <div>
-              <Label>電話</Label>
+              <Label>{t("電話")}</Label>
               <Input
                 value={form.phone}
                 onChange={(e) => setForm(f => ({ ...f, phone: e.target.value }))}
@@ -241,7 +244,7 @@ function BasicProfileTab() {
         <CardContent>
           <div className="grid gap-3 text-sm max-w-md">
             <div className="flex justify-between py-2 border-b">
-              <span className="text-muted-foreground">會員編號</span>
+              <span className="text-muted-foreground">{t("會員編號")}</span>
               <div className="flex items-center gap-2">
                 <span className="font-mono font-bold text-primary text-base">{(user)?.memberNo ?? "生成中..."}</span>
                 {(user)?.memberNo && (
@@ -258,11 +261,11 @@ function BasicProfileTab() {
               </div>
             </div>
             <div className="flex justify-between py-2 border-b">
-              <span className="text-muted-foreground">會員等級</span>
+              <span className="text-muted-foreground">{t("會員等級")}</span>
               <MemberLevelBadge level={(user)?.level} />
             </div>
             <div className="flex justify-between py-2 border-b">
-              <span className="text-muted-foreground">推薦碼</span>
+              <span className="text-muted-foreground">{t("推薦碼")}</span>
               <div className="flex items-center gap-2">
                 <span className="font-mono">{(user)?.memberNo || (user)?.referralCode || "-"}</span>
                 <span className="text-xs text-muted-foreground">(即會員編號)</span>
@@ -477,6 +480,7 @@ function NotifRow({ label, desc, checked, onChange }: { label: string; desc: str
 
 // ─── Security Tab ───
 function SecurityTab() {
+  const { t } = useLanguage();
   const { user, logout } = useAuth();
   const [showChangePassword, setShowChangePassword] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
@@ -526,7 +530,7 @@ function SecurityTab() {
         <CardContent className="space-y-4 max-w-md">
           <div className="flex items-center justify-between py-3 border-b">
             <div>
-              <p className="text-sm font-medium">Email</p>
+              <p className="text-sm font-medium">{t("Email")}</p>
               <p className="text-xs text-muted-foreground">{user?.email ?? "-"}</p>
             </div>
             <CheckCircle2 className="h-4 w-4 text-green-500" />
@@ -550,7 +554,7 @@ function SecurityTab() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Lock className="h-5 w-5" />
-            修改密碼
+            {t("修改密碼")}
           </CardTitle>
           <CardDescription>若您記得目前密碼，可在此直接修改</CardDescription>
         </CardHeader>
@@ -562,7 +566,7 @@ function SecurityTab() {
               className="gap-2"
             >
               <Lock className="h-4 w-4" />
-              修改密碼
+              {t("修改密碼")}
             </Button>
           ) : (
             <form onSubmit={handleChangePassword} className="space-y-4">
@@ -629,7 +633,7 @@ function SecurityTab() {
                   variant="outline"
                   onClick={() => { setShowChangePassword(false); setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setPwError(""); }}
                 >
-                  取消
+                  {t("取消")}
                 </Button>
                 <Button
                   type="submit"
@@ -655,7 +659,7 @@ function SecurityTab() {
               <p className="text-xs text-muted-foreground">登出目前的登入狀態</p>
             </div>
             <Button variant="outline" size="sm" className="text-destructive border-destructive/30" onClick={() => logout()}>
-              登出
+              {t("登出")}
             </Button>
           </div>
         </CardContent>

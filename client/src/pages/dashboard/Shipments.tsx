@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -76,6 +77,7 @@ function Timeline({ currentStatus }: { currentStatus: string }) {
 }
 
 function ShipmentsContent() {
+  const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [showCreate, setShowCreate] = useState(false);
@@ -209,7 +211,7 @@ function ShipmentsContent() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">集運單</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t("集運單")}</h1>
           <p className="text-muted-foreground">選擇已入庫包裹建立集運，系統將自動計算費用</p>
         </div>
         {/* Disclaimer Dialog */}
@@ -244,7 +246,7 @@ function ShipmentsContent() {
               </label>
             </div>
             <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); }}>取消</Button>
+              <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); }}>{t("取消")}</Button>
               <Button
                 disabled={!disclaimerAgreed}
                 onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); setShowCreate(true); }}
@@ -256,10 +258,10 @@ function ShipmentsContent() {
         </Dialog>
 
         {/* Create Shipment Dialog */}
-        <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />建立集運單</Button>
+        <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />{t("建立集運單")}</Button>
         <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); }}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
-            <DialogTitle className="sr-only">建立集運單</DialogTitle>
+            <DialogTitle className="sr-only">{t("建立集運單")}</DialogTitle>
             <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
             <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} disclaimerAgreedByUser={true} />
           </DialogContent>
@@ -268,7 +270,7 @@ function ShipmentsContent() {
 
       {/* Filters */}
       <div className="flex gap-2 flex-wrap">
-        <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
+        <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>{t("全部")}</Button>
         {Object.entries(STATUS_MAP).filter(([k]) => !["CANCELLED", "RETURNED"].includes(k)).map(([key, { label }]) => (
           <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
         ))}
@@ -583,7 +585,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
       )}
       {/* Wizard Header */}
       <div className="px-6 pt-6 pb-4 border-b">
-        <h2 className="text-lg font-bold">建立集運單</h2>
+        <h2 className="text-lg font-bold">{t("建立集運單")}</h2>
         <div className="flex items-center gap-2 mt-3">
           {(["packages", "recipient", "preview", "confirm"] as WizardStep[]).map((s, i) => {
             const labels = ["選擇包裹", "收件資訊", "費用預覽", "確認付款"];
@@ -646,7 +648,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
               </div>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={onClose}>取消</Button>
+              <Button variant="outline" onClick={onClose}>{t("取消")}</Button>
               <Button disabled={selectedPkgIds.length === 0} onClick={() => setStep("recipient")}>
                 下一步 <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
@@ -779,7 +781,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
               </div>
             </div>
 
-            <div><Label>備註</Label><Textarea value={recipientData.note} onChange={(e) => setRecipientData(prev => ({ ...prev, note: e.target.value }))} placeholder="其他需求或注意事項" /></div>
+            <div><Label>{t("備註")}</Label><Textarea value={recipientData.note} onChange={(e) => setRecipientData(prev => ({ ...prev, note: e.target.value }))} placeholder="其他需求或注意事項" /></div>
 
             <div className="flex justify-between gap-2 pt-2">
               <Button variant="outline" onClick={() => setStep("packages")}>
@@ -871,7 +873,7 @@ function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgree
               {/* Total */}
               <div className="p-4 bg-primary/5">
                 <div className="flex justify-between items-center">
-                  <span className="font-semibold">應付金額</span>
+                  <span className="font-semibold">{t("應付金額")}</span>
                   <span className="text-xl font-bold text-primary">NT$ {preview.totalCost.toLocaleString()}</span>
                 </div>
               </div>
@@ -1316,9 +1318,9 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         <th style="width:28px;text-align:center">#</th>
         <th style="width:130px">物流編號</th>
         <th>品名</th>
-        <th style="width:40px;text-align:center">數量</th>
+        <th style="width:40px;text-align:center">{t("數量")}</th>
         <th style="width:110px">尺寸 (cm)</th>
-        <th style="width:55px;text-align:center">重量</th>
+        <th style="width:55px;text-align:center">{t("重量")}</th>
         <th style="width:65px">計費方式</th>
         <th style="width:80px;text-align:right">費用</th>
       </tr></thead><tbody>${pkgRows}${surchargeRows}</tbody></table>

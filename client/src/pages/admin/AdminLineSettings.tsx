@@ -52,6 +52,15 @@ const PUSH_EVENT_GROUPS = [
     ],
   },
   {
+    group: "包裹入庫通知",
+    description: "包裹入庫相關通知",
+    events: [
+      { key: "package_received", label: "包裹入庫通知", description: "包裹入庫時通知客戶" },
+      { key: "claim_review_approved", label: "認領審核通過", description: "管理員審核通過客戶的包裹認領申請" },
+      { key: "claim_review_rejected", label: "認領審核拒絕", description: "管理員拒絕客戶的包裹認領申請" },
+    ],
+  },
+  {
     group: "自動提醒",
     description: "系統自動排程發送的提醒通知",
     events: [
@@ -70,6 +79,7 @@ const ADMIN_PUSH_EVENT_GROUPS = [
       { key: "topup_request_admin", label: "新儲値申請", description: "客戶提交儲値申請時通知管理員審核" },
       { key: "payment_proof_admin", label: "新付款憑證上傳", description: "客戶上傳集運單付款憑證時通知管理員審核" },
       { key: "claim_request_admin", label: "無主包裹認領申請", description: "客戶認領無主包裹時通知管理員審核" },
+      { key: "package_received_admin", label: "包裹入庫通知（管理員）", description: "包裹入庫時通知所有管理員" },
     ],
   },
 ];
@@ -91,6 +101,10 @@ const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
   topup_request_admin: true,
   payment_proof_admin: true,
   claim_request_admin: true,
+  package_received: true,
+  package_received_admin: true,
+  claim_review_approved: true,
+  claim_review_rejected: true,
 };
 
 const LOG_STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
@@ -116,6 +130,10 @@ const EVENT_LABEL_MAP: Record<string, string> = {
   topup_request_admin: "新儲値申請（管理員）",
   payment_proof_admin: "新付款憑證（管理員）",
   claim_request_admin: "無主包裹認領（管理員）",
+  package_received: "包裹入庫通知",
+  package_received_admin: "包裹入庫（管理員）",
+  claim_review_approved: "認領審核通過",
+  claim_review_rejected: "認領審核拒絕",
 };
 
 export default function AdminLineSettings() {

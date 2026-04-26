@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,6 +13,7 @@ export default function Notifications() {
 }
 
 function NotificationsContent() {
+  const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const utils = trpc.useUtils();
   const autoMarkFiredRef = useRef(false);

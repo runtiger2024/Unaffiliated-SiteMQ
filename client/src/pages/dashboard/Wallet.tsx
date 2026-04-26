@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,6 +37,7 @@ export default function Wallet() {
 }
 
 function WalletContent() {
+  const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const [txFilter, setTxFilter] = useState<string | undefined>();
   const [showDeposit, setShowDeposit] = useState(false);
@@ -300,7 +302,7 @@ function WalletContent() {
                       </label>
                     </div>
                     <div className="flex gap-2 justify-end">
-                      <Button variant="outline" onClick={() => setShowDisclaimerDialog(false)}>取消</Button>
+                      <Button variant="outline" onClick={() => setShowDisclaimerDialog(false)}>{t("取消")}</Button>
                       <Button
                         disabled={!disclaimerAgreed}
                         onClick={() => {
@@ -503,7 +505,7 @@ function WalletContent() {
                           </div>
                         </div>
                         <div>
-                          <Label>備註 <span className="text-muted-foreground text-xs">（轉帳後五碼、轉帳時間等）</span></Label>
+                          <Label>{t("備註")} <span className="text-muted-foreground text-xs">（轉帳後五碼、轉帳時間等）</span></Label>
                           <Textarea name="note" placeholder="例：轉帳後五碼 12345，轉帳時間 14:30" className="mt-1" />
                         </div>
                         {/* 發票資訊（非必填） */}
@@ -540,7 +542,7 @@ function WalletContent() {
                     )}
 
                     <DialogFooter>
-                      <DialogClose asChild><Button variant="outline" type="button">取消</Button></DialogClose>
+                      <DialogClose asChild><Button variant="outline" type="button">{t("取消")}</Button></DialogClose>
                       <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending || (depositMethod === "BANK_TRANSFER" && !proofPreview)}>
                         {(depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
                         {depositMethod === "BANK_TRANSFER" ? "提交儲值申請" : isNewebpayMethod ? "前往藍新付款" : "前往綠界付款"}
@@ -580,7 +582,7 @@ function WalletContent() {
             <CardTitle className="text-lg">交易紀錄</CardTitle>
             <div className="flex gap-1 flex-wrap">
               <Button variant={!txFilter ? "default" : "outline"} size="sm" className="text-xs h-7"
-                onClick={() => { setTxFilter(undefined); setPage(1); }}>全部</Button>
+                onClick={() => { setTxFilter(undefined); setPage(1); }}>{t("全部")}</Button>
               {Object.entries(TX_TYPE_MAP).map(([key, { label }]) => (
                 <Button key={key} variant={txFilter === key ? "default" : "outline"} size="sm" className="text-xs h-7"
                   onClick={() => { setTxFilter(key); setPage(1); }}>{label}</Button>

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
@@ -288,6 +289,7 @@ function Navbar() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { t } = useLanguage();
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const furnitureEnabled = (() => {
     try {
@@ -320,16 +322,16 @@ function Navbar() {
           </span>
         </a>
         <div className="hidden md:flex items-center gap-5 text-sm">
-          <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">運費試算</button>
-          <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">會員中心</button>
-          {furnitureEnabled && <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">傢俱代採</button>}
+          <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">{t("運費試算")}</button>
+          <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">{t("會員中心")}</button>
+          {furnitureEnabled && <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">{t("傢俱代採")}</button>}
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitcher variant="compact" />
           {isAuthenticated ? (
             <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
           ) : (
-            <Button size="sm" onClick={() => setShowLoginDialog(true)}>會員登入</Button>
+            <Button size="sm" onClick={() => setShowLoginDialog(true)}>{t("會員登入")}</Button>
           )}
           <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
@@ -339,11 +341,11 @@ function Navbar() {
       <LoginDialog open={showLoginDialog} onClose={() => setShowLoginDialog(false)} />
       {mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
-          <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">運費試算</button>
-          <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">會員中心</button>
-          {furnitureEnabled && <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">傢俣代採</button>}
+          <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("運費試算")}</button>
+          <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("會員中心")}</button>
+          {furnitureEnabled && <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>}
           {!isAuthenticated && (
-            <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">會員登入</button>
+            <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">{t("會員登入")}</button>
           )}
         </div>
       )}
@@ -434,6 +436,7 @@ function getCatColor(key: string, cat: CategoryRate) {
 }
 
 function RateTable({ categories, categoryOrder }: { categories: Record<string, CategoryRate>; categoryOrder: string[] }) {
+  const { t } = useLanguage();
   const [expanded, setExpanded] = useState(true);
   const orderedKeys = categoryOrder.length > 0 ? categoryOrder.filter(k => k in categories) : Object.keys(categories);
   return (
@@ -475,7 +478,7 @@ function RateTable({ categories, categoryOrder }: { categories: Record<string, C
                   )}
                   <div className="flex gap-2">
                     <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
-                      <div className="text-[9px] text-muted-foreground">重量</div>
+                      <div className="text-[9px] text-muted-foreground">{t("重量")}</div>
                       <div className={`text-sm font-bold font-mono ${colors.text}`}>${cat.weightRate}<span className="text-[9px] font-normal">/kg</span></div>
                     </div>
                     <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
@@ -508,6 +511,7 @@ function ItemInput({
   onUpdate: (id: number, data: Partial<ItemData>) => void;
   onRemove: (id: number) => void; canRemove: boolean;
 }) {
+  const { t } = useLanguage();
   return (
     <div className="rounded-lg border border-border/60 bg-card overflow-hidden shadow-sm">
       {/* Item header */}
@@ -564,21 +568,21 @@ function ItemInput({
           {item.calcMethod === "dimensions" ? (
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <Label className="text-xs">長</Label>
+                <Label className="text-xs">{t("長")}</Label>
                 <div className="relative mt-1">
                   <Input type="number" placeholder="0" value={item.length || ""} onChange={(e) => onUpdate(item.id, { length: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
                 </div>
               </div>
               <div>
-                <Label className="text-xs">寬</Label>
+                <Label className="text-xs">{t("寬")}</Label>
                 <div className="relative mt-1">
                   <Input type="number" placeholder="0" value={item.width || ""} onChange={(e) => onUpdate(item.id, { width: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
                 </div>
               </div>
               <div>
-                <Label className="text-xs">高</Label>
+                <Label className="text-xs">{t("高")}</Label>
                 <div className="relative mt-1">
                   <Input type="number" placeholder="0" value={item.height || ""} onChange={(e) => onUpdate(item.id, { height: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
@@ -604,7 +608,7 @@ function ItemInput({
               </div>
             </div>
             <div>
-              <Label className="text-xs">數量</Label>
+              <Label className="text-xs">{t("數量")}</Label>
               <Input type="number" min={1} value={item.quantity} onChange={(e) => onUpdate(item.id, { quantity: parseInt(e.target.value) || 1 })} className="h-9 mt-1" />
             </div>
           </div>
@@ -616,6 +620,7 @@ function ItemInput({
 
 // ─── Sea Express Results Display ───
 function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: number }) {
+  const { t } = useLanguage();
   const [showShareDialog, setShowShareDialog] = useState(false);
 
   const generateShareText = () => {
@@ -671,7 +676,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
               </Button>
             </div>
           </div>
-          <DialogFooter><Button variant="ghost" onClick={() => setShowShareDialog(false)}>關閉</Button></DialogFooter>
+          <DialogFooter><Button variant="ghost" onClick={() => setShowShareDialog(false)}>{t("關閉")}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -802,6 +807,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
 
 // ─── Results Display ───
 function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void }) {
+  const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [isExporting, setIsExporting] = useState(false);
@@ -942,7 +948,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
             </div>
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setShowShareDialog(false)}>關閉</Button>
+            <Button variant="ghost" onClick={() => setShowShareDialog(false)}>{t("關閉")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -965,7 +971,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
               {/* Basic info */}
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <div className="bg-muted/30 rounded p-2">
-                  <span className="text-muted-foreground">數量</span>
+                  <span className="text-muted-foreground">{t("數量")}</span>
                   <div className="font-semibold">{item.quantity} 件</div>
                 </div>
                 <div className="bg-muted/30 rounded p-2">
@@ -1182,6 +1188,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
 
 // ─── Main Home Page ───
 export default function Home() {
+  const { t } = useLanguage();
   const { isAuthenticated, user } = useAuth();
   const [, setLocation] = useLocation();
 
@@ -1374,7 +1381,7 @@ export default function Home() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calculator className="h-5 w-5 text-primary" />
-                <CardTitle className="text-base">運費試算</CardTitle>
+                <CardTitle className="text-base">{t("運費試算")}</CardTitle>
               </div>
               {config?.usageCount && (
                 <span className="text-xs text-muted-foreground">
@@ -1393,7 +1400,7 @@ export default function Home() {
                 }`}
               >
                 <Sofa className="h-4 w-4" />
-                傢俱海運
+                {t("傢俱海運")}
               </button>
               <button
                 onClick={() => { setCalcMode("sea_express"); setCalcResult(null); }}
@@ -1404,7 +1411,7 @@ export default function Home() {
                 }`}
               >
                 <Package className="h-4 w-4" />
-                海快包裹
+                {t("海快包裹")}
               </button>
             </div>
             {calcMode === "sea_express" && (
@@ -1555,8 +1562,8 @@ export default function Home() {
         <div className="container max-w-2xl flex flex-col items-center gap-3">
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             <a href="https://lin.ee/ZHj6bL7" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LINE 客服</a>
-            <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">Email</a>
-            <button onClick={() => setLocation("/about")} className="hover:text-foreground transition-colors">關於我們</button>
+            <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">{t("Email")}</a>
+            <button onClick={() => setLocation("/about")} className="hover:text-foreground transition-colors">{t("關於我們")}</button>
           </div>
           <p className="text-[11px] text-muted-foreground/60">&copy; {new Date().getFullYear()} 兩隻老虎國際貿易有限公司</p>
         </div>

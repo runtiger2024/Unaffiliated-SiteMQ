@@ -19,6 +19,16 @@ import { ImageUpload } from "@/components/ImageUpload";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { BILLING_CATEGORY_MAP } from "@/lib/statusMaps";
 
+// 物流編號遮碼：保留前 4 碼和後 3 碼，中間以 **** 取代
+function maskTrackingNumber(tracking: string | null | undefined): string {
+  if (!tracking) return "-";
+  const t = tracking.trim();
+  if (t.length <= 7) return t.slice(0, 2) + "****"; // 太短則部分遮碼
+  const prefix = t.slice(0, 4);
+  const suffix = t.slice(-3);
+  return `${prefix}****${suffix}`;
+}
+
 export default function AdminUnclaimed() {
   return <AdminDashboardLayout><AdminUnclaimedContent /></AdminDashboardLayout>;
 }
@@ -239,7 +249,7 @@ function AdminUnclaimedContent() {
                       <tbody>
                         {filtered.map((pkg: any) => (
                           <tr key={pkg.id} className="border-b last:border-0 hover:bg-muted/20">
-                            <td className="px-4 py-3 font-mono text-xs">{pkg.trackingNumber || "-"}</td>
+                            <td className="px-4 py-3 font-mono text-xs" title="物流編號已遮碼，變完整編號才能認領">{maskTrackingNumber(pkg.trackingNumber)}</td>
                             <td className="px-4 py-3">{pkg.productName || "未知商品"}</td>
                             <td className="px-4 py-3 text-muted-foreground text-xs">
                               {pkg.createdAt ? new Date(pkg.createdAt).toLocaleDateString("zh-TW") : "-"}

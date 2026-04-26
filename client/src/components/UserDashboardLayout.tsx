@@ -26,6 +26,7 @@ import { getLoginUrl } from "@/const";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   Package,
+  PackageSearch,
   Truck,
   Wallet,
   Users,
@@ -138,6 +139,7 @@ function BadgeDot({ count }: { count: number }) {
 const ALL_MENU_ITEMS = [
   { icon: LayoutDashboard, label: "總覽", path: "/dashboard", requiresWallet: false, badgeKey: null },
   { icon: Package, label: "我的包裹", path: "/dashboard/packages", requiresWallet: false, badgeKey: null },
+  { icon: PackageSearch, label: "包裹認領", path: "/dashboard/claim-package", requiresWallet: false, badgeKey: null },
   { icon: Truck, label: "集運單", path: "/dashboard/shipments", requiresWallet: false, badgeKey: "shipments" },
   { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true, badgeKey: null },
   { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false, badgeKey: null },

@@ -6,8 +6,10 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { Streamdown } from "streamdown";
 import SEOHead from "@/components/SEOHead";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function News() {
+  const { t } = useLanguage();
   const [, setLocation] = useLocation();
   const [page, setPage] = useState(1);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -65,14 +67,14 @@ export default function News() {
             <ArrowLeft className="h-4 w-4 mr-1" />
             返回首頁
           </Button>
-          <span className="font-semibold">最新消息</span>
+          <span className="font-semibold">{t("最新消息")}</span>
         </div>
       </nav>
 
       <div className="container py-12 max-w-3xl">
         <div className="flex items-center gap-3 mb-8">
           <Newspaper className="h-7 w-7 text-primary" />
-          <h1 className="text-3xl font-bold">最新消息</h1>
+          <h1 className="text-3xl font-bold">{t("最新消息")}</h1>
         </div>
 
         {isLoading ? (

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Loader2, Mail, CheckCircle2, ArrowLeft } from "lucide-react";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 /**
  * ForgotPassword page
@@ -13,6 +14,7 @@ import { Loader2, Mail, CheckCircle2, ArrowLeft } from "lucide-react";
  * Route: /forgot-password
  */
 export default function ForgotPassword() {
+  const { t } = useLanguage();
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
@@ -73,7 +75,7 @@ export default function ForgotPassword() {
           ) : (
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
-                <Label className="text-slate-300">Email</Label>
+                <Label className="text-slate-300">{t("Email")}</Label>
                 <Input
                   type="email"
                   placeholder="請輸入您的 Email"

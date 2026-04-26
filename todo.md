@@ -1965,3 +1965,24 @@
 - [x] 前端：用戶 Dashboard 側邊欄加入語言切換（選單標籤 + 下拉選單）
 - [x] 前端：管理後台側邊欄加入語言切換（選單標籤）
 - [x] 語言偷好儲存於 localStorage（重整頁面後保留）
+
+## V12 LINE 推播開關 + 無主包裹認領
+
+### 1. LINE 推播事件個別開關
+- [x] AdminLineSettings 加入 package_received（入庫通知客戶）和 package_received_admin（入庫通知管理員）事件開關
+
+### 2. 無主包裹認領系統
+- [x] 後端：searchUnclaimed / claim / submitClaimInfo / reviewClaim API 已完整
+- [x] 前端：AdminUnclaimed.tsx 加入 maskTrackingNumber 函式，UNCLAIMED 列表物流編號中間碼掉
+- [x] 前端：建立客戶端「包裹認領」頁面（/dashboard/claim-package）
+- [x] UserDashboardLayout 選單加入「包裹認領」項目（PackageSearch icon）
+- [x] App.tsx 加入 ClaimPackage 路由
+
+## V12.1 語言切換文字實際轉換修復
+
+- [x] 擴充翻譯字典（LanguageContext.tsx），涵蓋所有主要頁面文字
+- [x] 首頁 Navbar 連結套用 t()
+- [x] 用戶 Dashboard 側邊欄選單標籤套用 t()
+- [x] 用戶端主要頁面：包裹管理、集運單、錢包、個人設定等頁面標題和按鈕套用 t()（75 處文字替換）
+- [x] 管理後台側邊欄選單標籤套用 t()
+- [x] 修復 sub-component 中 t() 未定義的 TypeScript 錯誤

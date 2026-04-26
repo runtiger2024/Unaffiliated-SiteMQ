@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,6 +22,7 @@ export default function Furniture() {
 }
 
 function FurnitureContent() {
+  const { t } = useLanguage();
   const utils = trpc.useUtils();
   const [, setLocation] = useLocation();
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
@@ -189,7 +191,7 @@ function FurnitureContent() {
               <div>
                 <Label className="flex items-center gap-1.5 text-sm font-medium">
                   <Layers className="h-3.5 w-3.5 text-muted-foreground" />
-                  數量 <span className="text-destructive">*</span>
+                  {t("數量")} <span className="text-destructive">*</span>
                 </Label>
                 <Input
                   className="mt-1.5"
@@ -300,8 +302,8 @@ function FurnitureContent() {
                     <tr className="border-b bg-muted/30">
                       <th className="text-left px-4 py-3 font-medium text-muted-foreground">申請日期</th>
                       <th className="text-left px-4 py-3 font-medium text-muted-foreground">工廠與商品</th>
-                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">金額</th>
-                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">狀態</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">{t("金額")}</th>
+                      <th className="text-left px-4 py-3 font-medium text-muted-foreground">{t("狀態")}</th>
                     </tr>
                   </thead>
                   <tbody>

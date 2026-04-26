@@ -1,3 +1,4 @@
+import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -29,6 +30,7 @@ export default function Notes() {
 }
 
 function NotesContent() {
+  const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const [viewId, setViewId] = useState<number | null>(null);
@@ -319,7 +321,7 @@ function NotesContent() {
               <Textarea name="content" required rows={10} placeholder="分享你的經驗和心得..." className="mt-1" />
             </div>
             <DialogFooter>
-              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+              <DialogClose asChild><Button variant="outline">{t("取消")}</Button></DialogClose>
               <Button type="submit" disabled={createMutation.isPending} className="gap-1.5">
                 {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 發布

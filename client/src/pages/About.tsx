@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { Streamdown } from "streamdown";
 import SEOHead from "@/components/SEOHead";
+import { useLanguage } from "@/contexts/LanguageContext";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 
@@ -134,6 +135,7 @@ const SHIPPING_RETURNS = `# 運送流程與退換貨說明 (Shipping & Returns)
 若因原廠包裝不足（如未打木架）、內容物為禁運品、或遇不可抗力之天災因素，則不在本補償範圍內。`;
 
 export default function About() {
+  const { t } = useLanguage();
   const [, setLocation] = useLocation();
   const { data, isLoading } = trpc.public.content.useQuery({ key: "about" });
 
@@ -150,7 +152,7 @@ export default function About() {
             <ArrowLeft className="h-4 w-4 mr-1" />
             返回首頁
           </Button>
-          <span className="font-semibold">關於我們</span>
+          <span className="font-semibold">{t("關於我們")}</span>
         </div>
       </nav>
 
@@ -171,7 +173,7 @@ export default function About() {
         ) : (
           <Tabs defaultValue="about" className="w-full">
             <TabsList className="grid w-full grid-cols-5 mb-8">
-              <TabsTrigger value="about">關於我們</TabsTrigger>
+              <TabsTrigger value="about">{t("關於我們")}</TabsTrigger>
               <TabsTrigger value="privacy">隱私權保護</TabsTrigger>
               <TabsTrigger value="terms">服務條款</TabsTrigger>
               <TabsTrigger value="consumer">消費者權益</TabsTrigger>
