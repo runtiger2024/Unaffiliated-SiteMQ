@@ -250,6 +250,19 @@ function ConfirmDialog({
           </DialogTitle>
         </DialogHeader>
 
+        {/* ✅ 修復：pkg 為 null 時顯示 loading，而非空白 */}
+        {!pkg && isLoading && (
+          <div className="flex flex-col items-center justify-center py-10 gap-3 text-muted-foreground">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="text-sm">查詢中，請稍候…</p>
+          </div>
+        )}
+        {!pkg && !isLoading && (
+          <div className="flex flex-col items-center justify-center py-10 gap-3">
+            <AlertCircle className="h-8 w-8 text-destructive" />
+            <p className="text-sm text-destructive">{message || "查詢失敗，請重試"}</p>
+          </div>
+        )}
         {pkg ? (
           <div className="space-y-4">
             <div className={`flex items-start gap-2 p-3 rounded-lg text-sm ${
@@ -518,9 +531,10 @@ function WarehouseScanContent() {
   const [lookupTrackingNo, setLookupTrackingNo] = useState<string | null>(null);
 
   // tRPC
+  // ✅ 修復：enabled 改用 bulkMode state（ref 不觸發重新 render，useQuery 的 enabled 不會更新）
   const { data: lookupResult, isLoading: lookupLoading } = trpc.warehouse.scanLookup.useQuery(
     { trackingNo: lookupTrackingNo ?? "" },
-    { enabled: !!lookupTrackingNo && !bulkModeRef.current, retry: 1 }
+    { enabled: !!lookupTrackingNo && !bulkMode, retry: 1 }
   );
 
   const utils = trpc.useUtils();
@@ -602,6 +616,9 @@ function WarehouseScanContent() {
     if (bulkModeRef.current) {
       bulkScanAndIn(trackingNo);
     } else {
+      // ✅ 修復：先設定查詢單號，再開啟 Dialog
+      // useQuery 會自動發起查詢，等 lookupResult 回來後再顯示內容
+      // Dialog 開啟時顯示 loading spinner 而非空白
       setLookupTrackingNo(trackingNo);
       setConfirmOpen(true);
     }
@@ -684,6 +701,8 @@ function WarehouseScanContent() {
             const luminance = new RGBLuminanceSource(imageData.data as unknown as Uint8ClampedArray, canvas.width, canvas.height);
             const bitmap = new BinaryBitmap(new HybridBinarizer(luminance));
             const result = zxingReader.decode(bitmap);
+            // ✅ 修復：每次解碼後必須 reset，否則 MultiFormatReader 內部狀態殘留
+            zxingReader.reset();
             const text = result.getText().trim();
             if (text && text !== lastScannedRef.current) {
               ocrFailCountRef.current = 0;
