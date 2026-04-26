@@ -1942,3 +1942,26 @@
 - [x] AdminDashboard 頁面加入 dashboard permission 守衛
 - [x] 掃描已預報包裹入庫時，ConfirmDialog 加入選擇/更改會員功能
 - [ ] 無法辨識會員的包裹放到包裹認領（unclaimed）
+
+## V11 四項功能更新
+
+### 1. 修正錯字 + 分箱資訊顯示修復
+- [x] 修正 WarehouseScan.tsx 中「外笟」→「外箱」錯字（已用 sed 全域替換）
+- [x] 修復掃碼入庫的分箱資訊：scanIn / createAndScanIn 入庫時同步寫入 package_boxes 表
+
+### 2. 掃碼入庫加入計價類別
+- [x] 前端：ConfirmDialog 加入計價類別選擇（動態讀取品類列表）
+- [x] 後端：scanIn / createAndScanIn 加入 billingCategory 可選參數
+
+### 3. 包裹入庫 LINE 推播
+- [x] 後端：入庫後推播 LINE 給客戶（確認完整）
+- [x] 後端：入庫後推播 LINE 給管理員（package_received_admin 事件）
+
+### 4. 全站繁體/簡體中文語言切換
+- [x] 建立 LanguageContext + useLanguage + useT hook
+- [x] 建立繁體→簡體翻譯字典（LanguageContext.tsx 內建 ZH_CN）
+- [x] 建立 LanguageSwitcher 元件（支援 default / compact 兩種樣式）
+- [x] 前端：首頁 Navbar 加入語言切換按鈕
+- [x] 前端：用戶 Dashboard 側邊欄加入語言切換（選單標籤 + 下拉選單）
+- [x] 前端：管理後台側邊欄加入語言切換（選單標籤）
+- [x] 語言偷好儲存於 localStorage（重整頁面後保留）

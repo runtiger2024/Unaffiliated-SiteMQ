@@ -5,6 +5,7 @@ import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { LanguageProvider } from "./contexts/LanguageContext";
 import { ImpersonationBanner } from "./components/ImpersonationBanner";
 import { EmailRequiredModal } from "./components/EmailRequiredModal";
 import { lazy, Suspense } from "react";
@@ -133,15 +134,17 @@ function Router() {
 function App() {
   return (
     <ErrorBoundary>
-      <ThemeProvider defaultTheme="light">
-        <TooltipProvider>
-          <Toaster richColors />
-          <ImpersonationBanner />
-          <EmailRequiredModal />
-          <Router />
-          <LineFloatingButton />
-        </TooltipProvider>
-      </ThemeProvider>
+      <LanguageProvider>
+        <ThemeProvider defaultTheme="light">
+          <TooltipProvider>
+            <Toaster richColors />
+            <ImpersonationBanner />
+            <EmailRequiredModal />
+            <Router />
+            <LineFloatingButton />
+          </TooltipProvider>
+        </ThemeProvider>
+      </LanguageProvider>
     </ErrorBoundary>
   );
 }

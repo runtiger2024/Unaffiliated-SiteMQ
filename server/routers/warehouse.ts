@@ -18,6 +18,10 @@ import {
   listAllPackages,
   upsertAdminRole,
   createPackage,
+  createPackageBox,
+  listPackageBoxes,
+  deletePackageBox,
+  getAdminUsersWithLine,
 } from "../db";
 import { getDb } from "../db";
 import { packages, users } from "../../drizzle/schema";
@@ -166,6 +170,7 @@ export const warehouseRouter = router({
           })
         ).optional(), // 分箱資訊（可選，入庫時填寫）
         userId: z.number().int().positive().optional(), // 指定/更改包裹主人（選填）
+        billingCategory: z.string().max(64).optional(), // 計價類別（選填）
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -201,6 +206,10 @@ export const warehouseRouter = router({
       if (input.userId !== undefined) {
         updateData.userId = input.userId;
       }
+      // 計價類別
+      if (input.billingCategory !== undefined) {
+        updateData.billingCategory = input.billingCategory;
+      }
       // 分箱資訊：儲存到 arrivedBoxesJson
       if (input.boxes && input.boxes.length > 0) {
         updateData.arrivedBoxesJson = input.boxes;
@@ -211,7 +220,32 @@ export const warehouseRouter = router({
         updateData.warehouseImages = [...existingImages, input.photoUrl];
       }
 
-      await updatePackage(pkg.id, updateData);
+       await updatePackage(pkg.id, updateData);
+
+      // 分箱資訊：同步寫入 package_boxes 表（供管理端分箱管理頁面使用）
+      if (input.boxes && input.boxes.length > 0) {
+        try {
+          // 先刪除該包裹現有的 package_boxes（避免重複）
+          const existingBoxes = await listPackageBoxes(pkg.id);
+          for (const b of existingBoxes) {
+            await deletePackageBox(b.id);
+          }
+          // 寫入新的分箱資訊
+          for (const box of input.boxes) {
+            await createPackageBox({
+              packageId: pkg.id,
+              boxNumber: box.boxNo,
+              length: box.length ?? undefined,
+              width: box.width ?? undefined,
+              height: box.height ?? undefined,
+              weight: box.weight ?? undefined,
+              type: "general",
+            });
+          }
+        } catch (boxErr) {
+          logger.error("ScanIn", "分箱資訊寫入 package_boxes 失敗", boxErr);
+        }
+      }
 
       // 記錄活動日誌
       await createActivityLog({
@@ -231,12 +265,12 @@ export const warehouseRouter = router({
 
       // 發送 LINE 通知給會員（優先使用 input.userId，否則用原本的 pkg.userId）
       const notifyUserId = input.userId ?? pkg.userId;
+      const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
+      const productName = pkg.productName || "";
       if (notifyUserId && notifyUserId !== 0) {
         try {
           const user = await getUserById(notifyUserId);
           if (user?.lineUserId) {
-            const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
-            const productName = pkg.productName || "";
             await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
@@ -247,6 +281,33 @@ export const warehouseRouter = router({
         } catch (err) {
           logger.error("LINE Push", "掃碼入庫 LINE 通知失敗", err);
         }
+      }
+      // 發送 LINE 通知給管理員
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const memberName = notifyUserId && notifyUserId !== 0
+            ? (await getUserById(notifyUserId))?.name ?? "未知會員"
+            : "無主包裹";
+          const adminMsg = [
+            `📦 包裹入庫通知`,
+            `物流單號：${trackingNo}`,
+            ...(productName ? [`商品：${productName}`] : []),
+            `會員：${memberName}`,
+            `操作人：${ctx.user.name ?? ctx.user.email ?? "倉庫人員"}`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "package_received_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `/admin/packages`,
+            }).catch(err => logger.error("LINE Push", "入庫管理員通知失敗", err));
+          }
+        }
+      } catch (err) {
+        logger.error("LINE Push", "入庫管理員通知失敗", err);
       }
 
       return {
@@ -371,6 +432,7 @@ export const warehouseRouter = router({
         warehouseRemark: z.string().max(500).optional(),
         photoUrl: z.string().url().optional(),
         userId: z.number().int().positive().optional(), // 指定包裹主人（選填，不填則為無主包裹）
+        billingCategory: z.string().max(64).optional(), // 計價類別（選填）
         boxes: z.array(
           z.object({
             boxNo: z.number().int().positive(),
@@ -400,6 +462,7 @@ export const warehouseRouter = router({
         status: "RECEIVED", // 直接設為已入庫
         userId: input.userId ?? 0,
         warehouseRemark: input.warehouseRemark ?? "",
+        billingCategory: input.billingCategory ?? null,
         arrivedBoxesJson: input.boxes && input.boxes.length > 0 ? input.boxes : null,
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
         updatedAt: new Date(),
@@ -420,6 +483,69 @@ export const warehouseRouter = router({
         userEmail: ctx.user.email ?? "",
       });
 
+      // 分箱資訊：同步寫入 package_boxes 表
+      if (input.boxes && input.boxes.length > 0) {
+        try {
+          for (const box of input.boxes) {
+            await createPackageBox({
+              packageId: newPkgId,
+              boxNumber: box.boxNo,
+              length: box.length ?? undefined,
+              width: box.width ?? undefined,
+              height: box.height ?? undefined,
+              weight: box.weight ?? undefined,
+              type: "general",
+            });
+          }
+        } catch (boxErr) {
+          logger.error("CreateAndScanIn", "分箱資訊寫入 package_boxes 失敗", boxErr);
+        }
+      }
+
+      // 發送 LINE 通知給會員
+      if (input.userId && input.userId !== 0) {
+        try {
+          const user = await getUserById(input.userId);
+          if (user?.lineUserId) {
+            await sendLinePush({
+              lineUserId: user.lineUserId,
+              event: "package_received",
+              userId: input.userId,
+              message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+            });
+          }
+        } catch (err) {
+          logger.error("LINE Push", "未預報包裹入庫 LINE 通知失敗", err);
+        }
+      }
+      // 發送 LINE 通知給管理員
+      try {
+        const adminUsers = await getAdminUsersWithLine();
+        if (adminUsers.length > 0) {
+          const memberName = input.userId && input.userId !== 0
+            ? (await getUserById(input.userId))?.name ?? "未知會員"
+            : "無主包裹";
+          const adminMsg = [
+            `📦 未預報包裹入庫`,
+            `物流單號：${input.trackingNumber}`,
+            ...(input.productName ? [`商品：${input.productName}`] : []),
+            `會員：${memberName}`,
+            `操作人：${ctx.user.name ?? ctx.user.email ?? "倉庫人員"}`,
+          ].join("\n");
+          for (const admin of adminUsers) {
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              event: "package_received_admin",
+              userId: admin.id,
+              message: adminMsg,
+              actionUrl: `/admin/packages`,
+            }).catch(err => logger.error("LINE Push", "入庫管理員通知失敗", err));
+          }
+        }
+      } catch (err) {
+        logger.error("LINE Push", "入庫管理員通知失敗", err);
+      }
+
       return {
         success: true,
         packageId: newPkgId,
@@ -429,9 +555,8 @@ export const warehouseRouter = router({
           : `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，請記得補充會員資訊`,
       };
     }),
-
   /**
-   * 搜尋會員（用於未預報包裹入庫時指定包裹主人）
+   * 搜尋會員（用於未預報包裹入庫時指定包裹主人））
    * - 支援姓名、Email、會員編號模糊搜尋
    * - 最多回傳 10 筆
    */

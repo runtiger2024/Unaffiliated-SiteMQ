@@ -26,6 +26,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import {
@@ -153,7 +160,7 @@ interface ConfirmDialogProps {
     warehouseRemark: string;
   } | null;
   message: string;
-  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number) => void;
+  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => void;
   onCancel: () => void;
   isLoading: boolean;
 }
@@ -173,13 +180,13 @@ function ConfirmDialog({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [boxCount, setBoxCount] = useState(1);
   const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
-
+  // ─── 計價類別 ───
+  const [billingCategory, setBillingCategory] = useState<string>("");
   // ─── 會員搜尋 ───
   const [userSearchKeyword, setUserSearchKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [selectedUser, setSelectedUser] = useState<{ id: number; name: string | null; email: string | null; memberNo: string | null } | null>(null);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
-
   useEffect(() => {
     const t = setTimeout(() => setDebouncedKeyword(userSearchKeyword), 300);
     return () => clearTimeout(t);
@@ -216,6 +223,7 @@ function ConfirmDialog({
       setDebouncedKeyword("");
       setSelectedUser(null);
       setShowUserDropdown(false);
+      setBillingCategory("");
     }
   }, [open, pkg?.warehouseRemark]);
 
@@ -536,6 +544,21 @@ function ConfirmDialog({
                   </div>
                 </div>
 
+                {/* 計價類別 */}
+                <div className="space-y-1.5">
+                  <Label className="text-sm">計價類別（選填）</Label>
+                  <Select value={billingCategory} onValueChange={setBillingCategory}>
+                    <SelectTrigger className="h-9 text-sm">
+                      <SelectValue placeholder="選擇計價類別（不選則保持原設定）" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="general">一般傢俥</SelectItem>
+                      <SelectItem value="special_a">特殊傢俥A</SelectItem>
+                      <SelectItem value="special_b">特殊傢俥B</SelectItem>
+                      <SelectItem value="special_c">特殊傢俥C（電器類）</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div className="space-y-1.5">
                   <Label className="text-sm">倉庫備註（選填）</Label>
                   <Textarea
@@ -560,7 +583,7 @@ function ConfirmDialog({
           </Button>
           {canConfirm && (
             <Button
-              onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined, selectedUser?.id)}
+              onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined, selectedUser?.id, billingCategory || undefined)}
               disabled={isLoading || uploadingPhoto}
               className="gap-2"
             >
@@ -879,7 +902,7 @@ function UnregisteredDialog({
             <Textarea
               value={remark}
               onChange={(e) => setRemark(e.target.value)}
-              placeholder="例如：外笱輕微破損..."
+              placeholder="例如：外箱輕微破損..."
               className="resize-none h-16 text-sm"
             />
           </div>
@@ -1256,7 +1279,7 @@ function WarehouseScanContent() {
   };
 
   // ─── 確認入庫（一般模式）───
-  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number) => {
+  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => {
     if (!lookupResult?.pkg) return;
     scanInMutation.mutate({
       packageId: lookupResult.pkg.id,
@@ -1264,6 +1287,7 @@ function WarehouseScanContent() {
       photoUrl: photoUrl || undefined,
       boxes: boxes && boxes.length > 0 ? boxes : undefined,
       userId: userId || undefined,
+      billingCategory: billingCategory || undefined,
     });
   };
 

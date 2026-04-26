@@ -22,6 +22,7 @@ export type LinePushEvent =
   | "overdue_reminder"       // 逐期付款提醒
   | "furniture_status"       // 家具訂單狀態更新
   | "package_received"       // 包裹已入庫通知
+  | "package_received_admin"  // 包裹已入庫通知（推播給管理員）
   | "new_shipment_admin"      // 新集運單通知（推播給管理員）
   | "claim_review_approved"   // 無主包裹認領審核通過
   | "claim_review_rejected"   // 無主包裹認領審核拒絕
@@ -45,6 +46,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   overdue_reminder: true,
   furniture_status: true,
   package_received: true,
+  package_received_admin: true,
   new_shipment_admin: true,
   claim_review_approved: true,
   claim_review_rejected: true,
@@ -69,6 +71,7 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   overdue_reminder: "逐期付款提醒",
   furniture_status: "家具訂單狀態更新",
   package_received: "包裹已入庫通知",
+  package_received_admin: "包裹入庫通知（管理員）",
   new_shipment_admin: "新集運單通知（管理員）",
   claim_review_approved: "無主包裹認領審核通過",
   claim_review_rejected: "無主包裹認領審核拒絕",
@@ -93,6 +96,7 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
   overdue_reminder:       "#FF5722",  // 紅橙
   furniture_status:       "#795548",  // 棕
   package_received:       "#009688",  // 青
+  package_received_admin: "#1565C0",  // 深藍（管理員用）
   new_shipment_admin:     "#1565C0",  // 深藍（管理員用）
   claim_review_approved:  "#4CAF50",  // 綠
   claim_review_rejected:  "#F44336",  // 紅
@@ -117,6 +121,7 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
   overdue_reminder:       "⏰",
   furniture_status:       "🛋️",
   package_received:       "📬",
+  package_received_admin: "📦",
   new_shipment_admin:     "🆕",
   claim_review_approved:  "✅",
   claim_review_rejected:  "⚠️",

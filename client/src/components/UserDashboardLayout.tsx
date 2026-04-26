@@ -1,5 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -45,6 +47,31 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
+
+// ─── Language Menu Items ───
+function LanguageMenuItems() {
+  const { language, setLanguage } = useLanguage();
+  return (
+    <>
+      <DropdownMenuItem
+        onClick={() => setLanguage('zh-TW')}
+        className={`cursor-pointer ${language === 'zh-TW' ? 'font-semibold text-primary' : ''}`}
+      >
+        <span className="mr-2 text-sm">繁</span>
+        <span>繁體中文</span>
+        {language === 'zh-TW' && <span className="ml-auto text-primary">✓</span>}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => setLanguage('zh-CN')}
+        className={`cursor-pointer ${language === 'zh-CN' ? 'font-semibold text-primary' : ''}`}
+      >
+        <span className="mr-2 text-sm">简</span>
+        <span>简体中文</span>
+        {language === 'zh-CN' && <span className="ml-auto text-primary">✓</span>}
+      </DropdownMenuItem>
+    </>
+  );
+}
 
 // ─── Login Screen ───
 function LoginScreen() {
@@ -171,6 +198,7 @@ function UserDashboardContent({
   setSidebarWidth: (w: number) => void;
 }) {
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
@@ -297,8 +325,8 @@ function UserDashboardContent({
                     <SidebarMenuButton
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
-                      tooltip={item.label}
-                      className="h-10 transition-all font-normal"
+                      tooltip={t(item.label)}
+                      className={`h-10 transition-all font-normal`}
                     >
                       {/* 圖示 + 收合時的紅點 */}
                       <div className="relative shrink-0">
@@ -312,7 +340,7 @@ function UserDashboardContent({
                         )}
                       </div>
                       {/* 展開時的文字 + 紅點數字 */}
-                      <span className="flex-1">{item.label}</span>
+                      <span className="flex-1">{t(item.label)}</span>
                       {!isCollapsed && <BadgeDot count={badgeCount} />}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -340,7 +368,7 @@ function UserDashboardContent({
                   </div>
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuContent align="end" className="w-52">
                 {user?.role === "admin" && (
                   <>
                     <DropdownMenuItem
@@ -359,6 +387,8 @@ function UserDashboardContent({
                 >
                   <span>返回首頁</span>
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <LanguageMenuItems />
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={logout}
@@ -394,9 +424,10 @@ function UserDashboardContent({
                 )}
               </div>
               <span className="tracking-tight text-foreground">
-                {activeMenuItem?.label ?? "選單"}
+                {t(activeMenuItem?.label ?? "選單")}
               </span>
             </div>
+            <LanguageSwitcher variant="compact" />
           </div>
         )}
         <main className="flex-1 p-4 md:p-6">{children}</main>

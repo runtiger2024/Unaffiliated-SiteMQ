@@ -17,6 +17,7 @@ import {
   Send, Share2, ClipboardCopy, ExternalLink, Search, Mail,
 } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
@@ -324,6 +325,7 @@ function Navbar() {
           {furnitureEnabled && <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">傢俱代採</button>}
         </div>
         <div className="flex items-center gap-2">
+          <LanguageSwitcher variant="compact" />
           {isAuthenticated ? (
             <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
           ) : (

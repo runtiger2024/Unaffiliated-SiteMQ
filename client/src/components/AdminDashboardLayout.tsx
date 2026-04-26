@@ -1,5 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { useLanguage } from "@/contexts/LanguageContext";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -137,6 +139,7 @@ function AdminDashboardContent({
   setSidebarWidth: (w: number) => void;
 }) {
   const { user, logout } = useAuth();
+  const { t } = useLanguage();
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
@@ -272,7 +275,7 @@ function AdminDashboardContent({
                     <SidebarMenuButton
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
-                      tooltip={item.label}
+                      tooltip={t(item.label)}
                       className="h-10 transition-all font-normal"
                     >
                       <div className="relative">
@@ -285,7 +288,7 @@ function AdminDashboardContent({
                           </span>
                         )}
                       </div>
-                      <span className="flex-1">{item.label}</span>
+                      <span className="flex-1">{t(item.label)}</span>
                       {(badgeMap[item.path] ?? 0) > 0 && !isCollapsed && (
                         <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold flex items-center justify-center">
                           {badgeMap[item.path] > 99 ? "99+" : badgeMap[item.path]}
@@ -349,11 +352,14 @@ function AdminDashboardContent({
 
       <SidebarInset>
         {isMobile && (
-          <div className="flex border-b h-14 items-center bg-background/95 px-2 backdrop-blur sticky top-0 z-40">
-            <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
-            <span className="tracking-tight text-foreground ml-2">
-              {activeMenuItem?.label ?? "管理"}
-            </span>
+          <div className="flex border-b h-14 items-center justify-between bg-background/95 px-2 backdrop-blur sticky top-0 z-40">
+            <div className="flex items-center gap-2">
+              <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
+              <span className="tracking-tight text-foreground">
+                {activeMenuItem?.label ?? "管理"}
+              </span>
+            </div>
+            <LanguageSwitcher variant="compact" />
           </div>
         )}
         <main className="flex-1 p-4 md:p-6">{children}</main>
