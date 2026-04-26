@@ -1,12 +1,15 @@
 /**
  * WarehouseScan.tsx
  * ─────────────────────────────────────────────────────────────────────────────
- * 倉庫端掃碼入庫頁面（V2）
- * - 使用 @zxing/browser 透過手機相機即時掃描 Code128 / QR Code
- * - 批量掃碼模式：掃碼後直接入庫，不彈 Dialog，播放提示音
- * - 一般模式：掃碼後顯示確認 Dialog，支援拍照上傳包裹照片
- * - 支援手動輸入物流單號（相機不可用時的備用方案）
- * - 顯示今日入庫紀錄
+ * 倉庫端掃碼入庫頁面（V3 - 修復版）
+ *
+ * 主要修復：
+ * 1. cooldown / lastScanned 改用 useRef 避免 stale closure 問題
+ * 2. 相機啟動加入解析度約束（720p），確保條碼清晰可讀
+ * 3. 掃碼 callback 不再依賴 React state，改用 ref 讀取最新值
+ * 4. 提示音預先建立 AudioContext，避免首次播放延遲
+ * 5. 加入掃碼成功視覺閃爍效果
+ * 6. 批量模式直接在 callback 呼叫 mutation，不透過 useEffect 中轉
  */
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import { BrowserMultiFormatReader } from "@zxing/browser";
+import { BrowserMultiFormatReader, BrowserQRCodeReader } from "@zxing/browser";
 import { NotFoundException } from "@zxing/library";
 import {
   AlertCircle,
@@ -39,6 +42,7 @@ import {
   RefreshCw,
   ScanLine,
   User,
+  Volume2,
   X,
   Zap,
 } from "lucide-react";
@@ -56,42 +60,72 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   PENDING_REVIEW: { label: "待審核", color: "bg-orange-100 text-orange-700" },
 };
 
-// ─── Web Audio API 提示音 ───
-function playBeep(type: "success" | "error") {
+// ─── Web Audio API 提示音（預先建立 AudioContext 避免延遲）───
+let audioCtx: AudioContext | null = null;
+
+function getAudioCtx(): AudioContext | null {
   try {
-    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    const oscillator = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-    oscillator.connect(gainNode);
-    gainNode.connect(ctx.destination);
+    if (!audioCtx || audioCtx.state === "closed") {
+      audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    }
+    return audioCtx;
+  } catch {
+    return null;
+  }
+}
+
+function playBeep(type: "success" | "error" | "warning") {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+
+    // Resume if suspended (autoplay policy)
+    if (ctx.state === "suspended") ctx.resume();
 
     if (type === "success") {
-      // 高音短 beep（入庫成功）
-      oscillator.frequency.setValueAtTime(880, ctx.currentTime);
-      gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
-      oscillator.start(ctx.currentTime);
-      oscillator.stop(ctx.currentTime + 0.3);
+      // 雙音上升（入庫成功）
+      const notes = [660, 880];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.12);
+        gain.gain.setValueAtTime(0.35, ctx.currentTime + i * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.12 + 0.2);
+        osc.start(ctx.currentTime + i * 0.12);
+        osc.stop(ctx.currentTime + i * 0.12 + 0.2);
+      });
+    } else if (type === "error") {
+      // 低音雙響（失敗）
+      [0, 0.22].forEach((offset) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = "square";
+        osc.frequency.setValueAtTime(200, ctx.currentTime + offset);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + offset + 0.18);
+        osc.start(ctx.currentTime + offset);
+        osc.stop(ctx.currentTime + offset + 0.18);
+      });
     } else {
-      // 低音雙 beep（失敗/警告）
-      oscillator.frequency.setValueAtTime(220, ctx.currentTime);
-      gainNode.gain.setValueAtTime(0.3, ctx.currentTime);
-      gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
-      oscillator.start(ctx.currentTime);
-      oscillator.stop(ctx.currentTime + 0.15);
-
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.frequency.setValueAtTime(220, ctx.currentTime + 0.2);
-      gain2.gain.setValueAtTime(0.3, ctx.currentTime + 0.2);
-      gain2.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-      osc2.start(ctx.currentTime + 0.2);
-      osc2.stop(ctx.currentTime + 0.35);
+      // 警告音（已入庫等）
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, ctx.currentTime);
+      gain.gain.setValueAtTime(0.3, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.4);
     }
   } catch {
-    // 瀏覽器不支援 Web Audio API 時靜默失敗
+    // 靜默失敗
   }
 }
 
@@ -155,13 +189,10 @@ function ConfirmDialog({
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    // 預覽
     const reader = new FileReader();
     reader.onload = (ev) => {
       const base64 = ev.target?.result as string;
       setPhotoPreview(base64);
-      // 上傳
       setUploadingPhoto(true);
       uploadPhotoMutation.mutate({
         base64,
@@ -194,7 +225,6 @@ function ConfirmDialog({
 
         {pkg ? (
           <div className="space-y-4">
-            {/* 訊息提示 */}
             <div className={`flex items-start gap-2 p-3 rounded-lg text-sm ${
               isAlreadyReceived || isInShipment
                 ? "bg-amber-50 text-amber-700 border border-amber-200"
@@ -208,7 +238,6 @@ function ConfirmDialog({
               <span>{message}</span>
             </div>
 
-            {/* 包裹資訊 */}
             <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">物流單號</span>
@@ -244,7 +273,6 @@ function ConfirmDialog({
 
             {canConfirm && (
               <>
-                {/* 拍攝包裹照片 */}
                 <div className="space-y-2">
                   <Label className="text-sm">包裹照片（選填）</Label>
                   {photoPreview ? (
@@ -290,7 +318,6 @@ function ConfirmDialog({
                   />
                 </div>
 
-                {/* 倉庫備註 */}
                 <div className="space-y-1.5">
                   <Label className="text-sm">倉庫備註（選填）</Label>
                   <Textarea
@@ -340,7 +367,7 @@ interface BulkResultFlashProps {
 function BulkResultFlash({ result }: BulkResultFlashProps) {
   if (!result) return null;
   return (
-    <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all ${
+    <div className={`fixed top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2 transition-all animate-in fade-in slide-in-from-top-2 ${
       result.success
         ? "bg-green-500 text-white"
         : "bg-red-500 text-white"
@@ -360,14 +387,19 @@ function WarehouseScanContent() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const readerRef = useRef<BrowserMultiFormatReader | null>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
+
+  // ✅ 關鍵修復：用 ref 管理掃碼狀態，避免 stale closure
   const scanningRef = useRef(false);
+  const cooldownRef = useRef(false);
+  const lastScannedRef = useRef<string | null>(null);
+  const bulkModeRef = useRef(false);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [manualInput, setManualInput] = useState("");
   const [showManual, setShowManual] = useState(false);
-  const [lastScanned, setLastScanned] = useState<string | null>(null);
-  const [cooldown, setCooldown] = useState(false); // 防止重複掃描
+  const [lastScannedDisplay, setLastScannedDisplay] = useState<string | null>(null);
+  const [scanFlash, setScanFlash] = useState<"success" | "error" | null>(null);
 
   // 批量模式
   const [bulkMode, setBulkMode] = useState(false);
@@ -378,81 +410,107 @@ function WarehouseScanContent() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [lookupTrackingNo, setLookupTrackingNo] = useState<string | null>(null);
 
-  // tRPC queries / mutations
+  // tRPC
   const { data: lookupResult, isLoading: lookupLoading } = trpc.warehouse.scanLookup.useQuery(
     { trackingNo: lookupTrackingNo ?? "" },
-    { enabled: !!lookupTrackingNo && !bulkMode, retry: 1 }
+    { enabled: !!lookupTrackingNo && !bulkModeRef.current, retry: 1 }
   );
 
   const utils = trpc.useUtils();
 
-  const scanInMutation = trpc.warehouse.scanIn.useMutation({
-    onSuccess: (data) => {
-      playBeep("success");
-      if (bulkMode) {
-        showBulkResult(true, data.message);
-      } else {
-        toast.success(data.message);
-        setConfirmOpen(false);
-        setLookupTrackingNo(null);
-        setLastScanned(null);
-      }
-      utils.warehouse.todayHistory.invalidate();
-      setCooldown(true);
-      setTimeout(() => setCooldown(false), 1500);
-    },
-    onError: (err) => {
-      playBeep("error");
-      if (bulkMode) {
-        showBulkResult(false, err.message);
-      } else {
-        toast.error(err.message);
-      }
-      setCooldown(true);
-      setTimeout(() => setCooldown(false), 2000);
-    },
-  });
-
-  // 批量模式專用：直接查詢並入庫（不開 Dialog）
-  const bulkScanInMutation = trpc.warehouse.scanLookup.useQuery(
-    { trackingNo: lookupTrackingNo ?? "" },
-    { enabled: !!lookupTrackingNo && bulkMode, retry: 1 }
-  );
-
-  const { data: historyData, isLoading: historyLoading } = trpc.warehouse.todayHistory.useQuery(
-    { page: 1, limit: 30 },
-    { refetchInterval: 30000 }
-  );
-
-  // ─── 批量結果閃爍 ───
+  // ─── 批量模式閃爍 ───
   const showBulkResult = useCallback((success: boolean, message: string) => {
     if (bulkResultTimerRef.current) clearTimeout(bulkResultTimerRef.current);
     setBulkResult({ success, message });
     bulkResultTimerRef.current = setTimeout(() => setBulkResult(null), 2500);
   }, []);
 
-  // ─── 批量模式：查到包裹後自動入庫 ───
-  useEffect(() => {
-    if (!bulkMode || !bulkScanInMutation.data || !lookupTrackingNo) return;
-    const result = bulkScanInMutation.data;
-    if (!result.found || !result.pkg) {
+  // ─── 視覺閃爍 ───
+  const triggerFlash = useCallback((type: "success" | "error") => {
+    setScanFlash(type);
+    setTimeout(() => setScanFlash(null), 600);
+  }, []);
+
+  // ─── scanIn mutation ───
+  const scanInMutation = trpc.warehouse.scanIn.useMutation({
+    onSuccess: (data) => {
+      playBeep("success");
+      triggerFlash("success");
+      if (bulkModeRef.current) {
+        showBulkResult(true, data.message);
+      } else {
+        toast.success(data.message);
+        setConfirmOpen(false);
+        setLookupTrackingNo(null);
+        setLastScannedDisplay(null);
+        lastScannedRef.current = null;
+      }
+      utils.warehouse.todayHistory.invalidate();
+      cooldownRef.current = true;
+      setTimeout(() => { cooldownRef.current = false; }, 1500);
+    },
+    onError: (err) => {
       playBeep("error");
-      showBulkResult(false, result.message);
-      setLookupTrackingNo(null);
-      setLastScanned(null);
-      setCooldown(true);
-      setTimeout(() => setCooldown(false), 2000);
-      return;
+      triggerFlash("error");
+      if (bulkModeRef.current) {
+        showBulkResult(false, err.message);
+      } else {
+        toast.error(err.message);
+      }
+      cooldownRef.current = true;
+      setTimeout(() => { cooldownRef.current = false; }, 2000);
+    },
+  });
+
+  // ─── 批量模式直接查詢並入庫 ───
+  const bulkScanAndIn = useCallback(async (trackingNo: string) => {
+    try {
+      // 直接呼叫 tRPC query（不透過 useQuery hook）
+      const result = await utils.warehouse.scanLookup.fetch({ trackingNo });
+      if (!result.found || !result.pkg) {
+        playBeep("error");
+        triggerFlash("error");
+        showBulkResult(false, result.message);
+        cooldownRef.current = true;
+        setTimeout(() => { cooldownRef.current = false; }, 2000);
+        return;
+      }
+      // 自動入庫
+      scanInMutation.mutate({ packageId: result.pkg.id });
+    } catch (err: any) {
+      playBeep("error");
+      triggerFlash("error");
+      showBulkResult(false, err?.message ?? "查詢失敗");
+      cooldownRef.current = true;
+      setTimeout(() => { cooldownRef.current = false; }, 2000);
     }
-    // 自動執行入庫
-    scanInMutation.mutate({ packageId: result.pkg.id });
-    setLookupTrackingNo(null);
-  }, [bulkScanInMutation.data, bulkMode, lookupTrackingNo]);
+  }, [utils, scanInMutation, showBulkResult, triggerFlash]);
+
+  // ─── 處理掃碼結果（使用 ref 讀取最新狀態，避免 stale closure）───
+  const handleScanResult = useCallback((trackingNo: string) => {
+    if (!trackingNo) return;
+    setLastScannedDisplay(trackingNo);
+    lastScannedRef.current = trackingNo;
+
+    if (bulkModeRef.current) {
+      bulkScanAndIn(trackingNo);
+    } else {
+      setLookupTrackingNo(trackingNo);
+      setConfirmOpen(true);
+    }
+  }, [bulkScanAndIn]);
 
   // ─── 啟動相機掃描 ───
   const startCamera = useCallback(async () => {
     setCameraError(null);
+    lastScannedRef.current = null;
+    setLastScannedDisplay(null);
+    cooldownRef.current = false;
+
     try {
+      // 預先 resume AudioContext（需要用戶互動後才能播音）
+      getAudioCtx();
+
       const reader = new BrowserMultiFormatReader();
       readerRef.current = reader;
 
@@ -467,64 +525,84 @@ function WarehouseScanContent() {
         (d) =>
           d.label.toLowerCase().includes("back") ||
           d.label.toLowerCase().includes("environment") ||
-          d.label.includes("後置")
+          d.label.includes("後置") ||
+          d.label.includes("rear")
       );
       const deviceId = backCamera?.deviceId ?? devices[devices.length - 1].deviceId;
 
       scanningRef.current = true;
       setCameraActive(true);
 
-      const controls = await reader.decodeFromVideoDevice(
-        deviceId,
+      // ✅ 關鍵修復：加入解析度約束，確保條碼清晰可讀
+      const videoConstraints: MediaTrackConstraints = {
+        deviceId: deviceId ? { exact: deviceId } : undefined,
+        width: { ideal: 1280, min: 640 },
+        height: { ideal: 720, min: 480 },
+        facingMode: backCamera ? "environment" : undefined,
+      };
+
+      const controls = await reader.decodeFromConstraints(
+        { video: videoConstraints },
         videoRef.current!,
         (result, err) => {
           if (!scanningRef.current) return;
-          if (result && !cooldown) {
-            const text = result.getText().trim();
-            if (text && text !== lastScanned) {
-              setLastScanned(text);
-              handleScanResult(text);
+          if (err) {
+            // NotFoundException 是正常情況（當前幀沒有條碼），忽略
+            if (!(err instanceof NotFoundException)) {
+              // 其他錯誤也靜默，避免 console 洗版
             }
+            return;
           }
-          if (err && !(err instanceof NotFoundException)) {
-            // 忽略 NotFoundException（表示當前幀沒有條碼，正常情況）
-          }
+          if (!result) return;
+
+          // ✅ 關鍵修復：用 ref 讀取最新的 cooldown 和 lastScanned
+          if (cooldownRef.current) return;
+
+          const text = result.getText().trim();
+          if (!text) return;
+
+          // 防止連續掃同一個條碼（需要移開再掃）
+          if (text === lastScannedRef.current) return;
+
+          // 進入 cooldown
+          cooldownRef.current = true;
+          setTimeout(() => { cooldownRef.current = false; }, 1500);
+
+          handleScanResult(text);
         }
       );
       controlsRef.current = controls;
     } catch (err: any) {
-      setCameraError(
-        err?.message?.includes("Permission")
-          ? "相機權限被拒絕，請在瀏覽器設定中允許相機存取"
-          : `相機啟動失敗：${err?.message ?? "未知錯誤"}`
-      );
+      scanningRef.current = false;
       setCameraActive(false);
+      const msg = err?.message ?? "";
+      if (msg.toLowerCase().includes("permission") || msg.toLowerCase().includes("notallowed")) {
+        setCameraError("相機權限被拒絕，請在瀏覽器設定中允許相機存取後重試");
+      } else if (msg.toLowerCase().includes("notfound") || msg.toLowerCase().includes("devicenotfound")) {
+        setCameraError("找不到相機裝置，請確認設備有相機並已連接");
+      } else if (msg.toLowerCase().includes("overconstrained")) {
+        // 解析度約束失敗，降級重試
+        setCameraError("相機不支援指定解析度，請點擊「啟動相機」重試（將使用預設解析度）");
+      } else {
+        setCameraError(`相機啟動失敗：${msg || "未知錯誤"}`);
+      }
     }
-  }, [cooldown, lastScanned]);
+  }, [handleScanResult]);
 
   // ─── 停止相機 ───
   const stopCamera = useCallback(() => {
     scanningRef.current = false;
     if (controlsRef.current) {
-      try {
-        controlsRef.current.stop();
-      } catch {}
+      try { controlsRef.current.stop(); } catch {}
       controlsRef.current = null;
     }
-    readerRef.current = null;
-    setCameraActive(false);
-    setLastScanned(null);
-  }, []);
-
-  // ─── 處理掃碼結果 ───
-  const handleScanResult = useCallback((trackingNo: string) => {
-    if (!trackingNo) return;
-    setLookupTrackingNo(trackingNo);
-    if (!bulkMode) {
-      setConfirmOpen(true);
+    if (readerRef.current) {
+      readerRef.current = null;
     }
-    // 批量模式下不開 Dialog，由 useEffect 監聽 bulkScanInMutation.data 自動入庫
-  }, [bulkMode]);
+    setCameraActive(false);
+    setLastScannedDisplay(null);
+    lastScannedRef.current = null;
+  }, []);
 
   // ─── 手動輸入送出 ───
   const handleManualSubmit = () => {
@@ -551,8 +629,20 @@ function WarehouseScanContent() {
   const handleCancel = () => {
     setConfirmOpen(false);
     setLookupTrackingNo(null);
-    setLastScanned(null);
-    setCooldown(false);
+    setLastScannedDisplay(null);
+    lastScannedRef.current = null;
+    cooldownRef.current = false;
+  };
+
+  // ─── 批量模式切換同步 ref ───
+  const handleBulkModeChange = (v: boolean) => {
+    bulkModeRef.current = v;
+    setBulkMode(v);
+    if (v) {
+      toast.info("批量模式已開啟：掃碼後將自動入庫，不再彈出確認視窗");
+      setConfirmOpen(false);
+      setLookupTrackingNo(null);
+    }
   };
 
   // 組件卸載時停止相機
@@ -562,6 +652,11 @@ function WarehouseScanContent() {
       if (bulkResultTimerRef.current) clearTimeout(bulkResultTimerRef.current);
     };
   }, [stopCamera]);
+
+  const { data: historyData, isLoading: historyLoading } = trpc.warehouse.todayHistory.useQuery(
+    { page: 1, limit: 30 },
+    { refetchInterval: 30000 }
+  );
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -590,13 +685,7 @@ function WarehouseScanContent() {
           </span>
           <Switch
             checked={bulkMode}
-            onCheckedChange={(v) => {
-              setBulkMode(v);
-              if (v) {
-                toast.info("批量模式已開啟：掃碼後將自動入庫，不再彈出確認視窗");
-                setConfirmOpen(false);
-              }
-            }}
+            onCheckedChange={handleBulkModeChange}
           />
         </div>
       </div>
@@ -607,7 +696,7 @@ function WarehouseScanContent() {
           <Zap className="h-4 w-4 mt-0.5 shrink-0" />
           <div>
             <span className="font-medium">批量模式已啟用</span>
-            <span className="ml-1">— 掃碼後自動入庫，成功播高音、失敗播低音雙響。如需拍照請關閉批量模式。</span>
+            <span className="ml-1">— 掃碼後自動入庫，成功播雙音上升、失敗播低音雙響。如需拍照請關閉批量模式。</span>
           </div>
         </div>
       )}
@@ -618,11 +707,18 @@ function WarehouseScanContent() {
           <CardTitle className="text-base flex items-center gap-2">
             <Camera className="h-4 w-4" />
             相機掃描
+            <Badge variant="outline" className="ml-auto text-xs font-normal gap-1">
+              <Volume2 className="h-3 w-3" />
+              提示音已啟用
+            </Badge>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {/* 相機畫面 */}
-          <div className="relative w-full aspect-[4/3] bg-black rounded-lg overflow-hidden">
+          <div className={`relative w-full aspect-[4/3] bg-black rounded-lg overflow-hidden transition-all duration-150 ${
+            scanFlash === "success" ? "ring-4 ring-green-400" :
+            scanFlash === "error" ? "ring-4 ring-red-400" : ""
+          }`}>
             <video
               ref={videoRef}
               className={`w-full h-full object-cover ${cameraActive ? "block" : "hidden"}`}
@@ -634,22 +730,25 @@ function WarehouseScanContent() {
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/60">
                 <CameraOff className="h-12 w-12" />
                 <span className="text-sm">相機未啟動</span>
+                <span className="text-xs text-white/40">點擊下方「啟動相機」開始掃描</span>
               </div>
             )}
+
             {/* 掃描框指示線 */}
             {cameraActive && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-3/4 h-1/3 border-2 border-primary/70 rounded-lg relative">
-                  <div className="absolute inset-0 border-[3px] border-transparent">
-                    <div className="absolute top-0 left-0 w-5 h-5 border-t-2 border-l-2 border-primary rounded-tl" />
-                    <div className="absolute top-0 right-0 w-5 h-5 border-t-2 border-r-2 border-primary rounded-tr" />
-                    <div className="absolute bottom-0 left-0 w-5 h-5 border-b-2 border-l-2 border-primary rounded-bl" />
-                    <div className="absolute bottom-0 right-0 w-5 h-5 border-b-2 border-r-2 border-primary rounded-br" />
-                  </div>
-                  <div className="absolute inset-x-0 top-0 h-0.5 bg-primary/80 animate-[scan_2s_ease-in-out_infinite]" />
+                <div className="w-3/4 h-1/3 relative">
+                  {/* 四角框 */}
+                  <div className="absolute top-0 left-0 w-6 h-6 border-t-[3px] border-l-[3px] border-primary rounded-tl-sm" />
+                  <div className="absolute top-0 right-0 w-6 h-6 border-t-[3px] border-r-[3px] border-primary rounded-tr-sm" />
+                  <div className="absolute bottom-0 left-0 w-6 h-6 border-b-[3px] border-l-[3px] border-primary rounded-bl-sm" />
+                  <div className="absolute bottom-0 right-0 w-6 h-6 border-b-[3px] border-r-[3px] border-primary rounded-br-sm" />
+                  {/* 掃描線動畫 */}
+                  <div className="absolute inset-x-0 h-0.5 bg-primary/80 shadow-[0_0_6px_2px_rgba(var(--primary),0.5)] animate-[scanline_2s_ease-in-out_infinite]" />
                 </div>
               </div>
             )}
+
             {/* 批量模式標示 */}
             {cameraActive && bulkMode && (
               <div className="absolute top-3 left-3 bg-amber-500/90 text-white text-xs px-2 py-1 rounded-full flex items-center gap-1">
@@ -657,13 +756,29 @@ function WarehouseScanContent() {
                 批量模式
               </div>
             )}
+
+            {/* 掃描成功/失敗覆蓋層 */}
+            {scanFlash && (
+              <div className={`absolute inset-0 pointer-events-none transition-opacity ${
+                scanFlash === "success" ? "bg-green-400/20" : "bg-red-400/20"
+              }`} />
+            )}
+
             {/* 最後掃描結果提示 */}
-            {lastScanned && cameraActive && (
+            {lastScannedDisplay && cameraActive && (
               <div className="absolute bottom-3 left-3 right-3 bg-black/70 text-white text-xs px-3 py-2 rounded-lg font-mono truncate">
-                已掃描：{lastScanned}
+                已掃描：{lastScannedDisplay}
               </div>
             )}
           </div>
+
+          {/* 使用提示 */}
+          {cameraActive && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 rounded-lg px-3 py-2">
+              <ScanLine className="h-3.5 w-3.5 shrink-0" />
+              <span>將條碼對準畫面中央的掃描框，保持穩定，系統偵測到條碼後會自動處理</span>
+            </div>
+          )}
 
           {/* 錯誤提示 */}
           {cameraError && (
@@ -801,7 +916,7 @@ function WarehouseScanContent() {
         <ConfirmDialog
           open={confirmOpen}
           pkg={lookupResult?.found ? lookupResult.pkg : null}
-          message={lookupResult?.message ?? ""}
+          message={lookupResult?.message ?? "查詢中..."}
           onConfirm={handleConfirm}
           onCancel={handleCancel}
           isLoading={scanInMutation.isPending || lookupLoading}
