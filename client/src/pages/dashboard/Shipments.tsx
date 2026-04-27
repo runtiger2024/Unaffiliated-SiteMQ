@@ -352,6 +352,7 @@ function ShipmentsContent() {
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
 function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false }: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean }) {
+  const { t } = useLanguage();
   const { user } = useAuth();
   const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
     enabled: !!user,
@@ -1258,6 +1259,7 @@ function ProofUploadSection({ detail, proofInputRef, proofUploading, onUploadPro
 function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }: {
   detail: ShipmentDetail; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
 }) {
+  const { t } = useLanguage();
   const handlePrintPdf = () => {
     const bd = detail.breakdownJson;
     const pkgs = detail.packages ?? [];
