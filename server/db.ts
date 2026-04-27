@@ -1859,12 +1859,51 @@ export async function exportUserDataAsCsv(userId: number): Promise<{ shipmentsCs
 export async function getAdminUsersWithLine(): Promise<Array<{ id: number; name: string | null; lineUserId: string }>> {
   const db = await getDb();
   if (!db) return [];
-  const result = await db.select({
+
+  // 1. Users with role = 'admin'
+  const adminRoleUsers = await db.select({
     id: users.id,
     name: users.name,
     lineUserId: users.lineUserId,
-  }).from(users).where(eq(users.role, "admin"));
-  return result.filter((u: any) => u.lineUserId) as Array<{ id: number; name: string | null; lineUserId: string }>;
+  }).from(users).where(and(eq(users.role, "admin"), isNotNull(users.lineUserId)));
+
+  // 2. Owner user (matched by ADMIN_EMAIL env var)
+  const ownerEmail = ENV.adminEmail;
+  const ownerUsers = ownerEmail
+    ? await db.select({
+        id: users.id,
+        name: users.name,
+        lineUserId: users.lineUserId,
+      }).from(users).where(and(eq(users.email, ownerEmail), isNotNull(users.lineUserId)))
+    : [];
+
+  // 3. Users with admin_role_assignments (staff with any admin role)
+  const assignments = await db.select({ userId: adminRoleAssignments.userId }).from(adminRoleAssignments);
+  const assignedUserIds = Array.from(new Set(assignments.map(a => a.userId)));
+  const assignedUsers = assignedUserIds.length > 0
+    ? await db.select({
+        id: users.id,
+        name: users.name,
+        lineUserId: users.lineUserId,
+      }).from(users).where(and(
+        inArray(users.id, assignedUserIds),
+        isNotNull(users.lineUserId)
+      ))
+    : [];
+
+  // Merge and deduplicate by user id
+  const seen = new Set<number>();
+  const merged: Array<{ id: number; name: string | null; lineUserId: string }> = [];
+  const allAdminUsers = (adminRoleUsers as Array<{ id: number; name: string | null; lineUserId: string | null }>)
+    .concat(ownerUsers as Array<{ id: number; name: string | null; lineUserId: string | null }>)
+    .concat(assignedUsers as Array<{ id: number; name: string | null; lineUserId: string | null }>);
+  for (const u of allAdminUsers) {
+    if (u.lineUserId && !seen.has(u.id)) {
+      seen.add(u.id);
+      merged.push(u as { id: number; name: string | null; lineUserId: string });
+    }
+  }
+  return merged;
 }
 
 // ─── LINE Push Templates ───

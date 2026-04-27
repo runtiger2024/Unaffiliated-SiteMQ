@@ -138,19 +138,19 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
       if (isShipment) {
         const shipment = payment?.relatedId ? await getShipmentById(payment.relatedId) : null;
         const shipmentNo = shipment?.shipmentNo ?? "";
-        res.redirect(`/dashboard/shipments?payment=success&shipmentNo=${encodeURIComponent(shipmentNo)}`);
+        res.redirect(`/dashboard/shipments?payment=success&gateway=newebpay&shipmentNo=${encodeURIComponent(shipmentNo)}`);
       } else {
         res.redirect(`/dashboard/wallet?payment=success&tradeNo=${merchantOrderNo}`);
       }
     } else {
       if (isShipment) {
-        res.redirect(`/dashboard/shipments?payment=failed&tradeNo=${merchantOrderNo}`);
+        res.redirect(`/dashboard/shipments?payment=failed&gateway=newebpay&tradeNo=${merchantOrderNo}`);
       } else {
         res.redirect(`/dashboard/wallet?payment=failed&tradeNo=${merchantOrderNo}`);
       }
     }
   } catch (e) {
     console.error("[NewebPay Return Redirect] Error:", e);
-    res.redirect("/dashboard/wallet?payment=error");
+    res.redirect("/dashboard/shipments?payment=error");
   }
 });

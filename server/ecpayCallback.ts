@@ -164,19 +164,19 @@ ecpayCallbackRouter.post("/api/ecpay/result", async (req, res) => {
       if (isShipment) {
         const shipment = payment?.relatedId ? await getShipmentById(payment.relatedId) : null;
         const shipmentNo = shipment?.shipmentNo ?? "";
-        res.redirect(`/dashboard/shipments?payment=success&shipmentNo=${encodeURIComponent(shipmentNo)}`);
+        res.redirect(`/dashboard/shipments?payment=success&gateway=ecpay&shipmentNo=${encodeURIComponent(shipmentNo)}`);
       } else {
         res.redirect(`/dashboard/wallet?payment=success&tradeNo=${merchantTradeNo}`);
       }
     } else {
       if (isShipment) {
-        res.redirect(`/dashboard/shipments?payment=failed&tradeNo=${merchantTradeNo}`);
+        res.redirect(`/dashboard/shipments?payment=failed&gateway=ecpay&tradeNo=${merchantTradeNo}`);
       } else {
         res.redirect(`/dashboard/wallet?payment=failed&tradeNo=${merchantTradeNo}`);
       }
     }
   } catch (e) {
     console.error("[ECPay Result Redirect] Error:", e);
-    res.redirect("/dashboard/shipments?payment=error");
+    res.redirect("/dashboard/shipments?payment=error&gateway=ecpay");
   }
 });

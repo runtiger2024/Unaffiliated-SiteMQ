@@ -92,7 +92,10 @@ function ShipmentsContent() {
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
 
-  // Handle URL params: ?create=1&packageIds=1,2,3 and ?payment=success/failed
+  // utils must be declared BEFORE useEffect so the closure can call invalidate()
+  const utils = trpc.useUtils();
+
+  // Handle URL params: ?create=1&packageIds=1,2,3 and ?payment=success/failed/error
   useEffect(() => {
     const params = new URLSearchParams(searchString);
     if (params.get("create") === "1") {
@@ -104,26 +107,31 @@ function ShipmentsContent() {
       setShowDisclaimer(true);
       navigate("/dashboard/shipments", { replace: true });
     }
-    // Handle ECPay payment result redirect
+    // Handle payment gateway result redirect (ECPay / NewebPay)
     const paymentResult = params.get("payment");
+    const gateway = params.get("gateway") ?? "";
     if (paymentResult === "success") {
       const shipmentNo = params.get("shipmentNo") || "";
+      // Determine gateway label for user-facing message
+      const gatewayLabel = gateway === "newebpay" ? "藍新金流" : gateway === "ecpay" ? "綠界金流" : "線上";
       toast.success(shipmentNo
-        ? `集運單 ${shipmentNo} 綠界付款成功！已進入待審核階段。`
-        : "綠界付款成功！集運單已進入待審核階段。",
+        ? `集運單 ${shipmentNo} ${gatewayLabel}付款成功！已進入待審核階段。`
+        : `${gatewayLabel}付款成功！集運單已進入待審核階段。`,
         { duration: 6000 }
       );
+      // Refresh shipment list so the updated payment status is shown immediately
+      utils.shipments.list.invalidate();
+      utils.shipments.getById.invalidate();
       navigate("/dashboard/shipments", { replace: true });
     } else if (paymentResult === "failed") {
-      toast.error("綠界付款未完成，請重試或改用其他付款方式。", { duration: 6000 });
+      const gatewayLabel = gateway === "newebpay" ? "藍新金流" : gateway === "ecpay" ? "綠界金流" : "線上";
+      toast.error(`${gatewayLabel}付款未完成，請重試或改用其他付款方式。`, { duration: 6000 });
       navigate("/dashboard/shipments", { replace: true });
     } else if (paymentResult === "error") {
       toast.error("付款處理發生錯誤，請聯繫客服。", { duration: 6000 });
       navigate("/dashboard/shipments", { replace: true });
     }
   }, [searchString]);  // eslint-disable-line react-hooks/exhaustive-deps
-
-  const utils = trpc.useUtils();
   const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
   const { data: detail, isLoading: detailLoading } = trpc.shipments.getById.useQuery(
     { id: viewId! },

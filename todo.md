@@ -2011,3 +2011,18 @@
 - [x] server/routers/packages.ts（客戶端 create）：加入推播管理員邏輯（package_pre_alert_admin）
 - [x] server/routers/admin/packages.ts（管理端 create）：加入推播客戶邏輯（package_received，status=RECEIVED 時）
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V14 深度修復三個問題
+
+### 問題 1：管理端新增包裹後客戶 LINE 無推播
+- [x] server/db.ts：修復 getAdminUsersWithLine()，改為同時涵蓋 role=admin、owner email、admin_role_assignments 三種管理員
+
+### 問題 2：客戶建立集運單後管理員無 LINE 推播
+- [x] 同問題 1 的 getAdminUsersWithLine() 修復（共用同一函式）
+
+### 問題 3：藍新刷卡成功後集運單仍顯示未付款
+- [x] client/src/pages/dashboard/Shipments.tsx：將 utils 移到 useEffect 之前，payment=success 時加入 utils.shipments.list.invalidate() + utils.shipments.getById.invalidate()
+- [x] 修正 toast 訊息：根據 gateway 參數區分「藍新金流」/「綠界金流」/「線上」
+- [x] server/newebpayCallback.ts：return 端點重導時加入 gateway=newebpay 參數
+- [x] server/ecpayCallback.ts：return 端點重導時加入 gateway=ecpay 參數
+- [x] TypeScript 編譯通過（0 錯誤）
