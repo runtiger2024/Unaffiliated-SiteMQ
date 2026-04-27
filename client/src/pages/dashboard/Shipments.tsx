@@ -121,7 +121,7 @@ function ShipmentsContent() {
       toast.error("付款處理發生錯誤，請聯繫客服。", { duration: 6000 });
       navigate("/dashboard/shipments", { replace: true });
     }
-  }, []);  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchString]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
@@ -259,7 +259,7 @@ function ShipmentsContent() {
 
         {/* Create Shipment Dialog */}
         <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />{t("建立集運單")}</Button>
-        <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); }}>
+        <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); }} key={showCreate ? `wizard-${preSelectedPkgIds.join("-")}` : "wizard-closed"}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
             <DialogTitle className="sr-only">{t("建立集運單")}</DialogTitle>
             <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
@@ -351,7 +351,7 @@ function ShipmentsContent() {
 // ─── Create Shipment Wizard (Step-by-step) ───
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
-function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false }: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean }) {
+export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false }: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean }) {
   const { t } = useLanguage();
   const { user } = useAuth();
   const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {

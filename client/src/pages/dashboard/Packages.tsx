@@ -5,7 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose, DialogDescription } from "@/components/ui/dialog";
+import { CreateShipmentWizard } from "./Shipments";
+import { ShieldAlert } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -15,7 +17,7 @@ import {
 import { useState, useMemo } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
-import { useLocation } from "wouter";
+
 import { StatusBadge , PaginationBar} from "@/components/StatusBadge";
 import { PACKAGE_STATUS_MAP } from "@/lib/statusMaps";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
@@ -31,8 +33,21 @@ export default function Packages() {
 
 function PackagesContent() {
   const { t } = useLanguage();
-  const [, navigate] = useLocation();
   const [page, setPage] = useState(1);
+  const [showDisclaimer, setShowDisclaimer] = useState(false);
+  const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
+  const [showShipmentWizard, setShowShipmentWizard] = useState(false);
+  const [pendingShipmentPkgIds, setPendingShipmentPkgIds] = useState<number[]>([]);
+  // Fetch disclaimer clauses from backend
+  const { data: disclaimerData, isLoading: disclaimerLoading } = trpc.public.getDisclaimer.useQuery();
+  const disclaimerClauses = disclaimerData?.clauses ?? [
+    { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" },
+    { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" },
+    { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" },
+    { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" },
+    { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
+    { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
+  ];
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [showCreate, setShowCreate] = useState(false);
   const [editPkg, setEditPkg] = useState<any>(null);
@@ -143,9 +158,9 @@ function PackagesContent() {
       toast.error("請先勾選要集運的包裹");
       return;
     }
-    // Navigate to shipments page with selected package IDs
-    const ids = Array.from(selectedIds).join(",");
-    navigate(`/dashboard/shipments?create=1&packageIds=${ids}`);
+    // Open disclaimer dialog in this page directly
+    setPendingShipmentPkgIds(Array.from(selectedIds));
+    setShowDisclaimer(true);
   };
 
   const openEditDialog = (pkg: any) => {
@@ -427,6 +442,66 @@ function PackagesContent() {
           </div>
         </div>
       )}
+
+      {/* Disclaimer Dialog for Shipment */}
+      <Dialog open={showDisclaimer} onOpenChange={(o) => { setShowDisclaimer(o); if (!o) setDisclaimerAgreed(false); }}>
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-600">
+              <ShieldAlert className="h-5 w-5" />
+              免責聲明
+            </DialogTitle>
+            <DialogDescription>下單前請務必詳閱以下條款，訂單提交並完成付款即視為您已充分閱讀、理解並同意本聲明全部內容。</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 text-sm">
+            {disclaimerLoading ? (
+              <div className="flex items-center justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+            ) : disclaimerClauses.map(({ num, text }) => (
+              <div key={num} className="flex gap-3 p-3 rounded-lg bg-muted/50 border border-border">
+                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-amber-100 text-amber-700 text-xs font-bold flex items-center justify-center mt-0.5">{num}</span>
+                <p className="text-muted-foreground leading-relaxed">{text}</p>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-start gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 mt-2">
+            <Checkbox
+              id="pkg-disclaimer-agree"
+              checked={disclaimerAgreed}
+              onCheckedChange={(v) => setDisclaimerAgreed(!!v)}
+              className="mt-0.5"
+            />
+            <label htmlFor="pkg-disclaimer-agree" className="text-sm font-medium cursor-pointer leading-relaxed">
+              我已詳細閱讀並充分理解以上免責聲明，同意接受上述所有條款約定。
+            </label>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); }}>{t("取消")}</Button>
+            <Button
+              disabled={!disclaimerAgreed}
+              onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); setShowShipmentWizard(true); }}
+            >
+              同意並繼續
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Shipment Wizard Dialog (opened after disclaimer agreement) */}
+      <Dialog
+        open={showShipmentWizard}
+        onOpenChange={(o) => { setShowShipmentWizard(o); }}
+        key={showShipmentWizard ? `pkg-wizard-${pendingShipmentPkgIds.join("-")}` : "pkg-wizard-closed"}
+      >
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
+          <DialogTitle className="sr-only">建立集運單</DialogTitle>
+          <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
+          <CreateShipmentWizard
+            onClose={() => { setShowShipmentWizard(false); setPendingShipmentPkgIds([]); setSelectedIds(new Set()); }}
+            initialPackageIds={pendingShipmentPkgIds}
+            disclaimerAgreedByUser={true}
+          />
+        </DialogContent>
+      </Dialog>
 
       {/* Claim Package Dialog */}
       <ClaimPackageDialog open={showClaim} onOpenChange={setShowClaim} />
