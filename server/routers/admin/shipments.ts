@@ -123,6 +123,11 @@ export const shipmentsRouter = router({
         }
       }
 
+      // 退回付款憑證時清除 paymentProof，讓客戶可以重新上傳
+      if (input.status === "PENDING_PAYMENT" && shipmentBefore?.status === "AWAITING_REVIEW") {
+        updateData.paymentProof = null;
+        updateData.paymentProofUploadedAt = null;
+      }
       await updateShipment(id, updateData);
 
       if (feeChanged && shipmentBefore) {

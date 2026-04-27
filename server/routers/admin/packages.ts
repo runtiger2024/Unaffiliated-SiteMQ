@@ -107,20 +107,29 @@ export const packagesRouter = router({
       });
 
       // 如果管理端直接新增包裹且狀態為 RECEIVED，則推播通知客戶（包裹已入庫）
+      console.log(`[LINE Push Debug] create: status=${input.status}, userId=${input.userId}`);
       if (input.status === "RECEIVED" && input.userId && input.userId !== 0) {
         try {
           const user = await getUserById(input.userId);
+          console.log(`[LINE Push Debug] getUserById(${input.userId}):`, user ? `found, lineUserId=${user.lineUserId ?? 'NULL'}` : 'NOT FOUND');
           if (user?.lineUserId) {
-            await sendLinePush({
+            console.log(`[LINE Push Debug] Sending package_received push to lineUserId=${user.lineUserId}`);
+            const pushResult = await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
               userId: input.userId,
               message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
             });
+            console.log(`[LINE Push Debug] sendLinePush result: ${pushResult}`);
+          } else {
+            console.log(`[LINE Push Debug] Skipping push: user ${input.userId} has no lineUserId`);
           }
         } catch (err) {
           logger.error("LINE Push", "Failed to send package_received push on create", err);
+          console.error("[LINE Push Debug] Exception:", err);
         }
+      } else {
+        console.log(`[LINE Push Debug] Skipping push: status=${input.status}, userId=${input.userId} (condition not met)`);
       }
 
       return { success: true, id };

@@ -313,10 +313,47 @@ export async function listAllShipments(opts: { page: number; limit: number; stat
   const conds: any[] = [];
   if (opts.status) conds.push(eq(shipments.status, opts.status));
   if (opts.search) conds.push(or(like(shipments.shipmentNo, `%${opts.search}%`), like(shipments.recipientName, `%${opts.search}%`)));
-  if (opts.hasProof) conds.push(and(isNotNull(shipments.paymentProof), ne(shipments.paymentProof, "WALLET_PAY")));
+  // hasProof: 只顯示手動上傳的圖片憑證（排除錢包付款、ECPAY、NEWEBPAY 線上付款）
+  if (opts.hasProof) conds.push(and(
+    isNotNull(shipments.paymentProof),
+    ne(shipments.paymentProof, "WALLET_PAY"),
+    sql`${shipments.paymentProof} NOT LIKE 'ECPAY:%'`,
+    sql`${shipments.paymentProof} NOT LIKE 'NEWEBPAY:%'`,
+  ));
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
-    db.select().from(shipments).where(where).orderBy(desc(shipments.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({
+      id: shipments.id,
+      shipmentNo: shipments.shipmentNo,
+      userId: shipments.userId,
+      status: shipments.status,
+      totalCost: shipments.totalCost,
+      paymentMethod: shipments.paymentMethod,
+      paymentProof: shipments.paymentProof,
+      paymentProofUploadedAt: shipments.paymentProofUploadedAt,
+      recipientName: shipments.recipientName,
+      phone: shipments.phone,
+      shippingAddress: shipments.shippingAddress,
+      trackingNumberTW: shipments.trackingNumberTW,
+      totalWeight: shipments.totalWeight,
+      totalCbm: shipments.totalCbm,
+      packageCount: shipments.packageCount,
+      adminNote: shipments.adminNote,
+      note: shipments.note,
+      createdAt: shipments.createdAt,
+      updatedAt: shipments.updatedAt,
+      loadingDate: shipments.loadingDate,
+      // user info
+      userName: users.name,
+      userEmail: users.email,
+      userMemberNo: users.memberNo,
+      userPhone: users.phone,
+    }).from(shipments)
+      .leftJoin(users, eq(shipments.userId, users.id))
+      .where(where)
+      .orderBy(desc(shipments.createdAt))
+      .limit(opts.limit)
+      .offset((opts.page - 1) * opts.limit),
     db.select({ count: count() }).from(shipments).where(where),
   ]);
   return { data, total: tot[0]?.count ?? 0 };

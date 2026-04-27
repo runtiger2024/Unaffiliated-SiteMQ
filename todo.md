@@ -2026,3 +2026,20 @@
 - [x] server/newebpayCallback.ts：return 端點重導時加入 gateway=newebpay 參數
 - [x] server/ecpayCallback.ts：return 端點重導時加入 gateway=ecpay 參數
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V15 深度修復管理端新增包裹後客戶 LINE 推播失效
+
+- [x] 深度檢閱完整推播流程，確認程式碼邏輯正確
+- [x] 在 admin/packages.ts create mutation 加入詳細 debug log
+- [x] 查詢資料庫確認根本原因：LINE Messaging API 免費方案每月 200 則推播額度已用完（HTTP 429）
+- [x] 程式碼完全正確，非程式碼 bug
+
+## V16 修復轉帳對帳紅色標記但頁面無資料、付款管理無記錄
+
+- [x] 深度檢閱客戶端上傳憑證的完整流程（前端 → API → 資料庫）
+- [x] 根本原因：AdminTransfers.tsx 查詢 bank_transfers 表，但客戶上傳憑證存在 shipments.paymentProof（資料對不上）
+- [x] server/db.ts：listAllShipments 加入 users leftJoin，回傳 userName、userMemberNo
+- [x] server/db.ts：listAllShipments 修正 hasProof 過濾條件，排除 ECPAY/NEWEBPAY 自動付款
+- [x] client/src/pages/admin/AdminTransfers.tsx：改造為 Tabs 頁面，加入「付款憑證審核」 Tab（直接審核集運單付款憑證）
+- [x] server/routers/admin/shipments.ts：退回憑證時自動清除 paymentProof，讓客戶可重新上傳
+- [x] TypeScript 編譯通過（0 錯誤）
