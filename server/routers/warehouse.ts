@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { adminProcedure, router } from "../_core/trpc";
+import { adminProcedure, warehouseFindProcedure, router } from "../_core/trpc";
 import { sendLinePush } from "../linePush";
 import {
   getPackageById,
@@ -583,6 +583,134 @@ export const warehouseRouter = router({
         )
         .limit(10);
       return results;
+    }),
+
+  /**
+   * 包裹查找（倉庫查找功能）
+   * - 根據物流單號查找包裹，回傳包裹完整資料包含入庫照片、商品照片、會員資訊、分筱資訊
+   * - 權限：warehouse_find 或 warehouse_scan 或 packages 或 admin
+   */
+  findByTracking: warehouseFindProcedure
+    .input(z.object({
+      trackingNo: z.string().min(1, "物流單號不可為空").max(200),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { found: false as const, pkg: null, message: "資料庫連線失敗" };
+
+      const selectFields = {
+        id: packages.id,
+        trackingNumber: packages.trackingNumber,
+        productName: packages.productName,
+        quantity: packages.quantity,
+        status: packages.status,
+        userId: packages.userId,
+        shipmentId: packages.shipmentId,
+        warehouseRemark: packages.warehouseRemark,
+        warehouseImages: packages.warehouseImages,
+        warehouseThumbnails: packages.warehouseThumbnails,
+        productImages: packages.productImages,
+        arrivedBoxesJson: packages.arrivedBoxesJson,
+        billingCategory: packages.billingCategory,
+        modelNumber: packages.modelNumber,
+        spec: packages.spec,
+        productUrl: packages.productUrl,
+        note: packages.note,
+        createdAt: packages.createdAt,
+        updatedAt: packages.updatedAt,
+        userName: users.name,
+        userEmail: users.email,
+        userMemberNo: users.memberNo,
+        userPhone: users.phone,
+      };
+
+      // 先精確查找
+      const exactRows = await db
+        .select(selectFields)
+        .from(packages)
+        .leftJoin(users, eq(packages.userId, users.id))
+        .where(eq(packages.trackingNumber, input.trackingNo.trim()))
+        .limit(1);
+
+      let row = exactRows[0] ?? null;
+
+      if (!row) {
+        // 模糊查找
+        const fuzzyRows = await db
+          .select(selectFields)
+          .from(packages)
+          .leftJoin(users, eq(packages.userId, users.id))
+          .where(like(packages.trackingNumber, `%${input.trackingNo.trim()}%`))
+          .orderBy(desc(packages.createdAt))
+          .limit(5);
+        row = fuzzyRows[0] ?? null;
+      }
+
+      if (!row) {
+        return {
+          found: false as const,
+          pkg: null,
+          message: `找不到物流單號「${input.trackingNo}」的包裹記錄，請確認單號是否正確或包裹尚未入庫。`,
+        };
+      }
+
+      // 查找分筱資訊
+      const boxes = await listPackageBoxes(row.id);
+
+      const STATUS_LABELS: Record<string, string> = {
+        PENDING: "待處理",
+        IN_TRANSIT: "已預報（待入庫）",
+        RECEIVED: "已入庫",
+        ARRIVED: "已到倉",
+        IN_SHIPMENT: "已加入集運單",
+        PENDING_INFO: "待補充資訊",
+        PENDING_REVIEW: "待審核",
+        RETURNED: "已退貨",
+        LOST: "遺失",
+        CANCELLED: "已取消",
+      };
+
+      return {
+        found: true as const,
+        pkg: {
+          id: row.id,
+          trackingNumber: row.trackingNumber,
+          productName: row.productName ?? "",
+          quantity: row.quantity ?? 1,
+          status: row.status,
+          statusLabel: STATUS_LABELS[row.status] ?? row.status,
+          userId: row.userId,
+          shipmentId: row.shipmentId,
+          warehouseRemark: row.warehouseRemark ?? "",
+          warehouseImages: (row.warehouseImages as string[] | null) ?? [],
+          warehouseThumbnails: (row.warehouseThumbnails as string[] | null) ?? [],
+          productImages: (row.productImages as string[] | null) ?? [],
+          arrivedBoxesJson: (row.arrivedBoxesJson as any[] | null) ?? [],
+          billingCategory: row.billingCategory ?? "",
+          modelNumber: row.modelNumber ?? "",
+          spec: row.spec ?? "",
+          productUrl: row.productUrl ?? "",
+          note: row.note ?? "",
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+          userName: row.userName ?? "未知會員",
+          userEmail: row.userEmail ?? "",
+          userMemberNo: row.userMemberNo ?? "",
+          userPhone: row.userPhone ?? "",
+          boxes: boxes.map(b => ({
+            id: b.id,
+            boxNumber: b.boxNumber,
+            length: b.length,
+            width: b.width,
+            height: b.height,
+            weight: b.weight,
+            cbm: b.cbm,
+            type: b.type,
+            remark: b.remark,
+          })),
+        },
+        message: `已找到包裹「${row.trackingNumber}」`,
+      };
     }),
 
   /**

@@ -28,6 +28,7 @@ export const PERMISSION_MODULES = {
   MEMBER_LEVELS: "member_levels",
   ROLES: "roles",
   WAREHOUSE_SCAN: "warehouse_scan",
+  WAREHOUSE_FIND: "warehouse_find",
 } as const;
 
 export type PermissionModule = typeof PERMISSION_MODULES[keyof typeof PERMISSION_MODULES];
@@ -60,6 +61,7 @@ export const PERMISSION_LABELS: Record<PermissionModule, string> = {
   member_levels: "會員等級管理",
   roles: "角色權限管理",
   warehouse_scan: "掃碼入庫",
+  warehouse_find: "包裹查找",
 };
 
 // Group permissions into categories for the UI
@@ -94,7 +96,7 @@ export const PERMISSION_GROUPS: { label: string; modules: PermissionModule[] }[]
   },
   {
     label: "倉庫作業",
-    modules: ["warehouse_scan"],
+    modules: ["warehouse_scan", "warehouse_find"],
   },
 ];
 

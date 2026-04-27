@@ -59,6 +59,39 @@ export const adminProcedure = t.procedure.use(
 );
 
 /**
+ * Warehouse Find Procedure — requires warehouse_find (or warehouse_scan / admin) permission.
+ * Allows warehouse staff to look up packages by tracking number and view photos.
+ */
+export const warehouseFindProcedure = t.procedure.use(
+  t.middleware(async opts => {
+    const { ctx, next } = opts;
+    if (!ctx.user) {
+      throw new TRPCError({ code: 'UNAUTHORIZED', message: UNAUTHED_ERR_MSG });
+    }
+    // Owner / full admin always pass
+    if (ctx.user.email && ENV.adminEmail && ctx.user.email === ENV.adminEmail) {
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    }
+    if (ctx.user.role === 'admin') {
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    }
+    // Check role-based permissions (lazy import to avoid circular deps)
+    const { getUserPermissions } = await import('../db');
+    const perms = await getUserPermissions(ctx.user.id);
+    if (
+      perms &&
+      (perms.includes('super_admin') ||
+        perms.includes('warehouse_find') ||
+        perms.includes('warehouse_scan') ||
+        perms.includes('packages'))
+    ) {
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    }
+    throw new TRPCError({ code: 'FORBIDDEN', message: NOT_ADMIN_ERR_MSG });
+  }),
+);
+
+/**
  * Create a rate-limited public procedure.
  * @param maxRequests - Max requests per window (default: 5)
  * @param windowMs - Window duration in ms (default: 60_000 = 1 minute)

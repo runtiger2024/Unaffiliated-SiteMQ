@@ -1,0 +1,565 @@
+/**
+ * WarehouseFind.tsx
+ * ─────────────────────────────────────────────────────────────────────────────
+ * 倉庫端包裹查找頁面
+ * - 倉庫人員輸入物流單號（支援鍵盤輸入或條碼掃描器）
+ * - 顯示包裹入庫照片、商品照片、會員資訊、分箱資訊
+ * - 權限：warehouse_find / warehouse_scan / packages / admin
+ */
+import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
+import { trpc } from "@/lib/trpc";
+import {
+  AlertCircle,
+  Box,
+  Camera,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  Image as ImageIcon,
+  Loader2,
+  Package,
+  PackageSearch,
+  Phone,
+  RefreshCw,
+  Search,
+  User,
+  X,
+  ZoomIn,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+
+// ─── 狀態顏色對應 ───
+const STATUS_COLORS: Record<string, string> = {
+  PENDING: "bg-gray-500/15 text-gray-400 border-gray-500/30",
+  IN_TRANSIT: "bg-blue-500/15 text-blue-400 border-blue-500/30",
+  RECEIVED: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  ARRIVED: "bg-teal-500/15 text-teal-400 border-teal-500/30",
+  IN_SHIPMENT: "bg-purple-500/15 text-purple-400 border-purple-500/30",
+  PENDING_INFO: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+  PENDING_REVIEW: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+  RETURNED: "bg-red-500/15 text-red-400 border-red-500/30",
+  LOST: "bg-red-700/15 text-red-600 border-red-700/30",
+  CANCELLED: "bg-gray-600/15 text-gray-500 border-gray-600/30",
+};
+
+// ─── 圖片燈箱組件 ───
+function ImageLightbox({
+  images,
+  initialIndex,
+  onClose,
+}: {
+  images: string[];
+  initialIndex: number;
+  onClose: () => void;
+}) {
+  const [current, setCurrent] = useState(initialIndex);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft") setCurrent((i) => Math.max(0, i - 1));
+      if (e.key === "ArrowRight") setCurrent((i) => Math.min(images.length - 1, i + 1));
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [images.length, onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/90"
+      onClick={onClose}
+    >
+      <button
+        className="absolute top-4 right-4 text-white/70 hover:text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
+        onClick={onClose}
+      >
+        <X className="w-6 h-6" />
+      </button>
+
+      {images.length > 1 && (
+        <>
+          <button
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-30"
+            onClick={(e) => { e.stopPropagation(); setCurrent((i) => Math.max(0, i - 1)); }}
+            disabled={current === 0}
+          >
+            <ChevronLeft className="w-6 h-6" />
+          </button>
+          <button
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-30"
+            onClick={(e) => { e.stopPropagation(); setCurrent((i) => Math.min(images.length - 1, i + 1)); }}
+            disabled={current === images.length - 1}
+          >
+            <ChevronRight className="w-6 h-6" />
+          </button>
+        </>
+      )}
+
+      <div className="max-w-5xl max-h-[85vh] flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+        <img
+          src={images[current]}
+          alt={`照片 ${current + 1}`}
+          className="max-h-[75vh] max-w-full object-contain rounded-lg shadow-2xl"
+        />
+        {images.length > 1 && (
+          <div className="flex items-center gap-2">
+            {images.map((_, i) => (
+              <button
+                key={i}
+                onClick={() => setCurrent(i)}
+                className={`w-2 h-2 rounded-full transition-colors ${i === current ? "bg-white" : "bg-white/30"}`}
+              />
+            ))}
+            <span className="text-white/60 text-sm ml-2">{current + 1} / {images.length}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── 圖片格子組件 ───
+function ImageGrid({ images, label }: { images: string[]; label: string }) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  if (!images || images.length === 0) return null;
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-3">
+        <Camera className="w-4 h-4 text-muted-foreground" />
+        <span className="text-sm font-medium text-muted-foreground">{label}（{images.length} 張）</span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+        {images.map((url, i) => (
+          <button
+            key={i}
+            onClick={() => setLightboxIndex(i)}
+            className="group relative aspect-square rounded-lg overflow-hidden border border-border hover:border-primary/50 transition-all hover:shadow-md"
+          >
+            <img
+              src={url}
+              alt={`${label} ${i + 1}`}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='%23374151'/%3E%3Ctext x='50' y='55' text-anchor='middle' fill='%236B7280' font-size='12'%3E無法載入%3C/text%3E%3C/svg%3E";
+              }}
+            />
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+              <ZoomIn className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+            </div>
+            <div className="absolute bottom-1 right-1 bg-black/60 text-white text-xs px-1.5 py-0.5 rounded">
+              {i + 1}
+            </div>
+          </button>
+        ))}
+      </div>
+      {lightboxIndex !== null && (
+        <ImageLightbox
+          images={images}
+          initialIndex={lightboxIndex}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ─── 主頁面 ───
+export default function WarehouseFind() {
+  const [input, setInput] = useState("");
+  const [searchValue, setSearchValue] = useState("");
+  const [enabled, setEnabled] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const { data, isFetching, error, refetch } = trpc.warehouse.findByTracking.useQuery(
+    { trackingNo: searchValue },
+    {
+      enabled: enabled && searchValue.trim().length > 0,
+      retry: false,
+      staleTime: 30_000,
+    }
+  );
+
+  // 自動聚焦輸入框
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, []);
+
+  const handleSearch = useCallback(() => {
+    const trimmed = input.trim();
+    if (!trimmed) {
+      toast.error("請輸入物流單號");
+      return;
+    }
+    setSearchValue(trimmed);
+    setEnabled(true);
+    // 若搜尋值相同則手動 refetch
+    if (trimmed === searchValue) {
+      refetch();
+    }
+  }, [input, searchValue, refetch]);
+
+  const handleClear = () => {
+    setInput("");
+    setSearchValue("");
+    setEnabled(false);
+    inputRef.current?.focus();
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") handleSearch();
+  };
+
+  const pkg = data?.found ? data.pkg : null;
+
+  return (
+    <AdminDashboardLayout>
+      <div className="space-y-6 max-w-5xl mx-auto">
+        {/* ── 頁首 ── */}
+        <div className="flex items-center gap-3">
+          <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
+            <PackageSearch className="w-6 h-6 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">包裹查找</h1>
+            <p className="text-sm text-muted-foreground">輸入物流單號快速查看包裹照片與資料</p>
+          </div>
+        </div>
+
+        {/* ── 搜尋列 ── */}
+        <Card className="border-border/60">
+          <CardContent className="pt-5 pb-5">
+            <div className="flex gap-3">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <Input
+                  ref={inputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="輸入物流單號（支援條碼掃描器）"
+                  className="pl-10 pr-10 h-11 text-base font-mono"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+                {input && (
+                  <button
+                    onClick={handleClear}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <Button
+                onClick={handleSearch}
+                disabled={isFetching || !input.trim()}
+                className="h-11 px-6 gap-2"
+              >
+                {isFetching ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Search className="w-4 h-4" />
+                )}
+                查找
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground mt-2.5 flex items-center gap-1.5">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              支援精確查找與模糊查找；條碼掃描器掃描後會自動觸發搜尋
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* ── 載入中 ── */}
+        {isFetching && (
+          <div className="flex items-center justify-center py-16 gap-3 text-muted-foreground">
+            <Loader2 className="w-6 h-6 animate-spin" />
+            <span>正在查找包裹...</span>
+          </div>
+        )}
+
+        {/* ── 錯誤 ── */}
+        {error && !isFetching && (
+          <Card className="border-red-500/30 bg-red-500/5">
+            <CardContent className="pt-5 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="font-medium text-red-400">查找失敗</p>
+                <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── 找不到 ── */}
+        {data && !data.found && !isFetching && (
+          <Card className="border-amber-500/30 bg-amber-500/5">
+            <CardContent className="pt-5 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
+              <div>
+                <p className="font-medium text-amber-400">找不到包裹</p>
+                <p className="text-sm text-muted-foreground mt-1">{data.message}</p>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── 查找結果 ── */}
+        {pkg && !isFetching && (
+          <div className="space-y-5">
+            {/* 成功提示 */}
+            <div className="flex items-center gap-2 text-emerald-400">
+              <CheckCircle2 className="w-5 h-5" />
+              <span className="font-medium">{data?.message}</span>
+            </div>
+
+            {/* 基本資訊 + 會員資訊 */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {/* 包裹資訊 */}
+              <Card className="border-border/60">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Package className="w-4 h-4 text-primary" />
+                    包裹資訊
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">物流單號</p>
+                      <p className="font-mono font-semibold text-lg tracking-wide">{pkg.trackingNumber}</p>
+                    </div>
+                    <Badge
+                      variant="outline"
+                      className={`text-xs font-medium border ${STATUS_COLORS[pkg.status] ?? "bg-gray-500/15 text-gray-400"}`}
+                    >
+                      {pkg.statusLabel}
+                    </Badge>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-2 gap-3 text-sm">
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-0.5">商品名稱</p>
+                      <p className="font-medium">{pkg.productName || "—"}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-0.5">數量</p>
+                      <p className="font-medium">{pkg.quantity}</p>
+                    </div>
+                    {pkg.billingCategory && (
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-0.5">計費類別</p>
+                        <p className="font-medium">{pkg.billingCategory}</p>
+                      </div>
+                    )}
+                    {pkg.modelNumber && (
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-0.5">型號</p>
+                        <p className="font-medium font-mono text-xs">{pkg.modelNumber}</p>
+                      </div>
+                    )}
+                    {pkg.spec && (
+                      <div className="col-span-2">
+                        <p className="text-xs text-muted-foreground mb-0.5">規格</p>
+                        <p className="font-medium text-sm">{pkg.spec}</p>
+                      </div>
+                    )}
+                    {pkg.warehouseRemark && (
+                      <div className="col-span-2">
+                        <p className="text-xs text-muted-foreground mb-0.5">倉庫備註</p>
+                        <p className="font-medium text-amber-400">{pkg.warehouseRemark}</p>
+                      </div>
+                    )}
+                    {pkg.note && (
+                      <div className="col-span-2">
+                        <p className="text-xs text-muted-foreground mb-0.5">客戶備註</p>
+                        <p className="font-medium text-sm">{pkg.note}</p>
+                      </div>
+                    )}
+                    {pkg.productUrl && (
+                      <div className="col-span-2">
+                        <p className="text-xs text-muted-foreground mb-0.5">商品連結</p>
+                        <a
+                          href={pkg.productUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-primary hover:underline text-sm flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          查看商品頁面
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
+                    <div>
+                      <span>入庫時間：</span>
+                      <span className="text-foreground">{new Date(pkg.createdAt).toLocaleString("zh-TW")}</span>
+                    </div>
+                    <div>
+                      <span>更新時間：</span>
+                      <span className="text-foreground">{new Date(pkg.updatedAt).toLocaleString("zh-TW")}</span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* 會員資訊 */}
+              <Card className="border-border/60">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <User className="w-4 h-4 text-primary" />
+                    會員資訊
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {pkg.userId ? (
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0">
+                          <User className="w-5 h-5 text-primary" />
+                        </div>
+                        <div>
+                          <p className="font-semibold">{pkg.userName}</p>
+                          <p className="text-xs text-muted-foreground">{pkg.userEmail}</p>
+                        </div>
+                      </div>
+                      <Separator />
+                      <div className="grid grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-0.5">會員編號</p>
+                          <p className="font-mono font-semibold text-primary">{pkg.userMemberNo || "—"}</p>
+                        </div>
+                        {pkg.userPhone && (
+                          <div>
+                            <p className="text-xs text-muted-foreground mb-0.5">聯絡電話</p>
+                            <p className="font-medium flex items-center gap-1">
+                              <Phone className="w-3 h-3" />
+                              {pkg.userPhone}
+                            </p>
+                          </div>
+                        )}
+                        {pkg.shipmentId && (
+                          <div className="col-span-2">
+                            <p className="text-xs text-muted-foreground mb-0.5">集運單 ID</p>
+                            <p className="font-mono text-purple-400">#{pkg.shipmentId}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-8 text-muted-foreground gap-2">
+                      <User className="w-8 h-8 opacity-30" />
+                      <p className="text-sm">此包裹尚未指定會員</p>
+                      <Badge variant="outline" className="text-xs">無主包裹</Badge>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* 分箱資訊 */}
+            {pkg.boxes && pkg.boxes.length > 0 && (
+              <Card className="border-border/60">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Box className="w-4 h-4 text-primary" />
+                    分箱資訊（{pkg.boxes.length} 箱）
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th className="text-left py-2 pr-4 text-xs text-muted-foreground font-medium">箱號</th>
+                          <th className="text-left py-2 pr-4 text-xs text-muted-foreground font-medium">重量 (kg)</th>
+                          <th className="text-left py-2 pr-4 text-xs text-muted-foreground font-medium">長 (cm)</th>
+                          <th className="text-left py-2 pr-4 text-xs text-muted-foreground font-medium">寬 (cm)</th>
+                          <th className="text-left py-2 pr-4 text-xs text-muted-foreground font-medium">高 (cm)</th>
+                          <th className="text-left py-2 pr-4 text-xs text-muted-foreground font-medium">材積 (m³)</th>
+                          <th className="text-left py-2 text-xs text-muted-foreground font-medium">備註</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pkg.boxes.map((box) => (
+                          <tr key={box.id} className="border-b border-border/40 hover:bg-muted/30 transition-colors">
+                            <td className="py-2.5 pr-4 font-mono font-semibold text-primary">#{box.boxNumber}</td>
+                            <td className="py-2.5 pr-4">{box.weight != null ? box.weight.toFixed(2) : "—"}</td>
+                            <td className="py-2.5 pr-4">{box.length != null ? box.length.toFixed(1) : "—"}</td>
+                            <td className="py-2.5 pr-4">{box.width != null ? box.width.toFixed(1) : "—"}</td>
+                            <td className="py-2.5 pr-4">{box.height != null ? box.height.toFixed(1) : "—"}</td>
+                            <td className="py-2.5 pr-4">{box.cbm != null ? box.cbm.toFixed(4) : "—"}</td>
+                            <td className="py-2.5 text-muted-foreground text-xs">{box.remark || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* 照片區 */}
+            {(pkg.warehouseImages.length > 0 || pkg.productImages.length > 0) ? (
+              <Card className="border-border/60">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <ImageIcon className="w-4 h-4 text-primary" />
+                    包裹照片
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-6">
+                  <ImageGrid images={pkg.warehouseImages} label="入庫照片" />
+                  {pkg.warehouseImages.length > 0 && pkg.productImages.length > 0 && (
+                    <Separator />
+                  )}
+                  <ImageGrid images={pkg.productImages} label="商品照片" />
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="border-border/40 border-dashed">
+                <CardContent className="py-10 flex flex-col items-center gap-3 text-muted-foreground">
+                  <Camera className="w-10 h-10 opacity-20" />
+                  <p className="text-sm">此包裹尚無入庫照片或商品照片</p>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* 重新查找按鈕 */}
+            <div className="flex justify-center pt-2">
+              <Button variant="outline" onClick={handleClear} className="gap-2">
+                <RefreshCw className="w-4 h-4" />
+                查找其他包裹
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {/* ── 空白狀態（未搜尋）── */}
+        {!data && !isFetching && !error && (
+          <div className="flex flex-col items-center justify-center py-20 gap-4 text-muted-foreground">
+            <div className="p-5 rounded-2xl bg-muted/30 border border-border/40">
+              <PackageSearch className="w-12 h-12 opacity-30" />
+            </div>
+            <div className="text-center">
+              <p className="font-medium">輸入物流單號開始查找</p>
+              <p className="text-sm mt-1 opacity-70">支援條碼掃描器直接掃描輸入</p>
+            </div>
+          </div>
+        )}
+      </div>
+    </AdminDashboardLayout>
+  );
+}
