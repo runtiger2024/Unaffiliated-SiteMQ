@@ -105,6 +105,24 @@ export const packagesRouter = router({
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });
+
+      // 如果管理端直接新增包裹且狀態為 RECEIVED，則推播通知客戶（包裹已入庫）
+      if (input.status === "RECEIVED" && input.userId && input.userId !== 0) {
+        try {
+          const user = await getUserById(input.userId);
+          if (user?.lineUserId) {
+            await sendLinePush({
+              lineUserId: user.lineUserId,
+              event: "package_received",
+              userId: input.userId,
+              message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+            });
+          }
+        } catch (err) {
+          logger.error("LINE Push", "Failed to send package_received push on create", err);
+        }
+      }
+
       return { success: true, id };
     }),
 

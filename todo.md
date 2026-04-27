@@ -1986,3 +1986,28 @@
 - [x] 用戶端主要頁面：包裹管理、集運單、錢包、個人設定等頁面標題和按鈕套用 t()（75 處文字替換）
 - [x] 管理後台側邊欄選單標籤套用 t()
 - [x] 修復 sub-component 中 t() 未定義的 TypeScript 錯誤
+
+## V13 修復管理端/客戶端包裹顯示與 LINE 推播
+
+### 1. 修復 Shipments.tsx ReferenceError
+- [x] CreateShipmentWizard 和 ShipmentDetail sub-component 加入 const { t } = useLanguage()
+
+### 2. 修復從包裹頁面建立集運單的完整流程
+- [x] Packages.tsx 直接嵌入免責聲明 Dialog + CreateShipmentWizard
+- [x] export CreateShipmentWizard
+- [x] Shipments.tsx useEffect 依賴從 [] 改為 [searchString]
+- [x] Dialog 加入 key 屬性強制重新 mount
+
+### 3. 新增倉庫包裹查找功能
+- [x] shared/permissions.ts：新增 warehouse_find 權限模組
+- [x] server/_core/trpc.ts：新增 warehouseFindProcedure
+- [x] server/routers/warehouse.ts：新增 findByTracking API
+- [x] client/src/pages/admin/WarehouseFind.tsx：全新倉庫包裹查找頁面
+- [x] App.tsx 加入 /admin/warehouse-find 路由
+- [x] AdminDashboardLayout 側邊欄加入「包裹查找」入口
+
+### 4. 修復管理端新增包裹 LINE 推播 + 客戶預報包裹通知管理員
+- [x] server/linePush.ts：新增 package_pre_alert_admin 事件類型（5 處 Record 同步更新）
+- [x] server/routers/packages.ts（客戶端 create）：加入推播管理員邏輯（package_pre_alert_admin）
+- [x] server/routers/admin/packages.ts（管理端 create）：加入推播客戶邏輯（package_received，status=RECEIVED 時）
+- [x] TypeScript 編譯通過（0 錯誤）

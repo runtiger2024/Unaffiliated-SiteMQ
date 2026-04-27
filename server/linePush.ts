@@ -28,7 +28,8 @@ export type LinePushEvent =
   | "claim_review_rejected"   // 無主包裹認領審核拒絕
   | "topup_request_admin"     // 新儲值申請通知（推播給管理員）
   | "payment_proof_admin"     // 新付款憑證通知（推播給管理員）
-  | "claim_request_admin";    // 無主包裹認領申請通知（推播給管理員）
+  | "claim_request_admin"    // 無主包裹認領申請通知（推播給管理員）
+  | "package_pre_alert_admin"; // 客戶預報包裹通知（推播給管理員）
 
 /** Default push settings (all enabled) */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
@@ -53,6 +54,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   topup_request_admin: true,
   payment_proof_admin: true,
   claim_request_admin: true,
+  package_pre_alert_admin: true,
 };
 
 /** Human-readable labels for each push event */
@@ -78,6 +80,7 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   topup_request_admin: "新儲值申請通知（管理員）",
   payment_proof_admin: "新付款憑證通知（管理員）",
   claim_request_admin: "無主包裹認領申請通知（管理員）",
+  package_pre_alert_admin: "客戶預報包裹通知（管理員）",
 };
 
 /** Event → header color mapping */
@@ -103,6 +106,7 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
   topup_request_admin:    "#1565C0",  // 深藍（管理員用）
   payment_proof_admin:    "#1565C0",  // 深藍（管理員用）
   claim_request_admin:    "#1565C0",  // 深藍（管理員用）
+  package_pre_alert_admin: "#0277BD",  // 深藍（管理員用）
 };
 
 /** Event → icon emoji */
@@ -128,6 +132,7 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
   topup_request_admin:    "💰",
   payment_proof_admin:    "🧾",
   claim_request_admin:    "📦",
+  package_pre_alert_admin: "📋",
 };
 
 /**

@@ -48,6 +48,32 @@ export const packagesRouter = router({
         userId: ctx.user.id,
         status: "PENDING",
       });
+
+      // 推播通知管理員：客戶預報包裹
+      try {
+        const admins = await getAdminUsersWithLine();
+        const productName = input.productName ?? "未命名商品";
+        const msg = [
+          `📋 客戶預報包裹`,
+          `會員：${ctx.user.name ?? ctx.user.email ?? `ID:${ctx.user.id}`}`,
+          `商品：${productName}`,
+          `物流單號：${trackingNo}`,
+          `數量：${input.quantity ?? 1}`,
+        ].join("\n");
+        await Promise.all(
+          admins.map((admin) =>
+            sendLinePush({
+              lineUserId: admin.lineUserId,
+              message: msg,
+              event: "package_pre_alert_admin",
+              userId: ctx.user.id,
+            })
+          )
+        );
+      } catch (e) {
+        console.error("[packages.create] LINE push failed:", e);
+      }
+
       return { id };
     }),
 
