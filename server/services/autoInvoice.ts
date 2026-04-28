@@ -226,7 +226,7 @@ export async function autoIssueShipmentInvoice(opts: {
       carrierType: hasTaxId ? undefined : (config.carrierType !== "0" ? config.carrierType : undefined),
       taxType: config.taxType,
       items: [{
-        description: `集運單 ${opts.shipmentNo}`,
+        description: "理貨費",
         quantity: 1,
         unitPrice: amount,
         amount,
@@ -251,7 +251,7 @@ export async function autoIssueShipmentInvoice(opts: {
       salesAmount: String(salesAmount),
       taxAmount: String(taxAmount),
       totalAmount: String(amount),
-      items: [{ description: `集運單 ${opts.shipmentNo}`, quantity: 1, unitPrice: amount, amount }],
+      items: [{ description: "理貨費", quantity: 1, unitPrice: amount, amount }],
       status: isSuccess ? "issued" : "error",
       amegoResponse: result,
       errorMessage: isSuccess ? null : (result?.msg || JSON.stringify(result)),
@@ -279,7 +279,7 @@ export async function autoIssueShipmentInvoice(opts: {
           salesAmount: "0",
           taxAmount: "0",
           totalAmount: String(Math.round(opts.amount)),
-          items: [{ description: `集運單 ${opts.shipmentNo}`, quantity: 1, unitPrice: Math.round(opts.amount), amount: Math.round(opts.amount) }],
+          items: [{ description: "理貨費", quantity: 1, unitPrice: Math.round(opts.amount), amount: Math.round(opts.amount) }],
           status: "error",
           errorMessage: err instanceof Error ? err.message : String(err),
         });

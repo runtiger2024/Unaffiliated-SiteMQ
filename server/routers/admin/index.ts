@@ -359,7 +359,7 @@ export const adminRouter = router({
         const invoice = await getInvoiceById(input.id);
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
         if (invoice.status !== "error") throw new TRPCError({ code: "BAD_REQUEST", message: "只能重試狀態為 error 的發票" });
-        const items = (invoice.items as any[]) || [{ description: "服務費用", quantity: 1, unitPrice: Number(invoice.totalAmount), amount: Number(invoice.totalAmount) }];
+        const items = (invoice.items as any[]) || [{ description: "理貨費", quantity: 1, unitPrice: Number(invoice.totalAmount), amount: Number(invoice.totalAmount) }];
         const result = await issueInvoice({ orderId: invoice.orderId, buyerIdentifier: invoice.buyerIdentifier ?? undefined, buyerName: invoice.buyerName ?? undefined, buyerEmail: invoice.buyerEmail ?? undefined, carrierType: invoice.carrierType ?? undefined, npoban: invoice.npoban ?? undefined, items });
         const isSuccess = isAmegoSuccess(result);
         await updateInvoice(input.id, { invoiceNumber: isSuccess ? (result?.invoice_number ?? null) : null, invoiceDate: isSuccess ? new Date() : null, randomNumber: isSuccess ? (result?.random_number ?? null) : null, status: isSuccess ? "issued" : "error", amegoResponse: result, errorMessage: isSuccess ? null : result?.msg || JSON.stringify(result) });

@@ -416,7 +416,7 @@ export const financeRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: "只能重試狀態為 error 的發票" });
         const items = (invoice.items as any[]) || [
           {
-            description: "服務費用",
+            description: "理貨費",
             quantity: 1,
             unitPrice: Number(invoice.totalAmount),
             amount: Number(invoice.totalAmount),

@@ -2067,3 +2067,9 @@
 - [x] warehouse.ts：createAndScanIn package_received 加入 actionUrl（/dashboard/packages）
 - [x] scheduler.ts：overdue_reminder 加入 actionUrl（/dashboard/shipments）
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V18 修正發票品項名稱統一為「理貨費」
+- [x] server/services/autoInvoice.ts：3 處 `集運單 ${opts.shipmentNo}` → `理貨費`（自動開立集運單發票）
+- [x] server/routers/admin/finance.ts：1 處 `服務費用` → `理貨費`（重試開立 fallback）
+- [x] server/routers/admin/index.ts：1 處 `服務費用` → `理貨費`（retryInvoice fallback）
+- [x] TypeScript 編譯通過（0 錯誤）
