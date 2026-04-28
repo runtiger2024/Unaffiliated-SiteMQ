@@ -35,25 +35,28 @@ async function handleNewebpaySuccess(payment: any, parsed: any) {
     amt,
   });
 
-  // 冪等性檢查：已處理過則跳過
-  if (payment.status === "paid") {
-    logger.info("NewebPay Success", `重複回調已忽略 (${merchantOrderNo})，付款已為 paid 狀態`);
-    return;
+  // 冪等性檢查：付款已為 paid 時，跳過更新付款記錄，但仍繼續檢查集運單狀態是否已更新
+  // 原因：NotifyURL 可能先更新 payment.status=paid，但集運單更新失敗；此時 ReturnURL 再觸發時不應跳過集運單更新
+  const alreadyPaid = payment.status === "paid";
+  if (alreadyPaid) {
+    logger.info("NewebPay Success", `付款已為 paid (${merchantOrderNo})，跳過更新付款記錄，但仍繼續檢查集運單狀態`);
   }
 
-  // 更新付款記錄
-  logger.info("NewebPay Success", `正在更新付款記錄 id=${payment.id} → paid`);
-  await updatePayment(payment.id, {
-    status: "paid",
-    newebpayTradeNo: tradeNo,
-    paymentDate: new Date(),
-    newebpayResponse: parsed.raw,
-    paymentGateway: "newebpay",
-  });
-  logger.info("NewebPay Success", `付款記錄已更新為 paid`);
+  // 更新付款記錄（已為 paid 時跳過，避免重覆寫入）
+  if (!alreadyPaid) {
+    logger.info("NewebPay Success", `正在更新付款記錄 id=${payment.id} → paid`);
+    await updatePayment(payment.id, {
+      status: "paid",
+      newebpayTradeNo: tradeNo,
+      paymentDate: new Date(),
+      newebpayResponse: parsed.raw,
+      paymentGateway: "newebpay",
+    });
+    logger.info("NewebPay Success", `付款記錄已更新為 paid`);
+  }
 
-  // 如果是錢包儲值，原子加值
-  if (payment.relatedType === "wallet_topup" && payment.userId) {
+  // 如果是錢包儲值，原子加値（已為 paid 時跳過，避免重複加値）
+  if (!alreadyPaid && payment.relatedType === "wallet_topup" && payment.userId) {
     const wallet = await getOrCreateWallet(payment.userId);
     const balanceBefore = wallet.balance;
     const updated = await atomicAddBalance(wallet.id, String(amt));

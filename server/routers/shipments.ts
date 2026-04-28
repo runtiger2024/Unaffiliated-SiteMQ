@@ -596,6 +596,7 @@ export const shipmentsRouter = router({
             amount: String(finalPayable),
             paymentMethod: "newebpay_" + newebpayMethodMap[paymentMethod].toLowerCase() as any,
             status: "pending",
+            paymentGateway: "newebpay",
             frontendOrigin: origin,
           });
           const newebpayOrder = await createNewebpayOrder({
@@ -869,6 +870,7 @@ export const shipmentsRouter = router({
         amount: String(totalCost),
         paymentMethod: ("newebpay_" + newebpayType.toLowerCase()) as any,
         status: "pending",
+        paymentGateway: "newebpay",
         frontendOrigin: origin,
       });
       const newebpayOrder = await createNewebpayOrder({

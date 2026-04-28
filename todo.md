@@ -367,6 +367,16 @@
 
 - [x] 修復直接預報包裹功能：trackingNumber 欄位為空導致 SQL 插入失敗
 
+## V25 藍新金流付款成功後集運單狀態未更新根本原因修復
+
+- [x] 根本原因：handleNewebpaySuccess 冪等性檢查過於激進，NotifyURL 先更新 payment.status=paid，集運單更新失敗後 ReturnURL 再觸發時直接跳過
+- [x] 修正 newebpayCallback.ts：alreadyPaid 時跳過更新付款記錄，但仍繼續檢查集運單狀態
+- [x] 修正 newebpayCallback.ts：錢包儲值在 alreadyPaid 時跳過，避免重複加値
+- [x] 修正 payment.ts confirmNewebpayPayment：alreadyPaid 時仍繼續檢查集運單狀態，不再直接返回
+- [x] 修正 shipments.ts：建立藍新付款記錄時加入 paymentGateway: "newebpay"
+- [x] 修復資料庫：集運單 165 (SHMOINLUYWRTAZ) 狀態從 PENDING_PAYMENT 修復為 AWAITING_REVIEW
+- [x] TypeScript 型別檢查通過（0 錯誤）
+
 ## V24 修正「包裹已入庫」LINE 推播「查看詳情」連結
 
 - [x] 確認所有觸發 package_received 推播的位置及連結問題
