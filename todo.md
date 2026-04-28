@@ -2108,3 +2108,11 @@
 - [x] server/routers/shipments.ts：retryNewebpayPayment 中 createPayment 加入 frontendOrigin
 - [x] server/newebpayCallback.ts：ReturnURL handler 優先從 payment.frontendOrigin 取得 origin，過濾掉 newebpay.com/spgateway.com 的 Referer
 - [x] server/ecpayCallback.ts：OrderResultURL handler 使用 payment.frontendOrigin 組成完整 redirect URL
+## V22 藍新金流付款成功後集運單狀態未更新修復
+### 根本原因
+- parseNewebpayCallback 在 TradeSha 驗證失敗時，回傳 merchantOrderNo: ""，導致 getPaymentByMerchantTradeNo("") 找不到付款記錄，handleNewebpaySuccess 被跳過
+- 即使 TradeSha 驗證通過，如果 AES 解密失敗（tradeData = {}），merchantOrderNo 也會是 ""
+### 修復方案
+- [x] server/services/newebpay.ts：parseNewebpayCallback 改為無論 TradeSha 是否驗證成功，都先嘗試解密 TradeInfo 取得 MerchantOrderNo；TradeSha 驗證失敗時保留 body.Status 和解密後的 merchantOrderNo
+- [x] server/newebpayCallback.ts：ReturnURL handler 加入詳細 debug log（記錄 body、parsed result、payment 查找結果）；即使 isValid=false 但 body.Status=SUCCESS 且找到付款記錄時，仍執行 handleNewebpaySuccess 更新集運單狀態
+- [x] TypeScript 編譯通過（0 錯誤）

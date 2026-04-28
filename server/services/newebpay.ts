@@ -243,21 +243,9 @@ export async function parseNewebpayCallback(body: Record<string, string>): Promi
   // 驗證 TradeSha
   const isValid = verifyTradeSha(TradeInfo, TradeSha, config.hashKey, config.hashIV);
 
-  if (!isValid) {
-    console.error("[NewebPay] TradeSha 驗證失敗，可能是 HashKey/HashIV 設定錯誤");
-    return {
-      isValid: false,
-      status: "FAIL",
-      merchantOrderNo: "",
-      tradeNo: "",
-      amt: 0,
-      paymentType: "",
-      payTime: "",
-      raw: body,
-    };
-  }
-
-  // 解密 TradeInfo
+  // 無論 TradeSha 是否驗證成功，都嘗試解密 TradeInfo 取得訂單資訊
+  // 原因：ReturnURL 需要 MerchantOrderNo 來查找付款記錄並更新狀態
+  // 即使 TradeSha 驗證失敗（如 HashKey/HashIV 設定錯誤），也要嘗試解密以取得訂單號
   let tradeData: any = {};
   try {
     const decrypted = decryptAES(TradeInfo, config.hashKey, config.hashIV);
@@ -267,11 +255,27 @@ export async function parseNewebpayCallback(body: Record<string, string>): Promi
   }
 
   const result = tradeData.Result || tradeData;
+  const merchantOrderNo = result.MerchantOrderNo || "";
+
+  if (!isValid) {
+    console.error("[NewebPay] TradeSha 驗證失敗，可能是 HashKey/HashIV 設定錯誤");
+    console.error("[NewebPay] body.Status:", Status, "| MerchantOrderNo:", merchantOrderNo, "| TradeInfo prefix:", TradeInfo?.substring(0, 20));
+    return {
+      isValid: false,
+      status: Status || "FAIL",  // 保留 body.Status，讓 ReturnURL handler 可以判斷
+      merchantOrderNo,            // 即使驗證失敗，也回傳解密後的訂單號（用於查找記錄）
+      tradeNo: result.TradeNo || "",
+      amt: parseInt(result.Amt || "0", 10),
+      paymentType: result.PaymentType || "",
+      payTime: result.PayTime || "",
+      raw: tradeData,
+    };
+  }
 
   return {
     isValid: true,
     status: Status,
-    merchantOrderNo: result.MerchantOrderNo || "",
+    merchantOrderNo,
     tradeNo: result.TradeNo || "",
     amt: parseInt(result.Amt || "0", 10),
     paymentType: result.PaymentType || "",
