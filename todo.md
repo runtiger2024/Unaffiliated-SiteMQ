@@ -367,6 +367,13 @@
 
 - [x] 修復直接預報包裹功能：trackingNumber 欄位為空導致 SQL 插入失敗
 
+## V23 藍新金流付款後集運單狀態修復（備援機制）
+
+- [x] 確認 newebpayCallback.ts ReturnURL redirect URL 包含 tradeNo 參數
+- [x] server/routers/payment.ts：新增 confirmNewebpayPayment tRPC procedure（備援機制，前端主動確認付款狀態）
+- [x] client/src/pages/PaymentResult.tsx：付款成功且 gateway=newebpay 時主動呼叫 confirmNewebpayPayment
+- [x] TypeScript 型別檢查通過（0 錯誤）
+
 ## V14 模擬登入、代客打包、分箱管理、合併打包、紅點提示
 
 ### 1. 模擬客戶端登入

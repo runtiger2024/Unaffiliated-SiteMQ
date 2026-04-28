@@ -31,14 +31,39 @@ export default function PaymentResult() {
   const isFailed = status === "failed";
   const isError = status === "error";
 
+  // 備援機制：藍新金流付款成功後，主動呼叫後端確認付款狀態並更新集運單
+  // 當 ReturnURL handler 的 handleNewebpaySuccess 失敗時，此機制可確保集運單狀態正確更新
+  const confirmNewebpayPayment = trpc.payment.confirmNewebpayPayment.useMutation();
+
   // 付款成功時刷新相關資料
   useEffect(() => {
     if (isSuccess) {
-      utils.shipments.list.invalidate();
-      utils.shipments.getById.invalidate();
-      utils.wallet.my.invalidate();
+      // 如果是藍新金流且有 tradeNo，主動確認付款狀態（備援機制）
+      if (gateway === "newebpay" && tradeNo) {
+        confirmNewebpayPayment.mutate(
+          { merchantOrderNo: tradeNo },
+          {
+            onSuccess: () => {
+              // 確認後刷新前端資料
+              utils.shipments.list.invalidate();
+              utils.shipments.getById.invalidate();
+              utils.wallet.my.invalidate();
+            },
+            onError: () => {
+              // 即使備援機制失敗，也刷新前端資料
+              utils.shipments.list.invalidate();
+              utils.shipments.getById.invalidate();
+              utils.wallet.my.invalidate();
+            },
+          }
+        );
+      } else {
+        utils.shipments.list.invalidate();
+        utils.shipments.getById.invalidate();
+        utils.wallet.my.invalidate();
+      }
     }
-  }, [isSuccess]);
+  }, [isSuccess, gateway, tradeNo]);
 
   // 付款成功時 8 秒後自動跳轉
   useEffect(() => {

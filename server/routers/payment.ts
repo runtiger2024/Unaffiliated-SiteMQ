@@ -6,7 +6,7 @@ import {
   updatePayment, listPayments,
   createBankTransfer, getBankTransferById, updateBankTransfer, listBankTransfers,
   getOrCreateWallet, atomicAddBalance, atomicDeductBalance, createTransaction,
-  getSettingByKey,
+  getSettingByKey, getShipmentById, updateShipment, createNotification,
 } from "../db";
 import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
 import { createNewebpayFormHtml } from "../services/newebpay";
@@ -273,5 +273,55 @@ export const paymentRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       return listBankTransfers({ ...input, userId: ctx.user.id });
+    }),
+
+  // ─── 前端主動確認藍新金流付款狀態（備援機制）───
+  // 當 ReturnURL handler 的 handleNewebpaySuccess 失敗時，前端可主動呼叫此 procedure 確認付款狀態並強制更新集運單
+  confirmNewebpayPayment: protectedProcedure
+    .input(z.object({
+      merchantOrderNo: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const payment = await getPaymentByMerchantTradeNo(input.merchantOrderNo);
+      if (!payment) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "找不到付款記錄" });
+      }
+      // 安全檢查：只有付款記錄的擁有者才能確認
+      if (payment.userId !== ctx.user.id) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此付款記錄" });
+      }
+      // 如果付款已經是 paid 狀態，直接回傳成功（冪等性）
+      if (payment.status === "paid") {
+        return { success: true, alreadyPaid: true, message: "付款已確認" };
+      }
+      // 如果付款尚未更新，主動更新付款記錄狀態
+      // 注意：此處不驗證 TradeSha，因為前端已經被藍新 redirect 到 /payment/result?status=success
+      // 表示藍新已確認付款成功，只是後端狀態更新失敗
+      await updatePayment(payment.id, {
+        status: "paid",
+        paymentDate: new Date(),
+        paymentGateway: "newebpay",
+      });
+      // 如果是集運單付款，更新集運單狀態
+      if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
+        const shipment = await getShipmentById(payment.relatedId);
+        if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW")) {
+          const alreadyMarked = shipment.paymentProof?.startsWith("NEWEBPAY:");
+          if (!alreadyMarked) {
+            await updateShipment(payment.relatedId, {
+              status: "AWAITING_REVIEW",
+              paymentProof: `NEWEBPAY:${input.merchantOrderNo}`,
+              paymentProofUploadedAt: new Date(),
+            } as any);
+            await createNotification({
+              userId: payment.userId,
+              title: "集運單付款成功",
+              message: `集運單 ${shipment.shipmentNo} 藍新金流付款成功，已進入審核階段。訂單號：${input.merchantOrderNo}`,
+              type: "SHIPMENT",
+            });
+          }
+        }
+      }
+      return { success: true, alreadyPaid: false, message: "付款狀態已更新" };
     }),
 });

@@ -24,13 +24,25 @@ import { logger } from "./utils/logger";
 async function handleNewebpaySuccess(payment: any, parsed: any) {
   const { merchantOrderNo, tradeNo, amt, paymentType } = parsed;
 
+  logger.info("NewebPay Success", `handleNewebpaySuccess 開始執行`, {
+    paymentId: payment.id,
+    paymentStatus: payment.status,
+    relatedType: payment.relatedType,
+    relatedId: payment.relatedId,
+    userId: payment.userId,
+    merchantOrderNo,
+    tradeNo,
+    amt,
+  });
+
   // 冪等性檢查：已處理過則跳過
   if (payment.status === "paid") {
-    console.log(`[NewebPay] 重複回調已忽略 (${merchantOrderNo})，付款已為 paid 狀態`);
+    logger.info("NewebPay Success", `重複回調已忽略 (${merchantOrderNo})，付款已為 paid 狀態`);
     return;
   }
 
   // 更新付款記錄
+  logger.info("NewebPay Success", `正在更新付款記錄 id=${payment.id} → paid`);
   await updatePayment(payment.id, {
     status: "paid",
     newebpayTradeNo: tradeNo,
@@ -38,6 +50,7 @@ async function handleNewebpaySuccess(payment: any, parsed: any) {
     newebpayResponse: parsed.raw,
     paymentGateway: "newebpay",
   });
+  logger.info("NewebPay Success", `付款記錄已更新為 paid`);
 
   // 如果是錢包儲值，原子加值
   if (payment.relatedType === "wallet_topup" && payment.userId) {
@@ -65,28 +78,48 @@ async function handleNewebpaySuccess(payment: any, parsed: any) {
 
   // 如果是集運單付款，更新集運單狀態並自動開立發票
   if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
+    logger.info("NewebPay Success", `正在查找集運單 id=${payment.relatedId}`);
     const shipment = await getShipmentById(payment.relatedId);
-    if (shipment && shipment.status === "PENDING_PAYMENT") {
-      await updateShipment(payment.relatedId, {
-        status: "AWAITING_REVIEW",
-        paymentProof: `NEWEBPAY:${merchantOrderNo}`,
-        paymentProofUploadedAt: new Date(),
-      } as any);
-      await createNotification({
-        userId: payment.userId,
-        title: "集運單付款成功",
-        message: `集運單 ${shipment.shipmentNo} 藍新金流付款成功，已進入審核階段。交易序號：${tradeNo}`,
-        type: "SHIPMENT",
-      });
-      console.log(`[NewebPay] 集運單 ${shipment.shipmentNo} 付款成功，已更新為 AWAITING_REVIEW`);
-      // 自動開立集運單發票
-      autoIssueShipmentInvoice({
-        userId: payment.userId,
-        shipmentId: shipment.id,
-        shipmentNo: shipment.shipmentNo ?? "",
-        amount: Math.abs(Number(payment.amount)),
-        paymentMethod: "NEWEBPAY",
-      }).catch((err) => logger.error("AutoInvoice", "SHIPMENT NEWEBPAY 自動開立失敗", err));
+    logger.info("NewebPay Success", `集運單查找結果`, {
+      found: !!shipment,
+      shipmentId: shipment?.id,
+      shipmentNo: shipment?.shipmentNo,
+      shipmentStatus: shipment?.status,
+    });
+    // 接受 PENDING_PAYMENT 狀態（正常流程）
+    // 也接受 AWAITING_REVIEW 狀態（可能 NotifyURL 已先更新，但 paymentProof 尚未設定）
+    if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW")) {
+      // 只有在 paymentProof 尚未設定為 NEWEBPAY 時才更新（避免重複寫入）
+      const alreadyMarked = shipment.paymentProof?.startsWith("NEWEBPAY:");
+      if (!alreadyMarked) {
+        logger.info("NewebPay Success", `正在更新集運單 ${shipment.shipmentNo} 狀態 ${shipment.status} → AWAITING_REVIEW`);
+        await updateShipment(payment.relatedId, {
+          status: "AWAITING_REVIEW",
+          paymentProof: `NEWEBPAY:${merchantOrderNo}`,
+          paymentProofUploadedAt: new Date(),
+        } as any);
+        await createNotification({
+          userId: payment.userId,
+          title: "集運單付款成功",
+          message: `集運單 ${shipment.shipmentNo} 藍新金流付款成功，已進入審核階段。交易序號：${tradeNo}`,
+          type: "SHIPMENT",
+        });
+        logger.info("NewebPay Success", `集運單 ${shipment.shipmentNo} 已更新為 AWAITING_REVIEW`);
+        // 自動開立集運單發票
+        autoIssueShipmentInvoice({
+          userId: payment.userId,
+          shipmentId: shipment.id,
+          shipmentNo: shipment.shipmentNo ?? "",
+          amount: Math.abs(Number(payment.amount)),
+          paymentMethod: "NEWEBPAY",
+        }).catch((err) => logger.error("AutoInvoice", "SHIPMENT NEWEBPAY 自動開立失敗", err));
+      } else {
+        logger.info("NewebPay Success", `集運單 ${shipment.shipmentNo} 已標記為 NEWEBPAY 付款，跳過重複更新`);
+      }
+    } else if (shipment) {
+      logger.error("NewebPay Success", `集運單 ${shipment.shipmentNo} 狀態為 ${shipment.status}，不符合更新條件（需為 PENDING_PAYMENT 或 AWAITING_REVIEW）`);
+    } else {
+      logger.error("NewebPay Success", `找不到集運單 id=${payment.relatedId}，無法更新狀態`);
     }
   }
 }
