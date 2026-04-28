@@ -52,6 +52,7 @@ import {
   getUserReferrerInfo,
   getReferredByUser,
   getShipmentById,
+  updateShipment,
 } from "../../db";
 import { logger } from "../../utils/logger";
 
@@ -482,7 +483,16 @@ export const financeRouter = router({
         })
       )
       .mutation(async ({ input, ctx }) => {
-        await updatePayment(input.id, { status: input.status as any });
+        // 取得付款記錄以便後續處理
+        const payment = await getPaymentById(input.id);
+        if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "找不到付款記錄" });
+
+        // 冪等性檢查：已是 paid 且要改為 paid，跳過
+        if (payment.status === "paid" && input.status === "paid") {
+          return { success: true, skipped: true };
+        }
+
+        await updatePayment(input.id, { status: input.status as any, paymentDate: input.status === "paid" ? new Date() : undefined });
         await createActivityLog({
           action: "UPDATE_PAYMENT_STATUS",
           targetId: String(input.id),
@@ -490,6 +500,57 @@ export const financeRouter = router({
           userId: ctx.user.id,
           userEmail: ctx.user.email ?? "",
         });
+
+        // 當手動標記為「已付款」時，觸發後續業務邏輯
+        if (input.status === "paid") {
+          // 如果是集運單付款，更新集運單狀態並自動開立發票
+          if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
+            const shipment = await getShipmentById(payment.relatedId);
+            if (shipment && shipment.status === "PENDING_PAYMENT") {
+              await updateShipment(payment.relatedId, {
+                status: "AWAITING_REVIEW",
+                paymentProof: `MANUAL:${ctx.user.email}`,
+                paymentProofUploadedAt: new Date(),
+              } as any);
+              await createNotification({
+                userId: payment.userId,
+                title: "集運單付款確認",
+                message: `集運單 ${shipment.shipmentNo} 已由管理員確認付款，已進入審核階段。`,
+                type: "SHIPMENT",
+              });
+              // 自動開立集運單發票
+              autoIssueShipmentInvoice({
+                userId: payment.userId,
+                shipmentId: shipment.id,
+                shipmentNo: shipment.shipmentNo ?? "",
+                amount: Math.abs(Number(payment.amount)),
+                paymentMethod: "MANUAL",
+              }).catch((err) => logger.error("AutoInvoice", "手動標記付款自動開立發票失敗", err));
+              // LINE 推播通知客戶
+              const userRecord = await getUserById(payment.userId);
+              if (userRecord?.lineUserId) {
+                const lineMsg = `您的集運單 ${shipment.shipmentNo} 已確認付款，已進入審核階段。`;
+                sendLinePush({
+                  lineUserId: userRecord.lineUserId,
+                  message: lineMsg,
+                  event: "status_awaiting_review",
+                  userId: payment.userId,
+                  actionUrl: "/dashboard/shipments",
+                }).catch(() => {});
+              }
+            }
+          }
+
+          // 如果是錢包儲值，自動開立儲值發票
+          if (payment.relatedType === "wallet_topup" && payment.userId) {
+            autoIssueTopupInvoice({
+              userId: payment.userId,
+              amount: Math.abs(Number(payment.amount)),
+              orderId: `TOPUP-MANUAL-${input.id}`,
+            }).catch((err) => logger.error("AutoInvoice", "手動標記儲值發票失敗", err));
+          }
+        }
+
         return { success: true };
       }),
   }),

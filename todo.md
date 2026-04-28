@@ -2073,3 +2073,13 @@
 - [x] server/routers/admin/finance.ts：1 處 `服務費用` → `理貨費`（重試開立 fallback）
 - [x] server/routers/admin/index.ts：1 處 `服務費用` → `理貨費`（retryInvoice fallback）
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V19 修復藍新金流信用卡付款複合問題
+- [x] 根本原因分析：ReturnURL 未更新訂單狀態、redirect 使用相對路徑、管理端手動付款無後續邏輯
+- [x] newebpayCallback.ts：抽取 handleNewebpaySuccess() 共用函式（含冪等性保護）
+- [x] newebpayCallback.ts：ReturnURL 加入訂單狀態更新邏輯（與 NotifyURL 相同）
+- [x] newebpayCallback.ts：ReturnURL redirect 改用絕對 URL（從 Referer/X-Forwarded-Host 推導 origin）
+- [x] admin/finance.ts：payments.updateStatus 加入集運單狀態更新、自動開立發票、LINE 通知邏輯
+- [x] admin/finance.ts：加入冪等性保護（已 paid 不重複處理）
+- [x] Wallet.tsx：加入 payment=success/failed URL 參數監聽，顯示 toast 並刷新錢包資料
+- [x] TypeScript 編譯通過（0 錯誤）

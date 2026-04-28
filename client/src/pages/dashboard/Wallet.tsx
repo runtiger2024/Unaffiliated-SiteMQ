@@ -80,6 +80,23 @@ function WalletContent() {
       setLocation("/dashboard");
     }
   }, [walletEnabled, featureConfigSetting, setLocation]);
+
+  // 處理藍新金流付款完成後的 URL 參數通知
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentStatus = params.get("payment");
+    if (paymentStatus === "success") {
+      toast.success("儲值成功！金額將在幾分鐘內更新至您的錢包。");
+      // 刷新錢包和交易記錄
+      utils.wallet.my.invalidate();
+      utils.wallet.transactions.invalidate();
+      // 清除 URL 參數，避免重整後再次觸發
+      window.history.replaceState({}, "", window.location.pathname);
+    } else if (paymentStatus === "failed") {
+      toast.error("付款失敗或已取消，請重試或改用其他付款方式。");
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, [utils]);
   const isEcpayMethod = depositMethod.startsWith("ECPAY_");
   const isNewebpayMethod = depositMethod.startsWith("NEWEBPAY_");
   const isOnlinePayment = isEcpayMethod || isNewebpayMethod;

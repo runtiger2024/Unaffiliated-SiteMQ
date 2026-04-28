@@ -2,6 +2,10 @@
  * 藍新金流（NewebPay）付款回調端點
  * NotifyURL: 伺服器端接收付款結果通知（POST）
  * ReturnURL: 前端付款結果頁面重導（POST → redirect）
+ *
+ * ⚠️ 重要：ReturnURL 與 NotifyURL 都需要更新訂單狀態。
+ * NotifyURL 是藍新伺服器端非同步通知（可能延遲或失敗），
+ * ReturnURL 是前端付款完成後的同步重導，兩者都加冪等性保護。
  */
 import { Router } from "express";
 import { parseNewebpayCallback } from "./services/newebpay";
@@ -10,6 +14,82 @@ import {
   getOrCreateWallet, atomicAddBalance, createTransaction,
   getShipmentById, updateShipment, createNotification,
 } from "./db";
+import { autoIssueShipmentInvoice, autoIssueTopupInvoice } from "./services/autoInvoice";
+import { logger } from "./utils/logger";
+
+/**
+ * 共用：付款成功後的業務邏輯（更新訂單狀態、開立發票等）
+ * 由 NotifyURL 和 ReturnURL 共同呼叫，內建冪等性保護。
+ */
+async function handleNewebpaySuccess(payment: any, parsed: any) {
+  const { merchantOrderNo, tradeNo, amt, paymentType } = parsed;
+
+  // 冪等性檢查：已處理過則跳過
+  if (payment.status === "paid") {
+    console.log(`[NewebPay] 重複回調已忽略 (${merchantOrderNo})，付款已為 paid 狀態`);
+    return;
+  }
+
+  // 更新付款記錄
+  await updatePayment(payment.id, {
+    status: "paid",
+    newebpayTradeNo: tradeNo,
+    paymentDate: new Date(),
+    newebpayResponse: parsed.raw,
+    paymentGateway: "newebpay",
+  });
+
+  // 如果是錢包儲值，原子加值
+  if (payment.relatedType === "wallet_topup" && payment.userId) {
+    const wallet = await getOrCreateWallet(payment.userId);
+    const balanceBefore = wallet.balance;
+    const updated = await atomicAddBalance(wallet.id, String(amt));
+    await createTransaction({
+      walletId: wallet.id,
+      type: "DEPOSIT",
+      amount: String(amt),
+      balanceBefore,
+      balanceAfter: updated?.balance ?? String(Number(balanceBefore) + amt),
+      description: `藍新金流付款儲值 (${paymentType})`,
+      status: "COMPLETED",
+      referenceId: merchantOrderNo,
+      referenceType: "newebpay",
+    });
+    // 自動開立儲值發票
+    autoIssueTopupInvoice({
+      userId: payment.userId,
+      amount: Math.abs(Number(amt)),
+      orderId: `TOPUP-NEWEBPAY-${merchantOrderNo}`,
+    }).catch((err) => logger.error("AutoInvoice", "TOPUP NEWEBPAY 自動開立失敗", err));
+  }
+
+  // 如果是集運單付款，更新集運單狀態並自動開立發票
+  if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
+    const shipment = await getShipmentById(payment.relatedId);
+    if (shipment && shipment.status === "PENDING_PAYMENT") {
+      await updateShipment(payment.relatedId, {
+        status: "AWAITING_REVIEW",
+        paymentProof: `NEWEBPAY:${merchantOrderNo}`,
+        paymentProofUploadedAt: new Date(),
+      } as any);
+      await createNotification({
+        userId: payment.userId,
+        title: "集運單付款成功",
+        message: `集運單 ${shipment.shipmentNo} 藍新金流付款成功，已進入審核階段。交易序號：${tradeNo}`,
+        type: "SHIPMENT",
+      });
+      console.log(`[NewebPay] 集運單 ${shipment.shipmentNo} 付款成功，已更新為 AWAITING_REVIEW`);
+      // 自動開立集運單發票
+      autoIssueShipmentInvoice({
+        userId: payment.userId,
+        shipmentId: shipment.id,
+        shipmentNo: shipment.shipmentNo ?? "",
+        amount: Math.abs(Number(payment.amount)),
+        paymentMethod: "NEWEBPAY",
+      }).catch((err) => logger.error("AutoInvoice", "SHIPMENT NEWEBPAY 自動開立失敗", err));
+    }
+  }
+}
 
 export const newebpayCallbackRouter = Router();
 
@@ -26,7 +106,7 @@ newebpayCallbackRouter.post("/api/newebpay/notify", async (req, res) => {
       return res.send("FAIL");
     }
 
-    const { status, merchantOrderNo, tradeNo, amt, paymentType, bankCode, vAccount, cvsPaymentNo, cvsExpireDate } = parsed;
+    const { status, merchantOrderNo, bankCode, vAccount, cvsPaymentNo, cvsExpireDate } = parsed;
 
     const payment = await getPaymentByMerchantTradeNo(merchantOrderNo);
     if (!payment) {
@@ -35,57 +115,8 @@ newebpayCallbackRouter.post("/api/newebpay/notify", async (req, res) => {
     }
 
     if (status === "SUCCESS") {
-      // 冪等性檢查
-      if (payment.status === "paid") {
-        console.log(`[NewebPay Notify] 重複回調已忽略 (${merchantOrderNo})`);
-        return res.send("OK");
-      }
-
-      // 更新付款記錄
-      await updatePayment(payment.id, {
-        status: "paid",
-        newebpayTradeNo: tradeNo,
-        paymentDate: new Date(),
-        newebpayResponse: parsed.raw,
-        paymentGateway: "newebpay",
-      });
-
-      // 如果是錢包儲值，原子加值
-      if (payment.relatedType === "wallet_topup" && payment.userId) {
-        const wallet = await getOrCreateWallet(payment.userId);
-        const balanceBefore = wallet.balance;
-        const updated = await atomicAddBalance(wallet.id, String(amt));
-        await createTransaction({
-          walletId: wallet.id,
-          type: "DEPOSIT",
-          amount: String(amt),
-          balanceBefore,
-          balanceAfter: updated?.balance ?? String(Number(balanceBefore) + amt),
-          description: `藍新金流付款儲值 (${paymentType})`,
-          status: "COMPLETED",
-          referenceId: merchantOrderNo,
-          referenceType: "newebpay",
-        });
-      }
-
-      // 如果是集運單付款，更新集運單狀態
-      if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
-        const shipment = await getShipmentById(payment.relatedId);
-        if (shipment && shipment.status === "PENDING_PAYMENT") {
-          await updateShipment(payment.relatedId, {
-            status: "AWAITING_REVIEW",
-            paymentProof: `NEWEBPAY:${merchantOrderNo}`,
-            paymentProofUploadedAt: new Date(),
-          } as any);
-          await createNotification({
-            userId: payment.userId,
-            title: "集運單付款成功",
-            message: `集運單 ${shipment.shipmentNo} 藍新金流付款成功，已進入審核階段。交易序號：${tradeNo}`,
-            type: "SHIPMENT",
-          });
-          console.log(`[NewebPay Notify] 集運單 ${shipment.shipmentNo} 付款成功，已更新為 AWAITING_REVIEW`);
-        }
-      }
+      // 使用共用函式處理付款成功業務邏輯（含冪等性保護）
+      await handleNewebpaySuccess(payment, parsed);
     } else {
       // 付款失敗或取消
       if (payment.status === "paid" || payment.status === "failed") {
@@ -123,6 +154,8 @@ newebpayCallbackRouter.post("/api/newebpay/notify", async (req, res) => {
 });
 
 // ─── 前端付款結果頁面重導（ReturnURL）─── 藍新以 POST 重導前端
+// ⚠️ 重要：ReturnURL 同正處理訂單狀態更新，不能僅依賴 NotifyURL
+// （NotifyURL 為藍新伺服器端非同步通知，可能延遲或在本機環境無法到達）
 newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
   try {
     const body = req.body as Record<string, string>;
@@ -134,19 +167,45 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
       : null;
     const isShipment = payment?.relatedType === "shipment";
 
+    // 取得前端網址（用於組成完整 redirect URL）
+    // 藍新 ReturnURL 是 POST 請求，不能使用相對路徑，必須組成完整 URL
+    const origin = (() => {
+      // 1. 從 Referer header 取得前端網址
+      const referer = req.headers.referer || req.headers.origin as string;
+      if (referer) {
+        try {
+          const u = new URL(referer);
+          return u.origin;
+        } catch {}
+      }
+      // 2. 從 X-Forwarded-Host 或 Host 推導
+      const host = req.headers["x-forwarded-host"] || req.headers.host;
+      const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
+      if (host) return `${proto}://${host}`;
+      // 3. fallback
+      return "";
+    })();
+
+    const buildUrl = (path: string) => origin ? `${origin}${path}` : path;
+
     if (parsed.status === "SUCCESS") {
+      // 同步更新訂單狀態（含冪等性保護）
+      if (payment) {
+        await handleNewebpaySuccess(payment, parsed);
+      }
+
       if (isShipment) {
         const shipment = payment?.relatedId ? await getShipmentById(payment.relatedId) : null;
         const shipmentNo = shipment?.shipmentNo ?? "";
-        res.redirect(`/dashboard/shipments?payment=success&gateway=newebpay&shipmentNo=${encodeURIComponent(shipmentNo)}`);
+        return res.redirect(buildUrl(`/dashboard/shipments?payment=success&gateway=newebpay&shipmentNo=${encodeURIComponent(shipmentNo)}`));
       } else {
-        res.redirect(`/dashboard/wallet?payment=success&tradeNo=${merchantOrderNo}`);
+        return res.redirect(buildUrl(`/dashboard/wallet?payment=success&tradeNo=${merchantOrderNo}`));
       }
     } else {
       if (isShipment) {
-        res.redirect(`/dashboard/shipments?payment=failed&gateway=newebpay&tradeNo=${merchantOrderNo}`);
+        return res.redirect(buildUrl(`/dashboard/shipments?payment=failed&gateway=newebpay&tradeNo=${merchantOrderNo}`));
       } else {
-        res.redirect(`/dashboard/wallet?payment=failed&tradeNo=${merchantOrderNo}`);
+        return res.redirect(buildUrl(`/dashboard/wallet?payment=failed&tradeNo=${merchantOrderNo}`));
       }
     }
   } catch (e) {
