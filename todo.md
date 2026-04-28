@@ -2043,3 +2043,27 @@
 - [x] client/src/pages/admin/AdminTransfers.tsx：改造為 Tabs 頁面，加入「付款憑證審核」 Tab（直接審核集運單付款憑證）
 - [x] server/routers/admin/shipments.ts：退回憑證時自動清除 paymentProof，讓客戶可重新上傳
 - [x] TypeScript 編譯通過（0 錯誤）
+
+### V17 修復 LINE 推播「查看詳情」連結錯誤指向
+- [x] 深度檢閱 linePush.ts 所有推播模板的 actionUrl 設定
+- [x] 交叉比對前端路由定義，確認每個事件類型的正確指向
+- [x] 修復所有錯誤的 actionUrl
+- [x] linePush.ts 加入 getSiteUrl() 輔助函式（ENV.appUrl → systemSettings[site_url]）
+- [x] sendLinePush 內部自動補全相對路徑為完整 URL
+- [x] admin/shipments.ts：updateStatus 加入 actionUrl（客戶 /dashboard/shipments，管理員 /admin/shipments）
+- [x] admin/shipments.ts：fee_adjusted 加入 actionUrl（/dashboard/shipments）
+- [x] admin/shipments.ts：batchUpdateStatus 加入 actionUrl（/dashboard/shipments）
+- [x] admin/shipments.ts：referral reward 加入 actionUrl（/dashboard/referral）
+- [x] admin/shipments.ts：reviewClaim 加入 actionUrl（/admin/shipments）
+- [x] admin/index.ts：deposit_approved/rejected 加入 actionUrl（/dashboard/wallet）
+- [x] admin/index.ts：furniture_status 加入 actionUrl（/dashboard/furniture）
+- [x] admin/finance.ts：deposit_approved/rejected 加入 actionUrl（/dashboard/wallet）
+- [x] admin/packages.ts：package_received 加入 actionUrl（/dashboard/packages）
+- [x] admin/packages.ts：claim_review_approved/rejected 加入 actionUrl（/dashboard/packages）
+- [x] admin/content.ts：furniture_status 加入 actionUrl（/dashboard/furniture）
+- [x] packages.ts：package_pre_alert_admin 加入 actionUrl（/admin/packages）
+- [x] packageBoxes.ts：package_received 加入 actionUrl（/dashboard/packages）
+- [x] warehouse.ts：package_received（客戶）加入 actionUrl（/dashboard/packages）
+- [x] warehouse.ts：createAndScanIn package_received 加入 actionUrl（/dashboard/packages）
+- [x] scheduler.ts：overdue_reminder 加入 actionUrl（/dashboard/shipments）
+- [x] TypeScript 編譯通過（0 錯誤）

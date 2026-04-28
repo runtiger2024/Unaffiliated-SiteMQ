@@ -116,7 +116,7 @@ export const shipmentsRouter = router({
           if (userRecord?.lineUserId) {
             const eventKey = `status_${input.status.toLowerCase()}` as any;
             const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${SHIPMENT_STATUS_LABELS[input.status] || input.status}\n\n${SHIPMENT_STATUS_MESSAGES[input.status]}\n\n請登入系統查看詳情。`;
-            await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: eventKey });
+            await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: eventKey, actionUrl: "/dashboard/shipments" });
           }
         } catch (lineErr) {
           logger.error("LINE Push", "Status change notification failed", lineErr);
@@ -145,7 +145,7 @@ export const shipmentsRouter = router({
           const userRecord = await getUserById(shipmentBefore.userId);
           if (userRecord?.lineUserId) {
             const lineMsg = `【小跑豬家具專線】集運單費用調整通知\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n請登入系統查看詳情。`;
-            await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "fee_adjusted" });
+            await sendLinePush({ lineUserId: userRecord.lineUserId, message: lineMsg, event: "fee_adjusted", actionUrl: "/dashboard/shipments" });
           }
         } catch (lineErr) {
           logger.error("LINE Push", "Fee adjustment notification failed", lineErr);
@@ -290,6 +290,7 @@ export const shipmentsRouter = router({
                       message: `【推薦好友集運獎勵】\n\n您推薦的好友 ${shipmentUser.name || ""} 集運單已送達！\n\n獎勵積分：+${pointsPerShipment} 點\n\n感謝您的推薦，繼續推薦好友可獲得更多獎勵！`,
                       event: "status_delivered",
                       userId: referrer.id,
+                      actionUrl: "/dashboard/referral",
                     }).catch((err) =>
                       logger.error("LINE Push", "Referral reward push failed", err)
                     );
@@ -674,6 +675,7 @@ export const shipmentsRouter = router({
             lineUserId: userRecord.lineUserId,
             message: lineMsg,
             event: `status_${input.status.toLowerCase()}` as any,
+            actionUrl: "/dashboard/shipments",
           }).catch((err) => logger.error("LINE Push", "Batch status notification failed", err));
         }
       });

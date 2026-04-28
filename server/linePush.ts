@@ -5,6 +5,20 @@
  */
 import { getSettingByKey, getDb, getLinePushTemplateByEvent } from "./db";
 import { linePushLogs } from "../drizzle/schema";
+import { ENV } from "./_core/env";
+
+/**
+ * Get the site base URL for building absolute action URLs.
+ * Priority: ENV.appUrl → systemSettings[site_url] → empty string
+ */
+export async function getSiteUrl(): Promise<string> {
+  if (ENV.appUrl) return ENV.appUrl.replace(/\/$/, "");
+  try {
+    const setting = await getSettingByKey("site_url");
+    if (setting?.value) return String(setting.value).replace(/\/$/, "");
+  } catch {}
+  return "";
+}
 
 /** All LINE push event keys */
 export type LinePushEvent =
@@ -413,12 +427,18 @@ export async function sendLinePush(opts: {
       finalTitle = extractTitle(finalMessage, opts.event);
     }
 
+    // Resolve actionUrl: if relative path, prepend site base URL
+    let resolvedActionUrl = opts.actionUrl;
+    if (resolvedActionUrl && !resolvedActionUrl.startsWith("http")) {
+      const base = await getSiteUrl();
+      resolvedActionUrl = base ? `${base}${resolvedActionUrl}` : resolvedActionUrl;
+    }
     // Build Flex Message
     const flexMsg = buildFlexMessage({
       event: opts.event,
       title: finalTitle,
       message: finalMessage,
-      actionUrl: opts.actionUrl,
+      actionUrl: resolvedActionUrl,
     });
 
     // Send push message

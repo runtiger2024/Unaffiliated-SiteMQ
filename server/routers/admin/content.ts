@@ -305,6 +305,7 @@ export const contentRouter = router({
               message: `【小跑豬家具專線】家具訂單狀態更新\n\n您的家具訂單已更新為「${statusLabel}」。${priceText}${noteText}\n\n如有問題請聯繫客服，謝謝。`,
               event: "furniture_status",
               userId: userRecord.id,
+              actionUrl: "/dashboard/furniture",
             });
           }
         }

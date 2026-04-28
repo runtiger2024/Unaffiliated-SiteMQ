@@ -138,6 +138,7 @@ async function syncPackageTotals(packageId: number) {
           event: "package_received",
           userId: pkgBefore.userId,
           message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+          actionUrl: "/dashboard/packages",
         });
       }
     } catch (err) {

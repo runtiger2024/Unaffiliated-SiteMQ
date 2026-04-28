@@ -109,7 +109,7 @@ export const adminRouter = router({
               await createNotification({ userId: wallet.userId, title: "儲値審核通過", message: `您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過，目前錢包餘額為 NT$${Number(wallet.balance).toLocaleString()}。`, type: "wallet", link: "/dashboard/wallet" });
               try {
                 const u = await getUserById(wallet.userId);
-                if (u?.lineUserId) await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】儲值審核通過\n\n您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`, event: "deposit_approved" });
+                if (u?.lineUserId) await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】儲値審核通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`, event: "deposit_approved", actionUrl: "/dashboard/wallet" });
               } catch (e) { logger.error("LINE Push", "Deposit approval notification failed", e); }
             } else {
               await createNotification({ userId: wallet.userId, title: "提款申請已核准", message: `您的提款申請 NT$${Math.abs(Number(tx.amount)).toLocaleString()} 已核准處理。`, type: "wallet", link: "/dashboard/wallet" });
@@ -134,7 +134,7 @@ export const adminRouter = router({
               await createNotification({ userId: wallet.userId, title: "儲値審核未通過", message: `您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。${reasonText}`, type: "wallet", link: "/dashboard/wallet" });
               try {
                 const u = await getUserById(wallet.userId);
-                if (u?.lineUserId) await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】儲值審核未通過\n\n您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。\n${reasonText}\n\n請登入系統查看詳情。`, event: "deposit_rejected" });
+                if (u?.lineUserId) await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】儲値審核未通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 審核未通過。\n${reasonText}\n\n請登入系統查看詳情。`, event: "deposit_rejected", actionUrl: "/dashboard/wallet" });
               } catch (e) { logger.error("LINE Push", "Deposit rejection notification failed", e); }
             } else {
               await createNotification({ userId: wallet.userId, title: "提款申請未通過", message: `您的提款申請 NT$${Math.abs(Number(tx.amount)).toLocaleString()} 未通過審核。${input.reason ? `原因：${input.reason}` : ""}`, type: "wallet", link: "/dashboard/wallet" });
@@ -224,7 +224,7 @@ export const adminRouter = router({
           const u = await getUserById(order.userId);
           if (u?.lineUserId) {
             const statusLabel = FURNITURE_STATUS_LABELS[input.status] ?? input.status;
-            await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】家具訂單狀態更新\n\n您的家具訂單已更新為「${statusLabel}」。${input.quotedPrice ? `\n報價：NT$${input.quotedPrice}` : ""}${input.adminNote ? `\n\n管理員備註：${input.adminNote}` : ""}\n\n如有問題請聯繫客服，謝謝。`, event: "furniture_status", userId: u.id });
+            await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】家具訂單狀態更新\n\n您的家具訂單已更新為「${statusLabel}」。${input.quotedPrice ? `\n報價：NT$${input.quotedPrice}` : ""}${input.adminNote ? `\n\n管理員備註：${input.adminNote}` : ""}\n\n如有問題請聯繫客服，謝謝。`, event: "furniture_status", userId: u.id, actionUrl: "/dashboard/furniture" });
           }
         }
         await createActivityLog({ action: "UPDATE_FURNITURE_ORDER", targetId: String(id), details: JSON.stringify(data), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });

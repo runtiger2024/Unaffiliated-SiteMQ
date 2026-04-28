@@ -119,6 +119,7 @@ export const packagesRouter = router({
               event: "package_received",
               userId: input.userId,
               message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+              actionUrl: "/dashboard/packages",
             });
             console.log(`[LINE Push Debug] sendLinePush result: ${pushResult}`);
           } else {
@@ -237,6 +238,7 @@ export const packagesRouter = router({
                 event: "package_received",
                 userId: pkg.userId,
                 message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+                actionUrl: "/dashboard/packages",
               });
             }
           } catch (err) {
@@ -381,6 +383,7 @@ export const packagesRouter = router({
               event: "claim_review_approved",
               userId: pkg.userId,
               message: `✅ 包裹認領審核通過\n\n物流單號：${pkg.trackingNumber}\n計費類型已確認，包裹已到倉，可安排集運單`,
+              actionUrl: "/dashboard/packages",
             });
           }
         } catch {}
@@ -405,6 +408,7 @@ export const packagesRouter = router({
               event: "claim_review_rejected",
               userId: pkg.userId,
               message: `⚠️ 包裹認領審核需修正\n\n物流單號：${pkg.trackingNumber}\n${input.rejectReason ? `原因：${input.rejectReason}\n` : ""}請重新補充商品資訊`,
+              actionUrl: "/dashboard/packages",
             });
           }
         } catch {}

@@ -57,6 +57,7 @@ async function runOverdueReminders(): Promise<void> {
         message,
         event: "overdue_reminder",
         userId: userRecord.id,
+        actionUrl: "/dashboard/shipments",
       });
       if (ok) sent++; else failed++;
     }

@@ -136,6 +136,7 @@ export const financeRouter = router({
                     lineUserId: userRecord.lineUserId,
                     message: lineMsg,
                     event: "deposit_approved",
+                    actionUrl: "/dashboard/wallet",
                   });
                 }
               } catch (lineErr) {
@@ -192,6 +193,7 @@ export const financeRouter = router({
                     lineUserId: userRecord.lineUserId,
                     message: lineMsg,
                     event: "deposit_rejected",
+                    actionUrl: "/dashboard/wallet",
                   });
                 }
               } catch (lineErr) {

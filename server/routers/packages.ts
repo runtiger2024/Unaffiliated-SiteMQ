@@ -67,6 +67,7 @@ export const packagesRouter = router({
               message: msg,
               event: "package_pre_alert_admin",
               userId: ctx.user.id,
+              actionUrl: "/admin/packages",
             })
           )
         );
