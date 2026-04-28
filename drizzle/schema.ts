@@ -602,6 +602,8 @@ export const payments = pgTable(
     newebpayResponse: json("newebpayResponse").$type<any>(),
     // ─── 付款平台識別 ───
     paymentGateway: varchar("paymentGateway", { length: 32 }).default("ecpay"),
+    // ─── 前端 Origin（用於 ReturnURL redirect，解決前後端分離部署問題）───
+    frontendOrigin: varchar("frontendOrigin", { length: 255 }),
     errorMessage: text("errorMessage"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),

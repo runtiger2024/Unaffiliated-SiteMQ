@@ -508,6 +508,7 @@ export const shipmentsRouter = router({
             ECPAY_ATM: "ATM",
             ECPAY_CVS: "CVS",
           };
+          const origin = (inputOrigin || "").replace(/\/$/, "");
           await createPayment({
             merchantTradeNo,
             userId,
@@ -516,8 +517,8 @@ export const shipmentsRouter = router({
             amount: String(finalPayable),
             paymentMethod: ecpayMethodMap[paymentMethod] as any,
             status: "pending",
+            frontendOrigin: origin,
           });
-          const origin = inputOrigin || "";
           const returnUrl = `${origin}/api/ecpay/return`;
           const clientBackUrl = `${origin}/dashboard/shipments?payment=result&shipmentNo=${shipmentNo}`;
           const orderResultUrl = `${origin}/api/ecpay/result`;
@@ -586,6 +587,7 @@ export const shipmentsRouter = router({
             NEWEBPAY_VACC: "VACC",
             NEWEBPAY_CVS: "CVS",
           };
+          const origin = (inputOrigin || "").replace(/\/$/, "");
           await createPayment({
             merchantTradeNo,
             userId,
@@ -594,8 +596,8 @@ export const shipmentsRouter = router({
             amount: String(finalPayable),
             paymentMethod: "newebpay_" + newebpayMethodMap[paymentMethod].toLowerCase() as any,
             status: "pending",
+            frontendOrigin: origin,
           });
-          const origin = inputOrigin || "";
           const newebpayOrder = await createNewebpayOrder({
             merchantOrderNo: merchantTradeNo,
             amt: finalPayable,
@@ -798,6 +800,7 @@ export const shipmentsRouter = router({
       if (totalCost <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "集運單金額異常" });
 
       const merchantTradeNo = generateTradeNo();
+      const ecpayOrigin = input.origin.replace(/\/$/, "");
       await createPayment({
         merchantTradeNo,
         userId: ctx.user.id,
@@ -806,12 +809,13 @@ export const shipmentsRouter = router({
         amount: String(totalCost),
         paymentMethod: paymentMethodRaw === "ECPAY_CREDIT" ? "credit_card" : paymentMethodRaw === "ECPAY_ATM" ? "atm" : "cvs_code",
         status: "pending",
+        frontendOrigin: ecpayOrigin,
       });
 
-      const returnUrl = `${input.origin}/api/ecpay/return`;
-      const clientBackUrl = `${input.origin}/dashboard/shipments?payment=result&shipmentNo=${shipment.shipmentNo}`;
-      const orderResultUrl = `${input.origin}/api/ecpay/result`;
-      const paymentInfoUrl = `${input.origin}/api/ecpay/payment-info`;
+      const returnUrl = `${ecpayOrigin}/api/ecpay/return`;
+      const clientBackUrl = `${ecpayOrigin}/dashboard/shipments?payment=result&shipmentNo=${shipment.shipmentNo}`;
+      const orderResultUrl = `${ecpayOrigin}/api/ecpay/result`;
+      const paymentInfoUrl = `${ecpayOrigin}/api/ecpay/payment-info`;
 
       const ecpayOrder = await createPaymentOrder({
         merchantTradeNo,
@@ -856,6 +860,7 @@ export const shipmentsRouter = router({
 
       const merchantTradeNo = generateTradeNo();
       const newebpayType = newebpayMethodMap[paymentMethodRaw];
+      const origin = input.origin.replace(/\/$/, "");
       await createPayment({
         merchantTradeNo,
         userId: ctx.user.id,
@@ -864,9 +869,8 @@ export const shipmentsRouter = router({
         amount: String(totalCost),
         paymentMethod: ("newebpay_" + newebpayType.toLowerCase()) as any,
         status: "pending",
+        frontendOrigin: origin,
       });
-
-      const origin = input.origin.replace(/\/$/, "");
       const newebpayOrder = await createNewebpayOrder({
         merchantOrderNo: merchantTradeNo,
         amt: totalCost,

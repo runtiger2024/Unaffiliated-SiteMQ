@@ -2092,3 +2092,19 @@
 - [x] App.tsx 加入 /payment/result 路由
 - [x] newebpayCallback.ts ReturnURL redirect 改為 /payment/result（含 status/gateway/type/shipmentNo/tradeNo 參數）
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V21 藍新金流付款後「網路連線發生錯誤」修復
+
+### 根本原因
+- 藍新 ReturnURL 是由藍新伺服器 POST 到後端，再由後端 redirect 到前端
+- 前後端分離部署時，後端嘗試從 HTTP headers（Referer/Origin/X-Forwarded-Host）推導前端 origin，但這些 headers 可能指向藍新自己的域名或後端自己的 host，導致 redirect 到錯誤的 URL
+
+### 修復方案（payments 表加入 frontendOrigin 欄位）
+- [x] drizzle/schema.ts：payments 表新增 frontendOrigin varchar(255) 欄位
+- [x] pnpm db:push：執行資料庫遷移（migration 0009_third_hiroim.sql）
+- [x] server/routers/payment.ts：createNewebpayOrder mutation 建立付款記錄時儲存 frontendOrigin
+- [x] server/routers/shipments.ts：createShipment 中藍新/綠界 createPayment 呼叫加入 frontendOrigin
+- [x] server/routers/shipments.ts：retryEcpayPayment 中 createPayment 加入 frontendOrigin
+- [x] server/routers/shipments.ts：retryNewebpayPayment 中 createPayment 加入 frontendOrigin
+- [x] server/newebpayCallback.ts：ReturnURL handler 優先從 payment.frontendOrigin 取得 origin，過濾掉 newebpay.com/spgateway.com 的 Referer
+- [x] server/ecpayCallback.ts：OrderResultURL handler 使用 payment.frontendOrigin 組成完整 redirect URL

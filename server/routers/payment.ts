@@ -170,7 +170,8 @@ export const paymentRouter = router({
         CVS: "cvs_code",
       };
 
-      // 儲存付款記錄
+      // 儲存付款記錄（儲存 frontendOrigin 以供 ReturnURL redirect 使用）
+      const origin = input.origin.replace(/\/$/, "");
       const paymentId = await createPayment({
         merchantTradeNo: merchantOrderNo,
         userId: ctx.user.id,
@@ -180,10 +181,10 @@ export const paymentRouter = router({
         paymentMethod: methodMap[input.paymentType],
         status: "pending",
         paymentGateway: "newebpay",
+        frontendOrigin: origin,
       });
 
       // 建立藍新付款表單
-      const origin = input.origin.replace(/\/$/, "");
       const result = await createNewebpayFormHtml({
         merchantOrderNo,
         amt: input.amount,

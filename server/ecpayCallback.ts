@@ -160,19 +160,22 @@ ecpayCallbackRouter.post("/api/ecpay/result", async (req, res) => {
     // Look up payment to determine redirect destination
     const payment = await getPaymentByMerchantTradeNo(merchantTradeNo);
     const isShipment = payment?.relatedType === "shipment";
+    // 取得前端 origin（優先從付款記錄取得儲存的 frontendOrigin）
+    const origin = payment?.frontendOrigin || "";
+    const buildUrl = (path: string) => origin ? `${origin}${path}` : path;
     if (rtnCode === "1") {
       if (isShipment) {
         const shipment = payment?.relatedId ? await getShipmentById(payment.relatedId) : null;
         const shipmentNo = shipment?.shipmentNo ?? "";
-        res.redirect(`/dashboard/shipments?payment=success&gateway=ecpay&shipmentNo=${encodeURIComponent(shipmentNo)}`);
+        res.redirect(buildUrl(`/dashboard/shipments?payment=success&gateway=ecpay&shipmentNo=${encodeURIComponent(shipmentNo)}`));
       } else {
-        res.redirect(`/dashboard/wallet?payment=success&tradeNo=${merchantTradeNo}`);
+        res.redirect(buildUrl(`/dashboard/wallet?payment=success&tradeNo=${merchantTradeNo}`));
       }
     } else {
       if (isShipment) {
-        res.redirect(`/dashboard/shipments?payment=failed&gateway=ecpay&tradeNo=${merchantTradeNo}`);
+        res.redirect(buildUrl(`/dashboard/shipments?payment=failed&gateway=ecpay&tradeNo=${merchantTradeNo}`));
       } else {
-        res.redirect(`/dashboard/wallet?payment=failed&tradeNo=${merchantTradeNo}`);
+        res.redirect(buildUrl(`/dashboard/wallet?payment=failed&tradeNo=${merchantTradeNo}`));
       }
     }
   } catch (e) {

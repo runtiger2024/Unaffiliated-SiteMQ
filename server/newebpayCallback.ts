@@ -168,21 +168,25 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
     const isShipment = payment?.relatedType === "shipment";
 
     // 取得前端網址（用於組成完整 redirect URL）
-    // 藍新 ReturnURL 是 POST 請求，不能使用相對路徑，必須組成完整 URL
+    // 優先從付款記錄中取得儲存的 frontendOrigin（最可靠）
+    // 藍新 ReturnURL 是瀏覽器端 POST 請求，不能使用相對路徑，必須組成完整 URL
     const origin = (() => {
-      // 1. 從 Referer header 取得前端網址
+      // 1. 從付款記錄取得儲存的前端 origin（最可靠）
+      if (payment?.frontendOrigin) return payment.frontendOrigin;
+      // 2. fallback: 從 Referer header 取得前端網址
+      //    注意：藍新 POST ReturnURL 時，Referer 可能是藍新付款頁面的 URL，不是前端網址
       const referer = req.headers.referer || req.headers.origin as string;
       if (referer) {
         try {
           const u = new URL(referer);
-          return u.origin;
+          // 只接受非藍新自己的域名（过濾掉 newebpay.com 等付款頁面的 origin）
+          if (!u.hostname.includes("newebpay.com") && !u.hostname.includes("spgateway.com")) {
+            return u.origin;
+          }
         } catch {}
       }
-      // 2. 從 X-Forwarded-Host 或 Host 推導
-      const host = req.headers["x-forwarded-host"] || req.headers.host;
-      const proto = req.headers["x-forwarded-proto"] || (req.secure ? "https" : "http");
-      if (host) return `${proto}://${host}`;
-      // 3. fallback
+      // 3. fallback: 從 X-Forwarded-Host 或 Host 推導（不可靠，後端自己的 host）
+      // 不再使用此方法，因為前後端分離部署時會得到後端自己的 host
       return "";
     })();
 
