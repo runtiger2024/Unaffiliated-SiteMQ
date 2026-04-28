@@ -62,6 +62,7 @@ const AdminRoles = lazy(() => import("./pages/admin/AdminRoles"));
 const WarehouseScan = lazy(() => import("./pages/admin/WarehouseScan"));
 const WarehouseFind = lazy(() => import("./pages/admin/WarehouseFind"));
 const Privacy = lazy(() => import("./pages/Privacy"));
+const PaymentResult = lazy(() => import("./pages/PaymentResult"));
 
 function LoadingFallback() {
   return (
@@ -96,6 +97,7 @@ function Router() {
         <Route path="/dashboard/payments" component={Payments} />
         <Route path="/dashboard/referral" component={Referral} />
         <Route path="/dashboard/claim-package" component={ClaimPackage} />
+        <Route path="/payment/result" component={PaymentResult} />
         <Route path="/verify-email" component={VerifyEmail} />
         <Route path="/forgot-password" component={ForgotPassword} />
         <Route path="/reset-password" component={ResetPassword} />

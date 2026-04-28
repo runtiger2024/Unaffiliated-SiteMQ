@@ -197,19 +197,19 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
       if (isShipment) {
         const shipment = payment?.relatedId ? await getShipmentById(payment.relatedId) : null;
         const shipmentNo = shipment?.shipmentNo ?? "";
-        return res.redirect(buildUrl(`/dashboard/shipments?payment=success&gateway=newebpay&shipmentNo=${encodeURIComponent(shipmentNo)}`));
+        return res.redirect(buildUrl(`/payment/result?status=success&gateway=newebpay&type=shipment&shipmentNo=${encodeURIComponent(shipmentNo)}&tradeNo=${encodeURIComponent(merchantOrderNo ?? "")}`));
       } else {
-        return res.redirect(buildUrl(`/dashboard/wallet?payment=success&tradeNo=${merchantOrderNo}`));
+        return res.redirect(buildUrl(`/payment/result?status=success&gateway=newebpay&type=wallet&tradeNo=${encodeURIComponent(merchantOrderNo ?? "")}`));
       }
     } else {
       if (isShipment) {
-        return res.redirect(buildUrl(`/dashboard/shipments?payment=failed&gateway=newebpay&tradeNo=${merchantOrderNo}`));
+        return res.redirect(buildUrl(`/payment/result?status=failed&gateway=newebpay&type=shipment&tradeNo=${encodeURIComponent(merchantOrderNo ?? "")}`));
       } else {
-        return res.redirect(buildUrl(`/dashboard/wallet?payment=failed&tradeNo=${merchantOrderNo}`));
+        return res.redirect(buildUrl(`/payment/result?status=failed&gateway=newebpay&type=wallet&tradeNo=${encodeURIComponent(merchantOrderNo ?? "")}`));
       }
     }
   } catch (e) {
     console.error("[NewebPay Return Redirect] Error:", e);
-    res.redirect("/dashboard/shipments?payment=error");
+    res.redirect("/payment/result?status=error&gateway=newebpay");
   }
 });

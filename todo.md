@@ -2083,3 +2083,12 @@
 - [x] admin/finance.ts：加入冪等性保護（已 paid 不重複處理）
 - [x] Wallet.tsx：加入 payment=success/failed URL 參數監聽，顯示 toast 並刷新錢包資料
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V20 新增藍新金流付款結果頁面（含返回商店首頁按鈕）
+- [x] 建立 client/src/pages/PaymentResult.tsx（付款成功/失敗/錯誤三種狀態頁面）
+- [x] 付款成功頁：顯示集運單號、交易序號、付款狀態，8 秒後自動跳轉至集運單/錢包頁
+- [x] 付款失敗/錯誤頁：顯示錯誤說明，提供重試入口
+- [x] 加入「返回商店首頁」按鈕（主要按鈕）和「查看集運單/錢包」按鈕（次要按鈕）
+- [x] App.tsx 加入 /payment/result 路由
+- [x] newebpayCallback.ts ReturnURL redirect 改為 /payment/result（含 status/gateway/type/shipmentNo/tradeNo 參數）
+- [x] TypeScript 編譯通過（0 錯誤）
