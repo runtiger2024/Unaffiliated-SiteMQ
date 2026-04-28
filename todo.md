@@ -367,6 +367,15 @@
 
 - [x] 修復直接預報包裹功能：trackingNumber 欄位為空導致 SQL 插入失敗
 
+## V24 修正「包裹已入庫」LINE 推播「查看詳情」連結
+
+- [x] 確認所有觸發 package_received 推播的位置及連結問題
+- [x] 修正 server/routers/admin/packages.ts（create / update / batchUpdateStatus）的 actionUrl
+- [x] 修正 server/routers/warehouse.ts（scanIn / createAndScanIn）的 actionUrl
+- [x] 修正 server/routers/packageBoxes.ts 的 actionUrl
+- [x] 修正 server/linePush.ts getSiteUrl 加入 run-piggy.com 最終備援
+- [x] TypeScript 型別檢查通過（0 錯誤）
+
 ## V23 藍新金流付款後集運單狀態修復（備援機制）
 
 - [x] 確認 newebpayCallback.ts ReturnURL redirect URL 包含 tradeNo 參數

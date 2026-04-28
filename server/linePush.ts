@@ -17,7 +17,8 @@ export async function getSiteUrl(): Promise<string> {
     const setting = await getSettingByKey("site_url");
     if (setting?.value) return String(setting.value).replace(/\/$/, "");
   } catch {}
-  return "";
+  // Final fallback: use the production domain
+  return "https://run-piggy.com";
 }
 
 /** All LINE push event keys */

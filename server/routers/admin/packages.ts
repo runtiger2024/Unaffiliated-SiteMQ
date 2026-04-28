@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../../_core/trpc";
-import { sendLinePush } from "../../linePush";
+import { sendLinePush, getSiteUrl } from "../../linePush";
 import {
   listAllPackages,
   getPackageById,
@@ -114,12 +114,13 @@ export const packagesRouter = router({
           console.log(`[LINE Push Debug] getUserById(${input.userId}):`, user ? `found, lineUserId=${user.lineUserId ?? 'NULL'}` : 'NOT FOUND');
           if (user?.lineUserId) {
             console.log(`[LINE Push Debug] Sending package_received push to lineUserId=${user.lineUserId}`);
+            const siteUrl = await getSiteUrl();
             const pushResult = await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
               userId: input.userId,
               message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-              actionUrl: "/dashboard/packages",
+              actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
             });
             console.log(`[LINE Push Debug] sendLinePush result: ${pushResult}`);
           } else {
@@ -177,11 +178,13 @@ export const packagesRouter = router({
           if (user?.lineUserId) {
             const trackingNo = pkgBefore?.trackingNumber || `#${id}`;
             const productName = pkgBefore?.productName || "";
+            const siteUrl = await getSiteUrl();
             await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
               userId: notifyUserId,
               message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+              actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
             });
           }
         } catch (err) {
@@ -233,12 +236,13 @@ export const packagesRouter = router({
             if (user?.lineUserId) {
               const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
               const productName = pkg.productName || "";
+              const siteUrl = await getSiteUrl();
               await sendLinePush({
                 lineUserId: user.lineUserId,
                 event: "package_received",
                 userId: pkg.userId,
                 message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-                actionUrl: "/dashboard/packages",
+                actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
               });
             }
           } catch (err) {

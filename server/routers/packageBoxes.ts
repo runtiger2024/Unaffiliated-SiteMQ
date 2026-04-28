@@ -11,7 +11,7 @@ import {
   createActivityLog,
   getUserById,
 } from "../db";
-import { sendLinePush } from "../linePush";
+import { sendLinePush, getSiteUrl } from "../linePush";
 
 export const packageBoxesRouter = router({
   // List boxes for a package (both admin and user can view)
@@ -133,12 +133,13 @@ async function syncPackageTotals(packageId: number) {
       if (user?.lineUserId) {
         const trackingNo = pkgBefore.trackingNumber || `#${packageId}`;
         const productName = pkgBefore.productName || "";
+        const siteUrl = await getSiteUrl();
         await sendLinePush({
           lineUserId: user.lineUserId,
           event: "package_received",
           userId: pkgBefore.userId,
           message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-          actionUrl: "/dashboard/packages",
+          actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
         });
       }
     } catch (err) {

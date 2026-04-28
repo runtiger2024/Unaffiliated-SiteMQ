@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, warehouseFindProcedure, router } from "../_core/trpc";
-import { sendLinePush } from "../linePush";
+import { sendLinePush, getSiteUrl } from "../linePush";
 import {
   getPackageById,
   updatePackage,
@@ -271,16 +271,17 @@ export const warehouseRouter = router({
         try {
           const user = await getUserById(notifyUserId);
           if (user?.lineUserId) {
+            const siteUrl = await getSiteUrl();
             await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
               userId: notifyUserId,
               message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-              actionUrl: "/dashboard/packages",
+              actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
             });
           }
         } catch (err) {
-          logger.error("LINE Push", "掃碼入庫 LINE 通知失敗", err);
+          logger.error("LINE Push", "揃碼入庫 LINE 通知失敗", err);
         }
       }
       // 發送 LINE 通知給管理員
@@ -508,12 +509,13 @@ export const warehouseRouter = router({
         try {
           const user = await getUserById(input.userId);
           if (user?.lineUserId) {
+            const siteUrl = await getSiteUrl();
             await sendLinePush({
               lineUserId: user.lineUserId,
               event: "package_received",
               userId: input.userId,
               message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-              actionUrl: "/dashboard/packages",
+              actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
             });
           }
         } catch (err) {
