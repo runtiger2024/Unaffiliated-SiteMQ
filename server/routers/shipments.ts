@@ -10,7 +10,7 @@ import {
   createPayment, getPaymentByShipmentId, listServiceItems,
   getAdminUsersWithLine, withTransaction,
 } from "../db";
-import { sendLinePush, writePushLog } from "../linePush";
+import { sendLinePush, writePushLog, getSiteUrl } from "../linePush";
 import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
 import { createNewebpayOrder } from "../services/newebpay";
@@ -564,13 +564,14 @@ export const shipmentsRouter = router({
             `金額：NT$${finalPayable.toLocaleString()}`,
             `付款方式：${payLabel}`,
           ].join("\n");
+          const siteBaseUrl = await getSiteUrl();
           for (const admin of adminUsers) {
             sendLinePush({
               lineUserId: admin.lineUserId,
               event: "new_shipment_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `${inputOrigin || ""}/admin/shipments`,
+              actionUrl: `${siteBaseUrl}/admin/shipments`,
             }).catch(err => console.error("[LINE Push] Admin notify failed:", err));
           }
         }
@@ -702,13 +703,14 @@ export const shipmentsRouter = router({
             `客戶：${customerName}`,
             `金額：NT$${Number((shipment as any).totalCost || 0).toLocaleString()}`,
           ].join("\n");
+          const siteBaseForProof = await getSiteUrl();
           for (const admin of adminUsers) {
             sendLinePush({
               lineUserId: admin.lineUserId,
               event: "payment_proof_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `${input.origin || ""}/admin/shipments`,
+              actionUrl: `${siteBaseForProof}/admin/transfers`,
             }).catch(err => console.error("[LINE Push] Admin payment proof notify failed:", err));
           }
         }

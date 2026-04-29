@@ -6,7 +6,7 @@ import {
   searchUnclaimedPackages, claimPackage, getAdminUsersWithLine,
 } from "../db";
 import { nanoid } from "nanoid";
-import { sendLinePush } from "../linePush";
+import { sendLinePush, getSiteUrl } from "../linePush";
 
 export const packagesRouter = router({
   list: protectedProcedure
@@ -172,13 +172,14 @@ export const packagesRouter = router({
             `客戶：${customerName}`,
             `商品：${(pkg as any).productName || "未知"}`,
           ].join("\n");
+          const siteBaseUrl = await getSiteUrl();
           for (const admin of adminUsers) {
             sendLinePush({
               lineUserId: admin.lineUserId,
               event: "claim_request_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `${input.origin || ""}/admin/unclaimed`,
+              actionUrl: `${siteBaseUrl}/admin/unclaimed`,
             }).catch(err => console.error("[LINE Push] Admin claim notify failed:", err));
           }
         }
@@ -234,13 +235,14 @@ export const packagesRouter = router({
             `商品：${input.productName}`,
             `計費類型：${billingCategoryMap[input.billingCategory] || input.billingCategory}`,
           ].join("\n");
+          const siteBaseForInfo = await getSiteUrl();
           for (const admin of adminUsers) {
             sendLinePush({
               lineUserId: admin.lineUserId,
               event: "claim_request_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `${input.origin || ""}/admin/unclaimed`,
+              actionUrl: `${siteBaseForInfo}/admin/unclaimed`,
             }).catch(err => console.error("[LINE Push] Admin claim info notify failed:", err));
           }
         }

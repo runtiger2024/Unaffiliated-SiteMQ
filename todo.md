@@ -2142,3 +2142,13 @@
 - [x] server/services/newebpay.ts：parseNewebpayCallback 改為無論 TradeSha 是否驗證成功，都先嘗試解密 TradeInfo 取得 MerchantOrderNo；TradeSha 驗證失敗時保留 body.Status 和解密後的 merchantOrderNo
 - [x] server/newebpayCallback.ts：ReturnURL handler 加入詳細 debug log（記錄 body、parsed result、payment 查找結果）；即使 isValid=false 但 body.Status=SUCCESS 且找到付款記錄時，仍執行 handleNewebpaySuccess 更新集運單狀態
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V26 修正所有 LINE 推播「查看詳情」連結
+
+- [x] 深度交叉比對所有推播 actionUrl 與前端路由結構
+- [x] 修正 wallet.ts：topup_request_admin 的 actionUrl 從不存在的 /admin/payments 改為 /admin/wallet
+- [x] 修正 shipments.ts：payment_proof_admin 的 actionUrl 從 /admin/shipments 改為 /admin/transfers（轉帳管理頁）
+- [x] 修正 shipments.ts：new_shipment_admin 改用 getSiteUrl() 取代 ${inputOrigin}，確保 URL 完整
+- [x] 修正 packages.ts：claim_request_admin 兩處改用 getSiteUrl() 取代 ${input.origin}
+- [x] 修正 wallet.ts：topup_request_admin 改用 getSiteUrl() 取代 ${input.origin}
+- [x] TypeScript 型別檢查通過（0 錯誤）

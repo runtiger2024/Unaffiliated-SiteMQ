@@ -7,7 +7,7 @@ import {
 } from "../db";
 import { storagePut } from "../storage";
 import { nanoid } from "nanoid";
-import { sendLinePush } from "../linePush";
+import { sendLinePush, getSiteUrl } from "../linePush";
 import { logger } from "../utils/logger";
 
 /** Max Base64 string length for 5MB image (base64 overhead ~1.37x) */
@@ -73,13 +73,14 @@ export const walletRouter = router({
             proofUrl ? `憑證：已上傳` : `憑證：未上傳`,
           ].join("\n");
           // Parallel LINE push to all admins
+          const siteBaseUrl = await getSiteUrl();
           await Promise.allSettled(adminUsers.map(admin =>
             sendLinePush({
               lineUserId: admin.lineUserId,
               event: "topup_request_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `${input.origin || ""}/admin/payments`,
+              actionUrl: `${siteBaseUrl}/admin/wallet`,
             }).catch(err => logger.error("LINE Push", "Admin topup notify failed", err))
           ));
         }
