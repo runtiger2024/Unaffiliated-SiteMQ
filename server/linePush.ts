@@ -7,17 +7,26 @@ import { getSettingByKey, getDb, getLinePushTemplateByEvent } from "./db";
 import { linePushLogs } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
-/**
- * Get the site base URL for building absolute action URLs.
- * Priority: ENV.appUrl → systemSettings[site_url] → empty string
- */
+/** Known stale/invalid domains that should be ignored */
+const STALE_DOMAINS = ["onrender.com", "localhost", "127.0.0.1", "0.0.0.0"];
+
 export async function getSiteUrl(): Promise<string> {
-  if (ENV.appUrl) return ENV.appUrl.replace(/\/$/, "");
+  // 1. ENV variable takes highest priority
+  if (ENV.appUrl) {
+    const url = ENV.appUrl.replace(/\/$/, "");
+    const isStale = STALE_DOMAINS.some(d => url.includes(d));
+    if (!isStale) return url;
+  }
+  // 2. DB setting
   try {
     const setting = await getSettingByKey("site_url");
-    if (setting?.value) return String(setting.value).replace(/\/$/, "");
+    if (setting?.value) {
+      const url = String(setting.value).replace(/\/$/, "");
+      const isStale = STALE_DOMAINS.some(d => url.includes(d));
+      if (!isStale) return url;
+    }
   } catch {}
-  // Final fallback: use the production domain
+  // 3. Final fallback: hardcoded production domain
   return "https://run-piggy.com";
 }
 
