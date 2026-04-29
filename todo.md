@@ -2178,3 +2178,18 @@
 - [x] 修復 Shipments.tsx ShipmentDetail：付款憑證顯示邏輯新增 NEWEBPAY: 前綴判斷，顯示「✅ 藍新金流付款已完成，訂單號：xxx」
 - [x] 修復 Shipments.tsx ShipmentCard：PENDING_PAYMENT 警告新增 NEWEBPAY 的提示文字
 - [x] 修復 Shipments.tsx ShipmentCard：AWAITING_REVIEW 的「尚未上傳付款憑證」警告只在 paymentMethod=TRANSFER 時顯示，避免藍新/綠界付款後誤顯示
+
+## V29 藍新金流付款成功後客戶端與管理端均顯示「尚未付款」全面修復
+
+- [x] 根本原因1：newebpayCallback.ts handleNewebpaySuccess 的狀態條件只接受 PENDING_PAYMENT/AWAITING_REVIEW，但集運單若被管理員手動調整為 PENDING 則跳過更新
+- [x] 根本原因2：admin/finance.ts 手動標記付款只接受 PENDING_PAYMENT/AWAITING_REVIEW 狀態，PENDING 狀態的集運單無法被手動標記
+- [x] 根本原因3：AdminShipments.tsx 付款憑證顯示邏輯缺少 NEWEBPAY/MANUAL 前綴的判斷，導致管理端顯示破圖而非付款成功訊息
+- [x] 根本原因4：AdminShipments.tsx 付款方式顯示缺少藍新金流的中文名稱對應
+- [x] 根本原因5：AdminShipments.tsx 列表紅色驚嘆號對藍新/綠界/手動付款也顯示「尚未上傳憑證」警告
+- [x] 修復 newebpayCallback.ts：handleNewebpaySuccess 新增接受 PENDING 狀態的集運單
+- [x] 修復 admin/finance.ts：手動標記付款時新增接受 PENDING 狀態的集運單
+- [x] 修復 AdminShipments.tsx：付款憑證顯示新增 NEWEBPAY/MANUAL 前綴判斷
+- [x] 修復 AdminShipments.tsx：付款方式顯示新增藍新金流中文名稱（信用卡/ATM/超商）
+- [x] 修復 AdminShipments.tsx：列表紅色驚嘆號排除 NEWEBPAY/ECPAY/MANUAL 自動付款方式
+- [x] 修復 Shipments.tsx：付款憑證顯示新增 MANUAL 前綴判斷（工作人員手動確認）
+- [x] 修復 AdminPayments.tsx：手動標記付款後同步重新整理集運單列表

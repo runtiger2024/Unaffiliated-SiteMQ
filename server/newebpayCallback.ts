@@ -91,7 +91,8 @@ async function handleNewebpaySuccess(payment: any, parsed: any) {
     });
     // 接受 PENDING_PAYMENT 狀態（正常流程）
     // 也接受 AWAITING_REVIEW 狀態（可能 NotifyURL 已先更新，但 paymentProof 尚未設定）
-    if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW")) {
+    // 也接受 PENDING 狀態（管理員可能已手動調整集運單狀態）
+    if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW" || shipment.status === "PENDING")) {
       // 只有在 paymentProof 尚未設定為 NEWEBPAY 時才更新（避免重複寫入）
       const alreadyMarked = shipment.paymentProof?.startsWith("NEWEBPAY:");
       if (!alreadyMarked) {

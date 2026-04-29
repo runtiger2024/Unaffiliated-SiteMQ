@@ -506,7 +506,7 @@ export const financeRouter = router({
           // 如果是集運單付款，更新集運單狀態並自動開立發票
           if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
             const shipment = await getShipmentById(payment.relatedId);
-            if (shipment && shipment.status === "PENDING_PAYMENT") {
+            if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "PENDING")) {
               await updateShipment(payment.relatedId, {
                 status: "AWAITING_REVIEW",
                 paymentProof: `MANUAL:${ctx.user.email}`,

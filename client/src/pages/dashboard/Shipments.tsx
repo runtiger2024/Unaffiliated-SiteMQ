@@ -1637,6 +1637,8 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             <p className="text-sm text-green-600 bg-green-50 p-2 rounded">✅ 綠界支付已完成，交易編號：{detail.paymentProof.replace("ECPAY:", "")}</p>
           ) : detail.paymentProof?.startsWith("NEWEBPAY:") ? (
             <p className="text-sm text-green-600 bg-green-50 p-2 rounded">✅ 藍新金流付款已完成，訂單號：{detail.paymentProof.replace("NEWEBPAY:", "")}</p>
+          ) : detail.paymentProof?.startsWith("MANUAL:") ? (
+            <p className="text-sm text-green-600 bg-green-50 p-2 rounded">✅ 付款已由工作人員確認，訂單已進入審核階段。</p>
           ) : (
             <a href={detail.paymentProof} target="_blank" rel="noopener noreferrer" className="block">
               <img src={detail.paymentProof} alt="付款憑證" className="max-w-full rounded-lg border max-h-60 object-contain" />

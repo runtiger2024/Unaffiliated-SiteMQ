@@ -382,7 +382,7 @@ function AdminShipmentsContent() {
                   <td className="py-3 font-mono text-xs">
                     <div className="flex items-center gap-1.5">
                       {s.shipmentNo}
-                      {s.paymentProof && s.paymentProof !== "WALLET_PAY" && s.status === "AWAITING_REVIEW" && (
+                      {s.paymentProof && s.paymentProof !== "WALLET_PAY" && !s.paymentProof.startsWith("ECPAY:") && !s.paymentProof.startsWith("NEWEBPAY:") && !s.paymentProof.startsWith("MANUAL:") && s.status === "AWAITING_REVIEW" && (
                         <span className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-red-500 text-white text-[10px] font-bold" title="有付款憑證待審核">!</span>
                       )}
                     </div>
@@ -586,6 +586,9 @@ function AdminShipmentsContent() {
                     detail.paymentMethod === "ECPAY_CREDIT" ? "綠界信用卡" :
                     detail.paymentMethod === "ECPAY_ATM" ? "綠界ATM" :
                     detail.paymentMethod === "ECPAY_CVS" ? "綠界超商" :
+                    detail.paymentMethod === "NEWEBPAY_CREDIT" ? "藍新信用卡" :
+                    detail.paymentMethod === "NEWEBPAY_VACC" ? "藍新ATM" :
+                    detail.paymentMethod === "NEWEBPAY_CVS" ? "藍新超商" :
                     detail.paymentMethod
                   }</div>}
                 </div>
@@ -630,7 +633,13 @@ function AdminShipmentsContent() {
                     {detail.paymentProof?.startsWith("ECPAY:") && (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-normal">綠界支付</span>
                     )}
-                    {detail.paymentProof && !detail.paymentProof.startsWith("ECPAY:") && detail.paymentProof !== "WALLET_PAY" && (
+                    {detail.paymentProof?.startsWith("NEWEBPAY:") && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-normal">藍新金流</span>
+                    )}
+                    {detail.paymentProof?.startsWith("MANUAL:") && (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-normal">手動確認</span>
+                    )}
+                    {detail.paymentProof && !detail.paymentProof.startsWith("ECPAY:") && !detail.paymentProof.startsWith("NEWEBPAY:") && !detail.paymentProof.startsWith("MANUAL:") && detail.paymentProof !== "WALLET_PAY" && (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-normal">銀行轉帳</span>
                     )}
                   </h4>
@@ -643,6 +652,26 @@ function AdminShipmentsContent() {
                       {detail.paymentProofUploadedAt && (
                         <p className="text-xs text-muted-foreground">
                           付款時間：{new Date(detail.paymentProofUploadedAt).toLocaleString("zh-TW")}
+                        </p>
+                      )}
+                    </div>
+                  ) : detail.paymentProof?.startsWith("NEWEBPAY:") ? (
+                    <div className="space-y-1.5 text-sm">
+                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />藍新金流線上付款成功（自動確認）</p>
+                      <p className="text-xs text-muted-foreground font-mono">訂單編號：{detail.paymentProof.replace("NEWEBPAY:", "")}</p>
+                      {detail.paymentProofUploadedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          付款時間：{new Date(detail.paymentProofUploadedAt).toLocaleString("zh-TW")}
+                        </p>
+                      )}
+                    </div>
+                  ) : detail.paymentProof?.startsWith("MANUAL:") ? (
+                    <div className="space-y-1.5 text-sm">
+                      <p className="text-green-600 flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" />管理員手動確認付款</p>
+                      <p className="text-xs text-muted-foreground">確認人：{detail.paymentProof.replace("MANUAL:", "")}</p>
+                      {detail.paymentProofUploadedAt && (
+                        <p className="text-xs text-muted-foreground">
+                          確認時間：{new Date(detail.paymentProofUploadedAt).toLocaleString("zh-TW")}
                         </p>
                       )}
                     </div>
@@ -1402,7 +1431,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
       {/* Payment Info */}
       {detail.paymentMethod && (
         <div style={{ fontSize: "11px", color: "#555", marginBottom: "10px", padding: "5px 8px", background: "#f9f9f9", border: "1px solid #eee", borderRadius: "3px" }}>
-          付款方式：{detail.paymentMethod === "TRANSFER" ? "銀行轉帳" : detail.paymentMethod === "WALLET" ? "錢包付款" : detail.paymentMethod === "ECPAY_CREDIT" ? "信用卡（綠界）" : detail.paymentMethod === "ECPAY_ATM" ? "ATM（綠界）" : detail.paymentMethod === "ECPAY_CVS" ? "超商代缴（綠界）" : detail.paymentMethod}
+          付款方式：{detail.paymentMethod === "TRANSFER" ? "銀行轉帳" : detail.paymentMethod === "WALLET" ? "錢包付款" : detail.paymentMethod === "ECPAY_CREDIT" ? "信用卡（綠界）" : detail.paymentMethod === "ECPAY_ATM" ? "ATM（綠界）" : detail.paymentMethod === "ECPAY_CVS" ? "超商代缴（綠界）" : detail.paymentMethod === "NEWEBPAY_CREDIT" ? "信用卡（藍新）" : detail.paymentMethod === "NEWEBPAY_VACC" ? "ATM（藍新）" : detail.paymentMethod === "NEWEBPAY_CVS" ? "超商代缴（藍新）" : detail.paymentMethod}
           {detail.invoiceNumber && <span style={{ marginLeft: "16px" }}>發票號：{detail.invoiceNumber}</span>}
         </div>
       )}

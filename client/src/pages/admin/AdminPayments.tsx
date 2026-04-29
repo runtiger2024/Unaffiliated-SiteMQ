@@ -38,7 +38,12 @@ export default function AdminPayments() {
   });
 
   const updateStatusMutation = trpc.admin.payments.updateStatus.useMutation({
-    onSuccess: () => { toast.success("狀態已更新"); utils.admin.payments.list.invalidate(); },
+    onSuccess: () => {
+      toast.success("狀態已更新，集運單狀態已同步更新");
+      utils.admin.payments.list.invalidate();
+      // 後端會同步更新集運單狀態，需一並重新整理集運單列表
+      utils.admin.shipments.list.invalidate();
+    },
     onError: (err) => toast.error(err.message),
   });
 
