@@ -2171,3 +2171,10 @@
 - [x] AdminLineSettings.tsx DEFAULT_PUSH_SETTINGS 補齊所有 22 個事件
 - [x] line_push_settings 資料庫已更新為 22 個事件的預設值
 - [x] TypeScript 型別檢查通過（0 錯誤）
+
+## V28 藍新金流付款成功後前端顯示「尚未付款」問題修復
+
+- [x] 根本原因確認：後端完全正確（paymentProof="NEWEBPAY:xxx"、status="AWAITING_REVIEW"），問題在前端顯示邏輯
+- [x] 修復 Shipments.tsx ShipmentDetail：付款憑證顯示邏輯新增 NEWEBPAY: 前綴判斷，顯示「✅ 藍新金流付款已完成，訂單號：xxx」
+- [x] 修復 Shipments.tsx ShipmentCard：PENDING_PAYMENT 警告新增 NEWEBPAY 的提示文字
+- [x] 修復 Shipments.tsx ShipmentCard：AWAITING_REVIEW 的「尚未上傳付款憑證」警告只在 paymentMethod=TRANSFER 時顯示，避免藍新/綠界付款後誤顯示

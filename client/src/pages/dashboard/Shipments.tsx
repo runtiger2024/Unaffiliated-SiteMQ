@@ -1635,6 +1635,8 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             <p className="text-sm text-green-600 bg-green-50 p-2 rounded">此訂單已通過錢包結清</p>
           ) : detail.paymentProof?.startsWith("ECPAY:") ? (
             <p className="text-sm text-green-600 bg-green-50 p-2 rounded">✅ 綠界支付已完成，交易編號：{detail.paymentProof.replace("ECPAY:", "")}</p>
+          ) : detail.paymentProof?.startsWith("NEWEBPAY:") ? (
+            <p className="text-sm text-green-600 bg-green-50 p-2 rounded">✅ 藍新金流付款已完成，訂單號：{detail.paymentProof.replace("NEWEBPAY:", "")}</p>
           ) : (
             <a href={detail.paymentProof} target="_blank" rel="noopener noreferrer" className="block">
               <img src={detail.paymentProof} alt="付款憑證" className="max-w-full rounded-lg border max-h-60 object-contain" />
@@ -1743,6 +1745,8 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
                   <p className="text-xs text-red-600 mt-0.5">請完成銀行轉帳後，點擊「查看詳情」上傳付款憑證，管理員審核後將確認訂單。</p>
                 ) : ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(s.paymentMethod) ? (
                   <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成綠界支付，付款完成後系統自動確認。</p>
+                ) : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(s.paymentMethod) ? (
+                  <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成藍新金流付款，付款完成後系統自動確認。</p>
                 ) : (
                   <p className="text-xs text-red-600 mt-0.5">請將訂單金額轉帳後上傳憑證，或選擇其他付款方式。</p>
                 )}
@@ -1796,8 +1800,8 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             )}
           </div>
         )}
-        {/* Awaiting Review but no proof (edge case) */}
-        {s.status === "AWAITING_REVIEW" && !s.paymentProof && (
+        {/* Awaiting Review but no proof (edge case: only show for TRANSFER payment, not for NEWEBPAY/ECPAY which auto-set paymentProof) */}
+        {s.status === "AWAITING_REVIEW" && !s.paymentProof && s.paymentMethod === "TRANSFER" && (
           <div className="mt-3 flex items-start gap-2 bg-amber-50 border border-amber-300 rounded-lg p-3">
             <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
