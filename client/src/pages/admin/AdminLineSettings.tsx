@@ -80,6 +80,14 @@ const ADMIN_PUSH_EVENT_GROUPS = [
       { key: "payment_proof_admin", label: "新付款憑證上傳", description: "客戶上傳集運單付款憑證時通知管理員審核" },
       { key: "claim_request_admin", label: "無主包裹認領申請", description: "客戶認領無主包裹時通知管理員審核" },
       { key: "package_received_admin", label: "包裹入庫通知（管理員）", description: "包裹入庫時通知所有管理員" },
+      { key: "package_pre_alert_admin", label: "客戶預報包裹（管理員）", description: "客戶預報包裹時通知管理員審核" },
+    ],
+  },
+  {
+    group: "家具訂單通知",
+    description: "家具訂單狀態更新時通知客戶",
+    events: [
+      { key: "furniture_status", label: "家具訂單狀態更新", description: "管理員更新家具訂單狀態時通知客戶" },
     ],
   },
 ];
@@ -97,12 +105,14 @@ const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
   deposit_approved: true,
   deposit_rejected: true,
   overdue_reminder: true,
+  furniture_status: true,
   new_shipment_admin: true,
   topup_request_admin: true,
   payment_proof_admin: true,
   claim_request_admin: true,
   package_received: true,
   package_received_admin: true,
+  package_pre_alert_admin: true,
   claim_review_approved: true,
   claim_review_rejected: true,
 };
@@ -132,6 +142,8 @@ const EVENT_LABEL_MAP: Record<string, string> = {
   claim_request_admin: "無主包裹認領（管理員）",
   package_received: "包裹入庫通知",
   package_received_admin: "包裹入庫（管理員）",
+  package_pre_alert_admin: "預報包裹（管理員）",
+  furniture_status: "家具訂單狀態更新",
   claim_review_approved: "認領審核通過",
   claim_review_rejected: "認領審核拒絕",
 };

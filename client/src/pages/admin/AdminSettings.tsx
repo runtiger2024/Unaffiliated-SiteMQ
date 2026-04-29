@@ -38,8 +38,9 @@ function AdminSettingsContent() {
   });
 
   // ─── State for each settings group ───
+  const [siteUrl, setSiteUrl] = useState("");
   const [companyInfo, setCompanyInfo] = useState({
-    companyName: "跑得快國際貿易",
+    companyName: "跑得快國際貸易",
     companyPhone: "",
     companyEmail: "",
     companyAddress: "",
@@ -102,6 +103,9 @@ function AdminSettingsContent() {
     const settingsMap: Record<string, any> = {};
     (allSettings).forEach((s: any) => { settingsMap[s.key] = s.value; });
 
+    if (settingsMap.site_url) {
+      setSiteUrl(typeof settingsMap.site_url === "string" ? settingsMap.site_url : String(settingsMap.site_url));
+    }
     if (settingsMap.company_info) {
       try { setCompanyInfo(prev => ({ ...prev, ...(typeof settingsMap.company_info === "string" ? JSON.parse(settingsMap.company_info) : settingsMap.company_info) })); } catch {}
     }
@@ -194,6 +198,26 @@ function AdminSettingsContent() {
                   <SettingField label="Instagram" description="IG 帳號網址">
                     <Input value={companyInfo.instagramUrl} onChange={(e) => setCompanyInfo(v => ({ ...v, instagramUrl: e.target.value }))} placeholder="https://instagram.com/..." />
                   </SettingField>
+                </div>
+              </div>
+              <div className="border-t pt-4">
+                <p className="text-sm font-medium mb-1">網站 URL 設定</p>
+                <p className="text-xs text-muted-foreground mb-3">LINE 推播「查看詳情」連結的基底網址，請填入您的正式網域（例如 https://run-piggy.com）</p>
+                <div className="flex gap-2 items-center">
+                  <Input
+                    value={siteUrl}
+                    onChange={(e) => setSiteUrl(e.target.value)}
+                    placeholder="https://run-piggy.com"
+                    className="font-mono text-sm"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => upsertMutation.mutate({ key: "site_url", value: siteUrl.trim().replace(/\/$/, ""), category: "system", group: "網站設定", type: "string", description: "LINE 推播連結的基底網址" })}
+                    disabled={upsertMutation.isPending}
+                  >
+                    {upsertMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  </Button>
                 </div>
               </div>
               <div className="flex justify-end">

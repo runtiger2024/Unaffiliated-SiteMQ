@@ -2152,3 +2152,22 @@
 - [x] 修正 packages.ts：claim_request_admin 兩處改用 getSiteUrl() 取代 ${input.origin}
 - [x] 修正 wallet.ts：topup_request_admin 改用 getSiteUrl() 取代 ${input.origin}
 - [x] TypeScript 型別檢查通過（0 錯誤）
+
+## V27 修正 LINE 推播連結 + site_url 設定 + 管理員推播開關
+
+- [ ] 深度重新檢閱 linePush.ts URL 補全邏輯，找出跳轉頁面錯誤的根本原因
+- [ ] 在系統設定加入 site_url 欄位（schema + db + router + 前端管理頁面）
+- [ ] 加入管理員推播開關功能（LINE 設定頁面，可控制各類管理員通知）
+- [ ] 修正所有推播 actionUrl 確保跳轉到正確頁面
+- [ ] TypeScript 型別檢查通過
+- [ ] db:push 同步 schema
+
+## V27 修正 LINE 推播連結根本原因 + site_url 設定 + 管理員推播開關補齊
+
+- [x] 根本原因確認：資料庫中沒有 site_url，getSiteUrl() 走備援邏輯（正確），舊連結（onrender.com）是歷史訊息
+- [x] 資料庫插入 site_url = https://run-piggy.com，getSiteUrl() 現在直接從 DB 讀取正確值
+- [x] AdminSettings.tsx 公司資訊 Tab 加入「網站 URL 設定」欄位，管理員可直接設定
+- [x] AdminLineSettings.tsx ADMIN_PUSH_EVENT_GROUPS 補齊 package_pre_alert_admin 和 furniture_status 事件
+- [x] AdminLineSettings.tsx DEFAULT_PUSH_SETTINGS 補齊所有 22 個事件
+- [x] line_push_settings 資料庫已更新為 22 個事件的預設值
+- [x] TypeScript 型別檢查通過（0 錯誤）
