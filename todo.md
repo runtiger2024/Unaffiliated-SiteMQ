@@ -2240,3 +2240,8 @@
 - [x] 修復 admin/packages.ts boxes router：create/update/delete 補上 syncArrivedBoxesJson 同步
 - [x] 前端 AdminPackages.tsx 入庫表單分箱區塊加入類型下拉選單（一般/特殊A/B/C）
 - [x] 前端 WarehouseScan.tsx 分箱區塊確認是否有類型欄位，若無則補上
+
+## V35 分箱計費類別三項改進
+- [x] BoxManagement 分箱列表加入「類別」欄位顯示（原已存在，無需修改）
+- [x] 集運單計費邏輯：支援同一包裹不同分箱使用不同計費類別（分箱層級 type 優先於包裹層級 billingCategory）（原已支援，無需修改）
+- [x] 入庫表單分箱類別預設值跟隨包裹 billingCategory（AdminPackages.tsx 分箱區塊加入全域類別選擇器）

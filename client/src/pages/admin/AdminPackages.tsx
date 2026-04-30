@@ -60,7 +60,7 @@ function AdminPackagesContent() {
   const memberNoDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   type BoxForm = { length: string; width: string; height: string; weight: string; type: string };
-  const emptyBox = (): BoxForm => ({ length: "", width: "", height: "", weight: "", type: "general" });
+  const emptyBox = (defaultType = "general"): BoxForm => ({ length: "", width: "", height: "", weight: "", type: defaultType });
   const [createBoxes, setCreateBoxes] = useState<BoxForm[]>([emptyBox()]);
 
   const [createForm, setCreateForm] = useState({
@@ -73,6 +73,7 @@ function AdminPackagesContent() {
     modelNumber: "",
     spec: "",
     status: "PENDING",
+    billingCategory: "general", // 包裹層級計費類別（分箱預設值來源）
     boxLength: "",
     boxWidth: "",
     boxHeight: "",
@@ -168,7 +169,7 @@ function AdminPackagesContent() {
     onSuccess: () => {
       toast.success("包裹已新增");
       setCreateOpen(false);
-      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
+      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", billingCategory: "general", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
       setCreateBoxes([emptyBox()]);
       setCreateWarehouseImages([]);
       setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
@@ -434,8 +435,8 @@ function AdminPackagesContent() {
       <Dialog open={createOpen} onOpenChange={(open) => {
         setCreateOpen(open);
         if (!open) {
-          setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
-          setCreateBoxes([emptyBox()]);
+          setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", billingCategory: "general", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
+          setCreateBoxes([emptyBox(createForm.billingCategory || "general")]);
           setCreateWarehouseImages([]);
           setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
         }
@@ -526,11 +527,33 @@ function AdminPackagesContent() {
                 variant="outline"
                 size="sm"
                 className="h-7 text-xs"
-                onClick={() => setCreateBoxes(b => [...b, emptyBox()])}
+                onClick={() => setCreateBoxes(b => [...b, emptyBox(createForm.billingCategory || "general")])}
               >
                 <Plus className="h-3 w-3 mr-1" />
                 新增第 {createBoxes.length + 1} 箱
               </Button>
+            </div>
+            {/* 全域計費類別選擇器：設定後所有新增分箱預設繼承此類別 */}
+            <div className="flex items-center gap-2 bg-background rounded-md border border-border px-3 py-2">
+              <span className="text-xs text-muted-foreground whitespace-nowrap">預設計費類別：</span>
+              <Select
+                value={createForm.billingCategory || "general"}
+                onValueChange={(v) => {
+                  setCreateForm(f => ({ ...f, billingCategory: v }));
+                  // 同步更新所有尚未個別修改的分箱類別
+                  setCreateBoxes(b => b.map(bx => ({ ...bx, type: v })));
+                }}
+              >
+                <SelectTrigger className="h-7 text-xs flex-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(CATEGORY_MAP).map(([k, label]) => (
+                    <SelectItem key={k} value={k} className="text-xs">{label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-xs text-muted-foreground whitespace-nowrap">（套用至所有分箱）</span>
             </div>
             {createBoxes.map((box, idx) => (
               <div key={idx} className="bg-background rounded-md border border-border p-3 space-y-2">
