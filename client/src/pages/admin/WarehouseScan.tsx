@@ -144,6 +144,7 @@ interface BoxInfo {
   width?: number;
   height?: number;
   type?: string; // 計價類別（預設 general）
+  qty?: number;  // 此規格數量，預設 1，送出時自動展開
 }
 
 // ─── 分箱類別選項 ───
@@ -249,6 +250,9 @@ function ConfirmDialog({
   const updateBox = (idx: number, field: keyof Omit<BoxInfo, 'boxNo'>, value: string) => {
     if (field === 'type') {
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, type: value } : b));
+    } else if (field === 'qty') {
+      const num = value === '' ? 1 : Math.max(1, Math.min(500, parseInt(value) || 1));
+      setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, qty: num } : b));
     } else {
       const num = value === '' ? undefined : parseFloat(value);
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
@@ -589,6 +593,30 @@ function ConfirmDialog({
                             </SelectContent>
                           </Select>
                         </div>
+                        {/* 此規格數量 */}
+                        <div className="space-y-1">
+                          <Label className="text-xs">此規格數量（筆）
+                            {(box.qty ?? 1) > 1 && <span className="ml-1 text-primary text-xs font-medium">→ 自動建立 {box.qty} 筆</span>}
+                          </Label>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => updateBox(idx, 'qty', String(Math.max(1, (box.qty ?? 1) - 1)))}
+                              className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
+                            >-</button>
+                            <Input
+                              type="number" min="1" max="500"
+                              value={box.qty ?? 1}
+                              onChange={e => updateBox(idx, 'qty', e.target.value)}
+                              className="h-7 text-sm text-center w-14"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => updateBox(idx, 'qty', String(Math.min(500, (box.qty ?? 1) + 1)))}
+                              className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
+                            >+</button>
+                          </div>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -724,6 +752,9 @@ function UnregisteredDialog({
   const updateBox = (idx: number, field: keyof Omit<BoxInfo, 'boxNo'>, value: string) => {
     if (field === 'type') {
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, type: value } : b));
+    } else if (field === 'qty') {
+      const num = value === '' ? 1 : Math.max(1, Math.min(500, parseInt(value) || 1));
+      setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, qty: num } : b));
     } else {
       const num = value === '' ? undefined : parseFloat(value);
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
@@ -970,6 +1001,30 @@ function UnregisteredDialog({
                         ))}
                       </SelectContent>
                     </Select>
+                  </div>
+                  {/* 此規格數量 */}
+                  <div className="space-y-1">
+                    <Label className="text-xs">此規格數量（筆）
+                      {(box.qty ?? 1) > 1 && <span className="ml-1 text-primary text-xs font-medium">→ 自動建立 {box.qty} 筆</span>}
+                    </Label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updateBox(idx, 'qty', String(Math.max(1, (box.qty ?? 1) - 1)))}
+                        className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
+                      >-</button>
+                      <Input
+                        type="number" min="1" max="500"
+                        value={box.qty ?? 1}
+                        onChange={e => updateBox(idx, 'qty', e.target.value)}
+                        className="h-7 text-sm text-center w-14"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateBox(idx, 'qty', String(Math.min(500, (box.qty ?? 1) + 1)))}
+                        className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
+                      >+</button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1359,6 +1414,20 @@ function WarehouseScanContent() {
     handleScanResult(val);
   };
 
+  // ─── 展開分箱（依 qty 複製相同規格）───
+  const expandBoxes = (boxes?: BoxInfo[]): BoxInfo[] | undefined => {
+    if (!boxes || boxes.length === 0) return undefined;
+    const expanded: BoxInfo[] = [];
+    let boxNo = 1;
+    for (const box of boxes) {
+      const count = Math.max(1, Math.min(500, box.qty ?? 1));
+      for (let i = 0; i < count; i++) {
+        expanded.push({ ...box, boxNo: boxNo++, qty: undefined });
+      }
+    }
+    return expanded.length > 0 ? expanded : undefined;
+  };
+
   // ─── 確認入庫（一般模式）───
   const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => {
     if (!lookupResult?.pkg) return;
@@ -1366,7 +1435,7 @@ function WarehouseScanContent() {
       packageId: lookupResult.pkg.id,
       warehouseRemark: remark || undefined,
       photoUrl: photoUrl || undefined,
-      boxes: boxes && boxes.length > 0 ? boxes : undefined,
+      boxes: expandBoxes(boxes),
       userId: userId || undefined,
       billingCategory: billingCategory || undefined,
     });
@@ -1399,7 +1468,7 @@ function WarehouseScanContent() {
       warehouseRemark: data.remark || undefined,
       photoUrl: data.photoUrl || undefined,
       userId: data.userId ?? undefined,
-      boxes: data.boxes && data.boxes.length > 0 ? data.boxes : undefined,
+      boxes: expandBoxes(data.boxes),
       billingCategory: data.billingCategory || undefined,
     });
   };

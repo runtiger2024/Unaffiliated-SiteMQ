@@ -2252,3 +2252,8 @@
 ## V37 WarehouseScan 掃碼入庫加入全域計費類別選擇器
 - [x] ConfirmDialog 分箱區塊加入全域計費類別選擇器（選擇後同步所有分箱 type）
 - [x] UnregisteredDialog 分箱區塊加入全域計費類別選擇器（選擇後同步所有分箱 type）
+
+## V38 分箱批量新增相同規格功能
+- [x] AdminPackages.tsx 入庫表單：每個分箱卡片加入「數量」欄位，儲存時依數量展開多筆相同規格分箱
+- [x] WarehouseScan ConfirmDialog：分箱卡片加入「數量」欄位，送出時依數量展開
+- [x] WarehouseScan UnregisteredDialog：分箱卡片加入「數量」欄位，送出時依數量展開

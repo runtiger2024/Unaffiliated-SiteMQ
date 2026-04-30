@@ -59,8 +59,8 @@ function AdminPackagesContent() {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const memberNoDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  type BoxForm = { length: string; width: string; height: string; weight: string; type: string };
-  const emptyBox = (defaultType = "general"): BoxForm => ({ length: "", width: "", height: "", weight: "", type: defaultType });
+  type BoxForm = { length: string; width: string; height: string; weight: string; type: string; qty: string };
+  const emptyBox = (defaultType = "general"): BoxForm => ({ length: "", width: "", height: "", weight: "", type: defaultType, qty: "1" });
   const [createBoxes, setCreateBoxes] = useState<BoxForm[]>([emptyBox()]);
 
   const [createForm, setCreateForm] = useState({
@@ -621,6 +621,30 @@ function AdminPackagesContent() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="col-span-4">
+                  <Label className="text-xs text-muted-foreground">此規格數量（筆）
+                    <span className="ml-1 text-primary font-medium">→ 送出時自動建立 {parseInt(box.qty) > 1 ? parseInt(box.qty) : 1} 筆相同規格分箱</span>
+                  </Label>
+                  <div className="flex items-center gap-2 mt-1">
+                    <button
+                      type="button"
+                      onClick={() => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: String(Math.max(1, (parseInt(bx.qty) || 1) - 1)) } : bx))}
+                      className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
+                    >-</button>
+                    <Input
+                      type="number" min="1" max="500"
+                      value={box.qty}
+                      onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: e.target.value } : bx))}
+                      className="h-7 text-sm text-center w-16"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: String(Math.min(500, (parseInt(bx.qty) || 1) + 1)) } : bx))}
+                      className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
+                    >+</button>
+                    <span className="text-xs text-muted-foreground">筆（最多 500）</span>
+                  </div>
+                </div>
               </div>
             ))}
           </div>
@@ -653,13 +677,16 @@ function AdminPackagesContent() {
                   warehouseImages: createWarehouseImages.length > 0 ? createWarehouseImages : undefined,
                   boxes: createBoxes
                     .filter(b => b.length || b.width || b.height || b.weight)
-                    .map(b => ({
-                      length: b.length ? parseFloat(b.length) : undefined,
-                      width: b.width ? parseFloat(b.width) : undefined,
-                      height: b.height ? parseFloat(b.height) : undefined,
-                      weight: b.weight ? parseFloat(b.weight) : undefined,
-                      type: b.type || "general",
-                    })),
+                    .flatMap(b => {
+                      const count = Math.max(1, Math.min(500, parseInt(b.qty) || 1));
+                      return Array.from({ length: count }, () => ({
+                        length: b.length ? parseFloat(b.length) : undefined,
+                        width: b.width ? parseFloat(b.width) : undefined,
+                        height: b.height ? parseFloat(b.height) : undefined,
+                        weight: b.weight ? parseFloat(b.weight) : undefined,
+                        type: b.type || "general",
+                      }));
+                    }),
                 });
               }}
               disabled={createMutation.isPending}
