@@ -2245,3 +2245,6 @@
 - [x] BoxManagement 分箱列表加入「類別」欄位顯示（原已存在，無需修改）
 - [x] 集運單計費邏輯：支援同一包裹不同分箱使用不同計費類別（分箱層級 type 優先於包裹層級 billingCategory）（原已支援，無需修改）
 - [x] 入庫表單分箱類別預設值跟隨包裹 billingCategory（AdminPackages.tsx 分箱區塊加入全域類別選擇器）
+
+## V36 包裹詳情 Dialog 加入計費類別欄位
+- [x] viewItem Dialog 摘要卡片加入「計費類別」欄位顯示（從 arrivedBoxesJson 分箱 type 推導），並在分箱列表加入 CBM 與類別標籤

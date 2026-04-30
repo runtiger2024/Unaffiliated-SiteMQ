@@ -717,6 +717,27 @@ function AdminPackagesContent() {
                     <p>{viewItem.spec}</p>
                   </div>
                 )}
+                {/* 計費類別：從分箱資料推導 */}
+                {(() => {
+                  const boxes = viewItem.arrivedBoxesJson;
+                  if (!boxes?.length) return null;
+                  const types = Array.from(new Set<string>(boxes.map((b: any) => b.type).filter(Boolean)));
+                  if (types.length === 0) return null;
+                  const allSame = types.length === 1;
+                  const label = allSame
+                    ? (CATEGORY_MAP[types[0] as string] ?? types[0])
+                    : `混合類別（${types.map((t: any) => CATEGORY_MAP[t] ?? t).join("、")}）`;
+                  return (
+                    <div className="col-span-2">
+                      <p className="text-muted-foreground text-xs">計費類別</p>
+                      <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full font-medium ${
+                        allSame ? "bg-primary/10 text-primary" : "bg-amber-500/10 text-amber-600"
+                      }`}>
+                        {label}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
               {viewItem.productUrl && (
                 <div className="text-sm">
@@ -747,7 +768,7 @@ function AdminPackagesContent() {
                   <p className="text-muted-foreground text-xs mb-2">分箱資訊（{viewItem.arrivedBoxesJson.length} 箱）</p>
                   <div className="space-y-1">
                     {viewItem.arrivedBoxesJson.map((box: any, i: number) => (
-                      <div key={i} className="flex items-center gap-3 text-sm bg-muted/50 rounded px-3 py-1.5">
+                      <div key={i} className="flex items-center gap-3 text-sm bg-muted/50 rounded px-3 py-1.5 flex-wrap">
                         <Badge variant="outline" className="font-mono text-[10px]">#{i + 1}</Badge>
                         {(box.length || box.width || box.height) && (
                           <span className="flex items-center gap-1 text-xs">
@@ -757,6 +778,16 @@ function AdminPackagesContent() {
                         {box.weight && (
                           <span className="flex items-center gap-1 text-xs">
                             <Weight className="h-3 w-3" /> {box.weight} kg
+                          </span>
+                        )}
+                        {box.cbm && (
+                          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                            {box.cbm.toFixed(4)} m³
+                          </span>
+                        )}
+                        {box.type && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-medium">
+                            {CATEGORY_MAP[box.type] ?? box.type}
                           </span>
                         )}
                       </div>
