@@ -47,6 +47,7 @@ export const shipmentsRouter = router({
         status: z.string().optional(),
         search: z.string().optional(),
         hasProof: z.boolean().optional(),
+        onlinePayment: z.boolean().optional(),
       })
     )
     .query(({ input }) => listAllShipments(input)),

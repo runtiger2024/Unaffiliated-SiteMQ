@@ -2199,3 +2199,14 @@
 - [x] 根本原因確認：`getAdminBadgeCounts` 的 `shipmentsWithProof` 計數條件只排除 `WALLET_PAY`，但 `listAllShipments` 的 `hasProof` 篩選條件還額外排除 `ECPAY:%`、`NEWEBPAY:%`、`MANUAL:%`，導致藍新/綠界線上付款的集運單被計入計數但不顯示在列表中
 - [x] 修復 `server/db.ts` `getAdminBadgeCounts`：`shipmentsWithProof` 計數新增排除 `ECPAY:%`、`NEWEBPAY:%`、`MANUAL:%` 前綴，與列表篩選條件保持完全一致
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V31 轉帳對帳頁新增「線上付款記錄」Tab 與集運單管理頁計數優化
+
+- [x] 後端：`server/db.ts` listAllShipments 新增 `onlinePayment` 篩選選項（篩選 ECPAY/NEWEBPAY 前綴的 paymentProof）
+- [x] 後端：`server/routers/admin/shipments.ts` list procedure 新增 `onlinePayment` 參數
+- [x] 後端：`server/db.ts` getAdminBadgeCounts 新增 `onlinePayments` 計數（ECPAY/NEWEBPAY 已付款集運單）
+- [x] 前端：AdminTransfers.tsx 重構為三 Tab 頁面（付款憑證審核、銀行轉帳申請、線上付款記錄）
+- [x] 前端：「線上付款記錄」Tab 顯示藍新/綠界已付款集運單，含付款方式、交易編號、付款時間
+- [x] 前端：「線上付款記錄」Tab 支援搜尋功能與分頁
+- [x] 前端：Tab 標題旁顯示藍色數字徽章（非緊急，不使用紅色）
+- [x] 前端：AdminShipments.tsx 「待審核憑證」按鈕計數顯示已由 V30 修復計數來源，自動正確

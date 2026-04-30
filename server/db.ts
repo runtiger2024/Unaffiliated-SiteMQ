@@ -308,7 +308,7 @@ export async function listShipmentsByUser(userId: number, opts?: { status?: stri
   return { data, total: tot[0]?.count ?? 0 };
 }
 
-export async function listAllShipments(opts: { page: number; limit: number; status?: string; search?: string; hasProof?: boolean }) {
+export async function listAllShipments(opts: { page: number; limit: number; status?: string; search?: string; hasProof?: boolean; onlinePayment?: boolean }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(shipments.status, opts.status));
@@ -319,6 +319,15 @@ export async function listAllShipments(opts: { page: number; limit: number; stat
     ne(shipments.paymentProof, "WALLET_PAY"),
     sql`${shipments.paymentProof} NOT LIKE 'ECPAY:%'`,
     sql`${shipments.paymentProof} NOT LIKE 'NEWEBPAY:%'`,
+    sql`${shipments.paymentProof} NOT LIKE 'MANUAL:%'`
+  ));
+  // onlinePayment: 只顯示藍新/綠界線上付款的集運單
+  if (opts.onlinePayment) conds.push(and(
+    isNotNull(shipments.paymentProof),
+    or(
+      sql`${shipments.paymentProof} LIKE 'ECPAY:%'`,
+      sql`${shipments.paymentProof} LIKE 'NEWEBPAY:%'`
+    )
   ));
   const where = conds.length > 0 ? and(...conds) : undefined;
   const [data, tot] = await Promise.all([
@@ -1142,6 +1151,7 @@ export async function getAdminBadgeCounts() {
     pendingFurniture,
     shipmentsWithProof,
     pendingPayments,
+    onlinePayments,
   ] = await Promise.all([
     db.select({ count: count() }).from(packages).where(eq(packages.status, "UNCLAIMED")),
     db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
@@ -1158,6 +1168,13 @@ export async function getAdminBadgeCounts() {
       sql`${shipments.paymentProof} NOT LIKE 'MANUAL:%'`
     )),
     db.select({ count: count() }).from(payments).where(eq(payments.status, "pending")),
+    db.select({ count: count() }).from(shipments).where(and(
+      isNotNull(shipments.paymentProof),
+      or(
+        sql`${shipments.paymentProof} LIKE 'ECPAY:%'`,
+        sql`${shipments.paymentProof} LIKE 'NEWEBPAY:%'`
+      )
+    )),
   ]);
   return {
     packages: (unclaimedPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
@@ -1171,6 +1188,7 @@ export async function getAdminBadgeCounts() {
     transfers: pendingTransfers[0]?.count ?? 0,
     furnitureOrders: pendingFurniture[0]?.count ?? 0,
     payments: pendingPayments[0]?.count ?? 0,
+    onlinePayments: onlinePayments[0]?.count ?? 0,
   };
 }
 

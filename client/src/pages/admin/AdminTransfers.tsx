@@ -8,11 +8,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle, FileImage } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle, FileImage, CreditCard, Search } from "lucide-react";
 import { TRANSFER_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort } from "@/lib/format";
+
+// ─── 付款方式中文名稱 ───
+function paymentMethodLabel(method: string) {
+  const map: Record<string, string> = {
+    TRANSFER: "銀行轉帳",
+    WALLET: "錢包扣款",
+    ECPAY_CREDIT: "綠界信用卡",
+    ECPAY_ATM: "綠界ATM",
+    ECPAY_CVS: "綠界超商",
+    NEWEBPAY_CREDIT: "藍新信用卡",
+    NEWEBPAY_VACC: "藍新ATM",
+    NEWEBPAY_CVS: "藍新超商",
+  };
+  return map[method] || method;
+}
 
 // ─── 付款憑證審核 Tab（集運單手動轉帳憑證）───
 function ShipmentProofTab() {
@@ -156,6 +172,121 @@ function ShipmentProofTab() {
   );
 }
 
+// ─── 線上付款記錄 Tab（藍新/綠界已付款集運單）───
+function OnlinePaymentTab() {
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+
+  const { data: result, isLoading } = trpc.admin.shipments.list.useQuery({
+    page,
+    limit: 20,
+    onlinePayment: true,
+    search: search || undefined,
+  });
+
+  const items = (result?.data ?? []) as any[];
+  const total = result?.total ?? 0;
+
+  function handleSearch() {
+    setSearch(searchInput);
+    setPage(1);
+  }
+
+  function getOnlinePaymentInfo(paymentProof: string) {
+    if (paymentProof?.startsWith("ECPAY:")) {
+      return { label: "綠界支付", color: "text-blue-600", orderNo: paymentProof.replace("ECPAY:", "") };
+    }
+    if (paymentProof?.startsWith("NEWEBPAY:")) {
+      return { label: "藍新金流", color: "text-indigo-600", orderNo: paymentProof.replace("NEWEBPAY:", "") };
+    }
+    return { label: "線上付款", color: "text-gray-600", orderNo: paymentProof };
+  }
+
+  return (
+    <div className="space-y-4">
+      {/* 搜尋列 */}
+      <div className="flex gap-2">
+        <Input
+          placeholder="搜尋集運單編號或收件人..."
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+          className="max-w-xs"
+        />
+        <Button variant="outline" size="sm" onClick={handleSearch}>
+          <Search className="w-4 h-4 mr-1" /> 搜尋
+        </Button>
+        {search && (
+          <Button variant="ghost" size="sm" onClick={() => { setSearch(""); setSearchInput(""); setPage(1); }}>
+            清除
+          </Button>
+        )}
+        <Badge variant="outline" className="ml-auto text-sm px-3 py-1">共 {total} 筆</Badge>
+      </div>
+
+      {isLoading ? (
+        <div className="text-center py-12 text-muted-foreground">載入中...</div>
+      ) : items.length === 0 ? (
+        <Card>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            <CreditCard className="w-12 h-12 mx-auto mb-3 opacity-50" />
+            <p className="font-medium">目前無線上付款記錄</p>
+            <p className="text-sm mt-1">客戶透過藍新金流或綠界支付完成付款後會顯示在此處</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {items.map((s: any) => {
+            const payInfo = getOnlinePaymentInfo(s.paymentProof || "");
+            return (
+              <Card key={s.id} className="border-blue-200 bg-blue-50/20">
+                <CardContent className="p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start gap-3">
+                    <div className="flex-1 space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-base">{s.shipmentNo}</span>
+                        <Badge variant="outline" className={`border-blue-300 bg-blue-50 ${payInfo.color}`}>
+                          <CreditCard className="w-3 h-3 mr-1" />
+                          {payInfo.label}已付款
+                        </Badge>
+                        <Badge variant="secondary" className="text-xs">
+                          {s.status === "AWAITING_REVIEW" ? "待審核" :
+                           s.status === "PENDING" ? "待處理" :
+                           s.status === "PROCESSING" ? "處理中" :
+                           s.status === "SHIPPED" ? "已出貨" :
+                           s.status === "DELIVERED" ? "已送達" :
+                           s.status === "CANCELLED" ? "已取消" : s.status}
+                        </Badge>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-sm text-muted-foreground">
+                        <span>客戶：<span className="text-foreground font-medium">{s.userName || s.recipientName || "-"}</span></span>
+                        <span>會員編號：<span className="text-foreground">{s.userMemberNo || "-"}</span></span>
+                        <span>付款金額：<span className="text-foreground font-semibold text-green-600">NT$ {Number(s.totalCost || 0).toLocaleString()}</span></span>
+                        <span>付款方式：<span className="text-foreground">{paymentMethodLabel(s.paymentMethod || "")}</span></span>
+                      </div>
+                      <div className="text-xs text-muted-foreground space-y-0.5">
+                        <p>交易編號：<span className="font-mono text-foreground">{payInfo.orderNo}</span></p>
+                        {s.paymentProofUploadedAt && (
+                          <p>付款時間：{new Date(s.paymentProofUploadedAt).toLocaleString("zh-TW")}</p>
+                        )}
+                        {!s.paymentProofUploadedAt && s.updatedAt && (
+                          <p>更新時間：{new Date(s.updatedAt).toLocaleString("zh-TW")}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+      <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
+    </div>
+  );
+}
+
 // ─── 銀行轉帳申請 Tab（bank_transfers 表）───
 function BankTransferTab() {
   const [page, setPage] = useState(1);
@@ -244,7 +375,7 @@ function BankTransferTab() {
                         <>
                           <Button size="sm" onClick={() => approveMutation.mutate({ id: t.id })}
                             disabled={approveMutation.isPending}>
-                            <CheckCircle2 className="w-3 h-3 mr-1" /> 確認
+                            <CheckCircle2 className="w-3 h-3 mr-1" /> 確認入帳
                           </Button>
                           <Button variant="destructive" size="sm"
                             onClick={() => setRejectDialog({ open: true, id: t.id })}>
@@ -292,6 +423,7 @@ export default function AdminTransfers() {
   const bc = badgeCounts as any;
   const proofCount = Number(bc?.shipmentsWithProof || 0);
   const transferCount = Number(bc?.transfers || 0);
+  const onlinePaymentCount = Number(bc?.onlinePayments || 0);
 
   return (
     <AdminDashboardLayout>
@@ -318,7 +450,7 @@ export default function AdminTransfers() {
         )}
 
         <Tabs defaultValue="proof">
-          <TabsList className="grid w-full grid-cols-2">
+          <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="proof" className="relative">
               付款憑證審核
               {proofCount > 0 && (
@@ -335,12 +467,23 @@ export default function AdminTransfers() {
                 </Badge>
               )}
             </TabsTrigger>
+            <TabsTrigger value="online" className="relative">
+              線上付款記錄
+              {onlinePaymentCount > 0 && (
+                <Badge variant="secondary" className="ml-2 text-xs px-1.5 py-0 h-5 bg-blue-100 text-blue-700">
+                  {onlinePaymentCount}
+                </Badge>
+              )}
+            </TabsTrigger>
           </TabsList>
           <TabsContent value="proof" className="mt-4">
             <ShipmentProofTab />
           </TabsContent>
           <TabsContent value="bank" className="mt-4">
             <BankTransferTab />
+          </TabsContent>
+          <TabsContent value="online" className="mt-4">
+            <OnlinePaymentTab />
           </TabsContent>
         </Tabs>
       </div>
