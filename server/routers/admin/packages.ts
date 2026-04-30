@@ -63,6 +63,7 @@ export const packagesRouter = router({
               width: z.number().positive().optional(),
               height: z.number().positive().optional(),
               weight: z.number().positive().optional(),
+              type: z.string().optional(),
             })
           )
           .optional(),
@@ -85,9 +86,12 @@ export const packagesRouter = router({
               width: b.width ?? null,
               height: b.height ?? null,
               weight: b.weight ?? null,
+              type: b.type ?? "general",
             } as any);
           }
         }
+        // 同步 arrivedBoxesJson：確保分箱資訊立即反映在包裹欄位上，不需管理員再次編輯
+        await syncArrivedBoxesJson(id);
       } else if (boxLength || boxWidth || boxHeight || boxWeight) {
         await createPackageBox({
           packageId: id,
@@ -96,7 +100,10 @@ export const packagesRouter = router({
           width: boxWidth ?? null,
           height: boxHeight ?? null,
           weight: boxWeight ?? null,
+          type: "general",
         } as any);
+        // 同步 arrivedBoxesJson
+        await syncArrivedBoxesJson(id);
       }
       await createActivityLog({
         action: "CREATE_PACKAGE",
@@ -422,3 +429,22 @@ export const packagesRouter = router({
 
   listPendingReview: adminProcedure.query(() => listPendingReviewPackages()),
 });
+
+/**
+ * 同步 arrivedBoxesJson：從 package_boxes 表讀取所有分箱，
+ * 重新計算並寫入 packages.arrivedBoxesJson，確保資料一致性。
+ * 在 create 程序建立分箱後立即呼叫，避免管理員需要手動「編輯→儲存」才能看到分箱資訊。
+ */
+async function syncArrivedBoxesJson(packageId: number) {
+  const boxes = await listPackageBoxes(packageId);
+  const arrivedBoxesJson = boxes.map((b) => ({
+    boxNumber: b.boxNumber,
+    length: b.length,
+    width: b.width,
+    height: b.height,
+    weight: b.weight,
+    cbm: b.cbm,
+    type: (b as any).type || "general",
+  }));
+  await updatePackage(packageId, { arrivedBoxesJson } as any);
+}

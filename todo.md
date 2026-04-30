@@ -2225,3 +2225,12 @@
 - [x] 後端：`admin/finance.ts` 手動標記付款邏輯：條件新增接受 AWAITING_REVIEW 狀態；狀態從 AWAITING_REVIEW 改為 PENDING；通知訊息從「已進入審核階段」改為「等待出貨安排」；LINE 推播 event 從 status_awaiting_review 改為 status_pending
 - [x] 前端：`AdminTransfers.tsx` 線上付款記錄 Tab 中 AWAITING_REVIEW/PENDING 狀態顯示改為「已付款」（移除「待審核」標籤）
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V33 修復管理端包裹入庫分箱資料未即時同步問題
+- [x] 根本原因確認：`admin/packages.ts` create 程序在建立分箱後未呼叫 `syncArrivedBoxesJson`，導致 `packages.arrivedBoxesJson` 欄位未被更新，管理員需手動「編輯→儲存」才能觸發同步
+- [x] 後端：`admin/packages.ts` create 程序 boxes schema 新增 `type` 欄位（原本前端有傳但後端未接收）
+- [x] 後端：`admin/packages.ts` create 程序在 `createPackageBox` 呼叫時加入 `type` 欄位
+- [x] 後端：`admin/packages.ts` create 程序在所有分箱建立完成後，呼叫新增的 `syncArrivedBoxesJson(id)` 同步 `arrivedBoxesJson`
+- [x] 後端：`admin/packages.ts` 末尾新增 `syncArrivedBoxesJson` 輔助函式（從 `package_boxes` 表讀取分箱並更新 `packages.arrivedBoxesJson`）
+- [x] 前端：`AdminPackages.tsx` 入庫表單的 boxes 傳遞已包含 `type` 欄位（原本就有，確認無需修改）
+- [x] TypeScript 編譯通過（0 錯誤）
