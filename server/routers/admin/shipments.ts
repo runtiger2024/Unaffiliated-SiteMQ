@@ -555,7 +555,9 @@ export const shipmentsRouter = router({
         統一編號: s.taxId ?? "",
         發票抬頭: s.invoiceTitle ?? "",
         狀態: STATUS_MAP[s.status] ?? s.status,
-        費用: s.totalCost ?? 0,
+        集運費用: s.totalCost ?? 0,
+        線上付款手續費: (s as any).paymentSurcharge ?? 0,
+        實付金額: ((s.totalCost ?? 0) as number) + (Number((s as any).paymentSurcharge ?? 0)),
         "總重量(kg)": s.totalWeight ?? 0,
         "總材積(CBM)": s.totalCbm ?? 0,
         總才數: s.totalCai ?? 0,
@@ -579,11 +581,11 @@ export const shipmentsRouter = router({
       const ws = XLSX.utils.json_to_sheet(rows);
       ws["!cols"] = [
         { wch: 18 }, { wch: 10 }, { wch: 14 }, { wch: 30 }, { wch: 12 },
-        { wch: 12 }, { wch: 16 }, { wch: 8 }, { wch: 10 }, { wch: 10 },
-        { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 18 }, { wch: 10 },
-        { wch: 10 }, { wch: 8 }, { wch: 10 }, { wch: 8 }, { wch: 8 },
-        { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 20 }, { wch: 20 },
-        { wch: 18 },
+        { wch: 12 }, { wch: 16 }, { wch: 8 }, { wch: 12 }, { wch: 14 },
+        { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 18 },
+        { wch: 10 }, { wch: 10 }, { wch: 8 }, { wch: 10 }, { wch: 8 },
+        { wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 20 },
+        { wch: 20 }, { wch: 18 },
       ];
       XLSX.utils.book_append_sheet(wb, ws, "集運單");
       const buf = XLSX.write(wb, { type: "base64", bookType: "xlsx" });

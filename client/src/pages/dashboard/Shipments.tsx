@@ -1380,7 +1380,8 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         ${bd?.additionalServicesFee != null && bd.additionalServicesFee > 0 ? `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600">加值服務費</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right">NT$ ${Number(bd.additionalServicesFee).toLocaleString()}</td></tr>` : ''}
         ${bd?.totalCost != null ? `<tr style="border-top:2px solid #333"><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600">小計</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right">NT$ ${Number(bd.totalCost).toLocaleString()}</td></tr>` : ''}
         ${bd?.pointsDiscount != null && bd.pointsDiscount > 0 ? `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#f5f5f5;font-weight:600;color:#16a34a">積分折抵</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right;color:#16a34a">-NT$ ${Number(bd.pointsDiscount).toLocaleString()}</td></tr>` : ''}
-        <tr class="total-row"><td style="border:1px solid #ccc;padding:5px 8px;background:#fff3cd">實付金額</td><td style="border:1px solid #ccc;padding:5px 8px;text-align:right;font-size:15px;color:#c00;font-weight:700">${bd?.finalPayable != null ? 'NT$ ' + Number(bd.finalPayable).toLocaleString() : (detail.totalCost ? 'NT$ ' + Number(detail.totalCost).toLocaleString() : '待報價')}</td></tr>
+        ${(() => { const pmSurcharge = Number((detail as any).paymentSurcharge ?? 0); if (pmSurcharge <= 0) return ''; const pm = detail.paymentMethod ?? ''; const isNbp = ['NEWEBPAY_CREDIT','NEWEBPAY_VACC','NEWEBPAY_CVS'].includes(pm); const isEcp = ['ECPAY_CREDIT','ECPAY_ATM','ECPAY_CVS'].includes(pm); const label = isNbp ? '藍新金流手續費' : isEcp ? '綠界支付手續費' : '線上支付手續費'; return `<tr><td style="border:1px solid #ccc;padding:4px 8px;background:#fff7ed;font-weight:600;color:#c2410c">${label}</td><td style="border:1px solid #ccc;padding:4px 8px;text-align:right;color:#c2410c">+NT$ ${pmSurcharge.toLocaleString()}</td></tr>`; })()}
+        ${(() => { const pmSurcharge = Number((detail as any).paymentSurcharge ?? 0); const base = bd?.finalPayable != null ? Number(bd.finalPayable) : (detail.totalCost ? Number(detail.totalCost) : null); if (base == null) return `<tr class="total-row"><td style="border:1px solid #ccc;padding:5px 8px;background:#fff3cd">實付金額</td><td style="border:1px solid #ccc;padding:5px 8px;text-align:right;font-size:15px;color:#c00;font-weight:700">待報價</td></tr>`; const total = base + pmSurcharge; return `<tr class="total-row"><td style="border:1px solid #ccc;padding:5px 8px;background:#fff3cd">實付金額</td><td style="border:1px solid #ccc;padding:5px 8px;text-align:right;font-size:15px;color:#c00;font-weight:700">NT$ ${total.toLocaleString()}</td></tr>`; })()}
       </tbody></table>
       <div style="margin-top:16px;font-size:10px;color:#888;text-align:center">本費用明細由系統自動產生，如有疑問請聯繫客服。</div>
     </body></html>`);
@@ -1815,7 +1816,20 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
             <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
               <span>{formatDateShort(s.createdAt)}</span>
-              {s.totalCost ? <span className="font-medium text-foreground">NT$ {Number(s.totalCost).toLocaleString()}</span> : null}
+              {s.totalCost ? (
+                (() => {
+                  const surcharge = Number((s as any).paymentSurcharge ?? 0);
+                  const base = Number(s.totalCost);
+                  const total = base + surcharge;
+                  return surcharge > 0 ? (
+                    <span className="font-medium text-orange-700" title={`集運費 NT$${base.toLocaleString()} + 手續費 NT$${surcharge.toLocaleString()}`}>
+                      實付 NT$ {total.toLocaleString()}
+                    </span>
+                  ) : (
+                    <span className="font-medium text-foreground">NT$ {base.toLocaleString()}</span>
+                  );
+                })()
+              ) : null}
               {s.packageCount ? <span>{s.packageCount} 件</span> : null}
             </div>
           </div>
