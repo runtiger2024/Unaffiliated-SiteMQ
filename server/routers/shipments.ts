@@ -311,6 +311,12 @@ export const shipmentsRouter = router({
 
       const result = calculateShipmentCost(validPkgs, rates, input.deliveryLocationRate, discountRate, input.deliveryLocationName, additionalServiceItems);
 
+      // 讀取線上支付手續費設定
+      const featureConfigSettingPreview = await getSettingByKey("feature_config");
+      const featureConfigPreview = parseSetting(featureConfigSettingPreview?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02 });
+      const ecpayFeeRatePreview: number = Number(featureConfigPreview.ecpayFeeRate ?? 0.03);
+      const newebpayFeeRatePreview: number = Number(featureConfigPreview.newebpayFeeRate ?? ecpayFeeRatePreview);
+
       return {
         ...result,
         userLevel: userLevelCode,
@@ -321,6 +327,8 @@ export const shipmentsRouter = router({
         maxRedeemPercent: rewardConfig.max_redeem_percent || 0.5,
         packageCount: validPkgs.length,
         additionalServiceItems,
+        ecpayFeeRate: ecpayFeeRatePreview,
+        newebpayFeeRate: newebpayFeeRatePreview,
       };
     }),
 
@@ -401,6 +409,23 @@ export const shipmentsRouter = router({
       }
 
       const finalPayable = Math.max(0, calcResult.totalCost - pointsDiscount);
+
+      // 讀取線上支付手續費設定
+      const featureConfigSetting = await getSettingByKey("feature_config");
+      const featureConfig = parseSetting(featureConfigSetting?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02 });
+      const ecpayFeeRate: number = Number(featureConfig.ecpayFeeRate ?? 0.03);
+      const newebpayFeeRate: number = Number(featureConfig.newebpayFeeRate ?? ecpayFeeRate);
+
+      // 計算線上支付手續費（手續費加在集運費之上，四捨五入為整數）
+      let paymentSurcharge = 0;
+      if (isEcpay && finalPayable > 0) {
+        paymentSurcharge = Math.round(finalPayable * ecpayFeeRate);
+      } else if (isNewebpay && finalPayable > 0) {
+        paymentSurcharge = Math.round(finalPayable * newebpayFeeRate);
+      }
+      // 實際送往金流的金額 = 集運費 + 手續費
+      const finalPayableWithFee = finalPayable + paymentSurcharge;
+
       const shipmentNo = `SH${Date.now().toString(36).toUpperCase()}${nanoid(4).toUpperCase()}`;
 
       // Steps 4-7: Atomic transaction — deduct points, deduct balance, create shipment, update packages
@@ -514,7 +539,7 @@ export const shipmentsRouter = router({
             userId,
             relatedType: "shipment",
             relatedId: id,
-            amount: String(finalPayable),
+            amount: String(finalPayableWithFee),
             paymentMethod: ecpayMethodMap[paymentMethod] as any,
             status: "pending",
             frontendOrigin: origin,
@@ -525,7 +550,7 @@ export const shipmentsRouter = router({
           const paymentInfoUrl = `${origin}/api/ecpay/payment-info`;
           const ecpayOrder = await createPaymentOrder({
             merchantTradeNo,
-            totalAmount: finalPayable,
+            totalAmount: finalPayableWithFee,
             tradeDesc: `小跑豬物流集運單 ${shipmentNo}`,
             itemName: `集運單 ${shipmentNo} x${validPkgs.length}件`,
             returnUrl,
@@ -594,7 +619,7 @@ export const shipmentsRouter = router({
             userId,
             relatedType: "shipment",
             relatedId: id,
-            amount: String(finalPayable),
+            amount: String(finalPayableWithFee),
             paymentMethod: "newebpay_" + newebpayMethodMap[paymentMethod].toLowerCase() as any,
             status: "pending",
             paymentGateway: "newebpay",
@@ -602,7 +627,7 @@ export const shipmentsRouter = router({
           });
           const newebpayOrder = await createNewebpayOrder({
             merchantOrderNo: merchantTradeNo,
-            amt: finalPayable,
+            amt: finalPayableWithFee,
             itemDesc: `小跑豬集運單 ${shipmentNo} x${validPkgs.length}件`,
             paymentType: newebpayMethodMap[paymentMethod],
             returnUrl: `${origin}/api/newebpay/return`,
@@ -616,7 +641,7 @@ export const shipmentsRouter = router({
         }
       }
 
-      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, ecpayResult, newebpayResult };
+      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, paymentSurcharge, ecpayResult, newebpayResult };
     }),
   cancel: protectedProcedure
     .input(z.object({ id: z.number() }))
@@ -802,6 +827,13 @@ export const shipmentsRouter = router({
       const totalCost = Number(shipment.totalCost) || 0;
       if (totalCost <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "集運單金額異常" });
 
+      // 讀取線上支付手續費設定
+      const featureConfigSettingEcpay = await getSettingByKey("feature_config");
+      const featureConfigEcpay = parseSetting(featureConfigSettingEcpay?.value, { ecpayFeeRate: 0.03 });
+      const ecpayFeeRateRetry: number = Number(featureConfigEcpay.ecpayFeeRate ?? 0.03);
+      const ecpaySurcharge = Math.round(totalCost * ecpayFeeRateRetry);
+      const totalCostWithFee = totalCost + ecpaySurcharge;
+
       const merchantTradeNo = generateTradeNo();
       const ecpayOrigin = input.origin.replace(/\/$/, "");
       await createPayment({
@@ -809,7 +841,7 @@ export const shipmentsRouter = router({
         userId: ctx.user.id,
         relatedType: "shipment",
         relatedId: input.shipmentId,
-        amount: String(totalCost),
+        amount: String(totalCostWithFee),
         paymentMethod: paymentMethodRaw === "ECPAY_CREDIT" ? "credit_card" : paymentMethodRaw === "ECPAY_ATM" ? "atm" : "cvs_code",
         status: "pending",
         frontendOrigin: ecpayOrigin,
@@ -822,7 +854,7 @@ export const shipmentsRouter = router({
 
       const ecpayOrder = await createPaymentOrder({
         merchantTradeNo,
-        totalAmount: totalCost,
+        totalAmount: totalCostWithFee,
         tradeDesc: `小跑豬物流集運單 ${shipment.shipmentNo}`,
         itemName: `集運單 ${shipment.shipmentNo}`,
         returnUrl,
@@ -861,6 +893,13 @@ export const shipmentsRouter = router({
       const totalCost = Number(shipment.totalCost) || 0;
       if (totalCost <= 0) throw new TRPCError({ code: "BAD_REQUEST", message: "集運單金額異常" });
 
+      // 讀取線上支付手續費設定
+      const featureConfigSettingNbp = await getSettingByKey("feature_config");
+      const featureConfigNbp = parseSetting(featureConfigSettingNbp?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02 });
+      const nbpFeeRate: number = Number(featureConfigNbp.newebpayFeeRate ?? featureConfigNbp.ecpayFeeRate ?? 0.02);
+      const nbpSurcharge = Math.round(totalCost * nbpFeeRate);
+      const totalCostWithNbpFee = totalCost + nbpSurcharge;
+
       const merchantTradeNo = generateTradeNo();
       const newebpayType = newebpayMethodMap[paymentMethodRaw];
       const origin = input.origin.replace(/\/$/, "");
@@ -869,7 +908,7 @@ export const shipmentsRouter = router({
         userId: ctx.user.id,
         relatedType: "shipment",
         relatedId: input.shipmentId,
-        amount: String(totalCost),
+        amount: String(totalCostWithNbpFee),
         paymentMethod: ("newebpay_" + newebpayType.toLowerCase()) as any,
         status: "pending",
         paymentGateway: "newebpay",
@@ -877,7 +916,7 @@ export const shipmentsRouter = router({
       });
       const newebpayOrder = await createNewebpayOrder({
         merchantOrderNo: merchantTradeNo,
-        amt: totalCost,
+        amt: totalCostWithNbpFee,
         itemDesc: `小跑豬集運單 ${shipment.shipmentNo}`,
         paymentType: newebpayType,
         returnUrl: `${origin}/api/newebpay/return`,

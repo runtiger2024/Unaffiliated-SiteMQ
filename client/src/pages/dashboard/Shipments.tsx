@@ -537,6 +537,19 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     Math.floor((preview.totalCost * (preview.maxRedeemPercent || 0.5)) / (preview.pointsToCashRate || 1))
   ) : 0;
 
+  // 計算線上支付手續費（從 preview API 取得手續費率）
+  const isEcpayPayment = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
+  const isNewebpayPayment = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
+  const activeShipmentFeeRate = isNewebpayPayment
+    ? Number((preview as any)?.newebpayFeeRate ?? 0.02)
+    : isEcpayPayment
+    ? Number((preview as any)?.ecpayFeeRate ?? 0.03)
+    : 0;
+  const paymentGatewaySurcharge = (isEcpayPayment || isNewebpayPayment) && finalPayable > 0
+    ? Math.round(finalPayable * activeShipmentFeeRate)
+    : 0;
+  const totalPayableWithFee = finalPayable + paymentGatewaySurcharge;
+
   const fillFromRecipient = (recipientId: string) => {
     const r = (recipients as Recipient[] | undefined)?.find((r: Recipient) => String(r.id) === recipientId);
     if (!r) return;
@@ -1164,13 +1177,22 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               </div>
               {usePoints > 0 && (
                 <div className="flex justify-between text-sm text-green-600">
-                  <span>積分折抵</span>
+                  <span>積分折抄</span>
                   <span className="font-mono">-NT$ {Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}</span>
+                </div>
+              )}
+              {paymentGatewaySurcharge > 0 && (
+                <div className="flex justify-between text-sm text-orange-600">
+                  <span>
+                    {isNewebpayPayment ? "藍新金流" : "綠界"}手續費
+                    <span className="text-xs text-muted-foreground ml-1">({(activeShipmentFeeRate * 100).toFixed(0)}%)</span>
+                  </span>
+                  <span className="font-mono">+NT$ {paymentGatewaySurcharge.toLocaleString()}</span>
                 </div>
               )}
               <div className="flex justify-between text-base font-bold border-t pt-2 mt-2">
                 <span>實付金額</span>
-                <span className="text-primary">NT$ {finalPayable.toLocaleString()}</span>
+                <span className="text-primary">NT$ {totalPayableWithFee.toLocaleString()}</span>
               </div>
             </div>
 

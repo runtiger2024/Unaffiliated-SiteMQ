@@ -2264,3 +2264,13 @@
 - [x] 加入對應圖示（ℹ️/⚠️/✅/🚨）增強視覺辨識
 - [x] 支援 dark mode 對應色系
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V40 修復藍新/綠界支付手續費未計入實際付款金額
+- [x] 深度檢閱藍新支付手續費相關完整代碼流程（三個付款入口）
+- [x] 後端 shipments.ts create 程序：讀取 newebpayFeeRate/ecpayFeeRate，計算手續費並加入送往金流的金額（finalPayableWithFee）
+- [x] 後端 shipments.ts retryEcpayPayment：讀取 ecpayFeeRate，計算手續費並加入綠界付款金額
+- [x] 後端 shipments.ts retryNewebpayPayment：讀取 newebpayFeeRate，計算手續費並加入藍新付款金額
+- [x] 後端 shipments.ts preview 程序：回傳 ecpayFeeRate / newebpayFeeRate 讓前端可計算預覽手續費
+- [x] 前端 Shipments.tsx：confirm 步驟訂單摘要加入手續費明細行（橙色顯示，含費率百分比），實付金額改為含手續費的 totalPayableWithFee
+- [x] 撰寫 V40 Vitest 測試（8 個測試案例全部通過）
+- [x] 備註：錢包儲值（Wallet.tsx）的手續費計算原本即正確，無需修改
