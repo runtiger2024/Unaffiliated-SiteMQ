@@ -167,6 +167,7 @@ export const warehouseRouter = router({
             length: z.number().min(0).optional(),   // 公分
             width: z.number().min(0).optional(),    // 公分
             height: z.number().min(0).optional(),   // 公分
+            type: z.string().optional(),             // 計價類別（預設 general）
           })
         ).optional(), // 分箱資訊（可選，入庫時填寫）
         userId: z.number().int().positive().optional(), // 指定/更改包裹主人（選填）
@@ -210,10 +211,7 @@ export const warehouseRouter = router({
       if (input.billingCategory !== undefined) {
         updateData.billingCategory = input.billingCategory;
       }
-      // 分箱資訊：儲存到 arrivedBoxesJson
-      if (input.boxes && input.boxes.length > 0) {
-        updateData.arrivedBoxesJson = input.boxes;
-      }
+      // 分箱資訊：由 syncArrivedBoxesJson 在 createPackageBox 後統一寫入（含 CBM 計算），此處不直接賦值
       // 入庫照片：追加到 warehouseImages 陣列
       if (input.photoUrl) {
         const existingImages: string[] = (pkg as any).warehouseImages ?? [];
@@ -239,9 +237,11 @@ export const warehouseRouter = router({
               width: box.width ?? undefined,
               height: box.height ?? undefined,
               weight: box.weight ?? undefined,
-              type: "general",
+              type: box.type ?? "general",
             });
           }
+          // 同步 arrivedBoxesJson（含 CBM 計算），確保分箱資訊完整
+          await syncArrivedBoxesJson(pkg.id);
         } catch (boxErr) {
           logger.error("ScanIn", "分箱資訊寫入 package_boxes 失敗", boxErr);
         }
@@ -442,6 +442,7 @@ export const warehouseRouter = router({
             length: z.number().min(0).optional(),
             width: z.number().min(0).optional(),
             height: z.number().min(0).optional(),
+            type: z.string().optional(),  // 計價類別（預設 general）
           })
         ).optional(),
       })
@@ -465,7 +466,7 @@ export const warehouseRouter = router({
         userId: input.userId ?? 0,
         warehouseRemark: input.warehouseRemark ?? "",
         billingCategory: input.billingCategory ?? null,
-        arrivedBoxesJson: input.boxes && input.boxes.length > 0 ? input.boxes : null,
+        arrivedBoxesJson: null, // 由 syncArrivedBoxesJson 在 createPackageBox 後統一寫入（含 CBM 計算）
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
         updatedAt: new Date(),
       });
@@ -496,9 +497,11 @@ export const warehouseRouter = router({
               width: box.width ?? undefined,
               height: box.height ?? undefined,
               weight: box.weight ?? undefined,
-              type: "general",
+              type: box.type ?? "general",
             });
           }
+          // 同步 arrivedBoxesJson（含 CBM 計算），確保分箱資訊完整
+          await syncArrivedBoxesJson(newPkgId);
         } catch (boxErr) {
           logger.error("CreateAndScanIn", "分箱資訊寫入 package_boxes 失敗", boxErr);
         }
@@ -739,3 +742,22 @@ export const warehouseRouter = router({
       return { success: true, roleId, message: "倉庫員工角色建立/更新成功" };
     }),
 });
+
+/**
+ * 同步 arrivedBoxesJson：從 package_boxes 表讀取所有分箱（含 CBM 計算結果），
+ * 重新寫入 packages.arrivedBoxesJson，確保 CBM 欄位正確。
+ * createPackage 傳入的 arrivedBoxesJson 不含 CBM，需在 createPackageBox 後再呼叫此函式。
+ */
+async function syncArrivedBoxesJson(packageId: number) {
+  const boxes = await listPackageBoxes(packageId);
+  const arrivedBoxesJson = boxes.map((b) => ({
+    boxNumber: b.boxNumber,
+    length: b.length,
+    width: b.width,
+    height: b.height,
+    weight: b.weight,
+    cbm: b.cbm,
+    type: (b as any).type || "general",
+  }));
+  await updatePackage(packageId, { arrivedBoxesJson } as any);
+}

@@ -2234,3 +2234,9 @@
 - [x] 後端：`admin/packages.ts` 末尾新增 `syncArrivedBoxesJson` 輔助函式（從 `package_boxes` 表讀取分箱並更新 `packages.arrivedBoxesJson`）
 - [x] 前端：`AdminPackages.tsx` 入庫表單的 boxes 傳遞已包含 `type` 欄位（原本就有，確認無需修改）
 - [x] TypeScript 編譯通過（0 錯誤）
+
+## V34 分箱資料同步三項修復
+- [x] 修復 warehouse.ts createAndScanIn：建立分箱後呼叫 syncArrivedBoxesJson 確保 CBM 正確計算（目前 createPackage 傳入的 arrivedBoxesJson 不含 CBM）
+- [x] 修復 admin/packages.ts boxes router：create/update/delete 補上 syncArrivedBoxesJson 同步
+- [x] 前端 AdminPackages.tsx 入庫表單分箱區塊加入類型下拉選單（一般/特殊A/B/C）
+- [x] 前端 WarehouseScan.tsx 分箱區塊確認是否有類型欄位，若無則補上

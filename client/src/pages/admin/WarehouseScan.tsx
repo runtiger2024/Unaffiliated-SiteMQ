@@ -143,7 +143,16 @@ interface BoxInfo {
   length?: number;
   width?: number;
   height?: number;
+  type?: string; // 計價類別（預設 general）
 }
+
+// ─── 分箱類別選項 ───
+const BOX_TYPE_OPTIONS = [
+  { value: "general", label: "一般傢俥" },
+  { value: "special_a", label: "特殊傢俥A" },
+  { value: "special_b", label: "特殊傢俥B" },
+  { value: "special_c", label: "特殊傢俥C（電器類）" },
+];
 
 // ─── 包裹資訊確認 Dialog（含拍照上傳）───
 interface ConfirmDialogProps {
@@ -238,8 +247,12 @@ function ConfirmDialog({
   };
 
   const updateBox = (idx: number, field: keyof Omit<BoxInfo, 'boxNo'>, value: string) => {
-    const num = value === '' ? undefined : parseFloat(value);
-    setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
+    if (field === 'type') {
+      setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, type: value } : b));
+    } else {
+      const num = value === '' ? undefined : parseFloat(value);
+      setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
+    }
   };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -539,6 +552,23 @@ function ConfirmDialog({
                             />
                           </div>
                         </div>
+                        {/* 分箱類別 */}
+                        <div className="space-y-1">
+                          <Label className="text-xs">分箱類別</Label>
+                          <Select
+                            value={box.type || "general"}
+                            onValueChange={(v) => updateBox(idx, 'type', v)}
+                          >
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {BOX_TYPE_OPTIONS.map(opt => (
+                                <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -683,8 +713,12 @@ function UnregisteredDialog({
   };
 
   const updateBox = (idx: number, field: keyof Omit<BoxInfo, 'boxNo'>, value: string) => {
-    const num = value === '' ? undefined : parseFloat(value);
-    setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
+    if (field === 'type') {
+      setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, type: value } : b));
+    } else {
+      const num = value === '' ? undefined : parseFloat(value);
+      setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, [field]: num } : b));
+    }
   };
 
   const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -890,6 +924,23 @@ function UnregisteredDialog({
                       <Label className="text-xs">高（cm）</Label>
                       <Input type="number" min="0" step="1" placeholder="0" value={box.height ?? ''} onChange={e => updateBox(idx, 'height', e.target.value)} className="h-8 text-sm" />
                     </div>
+                  </div>
+                  {/* 分箱類別 */}
+                  <div className="space-y-1">
+                    <Label className="text-xs">分箱類別</Label>
+                    <Select
+                      value={box.type || "general"}
+                      onValueChange={(v) => updateBox(idx, 'type', v)}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BOX_TYPE_OPTIONS.map(opt => (
+                          <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               ))}

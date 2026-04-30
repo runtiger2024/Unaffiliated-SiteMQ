@@ -305,12 +305,15 @@ export const packagesRouter = router({
           width: z.number().positive().optional(),
           height: z.number().positive().optional(),
           weight: z.number().positive().optional(),
+          type: z.string().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
         const existingBoxes = await listPackageBoxes(input.packageId);
         const boxNumber = input.boxNumber ?? existingBoxes.length + 1;
-        const id = await createPackageBox({ ...input, boxNumber } as any);
+        const id = await createPackageBox({ ...input, boxNumber, type: input.type ?? "general" } as any);
+        // 同步 arrivedBoxesJson（含 CBM 計算）
+        await syncArrivedBoxesJson(input.packageId);
         await createActivityLog({
           action: "CREATE_BOX",
           targetId: String(input.packageId),
@@ -325,15 +328,19 @@ export const packagesRouter = router({
       .input(
         z.object({
           id: z.number(),
+          packageId: z.number(), // 需要 packageId 才能同步 arrivedBoxesJson
           length: z.number().positive().optional(),
           width: z.number().positive().optional(),
           height: z.number().positive().optional(),
           weight: z.number().positive().optional(),
+          type: z.string().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
-        const { id, ...data } = input;
+        const { id, packageId, ...data } = input;
         await updatePackageBox(id, data as any);
+        // 同步 arrivedBoxesJson（含 CBM 計算）
+        await syncArrivedBoxesJson(packageId);
         await createActivityLog({
           action: "UPDATE_BOX",
           targetId: String(id),
@@ -345,9 +352,11 @@ export const packagesRouter = router({
       }),
 
     delete: adminProcedure
-      .input(z.object({ id: z.number() }))
+      .input(z.object({ id: z.number(), packageId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         await deletePackageBox(input.id);
+        // 同步 arrivedBoxesJson（含 CBM 計算）
+        await syncArrivedBoxesJson(input.packageId);
         await createActivityLog({
           action: "DELETE_BOX",
           targetId: String(input.id),
