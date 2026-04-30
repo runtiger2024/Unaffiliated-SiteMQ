@@ -1358,11 +1358,24 @@ export default function Home() {
       <Navbar />
 
       {/* Announcement */}
-      {config?.announcement?.enabled && (
-        <div className="bg-primary text-primary-foreground text-center py-2.5 px-4 text-sm font-medium">
-          {config.announcement.text}
-        </div>
-      )}
+      {config?.announcement?.enabled && (() => {
+        const ANNOUNCEMENT_COLORS: Record<string, { bg: string; text: string; border: string; icon: string }> = {
+          info:    { bg: "bg-blue-50 dark:bg-blue-950/40",       text: "text-blue-800 dark:text-blue-200",    border: "border-blue-200 dark:border-blue-700",    icon: "ℹ️" },
+          warning: { bg: "bg-amber-50 dark:bg-amber-950/40",     text: "text-amber-800 dark:text-amber-200",  border: "border-amber-200 dark:border-amber-700",  icon: "⚠️" },
+          success: { bg: "bg-emerald-50 dark:bg-emerald-950/40", text: "text-emerald-800 dark:text-emerald-200", border: "border-emerald-200 dark:border-emerald-700", icon: "✅" },
+          error:   { bg: "bg-red-50 dark:bg-red-950/40",         text: "text-red-800 dark:text-red-200",      border: "border-red-200 dark:border-red-700",      icon: "🚨" },
+        };
+        const colorKey = (config.announcement.color as string) || "info";
+        const c = ANNOUNCEMENT_COLORS[colorKey] ?? ANNOUNCEMENT_COLORS.info;
+        return (
+          <div className={`border-b ${c.bg} ${c.border}`}>
+            <div className={`container max-w-2xl py-2.5 px-4 flex items-center gap-2 text-sm font-medium ${c.text}`}>
+              <span className="shrink-0 text-base leading-none">{c.icon}</span>
+              <span>{config.announcement.text}</span>
+            </div>
+          </div>
+        );
+      })()}
 
       <div className="container max-w-2xl py-5 space-y-5 pb-24">
         {/* Warehouse Card */}

@@ -2257,3 +2257,10 @@
 - [x] AdminPackages.tsx 入庫表單：每個分箱卡片加入「數量」欄位，儲存時依數量展開多筆相同規格分箱
 - [x] WarehouseScan ConfirmDialog：分箱卡片加入「數量」欄位，送出時依數量展開
 - [x] WarehouseScan UnregisteredDialog：分箱卡片加入「數量」欄位，送出時依數量展開
+
+## V39 修復首頁公告顏色樣式無法正確套用
+- [x] 根本原因：Home.tsx 公告區塊寫死 `bg-primary text-primary-foreground`（藍色），未讀取 `config.announcement.color` 欄位
+- [x] 修復：改為根據 color 欄位套用對應 Tailwind 類別（info=藍、warning=黃、success=綠、error=紅）
+- [x] 加入對應圖示（ℹ️/⚠️/✅/🚨）增強視覺辨識
+- [x] 支援 dark mode 對應色系
+- [x] TypeScript 編譯通過（0 錯誤）
