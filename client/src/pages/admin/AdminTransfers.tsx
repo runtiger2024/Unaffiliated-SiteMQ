@@ -251,8 +251,8 @@ function OnlinePaymentTab() {
                           {payInfo.label}已付款
                         </Badge>
                         <Badge variant="secondary" className="text-xs">
-                          {s.status === "AWAITING_REVIEW" ? "待審核" :
-                           s.status === "PENDING" ? "待處理" :
+                          {s.status === "AWAITING_REVIEW" ? "已付款" :
+                           s.status === "PENDING" ? "已付款" :
                            s.status === "PROCESSING" ? "處理中" :
                            s.status === "SHIPPED" ? "已出貨" :
                            s.status === "DELIVERED" ? "已送達" :

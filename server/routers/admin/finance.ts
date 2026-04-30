@@ -506,16 +506,16 @@ export const financeRouter = router({
           // 如果是集運單付款，更新集運單狀態並自動開立發票
           if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
             const shipment = await getShipmentById(payment.relatedId);
-            if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "PENDING")) {
+            if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW" || shipment.status === "PENDING")) {
               await updateShipment(payment.relatedId, {
-                status: "AWAITING_REVIEW",
+                status: "PENDING",
                 paymentProof: `MANUAL:${ctx.user.email}`,
                 paymentProofUploadedAt: new Date(),
               } as any);
               await createNotification({
                 userId: payment.userId,
                 title: "集運單付款確認",
-                message: `集運單 ${shipment.shipmentNo} 已由管理員確認付款，已進入審核階段。`,
+                message: `集運單 ${shipment.shipmentNo} 已由管理員確認付款，等待出貨安排。`,
                 type: "SHIPMENT",
               });
               // 自動開立集運單發票
@@ -529,11 +529,11 @@ export const financeRouter = router({
               // LINE 推播通知客戶
               const userRecord = await getUserById(payment.userId);
               if (userRecord?.lineUserId) {
-                const lineMsg = `您的集運單 ${shipment.shipmentNo} 已確認付款，已進入審核階段。`;
+                const lineMsg = `您的集運單 ${shipment.shipmentNo} 已確認付款，等待出貨安排。`;
                 sendLinePush({
                   lineUserId: userRecord.lineUserId,
                   message: lineMsg,
-                  event: "status_awaiting_review",
+                  event: "status_pending",
                   userId: payment.userId,
                   actionUrl: "/dashboard/shipments",
                 }).catch(() => {});
