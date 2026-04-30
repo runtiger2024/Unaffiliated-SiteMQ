@@ -498,6 +498,26 @@ function ConfirmDialog({
                       </div>
                     </div>
                   </div>
+                  {/* 全域計費類別選擇器：選擇後同步所有分箱 type */}
+                  <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
+                    <span className="text-xs text-muted-foreground shrink-0">全部分箱計費類別：</span>
+                    <Select
+                      value={billingCategory || ""}
+                      onValueChange={(v) => {
+                        setBillingCategory(v);
+                        setBoxes(prev => prev.map(b => ({ ...b, type: v })));
+                      }}
+                    >
+                      <SelectTrigger className="h-7 text-xs flex-1">
+                        <SelectValue placeholder="選擇後套用至所有分箱" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {BOX_TYPE_OPTIONS.map(opt => (
+                          <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {boxes.map((box, idx) => (
                       <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
@@ -574,21 +594,7 @@ function ConfirmDialog({
                   </div>
                 </div>
 
-                {/* 計價類別 */}
-                <div className="space-y-1.5">
-                  <Label className="text-sm">計價類別（選填）</Label>
-                  <Select value={billingCategory} onValueChange={setBillingCategory}>
-                    <SelectTrigger className="h-9 text-sm">
-                      <SelectValue placeholder="選擇計價類別（不選則保持原設定）" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="general">一般傢俥</SelectItem>
-                      <SelectItem value="special_a">特殊傢俥A</SelectItem>
-                      <SelectItem value="special_b">特殊傢俥B</SelectItem>
-                      <SelectItem value="special_c">特殊傢俥C（電器類）</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+
                 <div className="space-y-1.5">
                   <Label className="text-sm">倉庫備註（選填）</Label>
                   <Textarea
@@ -642,6 +648,7 @@ interface UnregisteredDialogProps {
     photoUrl?: string;
     boxes?: BoxInfo[];
     userId?: number;
+    billingCategory?: string;
   }) => void;
   onCancel: () => void;
   isLoading: boolean;
@@ -663,6 +670,7 @@ function UnregisteredDialog({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [boxCount, setBoxCount] = useState(1);
   const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
+  const [billingCategory, setBillingCategory] = useState<string>("");
 
   // ─── 會員搜尋 ───
   const [userSearchKeyword, setUserSearchKeyword] = useState("");
@@ -695,6 +703,7 @@ function UnregisteredDialog({
       setPhotoUrl(null);
       setBoxCount(1);
       setBoxes([{ boxNo: 1 }]);
+      setBillingCategory("");
       setUserSearchKeyword("");
       setDebouncedKeyword("");
       setSelectedUser(null);
@@ -890,18 +899,38 @@ function UnregisteredDialog({
             <input ref={photoInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handlePhotoChange} />
           </div>
 
-          {/* 分笱資訊 */}
+          {/* 分箱資訊 */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label className="text-sm font-medium">分笱資訊（選填）</Label>
+              <Label className="text-sm font-medium">分箱資訊（選填）</Label>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">笱數：</span>
+                <span className="text-xs text-muted-foreground">箱數：</span>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={() => handleBoxCountChange(boxCount - 1)} className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted">-</button>
                   <span className="w-6 text-center text-sm font-mono">{boxCount}</span>
                   <button type="button" onClick={() => handleBoxCountChange(boxCount + 1)} className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted">+</button>
                 </div>
               </div>
+            </div>
+            {/* 全域計費類別選擇器：選擇後同步所有分箱 type */}
+            <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
+              <span className="text-xs text-muted-foreground shrink-0">全部分箱計費類別：</span>
+              <Select
+                value={billingCategory || ""}
+                onValueChange={(v) => {
+                  setBillingCategory(v);
+                  setBoxes(prev => prev.map(b => ({ ...b, type: v })));
+                }}
+              >
+                <SelectTrigger className="h-7 text-xs flex-1">
+                  <SelectValue placeholder="選擇後套用至所有分箱" />
+                </SelectTrigger>
+                <SelectContent>
+                  {BOX_TYPE_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
               {boxes.map((box, idx) => (
@@ -969,6 +998,7 @@ function UnregisteredDialog({
               photoUrl: photoUrl ?? undefined,
               boxes: hasBoxData ? boxes : undefined,
               userId: selectedUser?.id ?? undefined,
+              billingCategory: billingCategory || undefined,
             })}
             disabled={isLoading || uploadingPhoto}
             className="gap-2 bg-amber-500 hover:bg-amber-600 text-white"
@@ -1359,6 +1389,7 @@ function WarehouseScanContent() {
     photoUrl?: string;
     boxes?: BoxInfo[];
     userId?: number;
+    billingCategory?: string;
   }) => {
     if (!lookupTrackingNo) return;
     createAndScanInMutation.mutate({
@@ -1369,6 +1400,7 @@ function WarehouseScanContent() {
       photoUrl: data.photoUrl || undefined,
       userId: data.userId ?? undefined,
       boxes: data.boxes && data.boxes.length > 0 ? data.boxes : undefined,
+      billingCategory: data.billingCategory || undefined,
     });
   };
 

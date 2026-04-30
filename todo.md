@@ -2248,3 +2248,7 @@
 
 ## V36 包裹詳情 Dialog 加入計費類別欄位
 - [x] viewItem Dialog 摘要卡片加入「計費類別」欄位顯示（從 arrivedBoxesJson 分箱 type 推導），並在分箱列表加入 CBM 與類別標籤
+
+## V37 WarehouseScan 掃碼入庫加入全域計費類別選擇器
+- [x] ConfirmDialog 分箱區塊加入全域計費類別選擇器（選擇後同步所有分箱 type）
+- [x] UnregisteredDialog 分箱區塊加入全域計費類別選擇器（選擇後同步所有分箱 type）
