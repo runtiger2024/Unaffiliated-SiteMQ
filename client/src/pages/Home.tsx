@@ -1369,9 +1369,9 @@ export default function Home() {
         const c = ANNOUNCEMENT_COLORS[colorKey] ?? ANNOUNCEMENT_COLORS.info;
         return (
           <div className={`border-b ${c.bg} ${c.border}`}>
-            <div className={`container max-w-2xl py-2.5 px-4 flex items-center gap-2 text-sm font-medium ${c.text}`}>
+            <div className={`py-2.5 px-4 flex items-center justify-center gap-2 text-sm font-medium text-center ${c.text}`}>
               <span className="shrink-0 text-base leading-none">{c.icon}</span>
-              <span>{config.announcement.text}</span>
+              <span className="max-w-2xl">{config.announcement.text}</span>
             </div>
           </div>
         );
