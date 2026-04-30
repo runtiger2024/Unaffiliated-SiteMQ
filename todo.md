@@ -2193,3 +2193,9 @@
 - [x] 修復 AdminShipments.tsx：列表紅色驚嘆號排除 NEWEBPAY/ECPAY/MANUAL 自動付款方式
 - [x] 修復 Shipments.tsx：付款憑證顯示新增 MANUAL 前綴判斷（工作人員手動確認）
 - [x] 修復 AdminPayments.tsx：手動標記付款後同步重新整理集運單列表
+
+## V30 修復轉帳對帳頁面「N 筆集運單付款憑證待審核」計數與列表不一致
+
+- [x] 根本原因確認：`getAdminBadgeCounts` 的 `shipmentsWithProof` 計數條件只排除 `WALLET_PAY`，但 `listAllShipments` 的 `hasProof` 篩選條件還額外排除 `ECPAY:%`、`NEWEBPAY:%`、`MANUAL:%`，導致藍新/綠界線上付款的集運單被計入計數但不顯示在列表中
+- [x] 修復 `server/db.ts` `getAdminBadgeCounts`：`shipmentsWithProof` 計數新增排除 `ECPAY:%`、`NEWEBPAY:%`、`MANUAL:%` 前綴，與列表篩選條件保持完全一致
+- [x] TypeScript 編譯通過（0 錯誤）

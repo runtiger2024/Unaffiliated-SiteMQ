@@ -1149,7 +1149,14 @@ export async function getAdminBadgeCounts() {
     db.select({ count: count() }).from(transactions).where(eq(transactions.status, "PENDING")),
     db.select({ count: count() }).from(bankTransfers).where(eq(bankTransfers.status, "pending")),
     db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
-    db.select({ count: count() }).from(shipments).where(and(eq(shipments.status, "AWAITING_REVIEW"), isNotNull(shipments.paymentProof), ne(shipments.paymentProof, "WALLET_PAY"))),
+    db.select({ count: count() }).from(shipments).where(and(
+      eq(shipments.status, "AWAITING_REVIEW"),
+      isNotNull(shipments.paymentProof),
+      ne(shipments.paymentProof, "WALLET_PAY"),
+      sql`${shipments.paymentProof} NOT LIKE 'ECPAY:%'`,
+      sql`${shipments.paymentProof} NOT LIKE 'NEWEBPAY:%'`,
+      sql`${shipments.paymentProof} NOT LIKE 'MANUAL:%'`
+    )),
     db.select({ count: count() }).from(payments).where(eq(payments.status, "pending")),
   ]);
   return {
