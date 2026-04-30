@@ -155,6 +155,7 @@ export const shipments = pgTable(
     paymentMethod: varchar("paymentMethod", { length: 32 }),
     pointsUsed: numeric("pointsUsed", { precision: 12, scale: 2 }).default("0"),
     pointsDiscount: numeric("pointsDiscount", { precision: 12, scale: 2 }).default("0"),
+    paymentSurcharge: numeric("paymentSurcharge", { precision: 12, scale: 2 }).default("0"),
     breakdownJson: json("breakdownJson").$type<any>(),
     transactionId: integer("transactionId").unique(),
     userId: integer("userId").notNull(),

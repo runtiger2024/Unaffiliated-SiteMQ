@@ -482,6 +482,7 @@ export const shipmentsRouter = router({
           paymentMethod,
           pointsUsed: String(pointsToDeduct),
           pointsDiscount: String(pointsDiscount),
+          paymentSurcharge: String(paymentSurcharge),
           breakdownJson: calcResult.breakdown,
           transactionId: txTransactionId,
           disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,

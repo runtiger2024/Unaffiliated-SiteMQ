@@ -1,0 +1,1 @@
+ALTER TABLE "shipments" ADD COLUMN "paymentSurcharge" numeric(12, 2) DEFAULT '0';

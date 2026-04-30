@@ -1290,6 +1290,23 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
   detail: ShipmentDetail; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
 }) {
   const { t } = useLanguage();
+  const [retryConfirmOpen, setRetryConfirmOpen] = useState(false);
+  const [retryType, setRetryType] = useState<"ecpay" | "newebpay" | null>(null);
+
+  const handleRetryClick = (type: "ecpay" | "newebpay") => {
+    setRetryType(type);
+    setRetryConfirmOpen(true);
+  };
+
+  const handleRetryConfirm = () => {
+    setRetryConfirmOpen(false);
+    if (retryType === "ecpay") {
+      retryEcpayMutation.mutate({ shipmentId: detail.id, origin: window.location.origin });
+    } else if (retryType === "newebpay") {
+      retryNewebpayMutation.mutate({ shipmentId: detail.id, origin: window.location.origin });
+    }
+  };
+
   const handlePrintPdf = () => {
     const bd = detail.breakdownJson;
     const pkgs = detail.packages ?? [];
@@ -1506,6 +1523,26 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
                 <span className="text-green-600">-NT$ {Number(detail.pointsDiscount).toLocaleString()}</span>
               </div>
             )}
+            {(detail as any).paymentSurcharge != null && Number((detail as any).paymentSurcharge) > 0 && (() => {
+              const pm = detail.paymentMethod ?? "";
+              const isNbp = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS", "newebpay_credit", "newebpay_vacc", "newebpay_cvs"].includes(pm);
+              const isEcp = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "credit_card", "atm", "cvs_code"].includes(pm);
+              const surcharge = Number((detail as any).paymentSurcharge);
+              const baseCost = Number(detail.totalCost) || 0;
+              const totalWithFee = baseCost + surcharge;
+              return (
+                <>
+                  <div className="flex justify-between text-sm mt-1">
+                    <span className="text-orange-600">{isNbp ? "藍新金流" : isEcp ? "綠界" : "線上支付"}手續費</span>
+                    <span className="text-orange-600 font-mono">+NT$ {surcharge.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-sm mt-1 pt-1 border-t border-dashed">
+                    <span className="font-semibold">實付金額</span>
+                    <span className="font-mono font-bold text-primary">NT$ {totalWithFee.toLocaleString()}</span>
+                  </div>
+                </>
+              );
+            })()}
             {detail.feeAdjustNote && (
               <div className="mt-2 pt-2 border-t border-dashed">
                 <p className="text-xs text-muted-foreground">費用調整備註：<span className="text-foreground">{detail.feeAdjustNote}</span></p>
@@ -1679,7 +1716,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
                 variant="outline"
                 className="shrink-0 border-blue-400 text-blue-700 hover:bg-blue-100"
                 disabled={retryEcpayMutation.isPending}
-                onClick={() => retryEcpayMutation.mutate({ shipmentId: detail.id, origin: window.location.origin })}
+                onClick={() => handleRetryClick("ecpay")}
               >
                 {retryEcpayMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
                 重新進入付款
@@ -1694,13 +1731,51 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
                 variant="outline"
                 className="shrink-0 border-blue-400 text-blue-700 hover:bg-blue-100"
                 disabled={retryNewebpayMutation.isPending}
-                onClick={() => retryNewebpayMutation.mutate({ shipmentId: detail.id, origin: window.location.origin })}
+                onClick={() => handleRetryClick("newebpay")}
               >
                 {retryNewebpayMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
                 重新進入藍新付款
               </Button>
             </div>
           )}
+
+          {/* 重新付款手續費確認對話框 */}
+          {retryConfirmOpen && (() => {
+            const surcharge = Number((detail as any).paymentSurcharge ?? 0);
+            const baseCost = Number(detail.totalCost ?? 0);
+            const totalWithFee = baseCost + surcharge;
+            const gatewayName = retryType === "newebpay" ? "藍新金流" : "綠界支付";
+            return (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setRetryConfirmOpen(false)}>
+                <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4 space-y-4" onClick={e => e.stopPropagation()}>
+                  <h3 className="font-semibold text-base">確認{gatewayName}付款明細</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">集運費用</span>
+                      <span className="font-mono">NT$ {baseCost.toLocaleString()}</span>
+                    </div>
+                    {surcharge > 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-orange-600">{gatewayName}手續費</span>
+                        <span className="text-orange-600 font-mono">+NT$ {surcharge.toLocaleString()}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between pt-2 border-t font-semibold">
+                      <span>實付金額</span>
+                      <span className="font-mono text-primary">NT$ {totalWithFee.toLocaleString()}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">點擊「前往付款」將跳轉至{gatewayName}付款頁面，實付金額如上。</p>
+                  <div className="flex gap-2 justify-end">
+                    <Button variant="outline" size="sm" onClick={() => setRetryConfirmOpen(false)}>取消</Button>
+                    <Button size="sm" className={retryType === "newebpay" ? "bg-blue-600 hover:bg-blue-700" : "bg-green-600 hover:bg-green-700"} onClick={handleRetryConfirm}>
+                      前往{gatewayName}付款
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       ) : detail.status === "PENDING_PAYMENT" && (
         <ProofUploadSection detail={detail} proofInputRef={proofInputRef} proofUploading={proofUploading} onUploadProof={onUploadProof} />

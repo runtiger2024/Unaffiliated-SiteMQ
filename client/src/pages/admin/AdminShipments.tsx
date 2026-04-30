@@ -611,7 +611,20 @@ function AdminShipmentsContent() {
                 <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
                   {detail.totalWeight && <div><span className="text-muted-foreground">總重量：</span><span className="font-medium">{detail.totalWeight} kg</span></div>}
                   {detail.totalCbm && <div><span className="text-muted-foreground">總材積：</span><span className="font-medium">{detail.totalCbm} CBM</span></div>}
-                  {detail.totalCost && <div><span className="text-muted-foreground">總費用：</span><span className="font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span></div>}
+                  {detail.totalCost && <div><span className="text-muted-foreground">集運費用：</span><span className="font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span></div>}
+                  {(detail as any).paymentSurcharge != null && Number((detail as any).paymentSurcharge) > 0 && (() => {
+                    const pm = detail.paymentMethod ?? "";
+                    const isNbp = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(pm);
+                    const isEcp = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(pm);
+                    const surcharge = Number((detail as any).paymentSurcharge);
+                    const baseCost = Number(detail.totalCost ?? 0);
+                    return (
+                      <>
+                        <div><span className="text-muted-foreground">{isNbp ? "藍新" : isEcp ? "綠界" : "線上"}手續費：</span><span className="text-orange-600 font-medium">NT$ {surcharge.toLocaleString()}</span></div>
+                        <div><span className="text-muted-foreground">實付金額：</span><span className="font-bold text-orange-700">NT$ {(baseCost + surcharge).toLocaleString()}</span></div>
+                      </>
+                    );
+                  })()}
                   {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span><span className="font-mono">{detail.trackingNumberTW}</span></div>}
                   {detail.feeAdjustNote && (
                     <div className="col-span-2 mt-1 bg-amber-50 border border-amber-200 rounded p-2">
