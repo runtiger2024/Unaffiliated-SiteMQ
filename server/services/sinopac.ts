@@ -22,12 +22,12 @@ const SINOPAC_API = {
 // ─── 取得豐收款設定 ───
 export async function getSinopacConfig() {
   const [shopNoRow, a1Row, a2Row, b1Row, b2Row, xkeyRow, modeRow] = await Promise.all([
-    getSettingByKey("sinopac_shop_no"),
+    getSettingByKey("sinopac_merchant_id"),  // 前端 AdminSettings 使用 sinopac_merchant_id
     getSettingByKey("sinopac_a1"),
     getSettingByKey("sinopac_a2"),
     getSettingByKey("sinopac_b1"),
     getSettingByKey("sinopac_b2"),
-    getSettingByKey("sinopac_xkey"),
+    getSettingByKey("sinopac_x_key"),         // 前端 AdminSettings 使用 sinopac_x_key
     getSettingByKey("sinopac_mode"),
   ]);
 

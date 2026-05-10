@@ -528,9 +528,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
           }, 100);
         }
         // If Sinopac payment, redirect to payment URL
-        if (result.sinopacResult?.paymentUrl) {
+        if (result.sinopacResult?.payUrl) {
           setTimeout(() => {
-            window.location.href = result.sinopacResult.paymentUrl;
+            window.location.href = result.sinopacResult.payUrl;
           }, 100);
         }
       },

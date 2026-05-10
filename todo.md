@@ -2317,3 +2317,7 @@
 - [x] client/src/pages/admin/AdminSettings.tsx 加入豐收款開關（sinopacEnabled）、手續費設定（sinopacFeeRate）
 - [x] client/src/pages/admin/AdminSettings.tsx PaymentApiSettingsTab 加入豐收款 API 金鑰設定（商店編號 / A1 / A2 / B1 / B2 / X-Key）
 - [x] 撰寫 V43 Vitest 測試（12 個測試案例全部通過：加解密、Sign 簽章、手續費計算、回調處理）
+
+## V45 修復豐收款集運單付款選項未顯示問題
+- [x] 修復 sinopac.ts getSinopacConfig 讀取的 key 名稱不一致（sinopac_shop_no → sinopac_merchant_id，sinopac_xkey → sinopac_x_key）
+- [x] 修復前端 Shipments.tsx 讀取 sinopacResult 欄位名稱不一致（paymentUrl → payUrl）
