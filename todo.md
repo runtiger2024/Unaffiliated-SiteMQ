@@ -2374,3 +2374,17 @@
 - [x] 修復錯誤訊息：改用 result.Description（含完整錯誤說明），不再只顯示 Status 單字
 - [x] 撰寫 V52 Vitest 測試（14 個測試全部通過）
 - [x] 存檔 Checkpoint
+
+## V53 修復豐收款 E0401（訂單金額後2位數必須為00）
+- [x] 確認根本原因：手續費計算後金額非 100 倍數（如 NT$513）導致 E0401
+- [x] 修復 sinopac.ts：Amount 無條件進位到最近的 100 倍數（Math.ceil(rawAmount / 100) * 100）
+- [x] 撰寫 V53 Vitest 測試
+- [ ] 存檔 Checkpoint
+
+## V53 修復豐收款 E0401（Amount 單位應為「分」而非「元」）
+- [x] 查閱豐收款 API 規格書 V2.4：Amount 單位為「分」，若金額為 10 元則填入 1000
+- [x] 確認根本原因：直接傳 NT$513 而非 51300，後兩位為 13 觸發 E0401
+- [x] 修復 sinopac.ts：amount = rawAmount × 100（元轉分）
+- [x] 實測確認：NT$513/150/1/500/1234 全部回傳 Status: S 成功
+- [x] 撰寫 V53 Vitest 測試（11 個測試全部通過）
+- [x] 存檔 Checkpoint

@@ -242,12 +242,16 @@ export async function createSinopacOrder(
 ): Promise<SinopacOrderResult> {
   const config = await getSinopacConfig();
 
-  // 金額轉換：豐收款 Amount 單位為「分」（NT$100 = 10000）
-  // 但根據 PHP 範例 Amount: 50000 代表 NT$500，故直接傳整數元
-  const amount = Math.round(options.amount);
-  if (amount < 1) {
+  // 金額處理：豐收款 API 規格書說明 Amount 單位為「分」（即 1/100 元）
+  // 視格書範例：若金額為 10 元則將入 1000，500 元將入 50000
+  // E0401 原因：我們直接傳 NT$513 而非 NT$51300，導致後兩位為 13 而非 00
+  // 修復：將元轉換為分（乘以 100），任意整數元金額都合法（NT$513 → 51300）
+  const rawAmount = Math.round(options.amount);
+  if (rawAmount < 1) {
     throw new Error(`豐收款 Amount 必須為正整數，收到：${options.amount}`);
   }
+  // 元 → 分：乘以 100（豐收款規格 Amount 單位為分，後兩位必須為 00 即不得有角分）
+  const amount = rawAmount * 100;
 
   const payload: Record<string, unknown> = {
     ShopNo: config.shopNo,
