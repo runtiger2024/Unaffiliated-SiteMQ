@@ -2321,3 +2321,11 @@
 ## V45 修復豐收款集運單付款選項未顯示問題
 - [x] 修復 sinopac.ts getSinopacConfig 讀取的 key 名稱不一致（sinopac_shop_no → sinopac_merchant_id，sinopac_xkey → sinopac_x_key）
 - [x] 修復前端 Shipments.tsx 讀取 sinopacResult 欄位名稱不一致（paymentUrl → payUrl）
+
+## V46 豐收款三項延伸功能
+- [x] PaymentResult 頁面加入豐收款虛擬帳號顯示（帳號、截止日、ATM轉帳和臨櫃付款說明）
+- [x] 管理後台豐收款 API 設定正式/測試環境切換開進（sinopac_mode Toggle 已完成）
+- [x] 集運單詳情頁加入豐收款虛擬帳號和截止日顯示（紫色區塊，含 ATM 轉帳和臨櫃付款資訊）
+- [x] 修復 shipments.ts create 程序：建立豐收款訂單後儲存 virtualAccount/expireDate 到 payments 表
+- [x] 修復 shipments.ts getById 程序：加入 sinopacInfo 查詢（從 payments 表讀取 vAccount/expireDate）
+- [x] 撰寫 V46 Vitest 測試（22 個測試全部通過）

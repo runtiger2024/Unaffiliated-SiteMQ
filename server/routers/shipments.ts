@@ -255,7 +255,21 @@ export const shipmentsRouter = router({
           };
         }
       }
-      return { ...shipment, packages, ecpayInfo };
+      // 如果是豐收款付款，取得虛擬帳號資訊
+      let sinopacInfo: { vAccount?: string | null; expireDate?: Date | null; payToken?: string | null; paymentMethod?: string | null; status?: string | null; } | null = null;
+      if (paymentProof?.startsWith("SINOPAC:") || ["sinopac_vacc", "sinopac_credit"].includes((shipment as any).paymentMethod)) {
+        const sinopacPayment = await getPaymentByShipmentId(input.id);
+        if (sinopacPayment) {
+          sinopacInfo = {
+            vAccount: sinopacPayment.vAccount,
+            expireDate: sinopacPayment.expireDate,
+            payToken: sinopacPayment.sinopacPayToken,
+            paymentMethod: sinopacPayment.paymentMethod,
+            status: sinopacPayment.status,
+          };
+        }
+      }
+      return { ...shipment, packages, ecpayInfo, sinopacInfo };
     }),
 
   /**
@@ -679,6 +693,23 @@ export const shipmentsRouter = router({
             backendUrl: `${origin}/api/sinopac/notify`,
           });
           sinopacResult = sinopacOrder;
+          // 若為虛擬帳號（ATM）付款，儲存虛擬帳號和截止日到 payment 記錄
+          if (sinopacOrder.virtualAccount || sinopacOrder.expireDate) {
+            const { getPaymentByMerchantTradeNo: getPayment, updatePayment: updPayment } = await import("../db");
+            const pmt = await getPayment(merchantTradeNo);
+            if (pmt) {
+              const expireDateObj = sinopacOrder.expireDate
+                ? new Date(
+                    sinopacOrder.expireDate.replace(/(\d{4})(\d{2})(\d{2})/, "$1-$2-$3")
+                  )
+                : undefined;
+              await updPayment(pmt.id, {
+                vAccount: sinopacOrder.virtualAccount || null,
+                expireDate: expireDateObj || null,
+                sinopacPayToken: sinopacOrder.payToken || null,
+              } as any);
+            }
+          }
         } catch (e) {
           console.error("[Sinopac Create] Error:", e);
         }

@@ -1727,6 +1727,75 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         </div>
       )}
 
+      {/* 豐收款 ATM 虛擬帳號顯示 */}
+      {(detail as any).sinopacInfo && (detail as any).sinopacInfo.vAccount && (detail as any).sinopacInfo.paymentMethod === 'sinopac_vacc' && (
+        <div className="border-2 border-purple-400 rounded-lg p-4 bg-purple-50 dark:bg-purple-950/30">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
+            <h4 className="font-semibold text-sm text-purple-800 dark:text-purple-300">
+              🏦 豐收款（永豐銀行）ATM 虛擬帳號付款資訊
+            </h4>
+          </div>
+          <div className="space-y-2 text-sm">
+            {/* 虛擬帳號 */}
+            <div className="flex justify-between items-center p-2 bg-white dark:bg-purple-900/40 rounded border border-purple-200">
+              <span className="text-muted-foreground">虛擬帳號</span>
+              <div className="flex items-center gap-2">
+                <span className="font-mono font-bold text-lg tracking-wider">{(detail as any).sinopacInfo.vAccount}</span>
+                <button
+                  className="text-xs text-purple-600 hover:text-purple-800 border border-purple-300 rounded px-1.5 py-0.5 transition-colors"
+                  onClick={() => navigator.clipboard.writeText((detail as any).sinopacInfo.vAccount)}
+                >
+                  複製
+                </button>
+              </div>
+            </div>
+            {/* 截止日 */}
+            {(detail as any).sinopacInfo.expireDate && (
+              <div className="flex justify-between items-center p-2 bg-amber-50 dark:bg-amber-900/20 rounded border border-amber-200">
+                <span className="text-amber-700 dark:text-amber-400">繳費截止日</span>
+                <span className="font-medium text-amber-700 dark:text-amber-400">
+                  {new Date((detail as any).sinopacInfo.expireDate).toLocaleDateString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit' })}
+                </span>
+              </div>
+            )}
+            {/* ATM 轉帳資訊 */}
+            <div className="bg-white dark:bg-purple-900/40 rounded border border-purple-200 p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-foreground">▸ ATM 轉帳 / 網路銀行</p>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">銀行代碼</span>
+                <span className="font-mono font-semibold">807 永豐商業銀行</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">帳號</span>
+                <span className="font-mono font-semibold">輸入上方 14 碼虛擬帳號</span>
+              </div>
+            </div>
+            {/* 臨櫃付款資訊 */}
+            <div className="bg-white dark:bg-purple-900/40 rounded border border-purple-200 p-3 space-y-1.5">
+              <p className="text-xs font-semibold text-foreground">▸ 各銀行臨櫃付款</p>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">銀行代碼</span>
+                <span className="font-mono font-semibold">807 永豐商業銀行</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">分行代號</span>
+                <span className="font-mono font-semibold">021 台北分行</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">帳號名稱</span>
+                <span className="font-semibold">豐收款服務專戶</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">帳號號碼</span>
+                <span className="font-mono font-semibold">填寫上方虛擬帳號</span>
+              </div>
+            </div>
+            <p className="text-xs text-purple-700 dark:text-purple-400 mt-2">請於截止日前完成繳費，繳費完成後系統將自動更新集運單狀態。</p>
+          </div>
+        </div>
+      )}
+
       {/* Payment Proof */}
       {detail.paymentProof ? (
         <div className="border rounded-lg p-4">
