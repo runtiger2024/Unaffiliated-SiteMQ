@@ -2353,3 +2353,10 @@
 - [x] 修復 AES 加解密：hashId 改用 hex 解碼（64 hex chars → 32 bytes），解決 Invalid key length
 - [x] 實測確認：Order API 現在回傳 HTTP 400 E3501（路徑正確，內容錯誤為測試帳號無效）
 - [x] 撰寫 V49 Vitest 測試（38 個測試全部通過）
+
+## V50 修復豐收款 Invalid key length
+- [x] 實測確認：AES-256-CBC + utf8 key（32 bytes）→ HTTP 200 ✅
+- [x] 實測確認：AES-128-CBC + hex key（16 bytes）→ HTTP 400 E3501 ❌
+- [x] 修復 sinopac.ts：aes-128-cbc 改回 aes-256-cbc，hashId 改用 utf8 解碼（32 bytes）
+- [x] 更新 V49/V50 Vitest 測試（39 個測試全部通過）
+- [x] 存檔 Checkpoint

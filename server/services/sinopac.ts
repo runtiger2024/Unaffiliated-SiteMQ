@@ -5,8 +5,7 @@
  *
  * 加密流程：
  * 1. 取得 Nonce（POST /Nonce）
- * 2. HashID = XOR(A1,A2) + XOR(B1,B2)，轉大寫，作為 AES-256-CBC 金鑰
- * 3. IV = SHA256(Nonce) 的最後 16 個字元
+ // 2. HashID = XOR(A1,A2) + XOR(B1,B2)，轉大寫，作為 AES-256-CBC 金鑰（32 bytes UTF-8） * 3. IV = SHA256(Nonce) 的最後 16 個字元
  * 4. Sign = SHA256(第一層欄位升序排序 + Nonce + HashID)，轉大寫
  * 5. Message = AES-256-CBC 加密(JSON 訊息, HashID, IV)，輸出 HEX 大寫十六進位
  */
@@ -51,7 +50,10 @@ export async function getSinopacConfig() {
 }
 
 // ─── 計算 HashID（AES 金鑰）───
-// HashID = XOR(A1, A2) + XOR(B1, B2)，轉大寫，共 32 字元
+// HashID = XOR(A1, A2) + XOR(B1, B2)，轉大寫，共 32 hex chars
+// 作為 UTF-8 字串（32 bytes）使用 → AES-256-CBC 金鑰
+// 實測確認（2026-05-10）：AES-256-CBC + utf8 key → HTTP 200 ✅
+//                         AES-128-CBC + hex key  → HTTP 400 E3501 ❌
 export function computeHashID(a1: string, a2: string, b1: string, b2: string): string {
   const xorHex = (h1: string, h2: string): string => {
     const buf1 = Buffer.from(h1, "hex");
@@ -96,13 +98,14 @@ export function computeSign(
 
 // ─── AES-256-CBC 加密 ───
 // 豐收款 API 要求 Message 以 HEX 大寫格式傳送
-// 重要：hashId 是 64 個十六進位字元，必須以 hex 解碼為 32 bytes（AES-256 需要 32 bytes 金鑰）
+// 重要：hashId 是 32 個十六進位字元，作為 UTF-8 字串 = 32 bytes（AES-256 金鑰）
 // IV 是 16 個 ASCII 字元，直接作為 UTF-8 字串（= 16 bytes，符合 AES-CBC IV 長度）
+// 實測確認（2026-05-10）：AES-256-CBC + utf8 key → HTTP 200 ✅
 export function encryptAesCBC(plaintext: string, hashId: string, iv: string): string {
   const cipher = crypto.createCipheriv(
     "aes-256-cbc",
-    Buffer.from(hashId, "hex"),  // hashId: 64 hex chars → 32 bytes
-    Buffer.from(iv, "utf8")     // iv: 16 ASCII chars → 16 bytes
+    Buffer.from(hashId, "utf8"),  // hashId: 32 hex chars as UTF-8 → 32 bytes（AES-256 金鑰）
+    Buffer.from(iv, "utf8")      // iv: 16 ASCII chars → 16 bytes
   );
   let encrypted = cipher.update(plaintext, "utf8", "hex");
   encrypted += cipher.final("hex");
@@ -114,8 +117,8 @@ export function encryptAesCBC(plaintext: string, hashId: string, iv: string): st
 export function decryptAesCBC(ciphertext: string, hashId: string, iv: string): string {
   const decipher = crypto.createDecipheriv(
     "aes-256-cbc",
-    Buffer.from(hashId, "hex"),  // hashId: 64 hex chars → 32 bytes
-    Buffer.from(iv, "utf8")     // iv: 16 ASCII chars → 16 bytes
+    Buffer.from(hashId, "utf8"),  // hashId: 32 hex chars as UTF-8 → 32 bytes（AES-256 金鑰）
+    Buffer.from(iv, "utf8")      // iv: 16 ASCII chars → 16 bytes
   );
   let decrypted = decipher.update(ciphertext, "hex", "utf8");
   decrypted += decipher.final("utf8");
