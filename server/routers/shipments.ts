@@ -712,6 +712,11 @@ export const shipmentsRouter = router({
           }
         } catch (e) {
           console.error("[Sinopac Create] Error:", e);
+          // 豐收款建立訂單失敗時，拋出錯誤讓前端顯示
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: e instanceof Error ? e.message : "豐收款建立訂單失敗，請稍後再試",
+          });
         }
       }
 

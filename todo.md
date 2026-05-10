@@ -2329,3 +2329,12 @@
 - [x] 修復 shipments.ts create 程序：建立豐收款訂單後儲存 virtualAccount/expireDate 到 payments 表
 - [x] 修復 shipments.ts getById 程序：加入 sinopacInfo 查詢（從 payments 表讀取 vAccount/expireDate）
 - [x] 撰寫 V46 Vitest 測試（22 個測試全部通過）
+
+## V47 修復豐收款付款頁面跳轉問題
+- [x] 追蹤前端「前往豐收款」按鈕流程（Shipments.tsx createSinopacOrder mutation）
+- [x] 查看豐收款加解密範例頁面，確認加解密格式（HEX 大寫，非 Base64）
+- [x] 追蹤後端 createSinopacOrder 程序，確認 API 請求格式
+- [x] 修復 encryptAesCBC/decryptAesCBC：Base64 → HEX 大寫格式（官方規範）
+- [x] 修復 requestBody 加入 Version: 1.0.0 欄位
+- [x] 修復 shipments.ts Sinopac 錯誤改為拋出 TRPCError（不再靜默失敗）
+- [x] 撰寫 V47 Vitest 測試（28 個測試全部通過）

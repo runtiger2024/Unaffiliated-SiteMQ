@@ -8,7 +8,7 @@
  * 2. HashID = XOR(A1,A2) + XOR(B1,B2)，轉大寫，作為 AES-256-CBC 金鑰
  * 3. IV = SHA256(Nonce) 的最後 16 個字元
  * 4. Sign = SHA256(第一層欄位升序排序 + Nonce + HashID)，轉大寫
- * 5. Message = AES-256-CBC 加密(JSON 訊息, HashID, IV)，輸出 Base64
+ * 5. Message = AES-256-CBC 加密(JSON 訊息, HashID, IV)，輸出 HEX 大寫十六進位
  */
 import crypto from "crypto";
 import { getSettingByKey } from "../db";
@@ -90,25 +90,27 @@ export function computeSign(
 }
 
 // ─── AES-256-CBC 加密 ───
+// 豐收款 API 要求 Message 以 HEX 大寫格式傳送
 export function encryptAesCBC(plaintext: string, hashId: string, iv: string): string {
   const cipher = crypto.createCipheriv(
     "aes-256-cbc",
     Buffer.from(hashId, "utf8"),
     Buffer.from(iv, "utf8")
   );
-  let encrypted = cipher.update(plaintext, "utf8", "base64");
-  encrypted += cipher.final("base64");
-  return encrypted;
+  let encrypted = cipher.update(plaintext, "utf8", "hex");
+  encrypted += cipher.final("hex");
+  return encrypted.toUpperCase();
 }
 
 // ─── AES-256-CBC 解密 ───
+// 豐收款 API 回應的 Message 為 HEX 格式
 export function decryptAesCBC(ciphertext: string, hashId: string, iv: string): string {
   const decipher = crypto.createDecipheriv(
     "aes-256-cbc",
     Buffer.from(hashId, "utf8"),
     Buffer.from(iv, "utf8")
   );
-  let decrypted = decipher.update(ciphertext, "base64", "utf8");
+  let decrypted = decipher.update(ciphertext, "hex", "utf8");
   decrypted += decipher.final("utf8");
   return decrypted;
 }
@@ -147,6 +149,7 @@ async function callSinopacAPI(
   const message = encryptAesCBC(JSON.stringify(payload), hashId, iv);
 
   const requestBody = {
+    Version: "1.0.0",
     ShopNo: shopNo,
     APIService: service,
     Sign: sign,
@@ -155,6 +158,8 @@ async function callSinopacAPI(
   };
 
   console.log(`[Sinopac DEBUG] Service: ${service} | ShopNo: ${shopNo} | Mode: ${config.mode}`);
+  console.log(`[Sinopac DEBUG] Sign: ${sign}`);
+  console.log(`[Sinopac DEBUG] Message (first 40): ${message.substring(0, 40)}...`);
 
   const res = await fetch(`${baseUrl}/Order`, {
     method: "POST",

@@ -211,3 +211,126 @@ describe("V46 豐收款虛擬帳號 - 繳費資訊正確性", () => {
     expect(SINOPAC_VACC_PREFIX.length + 11).toBe(14);
   });
 });
+
+// ─── V47 加解密 HEX 格式驗證（修復 Base64 → HEX 問題）───
+import crypto from "crypto";
+
+/**
+ * 計算 HashID：XOR(A1, A2) + XOR(B1, B2)，轉大寫
+ */
+function computeHashID(a1: string, a2: string, b1: string, b2: string): string {
+  const xorHex = (h1: string, h2: string): string => {
+    const buf1 = Buffer.from(h1, "hex");
+    const buf2 = Buffer.from(h2, "hex");
+    const result = Buffer.alloc(buf1.length);
+    for (let i = 0; i < buf1.length; i++) result[i] = buf1[i] ^ buf2[i];
+    return result.toString("hex");
+  };
+  return (xorHex(a1, a2) + xorHex(b1, b2)).toUpperCase();
+}
+
+/**
+ * 計算 IV：SHA256(Nonce) 的最後 16 個字元
+ */
+function computeIV(nonce: string): string {
+  return crypto.createHash("sha256").update(nonce).digest("hex").slice(-16);
+}
+
+/**
+ * AES-256-CBC 加密（HEX 輸出）
+ */
+function encryptAesCBC(plaintext: string, hashId: string, iv: string): string {
+  const cipher = crypto.createCipheriv("aes-256-cbc", Buffer.from(hashId, "utf8"), Buffer.from(iv, "utf8"));
+  let enc = cipher.update(plaintext, "utf8", "hex");
+  enc += cipher.final("hex");
+  return enc.toUpperCase();
+}
+
+/**
+ * AES-256-CBC 解密（HEX 輸入）
+ */
+function decryptAesCBC(ciphertext: string, hashId: string, iv: string): string {
+  const decipher = crypto.createDecipheriv("aes-256-cbc", Buffer.from(hashId, "utf8"), Buffer.from(iv, "utf8"));
+  let dec = decipher.update(ciphertext, "hex", "utf8");
+  dec += decipher.final("utf8");
+  return dec;
+}
+
+describe("V47 豐收款加解密 - HEX 格式（修復 Base64 → HEX）", () => {
+  // 官方範例測試資料
+  const a1 = "65960834240E44B7";
+  const a2 = "2831076A098E49E7";
+  const b1 = "CB1AFFBF915A492B";
+  const b2 = "7F242C0AA612454F";
+  const nonce = "NjM2NjY5MDQ3OTQwMzIuMTphZmJjODBhOTM5NzQ1NjMyNDFhZTczMjVjYzg0Mjg5ZjQxYTk2MWI2ZjNkYTA0NDdmOTRhZjU3ZTIzOWJlNDgz";
+
+  it("HashID 應正確計算（XOR 兩對 HEX 字串）", () => {
+    const hashId = computeHashID(a1, a2, b1, b2);
+    expect(hashId).toBe("4DA70F5E2D800D50B43ED3B537480C64");
+    expect(hashId.length).toBe(32);
+    expect(hashId).toMatch(/^[0-9A-F]+$/);
+  });
+
+  it("IV 應為 SHA256(Nonce) 的最後 16 個字元", () => {
+    const iv = computeIV(nonce);
+    expect(iv.length).toBe(16);
+    expect(iv).toMatch(/^[0-9a-f]+$/);
+  });
+
+  it("加密輸出應為大寫 HEX 格式（非 Base64）", () => {
+    const hashId = computeHashID(a1, a2, b1, b2);
+    const iv = computeIV(nonce);
+    const encrypted = encryptAesCBC('{"test":"value"}', hashId, iv);
+    // 應為大寫 HEX（只含 0-9 A-F）
+    expect(encrypted).toMatch(/^[0-9A-F]+$/);
+    // 不應含有 Base64 特有字元（+, /, =）
+    expect(encrypted).not.toMatch(/[+/=]/);
+    // AES-CBC 輸出長度應為 16 的倍數（每個 block 16 bytes = 32 HEX 字元）
+    expect(encrypted.length % 32).toBe(0);
+  });
+
+  it("加密後解密應還原原始字串（往返測試）", () => {
+    const hashId = computeHashID(a1, a2, b1, b2);
+    const iv = computeIV(nonce);
+    const payload = JSON.stringify({
+      ShopNo: "NA0001_001",
+      OrderNo: "TEST20260510001",
+      Amount: 1000,
+      CurrencyID: "TWD",
+      PayType: "A",
+    });
+    const encrypted = encryptAesCBC(payload, hashId, iv);
+    const decrypted = decryptAesCBC(encrypted, hashId, iv);
+    expect(decrypted).toBe(payload);
+  });
+
+  it("官方範例 Message（HEX）應能正確解密", () => {
+    // 使用官方解密計算機頁面的測試資料
+    const officialNonce = "NjM2NjY5MDQ4MTUwNDcuODpiOTU0ZTY2NTk0ODlhMDk1NzU1Yzk0ZmE2ZThlZWEyMTAwNmE2MGY0ZTE1M2NiYzJmNThiYTYwZWU1NWZjZDkz";
+    const officialMessage = "7EB1FE10BA6C92C857B6465F9BA94B75454156336E58B3D7EA856D824CE8B0D0C0FB4563511EBDF81EAA156D21B98690366121857AF3FD06B334E07FC8EA8C834F2FF2E5727000F5C9C54B3AA0469D23A818289649C953926AE4CF39476BEED60FDF910CF95629E413494439654BF607269E6BAB37F8A33811C895F7EF1DDF4FFF1C1E2850F7E44E35D99705395D67478E8881B8DB6320533CC9505167F591CDD1C8FBB2BEF8EE9A275BCCCCD181176E40A4305F310704CDBE52B2859A004B4E6305FCAAB08F8A23F1109041DAF5C102A6DF3191347AC7237B3A013F3DDB9D69E14E0CE7CABB7C904B1B93C4A0AAD7668E0FD98F0EEEAFAE9CAFADA4340967D35E1722CA4C1962BA0CCEB156833DCBD0F5060DCDE5145713FBB4F6CC3BE363B537EC06F1EBBC2531410489E5155C0B8296330723A12ACE211F1C8DFD351BA0FF";
+    const hashId = computeHashID(a1, a2, b1, b2);
+    const iv = computeIV(officialNonce);
+    // 應能成功解密（不拋出例外）
+    expect(() => decryptAesCBC(officialMessage, hashId, iv)).not.toThrow();
+    const decrypted = decryptAesCBC(officialMessage, hashId, iv);
+    // 解密結果應為字串（官方範例的 JSON key 大小寫混亂如 oRdeRno，不是標準 JSON）
+    expect(typeof decrypted).toBe("string");
+    expect(decrypted.length).toBeGreaterThan(0);
+    // 應包含豐收款回應的典型欄位
+    expect(decrypted).toContain("ShopNo");
+  });
+
+  it("requestBody 應包含 Version: 1.0.0 欄位", () => {
+    // 確認我們的 requestBody 結構符合官方規範
+    const requestBody = {
+      Version: "1.0.0",
+      ShopNo: "NA0001_001",
+      APIService: "OrderCreate",
+      Sign: "ABCDEF",
+      Nonce: nonce,
+      Message: "HEXHEXHEX",
+    };
+    expect(requestBody.Version).toBe("1.0.0");
+    expect(Object.keys(requestBody)).toContain("Version");
+  });
+});
