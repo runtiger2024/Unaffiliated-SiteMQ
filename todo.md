@@ -2338,3 +2338,10 @@
 - [x] 修復 requestBody 加入 Version: 1.0.0 欄位
 - [x] 修復 shipments.ts Sinopac 錯誤改為拋出 TRPCError（不再靜默失敗）
 - [x] 撰寫 V47 Vitest 測試（28 個測試全部通過）
+
+## V48 修復豐收款 HTTP 401 認證錯誤
+- [x] 查看 sinopac.ts getNonce 和 callSinopacAPI Header 設定
+- [x] 確認 X-Key Header 格式和 GetNonce 請求格式
+- [x] 修復 SINOPAC_API baseUrl：移除錯誤的 /funBIZ/QPay.WebAPI 前置路徑（導致 404）
+- [x] 修復 getNonce 函式：加入 xkey 參數，Nonce 請求也帶 X-Key Header
+- [x] 撰寫 V48 Vitest 測試（33 個測試全部通過）

@@ -14,9 +14,11 @@ import crypto from "crypto";
 import { getSettingByKey } from "../db";
 
 // ─── API 端點 ───
+// 正確路徑：/api（不含 /funBIZ/QPay.WebAPI）
+// 驗證：/api/Nonce → 403（認證失敗），/funBIZ/QPay.WebAPI/api/Nonce → 404（路徑不存在）
 const SINOPAC_API = {
-  test: "https://apisbx.sinopac.com/funBIZ/QPay.WebAPI/api",
-  production: "https://api.sinopac.com/funBIZ/QPay.WebAPI/api",
+  test: "https://apisbx.sinopac.com/api",
+  production: "https://api.sinopac.com/api",
 };
 
 // ─── 取得豐收款設定 ───
@@ -116,14 +118,19 @@ export function decryptAesCBC(ciphertext: string, hashId: string, iv: string): s
 }
 
 // ─── 取得 Nonce ───
-export async function getNonce(shopNo: string, baseUrl: string): Promise<string> {
+// Nonce 端點也需要 X-Key Header 進行認證
+export async function getNonce(shopNo: string, baseUrl: string, xkey: string): Promise<string> {
   const res = await fetch(`${baseUrl}/Nonce`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-Key": xkey,
+    },
     body: JSON.stringify({ ShopNo: shopNo }),
   });
   if (!res.ok) {
-    throw new Error(`豐收款 Nonce 取得失敗：HTTP ${res.status}`);
+    const errText = await res.text().catch(() => "");
+    throw new Error(`豐收款 Nonce 取得失敗：HTTP ${res.status} - ${errText.substring(0, 200)}`);
   }
   const text = await res.text();
   // Nonce API 直接回傳字串（非 JSON）
@@ -142,7 +149,7 @@ async function callSinopacAPI(
     throw new Error("豐收款尚未設定，請至管理後台「系統設定 → 金流 API 設定」完成設定");
   }
 
-  const nonce = await getNonce(shopNo, baseUrl);
+  const nonce = await getNonce(shopNo, baseUrl, config.xkey);
   const hashId = computeHashID(a1, a2, b1, b2);
   const iv = computeIV(nonce);
   const sign = computeSign(payload, nonce, hashId);

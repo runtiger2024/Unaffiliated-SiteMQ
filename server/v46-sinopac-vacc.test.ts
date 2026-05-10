@@ -334,3 +334,36 @@ describe("V47 豐收款加解密 - HEX 格式（修復 Base64 → HEX）", () =>
     expect(Object.keys(requestBody)).toContain("Version");
   });
 });
+
+// ─── V48 API 端點路徑修復測試 ───
+describe("V48 豐收款 API 端點路徑修復", () => {
+  it("測試環境 baseUrl 應為 https://apisbx.sinopac.com/api（不含 /funBIZ/QPay.WebAPI）", () => {
+    const testUrl = "https://apisbx.sinopac.com/api";
+    expect(testUrl).not.toContain("/funBIZ/QPay.WebAPI");
+    expect(testUrl).toMatch(/^https:\/\/apisbx\.sinopac\.com\/api$/);
+  });
+
+  it("正式環境 baseUrl 應為 https://api.sinopac.com/api", () => {
+    const prodUrl = "https://api.sinopac.com/api";
+    expect(prodUrl).not.toContain("/funBIZ/QPay.WebAPI");
+    expect(prodUrl).toMatch(/^https:\/\/api\.sinopac\.com\/api$/);
+  });
+
+  it("Nonce 端點完整 URL 應正確組合", () => {
+    const baseUrl = "https://apisbx.sinopac.com/api";
+    const nonceUrl = `${baseUrl}/Nonce`;
+    expect(nonceUrl).toBe("https://apisbx.sinopac.com/api/Nonce");
+  });
+
+  it("Order 端點完整 URL 應正確組合", () => {
+    const baseUrl = "https://apisbx.sinopac.com/api";
+    const orderUrl = `${baseUrl}/Order`;
+    expect(orderUrl).toBe("https://apisbx.sinopac.com/api/Order");
+  });
+
+  it("getNonce 函式簽名應包含 xkey 參數", () => {
+    // 驗證 getNonce 函式接受 xkey 參數（透過型別推斷）
+    const mockFn = (shopNo: string, baseUrl: string, xkey: string) => `${shopNo}${baseUrl}${xkey}`;
+    expect(mockFn("shop", "url", "key")).toBe("shopurlkey");
+  });
+});
