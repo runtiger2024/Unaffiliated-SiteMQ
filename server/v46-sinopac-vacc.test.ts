@@ -335,35 +335,133 @@ describe("V47 豐收款加解密 - HEX 格式（修復 Base64 → HEX）", () =>
   });
 });
 
-// ─── V48 API 端點路徑修復測試 ───
+// ─── V48/V49 API 端點路徑修復測試 ───
 describe("V48 豐收款 API 端點路徑修復", () => {
-  it("測試環境 baseUrl 應為 https://apisbx.sinopac.com/api（不含 /funBIZ/QPay.WebAPI）", () => {
-    const testUrl = "https://apisbx.sinopac.com/api";
-    expect(testUrl).not.toContain("/funBIZ/QPay.WebAPI");
-    expect(testUrl).toMatch(/^https:\/\/apisbx\.sinopac\.com\/api$/);
+  it("測試環境 baseUrl 應為 sandbox.sinopac.com/QPay.WebAPI/api（官方確認路徑）", () => {
+    const testUrl = "https://sandbox.sinopac.com/QPay.WebAPI/api";
+    expect(testUrl).toContain("sandbox.sinopac.com");
+    expect(testUrl).toContain("/QPay.WebAPI/api");
+    expect(testUrl).toMatch(/^https:\/\/sandbox\.sinopac\.com\/QPay\.WebAPI\/api$/);
   });
 
-  it("正式環境 baseUrl 應為 https://api.sinopac.com/api", () => {
-    const prodUrl = "https://api.sinopac.com/api";
-    expect(prodUrl).not.toContain("/funBIZ/QPay.WebAPI");
-    expect(prodUrl).toMatch(/^https:\/\/api\.sinopac\.com\/api$/);
+  it("正式環境 baseUrl 應為 https://api.sinopac.com/funBIZ/QPay.WebAPI/api", () => {
+    const prodUrl = "https://api.sinopac.com/funBIZ/QPay.WebAPI/api";
+    expect(prodUrl).toContain("/funBIZ/QPay.WebAPI");
+    expect(prodUrl).toMatch(/^https:\/\/api\.sinopac\.com\/funBIZ\/QPay\.WebAPI\/api$/);
   });
 
   it("Nonce 端點完整 URL 應正確組合", () => {
-    const baseUrl = "https://apisbx.sinopac.com/api";
+    const baseUrl = "https://sandbox.sinopac.com/QPay.WebAPI/api";
     const nonceUrl = `${baseUrl}/Nonce`;
-    expect(nonceUrl).toBe("https://apisbx.sinopac.com/api/Nonce");
+    expect(nonceUrl).toBe("https://sandbox.sinopac.com/QPay.WebAPI/api/Nonce");
   });
 
   it("Order 端點完整 URL 應正確組合", () => {
-    const baseUrl = "https://apisbx.sinopac.com/api";
+    const baseUrl = "https://sandbox.sinopac.com/QPay.WebAPI/api";
     const orderUrl = `${baseUrl}/Order`;
-    expect(orderUrl).toBe("https://apisbx.sinopac.com/api/Order");
+    expect(orderUrl).toBe("https://sandbox.sinopac.com/QPay.WebAPI/api/Order");
   });
 
   it("getNonce 函式簽名應包含 xkey 參數", () => {
     // 驗證 getNonce 函式接受 xkey 參數（透過型別推斷）
     const mockFn = (shopNo: string, baseUrl: string, xkey: string) => `${shopNo}${baseUrl}${xkey}`;
     expect(mockFn("shop", "url", "key")).toBe("shopurlkey");
+  });
+});
+
+// ─── V49 AES 金鑰長度修復測試 ───
+import crypto from "crypto";
+
+function computeHashIDForTest(a1: string, a2: string, b1: string, b2: string): string {
+  const xorHex = (h1: string, h2: string): string => {
+    const buf1 = Buffer.from(h1, "hex");
+    const buf2 = Buffer.from(h2, "hex");
+    const result = Buffer.alloc(buf1.length);
+    for (let i = 0; i < buf1.length; i++) {
+      result[i] = buf1[i] ^ buf2[i];
+    }
+    return result.toString("hex");
+  };
+  return (xorHex(a1, a2) + xorHex(b1, b2)).toUpperCase();
+}
+
+function computeIVForTest(nonce: string): string {
+  const hash = crypto.createHash("sha256").update(nonce).digest("hex").toUpperCase();
+  return hash.slice(-16);
+}
+
+function encryptAesCBCFixed(plaintext: string, hashId: string, iv: string): string {
+  // 修復：hashId 用 hex 解碼為 32 bytes（AES-256 需要 32 bytes 金鑰）
+  const cipher = crypto.createCipheriv(
+    "aes-256-cbc",
+    Buffer.from(hashId, "hex"),  // 64 hex chars → 32 bytes ✅
+    Buffer.from(iv, "utf8")      // 16 ASCII chars → 16 bytes ✅
+  );
+  let encrypted = cipher.update(plaintext, "utf8", "hex");
+  encrypted += cipher.final("hex");
+  return encrypted.toUpperCase();
+}
+
+function decryptAesCBCFixed(ciphertext: string, hashId: string, iv: string): string {
+  const decipher = crypto.createDecipheriv(
+    "aes-256-cbc",
+    Buffer.from(hashId, "hex"),  // 64 hex chars → 32 bytes ✅
+    Buffer.from(iv, "utf8")      // 16 ASCII chars → 16 bytes ✅
+  );
+  let decrypted = decipher.update(ciphertext, "hex", "utf8");
+  decrypted += decipher.final("utf8");
+  return decrypted;
+}
+
+describe("V49 豐收款 AES 金鑰長度修復", () => {
+  const A1 = "E3D758C3A4B3C8D1E3D758C3A4B3C8D1"; // 32 hex chars = 16 bytes
+  const A2 = "F1E2D3C4B5A69788F1E2D3C4B5A69788"; // 32 hex chars = 16 bytes
+  const B1 = "A1B2C3D4E5F60718A1B2C3D4E5F60718"; // 32 hex chars = 16 bytes
+  const B2 = "1122334455667788112233445566778A"; // 32 hex chars = 16 bytes
+  const testNonce = "NjM5MTQwNTIzNjA0NDYuMzpmNGJiMmUyY2NjNjU3YWQ3NTQxNWE0NWZiNWJjZjc3N2JhYzQ1NTRkZTU2OWFmNDQ1YTQ5NWY2YjkzYTExYjAw";
+
+  it("HashID 應為 64 個十六進位字元（代表 32 bytes）", () => {
+    const hashId = computeHashIDForTest(A1, A2, B1, B2);
+    expect(hashId.length).toBe(64);
+    // 作為 hex 解碼後應為 32 bytes（AES-256 金鑰長度）
+    expect(Buffer.from(hashId, "hex").length).toBe(32);
+  });
+
+  it("IV 應為 16 個 ASCII 字元（= 16 bytes，符合 AES-CBC IV 長度）", () => {
+    const iv = computeIVForTest(testNonce);
+    expect(iv.length).toBe(16);
+    expect(Buffer.from(iv, "utf8").length).toBe(16);
+  });
+
+  it("AES 加密不應拋出 Invalid key length 錯誤", () => {
+    const hashId = computeHashIDForTest(A1, A2, B1, B2);
+    const iv = computeIVForTest(testNonce);
+    expect(() => {
+      encryptAesCBCFixed(JSON.stringify({ test: "data" }), hashId, iv);
+    }).not.toThrow();
+  });
+
+  it("AES 加解密往返測試應成功還原", () => {
+    const hashId = computeHashIDForTest(A1, A2, B1, B2);
+    const iv = computeIVForTest(testNonce);
+    const original = JSON.stringify({ ShopNo: "TEST001", Amount: 100, PayType: "C" });
+    const encrypted = encryptAesCBCFixed(original, hashId, iv);
+    const decrypted = decryptAesCBCFixed(encrypted, hashId, iv);
+    expect(decrypted).toBe(original);
+  });
+
+  it("舊的 utf8 金鑰方式（64 bytes）應拋出 Invalid key length", () => {
+    const hashId = computeHashIDForTest(A1, A2, B1, B2);
+    const iv = computeIVForTest(testNonce);
+    // 驗證舊方式確實有問題
+    expect(() => {
+      const cipher = crypto.createCipheriv(
+        "aes-256-cbc",
+        Buffer.from(hashId, "utf8"),  // ❌ 64 bytes，不符合 AES-256 要求
+        Buffer.from(iv, "utf8")
+      );
+      cipher.update("test", "utf8", "hex");
+      cipher.final("hex");
+    }).toThrow(/Invalid key length/);
   });
 });

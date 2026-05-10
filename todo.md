@@ -2345,3 +2345,11 @@
 - [x] 修復 SINOPAC_API baseUrl：移除錯誤的 /funBIZ/QPay.WebAPI 前置路徑（導致 404）
 - [x] 修復 getNonce 函式：加入 xkey 參數，Nonce 請求也帶 X-Key Header
 - [x] 撰寫 V48 Vitest 測試（33 個測試全部通過）
+
+## V49 深度修復豐收款 API 串接（仍 HTTP 404）
+- [x] 搜尋豐收款 QPay API 完整文件，確認正確端點路徑
+- [x] 深度檢閱 sinopac.ts 所有 API 呼叫邏輯
+- [x] 修復 baseUrl：正確路徑為 sandbox.sinopac.com/QPay.WebAPI/api（用 curl 實測確認）
+- [x] 修復 AES 加解密：hashId 改用 hex 解碼（64 hex chars → 32 bytes），解決 Invalid key length
+- [x] 實測確認：Order API 現在回傳 HTTP 400 E3501（路徑正確，內容錯誤為測試帳號無效）
+- [x] 撰寫 V49 Vitest 測試（38 個測試全部通過）

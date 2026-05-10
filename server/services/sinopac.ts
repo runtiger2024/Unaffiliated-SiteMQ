@@ -14,11 +14,14 @@ import crypto from "crypto";
 import { getSettingByKey } from "../db";
 
 // ─── API 端點 ───
-// 正確路徑：/api（不含 /funBIZ/QPay.WebAPI）
-// 驗證：/api/Nonce → 403（認證失敗），/funBIZ/QPay.WebAPI/api/Nonce → 404（路徑不存在）
+// 官方文件確認（developer.sinopac.com）：
+//   主要測試環境：https://sandbox.sinopac.com/QPay.WebAPI/api/
+//   備援測試環境：https://apisbx.sinopac.com/funBIZ/QPay.WebAPI/api/
+//   正式環境：    https://api.sinopac.com/funBIZ/QPay.WebAPI/api/
+// curl 驗證：sandbox.sinopac.com/QPay.WebAPI/api/Nonce → 200 ✅
 const SINOPAC_API = {
-  test: "https://apisbx.sinopac.com/api",
-  production: "https://api.sinopac.com/api",
+  test: "https://sandbox.sinopac.com/QPay.WebAPI/api",
+  production: "https://api.sinopac.com/funBIZ/QPay.WebAPI/api",
 };
 
 // ─── 取得豐收款設定 ───
@@ -93,11 +96,13 @@ export function computeSign(
 
 // ─── AES-256-CBC 加密 ───
 // 豐收款 API 要求 Message 以 HEX 大寫格式傳送
+// 重要：hashId 是 64 個十六進位字元，必須以 hex 解碼為 32 bytes（AES-256 需要 32 bytes 金鑰）
+// IV 是 16 個 ASCII 字元，直接作為 UTF-8 字串（= 16 bytes，符合 AES-CBC IV 長度）
 export function encryptAesCBC(plaintext: string, hashId: string, iv: string): string {
   const cipher = crypto.createCipheriv(
     "aes-256-cbc",
-    Buffer.from(hashId, "utf8"),
-    Buffer.from(iv, "utf8")
+    Buffer.from(hashId, "hex"),  // hashId: 64 hex chars → 32 bytes
+    Buffer.from(iv, "utf8")     // iv: 16 ASCII chars → 16 bytes
   );
   let encrypted = cipher.update(plaintext, "utf8", "hex");
   encrypted += cipher.final("hex");
@@ -109,8 +114,8 @@ export function encryptAesCBC(plaintext: string, hashId: string, iv: string): st
 export function decryptAesCBC(ciphertext: string, hashId: string, iv: string): string {
   const decipher = crypto.createDecipheriv(
     "aes-256-cbc",
-    Buffer.from(hashId, "utf8"),
-    Buffer.from(iv, "utf8")
+    Buffer.from(hashId, "hex"),  // hashId: 64 hex chars → 32 bytes
+    Buffer.from(iv, "utf8")     // iv: 16 ASCII chars → 16 bytes
   );
   let decrypted = decipher.update(ciphertext, "hex", "utf8");
   decrypted += decipher.final("utf8");
@@ -118,13 +123,14 @@ export function decryptAesCBC(ciphertext: string, hashId: string, iv: string): s
 }
 
 // ─── 取得 Nonce ───
-// Nonce 端點也需要 X-Key Header 進行認證
+// 官方 PHP 範例確認：Nonce 請求不需要 X-Key Header
+// Nonce 回應格式：{ "Nonce": "<Base64 字串>" }
+// 直接使用 Base64 字串（不解碼）作為 Nonce 計算 IV 和 Sign
 export async function getNonce(shopNo: string, baseUrl: string, xkey: string): Promise<string> {
   const res = await fetch(`${baseUrl}/Nonce`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Key": xkey,
     },
     body: JSON.stringify({ ShopNo: shopNo }),
   });
@@ -132,9 +138,14 @@ export async function getNonce(shopNo: string, baseUrl: string, xkey: string): P
     const errText = await res.text().catch(() => "");
     throw new Error(`豐收款 Nonce 取得失敗：HTTP ${res.status} - ${errText.substring(0, 200)}`);
   }
-  const text = await res.text();
-  // Nonce API 直接回傳字串（非 JSON）
-  return text.trim().replace(/^"|"$/g, "");
+  const responseJson = await res.json();
+  // Nonce API 回應 JSON：{ Nonce: "<Base64 字串>" }
+  // 直接使用 Base64 字串（不解碼），官方 PHP 範例也是直接使用
+  const nonce = responseJson?.Nonce;
+  if (!nonce) {
+    throw new Error(`豐收款 Nonce 回應格式錯誤：${JSON.stringify(responseJson)}`);
+  }
+  return String(nonce);
 }
 
 // ─── 呼叫豐收款 API ───
@@ -273,9 +284,10 @@ export async function createSinopacOrder(
   }
 
   // 付款頁面 URL
+  // 官方文件確認：沙盒使用 sandbox.sinopac.com，正式使用 api.sinopac.com
   const payUrl = config.mode === "production"
     ? `https://api.sinopac.com/funBIZ/QPay.WebAPI/Pay?PayToken=${result.PayToken}`
-    : `https://apisbx.sinopac.com/funBIZ/QPay.WebAPI/Pay?PayToken=${result.PayToken}`;
+    : `https://sandbox.sinopac.com/QPay.WebAPI/Pay?PayToken=${result.PayToken}`;
 
   return {
     payToken: result.PayToken || "",
