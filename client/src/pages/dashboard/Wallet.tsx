@@ -43,7 +43,7 @@ function WalletContent() {
   const [showDeposit, setShowDeposit] = useState(false);
   const [showDisclaimerDialog, setShowDisclaimerDialog] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
-  const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS">("BANK_TRANSFER");
+  const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("BANK_TRANSFER");
   const [depositAmount, setDepositAmount] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
@@ -66,9 +66,12 @@ function WalletContent() {
   const walletEnabled: boolean = featureConfig.walletEnabled !== false;
   const ecpayEnabled: boolean = featureConfig.ecpayEnabled !== false;
   const newebpayEnabled: boolean = featureConfig.newebpayEnabled === true;
+  const sinopacEnabled: boolean = featureConfig.sinopacEnabled === true;
   const ecpayFeeRate: number = Number(featureConfig.ecpayFeeRate ?? 0.03);
   // 藍新手續費率：讀取 newebpayFeeRate，若未設定則預設與綠界相同
   const newebpayFeeRate: number = Number(featureConfig.newebpayFeeRate ?? ecpayFeeRate);
+  // 豐收款手續費率：讀取 sinopacFeeRate，若未設定則預設與綠界相同
+  const sinopacFeeRate: number = Number(featureConfig.sinopacFeeRate ?? ecpayFeeRate);
 
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   const { data: transactions, isLoading: txLoading } = trpc.wallet.transactions.useQuery({ page, limit: 20, type: txFilter }, { enabled: walletEnabled });
@@ -99,10 +102,11 @@ function WalletContent() {
   }, [utils]);
   const isEcpayMethod = depositMethod.startsWith("ECPAY_");
   const isNewebpayMethod = depositMethod.startsWith("NEWEBPAY_");
-  const isOnlinePayment = isEcpayMethod || isNewebpayMethod;
+  const isSinopacMethod = depositMethod.startsWith("SINOPAC_");
+  const isOnlinePayment = isEcpayMethod || isNewebpayMethod || isSinopacMethod;
   const parsedAmount = parseFloat(depositAmount) || 0;
   // 依付款方式選擇對應的手續費率
-  const activeFeeRate = isNewebpayMethod ? newebpayFeeRate : ecpayFeeRate;
+  const activeFeeRate = isNewebpayMethod ? newebpayFeeRate : isSinopacMethod ? sinopacFeeRate : ecpayFeeRate;
   const ecpayFee = isOnlinePayment ? Math.round(parsedAmount * activeFeeRate) : 0;
   // 確保 totalAmount 為整數（藍新規格：Amt 必須為正整數）
   const totalAmount = Math.round(parsedAmount + ecpayFee);
@@ -135,6 +139,21 @@ function WalletContent() {
         if (form) form.submit();
       } else {
         toast.error("無法建立綠界支付訂單");
+      }
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const sinopacDepositMutation = trpc.payment.createSinopacOrder.useMutation({
+    onSuccess: (data: any) => {
+      if (data?.payUrl) {
+        // 豐收款信用卡：直接跳轉到付款頁面
+        window.location.href = data.payUrl;
+      } else if (data?.virtualAccount) {
+        // 豐收款號號轉帳：顯示號號帳號
+        toast.success(`號號帳號已產生：${data.virtualAccount}，請於 ${data.expireDate ?? "3 天"} 內完成轉帳`);
+      } else {
+        toast.error("無法建立豐收款訂單");
       }
     },
     onError: (e) => toast.error(e.message),
@@ -199,6 +218,23 @@ function WalletContent() {
         itemName: `小跑豬錢包儲值 NT$${totalAmount}`,
         returnUrl,
         clientBackUrl,
+      });
+      return;
+    }
+
+    // Handle Sinopac (豐收款) payment methods
+    if (isSinopacMethod) {
+      const sinopacPayTypeMap: Record<string, "C" | "A"> = {
+        SINOPAC_CREDIT: "C",
+        SINOPAC_VACC: "A",
+      };
+      const payType = sinopacPayTypeMap[depositMethod] ?? "C";
+      sinopacDepositMutation.mutate({
+        amount: totalAmount,
+        relatedType: "wallet_topup",
+        payType,
+        itemDesc: `小跑豬錢包儲値 NT$${totalAmount}`,
+        origin: window.location.origin,
       });
       return;
     }
@@ -370,6 +406,10 @@ function WalletContent() {
                             { value: "NEWEBPAY_CREDIT", icon: Zap, label: "信用卡 (藍新)", desc: `加收 ${(newebpayFeeRate * 100).toFixed(0)}% 手續費`, group: "newebpay" },
                             // NEWEBPAY_VACC 和 NEWEBPAY_CVS 已隱藏，僅開放信用卡付款
                           ] : []),
+                          ...(sinopacEnabled ? [
+                            { value: "SINOPAC_CREDIT", icon: CreditCard, label: "信用卡 (豐收款)", desc: `加收 ${(sinopacFeeRate * 100).toFixed(0)}% 手續費`, group: "sinopac" },
+                            { value: "SINOPAC_VACC", icon: Building2, label: "號號轉帳 (豐收款)", desc: `加收 ${(sinopacFeeRate * 100).toFixed(0)}% 手續費`, group: "sinopac" },
+                          ] : []),
                         ].map(opt => (
                           <button
                             key={opt.value}
@@ -461,6 +501,20 @@ function WalletContent() {
                           <Zap className="h-4 w-4 flex-shrink-0" />藍新金流支付
                         </p>
                         <p className="text-blue-700 text-xs">使用藍新金流將加收 <strong>{(newebpayFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至藍新金流付款頁面，付款完成後錢包將自動儲入儲値金額（不含手續費）。</p>
+                      </div>
+                    )}
+
+                    {/* Sinopac notice */}
+                    {isSinopacMethod && (
+                      <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 text-sm">
+                        <p className="font-semibold text-purple-700 flex items-center gap-1.5 mb-1">
+                          <CreditCard className="h-4 w-4 flex-shrink-0" />永豐銀行豐收款
+                        </p>
+                        {depositMethod === "SINOPAC_CREDIT" ? (
+                          <p className="text-purple-700 text-xs">使用豐收款信用卡將加收 <strong>{(sinopacFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「前往付款」後將跳轉至永豐銀行付款頁面，付款完成後錢包將自動儲入儲値金額（不含手續費）。</p>
+                        ) : (
+                          <p className="text-purple-700 text-xs">使用豐收款號號轉帳將加收 <strong>{(sinopacFeeRate * 100).toFixed(0)}% 手續費</strong>，點擊「產生號號帳號」後將顯示號號轉帳帳號，請於期限內完成轉帳，入帳後錢包將自動更新。</p>
+                        )}
                       </div>
                     )}
 
@@ -560,9 +614,9 @@ function WalletContent() {
 
                     <DialogFooter>
                       <DialogClose asChild><Button variant="outline" type="button">{t("取消")}</Button></DialogClose>
-                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending || (depositMethod === "BANK_TRANSFER" && !proofPreview)}>
-                        {(depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-                        {depositMethod === "BANK_TRANSFER" ? "提交儲值申請" : isNewebpayMethod ? "前往藍新付款" : "前往綠界付款"}
+                      <Button type="submit" disabled={depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending || sinopacDepositMutation.isPending || (depositMethod === "BANK_TRANSFER" && !proofPreview)}>
+                        {(depositMutation.isPending || ecpayDepositMutation.isPending || newebpayDepositMutation.isPending || sinopacDepositMutation.isPending) && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                        {depositMethod === "BANK_TRANSFER" ? "提交儲値申請" : isNewebpayMethod ? "前往藍新付款" : isSinopacMethod ? (depositMethod === "SINOPAC_VACC" ? "產生號號帳號" : "前往豐收款付款") : "前往綠界付款"}
                       </Button>
                     </DialogFooter>
                   </form>

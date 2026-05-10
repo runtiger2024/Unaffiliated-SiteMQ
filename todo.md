@@ -2298,3 +2298,22 @@
 - [x] 集運單卡片列表：有手續費時顯示橙色「實付 NT$XXX」（hover 顯示費用明細），無手續費時顯示原有格式
 - [x] 管理端匯出 Excel：「費用」欄改為「集運費用」，新增「線上付款手續費」和「實付金額」兩欄
 - [x] 撰寫 V42 Vitest 測試（12 個測試案例全部通過）
+
+## V43 修復藍新金流付款成功後客戶端訂單仍顯示「尚未付款」
+- [ ] 追蹤藍新回調流程：notify URL 處理邏輯、狀態更新、前端同步
+- [ ] 找出客戶端付款後未刷新狀態的根本原因
+- [ ] 修復回調處理和前端狀態同步問題
+
+## V44 新增豐收款（永豐銀行）支付方式
+- [x] 建立 server/services/sinopac.ts 服務模組（AES-128-CBC 加解密、Sign 簽章、Nonce 取得、建立訂單、查詢付款狀態）
+- [x] 擴充 drizzle/schema.ts：paymentMethodEnum 加入 sinopac_credit / sinopac_vacc，payments 表加入 sinopacPayToken / sinopacVirtualAccount / sinopacExpireDate
+- [x] 執行 pnpm db:push 推送 Schema 變更到資料庫
+- [x] 建立 server/sinopacCallback.ts 回調路由（BackendURL 自動確認付款 + ReturnURL 導回結果頁）
+- [x] 掛載豐收款回調路由到 server/_core/index.ts（/api/sinopac/notify + /api/sinopac/return）
+- [x] server/routers/payment.ts 加入 createSinopacOrder 和 confirmSinopacPayment tRPC 程序
+- [x] server/routers/shipments.ts：preview 回傳 sinopacFeeRate，create 支援 SINOPAC_CREDIT / SINOPAC_VACC 付款方式（含手續費計算和訂單建立）
+- [x] client/src/pages/dashboard/Wallet.tsx 加入豐收款儲值選項（信用卡 / 虛擬帳號），含手續費顯示
+- [x] client/src/pages/dashboard/Shipments.tsx 加入豐收款付款按鈕、說明區塊、手續費顯示、前往付款邏輯
+- [x] client/src/pages/admin/AdminSettings.tsx 加入豐收款開關（sinopacEnabled）、手續費設定（sinopacFeeRate）
+- [x] client/src/pages/admin/AdminSettings.tsx PaymentApiSettingsTab 加入豐收款 API 金鑰設定（商店編號 / A1 / A2 / B1 / B2 / X-Key）
+- [x] 撰寫 V43 Vitest 測試（12 個測試案例全部通過：加解密、Sign 簽章、手續費計算、回調處理）

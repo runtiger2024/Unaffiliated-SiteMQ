@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer } from "lucide-react";
+import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer, Landmark } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
@@ -374,7 +374,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const [deliveryRate, setDeliveryRate] = useState(0);
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
-  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS">("TRANSFER");
+  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("TRANSFER");
   const [usePoints, setUsePoints] = useState(0);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyToClipboard = (text: string, field: string) => {
@@ -394,7 +394,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const { data: recipients } = trpc.recipients.list.useQuery();
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
-  const { ecpayEnabled, walletEnabled, newebpayEnabled } = (() => {
+  const { ecpayEnabled, walletEnabled, newebpayEnabled, sinopacEnabled } = (() => {
     try {
       const raw = (featureConfigSetting as { value?: unknown } | null | undefined)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
@@ -402,8 +402,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         ecpayEnabled: cfg?.ecpayEnabled !== false,
         walletEnabled: cfg?.walletEnabled !== false,
         newebpayEnabled: cfg?.newebpayEnabled === true,
+        sinopacEnabled: cfg?.sinopacEnabled === true,
       };
-    } catch { return { ecpayEnabled: true, walletEnabled: true, newebpayEnabled: false }; }
+    } catch { return { ecpayEnabled: true, walletEnabled: true, newebpayEnabled: false, sinopacEnabled: false }; }
   })();
   const { data: walletData } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)
@@ -526,6 +527,12 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             }
           }, 100);
         }
+        // If Sinopac payment, redirect to payment URL
+        if (result.sinopacResult?.paymentUrl) {
+          setTimeout(() => {
+            window.location.href = result.sinopacResult.paymentUrl;
+          }, 100);
+        }
       },
     });
   };
@@ -540,12 +547,15 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   // 計算線上支付手續費（從 preview API 取得手續費率）
   const isEcpayPayment = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
   const isNewebpayPayment = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
+  const isSinopacPayment = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod);
   const activeShipmentFeeRate = isNewebpayPayment
     ? Number((preview as any)?.newebpayFeeRate ?? 0.02)
+    : isSinopacPayment
+    ? Number((preview as any)?.sinopacFeeRate ?? 0.02)
     : isEcpayPayment
     ? Number((preview as any)?.ecpayFeeRate ?? 0.03)
     : 0;
-  const paymentGatewaySurcharge = (isEcpayPayment || isNewebpayPayment) && finalPayable > 0
+  const paymentGatewaySurcharge = (isEcpayPayment || isNewebpayPayment || isSinopacPayment) && finalPayable > 0
     ? Math.round(finalPayable * activeShipmentFeeRate)
     : 0;
   const totalPayableWithFee = finalPayable + paymentGatewaySurcharge;
@@ -1076,6 +1086,22 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   <p className="text-xs text-muted-foreground mt-1">藍新金流線上刷卡</p>
                 </button>}
                 {/* NewebPay VACC 和 CVS 已隱藏，僅開放信用卡付款 */}
+                {/* Sinopac Credit */}
+                {sinopacEnabled && <button type="button"
+                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_CREDIT" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
+                  onClick={() => setPaymentMethod("SINOPAC_CREDIT")}>
+                  <CreditCard className="h-5 w-5 mx-auto mb-1 text-purple-600" />
+                  信用卡 (豐收款)
+                  <p className="text-xs text-muted-foreground mt-1">永豐銀行線上刷卡</p>
+                </button>}
+                {/* Sinopac VACC */}
+                {sinopacEnabled && <button type="button"
+                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_VACC" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
+                  onClick={() => setPaymentMethod("SINOPAC_VACC")}>
+                  <Landmark className="h-5 w-5 mx-auto mb-1 text-purple-600" />
+                  ATM 轉帳 (豐收款)
+                  <p className="text-xs text-muted-foreground mt-1">永豐虛擬帳號轉帳</p>
+                </button>}
               </div>
 
               {/* Wallet insufficient */}
@@ -1166,6 +1192,19 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   <p className="text-blue-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
                 </div>
               )}
+
+              {/* Sinopac Info */}
+              {["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) && (
+                <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 text-xs space-y-1.5">
+                  <p className="font-semibold text-purple-700 flex items-center gap-1">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    永豐銀行豐收款安全支付
+                  </p>
+                  {paymentMethod === "SINOPAC_CREDIT" && <p className="text-purple-600">點擊「前往付款」後將跳轉至永豐銀行豐收款信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>}
+                  {paymentMethod === "SINOPAC_VACC" && <p className="text-purple-600">系統將產生永豐虛擬帳號，請於指定期限內至任意 ATM 轉帳，付款後自動確認。</p>}
+                  <p className="text-purple-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
+                </div>
+              )}
             </div>
 
             {/* Order Summary */}
@@ -1184,7 +1223,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               {paymentGatewaySurcharge > 0 && (
                 <div className="flex justify-between text-sm text-orange-600">
                   <span>
-                    {isNewebpayPayment ? "藍新金流" : "綠界"}手續費
+                    {isNewebpayPayment ? "藍新金流" : isSinopacPayment ? "豐收款" : "綠界"}手續費
                     <span className="text-xs text-muted-foreground ml-1">({(activeShipmentFeeRate * 100).toFixed(0)}%)</span>
                   </span>
                   <span className="font-mono">+NT$ {paymentGatewaySurcharge.toLocaleString()}</span>
@@ -1203,12 +1242,13 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <Button
                 onClick={handleSubmit}
                 disabled={createMutation.isPending || (paymentMethod === "WALLET" && finalPayable > walletBalance)}
-                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "bg-blue-600 hover:bg-blue-700" : ""}
+                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "bg-blue-600 hover:bg-blue-700" : ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) ? "bg-purple-600 hover:bg-purple-700" : ""}
               >
                 {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
                 {paymentMethod === "WALLET" ? "確認付款並提交" :
                  ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "前往綠界付款" :
                  ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "前往藍新付款" :
+                 ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) ? "前往豐收款付款" :
                  "提交訂單"}
               </Button>
             </div>

@@ -21,7 +21,7 @@ export const broadcastStatusEnum = pgEnum("broadcast_status", ["draft", "sending
 export const invoiceStatusEnum = pgEnum("invoice_status", ["issued", "voided", "allowance", "error"]);
 export const invoiceAllowanceStatusEnum = pgEnum("invoice_allowance_status", ["issued", "voided", "error"]);
 export const paymentRelatedTypeEnum = pgEnum("payment_related_type", ["shipment", "wallet_topup", "furniture"]);
-export const paymentMethodEnum = pgEnum("payment_method", ["credit_card", "atm", "cvs_code", "barcode", "transfer", "newebpay_credit", "newebpay_vacc", "newebpay_cvs"]);
+export const paymentMethodEnum = pgEnum("payment_method", ["credit_card", "atm", "cvs_code", "barcode", "transfer", "newebpay_credit", "newebpay_vacc", "newebpay_cvs", "sinopac_credit", "sinopac_vacc"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "paid", "failed", "refunded", "expired"]);
 export const bankTransferStatusEnum = pgEnum("bank_transfer_status", ["pending", "reviewing", "approved", "rejected"]);
 export const referralRewardTypeEnum = pgEnum("referral_reward_type", ["signup", "first_shipment", "shipment"]);
@@ -601,6 +601,9 @@ export const payments = pgTable(
     // ─── 藍新金流欄位 ───
     newebpayTradeNo: varchar("newebpayTradeNo", { length: 64 }),
     newebpayResponse: json("newebpayResponse").$type<any>(),
+    // ─── 豐收款（永豐銀行）欄位 ───
+    sinopacPayToken: varchar("sinopacPayToken", { length: 128 }),
+    sinopacResponse: json("sinopacResponse").$type<any>(),
     // ─── 付款平台識別 ───
     paymentGateway: varchar("paymentGateway", { length: 32 }).default("ecpay"),
     // ─── 前端 Origin（用於 ReturnURL redirect，解決前後端分離部署問題）───

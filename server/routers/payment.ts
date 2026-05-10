@@ -10,6 +10,7 @@ import {
 } from "../db";
 import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
 import { createNewebpayFormHtml } from "../services/newebpay";
+import { createSinopacOrder, querySinopacPayment, getSinopacConfig } from "../services/sinopac";
 import { storagePut } from "../storage";
 import crypto from "crypto";
 
@@ -28,6 +29,18 @@ async function isEcpayEnabled(): Promise<boolean> {
     return val?.ecpayEnabled !== false;
   } catch {
     return true;
+  }
+}
+
+/** 取得 feature_config 並回傳 sinopacEnabled 狀態（預設 false） */
+async function isSinopacEnabled(): Promise<boolean> {
+  try {
+    const raw = await getSettingByKey("feature_config");
+    if (!raw) return false;
+    const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
+    return val?.sinopacEnabled === true;
+  } catch {
+    return false;
   }
 }
 
@@ -273,6 +286,124 @@ export const paymentRouter = router({
     }))
     .query(async ({ ctx, input }) => {
       return listBankTransfers({ ...input, userId: ctx.user.id });
+    }),
+
+  // ─── 建立豐收款訂單 ───
+  createSinopacOrder: protectedProcedure
+    .input(z.object({
+      relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
+      relatedId: z.number().optional(),
+      amount: z.number().min(1),
+      payType: z.enum(["C", "A"]),  // C=信用卡, A=虛擬帳號
+      itemDesc: z.string(),
+      origin: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (!(await isSinopacEnabled())) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "豐收款功能目前已關閉，請改用其他付款方式" });
+      }
+
+      const merchantTradeNo = generateTradeNo();
+      const origin = input.origin.replace(/\/$/,  "");
+
+      // 付款方式對應
+      const methodMap: Record<string, "sinopac_credit" | "sinopac_vacc"> = {
+        C: "sinopac_credit",
+        A: "sinopac_vacc",
+      };
+
+      // 儲存付款記錄
+      const paymentId = await createPayment({
+        merchantTradeNo,
+        userId: ctx.user.id,
+        relatedType: input.relatedType,
+        relatedId: input.relatedId ?? null,
+        amount: String(input.amount),
+        paymentMethod: methodMap[input.payType],
+        status: "pending",
+        paymentGateway: "sinopac",
+        frontendOrigin: origin,
+      });
+
+      // 建立豐收款訂單
+      const result = await createSinopacOrder({
+        orderNo: merchantTradeNo,
+        amount: input.amount,
+        prdtName: input.itemDesc.substring(0, 50),
+        payType: input.payType,
+        returnUrl: `${origin}/api/sinopac/return`,
+        backendUrl: `${origin}/api/sinopac/notify`,
+        param1: merchantTradeNo,
+      });
+
+      // 儲存 PayToken
+      await updatePayment(paymentId, {
+        sinopacPayToken: result.payToken,
+      });
+
+      return {
+        paymentId,
+        merchantTradeNo,
+        payUrl: result.payUrl,
+        payToken: result.payToken,
+        virtualAccount: result.virtualAccount,
+        expireDate: result.expireDate,
+      };
+    }),
+
+  // ─── 前端主動確認豐收款付款狀態（備援機制）───
+  confirmSinopacPayment: publicProcedure
+    .input(z.object({
+      merchantTradeNo: z.string().min(1),
+    }))
+    .mutation(async ({ input }) => {
+      const payment = await getPaymentByMerchantTradeNo(input.merchantTradeNo);
+      if (!payment) {
+        return { success: false, alreadyPaid: false, message: "找不到付款記錄" };
+      }
+      if (payment.paymentGateway !== "sinopac") {
+        return { success: false, alreadyPaid: false, message: "非豐收款付款記錄" };
+      }
+
+      const alreadyPaid = payment.status === "paid";
+
+      // 若有 PayToken，主動查詢付款狀態
+      if (!alreadyPaid && payment.sinopacPayToken) {
+        try {
+          const payStatus = await querySinopacPayment(payment.sinopacPayToken);
+          if (payStatus.payFlag === "Y") {
+            await updatePayment(payment.id, {
+              status: "paid",
+              paymentDate: new Date(),
+              paymentGateway: "sinopac",
+              sinopacResponse: payStatus,
+            });
+
+            // 更新集運單狀態
+            if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
+              const shipment = await getShipmentById(payment.relatedId);
+              if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW")) {
+                await updateShipment(payment.relatedId, {
+                  status: "PENDING",
+                  paymentProof: `SINOPAC:${payment.sinopacPayToken}`,
+                  paymentProofUploadedAt: new Date(),
+                } as any);
+                await createNotification({
+                  userId: payment.userId,
+                  title: "集運單付款成功",
+                  message: `集運單 ${shipment.shipmentNo} 豐收款付款成功，已確認付款，等待出貨安排。`,
+                  type: "SHIPMENT",
+                });
+              }
+            }
+            return { success: true, alreadyPaid: false, message: "付款狀態已更新（備援機制）" };
+          }
+        } catch (e) {
+          console.error("[confirmSinopacPayment] 查詢失敗:", e);
+        }
+      }
+
+      return { success: alreadyPaid, alreadyPaid, message: alreadyPaid ? "付款已確認" : "付款尚未完成" };
     }),
 
   // ─── 前端主動確認藍新金流付款狀態（備援機制）───

@@ -82,6 +82,8 @@ function AdminSettingsContent() {
     ecpayFeeRate: 0.03,
     newebpayEnabled: false,
     newebpayFeeRate: 0.02,
+    sinopacEnabled: false,
+    sinopacFeeRate: 0.02,
     transferEnabled: true,
     furnitureEnabled: true,
   });
@@ -587,6 +589,75 @@ function AdminSettingsContent() {
                 <div className="flex justify-end">
                   <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
                     {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存藍新手續費設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ─── 豐收款功能開關 ─── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><CreditCard className="h-5 w-5 text-purple-600" />豐收款功能開關</CardTitle>
+                <CardDescription>一鍵開啟或關閉永豐銀行豐收款付款選項，包含信用卡、號號轉帳</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用豐收款</Label>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲値頁面將隱藏所有豐收款付款選項</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.sinopacEnabled === true}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, sinopacEnabled: v }))}
+                  />
+                </div>
+                {!featureConfig.sinopacEnabled && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>豐收款已關閉。客戶端集運單和錢包儲値頁面將不顯示豐收款付款選項。即使客戶端嘗試呼叫豐收款 API，後端也會拒絕處理。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存豐收款開關設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ─── 豐收款手續費設定 ─── */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><CreditCard className="h-5 w-5 text-purple-600" />豐收款手續費設定</CardTitle>
+                <CardDescription>設定使用豐收款時加收的手續費率，此費率會在付款頁面明確告知客戶</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <SettingField label="豐收款手續費率" description={`目前設定：${((featureConfig.sinopacFeeRate ?? 0.02) * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${(1000 * (featureConfig.sinopacFeeRate ?? 0.02)).toFixed(0)}）`}>
+                  <div className="flex items-center gap-3 max-w-xs">
+                    <Input
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      max="0.1"
+                      value={featureConfig.sinopacFeeRate ?? 0.02}
+                      onChange={(e) => setFeatureConfig(v => ({ ...v, sinopacFeeRate: Number(e.target.value) }))}
+                    />
+                    <span className="text-sm text-muted-foreground whitespace-nowrap">
+                      = {((featureConfig.sinopacFeeRate ?? 0.02) * 100).toFixed(1)}%
+                    </span>
+                  </div>
+                </SettingField>
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-purple-50 text-purple-700 text-sm">
+                  <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium mb-1">手續費計算說明</p>
+                    <p>手續費 = 原始金額 × 手續費率，四捨五入至整數。例如：NT$1,000 × 2% = NT$20，客戶實際付款 NT$1,020。</p>
+                    <p className="mt-1">此費率適用於：集運單豐收款支付、錢包儲値豐收款支付。</p>
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存豐收款手續費設定
                   </Button>
                 </div>
               </CardContent>
@@ -1441,13 +1512,26 @@ const NEWEBPAY_KEYS = [
   { key: "newebpay_mode", label: "環境模式", placeholder: "test 或 production" },
 ];
 
+const SINOPAC_KEYS = [
+  { key: "sinopac_merchant_id", label: "商店編號 (MerchantID)", placeholder: "例：NA0639_001" },
+  { key: "sinopac_a1", label: "A1 金鑰", placeholder: "豐收款 A1 金鑰（16 位十六進位）" },
+  { key: "sinopac_a2", label: "A2 金鑰", placeholder: "豐收款 A2 金鑰（16 位十六進位）" },
+  { key: "sinopac_b1", label: "B1 金鑰", placeholder: "豐收款 B1 金鑰（16 位十六進位）" },
+  { key: "sinopac_b2", label: "B2 金鑰", placeholder: "豐收款 B2 金鑰（16 位十六進位）" },
+  { key: "sinopac_x_key", label: "X-Key (授權金鑰)", placeholder: "UUID 格式，例：1f078484-87fe-4c61-a77d-22d865eeb4f4" },
+  { key: "sinopac_mode", label: "環境模式", placeholder: "test 或 production" },
+];
+
 function PaymentApiSettingsTab() {
   const [ecpaySettings, setEcpaySettings] = useState<Record<string, string>>({});
   const [newebpaySettings, setNewebpaySettings] = useState<Record<string, string>>({});
+  const [sinopacSettings, setSinopacSettings] = useState<Record<string, string>>({});
   const [savingEcpay, setSavingEcpay] = useState(false);
   const [savingNewebpay, setSavingNewebpay] = useState(false);
+  const [savingSinopac, setSavingSinopac] = useState(false);
   const [showEcpayKeys, setShowEcpayKeys] = useState<Record<string, boolean>>({});
   const [showNewebpayKeys, setShowNewebpayKeys] = useState<Record<string, boolean>>({});
+  const [showSinopacKeys, setShowSinopacKeys] = useState<Record<string, boolean>>({});
 
   const { data: settingsList } = trpc.admin.settings.list.useQuery({});
   const upsertSetting = trpc.admin.settings.upsert.useMutation();
@@ -1457,6 +1541,7 @@ function PaymentApiSettingsTab() {
     if (settingsList) {
       const ecpay: Record<string, string> = {};
       const newebpay: Record<string, string> = {};
+      const sinopac: Record<string, string> = {};
       settingsList.forEach((s: any) => {
         if (ECPAY_KEYS.some(k => k.key === s.key)) {
           ecpay[s.key] = typeof s.value === "string" ? s.value : String(s.value ?? "");
@@ -1464,9 +1549,13 @@ function PaymentApiSettingsTab() {
         if (NEWEBPAY_KEYS.some(k => k.key === s.key)) {
           newebpay[s.key] = typeof s.value === "string" ? s.value : String(s.value ?? "");
         }
+        if (SINOPAC_KEYS.some(k => k.key === s.key)) {
+          sinopac[s.key] = typeof s.value === "string" ? s.value : String(s.value ?? "");
+        }
       });
       setEcpaySettings(ecpay);
       setNewebpaySettings(newebpay);
+      setSinopacSettings(sinopac);
     }
   }, [settingsList]);
 
@@ -1506,8 +1595,27 @@ function PaymentApiSettingsTab() {
     }
   };
 
+  const handleSaveSinopac = async () => {
+    setSavingSinopac(true);
+    try {
+      for (const { key } of SINOPAC_KEYS) {
+        const value = sinopacSettings[key];
+        if (value !== undefined) {
+          await upsertSetting.mutateAsync({ key, value, category: "payment", group: "sinopac" });
+        }
+      }
+      toast.success("豐收款設定已儲存");
+      utils.admin.settings.list.invalidate();
+    } catch (err: any) {
+      toast.error(err.message || "儲存失敗");
+    } finally {
+      setSavingSinopac(false);
+    }
+  };
+
   const isEcpayTestMode = ecpaySettings.ecpay_mode !== "production";
   const isNewebpayTestMode = newebpaySettings.newebpay_mode !== "production";
+  const isSinopacTestMode = sinopacSettings.sinopac_mode !== "production";
 
   return (
     <div className="space-y-8">
@@ -1705,6 +1813,106 @@ function PaymentApiSettingsTab() {
           <Button onClick={handleSaveNewebpay} disabled={savingNewebpay} className="gap-2">
             {savingNewebpay ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             儲存藍新設定
+          </Button>
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* ─── 永豐銀行豐收款設定 ─── */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-purple-600" />
+              永豐銀行豐收款金鑰設定
+            </h2>
+            <p className="text-sm text-muted-foreground mt-0.5">設定永豐銀行豐收款商店編號與加密金鑰（A1/A2/B1/B2 + X-Key）</p>
+          </div>
+          <Badge variant={isSinopacTestMode ? "secondary" : "default"} className="text-sm px-3 py-1">
+            {isSinopacTestMode
+              ? <><TestTube className="w-3 h-3 mr-1 inline" /> 測試模式</>
+              : <><ShieldCheck className="w-3 h-3 mr-1 inline" /> 正式模式</>}
+          </Badge>
+        </div>
+
+        {!isSinopacTestMode && (
+          <div className="flex items-start gap-3 p-4 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-700">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div className="text-sm">
+              <p className="font-semibold text-amber-800 dark:text-amber-400">目前為正式環境—真實金流已啟用</p>
+              <p className="text-amber-700 dark:text-amber-500 mt-1">正式環境的付款會真實扣款。請確認所有金鑰均為正式帳號資料。</p>
+            </div>
+          </div>
+        )}
+
+        <Card className="border-purple-200 dark:border-purple-800">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Info className="w-4 h-4 text-purple-600" /> 永豐銀行豐收款測試環境資訊
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="space-y-2 text-sm text-muted-foreground list-decimal list-inside">
+              <li>登入永豐銀行豐收款沙盒 <a href="https://sandbox.sinopac.com/DSF.Portal/" target="_blank" rel="noopener noreferrer" className="text-purple-600 underline">sandbox.sinopac.com/DSF.Portal</a></li>
+              <li>從測試環境串接資訊取得 <strong>商店編號</strong>、<strong>A1/A2/B1/B2</strong> 四組金鑰及 <strong>X-Key</strong></li>
+              <li>填入下方表單，並切換環境模式為「測試環境」</li>
+              <li>確認後端 BackendURL 已設定為：<code className="bg-muted px-1 rounded text-xs">/api/sinopac/notify</code></li>
+              <li>點擊儲存後，以小額訂單測試跳轉至豐收款付款頁面</li>
+            </ol>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="pt-6 space-y-4">
+            {SINOPAC_KEYS.map(({ key, label, placeholder }) => (
+              <div key={key} className="space-y-1.5">
+                <Label>{label}</Label>
+                {key === "sinopac_mode" ? (
+                  <div className="flex items-center gap-3">
+                    <Switch
+                      checked={sinopacSettings[key] === "production"}
+                      onCheckedChange={(checked) =>
+                        setSinopacSettings(prev => ({ ...prev, [key]: checked ? "production" : "test" }))
+                      }
+                    />
+                    <span className="text-sm">{sinopacSettings[key] === "production" ? "正式環境" : "測試環境"}</span>
+                  </div>
+                ) : (key.includes("_a1") || key.includes("_a2") || key.includes("_b1") || key.includes("_b2") || key.includes("x_key")) ? (
+                  <div className="relative">
+                    <Input
+                      type={showSinopacKeys[key] ? "text" : "password"}
+                      placeholder={placeholder}
+                      value={sinopacSettings[key] || ""}
+                      onChange={(e) => setSinopacSettings(prev => ({ ...prev, [key]: e.target.value }))}
+                      className="pr-10 font-mono text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSinopacKeys(prev => ({ ...prev, [key]: !prev[key] }))}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      title={showSinopacKeys[key] ? "隱藏" : "顯示"}
+                    >
+                      {showSinopacKeys[key] ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                ) : (
+                  <Input
+                    type="text"
+                    placeholder={placeholder}
+                    value={sinopacSettings[key] || ""}
+                    onChange={(e) => setSinopacSettings(prev => ({ ...prev, [key]: e.target.value }))}
+                  />
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <div className="flex justify-end">
+          <Button onClick={handleSaveSinopac} disabled={savingSinopac} className="gap-2">
+            {savingSinopac ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            儲存豐收款設定
           </Button>
         </div>
       </div>

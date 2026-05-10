@@ -7,6 +7,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { uploadRouter } from "../uploadRoute";
 import { ecpayCallbackRouter } from "../ecpayCallback";
 import { newebpayCallbackRouter } from "../newebpayCallback";
+import { sinopacCallbackRouter } from "../sinopacCallback";
 import { lineCallbackRouter } from "../lineCallback";
 import { assetlinksRouter } from "../assetlinksRoute";
 import { appRouter } from "../routers";
@@ -67,6 +68,8 @@ async function startServer() {
   app.use(ecpayCallbackRouter);
   // NewebPay callback endpoints
   app.use(newebpayCallbackRouter);
+  // Sinopac (豐收款) callback endpoints
+  app.use(sinopacCallbackRouter);
   // LINE OAuth callback
   app.use(lineCallbackRouter);
   // TWA domain verification (Android APP)

@@ -1,0 +1,349 @@
+/**
+ * 永豐銀行豐收款（QPay）服務模組
+ * API 文件：https://sandbox.sinopac.com/DSF.Portal/
+ * 加密範例：https://sandbox.sinopac.com/QPay.ApiClient/Calc/Encrypt
+ *
+ * 加密流程：
+ * 1. 取得 Nonce（POST /Nonce）
+ * 2. HashID = XOR(A1,A2) + XOR(B1,B2)，轉大寫，作為 AES-256-CBC 金鑰
+ * 3. IV = SHA256(Nonce) 的最後 16 個字元
+ * 4. Sign = SHA256(第一層欄位升序排序 + Nonce + HashID)，轉大寫
+ * 5. Message = AES-256-CBC 加密(JSON 訊息, HashID, IV)，輸出 Base64
+ */
+import crypto from "crypto";
+import { getSettingByKey } from "../db";
+
+// ─── API 端點 ───
+const SINOPAC_API = {
+  test: "https://apisbx.sinopac.com/funBIZ/QPay.WebAPI/api",
+  production: "https://api.sinopac.com/funBIZ/QPay.WebAPI/api",
+};
+
+// ─── 取得豐收款設定 ───
+export async function getSinopacConfig() {
+  const [shopNoRow, a1Row, a2Row, b1Row, b2Row, xkeyRow, modeRow] = await Promise.all([
+    getSettingByKey("sinopac_shop_no"),
+    getSettingByKey("sinopac_a1"),
+    getSettingByKey("sinopac_a2"),
+    getSettingByKey("sinopac_b1"),
+    getSettingByKey("sinopac_b2"),
+    getSettingByKey("sinopac_xkey"),
+    getSettingByKey("sinopac_mode"),
+  ]);
+
+  const mode = (String(modeRow?.value || "test")) as "test" | "production";
+
+  return {
+    shopNo: String(shopNoRow?.value || ""),
+    a1: String(a1Row?.value || ""),
+    a2: String(a2Row?.value || ""),
+    b1: String(b1Row?.value || ""),
+    b2: String(b2Row?.value || ""),
+    xkey: String(xkeyRow?.value || ""),
+    mode,
+    baseUrl: mode === "production" ? SINOPAC_API.production : SINOPAC_API.test,
+  };
+}
+
+// ─── 計算 HashID（AES 金鑰）───
+// HashID = XOR(A1, A2) + XOR(B1, B2)，轉大寫，共 32 字元
+export function computeHashID(a1: string, a2: string, b1: string, b2: string): string {
+  const xorHex = (h1: string, h2: string): string => {
+    const buf1 = Buffer.from(h1, "hex");
+    const buf2 = Buffer.from(h2, "hex");
+    const result = Buffer.alloc(buf1.length);
+    for (let i = 0; i < buf1.length; i++) {
+      result[i] = buf1[i] ^ buf2[i];
+    }
+    return result.toString("hex");
+  };
+  return (xorHex(a1, a2) + xorHex(b1, b2)).toUpperCase();
+}
+
+// ─── 計算 IV（初始向量）───
+// IV = SHA256(Nonce) 的最後 16 個字元
+export function computeIV(nonce: string): string {
+  const hash = crypto.createHash("sha256").update(nonce).digest("hex");
+  return hash.slice(-16);
+}
+
+// ─── 計算 Sign（安全簽章）───
+// 1. 取第一層欄位（移除 null/undefined/陣列/物件）
+// 2. 欄位名稱升序排序
+// 3. 組合成 key1=val1&key2=val2
+// 4. 末尾附加 Nonce + HashID
+// 5. SHA256 → 轉大寫
+export function computeSign(
+  payload: Record<string, unknown>,
+  nonce: string,
+  hashId: string
+): string {
+  const filtered = Object.entries(payload)
+    .filter(([, v]) => v !== null && v !== undefined && !Array.isArray(v) && typeof v !== "object")
+    .sort(([a], [b]) => a.localeCompare(b));
+  const content = filtered.map(([k, v]) => `${k}=${v}`).join("&");
+  return crypto
+    .createHash("sha256")
+    .update(content + nonce + hashId)
+    .digest("hex")
+    .toUpperCase();
+}
+
+// ─── AES-256-CBC 加密 ───
+export function encryptAesCBC(plaintext: string, hashId: string, iv: string): string {
+  const cipher = crypto.createCipheriv(
+    "aes-256-cbc",
+    Buffer.from(hashId, "utf8"),
+    Buffer.from(iv, "utf8")
+  );
+  let encrypted = cipher.update(plaintext, "utf8", "base64");
+  encrypted += cipher.final("base64");
+  return encrypted;
+}
+
+// ─── AES-256-CBC 解密 ───
+export function decryptAesCBC(ciphertext: string, hashId: string, iv: string): string {
+  const decipher = crypto.createDecipheriv(
+    "aes-256-cbc",
+    Buffer.from(hashId, "utf8"),
+    Buffer.from(iv, "utf8")
+  );
+  let decrypted = decipher.update(ciphertext, "base64", "utf8");
+  decrypted += decipher.final("utf8");
+  return decrypted;
+}
+
+// ─── 取得 Nonce ───
+export async function getNonce(shopNo: string, baseUrl: string): Promise<string> {
+  const res = await fetch(`${baseUrl}/Nonce`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ShopNo: shopNo }),
+  });
+  if (!res.ok) {
+    throw new Error(`豐收款 Nonce 取得失敗：HTTP ${res.status}`);
+  }
+  const text = await res.text();
+  // Nonce API 直接回傳字串（非 JSON）
+  return text.trim().replace(/^"|"$/g, "");
+}
+
+// ─── 呼叫豐收款 API ───
+async function callSinopacAPI(
+  service: string,
+  payload: Record<string, unknown>,
+  config: Awaited<ReturnType<typeof getSinopacConfig>>
+): Promise<any> {
+  const { shopNo, a1, a2, b1, b2, baseUrl } = config;
+
+  if (!shopNo || !a1 || !a2 || !b1 || !b2) {
+    throw new Error("豐收款尚未設定，請至管理後台「系統設定 → 金流 API 設定」完成設定");
+  }
+
+  const nonce = await getNonce(shopNo, baseUrl);
+  const hashId = computeHashID(a1, a2, b1, b2);
+  const iv = computeIV(nonce);
+  const sign = computeSign(payload, nonce, hashId);
+  const message = encryptAesCBC(JSON.stringify(payload), hashId, iv);
+
+  const requestBody = {
+    ShopNo: shopNo,
+    APIService: service,
+    Sign: sign,
+    Nonce: nonce,
+    Message: message,
+  };
+
+  console.log(`[Sinopac DEBUG] Service: ${service} | ShopNo: ${shopNo} | Mode: ${config.mode}`);
+
+  const res = await fetch(`${baseUrl}/Order`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Key": config.xkey,
+    },
+    body: JSON.stringify(requestBody),
+  });
+
+  if (!res.ok) {
+    throw new Error(`豐收款 API 呼叫失敗：HTTP ${res.status}`);
+  }
+
+  const responseJson = await res.json();
+
+  // 解密回應 Message
+  if (responseJson.Message) {
+    const resNonce = responseJson.Nonce || nonce;
+    const resIV = computeIV(resNonce);
+    try {
+      const decrypted = decryptAesCBC(responseJson.Message, hashId, resIV);
+      return JSON.parse(decrypted);
+    } catch (e) {
+      console.error("[Sinopac] 解密回應失敗:", e);
+      return responseJson;
+    }
+  }
+
+  return responseJson;
+}
+
+// ─── 建立訂單參數 ───
+export interface CreateSinopacOrderOptions {
+  orderNo: string;
+  amount: number;           // 整數，單位：分（NT$100 = 10000）
+  prdtName: string;
+  payType: "C" | "A";       // C=信用卡, A=虛擬帳號
+  returnUrl: string;        // 前端導回頁
+  backendUrl: string;       // 後端通知 URL
+  param1?: string;          // 自訂參數（可存 paymentId）
+  expireDate?: string;      // 虛擬帳號截止日 YYYYMMDD
+}
+
+export interface SinopacOrderResult {
+  payToken: string;         // 付款 Token（導向付款頁用）
+  payUrl: string;           // 付款頁面 URL
+  orderNo: string;
+  virtualAccount?: string;  // 虛擬帳號（ATM 用）
+  expireDate?: string;      // 截止日期
+}
+
+// ─── 建立豐收款訂單 ───
+export async function createSinopacOrder(
+  options: CreateSinopacOrderOptions
+): Promise<SinopacOrderResult> {
+  const config = await getSinopacConfig();
+
+  // 金額轉換：豐收款 Amount 單位為「分」（NT$100 = 10000）
+  // 但根據 PHP 範例 Amount: 50000 代表 NT$500，故直接傳整數元
+  const amount = Math.round(options.amount);
+  if (amount < 1) {
+    throw new Error(`豐收款 Amount 必須為正整數，收到：${options.amount}`);
+  }
+
+  const payload: Record<string, unknown> = {
+    ShopNo: config.shopNo,
+    OrderNo: options.orderNo,
+    Amount: amount,
+    CurrencyID: "TWD",
+    PayType: options.payType,
+    PrdtName: options.prdtName.substring(0, 50),
+    ReturnURL: options.returnUrl,
+    BackendURL: options.backendUrl,
+    ...(options.param1 ? { Param1: options.param1 } : {}),
+  };
+
+  // 信用卡參數
+  if (options.payType === "C") {
+    payload.CardParam = {
+      AutoBilling: "Y",
+      ExpMinutes: 30,
+    };
+  }
+
+  // 虛擬帳號參數
+  if (options.payType === "A") {
+    const expireDate = options.expireDate || (() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 7);
+      const pad = (n: number) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+    })();
+    payload.ATMParam = { ExpireDate: expireDate };
+  }
+
+  const result = await callSinopacAPI("OrderCreate", payload, config);
+
+  console.log("[Sinopac DEBUG] OrderCreate result:", JSON.stringify(result).substring(0, 200));
+
+  // 豐收款回應結構：{ Status: "S", Message: "...", PayToken: "...", ... }
+  if (result.Status !== "S" && result.Status !== "0000") {
+    throw new Error(`豐收款建立訂單失敗：${result.Message || result.Status || "未知錯誤"}`);
+  }
+
+  // 付款頁面 URL
+  const payUrl = config.mode === "production"
+    ? `https://api.sinopac.com/funBIZ/QPay.WebAPI/Pay?PayToken=${result.PayToken}`
+    : `https://apisbx.sinopac.com/funBIZ/QPay.WebAPI/Pay?PayToken=${result.PayToken}`;
+
+  return {
+    payToken: result.PayToken || "",
+    payUrl,
+    orderNo: options.orderNo,
+    virtualAccount: result.VirtualAccount || result.Account,
+    expireDate: result.ExpireDate,
+  };
+}
+
+// ─── 查詢訂單付款狀態（OrderPayQuery）───
+export interface SinopacPaymentStatus {
+  orderNo: string;
+  payFlag: "Y" | "N" | string;   // Y=已付款
+  payType: string;
+  amount: number;
+  payTime?: string;
+  tradeNo?: string;
+  virtualAccount?: string;
+}
+
+export async function querySinopacPayment(payToken: string): Promise<SinopacPaymentStatus> {
+  const config = await getSinopacConfig();
+
+  const payload = {
+    ShopNo: config.shopNo,
+    PayToken: payToken,
+  };
+
+  const result = await callSinopacAPI("OrderPayQuery", payload, config);
+
+  console.log("[Sinopac DEBUG] OrderPayQuery result:", JSON.stringify(result).substring(0, 300));
+
+  return {
+    orderNo: result.OrderNo || "",
+    payFlag: result.PayFlag || "N",
+    payType: result.PayType || "",
+    amount: parseInt(result.Amount || "0", 10),
+    payTime: result.PayTime,
+    tradeNo: result.TradeNo,
+    virtualAccount: result.VirtualAccount,
+  };
+}
+
+// ─── 驗證豐收款回調（BackendURL）───
+// 豐收款 POST 到 BackendURL，body 為 { ShopNo, PayToken }
+// 收到後需用 OrderPayQuery 查詢確認
+export async function handleSinopacCallback(body: {
+  ShopNo?: string;
+  PayToken?: string;
+}): Promise<{
+  isValid: boolean;
+  payToken: string;
+  shopNo: string;
+  paymentStatus?: SinopacPaymentStatus;
+}> {
+  const { ShopNo, PayToken } = body;
+
+  if (!ShopNo || !PayToken) {
+    return { isValid: false, payToken: "", shopNo: "" };
+  }
+
+  const config = await getSinopacConfig();
+
+  // 驗證 ShopNo 是否與設定一致
+  if (ShopNo !== config.shopNo) {
+    console.error(`[Sinopac] ShopNo 不符：收到 ${ShopNo}，設定為 ${config.shopNo}`);
+    return { isValid: false, payToken: PayToken, shopNo: ShopNo };
+  }
+
+  try {
+    const paymentStatus = await querySinopacPayment(PayToken);
+    return {
+      isValid: true,
+      payToken: PayToken,
+      shopNo: ShopNo,
+      paymentStatus,
+    };
+  } catch (e) {
+    console.error("[Sinopac] 查詢付款狀態失敗:", e);
+    return { isValid: false, payToken: PayToken, shopNo: ShopNo };
+  }
+}

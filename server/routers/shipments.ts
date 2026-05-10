@@ -313,9 +313,10 @@ export const shipmentsRouter = router({
 
       // 讀取線上支付手續費設定
       const featureConfigSettingPreview = await getSettingByKey("feature_config");
-      const featureConfigPreview = parseSetting(featureConfigSettingPreview?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02 });
+      const featureConfigPreview = parseSetting(featureConfigSettingPreview?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02, sinopacFeeRate: 0.02 });
       const ecpayFeeRatePreview: number = Number(featureConfigPreview.ecpayFeeRate ?? 0.03);
       const newebpayFeeRatePreview: number = Number(featureConfigPreview.newebpayFeeRate ?? ecpayFeeRatePreview);
+      const sinopacFeeRatePreview: number = Number(featureConfigPreview.sinopacFeeRate ?? 0.02);
 
       return {
         ...result,
@@ -329,6 +330,7 @@ export const shipmentsRouter = router({
         additionalServiceItems,
         ecpayFeeRate: ecpayFeeRatePreview,
         newebpayFeeRate: newebpayFeeRatePreview,
+        sinopacFeeRate: sinopacFeeRatePreview,
       };
     }),
 
@@ -349,7 +351,7 @@ export const shipmentsRouter = router({
         additionalServices: z.record(z.string(), z.any()).optional(),
         deliveryLocationRate: z.number().optional(),
         deliveryLocationName: z.string().max(64).optional(),
-        paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"]),
+        paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS", "SINOPAC_CREDIT", "SINOPAC_VACC"]),
         packageIds: z.array(z.number()).min(1),
         usePoints: z.number().min(0).default(0),
         disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
@@ -362,6 +364,7 @@ export const shipmentsRouter = router({
       const isWalletPay = paymentMethod === "WALLET";
       const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
       const isNewebpay = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
+      const isSinopac = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod);
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
@@ -412,9 +415,10 @@ export const shipmentsRouter = router({
 
       // 讀取線上支付手續費設定
       const featureConfigSetting = await getSettingByKey("feature_config");
-      const featureConfig = parseSetting(featureConfigSetting?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02 });
+      const featureConfig = parseSetting(featureConfigSetting?.value, { ecpayFeeRate: 0.03, newebpayFeeRate: 0.02, sinopacFeeRate: 0.02 });
       const ecpayFeeRate: number = Number(featureConfig.ecpayFeeRate ?? 0.03);
       const newebpayFeeRate: number = Number(featureConfig.newebpayFeeRate ?? ecpayFeeRate);
+      const sinopacFeeRate: number = Number(featureConfig.sinopacFeeRate ?? 0.02);
 
       // 計算線上支付手續費（手續費加在集運費之上，四捨五入為整數）
       let paymentSurcharge = 0;
@@ -422,6 +426,8 @@ export const shipmentsRouter = router({
         paymentSurcharge = Math.round(finalPayable * ecpayFeeRate);
       } else if (isNewebpay && finalPayable > 0) {
         paymentSurcharge = Math.round(finalPayable * newebpayFeeRate);
+      } else if (isSinopac && finalPayable > 0) {
+        paymentSurcharge = Math.round(finalPayable * sinopacFeeRate);
       }
       // 實際送往金流的金額 = 集運費 + 手續費
       const finalPayableWithFee = finalPayable + paymentSurcharge;
@@ -642,7 +648,43 @@ export const shipmentsRouter = router({
         }
       }
 
-      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, paymentSurcharge, ecpayResult, newebpayResult };
+      // 11c. If Sinopac payment, create payment record and redirect to payment URL
+      let sinopacResult: any = null;
+      if (isSinopac && finalPayable > 0) {
+        try {
+          const { createSinopacOrder } = await import("../services/sinopac");
+          const merchantTradeNo = generateTradeNo();
+          const sinopacMethodMap: Record<string, "C" | "A"> = {
+            SINOPAC_CREDIT: "C",
+            SINOPAC_VACC: "A",
+          };
+          const origin = (inputOrigin || "").replace(/\/$/, "");
+          await createPayment({
+            merchantTradeNo,
+            userId,
+            relatedType: "shipment",
+            relatedId: id,
+            amount: String(finalPayableWithFee),
+            paymentMethod: paymentMethod === "SINOPAC_CREDIT" ? "sinopac_credit" : "sinopac_vacc" as any,
+            status: "pending",
+            paymentGateway: "sinopac",
+            frontendOrigin: origin,
+          });
+          const sinopacOrder = await createSinopacOrder({
+            orderNo: merchantTradeNo,
+            amount: finalPayableWithFee,
+            prdtName: `小跨豬集運單 ${shipmentNo} x${validPkgs.length}件`,
+            payType: sinopacMethodMap[paymentMethod],
+            returnUrl: `${origin}/payment-result?gateway=sinopac&shipmentNo=${shipmentNo}`,
+            backendUrl: `${origin}/api/sinopac/notify`,
+          });
+          sinopacResult = sinopacOrder;
+        } catch (e) {
+          console.error("[Sinopac Create] Error:", e);
+        }
+      }
+
+      return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, paymentSurcharge, ecpayResult, newebpayResult, sinopacResult };
     }),
   cancel: protectedProcedure
     .input(z.object({ id: z.number() }))
