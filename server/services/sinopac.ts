@@ -68,10 +68,13 @@ export function computeHashID(a1: string, a2: string, b1: string, b2: string): s
 }
 
 // ─── 計算 IV（初始向量）───
-// IV = SHA256(Nonce) 的最後 16 個字元
+// IV = SHA256(Nonce) 的最後 16 個字元（大寫）
+// 官方工具確認（2026-05-10）：IV 必須使用大寫 HEX 字串
+// 例：SHA256("TestNonce12345678") 末 16 碼 = "AF9D9A1078AB6CAE"（大寫）
+// 若使用小寫 "af9d9a1078ab6cae" 作為 IV，AES 加密結果會不同 → E3501 錯誤
 export function computeIV(nonce: string): string {
   const hash = crypto.createHash("sha256").update(nonce).digest("hex");
-  return hash.slice(-16);
+  return hash.slice(-16).toUpperCase();
 }
 
 // ─── 計算 Sign（安全簽章）───

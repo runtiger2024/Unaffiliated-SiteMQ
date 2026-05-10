@@ -230,10 +230,11 @@ function computeHashID(a1: string, a2: string, b1: string, b2: string): string {
 }
 
 /**
- * 計算 IV：SHA256(Nonce) 的最後 16 個字元
+ * 計算 IV：SHA256(Nonce) 的最後 16 個字元（大寫）
+ * 官方工具確認（2026-05-10）：IV 必須使用大寫 HEX 字串
  */
 function computeIV(nonce: string): string {
-  return crypto.createHash("sha256").update(nonce).digest("hex").slice(-16);
+  return crypto.createHash("sha256").update(nonce).digest("hex").slice(-16).toUpperCase();
 }
 
 /**
@@ -271,10 +272,11 @@ describe("V47 豐收款加解密 - HEX 格式（修復 Base64 → HEX）", () =>
     expect(hashId).toMatch(/^[0-9A-F]+$/);
   });
 
-  it("IV 應為 SHA256(Nonce) 的最後 16 個字元", () => {
+  it("IV 應為 SHA256(Nonce) 的最後 16 個字元（大寫）", () => {
     const iv = computeIV(nonce);
     expect(iv.length).toBe(16);
-    expect(iv).toMatch(/^[0-9a-f]+$/);
+    // 官方工具確認：IV 必須是大寫，小寫會導致 E3501 錯誤
+    expect(iv).toMatch(/^[0-9A-F]+$/);
   });
 
   it("加密輸出應為大寫 HEX 格式（非 Base64）", () => {
@@ -389,6 +391,9 @@ function computeHashIDForTest(a1: string, a2: string, b1: string, b2: string): s
 }
 
 function computeIVForTest(nonce: string): string {
+  // 官方工具確認（2026-05-10）：IV 必須使用大寫 HEX 字串
+  // 例：SHA256("TestNonce12345678") 末 16 碼 = "AF9D9A1078AB6CAE"（大寫）
+  // 若使用小寫 "af9d9a1078ab6cae"，AES 加密結果會不同 → E3501 錯誤
   const hash = crypto.createHash("sha256").update(nonce).digest("hex").toUpperCase();
   return hash.slice(-16);
 }
@@ -431,10 +436,12 @@ describe("V49/V50 豐收款 AES 演算法修復（實測確認）", () => {
     expect(Buffer.from(hashId, "utf8").length).toBe(32);
   });
 
-  it("IV 應為 16 個 ASCII 字元（= 16 bytes，符合 AES-CBC IV 長度）", () => {
+  it("IV 應為 16 個 ASCII 字元（= 16 bytes，符合 AES-CBC IV 長度），且必須是大寫", () => {
     const iv = computeIVForTest(testNonce);
     expect(iv.length).toBe(16);
     expect(Buffer.from(iv, "utf8").length).toBe(16);
+    // 官方工具確認：IV 必須是大寫 HEX 字串
+    expect(iv).toMatch(/^[0-9A-F]+$/);
   });
 
   it("AES-256-CBC + utf8 金鑰不應拋出錯誤（實測 HTTP 200 的正確方式）", () => {
@@ -475,5 +482,27 @@ describe("V49/V50 豐收款 AES 演算法修復（實測確認）", () => {
     const hashId = computeHashIDForTest(A1, A2, B1, B2);
     const keyBuffer = Buffer.from(hashId, "utf8");
     expect(keyBuffer.length).toBe(32); // AES-256 需要 32 bytes
+  });
+
+  it("官方工具確認：IV 大寫與小寫產生不同的 AES 加密結果", () => {
+    // 官方工具確認（2026-05-10）：
+    // TestNonce12345678 的 SHA256 末 16 碼 = AF9D9A1078AB6CAE（大寫）
+    // 使用大寫 IV 的加密結果與官方工具完全匹配
+    const hashId = computeHashIDForTest(A1, A2, B1, B2);
+    const testNonce2 = "TestNonce12345678";
+    const ivUpper = crypto.createHash("sha256").update(testNonce2).digest("hex").slice(-16).toUpperCase();
+    const ivLower = ivUpper.toLowerCase();
+    expect(ivUpper).toBe("AF9D9A1078AB6CAE");
+    expect(ivLower).toBe("af9d9a1078ab6cae");
+    // 大寫 IV 的加密結果應與官方工具匹配
+    const msgUpper = encryptAesCBCCorrect(JSON.stringify({ShopNo: "NA0639_001", OrderNo: "C20260510120000", Amount: 50000, CurrencyID: "TWD", PayType: "C", PrdtName: "信用卡訂單", ReturnURL: "https://run-piggy.com/payment/result", BackendURL: "https://run-piggy.com/api/sinopac/notify", CardParam: {AutoBilling: "Y"}}), hashId, ivUpper);
+    const msgLower = encryptAesCBCCorrect(JSON.stringify({ShopNo: "NA0639_001", OrderNo: "C20260510120000", Amount: 50000, CurrencyID: "TWD", PayType: "C", PrdtName: "信用卡訂單", ReturnURL: "https://run-piggy.com/payment/result", BackendURL: "https://run-piggy.com/api/sinopac/notify", CardParam: {AutoBilling: "Y"}}), hashId, ivLower);
+    // 大寫與小寫 IV 產生不同的加密結果
+    expect(msgUpper).not.toBe(msgLower);
+    // 官方工具的結果（大寫 IV）
+    const officialMsg = "2FD3534D0CCABF4390300238BE6C0B19A66EBA17563F9E1752517264FE26C3E796489542464D8F035D0D096AB87C1E04A55A92AEFB283FD5E5DF63C8565BC95114F4A44D0B451B6F6F7F5BFFDCC69540C38A3D6F9A05E84D927250D13E2E3D93F90E4020A211B0D3FC3FFD0FBF4A3144EB91E8B14E0E6007194F1044D4920BF5762079F08A580A5AE96CDB4CACA99BB446A2B7D4459B74DAAA6151157F5F7098F1260D232D3C2964894FA7DC2725C0B4A27F029E56A78D30E408093C16A149F8A52E60FCFAD859ECA0970A7702509DC6D049C3A6EBAAC8A360CD9CAD1CEDCDBD9BE813528272169CB108579A9ED77DA606847F56FED474D6B037419A817D04117213ECD37C0C51C3C0E563277E5F5674";
+    expect(msgUpper).toBe(officialMsg);
+    // 小寫 IV 的結果不匹配官方
+    expect(msgLower).not.toBe(officialMsg);
   });
 });

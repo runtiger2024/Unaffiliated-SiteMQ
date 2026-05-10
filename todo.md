@@ -2360,3 +2360,10 @@
 - [x] 修復 sinopac.ts：aes-128-cbc 改回 aes-256-cbc，hashId 改用 utf8 解碼（32 bytes）
 - [x] 更新 V49/V50 Vitest 測試（39 個測試全部通過）
 - [x] 存檔 Checkpoint
+## V51 修復豐收款 IV 大寫問題（E3501 根本原因）
+- [x] 使用官方加密計算工具（sandbox.sinopac.com/QPay.ApiClient/Calc/Encrypt）比對加密結果
+- [x] 確認根本原因：IV = SHA256(Nonce) 末 16 碼必須是大寫，小寫會產生不同的 AES 加密結果
+- [x] 修復 sinopac.ts computeIV：加入 .toUpperCase()，確保 IV 為大寫 HEX
+- [x] 實測確認：IV 大寫修復後 API 回傳 HTTP 200 ✅
+- [x] 更新 v46-sinopac-vacc.test.ts：修正 computeIV 為大寫，加入官方工具比對測試（52 個測試全部通過）
+- [x] 存檔 Checkpoint
