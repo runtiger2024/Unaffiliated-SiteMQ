@@ -282,25 +282,45 @@ export async function createSinopacOrder(
 
   const result = await callSinopacAPI("OrderCreate", payload, config);
 
-  console.log("[Sinopac DEBUG] OrderCreate result:", JSON.stringify(result).substring(0, 200));
+  console.log("[Sinopac DEBUG] OrderCreate result:", JSON.stringify(result).substring(0, 300));
 
-  // 豐收款回應結構：{ Status: "S", Message: "...", PayToken: "...", ... }
-  if (result.Status !== "S" && result.Status !== "0000") {
-    throw new Error(`豐收款建立訂單失敗：${result.Message || result.Status || "未知錯誤"}`);
+  // 豐收款回應結構（實測 2026-05-10）：
+  // 信用卡：{ Status: "S", CardParam: { CardPayURL: "https://..." }, TSNo: "...", ... }
+  // ATM：   { Status: "S", ATMParam: { VirtualAccount: "...", ExpireDate: "..." }, ... }
+  // 失敗：  { Status: "F", Description: "Fxxxx – ...", ... }
+  //         { Status: "M", Description: "M0001 – 系統維護中", ... }
+  if (result.Status !== "S") {
+    const errMsg = result.Description || result.Status || "未知錯誤";
+    throw new Error(`豐收款建立訂單失敗：${errMsg}`);
   }
 
-  // 付款頁面 URL
-  // 官方文件確認：沙盒使用 sandbox.sinopac.com，正式使用 api.sinopac.com
-  const payUrl = config.mode === "production"
-    ? `https://api.sinopac.com/funBIZ/QPay.WebAPI/Pay?PayToken=${result.PayToken}`
-    : `https://sandbox.sinopac.com/QPay.WebAPI/Pay?PayToken=${result.PayToken}`;
+  // 信用卡：付款 URL 在 CardParam.CardPayURL
+  // ATM：虛擬帳號在 ATMParam.VirtualAccount
+  let payUrl = "";
+  let payToken = result.TSNo || "";
+  let virtualAccount: string | undefined;
+  let expireDate: string | undefined;
+
+  if (options.payType === "C") {
+    // 信用卡：直接使用 CardPayURL
+    payUrl = result.CardParam?.CardPayURL || "";
+    if (!payUrl) {
+      throw new Error("豐收款信用卡訂單建立成功，但未收到付款 URL（CardParam.CardPayURL）");
+    }
+  } else if (options.payType === "A") {
+    // ATM 虛擬帳號
+    virtualAccount = result.ATMParam?.VirtualAccount || result.VirtualAccount || result.Account;
+    expireDate = result.ATMParam?.ExpireDate || result.ExpireDate;
+    // ATM 不需要跳轉 URL，直接顯示虛擬帳號
+    payUrl = "";
+  }
 
   return {
-    payToken: result.PayToken || "",
+    payToken,
     payUrl,
     orderNo: options.orderNo,
-    virtualAccount: result.VirtualAccount || result.Account,
-    expireDate: result.ExpireDate,
+    virtualAccount,
+    expireDate,
   };
 }
 

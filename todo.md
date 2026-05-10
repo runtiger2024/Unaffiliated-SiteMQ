@@ -2367,3 +2367,10 @@
 - [x] 實測確認：IV 大寫修復後 API 回傳 HTTP 200 ✅
 - [x] 更新 v46-sinopac-vacc.test.ts：修正 computeIV 為大寫，加入官方工具比對測試（52 個測試全部通過）
 - [x] 存檔 Checkpoint
+## V52 修復豐收款回應解析（CardPayURL + ATM 虛擬帳號）
+- [x] 實測確認豐收款真實回應結構：信用卡在 CardParam.CardPayURL，ATM 在 ATMParam.VirtualAccount
+- [x] 修復 sinopac.ts createSinopacOrder：改用 result.CardParam.CardPayURL 作為付款 URL
+- [x] 修復 sinopac.ts createSinopacOrder：ATM 虛擬帳號改從 result.ATMParam.VirtualAccount 取得
+- [x] 修復錯誤訊息：改用 result.Description（含完整錯誤說明），不再只顯示 Status 單字
+- [x] 撰寫 V52 Vitest 測試（14 個測試全部通過）
+- [x] 存檔 Checkpoint
