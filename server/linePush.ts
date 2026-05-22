@@ -34,6 +34,7 @@ export async function getSiteUrl(): Promise<string> {
 export type LinePushEvent =
   | "status_pending"         // 集運單狀態：已審核
   | "status_processing"      // 集運單狀態：已裝櫃
+  | "status_customs_inspection" // 集運單狀態：海關查驗
   | "status_shipped"         // 集運單狀態：派送中
   | "status_delivered"       // 集運單狀態：已送達
   | "status_cancelled"       // 集運單狀態：已取消
@@ -59,6 +60,7 @@ export type LinePushEvent =
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   status_pending: true,
   status_processing: true,
+  status_customs_inspection: true,
   status_shipped: true,
   status_delivered: true,
   status_cancelled: true,
@@ -85,6 +87,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
 export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   status_pending: "集運單狀態：已審核",
   status_processing: "集運單狀態：已裝櫃",
+  status_customs_inspection: "集運單狀態：海關查驗",
   status_shipped: "集運單狀態：派送中",
   status_delivered: "集運單狀態：已送達",
   status_cancelled: "集運單狀態：已取消",
@@ -111,6 +114,7 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
 const EVENT_COLORS: Record<LinePushEvent, string> = {
   status_pending:         "#4CAF50",  // 綠
   status_processing:      "#2196F3",  // 藍
+  status_customs_inspection: "#FF9800",  // 橙
   status_shipped:         "#2196F3",  // 藍
   status_delivered:       "#4CAF50",  // 綠
   status_cancelled:       "#9E9E9E",  // 灰
@@ -137,6 +141,7 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
 const EVENT_ICONS: Record<LinePushEvent, string> = {
   status_pending:         "✅",
   status_processing:      "📦",
+  status_customs_inspection: "🔎",
   status_shipped:         "🚢",
   status_delivered:       "🎉",
   status_cancelled:       "❌",

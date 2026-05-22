@@ -1519,6 +1519,11 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
           <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
             {STATUS_MAP[detail.status]?.label ?? detail.status}
           </span>
+          {detail.status === "PROCESSING" && (detail as any).containerDate && (
+            <span className="ml-1.5 text-xs text-muted-foreground">
+              {new Date((detail as any).containerDate).toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" })}
+            </span>
+          )}
         </div>
         <div><span className="text-muted-foreground">收件人：</span>{detail.recipientName}</div>
         <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>

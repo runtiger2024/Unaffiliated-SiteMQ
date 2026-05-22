@@ -2388,3 +2388,16 @@
 - [x] 實測確認：NT$513/150/1/500/1234 全部回傳 Status: S 成功
 - [x] 撰寫 V53 Vitest 測試（11 個測試全部通過）
 - [x] 存檔 Checkpoint
+
+## V54 已裝櫃顯示裝櫃日期、新增海關查驗狀態、狀態變更推播 LINE
+- [x] Schema 新增 containerDate 欄位（自動記錄裝櫃時間）
+- [x] pnpm db:push 同步資料庫
+- [x] shared.ts 新增 CUSTOMS_INSPECTION 狀態文字
+- [x] linePush.ts 新增 status_customs_inspection 事件（預設開啟）
+- [x] admin/shipments.ts：PROCESSING 時自動寫 containerDate、新增 CUSTOMS_INSPECTION 到 enum 和推播
+- [x] db.ts 回傳 containerDate 欄位
+- [x] statusMaps.ts 新增 CUSTOMS_INSPECTION 到 STATUS_MAP 和 TIMELINE_STEPS
+- [x] 客戶端 Shipments.tsx：已裝櫃顯示 containerDate 日期
+- [x] 管理端 AdminShipments.tsx 批量狀態選單新增海關查驗
+- [x] 撰寫 V54 Vitest 測試（18 個測試全部通過）
+- [x] 存檔 Checkpoint

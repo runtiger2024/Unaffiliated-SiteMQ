@@ -93,6 +93,10 @@ export const shipmentsRouter = router({
       const { id, loadingDate, ...data } = input;
       const updateData: any = { ...data };
       if (loadingDate) updateData.loadingDate = new Date(loadingDate);
+      // 狀態變更為 PROCESSING 時，自動記錄裝櫃日期
+      if (input.status === "PROCESSING") {
+        updateData.containerDate = new Date();
+      }
 
       const shipmentBefore = await getShipmentById(id);
       const feeChanged =
@@ -650,7 +654,7 @@ export const shipmentsRouter = router({
     .input(
       z.object({
         ids: z.array(z.number()).min(1).max(200),
-        status: z.enum(["PENDING", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"]),
+        status: z.enum(["PENDING", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED", "CANCELLED"]),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -662,7 +666,12 @@ export const shipmentsRouter = router({
           skipped.push(id);
           return;
         }
-        await updateShipment(id, { status: input.status } as any);
+        const batchUpdateData: any = { status: input.status };
+        // 狀態變更為 PROCESSING 時，自動記錄裝櫃日期
+        if (input.status === "PROCESSING") {
+          batchUpdateData.containerDate = new Date();
+        }
+        await updateShipment(id, batchUpdateData);
         updated++;
         await createNotification({
           userId: shipment.userId,

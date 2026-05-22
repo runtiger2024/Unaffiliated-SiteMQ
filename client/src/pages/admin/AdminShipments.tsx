@@ -268,6 +268,7 @@ function AdminShipmentsContent() {
                   <SelectContent>
                     <SelectItem value="PENDING">待處理</SelectItem>
                     <SelectItem value="PROCESSING">已裝櫃</SelectItem>
+                    <SelectItem value="CUSTOMS_INSPECTION">海關查驗</SelectItem>
                     <SelectItem value="OCEAN_EXPRESS">轉海快包裹</SelectItem>
                     <SelectItem value="SHIPPED">已出貨</SelectItem>
                     <SelectItem value="DELIVERED">已送達</SelectItem>
@@ -279,11 +280,11 @@ function AdminShipmentsContent() {
                   className="bg-violet-600 hover:bg-violet-700 text-white h-8 text-xs"
                   disabled={selectedIds.length === 0 || !batchStatusTarget || batchUpdateStatusMutation.isPending}
                   onClick={() => {
-                    const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達", CANCELLED: "已取消" };
+                    const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", CUSTOMS_INSPECTION: "海關查驗", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達", CANCELLED: "已取消" };
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
-                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget as "PENDING" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" });
+                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget as "PENDING" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED" });
                   }}
                 >
                   {batchUpdateStatusMutation.isPending ? (

@@ -143,6 +143,7 @@ export const shipments = pgTable(
     carrierType: varchar("carrierType", { length: 32 }).default("專車派送"),
     carrierId: varchar("carrierId", { length: 64 }),
     loadingDate: timestamp("loadingDate"),
+    containerDate: timestamp("containerDate"),  // 自動記錄狀態變更為 PROCESSING 的時間（裝櫃日期）
     feeAdjustNote: text("feeAdjustNote"),
     originalFee: real("originalFee"),
     returnReason: text("returnReason"),

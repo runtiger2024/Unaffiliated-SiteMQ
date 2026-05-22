@@ -7,6 +7,7 @@
 export const SHIPMENT_STATUS_MESSAGES: Record<string, string> = {
   PENDING: "您的集運單已審核通過，正在安排處理",
   PROCESSING: "您的集運單已裝櫃，正在運輸中",
+  CUSTOMS_INSPECTION: "您的集運單目前正在進行海關查驗，請耕心等候，如有需要我們會主動聯絡您",
   SHIPPED: "您的集運單已出貨，正在派送中",
   DELIVERED: "您的集運單已送達，請確認收貨",
   CANCELLED: "您的集運單已取消",
@@ -18,6 +19,7 @@ export const SHIPMENT_STATUS_MESSAGES: Record<string, string> = {
 export const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   PENDING: "已審核",
   PROCESSING: "已裝櫃",
+  CUSTOMS_INSPECTION: "海關查驗",
   SHIPPED: "派送中",
   DELIVERED: "已送達",
   CANCELLED: "已取消",
