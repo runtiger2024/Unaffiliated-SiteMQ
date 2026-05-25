@@ -31,7 +31,7 @@ function AdminShipmentsContent() {
   const [printId, setPrintId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
     status: "", adminNote: "", totalCost: "", totalWeight: "", totalCbm: "",
-    trackingNumberTW: "", loadingDate: "", feeAdjustNote: "",
+    trackingNumberTW: "", loadingDate: "", containerDate: "", feeAdjustNote: "",
   });
 
   const utils = trpc.useUtils();
@@ -98,6 +98,7 @@ function AdminShipmentsContent() {
   });
 
   const [batchStatusTarget, setBatchStatusTarget] = useState<string>("");
+  const [batchContainerDate, setBatchContainerDate] = useState<string>("");
   const { data: feeReasonsData } = trpc.admin.settings.get.useQuery({ key: "fee_adjust_reasons" });
   const feeAdjustPresets: string[] = (() => {
     try {
@@ -260,8 +261,8 @@ function AdminShipmentsContent() {
                 批量審核 ({selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW").length})
               </Button>
               {/* Batch Status Update */}
-              <div className="flex items-center gap-1.5">
-                <Select value={batchStatusTarget} onValueChange={setBatchStatusTarget}>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <Select value={batchStatusTarget} onValueChange={(v) => { setBatchStatusTarget(v); if (v !== "PROCESSING") setBatchContainerDate(""); }}>
                   <SelectTrigger className="h-8 w-[130px] text-xs border-violet-300 text-violet-700">
                     <SelectValue placeholder="批量更新狀態" />
                   </SelectTrigger>
@@ -275,6 +276,17 @@ function AdminShipmentsContent() {
                     <SelectItem value="CANCELLED">已取消</SelectItem>
                   </SelectContent>
                 </Select>
+                {batchStatusTarget === "PROCESSING" && (
+                  <div className="flex items-center gap-1">
+                    <Label className="text-xs text-violet-700 whitespace-nowrap">裝櫃日期</Label>
+                    <Input
+                      type="date"
+                      value={batchContainerDate}
+                      onChange={(e) => setBatchContainerDate(e.target.value)}
+                      className="h-8 w-[140px] text-xs border-violet-300"
+                    />
+                  </div>
+                )}
                 <Button
                   size="sm"
                   className="bg-violet-600 hover:bg-violet-700 text-white h-8 text-xs"
@@ -284,7 +296,11 @@ function AdminShipmentsContent() {
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
-                      batchUpdateStatusMutation.mutate({ ids: selectedIds, status: batchStatusTarget as "PENDING" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED" });
+                      batchUpdateStatusMutation.mutate({
+                        ids: selectedIds,
+                        status: batchStatusTarget as "PENDING" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED",
+                        containerDate: batchStatusTarget === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
+                      });
                   }}
                 >
                   {batchUpdateStatusMutation.isPending ? (
@@ -407,6 +423,7 @@ function AdminShipmentsContent() {
                         totalCbm: s.totalCbm != null ? String(s.totalCbm) : "",
                         trackingNumberTW: s.trackingNumberTW ?? "",
                         loadingDate: s.loadingDate ? new Date(s.loadingDate).toISOString().split("T")[0] : "",
+                        containerDate: s.containerDate ? new Date(s.containerDate).toISOString().split("T")[0] : "",
                         feeAdjustNote: "",
                       });
                     }} title="編輯"><Edit className="h-4 w-4" /></Button>
@@ -483,6 +500,19 @@ function AdminShipmentsContent() {
               <div><Label>台灣物流編號</Label><Input value={editForm.trackingNumberTW} onChange={(e) => setEditForm(f => ({ ...f, trackingNumberTW: e.target.value }))} placeholder="如：9876543210" /></div>
               <div><Label>裝車日期</Label><Input value={editForm.loadingDate} onChange={(e) => setEditForm(f => ({ ...f, loadingDate: e.target.value }))} type="date" /></div>
             </div>
+            {/* Container Date - only show when status is PROCESSING */}
+            {editForm.status === "PROCESSING" && (
+              <div className="border border-violet-200 bg-violet-50 rounded-lg p-3">
+                <Label className="text-violet-700 text-sm font-medium">裝櫃日期 <span className="text-xs text-muted-foreground font-normal">（客戶端將顯示此日期）</span></Label>
+                <Input
+                  type="date"
+                  value={editForm.containerDate}
+                  onChange={(e) => setEditForm(f => ({ ...f, containerDate: e.target.value }))}
+                  className="mt-1 border-violet-300"
+                />
+                <p className="text-xs text-violet-600 mt-1">若不填寫，將自動使用當下時間</p>
+              </div>
+            )}
             {/* Package Summary (read-only) */}
             {editItem?.packageCount > 0 && (
               <div className="bg-muted/50 rounded-lg p-3 text-sm">
@@ -549,6 +579,7 @@ function AdminShipmentsContent() {
                   totalCbm: editForm.totalCbm ? parseFloat(editForm.totalCbm) : undefined,
                   trackingNumberTW: editForm.trackingNumberTW || undefined,
                   loadingDate: editForm.loadingDate || undefined,
+                  containerDate: editForm.status === "PROCESSING" && editForm.containerDate ? editForm.containerDate : undefined,
                   feeAdjustNote: editForm.feeAdjustNote || undefined,
                 });
               }} disabled={updateMutation.isPending}>

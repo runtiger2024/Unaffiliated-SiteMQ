@@ -85,17 +85,18 @@ export const shipmentsRouter = router({
         totalCbm: z.number().optional(),
         trackingNumberTW: z.string().optional(),
         loadingDate: z.string().optional(),
+        containerDate: z.string().optional(),
         returnReason: z.string().optional(),
         feeAdjustNote: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, loadingDate, ...data } = input;
+      const { id, loadingDate, containerDate, ...data } = input;
       const updateData: any = { ...data };
       if (loadingDate) updateData.loadingDate = new Date(loadingDate);
-      // 狀態變更為 PROCESSING 時，自動記錄裝櫃日期
+      // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
       if (input.status === "PROCESSING") {
-        updateData.containerDate = new Date();
+        updateData.containerDate = containerDate ? new Date(containerDate) : new Date();
       }
 
       const shipmentBefore = await getShipmentById(id);
@@ -655,6 +656,7 @@ export const shipmentsRouter = router({
       z.object({
         ids: z.array(z.number()).min(1).max(200),
         status: z.enum(["PENDING", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED", "CANCELLED"]),
+        containerDate: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -667,9 +669,9 @@ export const shipmentsRouter = router({
           return;
         }
         const batchUpdateData: any = { status: input.status };
-        // 狀態變更為 PROCESSING 時，自動記錄裝櫃日期
+        // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
         if (input.status === "PROCESSING") {
-          batchUpdateData.containerDate = new Date();
+          batchUpdateData.containerDate = input.containerDate ? new Date(input.containerDate) : new Date();
         }
         await updateShipment(id, batchUpdateData);
         updated++;

@@ -2401,3 +2401,12 @@
 - [x] 管理端 AdminShipments.tsx 批量狀態選單新增海關查驗
 - [x] 撰寫 V54 Vitest 測試（18 個測試全部通過）
 - [x] 存檔 Checkpoint
+
+## V55 管理端裝櫃日期可手動指定
+- [x] 後端 updateStatus：接受可選 containerDate 參數（未傳入時才自動用 now()）
+- [x] 後端 batchUpdateStatus：同上
+- [x] 前端單筆編輯：狀態選為「已裝櫃」時顯示紫色日期選擇器（含說明文字）
+- [x] 前端批量更新：狀態選為「已裝櫃」時顯示日期選擇器
+- [x] editForm 初始化時讀取既有 containerDate 值
+- [x] 18 個 V54 Vitest 測試全部通過
+- [x] 存檔 Checkpoint
