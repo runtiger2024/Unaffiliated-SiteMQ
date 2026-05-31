@@ -71,10 +71,34 @@ export const packagesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { boxLength, boxWidth, boxHeight, boxWeight, boxes, ...packageData } = input;
-      const id = await createPackage({
-        ...packageData,
-        warehouseImages: packageData.warehouseImages ?? [],
-      } as any);
+
+      // ─── 建立包裹（捕捉 unique constraint 錯誤，回傳友善訊息）───
+      let id: number;
+      try {
+        id = await createPackage({
+          ...packageData,
+          warehouseImages: packageData.warehouseImages ?? [],
+        } as any);
+      } catch (err: any) {
+        const msg: string = err?.message ?? "";
+        const code: string = String(err?.code ?? "");
+        // PostgreSQL/TiDB unique violation: error code 23505 或訊息含 duplicate/unique
+        const isDuplicate =
+          code === "23505" ||
+          /duplicate|unique|Duplicate entry/i.test(msg);
+        if (isDuplicate) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `此物流單號「${input.trackingNumber}」已存在，請確認是否重複入庫`,
+          });
+        }
+        logger.error("AdminPackages", "createPackage DB error", err);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "入庫失敗，請稍後再試或聯繫系統管理員",
+        });
+      }
+
       if (boxes && boxes.length > 0) {
         for (let i = 0; i < boxes.length; i++) {
           const b = boxes[i];

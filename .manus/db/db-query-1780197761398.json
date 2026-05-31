@@ -1,0 +1,28 @@
+{
+  "query": "\nSELECT id, name, email, \"memberNo\", \"lineUserId\", \"isActive\", \"createdAt\" \nFROM users \nORDER BY id;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway04.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 28JPo3Vw26mPY6V.fccca1d0b8bf --database guJA2aMrDmZE25QiduQWua --execute \nSELECT id, name, email, \"memberNo\", \"lineUserId\", \"isActive\", \"createdAt\" \nFROM users \nORDER BY id;\n",
+  "rows": [
+    {
+      "id": "1",
+      "name": "BBRO 軟迪",
+      "email": "valid@example.com",
+      "memberNo": "memberNo",
+      "lineUserId": "lineUserId",
+      "isActive": "isActive",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "249431",
+      "name": "Jessica Cheng",
+      "email": "k9241011@gmail.com",
+      "memberNo": "memberNo",
+      "lineUserId": "lineUserId",
+      "isActive": "isActive",
+      "createdAt": "createdAt"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\tmemberNo\tlineUserId\tisActive\tcreatedAt\n1\tBBRO 軟迪\tvalid@example.com\tmemberNo\tlineUserId\tisActive\tcreatedAt\n249431\tJessica Cheng\tk9241011@gmail.com\tmemberNo\tlineUserId\tisActive\tcreatedAt\n",
+  "stderr": "",
+  "execution_time_ms": 1783
+}

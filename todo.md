@@ -2410,3 +2410,9 @@
 - [x] editForm 初始化時讀取既有 containerDate 值
 - [x] 18 個 V54 Vitest 測試全部通過
 - [x] 存檔 Checkpoint
+
+## V56 入庫錯誤訊息優化（單號重複等 SQL 錯誤轉為友善提示）
+- [x] 後端 admin/packages.ts create：捕捉 unique constraint 錯誤，回傳「此物流單號已存在，請確認是否重複入庫」
+- [x] 後端 admin/packages.ts create：捕捉其他 DB 錯誤，回傳可讀的錯誤說明
+- [x] 前端 AdminPackages.tsx：toast.error 顯示後端回傳的友善訊息（已確認 onError: (e) => toast.error(e.message)）
+- [x] 存檔 Checkpoint
