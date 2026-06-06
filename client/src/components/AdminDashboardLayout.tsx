@@ -196,6 +196,8 @@ function AdminDashboardContent({
       "/admin/wallet": Number(bc.transactions || 0),
       "/admin/payments": Number(bc.payments || 0),
       "/admin/furniture": Number(bc.furnitureOrders || 0),
+      // PENDING_INFO + PENDING_REVIEW 包裹數量（客戶已認領待處理）
+      "/admin/unclaimed": Number(bc.pendingReview || 0),
     };
   }, [badgeCounts]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);

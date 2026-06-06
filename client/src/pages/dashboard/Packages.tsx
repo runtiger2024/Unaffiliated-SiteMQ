@@ -403,6 +403,13 @@ function PackagesContent() {
                           <Edit className="h-4 w-4" />
                         </Button>
                       )}
+                      {/* PENDING_INFO: 顯示管理員拒絕原因（若有） */}
+                      {pkg.status === "PENDING_INFO" && pkg.exceptionNote && (
+                        <div className="mt-1 text-xs text-red-700 bg-red-50 border border-red-200 rounded px-2 py-1.5 flex items-start gap-1.5">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                          <span><span className="font-medium">拒絕原因：</span>{pkg.exceptionNote}</span>
+                        </div>
+                      )}
                       {/* PENDING_INFO: show fill-in info button */}
                       {pkg.status === "PENDING_INFO" && (
                         <Button
@@ -504,7 +511,11 @@ function PackagesContent() {
       </Dialog>
 
       {/* Claim Package Dialog */}
-      <ClaimPackageDialog open={showClaim} onOpenChange={setShowClaim} />
+      <ClaimPackageDialog open={showClaim} onOpenChange={setShowClaim} onClaimSuccess={(pkg) => {
+        // 認領成功後自動開啟補充資訊 dialog
+        setClaimInfoPkg(pkg);
+        setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: "general", note: pkg.note || "" });
+      }} />
 
       {/* Submit Claim Info Dialog */}
       <Dialog open={!!claimInfoPkg} onOpenChange={(o) => !o && setClaimInfoPkg(null)}>
@@ -545,10 +556,10 @@ function PackagesContent() {
               <Select value={claimInfoForm.billingCategory} onValueChange={v => setClaimInfoForm(p => ({ ...p, billingCategory: v as "general" | "special_a" | "special_b" | "special_c" }))}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="general">一般傢俣（沙發、床架、桌椅、櫃子、書架…）</SelectItem>
-                  <SelectItem value="special_a">特殊傢俣A（大理石、岩板傢俣、一般馬桶、床墯、地板…）</SelectItem>
-                  <SelectItem value="special_b">特殊傢俣B（門、背景岩板、鏡子、玻璃屏風、智能傢俣…）</SelectItem>
-                  <SelectItem value="special_c">特殊傢俣C（電器類：智能馬桶、冰算、洗衣機、熱泵…）</SelectItem>
+                  <SelectItem value="general">一般傢俱（沙發、床架、桌椅、櫃子、書架…）</SelectItem>
+                  <SelectItem value="special_a">特殊傢俱A（大理石、岩板傢俱、一般馬桶、床墊、地板…）</SelectItem>
+                  <SelectItem value="special_b">特殊傢俱B（門、背景岩板、鏡子、玻璃屏風、智能傢俱…）</SelectItem>
+                  <SelectItem value="special_c">特殊傢俱C（電器類：智能馬桶、冰箱、洗衣機、熱泵…）</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-1">管理員審核後將根據實際包裹狀況確認最終計費類型</p>
@@ -724,7 +735,7 @@ function PackagesContent() {
 }
 
 /** Claim package dialog - search by tracking number */
-function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function ClaimPackageDialog({ open, onOpenChange, onClaimSuccess }: { open: boolean; onOpenChange: (open: boolean) => void; onClaimSuccess?: (pkg: any) => void }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [searched, setSearched] = useState(false);
   const utils = trpc.useUtils();
@@ -735,12 +746,15 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   );
 
   const claimMutation = trpc.packages.claim.useMutation({
-    onSuccess: () => {
-      toast.success("包裹認領成功！已加入您的包裹列表");
+    onSuccess: (_data, variables) => {
+      // 找到剛認領的包裹資料，傳給上層開啟補充資訊 dialog
+      const claimedPkg = results?.find((p: any) => p.id === variables.packageId);
+      toast.success("包裹認領成功！請補充商品資訊以完成入庫流程。");
       utils.packages.list.invalidate();
       onOpenChange(false);
       setSearchTerm("");
       setSearched(false);
+      if (claimedPkg && onClaimSuccess) onClaimSuccess(claimedPkg);
     },
     onError: (e) => toast.error(e.message),
   });

@@ -9,7 +9,7 @@ import {
   PackageSearch, Loader2, Search, UserPlus, Package, AlertCircle, Plus, Trash2, Eye,
   CheckCircle2, XCircle, ClipboardList, ExternalLink,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose,
@@ -53,11 +53,8 @@ function AdminUnclaimedContent() {
     status: "UNCLAIMED",
   });
 
-  const { data: reviewData, isLoading: reviewLoading } = trpc.admin.packages.list.useQuery({
-    page: 1,
-    limit: 100,
-    status: "PENDING_REVIEW",
-  });
+  // listPendingReview 同時包含 PENDING_INFO（客戶已認領但尚未補充資訊）和 PENDING_REVIEW（客戶已補充，等待管理員審核）
+  const { data: reviewData, isLoading: reviewLoading } = trpc.admin.packages.listPendingReview.useQuery();
 
   const createPkg = trpc.admin.packages.create.useMutation({
     onSuccess: () => {
@@ -86,15 +83,18 @@ function AdminUnclaimedContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 使用 useRef 保存 reviewAction，避免重新渲染後被重置為 "approve"
+  const reviewActionRef = useRef<"approve" | "reject">("approve");
+
   const reviewClaimMutation = trpc.admin.packages.reviewClaim.useMutation({
     onSuccess: () => {
       toast.success(reviewActionRef.current === "approve" ? "已核准，包裹已設為入庫" : "已拒絕，客戶需重新補充資訊");
       setReviewPkg(null);
       utils.admin.packages.list.invalidate();
+      utils.admin.packages.listPendingReview.invalidate();
     },
     onError: (e: any) => toast.error(e.message),
   });
-  const reviewActionRef = { current: "approve" as "approve" | "reject" };
 
   const [assignDialog, setAssignDialog] = useState<{ open: boolean; packageId: number | null }>({ open: false, packageId: null });
   const [assignSearch, setAssignSearch] = useState("");
@@ -107,7 +107,8 @@ function AdminUnclaimedContent() {
   const userResults = ((usersData)?.data ?? []);
 
   const items = ((data)?.data ?? []);
-  const reviewItems = ((reviewData)?.data ?? []);
+  // listPendingReview 直接返回陣列（不是 { data, total } 物件）
+  const reviewItems = (reviewData ?? []);
 
   const filtered = search
     ? items.filter((p: any) =>
@@ -337,9 +338,13 @@ function AdminUnclaimedContent() {
         <>
           <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 text-blue-700 text-sm">
             <ClipboardList className="h-4 w-4 shrink-0 mt-0.5" />
-            <p>以下包裹已由客戶認領並補充商品資訊，請審核計費類型後核准入庫，或拒絕並要求客戶重新補充。</p>
+            <div>
+              <p>此列表包含兩種狀態的認領包裹：</p>
+              <p className="mt-1">《等待客戶補充》 — 客戶已認領但尚未填寫商品資訊，請聯絡客戶盡快補充。</p>
+              <p className="mt-0.5">《待審核計費》 — 客戶已補充商品資訊，請審核計費類型後核准入庫或拒絕。</p>
+            </div>
           </div>
-          <div className="text-sm text-muted-foreground">共 {filteredReview.length} 筆待審核</div>
+          <div className="text-sm text-muted-foreground">共 {filteredReview.length} 筆待處理</div>
           <Card>
             <CardContent className="p-0">
               {reviewLoading ? (
@@ -353,7 +358,11 @@ function AdminUnclaimedContent() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-medium">{pkg.productName || "未命名商品"}</span>
                             <span className="font-mono text-xs text-muted-foreground">{pkg.trackingNumber}</span>
-                            <Badge variant="outline" className="text-xs border-yellow-300 text-yellow-700 bg-yellow-50">待審核計費</Badge>
+                            {pkg.status === "PENDING_INFO" ? (
+                              <Badge variant="outline" className="text-xs border-orange-300 text-orange-700 bg-orange-50">等待客戶補充</Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-xs border-yellow-300 text-yellow-700 bg-yellow-50">待審核計費</Badge>
+                            )}
                           </div>
                           <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1 text-sm">
                             <div><span className="text-muted-foreground">數量：</span>{pkg.quantity}</div>

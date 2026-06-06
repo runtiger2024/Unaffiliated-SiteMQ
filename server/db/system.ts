@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, sql, count, gte, lte, isNotNull, ne } from "drizzle-orm";
+import { eq, and, or, desc, asc, sql, count, gte, lte, isNotNull, ne } from "drizzle-orm";
 import {
   systemSettings,
   memberLevels,
@@ -562,6 +562,7 @@ export async function getAdminBadgeCounts() {
     pendingFurniture,
     shipmentsWithProof,
     pendingPayments,
+    pendingReviewPkgs,
   ] = await Promise.all([
     db.select({ count: count() }).from(packages).where(eq(packages.status, "UNCLAIMED")),
     db.select({ count: count() }).from(packages).where(eq(packages.status, "PENDING")),
@@ -571,11 +572,14 @@ export async function getAdminBadgeCounts() {
     db.select({ count: count() }).from(furnitureOrders).where(eq(furnitureOrders.status, "PENDING")),
     db.select({ count: count() }).from(shipments).where(and(eq(shipments.status, "AWAITING_REVIEW"), isNotNull(shipments.paymentProof), ne(shipments.paymentProof, "WALLET_PAY"))),
     db.select({ count: count() }).from(payments).where(eq(payments.status, "pending")),
+    // PENDING_INFO: 客戶已認領但尚未補充資訊；PENDING_REVIEW: 客戶已補充，等待管理員審核
+    db.select({ count: count() }).from(packages).where(or(eq(packages.status, "PENDING_INFO"), eq(packages.status, "PENDING_REVIEW"))),
   ]);
   return {
     packages: (unclaimedPkgs[0]?.count ?? 0) + (forecastPkgs[0]?.count ?? 0),
     unclaimedPackages: unclaimedPkgs[0]?.count ?? 0,
     forecastPackages: forecastPkgs[0]?.count ?? 0,
+    pendingReview: pendingReviewPkgs[0]?.count ?? 0,
     shipments: pendingShipments[0]?.count ?? 0,
     shipmentsWithProof: shipmentsWithProof[0]?.count ?? 0,
     transactions: pendingTransactions[0]?.count ?? 0,

@@ -97,6 +97,8 @@ export async function listAllPackages(opts: {
         claimProof: packages.claimProof,
         exceptionStatus: packages.exceptionStatus,
         exceptionNote: packages.exceptionNote,
+        billingCategory: packages.billingCategory,
+        claimReviewStatus: packages.claimReviewStatus,
         userId: packages.userId,
         shipmentId: packages.shipmentId,
         createdAt: packages.createdAt,
@@ -155,9 +157,10 @@ export async function searchUnclaimedPackages(trackingNumber: string) {
 export async function claimPackage(packageId: number, userId: number) {
   const db = await getDb();
   if (!db) return;
+  // 認領後直接設為 PENDING_INFO（等待客戶補充商品資訊），不先設 RECEIVED
   await db
     .update(packages)
-    .set({ userId, status: "RECEIVED", updatedAt: new Date() })
+    .set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", updatedAt: new Date() })
     .where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
 }
 

@@ -2416,3 +2416,16 @@
 - [x] 後端 admin/packages.ts create：捕捉其他 DB 錯誤，回傳可讀的錯誤說明
 - [x] 前端 AdminPackages.tsx：toast.error 顯示後端回傳的友善訊息（已確認 onError: (e) => toast.error(e.message)）
 - [x] 存檔 Checkpoint
+
+## V57 無主包裹認領功能深度修復
+
+- [x] Bug1 AdminUnclaimed.tsx：reviewActionRef 改為 useRef（否則每次渲染重置為 "approve"，approve/reject toast 訊息永遠顯示「已核准」）
+- [x] Bug2 AdminUnclaimed.tsx：待審核 tab 的 reviewData query 只查 PENDING_REVIEW，已改用 listPendingReview（同時包含 PENDING_INFO + PENDING_REVIEW），並在 UI 顯示狀態標籤區分
+- [x] Bug3 server/db/packages.ts：listAllPackages select 缺少 billingCategory、claimReviewStatus 欄位（導致待審核 tab「客戶建議計費類型」永遠顯示「未設定」）
+- [x] Bug4 Packages.tsx：claimMutation.onSuccess 未提示用戶需補充商品資訊，已加入引導訊息並自動開啟補充資訊 dialog
+- [x] Bug5 Packages.tsx：PENDING_INFO 包裹卡片未顯示 exceptionNote（管理員拒絕原因），用戶不知道需要修改什麼
+- [x] Bug6 AdminDashboardLayout.tsx：badgeMap 缺少 /admin/unclaimed 的計數；server/db/system.ts getAdminBadgeCounts 已新增 pendingReview 計數（PENDING_INFO + PENDING_REVIEW）
+- [x] Bug7 Packages.tsx：補充資訊 dialog 的計費類型 SelectItem 有錯字（傘俣→傘俢、冰算→冰筱、床墓→床墊）
+- [x] Bug8 server/db/packages.ts：claimPackage 先設 status=RECEIVED，claim mutation 再設 PENDING_INFO，兩次 DB 寫入，已合併為一次
+- [x] 撰寫 Vitest 測試（26 個測試全部通過）
+- [ ] 存檔 Checkpoint

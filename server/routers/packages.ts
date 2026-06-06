@@ -158,9 +158,8 @@ export const packagesRouter = router({
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.userId !== 0) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹已被認領" });
-      // 認領後狀態改為「待補充資訊」，需客戶補充商品資訊後由管理員審核計費類型
+      // claimPackage 已直接設為 PENDING_INFO + claimReviewStatus=pending_info，無需再次 updatePackage
       await claimPackage(input.packageId, ctx.user.id);
-      await updatePackage(input.packageId, { status: "PENDING_INFO", claimReviewStatus: "pending_info" });
       // Notify admins via LINE push
       try {
         const adminUsers = await getAdminUsersWithLine();
