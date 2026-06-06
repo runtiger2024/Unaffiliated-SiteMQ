@@ -2379,7 +2379,7 @@
 - [x] 確認根本原因：手續費計算後金額非 100 倍數（如 NT$513）導致 E0401
 - [x] 修復 sinopac.ts：Amount 無條件進位到最近的 100 倍數（Math.ceil(rawAmount / 100) * 100）
 - [x] 撰寫 V53 Vitest 測試
-- [ ] 存檔 Checkpoint
+- [x] 存檔 Checkpoint
 
 ## V53 修復豐收款 E0401（Amount 單位應為「分」而非「元」）
 - [x] 查閱豐收款 API 規格書 V2.4：Amount 單位為「分」，若金額為 10 元則填入 1000
@@ -2428,4 +2428,17 @@
 - [x] Bug7 Packages.tsx：補充資訊 dialog 的計費類型 SelectItem 有錯字（傘俣→傘俢、冰算→冰筱、床墓→床墊）
 - [x] Bug8 server/db/packages.ts：claimPackage 先設 status=RECEIVED，claim mutation 再設 PENDING_INFO，兩次 DB 寫入，已合併為一次
 - [x] 撰寫 Vitest 測試（26 個測試全部通過）
+- [x] 存檔 Checkpoint
+
+## V58 入庫時自動配對客戶預報包裹
+
+- [x] 後端 server/db/packages.ts：新增 findForecastedByTrackingNumber 函式（查詢狀態為 PENDING 且 trackingNumber 符合的預報包裹，含用戶資訊）
+- [x] 後端 server/routers/admin/packages.ts：新增 lookupForecasted query（輸入 trackingNumber，回傳預報包裹資訊供前端即時提示）
+- [x] 後端 server/routers/admin/packages.ts：create mutation 加入自動配對邏輯（若有預報包裹且 matchForecastedId 存在，則 UPDATE 現有包裹而非 INSERT，直接設為 RECEIVED 並補充倉庫資訊）
+- [x] 後端驗證：預報包裹狀態必須為 PENDING、物流單號必須一致，不符時拋出友善錯誤訊息
+- [x] 前端 AdminPackages.tsx：物流編號輸入欄位加入 debounce 500ms 查詢，找到預報包裹時顯示 amber 配對提示卡（客戶姓名、會員編號、商品名稱）
+- [x] 前端 AdminPackages.tsx：配對提示卡有「使用此預報，直接入庫至客戶」和「忽略，建立無主包裹」兩個選項
+- [x] 前端 AdminPackages.tsx：選擇配對後自動填入 userId 和商品資訊，顯示綠色確認提示
+- [x] 前端 AdminPackages.tsx：createSuccess toast 顯示配對入庫成功訊息（已直接歸屬至客戶）
+- [x] 撰寫 Vitest 測試（35 個測試全部通過）
 - [ ] 存檔 Checkpoint

@@ -58,6 +58,23 @@ function AdminPackagesContent() {
   const [memberNoSuggestions, setMemberNoSuggestions] = useState<Array<{ id: number; name: string | null; email: string | null; memberNo: string | null }>>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const memberNoDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // 預報配對相關狀態
+  type ForecastedMatch = {
+    id: number;
+    trackingNumber: string;
+    productName: string | null;
+    quantity: number | null;
+    note: string | null;
+    userId: number;
+    userName: string | null;
+    userEmail: string | null;
+    memberNo: string | null;
+  };
+  const [forecastedMatch, setForecastedMatch] = useState<ForecastedMatch | null>(null);
+  const [forecastedLoading, setForecastedLoading] = useState(false);
+  // null=尚未選擇, number=已選擇配對的 id, -1=已忽略
+  const [matchForecastedId, setMatchForecastedId] = useState<number | null>(null);
+  const trackingDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   type BoxForm = { length: string; width: string; height: string; weight: string; type: string; qty: string };
   const emptyBox = (defaultType = "general"): BoxForm => ({ length: "", width: "", height: "", weight: "", type: defaultType, qty: "1" });
@@ -165,14 +182,41 @@ function AdminPackagesContent() {
     return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
   }, [calcConfig]);
 
+  // 查詢預報包裹的函式
+  const lookupForecastedPackage = async (trackingNumber: string) => {
+    const trimmed = trackingNumber.trim();
+    if (!trimmed || trimmed.length < 3) {
+      setForecastedMatch(null);
+      setMatchForecastedId(null);
+      return;
+    }
+    setForecastedLoading(true);
+    try {
+      const result = await utils.admin.packages.lookupForecasted.fetch({ trackingNumber: trimmed });
+      setForecastedMatch(result ?? null);
+      // 若找到配對且尚未選擇，重置選擇狀態（讓管理員重新選擇）
+      if (result) setMatchForecastedId(null);
+      else setMatchForecastedId(null);
+    } catch {
+      setForecastedMatch(null);
+    } finally {
+      setForecastedLoading(false);
+    }
+  };
+
   const createMutation = trpc.admin.packages.create.useMutation({
-    onSuccess: () => {
-      toast.success("包裹已新增");
+    onSuccess: (_, variables) => {
+      const isMatched = !!(variables as any).matchForecastedId;
+      toast.success(isMatched
+        ? `包裹已配對入庫！已直接歸屬至客戶【${forecastedMatch?.userName ?? "未知客戶"}】`
+        : "包裹已新增"
+      );
       setCreateOpen(false);
       setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", billingCategory: "general", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
       setCreateBoxes([emptyBox()]);
       setCreateWarehouseImages([]);
       setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
+      setForecastedMatch(null); setMatchForecastedId(null);
       utils.admin.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -495,7 +539,86 @@ function AdminPackagesContent() {
               </div>
               <div className="col-span-2 sm:col-span-1">
                 <Label>物流編號 <span className="text-destructive">*</span></Label>
-                <Input placeholder="輸入物流編號" value={createForm.trackingNumber} onChange={(e) => setCreateForm(f => ({ ...f, trackingNumber: e.target.value }))} />
+                <div className="relative">
+                  <Input
+                    placeholder="輸入物流編號"
+                    value={createForm.trackingNumber}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setCreateForm(f => ({ ...f, trackingNumber: v }));
+                      // 清除之前的配對狀態
+                      setForecastedMatch(null);
+                      setMatchForecastedId(null);
+                      // debounce 查詢預報包裹
+                      if (trackingDebounce.current) clearTimeout(trackingDebounce.current);
+                      trackingDebounce.current = setTimeout(() => lookupForecastedPackage(v), 500);
+                    }}
+                  />
+                  {forecastedLoading && (
+                    <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />
+                  )}
+                </div>
+                {/* 預報配對提示卡 */}
+                {forecastedMatch && matchForecastedId === null && (
+                  <div className="mt-2 rounded-lg border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-amber-600 dark:text-amber-400 text-xs font-bold">⚠️ 找到客戶預報記錄！</span>
+                    </div>
+                    <div className="text-xs space-y-0.5 text-foreground">
+                      <p><span className="text-muted-foreground">客戶：</span><span className="font-semibold">{forecastedMatch.userName ?? forecastedMatch.userEmail ?? `ID:${forecastedMatch.userId}`}</span>{forecastedMatch.memberNo && <span className="ml-1 text-muted-foreground">({forecastedMatch.memberNo})</span>}</p>
+                      <p><span className="text-muted-foreground">商品：</span>{forecastedMatch.productName ?? "未命名"}{forecastedMatch.quantity && forecastedMatch.quantity > 1 ? ` ×${forecastedMatch.quantity}` : ""}</p>
+                      {forecastedMatch.note && <p><span className="text-muted-foreground">備註：</span>{forecastedMatch.note}</p>}
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="h-7 text-xs bg-amber-500 hover:bg-amber-600 text-white flex-1"
+                        onClick={() => {
+                          // 選擇配對：自動填入客戶資訊並鎖定
+                          setMatchForecastedId(forecastedMatch.id);
+                          setCreateForm(f => ({
+                            ...f,
+                            userId: String(forecastedMatch.userId),
+                            productName: forecastedMatch.productName ?? f.productName,
+                            quantity: String(forecastedMatch.quantity ?? f.quantity),
+                          }));
+                          setMemberNoResult({
+                            id: forecastedMatch.userId,
+                            name: forecastedMatch.userName ?? forecastedMatch.userEmail ?? `ID:${forecastedMatch.userId}`,
+                            memberNo: forecastedMatch.memberNo ?? "",
+                          });
+                          setMemberNoSearch(forecastedMatch.memberNo ?? forecastedMatch.userName ?? "");
+                          setMemberNoError("");
+                        }}
+                      >
+                        ✓ 使用此預報，直接入庫至客戶
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs flex-1"
+                        onClick={() => setMatchForecastedId(-1)}
+                      >
+                        忽略，建立無主包裹
+                      </Button>
+                    </div>
+                  </div>
+                )}
+                {/* 已選擇配對提示 */}
+                {forecastedMatch && matchForecastedId === forecastedMatch.id && (
+                  <div className="mt-2 rounded-lg border border-green-400 bg-green-50 dark:bg-green-950/30 p-2 flex items-center justify-between">
+                    <span className="text-xs text-green-700 dark:text-green-400 font-medium">
+                      ✓ 將配對至【{forecastedMatch.userName ?? forecastedMatch.userEmail}】的預報包裹，入庫後直接歸屬客戶
+                    </span>
+                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground ml-2" onClick={() => setMatchForecastedId(null)}>取消</button>
+                  </div>
+                )}
+                {/* 已忽略預報提示 */}
+                {forecastedMatch && matchForecastedId === -1 && (
+                  <p className="text-xs text-muted-foreground mt-1">已忽略預報配對，將建立新的無主包裹</p>
+                )}
               </div>
             </div>
             <div className="grid grid-cols-3 gap-3">
@@ -675,6 +798,7 @@ function AdminPackagesContent() {
                   note: createForm.note || undefined,
                   status: "RECEIVED",
                   warehouseImages: createWarehouseImages.length > 0 ? createWarehouseImages : undefined,
+                  matchForecastedId: (matchForecastedId !== null && matchForecastedId > 0) ? matchForecastedId : undefined,
                   boxes: createBoxes
                     .filter(b => b.length || b.width || b.height || b.weight)
                     .flatMap(b => {

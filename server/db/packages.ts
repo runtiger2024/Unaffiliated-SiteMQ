@@ -164,6 +164,43 @@ export async function claimPackage(packageId: number, userId: number) {
     .where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
 }
 
+/**
+ * 查詢客戶已預報但尚未入庫的包裹（status=PENDING），用於入庫時自動配對
+ * 回傳包裹資訊 + 用戶資訊（姓名、會員編號）
+ */
+export async function findForecastedByTrackingNumber(trackingNumber: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select({
+      id: packages.id,
+      trackingNumber: packages.trackingNumber,
+      productName: packages.productName,
+      quantity: packages.quantity,
+      note: packages.note,
+      productUrl: packages.productUrl,
+      modelNumber: packages.modelNumber,
+      spec: packages.spec,
+      productImages: packages.productImages,
+      status: packages.status,
+      userId: packages.userId,
+      createdAt: packages.createdAt,
+      userName: users.name,
+      userEmail: users.email,
+      memberNo: users.memberNo,
+    })
+    .from(packages)
+    .leftJoin(users, eq(packages.userId, users.id))
+    .where(
+      and(
+        eq(packages.trackingNumber, trackingNumber.trim()),
+        eq(packages.status, "PENDING")
+      )
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export async function countNewForecastPackages() {
   const db = await getDb();
   if (!db) return 0;

@@ -25,6 +25,7 @@ import {
   getUserById,
   createActivityLog,
 } from "../../db";
+import { findForecastedByTrackingNumber } from "../../db/packages";
 import { logger } from "../../utils/logger";
 
 export const packagesRouter = router({
@@ -38,6 +39,33 @@ export const packagesRouter = router({
       })
     )
     .query(({ input }) => listAllPackages(input)),
+
+  /**
+   * 查詢是否有客戶已預報相同物流單號的包裹（status=PENDING）
+   * 管理員在入庫表單輸入物流單號時即時呼叫，用於顯示配對提示
+   */
+  lookupForecasted: adminProcedure
+    .input(z.object({ trackingNumber: z.string().min(1) }))
+    .query(async ({ input }) => {
+      const forecasted = await findForecastedByTrackingNumber(input.trackingNumber.trim());
+      if (!forecasted) return null;
+      return {
+        id: forecasted.id,
+        trackingNumber: forecasted.trackingNumber,
+        productName: forecasted.productName,
+        quantity: forecasted.quantity,
+        note: forecasted.note,
+        productUrl: forecasted.productUrl,
+        modelNumber: forecasted.modelNumber,
+        spec: forecasted.spec,
+        productImages: forecasted.productImages,
+        userId: forecasted.userId,
+        userName: forecasted.userName,
+        userEmail: forecasted.userEmail,
+        memberNo: forecasted.memberNo,
+        createdAt: forecasted.createdAt,
+      };
+    }),
 
   create: adminProcedure
     .input(
@@ -67,36 +95,78 @@ export const packagesRouter = router({
             })
           )
           .optional(),
+        /**
+         * matchForecastedId: 若管理員選擇配對已預報包裹，傳入預報包裹的 id
+         * 此時 create 會改為 UPDATE 現有包裹（補充倉庫資訊、設為 RECEIVED）
+         * 而非 INSERT 新包裹，確保客戶預報資訊（商品名稱、圖片等）被保留
+         */
+        matchForecastedId: z.number().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { boxLength, boxWidth, boxHeight, boxWeight, boxes, ...packageData } = input;
+      const { boxLength, boxWidth, boxHeight, boxWeight, boxes, matchForecastedId, ...packageData } = input;
 
-      // ─── 建立包裹（捕捉 unique constraint 錯誤，回傳友善訊息）───
+      // ─── 自動配對預報包裹：若管理員選擇配對，UPDATE 現有包裹而非 INSERT ───
       let id: number;
-      try {
-        id = await createPackage({
-          ...packageData,
-          warehouseImages: packageData.warehouseImages ?? [],
-        } as any);
-      } catch (err: any) {
-        const msg: string = err?.message ?? "";
-        const code: string = String(err?.code ?? "");
-        // PostgreSQL/TiDB unique violation: error code 23505 或訊息含 duplicate/unique
-        const isDuplicate =
-          code === "23505" ||
-          /duplicate|unique|Duplicate entry/i.test(msg);
-        if (isDuplicate) {
+      let isMatchedForecast = false;
+
+      if (matchForecastedId) {
+        // 驗證預報包裹確實存在且狀態為 PENDING
+        const forecasted = await getPackageById(matchForecastedId);
+        if (!forecasted) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "找不到對應的預報包裹，請重新確認" });
+        }
+        if (forecasted.status !== "PENDING") {
           throw new TRPCError({
-            code: "CONFLICT",
-            message: `此物流單號「${input.trackingNumber}」已存在，請確認是否重複入庫`,
+            code: "BAD_REQUEST",
+            message: `此預報包裹狀態為「${forecasted.status}」，無法配對入庫（僅限待入庫狀態）`,
           });
         }
-        logger.error("AdminPackages", "createPackage DB error", err);
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "入庫失敗，請稍後再試或聯繫系統管理員",
-        });
+        if (forecasted.trackingNumber !== input.trackingNumber.trim()) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "物流單號與預報包裹不符，請確認後重試",
+          });
+        }
+        // 更新現有預報包裹：補充倉庫資訊、設為 RECEIVED，保留客戶填寫的商品資訊
+        await updatePackage(matchForecastedId, {
+          status: "RECEIVED",
+          warehouseImages: packageData.warehouseImages ?? [],
+          warehouseRemark: packageData.note,
+          // 若管理員有填寫商品名稱且與預報不同，以管理員為準（管理員確認過實物）
+          ...(packageData.productName && packageData.productName !== forecasted.productName
+            ? { productName: packageData.productName }
+            : {}),
+        } as any);
+        id = matchForecastedId;
+        isMatchedForecast = true;
+        logger.info("AdminPackages", `配對預報包裹成功：packageId=${id}, trackingNumber=${input.trackingNumber}`);
+      } else {
+        // ─── 一般入庫：建立新包裹（捕捉 unique constraint 錯誤，回傳友善訊息）───
+        try {
+          id = await createPackage({
+            ...packageData,
+            warehouseImages: packageData.warehouseImages ?? [],
+          } as any);
+        } catch (err: any) {
+          const msg: string = err?.message ?? "";
+          const code: string = String(err?.code ?? "");
+          // PostgreSQL/TiDB unique violation: error code 23505 或訊息含 duplicate/unique
+          const isDuplicate =
+            code === "23505" ||
+            /duplicate|unique|Duplicate entry/i.test(msg);
+          if (isDuplicate) {
+            throw new TRPCError({
+              code: "CONFLICT",
+              message: `此物流單號「${input.trackingNumber}」已存在，請確認是否重複入庫`,
+            });
+          }
+          logger.error("AdminPackages", "createPackage DB error", err);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "入庫失敗，請稍後再試或聯繫系統管理員",
+          });
+        }
       }
 
       if (boxes && boxes.length > 0) {
