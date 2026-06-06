@@ -1,0 +1,1 @@
+ALTER TABLE "activity_logs" ALTER COLUMN "targetId" SET DATA TYPE varchar(512);

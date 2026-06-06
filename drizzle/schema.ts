@@ -190,7 +190,7 @@ export const activityLogs = pgTable(
   {
     id: serial("id").primaryKey(),
     action: varchar("action", { length: 128 }).notNull(),
-    targetId: varchar("targetId", { length: 64 }),
+    targetId: varchar("targetId", { length: 512 }),
     details: text("details"),
     userId: integer("userId").notNull(),
     userEmail: varchar("userEmail", { length: 320 }).notNull(),

@@ -2441,4 +2441,15 @@
 - [x] 前端 AdminPackages.tsx：選擇配對後自動填入 userId 和商品資訊，顯示綠色確認提示
 - [x] 前端 AdminPackages.tsx：createSuccess toast 顯示配對入庫成功訊息（已直接歸屬至客戶）
 - [x] 撰寫 Vitest 測試（35 個測試全部通過）
+- [x] 存檔 Checkpoint
+
+## V59 批量刪除集運單 activity_log targetId 超長修復
+
+- [x] 根本原因分析：activity_logs.targetId 欄位 varchar(64) 太短，19 個 ID 串接後即超過限制
+- [x] Schema 修復：activity_logs.targetId 欄位長度從 varchar(64) 擴大為 varchar(512)
+- [x] 執行 pnpm db:push 同步資料庫 schema 變更
+- [x] 後端修復 batchDelete：ids.join(",").slice(0, 500)，details 改記錄 count 而非完整 ids
+- [x] 後端修復 batchApprove：ids.join(",").slice(0, 500)，details 改記錄 count
+- [x] 後端修復 batchUpdateStatus：ids.join(",").slice(0, 500)，details 移除完整 ids 陣列
+- [x] 撰寫 Vitest 測試（13 個全部通過）
 - [ ] 存檔 Checkpoint

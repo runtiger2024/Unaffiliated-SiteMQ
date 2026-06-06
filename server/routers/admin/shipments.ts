@@ -515,8 +515,8 @@ export const shipmentsRouter = router({
       }
       await createActivityLog({
         action: "BATCH_DELETE_SHIPMENTS",
-        targetId: input.ids.join(","),
-        details: JSON.stringify({ deleted, skipped: skipped.length }),
+        targetId: input.ids.join(",").slice(0, 500),
+        details: JSON.stringify({ count: input.ids.length, deleted, skipped: skipped.length }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });
@@ -643,8 +643,8 @@ export const shipmentsRouter = router({
       }
       await createActivityLog({
         action: "BATCH_APPROVE_SHIPMENTS",
-        targetId: input.ids.join(","),
-        details: JSON.stringify({ approved, skipped }),
+        targetId: input.ids.join(",").slice(0, 500),
+        details: JSON.stringify({ count: input.ids.length, approved, skipped }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });
@@ -696,8 +696,8 @@ export const shipmentsRouter = router({
       await Promise.all(tasks);
       await createActivityLog({
         action: "BATCH_UPDATE_SHIPMENT_STATUS",
-        targetId: input.ids.join(","),
-        details: JSON.stringify({ ids: input.ids, status: input.status, updated, skipped: skipped.length }),
+        targetId: input.ids.join(",").slice(0, 500),
+        details: JSON.stringify({ count: input.ids.length, status: input.status, updated, skipped: skipped.length }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });
