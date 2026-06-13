@@ -2452,4 +2452,11 @@
 - [x] 後端修復 batchApprove：ids.join(",").slice(0, 500)，details 改記錄 count
 - [x] 後端修復 batchUpdateStatus：ids.join(",").slice(0, 500)，details 移除完整 ids 陣列
 - [x] 撰寫 Vitest 測試（13 個全部通過）
-- [ ] 存檔 Checkpoint
+- [x] 存檔 Checkpoint
+
+## V60 外部用戶無法連線修復（vite.config.ts allowedHosts）
+
+- [x] vite.config.ts allowedHosts 加入 run-piggy.com 和 .run-piggy.com
+- [x] 確認 ErrorBoundary 顯示錯誤訊息（error.stack）不洩漏敏感資訊
+- [x] 撰寫 Vitest 測試（server/v60-allowed-hosts.test.ts，9 個測試全部通過）
+- [x] 存檔 Checkpoint

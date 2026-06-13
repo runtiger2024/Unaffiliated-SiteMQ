@@ -181,6 +181,9 @@ export default defineConfig({
       ".manusvm.computer",
       "localhost",
       "127.0.0.1",
+      // 正式網域
+      "run-piggy.com",
+      ".run-piggy.com",
     ],
     fs: {
       strict: true,
