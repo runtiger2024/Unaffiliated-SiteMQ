@@ -1,4 +1,5 @@
 import { useLanguage } from "@/contexts/LanguageContext";
+import { ensureHttps } from "@/lib/utils";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
@@ -333,7 +334,7 @@ function PackagesContent() {
                       </div>
                       {pkg.note && <p className="text-xs text-muted-foreground mt-1">備註：{pkg.note}</p>}
                       {pkg.productUrl && (
-                        <a href={pkg.productUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline mt-1 inline-flex items-center gap-0.5">
+                        <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline mt-1 inline-flex items-center gap-0.5">
                           <ExternalLink className="h-3 w-3" />商品連結
                         </a>
                       )}

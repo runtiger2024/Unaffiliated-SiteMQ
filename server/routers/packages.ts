@@ -1,4 +1,11 @@
 import { z } from "zod";
+
+/** Ensure a URL has an http/https protocol prefix before persisting to DB. */
+function normalizeUrl(url: string | null | undefined): string | undefined {
+  if (!url) return url ?? undefined;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `https://${url}`;
+}
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
@@ -41,7 +48,7 @@ export const packagesRouter = router({
         productName: input.productName ?? "未命名商品",
         quantity: input.quantity,
         note: input.remark,
-        productUrl: input.productUrl,
+        productUrl: normalizeUrl(input.productUrl),
         modelNumber: input.modelNumber,
         spec: input.spec,
         productImages: input.productImages,
@@ -97,6 +104,7 @@ export const packagesRouter = router({
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
       const { id, ...data } = input;
+      if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
       await updatePackage(id, data as any);
       return { success: true };
     }),
@@ -141,7 +149,7 @@ export const packagesRouter = router({
           productName: pkg.productName ?? "未命名商品",
           quantity: pkg.quantity,
           note: pkg.remark,
-          productUrl: pkg.productUrl,
+          productUrl: normalizeUrl(pkg.productUrl),
           modelNumber: pkg.modelNumber,
           spec: pkg.spec,
           userId: ctx.user.id,
@@ -208,7 +216,7 @@ export const packagesRouter = router({
       await updatePackage(input.packageId, {
         productName: input.productName,
         quantity: input.quantity,
-        productUrl: input.productUrl,
+        productUrl: normalizeUrl(input.productUrl),
         modelNumber: input.modelNumber,
         spec: input.spec,
         billingCategory: input.billingCategory,

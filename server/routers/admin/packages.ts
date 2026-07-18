@@ -8,6 +8,13 @@
 
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+
+/** Ensure a URL has an http/https protocol prefix before persisting to DB. */
+function normalizeUrl(url: string | null | undefined): string | undefined {
+  if (!url) return url ?? undefined;
+  if (/^https?:\/\//i.test(url)) return url;
+  return `https://${url}`;
+}
 import { adminProcedure, router } from "../../_core/trpc";
 import { sendLinePush, getSiteUrl } from "../../linePush";
 import {
@@ -146,6 +153,7 @@ export const packagesRouter = router({
         try {
           id = await createPackage({
             ...packageData,
+            productUrl: normalizeUrl(packageData.productUrl),
             warehouseImages: packageData.warehouseImages ?? [],
           } as any);
         } catch (err: any) {
@@ -263,6 +271,7 @@ export const packagesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...data } = input;
+      if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
       const pkgBefore = data.status === "RECEIVED" ? await getPackageById(id) : null;
       const wasNotReceived = pkgBefore?.status !== "RECEIVED";
       await updatePackage(id, data as any);

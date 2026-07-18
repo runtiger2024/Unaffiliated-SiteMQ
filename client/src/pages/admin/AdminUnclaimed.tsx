@@ -1,5 +1,6 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { ensureHttps } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -376,7 +377,7 @@ function AdminUnclaimedContent() {
                               <span className="font-medium text-primary">{BILLING_CATEGORY_MAP[pkg.billingCategory] || "未設定"}</span>
                             </div>
                             {pkg.productUrl && (
-                              <a href={pkg.productUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
+                              <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
                                 <ExternalLink className="h-3 w-3" />商品連結
                               </a>
                             )}
@@ -438,7 +439,7 @@ function AdminUnclaimedContent() {
                 {reviewPkg.modelNumber && <p><span className="text-muted-foreground">型號：</span>{reviewPkg.modelNumber}</p>}
                 {reviewPkg.spec && <p><span className="text-muted-foreground">規格：</span>{reviewPkg.spec}</p>}
                 {reviewPkg.productUrl && (
-                  <a href={reviewPkg.productUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
+                  <a href={ensureHttps(reviewPkg.productUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
                     <ExternalLink className="h-3 w-3" />查看商品連結
                   </a>
                 )}

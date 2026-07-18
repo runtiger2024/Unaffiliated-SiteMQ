@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/lib/trpc";
+import { ensureHttps } from "@/lib/utils";
 import {
   AlertCircle,
   Box,
@@ -390,7 +391,7 @@ export default function WarehouseFind() {
                       <div className="col-span-2">
                         <p className="text-xs text-muted-foreground mb-0.5">商品連結</p>
                         <a
-                          href={pkg.productUrl}
+                          href={ensureHttps(pkg.productUrl)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-primary hover:underline text-sm flex items-center gap-1"

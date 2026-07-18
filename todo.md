@@ -2468,3 +2468,16 @@
 - [x] 前端：BoxManagement 呼叫處傳入 boxPkg.billingCategory
 - [x] 撰寫 Vitest 測試（server/v61-billing-category-sync.test.ts，11 個測試全部通過）
 - [x] 存檔 Checkpoint
+
+## V62 商品連結 https:// 協議前綴修復
+
+- [x] 建立 ensureHttps() 工具函式於 client/src/lib/utils.ts
+- [x] AdminShipments.tsx 兩處商品連結 href 改用 ensureHttps()
+- [x] AdminUnclaimed.tsx 兩處商品連結 href 改用 ensureHttps()
+- [x] AdminPackages.tsx 一處商品連結 href 改用 ensureHttps()
+- [x] WarehouseFind.tsx 一處商品連結 href 改用 ensureHttps()
+- [x] dashboard/Packages.tsx 一處商品連結 href 改用 ensureHttps()
+- [x] server/routers/packages.ts 加入 normalizeUrl()，create/update/batchCreate/submitClaimInfo 儲存時補全
+- [x] server/routers/admin/packages.ts 加入 normalizeUrl()，create/update 儲存時補全
+- [x] 撰寫 Vitest 測試（server/v62-product-url-normalize.test.ts，32 個測試全部通過）
+- [x] 存檔 Checkpoint

@@ -20,3 +20,15 @@ export function parseSetting<T = any>(value: any): T | null {
   }
   return null;
 }
+
+/**
+ * Ensure a URL has an http/https protocol prefix.
+ * If the URL is missing a protocol (e.g. "item.taobao.com/..."),
+ * prepend "https://" to prevent the browser from treating it as a relative path.
+ * Returns empty string if the input is empty/null/undefined.
+ */
+export function ensureHttps(url: string | null | undefined): string {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url)) return url;
+  return `https://${url}`;
+}

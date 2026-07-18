@@ -1,5 +1,6 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { ensureHttps } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -910,7 +911,7 @@ function AdminShipmentsContent() {
                             <div className="flex items-center gap-2 mt-0.5">
                               <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
                               {pkg.productUrl && (
-                                <a href={pkg.productUrl} target="_blank" rel="noopener noreferrer"
+                                <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer"
                                   className="text-xs text-blue-600 hover:underline">商品連結</a>
                               )}
                             </div>
@@ -1059,7 +1060,7 @@ function AdminShipmentsContent() {
                         {/* Product URL */}
                         {pkg.productUrl && (
                           <div className="mt-1">
-                            <a href={pkg.productUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline truncate block">
+                            <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline truncate block">
                               🔗 商品連結
                             </a>
                           </div>

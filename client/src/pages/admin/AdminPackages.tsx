@@ -1,5 +1,6 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { ensureHttps } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -893,7 +894,7 @@ function AdminPackagesContent() {
               {viewItem.productUrl && (
                 <div className="text-sm">
                   <p className="text-muted-foreground text-xs mb-1">商品連結</p>
-                  <a href={viewItem.productUrl} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all">{viewItem.productUrl}</a>
+                  <a href={ensureHttps(viewItem.productUrl)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline break-all">{viewItem.productUrl}</a>
                 </div>
               )}
               {viewItem.note && (
