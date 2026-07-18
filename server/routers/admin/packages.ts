@@ -258,6 +258,7 @@ export const packagesRouter = router({
         totalCalculatedFee: z.number().optional(),
         exceptionStatus: z.string().optional(),
         exceptionNote: z.string().optional(),
+        billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -265,6 +266,16 @@ export const packagesRouter = router({
       const pkgBefore = data.status === "RECEIVED" ? await getPackageById(id) : null;
       const wasNotReceived = pkgBefore?.status !== "RECEIVED";
       await updatePackage(id, data as any);
+      // 若更新了 billingCategory，同步更新所有分箱的 type
+      if (data.billingCategory) {
+        const boxes = await listPackageBoxes(id);
+        for (const box of boxes) {
+          await updatePackageBox(box.id, { type: data.billingCategory } as any);
+        }
+        if (boxes.length > 0) {
+          await syncArrivedBoxesJson(id);
+        }
+      }
       await createActivityLog({
         action: "UPDATE_PACKAGE",
         targetId: String(id),
@@ -482,6 +493,14 @@ export const packagesRouter = router({
           status: "ARRIVED",
           claimReviewStatus: "approved",
         });
+        // 同步更新所有分箱的 type，確保計費邏輯使用正確費率
+        const existingBoxes = await listPackageBoxes(input.packageId);
+        for (const box of existingBoxes) {
+          await updatePackageBox(box.id, { type: input.billingCategory } as any);
+        }
+        if (existingBoxes.length > 0) {
+          await syncArrivedBoxesJson(input.packageId);
+        }
         await createActivityLog({
           action: "APPROVE_CLAIM_REVIEW",
           targetId: String(input.packageId),

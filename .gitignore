@@ -114,3 +114,4 @@ temp/
 # Keep android/ and ios/ in git for CI/CD, or uncomment to exclude:
 # android/
 # ios/
+.project-config.json

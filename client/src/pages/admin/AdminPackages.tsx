@@ -1129,6 +1129,7 @@ function AdminPackagesContent() {
           {boxPkg && (
             <BoxManagement
               packageId={boxPkg.id}
+              billingCategory={boxPkg.billingCategory || "general"}
               onUpdate={() => utils.admin.packages.list.invalidate()}
             />
           )}
@@ -1141,9 +1142,11 @@ function AdminPackagesContent() {
 // ─── Box Management Component (self-managed state) ───
 function BoxManagement({
   packageId,
+  billingCategory,
   onUpdate,
 }: {
   packageId: number;
+  billingCategory?: string;
   onUpdate: () => void;
 }) {
   const utils = trpc.useUtils();
@@ -1162,7 +1165,8 @@ function BoxManagement({
 
   // ─── Local state ───
   type BoxFormState = { length: string; width: string; height: string; weight: string; type: string; remark: string };
-  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: "general", remark: "" };
+  // 預設 type 繼承包裹的 billingCategory，確保新增分箱計費類別一致
+  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: billingCategory || "general", remark: "" };
   const [showAddBox, setShowAddBox] = useState(false);
   const [newBox, setNewBox] = useState<BoxFormState>(emptyBoxForm);
   const [newBoxImages, setNewBoxImages] = useState<string[]>([]);

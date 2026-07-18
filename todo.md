@@ -2460,3 +2460,11 @@
 - [x] 確認 ErrorBoundary 顯示錯誤訊息（error.stack）不洩漏敏感資訊
 - [x] 撰寫 Vitest 測試（server/v60-allowed-hosts.test.ts，9 個測試全部通過）
 - [x] 存檔 Checkpoint
+## V61 計費類別未同步至分箱 type 修復
+
+- [x] 後端：reviewClaim approve 時同步更新所有分箱 type 為 billingCategory，並重新 syncArrivedBoxesJson
+- [x] 後端：admin/packages update mutation 新增 billingCategory 欄位，更新時同步所有分箱 type
+- [x] 前端：BoxManagement 元件接收 billingCategory prop，emptyBoxForm.type 預設繼承包裹計費類別
+- [x] 前端：BoxManagement 呼叫處傳入 boxPkg.billingCategory
+- [x] 撰寫 Vitest 測試（server/v61-billing-category-sync.test.ts，11 個測試全部通過）
+- [x] 存檔 Checkpoint
