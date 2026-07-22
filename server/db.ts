@@ -295,10 +295,11 @@ export async function listPendingReviewPackages() {
 
 export async function searchUnclaimedPackages(trackingNumber: string) {
   const db = await getDb(); if (!db) return [];
+  // 搜尋條件：userId=0（無主包裹）OR status='UNCLAIMED'（由管理端無主包裹頁建立的包裹）
   const results = await db.select().from(packages)
     .where(and(
       like(packages.trackingNumber, `%${trackingNumber}%`),
-      eq(packages.userId, 0)
+      or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED'))
     ))
     .orderBy(desc(packages.createdAt))
     .limit(20);
@@ -309,7 +310,8 @@ export async function claimPackage(packageId: number, userId: number) {
   const db = await getDb(); if (!db) return;
   // 認領後直接設為 PENDING_INFO（等待客戶補充商品資訊），不先設 RECEIVED
   // submitClaimInfo 要求 status === "PENDING_INFO" 才能提交
-  await db.update(packages).set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", updatedAt: new Date() }).where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
+  // WHERE 條件：userId=0 OR status='UNCLAIMED'，允許認領由管理端建立的 UNCLAIMED 包裹
+  await db.update(packages).set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", updatedAt: new Date() }).where(and(eq(packages.id, packageId), or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED'))));
 }
 
 // ─── Shipments ───

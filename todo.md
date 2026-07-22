@@ -2511,3 +2511,10 @@
 - [x] 在 App.tsx 加入 /admin/product-links 路由
 - [x] 在 AdminDashboardLayout.tsx 加入「商品連結一覽」側邊欄選單項目
 - [x] 撰寫 Vitest 測試（16 個測試全部通過）
+## V65 修復 searchUnclaimedPackages（S71352550666 無法認領）
+- [x] 修復 server/db.ts searchUnclaimedPackages：條件改為 userId=0 OR status='UNCLAIMED'
+- [x] 修復 server/db.ts claimPackage：WHERE 條件改為 userId=0 OR status='UNCLAIMED'
+- [x] 修復 server/db/packages.ts searchUnclaimedPackages：條件改為 userId=0 OR status='UNCLAIMED'
+- [x] 修復 server/db/packages.ts claimPackage：WHERE 條件改為 userId=0 OR status='UNCLAIMED'
+- [x] 撰寫 Vitest 測試（server/v65-unclaimed-search.test.ts，10 個測試全部通過）
+- [ ] 存檔 Checkpoint
