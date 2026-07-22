@@ -2517,4 +2517,15 @@
 - [x] 修復 server/db/packages.ts searchUnclaimedPackages：條件改為 userId=0 OR status='UNCLAIMED'
 - [x] 修復 server/db/packages.ts claimPackage：WHERE 條件改為 userId=0 OR status='UNCLAIMED'
 - [x] 撰寫 Vitest 測試（server/v65-unclaimed-search.test.ts，10 個測試全部通過）
+- [x] 存檔 Checkpoint
+
+## V66 管理端「指派歸戶」功能（編輯彈窗）
+- [x] 後端：新增 admin.packages.searchUsers procedure（依姓名/Email/會員編號搜尋，回傳最多 10 筆）
+- [x] 後端：新增 admin.packages.assignUser procedure（指派包裹歸戶 + 自動設 status=RECEIVED + LINE 通知）
+- [x] 前端：AdminPackages.tsx 新增指派歸戶 state（assignSearch/assignResult/assignError/assignSuggestions）
+- [x] 前端：新增 searchUserForAssign 函式（debounce 400ms，支援多筆下拉選單）
+- [x] 前端：新增 assignUserMutation（成功後顯示 LINE 通知狀態）
+- [x] 前端：Edit Dialog 加入「指派歸戶」區塊（顯示目前歸屬、搜尋輸入、確認指派按鈕）
+- [x] 前端：openEdit 重置指派歸戶 state
+- [x] 撰寫 Vitest 測試（server/v66-assign-user.test.ts，7 個測試全部通過）
 - [ ] 存檔 Checkpoint

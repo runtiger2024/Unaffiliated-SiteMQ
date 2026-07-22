@@ -31,6 +31,7 @@ import {
   listPendingReviewPackages,
   listPackagesWithUrl,
   getUserById,
+  listUsers,
   createActivityLog,
 } from "../../db";
 import { findForecastedByTrackingNumber } from "../../db/packages";
@@ -559,7 +560,82 @@ export const packagesRouter = router({
       return { success: true };
     }),
 
-  listPendingReview: adminProcedure.query(() => listPendingReviewPackages()),
+    listPendingReview: adminProcedure.query(() => listPendingReviewPackages()),
+
+  /**
+   * 搜尋用戶（供指派歸戶下拉選單使用）
+   * 支援依姓名、Email、會員編號搜尋，回傳最多 10 筆
+   */
+  searchUsers: adminProcedure
+    .input(z.object({ keyword: z.string().min(1) }))
+    .query(async ({ input }) => {
+      const result = await listUsers({ page: 1, limit: 10, search: input.keyword });
+      return result.data.map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        memberNo: u.memberNo,
+        lineUserId: u.lineUserId,
+      }));
+    }),
+
+  /**
+   * 指派包裹歸戶到指定用戶，並透過 LINE 通知用戶包裹已入庫
+   * - 允許對任何狀態的包裹指派（包含 UNCLAIMED、RECEIVED 等）
+   * - 指派後 status 自動設為 RECEIVED
+   * - 若目標用戶有綁定 LINE，自動推播「包裹已入庫」通知
+   */
+  assignUser: adminProcedure
+    .input(z.object({
+      packageId: z.number(),
+      userId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const pkg = await getPackageById(input.packageId);
+      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      const targetUser = await getUserById(input.userId);
+      if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+
+      // 更新包裹的 userId 和 status
+      await updatePackage(input.packageId, {
+        userId: input.userId,
+        status: "RECEIVED",
+      } as any);
+
+      await createActivityLog({
+        action: "ASSIGN_PACKAGE_USER",
+        targetId: String(input.packageId),
+        details: JSON.stringify({
+          trackingNumber: pkg.trackingNumber,
+          fromUserId: pkg.userId,
+          toUserId: input.userId,
+          toUserName: targetUser.name,
+          toUserMemberNo: targetUser.memberNo,
+        }),
+        userId: ctx.user.id,
+        userEmail: ctx.user.email ?? "",
+      });
+
+      // LINE 通知目標用戶
+      if (targetUser.lineUserId) {
+        try {
+          const trackingNo = pkg.trackingNumber || `#${input.packageId}`;
+          const productName = pkg.productName || "";
+          const siteUrl = await getSiteUrl();
+          await sendLinePush({
+            lineUserId: targetUser.lineUserId,
+            event: "package_received",
+            userId: input.userId,
+            message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
+            actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
+          });
+        } catch (err) {
+          logger.error("LINE Push", "Failed to send package_received push on assignUser", err);
+        }
+      }
+
+      return { success: true, lineNotified: !!targetUser.lineUserId };
+    }),
 
   // 商品連結一覽：列出所有有填寫 productUrl 的包裹
   listWithUrl: adminProcedure

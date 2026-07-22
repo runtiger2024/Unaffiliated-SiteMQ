@@ -114,6 +114,15 @@ function AdminPackagesContent() {
   const [editWarehouseImages, setEditWarehouseImages] = useState<string[]>([]);
   const [createWarehouseImages, setCreateWarehouseImages] = useState<string[]>([]);
 
+  // 指派歸戶相關 state
+  const [assignSearch, setAssignSearch] = useState("");
+  const [assignResult, setAssignResult] = useState<{ id: number; name: string; memberNo: string; hasLine: boolean } | null>(null);
+  const [assignError, setAssignError] = useState("");
+  const [assignSearching, setAssignSearching] = useState(false);
+  const [assignSuggestions, setAssignSuggestions] = useState<Array<{ id: number; name: string | null; email: string | null; memberNo: string | null; lineUserId: string | null }>>([]);
+  const [showAssignSuggestions, setShowAssignSuggestions] = useState(false);
+  const assignDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   const utils = trpc.useUtils();
 
   // Search user by memberNo or name
@@ -223,6 +232,64 @@ function AdminPackagesContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 指派歸戶搜尋函式
+  const searchUserForAssign = async (keyword: string) => {
+    if (!keyword.trim()) {
+      setAssignResult(null);
+      setAssignError("");
+      setAssignSuggestions([]);
+      setShowAssignSuggestions(false);
+      return;
+    }
+    setAssignSearching(true);
+    setAssignError("");
+    try {
+      const results = await utils.admin.packages.searchUsers.fetch({ keyword: keyword.trim() });
+      if (results.length === 1) {
+        const u = results[0];
+        setAssignResult({ id: u.id, name: u.name || u.email || "", memberNo: u.memberNo || "", hasLine: !!u.lineUserId });
+        setAssignSuggestions([]);
+        setShowAssignSuggestions(false);
+      } else if (results.length > 1) {
+        setAssignSuggestions(results);
+        setShowAssignSuggestions(true);
+        setAssignResult(null);
+      } else {
+        setAssignResult(null);
+        setAssignSuggestions([]);
+        setShowAssignSuggestions(false);
+        setAssignError("找不到符合的會員，請確認會員編號或姓名");
+      }
+    } catch {
+      setAssignResult(null);
+      setAssignSuggestions([]);
+      setShowAssignSuggestions(false);
+      setAssignError("搜尋失敗，請重試");
+    } finally {
+      setAssignSearching(false);
+    }
+  };
+
+  const selectAssignSuggestion = (u: { id: number; name: string | null; email: string | null; memberNo: string | null; lineUserId: string | null }) => {
+    setAssignResult({ id: u.id, name: u.name || u.email || "", memberNo: u.memberNo || "", hasLine: !!u.lineUserId });
+    setAssignSearch(u.memberNo || u.name || "");
+    setAssignSuggestions([]);
+    setShowAssignSuggestions(false);
+    setAssignError("");
+  };
+
+  const assignUserMutation = trpc.admin.packages.assignUser.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.lineNotified ? "包裹已指派歸戶，已透過 LINE 通知用戶" : "包裹已指派歸戶（用戶未綁定 LINE）");
+      setEditItem(null);
+      setAssignSearch("");
+      setAssignResult(null);
+      setAssignError("");
+      utils.admin.packages.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const updateMutation = trpc.admin.packages.update.useMutation({
     onSuccess: () => { toast.success("包裹已更新"); setEditItem(null); utils.admin.packages.list.invalidate(); },
     onError: (e) => toast.error(e.message),
@@ -316,6 +383,12 @@ function AdminPackagesContent() {
       exceptionNote: pkg.exceptionNote ?? "",
     });
     setEditWarehouseImages(pkg.warehouseImages ?? []);
+    // 重置指派歸戶 state
+    setAssignSearch("");
+    setAssignResult(null);
+    setAssignError("");
+    setAssignSuggestions([]);
+    setShowAssignSuggestions(false);
   };
 
   return (
@@ -1038,6 +1111,66 @@ function AdminPackagesContent() {
               <p className="text-xs text-muted-foreground mb-2">拍照上傳包裹入庫照片，客戶可在「我的包裹」中查看</p>
               <ImageUpload value={editWarehouseImages} onChange={setEditWarehouseImages} maxFiles={5} />
             </div>
+            {/* ─── 指派歸戶區塊 ─── */}
+            <div className="border border-dashed border-primary/40 rounded-lg p-4 bg-primary/5 space-y-3">
+              <Label className="flex items-center gap-1.5 text-primary font-semibold">
+                <UserCog className="h-4 w-4" />指派歸戶
+              </Label>
+              <p className="text-xs text-muted-foreground">
+                目前歸屬：<span className="font-medium text-foreground">{editItem?.userName ?? (editItem?.userId === 0 ? "無人認領" : `用戶 #${editItem?.userId}`)}</span>
+              </p>
+              <div className="relative">
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <Input
+                      placeholder="輸入會員編號或姓名搜尋..."
+                      value={assignSearch}
+                      onChange={(e) => {
+                        setAssignSearch(e.target.value);
+                        setAssignResult(null);
+                        setAssignError("");
+                        if (assignDebounce.current) clearTimeout(assignDebounce.current);
+                        assignDebounce.current = setTimeout(() => searchUserForAssign(e.target.value), 400);
+                      }}
+                    />
+                    {assignSearching && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={!assignResult || assignUserMutation.isPending}
+                    onClick={() => {
+                      if (!assignResult || !editItem) return;
+                      if (!confirm(`確定要將此包裹指派給 ${assignResult.name}（${assignResult.memberNo}）嗎？\n\n指派後包裹狀態將更新為「已入庫」${assignResult.hasLine ? "，並透過 LINE 通知用戶" : "（用戶未綁定 LINE）"}。`)) return;
+                      assignUserMutation.mutate({ packageId: editItem.id, userId: assignResult.id });
+                    }}
+                  >
+                    {assignUserMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "確認指派"}
+                  </Button>
+                </div>
+                {showAssignSuggestions && assignSuggestions.length > 0 && (
+                  <div className="absolute z-50 w-full bg-popover border border-border rounded-md shadow-md mt-1 max-h-48 overflow-y-auto">
+                    {assignSuggestions.map((u) => (
+                      <button
+                        key={u.id}
+                        type="button"
+                        className="w-full text-left px-3 py-2 hover:bg-accent text-sm flex items-center justify-between"
+                        onClick={() => selectAssignSuggestion(u)}
+                      >
+                        <span className="font-medium">{u.name || u.email}</span>
+                        <span className="text-xs text-muted-foreground">{u.memberNo || "無編號"}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {assignResult && (
+                <p className="text-xs text-green-600 flex items-center gap-1">
+                  ✓ {assignResult.name}（{assignResult.memberNo}）{assignResult.hasLine ? "・已綁定 LINE" : "・未綁定 LINE"}
+                </p>
+              )}
+              {assignError && <p className="text-xs text-destructive">{assignError}</p>}
+            </div>
+
             <DialogFooter className="flex justify-between sm:justify-between">
               <Button variant="destructive" onClick={() => {
                 if (!editItem.shipmentId && confirm(`確定要刪除包裹 ${editItem.trackingNumber || '#' + editItem.id} 嗎？\n\n此操作無法復原。`)) {
