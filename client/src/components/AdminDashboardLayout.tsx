@@ -57,6 +57,7 @@ import {
   Puzzle,
   ScanLine,
   Search,
+  Link2,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -86,6 +87,7 @@ const menuItems = [
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
   { icon: ScanLine, label: "掃碼入庫", path: "/admin/warehouse-scan", perm: "warehouse_scan" },
   { icon: Search, label: "包裹查找", path: "/admin/warehouse-find", perm: "warehouse_find" },
+  { icon: Link2, label: "商品連結一覽", path: "/admin/product-links", perm: "packages" },
 ];
 
 export default function AdminDashboardLayout({

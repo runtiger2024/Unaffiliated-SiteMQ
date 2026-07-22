@@ -245,6 +245,38 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
   return { data, total: tot[0]?.count ?? 0 };
 }
 
+export async function listPackagesWithUrl(opts: { page: number; limit: number; search?: string }) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const conds: any[] = [
+    sql`${packages.productUrl} IS NOT NULL AND ${packages.productUrl} != ''`,
+  ];
+  if (opts.search) {
+    const s = opts.search.trim();
+    conds.push(or(
+      like(packages.trackingNumber, `%${s}%`),
+      like(packages.productName, `%${s}%`),
+      sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
+      sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
+    ));
+  }
+  const where = and(...conds);
+  const [data, tot] = await Promise.all([
+    db.select({
+      id: packages.id,
+      trackingNumber: packages.trackingNumber,
+      productName: packages.productName,
+      productUrl: packages.productUrl,
+      status: packages.status,
+      createdAt: packages.createdAt,
+      userId: packages.userId,
+      userName: users.name,
+      memberNo: users.memberNo,
+    }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where).orderBy(desc(packages.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where),
+  ]);
+  return { data, total: tot[0]?.count ?? 0 };
+}
+
 export async function updatePackage(id: number, data: Partial<InsertPackage>) {
   const db = await getDb(); if (!db) return;
   await db.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
@@ -275,7 +307,9 @@ export async function searchUnclaimedPackages(trackingNumber: string) {
 
 export async function claimPackage(packageId: number, userId: number) {
   const db = await getDb(); if (!db) return;
-  await db.update(packages).set({ userId, status: "RECEIVED", updatedAt: new Date() }).where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
+  // 認領後直接設為 PENDING_INFO（等待客戶補充商品資訊），不先設 RECEIVED
+  // submitClaimInfo 要求 status === "PENDING_INFO" 才能提交
+  await db.update(packages).set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", updatedAt: new Date() }).where(and(eq(packages.id, packageId), eq(packages.userId, 0)));
 }
 
 // ─── Shipments ───

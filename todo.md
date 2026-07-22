@@ -2481,3 +2481,33 @@
 - [x] server/routers/admin/packages.ts 加入 normalizeUrl()，create/update 儲存時補全
 - [x] 撰寫 Vitest 測試（server/v62-product-url-normalize.test.ts，32 個測試全部通過）
 - [x] 存檔 Checkpoint
+
+## V63 包裹認領流程修復（S71352550666）
+
+- [ ] 深度檢閱 searchUnclaimed / claim / submitClaimInfo 流程
+- [ ] 找出管理端模擬登入後無法完成認領的根本原因
+- [ ] 修復認領流程問題
+- [ ] 撰寫 Vitest 測試
+- [ ] 存檔 Checkpoint
+
+## V64 商品連結顯示功能
+
+- [ ] 包裹詳情頁（AdminPackages 詳情）顯示完整 productUrl 文字，可複製
+- [ ] 新增管理端「商品連結一覽」頁面，列出所有有商品連結的包裹
+- [ ] 商品連結一覽頁支援複製連結和直接跳轉
+- [ ] 存檔 Checkpoint
+
+## V63 包裹認領流程修復（S71352550666）
+
+- [x] 找出根本原因：server/db.ts 的 claimPackage 設定 status=RECEIVED，但 submitClaimInfo 要求 status=PENDING_INFO
+- [x] 修復 server/db.ts claimPackage：status 改為 PENDING_INFO，並加入 claimReviewStatus 欄位
+- [x] 撰寫 Vitest 測試（server/v63-v64-claim-and-product-links.test.ts，16 個測試全部通過）
+
+## V64 商品連結一覽功能
+
+- [x] 後端新增 listPackagesWithUrl DB helper（server/db.ts）
+- [x] 後端新增 admin.packages.listWithUrl procedure（server/routers/admin/packages.ts）
+- [x] 建立 AdminProductLinks.tsx 頁面（顯示完整 URL、複製按鈕、開啟連結）
+- [x] 在 App.tsx 加入 /admin/product-links 路由
+- [x] 在 AdminDashboardLayout.tsx 加入「商品連結一覽」側邊欄選單項目
+- [x] 撰寫 Vitest 測試（16 個測試全部通過）

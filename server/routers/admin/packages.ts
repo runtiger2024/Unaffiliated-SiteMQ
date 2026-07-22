@@ -29,6 +29,7 @@ import {
   updatePackageBox,
   deletePackageBox,
   listPendingReviewPackages,
+  listPackagesWithUrl,
   getUserById,
   createActivityLog,
 } from "../../db";
@@ -559,6 +560,15 @@ export const packagesRouter = router({
     }),
 
   listPendingReview: adminProcedure.query(() => listPendingReviewPackages()),
+
+  // 商品連結一覽：列出所有有填寫 productUrl 的包裹
+  listWithUrl: adminProcedure
+    .input(z.object({
+      page: z.number().min(1).default(1),
+      limit: z.number().min(1).max(100).default(50),
+      search: z.string().optional(),
+    }))
+    .query(({ input }) => listPackagesWithUrl(input)),
 });
 
 /**

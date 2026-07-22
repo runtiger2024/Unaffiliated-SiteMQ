@@ -911,8 +911,13 @@ function AdminShipmentsContent() {
                             <div className="flex items-center gap-2 mt-0.5">
                               <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
                               {pkg.productUrl && (
-                                <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer"
-                                  className="text-xs text-blue-600 hover:underline">商品連結</a>
+                                <div className="flex flex-col gap-0.5">
+                                  <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer"
+                                    className="text-xs text-blue-600 hover:underline">商品連結 ↗</a>
+                                  <span className="text-xs text-muted-foreground font-mono break-all select-all" title={pkg.productUrl}>
+                                    {pkg.productUrl.length > 80 ? pkg.productUrl.substring(0, 80) + '…' : pkg.productUrl}
+                                  </span>
+                                </div>
                               )}
                             </div>
                           </div>
@@ -1059,10 +1064,13 @@ function AdminShipmentsContent() {
                         )}
                         {/* Product URL */}
                         {pkg.productUrl && (
-                          <div className="mt-1">
-                            <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline truncate block">
-                              🔗 商品連結
+                          <div className="mt-1 space-y-0.5">
+                            <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline">
+                              🔗 商品連結 ↗
                             </a>
+                            <p className="text-xs text-muted-foreground font-mono break-all select-all" title={pkg.productUrl}>
+                              {pkg.productUrl.length > 100 ? pkg.productUrl.substring(0, 100) + '…' : pkg.productUrl}
+                            </p>
                           </div>
                         )}
                       </div>

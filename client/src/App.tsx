@@ -61,6 +61,7 @@ const AdminMemberLevels = lazy(() => import("./pages/admin/AdminMemberLevels"));
 const AdminRoles = lazy(() => import("./pages/admin/AdminRoles"));
 const WarehouseScan = lazy(() => import("./pages/admin/WarehouseScan"));
 const WarehouseFind = lazy(() => import("./pages/admin/WarehouseFind"));
+const AdminProductLinks = lazy(() => import("./pages/admin/AdminProductLinks"));
 const Privacy = lazy(() => import("./pages/Privacy"));
 const PaymentResult = lazy(() => import("./pages/PaymentResult"));
 
@@ -129,6 +130,7 @@ function Router() {
         <Route path="/admin/roles" component={AdminRoles} />
         <Route path="/admin/warehouse-scan" component={WarehouseScan} />
         <Route path="/admin/warehouse-find" component={WarehouseFind} />
+        <Route path="/admin/product-links" component={AdminProductLinks} />
 
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
