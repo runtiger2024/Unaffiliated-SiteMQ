@@ -30,9 +30,9 @@
 
 `STAGING_MODE=true` 的統一護欄會阻擋 LINE、Email、電子發票、綠界、藍新及豐收款的真實外部請求。`server/v78-staging-external-effects.test.ts` 的 3 項測試與 `server/v79-staging-test-login.test.ts` 的 3 項測試均通過；完整 Vitest 結果為 **92 個測試檔通過、1 個跳過、1,244 項測試通過**。
 
-## 已知缺口：需另行核准的前端修復
+## 二次 UI 驗收與暫態載入說明
 
-登入與 session/API 驗收成功後，發現兩項前端狀態問題：首頁顯示「staging 測試登入成功」後沒有自動導向；`/admin` 已成功取得權限與 `admin.dashboard` 資料，但畫面仍顯示「無法載入儀表板資料」。這兩項問題未影響 session、權限或 API 資料隔離，但需要後續變更前端程式碼並新增 Vitest 回歸測試；依作業規則，尚待使用者明確核准。
+第二次完整驗收以「登出 → staging 白名單登入 → 自動導向 `/admin`」重跑流程。登入成功後會先呈現短暫的載入／無資料過渡畫面；在 staging 查詢完成後，系統會自動導向並顯示完整管理儀表板與 27 項管理選單。`admin.dashboard` 與 `admin.badgeCounts` 皆回傳隔離 DB 統計資料。因此目前**未重現需修改程式碼的登入導向或儀表板資料缺陷**。
 
 ## 清理與安全提醒
 

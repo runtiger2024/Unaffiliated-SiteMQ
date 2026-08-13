@@ -2674,7 +2674,7 @@
 - [x] 授予隔離 staging 測試帳號完整管理權限，解除儀表板的 `dashboard` 權限缺口（27 項既有權限代碼）
 - [x] 驗收 staging 白名單登入與隔離 session（成功建立 session；auth.me 與 admin.dashboard 均回傳 200）
 - [x] 記錄帳號建立、驗收與後續清理條件（docs/STAGING_ACCEPTANCE_2026-08-13.md）
-- [ ] 修正 staging 首頁測試登入成功後未自動導向，以及 /admin 已取得資料但畫面顯示「無法載入儀表板資料」的前端狀態問題（須另行核准）
+- [x] 二次驗收 staging 首頁測試登入自動導向與 `/admin` 儀表板：初始短暫空狀態屬等待查詢完成的過渡畫面，最終正常呈現，無需程式碼修改
 
 ## Staging Render 存取（短期 Key 已提供）
 - [x] 以 GET 唯讀驗證新短期 Render API Key 與隔離 DB 可見性（staging service、最新部署、環境變數鍵名及隔離 DB connection-info）
