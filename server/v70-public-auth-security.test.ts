@@ -7,7 +7,7 @@ const source = readFileSync(resolve(__dirname, "routers/public.ts"), "utf-8");
 describe("V70：公開登入端點安全", () => {
   it("舊版 emailDirectLogin 不得在未驗證 OTP 或密碼時建立登入 session", () => {
     const start = source.indexOf("emailDirectLogin: publicProcedure");
-    const end = source.indexOf("// ─── Email + 密碼 註冊", start);
+    const end = source.indexOf("// Staging-only test login", start);
     const endpoint = source.slice(start, end);
 
     expect(endpoint).toContain('code: "FORBIDDEN"');

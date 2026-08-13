@@ -4,6 +4,7 @@ export const ENV = {
   databaseUrl: process.env.DATABASE_URL ?? "",
   isProduction: process.env.NODE_ENV === "production",
   isStaging: process.env.STAGING_MODE === "true",
+  stagingTestLoginEmails: process.env.STAGING_TEST_LOGIN_EMAILS ?? "",
 
   // Admin identity (replaces OWNER_OPEN_ID)
   adminEmail: process.env.ADMIN_EMAIL ?? "",

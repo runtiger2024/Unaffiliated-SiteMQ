@@ -74,6 +74,8 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
   const { refetch: refetchMe } = trpc.auth.me.useQuery(undefined, { enabled: false });
   const loginMut = trpc.public.emailPasswordLogin.useMutation();
   const registerMut = trpc.public.register.useMutation();
+  const stagingLoginMut = trpc.public.stagingTestLogin.useMutation();
+  const isStagingBuild = import.meta.env.VITE_STAGING_MODE === "true";
 
   const resetForm = () => {
     setEmail(""); setPassword(""); setConfirmPassword(""); setName(""); setShowPassword(false);
@@ -104,6 +106,23 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     } catch (e: any) {
       toast.error(e?.message || "登入失敗，請稍後再試");
     } finally { setLoading(false); }
+  };
+
+  const handleStagingTestLogin = async () => {
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error("請輸入 staging 白名單中的 Email");
+      return;
+    }
+    setLoading(true);
+    try {
+      await stagingLoginMut.mutateAsync({ email });
+      toast.success("staging 測試登入成功！");
+      await redirectAfterAuth();
+    } catch (e: any) {
+      toast.error(e?.message || "staging 測試登入失敗");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleRegister = async () => {
@@ -210,6 +229,18 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
               : mode === "login" ? "登入" : "建立帳號"
             }
           </Button>
+
+          {isStagingBuild && mode === "login" && (
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full h-10 border-amber-300 text-amber-800 hover:bg-amber-50"
+              onClick={handleStagingTestLogin}
+              disabled={loading}
+            >
+              Staging 測試登入
+            </Button>
+          )}
 
           {/* Forgot password link (login mode only) */}
           {mode === "login" && (

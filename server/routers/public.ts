@@ -15,6 +15,8 @@ import { TRPCError } from "@trpc/server";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
+import { ENV } from "../_core/env";
+import { isStagingMode } from "../_core/staging";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -22,6 +24,15 @@ const PUBLIC_SETTINGS_WHITELIST = [
   "bank_info", // 收款帳號資訊，客戶儲值/付款時需要顯示
   "feature_config", // 功能開關設定（錢包啟用、綠界手續費率）
 ];
+
+function getStagingTestLoginEmails(): Set<string> {
+  return new Set(
+    ENV.stagingTestLoginEmails
+      .split(",")
+      .map(email => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
 
 export const publicRouter = router({
   // 估價計算
@@ -292,6 +303,34 @@ export const publicRouter = router({
         code: "FORBIDDEN",
         message: "此登入方式已停用，請改用 Email 驗證碼或密碼登入",
       });
+    }),
+
+  // Staging-only test login. This must never be usable in production and only
+  // grants a session to an existing account explicitly supplied by infrastructure.
+  stagingTestLogin: publicProcedure
+    .input(z.object({ email: z.string().email() }))
+    .mutation(async ({ input, ctx }) => {
+      if (!isStagingMode) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "測試登入僅限 staging 環境使用" });
+      }
+
+      const email = input.email.trim().toLowerCase();
+      if (!getStagingTestLoginEmails().has(email)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "此帳號不在 staging 測試白名單中" });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      const openId = `email:${email}`;
+      const [user] = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
+      if (!user) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "staging 隔離資料庫中找不到此測試帳號" });
+      }
+
+      const token = await sdk.createSessionToken(user.openId, { name: user.name || email });
+      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
+      return { success: true, message: "staging 測試登入成功" };
     }),
 
   // ─── Email + 密碼 註冊 ───

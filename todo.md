@@ -2658,6 +2658,17 @@
 - [ ] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用
 - [ ] 交付資源 ID、網址、成本、回滾與 API Key 撤銷紀錄
 
+## Staging 白名單測試登入（已核准）
+- [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
+- [x] 以 STAGING_TEST_LOGIN_EMAILS 白名單限制測試登入帳號
+- [x] 在 production 與非白名單情境明確拒絕測試登入
+- [x] 新增回歸測試；完整套件為 92 個通過、1 個跳過、1,244 項測試通過
+- [ ] 驗收測試登入後撤銷短期 Render API Key
+
+## Staging Render 存取（短期 Key 已提供）
+- [ ] 以 GET 唯讀驗證新短期 Render API Key 與隔離 DB 可見性
+- [ ] 建立 service 後立即驗證完成並提醒撤銷 Key
+
 ## Render 唯讀存取前置
 - [x] 提供 Render API Key 的官方取得、保存與撤銷指引
 - [x] 以使用者提供的臨時 API Key 執行唯讀 API 呼叫，驗證權限、服務可見性與資料庫備份能力
