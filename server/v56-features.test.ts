@@ -2,7 +2,7 @@
  * V56 Feature Tests
  * Tests for:
  * 1. generateMemberNo uses PostgreSQL-compatible regex (~) not MySQL REGEXP
- * 2. claimPackage updates status to RECEIVED
+ * 2. claimPackage updates status to PENDING_INFO
  * 3. listAllTransactions supports search parameter
  * 4. listAllFurnitureOrders supports search parameter
  * 5. admin packages update uses new userId for LINE notification
@@ -53,7 +53,7 @@ describe("generateMemberNo - PostgreSQL compatibility", () => {
 
 // ─── 2. claimPackage updates status ──────────────────────────────────────
 describe("claimPackage - status update", () => {
-  it("should update both userId AND status to RECEIVED when claiming", async () => {
+  it("should update both userId AND status to PENDING_INFO when claiming", async () => {
     const fs = await import("fs");
     const path = await import("path");
     const dbContent = fs.readFileSync(
@@ -66,8 +66,8 @@ describe("claimPackage - status update", () => {
     expect(claimFnMatch).not.toBeNull();
 
     const claimFn = claimFnMatch![0];
-    // Should set status to RECEIVED
-    expect(claimFn).toContain('"RECEIVED"');
+    // 認領後先等待客戶補充商品資訊。
+    expect(claimFn).toContain('"PENDING_INFO"');
     // Should set userId
     expect(claimFn).toContain("userId");
   });
@@ -112,7 +112,7 @@ describe("listAllTransactions - search support", () => {
     const fs = await import("fs");
     const path = await import("path");
     const routerContent = fs.readFileSync(
-      path.resolve(__dirname, "../server/routers/admin.ts"),
+      path.resolve(__dirname, "../server/routers/admin/index.ts"),
       "utf-8"
     );
 
@@ -174,15 +174,13 @@ describe("admin packages update - LINE notification fix", () => {
     const fs = await import("fs");
     const path = await import("path");
     const routerContent = fs.readFileSync(
-      path.resolve(__dirname, "../server/routers/admin.ts"),
+      path.resolve(__dirname, "../server/routers/admin/packages.ts"),
       "utf-8"
     );
 
-    // Find the packages update mutation
-    const updateMatch = routerContent.match(/packages:\s*router\(\{[\s\S]*?update:\s*adminProcedure[\s\S]*?return \{ success: true \};/);
-    expect(updateMatch).not.toBeNull();
-
-    const updateBody = updateMatch![0];
+    const updateStart = routerContent.indexOf("update: adminProcedure");
+    expect(updateStart).toBeGreaterThan(-1);
+    const updateBody = routerContent.slice(updateStart, updateStart + 5000);
     // Should use data.userId (new userId from input) for notification
     expect(updateBody).toContain("data.userId");
     expect(updateBody).toContain("notifyUserId");

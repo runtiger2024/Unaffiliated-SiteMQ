@@ -9,7 +9,7 @@ import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
 
-const ADMIN_TS_PATH = path.resolve("server/routers/admin.ts");
+const ADMIN_TS_PATH = path.resolve("server/routers/admin/users.ts");
 const adminContent = fs.readFileSync(ADMIN_TS_PATH, "utf-8");
 
 const DB_TS_PATH = path.resolve("server/db.ts");

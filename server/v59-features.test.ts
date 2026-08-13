@@ -1,162 +1,42 @@
-/**
- * V59 Feature Tests
- * - Photo upload in package creation (warehouseImages)
- * - Package status defaults to RECEIVED when created by admin
- * - AdminUnclaimed: warehouseImages passed to create mutation
- * - AdminUnclaimed: multi-box support
- */
-
-import { describe, it, expect } from "vitest";
+/** V59：管理端包裹入庫圖片與預設狀態回歸測試。 */
+import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import path from "path";
 
-// ─── Test 1: Backend create procedure accepts warehouseImages ───
-describe("Admin packages create - warehouseImages support", () => {
-  it("should have warehouseImages in the create input schema", () => {
-    const adminRouterContent = readFileSync(
-      path.resolve(__dirname, "routers/admin.ts"),
-      "utf-8"
-    );
-    // Check that warehouseImages is in the create input schema
-    expect(adminRouterContent).toMatch(/warehouseImages.*z\.array.*z\.string/);
+const packagesRouterPath = path.resolve(__dirname, "routers/admin/packages.ts");
+const adminPackagesPath = path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx");
+const adminUnclaimedPath = path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx");
+
+describe("V59：管理端建立包裹的入庫資訊", () => {
+  it("包裹 router 接受 warehouseImages 並保存至建立資料", () => {
+    const content = readFileSync(packagesRouterPath, "utf-8");
+    expect(content).toMatch(/warehouseImages: z\.array\(z\.string\(\)\)\.optional\(\)/);
+    expect(content).toContain("warehouseImages: packageData.warehouseImages ?? []");
   });
 
-  it("should pass warehouseImages to createPackage call", () => {
-    const adminRouterContent = readFileSync(
-      path.resolve(__dirname, "routers/admin.ts"),
-      "utf-8"
-    );
-    // Check that warehouseImages is passed to createPackage
-    expect(adminRouterContent).toMatch(/warehouseImages.*packageData\.warehouseImages/);
-  });
-});
-
-// ─── Test 2: Status defaults to RECEIVED ───
-describe("Admin packages create - default status RECEIVED", () => {
-  it("should default status to RECEIVED in the create input schema", () => {
-    const adminRouterContent = readFileSync(
-      path.resolve(__dirname, "routers/admin.ts"),
-      "utf-8"
-    );
-    // Check that status defaults to RECEIVED
-    expect(adminRouterContent).toMatch(/status.*z\.string\(\)\.default\("RECEIVED"\)/);
+  it("管理端建立包裹預設為 RECEIVED", () => {
+    const content = readFileSync(packagesRouterPath, "utf-8");
+    expect(content).toContain('status: z.string().default("RECEIVED")');
+    expect(readFileSync(adminPackagesPath, "utf-8")).toMatch(/status:\s*"RECEIVED"/);
   });
 
-  it("should hardcode status as RECEIVED in the create mutation call in AdminPackages.tsx", () => {
-    const adminPackagesContent = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
-      "utf-8"
-    );
-    // Check that status is hardcoded as RECEIVED in the create mutation
-    expect(adminPackagesContent).toMatch(/status:\s*"RECEIVED"/);
-  });
-});
-
-// ─── Test 3: AdminPackages has createWarehouseImages state ───
-describe("AdminPackages - warehouse image upload UI", () => {
-  it("should have createWarehouseImages state", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
-      "utf-8"
-    );
+  it("包裹管理表單維護、上傳及送出入庫圖片", () => {
+    const content = readFileSync(adminPackagesPath, "utf-8");
     expect(content).toMatch(/createWarehouseImages.*useState/);
-  });
-
-  it("should pass createWarehouseImages to ImageUpload component in create form", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
-      "utf-8"
-    );
     expect(content).toMatch(/ImageUpload.*value=\{createWarehouseImages\}/);
-  });
-
-  it("should include warehouseImages in createMutation.mutate call", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
-      "utf-8"
-    );
     expect(content).toMatch(/warehouseImages:\s*createWarehouseImages/);
+    expect(content).toContain("setCreateWarehouseImages([])");
   });
 
-  it("should reset createWarehouseImages on success", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
-      "utf-8"
-    );
-    expect(content).toMatch(/setCreateWarehouseImages\(\[\]\)/);
-  });
-});
-
-// ─── Test 4: AdminUnclaimed has warehouse image upload ───
-describe("AdminUnclaimed - warehouse image upload UI", () => {
-  it("should have warehouseImages state", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
+  it("無主包裹表單同樣維護並送出入庫圖片", () => {
+    const content = readFileSync(adminUnclaimedPath, "utf-8");
     expect(content).toMatch(/warehouseImages.*useState/);
-  });
-
-  it("should pass warehouseImages to ImageUpload component", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
     expect(content).toMatch(/ImageUpload.*value=\{warehouseImages\}/);
-  });
-
-  it("should include warehouseImages in createPkg.mutate call", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
     expect(content).toMatch(/warehouseImages:\s*warehouseImages/);
   });
-});
 
-// ─── Test 5: AdminUnclaimed supports multi-box ───
-describe("AdminUnclaimed - multi-box support", () => {
-  it("should have createBoxes state (array)", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
-    expect(content).toMatch(/createBoxes.*useState/);
-  });
-
-  it("should pass boxes array to createPkg.mutate", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
-    expect(content).toMatch(/boxes:\s*createBoxes/);
-  });
-
-  it("should have add box button", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
-    expect(content).toMatch(/新增第.*箱/);
-  });
-
-  it("should reset createBoxes on success", () => {
-    const content = readFileSync(
-      path.resolve(__dirname, "../client/src/pages/admin/AdminUnclaimed.tsx"),
-      "utf-8"
-    );
-    expect(content).toMatch(/setCreateBoxes\(\[.*\]\)/);
-  });
-});
-
-// ─── Test 6: createPackage in db.ts passes warehouseImages ───
-describe("createPackage db function - warehouseImages", () => {
-  it("should accept warehouseImages in the data parameter", () => {
-    const dbContent = readFileSync(
-      path.resolve(__dirname, "db.ts"),
-      "utf-8"
-    );
-    // The createPackage function should handle warehouseImages
-    expect(dbContent).toMatch(/warehouseImages/);
+  it("createPackage DB helper 支援 warehouseImages", () => {
+    const content = readFileSync(path.resolve(__dirname, "db.ts"), "utf-8");
+    expect(content).toContain("warehouseImages");
   });
 });

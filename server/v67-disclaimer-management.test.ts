@@ -29,7 +29,7 @@ const publicRouterCode = readFileSync(
   "utf-8"
 );
 const adminRouterCode = readFileSync(
-  resolve(__dirname, "routers/admin.ts"),
+  resolve(__dirname, "routers/admin/index.ts"),
   "utf-8"
 );
 const shipmentsRouterCode = readFileSync(

@@ -8,39 +8,41 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import path from "path";
 
-// ─── Test 1: Quick entry auto-sets RECEIVED status ───
-describe("AdminPackages - Quick entry auto-RECEIVED", () => {
-  it("should have a silentUpdateMutation for status update without toast", () => {
+// ─── Test 1: Direct intake creates RECEIVED package ───
+describe("AdminPackages - direct intake RECEIVED status", () => {
+  it("should create packages through the admin package create mutation", () => {
     const content = readFileSync(
       path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
       "utf-8"
     );
-    expect(content).toContain("silentUpdateMutation");
-    expect(content).toContain("const silentUpdateMutation = trpc.admin.packages.update.useMutation(");
+    expect(content).toContain("const createMutation = trpc.admin.packages.create.useMutation(");
+    expect(content).toContain("createMutation.mutate({");
   });
 
-  it("should call silentUpdateMutation with RECEIVED status after quick entry", () => {
+  it("should submit RECEIVED status directly with the create request", () => {
     const content = readFileSync(
       path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
       "utf-8"
     );
-    expect(content).toContain('await silentUpdateMutation.mutateAsync({ id: pkgId, status: "RECEIVED" })');
+    expect(content).toContain('status: "RECEIVED"');
   });
 
-  it("should only update to RECEIVED if current status is not already RECEIVED", () => {
+  it("should require a verified member and required package fields before intake", () => {
     const content = readFileSync(
       path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
       "utf-8"
     );
-    expect(content).toContain('pkg.status !== "RECEIVED"');
+    expect(content).toContain("請輸入有效的會員編號");
+    expect(content).toContain("請填寫必填欄位");
   });
 
-  it("should show combined success toast after quick entry with status update", () => {
+  it("should show a success message after creating or forecast-matching the package", () => {
     const content = readFileSync(
       path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
       "utf-8"
     );
-    expect(content).toContain("包裹狀態已更新為「已入庫」");
+    expect(content).toContain("包裹已新增");
+    expect(content).toContain("包裹已配對入庫");
   });
 });
 
