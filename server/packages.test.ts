@@ -1,4 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
+import { vi } from "vitest";
+
+vi.mock("./linePush", () => ({
+  sendLinePush: vi.fn().mockResolvedValue(true),
+  getSiteUrl: vi.fn().mockReturnValue("https://example.com"),
+}));
+
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
 
