@@ -2558,4 +2558,11 @@
 - [x] 修復管理端儀表板 query 失敗時無法重試的問題，新增可重試錯誤狀態
 - [x] 移除管理端儀表板將 query options 當成 input 的 `as any` 型別逃逸，改用正確的 useQuery(undefined, options) 呼叫
 - [x] 實作推薦獎勵查詢效能修復並補齊 Vitest 回歸測試；更新後完整套件為 82 個測試檔、1,222 項測試全部通過
-- [ ] 執行更新後的完整測試套件並存檔 Checkpoint
+- [x] 執行更新後的完整測試套件並存檔 Checkpoint
+
+## V70 公開 mutation 授權與輸入驗證安全檢閱
+- [x] 盤點 publicProcedure mutation 及其資料寫入、通知、付款或外部 API 副作用
+- [x] 評估未受保護端點：確認舊版 emailDirectLogin 可僅憑 Email 建立 session，構成帳號接管風險且沒有現行呼叫端
+- [x] 停用 emailDirectLogin 的 session 建立、使用者建立與資料更新副作用，改回傳明確 FORBIDDEN；新增授權回歸測試
+- [x] 完整 Vitest 驗證（83 個測試檔、1,224 項測試全部通過）
+- [ ] 存檔 Checkpoint

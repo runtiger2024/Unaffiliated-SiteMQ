@@ -264,45 +264,15 @@ export const publicRouter = router({
       return { success: true, message: "登入成功" };
     }),
 
-  // Email 直接登入（不需要 OTP 驗證，保留舊版相容）
+  // 舊版 Email 直接登入端點已停用：不驗證 OTP 或密碼會允許以任意 Email 取得 session。
+  // 保留 procedure 名稱僅為讓舊版客戶端取得明確的遷移錯誤，而不再建立或更新使用者 session。
   emailDirectLogin: publicProcedure
     .input(z.object({ email: z.string().email(), refCode: z.string().optional() }))
-    .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-
-      const openId = `email:${input.email}`;
-      const existing = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-      let userName = input.email.split("@")[0];
-      if (existing.length === 0) {
-        
-        await upsertUser({
-          openId,
-          email: input.email,
-          name: userName,
-          loginMethod: "email",
-          lastSignedIn: new Date(),
-        });
-        if (input.refCode) {
-          
-          const referrer = await getUserByReferralCode(input.refCode);
-          const newUser = await getUserByOpenId(openId);
-          if (referrer && newUser && referrer.id !== newUser.id && !newUser.referrerId) {
-            await updateUserProfile(newUser.id, { referrerId: referrer.id });
-          }
-        }
-      } else {
-        
-        await updateUserProfile(existing[0].id, { lastSignedIn: new Date() });
-        userName = existing[0].name || userName;
-      }
-
-      const token = await sdk.createSessionToken(openId, { name: userName });
-      const cookieOptions = getSessionCookieOptions(ctx.req);
-      ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
-
-      return { success: true, message: "登入成功" };
+    .mutation(() => {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "此登入方式已停用，請改用 Email 驗證碼或密碼登入",
+      });
     }),
 
   // ─── Email + 密碼 註冊 ───
@@ -434,4 +404,3 @@ export const publicRouter = router({
 
 // ─── 修改密碼（需登入）─── 放在 authRouter 中，這裡僅做重設密碼（透過 email OTP 驗證後）
 export { };
-
