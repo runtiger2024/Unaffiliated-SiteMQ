@@ -2649,6 +2649,15 @@
 - [x] 提供日後實作所需的短期 Render API Key 最小操作清單
 - [x] 確認決策：僅管理員與指定測試帳號、Render 預設 URL、隔離 DB 保留至 2026-08-30、Cloudinary 使用 `staging/` 前綴
 
+## Staging service 建立（已核准）
+- [x] 新增 STAGING_MODE 與外部副作用統一護欄
+- [x] 在 staging 封鎖 LINE、Email、綠界、藍新、豐收款與電子發票的真實外部請求
+- [ ] 將 cookie、APP_URL、Cloudinary 與管理員驗證隔離為 staging 專用設定（建立服務時設定）
+- [x] 新增 staging 安全回歸測試並通過完整測試與正式建置驗證
+- [ ] 使用新的短期 Render API Key 建立 runpiggy-staging，僅連接隔離 DB
+- [ ] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用
+- [ ] 交付資源 ID、網址、成本、回滾與 API Key 撤銷紀錄
+
 ## Render 唯讀存取前置
 - [x] 提供 Render API Key 的官方取得、保存與撤銷指引
 - [x] 以使用者提供的臨時 API Key 執行唯讀 API 呼叫，驗證權限、服務可見性與資料庫備份能力

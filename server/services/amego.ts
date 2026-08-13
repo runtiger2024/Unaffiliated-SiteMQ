@@ -14,6 +14,7 @@
  */
 import { createHash } from "crypto";
 import { getSettingByKey } from "../db";
+import { assertExternalEffectAllowed } from "../_core/staging";
 
 const AMEGO_API_BASE = "https://invoice-api.amego.tw";
 
@@ -40,6 +41,7 @@ async function getAmegoConfig() {
  * 使用 form-urlencoded + MD5 簽名認證（官方規格）
  */
 async function amegoRequest(endpoint: string, body: any) {
+  assertExternalEffectAllowed("電子發票 API");
   const { companyBan, appKey } = await getAmegoConfig();
   const url = `${AMEGO_API_BASE}${endpoint}`;
 

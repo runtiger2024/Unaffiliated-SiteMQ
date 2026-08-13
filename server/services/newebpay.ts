@@ -11,6 +11,7 @@
  */
 import crypto from "crypto";
 import { getSettingByKey } from "../db";
+import { assertExternalEffectAllowed } from "../_core/staging";
 
 // ─── 藍新金流 API 端點 ───
 const NEWEBPAY_GATEWAY = {
@@ -115,6 +116,7 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   gatewayUrl: string;
   merchantOrderNo: string;
 }> {
+  assertExternalEffectAllowed("藍新付款訂單建立");
   const config = await getNewebpayConfig();
 
   if (!config.merchantId || !config.hashKey || !config.hashIV) {

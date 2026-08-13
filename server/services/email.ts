@@ -8,6 +8,7 @@
 import nodemailer from "nodemailer";
 import sgMail from "@sendgrid/mail";
 import { getSettingByKey } from "../db";
+import { isExternalEffectBlocked, externalEffectBlockedMessage } from "../_core/staging";
 
 export interface SmtpConfig {
   host: string;
@@ -45,6 +46,11 @@ export async function sendEmail(opts: {
   html: string;
   text?: string;
 }): Promise<{ success: boolean; error?: string; smtpNotConfigured?: boolean }> {
+  if (isExternalEffectBlocked()) {
+    const error = externalEffectBlockedMessage("Email 寄送");
+    console.log(`[Email] ${error}`);
+    return { success: false, error };
+  }
   // ── 1. Try SendGrid if API key is available ──
   const sgApiKey = process.env.SENDGRID_API_KEY;
   const sgFromEmail = process.env.SENDGRID_FROM_EMAIL;

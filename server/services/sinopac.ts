@@ -11,6 +11,7 @@
  */
 import crypto from "crypto";
 import { getSettingByKey } from "../db";
+import { assertExternalEffectAllowed } from "../_core/staging";
 
 // ─── API 端點 ───
 // 官方文件確認（developer.sinopac.com）：
@@ -160,6 +161,7 @@ async function callSinopacAPI(
   payload: Record<string, unknown>,
   config: Awaited<ReturnType<typeof getSinopacConfig>>
 ): Promise<any> {
+  assertExternalEffectAllowed("豐收款 API");
   const { shopNo, a1, a2, b1, b2, baseUrl } = config;
 
   if (!shopNo || !a1 || !a2 || !b1 || !b2) {

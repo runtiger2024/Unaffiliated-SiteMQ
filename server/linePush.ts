@@ -6,6 +6,7 @@
 import { getSettingByKey, getDb, getLinePushTemplateByEvent } from "./db";
 import { linePushLogs } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { externalEffectBlockedMessage } from "./_core/staging";
 
 /** Known stale/invalid domains that should be ignored */
 const STALE_DOMAINS = ["onrender.com", "localhost", "127.0.0.1", "0.0.0.0"];
@@ -409,6 +410,12 @@ export async function sendLinePush(opts: {
   actionUrl?: string;
 }): Promise<boolean> {
   try {
+    if (ENV.isStaging) {
+      const reason = externalEffectBlockedMessage("LINE 推播");
+      console.log(`[LINE Push] ${reason}`);
+      await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled", errorMessage: reason });
+      return false;
+    }
     // Check if this event is enabled
     const enabled = await isLinePushEnabled(opts.event);
     if (!enabled) {

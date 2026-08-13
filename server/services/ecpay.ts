@@ -5,6 +5,7 @@
  */
 import crypto from "crypto";
 import { getSettingByKey } from "../db";
+import { assertExternalEffectAllowed } from "../_core/staging";
 
 // ─── 設定 ───
 async function getEcpayConfig() {
@@ -84,6 +85,7 @@ export interface CreatePaymentParams {
 }
 
 export async function createPaymentOrder(params: CreatePaymentParams) {
+  assertExternalEffectAllowed("綠界付款訂單建立");
   const config = await getEcpayConfig();
   const now = new Date();
   const merchantTradeDate = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, "0")}/${String(now.getDate()).padStart(2, "0")} ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}:${String(now.getSeconds()).padStart(2, "0")}`;
@@ -126,6 +128,7 @@ export async function createPaymentOrder(params: CreatePaymentParams) {
 
 // ─── 查詢交易 ───
 export async function queryTrade(merchantTradeNo: string) {
+  assertExternalEffectAllowed("綠界付款查詢");
   const config = await getEcpayConfig();
 
   const params: Record<string, string> = {
@@ -147,6 +150,7 @@ export async function queryTrade(merchantTradeNo: string) {
 
 // ─── 信用卡退款 ───
 export async function creditCardRefund(merchantTradeNo: string, tradeNo: string, totalAmount: number) {
+  assertExternalEffectAllowed("綠界退款");
   const config = await getEcpayConfig();
 
   const params: Record<string, string> = {
