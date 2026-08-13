@@ -2610,3 +2610,27 @@
 - [x] 銀行轉帳提醒內顯示匯款資訊與一鍵複製控制，詳情按鈕提供明確行動路徑
 - [x] 新增回歸測試並通過完整 Vitest（90 個測試檔、1,238 項測試）
 - [x] 存檔 Checkpoint
+
+## 部署與版本同步核對
+- [x] 確認 GitHub remote 已由 Checkpoint 同步至 main；remote 指向私有或已更名的 runtiger2024/runpiggycom.git（公開瀏覽會顯示 404）
+- [x] 確認公開網站 https://run-piggy.com/ 與 Render 服務 https://runpiggy-api.onrender.com/ 均可連線
+- [x] 說明代碼／DB 同步行為：Render Auto-Deploy 與 DATABASE_URL 的實際指向需在 Render Dashboard 確認，Manus Checkpoint 不會直接修改 Render DB
+
+## 只讀深度檢閱與行動 App 遷移規劃（待用戶輸入「同意修改」）
+- [ ] 盤點現行 Web 前端、Express／tRPC 後端、資料庫與外部服務的耦合點
+- [ ] 識別尚未完全建置、技術債與高優先優化項目，按資料安全、可靠性、可維護性與行動端支援排序
+- [ ] 規劃以既有資料庫為唯一來源的前後端分離與 Web／Android／iOS 漸進遷移架構
+- [ ] 提出資料備份、schema migration、雙寫避免、驗證、切換與回滾方案，確保既有用戶資料不遺失
+- [ ] 在用戶明確輸入「同意修改」前，不修改代碼、資料庫結構、正式資料或部署設定
+
+## 階段 0：部署鏈與資料保全基線（已核准；正式環境零寫入）
+- [x] 建立操作日誌、風險護欄與備份登錄表
+- [x] 核對 GitHub repository/branch、Render service 與 Auto-Deploy 現況（僅讀）
+- [x] 確認 Render 正式資料庫的備份能力、保留期間與還原至隔離環境的可行性（不讀取或匯出正式資料）
+- [x] 建立本地代碼快照與可公開的設定基線，記錄雜湊及儲存位置
+- [x] 產出資料庫隔離還原 runbook、資料對帳清單與回滾條件
+- [x] 交付操作紀錄、實際備份位置與未完成的外部確認事項
+
+## Render 唯讀存取前置
+- [x] 提供 Render API Key 的官方取得、保存與撤銷指引
+- [x] 以使用者提供的臨時 API Key 執行唯讀 API 呼叫，驗證權限、服務可見性與資料庫備份能力
