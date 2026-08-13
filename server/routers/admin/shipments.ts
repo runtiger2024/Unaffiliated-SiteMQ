@@ -28,7 +28,7 @@ import {
   createNotification,
   createActivityLog,
   createReferralReward,
-  listReferralRewards,
+  getReferralShipmentRewardPointsTotal,
   getSettingByKey,
   updatePackage,
 } from "../../db";
@@ -250,16 +250,10 @@ export const shipmentsRouter = router({
                 if (monthlyMax > 0) {
                   const thisMonth = new Date();
                   const monthStart = new Date(thisMonth.getFullYear(), thisMonth.getMonth(), 1);
-                  const monthlyRewards = await listReferralRewards(referrer.id, "referrer");
-                  const shipmentRewardsThisMonth = monthlyRewards.filter(
-                    (r: any) =>
-                      r.rewardType === "shipment" &&
-                      r.referredId === shipmentUser.id &&
-                      new Date(r.createdAt) >= monthStart
-                  );
-                  const totalThisMonth = shipmentRewardsThisMonth.reduce(
-                    (sum: number, r: any) => sum + Number(r.points || 0),
-                    0
+                  const totalThisMonth = await getReferralShipmentRewardPointsTotal(
+                    referrer.id,
+                    shipmentUser.id,
+                    monthStart
                   );
                   if (totalThisMonth >= monthlyMax) canGiveReward = false;
                 }

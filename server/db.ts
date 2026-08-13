@@ -1463,6 +1463,31 @@ export async function listReferralRewards(userId: number, type: "referrer" | "re
   return db.select().from(referralRewards).where(eq(col, userId)).orderBy(desc(referralRewards.createdAt));
 }
 
+/**
+ * 取得指定推薦人／被推薦人於期間內的「集運完成」已發放點數總和。
+ * 以資料庫 SUM 聚合避免在集運狀態更新時載入該推薦人的全部歷史紀錄。
+ */
+export async function getReferralShipmentRewardPointsTotal(
+  referrerId: number,
+  referredId: number,
+  since: Date
+) {
+  const db = await getDb();
+  if (!db) return 0;
+  const [row] = await db
+    .select({ total: sql<string>`COALESCE(SUM(CAST(${referralRewards.points} AS NUMERIC)), 0)` })
+    .from(referralRewards)
+    .where(
+      and(
+        eq(referralRewards.referrerId, referrerId),
+        eq(referralRewards.referredId, referredId),
+        eq(referralRewards.rewardType, "shipment"),
+        gte(referralRewards.createdAt, since)
+      )
+    );
+  return Number(row?.total ?? 0);
+}
+
 export async function getUserByReferralCode(code: string) {
   const db = await getDb(); if (!db) return null;
   const r = await db.select().from(users).where(eq(users.referralCode, code)).limit(1);
