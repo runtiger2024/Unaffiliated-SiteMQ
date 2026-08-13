@@ -832,11 +832,11 @@
 
 ## V29 功能改進批次
 ### 1. 全域「追蹤號」改名「物流編號」
-- [ ] dashboard/Packages.tsx：追蹤號碼 → 物流編號
-- [ ] dashboard/Shipments.tsx：追蹤號 → 物流編號
-- [ ] admin/AdminPackages.tsx：追蹤號 → 物流編號
-- [ ] admin/AdminShipments.tsx：追蹤號碼 → 物流編號
-- [ ] admin/AdminUnclaimed.tsx：追蹤號 → 物流編號
+- [x] dashboard/Packages.tsx：追蹤號碼 → 物流編號
+- [x] dashboard/Shipments.tsx：追蹤號 → 物流編號
+- [x] admin/AdminPackages.tsx：追蹤號 → 物流編號
+- [x] admin/AdminShipments.tsx：追蹤號碼 → 物流編號
+- [x] admin/AdminUnclaimed.tsx：追蹤號 → 物流編號（修正「輸入物流物流編號」重複文案）
 ### 2. 費用預覽明細透明化
 - [ ] 費用預覽頁面：每個包裹顯示物流編號、商品名稱、重量、材積尺寸、計費方式（重量/材積）、單價、費用
 - [ ] 費用預覽頁面：加入計費說明區塊
@@ -2578,4 +2578,10 @@
 - [x] 檢視 confirmNewebpayPayment 的付款狀態驗證、訂單歸屬及重放防護
 - [x] 修復可信付款平台驗證缺口：公開確認端點改為唯讀；ReturnURL 僅在 TradeSha 驗證成功時更新；回呼金額必須與付款記錄相符
 - [x] 新增付款確認安全回歸測試並完成全套驗證（85 個測試檔、1,228 項測試全部通過）
+- [x] 存檔 Checkpoint
+
+## V73 物流編號用語統一
+- [x] 盤點客戶端與管理端目標頁面，確認均以「物流編號」呈現包裹追蹤欄位
+- [x] 修正無主包裹建立表單的重複「物流物流編號」提示
+- [x] 新增用語回歸測試並通過完整 Vitest（86 個測試檔、1,230 項測試）
 - [ ] 存檔 Checkpoint

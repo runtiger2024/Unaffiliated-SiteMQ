@@ -516,7 +516,7 @@ function AdminUnclaimedContent() {
           <form onSubmit={handleCreate} className="space-y-4">
             <div>
               <Label>物流編號 <span className="text-destructive">*</span></Label>
-              <Input name="trackingNumber" required placeholder="輸入物流物流編號" />
+              <Input name="trackingNumber" required placeholder="輸入物流編號" />
             </div>
             <div>
               <Label>商品名稱</Label>
