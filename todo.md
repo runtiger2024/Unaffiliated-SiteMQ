@@ -2631,6 +2631,13 @@
 - [x] 產出資料庫隔離還原 runbook、資料對帳清單與回滾條件
 - [x] 交付操作紀錄、實際備份位置與未完成的外部確認事項
 
+## 隔離還原演練（已核准；尚未建立資源）
+- [x] 最小揭露比對 runpiggy-api DATABASE_URL host 與 Render PostgreSQL instance（確認來源為 runpiggy-db）
+- [x] 確認來源 DB、還原時間點與隔離 DB 名稱
+- [x] 建立新的隔離 PITR 資料庫，不連接正式服務（dpg-d9uldvnlk1mc73e09ovg-a）
+- [x] 驗證隔離資料庫可用性與核心資料完整性（9 個核心表存在，僅 READ ONLY 筆數核對）
+- [x] 交付資源 ID、清理建議、成本提醒與回滾紀錄
+
 ## Render 唯讀存取前置
 - [x] 提供 Render API Key 的官方取得、保存與撤銷指引
 - [x] 以使用者提供的臨時 API Key 執行唯讀 API 呼叫，驗證權限、服務可見性與資料庫備份能力
