@@ -228,14 +228,33 @@ function AdminDashboardContent() {
     }
   }, [permissions, permLoading, setLocation]);
 
-  const { data, isLoading } = trpc.admin.dashboard.useQuery({
-    enabled: !permLoading && hasPermission(permissions ?? [], "dashboard"),
-  } as any);
+  const canViewDashboard = !permLoading && hasPermission(permissions ?? [], "dashboard");
+  const {
+    data,
+    isLoading,
+    isError: isDashboardError,
+    error: dashboardError,
+    refetch: refetchDashboard,
+  } = trpc.admin.dashboard.useQuery(undefined, { enabled: canViewDashboard });
 
   if (isLoading) {
     return (
       <div className="flex justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (isDashboardError) {
+    return (
+      <div className="mx-auto max-w-md py-20 text-center">
+        <p className="font-medium">無法載入儀表板資料</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {dashboardError.message || "請確認網路連線後再試一次。"}
+        </p>
+        <Button className="mt-5" variant="outline" onClick={() => refetchDashboard()}>
+          重新載入
+        </Button>
       </div>
     );
   }
