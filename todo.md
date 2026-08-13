@@ -2638,6 +2638,17 @@
 - [x] 驗證隔離資料庫可用性與核心資料完整性（9 個核心表存在，僅 READ ONLY 筆數核對）
 - [x] 交付資源 ID、清理建議、成本提醒與回滾紀錄
 
+## 隔離 DB 保留（已核准）
+- [x] 記錄隔離 DB 的用途、隔離護欄、72 小時建議保留期限與清理觸發條件
+- [x] 確認臨時 Render API Key 已撤銷；日後實際建立 staging 時才重新提供短期 Key
+
+## Staging service 規劃（不建立資源）
+- [x] 盤點正式服務、隔離 DB 與 staging 所需依賴
+- [x] 設計 staging Web/API/DB 拓撲、網域、環境變數與外部副作用封鎖
+- [x] 制定 staging 建立、驗收、資料對帳、回滾與清理 runbook
+- [x] 提供日後實作所需的短期 Render API Key 最小操作清單
+- [x] 確認決策：僅管理員與指定測試帳號、Render 預設 URL、隔離 DB 保留至 2026-08-30、Cloudinary 使用 `staging/` 前綴
+
 ## Render 唯讀存取前置
 - [x] 提供 Render API Key 的官方取得、保存與撤銷指引
 - [x] 以使用者提供的臨時 API Key 執行唯讀 API 呼叫，驗證權限、服務可見性與資料庫備份能力
