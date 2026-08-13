@@ -1979,28 +1979,28 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
         </div>
         {/* Pending Payment / Proof Upload Warning */}
         {s.status === "PENDING_PAYMENT" && (
-          <div className="mt-3 bg-red-50 border border-red-300 rounded-lg p-3">
+          <div className="mt-3 bg-amber-50 border border-amber-300 rounded-lg p-3">
             <div className="flex items-start gap-2">
-              <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+              <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-red-700">⚠️ 尚未付款</p>
+                <p className="text-sm font-semibold text-amber-800">⚠️ 尚未付款</p>
                 {s.paymentMethod === "TRANSFER" ? (
-                  <p className="text-xs text-red-600 mt-0.5">請完成銀行轉帳後，點擊「查看詳情」上傳付款憑證，管理員審核後將確認訂單。</p>
+                  <p className="text-xs text-amber-700 mt-0.5">請完成銀行轉帳後，點擊「查看詳情」上傳付款憑證，管理員審核後將確認訂單。</p>
                 ) : ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(s.paymentMethod) ? (
-                  <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成綠界支付，付款完成後系統自動確認。</p>
+                  <p className="text-xs text-amber-700 mt-0.5">請點擊「查看詳情」完成綠界支付，付款完成後系統自動確認。</p>
                 ) : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(s.paymentMethod) ? (
-                  <p className="text-xs text-red-600 mt-0.5">請點擊「查看詳情」完成藍新金流付款，付款完成後系統自動確認。</p>
+                  <p className="text-xs text-amber-700 mt-0.5">請點擊「查看詳情」完成藍新金流付款，付款完成後系統自動確認。</p>
                 ) : (
-                  <p className="text-xs text-red-600 mt-0.5">請將訂單金額轉帳後上傳憑證，或選擇其他付款方式。</p>
+                  <p className="text-xs text-amber-700 mt-0.5">請將訂單金額轉帳後上傳憑證，或選擇其他付款方式。</p>
                 )}
               </div>
-              <Button size="sm" variant="outline" className="shrink-0 text-red-700 border-red-400 hover:bg-red-100" onClick={onView}>
+              <Button size="sm" variant="outline" className="shrink-0 text-amber-800 border-amber-400 hover:bg-amber-100" onClick={onView}>
                 查看詳情
               </Button>
             </div>
             {/* Show bank info inline for TRANSFER payment */}
             {s.paymentMethod === "TRANSFER" && bankInfo && (
-              <div className="mt-2 ml-7 bg-white border border-red-200 rounded-md p-2.5">
+              <div className="mt-2 ml-7 bg-white border border-amber-200 rounded-md p-2.5">
                 <p className="text-xs font-semibold text-gray-700 mb-1.5">🏦 匯款帳號資訊</p>
                 <div className="space-y-1">
                   {[
@@ -2017,7 +2017,8 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
                 </div>
                 {bankInfo.account && (
                   <button
-                    className="mt-2 w-full text-xs text-center text-red-600 border border-red-300 rounded py-1 hover:bg-red-50 transition-colors"
+                    type="button"
+                    className="mt-2 w-full text-xs text-center text-amber-700 border border-amber-300 rounded py-1 hover:bg-amber-50 transition-colors"
                     onClick={() => {
                       const text = [
                         bankInfo.bankName && `銀行：${bankInfo.bankName}`,
@@ -2039,7 +2040,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
               </div>
             )}
             {s.paymentMethod === "TRANSFER" && !bankInfo && (
-              <p className="mt-1.5 ml-7 text-xs text-red-500">請聯絡客服取得匯款帳號資訊</p>
+              <p className="mt-1.5 ml-7 text-xs text-amber-600">請聯絡客服取得匯款帳號資訊</p>
             )}
           </div>
         )}
