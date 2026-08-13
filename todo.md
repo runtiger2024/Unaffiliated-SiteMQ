@@ -2654,9 +2654,13 @@
 - [x] 在 staging 封鎖 LINE、Email、綠界、藍新、豐收款與電子發票的真實外部請求
 - [ ] 將 cookie、APP_URL、Cloudinary 與管理員驗證隔離為 staging 專用設定（建立服務時設定）
 - [x] 新增 staging 安全回歸測試並通過完整測試與正式建置驗證
-- [ ] 使用新的短期 Render API Key 建立 runpiggy-staging，僅連接隔離 DB
+- [x] 使用新的短期 Render API Key 建立 runpiggy-staging，僅連接隔離 DB（srv-d9umberm8hqs73d39kdg；auto-deploy 已關閉）
 - [ ] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用
 - [ ] 交付資源 ID、網址、成本、回滾與 API Key 撤銷紀錄
+- [x] 驗收 staging 健康端點（system.health 回傳 HTTP 200 / ok=true）與 Render 服務狀態（live、not_suspended）
+- [x] 以 READ ONLY 交易驗證隔離 DB 的 9 個核心資料表可用，且 staging session 可讀取隔離帳號與錢包資料
+- [x] 驗收 live 白名單登入成功，並驗證非白名單帳號回傳 HTTP 403；V79 回歸測試 3 項通過
+- [x] 驗證外部副作用護欄回歸測試（LINE、Email、電子發票、綠界、藍新、豐收款）3 項通過
 
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
@@ -2665,8 +2669,15 @@
 - [x] 新增回歸測試；完整套件為 92 個通過、1 個跳過、1,244 項測試通過
 - [ ] 驗收測試登入後撤銷短期 Render API Key
 
+## 隔離 staging DB 測試帳號（已核准）
+- [x] 僅在隔離 DB 建立 randyhuang1007@gmail.com 測試帳號，不設定密碼或外部通知（userId=77933；role=admin；無密碼、無外部通知）
+- [x] 授予隔離 staging 測試帳號完整管理權限，解除儀表板的 `dashboard` 權限缺口（27 項既有權限代碼）
+- [x] 驗收 staging 白名單登入與隔離 session（成功建立 session；auth.me 與 admin.dashboard 均回傳 200）
+- [x] 記錄帳號建立、驗收與後續清理條件（docs/STAGING_ACCEPTANCE_2026-08-13.md）
+- [ ] 修正 staging 首頁測試登入成功後未自動導向，以及 /admin 已取得資料但畫面顯示「無法載入儀表板資料」的前端狀態問題（須另行核准）
+
 ## Staging Render 存取（短期 Key 已提供）
-- [ ] 以 GET 唯讀驗證新短期 Render API Key 與隔離 DB 可見性
+- [x] 以 GET 唯讀驗證新短期 Render API Key 與隔離 DB 可見性（staging service、最新部署、環境變數鍵名及隔離 DB connection-info）
 - [ ] 建立 service 後立即驗證完成並提醒撤銷 Key
 
 ## Render 唯讀存取前置
