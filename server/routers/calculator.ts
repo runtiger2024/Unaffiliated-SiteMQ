@@ -1,38 +1,19 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { adminProcedure, publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import { getSettingByKey, upsertSetting, createQuote, getQuoteById, getMemberLevelByCode } from "../db";
 import { detectRemoteArea, detectByZipCode, getAllCities, getDistrictsByCity } from "@shared/remoteAreaDetector";
 import { DEFAULT_REMOTE_ZIPCODES } from "@shared/remoteAreaData";
 import type { RemoteAreaConfig } from "@shared/remoteAreaDetector";
+import {
+  DEFAULT_RATE_CONFIG,
+  calculateSeaExpressItem as calculateConfiguredSeaExpressItem,
+  calculateSeaOrderSurcharges,
+  normalizeRateConfig,
+} from "../services/pricing";
 
 // ─── Default Config (fallback when DB is empty) ───
-export const DEFAULT_RATES = {
-  categories: {
-    general:   { name: "一般傢俱",        description: "沙發、床架床組、桌椅、櫃子、書架..",                                     weightRate: 22,  volumeRate: 125 },
-    special_a: { name: "特殊傢俱A",       description: "大理石、岩板傢俱、一般馬桶、床墊、地板、格柵、屏風、洞洞板、衛浴配件、水龍頭、浴櫃、臉盆、水槽、窗簾、地毯..", weightRate: 32,  volumeRate: 184 },
-    special_b: { name: "特殊傢俱B",       description: "門、背景岩板、鏡子、玻璃屏風、智能傢俱、建材類、燈具、保險箱、鏡櫃..",    weightRate: 40,  volumeRate: 224 },
-    special_c: { name: "特殊傢俱C (電器類)", description: "智能馬桶、冰箱、洗衣機、熱泵、帶電大家電",                              weightRate: 50,  volumeRate: 274 },
-  },
-  constants: {
-    VOLUME_DIVISOR:    28317,  // cm³ → 材 的除數
-    CBM_TO_CAI_FACTOR: 35.3,   // 1 CBM ≈ 35.3 材
-    MINIMUM_CHARGE:    2000,   // 單筆低消（整筆訂單最低運費金額 TWD）
-    OVERSIZED_LIMIT:   300,    // 超長門檻 (cm)，任一邊超過此值即為超長
-    OVERSIZED_FEE:     800,    // 超長費（整筆訂單僅收一次）
-    OVERWEIGHT_LIMIT:  100,    // 超重門檻 (kg)，單件重量超過此值即為超重
-    OVERWEIGHT_FEE:    800,    // 超重費（整筆訂單僅收一次）
-  },
-  // ─── 海快包裹費率 ───
-  seaExpress: {
-    enabled:              true,
-    ratePerKg:            45,    // 海快基本費率（元/公斤，以實重或拋貨重量計費）
-    volumeDivisor:        9000,  // 拋貨計算除數：長(cm)*寬(cm)*高(cm)/9000 = 拋貨重量(kg)
-    minWeightForFreeDelivery: 11, // 未滿此公斤數加收台灣端派送費
-    underweightDeliveryFee: 100, // 未滿 minWeightForFreeDelivery 公斤時加收的台灣端派送費（元/件）
-    minimumCharge:        200,   // 海快單筆低消
-  },
-};
+export const DEFAULT_RATES = DEFAULT_RATE_CONFIG;
 
 const DEFAULT_REMOTE_AREAS: Record<string, string[]> = {
   "0":    ["一般地區"],
@@ -75,48 +56,29 @@ function parseSetting(val: any, fallback: any) {
   return val;
 }
 
-// ─── 海快計費邏輯（單件計算，可複用於測試） ───
+// ─── 海快計費邏輯（保留 export，實作委派給共用計費引擎） ───
 export function calcSeaExpressItem(opts: {
-  weight: number;        // 實重 (kg)
-  length: number;        // 長 (cm)
-  width: number;         // 寬 (cm)
-  height: number;        // 高 (cm)
-  ratePerKg: number;     // 費率 (元/kg)
-  volumeDivisor: number; // 拋貨除數（通常 9000）
-  minWeightForFreeDelivery: number; // 未滿此重量加收派送費
-  underweightDeliveryFee: number;   // 派送費金額
+  weight: number;
+  length: number;
+  width: number;
+  height: number;
+  ratePerKg: number;
+  volumeDivisor: number;
+  actualWeightFactor?: number;
+  minWeightForFreeDelivery: number;
+  underweightDeliveryFee: number;
 }) {
-  const { weight, length, width, height, ratePerKg, volumeDivisor, minWeightForFreeDelivery, underweightDeliveryFee } = opts;
-
-  // 拋貨重量 = 長 * 寬 * 高 / 9000
-  const volumetricWeight = (length * width * height) / volumeDivisor;
-
-  // 計費重量：取實重與拋貨重量較大者
-  const chargeableWeight = Math.max(weight, volumetricWeight);
-  const isBubble = volumetricWeight > weight; // 拋貨
-
-  // 運費
-  const freight = chargeableWeight * ratePerKg;
-
-  // 未滿 minWeightForFreeDelivery 公斤加收台灣端派送費
-  const deliveryFee = weight < minWeightForFreeDelivery ? underweightDeliveryFee : 0;
-
-  return {
-    weight,
-    volumetricWeight: parseFloat(volumetricWeight.toFixed(3)),
-    chargeableWeight: parseFloat(chargeableWeight.toFixed(3)),
-    isBubble,
-    freight: Math.round(freight),
-    deliveryFee,
-    total: Math.round(freight) + deliveryFee,
-  };
+  return calculateConfiguredSeaExpressItem({
+    ...opts,
+    actualWeightFactor: opts.actualWeightFactor ?? DEFAULT_RATE_CONFIG.seaExpress.actualWeightFactor,
+  });
 }
 
 export const calculatorRouter = router({
   // ─── GET config: public settings for the calculator page ───
   config: publicProcedure.query(async () => {
     const ratesSetting = await getSettingByKey("rates_config");
-    const rates = parseSetting(ratesSetting?.value, DEFAULT_RATES);
+    const rates = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
 
     const [remoteAreasSetting, warehouseSetting, bankSetting, announcementSetting, furnitureConfigSetting, usageSetting, companyInfoSetting] = await Promise.all([
       getSettingByKey("remote_areas"),
@@ -130,14 +92,7 @@ export const calculatorRouter = router({
 
     const currentUsage = parseInt(String(parseSetting(usageSetting?.value, "0"))) || 0;
     const furnitureConfig = parseSetting(furnitureConfigSetting?.value, DEFAULT_FURNITURE_CONFIG);
-    if (rates && typeof rates === "object") {
-      (rates as any).procurement = furnitureConfig;
-    }
-
-    // 確保 seaExpress 設定存在（向後相容舊資料）
-    if (rates && typeof rates === "object" && !(rates as any).seaExpress) {
-      (rates as any).seaExpress = DEFAULT_RATES.seaExpress;
-    }
+    (rates as any).procurement = furnitureConfig;
 
     const companyInfo = parseSetting(companyInfoSetting?.value, { lineOfficialUrl: "" }) as any;
     return {
@@ -174,9 +129,9 @@ export const calculatorRouter = router({
     )
     .mutation(async ({ input }) => {
       const ratesSetting = await getSettingByKey("rates_config");
-      const ratesData = parseSetting(ratesSetting?.value, DEFAULT_RATES);
-      const RATES = ratesData?.categories || DEFAULT_RATES.categories;
-      const CONSTANTS = ratesData?.constants || DEFAULT_RATES.constants;
+      const ratesData = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
+      const RATES = ratesData.categories;
+      const CONSTANTS = ratesData.constants;
 
       const userLevelCode = input.userLevel || "NORMAL";
       let discountRate = 1.0;
@@ -192,8 +147,6 @@ export const calculatorRouter = router({
       let rawTotalBeforeDiscount = 0;
       let initialSeaFreightCost = 0;
       let totalShipmentVolume = 0;
-      let hasAnyOversizedItem = false;
-      let hasAnyOverweightItem = false;
       const allItemsData: any[] = [];
 
       for (let index = 0; index < input.items.length; index++) {
@@ -215,8 +168,8 @@ export const calculatorRouter = router({
           }
           const divisor = CONSTANTS.VOLUME_DIVISOR || 28317;
           singleVolume = Math.ceil((length * width * height) / divisor);
-          const limit = CONSTANTS.OVERSIZED_LIMIT || 300;
-          if (length >= limit || width >= limit || height >= limit) isItemOversized = true;
+          const lowestOversizedThreshold = CONSTANTS.OVERSIZED_TIERS[0]?.threshold ?? Number.POSITIVE_INFINITY;
+          if (length >= lowestOversizedThreshold || width >= lowestOversizedThreshold || height >= lowestOversizedThreshold) isItemOversized = true;
         } else if (item.calcMethod === "cbm") {
           if (item.cbm <= 0) {
             throw new TRPCError({ code: "BAD_REQUEST", message: `項目 "${name}" 選擇依立方米計算，但 CBM 必須大於 0。` });
@@ -225,10 +178,8 @@ export const calculatorRouter = router({
           singleVolume = Math.ceil(item.cbm * factor);
         }
 
-        const weightLimit = CONSTANTS.OVERWEIGHT_LIMIT || 100;
+        const weightLimit = CONSTANTS.OVERWEIGHT_LIMIT;
         const isItemOverweight = singleWeight >= weightLimit;
-        if (isItemOversized) hasAnyOversizedItem = true;
-        if (isItemOverweight) hasAnyOverweightItem = true;
 
         const totalItemVolume = singleVolume * quantity;
         const totalItemWeight = singleWeight * quantity;
@@ -253,11 +204,24 @@ export const calculatorRouter = router({
         });
       }
 
-      const minimumCharge = CONSTANTS.MINIMUM_CHARGE || 2000;
+      const minimumCharge = CONSTANTS.MINIMUM_CHARGE;
       const finalSeaFreightCost = Math.max(initialSeaFreightCost, minimumCharge);
-      const totalOverweightFee = hasAnyOverweightItem ? (CONSTANTS.OVERWEIGHT_FEE || 0) : 0;
-      const totalOversizedFee = hasAnyOversizedItem ? (CONSTANTS.OVERSIZED_FEE || 0) : 0;
-      const caiToCbmFactor = CONSTANTS.CBM_TO_CAI_FACTOR || 35.315;
+      const surcharge = calculateSeaOrderSurcharges(
+        input.items.flatMap((item) => Array.from({ length: item.quantity }, () => ({
+          length: item.calcMethod === "dimensions" ? item.length : 0,
+          width: item.calcMethod === "dimensions" ? item.width : 0,
+          height: item.calcMethod === "dimensions" ? item.height : 0,
+          weight: item.weight,
+        }))),
+        CONSTANTS,
+      );
+      const {
+        hasOversizedItem: hasAnyOversizedItem,
+        hasOverweightItem: hasAnyOverweightItem,
+        totalOverweightFee,
+        totalOversizedFee,
+      } = surcharge;
+      const caiToCbmFactor = CONSTANTS.CBM_TO_CAI_FACTOR;
       const totalCbm = totalShipmentVolume / caiToCbmFactor;
       const remoteFee = totalCbm * input.deliveryLocationRate;
       const finalTotal = finalSeaFreightCost + remoteFee + totalOverweightFee + totalOversizedFee;
@@ -273,8 +237,12 @@ export const calculatorRouter = router({
         remoteFee: Math.round(remoteFee),
         hasAnyOversizedItem, hasAnyOverweightItem,
         totalOverweightFee, totalOversizedFee,
-        oversizedLimit: CONSTANTS.OVERSIZED_LIMIT || 300,
-        overweightLimit: CONSTANTS.OVERWEIGHT_LIMIT || 100,
+        oversizedLimit: CONSTANTS.OVERSIZED_TIERS[0]?.threshold ?? 0,
+        oversizedTiers: CONSTANTS.OVERSIZED_TIERS,
+        oversizedTier: surcharge.oversizedTier,
+        oversizedTierDescription: surcharge.oversizedTierDescription,
+        longestSide: surcharge.longestSide,
+        overweightLimit: surcharge.overweightLimit,
         userLevel: userLevelCode, userLevelName, discountRate,
         isDiscounted: discountRate < 1,
         totalSaved: Math.round(rawTotalBeforeDiscount - initialSeaFreightCost),
@@ -312,11 +280,8 @@ export const calculatorRouter = router({
     )
     .mutation(async ({ input }) => {
       const ratesSetting = await getSettingByKey("rates_config");
-      const ratesData = parseSetting(ratesSetting?.value, DEFAULT_RATES);
-      const SEA_EXPRESS = {
-        ...DEFAULT_RATES.seaExpress,
-        ...(ratesData?.seaExpress || {}),
-      };
+      const ratesData = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
+      const SEA_EXPRESS = ratesData.seaExpress;
 
       // 會員折扣
       const userLevelCode = input.userLevel || "NORMAL";
@@ -355,6 +320,7 @@ export const calculatorRouter = router({
             length, width, height,
             ratePerKg: SEA_EXPRESS.ratePerKg,
             volumeDivisor: SEA_EXPRESS.volumeDivisor,
+            actualWeightFactor: SEA_EXPRESS.actualWeightFactor,
             minWeightForFreeDelivery: SEA_EXPRESS.minWeightForFreeDelivery,
             underweightDeliveryFee: SEA_EXPRESS.underweightDeliveryFee,
           });
@@ -372,8 +338,9 @@ export const calculatorRouter = router({
             singleWeight,
             length, width, height,
             volumetricWeight: result.volumetricWeight,
+            actualWeightComponent: result.actualWeightComponent,
+            actualWeightFactor: result.actualWeightFactor,
             chargeableWeight: result.chargeableWeight,
-            isBubble: result.isBubble,
             freight: discountedFreight,
             deliveryFee: result.deliveryFee,
             total: discountedFreight + result.deliveryFee,
@@ -407,6 +374,7 @@ export const calculatorRouter = router({
         totalVolumeCbm: parseFloat(totalVolumeCbm.toFixed(4)),
         ratePerKg: SEA_EXPRESS.ratePerKg,
         volumeDivisor: SEA_EXPRESS.volumeDivisor,
+        actualWeightFactor: SEA_EXPRESS.actualWeightFactor,
         minWeightForFreeDelivery: SEA_EXPRESS.minWeightForFreeDelivery,
         underweightDeliveryFee: SEA_EXPRESS.underweightDeliveryFee,
         totalFreight: Math.round(totalFreight),
@@ -473,10 +441,11 @@ export const calculatorRouter = router({
   }),
 
   // ─── 管理員：更新海快費率設定 ───
-  updateSeaExpressRates: protectedProcedure
+  updateSeaExpressRates: adminProcedure
     .input(z.object({
       ratePerKg:                z.number().min(1),
       volumeDivisor:            z.number().min(1),
+      actualWeightFactor:       z.number().min(0),
       minWeightForFreeDelivery: z.number().min(0),
       underweightDeliveryFee:   z.number().min(0),
       minimumCharge:            z.number().min(0),
@@ -485,19 +454,62 @@ export const calculatorRouter = router({
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "權限不足" });
       // Read current rates_config, merge seaExpress section, write back
       const setting = await getSettingByKey("rates_config");
-      const current = (setting?.value && typeof setting.value === "object") ? setting.value as any : {};
+      const current = normalizeRateConfig(setting?.value);
       const updated = {
         ...current,
         seaExpress: {
-          ratePerKg:                input.ratePerKg,
-          volumeDivisor:            input.volumeDivisor,
-          minWeightForFreeDelivery: input.minWeightForFreeDelivery,
-          underweightDeliveryFee:   input.underweightDeliveryFee,
-          minimumCharge:            input.minimumCharge,
+          ...current.seaExpress,
+          ...input,
         },
       };
       await upsertSetting("rates_config", updated, { category: "shipping" });
       return { success: true };
+    }),
+
+  // ─── 管理員：更新海運費率與附加費規則 ───
+  updateSeaFreightRates: adminProcedure
+    .input(z.object({
+      categories: z.record(z.string(), z.object({
+        name: z.string().min(1),
+        description: z.string(),
+        weightRate: z.number().min(0),
+        volumeRate: z.number().min(0),
+        color: z.string().optional(),
+      })),
+      categoryOrder: z.array(z.string()).optional(),
+      constants: z.object({
+        VOLUME_DIVISOR: z.number().positive(),
+        CBM_TO_CAI_FACTOR: z.number().positive(),
+        MINIMUM_CHARGE: z.number().min(0),
+        OVERWEIGHT_LIMIT: z.number().positive(),
+        OVERWEIGHT_FEE: z.number().min(0),
+        OVERSIZED_TIERS: z.array(z.object({
+          threshold: z.number().positive(),
+          fee: z.number().min(0),
+        })).min(1),
+        OVERSIZED_STEP_CM: z.number().positive(),
+        OVERSIZED_STEP_FEE: z.number().min(0),
+      }).superRefine((constants, ctx) => {
+        const sorted = [...constants.OVERSIZED_TIERS].sort((a, b) => a.threshold - b.threshold);
+        if (sorted.some((tier, index) => index > 0 && tier.threshold === sorted[index - 1].threshold)) {
+          ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["OVERSIZED_TIERS"], message: "超長級距門檻不可重複" });
+        }
+      }),
+    }))
+    .mutation(async ({ input }) => {
+      const setting = await getSettingByKey("rates_config");
+      const current = normalizeRateConfig(setting?.value);
+      const updated = normalizeRateConfig({
+        ...current,
+        categories: input.categories,
+        categoryOrder: input.categoryOrder || Object.keys(input.categories),
+        constants: {
+          ...input.constants,
+          OVERSIZED_TIERS: [...input.constants.OVERSIZED_TIERS].sort((a, b) => a.threshold - b.threshold),
+        },
+      });
+      await upsertSetting("rates_config", updated, { category: "shipping" });
+      return { success: true, rates: updated };
     }),
 });
 

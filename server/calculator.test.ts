@@ -23,12 +23,11 @@ describe("calculator.config", () => {
       expect(typeof firstCat.volumeRate).toBe("number");
     }
 
-    // Verify constants include MINIMUM_CHARGE, OVERSIZED_FEE, OVERWEIGHT_FEE
+    // Verify constants include configurable oversized tiers and overweight fee
     if (rates?.constants) {
       expect(rates.constants).toHaveProperty("MINIMUM_CHARGE");
-      expect(rates.constants).toHaveProperty("OVERSIZED_FEE");
+      expect(rates.constants).toHaveProperty("OVERSIZED_TIERS");
       expect(rates.constants).toHaveProperty("OVERWEIGHT_FEE");
-      expect(rates.constants).toHaveProperty("OVERSIZED_LIMIT");
       expect(rates.constants).toHaveProperty("OVERWEIGHT_LIMIT");
     }
 
@@ -254,7 +253,7 @@ describe("calculator.calculateSea", () => {
     expect(result.calculationResult.hasAnyOversizedItem).toBe(true);
     // Oversized fee should be charged exactly once (not twice)
     expect(result.calculationResult.totalOversizedFee).toBe(
-      result.calculationResult.allItemsData[0].rateInfo ? 800 : 0
+      result.calculationResult.allItemsData[0].rateInfo ? 1500 : 0
     );
     // Both items should be flagged as oversized
     expect(result.calculationResult.allItemsData[0].hasOversizedItem).toBe(true);
@@ -293,7 +292,7 @@ describe("calculator.calculateSea", () => {
     expect(result.success).toBe(true);
     expect(result.calculationResult.hasAnyOverweightItem).toBe(true);
     // Overweight fee should be charged exactly once (not twice)
-    expect(result.calculationResult.totalOverweightFee).toBe(800);
+    expect(result.calculationResult.totalOverweightFee).toBe(1000);
     // Both items should be flagged as overweight
     expect(result.calculationResult.allItemsData[0].isOverweight).toBe(true);
     expect(result.calculationResult.allItemsData[1].isOverweight).toBe(true);

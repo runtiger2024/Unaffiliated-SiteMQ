@@ -31,6 +31,11 @@ interface CategoryRate {
   color?: string; // color key from PRESET_COLORS, e.g. "blue", "amber", "purple"
 }
 
+interface OversizedTier {
+  threshold: number;
+  fee: number;
+}
+
 // ─── Preset color palette for category cards ───
 const PRESET_COLORS: Record<string, { label: string; bg: string; text: string; border: string; dot: string; preview: string }> = {
   blue:   { label: "蓝色",   bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500",   preview: "#3b82f6" },
@@ -63,10 +68,11 @@ interface RatesConfig {
     VOLUME_DIVISOR: number;
     CBM_TO_CAI_FACTOR: number;
     MINIMUM_CHARGE: number;
-    OVERSIZED_LIMIT: number;
-    OVERSIZED_FEE: number;
     OVERWEIGHT_LIMIT: number;
     OVERWEIGHT_FEE: number;
+    OVERSIZED_TIERS: OversizedTier[];
+    OVERSIZED_STEP_CM: number;
+    OVERSIZED_STEP_FEE: number;
   };
   categoryOrder?: string[];
 }
@@ -77,6 +83,13 @@ function AdminRatesContent() {
   const upsertSetting = trpc.admin.settings.upsert.useMutation({
     onSuccess: () => {
       toast.success("設定已儲存");
+      utils.calculator.config.invalidate();
+    },
+    onError: (e: any) => toast.error(e.message),
+  });
+  const updateSeaFreightMutation = trpc.calculator.updateSeaFreightRates.useMutation({
+    onSuccess: () => {
+      toast.success("海運費率與附加費規則已儲存");
       utils.calculator.config.invalidate();
     },
     onError: (e: any) => toast.error(e.message),
@@ -94,10 +107,14 @@ function AdminRatesContent() {
       VOLUME_DIVISOR: 28317,
       CBM_TO_CAI_FACTOR: 35.3,
       MINIMUM_CHARGE: 2000,
-      OVERSIZED_LIMIT: 300,
-      OVERSIZED_FEE: 800,
       OVERWEIGHT_LIMIT: 100,
-      OVERWEIGHT_FEE: 800,
+      OVERWEIGHT_FEE: 1000,
+      OVERSIZED_TIERS: [
+        { threshold: 300, fee: 1500 },
+        { threshold: 400, fee: 2000 },
+      ],
+      OVERSIZED_STEP_CM: 100,
+      OVERSIZED_STEP_FEE: 500,
     },
     categoryOrder: ["general", "special_a", "special_b", "special_c"],
   });
@@ -132,6 +149,7 @@ function AdminRatesContent() {
   const [seaExpressRates, setSeaExpressRates] = useState({
     ratePerKg: 45,
     volumeDivisor: 9000,
+    actualWeightFactor: 0.5,
     minWeightForFreeDelivery: 11,
     underweightDeliveryFee: 100,
     minimumCharge: 200,
@@ -185,10 +203,14 @@ function AdminRatesContent() {
             VOLUME_DIVISOR: 28317,
             CBM_TO_CAI_FACTOR: 35.3,
             MINIMUM_CHARGE: 2000,
-            OVERSIZED_LIMIT: 300,
-            OVERSIZED_FEE: 800,
             OVERWEIGHT_LIMIT: 100,
-            OVERWEIGHT_FEE: 800,
+            OVERWEIGHT_FEE: 1000,
+            OVERSIZED_TIERS: [
+              { threshold: 300, fee: 1500 },
+              { threshold: 400, fee: 2000 },
+            ],
+            OVERSIZED_STEP_CM: 100,
+            OVERSIZED_STEP_FEE: 500,
           }, ...(r.constants || {}) },
           categoryOrder: r.categoryOrder || Object.keys(r.categories),
         });
@@ -229,7 +251,7 @@ function AdminRatesContent() {
 
   // ─── Save Handlers ───
   const handleSaveRates = () => {
-    upsertSetting.mutate({ key: "rates_config", value: rates, category: "shipping" });
+    updateSeaFreightMutation.mutate(rates);
   };
 
   const handleSaveRemoteAreas = () => {
@@ -266,6 +288,45 @@ function AdminRatesContent() {
     setRates(prev => ({
       ...prev,
       constants: { ...prev.constants, [field]: value },
+    }));
+  };
+
+  const updateOversizedTier = (index: number, field: keyof OversizedTier, value: number) => {
+    setRates(prev => ({
+      ...prev,
+      constants: {
+        ...prev.constants,
+        OVERSIZED_TIERS: prev.constants.OVERSIZED_TIERS.map((tier, tierIndex) =>
+          tierIndex === index ? { ...tier, [field]: value } : tier
+        ),
+      },
+    }));
+  };
+
+  const addOversizedTier = () => {
+    setRates(prev => {
+      const tiers = [...prev.constants.OVERSIZED_TIERS].sort((a, b) => a.threshold - b.threshold);
+      const lastTier = tiers[tiers.length - 1] || { threshold: 200, fee: 1000 };
+      return {
+        ...prev,
+        constants: {
+          ...prev.constants,
+          OVERSIZED_TIERS: [...tiers, {
+            threshold: lastTier.threshold + prev.constants.OVERSIZED_STEP_CM,
+            fee: lastTier.fee + prev.constants.OVERSIZED_STEP_FEE,
+          }],
+        },
+      };
+    });
+  };
+
+  const removeOversizedTier = (index: number) => {
+    setRates(prev => ({
+      ...prev,
+      constants: {
+        ...prev.constants,
+        OVERSIZED_TIERS: prev.constants.OVERSIZED_TIERS.filter((_, tierIndex) => tierIndex !== index),
+      },
     }));
   };
 
@@ -432,8 +493,8 @@ function AdminRatesContent() {
               <Button variant="outline" size="sm" onClick={openAddCategory} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" /> 新增品類
               </Button>
-              <Button onClick={handleSaveRates} disabled={upsertSetting.isPending} size="sm" className="gap-1.5">
-                {upsertSetting.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存費率
+              <Button onClick={handleSaveRates} disabled={updateSeaFreightMutation.isPending} size="sm" className="gap-1.5">
+                {updateSeaFreightMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存費率
               </Button>
             </div>
           </div>
@@ -536,8 +597,8 @@ function AdminRatesContent() {
               <CardTitle className="text-base flex items-center gap-2"><Settings2 className="h-4 w-4" /> 計費常數</CardTitle>
               <CardDescription className="text-xs mt-1">單筆低消、超長費、超重費和材積換算常數</CardDescription>
             </div>
-            <Button onClick={handleSaveRates} disabled={upsertSetting.isPending} size="sm" className="gap-1.5">
-              {upsertSetting.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存常數
+            <Button onClick={handleSaveRates} disabled={updateSeaFreightMutation.isPending} size="sm" className="gap-1.5">
+              {updateSeaFreightMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存常數
             </Button>
           </div>
         </CardHeader>
@@ -567,34 +628,47 @@ function AdminRatesContent() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* 超長費 */}
             <div className="p-4 rounded-lg border bg-red-50/50 border-red-200/50">
-              <div className="flex items-center gap-2 mb-3">
-                <Ruler className="h-4 w-4 text-red-600" />
-                <span className="font-semibold text-sm text-red-800">超長費</span>
-                <span className="text-xs text-red-600">（整筆訂單僅收一次）</span>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <Label className="text-xs text-muted-foreground">超長門檻 (cm)</Label>
-                  <div className="relative mt-1">
-                    <Input
-                      type="number"
-                      value={rates.constants.OVERSIZED_LIMIT}
-                      onChange={(e) => updateConstant("OVERSIZED_LIMIT", Number(e.target.value))}
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">任一邊長超過此值即為超長件</p>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center gap-2">
+                  <Ruler className="h-4 w-4 text-red-600" />
+                  <span className="font-semibold text-sm text-red-800">超長費級距</span>
+                  <span className="text-xs text-red-600">（整筆訂單僅收最高級距一次）</span>
                 </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">超長費金額</Label>
-                  <div className="relative mt-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
-                    <Input
-                      type="number"
-                      value={rates.constants.OVERSIZED_FEE}
-                      onChange={(e) => updateConstant("OVERSIZED_FEE", Number(e.target.value))}
-                      className="pl-10"
-                    />
+                <Button type="button" variant="outline" size="sm" onClick={addOversizedTier} className="h-7 gap-1 border-red-200 text-red-700 hover:bg-red-100">
+                  <Plus className="h-3.5 w-3.5" />新增級距
+                </Button>
+              </div>
+              <div className="space-y-2">
+                {rates.constants.OVERSIZED_TIERS.map((tier, index) => (
+                  <div key={`${tier.threshold}-${index}`} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 rounded-md border border-red-100 bg-background/70 p-2.5">
+                    <div>
+                      <Label className="text-[11px] text-muted-foreground">最長邊達到（含）</Label>
+                      <div className="relative mt-1">
+                        <Input type="number" min={1} value={tier.threshold} onChange={(e) => updateOversizedTier(index, "threshold", Number(e.target.value))} className="pr-8" />
+                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">cm</span>
+                      </div>
+                    </div>
+                    <div>
+                      <Label className="text-[11px] text-muted-foreground">整單收取</Label>
+                      <div className="relative mt-1">
+                        <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] text-muted-foreground">NT$</span>
+                        <Input type="number" min={0} value={tier.fee} onChange={(e) => updateOversizedTier(index, "fee", Number(e.target.value))} className="pl-9" />
+                      </div>
+                    </div>
+                    <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground hover:text-destructive" disabled={rates.constants.OVERSIZED_TIERS.length <= 1} onClick={() => removeOversizedTier(index)} aria-label={`刪除 ${tier.threshold}cm 級距`}>
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+                <p className="text-xs text-muted-foreground pt-1">判定採 <strong>大於或等於（≥）</strong>；若命中多個級距，系統自動採用最高金額。</p>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">最高級距後每增加 (cm)</Label>
+                    <Input type="number" min={1} value={rates.constants.OVERSIZED_STEP_CM} onChange={(e) => updateConstant("OVERSIZED_STEP_CM", Number(e.target.value))} className="mt-1" />
+                  </div>
+                  <div>
+                    <Label className="text-[11px] text-muted-foreground">每級距增加金額 (TWD)</Label>
+                    <Input type="number" min={0} value={rates.constants.OVERSIZED_STEP_FEE} onChange={(e) => updateConstant("OVERSIZED_STEP_FEE", Number(e.target.value))} className="mt-1" />
                   </div>
                 </div>
               </div>
@@ -618,7 +692,7 @@ function AdminRatesContent() {
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">單件重量超過此值即為超重件</p>
+                  <p className="text-xs text-muted-foreground mt-1">單件重量大於或等於此值即為超重件，整筆訂單僅收一次</p>
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground">超重費金額</Label>
@@ -852,19 +926,35 @@ function AdminRatesContent() {
                 <span className="font-semibold text-sm text-blue-800">拋貨計算</span>
               </div>
               <div>
-                <Label className="text-xs text-muted-foreground">拋貨除數</Label>
-                <Input
-                  type="number"
-                  value={seaExpressRates.volumeDivisor}
-                  onChange={(e) => setSeaExpressRates(prev => ({ ...prev, volumeDivisor: Number(e.target.value) }))}
-                  className="mt-1"
-                />
-                <p className="text-xs text-muted-foreground mt-1.5">
-                  拋貨重量 = 長(cm) × 寬(cm) × 高(cm) ÷ {seaExpressRates.volumeDivisor}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label className="text-xs text-muted-foreground">體積重除數</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={seaExpressRates.volumeDivisor}
+                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, volumeDivisor: Number(e.target.value) }))}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">實重計入係數</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={seaExpressRates.actualWeightFactor}
+                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, actualWeightFactor: Number(e.target.value) }))}
+                      className="mt-1"
+                    />
+                  </div>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  計費重 = 長(cm) × 寬(cm) × 高(cm) ÷ {seaExpressRates.volumeDivisor} + 實重 × {seaExpressRates.actualWeightFactor}
                 </p>
                 <div className="mt-3 p-2.5 rounded bg-blue-100/50 text-blue-700 text-xs">
-                  <p className="font-medium mb-1">拋貨判斷規則</p>
-                  <p>若拋貨重量 &gt; 實重，則改用拋貨重量計費</p>
+                  <p className="font-medium mb-1">計費規則</p>
+                  <p>每件包裹皆以「體積重 + 實重係數」直接計費，不再採實重與體積重取較高者。</p>
                 </div>
               </div>
             </div>
@@ -888,7 +978,7 @@ function AdminRatesContent() {
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">計費重量未滿此值時加收派送費</p>
+                <p className="text-xs text-muted-foreground mt-1">實重未滿此值時加收派送費</p>
               </div>
               <div>
                 <Label className="text-xs text-muted-foreground">加收派送費金額 (TWD/件)</Label>
@@ -911,7 +1001,7 @@ function AdminRatesContent() {
             <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
             <div>
               <p className="font-medium">海快計費邏輯</p>
-              <p className="mt-0.5">1. 拋貨重量 = 長×寬×高 ÷ {seaExpressRates.volumeDivisor}，若拋貨重量 &gt; 實重，則改用拋貨重量計費</p>
+              <p className="mt-0.5">1. 計費重 = 長×寬×高 ÷ {seaExpressRates.volumeDivisor} + 實重 × {seaExpressRates.actualWeightFactor}</p>
               <p className="mt-0.5">2. 運費 = 計費重量 × NT${seaExpressRates.ratePerKg}/kg，最低 NT${seaExpressRates.minimumCharge}</p>
               <p className="mt-0.5">3. 計費重量 &lt; {seaExpressRates.minWeightForFreeDelivery}kg 時，每件加收 NT${seaExpressRates.underweightDeliveryFee} 台灣端派送費</p>
             </div>
@@ -927,7 +1017,7 @@ function AdminRatesContent() {
           <div className="text-xs mt-1 space-y-1">
             <p>1. 每件商品分別計算「重量費 = 總重(kg) × 公斤單價」和「材積費 = 總材積(材) × 材積單價」，取兩者較高者。</p>
             <p>2. 整筆訂單所有商品運費加總後，若低於單筆低消 NT${rates.constants.MINIMUM_CHARGE.toLocaleString()}，則以低消金額計費。</p>
-            <p>3. 超長費：訂單中任一商品任一邊長 ≥ {rates.constants.OVERSIZED_LIMIT}cm，整筆訂單加收 NT${rates.constants.OVERSIZED_FEE.toLocaleString()}（僅收一次）。</p>
+            <p>3. 超長費：訂單最長單一邊依設定級距採 ≥ 判定；命中多個級距時採最高金額，整筆訂單僅收一次。</p>
             <p>4. 超重費：訂單中任一商品單件重量 ≥ {rates.constants.OVERWEIGHT_LIMIT}kg，整筆訂單加收 NT${rates.constants.OVERWEIGHT_FEE.toLocaleString()}（僅收一次）。</p>
             <p>5. 偏遠地區派送費 = 總材積(CBM) × 地區費率(TWD/方)，另外加計。</p>
           </div>

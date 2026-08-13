@@ -15,6 +15,7 @@ import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
 import { createNewebpayOrder } from "../services/newebpay";
 import { logger } from "../utils/logger";
+import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig } from "../services/pricing";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -25,23 +26,7 @@ function generateTradeNo() {
 }
 
 // ─── Default rates (fallback) ───
-const DEFAULT_RATES = {
-  categories: {
-    general: { name: "一般傢俱", weightRate: 22, volumeRate: 125 },
-    special_a: { name: "特殊傢俱A", weightRate: 32, volumeRate: 184 },
-    special_b: { name: "特殊傢俱B", weightRate: 40, volumeRate: 224 },
-    special_c: { name: "特殊傢俱C (電器類)", weightRate: 50, volumeRate: 274 },
-  },
-  constants: {
-    VOLUME_DIVISOR: 28317,
-    CBM_TO_CAI_FACTOR: 35.3,
-    MINIMUM_CHARGE: 2000,
-    OVERSIZED_LIMIT: 300,
-    OVERSIZED_FEE: 800,
-    OVERWEIGHT_LIMIT: 100,
-    OVERWEIGHT_FEE: 800,
-  },
-};
+const DEFAULT_RATES = DEFAULT_RATE_CONFIG;
 
 function parseSetting(val: any, fallback: any) {
   if (!val) return fallback;
@@ -67,12 +52,12 @@ function calculateShipmentCost(
   deliveryLocationName?: string,
   additionalServiceItems?: Array<{ id: string; name: string; price: number }>,
 ) {
-  const CONSTANTS = rates?.constants || DEFAULT_RATES.constants;
+  const normalizedRates = normalizeRateConfig(rates || DEFAULT_RATES);
+  const CONSTANTS = normalizedRates.constants;
   let totalRawBaseCost = 0;
   let totalActualWeight = 0;
   let totalVolumetricCai = 0;
-  let hasOverweightItem = false;
-  let hasOversizedItem = false;
+  const measurements: Array<{ length: number; width: number; height: number; weight: number }> = [];
 
   const breakdown: any = {
     reportTitle: "費用明細",
@@ -91,6 +76,7 @@ function calculateShipmentCost(
       const legacyFee = Number(pkg.totalCalculatedFee) || 0;
       totalRawBaseCost += legacyFee;
       totalActualWeight += parseFloat(pkg.weight) || 0;
+      measurements.push({ length: 0, width: 0, height: 0, weight: parseFloat(pkg.weight) || 0 });
       const pkgCbm = parseFloat(pkg.cbm) || 0;
       totalVolumetricCai += Math.round(pkgCbm * (CONSTANTS.CBM_TO_CAI_FACTOR || 35.3));
       breakdown.packages.push({
@@ -110,19 +96,19 @@ function calculateShipmentCost(
       const h = parseFloat(box.height) || 0;
       const weight = parseFloat(box.weight) || 0;
       const roundedWeight = Math.ceil(weight * 10) / 10;
-      const rateInfo = getCategoryRate(rates, box.type);
+      const rateInfo = getCategoryRate(normalizedRates, box.type);
       const typeName = rateInfo.name || box.type || "一般";
 
       totalActualWeight += weight;
       const boxNotes: string[] = [];
+      measurements.push({ length: l, width: w, height: h, weight });
 
-      if (roundedWeight >= (CONSTANTS.OVERWEIGHT_LIMIT || 100)) {
+      if (weight >= CONSTANTS.OVERWEIGHT_LIMIT) {
         boxNotes.push("超重");
-        hasOverweightItem = true;
       }
-      if (l >= (CONSTANTS.OVERSIZED_LIMIT || 300) || w >= (CONSTANTS.OVERSIZED_LIMIT || 300) || h >= (CONSTANTS.OVERSIZED_LIMIT || 300)) {
+      const oversizedThreshold = CONSTANTS.OVERSIZED_TIERS[0]?.threshold ?? Number.POSITIVE_INFINITY;
+      if (l >= oversizedThreshold || w >= oversizedThreshold || h >= oversizedThreshold) {
         boxNotes.push("超長");
-        hasOversizedItem = true;
       }
 
       if (l > 0 && w > 0 && h > 0) {
@@ -173,13 +159,14 @@ function calculateShipmentCost(
     breakdown.surcharges.push({ name: areaName, amount: remoteFee, reason: "體積 (CBM) x 費率" });
   }
 
-  const totalOverweightSurcharge = hasOverweightItem ? (Number(CONSTANTS.OVERWEIGHT_FEE) || 0) : 0;
-  const totalOversizedSurcharge = hasOversizedItem ? (Number(CONSTANTS.OVERSIZED_FEE) || 0) : 0;
+  const orderSurcharge = calculateSeaOrderSurcharges(measurements, CONSTANTS);
+  const totalOverweightSurcharge = orderSurcharge.totalOverweightFee;
+  const totalOversizedSurcharge = orderSurcharge.totalOversizedFee;
   if (totalOverweightSurcharge > 0) {
-    breakdown.surcharges.push({ name: "超重附加費", amount: totalOverweightSurcharge, reason: "內含超重物品" });
+    breakdown.surcharges.push({ name: "超重附加費", amount: totalOverweightSurcharge, reason: `內含重量 ≥ ${orderSurcharge.overweightLimit}kg 的物品；整筆訂單收取一次` });
   }
   if (totalOversizedSurcharge > 0) {
-    breakdown.surcharges.push({ name: "超長附加費", amount: totalOversizedSurcharge, reason: "內含超長物品" });
+    breakdown.surcharges.push({ name: "超長附加費", amount: totalOversizedSurcharge, reason: `${orderSurcharge.oversizedTierDescription}；整筆訂單收取一次` });
   }
 
   // Additional services cost (not subject to member discount)
@@ -215,6 +202,8 @@ function calculateShipmentCost(
     totalCbm: displayTotalCbm,
     totalActualWeight: Number(totalActualWeight.toFixed(2)),
     totalVolumetricCai,
+    longestSide: orderSurcharge.longestSide,
+    oversizedTier: orderSurcharge.oversizedTier,
     additionalServicesCost,
     breakdown,
   };
@@ -291,7 +280,7 @@ export const shipmentsRouter = router({
 
       // Get rates from DB
       const ratesSetting = await getSettingByKey("rates_config");
-      const rates = parseSetting(ratesSetting?.value, DEFAULT_RATES);
+      const rates = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
 
       // Get user level discount
       const user = await getUserById(ctx.user.id);
@@ -387,7 +376,7 @@ export const shipmentsRouter = router({
 
       // 2. Calculate cost
       const ratesSetting = await getSettingByKey("rates_config");
-      const rates = parseSetting(ratesSetting?.value, DEFAULT_RATES);
+      const rates = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
       const user = await getUserById(userId);
       const userLevelCode = user?.level || "NORMAL";
       let discountRate = 1.0;

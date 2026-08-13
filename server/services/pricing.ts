@@ -1,0 +1,224 @@
+/**
+ * 共用運費計價引擎。
+ *
+ * 本模組是公開試算與實際集運單結帳的單一規則來源，避免同一組費率
+ * 分散於多個 router 而造成客戶試算與實際收費不一致。
+ */
+
+export type OversizedTier = {
+  /** 最長單一邊達到（含）此尺寸時採用此級距，單位：cm */
+  threshold: number;
+  /** 整筆訂單的超長附加費，單位：TWD */
+  fee: number;
+};
+
+export type ShippingConstants = {
+  VOLUME_DIVISOR: number;
+  CBM_TO_CAI_FACTOR: number;
+  MINIMUM_CHARGE: number;
+  OVERWEIGHT_LIMIT: number;
+  OVERWEIGHT_FEE: number;
+  OVERSIZED_TIERS: OversizedTier[];
+  OVERSIZED_STEP_CM: number;
+  OVERSIZED_STEP_FEE: number;
+};
+
+export type SeaExpressRates = {
+  enabled: boolean;
+  ratePerKg: number;
+  volumeDivisor: number;
+  actualWeightFactor: number;
+  minWeightForFreeDelivery: number;
+  underweightDeliveryFee: number;
+  minimumCharge: number;
+};
+
+export const DEFAULT_RATE_CONFIG = {
+  categories: {
+    general: { name: "一般傢俱", description: "沙發、床架床組、桌椅、櫃子、書架..", weightRate: 22, volumeRate: 125 },
+    special_a: { name: "特殊傢俱A", description: "大理石、岩板傢俱、一般馬桶、床墊、地板、格柵、屏風、洞洞板、衛浴配件、水龍頭、浴櫃、臉盆、水槽、窗簾、地毯..", weightRate: 32, volumeRate: 184 },
+    special_b: { name: "特殊傢俱B", description: "門、背景岩板、鏡子、玻璃屏風、智能傢俱、建材類、燈具、保險箱、鏡櫃..", weightRate: 40, volumeRate: 224 },
+    special_c: { name: "特殊傢俱C (電器類)", description: "智能馬桶、冰箱、洗衣機、熱泵、帶電大家電", weightRate: 50, volumeRate: 274 },
+  },
+  constants: {
+    VOLUME_DIVISOR: 28317,
+    CBM_TO_CAI_FACTOR: 35.3,
+    MINIMUM_CHARGE: 2000,
+    OVERWEIGHT_LIMIT: 100,
+    OVERWEIGHT_FEE: 1000,
+    // 超長級距採 >= 判定；只收全單命中的最高級距一次。
+    OVERSIZED_TIERS: [
+      { threshold: 300, fee: 1500 },
+      { threshold: 400, fee: 2000 },
+    ],
+    // 大於最高自訂級距時，按每個完整級距遞增。
+    OVERSIZED_STEP_CM: 100,
+    OVERSIZED_STEP_FEE: 500,
+  } satisfies ShippingConstants,
+  seaExpress: {
+    enabled: true,
+    ratePerKg: 45,
+    volumeDivisor: 9000,
+    // 海快計費重 = 體積重 + 實重 × 0.5
+    actualWeightFactor: 0.5,
+    minWeightForFreeDelivery: 11,
+    underweightDeliveryFee: 100,
+    minimumCharge: 200,
+  } satisfies SeaExpressRates,
+};
+
+function finiteNumber(value: unknown, fallback: number) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** 將歷史 rates_config 補齊為新版結構，保留既有管理端自訂值。 */
+export function normalizeRateConfig(raw: unknown): any {
+  const config = raw && typeof raw === "object" ? raw as Record<string, any> : {};
+  const rawConstants = config.constants && typeof config.constants === "object" ? config.constants : {};
+  const rawSeaExpress = config.seaExpress && typeof config.seaExpress === "object" ? config.seaExpress : {};
+
+  const suppliedTiers = normalizeOversizedTiers(rawConstants.OVERSIZED_TIERS);
+
+  return {
+    ...config,
+    categories: config.categories || DEFAULT_RATE_CONFIG.categories,
+    constants: {
+      ...DEFAULT_RATE_CONFIG.constants,
+      ...rawConstants,
+      // 舊資料只有單一超長欄位時，直接升級為已核准的新級距標準。
+      OVERSIZED_TIERS: suppliedTiers.length > 0
+        ? suppliedTiers
+        : DEFAULT_RATE_CONFIG.constants.OVERSIZED_TIERS,
+      OVERWEIGHT_LIMIT: finiteNumber(rawConstants.OVERWEIGHT_LIMIT, DEFAULT_RATE_CONFIG.constants.OVERWEIGHT_LIMIT),
+      OVERWEIGHT_FEE: finiteNumber(rawConstants.OVERWEIGHT_FEE, DEFAULT_RATE_CONFIG.constants.OVERWEIGHT_FEE),
+      OVERSIZED_STEP_CM: finiteNumber(rawConstants.OVERSIZED_STEP_CM, DEFAULT_RATE_CONFIG.constants.OVERSIZED_STEP_CM),
+      OVERSIZED_STEP_FEE: finiteNumber(rawConstants.OVERSIZED_STEP_FEE, DEFAULT_RATE_CONFIG.constants.OVERSIZED_STEP_FEE),
+    } satisfies ShippingConstants,
+    seaExpress: {
+      ...DEFAULT_RATE_CONFIG.seaExpress,
+      ...rawSeaExpress,
+      actualWeightFactor: finiteNumber(rawSeaExpress.actualWeightFactor, DEFAULT_RATE_CONFIG.seaExpress.actualWeightFactor),
+    } satisfies SeaExpressRates,
+  };
+}
+
+export function normalizeOversizedTiers(value: unknown): OversizedTier[] {
+  if (!Array.isArray(value)) return [];
+  const unique = new Map<number, OversizedTier>();
+  for (const item of value) {
+    const threshold = finiteNumber(item?.threshold, NaN);
+    const fee = finiteNumber(item?.fee, NaN);
+    if (Number.isFinite(threshold) && threshold > 0 && Number.isFinite(fee) && fee >= 0) {
+      unique.set(threshold, { threshold, fee });
+    }
+  }
+  return Array.from(unique.values()).sort((a, b) => a.threshold - b.threshold);
+}
+
+export type SeaMeasurement = {
+  length?: number | null;
+  width?: number | null;
+  height?: number | null;
+  weight?: number | null;
+};
+
+/**
+ * 以整筆訂單量測資料計算超長與超重附加費。
+ * 超長費、超重費均最多各收一次；門檻一律採 >=。
+ */
+export function calculateSeaOrderSurcharges(measurements: SeaMeasurement[], constants: ShippingConstants) {
+  let longestSide = 0;
+  let hasOverweightItem = false;
+  const overweightLimit = finiteNumber(constants.OVERWEIGHT_LIMIT, DEFAULT_RATE_CONFIG.constants.OVERWEIGHT_LIMIT);
+
+  for (const item of measurements) {
+    const sides = [item.length, item.width, item.height]
+      .map((side) => finiteNumber(side, 0))
+      .filter((side) => side > 0);
+    longestSide = Math.max(longestSide, ...sides, 0);
+    if (finiteNumber(item.weight, 0) >= overweightLimit) hasOverweightItem = true;
+  }
+
+  const oversized = calculateOversizedSurcharge(longestSide, constants);
+  const overweightFee = hasOverweightItem ? finiteNumber(constants.OVERWEIGHT_FEE, 0) : 0;
+
+  return {
+    longestSide,
+    hasOversizedItem: oversized.applies,
+    hasOverweightItem,
+    totalOversizedFee: oversized.fee,
+    totalOverweightFee: overweightFee,
+    oversizedTier: oversized.tier,
+    oversizedTierDescription: oversized.description,
+    overweightLimit,
+  };
+}
+
+export function calculateOversizedSurcharge(longestSide: number, constants: ShippingConstants) {
+  const tiers = normalizeOversizedTiers(constants.OVERSIZED_TIERS);
+  if (tiers.length === 0 || longestSide <= 0) {
+    return { applies: false, fee: 0, tier: null as OversizedTier | null, description: "" };
+  }
+
+  const matchedTiers = tiers.filter((tier) => longestSide >= tier.threshold);
+  if (matchedTiers.length === 0) {
+    return { applies: false, fee: 0, tier: null as OversizedTier | null, description: "" };
+  }
+
+  const baseTier = matchedTiers[matchedTiers.length - 1];
+  const highestDefinedTier = tiers[tiers.length - 1];
+  const stepCm = finiteNumber(constants.OVERSIZED_STEP_CM, 0);
+  const stepFee = finiteNumber(constants.OVERSIZED_STEP_FEE, 0);
+
+  if (baseTier.threshold === highestDefinedTier.threshold && stepCm > 0 && stepFee >= 0 && longestSide >= highestDefinedTier.threshold) {
+    const additionalSteps = Math.floor((longestSide - highestDefinedTier.threshold) / stepCm);
+    const fee = highestDefinedTier.fee + additionalSteps * stepFee;
+    const appliedTier = { threshold: highestDefinedTier.threshold + additionalSteps * stepCm, fee };
+    return {
+      applies: true,
+      fee,
+      tier: appliedTier,
+      description: `最長邊 ${longestSide}cm，適用 ≥ ${appliedTier.threshold}cm 超長級距`,
+    };
+  }
+
+  return {
+    applies: true,
+    fee: baseTier.fee,
+    tier: baseTier,
+    description: `最長邊 ${longestSide}cm，適用 ≥ ${baseTier.threshold}cm 超長級距`,
+  };
+}
+
+export type SeaExpressItemInput = {
+  weight: number;
+  length: number;
+  width: number;
+  height: number;
+  ratePerKg: number;
+  volumeDivisor: number;
+  actualWeightFactor: number;
+  minWeightForFreeDelivery: number;
+  underweightDeliveryFee: number;
+};
+
+/** 海快單件計價：體積重 + 實重係數，費用金額四捨五入至整元。 */
+export function calculateSeaExpressItem(input: SeaExpressItemInput) {
+  const volumetricWeight = (input.length * input.width * input.height) / input.volumeDivisor;
+  const actualWeightComponent = input.weight * input.actualWeightFactor;
+  const chargeableWeight = volumetricWeight + actualWeightComponent;
+  const freight = chargeableWeight * input.ratePerKg;
+  const deliveryFee = input.weight < input.minWeightForFreeDelivery ? input.underweightDeliveryFee : 0;
+
+  return {
+    weight: input.weight,
+    volumetricWeight: parseFloat(volumetricWeight.toFixed(3)),
+    actualWeightComponent: parseFloat(actualWeightComponent.toFixed(3)),
+    actualWeightFactor: input.actualWeightFactor,
+    chargeableWeight: parseFloat(chargeableWeight.toFixed(3)),
+    freight: Math.round(freight),
+    deliveryFee,
+    total: Math.round(freight) + deliveryFee,
+  };
+}

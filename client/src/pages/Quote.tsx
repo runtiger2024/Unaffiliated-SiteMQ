@@ -444,7 +444,7 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
             )}
             {result.totalOversizedFee > 0 && (
               <div className="flex justify-between text-amber-600">
-                <span>超長附加費</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
+                <span>超長附加費{result.oversizedTier ? `（最長邊 ≥ ${result.oversizedTier.threshold}cm）` : ""}</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
               </div>
             )}
             {result.isDiscounted && (

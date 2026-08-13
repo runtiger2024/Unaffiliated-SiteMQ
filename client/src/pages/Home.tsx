@@ -631,7 +631,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
     items.forEach((item: any, i: number) => {
       text += `${i + 1}. ${item.name || `包裹 #${i + 1}`}\n`;
       text += `   尺寸：${item.length}x${item.width}x${item.height}cm | 實重：${item.singleWeight}kg\n`;
-      text += `   拋貨重：${item.volumetricWeight}kg | 計費重：${item.chargeableWeight}kg${item.isBubble ? " (拋貨)" : ""}\n`;
+      text += `   體積重：${item.volumetricWeight}kg + 實重計入：${item.actualWeightComponent}kg = 計費重：${item.chargeableWeight}kg\n`;
       text += `   運費：NT$${item.freight?.toLocaleString()}${item.deliveryFee > 0 ? ` + 派送費 NT$${item.deliveryFee}` : ""}\n\n`;
     });
     text += `─────────────\n`;
@@ -642,7 +642,6 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
   };
 
   const items = result.allItemsData || [];
-  const bubbleCount = items.filter((it: any) => it.isBubble).length;
   const deliveryFeeCount = items.filter((it: any) => it.deliveryFee > 0).length;
 
   return (
@@ -682,11 +681,9 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
 
       {/* Summary badges */}
       <div className="flex flex-wrap gap-2 text-xs">
-        {bubbleCount > 0 && (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-700">
-            <AlertTriangle className="h-3 w-3" /> {bubbleCount} 件拋貨（體積重 &gt; 實重）
-          </span>
-        )}
+        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-700">
+          <Package className="h-3 w-3" /> 計費重＝體積重＋實重 × {result.actualWeightFactor ?? 0.5}
+        </span>
         {deliveryFeeCount > 0 && (
           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700">
             <Package className="h-3 w-3" /> {deliveryFeeCount} 件未滿 11kg 加收 NT$100 派送費
@@ -708,23 +705,24 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
               {item.name || `包裹 #${i + 1}`}
             </span>
             <div className="flex items-center gap-1.5">
-              {item.isBubble && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-orange-100 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 border border-orange-200 dark:border-orange-700">拋貨</span>
-              )}
               {item.deliveryFee > 0 && (
                 <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-700">未滿 11kg</span>
               )}
             </div>
           </div>
           <CardContent className="p-4 space-y-3 text-sm">
-            <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div className="bg-muted/30 rounded-lg p-2">
                 <div className="text-xs text-muted-foreground">實重</div>
                 <div className="font-semibold">{item.singleWeight} kg</div>
               </div>
-              <div className={`rounded-lg p-2 ${item.isBubble ? "bg-orange-50 dark:bg-orange-950/30" : "bg-muted/30"}`}>
-                <div className="text-xs text-muted-foreground">拋貨重</div>
-                <div className={`font-semibold ${item.isBubble ? "text-orange-600 dark:text-orange-400" : ""}`}>{item.volumetricWeight} kg</div>
+              <div className="rounded-lg p-2 bg-orange-50 dark:bg-orange-950/30">
+                <div className="text-xs text-muted-foreground">體積重</div>
+                <div className="font-semibold text-orange-600 dark:text-orange-400">{item.volumetricWeight} kg</div>
+              </div>
+              <div className="rounded-lg p-2 bg-blue-50 dark:bg-blue-950/30">
+                <div className="text-xs text-muted-foreground">實重計入</div>
+                <div className="font-semibold text-blue-600 dark:text-blue-400">{item.actualWeightComponent} kg</div>
               </div>
               <div className="bg-primary/10 rounded-lg p-2">
                 <div className="text-xs text-muted-foreground">計費重</div>
@@ -733,7 +731,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
             </div>
             <div className="text-xs text-muted-foreground font-mono">
               {item.length}cm × {item.width}cm × {item.height}cm
-              {item.isBubble && <span className="ml-2 text-orange-500">→ 體積重 {item.volumetricWeight}kg &gt; 實重 {item.singleWeight}kg，拋貨計費</span>}
+              <span className="ml-2 text-orange-500">→ {item.volumetricWeight}kg +（實重 {item.singleWeight}kg × {item.actualWeightFactor ?? result.actualWeightFactor ?? 0.5}）= {item.chargeableWeight}kg</span>
             </div>
             <div className="flex justify-between items-center border-t pt-2">
               <div className="text-muted-foreground">運費</div>
@@ -1063,7 +1061,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
 
               {item.hasOversizedItem && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸超長（任一邊 ≥ {result.oversizedLimit}cm），整單將加收超長費
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸達超長門檻，整單將依全單最長邊採最高級距加收一次
                 </div>
               )}
               {item.isOverweight && (
@@ -1125,7 +1123,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
             )}
             {result.totalOversizedFee > 0 && (
               <div className="flex justify-between text-red-600 bg-red-50 dark:bg-red-950/30 rounded px-2 py-1">
-                <span>超長費（任一邊 ≥ {result.oversizedLimit}cm，整單收一次）</span>
+                <span>超長費（最長邊 ≥ {result.oversizedTier?.threshold ?? result.oversizedLimit}cm，整單收一次）</span>
                 <span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
               </div>
             )}
@@ -1430,7 +1428,7 @@ export default function Home() {
             {calcMode === "sea_express" && (
               <div className="mt-2 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 p-2.5 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
                 <Info className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
-                <span>海快包裹依實重計費，若長×寬×高÷9000大於實重（拋貨）則改以拋貨計費。未滿 11 kg 加收 NT$100 台灣端派送費。</span>
+                <span>海快計費重＝長×寬×高÷9000＋實重×0.5。未滿 11 kg 的包裹加收 NT$100 台灣端派送費。</span>
               </div>
             )}
           </CardHeader>
