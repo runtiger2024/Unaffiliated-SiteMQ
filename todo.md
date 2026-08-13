@@ -2572,4 +2572,10 @@
 - [x] 統一 sendOtp 與 verifyOtp 的 Email trim／lowercase 正規化
 - [x] 新增 OTP 冷卻與正規化安全回歸測試
 - [x] 完整 Vitest 驗證（84 個測試檔、1,226 項測試全部通過）
+- [x] 存檔 Checkpoint
+
+## V72 公開付款確認端點安全檢閱
+- [x] 檢視 confirmNewebpayPayment 的付款狀態驗證、訂單歸屬及重放防護
+- [x] 修復可信付款平台驗證缺口：公開確認端點改為唯讀；ReturnURL 僅在 TradeSha 驗證成功時更新；回呼金額必須與付款記錄相符
+- [x] 新增付款確認安全回歸測試並完成全套驗證（85 個測試檔、1,228 項測試全部通過）
 - [ ] 存檔 Checkpoint

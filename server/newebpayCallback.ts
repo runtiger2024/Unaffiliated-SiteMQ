@@ -35,6 +35,17 @@ async function handleNewebpaySuccess(payment: any, parsed: any) {
     amt,
   });
 
+  const expectedAmount = Math.round(Number(payment.amount));
+  if (!Number.isFinite(expectedAmount) || Math.round(Number(amt)) !== expectedAmount) {
+    logger.error("NewebPay Success", "付款回呼金額與付款記錄不一致，拒絕更新訂單", {
+      paymentId: payment.id,
+      merchantOrderNo,
+      expectedAmount,
+      callbackAmount: amt,
+    });
+    return;
+  }
+
   // 冪等性檢查：付款已為 paid 時，跳過更新付款記錄，但仍繼續檢查集運單狀態是否已更新
   // 原因：NotifyURL 可能先更新 payment.status=paid，但集運單更新失敗；此時 ReturnURL 再觸發時不應跳過集運單更新
   const alreadyPaid = payment.status === "paid";
@@ -256,14 +267,9 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
 
     const buildUrl = (path: string) => origin ? `${origin}${path}` : path;
 
-    if (parsed.status === "SUCCESS") {
-      // 同步更新訂單狀態（含冪等性保護）
-      // 即使 isValid=false（TradeSha 驗證失敗），只要 body.Status=SUCCESS 且能找到付款記錄，仍更新狀態
-      // 原因：在測試環境中 HashKey/HashIV 可能與藍新後台不一致，導致 TradeSha 驗證失敗，但實際付款已成功
+    if (parsed.status === "SUCCESS" && parsed.isValid) {
+      // 僅在 TradeSha 簽章驗證成功時同步更新訂單狀態（內含冪等性保護）。
       if (payment) {
-        if (!parsed.isValid) {
-          logger.error("NewebPay Return", `TradeSha 驗證失敗但 body.Status=SUCCESS，仍嘗試更新訂單狀態 (merchantOrderNo=${merchantOrderNo})`);
-        }
         await handleNewebpaySuccess(payment, parsed);
       } else {
         logger.error("NewebPay Return", `body.Status=SUCCESS 但找不到付款記錄 (merchantOrderNo=${merchantOrderNo})，無法更新訂單狀態`);

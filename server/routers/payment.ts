@@ -406,10 +406,9 @@ export const paymentRouter = router({
       return { success: alreadyPaid, alreadyPaid, message: alreadyPaid ? "付款已確認" : "付款尚未完成" };
     }),
 
-  // ─── 前端主動確認藍新金流付款狀態（備援機制）───
-  // 當 ReturnURL handler 的 handleNewebpaySuccess 失敗時，前端可主動呼叫此 procedure 確認付款狀態並強制更新集運單
-  // ⚠️ 使用 publicProcedure（不需要登入）：因為付款完成後藍新 redirect 可能導致 session cookie 丟失
-  // 安全保護：merchantOrderNo 是高熵隨機值（PG + 時間戳 + 6位隨機hex），無法猜測；只允許更新 pending 狀態
+  // ─── 前端查詢藍新金流付款狀態（付款跳轉遺失 session 的相容端點）───
+  // 此端點可公開讀取已知高熵訂單號的目前狀態，但絕不可依客戶端輸入直接標記付款成功。
+  // 真正的付款狀態更新只允許由簽章與金額均驗證通過的藍新 NotifyURL／ReturnURL 回呼執行。
   confirmNewebpayPayment: publicProcedure
     .input(z.object({
       merchantOrderNo: z.string().min(1),
@@ -429,59 +428,10 @@ export const paymentRouter = router({
       }
 
       const alreadyPaid = payment.status === "paid";
-
-      // 如果付款尚未為 paid，更新付款記錄
-      if (!alreadyPaid) {
-        if (payment.status !== "pending") {
-          return { success: false, alreadyPaid: false, message: `付款狀態為 ${payment.status}，無法更新` };
-        }
-        // 主動更新付款記錄狀態（備援機制）
-        await updatePayment(payment.id, {
-          status: "paid",
-          paymentDate: new Date(),
-          paymentGateway: "newebpay",
-        });
-      }
-
-      // 如果是集運單付款，更新集運單狀態（無論 alreadyPaid 為何均檢查，避免冪等性問題）
-      if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
-        const shipment = await getShipmentById(payment.relatedId);
-        if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW")) {
-          const alreadyMarked = shipment.paymentProof?.startsWith("NEWEBPAY:");
-          if (!alreadyMarked) {
-            await updateShipment(payment.relatedId, {
-              status: "AWAITING_REVIEW",
-              paymentProof: `NEWEBPAY:${input.merchantOrderNo}`,
-              paymentProofUploadedAt: new Date(),
-            } as any);
-            await createNotification({
-              userId: payment.userId,
-              title: "集運單付款成功",
-              message: `集運單 ${shipment.shipmentNo} 藍新金流付款成功，已進入審核階段。訂單號：${input.merchantOrderNo}`,
-              type: "SHIPMENT",
-            });
-          }
-        }
-      }
-      // 如果是錢包儲值，更新錢包餘額（只在未 paid 時执行，避免重複加値）
-      if (!alreadyPaid && payment.relatedType === "wallet_topup" && payment.userId) {
-        const { getOrCreateWallet: getWallet, atomicAddBalance: addBalance, createTransaction: createTx } = await import("../db");
-        const wallet = await getWallet(payment.userId);
-        const balanceBefore = wallet.balance;
-        const amt = Number(payment.amount);
-        const updated = await addBalance(wallet.id, String(amt));
-        await createTx({
-          walletId: wallet.id,
-          type: "DEPOSIT",
-          amount: String(amt),
-          balanceBefore,
-          balanceAfter: updated?.balance ?? String(Number(balanceBefore) + amt),
-          description: `藍新金流付款儲值（備援機制）`,
-          status: "COMPLETED",
-          referenceId: input.merchantOrderNo,
-          referenceType: "newebpay",
-        });
-      }
-      return { success: true, alreadyPaid, message: alreadyPaid ? "付款已確認，集運單狀態已同步" : "付款狀態已更新（備援機制）" };
+      return {
+        success: alreadyPaid,
+        alreadyPaid,
+        message: alreadyPaid ? "付款已確認" : "付款結果確認中，請稍後重新整理",
+      };
     }),
 });
