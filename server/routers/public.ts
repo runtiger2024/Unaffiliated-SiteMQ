@@ -6,7 +6,7 @@ import {
   upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId,
 } from "../db";
 import { emailOtps, users } from "../../drizzle/schema";
-import { eq, and, gt } from "drizzle-orm";
+import { eq, and, gt, desc } from "drizzle-orm";
 import { sendEmail } from "../services/email";
 import { sdk } from "../_core/sdk";
 import { getSessionCookieOptions } from "../_core/cookies";
@@ -119,16 +119,33 @@ export const publicRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
+      const email = input.email.trim().toLowerCase();
+      const cooldownMs = 60 * 1000;
+      const [lastOtp] = await db
+        .select({ createdAt: emailOtps.createdAt })
+        .from(emailOtps)
+        .where(eq(emailOtps.email, email))
+        .orderBy(desc(emailOtps.createdAt))
+        .limit(1);
+      const elapsedMs = lastOtp ? Date.now() - lastOtp.createdAt.getTime() : cooldownMs;
+      if (elapsedMs < cooldownMs) {
+        const retryAfterSeconds = Math.ceil((cooldownMs - elapsedMs) / 1000);
+        throw new TRPCError({
+          code: "TOO_MANY_REQUESTS",
+          message: `請於 ${retryAfterSeconds} 秒後再申請新的驗證碼`,
+        });
+      }
+
       // Generate 6-digit OTP
       const otp = String(crypto.randomInt(100000, 999999));
       const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
       // Invalidate previous OTPs for this email
-      await db.update(emailOtps).set({ used: true }).where(eq(emailOtps.email, input.email));
+      await db.update(emailOtps).set({ used: true }).where(eq(emailOtps.email, email));
 
       // Create new OTP
       await db.insert(emailOtps).values({
-        email: input.email,
+        email,
         otp,
         expiresAt,
         used: false,
@@ -136,7 +153,7 @@ export const publicRouter = router({
 
       // Send OTP email
       const result = await sendEmail({
-        to: input.email,
+        to: email,
         subject: `[${otp}] 小跑豬家具專線 登入驗證碼`,
         html: `<!DOCTYPE html>
 <html lang="zh-TW">
@@ -207,11 +224,13 @@ export const publicRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
+      const email = input.email.trim().toLowerCase();
+
       // Find valid OTP
       const now = new Date();
       const [otpRecord] = await db.select().from(emailOtps)
         .where(and(
-          eq(emailOtps.email, input.email),
+          eq(emailOtps.email, email),
           eq(emailOtps.otp, input.otp),
           eq(emailOtps.used, false),
           gt(emailOtps.expiresAt, now),
@@ -226,16 +245,16 @@ export const publicRouter = router({
       await db.update(emailOtps).set({ used: true }).where(eq(emailOtps.id, otpRecord.id));
 
       // Find or create user by email
-      const openId = `email:${input.email}`;
+      const openId = `email:${email}`;
       const existingUser = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
 
-      let userName = input.email.split("@")[0];
+      let userName = email.split("@")[0];
       if (existingUser.length === 0) {
         // Create new user
         
         await upsertUser({
           openId,
-          email: input.email,
+          email,
           name: userName,
           loginMethod: "email",
           lastSignedIn: new Date(),

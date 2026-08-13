@@ -2565,4 +2565,11 @@
 - [x] 評估未受保護端點：確認舊版 emailDirectLogin 可僅憑 Email 建立 session，構成帳號接管風險且沒有現行呼叫端
 - [x] 停用 emailDirectLogin 的 session 建立、使用者建立與資料更新副作用，改回傳明確 FORBIDDEN；新增授權回歸測試
 - [x] 完整 Vitest 驗證（83 個測試檔、1,224 項測試全部通過）
+- [x] 存檔 Checkpoint
+
+## V71 Email OTP 濫用防護
+- [x] 在 sendOtp 實作每個 Email 60 秒寄送冷卻限制，並回傳可重試秒數
+- [x] 統一 sendOtp 與 verifyOtp 的 Email trim／lowercase 正規化
+- [x] 新增 OTP 冷卻與正規化安全回歸測試
+- [x] 完整 Vitest 驗證（84 個測試檔、1,226 項測試全部通過）
 - [ ] 存檔 Checkpoint
