@@ -1347,6 +1347,20 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
     }
   };
 
+  const handleCopyVirtualAccount = async () => {
+    const virtualAccount = (detail as any).sinopacInfo?.vAccount;
+    if (!virtualAccount) {
+      toast.error("目前沒有可複製的虛擬帳號");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(virtualAccount);
+      toast.success("虛擬帳號已複製");
+    } catch {
+      toast.error("無法複製帳號，請長按或手動選取後複製");
+    }
+  };
+
   const handlePrintPdf = () => {
     const bd = detail.breakdownJson;
     const pkgs = detail.packages ?? [];
@@ -1748,8 +1762,10 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
               <div className="flex items-center gap-2">
                 <span className="font-mono font-bold text-lg tracking-wider">{(detail as any).sinopacInfo.vAccount}</span>
                 <button
+                  type="button"
                   className="text-xs text-purple-600 hover:text-purple-800 border border-purple-300 rounded px-1.5 py-0.5 transition-colors"
-                  onClick={() => navigator.clipboard.writeText((detail as any).sinopacInfo.vAccount)}
+                  onClick={handleCopyVirtualAccount}
+                  aria-label="複製虛擬帳號"
                 >
                   複製
                 </button>
