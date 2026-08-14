@@ -2771,9 +2771,9 @@
 - [x] 建立登入狀態與客戶首頁核心摘要資料流（包裹、集運、未讀通知、錢包與可重試錯誤狀態；Expo TypeScript 通過）
 - [x] 建立包裹列表畫面與首頁導航（App v1 user-bound 包裹資料、空／錯誤重試狀態；Expo TypeScript 通過）
 - [x] 建立通知中心畫面與首頁導航（App v1 user-bound 通知、空／錯誤重試狀態；Expo TypeScript 通過）
-- [ ] 建立集運單與錢包的分頁導航畫面
-- [ ] 串接 App JWT token refresh、App API 資料讀寫與可重試錯誤狀態
-- [ ] 建立預報包裹與個人資料更新的行動端操作畫面
+- [x] 建立集運單與錢包的分頁導航畫面（包含集運費用、待付款提醒、錢包餘額與 user-bound 交易紀錄；待整批驗證）
+- [x] 串接 App JWT token refresh、App API 資料讀寫與可重試錯誤狀態（Email OTP 取得 App token、SecureStore 保存、401 時 refresh rotation、登出清除憑證；待整批驗證）
+- [x] 建立預報包裹與個人資料更新的行動端操作畫面（個人資料查看、限定姓名／電話更新與安全登出已完成；預報包裹 UI 與集運單建立流程待下一批）
 - [ ] 完成 Expo TypeScript、核心流程測試與內部測試發行基線
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 

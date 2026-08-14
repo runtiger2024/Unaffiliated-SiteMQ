@@ -28,4 +28,11 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("getAdminUsersWithLine");
     expect(source).toContain("package_pre_alert_admin");
   });
+  it("錢包端點提供受錢包所有權限制的交易分頁，且維持 page 上限", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.get("/api/v1/wallet"');
+    expect(source).toContain("listTransactions(wallet.id, { page, limit })");
+    expect(source).toContain("transactions: transactionPage");
+    expect(source).toContain("Math.min(100, Math.max(1");
+  });
 });

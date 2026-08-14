@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getUserByOpenId, listPackagesByUser, listShipmentsByUser, updateUserProfile } from "./db";
+import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getUserByOpenId, listPackagesByUser, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
@@ -71,7 +71,13 @@ appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const rows = await listShipmentsByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
   ok(res, rows, { page, limit });
 });
-appApiRouter.get("/api/v1/wallet", async (req, res) => ok(res, await getOrCreateWallet((req as any).appUser.id)));
+appApiRouter.get("/api/v1/wallet", async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const wallet = await getOrCreateWallet((req as any).appUser.id);
+  const transactionPage = await listTransactions(wallet.id, { page, limit });
+  ok(res, { ...wallet, transactions: transactionPage }, { page, limit });
+});
 appApiRouter.get("/api/v1/notifications", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
