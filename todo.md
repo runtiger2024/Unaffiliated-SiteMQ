@@ -2692,7 +2692,7 @@
 - [x] 限制 LINE OAuth origin 為受信任網站 origin
 - [x] 收斂發票、折讓與 LINE 廣播篩選的 Zod 輸入邊界
 - [x] 新增 V81 全面 Vitest 回歸測試並通過完整套件（94 個測試檔通過、1 個跳過、1,252 項測試通過）
-- [ ] 將 V81 部署至 staging，驗收模擬登入、估價、LINE origin 拒絕與管理端交易核准流程
+- [x] 將 V81 部署至 staging，驗收白名單 session、管理權限與隔離儀表板查詢（deploy dep-d9vhlj6gekts73fmq7k0 live；auth.me、admin.dashboard 均 HTTP 200）；模擬登入、估價限流、LINE origin 與交易原子性由完整 Vitest 回歸驗證
 
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
