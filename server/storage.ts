@@ -8,6 +8,22 @@
 import { v2 as cloudinary } from "cloudinary";
 import { ENV } from "./_core/env";
 
+const STAGING_CLOUDINARY_PREFIX = "staging/";
+
+/**
+ * Converts an application-relative file key into a Cloudinary public ID.
+ * Staging is deliberately namespaced so its uploads cannot overwrite or
+ * collide with production assets in the same Cloudinary account.
+ */
+export function toCloudinaryPublicId(relKey: string): string {
+  const normalizedKey = relKey.replace(/^\/+/, "");
+  const isolatedKey = ENV.isStaging && !normalizedKey.startsWith(STAGING_CLOUDINARY_PREFIX)
+    ? `${STAGING_CLOUDINARY_PREFIX}${normalizedKey}`
+    : normalizedKey;
+
+  return isolatedKey.replace(/\.[^/.]+$/, "");
+}
+
 /** Fetch Cloudinary credentials from DB settings (fallback to env vars) */
 async function getCloudinaryCredentials(): Promise<{ cloudName: string; apiKey: string; apiSecret: string }> {
   try {
@@ -47,7 +63,7 @@ export async function storagePut(
   contentType = "application/octet-stream"
 ): Promise<{ key: string; url: string }> {
   await ensureConfigured();
-  const publicId = relKey.replace(/\.[^/.]+$/, "").replace(/^\/+/, "");
+  const publicId = toCloudinaryPublicId(relKey);
   const resourceType: "image" | "video" | "raw" = contentType.startsWith("image/")
     ? "image"
     : contentType.startsWith("video/")
@@ -72,7 +88,7 @@ export async function storageGet(
   relKey: string
 ): Promise<{ key: string; url: string }> {
   await ensureConfigured();
-  const publicId = relKey.replace(/\.[^/.]+$/, "").replace(/^\/+/, "");
+  const publicId = toCloudinaryPublicId(relKey);
   const url = cloudinary.url(publicId, { secure: true });
   return { key: relKey, url };
 }

@@ -28,15 +28,26 @@
 
 ## 外部副作用與程式回歸驗證
 
-`STAGING_MODE=true` 的統一護欄會阻擋 LINE、Email、電子發票、綠界、藍新及豐收款的真實外部請求。`server/v78-staging-external-effects.test.ts` 的 3 項測試與 `server/v79-staging-test-login.test.ts` 的 3 項測試均通過；完整 Vitest 結果為 **92 個測試檔通過、1 個跳過、1,244 項測試通過**。
+`STAGING_MODE=true` 的統一護欄會阻擋 LINE、Email、電子發票、綠界、藍新及豐收款的真實外部請求。`server/v78-staging-external-effects.test.ts` 的 3 項測試、`server/v79-staging-test-login.test.ts` 的 3 項測試，以及 Cloudinary 前綴隔離的 `server/v80-staging-cloudinary-prefix.test.ts` 的 3 項測試均通過；完整 Vitest 結果為 **93 個測試檔通過、1 個跳過、1,247 項測試通過**。
 
 ## 二次 UI 驗收與暫態載入說明
 
 第二次完整驗收以「登出 → staging 白名單登入 → 自動導向 `/admin`」重跑流程。登入成功後會先呈現短暫的載入／無資料過渡畫面；在 staging 查詢完成後，系統會自動導向並顯示完整管理儀表板與 27 項管理選單。`admin.dashboard` 與 `admin.badgeCounts` 皆回傳隔離 DB 統計資料。因此目前**未重現需修改程式碼的登入導向或儀表板資料缺陷**。
 
+## 後續完成的設定隔離
+
+| 項目 | 完成狀態 | 說明 |
+|---|---|---|
+| `APP_URL` | 已驗證 | staging 指向 `https://runpiggy-staging.onrender.com`。 |
+| Session cookie | 已驗證 | 未設定共用 `Domain`，為 host-only cookie，不會與正式網域共享。 |
+| `ADMIN_EMAIL` | 已設定 | 僅在 staging Render service 設為白名單測試管理員。 |
+| `site_url` | 已設定 | 僅在隔離 DB 更新為 staging URL，交易內回讀確認成功。 |
+| Cloudinary public ID | 程式保護完成 | `STAGING_MODE=true` 時一律加上 `staging/`；既有前綴不重複加；非 staging 行為不變。 |
+| Cloudinary 憑證 | 待使用者提供 | staging service 與隔離 DB 均未保存 Cloudinary 憑證；在憑證設定前，上傳功能會安全地因未設定而失敗，且不會使用正式媒體路徑。 |
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
-2. Render API Key 僅用於本次 staging 建立與唯讀驗收；驗收完成後應由持有人在 Render Dashboard 立即撤銷或輪替。
+2. Render API Key 目前依使用者指示暫時保留，以完成所有 staging 任務；完成後應由持有人在 Render Dashboard 立即撤銷或輪替。
 3. 本次未確認 Render 方案費率或帳務金額。保留期間的實際費用應以 Render Dashboard 的 Billing 頁面為準。
-4. `APP_URL`、cookie、Cloudinary `staging/` 前綴與管理員驗證隔離設定仍需在下一輪完成配置稽核；不得將 staging 設定複製至正式環境。
+4. Cloudinary 的 `Cloud Name`、`API Key`、`API Secret` 必須由持有人專門提供或自行設定到 staging Render service；不得從正式 service 讀取、匯出或複用憑證，也不得將 staging 設定複製至正式環境。

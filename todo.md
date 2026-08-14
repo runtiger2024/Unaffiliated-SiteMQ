@@ -2662,6 +2662,20 @@
 - [x] 驗收 live 白名單登入成功，並驗證非白名單帳號回傳 HTTP 403；V79 回歸測試 3 項通過
 - [x] 驗證外部副作用護欄回歸測試（LINE、Email、電子發票、綠界、藍新、豐收款）3 項通過
 
+## Staging 隔離設定盤點（已核准；唯讀）
+- [x] 盤點 staging 與正式服務的 cookie、APP_URL、Cloudinary、管理員驗證與 CORS 設定來源
+- [x] 比對 staging 已部署環境變數鍵名與程式實際讀取行為，不揭露任何 secret 值（APP_URL 為 staging URL；cookie 為 host-only；無 CORS 中介層；staging 缺 ADMIN_EMAIL 與 Cloudinary 環境變數）
+- [x] 提出最小必要的隔離設定調整清單並取得使用者明確核准
+
+## Staging 管理員、網站網址與 Cloudinary 前綴隔離（已核准）
+- [x] 僅在 Render staging service 設定 ADMIN_EMAIL=randyhuang1007@gmail.com（Render API HTTP 200）
+- [x] 僅在隔離 DB 將 site_url 更新為 https://runpiggy-staging.onrender.com（交易內回讀驗證）
+- [x] 在儲存層強制 STAGING_MODE 的 Cloudinary public ID 採 staging/ 前綴，避免覆寫正式媒體
+- [x] 新增 Vitest 覆蓋 staging 前綴、非 staging 不變與避免重複前綴情境（3 項通過）
+- [ ] 驗證 staging 設定與完整測試，記錄 Cloudinary 憑證待使用者提供的阻塞事項
+- [x] 完整 Vitest 與 TypeScript 驗證通過（93 個測試檔通過、1 個跳過、1,247 項測試通過；tsc --noEmit 通過）
+- [ ] 由使用者提供或自行設定 staging 專用 Cloudinary Cloud Name、API Key、API Secret 後，驗證受 `staging/` 前綴保護的真實上傳
+
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
 - [x] 以 STAGING_TEST_LOGIN_EMAILS 白名單限制測試登入帳號
