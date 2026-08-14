@@ -96,6 +96,22 @@ export const appRefreshTokens = pgTable(
   ]
 );
 
+// ─── App push device tokens (native iOS/Android only) ───
+export const appPushDevices = pgTable(
+  "app_push_devices",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    expoPushToken: varchar("expoPushToken", { length: 256 }).notNull().unique(),
+    platform: varchar("platform", { length: 16 }).notNull(),
+    deviceName: varchar("deviceName", { length: 128 }),
+    revokedAt: timestamp("revokedAt"),
+    lastSeenAt: timestamp("lastSeenAt").defaultNow().notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [index("app_push_devices_userId_idx").on(t.userId, t.revokedAt)]
+);
+
 // ─── 2. Packages ───
 export const packages = pgTable(
   "packages",

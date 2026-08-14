@@ -2754,7 +2754,7 @@
 ## 商店隱私、素材與推播基線（已核准；免逐項確認）
 - [x] 建立公開隱私政策與資料刪除請求頁面，對應 App Store 與 Google Play 需求（/privacy.html）
 - [x] 建立商店文案、截圖、圖示與支援網址素材規格與可填寫模板（piggy-mobile/STORE_LISTING_TEMPLATE.md）
-- [ ] 新增 app push device token schema、user-bound 註冊／撤銷 API 與憑證環境變數設計
+- [ ] 新增 app push device token schema、user-bound 註冊／撤銷 API 與憑證環境變數設計（schema 與非破壞性 migration 已產生並審核，待隔離 staging 套用）
 - [ ] 補齊推播資料安全、權限用途與 Firebase/FCM、APNs 帳號憑證接入流程文件
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 
