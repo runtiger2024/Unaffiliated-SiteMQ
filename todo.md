@@ -2655,7 +2655,7 @@
 - [ ] 將 cookie、APP_URL、Cloudinary 與管理員驗證隔離為 staging 專用設定（建立服務時設定）
 - [x] 新增 staging 安全回歸測試並通過完整測試與正式建置驗證
 - [x] 使用新的短期 Render API Key 建立 runpiggy-staging，僅連接隔離 DB（srv-d9umberm8hqs73d39kdg；auto-deploy 已關閉）
-- [ ] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用
+- [x] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用（V80 部署 live；health 200；白名單管理員登入與管理儀表板正常）
 - [ ] 交付資源 ID、網址、成本、回滾與 API Key 撤銷紀錄
 - [x] 驗收 staging 健康端點（system.health 回傳 HTTP 200 / ok=true）與 Render 服務狀態（live、not_suspended）
 - [x] 以 READ ONLY 交易驗證隔離 DB 的 9 個核心資料表可用，且 staging session 可讀取隔離帳號與錢包資料
@@ -2672,7 +2672,7 @@
 - [x] 僅在隔離 DB 將 site_url 更新為 https://runpiggy-staging.onrender.com（交易內回讀驗證）
 - [x] 在儲存層強制 STAGING_MODE 的 Cloudinary public ID 採 staging/ 前綴，避免覆寫正式媒體
 - [x] 新增 Vitest 覆蓋 staging 前綴、非 staging 不變與避免重複前綴情境（3 項通過）
-- [ ] 驗證 staging 設定與完整測試，記錄 Cloudinary 憑證待使用者提供的阻塞事項
+- [x] 驗證 staging 設定與完整測試，記錄 Cloudinary 憑證待使用者提供的阻塞事項（APP_URL／site_url 皆為 staging URL；V80 deploy live；憑證未提供）
 - [x] 完整 Vitest 與 TypeScript 驗證通過（93 個測試檔通過、1 個跳過、1,247 項測試通過；tsc --noEmit 通過）
 - [ ] 由使用者提供或自行設定 staging 專用 Cloudinary Cloud Name、API Key、API Secret 後，驗證受 `staging/` 前綴保護的真實上傳
 
@@ -2692,7 +2692,7 @@
 
 ## Staging Render 存取（短期 Key 已提供）
 - [x] 以 GET 唯讀驗證新短期 Render API Key 與隔離 DB 可見性（staging service、最新部署、環境變數鍵名及隔離 DB connection-info）
-- [ ] 建立 service 後立即驗證完成並提醒撤銷 Key
+- [x] 建立 service 後立即驗證完成並提醒撤銷 Key（依使用者指示，API Key 暫保留至所有任務完成）
 
 ## Render 唯讀存取前置
 - [x] 提供 Render API Key 的官方取得、保存與撤銷指引

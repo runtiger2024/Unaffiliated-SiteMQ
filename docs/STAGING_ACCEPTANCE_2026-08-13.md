@@ -45,6 +45,10 @@
 | Cloudinary public ID | 程式保護完成 | `STAGING_MODE=true` 時一律加上 `staging/`；既有前綴不重複加；非 staging 行為不變。 |
 | Cloudinary 憑證 | 待使用者提供 | staging service 與隔離 DB 均未保存 Cloudinary 憑證；在憑證設定前，上傳功能會安全地因未設定而失敗，且不會使用正式媒體路徑。 |
 
+## V80 部署後驗收
+
+2026-08-14 已以手動部署方式將 V80 部署至 `runpiggy-staging`（`dep-d9vas3m417fc73cik6cg`）；狀態為 `live`，且 auto-deploy 持續為 `no`。部署後重新開啟 staging 網站，`system.health` 回傳 HTTP 200／`ok=true`，白名單測試登入可重新建立 session 並自動導向 `/admin`，帳號顯示為 **Staging Test Administrator / Admin**。管理儀表板完成載入並回傳隔離資料庫統計；正式環境未部署、未寫入、未切換流量。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
