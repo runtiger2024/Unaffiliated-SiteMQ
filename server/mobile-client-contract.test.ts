@@ -62,4 +62,12 @@ describe("Expo App 認證用戶端契約", () => {
     expect(shipments).toContain("await Clipboard.setStringAsync(bankInfo.account)");
     expect(shipments).toContain("複製匯款帳號");
   });
+
+  it("集運單取消只在既有規則可取消的狀態顯示，並使用確認提示後呼叫 App API", async () => {
+    const shipments = await readFile(new URL("../../piggy-mobile/app/shipments.tsx", import.meta.url), "utf8");
+    expect(shipments).toContain('import { ActivityIndicator, Alert, FlatList');
+    expect(shipments).toContain('const cancellable = ["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(item.status)');
+    expect(shipments).toContain("Alert.alert(\"取消集運單\"");
+    expect(shipments).toContain("await appData.cancelShipment(id)");
+  });
 });
