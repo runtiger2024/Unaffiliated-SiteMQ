@@ -2716,7 +2716,7 @@
 
 ## App JWT 雙軌認證第一批（已核准；免逐項確認）
 - [x] 新增 app_refresh_tokens schema、索引與隔離 staging migration（僅 CREATE TABLE/INDEX，尚未套用至任何 DB）
-- [ ] 實作短效 Bearer access token、雜湊 refresh token、rotation、重複使用撤銷與裝置 session 管理（access token 與雜湊工具已建立）
+- [x] 實作短效 Bearer access token、雜湊 refresh token、rotation、重複使用撤銷與裝置 session 管理基礎（Email OTP 支援 app token 回應，提供 refresh/logout）
 - [ ] 在 tRPC context 安全支援 Cookie 優先、Bearer fallback 與身份衝突拒絕
 - [ ] 建立 App auth token、refresh、logout、sessions 與 revoke-session API 基線與統一錯誤格式
 - [ ] 新增 App JWT 安全與雙軌相容 Vitest；完成完整測試、型別檢查與 100 次核心流程驗證

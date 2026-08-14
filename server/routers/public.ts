@@ -17,6 +17,7 @@ import bcrypt from "bcryptjs";
 import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
 import { ENV } from "../_core/env";
 import { isStagingMode } from "../_core/staging";
+import { issueAppTokens, revokeAppRefreshToken, rotateAppRefreshToken } from "../services/appAuth";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -230,7 +231,7 @@ export const publicRouter = router({
 
   // Email OTP 登入 - 驗證 OTP
   verifyOtp: publicProcedure
-    .input(z.object({ email: z.string().email(), otp: z.string().length(6), refCode: z.string().optional() }))
+    .input(z.object({ email: z.string().email(), otp: z.string().length(6), refCode: z.string().optional(), clientType: z.enum(["web", "app"]).default("web"), deviceName: z.string().max(128).optional() }))
     .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -290,9 +291,22 @@ export const publicRouter = router({
       const token = await sdk.createSessionToken(openId, { name: userName });
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
-
-      return { success: true, message: "登入成功" };
+      const user = await getUserByOpenId(openId);
+      const appTokens = input.clientType === "app" && user ? await issueAppTokens(user, input.deviceName) : undefined;
+      return { success: true, message: "登入成功", ...(appTokens ? { appTokens } : {}) };
     }),
+
+  appToken: router({
+    refresh: publicProcedure.input(z.object({ refreshToken: z.string().min(40).max(256), deviceName: z.string().max(128).optional() })).mutation(async ({ input }) => {
+      const tokens = await rotateAppRefreshToken(input.refreshToken, input.deviceName);
+      if (!tokens) throw new TRPCError({ code: "UNAUTHORIZED", message: "refresh token 無效、已撤銷或過期" });
+      return tokens;
+    }),
+    logout: publicProcedure.input(z.object({ refreshToken: z.string().min(40).max(256) })).mutation(async ({ input }) => {
+      await revokeAppRefreshToken(input.refreshToken);
+      return { success: true } as const;
+    }),
+  }),
 
   // 舊版 Email 直接登入端點已停用：不驗證 OTP 或密碼會允許以任意 Email 取得 session。
   // 保留 procedure 名稱僅為讓舊版客戶端取得明確的遷移錯誤，而不再建立或更新使用者 session。
