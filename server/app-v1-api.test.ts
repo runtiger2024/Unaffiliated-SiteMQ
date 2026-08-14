@@ -53,4 +53,10 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("packageIds.length > 50");
     expect(source).toContain("偏遠地區費率無效");
   });
+  it("待付款 App 集運單可讀取已限制欄位的銀行付款資訊", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.get("/api/v1/payment-info"');
+    expect(source).toContain('getSettingByKey("bank_info")');
+    expect(source).toContain("account ? { bankName, branch, account, holder } : null");
+  });
 });

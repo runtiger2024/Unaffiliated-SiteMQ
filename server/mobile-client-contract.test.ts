@@ -53,4 +53,13 @@ describe("Expo App 認證用戶端契約", () => {
     expect(shipmentCreate).toContain("預估總費用");
     expect(shipmentCreate).toContain("preview.breakdown.surcharges?.map");
   });
+
+  it("待付款集運單可顯示銀行帳號並使用原生剪貼簿一鍵複製", async () => {
+    const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
+    const shipments = await readFile(new URL("../../piggy-mobile/app/shipments.tsx", import.meta.url), "utf8");
+    expect(client).toContain('request<BankPaymentInfo | null>("/api/v1/payment-info")');
+    expect(shipments).toContain('import * as Clipboard from "expo-clipboard"');
+    expect(shipments).toContain("await Clipboard.setStringAsync(bankInfo.account)");
+    expect(shipments).toContain("複製匯款帳號");
+  });
 });

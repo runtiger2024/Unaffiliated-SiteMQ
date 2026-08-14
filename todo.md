@@ -2776,6 +2776,7 @@
 - [x] 建立預報包裹與個人資料更新的行動端操作畫面（個人資料查看、限定姓名／電話更新與安全登出已完成；預報包裹 UI 與集運單建立流程待下一批）
 - [x] 建立 App 集運單提交流程（可集運包裹選擇、完整免責聲明、收件資料、錢包／轉帳付款與冪等提交；待 staging migration 與端對端驗收）
 - [x] 提供 App 集運單費用預覽與逐項明細（沿用既有計價、會員折扣、超長／超重與最低消費規則；staging deploy dep-d9vofpht0dsc73e4s720 live，端對端預覽／建立／重送驗收完成）
+- [x] 在 App 待付款集運單顯示銀行資訊並提供一鍵複製帳號（透過受 App JWT 保護的 payment-info endpoint 與 expo-clipboard；待驗證）
 - [x] 修正 Expo 原生匯出相容依賴，解除 react-native-screens 版本漂移造成的 iOS／Android bundle 阻塞（加入 Expo SDK 54 相容的 react-native-screens 4.16.0 與 react-native-web 0.21.2）
 - [x] 對齊 Expo Web 匯出所需的 react-dom 與既有 React 版本，消除 peer dependency 警告（react-dom 19.1.0；pnpm peers check、TypeScript 與 Web bundle 通過）
 - [x] 完成 Expo TypeScript、核心流程測試與內部測試發行基線（TypeScript 通過；iOS、Android、Web 靜態 bundle 均成功匯出；EAS 實機簽章／帳號前置條件仍待帳號持有人提供）

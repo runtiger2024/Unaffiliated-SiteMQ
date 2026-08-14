@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getShipmentByAppRequestKey, getUserByOpenId, listPackagesByUser, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
+import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listPackagesByUser, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
@@ -71,6 +71,20 @@ appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const rows = await listShipmentsByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
   ok(res, rows, { page, limit });
+});
+appApiRouter.get("/api/v1/payment-info", async (_req, res) => {
+  const setting = await getSettingByKey("bank_info");
+  if (!setting?.value) return ok(res, null);
+  try {
+    const parsed = typeof setting.value === "string" ? JSON.parse(setting.value) : setting.value;
+    const bankName = typeof parsed?.bankName === "string" ? parsed.bankName.slice(0, 128) : "";
+    const branch = typeof parsed?.branch === "string" ? parsed.branch.slice(0, 128) : "";
+    const account = typeof parsed?.account === "string" ? parsed.account.slice(0, 64) : "";
+    const holder = typeof parsed?.holder === "string" ? parsed.holder.slice(0, 128) : "";
+    ok(res, account ? { bankName, branch, account, holder } : null);
+  } catch {
+    ok(res, null);
+  }
 });
 appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   const input = req.body ?? {};
