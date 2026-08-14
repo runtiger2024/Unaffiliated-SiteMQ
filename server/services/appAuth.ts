@@ -38,3 +38,15 @@ export async function revokeAppRefreshToken(refreshToken: string) {
   if (!db) throw new Error("資料庫連線失敗");
   await db.update(appRefreshTokens).set({ revokedAt: new Date() }).where(and(eq(appRefreshTokens.tokenHash, hashRefreshToken(refreshToken)), isNull(appRefreshTokens.revokedAt)));
 }
+
+export async function listAppSessions(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  return db.select({ id: appRefreshTokens.id, deviceName: appRefreshTokens.deviceName, lastUsedAt: appRefreshTokens.lastUsedAt, createdAt: appRefreshTokens.createdAt, expiresAt: appRefreshTokens.expiresAt }).from(appRefreshTokens).where(and(eq(appRefreshTokens.userId, userId), isNull(appRefreshTokens.revokedAt))).orderBy(appRefreshTokens.lastUsedAt);
+}
+
+export async function revokeAppSession(userId: number, sessionId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  await db.update(appRefreshTokens).set({ revokedAt: new Date() }).where(and(eq(appRefreshTokens.id, sessionId), eq(appRefreshTokens.userId, userId), isNull(appRefreshTokens.revokedAt)));
+}

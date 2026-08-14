@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { publicProcedure, router } from "../_core/trpc";
+import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
   getSettingByKey, createQuote, getDb,
@@ -17,7 +17,7 @@ import bcrypt from "bcryptjs";
 import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
 import { ENV } from "../_core/env";
 import { isStagingMode } from "../_core/staging";
-import { issueAppTokens, revokeAppRefreshToken, rotateAppRefreshToken } from "../services/appAuth";
+import { issueAppTokens, listAppSessions, revokeAppRefreshToken, revokeAppSession, rotateAppRefreshToken } from "../services/appAuth";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -304,6 +304,11 @@ export const publicRouter = router({
     }),
     logout: publicProcedure.input(z.object({ refreshToken: z.string().min(40).max(256) })).mutation(async ({ input }) => {
       await revokeAppRefreshToken(input.refreshToken);
+      return { success: true } as const;
+    }),
+    sessions: protectedProcedure.query(({ ctx }) => listAppSessions(ctx.user.id)),
+    revokeSession: protectedProcedure.input(z.object({ sessionId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      await revokeAppSession(ctx.user.id, input.sessionId);
       return { success: true } as const;
     }),
   }),
