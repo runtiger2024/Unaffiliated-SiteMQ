@@ -70,6 +70,10 @@
 
 2026-08-14 已部署 `dep-d9vojrbm8hqs73du6pig` 至 `runpiggy-staging`，最終狀態為 `live`。以隔離白名單 session 對 `GET /api/v1/payment-info` 進行唯讀驗證，回傳 HTTP 200 及 JSON 格式；當 `bank_info` 已設定時，回傳欄位限於 `bankName`、`branch`、`account`、`holder`。本驗證未新增或修改隔離資料；正式環境未變更。
 
+## App 集運單取消驗收
+
+2026-08-14 已部署 `dep-d9voq2m417fc73eedj60` 至 `runpiggy-staging`，最終狀態為 `live`。可清理驗收依序完成費用預覽、集運單建立、同一冪等性鍵重送、取消集運單與包裹回到 `RECEIVED` 的驗證；各 App API 請求均回傳 HTTP 200。驗收工具已於 finally 區塊清理測試包裹、集運單、付款及通知資料；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
