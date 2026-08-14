@@ -2751,6 +2751,11 @@
 - [x] 建立 App Store／Google Play 隱私、資料安全、商店素材與簽章帳號檢查清單（piggy-mobile/STORE_RELEASE_CHECKLIST.md）
 - [x] 執行 Expo TypeScript／設定驗證，更新目前 App 完成進度與外部前置條件
 
+## App 正式識別名稱（已確認）
+- [x] 將 Expo iOS Bundle ID 與 Android package 更新為 com.runpiggy.client
+- [x] 同步商店檢查清單、發布文件與未來管理端 com.runpiggy.admin 命名規範
+- [x] 驗證 Expo 公開設定與 TypeScript，保存正式識別名稱基線
+
 ## 商店隱私、素材與推播基線（已核准；免逐項確認）
 - [x] 建立公開隱私政策與資料刪除請求頁面，對應 App Store 與 Google Play 需求（/privacy.html）
 - [x] 建立商店文案、截圖、圖示與支援網址素材規格與可填寫模板（piggy-mobile/STORE_LISTING_TEMPLATE.md）
