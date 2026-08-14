@@ -2750,6 +2750,12 @@
 - [x] 實作最小權限、iOS/Android 發布設定、深連結與 runtime version 基線（OTA updates URL 需 EAS project ID 後設定）
 - [x] 建立 App Store／Google Play 隱私、資料安全、商店素材與簽章帳號檢查清單（piggy-mobile/STORE_RELEASE_CHECKLIST.md）
 - [x] 執行 Expo TypeScript／設定驗證，更新目前 App 完成進度與外部前置條件
+
+## 商店隱私、素材與推播基線（已核准；免逐項確認）
+- [x] 建立公開隱私政策與資料刪除請求頁面，對應 App Store 與 Google Play 需求（/privacy.html）
+- [x] 建立商店文案、截圖、圖示與支援網址素材規格與可填寫模板（piggy-mobile/STORE_LISTING_TEMPLATE.md）
+- [ ] 新增 app push device token schema、user-bound 註冊／撤銷 API 與憑證環境變數設計
+- [ ] 補齊推播資料安全、權限用途與 Firebase/FCM、APNs 帳號憑證接入流程文件
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 
 ## Staging 白名單測試登入（已核准）
