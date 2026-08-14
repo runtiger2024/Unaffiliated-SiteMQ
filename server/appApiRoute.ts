@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { getOrCreateWallet, getUserByOpenId, listPackagesByUser, listShipmentsByUser } from "./db";
+import { getOrCreateWallet, getUserByOpenId, listPackagesByUser, listShipmentsByUser, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 
 const appApiRouter = Router();
@@ -27,6 +27,21 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
   ok(res, { id: u.id, email: u.email, name: u.name, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role });
+});
+appApiRouter.patch("/api/v1/me", async (req, res) => {
+  const allowed = ["name", "phone", "defaultAddress", "defaultTaxId", "defaultInvoiceTitle"] as const;
+  const update: Record<string, string> = {};
+  for (const key of allowed) {
+    const value = req.body?.[key];
+    if (value !== undefined) {
+      const max = key === "defaultAddress" ? 500 : key === "defaultInvoiceTitle" ? 128 : 128;
+      if (typeof value !== "string" || value.length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${key} 格式無效`);
+      update[key] = value.trim();
+    }
+  }
+  if (!Object.keys(update).length) return fail(res, 400, "BAD_REQUEST", "沒有可更新的欄位");
+  await updateUserProfile((req as any).appUser.id, update);
+  ok(res, { success: true });
 });
 appApiRouter.get("/api/v1/packages", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);

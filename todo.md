@@ -2737,9 +2737,10 @@
 - [x] 僅部署 staging，驗收 Cookie 與 Bearer 相容性（deploy dep-d9vn15nlk1mc73al4st0 live；Cookie notifications HTTP 200）
 
 ## App 客戶核心寫入與 Expo 骨架（已核准；免逐項確認）
-- [ ] 定義 App 客戶預報包裹、個人資料、通知已讀與集運單提交的最小寫入 API 契約
+- [x] 定義並實作 App 個人資料安全寫入 API 契約（限定欄位、長度與 user-bound 更新；Vitest 通過）
+- [ ] 定義 App 客戶預報包裹與集運單提交的最小寫入 API 契約
 - [x] 保存 Expo 客戶端 App 分離式架構與安全基線（docs/EXPO_CLIENT_APP_BASELINE.md）
-- [ ] 建立 Expo 行動端專案骨架、安全 token 儲存與 App API 用戶端
+- [x] 建立 Expo 行動端專案骨架、安全 token 儲存與 App API 用戶端（/home/ubuntu/piggy-mobile；TypeScript 通過）
 - [ ] 為寫入 API 加入 idempotency、資料歸屬、輸入限制與回歸測試
 - [ ] 僅在 staging 驗收 App 寫入流程，不影響正式使用者或資料
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）

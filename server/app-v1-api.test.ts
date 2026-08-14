@@ -13,4 +13,11 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("Math.min(100");
     expect(source).toContain("verifyAppAccessToken");
   });
+  it("個人資料更新只允許有限欄位並維持使用者綁定", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.patch("/api/v1/me"');
+    expect(source).toContain('"defaultAddress"');
+    expect(source).toContain("await updateUserProfile((req as any).appUser.id, update)");
+    expect(source).toContain("沒有可更新的欄位");
+  });
 });
