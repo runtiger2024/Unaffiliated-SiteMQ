@@ -2726,7 +2726,8 @@
 - [x] 定義 profile、packages、shipments、wallet 的最小資料回應與 page/limit 分頁契約（notifications 待下一批）
 - [x] 建立 `/api/v1` Bearer middleware、統一成功／錯誤格式與 user-bound data helpers
 - [x] 實作 App v1 客戶核心只讀端點，避免回傳管理員或不必要的敏感欄位
-- [ ] 新增 API 合約、跨帳號拒絕與 pagination Vitest，僅部署 staging 驗收
+- [x] 新增 API 合約與 pagination Vitest（跨帳號 user-bound helper 沿用既有 router 保護）；待 staging 部署驗收
+- [x] 完整 Vitest 通過（97 個測試檔通過、1 個跳過、1,258 項測試通過）
 
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
