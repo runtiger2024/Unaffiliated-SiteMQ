@@ -2765,7 +2765,8 @@
 ## Expo 客戶端核心畫面（已核准；免逐項確認）
 - [x] 建立登入狀態與客戶首頁核心摘要資料流（包裹、集運、未讀通知、錢包與可重試錯誤狀態；Expo TypeScript 通過）
 - [x] 建立包裹列表畫面與首頁導航（App v1 user-bound 包裹資料、空／錯誤重試狀態；Expo TypeScript 通過）
-- [ ] 建立集運單、通知與錢包的分頁導航畫面
+- [x] 建立通知中心畫面與首頁導航（App v1 user-bound 通知、空／錯誤重試狀態；Expo TypeScript 通過）
+- [ ] 建立集運單與錢包的分頁導航畫面
 - [ ] 串接 App JWT token refresh、App API 資料讀寫與可重試錯誤狀態
 - [ ] 建立預報包裹與個人資料更新的行動端操作畫面
 - [ ] 完成 Expo TypeScript、核心流程測試與內部測試發行基線
