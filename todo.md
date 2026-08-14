@@ -2761,6 +2761,14 @@
 - [x] 第一版沿用既有 LINE 推播作為即時提醒，App 內通知中心提供歷史查閱
 - [x] 不接入 Firebase、FCM、APNs 或 App 原生推播，不新增憑證、權限或推播流量
 - [ ] 未來若啟用原生推播，再套用既有 app_push_devices schema、隔離 migration 與憑證接入流程
+
+## Expo 客戶端核心畫面（已核准；免逐項確認）
+- [x] 建立登入狀態與客戶首頁核心摘要資料流（包裹、集運、未讀通知、錢包與可重試錯誤狀態；Expo TypeScript 通過）
+- [x] 建立包裹列表畫面與首頁導航（App v1 user-bound 包裹資料、空／錯誤重試狀態；Expo TypeScript 通過）
+- [ ] 建立集運單、通知與錢包的分頁導航畫面
+- [ ] 串接 App JWT token refresh、App API 資料讀寫與可重試錯誤狀態
+- [ ] 建立預報包裹與個人資料更新的行動端操作畫面
+- [ ] 完成 Expo TypeScript、核心流程測試與內部測試發行基線
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 
 ## Staging 白名單測試登入（已核准）
