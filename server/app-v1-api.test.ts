@@ -35,4 +35,15 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("transactions: transactionPage");
     expect(source).toContain("Math.min(100, Math.max(1");
   });
+  it("App 集運單寫入重用既有交易流程，要求免責聲明、輸入邊界與使用者範圍冪等性鍵", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    const routerSource = await readFile(new URL("./routers/shipments.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.post("/api/v1/shipments"');
+    expect(source).toContain('req.headers["idempotency-key"]');
+    expect(source).toContain("getShipmentByAppRequestKey(user.id, requestKey)");
+    expect(source).toContain("shipmentsRouter.createCaller");
+    expect(source).toContain("請同意免責聲明才能建立集運單");
+    expect(source).toContain('supportedPaymentMethods = ["TRANSFER", "WALLET"]');
+    expect(routerSource).toContain("appRequestKey: z.string().min(8).max(128).optional()");
+  });
 });

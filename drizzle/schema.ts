@@ -197,6 +197,7 @@ export const shipments = pgTable(
     paymentSurcharge: numeric("paymentSurcharge", { precision: 12, scale: 2 }).default("0"),
     breakdownJson: json("breakdownJson").$type<any>(),
     transactionId: integer("transactionId").unique(),
+    appRequestKey: varchar("appRequestKey", { length: 128 }),
     userId: integer("userId").notNull(),
     disclaimerAgreedAt: timestamp("disclaimerAgreedAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -207,6 +208,7 @@ export const shipments = pgTable(
     index("shipments_status_idx").on(t.status),
     index("shipments_userId_status_idx").on(t.userId, t.status),
     index("shipments_createdAt_idx").on(t.createdAt),
+    uniqueIndex("shipments_userId_appRequestKey_unique").on(t.userId, t.appRequestKey),
   ]
 );
 

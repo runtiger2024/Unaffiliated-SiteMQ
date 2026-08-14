@@ -23,6 +23,17 @@ export async function getShipmentById(id: number) {
   return r[0] ?? null;
 }
 
+export async function getShipmentByAppRequestKey(userId: number, appRequestKey: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const r = await db
+    .select()
+    .from(shipments)
+    .where(and(eq(shipments.userId, userId), eq(shipments.appRequestKey, appRequestKey)))
+    .limit(1);
+  return r[0] ?? null;
+}
+
 export async function getShipmentsByIds(ids: number[]) {
   const db = await getDb();
   if (!db || !ids.length) return [];

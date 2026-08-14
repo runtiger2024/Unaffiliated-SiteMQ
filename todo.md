@@ -2742,7 +2742,7 @@
 - [x] 定義 App 集運單提交的最小寫入 API 契約：沿用免責聲明、包裹歸屬／RECEIVED|RETURNED 狀態、付款方式與積分上限驗證
 - [x] 保存 Expo 客戶端 App 分離式架構與安全基線（docs/EXPO_CLIENT_APP_BASELINE.md）
 - [x] 建立 Expo 行動端專案骨架、安全 token 儲存與 App API 用戶端（/home/ubuntu/piggy-mobile；已串接 profile、packages、shipments、notifications、wallet；TypeScript 通過）
-- [ ] 為寫入 API 加入 idempotency、資料歸屬、輸入限制與回歸測試
+- [x] 為寫入 API 加入 idempotency、資料歸屬、輸入限制與回歸測試（集運單以使用者範圍 idempotency key、既有交易流程與輸入邊界保護；待隔離 staging migration 與端對端驗收）
 - [ ] 僅在 staging 驗收 App 寫入流程，不影響正式使用者或資料
 
 ## iOS／Android 上架前優化（已核准；免逐項確認）
@@ -2774,6 +2774,7 @@
 - [x] 建立集運單與錢包的分頁導航畫面（包含集運費用、待付款提醒、錢包餘額與 user-bound 交易紀錄；待整批驗證）
 - [x] 串接 App JWT token refresh、App API 資料讀寫與可重試錯誤狀態（Email OTP 取得 App token、SecureStore 保存、401 時 refresh rotation、登出清除憑證；待整批驗證）
 - [x] 建立預報包裹與個人資料更新的行動端操作畫面（個人資料查看、限定姓名／電話更新與安全登出已完成；預報包裹 UI 與集運單建立流程待下一批）
+- [x] 建立 App 集運單提交流程（可集運包裹選擇、完整免責聲明、收件資料、錢包／轉帳付款與冪等提交；待 staging migration 與端對端驗收）
 - [ ] 完成 Expo TypeScript、核心流程測試與內部測試發行基線
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 

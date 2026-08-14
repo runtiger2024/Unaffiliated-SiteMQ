@@ -1,0 +1,2 @@
+ALTER TABLE "shipments" ADD COLUMN "appRequestKey" varchar(128);--> statement-breakpoint
+CREATE UNIQUE INDEX "shipments_userId_appRequestKey_unique" ON "shipments" USING btree ("userId","appRequestKey");

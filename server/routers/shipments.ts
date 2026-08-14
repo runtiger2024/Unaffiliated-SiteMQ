@@ -358,6 +358,7 @@ export const shipmentsRouter = router({
         packageIds: z.array(z.number()).min(1),
         usePoints: z.number().min(0).default(0),
         disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
+        appRequestKey: z.string().min(8).max(128).optional(),
         origin: z.string().optional(),
       })
     )

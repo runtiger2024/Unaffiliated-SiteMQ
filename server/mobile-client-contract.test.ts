@@ -22,4 +22,25 @@ describe("Expo App 認證用戶端契約", () => {
     expect(profile).toContain("appData.updateProfile({ name: name.trim(), phone: phone.trim() })");
     expect(profile).toContain("await appAuth.logout()");
   });
+
+  it("預報包裹只透過既有 App v1 user-bound 寫入端點提交受限欄位", async () => {
+    const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
+    const prealert = await readFile(new URL("../../piggy-mobile/app/package-prealert.tsx", import.meta.url), "utf8");
+    expect(client).toContain('request<{ id: number }>("/api/v1/packages"');
+    expect(client).toContain('method: "POST"');
+    expect(prealert).toContain("await appData.createPackage({");
+    expect(prealert).toContain("parsedQuantity < 1 || parsedQuantity > 999");
+    expect(prealert).toContain("maxLength={500}");
+  });
+
+  it("集運單畫面僅提交可用包裹、完整免責聲明與 App v1 冪等性鍵", async () => {
+    const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
+    const shipmentCreate = await readFile(new URL("../../piggy-mobile/app/shipment-create.tsx", import.meta.url), "utf8");
+    expect(client).toContain('"Idempotency-Key": options.idempotencyKey');
+    expect(client).toContain('request<{ id: number; shipmentNo?: string | null; status?: string; totalCost?: string | number | null; replayed: boolean }>("/api/v1/shipments"');
+    expect(shipmentCreate).toContain('item.status === "RECEIVED" || item.status === "RETURNED"');
+    expect(shipmentCreate).toContain("if (!disclaimerAgreed) return setError");
+    expect(shipmentCreate).toContain("保丟不保損原則");
+    expect(shipmentCreate).toContain("appData.createShipment(");
+  });
 });

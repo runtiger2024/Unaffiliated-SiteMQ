@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getUserByOpenId, listPackagesByUser, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
+import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getShipmentByAppRequestKey, getUserByOpenId, listPackagesByUser, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
+import { shipmentsRouter } from "./routers/shipments";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -70,6 +71,44 @@ appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const rows = await listShipmentsByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
   ok(res, rows, { page, limit });
+});
+appApiRouter.post("/api/v1/shipments", async (req, res) => {
+  const user = (req as any).appUser;
+  const input = req.body ?? {};
+  const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
+  const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
+  const supportedPaymentMethods = ["TRANSFER", "WALLET"] as const;
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestKey)) return fail(res, 400, "BAD_REQUEST", "Idempotency-Key 格式無效");
+  if (!input.disclaimerAgreed) return fail(res, 400, "BAD_REQUEST", "請同意免責聲明才能建立集運單");
+  if (!packageIds.length || packageIds.length > 50 || packageIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  if (!supportedPaymentMethods.includes(input.paymentMethod)) return fail(res, 400, "BAD_REQUEST", "App v1 目前僅支援銀行轉帳或錢包付款");
+  const requiredText: Array<[string, number]> = [["recipientName", 128], ["phone", 32], ["shippingAddress", 500], ["idNumber", 32]];
+  for (const [field, max] of requiredText) {
+    if (typeof input[field] !== "string" || !input[field].trim() || input[field].trim().length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${field} 格式無效`);
+  }
+  const optionalText: Array<[string, number]> = [["taxId", 32], ["invoiceTitle", 128], ["note", 500], ["carrierType", 32], ["deliveryLocationName", 64]];
+  for (const [field, max] of optionalText) {
+    if (input[field] !== undefined && (typeof input[field] !== "string" || input[field].trim().length > max)) return fail(res, 400, "BAD_REQUEST", `欄位 ${field} 格式無效`);
+  }
+  const usePoints = Number(input.usePoints ?? 0);
+  const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
+  if (!Number.isFinite(usePoints) || usePoints < 0 || !Number.isFinite(deliveryLocationRate) || deliveryLocationRate < 0) return fail(res, 400, "BAD_REQUEST", "積分或偏遠地區費率無效");
+  const existing = await getShipmentByAppRequestKey(user.id, requestKey);
+  if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, replayed: true });
+  try {
+    const caller = shipmentsRouter.createCaller({ user, req, res } as any);
+    const created = await caller.create({
+      recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
+      taxId: input.taxId?.trim(), invoiceTitle: input.invoiceTitle?.trim(), note: input.note?.trim(), carrierType: input.carrierType?.trim(),
+      deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), paymentMethod: input.paymentMethod, packageIds, usePoints,
+      disclaimerAgreed: true, appRequestKey: requestKey,
+    });
+    ok(res, { ...created, replayed: false }, { idempotencyKey: requestKey });
+  } catch (error: any) {
+    const replay = await getShipmentByAppRequestKey(user.id, requestKey);
+    if (replay) return ok(res, { id: replay.id, shipmentNo: replay.shipmentNo, status: replay.status, totalCost: replay.totalCost, replayed: true });
+    return fail(res, 400, "BAD_REQUEST", error?.message || "建立集運單失敗");
+  }
 });
 appApiRouter.get("/api/v1/wallet", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
