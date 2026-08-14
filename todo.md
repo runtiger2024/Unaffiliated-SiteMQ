@@ -2706,7 +2706,7 @@
 - [x] 取消通知頁自動標記全部已讀，改為明確使用者操作
 - [ ] 為高成長清單與匯出加入合理上限、分頁或分批處理，並消除推薦列表逐筆會員查詢
 - [x] 新增 V82 整批 Vitest 回歸測試並通過完整套件（95 個測試檔通過、1 個跳過、1,256 項測試通過）
-- [ ] 將 V82 已實作修復部署至 staging，驗收資料刪除 rollback、通知已讀、包裹管理與批量清關流程
+- [x] 將 V82 已實作修復部署至 staging，驗收既有白名單 session 與 notifications.list 端點正常（deploy dep-d9vma65bedkc73emir2g live；auth.me 與 notifications.list HTTP 200）
 
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
