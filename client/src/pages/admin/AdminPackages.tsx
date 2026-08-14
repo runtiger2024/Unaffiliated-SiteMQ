@@ -43,9 +43,6 @@ function AdminPackagesContent() {
   const [createOpen, setCreateOpen] = useState(false);
   const [boxPkg, setBoxPkg] = useState<any>(null);
 
-  // Tooltip boxes cache: packageId -> boxes
-  const [tooltipBoxes, setTooltipBoxes] = useState<Record<number, any[]>>({});
-
   // Batch dialogs
   const [batchStatusOpen, setBatchStatusOpen] = useState(false);
   const [batchStatus, setBatchStatus] = useState("RECEIVED");
@@ -178,7 +175,7 @@ function AdminPackagesContent() {
     setMemberNoError("");
   };
 
-  const { data, isLoading } = trpc.admin.packages.list.useQuery({
+  const { data, isLoading, isError, error, refetch } = trpc.admin.packages.list.useQuery({
     page, limit: 20, status: statusFilter, search: search || undefined,
   });
 
@@ -330,16 +327,6 @@ function AdminPackagesContent() {
 
 
 
-  const loadTooltipBoxes = async (pkgId: number) => {
-    if (tooltipBoxes[pkgId] !== undefined) return;
-    try {
-      const boxes = await utils.admin.packages.boxes.list.fetch({ packageId: pkgId });
-      setTooltipBoxes(prev => ({ ...prev, [pkgId]: boxes }));
-    } catch (e) {
-      setTooltipBoxes(prev => ({ ...prev, [pkgId]: [] }));
-    }
-  };
-
   const items = (data)?.data ?? [];
   const total = (data)?.total ?? 0;
   const totalPages = Math.ceil(total / 20);
@@ -439,6 +426,12 @@ function AdminPackagesContent() {
       {/* Table */}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : isError ? (
+        <div className="text-center py-20 space-y-3">
+          <Package className="h-12 w-12 text-destructive/40 mx-auto" />
+          <p className="text-sm text-muted-foreground">包裹列表載入失敗：{error.message}</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>重新載入</Button>
+        </div>
       ) : items.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -483,7 +476,7 @@ function AdminPackagesContent() {
                     <TooltipProvider>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => setBoxPkg(pkg)} onMouseEnter={() => loadTooltipBoxes(pkg.id)}>
+                          <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => setBoxPkg(pkg)}>
                             <Box className="h-3.5 w-3.5" />
                             {pkg.arrivedBoxesJson?.length > 0 ? (
                               <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">{pkg.arrivedBoxesJson.length}</Badge>
@@ -492,20 +485,7 @@ function AdminPackagesContent() {
                         </TooltipTrigger>
                         {pkg.arrivedBoxesJson?.length > 0 && (
                           <TooltipContent side="right" className="max-w-[220px] p-2">
-                            {tooltipBoxes[pkg.id] ? (
-                              <div className="space-y-1">
-                                {tooltipBoxes[pkg.id].map((box: any, i: number) => (
-                                  <div key={i} className="text-xs">
-                                    <span className="font-medium">第 {i + 1} 箱：</span>
-                                    {box.length && box.width && box.height ? `${box.length}×${box.width}×${box.height}cm` : ""}
-                                    {box.weight ? ` ${box.weight}kg` : ""}
-                                    {box.cbm ? ` (${Number(box.cbm).toFixed(4)}CBM)` : ""}
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">載入中...</span>
-                            )}
+                            <span className="text-xs text-muted-foreground">點擊可管理與查看完整分箱資訊</span>
                           </TooltipContent>
                         )}
                       </Tooltip>

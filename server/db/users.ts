@@ -336,27 +336,29 @@ export async function deleteUserById(userId: number): Promise<void> {
   const db = await getDb();
   if (!db) throw new Error("資料庫連線失敗");
 
-  await db.delete(commentLikes).where(eq(commentLikes.userId, userId));
-  await db.delete(noteLikes).where(eq(noteLikes.userId, userId));
-  await db.delete(comments).where(eq(comments.userId, userId));
-  await db.delete(userNotes).where(eq(userNotes.userId, userId));
-  await db.delete(notifications).where(eq(notifications.userId, userId));
-  await db.delete(recipients).where(eq(recipients.userId, userId));
-  await db.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
-  await db.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
-  await db.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
-  await db.update(packages).set({ userId: 0 }).where(eq(packages.userId, userId));
-  await db.update(shipments).set({ userId: 0 }).where(eq(shipments.userId, userId));
-  const wallet = await db
-    .select({ id: wallets.id })
-    .from(wallets)
-    .where(eq(wallets.userId, userId))
-    .limit(1);
-  if (wallet.length > 0) {
-    await db.delete(transactions).where(eq(transactions.walletId, wallet[0].id));
-    await db.delete(wallets).where(eq(wallets.id, wallet[0].id));
-  }
-  await db.delete(users).where(eq(users.id, userId));
+  await db.transaction(async (tx) => {
+    await tx.delete(commentLikes).where(eq(commentLikes.userId, userId));
+    await tx.delete(noteLikes).where(eq(noteLikes.userId, userId));
+    await tx.delete(comments).where(eq(comments.userId, userId));
+    await tx.delete(userNotes).where(eq(userNotes.userId, userId));
+    await tx.delete(notifications).where(eq(notifications.userId, userId));
+    await tx.delete(recipients).where(eq(recipients.userId, userId));
+    await tx.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
+    await tx.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
+    await tx.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
+    await tx.update(packages).set({ userId: 0 }).where(eq(packages.userId, userId));
+    await tx.update(shipments).set({ userId: 0 }).where(eq(shipments.userId, userId));
+    const wallet = await tx
+      .select({ id: wallets.id })
+      .from(wallets)
+      .where(eq(wallets.userId, userId))
+      .limit(1);
+    if (wallet.length > 0) {
+      await tx.delete(transactions).where(eq(transactions.walletId, wallet[0].id));
+      await tx.delete(wallets).where(eq(wallets.id, wallet[0].id));
+    }
+    await tx.delete(users).where(eq(users.id, userId));
+  });
 }
 
 // ─── Export ───

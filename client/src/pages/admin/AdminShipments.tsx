@@ -325,7 +325,14 @@ function AdminShipmentsContent() {
                 variant="outline" size="sm"
                 disabled={selectedIds.length === 0}
                 className="border-blue-300 text-blue-700 hover:bg-blue-50"
-                onClick={() => { setBatchPrintIds(selectedIds); setShowBatchPrint(true); }}
+                onClick={() => {
+                  if (selectedIds.length > 50) {
+                    toast.error("一次最多可列印 50 筆集運單，請分批處理");
+                    return;
+                  }
+                  setBatchPrintIds(selectedIds);
+                  setShowBatchPrint(true);
+                }}
               >
                 <Printer className="h-3 w-3 mr-1" />
                 列印報關清單 ({selectedIds.length})

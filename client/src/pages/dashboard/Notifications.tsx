@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Bell, Loader2, CheckCheck } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState } from "react";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
@@ -16,9 +16,7 @@ function NotificationsContent() {
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
   const utils = trpc.useUtils();
-  const autoMarkFiredRef = useRef(false);
-
-  const { data, isLoading } = trpc.notifications.list.useQuery({ page, limit: 20 });
+  const { data, isLoading, isError, error, refetch } = trpc.notifications.list.useQuery({ page, limit: 20 });
 
   const markReadMutation = trpc.notifications.markRead.useMutation({
     onSuccess: () => utils.notifications.list.invalidate(),
@@ -31,18 +29,6 @@ function NotificationsContent() {
       utils.notifications.badgeCounts.invalidate();
     },
   });
-
-  // Auto mark all as read silently when entering the notifications page
-  useEffect(() => {
-    if (autoMarkFiredRef.current) return;
-    autoMarkFiredRef.current = true;
-    // Small delay to let the list load first
-    const timer = setTimeout(() => {
-      markAllReadMutation.mutate();
-    }, 600);
-    return () => clearTimeout(timer);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const items = (data)?.data ?? [];
   const total = (data)?.total ?? 0;
@@ -71,6 +57,12 @@ function NotificationsContent() {
       {isLoading ? (
         <div className="flex justify-center py-20">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      ) : isError ? (
+        <div className="text-center py-20 space-y-3">
+          <Bell className="h-12 w-12 text-destructive/40 mx-auto" />
+          <p className="text-sm text-muted-foreground">通知載入失敗：{error.message}</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>重新載入</Button>
         </div>
       ) : items.length > 0 ? (
         <div className="space-y-3">
