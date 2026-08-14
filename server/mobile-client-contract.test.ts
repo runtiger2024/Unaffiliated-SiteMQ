@@ -70,4 +70,14 @@ describe("Expo App 認證用戶端契約", () => {
     expect(shipments).toContain("Alert.alert(\"取消集運單\"");
     expect(shipments).toContain("await appData.cancelShipment(id)");
   });
+  it("待付款銀行轉帳可選取受限圖片並上傳為審核中付款憑證", async () => {
+    const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
+    const shipments = await readFile(new URL("../../piggy-mobile/app/shipments.tsx", import.meta.url), "utf8");
+    expect(client).toContain('request<{ success: true; status: "AWAITING_REVIEW" }>(`/api/v1/shipments/${id}/proof`');
+    expect(shipments).toContain('import * as ImagePicker from "expo-image-picker"');
+    expect(shipments).toContain("ImagePicker.launchImageLibraryAsync");
+    expect(shipments).toContain("5 * 1024 * 1024");
+    expect(shipments).toContain("await appData.submitShipmentProof(id");
+    expect(shipments).toContain("選取並上傳付款憑證");
+  });
 });

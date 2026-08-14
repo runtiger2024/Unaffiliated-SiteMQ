@@ -6,6 +6,7 @@ import { listNotifications, markAllNotificationsRead, markNotificationRead } fro
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
 import { shipmentsRouter } from "./routers/shipments";
+import { storagePut } from "./storage";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -150,6 +151,28 @@ appApiRouter.delete("/api/v1/shipments/:id", async (req, res) => {
     const message = error?.message || "取消集運單失敗";
     const status = /不存在/.test(message) ? 404 : 400;
     return fail(res, status, status === 404 ? "NOT_FOUND" : "BAD_REQUEST", message);
+  }
+});
+appApiRouter.post("/api/v1/shipments/:id/proof", async (req, res) => {
+  const id = Number(req.params.id);
+  const input = req.body ?? {};
+  const mimeType = input.mimeType;
+  const base64 = input.base64;
+  const allowedMimeTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/heic": "heic" };
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "集運單資料無效");
+  if (typeof mimeType !== "string" || !allowedMimeTypes[mimeType]) return fail(res, 400, "BAD_REQUEST", "僅支援 JPEG、PNG 或 HEIC 付款憑證");
+  if (typeof base64 !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length > 7_000_000) return fail(res, 400, "BAD_REQUEST", "付款憑證檔案格式或大小無效");
+  const buffer = Buffer.from(base64, "base64");
+  if (!buffer.length || buffer.length > 5 * 1024 * 1024) return fail(res, 400, "BAD_REQUEST", "付款憑證不得超過 5 MB");
+  try {
+    const user = (req as any).appUser;
+    const ext = allowedMimeTypes[mimeType];
+    const { url } = await storagePut(`shipment-proofs/${user.id}/${nanoid()}.${ext}`, buffer, mimeType);
+    const caller = shipmentsRouter.createCaller({ user, req, res } as any);
+    await caller.submitProof({ id, proofUrl: url });
+    ok(res, { success: true, status: "AWAITING_REVIEW" });
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "上傳付款憑證失敗");
   }
 });
 appApiRouter.get("/api/v1/wallet", async (req, res) => {

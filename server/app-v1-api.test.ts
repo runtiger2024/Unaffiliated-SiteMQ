@@ -67,4 +67,12 @@ describe("App v1 API 契約", () => {
     expect(shipmentSource).toContain('await updateShipment(input.id, { status: "CANCELLED" } as any)');
     expect(shipmentSource).toContain('await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any)');
   });
+  it("付款憑證上傳限制圖片 MIME、5 MB 大小，並重用既有 user-bound submitProof 審核流程", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.post("/api/v1/shipments/:id/proof"');
+    expect(source).toContain('"image/jpeg": "jpg"');
+    expect(source).toContain("buffer.length > 5 * 1024 * 1024");
+    expect(source).toContain("shipment-proofs/${user.id}/${nanoid()}.${ext}");
+    expect(source).toContain("caller.submitProof({ id, proofUrl: url })");
+  });
 });
