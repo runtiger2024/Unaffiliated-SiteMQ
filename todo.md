@@ -2715,7 +2715,7 @@
 - [ ] 提出 schema、資料遷移、測試與 staging 切換方案，經確認後才實作
 
 ## App JWT 雙軌認證第一批（已核准；免逐項確認）
-- [x] 新增 app_refresh_tokens schema、索引與隔離 staging migration（僅 CREATE TABLE/INDEX，尚未套用至任何 DB）
+- [x] 新增 app_refresh_tokens schema、索引與隔離 staging migration（僅 CREATE TABLE/INDEX；已套用且驗證於隔離 DB dpg-d9uldvnlk1mc73e09ovg-a）
 - [x] 實作短效 Bearer access token、雜湊 refresh token、rotation、重複使用撤銷與裝置 session 管理基礎（Email OTP 支援 app token 回應，提供 refresh/logout）
 - [x] 在 tRPC context 安全支援 Cookie 優先、Bearer fallback 與身份衝突拒絕
 - [ ] 建立 App auth token、refresh、logout、sessions 與 revoke-session API 基線與統一錯誤格式
