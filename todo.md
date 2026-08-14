@@ -2728,6 +2728,7 @@
 - [x] 實作 App v1 客戶核心只讀端點，避免回傳管理員或不必要的敏感欄位
 - [x] 新增 API 合約與 pagination Vitest（跨帳號 user-bound helper 沿用既有 router 保護）；待 staging 部署驗收
 - [x] 完整 Vitest 通過（97 個測試檔通過、1 個跳過、1,258 項測試通過）
+- [x] staging deploy dep-d9vmt4tbedkc73entaeg 已 live；Cookie session 下 `/api/v1/me`、packages、shipments、wallet 全數 HTTP 200 並符合 data/error/meta 契約
 
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
