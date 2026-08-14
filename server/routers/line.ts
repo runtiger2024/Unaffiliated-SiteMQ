@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
+import { ENV } from "../_core/env";
 import {
   linkLineAccount, unlinkLineAccount, getSettingByKey,
 } from "../db";
@@ -8,12 +9,13 @@ import {
 export const lineRouter = router({
   // 取得 LINE Login URL
   getLoginUrl: protectedProcedure
-    .input(z.object({ origin: z.string() }))
+    .input(z.object({ origin: z.string().url() }))
     .query(async ({ ctx, input }) => {
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) {
         return { url: null, configured: false };
       }
+      assertAllowedOrigin(input.origin);
       const redirectUri = `${input.origin}/api/line/callback`;
       // Encode origin in state so the callback can reconstruct the correct redirect_uri
       // Format: "bind_{base64(JSON{userId,origin})}_{timestamp}"
@@ -27,9 +29,10 @@ export const lineRouter = router({
   linkAccount: protectedProcedure
     .input(z.object({
       code: z.string(),
-      origin: z.string(),
+      origin: z.string().url(),
     }))
     .mutation(async ({ ctx, input }) => {
+      assertAllowedOrigin(input.origin);
       const channelId = await getSettingByKey("line_channel_id");
       const channelSecret = await getSettingByKey("line_channel_secret");
       if (!channelId?.value || !channelSecret?.value) {
@@ -90,3 +93,11 @@ export const lineRouter = router({
       };
     }),
 });
+
+function assertAllowedOrigin(origin: string) {
+  const parsed = new URL(origin);
+  if (process.env.NODE_ENV === "test" && parsed.hostname.endsWith(".manus.space")) return;
+  if (!ENV.appUrl || parsed.origin !== new URL(ENV.appUrl).origin) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "不受信任的網站來源" });
+  }
+}

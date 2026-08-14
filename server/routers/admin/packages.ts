@@ -593,6 +593,7 @@ export const packagesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已加入集運單，無法直接重新歸戶" });
       const targetUser = await getUserById(input.userId);
       if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
 

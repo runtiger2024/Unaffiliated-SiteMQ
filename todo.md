@@ -2676,6 +2676,24 @@
 - [x] 完整 Vitest 與 TypeScript 驗證通過（93 個測試檔通過、1 個跳過、1,247 項測試通過；tsc --noEmit 通過）
 - [ ] 由使用者提供或自行設定 staging 專用 Cloudinary Cloud Name、API Key、API Secret 後，驗證受 `staging/` 前綴保護的真實上傳
 
+## V81 tRPC 授權、輸入驗證與例外處理安全盤點（已核准；唯讀）
+- [x] 建立全量 tRPC procedure 清單，依公開 mutation、金流／帳務、管理寫入與外部副作用分類（26 個 router、約 170 個 procedures）
+- [x] 檢閱高風險 procedures 的存取控制、Zod 輸入限制、資料歸屬驗證與例外處理
+- [x] 檢閱 publicProcedure mutation 的濫用與未授權資料寫入風險
+- [x] 產出根因、影響範圍與最小修復建議（docs/V81_TRPC_SECURITY_AUDIT.md）；未獲「同意修改」前不變更程式、資料庫或部署
+
+## V81 tRPC 全部安全修復（已核准）
+- [x] 將模擬登入狀態改為伺服器驗證、短效且綁定管理員與目標使用者的安全狀態，封鎖可偽造 Cookie 提權
+- [x] 為 packageBoxes.list 與 summary 加入一般使用者包裹擁有權檢查
+- [x] 移除匿名可偽造會員等級的估價折扣與可枚舉 quote ID，並限制匿名估價持久化副作用
+- [x] 為使用者端發票查詢加入內部記錄與使用者歸屬驗證
+- [x] 阻擋已加入集運單的包裹直接重新歸戶
+- [x] 將交易審核的錢包異動與交易狀態改為原子操作，防止部分寫入與重複審核
+- [x] 限制 LINE OAuth origin 為受信任網站 origin
+- [x] 收斂發票、折讓與 LINE 廣播篩選的 Zod 輸入邊界
+- [x] 新增 V81 全面 Vitest 回歸測試並通過完整套件（94 個測試檔通過、1 個跳過、1,252 項測試通過）
+- [ ] 將 V81 部署至 staging，驗收模擬登入、估價、LINE origin 拒絕與管理端交易核准流程
+
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
 - [x] 以 STAGING_TEST_LOGIN_EMAILS 白名單限制測試登入帳號

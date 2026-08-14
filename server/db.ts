@@ -626,6 +626,32 @@ export async function updateTransaction(id: number, data: any) {
   await db.update(transactions).set({ ...data, updatedAt: new Date() }).where(eq(transactions.id, id));
 }
 
+/** Atomically claim a pending wallet transaction, adjust its wallet, and approve it. */
+export async function approveWalletTransaction(id: number) {
+  return withTransaction(async (tx) => {
+    const [claimed] = await tx.update(transactions)
+      .set({ status: "PROCESSING", updatedAt: new Date() })
+      .where(and(eq(transactions.id, id), eq(transactions.status, "PENDING")))
+      .returning();
+    if (!claimed) throw new Error("TRANSACTION_NOT_PENDING");
+    const amount = Math.abs(Number(claimed.amount)).toFixed(2);
+    let wallet: typeof wallets.$inferSelect | null = null;
+    if (claimed.type === "WITHDRAWAL") {
+      const [updated] = await tx.update(wallets).set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() } as any)
+        .where(and(eq(wallets.id, claimed.walletId), gte(wallets.balance, amount))).returning();
+      if (!updated) throw new Error("INSUFFICIENT_WALLET_BALANCE");
+      wallet = updated;
+    } else if (claimed.type === "DEPOSIT") {
+      const [updated] = await tx.update(wallets).set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() } as any)
+        .where(eq(wallets.id, claimed.walletId)).returning();
+      if (!updated) throw new Error("WALLET_NOT_FOUND");
+      wallet = updated;
+    }
+    const [transaction] = await tx.update(transactions).set({ status: "APPROVED", updatedAt: new Date() }).where(eq(transactions.id, id)).returning();
+    return { transaction, wallet };
+  });
+}
+
 // ─── Recipients ───
 export async function listRecipientsByUser(userId: number) {
   const db = await getDb(); if (!db) return [];

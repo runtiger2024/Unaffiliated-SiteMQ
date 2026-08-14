@@ -54,11 +54,11 @@ export function checkRateLimit(
  * Extract client IP from Express request.
  * Handles X-Forwarded-For header for proxied requests.
  */
-export function getClientIp(req: { ip?: string; headers: Record<string, string | string[] | undefined> }): string {
-  const forwarded = req.headers["x-forwarded-for"];
+export function getClientIp(req?: { ip?: string; headers?: Record<string, string | string[] | undefined> }): string {
+  const forwarded = req?.headers?.["x-forwarded-for"];
   if (forwarded) {
     const ips = Array.isArray(forwarded) ? forwarded[0] : forwarded.split(",")[0];
     return ips.trim();
   }
-  return req.ip ?? "unknown";
+  return req?.ip ?? "unknown";
 }

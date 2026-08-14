@@ -106,12 +106,11 @@ describe("packageBoxes", () => {
     ).rejects.toThrow();
   });
 
-  it("any authenticated user can list boxes for a package", async () => {
+  it("does not expose boxes for an arbitrary package to an authenticated user", async () => {
     const { ctx } = createAuthContext("user");
     const caller = appRouter.createCaller(ctx);
 
-    const result = await caller.packageBoxes.list({ packageId: 999999 });
-    expect(Array.isArray(result)).toBe(true);
+    await expect(caller.packageBoxes.list({ packageId: 999999 })).rejects.toThrow("包裹不存在");
   });
 
   it("requires admin role to delete a box", async () => {

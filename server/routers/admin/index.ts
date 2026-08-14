@@ -25,8 +25,8 @@ import { shipmentsRouter } from "./shipments";
 
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
-  listAllTransactions, getTransactionById, updateTransaction,
-  getOrCreateWallet, getWalletById, atomicAddBalance, atomicDeductBalance,
+  listAllTransactions, getTransactionById, updateTransaction, approveWalletTransaction,
+  getOrCreateWallet, getWalletById, atomicAddBalance,
   getUserById, createNotification, createActivityLog,
   listInvoices, getInvoiceById, updateInvoice, createInvoice,
   createInvoiceAllowance, listInvoiceAllowances, getInvoiceStats,
@@ -82,18 +82,18 @@ export const adminRouter = router({
     approve: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        const tx = await getTransactionById(input.id);
-        if (!tx) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
-        if (tx.status !== "PENDING") throw new TRPCError({ code: "BAD_REQUEST", message: `交易狀態為 ${tx.status}，無法核准` });
-        if (tx.type === "WITHDRAWAL") {
-          const updated = await atomicDeductBalance(tx.walletId, Math.abs(tx.amount).toFixed(2));
-          if (!updated) throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法核准提現" });
+        const existing = await getTransactionById(input.id);
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
+        let approved: Awaited<ReturnType<typeof approveWalletTransaction>>;
+        try {
+          approved = await approveWalletTransaction(input.id);
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : "";
+          if (reason === "INSUFFICIENT_WALLET_BALANCE") throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法核准提現" });
+          if (reason === "TRANSACTION_NOT_PENDING") throw new TRPCError({ code: "BAD_REQUEST", message: "交易不存在或已被其他管理員處理" });
+          throw error;
         }
-        if (tx.type === "DEPOSIT") {
-          const updated = await atomicAddBalance(tx.walletId, Math.abs(tx.amount).toFixed(2));
-          if (!updated) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "錢包餘額更新失敗，請重試" });
-        }
-        await updateTransaction(input.id, { status: "APPROVED" });
+        const tx = approved.transaction;
         await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         if (tx.type === "DEPOSIT") {
           const wallet = await getWalletById(tx.walletId);
@@ -244,14 +244,14 @@ export const adminRouter = router({
     list: adminProcedure.input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), status: z.string().optional() })).query(({ input }) => listLineBroadcasts(input)),
     getById: adminProcedure.input(z.object({ id: z.number() })).query(({ input }) => getLineBroadcastById(input.id)),
     create: adminProcedure
-      .input(z.object({ title: z.string().min(1).max(256), message: z.string().min(1), imageUrl: z.string().optional(), targetType: z.enum(["all", "specific", "level"]).default("all"), targetFilter: z.any().optional() }))
+      .input(z.object({ title: z.string().min(1).max(256), message: z.string().min(1).max(5000), imageUrl: z.string().url().optional(), targetType: z.enum(["all", "specific", "level"]).default("all"), targetFilter: z.object({ level: z.string().min(1).max(32).optional() }).optional() }))
       .mutation(async ({ ctx, input }) => {
         const id = await createLineBroadcast({ ...input, sentBy: ctx.user.id });
         await createActivityLog({ action: "CREATE_LINE_BROADCAST", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { id };
       }),
     update: adminProcedure
-      .input(z.object({ id: z.number(), title: z.string().optional(), message: z.string().optional(), imageUrl: z.string().optional(), targetType: z.enum(["all", "specific", "level"]).optional(), targetFilter: z.any().optional() }))
+      .input(z.object({ id: z.number().int().positive(), title: z.string().min(1).max(256).optional(), message: z.string().min(1).max(5000).optional(), imageUrl: z.string().url().optional(), targetType: z.enum(["all", "specific", "level"]).optional(), targetFilter: z.object({ level: z.string().min(1).max(32).optional() }).optional() }))
       .mutation(async ({ input }) => { const { id, ...data } = input; await updateLineBroadcast(id, data as any); return { success: true }; }),
     delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => { await deleteLineBroadcast(input.id); return { success: true }; }),
     send: adminProcedure
@@ -310,7 +310,7 @@ export const adminRouter = router({
     allowances: adminProcedure.input(z.object({ invoiceId: z.number() })).query(({ input }) => listInvoiceAllowances(input.invoiceId)),
     testConnection: adminProcedure.mutation(async () => testAmegoConnection()),
     issue: adminProcedure
-      .input(z.object({ orderId: z.string().min(1), userId: z.number().optional(), shipmentId: z.number().optional(), buyerIdentifier: z.string().optional(), buyerName: z.string().optional(), buyerEmail: z.string().optional(), carrierType: z.string().optional(), carrierId: z.string().optional(), npoban: z.string().optional(), taxType: z.number().optional(), items: z.array(z.object({ description: z.string(), quantity: z.number(), unitPrice: z.number(), amount: z.number() })), mainRemark: z.string().optional() }))
+      .input(z.object({ orderId: z.string().min(1), userId: z.number().optional(), shipmentId: z.number().optional(), buyerIdentifier: z.string().optional(), buyerName: z.string().optional(), buyerEmail: z.string().optional(), carrierType: z.string().optional(), carrierId: z.string().optional(), npoban: z.string().optional(), taxType: z.number().optional(), items: z.array(z.object({ description: z.string().min(1).max(256), quantity: z.number().finite().positive().max(10_000), unitPrice: z.number().finite().positive().max(10_000_000), amount: z.number().finite().positive().max(100_000_000) })).min(1).max(100), mainRemark: z.string().max(1000).optional() }))
       .mutation(async ({ input, ctx }) => {
         const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
         const hasTaxId = !!input.buyerIdentifier && input.buyerIdentifier !== "0000000000";
@@ -337,7 +337,7 @@ export const adminRouter = router({
         return { success: true };
       }),
     allowance: adminProcedure
-      .input(z.object({ invoiceId: z.number(), items: z.array(z.object({ description: z.string(), quantity: z.number(), unitPrice: z.number(), amount: z.number() })), reason: z.string() }))
+      .input(z.object({ invoiceId: z.number(), items: z.array(z.object({ description: z.string().min(1).max(256), quantity: z.number().finite().positive().max(10_000), unitPrice: z.number().finite().positive().max(10_000_000), amount: z.number().finite().positive().max(100_000_000) })).min(1).max(100), reason: z.string().min(1).max(1000) }))
       .mutation(async ({ input, ctx }) => {
         const invoice = await getInvoiceById(input.invoiceId);
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });

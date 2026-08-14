@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { adminProcedure, publicProcedure, protectedProcedure, router } from "../_core/trpc";
-import { getSettingByKey, upsertSetting, createQuote, getQuoteById, getMemberLevelByCode } from "../db";
+import { adminProcedure, createRateLimitedProcedure, publicProcedure, router } from "../_core/trpc";
+import { getSettingByKey, upsertSetting, createQuote, getQuoteById } from "../db";
 import { detectRemoteArea, detectByZipCode, getAllCities, getDistrictsByCity } from "@shared/remoteAreaDetector";
 import { DEFAULT_REMOTE_ZIPCODES } from "@shared/remoteAreaData";
 import type { RemoteAreaConfig } from "@shared/remoteAreaDetector";
@@ -46,6 +46,7 @@ const DEFAULT_FURNITURE_CONFIG = {
 };
 
 const BASELINE_USAGE = 22999;
+const publicQuoteProcedure = createRateLimitedProcedure("calculator_quote", 60, 60_000);
 
 // ─── Helper: parse JSON setting safely ───
 function parseSetting(val: any, fallback: any) {
@@ -107,7 +108,7 @@ export const calculatorRouter = router({
   }),
 
   // ─── POST sea: calculate sea freight (傢俱海運) ───
-  calculateSea: publicProcedure
+  calculateSea: publicQuoteProcedure
     .input(
       z.object({
         items: z.array(
@@ -124,7 +125,6 @@ export const calculatorRouter = router({
           })
         ).min(1),
         deliveryLocationRate: z.number().min(0).default(0),
-        userLevel: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -133,16 +133,9 @@ export const calculatorRouter = router({
       const RATES = ratesData.categories;
       const CONSTANTS = ratesData.constants;
 
-      const userLevelCode = input.userLevel || "NORMAL";
-      let discountRate = 1.0;
-      let userLevelName = "一般會員";
-      try {
-        const levelInfo = await getMemberLevelByCode(userLevelCode);
-        if (levelInfo) {
-          discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
-          userLevelName = levelInfo.name;
-        }
-      } catch { /* fallback */ }
+      const userLevelCode = "NORMAL";
+      const discountRate = 1.0;
+      const userLevelName = "一般會員";
 
       let rawTotalBeforeDiscount = 0;
       let initialSeaFreightCost = 0;
@@ -261,7 +254,7 @@ export const calculatorRouter = router({
     }),
 
   // ─── POST seaExpress: calculate sea express (海快包裹) ───
-  calculateSeaExpress: publicProcedure
+  calculateSeaExpress: publicQuoteProcedure
     .input(
       z.object({
         items: z.array(
@@ -275,7 +268,6 @@ export const calculatorRouter = router({
           })
         ).min(1),
         deliveryLocationRate: z.number().min(0).default(0), // 偏遠地區費（元/CBM）
-        userLevel: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -284,16 +276,9 @@ export const calculatorRouter = router({
       const SEA_EXPRESS = ratesData.seaExpress;
 
       // 會員折扣
-      const userLevelCode = input.userLevel || "NORMAL";
-      let discountRate = 1.0;
-      let userLevelName = "一般會員";
-      try {
-        const levelInfo = await getMemberLevelByCode(userLevelCode);
-        if (levelInfo) {
-          discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
-          userLevelName = levelInfo.name;
-        }
-      } catch { /* fallback */ }
+      const userLevelCode = "NORMAL";
+      const discountRate = 1.0;
+      const userLevelName = "一般會員";
 
       const allItemsData: any[] = [];
       let totalFreight = 0;
@@ -403,7 +388,7 @@ export const calculatorRouter = router({
     }),
 
   // ─── GET quote by ID ───
-  getQuote: publicProcedure
+  getQuote: adminProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ input }) => {
       const quote = await getQuoteById(input.id);

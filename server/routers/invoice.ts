@@ -93,16 +93,20 @@ export const invoiceRouter = router({
 
   // ─── 查詢發票狀態 ───
   status: protectedProcedure
-    .input(z.object({ invoiceNumber: z.string() }))
-    .query(async ({ input }) => {
-      return getInvoiceStatus([input.invoiceNumber]);
+    .input(z.object({ invoiceId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const invoice = await getInvoiceById(input.invoiceId);
+      if (!invoice || invoice.userId !== ctx.user.id || !invoice.invoiceNumber) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      return getInvoiceStatus([invoice.invoiceNumber]);
     }),
 
   // ─── 查詢發票詳情 ───
   query: protectedProcedure
-    .input(z.object({ type: z.enum(["order", "invoice"]), id: z.string() }))
-    .query(async ({ input }) => {
-      return queryInvoice(input.type, input.id);
+    .input(z.object({ invoiceId: z.number().int().positive() }))
+    .query(async ({ ctx, input }) => {
+      const invoice = await getInvoiceById(input.invoiceId);
+      if (!invoice || invoice.userId !== ctx.user.id || !invoice.invoiceNumber) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      return queryInvoice("invoice", invoice.invoiceNumber);
     }),
 
   // ─── 列出發票 ───

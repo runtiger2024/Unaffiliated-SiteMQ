@@ -1,26 +1,16 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { UserCog, ArrowLeft } from "lucide-react";
-import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 
 /**
  * Shows a banner when an admin is impersonating a user.
- * Detects impersonation by checking for the impersonate_admin_id cookie.
+ * Reads the server-validated impersonation state; the cookie is intentionally httpOnly.
  */
 export function ImpersonationBanner() {
   const { user } = useAuth();
-  const [isImpersonating, setIsImpersonating] = useState(false);
-
-  useEffect(() => {
-    // Check for impersonation cookie (httpOnly: false so JS can read it)
-    const cookies = document.cookie.split("; ").reduce((acc, c) => {
-      const [k, ...rest] = c.split("=");
-      if (k) acc[k] = rest.join("=");
-      return acc;
-    }, {} as Record<string, string>);
-    setIsImpersonating(!!cookies["impersonate_admin_id"]);
-  }, [user]);
+  const statusQuery = trpc.impersonate.status.useQuery(undefined, { enabled: !!user, staleTime: 0 });
+  const isImpersonating = statusQuery.data?.isImpersonating === true;
 
   const stopMutation = trpc.impersonate.stop.useMutation({
     onSuccess: () => {
@@ -29,9 +19,7 @@ export function ImpersonationBanner() {
     },
     onError: (err) => {
       console.error("Stop impersonation failed:", err.message);
-      // Fallback: clear cookie manually and redirect
-      document.cookie = "impersonate_admin_id=; max-age=0; path=/";
-      window.location.href = "/admin/users";
+      statusQuery.refetch();
     },
   });
 

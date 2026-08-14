@@ -167,26 +167,10 @@ describe("V40 LINE Binding Flow", () => {
     expect(typeof userCaller.line.getLoginUrl).toBe("function");
   });
 
-  it("line.getLoginUrl should return configured:false when LINE is not configured", async () => {
+  it("line.getLoginUrl rejects an untrusted origin before constructing an OAuth redirect", async () => {
     const userCaller = appRouter.createCaller(makeUserCtx({ id: 42 }));
-    const result = await userCaller.line.getLoginUrl({
-      origin: "https://example.manus.space",
-    });
-    // In test environment, LINE channel is not configured, so url should be null
-    expect(result).toHaveProperty("configured");
-    if (!result.configured) {
-      expect(result.url).toBeNull();
-    } else {
-      // If configured, URL should exist and state should start with bind_
-      expect(result.url).toBeTruthy();
-      const url = new URL(result.url!);
-      const state = url.searchParams.get("state");
-      expect(state).toBeTruthy();
-      if (state) {
-        // State format: bind_{base64data}_{timestamp}
-        expect(state).toMatch(/^bind_/);
-      }
-    }
+    await expect(userCaller.line.getLoginUrl({ origin: "https://example.manus.space" }))
+      .rejects.toThrow("不受信任的網站來源");
   });
 
   it("line router should export linkAccount procedure", () => {

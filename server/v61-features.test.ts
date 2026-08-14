@@ -32,8 +32,9 @@ describe("V61: ImpersonationBanner uses tRPC mutation", () => {
     expect(bannerContent).toContain("window.location.href = \"/admin/users\"");
   });
 
-  it("has fallback error handler that clears cookie", () => {
-    expect(bannerContent).toContain("impersonate_admin_id=; max-age=0; path=/");
+  it("does not expose or mutate the httpOnly impersonation cookie in the browser", () => {
+    expect(bannerContent).toContain("statusQuery.refetch()");
+    expect(bannerContent).not.toContain("impersonate_admin_id=");
   });
 });
 
@@ -50,12 +51,13 @@ describe("V61: impersonate.stop server procedure", () => {
     expect(impersonateContent).toContain("req.headers.cookie");
   });
 
-  it("decodes the admin openId with decodeURIComponent", () => {
-    expect(impersonateContent).toContain("decodeURIComponent(rawAdminOpenId)");
+  it("validates signed impersonation state instead of trusting a raw admin identifier", () => {
+    expect(impersonateContent).toContain("decodeState(getCookie(ctx.req, IMPERSONATE_COOKIE))");
+    expect(impersonateContent).toContain("crypto.timingSafeEqual");
   });
 
   it("restores admin session cookie after stop", () => {
-    expect(impersonateContent).toContain("sdk.createSessionToken(adminOpenId");
+    expect(impersonateContent).toContain("sdk.createSessionToken(adminUser.openId");
     expect(impersonateContent).toContain("ctx.res.cookie(COOKIE_NAME, adminToken");
   });
 

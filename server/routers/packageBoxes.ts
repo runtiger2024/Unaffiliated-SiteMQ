@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { adminProcedure, protectedProcedure, router } from "../_core/trpc";
 import {
   listPackageBoxes,
@@ -10,19 +11,35 @@ import {
   updatePackage,
   createActivityLog,
   getUserById,
+  getUserAdminRoles,
 } from "../db";
 import { sendLinePush, getSiteUrl } from "../linePush";
+import { ENV } from "../_core/env";
+
+async function assertCanReadPackageBoxes(user: { id: number; role: string; email?: string | null }, packageId: number) {
+  const pkg = await getPackageById(packageId);
+  if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+  if (pkg.userId === user.id) return;
+  const isAdmin = user.role === "admin" || (user.email && user.email === ENV.adminEmail) || (await getUserAdminRoles(user.id)).length > 0;
+  if (!isAdmin) throw new TRPCError({ code: "FORBIDDEN", message: "無權限查看此包裹分箱資料" });
+}
 
 export const packageBoxesRouter = router({
   // List boxes for a package (both admin and user can view)
   list: protectedProcedure
     .input(z.object({ packageId: z.number() }))
-    .query(({ input }) => listPackageBoxes(input.packageId)),
+    .query(async ({ ctx, input }) => {
+      await assertCanReadPackageBoxes(ctx.user, input.packageId);
+      return listPackageBoxes(input.packageId);
+    }),
 
   // Get summary (total boxes, weight, cbm) for a package
   summary: protectedProcedure
     .input(z.object({ packageId: z.number() }))
-    .query(({ input }) => getPackageBoxesSummary(input.packageId)),
+    .query(async ({ ctx, input }) => {
+      await assertCanReadPackageBoxes(ctx.user, input.packageId);
+      return getPackageBoxesSummary(input.packageId);
+    }),
 
   // Admin: Add a box to a package
   create: adminProcedure
