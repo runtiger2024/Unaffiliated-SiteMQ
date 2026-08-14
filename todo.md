@@ -2734,7 +2734,7 @@
 - [x] 定義通知只讀、標記已讀與受 Bearer 保護的上傳 API 資料最小揭露範圍
 - [x] 擴充 `/api/v1` notifications 與 upload 授權端點，不回傳跨帳號或管理資料
 - [x] 新增 App 通知／上傳 API 合約與 Bearer 驗證測試
-- [ ] 僅部署 staging，驗收 Cookie 與 Bearer 相容性
+- [x] 僅部署 staging，驗收 Cookie 與 Bearer 相容性（deploy dep-d9vn15nlk1mc73al4st0 live；Cookie notifications HTTP 200）
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 
 ## Staging 白名單測試登入（已核准）
