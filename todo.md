@@ -2722,6 +2722,12 @@
 - [x] 新增 App JWT 安全與雙軌相容 Vitest；型別檢查與 App JWT 核心契約 100 次重複驗證全部通過
 - [x] 僅遷移隔離 staging DB、部署 staging 並驗收 cookie 與 App token 可並行使用（deploy dep-d9vmnfmgekts73dcorkg live；cookie auth.me HTTP 200；無效 refresh token 正確回傳 401）
 
+## App v1 版本化核心 API（已核准；免逐項確認）
+- [x] 定義 profile、packages、shipments、wallet 的最小資料回應與 page/limit 分頁契約（notifications 待下一批）
+- [x] 建立 `/api/v1` Bearer middleware、統一成功／錯誤格式與 user-bound data helpers
+- [x] 實作 App v1 客戶核心只讀端點，避免回傳管理員或不必要的敏感欄位
+- [ ] 新增 API 合約、跨帳號拒絕與 pagination Vitest，僅部署 staging 驗收
+
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
 - [x] 以 STAGING_TEST_LOGIN_EMAILS 白名單限制測試登入帳號

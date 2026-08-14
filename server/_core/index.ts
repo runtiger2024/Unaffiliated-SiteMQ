@@ -10,6 +10,7 @@ import { newebpayCallbackRouter } from "../newebpayCallback";
 import { sinopacCallbackRouter } from "../sinopacCallback";
 import { lineCallbackRouter } from "../lineCallback";
 import { assetlinksRouter } from "../assetlinksRoute";
+import { appApiRouter } from "../appApiRoute";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -74,6 +75,7 @@ async function startServer() {
   app.use(lineCallbackRouter);
   // TWA domain verification (Android APP)
   app.use(assetlinksRouter);
+  app.use(appApiRouter);
   // tRPC API
   app.use(
     "/api/trpc",
