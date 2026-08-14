@@ -2708,6 +2708,20 @@
 - [x] 新增 V82 整批 Vitest 回歸測試並通過完整套件（95 個測試檔通過、1 個跳過、1,256 項測試通過）
 - [x] 將 V82 已實作修復部署至 staging，驗收既有白名單 session 與 notifications.list 端點正常（deploy dep-d9vma65bedkc73emir2g live；auth.me 與 notifications.list HTTP 200）
 
+## App API JWT 雙軌認證遷移（已核准；先盤點與設計）
+- [x] 盤點現有 cookie JWT、登入端點、session 建立與 tRPC context 注入流程
+- [x] 設計 App Bearer access token、可撤銷 refresh token、裝置管理與 Web cookie 並行的遷移合約（docs/APP_JWT_API_MIGRATION_DESIGN.md）
+- [ ] 定義 App API versioning、錯誤格式、權限 scope 與 OpenAPI 文件範圍
+- [ ] 提出 schema、資料遷移、測試與 staging 切換方案，經確認後才實作
+
+## App JWT 雙軌認證第一批（已核准；免逐項確認）
+- [x] 新增 app_refresh_tokens schema、索引與隔離 staging migration（僅 CREATE TABLE/INDEX，尚未套用至任何 DB）
+- [ ] 實作短效 Bearer access token、雜湊 refresh token、rotation、重複使用撤銷與裝置 session 管理（access token 與雜湊工具已建立）
+- [ ] 在 tRPC context 安全支援 Cookie 優先、Bearer fallback 與身份衝突拒絕
+- [ ] 建立 App auth token、refresh、logout、sessions 與 revoke-session API 基線與統一錯誤格式
+- [ ] 新增 App JWT 安全與雙軌相容 Vitest；完成完整測試、型別檢查與 100 次核心流程驗證
+- [ ] 僅遷移隔離 staging DB、部署 staging 並驗收 cookie 與 App token 可並行使用
+
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
 - [x] 以 STAGING_TEST_LOGIN_EMAILS 白名單限制測試登入帳號

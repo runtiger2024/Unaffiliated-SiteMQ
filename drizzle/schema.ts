@@ -74,6 +74,28 @@ export const users = pgTable(
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+// ─── App refresh token sessions (native iOS/Android only) ───
+// Tokens themselves are never stored; tokenHash is SHA-256(token).
+export const appRefreshTokens = pgTable(
+  "app_refresh_tokens",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+    familyId: varchar("familyId", { length: 64 }).notNull(),
+    deviceName: varchar("deviceName", { length: 128 }),
+    expiresAt: timestamp("expiresAt").notNull(),
+    revokedAt: timestamp("revokedAt"),
+    lastUsedAt: timestamp("lastUsedAt").defaultNow().notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("app_refresh_tokens_userId_idx").on(t.userId, t.revokedAt),
+    index("app_refresh_tokens_familyId_idx").on(t.familyId),
+    index("app_refresh_tokens_expiresAt_idx").on(t.expiresAt),
+  ]
+);
+
 // ─── 2. Packages ───
 export const packages = pgTable(
   "packages",
