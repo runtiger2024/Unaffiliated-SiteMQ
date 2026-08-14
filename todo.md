@@ -2756,6 +2756,11 @@
 - [x] 建立商店文案、截圖、圖示與支援網址素材規格與可填寫模板（piggy-mobile/STORE_LISTING_TEMPLATE.md）
 - [ ] 新增 app push device token schema、user-bound 註冊／撤銷 API 與憑證環境變數設計（schema 與非破壞性 migration 已產生並審核，待隔離 staging 套用）
 - [ ] 補齊推播資料安全、權限用途與 Firebase/FCM、APNs 帳號憑證接入流程文件
+
+## 第一版 App 通知策略（已確認）
+- [x] 第一版沿用既有 LINE 推播作為即時提醒，App 內通知中心提供歷史查閱
+- [x] 不接入 Firebase、FCM、APNs 或 App 原生推播，不新增憑證、權限或推播流量
+- [ ] 未來若啟用原生推播，再套用既有 app_push_devices schema、隔離 migration 與憑證接入流程
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 
 ## Staging 白名單測試登入（已核准）
