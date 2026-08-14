@@ -2743,7 +2743,7 @@
 - [x] 保存 Expo 客戶端 App 分離式架構與安全基線（docs/EXPO_CLIENT_APP_BASELINE.md）
 - [x] 建立 Expo 行動端專案骨架、安全 token 儲存與 App API 用戶端（/home/ubuntu/piggy-mobile；已串接 profile、packages、shipments、notifications、wallet；TypeScript 通過）
 - [x] 為寫入 API 加入 idempotency、資料歸屬、輸入限制與回歸測試（集運單以使用者範圍 idempotency key、既有交易流程與輸入邊界保護；待隔離 staging migration 與端對端驗收）
-- [ ] 僅在 staging 驗收 App 寫入流程，不影響正式使用者或資料
+- [x] 僅在 staging 驗收 App 寫入流程，不影響正式使用者或資料（隔離 DB migration、staging deploy dep-d9voag7mal7c7382tgo0 live、建立／冪等重送／包裹綁定驗收與測試資料清理完成）
 
 ## iOS／Android 上架前優化（已核准；免逐項確認）
 - [x] 盤點 Expo app config、Bundle ID、scheme、權限、版本策略、資產與隱私技術缺口

@@ -49,6 +49,19 @@
 
 2026-08-14 已以手動部署方式將 V80 部署至 `runpiggy-staging`（`dep-d9vas3m417fc73cik6cg`）；狀態為 `live`，且 auto-deploy 持續為 `no`。部署後重新開啟 staging 網站，`system.health` 回傳 HTTP 200／`ok=true`，白名單測試登入可重新建立 session 並自動導向 `/admin`，帳號顯示為 **Staging Test Administrator / Admin**。管理儀表板完成載入並回傳隔離資料庫統計；正式環境未部署、未寫入、未切換流量。
 
+## App 集運單寫入驗收
+
+2026-08-14 已將 App 集運單冪等性 migration 套用至**隔離**資料庫 `dpg-d9uldvnlk1mc73e09ovg-a`，並完成欄位 `shipments.appRequestKey` 及使用者範圍唯一索引 `shipments_userId_appRequestKey_unique` 的回讀驗證。其後手動部署 `dep-d9voag7mal7c7382tgo0` 至 `runpiggy-staging`，最終狀態為 `live`。
+
+| 驗證項目 | 結果 |
+|---|---|
+| 白名單 session 與 App 讀取端點 | `public.stagingTestLogin`、`/api/v1/packages`、`/api/v1/shipments` 均回傳 HTTP 200。 |
+| App 集運單建立 | 使用隔離測試帳號建立最小 `RECEIVED` 測試包裹後，`POST /api/v1/shipments` 以銀行轉帳方式回傳 HTTP 200。 |
+| 冪等重送 | 以相同 `Idempotency-Key` 重送回傳 HTTP 200、同一集運單 ID 且 `replayed=true`，未重複建立訂單。 |
+| 包裹狀態與歸屬 | 回讀確認測試包裹轉為 `SHIPPED` 並綁定至剛建立的集運單。 |
+| 測試資料清理 | 驗收工具在 finally 區塊刪除測試集運單、付款記錄、系統通知及測試包裹；未保留測試物流資料。 |
+| 正式環境 | 未部署、未寫入、未切換任何正式服務或資料庫。 |
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
