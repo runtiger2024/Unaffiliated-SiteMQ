@@ -2720,7 +2720,7 @@
 - [x] 在 tRPC context 安全支援 Cookie 優先、Bearer fallback 與身份衝突拒絕
 - [x] 建立 App auth token、refresh、logout、sessions 與 revoke-session API 基線（tRPC 統一錯誤格式）
 - [x] 新增 App JWT 安全與雙軌相容 Vitest；型別檢查與 App JWT 核心契約 100 次重複驗證全部通過
-- [ ] 僅遷移隔離 staging DB、部署 staging 並驗收 cookie 與 App token 可並行使用
+- [x] 僅遷移隔離 staging DB、部署 staging 並驗收 cookie 與 App token 可並行使用（deploy dep-d9vmnfmgekts73dcorkg live；cookie auth.me HTTP 200；無效 refresh token 正確回傳 401）
 
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
