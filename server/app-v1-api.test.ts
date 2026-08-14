@@ -59,4 +59,12 @@ describe("App v1 API 契約", () => {
     expect(source).toContain('getSettingByKey("bank_info")');
     expect(source).toContain("account ? { bankName, branch, account, holder } : null");
   });
+  it("App 集運單取消重用既有 user-bound 取消 procedure，避免重複實作退款與包裹回退規則", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    const shipmentSource = await readFile(new URL("./routers/shipments.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.delete("/api/v1/shipments/:id"');
+    expect(source).toContain("await caller.cancel({ id })");
+    expect(shipmentSource).toContain('await updateShipment(input.id, { status: "CANCELLED" } as any)');
+    expect(shipmentSource).toContain('await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any)');
+  });
 });

@@ -139,6 +139,19 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
     return fail(res, 400, "BAD_REQUEST", error?.message || "建立集運單失敗");
   }
 });
+appApiRouter.delete("/api/v1/shipments/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "集運單資料無效");
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    await caller.cancel({ id });
+    ok(res, { success: true });
+  } catch (error: any) {
+    const message = error?.message || "取消集運單失敗";
+    const status = /不存在/.test(message) ? 404 : 400;
+    return fail(res, status, status === 404 ? "NOT_FOUND" : "BAD_REQUEST", message);
+  }
+});
 appApiRouter.get("/api/v1/wallet", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
