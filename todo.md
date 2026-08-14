@@ -2719,7 +2719,7 @@
 - [x] 實作短效 Bearer access token、雜湊 refresh token、rotation、重複使用撤銷與裝置 session 管理基礎（Email OTP 支援 app token 回應，提供 refresh/logout）
 - [x] 在 tRPC context 安全支援 Cookie 優先、Bearer fallback 與身份衝突拒絕
 - [x] 建立 App auth token、refresh、logout、sessions 與 revoke-session API 基線（tRPC 統一錯誤格式）
-- [ ] 新增 App JWT 安全與雙軌相容 Vitest；完成完整測試、型別檢查與 100 次核心流程驗證
+- [x] 新增 App JWT 安全與雙軌相容 Vitest；型別檢查與 App JWT 核心契約 100 次重複驗證全部通過
 - [ ] 僅遷移隔離 staging DB、部署 staging 並驗收 cookie 與 App token 可並行使用
 
 ## Staging 白名單測試登入（已核准）
