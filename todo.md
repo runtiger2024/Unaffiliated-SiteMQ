@@ -2730,6 +2730,13 @@
 - [x] 完整 Vitest 通過（97 個測試檔通過、1 個跳過、1,258 項測試通過）
 - [x] staging deploy dep-d9vmt4tbedkc73entaeg 已 live；Cookie session 下 `/api/v1/me`、packages、shipments、wallet 全數 HTTP 200 並符合 data/error/meta 契約
 
+## App v1 第二批：通知與上傳（已核准；免逐項確認）
+- [x] 定義通知只讀、標記已讀與受 Bearer 保護的上傳 API 資料最小揭露範圍
+- [x] 擴充 `/api/v1` notifications 與 upload 授權端點，不回傳跨帳號或管理資料
+- [x] 新增 App 通知／上傳 API 合約與 Bearer 驗證測試
+- [ ] 僅部署 staging，驗收 Cookie 與 Bearer 相容性
+- [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
+
 ## Staging 白名單測試登入（已核准）
 - [x] 新增僅在 STAGING_MODE=true 時可用的測試登入 procedure
 - [x] 以 STAGING_TEST_LOGIN_EMAILS 白名單限制測試登入帳號

@@ -8,6 +8,8 @@ import { Router } from "express";
 import multer from "multer";
 import { storagePut } from "./storage";
 import { sdk } from "./_core/sdk";
+import { verifyAppAccessToken } from "./_core/appJwt";
+import { getUserByOpenId } from "./db";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -33,8 +35,14 @@ uploadRouter.post("/api/upload", upload.single("file"), async (req, res) => {
     try {
       user = await sdk.authenticateRequest(req);
     } catch {
-      res.status(401).json({ error: "請先登入" });
-      return;
+      const raw = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+      const claims = raw ? await verifyAppAccessToken(raw) : null;
+      const bearerUser = claims ? await getUserByOpenId(claims.openId) : null;
+      if (!claims || !bearerUser || bearerUser.id !== claims.userId || !bearerUser.isActive) {
+        res.status(401).json({ error: "請先登入" });
+        return;
+      }
+      user = bearerUser;
     }
 
     const file = req.file;
