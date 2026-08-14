@@ -72,6 +72,21 @@ appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const rows = await listShipmentsByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
   ok(res, rows, { page, limit });
 });
+appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
+  const input = req.body ?? {};
+  const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
+  const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
+  if (!packageIds.length || packageIds.length > 50 || packageIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  if (!Number.isFinite(deliveryLocationRate) || deliveryLocationRate < 0) return fail(res, 400, "BAD_REQUEST", "偏遠地區費率無效");
+  if (input.deliveryLocationName !== undefined && (typeof input.deliveryLocationName !== "string" || input.deliveryLocationName.trim().length > 64)) return fail(res, 400, "BAD_REQUEST", "偏遠地區名稱無效");
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const preview = await caller.preview({ packageIds, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined });
+    ok(res, preview);
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "費用預覽失敗");
+  }
+});
 appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const user = (req as any).appUser;
   const input = req.body ?? {};

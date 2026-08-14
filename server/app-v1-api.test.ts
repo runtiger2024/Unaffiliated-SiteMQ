@@ -46,4 +46,11 @@ describe("App v1 API 契約", () => {
     expect(source).toContain('supportedPaymentMethods = ["TRANSFER", "WALLET"]');
     expect(routerSource).toContain("appRequestKey: z.string().min(8).max(128).optional()");
   });
+  it("App 集運單費用預覽重用既有 user-bound 計價 procedure 並限制輸入邊界", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.post("/api/v1/shipments/preview"');
+    expect(source).toContain("caller.preview({ packageIds, deliveryLocationRate");
+    expect(source).toContain("packageIds.length > 50");
+    expect(source).toContain("偏遠地區費率無效");
+  });
 });

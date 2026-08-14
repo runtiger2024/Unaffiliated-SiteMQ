@@ -43,4 +43,14 @@ describe("Expo App 認證用戶端契約", () => {
     expect(shipmentCreate).toContain("保丟不保損原則");
     expect(shipmentCreate).toContain("appData.createShipment(");
   });
+
+  it("集運單畫面可透過 App API 顯示既有計價流程回傳的費用、重量與逐項附加費明細", async () => {
+    const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
+    const shipmentCreate = await readFile(new URL("../../piggy-mobile/app/shipment-create.tsx", import.meta.url), "utf8");
+    expect(client).toContain('request<ShipmentPreview>("/api/v1/shipments/preview"');
+    expect(shipmentCreate).toContain("await appData.previewShipment({ packageIds: selected })");
+    expect(shipmentCreate).toContain("預覽費用明細");
+    expect(shipmentCreate).toContain("預估總費用");
+    expect(shipmentCreate).toContain("preview.breakdown.surcharges?.map");
+  });
 });
