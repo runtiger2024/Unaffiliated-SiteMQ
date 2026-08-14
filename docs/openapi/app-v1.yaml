@@ -1,0 +1,266 @@
+openapi: 3.1.0
+info:
+  title: RunPiggy App API
+  version: 1.0.0
+  description: User-bound REST contract for the RunPiggy iOS and Android client. All successful and failed responses use the shared AppEnvelope.
+servers:
+  - url: https://runpiggy-staging.onrender.com
+    description: Isolated staging only
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/me:
+    get:
+      summary: Get current App user profile
+      responses:
+        "200": { $ref: "#/components/responses/ProfileResponse" }
+    patch:
+      summary: Update allowed profile fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 128 }
+                phone: { type: string, maxLength: 128 }
+                defaultAddress: { type: string, maxLength: 500 }
+                defaultTaxId: { type: string, maxLength: 128 }
+                defaultInvoiceTitle: { type: string, maxLength: 128 }
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+        "400": { $ref: "#/components/responses/ErrorResponse" }
+  /api/v1/packages:
+    get:
+      summary: List caller-owned packages
+      parameters:
+        [
+          { $ref: "#/components/parameters/Page" },
+          { $ref: "#/components/parameters/Limit" },
+        ]
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedResponse" }
+    post:
+      summary: Create a package pre-alert for the caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [productName]
+              properties:
+                productName: { type: string, maxLength: 256 }
+                trackingNumber: { type: string, maxLength: 128 }
+                quantity:
+                  { type: integer, minimum: 1, maximum: 999, default: 1 }
+                remark: { type: string, maxLength: 500 }
+                productUrl: { type: string, maxLength: 512 }
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+        "400": { $ref: "#/components/responses/ErrorResponse" }
+  /api/v1/shipments:
+    get:
+      summary: List caller-owned shipments
+      parameters:
+        [
+          { $ref: "#/components/parameters/Page" },
+          { $ref: "#/components/parameters/Limit" },
+        ]
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedResponse" }
+    post:
+      summary: Create a shipment using existing pricing and payment rules
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{8,128}$" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                [
+                  recipientName,
+                  phone,
+                  shippingAddress,
+                  idNumber,
+                  paymentMethod,
+                  packageIds,
+                  disclaimerAgreed,
+                ]
+              properties:
+                recipientName: { type: string, maxLength: 128 }
+                phone: { type: string, maxLength: 32 }
+                shippingAddress: { type: string, maxLength: 500 }
+                idNumber: { type: string, maxLength: 32 }
+                paymentMethod: { type: string, enum: [TRANSFER, WALLET] }
+                packageIds:
+                  {
+                    type: array,
+                    minItems: 1,
+                    maxItems: 50,
+                    items: { type: integer, minimum: 1 },
+                  }
+                disclaimerAgreed: { type: boolean, const: true }
+                usePoints: { type: number, minimum: 0 }
+                taxId: { type: string, maxLength: 32 }
+                invoiceTitle: { type: string, maxLength: 128 }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+        "400": { $ref: "#/components/responses/ErrorResponse" }
+  /api/v1/shipments/preview:
+    post:
+      summary: Preview fees for caller-owned received packages without creating a shipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [packageIds]
+              properties:
+                packageIds:
+                  {
+                    type: array,
+                    minItems: 1,
+                    maxItems: 50,
+                    items: { type: integer, minimum: 1 },
+                  }
+                deliveryLocationRate: { type: number, minimum: 0, default: 0 }
+                deliveryLocationName: { type: string, maxLength: 64 }
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+        "400": { $ref: "#/components/responses/ErrorResponse" }
+  /api/v1/shipments/{id}:
+    delete:
+      summary: Cancel a caller-owned cancellable shipment
+      parameters: [{ $ref: "#/components/parameters/ShipmentId" }]
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+        "400": { $ref: "#/components/responses/ErrorResponse" }
+        "404": { $ref: "#/components/responses/ErrorResponse" }
+  /api/v1/payment-info:
+    get:
+      summary: Get restricted bank transfer information for pending payment display
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+  /api/v1/wallet:
+    get:
+      summary: Get caller-owned wallet balance and paginated transactions
+      parameters:
+        [
+          { $ref: "#/components/parameters/Page" },
+          { $ref: "#/components/parameters/Limit" },
+        ]
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedResponse" }
+  /api/v1/notifications:
+    get:
+      summary: List caller-owned notifications
+      parameters:
+        [
+          { $ref: "#/components/parameters/Page" },
+          { $ref: "#/components/parameters/Limit" },
+        ]
+      responses:
+        "200": { $ref: "#/components/responses/PaginatedResponse" }
+  /api/v1/notifications/{id}/read:
+    post:
+      summary: Mark one caller-owned notification as read
+      parameters: [{ $ref: "#/components/parameters/NotificationId" }]
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: App access token. Cookie session is also accepted by the server for Web compatibility.
+  parameters:
+    Page:
+      {
+        name: page,
+        in: query,
+        schema: { type: integer, minimum: 1, default: 1 },
+      }
+    Limit:
+      {
+        name: limit,
+        in: query,
+        schema: { type: integer, minimum: 1, maximum: 100, default: 20 },
+      }
+    ShipmentId:
+      {
+        name: id,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+    NotificationId:
+      {
+        name: id,
+        in: path,
+        required: true,
+        schema: { type: integer, minimum: 1 },
+      }
+  schemas:
+    AppError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          {
+            type: string,
+            examples: [BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND],
+          }
+        message: { type: string }
+    AppEnvelope:
+      type: object
+      required: [data, error, meta]
+      properties:
+        data: {}
+        error:
+          {
+            oneOf:
+              [{ type: "null" }, { $ref: "#/components/schemas/AppError" }],
+          }
+        meta: { type: object, additionalProperties: true }
+  responses:
+    SuccessResponse:
+      description: Successful AppEnvelope
+      content:
+        {
+          application/json:
+            { schema: { $ref: "#/components/schemas/AppEnvelope" } },
+        }
+    ProfileResponse:
+      description: Current user profile AppEnvelope
+      content:
+        {
+          application/json:
+            { schema: { $ref: "#/components/schemas/AppEnvelope" } },
+        }
+    PaginatedResponse:
+      description: Paginated AppEnvelope
+      content:
+        {
+          application/json:
+            { schema: { $ref: "#/components/schemas/AppEnvelope" } },
+        }
+    ErrorResponse:
+      description: Failed AppEnvelope
+      content:
+        {
+          application/json:
+            { schema: { $ref: "#/components/schemas/AppEnvelope" } },
+        }

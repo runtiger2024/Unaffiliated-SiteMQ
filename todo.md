@@ -2711,7 +2711,7 @@
 ## App API JWT 雙軌認證遷移（已核准；先盤點與設計）
 - [x] 盤點現有 cookie JWT、登入端點、session 建立與 tRPC context 注入流程
 - [x] 設計 App Bearer access token、可撤銷 refresh token、裝置管理與 Web cookie 並行的遷移合約（docs/APP_JWT_API_MIGRATION_DESIGN.md）
-- [x] 定義 App API versioning、錯誤格式、權限 scope 與 OpenAPI 文件範圍（docs/APP_V1_API_CONTRACT.md；OpenAPI 3.1 產物列為上架前 CI 工作）
+- [x] 定義 App API versioning、錯誤格式、權限 scope 與 OpenAPI 文件範圍（docs/APP_V1_API_CONTRACT.md 與 docs/openapi/app-v1.yaml）
 - [ ] 提出 schema、資料遷移、測試與 staging 切換方案，經確認後才實作
 
 ## App JWT 雙軌認證第一批（已核准；免逐項確認）
