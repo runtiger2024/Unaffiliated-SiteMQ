@@ -49,3 +49,14 @@ Android 真機回報掃碼版安裝後閃退。診斷發現該管理端使用 Ex
 | Completed at | 2026-08-15T18:41:00.640Z |
 | APK artifact | https://expo.dev/artifacts/eas/1gB8bPyukWKT0R3XHfvPbPL-GMaa22KvgS3zsxpfgrg.apk |
 | Scope | 可見拍照／掃碼工作台、包裹／集運完整詳細作業、付款憑證、費用與物流、內容管理、設定、LINE 草稿與活動日誌 |
+
+## 全中文設定與管理員權限版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `f7e5619` |
+| Preview build ID | `14cea35b-9c29-4e77-a640-16a884471359` |
+| Final status | Finished |
+| Completed at | 2026-08-15T19:29:33.353Z |
+| APK artifact | https://expo.dev/artifacts/eas/iKjZIbYGU--MWtZonG6yxG8IICaNGMrZyS10Fp4vHpY.apk |
+| Scope | 全中文設定分類、用途說明、內容／LINE／日誌捷徑、管理員帳號與既有 user/admin 角色指派、Android／iOS 靜態 bundle 驗證 |

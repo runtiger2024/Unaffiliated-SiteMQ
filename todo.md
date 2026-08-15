@@ -2939,4 +2939,6 @@
 - [x] 將系統設定改為全中文分類卡、欄位表單、範例與儲存確認，隱藏英文 key 並保留後端設定與活動日誌契約
 - [x] 加入現有管理員帳號、一般會員／管理員角色、權限清單與角色指派介面，直接沿用正式後端 `user`／`admin` 契約與活動日誌
 - [x] 新增 3 項回歸，連同既有 12 項共 15 項驗證；管理端 TypeScript、Android bundle、iOS 靜態 bundle 通過
+- [x] 建立全中文設定與管理員權限指派版 Android preview APK（build `14cea35b-9c29-4e77-a640-16a884471359` 已完成並產生 artifact）
+- [ ] 由隔離 staging 管理員真機驗收全中文設定分類、管理員角色指派、相機掃碼與既有管理流程
 - [ ] Apple Developer 憑證與 provisioning 授權就緒後建立 iOS preview build，並以實機驗收管理端相機與作業流程
