@@ -15,3 +15,14 @@
 ## 驗證範圍
 
 管理端以 App Bearer token 直接呼叫既有 `adminProcedure`。隔離 staging 已唯讀驗證儀表板、待處理徽章、會員、包裹、集運單、交易、系統設定與活動日誌八個管理 API 契約。正式網站、正式後端、正式資料庫及所有對外 LINE 發送均未變更；staging 廣播畫面僅可建立草稿，伺服器會封鎖外寄。
+
+## 深度可操作化與倉庫掃碼版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `2542488` |
+| Preview build ID | `166310d6-db96-4702-ae78-b8d1d55dc778` |
+| Final status | Finished |
+| Completed at | 2026-08-15T16:44:27.392Z |
+| APK artifact | https://expo.dev/artifacts/eas/pzhVL-_8R3K8recxo5wUWWZIa35ArzzVFAKaOseGsD8.apk |
+| Scope | 會員資料維護／啟停、集運明細／退回、中文狀態與日誌、相機條碼掃描、分箱、計價類別、入庫照片、歸戶與重複入庫防護 |
