@@ -693,7 +693,7 @@
 - [ ] 檢查前端 loading/error 狀態處理
 - [ ] 檢查型別安全性
 - [x] 消除推薦獎勵清單逐筆讀取被推薦人資料的 N+1 查詢（以 getUsersByIds 單次批次查詢與 Map enrichment 取代逐筆 getUserById，附回歸測試）
-- [ ] 新增「轉海快包裹」集運中間狀態（完成審核後、處理／裝櫃前）並實作管理端操作、客戶端顯示、批量處理與隔離驗收
+- [x] 新增「轉海快包裹」集運中間狀態（完成審核後、處理／裝櫃前）並實作管理端操作、客戶端顯示、批量處理與隔離驗收（僅 PENDING 可轉入；之後僅可 PROCESSING 或 CANCELLED；staging deploy dep-d9vu90tg1s2s73btid5g live、狀態與 containerDate 驗收完成）
 
 ### 測試
 - [x] 全部測試通過（外部 LINE 推播已於包裹建立測試中 mock，完整套件穩定通過）

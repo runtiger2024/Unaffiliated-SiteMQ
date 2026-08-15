@@ -80,6 +80,10 @@
 
 2026-08-15 已將使用者提供的 Cloudinary 憑證僅寫入 `runpiggy-staging`，並重新部署 `dep-d9vtsbm7bikc73b5d70g` 至 `live`。Cloudinary 唯讀資源清單憑證測試通過；可清理正向驗收上傳最小 PNG 付款憑證，確認集運單轉為 `AWAITING_REVIEW`、Cloudinary URL 使用 `staging/shipment-proofs/` 前綴，接續取消集運單後包裹回到 `RECEIVED`。驗收工具以 Cloudinary API 刪除該測試媒體，並刪除隔離 DB 的測試集運單與包裹；正式環境未變更。
 
+## 海快中間狀態驗收
+
+2026-08-15 已部署 `dep-d9vu90tg1s2s73btid5g` 至 `runpiggy-staging`，最終狀態為 `live`。可清理驗收建立一筆隔離 `PENDING` 集運單後，管理端 status procedure 成功轉為 `OCEAN_EXPRESS`；嘗試直接轉為 `SHIPPED` 被拒絕並回傳「須先裝櫃」規則訊息；再轉為 `PROCESSING` 成功且 `containerDate` 已記錄。驗收資料（集運單、包裹與通知）於 finally 區塊清理；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
