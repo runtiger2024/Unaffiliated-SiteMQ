@@ -132,6 +132,10 @@
 
 2026-08-15 已部署 `dep-da00hg61egvs73fjjdq0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `0b0704d9`。白名單管理員開啟「系統設定」中的 Cloudinary 分頁，畫面包含 Cloud Name、API Key、API Secret、測試連線與儲存控制；API Secret 欄位為 password 輸入且未回填任何既有值，並顯示敏感資訊安全提醒。驗收未輸入憑證、未測試連線、未儲存設定；正式環境未變更。
 
+## LINE 推播模板內容管理驗收
+
+2026-08-15 已部署 `dep-da00kf8jo6nc73deum20` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `99c7595c`。白名單管理員開啟「系統設定」中的 LINE 推播模板分頁，正常呈現 14 項事件模板（含包裹、集運、付款、錢包、認領、逾期與廣播），每項均提供編輯入口；畫面並說明 `{{userName}}`、`{{memberNo}}`、`{{amount}}`、`{{status}}` 及 `{{trackingNo}}` 可用變數。驗收未點選編輯、未新增或儲存模板，亦未觸發任何外部推播；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。

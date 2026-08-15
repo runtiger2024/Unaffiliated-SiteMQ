@@ -1585,7 +1585,7 @@
 - [x] Schema/DB：`linePushTemplates` 表已具備 event、title、body、isAdminTarget、isEnabled 與索引，並提供 list/upsert/delete DB helpers
 - [x] 後端：`admin.pushTemplates` 提供管理員 list、upsert、delete procedure，模板變更記錄活動日誌但不寫入內容正文
 - [x] 前端：系統設定頁已加入「LINE 推播模板」分頁，支援模板內容、客戶推播開關與管理員目標開關管理
-- [x] 後端：LINE 推播依事件開關與資料庫模板套用內容，支援 `{{message}}` 原始訊息變數，且 staging 模式封鎖外部 LINE 呼叫（V95 專屬 4 項、TypeScript 與完整 122 檔／1,329 項通過、1 檔／1 項跳過）
+- [x] 後端：LINE 推播依事件開關與資料庫模板套用內容，支援 `{{message}}` 原始訊息變數，且 staging 模式封鎖外部 LINE 呼叫（V95 專屬 4 項、TypeScript 與完整 122 檔／1,329 項通過、1 檔／1 項跳過；staging dep-da00kf8jo6nc73deum20 live，14 項事件模板與變數說明正常，零模板寫入與零外部推播）
 
 #### 功能 9：轉帳憑證必填
 - [x] 前端：錢包儲值（transfer 方式）上傳憑證設為必填（保留送出按鈕停用，並在提交函式補上不可繞過的憑證檢查與錯誤提示）
