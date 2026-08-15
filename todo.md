@@ -1577,9 +1577,9 @@
 - [x] 前端：費用調整彈窗的快選按鈕改為從 DB 讀取，點選後填入／累加費用調整備註（V95 專屬 3 項、TypeScript 與完整 120 檔／1,322 項通過、1 檔／1 項跳過；staging dep-da00entg1s2s73c24h50 live，六項快選與新增、刪除、重設、儲存控制正常，零設定寫入）
 
 #### 功能 7：Cloudinary 設定頁面
-- [ ] 後端：新增 Cloudinary 設定相關 procedure（get/upsert/test）
-- [ ] 前端：管理端加入「Cloudinary 設定」頁面（Cloud Name、API Key、API Secret、連線測試）
-- [ ] 前端：AdminDashboardLayout 加入 Cloudinary 設定導航項目
+- [x] 後端：Cloudinary 設定相關 procedure 已由 `admin.cloudinary.getSettings/saveSettings/testConnection` 提供，均受 adminProcedure 保護；讀取端不回傳 API Secret，儲存僅記錄 Cloud Name 活動日誌
+- [x] 前端：管理端加入「Cloudinary 設定」分頁（Cloud Name、API Key、API Secret、連線測試）；API Secret 不回填、預設 password 遮罩，僅可由授權管理員重新輸入
+- [x] 前端：系統設定分頁已加入 Cloudinary 設定入口（V95 專屬 3 項、TypeScript 與完整 121 檔／1,325 項通過、1 檔／1 項跳過）
 
 #### 功能 8：LINE 推播內容管理
 - [ ] Schema/DB：新增 `linePushTemplates` 表（event, title, body）並推送 migration
