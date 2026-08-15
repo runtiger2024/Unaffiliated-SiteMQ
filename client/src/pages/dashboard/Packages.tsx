@@ -20,7 +20,7 @@ import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 
 import { StatusBadge , PaginationBar} from "@/components/StatusBadge";
-import { PACKAGE_STATUS_MAP } from "@/lib/statusMaps";
+import { PACKAGE_STATUS_MAP, billingCategoryLabel } from "@/lib/statusMaps";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -375,7 +375,7 @@ function PackagesContent() {
                                 </span>
                               )}
                               {box.cbm && <span>{box.cbm} CBM</span>}
-                              {box.type && <span className="text-primary/70">{box.type}</span>}
+                              {box.type && <span className="text-primary/70">{billingCategoryLabel(box.type)}</span>}
                             </div>
                           ))}
                         </div>
@@ -652,7 +652,7 @@ function PackagesContent() {
                           </span>
                         )}
                         {box.cbm && <span>{box.cbm} CBM</span>}
-                        {box.type && <span className="text-primary/70">{box.type}</span>}
+                        {box.type && <span className="text-primary/70">{billingCategoryLabel(box.type)}</span>}
                       </div>
                     ))}
                   </div>

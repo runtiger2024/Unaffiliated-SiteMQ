@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
+import { billingCategoryLabel } from "@/lib/statusMaps";
 import {
   AlertCircle,
   Box,
@@ -360,7 +361,7 @@ export default function WarehouseFind() {
                     {pkg.billingCategory && (
                       <div>
                         <p className="text-xs text-muted-foreground mb-0.5">計費類別</p>
-                        <p className="font-medium">{pkg.billingCategory}</p>
+                        <p className="font-medium">{billingCategoryLabel(pkg.billingCategory)}</p>
                       </div>
                     )}
                     {pkg.modelNumber && (

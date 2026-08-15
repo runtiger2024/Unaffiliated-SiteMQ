@@ -16,7 +16,7 @@ import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { useSearch, useLocation } from "wouter";
-import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS } from "@/lib/statusMaps";
+import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS, billingCategoryLabel } from "@/lib/statusMaps";
 import type { ShipmentDetail, PaginatedResponse, Recipient } from "@/types/shipment";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
@@ -858,7 +858,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                         <span className="font-mono font-bold text-sm ml-2">NT$ {(pkg.rawFee ?? pkg.finalFee ?? 0).toLocaleString()}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                        {pkg.type && <div><span className="text-muted-foreground">品類：</span><span className="font-medium">{pkg.type}</span></div>}
+                        {pkg.type && <div><span className="text-muted-foreground">品類：</span><span className="font-medium">{billingCategoryLabel(pkg.type)}</span></div>}
                         {pkg.dims && <div><span className="text-muted-foreground">尺寸：</span><span className="font-mono">{pkg.dims}</span></div>}
                         {pkg.weight && <div><span className="text-muted-foreground">重量：</span><span className="font-mono">{pkg.weight}</span></div>}
                         {pkg.cai != null && <div><span className="text-muted-foreground">材積：</span><span className="font-mono">{pkg.cai} 材</span></div>}
