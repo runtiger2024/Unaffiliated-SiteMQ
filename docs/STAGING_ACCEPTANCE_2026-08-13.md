@@ -152,6 +152,10 @@
 
 2026-08-15 已部署 `dep-da019h67bikc73e87oug` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `63054a11`。白名單管理員開啟 LINE 廣播管理頁，顯示 116 位已綁定 LINE 會員、新增推播控制與空的推播紀錄清單，確認抽取後的 list 與 linkedUsers procedures 可正常讀取。驗收未新增、編輯或發送推播；廣播 send 的 staging 外部副作用護欄由專屬單元測試驗證。正式環境未變更。
 
+## 集運精靈附加服務備註驗收
+
+2026-08-15 已部署 `dep-da01cf8jo6nc73dglic0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `3c94c3ae`。白名單測試帳號開啟集運單頁與建立集運單入口，免責聲明對話框正常呈現且可安全取消；該帳號目前沒有可集運包裹，因此未在零寫入條件下進入附加服務步驟。動態 remark 讀取、服務選項橙色提示與確認付款摘要保留備註均由 3 項專屬單元測試覆蓋。本輪未選取包裹、未同意免責聲明、未建立集運單或付款；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
