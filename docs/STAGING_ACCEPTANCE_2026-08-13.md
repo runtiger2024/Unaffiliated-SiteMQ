@@ -128,6 +128,10 @@
 
 2026-08-15 已部署 `dep-da00entg1s2s73c24h50` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `c1b956a3`。白名單管理員開啟「系統設定」中的「費用調整原因」分頁，正常讀取六項既有快選原因（超重補收、尺寸重新計算、體積計費調整、偏遠地區加收、特殊包裹加收及客戶申請調整），並顯示新增、刪除、還原預設與儲存控制。驗收未輸入、刪除或儲存任何設定；正式環境未變更。
 
+## Cloudinary 設定頁安全驗收
+
+2026-08-15 已部署 `dep-da00hg61egvs73fjjdq0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `0b0704d9`。白名單管理員開啟「系統設定」中的 Cloudinary 分頁，畫面包含 Cloud Name、API Key、API Secret、測試連線與儲存控制；API Secret 欄位為 password 輸入且未回填任何既有值，並顯示敏感資訊安全提醒。驗收未輸入憑證、未測試連線、未儲存設定；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。

@@ -1579,7 +1579,7 @@
 #### 功能 7：Cloudinary 設定頁面
 - [x] 後端：Cloudinary 設定相關 procedure 已由 `admin.cloudinary.getSettings/saveSettings/testConnection` 提供，均受 adminProcedure 保護；讀取端不回傳 API Secret，儲存僅記錄 Cloud Name 活動日誌
 - [x] 前端：管理端加入「Cloudinary 設定」分頁（Cloud Name、API Key、API Secret、連線測試）；API Secret 不回填、預設 password 遮罩，僅可由授權管理員重新輸入
-- [x] 前端：系統設定分頁已加入 Cloudinary 設定入口（V95 專屬 3 項、TypeScript 與完整 121 檔／1,325 項通過、1 檔／1 項跳過）
+- [x] 前端：系統設定分頁已加入 Cloudinary 設定入口（V95 專屬 3 項、TypeScript 與完整 121 檔／1,325 項通過、1 檔／1 項跳過；staging dep-da00hg61egvs73fjjdq0 live，Secret 未回填、password 遮罩與安全提醒正常，零設定寫入）
 
 #### 功能 8：LINE 推播內容管理
 - [ ] Schema/DB：新增 `linePushTemplates` 表（event, title, body）並推送 migration
