@@ -20,3 +20,17 @@ This internal Android preview build packages the staging-only App token test-log
 ## Verified Pre-Build Checks
 
 The web TypeScript check, dedicated four-test staging-login and brand suite, Expo TypeScript check, public config validation, and Android static bundle export all passed before build upload. The isolated staging backend deployment `dep-da05kr5g1s2s73ccvolg` reached `live` and the staging root returned HTTP 200.
+
+## Visibility Fix Rebuild
+
+| Field | Value |
+| --- | --- |
+| Source commit | `85b36c6` |
+| Expo build ID | `201f1ac9-3b67-48b4-a9ae-bc55db15f970` |
+| Build profile | `preview` |
+| Build page | https://expo.dev/accounts/runpiggy/projects/piggy-mobile/builds/201f1ac9-3b67-48b4-a9ae-bc55db15f970 |
+| Final status | Finished |
+| Completed at | 2026-08-15T13:12:31.962Z |
+| APK artifact | https://expo.dev/artifacts/eas/Kbk2Ijm1JfmfFqn97VTFzm-iwdCY4QeD_Gad5pDZ_vA.apk |
+
+The app now accesses `EXPO_PUBLIC_STAGING_MODE` directly, with the isolated staging API base URL as an additional safe preview signal. In a staging build, the prefilled allow-listed account and the single primary **使用預覽測試登入** button replace the unavailable Email-sending action.
