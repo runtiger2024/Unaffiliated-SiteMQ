@@ -29,6 +29,29 @@ const requireUser = t.middleware(async opts => {
 
 export const protectedProcedure = t.procedure.use(requireUser);
 
+// 透過 admin_roles 指派職務的帳號，只能呼叫已授權模組的管理程序。
+// 系統擁有者與既有 role=admin 保有完整存取，避免影響現有正式管理流程。
+const ADMIN_PATH_PERMISSION: Array<[RegExp, string]> = [
+  [/^admin\.(dashboard|badgeCounts)/, "dashboard"],
+  [/^admin\.users\./, "users"],
+  [/^admin\.packages\./, "packages"],
+  [/^admin\.shipments\./, "shipments"],
+  [/^admin\.transactions\./, "wallet"],
+  [/^admin\.transfers\./, "transfers"],
+  [/^admin\.invoices\./, "invoices"],
+  [/^admin\.settings\./, "settings"],
+  [/^admin\.news\./, "news"],
+  [/^admin\.faqs\./, "faq"],
+  [/^admin\.serviceItems\./, "service_items"],
+  [/^admin\.activityLogs\./, "logs"],
+  [/^admin\.lineBroadcast\./, "line_broadcast"],
+  [/^adminRoles\./, "roles"],
+];
+
+function requiredAdminPermission(path: string | undefined) {
+  return ADMIN_PATH_PERMISSION.find(([pattern]) => pattern.test(path ?? ""))?.[1];
+}
+
 export const adminProcedure = t.procedure.use(
   t.middleware(async opts => {
     const { ctx, next } = opts;
@@ -47,10 +70,11 @@ export const adminProcedure = t.procedure.use(
       return next({ ctx: { ...ctx, user: ctx.user } });
     }
 
-    // Check if user has admin role assignments (lazy import to avoid circular deps)
-    const { getUserAdminRoles } = await import("../db");
-    const roles = await getUserAdminRoles(ctx.user.id);
-    if (roles.length > 0) {
+    // 職務帳號僅能進入其角色包含的模組；未知管理程序預設拒絕。
+    const { getUserPermissions } = await import("../db");
+    const permissions = await getUserPermissions(ctx.user.id);
+    const required = requiredAdminPermission((opts as any).path);
+    if (permissions.includes("super_admin") || (required && permissions.includes(required))) {
       return next({ ctx: { ...ctx, user: ctx.user } });
     }
 
