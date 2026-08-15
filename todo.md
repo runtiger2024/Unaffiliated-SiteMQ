@@ -696,6 +696,7 @@
 - [x] 修復 admin.shipments.batchUpdateStatus 對每筆集運單與使用者的 N+1 查詢，改用 getShipmentsByIds 與 getUsersByIds 批次載入、Map 取用，並讓批次 helper 提供 LINE 綁定識別（V96 專屬 1 項、TypeScript 與完整 129 檔／1,348 項通過、1 檔／1 項跳過）
 - [x] 修復 admin.shipments.batchApprove 對每筆集運單逐筆查詢的 N+1 問題，改用 getShipmentsByIds 批次載入與 Map 取用後維持既有逐筆審核、通知與自動開票規則（V96 專屬 2 項、TypeScript 與完整 129 檔／1,349 項通過、1 檔／1 項跳過）
 - [x] 修復 admin.shipments.sendOverdueReminders 直接呼叫 LINE API 的 staging 外部副作用旁路與逐筆 getUserById，改用 sendLinePush（overdue_reminder）及 getUsersByIds 批次載入，統一納入事件開關、模板與推播日誌（V78 專屬 4 項、TypeScript 與完整 129 檔／1,350 項通過、1 檔／1 項跳過）
+- [x] 修復 AdminTransfers 三個金融審核列表在 query 失敗時被誤呈現為空清單的問題，加入共用錯誤卡片、錯誤原因與個別重新載入控制（V96 專屬 1 項、TypeScript 與完整 130 檔／1,351 項通過、1 檔／1 項跳過）
 - [x] 消除推薦獎勵清單逐筆讀取被推薦人資料的 N+1 查詢（以 getUsersByIds 單次批次查詢與 Map enrichment 取代逐筆 getUserById，附回歸測試）
 - [x] 消除管理端推薦獎勵列表在 admin/index 與 admin/finance 的逐筆被推薦人 N+1 查詢（以 getUsersByIds + Map enrichment 取代逐筆查詢；TypeScript 與 3 項 N+1 回歸測試通過）
 - [x] 消除管理端集運單批次詳情逐筆載入包裹的 N+1 查詢（getShipmentPackagesByShipmentIds 單次查詢並依 shipmentId 群組；legacy runtime helper、TypeScript 與專屬回歸測試通過）

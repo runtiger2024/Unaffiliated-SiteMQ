@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle, FileImage, CreditCard, Search } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, XCircle, Eye, AlertCircle, FileImage, CreditCard, RefreshCw, Search } from "lucide-react";
 import { TRANSFER_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort } from "@/lib/format";
@@ -30,6 +30,33 @@ function paymentMethodLabel(method: string) {
   return map[method] || method;
 }
 
+function QueryErrorState({
+  title,
+  error,
+  onRetry,
+}: {
+  title: string;
+  error: { message?: string } | null;
+  onRetry: () => void;
+}) {
+  return (
+    <Card>
+      <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+        <AlertCircle className="h-10 w-10 text-destructive/70" />
+        <div>
+          <p className="font-medium">{title}載入失敗</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {error?.message || "暫時無法取得資料，請稍後再試。"}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          <RefreshCw className="mr-1.5 h-3.5 w-3.5" />重新載入
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ─── 付款憑證審核 Tab（集運單手動轉帳憑證）───
 function ShipmentProofTab() {
   const [page, setPage] = useState(1);
@@ -38,10 +65,10 @@ function ShipmentProofTab() {
   const [rejectReason, setRejectReason] = useState("");
   const utils = trpc.useUtils();
 
-  const { data: result, isLoading } = trpc.admin.shipments.list.useQuery({
-    page,
-    limit: 20,
-    status: "AWAITING_REVIEW",
+  const { data: result, isLoading, isError, error, refetch } = trpc.admin.shipments.list.useQuery({
+page,
+limit: 20,
+status: "AWAITING_REVIEW",
     hasProof: true,
   });
 
@@ -72,10 +99,12 @@ function ShipmentProofTab() {
     <div className="space-y-4">
       {isLoading ? (
         <div className="text-center py-12 text-muted-foreground">載入中...</div>
+      ) : isError ? (
+        <QueryErrorState title="付款憑證審核清單" error={error} onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            <FileImage className="w-12 h-12 mx-auto mb-3 opacity-50" />
+<Card>
+<CardContent className="py-12 text-center text-muted-foreground">
+<FileImage className="w-12 h-12 mx-auto mb-3 opacity-50" />
             <p className="font-medium">目前無待審核的付款憑證</p>
             <p className="text-sm mt-1">客戶上傳轉帳憑證後會顯示在此處</p>
           </CardContent>
@@ -178,10 +207,10 @@ function OnlinePaymentTab() {
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
 
-  const { data: result, isLoading } = trpc.admin.shipments.list.useQuery({
-    page,
-    limit: 20,
-    onlinePayment: true,
+  const { data: result, isLoading, isError, error, refetch } = trpc.admin.shipments.list.useQuery({
+page,
+limit: 20,
+onlinePayment: true,
     search: search || undefined,
   });
 
@@ -227,10 +256,12 @@ function OnlinePaymentTab() {
 
       {isLoading ? (
         <div className="text-center py-12 text-muted-foreground">載入中...</div>
+      ) : isError ? (
+        <QueryErrorState title="線上付款記錄" error={error} onRetry={() => void refetch()} />
       ) : items.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            <CreditCard className="w-12 h-12 mx-auto mb-3 opacity-50" />
+<Card>
+<CardContent className="py-12 text-center text-muted-foreground">
+<CreditCard className="w-12 h-12 mx-auto mb-3 opacity-50" />
             <p className="font-medium">目前無線上付款記錄</p>
             <p className="text-sm mt-1">客戶透過藍新金流或綠界支付完成付款後會顯示在此處</p>
           </CardContent>
@@ -296,9 +327,9 @@ function BankTransferTab() {
   const [previewImg, setPreviewImg] = useState<string | null>(null);
   const utils = trpc.useUtils();
 
-  const { data: result, isLoading } = trpc.admin.transfers.list.useQuery({
-    page, limit: 20,
-    status: statusFilter === "all" ? undefined : statusFilter,
+  const { data: result, isLoading, isError, error, refetch } = trpc.admin.transfers.list.useQuery({
+page, limit: 20,
+status: statusFilter === "all" ? undefined : statusFilter,
   });
   const approveMutation = trpc.admin.transfers.approve.useMutation({
     onSuccess: () => { toast.success("轉帳已確認，款項已入帳"); utils.admin.transfers.list.invalidate(); },
@@ -335,9 +366,11 @@ function BankTransferTab() {
       </div>
       {isLoading ? (
         <div className="text-center py-12 text-muted-foreground">載入中...</div>
+      ) : isError ? (
+        <QueryErrorState title="銀行轉帳申請" error={error} onRetry={() => void refetch()} />
       ) : transfers.length === 0 ? (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">
-          <ArrowLeftRight className="w-12 h-12 mx-auto mb-3 opacity-50" />
+<Card><CardContent className="py-12 text-center text-muted-foreground">
+<ArrowLeftRight className="w-12 h-12 mx-auto mb-3 opacity-50" />
           <p>尚無轉帳紀錄</p>
         </CardContent></Card>
       ) : (
