@@ -26,3 +26,7 @@
 | Completed at | 2026-08-15T16:44:27.392Z |
 | APK artifact | https://expo.dev/artifacts/eas/pzhVL-_8R3K8recxo5wUWWZIa35ArzzVFAKaOseGsD8.apk |
 | Scope | 會員資料維護／啟停、集運明細／退回、中文狀態與日誌、相機條碼掃描、分箱、計價類別、入庫照片、歸戶與重複入庫防護 |
+
+## 掃碼版啟動閃退修復
+
+Android 真機回報掃碼版安裝後閃退。診斷發現該管理端使用 Expo SDK `54.0.29`，但相機依賴誤裝為 `expo-camera 57.0.3`；Expo 的相容性檢查明確要求 SDK 54 使用 `expo-camera ~17.0.10`。已改為 `expo-camera ^17.0.10`，並重新完成 TypeScript、Expo public config（含 `android.permission.CAMERA`）與 Android bundle 驗證。下一版 preview 會使用此相容原生模組。
