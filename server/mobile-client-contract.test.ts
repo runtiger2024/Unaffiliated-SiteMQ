@@ -80,4 +80,17 @@ describe("Expo App 認證用戶端契約", () => {
     expect(shipments).toContain("await appData.submitShipmentProof(id");
     expect(shipments).toContain("選取並上傳付款憑證");
   });
+
+  it("原生 App 保有可由首頁進入的 Email OTP、錢包與通知中心路由", async () => {
+    const home = await readFile(new URL("../../piggy-mobile/app/index.tsx", import.meta.url), "utf8");
+    const login = await readFile(new URL("../../piggy-mobile/app/login.tsx", import.meta.url), "utf8");
+    const wallet = await readFile(new URL("../../piggy-mobile/app/wallet.tsx", import.meta.url), "utf8");
+    const notifications = await readFile(new URL("../../piggy-mobile/app/notifications.tsx", import.meta.url), "utf8");
+    expect(home).toContain('href="/login"');
+    expect(home).toContain('href="/wallet"');
+    expect(home).toContain('href="/notifications"');
+    expect(login).toContain("await appAuth.verifyEmailOtp(email, otp)");
+    expect(wallet).toContain("await appData.wallet()");
+    expect(notifications).toContain("await appData.notifications()");
+  });
 });
