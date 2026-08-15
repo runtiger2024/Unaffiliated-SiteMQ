@@ -695,11 +695,11 @@
 - [x] 消除推薦獎勵清單逐筆讀取被推薦人資料的 N+1 查詢（以 getUsersByIds 單次批次查詢與 Map enrichment 取代逐筆 getUserById，附回歸測試）
 - [x] 消除管理端推薦獎勵列表在 admin/index 與 admin/finance 的逐筆被推薦人 N+1 查詢（以 getUsersByIds + Map enrichment 取代逐筆查詢；TypeScript 與 3 項 N+1 回歸測試通過）
 - [x] 消除管理端集運單批次詳情逐筆載入包裹的 N+1 查詢（getShipmentPackagesByShipmentIds 單次查詢並依 shipmentId 群組；legacy runtime helper、TypeScript 與專屬回歸測試通過）
-- [x] 補齊管理端集運單主列表的 query error 顯示與手動重試操作（不以空清單掩蓋失敗，附高頻頁回歸測試）
-- [x] 補齊管理端付款審核列表的 query error 顯示與手動重試操作（不以空付款紀錄掩蓋失敗，附高頻財務頁回歸測試）
-- [x] 補齊管理端錢包交易審核列表的 query error 顯示與手動重試操作（不以空交易紀錄掩蓋失敗，附高頻錢包頁回歸測試）
+- [x] 補齊管理端集運單主列表的 query error 顯示與手動重試操作（不以空清單掩蓋失敗，附高頻頁回歸測試；staging deploy dep-d9vuov1t0dsc738fea00 live）
+- [x] 補齊管理端付款審核列表的 query error 顯示與手動重試操作（不以空付款紀錄掩蓋失敗，附高頻財務頁回歸測試；staging deploy dep-d9vuov1t0dsc738fea00 live）
+- [x] 補齊管理端錢包交易審核列表的 query error 顯示與手動重試操作（不以空交易紀錄掩蓋失敗，附高頻錢包頁回歸測試；staging deploy dep-d9vuov1t0dsc738fea00 live）
 - [x] 補齊管理端包裹管理列表的 query error 顯示與手動重試操作（既有 isError、錯誤訊息與 refetch 重試已確認完整可用）
-- [x] 補齊管理端會員管理列表的 query error 顯示與手動重試操作（不以空會員清單掩蓋失敗，附高頻會員頁回歸測試）
+- [x] 補齊管理端會員管理列表的 query error 顯示與手動重試操作（不以空會員清單掩蓋失敗，附高頻會員頁回歸測試；staging deploy dep-d9vuov1t0dsc738fea00 live）
 - [x] 新增「轉海快包裹」集運中間狀態（完成審核後、處理／裝櫃前）並實作管理端操作、客戶端顯示、批量處理與隔離驗收（僅 PENDING 可轉入；之後僅可 PROCESSING 或 CANCELLED；staging deploy dep-d9vu90tg1s2s73btid5g live、狀態與 containerDate 驗收完成）
 
 ### 測試

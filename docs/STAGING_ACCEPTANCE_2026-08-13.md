@@ -84,6 +84,10 @@
 
 2026-08-15 已部署 `dep-d9vu90tg1s2s73btid5g` 至 `runpiggy-staging`，最終狀態為 `live`。可清理驗收建立一筆隔離 `PENDING` 集運單後，管理端 status procedure 成功轉為 `OCEAN_EXPRESS`；嘗試直接轉為 `SHIPPED` 被拒絕並回傳「須先裝櫃」規則訊息；再轉為 `PROCESSING` 成功且 `containerDate` 已記錄。驗收資料（集運單、包裹與通知）於 finally 區塊清理；正式環境未變更。
 
+## 管理端高頻列表錯誤恢復驗收
+
+2026-08-15 已部署 `dep-d9vuov1t0dsc738fea00` 至 `runpiggy-staging`，最終狀態為 `live`。最新版包含集運單、付款審核、錢包交易與會員管理列表的 query error 顯示與手動重試介面；隔離 staging 首頁回傳 HTTP 200。對應 TypeScript、專屬 Vitest 與完整後端回歸均通過；本批為介面恢復路徑，未對隔離資料庫新增測試資料，正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
