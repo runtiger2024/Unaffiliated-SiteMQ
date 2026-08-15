@@ -1460,6 +1460,9 @@
 - [x] 驗證 Expo public config、iOS／Android／Web export、TypeScript 與 production profile 可被解析（iOS、Android、Web 靜態 bundle 均成功匯出）
 - [x] 更新商店上架清單，區分已完成技術項目與需 Apple／Google 帳號持有人完成的項目
 - [x] 建立私有行動端來源儲存庫並將 `/home/ubuntu/piggy-mobile` 的 Expo 原始碼、EAS 設定與上架檢查清單納入版本控制（`runtiger2024/piggy-mobile`，initial commit `bdaaf95` 已推送至 main）
+- [x] 使用 Expo EAS 建立 Android preview 內部測試包；Build `b9b95158-1956-46dd-a83e-38b25b571079` 已完成並產生 65.8 MB APK，僅限內部安裝驗證、不發布 Google Play
+- [ ] 使用 Expo EAS 建立 iOS preview 內部測試包；需 Apple Developer 帳號持有人完成憑證與 provisioning 授權，僅限內部安裝驗證、不發布 App Store
+- [x] 安裝並設定 expo-updates，讓 EAS 的 development／preview／production channel 可實際套用，避免目前僅有 profile 名稱但無 OTA channel 能力（TypeScript 與 Android bundle 再次通過，行動端 commit `96c350f`）
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
