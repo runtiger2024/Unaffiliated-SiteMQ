@@ -1496,7 +1496,8 @@
 - [x] 建立 App 運費試算介面，復用正式網站計價 API／規則並完整顯示計算公式、材積或重量計費方式與費用明細
 - [x] 將會員中心整合個人資料、錢包、通知與登出入口，與底部導覽及既有 App JWT 流程相容
 - [x] 新增 4 項回歸測試，連同既有 6 項共 10 項驗證底部導覽、倉庫、動態費率、正式計價、會員中心與安全區域；Expo TypeScript 與 Android bundle 通過
-- [ ] 建立 EAS preview APK，並由白名單帳號在 Android 真機驗收底部導覽、倉庫／收費資訊、運費試算與會員中心操作
+- [x] 建立 EAS preview APK（build `ab7079b1-a571-4405-b96a-540cf883f772` 已完成並產生 artifact）
+- [ ] 由白名單帳號在 Android 真機驗收底部導覽、倉庫／收費資訊、運費試算與會員中心操作
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）

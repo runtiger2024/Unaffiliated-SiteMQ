@@ -60,3 +60,16 @@ This rebuild adds App API page normalization so the staging `{ data: [...] }` re
 | Completed at | 2026-08-15T14:15:32.925Z |
 | APK artifact | https://expo.dev/artifacts/eas/3sof7jGiyYgRHtLQfQBTAeivL_AXuKmVXy5_dZySOYc.apk |
 | Scope | 網站版藍白設計 token、品牌頁首、圓角卡片、核心畫面重構，以及 SafeArea／可捲動容器避免通知欄遮擋 |
+
+## 正式網站資訊與底部主導覽版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `a5b933e` |
+| Expo build ID | `ab7079b1-a571-4405-b96a-540cf883f772` |
+| Build profile | `preview`（隔離 staging） |
+| Staging backend deployment | `dep-da07lhou01pc738iec10`（live） |
+| Final status | Finished |
+| Completed at | 2026-08-15T14:51:28.356Z |
+| APK artifact | https://expo.dev/artifacts/eas/sM6T2llm8VGAWuHBF8wLjgG6KhazSiyL0QaOmpApaoc.apk |
+| Scope | 底部五項主導覽、會員專屬倉庫收件資訊、動態收費標準、沿用正式 API 的運費試算及會員中心服務入口 |
