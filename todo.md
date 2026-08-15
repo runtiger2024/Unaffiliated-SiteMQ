@@ -1582,10 +1582,10 @@
 - [x] 前端：系統設定分頁已加入 Cloudinary 設定入口（V95 專屬 3 項、TypeScript 與完整 121 檔／1,325 項通過、1 檔／1 項跳過；staging dep-da00hg61egvs73fjjdq0 live，Secret 未回填、password 遮罩與安全提醒正常，零設定寫入）
 
 #### 功能 8：LINE 推播內容管理
-- [ ] Schema/DB：新增 `linePushTemplates` 表（event, title, body）並推送 migration
-- [ ] 後端：新增 LINE 推播模板 CRUD procedure
-- [ ] 前端：AdminLineSettings.tsx 加入「推播內容管理」分頁
-- [ ] 後端：LINE 推播時改為從 DB 讀取模板內容
+- [x] Schema/DB：`linePushTemplates` 表已具備 event、title、body、isAdminTarget、isEnabled 與索引，並提供 list/upsert/delete DB helpers
+- [x] 後端：`admin.pushTemplates` 提供管理員 list、upsert、delete procedure，模板變更記錄活動日誌但不寫入內容正文
+- [x] 前端：系統設定頁已加入「LINE 推播模板」分頁，支援模板內容、客戶推播開關與管理員目標開關管理
+- [x] 後端：LINE 推播依事件開關與資料庫模板套用內容，支援 `{{message}}` 原始訊息變數，且 staging 模式封鎖外部 LINE 呼叫（V95 專屬 4 項、TypeScript 與完整 122 檔／1,329 項通過、1 檔／1 項跳過）
 
 #### 功能 9：轉帳憑證必填
 - [x] 前端：錢包儲值（transfer 方式）上傳憑證設為必填（保留送出按鈕停用，並在提交函式補上不可繞過的憑證檢查與錯誤提示）
