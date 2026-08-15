@@ -33,7 +33,7 @@ function AdminUsersContent() {
 
   const utils = trpc.useUtils();
   const hasLineFilter = hasLine === "all" ? undefined : hasLine === "yes";
-  const { data, isLoading } = trpc.admin.users.list.useQuery({ page, limit: 20, search: search || undefined, hasLine: hasLineFilter });
+  const { data, isLoading, isError, error: listError, refetch: refetchUsers } = trpc.admin.users.list.useQuery({ page, limit: 20, search: search || undefined, hasLine: hasLineFilter });
   const { data: memberLevels } = trpc.memberLevels.adminList.useQuery();
 
   const updateMutation = trpc.admin.users.update.useMutation({
@@ -252,6 +252,12 @@ function AdminUsersContent() {
 
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : isError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
+          <p className="font-medium text-destructive">無法載入會員列表</p>
+          <p className="mt-1 text-sm text-muted-foreground">{listError?.message || "請確認網路連線後再試一次。"}</p>
+          <Button variant="outline" className="mt-4" onClick={() => refetchUsers()}>重新載入</Button>
+        </div>
       ) : items.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
