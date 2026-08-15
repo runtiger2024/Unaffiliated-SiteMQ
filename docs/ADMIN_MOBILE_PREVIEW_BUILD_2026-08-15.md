@@ -60,3 +60,14 @@ Android 真機回報掃碼版安裝後閃退。診斷發現該管理端使用 Ex
 | Completed at | 2026-08-15T19:29:33.353Z |
 | APK artifact | https://expo.dev/artifacts/eas/iKjZIbYGU--MWtZonG6yxG8IICaNGMrZyS10Fp4vHpY.apk |
 | Scope | 全中文設定分類、用途說明、內容／LINE／日誌捷徑、管理員帳號與既有 user/admin 角色指派、Android／iOS 靜態 bundle 驗證 |
+
+## 其他系統設定直覺操作版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `29d6679` |
+| Preview build ID | `f48d892a-8fd7-46cd-a3de-9e8a0d45fba8` |
+| Final status | Finished |
+| Completed at | 2026-08-15T20:00:46.937Z |
+| APK artifact | https://expo.dev/artifacts/eas/khSeap9WXjHouCDfLctb0AwUcscPLv2GreDjQYeZacg.apk |
+| Scope | 其他系統設定依功能中文化、用途／影響／填寫說明、全螢幕直接表單、取消與儲存確認 |
