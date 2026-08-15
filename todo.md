@@ -1479,7 +1479,8 @@
 - [x] 以入口可見性修復重新建置 Android preview APK（build `201f1ac9-3b67-48b4-a9ae-bc55db15f970` 已完成並產生 artifact）
 - [ ] 由白名單帳號在 Android 真機驗收新版 APK 的預填帳號、單一「使用預覽測試登入」按鈕、登入成功與開啟畫面品牌資產
 - [x] 修復 Android preview 點選「使用預覽測試登入」後顯示「暫時無法連線」的資料契約錯配：staging 測試登入、App `/api/v1/me` 及首頁四個資料 endpoint 均確認 HTTP 200；App 將 server 的 `{ data: [] }` 分頁正規化為畫面所需的 `{ items: [] }`，避免首頁在登入後因 `items` 未定義誤顯示連線失敗（Expo TypeScript、Android bundle 與專屬 5 項回歸通過）
-- [ ] 以資料契約修復重新建置 Android preview APK，並由白名單帳號驗收 staging 測試登入後首頁正常載入
+- [x] 以資料契約修復重新建置 Android preview APK（build `42fecdff-abee-41d5-abac-3320100e17a7` 已完成並產生 artifact）
+- [ ] 由白名單帳號在 Android 真機驗收新版 APK：使用 staging 預覽測試登入後首頁、包裹、集運單、通知與錢包摘要正常載入
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）

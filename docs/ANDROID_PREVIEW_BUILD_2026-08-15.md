@@ -34,3 +34,17 @@ The web TypeScript check, dedicated four-test staging-login and brand suite, Exp
 | APK artifact | https://expo.dev/artifacts/eas/Kbk2Ijm1JfmfFqn97VTFzm-iwdCY4QeD_Gad5pDZ_vA.apk |
 
 The app now accesses `EXPO_PUBLIC_STAGING_MODE` directly, with the isolated staging API base URL as an additional safe preview signal. In a staging build, the prefilled allow-listed account and the single primary **使用預覽測試登入** button replace the unavailable Email-sending action.
+
+## Data Contract Fix Rebuild
+
+| Field | Value |
+| --- | --- |
+| Source commit | `e613ee2` |
+| Expo build ID | `42fecdff-abee-41d5-abac-3320100e17a7` |
+| Build profile | `preview` |
+| Build page | https://expo.dev/accounts/runpiggy/projects/piggy-mobile/builds/42fecdff-abee-41d5-abac-3320100e17a7 |
+| Final status | Finished |
+| Completed at | 2026-08-15T13:38:55.672Z |
+| APK artifact | https://expo.dev/artifacts/eas/iR1mk8ybGvFx23Qq11JucxHhhNTvGwajBQZw2eVwYWk.apk |
+
+This rebuild adds App API page normalization so the staging `{ data: [...] }` response is converted to the Expo screen contract `{ items: [...] }`. It prevents the home screen from treating successful post-login API responses as a generic connection failure.
