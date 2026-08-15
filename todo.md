@@ -1510,6 +1510,17 @@
 - [x] 建立隔離 staging EAS preview APK（build `615c981a-e3f9-45a2-8f68-23cf095d78ca` 已完成並產生 artifact）
 - [ ] 由白名單帳號在 Android 真機驗收本批八項功能：正式網站色彩、倉庫卡、中文包裹狀態、品類備註、CBM、錢包充值與常用收件人
 
+### Android 管理端 App（已核准）
+- [x] 深度盤點正式網站管理後台的路由、權限、資料契約、批量操作與活動日誌，產出管理端 App 功能對照與缺口清單
+- [x] 建立獨立管理端 Expo App 結構、管理員 Bearer 認證與角色／權限閘門，preview 僅連線隔離 staging
+- [x] 實作管理儀表板、待處理徽章、會員管理、包裹管理（搜尋／指派／狀態與批量操作）及無主包裹處理入口
+- [x] 實作集運單管理（查詢、詳情、審核、狀態更新、批量操作、付款憑證及通知的管理 API 入口）
+- [x] 實作財務管理（錢包／轉帳／交易審核與發票檢視）並保留既有原子化後端規則
+- [x] 實作費率與系統設定、LINE 廣播草稿、活動日誌與管理權限可視化，直接復用正式網站管理 API
+- [x] 新增 4 項管理端 App 專屬回歸測試，並驗證 Expo TypeScript、Android bundle 與隔離 staging 的八個管理 API 唯讀契約
+- [x] 建立管理端 EAS preview APK（build `89e7ea9d-48dd-48e3-9440-0cb9d3a98050` 已完成並產生 artifact）
+- [ ] 由隔離 staging 管理員真機驗收登入、儀表板、營運、財務、設定與稽核操作
+
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
 - [x] 修復 calculator.config 後端：rates_config 存的是物件，parseSetting 要正確處理 json 欄位回傳的物件（不只是字串）
