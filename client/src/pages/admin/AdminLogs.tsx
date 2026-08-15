@@ -9,7 +9,7 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { ClipboardList, Loader2, ChevronLeft, ChevronRight, Search, Eye, Calendar, User, Filter, X } from "lucide-react";
+import { ClipboardList, Loader2, ChevronLeft, ChevronRight, Search, Eye, Calendar, User, Filter, X, RefreshCw } from "lucide-react";
 import { useState, useMemo } from "react";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
@@ -94,7 +94,7 @@ function AdminLogsContent() {
     endDate: endDate ? new Date(endDate + "T23:59:59") : undefined,
   }), [page, actionFilter, startDate, endDate]);
 
-  const { data, isLoading } = trpc.admin.activityLogs.list.useQuery(queryInput);
+  const { data, isLoading, isError, error, refetch } = trpc.admin.activityLogs.list.useQuery(queryInput);
 
   const logs = ((data)?.data ?? []);
   const total = (data)?.total ?? 0;
@@ -197,6 +197,19 @@ function AdminLogsContent() {
           {isLoading ? (
             <div className="flex justify-center py-12">
               <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            </div>
+          ) : isError ? (
+            <div className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+              <ClipboardList className="h-10 w-10 text-destructive/70" />
+              <div>
+                <p className="text-sm font-medium">操作日誌載入失敗</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {error.message || "暫時無法取得操作日誌，請稍後再試。"}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />重新載入
+              </Button>
             </div>
           ) : logs.length > 0 ? (
             <>
