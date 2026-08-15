@@ -182,7 +182,7 @@ export default function AdminInvoiceSettings() {
                   <FileText className="w-5 h-5" /> 光茂電子發票 API
                 </CardTitle>
                 <CardDescription>
-                  設定光茂電子發票的 API 認證資訊。認證方式：HTTP Header（CompanyId + AppKey）。
+                  設定光茂電子發票的 API 認證資訊。認證方式：表單編碼與 MD5 簽名。
                   <a href="https://invoice.amego.tw/api_doc/" target="_blank" rel="noopener noreferrer"
                     className="text-primary ml-1 hover:underline">查看 API 文件 →</a>
                 </CardDescription>
