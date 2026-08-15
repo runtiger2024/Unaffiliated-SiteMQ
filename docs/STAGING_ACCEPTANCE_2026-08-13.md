@@ -104,6 +104,10 @@
 
 2026-08-15 已部署 `dep-d9vvhs3l550s73c7oni0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `abe20d02`。以白名單隔離 session 對 `wallet.deposit` 提交金額與 `BANK_TRANSFER`，但刻意不附憑證，端點回傳 HTTP 400 與「銀行轉帳儲值必須上傳轉帳憑證截圖」。此拒絕發生在交易建立前，未新增錢包交易或其他隔離業務資料；正式環境未變更。
 
+## 錢包儲值免責聲明驗收
+
+2026-08-15 已部署 `dep-d9vvm361egvs73fhgu3g` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `619e5f22`。由於隔離 staging 的既有 `feature_config.walletEnabled` 為 `false`，驗收期間以白名單管理員暫時設為 `true`，完成後已精確還原原設定。錢包頁驗證儲值按鈕先開啟六條可配置免責聲明；未勾選時「同意並繼續儲值」不可用，勾選後才可進入空白儲值表單。驗收未輸入金額、未上傳憑證、未送出交易，且未保留暫時設定；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
