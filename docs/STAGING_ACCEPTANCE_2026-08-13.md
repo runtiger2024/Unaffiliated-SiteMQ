@@ -78,6 +78,8 @@
 
 2026-08-14 已部署 `dep-d9vp3n1t0dsc73e6ad6g` 至 `runpiggy-staging`，最終狀態為 `live`。以隔離白名單 session 對 `POST /api/v1/shipments/:id/proof` 提交不支援的 `image/gif` 格式，端點回傳 HTTP 400、`BAD_REQUEST` 與「僅支援 JPEG、PNG 或 HEIC 付款憑證」，確認格式限制在儲存前生效且未產生檔案或資料寫入。正向圖片上傳會建立共享物件儲存資產；為避免在未設定 staging 專屬儲存前留下不可自動清理的測試物件，本輪不執行正向寫入。其 user-bound 流程、5 MB 限制與既有 `submitProof` 狀態轉換已由型別及契約測試保護；正式環境未變更。
 
+2026-08-15 已將使用者提供的 Cloudinary 憑證僅寫入 `runpiggy-staging`，並重新部署 `dep-d9vtsbm7bikc73b5d70g` 至 `live`。Cloudinary 唯讀資源清單憑證測試通過；可清理正向驗收上傳最小 PNG 付款憑證，確認集運單轉為 `AWAITING_REVIEW`、Cloudinary URL 使用 `staging/shipment-proofs/` 前綴，接續取消集運單後包裹回到 `RECEIVED`。驗收工具以 Cloudinary API 刪除該測試媒體，並刪除隔離 DB 的測試集運單與包裹；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
