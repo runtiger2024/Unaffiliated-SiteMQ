@@ -19,7 +19,6 @@ import {
   updateShipment,
   deleteShipment,
   getShipmentPackages,
-  getShipmentPackagesByShipmentIds,
   exportAllShipments,
   getUserById,
   getOrCreateWallet,
@@ -33,6 +32,7 @@ import {
   getSettingByKey,
   updatePackage,
 } from "../../db";
+import { getShipmentPackagesByShipmentIds } from "../../db/shipments";
 import { logger } from "../../utils/logger";
 import {
   SHIPMENT_STATUS_MESSAGES,

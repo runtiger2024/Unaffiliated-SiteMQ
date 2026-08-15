@@ -2683,7 +2683,7 @@
 - [x] 新增 Vitest 覆蓋 staging 前綴、非 staging 不變與避免重複前綴情境（3 項通過）
 - [x] 驗證 staging 設定與完整測試，記錄 Cloudinary 憑證待使用者提供的阻塞事項（APP_URL／site_url 皆為 staging URL；V80 deploy live；憑證未提供）
 - [x] 完整 Vitest 與 TypeScript 驗證通過（93 個測試檔通過、1 個跳過、1,247 項測試通過；tsc --noEmit 通過）
-- [ ] 由使用者提供或自行設定 staging 專用 Cloudinary Cloud Name、API Key、API Secret 後，驗證受 `staging/` 前綴保護的真實上傳
+- [x] 由使用者提供或自行設定 staging 專用 Cloudinary Cloud Name、API Key、API Secret後，驗證受 `staging/` 前綴保護的真實上傳（付款憑證最小 PNG 正向上傳、`AWAITING_REVIEW`、取消回倉與 Cloudinary 測試媒體刪除完成）
 
 ## V81 tRPC 授權、輸入驗證與例外處理安全盤點（已核准；唯讀）
 - [x] 建立全量 tRPC procedure 清單，依公開 mutation、金流／帳務、管理寫入與外部副作用分類（26 個 router、約 170 個 procedures）
