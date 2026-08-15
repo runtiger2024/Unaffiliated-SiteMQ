@@ -92,6 +92,10 @@
 
 2026-08-15 已部署 `dep-d9vv1ubl550s73c6klng` 至 `runpiggy-staging`，最終狀態為 `live`。以白名單管理員 session 呼叫 `admin.payments.list`，帶入 `startDate=2026-08-01` 與 `endDate=2026-08-15`，回傳 HTTP 200、付款陣列、總數及關聯集運單 `shipmentNo`。此為只讀 query 驗收，未新增或修改隔離資料；正式環境未變更。
 
+## 付款待審核批量操作驗收
+
+2026-08-15 已部署 `dep-d9vv7l7lk1mc73enucn0` 至 `runpiggy-staging`，最終狀態為 `live`。以白名單管理員 session 呼叫付款列表 query，回傳 HTTP 200、待處理資料陣列、總數及集運單關聯欄位，確認批量選取介面所需資料契約可用。批量動作逐筆重用既有 `updateStatus` mutation，因其會產生付款、通知、發票與活動日誌副作用，本輪未對共用 staging 資料執行正向寫入；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
