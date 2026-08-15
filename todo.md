@@ -2933,3 +2933,10 @@
 - [x] 執行 12 項管理端專屬回歸、TypeScript 與 Android bundle 驗證
 - [x] 部署最新包裹詳細作業契約至隔離 staging（deploy `live`）並建立管理端完整功能 preview APK（build `a4234f25-ce53-4007-8c5a-6fccd2c208e3` 已完成）
 - [ ] 由隔離 staging 管理員在 Android 真機全面驗收拍照掃碼、包裹／集運詳細作業、財務、設定、內容、LINE 草稿與活動日誌後交付
+
+### 管理端 App 中文設定、權限與 iOS 準備（已核准）
+- [x] 盤點所有 SystemSetting key 的正式中文名稱、用途、風險提示與輸入型別，建立管理端設定分類與中文對照
+- [x] 將系統設定改為全中文分類卡、欄位表單、範例與儲存確認，隱藏英文 key 並保留後端設定與活動日誌契約
+- [x] 加入現有管理員帳號、一般會員／管理員角色、權限清單與角色指派介面，直接沿用正式後端 `user`／`admin` 契約與活動日誌
+- [x] 新增 3 項回歸，連同既有 12 項共 15 項驗證；管理端 TypeScript、Android bundle、iOS 靜態 bundle 通過
+- [ ] Apple Developer 憑證與 provisioning 授權就緒後建立 iOS preview build，並以實機驗收管理端相機與作業流程
