@@ -19,6 +19,7 @@ import {
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { getWarehouseRecipient } from "@/lib/warehouseRecipient";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
@@ -435,7 +436,7 @@ function WarehouseCard({ info }: { info: any }) {
         {/* Warning */}
         <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
           <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
-          <span><strong>重要：</strong>請務必在收件人後方加上您的會員姓名或 ID，以免包裹無法識別。</span>
+          <span><strong>重要：</strong>登入後會自動帶入您的會員編號，請勿自行刪除或修改，以免包裹無法識別。</span>
         </div>
       </div>
     </div>
@@ -1280,14 +1281,9 @@ export default function Home() {
   }, [config]);
 
   const warehouseInfo = useMemo(() => {
-    const base = config?.warehouseInfo || { recipient: "小跑豬+[您的姓名]", phone: "載入中...", zip: "載入中...", address: "載入中..." };
-    // If user is logged in, show personalized recipient: 小跑豬+您的姓名
-    if (isAuthenticated && user) {
-      const name = user.name || "會員";
-      return { ...base, recipient: `小跑豬+${name}` };
-    }
-    return base;
-  }, [config, isAuthenticated, user]);
+    const base = config?.warehouseInfo || { recipient: "小跑豬+會員", phone: "載入中...", zip: "載入中...", address: "載入中..." };
+    return { ...base, recipient: getWarehouseRecipient(isAuthenticated, user?.memberNo) };
+  }, [config, isAuthenticated, user?.memberNo]);
 
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));
