@@ -46,4 +46,20 @@ describe("V78 staging 外部副作用護欄", () => {
       expect(content, `${file} should have ${guard}`).toContain(guard);
     }
   });
+
+  it("管理端手動逾期提醒必須走集中 LINE 推播服務，不可旁路直接 fetch", () => {
+    const shipmentsRouter = fs.readFileSync(
+      path.join(serverRoot, "routers/admin/shipments.ts"),
+      "utf8",
+    );
+    const start = shipmentsRouter.indexOf("sendOverdueReminders: adminProcedure");
+    const end = shipmentsRouter.indexOf("}),\n});", start);
+    const overdueSource = shipmentsRouter.slice(start, end);
+
+    expect(overdueSource).toContain("getUsersByIds(Array.from(new Set(overdue.map");
+    expect(overdueSource).toContain('event: "overdue_reminder"');
+    expect(overdueSource).toContain("await sendLinePush({");
+    expect(overdueSource).not.toContain('fetch("https://api.line.me/v2/bot/message/push"');
+    expect(overdueSource).not.toContain("await getUserById(s.userId)");
+  });
 });

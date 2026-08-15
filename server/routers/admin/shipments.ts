@@ -736,29 +736,22 @@ export const shipmentsRouter = router({
       const overdue = overdueShipments.data.filter(
         (s: any) => new Date(s.updatedAt) < cutoffDate
       );
+      const users = await getUsersByIds(Array.from(new Set(overdue.map((shipment: any) => shipment.userId))));
+      const usersById = new Map(users.map((user) => [user.id, user]));
       let sent = 0,
         failed = 0;
       const results = await Promise.allSettled(
         overdue.map(async (s: any) => {
-          const userRecord = await getUserById(s.userId);
+          const userRecord = usersById.get(s.userId);
           if (!userRecord?.lineUserId) throw new Error("no_line");
-          const res = await fetch("https://api.line.me/v2/bot/message/push", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${channelToken.value}`,
-            },
-            body: JSON.stringify({
-              to: userRecord.lineUserId,
-              messages: [
-                {
-                  type: "text",
-                  text: `【小跑豬家具專線】付款提醒\n您的集運單 ${s.shipmentNo} 已等候付款 ${input.overdueDays} 天，請盡早上傳付款憑證以完成審核。\n如有問題請聯繫客服，謝謝。`,
-                },
-              ],
-            }),
+          const delivered = await sendLinePush({
+            lineUserId: userRecord.lineUserId,
+            userId: userRecord.id,
+            event: "overdue_reminder",
+            actionUrl: "/dashboard/shipments",
+            message: `【小跑豬家具專線】付款提醒\n您的集運單 ${s.shipmentNo} 已等候付款 ${input.overdueDays} 天，請盡早上傳付款憑證以完成審核。\n如有問題請聯繫客服，謝謝。`,
           });
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          if (!delivered) throw new Error("line_push_not_delivered");
         })
       );
       for (const r of results) {
