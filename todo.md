@@ -1475,6 +1475,8 @@
 - [x] 將 Expo App 的登入畫面與 Android 開啟畫面改用小跑豬原版 LOGO，維持原始比例
 - [x] 建立新版 Android preview APK（build `cf117741-648d-4dc2-aa3c-e8c8c26d9570`；APK artifact 已產生）
 - [ ] 使用白名單帳號在 Android 真機重新驗收 staging 測試登入、登入頁與開啟畫面品牌資產
+- [x] 修復 Android preview 真機登入頁在 STAGING_MODE 已啟用時未呈現「使用預覽測試登入」入口：改用 Expo 可靜態注入的直接 public env 讀取，並以隔離 staging API URL 作安全備援；staging 改顯示預填白名單帳號的單一主要登入按鈕，完整 Vitest 132 檔／1,356 項與 Android bundle 標記驗證通過
+- [ ] 以入口可見性修復重新建置 Android preview APK，並由白名單帳號在真機驗收登入、登入頁與開啟畫面品牌資產
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）

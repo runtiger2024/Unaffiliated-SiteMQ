@@ -18,10 +18,13 @@ describe("Android preview staging login and original branding", () => {
   it("Expo client 僅在 preview staging 顯示測試登入並保存 Bearer token", () => {
     const source = read(path.join(mobileRoot, "src/api/client.ts"));
     const login = read(path.join(mobileRoot, "app/login.tsx"));
-    expect(source).toContain('EXPO_PUBLIC_STAGING_MODE === "true"');
+    expect(source).toContain('process.env.EXPO_PUBLIC_STAGING_MODE === "true"');
+    expect(source).toContain('baseUrl.includes("runpiggy-staging.onrender.com")');
     expect(source).toContain('public.stagingTestLogin');
     expect(source).toContain('await tokenStore.save(result.appTokens.accessToken, result.appTokens.refreshToken)');
     expect(login).toContain('appAuth.isStagingPreview');
+    expect(login).toContain('appAuth.stagingPreviewEmail');
+    expect(login).toContain('accessibilityLabel="staging-preview-test-login"');
     expect(login).toContain('使用預覽測試登入');
   });
 
