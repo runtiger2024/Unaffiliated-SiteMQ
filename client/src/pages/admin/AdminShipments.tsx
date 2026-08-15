@@ -36,7 +36,7 @@ function AdminShipmentsContent() {
   });
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined, hasProof: hasProofFilter || undefined });
+  const { data, isLoading, isError, error: listError, refetch: refetchShipments } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined, hasProof: hasProofFilter || undefined });
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, { refetchInterval: 30000 });
   const proofPendingCount = (badgeCounts as Record<string, number> | undefined)?.shipmentsWithProof ?? 0;
   const { data: detail, isLoading: detailLoading } = trpc.admin.shipments.getById.useQuery(
@@ -380,6 +380,14 @@ function AdminShipmentsContent() {
 
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : isError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
+          <p className="font-medium text-destructive">無法載入集運單列表</p>
+          <p className="mt-1 text-sm text-muted-foreground">{listError?.message || "請確認網路連線後再試一次。"}</p>
+          <Button variant="outline" className="mt-4" onClick={() => refetchShipments()}>
+            重新載入
+          </Button>
+        </div>
       ) : items.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
