@@ -30,7 +30,7 @@ export default function AdminPayments() {
   const [searchInput, setSearchInput] = useState("");
   const utils = trpc.useUtils();
 
-  const { data: result, isLoading } = trpc.admin.payments.list.useQuery({
+  const { data: result, isLoading, isError, error: listError, refetch: refetchPayments } = trpc.admin.payments.list.useQuery({
     page, limit: 20,
     status: statusFilter === "all" ? undefined : statusFilter,
     relatedType: typeFilter === "all" ? undefined : typeFilter,
@@ -106,6 +106,14 @@ export default function AdminPayments() {
 
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">載入中...</div>
+        ) : isError ? (
+          <Card className="border-destructive/30 bg-destructive/5">
+            <CardContent className="py-12 text-center">
+              <p className="font-medium text-destructive">無法載入付款紀錄</p>
+              <p className="mt-1 text-sm text-muted-foreground">{listError?.message || "請確認網路連線後再試一次。"}</p>
+              <Button variant="outline" className="mt-4" onClick={() => refetchPayments()}>重新載入</Button>
+            </CardContent>
+          </Card>
         ) : payments.length === 0 ? (
           <Card><CardContent className="py-12 text-center text-muted-foreground">
             <CreditCard className="w-12 h-12 mx-auto mb-3 opacity-50" />
