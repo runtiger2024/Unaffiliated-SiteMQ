@@ -2780,8 +2780,10 @@
 - [x] 在 App 提供符合既有退款與包裹回退規則的可取消集運單操作（僅限待付款、待審核、處理中狀態；二次確認後重用既有退款、積分返還與包裹回倉流程；staging deploy dep-d9voq2m417fc73eedj60 live、端對端驗收完成）
 - [x] 在 App 提供銀行轉帳付款憑證選取、受限上傳與審核中狀態回饋（JPEG／PNG／HEIC、5 MB 上限、user-bound submitProof 審核流程；TypeScript／契約測試與 staging 無副作用格式拒絕驗收通過；正向共享儲存寫入待 staging 專屬儲存策略）
 - [x] 設定 Cloudinary staging 專用憑證與 `staging/` 固定前綴，完成付款憑證正向上傳、審核狀態及清理驗收（staging deploy dep-d9vtsbm7bikc73b5d70g live；最小 PNG 上傳、`AWAITING_REVIEW`、取消回倉與 Cloudinary 測試媒體刪除皆完成）
+- [x] 修復 Expo 缺失的登入、集運建立、錢包、通知與個人資料路由，並讓付款憑證 UI 與 App API 實作一致（SecureStore、集運建立、個人資料與付款憑證流程已恢復；行動端契約 8 項與 Expo TypeScript 通過）
 - [x] 修正 Expo 原生匯出相容依賴，解除 react-native-screens 版本漂移造成的 iOS／Android bundle 阻塞（加入 Expo SDK 54 相容的 react-native-screens 4.16.0 與 react-native-web 0.21.2）
 - [x] 對齊 Expo Web 匯出所需的 react-dom 與既有 React 版本，消除 peer dependency 警告（react-dom 19.1.0；pnpm peers check、TypeScript 與 Web bundle 通過）
+- [x] 恢復 Expo TypeScript 設定與已使用原生模組的依賴宣告，建立可重複的 iOS／Android 編譯驗證（tsconfig、expo-image-picker、expo-clipboard、react-native-screens、react-native-web 與 react-dom；`pnpm check` 通過）
 - [x] 完成 Expo TypeScript、核心流程測試與內部測試發行基線（TypeScript 通過；iOS、Android、Web 靜態 bundle 均成功匯出；EAS 實機簽章／帳號前置條件仍待帳號持有人提供）
 - [x] 完整 Vitest 通過（98 個測試檔通過、1 個跳過、1,259 項測試通過）
 
