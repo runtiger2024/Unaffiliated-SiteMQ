@@ -1478,6 +1478,8 @@
 - [x] 修復 Android preview 真機登入頁在 STAGING_MODE 已啟用時未呈現「使用預覽測試登入」入口：改用 Expo 可靜態注入的直接 public env 讀取，並以隔離 staging API URL 作安全備援；staging 改顯示預填白名單帳號的單一主要登入按鈕，完整 Vitest 132 檔／1,356 項與 Android bundle 標記驗證通過
 - [x] 以入口可見性修復重新建置 Android preview APK（build `201f1ac9-3b67-48b4-a9ae-bc55db15f970` 已完成並產生 artifact）
 - [ ] 由白名單帳號在 Android 真機驗收新版 APK 的預填帳號、單一「使用預覽測試登入」按鈕、登入成功與開啟畫面品牌資產
+- [x] 修復 Android preview 點選「使用預覽測試登入」後顯示「暫時無法連線」的資料契約錯配：staging 測試登入、App `/api/v1/me` 及首頁四個資料 endpoint 均確認 HTTP 200；App 將 server 的 `{ data: [] }` 分頁正規化為畫面所需的 `{ items: [] }`，避免首頁在登入後因 `items` 未定義誤顯示連線失敗（Expo TypeScript、Android bundle 與專屬 5 項回歸通過）
+- [ ] 以資料契約修復重新建置 Android preview APK，並由白名單帳號驗收 staging 測試登入後首頁正常載入
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
