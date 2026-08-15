@@ -1326,7 +1326,7 @@
 ### 3. 客戶端集運單費用明細 PDF 下載
 - [x] 後端：以 owner-bound `shipments.getById` 詳情回傳 breakdownJson，避免在集運單列表擴大敏感費用資料負載
 - [x] 客戶端集運單詳情加入「下載費用明細 PDF」按鈕（由列表的檢視詳情入口開啟後使用）
-- [x] 使用 jsPDF 與 html2canvas 在前端生成可保留繁體中文的多頁 PDF（集運單號、收件人、包裹清單、加價、費用逐項明細與實付總計；V95 專屬 3 項、TypeScript 與完整 127 檔／1,346 項通過、1 檔／1 項跳過）
+- [x] 使用 jsPDF 與 html2canvas 在前端生成可保留繁體中文的多頁 PDF（集運單號、收件人、包裹清單、加價、費用逐項明細與實付總計；V95 專屬 3 項、TypeScript 與完整 127 檔／1,346 項通過、1 檔／1 項跳過；staging dep-da01hhtg1s2s73c4e4o0 live，集運頁與新依賴正常載入，白名單帳號無集運單故維持零寫入）
 
 ### 4. 管理後台儀表板本月新增會員趨勢圖
 - [ ] 後端新增 admin.dashboard.memberTrend query（回傳本月每日新增會員數）
