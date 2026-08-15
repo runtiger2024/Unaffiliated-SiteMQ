@@ -100,6 +100,10 @@
 
 2026-08-15 已部署 `dep-d9vvcp0jo6nc73dc6klg` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `a992cdf0`。未登入開啟首頁後，傢俱倉地址卡片正常載入且收件人顯示「小跑豬+會員」；頁面同時顯示登入後自動帶入會員編號的提示。再以白名單管理員登入後，首頁卡片正確顯示「小跑豬+STG0001」，確認使用隔離帳號的會員編號而非姓名。驗收僅建立既有白名單 session，未新增或修改隔離業務資料；正式環境未變更。
 
+## 銀行轉帳憑證必填驗收
+
+2026-08-15 已部署 `dep-d9vvhs3l550s73c7oni0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `abe20d02`。以白名單隔離 session 對 `wallet.deposit` 提交金額與 `BANK_TRANSFER`，但刻意不附憑證，端點回傳 HTTP 400 與「銀行轉帳儲值必須上傳轉帳憑證截圖」。此拒絕發生在交易建立前，未新增錢包交易或其他隔離業務資料；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
