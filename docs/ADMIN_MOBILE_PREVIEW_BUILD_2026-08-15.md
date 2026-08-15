@@ -37,3 +37,15 @@ Android 真機回報掃碼版安裝後閃退。診斷發現該管理端使用 Ex
 | Final status | Finished |
 | Completed at | 2026-08-15T17:07:26.553Z |
 | APK artifact | https://expo.dev/artifacts/eas/XhmY-zGIkJPCPYlqULqdF8HwP7vylYE9hiME77bY_xc.apk |
+
+## 正式後台完整作業對齊版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `fae1bde` |
+| Staging backend deployment | 2026-08-15 18:31 GMT+8（live，僅隔離 staging） |
+| Preview build ID | `a4234f25-ce53-4007-8c5a-6fccd2c208e3` |
+| Final status | Finished |
+| Completed at | 2026-08-15T18:41:00.640Z |
+| APK artifact | https://expo.dev/artifacts/eas/1gB8bPyukWKT0R3XHfvPbPL-GMaa22KvgS3zsxpfgrg.apk |
+| Scope | 可見拍照／掃碼工作台、包裹／集運完整詳細作業、付款憑證、費用與物流、內容管理、設定、LINE 草稿與活動日誌 |
