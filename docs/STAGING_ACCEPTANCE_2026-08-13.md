@@ -96,6 +96,10 @@
 
 2026-08-15 已部署 `dep-d9vv7l7lk1mc73enucn0` 至 `runpiggy-staging`，最終狀態為 `live`。以白名單管理員 session 呼叫付款列表 query，回傳 HTTP 200、待處理資料陣列、總數及集運單關聯欄位，確認批量選取介面所需資料契約可用。批量動作逐筆重用既有 `updateStatus` mutation，因其會產生付款、通知、發票與活動日誌副作用，本輪未對共用 staging 資料執行正向寫入；正式環境未變更。
 
+## 主頁倉庫收件人會員編號驗收
+
+2026-08-15 已部署 `dep-d9vvcp0jo6nc73dc6klg` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `a992cdf0`。未登入開啟首頁後，傢俱倉地址卡片正常載入且收件人顯示「小跑豬+會員」；頁面同時顯示登入後自動帶入會員編號的提示。再以白名單管理員登入後，首頁卡片正確顯示「小跑豬+STG0001」，確認使用隔離帳號的會員編號而非姓名。驗收僅建立既有白名單 session，未新增或修改隔離業務資料；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
