@@ -108,6 +108,10 @@
 
 2026-08-15 已部署 `dep-d9vvm361egvs73fhgu3g` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `619e5f22`。由於隔離 staging 的既有 `feature_config.walletEnabled` 為 `false`，驗收期間以白名單管理員暫時設為 `true`，完成後已精確還原原設定。錢包頁驗證儲值按鈕先開啟六條可配置免責聲明；未勾選時「同意並繼續儲值」不可用，勾選後才可進入空白儲值表單。驗收未輸入金額、未上傳憑證、未送出交易，且未保留暫時設定；正式環境未變更。
 
+## 無主包裹認領可靠性驗收
+
+2026-08-15 已部署 `dep-d9vvs9vlk1mc73epe97g` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `1800a428`。以白名單管理員開啟「無人認領」管理頁，無主包裹清單與「待審核認領」分頁均正常載入；待審核頁顯示等待客戶補充與待審核計費的流程說明，當前為 0 筆待處理。未執行認領、審核、包裹歸戶或任何設定寫入；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
