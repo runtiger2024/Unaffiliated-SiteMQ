@@ -50,7 +50,7 @@ function AdminWalletContent() {
   const [adjustType, setAdjustType] = useState<"add" | "deduct">("add");
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.transactions.list.useQuery({
+  const { data, isLoading, isError, error: listError, refetch: refetchTransactions } = trpc.admin.transactions.list.useQuery({
     page, limit: 20, status: statusFilter, type: typeFilter, search: search || undefined
   });
 
@@ -157,6 +157,12 @@ function AdminWalletContent() {
       {/* Table */}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : isError ? (
+        <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
+          <p className="font-medium text-destructive">無法載入錢包交易紀錄</p>
+          <p className="mt-1 text-sm text-muted-foreground">{listError?.message || "請確認網路連線後再試一次。"}</p>
+          <Button variant="outline" className="mt-4" onClick={() => refetchTransactions()}>重新載入</Button>
+        </div>
       ) : items.length > 0 ? (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
