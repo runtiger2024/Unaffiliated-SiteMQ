@@ -692,6 +692,7 @@
 - [ ] 檢查資料庫查詢效能（N+1 問題）
 - [ ] 檢查前端 loading/error 狀態處理
 - [ ] 檢查型別安全性
+- [x] 消除推薦獎勵清單逐筆讀取被推薦人資料的 N+1 查詢（以 getUsersByIds 單次批次查詢與 Map enrichment 取代逐筆 getUserById，附回歸測試）
 
 ### 測試
 - [x] 全部測試通過（外部 LINE 推播已於包裹建立測試中 mock，完整套件穩定通過）

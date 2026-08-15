@@ -148,6 +148,16 @@ export async function getUserById(id: number) {
   return r[0] ?? null;
 }
 
+export async function getUsersByIds(ids: number[]) {
+  const uniqueIds = Array.from(new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0)));
+  const db = await getDb();
+  if (!db || uniqueIds.length === 0) return [];
+  return db
+    .select({ id: users.id, name: users.name, memberNo: users.memberNo })
+    .from(users)
+    .where(inArray(users.id, uniqueIds));
+}
+
 export async function updateUserProfile(userId: number, data: Partial<InsertUser>) {
   const db = await getDb(); if (!db) return;
   await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, userId));

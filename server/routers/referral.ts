@@ -2,7 +2,7 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure, createRateLimitedProtectedProcedure } from "../_core/trpc";
 import {
-  getUserById, updateUserProfile, getUserByReferralCode,
+  getUserById, getUsersByIds, updateUserProfile, getUserByReferralCode,
   createReferralReward, listReferralRewards,
   getOrCreateWallet, createTransaction,
   atomicAddPoints,
@@ -162,15 +162,16 @@ export const referralRouter = router({
   myRewards: protectedProcedure
     .query(async ({ ctx }) => {
       const rewards = await listReferralRewards(ctx.user.id, "referrer");
-      // 附加被推薦者的會員編號
-      const enriched = await Promise.all(rewards.map(async (r: any) => {
-        const referred = await getUserById(r.referredId);
+      const referredUsers = await getUsersByIds(rewards.map((reward: any) => reward.referredId));
+      const referredById = new Map(referredUsers.map((user) => [user.id, user]));
+      const enriched = rewards.map((r: any) => {
+        const referred = referredById.get(r.referredId);
         return {
           ...r,
           referredName: referred?.name || "用戶",
           referredMemberNo: referred?.memberNo || "",
         };
-      }));
+      });
       return enriched;
     }),
 
