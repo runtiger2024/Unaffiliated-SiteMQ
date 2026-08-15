@@ -49,6 +49,15 @@ export const packagesRouter = router({
     )
     .query(({ input }) => listAllPackages(input)),
 
+  /** 提供網站與原生管理端共用的單筆包裹完整作業資料。 */
+  getById: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const pkg = await getPackageById(input.id);
+      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此包裹" });
+      return { ...pkg, boxes: await listPackageBoxes(input.id) };
+    }),
+
   /**
    * 查詢是否有客戶已預報相同物流單號的包裹（status=PENDING）
    * 管理員在入庫表單輸入物流單號時即時呼叫，用於顯示配對提示

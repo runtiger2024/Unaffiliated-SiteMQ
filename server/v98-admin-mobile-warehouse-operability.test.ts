@@ -27,7 +27,7 @@ describe("V98 管理端可操作化、中文與倉庫掃碼基線", () => {
     const shipments = read("app/admin/shipments.tsx");
     expect(users).toContain("儲存並啟用");
     expect(users).toContain("停用帳號");
-    expect(shipments).toContain("查看明細與退回");
+    expect(shipments).toContain("集運單詳細作業");
     expect(shipments).toContain("退回原因（退回時必填）");
     expect(shipments).toContain("rejectShipment");
   });
