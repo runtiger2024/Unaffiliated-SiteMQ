@@ -136,6 +136,10 @@
 
 2026-08-15 已部署 `dep-da00kf8jo6nc73deum20` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `99c7595c`。白名單管理員開啟「系統設定」中的 LINE 推播模板分頁，正常呈現 14 項事件模板（含包裹、集運、付款、錢包、認領、逾期與廣播），每項均提供編輯入口；畫面並說明 `{{userName}}`、`{{memberNo}}`、`{{amount}}`、`{{status}}` 及 `{{trackingNo}}` 可用變數。驗收未點選編輯、未新增或儲存模板，亦未觸發任何外部推播；正式環境未變更。
 
+## Amego 發票設定官方規格驗收
+
+2026-08-15 已部署 `dep-da00u2vlk1mc73es1nog` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `a6edccb0`。白名單管理員開啟發票設定 API 分頁，頁面摘要與詳細認證說明均顯示表單編碼與 MD5 簽名：`application/x-www-form-urlencoded`、`invoice`、`data`、`time`、`sign` 與 `md5(data + time + App Key)`；不再出現 HTTP Header 認證字樣。驗收未儲存設定、未測試外部 API、未開立或查詢發票；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
