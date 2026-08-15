@@ -19,6 +19,7 @@ import {
   updateShipment,
   deleteShipment,
   getShipmentPackages,
+  getShipmentPackagesByShipmentIds,
   exportAllShipments,
   getUserById,
   getOrCreateWallet,
@@ -63,16 +64,20 @@ export const shipmentsRouter = router({
 
   getByIds: adminProcedure
     .input(z.object({ ids: z.array(z.number()).min(1).max(100) }))
-    .query(async ({ input }) => {
-      const shipmentsData = await getShipmentsByIds(input.ids);
-      const results = await Promise.all(
-        shipmentsData.map(async (s) => {
-          const pkgs = await getShipmentPackages(s.id);
-          return { ...s, packages: pkgs };
-        })
-      );
-      return results;
-    }),
+      .query(async ({ input }) => {
+        const shipmentsData = await getShipmentsByIds(input.ids);
+        const packageRows = await getShipmentPackagesByShipmentIds(shipmentsData.map((shipment) => shipment.id));
+        const packagesByShipmentId = new Map<number, typeof packageRows>();
+        for (const pkg of packageRows) {
+          const current = packagesByShipmentId.get(pkg.shipmentId ?? -1) ?? [];
+          current.push(pkg);
+          packagesByShipmentId.set(pkg.shipmentId ?? -1, current);
+        }
+        return shipmentsData.map((shipment) => ({
+          ...shipment,
+          packages: packagesByShipmentId.get(shipment.id) ?? [],
+        }));
+      }),
 
   updateStatus: adminProcedure
     .input(

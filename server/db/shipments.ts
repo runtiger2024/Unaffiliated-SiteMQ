@@ -186,6 +186,17 @@ export async function getShipmentPackages(shipmentId: number) {
     .orderBy(desc(packages.createdAt));
 }
 
+export async function getShipmentPackagesByShipmentIds(shipmentIds: number[]) {
+  const uniqueIds = Array.from(new Set(shipmentIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
+  const db = await getDb();
+  if (!db || uniqueIds.length === 0) return [];
+  return db
+    .select()
+    .from(packages)
+    .where(inArray(packages.shipmentId, uniqueIds))
+    .orderBy(desc(packages.createdAt));
+}
+
 // ─── Shipment Service Items ───
 export async function listServiceItems() {
   const db = await getDb();
