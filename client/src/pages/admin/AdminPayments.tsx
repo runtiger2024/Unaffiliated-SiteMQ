@@ -30,6 +30,7 @@ export default function AdminPayments() {
   const [searchInput, setSearchInput] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
+  const [selectedPaymentIds, setSelectedPaymentIds] = useState<number[]>([]);
   const utils = trpc.useUtils();
 
   const { data: result, isLoading, isError, error: listError, refetch: refetchPayments } = trpc.admin.payments.list.useQuery({
@@ -53,8 +54,24 @@ export default function AdminPayments() {
 
   const payments = result?.data || [];
   const total = result?.total || 0;
+  const pendingVisibleIds = payments.filter((payment: any) => payment.status === "pending").map((payment: any) => payment.id);
+  const allPendingSelected = pendingVisibleIds.length > 0 && pendingVisibleIds.every((id: number) => selectedPaymentIds.includes(id));
 
   const handleSearch = () => { setSearch(searchInput); setPage(1); };
+  const toggleSelected = (id: number) => setSelectedPaymentIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+  const toggleAllPending = () => setSelectedPaymentIds(allPendingSelected ? [] : pendingVisibleIds);
+  const handleBulkStatus = async (status: "paid" | "failed") => {
+    if (!selectedPaymentIds.length) return;
+    const selectedIds = [...selectedPaymentIds];
+    const results = await Promise.allSettled(selectedIds.map((id) => updateStatusMutation.mutateAsync({ id, status })));
+    const succeeded = results.filter((result) => result.status === "fulfilled").length;
+    const failed = results.length - succeeded;
+    if (succeeded) toast.success(`已完成 ${succeeded} 筆付款${status === "paid" ? "確認" : "駁回"}`);
+    if (failed) toast.error(`${failed} 筆付款未完成，請重新整理後確認狀態。`);
+    setSelectedPaymentIds([]);
+    await utils.admin.payments.list.invalidate();
+    await utils.admin.shipments.list.invalidate();
+  };
 
   return (
     <AdminDashboardLayout>
@@ -66,6 +83,15 @@ export default function AdminPayments() {
           </div>
           <Badge variant="outline" className="text-lg px-3 py-1">共 {total} 筆</Badge>
         </div>
+
+        {selectedPaymentIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
+            <span className="text-sm font-medium">已選取 {selectedPaymentIds.length} 筆待處理付款</span>
+            <Button size="sm" onClick={() => handleBulkStatus("paid")} disabled={updateStatusMutation.isPending}>批量標記已付</Button>
+            <Button size="sm" variant="destructive" onClick={() => handleBulkStatus("failed")} disabled={updateStatusMutation.isPending}>批量駁回</Button>
+            <Button size="sm" variant="ghost" onClick={() => setSelectedPaymentIds([])} disabled={updateStatusMutation.isPending}>取消選取</Button>
+          </div>
+        )}
 
         {/* 篩選列 */}
         <div className="flex flex-wrap gap-3">
@@ -127,6 +153,12 @@ export default function AdminPayments() {
           </CardContent></Card>
         ) : (
           <div className="space-y-3">
+            {pendingVisibleIds.length > 0 && (
+              <label className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+                <input type="checkbox" checked={allPendingSelected} onChange={toggleAllPending} disabled={updateStatusMutation.isPending} />
+                全選本頁 {pendingVisibleIds.length} 筆待處理付款
+              </label>
+            )}
             {payments.map((p: any) => {
               const Icon = METHOD_ICONS[p.paymentMethod] || CreditCard;
               const status = STATUS_MAP[p.status] || { label: p.status, variant: "outline" as const };
@@ -134,6 +166,16 @@ export default function AdminPayments() {
                 <Card key={p.id} className="hover:shadow-md transition-shadow">
                   <CardContent className="p-4">
                     <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                      {p.status === "pending" && (
+                        <input
+                          type="checkbox"
+                          aria-label={`選取付款 ${p.id}`}
+                          checked={selectedPaymentIds.includes(p.id)}
+                          onChange={() => toggleSelected(p.id)}
+                          disabled={updateStatusMutation.isPending}
+                          className="mt-3 h-4 w-4"
+                        />
+                      )}
                       {/* 付款方式圖示 */}
                       <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
                         <Icon className="w-5 h-5 text-primary" />

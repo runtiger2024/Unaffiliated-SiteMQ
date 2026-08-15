@@ -701,6 +701,7 @@
 - [x] 補齊管理端包裹管理列表的 query error 顯示與手動重試操作（既有 isError、錯誤訊息與 refetch 重試已確認完整可用）
 - [x] 補齊管理端會員管理列表的 query error 顯示與手動重試操作（不以空會員清單掩蓋失敗，附高頻會員頁回歸測試；staging deploy dep-d9vuov1t0dsc738fea00 live）
 - [x] 補齊付款管理的集運單號顯示與建立日期範圍篩選（延續既有會員資訊、付款方式與搜尋；legacy 與分域契約同步，型別、專屬與完整回歸測試通過；staging deploy dep-d9vv1ubl550s73c6klng live、白名單只讀 query 驗收完成）
+- [x] 在管理端付款待審核列表加入全選與批量通過／駁回操作，並沿用既有交易、通知及退款規則（僅可選取 pending；逐筆重用 updateStatus mutation，保留交易、通知、發票與活動日誌副作用；TypeScript、專屬與完整回歸 111 通過／1 跳過、1,292 項通過）
 - [x] 新增「轉海快包裹」集運中間狀態（完成審核後、處理／裝櫃前）並實作管理端操作、客戶端顯示、批量處理與隔離驗收（僅 PENDING 可轉入；之後僅可 PROCESSING 或 CANCELLED；staging deploy dep-d9vu90tg1s2s73btid5g live、狀態與 containerDate 驗收完成）
 
 ### 測試
