@@ -29,7 +29,25 @@ interface AllowanceItem {
 
 // ─── 統計卡片 ───
 function InvoiceStatsCards() {
-  const { data: stats } = trpc.admin.invoices.stats.useQuery();
+  const { data: stats, isError, error, refetch } = trpc.admin.invoices.stats.useQuery();
+  if (isError) {
+    return (
+      <Card>
+        <CardContent className="flex flex-col items-center gap-3 py-6 text-center">
+          <AlertCircle className="h-8 w-8 text-destructive/70" />
+          <div>
+            <p className="text-sm font-medium">發票統計載入失敗</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {error.message || "暫時無法取得發票統計，請稍後再試。"}
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />重新載入
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
   if (!stats) return null;
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -132,7 +150,7 @@ export default function AdminInvoices() {
   });
 
   const utils = trpc.useUtils();
-  const { data: result, isLoading } = trpc.admin.invoices.list.useQuery({
+  const { data: result, isLoading, isError, error, refetch } = trpc.admin.invoices.list.useQuery({
     page, limit: 20,
     status: statusFilter === "all" ? undefined : statusFilter,
     search: search || undefined,
@@ -256,6 +274,21 @@ export default function AdminInvoices() {
         {/* Invoice List */}
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">載入中...</div>
+        ) : isError ? (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
+              <FileText className="h-10 w-10 text-destructive/70" />
+              <div>
+                <p className="font-medium">發票紀錄載入失敗</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {error.message || "暫時無法取得發票紀錄，請稍後再試。"}
+                </p>
+              </div>
+              <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />重新載入
+              </Button>
+            </CardContent>
+          </Card>
         ) : invoices.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">
