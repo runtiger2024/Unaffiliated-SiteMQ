@@ -1482,6 +1482,12 @@
 - [x] 以資料契約修復重新建置 Android preview APK（build `42fecdff-abee-41d5-abac-3320100e17a7` 已完成並產生 artifact）
 - [ ] 由白名單帳號在 Android 真機驗收新版 APK：使用 staging 預覽測試登入後首頁、包裹、集運單、通知與錢包摘要正常載入
 
+### Android 客戶端視覺對齊與安全區域（已核准）
+- [x] 盤點正式網站版的色彩、字級、卡片、導航與客戶端資訊層次，建立可重用的 Expo 設計 token
+- [x] 導入全域 SafeAreaProvider／SafeAreaView 與可捲動畫面容器，修復登入、首頁及所有客戶端畫面被設備通知欄遮擋的問題
+- [x] 將登入、首頁、包裹、集運單、通知、錢包與個人資料畫面重構為接近正式網站版的配色、排版、卡片與操作層次
+- [ ] 為行動端視覺與安全區域基線加入回歸測試，驗證 TypeScript、Android bundle 與新版 preview APK
+
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
 - [x] 修復 calculator.config 後端：rates_config 存的是物件，parseSetting 要正確處理 json 欄位回傳的物件（不只是字串）

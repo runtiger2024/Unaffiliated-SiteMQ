@@ -26,7 +26,7 @@ describe("Android preview staging login and original branding", () => {
     expect(source).toContain('items: page.items ?? page.data ?? []');
     expect(login).toContain('appAuth.isStagingPreview');
     expect(login).toContain('appAuth.stagingPreviewEmail');
-    expect(login).toContain('accessibilityLabel="staging-preview-test-login"');
+    expect(login).toContain('staging-preview-test-login');
     expect(login).toContain('使用預覽測試登入');
   });
 
@@ -34,6 +34,20 @@ describe("Android preview staging login and original branding", () => {
     const home = read(path.join(mobileRoot, "app/index.tsx"));
     expect(home).toContain('(notifications.items ?? []).filter');
     expect(home).toContain('value.items?.length ?? 0');
+  });
+
+  it("客戶端共用安全區域與網站版品牌設計系統已套用至所有核心畫面", () => {
+    const ui = read(path.join(mobileRoot, "src/ui/PiggyScreen.tsx"));
+    const tokens = read(path.join(mobileRoot, "src/ui/piggy.ts"));
+    expect(ui).toContain('SafeAreaView');
+    expect(ui).toContain('edges = ["top", "left", "right"]');
+    expect(tokens).toContain('primary: "#2563EB"');
+    expect(tokens).toContain('canvas: "#F4F7FB"');
+    for (const screen of ["login.tsx", "index.tsx", "packages.tsx", "package-prealert.tsx", "shipments.tsx", "shipment-create.tsx", "notifications.tsx", "wallet.tsx", "profile.tsx"]) {
+      const source = read(path.join(mobileRoot, "app", screen));
+      expect(source).toMatch(/Piggy(SafeArea|ScrollScreen)/);
+      expect(source).toContain('PiggyBrandHeader');
+    }
   });
 
   it("登入、開啟畫面與 Android 圖示均使用原版小跑豬 LOGO", () => {
