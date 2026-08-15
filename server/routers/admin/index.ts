@@ -182,28 +182,57 @@ export const adminRouter = router({
   // ─── News ───
   news: router({
     list: adminProcedure.input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) })).query(({ input }) => listAllNews(input)),
-    create: adminProcedure.input(z.object({ title: z.string().min(1), content: z.string().min(1), isImportant: z.boolean().default(false), isPublished: z.boolean().default(true) })).mutation(async ({ input }) => { const id = await createNews(input); return { id }; }),
-    update: adminProcedure.input(z.object({ id: z.number(), title: z.string().optional(), content: z.string().optional(), isImportant: z.boolean().optional(), isPublished: z.boolean().optional() })).mutation(async ({ input }) => { const { id, ...data } = input; await updateNews(id, data); return { success: true }; }),
-    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => { await deleteNews(input.id); return { success: true }; }),
+    create: adminProcedure.input(z.object({ title: z.string().min(1), content: z.string().min(1), isImportant: z.boolean().default(false), isPublished: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+      const id = await createNews(input);
+      await createActivityLog({ action: "CREATE_NEWS", targetId: String(id), details: JSON.stringify({ title: input.title, isImportant: input.isImportant, isPublished: input.isPublished }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { id };
+    }),
+    update: adminProcedure.input(z.object({ id: z.number(), title: z.string().optional(), content: z.string().optional(), isImportant: z.boolean().optional(), isPublished: z.boolean().optional() })).mutation(async ({ ctx, input }) => {
+      const { id, ...data } = input;
+      await updateNews(id, data);
+      await createActivityLog({ action: "UPDATE_NEWS", targetId: String(id), details: JSON.stringify({ title: data.title, isImportant: data.isImportant, isPublished: data.isPublished, updatedFields: Object.keys(data) }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { success: true };
+    }),
+    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
+      await deleteNews(input.id);
+      await createActivityLog({ action: "DELETE_NEWS", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { success: true };
+    }),
   }),
 
   // ─── FAQs ───
   faqs: router({
     list: adminProcedure.query(() => listAllFaqs()),
-    upsert: adminProcedure.input(z.object({ id: z.number().optional(), question: z.string().min(1), answer: z.string().min(1), order: z.number().int().default(0), isActive: z.boolean().default(true) })).mutation(async ({ input }) => { const id = await upsertFaq(input); return { id }; }),
-    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => { await deleteFaq(input.id); return { success: true }; }),
+    upsert: adminProcedure.input(z.object({ id: z.number().optional(), question: z.string().min(1), answer: z.string().min(1), order: z.number().int().default(0), isActive: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+      const id = await upsertFaq(input);
+      await createActivityLog({ action: input.id ? "UPDATE_FAQ" : "CREATE_FAQ", targetId: String(id), details: JSON.stringify({ question: input.question, order: input.order, isActive: input.isActive }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { id };
+    }),
+    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
+      await deleteFaq(input.id);
+      await createActivityLog({ action: "DELETE_FAQ", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { success: true };
+    }),
   }),
 
   // ─── Static Content ───
   staticContent: router({
     get: adminProcedure.input(z.object({ key: z.string() })).query(({ input }) => getStaticContent(input.key)),
-    upsert: adminProcedure.input(z.object({ key: z.string().min(1), title: z.string().min(1), content: z.string().min(1) })).mutation(async ({ input }) => { await upsertStaticContent(input.key, input.title, input.content); return { success: true }; }),
+    upsert: adminProcedure.input(z.object({ key: z.string().min(1), title: z.string().min(1), content: z.string().min(1) })).mutation(async ({ ctx, input }) => {
+      await upsertStaticContent(input.key, input.title, input.content);
+      await createActivityLog({ action: "UPSERT_STATIC_CONTENT", targetId: input.key, details: JSON.stringify({ title: input.title }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { success: true };
+    }),
   }),
 
   // ─── Service Items ───
   serviceItems: router({
     list: adminProcedure.query(() => listServiceItems()),
-    upsert: adminProcedure.input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), remark: z.string().optional(), isActive: z.boolean().default(true) })).mutation(async ({ input }) => { const id = await upsertServiceItem(input); return { id }; }),
+    upsert: adminProcedure.input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), remark: z.string().optional(), isActive: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+      const id = await upsertServiceItem(input);
+      await createActivityLog({ action: input.id ? "UPDATE_SERVICE_ITEM" : "CREATE_SERVICE_ITEM", targetId: String(id), details: JSON.stringify({ name: input.name, price: input.price, isActive: input.isActive }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { id };
+    }),
     delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
       await deleteServiceItem(input.id);
       await createActivityLog({ action: "DELETE_SERVICE_ITEM", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
@@ -247,13 +276,22 @@ export const adminRouter = router({
       .input(z.object({ title: z.string().min(1).max(256), message: z.string().min(1).max(5000), imageUrl: z.string().url().optional(), targetType: z.enum(["all", "specific", "level"]).default("all"), targetFilter: z.object({ level: z.string().min(1).max(32).optional() }).optional() }))
       .mutation(async ({ ctx, input }) => {
         const id = await createLineBroadcast({ ...input, sentBy: ctx.user.id });
-        await createActivityLog({ action: "CREATE_LINE_BROADCAST", targetId: String(id), details: JSON.stringify(input), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        await createActivityLog({ action: "CREATE_LINE_BROADCAST", targetId: String(id), details: JSON.stringify({ title: input.title, targetType: input.targetType, hasImage: Boolean(input.imageUrl) }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { id };
       }),
     update: adminProcedure
       .input(z.object({ id: z.number().int().positive(), title: z.string().min(1).max(256).optional(), message: z.string().min(1).max(5000).optional(), imageUrl: z.string().url().optional(), targetType: z.enum(["all", "specific", "level"]).optional(), targetFilter: z.object({ level: z.string().min(1).max(32).optional() }).optional() }))
-      .mutation(async ({ input }) => { const { id, ...data } = input; await updateLineBroadcast(id, data as any); return { success: true }; }),
-    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => { await deleteLineBroadcast(input.id); return { success: true }; }),
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...data } = input;
+        await updateLineBroadcast(id, data as any);
+        await createActivityLog({ action: "UPDATE_LINE_BROADCAST", targetId: String(id), details: JSON.stringify({ title: data.title, targetType: data.targetType, updatedFields: Object.keys(data) }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
+    delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
+      await deleteLineBroadcast(input.id);
+      await createActivityLog({ action: "DELETE_LINE_BROADCAST", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+      return { success: true };
+    }),
     send: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
