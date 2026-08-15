@@ -620,8 +620,10 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       let approved = 0,
         skipped = 0;
+      const shipments = await getShipmentsByIds(input.ids);
+      const shipmentsById = new Map(shipments.map((shipment) => [shipment.id, shipment]));
       for (const id of input.ids) {
-        const shipment = await getShipmentById(id);
+        const shipment = shipmentsById.get(id);
         if (!shipment || shipment.status !== "AWAITING_REVIEW") {
           skipped++;
           continue;
