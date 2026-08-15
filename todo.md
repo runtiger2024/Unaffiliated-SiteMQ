@@ -1593,11 +1593,11 @@
 - [x] 後端：驗證 transfer 付款方式時 proofImage 為必填（錢包 `BANK_TRANSFER` 缺少或空白 Base64 憑證直接回傳 BAD_REQUEST；集運單 submitProof 僅限 TRANSFER、有效 URL 才可轉 AWAITING_REVIEW；V95 專屬 4 項、TypeScript 與完整 113 檔／1,299 項通過、1 檔／1 項跳過；staging dep-d9vvhs3l550s73c7oni0 live，缺憑證端對端回傳 HTTP 400 且零寫入）
 
 #### 功能 10：新增「轉海快包裹」集運單狀態
-- [ ] statusMaps.ts 加入 `OCEAN_EXPRESS` 狀態（轉海快包裹）
-- [ ] 後端：batchUpdateStatus 支援 OCEAN_EXPRESS 狀態
-- [ ] 前端：管理端批量更新、狀態篩選加入此狀態
-- [ ] 後端：LINE 推播加入 OCEAN_EXPRESS 狀態通知
-- [ ] 前端：客戶端集運單狀態顯示加入此狀態
+- [x] statusMaps.ts 加入 `OCEAN_EXPRESS` 狀態（轉海快包裹），並位於已審核與裝櫃之間
+- [x] 後端：batchUpdateStatus 支援 OCEAN_EXPRESS 狀態，僅允許 PENDING 進入，海快後僅可裝櫃或取消
+- [x] 前端：管理端批量更新、狀態篩選加入此狀態
+- [x] 後端：LINE 推播加入 OCEAN_EXPRESS 狀態通知
+- [x] 前端：客戶端集運單狀態顯示加入此狀態（既有 V90 專屬 3 項與 TypeScript 檢查於本輪重新通過；完整回歸已於 V95 批次通過）
 
 #### 功能 11：錢包儲值免責聲明
 - [x] 前端：Wallet.tsx 儲值按鈕加入免責聲明彈窗（勾選同意後才能繼續；條款載入前不可同意；彈窗關閉或儲值視窗關閉後清除本次同意狀態；提交函式另有二次防護）
