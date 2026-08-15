@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import { useState, useRef } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
@@ -100,6 +101,15 @@ function AdminShipmentsContent() {
 
   const [batchStatusTarget, setBatchStatusTarget] = useState<string>("");
   const [batchContainerDate, setBatchContainerDate] = useState<string>("");
+  const [batchProgress, setBatchProgress] = useState<{
+    total: number;
+    completed: number;
+    succeeded: number;
+    failed: Array<{ id: number; message: string }>;
+    stopped: boolean;
+  } | null>(null);
+  const [isBatchUpdateRunning, setIsBatchUpdateRunning] = useState(false);
+  const stopBatchUpdateRef = useRef(false);
   const { data: feeReasonsData } = trpc.admin.settings.get.useQuery({ key: "fee_adjust_reasons" });
   const feeAdjustPresets: string[] = (() => {
     try {
@@ -108,14 +118,61 @@ function AdminShipmentsContent() {
       return Array.isArray(arr) && arr.length > 0 ? arr : ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"];
     } catch { return ["超重補收", "尺寸重新計算", "體積計費調整", "偏遠地區加收", "特殊包裹加收", "客戶申請調整"]; }
   })();
-  const batchUpdateStatusMutation = trpc.admin.shipments.batchUpdateStatus.useMutation({
-    onSuccess: (result) => {
-      toast.success(`已更新 ${result.updated} 筆集運單狀態${result.skipped > 0 ? `，${result.skipped} 筆未找到已跳過` : ""}`);
-      setSelectedIds([]); setSelectMode(false); setBatchStatusTarget("");
-      utils.admin.shipments.list.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
+  const batchSingleStatusMutation = trpc.admin.shipments.updateStatus.useMutation();
+
+  const runBatchStatusUpdate = async (status: "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED") => {
+    const ids = [...selectedIds];
+    const total = ids.length;
+    if (total === 0) return;
+
+    stopBatchUpdateRef.current = false;
+    setIsBatchUpdateRunning(true);
+    let completed = 0;
+    let succeeded = 0;
+    const failed: Array<{ id: number; message: string }> = [];
+    const updateProgress = (stopped = false) => setBatchProgress({ total, completed, succeeded, failed: [...failed], stopped });
+    updateProgress();
+
+    for (const id of ids) {
+      if (stopBatchUpdateRef.current) break;
+      try {
+        await batchSingleStatusMutation.mutateAsync({
+          id,
+          status,
+          containerDate: status === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
+        });
+        succeeded++;
+      } catch (error) {
+        failed.push({ id, message: error instanceof Error ? error.message : "狀態更新失敗" });
+      } finally {
+        completed++;
+        updateProgress();
+      }
+    }
+
+    const stopped = stopBatchUpdateRef.current && completed < total;
+    updateProgress(stopped);
+    setIsBatchUpdateRunning(false);
+    stopBatchUpdateRef.current = false;
+    const remainingIds = ids.slice(completed);
+    const retryIds = [...failed.map((item) => item.id), ...remainingIds];
+    setSelectedIds(retryIds);
+    if (retryIds.length === 0) {
+      setSelectMode(false);
+      setBatchStatusTarget("");
+    }
+    await Promise.all([
+      utils.admin.shipments.list.invalidate(),
+      utils.admin.badgeCounts.invalidate(),
+    ]);
+    if (stopped) {
+      toast.message(`已停止後續處理：完成 ${completed}/${total} 筆，保留 ${retryIds.length} 筆供後續處理`);
+    } else if (failed.length > 0) {
+      toast.error(`完成 ${succeeded}/${total} 筆；${failed.length} 筆失敗，可檢視原因後重試`);
+    } else {
+      toast.success(`已完成更新 ${succeeded}/${total} 筆集運單狀態`);
+    }
+  };
 
   const [overdueDays, setOverdueDays] = useState(3);
   const [showOverduePanel, setShowOverduePanel] = useState(false);
@@ -229,7 +286,7 @@ function AdminShipmentsContent() {
       {/* Batch Actions */}
       {items.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
-          <Button variant="outline" size="sm" onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); }}>
+          <Button variant="outline" size="sm" disabled={isBatchUpdateRunning} onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); setBatchProgress(null); }}>
             {selectMode ? "取消選取" : "批量操作"}
           </Button>
           {selectMode && (
@@ -249,7 +306,7 @@ function AdminShipmentsContent() {
               <Button
                 size="sm"
                 className="bg-green-600 hover:bg-green-700 text-white"
-                disabled={selectedIds.length === 0 || batchApproveMutation.isPending}
+                disabled={selectedIds.length === 0 || batchApproveMutation.isPending || isBatchUpdateRunning}
                 onClick={() => {
                   const awaitingIds = selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW");
                   if (awaitingIds.length === 0) { toast.error("所選集運單中沒有待審核狀態的訂單"); return; }
@@ -291,27 +348,24 @@ function AdminShipmentsContent() {
                 <Button
                   size="sm"
                   className="bg-violet-600 hover:bg-violet-700 text-white h-8 text-xs"
-                  disabled={selectedIds.length === 0 || !batchStatusTarget || batchUpdateStatusMutation.isPending}
+                  disabled={selectedIds.length === 0 || !batchStatusTarget || isBatchUpdateRunning}
                   onClick={() => {
                     const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", CUSTOMS_INSPECTION: "海關查驗", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達", CANCELLED: "已取消" };
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
-                    if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
-                      batchUpdateStatusMutation.mutate({
-                        ids: selectedIds,
-                        status: batchStatusTarget as "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED",
-                        containerDate: batchStatusTarget === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
-                      });
+                    if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知並顯示處理進度。` : "系統將發送通知給客戶。"}`)) {
+                      void runBatchStatusUpdate(batchStatusTarget as "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED");
+                    }
                   }}
                 >
-                  {batchUpdateStatusMutation.isPending ? (
-                    <><Loader2 className="h-3 w-3 animate-spin mr-1" />處理中…</>
+                  {isBatchUpdateRunning ? (
+                    <><Loader2 className="h-3 w-3 animate-spin mr-1" />更新中…</>
                   ) : `確認 (${selectedIds.length})`}
                 </Button>
               </div>
               <Button
                 variant="destructive" size="sm"
-                disabled={selectedIds.length === 0 || batchDeleteMutation.isPending}
+                disabled={selectedIds.length === 0 || batchDeleteMutation.isPending || isBatchUpdateRunning}
                 onClick={() => {
                   if (confirm(`確定要批量删除 ${selectedIds.length} 筆集運單？未取消的集運單將自動取消並退款，包裹將退回已入倉狀態。`)) {
                     batchDeleteMutation.mutate({ ids: selectedIds });
@@ -323,7 +377,7 @@ function AdminShipmentsContent() {
               </Button>
               <Button
                 variant="outline" size="sm"
-                disabled={selectedIds.length === 0}
+                disabled={selectedIds.length === 0 || isBatchUpdateRunning}
                 className="border-blue-300 text-blue-700 hover:bg-blue-50"
                 onClick={() => {
                   if (selectedIds.length > 50) {
@@ -337,6 +391,31 @@ function AdminShipmentsContent() {
                 <Printer className="h-3 w-3 mr-1" />
                 列印報關清單 ({selectedIds.length})
               </Button>
+              {batchProgress && (
+                <div className="w-full max-w-xl rounded-md border border-violet-200 bg-violet-50/60 px-3 py-2 space-y-1.5" role="status" aria-live="polite">
+                  <div className="flex items-center justify-between gap-2 text-xs text-violet-900">
+                    <span className="font-medium">
+                      {isBatchUpdateRunning ? `正在更新 ${batchProgress.completed}/${batchProgress.total} 筆…` : batchProgress.stopped ? `已停止於 ${batchProgress.completed}/${batchProgress.total} 筆` : `批量更新完成：${batchProgress.completed}/${batchProgress.total} 筆`}
+                    </span>
+                    {isBatchUpdateRunning ? (
+                      <Button type="button" size="sm" variant="outline" className="h-6 text-xs border-violet-300" onClick={() => { stopBatchUpdateRef.current = true; }}>
+                        目前完成後停止
+                      </Button>
+                    ) : (
+                      <span>成功 {batchProgress.succeeded} 筆／失敗 {batchProgress.failed.length} 筆</span>
+                    )}
+                  </div>
+                  <Progress value={(batchProgress.completed / batchProgress.total) * 100} className="h-2" />
+                  {batchProgress.failed.length > 0 && (
+                    <details className="text-xs text-destructive">
+                      <summary className="cursor-pointer">檢視 {batchProgress.failed.length} 筆失敗原因</summary>
+                      <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                        {batchProgress.failed.map((item) => <li key={item.id}>#{item.id}：{item.message}</li>)}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              )}
             </>
           )}
           {/* Overdue Reminder Button */}

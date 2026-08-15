@@ -1567,7 +1567,9 @@
 - [x] 修復：PWA service worker 曾以快取優先策略保留舊版首頁與動態模組，導致隔離 staging 的 AdminShipments 動態匯入版本混用；已升級至 `run-piggy-v2`、移除首頁預快取、讓頁面與 `/assets/` 採網路優先，且不快取 SPA fallback HTML（V95 專屬 3 項、TypeScript 與完整 118 檔／1,316 項通過、1 檔／1 項跳過；staging dep-da007d7lk1mc73eq9irg live，重新載入後集運單管理、react-to-print 預覽與控制正常，零業務寫入）
 
 #### 功能 5：批量狀態更新進度條
-- [ ] 前端：批量更新時顯示「正在更新 X/N 筆...」進度提示（分批呼叫 API）
+- [x] 前端：批量更新時顯示「正在更新 X/N 筆...」進度提示（逐筆呼叫 API，使用既有 Progress 元件顯示百分比）
+- [x] 前端：逐筆重用既有 `admin.shipments.updateStatus` mutation，保留每筆通知、海快狀態限制與活動日誌規則
+- [x] 前端：顯示成功／失敗筆數與可辨識失敗原因，並可在目前請求完成後停止後續處理；失敗與未處理集運單保留選取供重試（V95 專屬 3 項、TypeScript 與完整 119 檔／1,319 項通過、1 檔／1 項跳過）
 
 #### 功能 6：快選按鈕自訂管理
 - [ ] 後端：新增 `admin.settings.getFeeAdjustReasons` 和 `upsertFeeAdjustReasons` procedure
