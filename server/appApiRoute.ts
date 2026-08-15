@@ -6,6 +6,8 @@ import { listNotifications, markAllNotificationsRead, markNotificationRead } fro
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
 import { shipmentsRouter } from "./routers/shipments";
+import { recipientsRouter } from "./routers/recipients";
+import { walletRouter } from "./routers/wallet";
 import { storagePut } from "./storage";
 
 const appApiRouter = Router();
@@ -181,6 +183,51 @@ appApiRouter.get("/api/v1/wallet", async (req, res) => {
   const wallet = await getOrCreateWallet((req as any).appUser.id);
   const transactionPage = await listTransactions(wallet.id, { page, limit });
   ok(res, { ...wallet, transactions: transactionPage }, { page, limit });
+});
+appApiRouter.post("/api/v1/wallet/deposit", async (req, res) => {
+  try {
+    const caller = walletRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const created = await caller.deposit(req.body ?? {});
+    ok(res, created);
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "儲值申請失敗");
+  }
+});
+appApiRouter.get("/api/v1/recipients", async (req, res) => {
+  try {
+    const caller = recipientsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.list());
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "無法載入常用收件人");
+  }
+});
+appApiRouter.post("/api/v1/recipients", async (req, res) => {
+  try {
+    const caller = recipientsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.create(req.body ?? {}));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "建立常用收件人失敗");
+  }
+});
+appApiRouter.patch("/api/v1/recipients/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "收件人資料無效");
+  try {
+    const caller = recipientsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.update({ ...(req.body ?? {}), id }));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "更新常用收件人失敗");
+  }
+});
+appApiRouter.delete("/api/v1/recipients/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "收件人資料無效");
+  try {
+    const caller = recipientsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.delete({ id }));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "刪除常用收件人失敗");
+  }
 });
 appApiRouter.get("/api/v1/notifications", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);

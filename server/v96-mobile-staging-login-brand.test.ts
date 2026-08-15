@@ -77,7 +77,7 @@ describe("Android preview staging login and original branding", () => {
     const apiClient = read(path.join(mobileRoot, "src/api/client.ts"));
     const calculator = read(path.join(mobileRoot, "app/calculator.tsx"));
     expect(apiClient).toContain('trpcMutation<SeaQuote>("calculator.calculateSea"');
-    expect(calculator).toContain("比較重量與材積費用後取較高者");
+    expect(calculator).toContain("每件比較重量費與材積費後取較高者");
     expect(calculator).toContain("超長費");
     expect(calculator).toContain("超重費");
     expect(calculator).toContain("公式：尺寸材積才數");
@@ -90,6 +90,56 @@ describe("Android preview staging login and original branding", () => {
     expect(profile).toContain('router.push("/shipments")');
     expect(profile).toContain('router.push("/notifications")');
     expect(profile).toContain('router.push("/package-prealert")');
+    expect(profile).toContain('router.push("/recipients")');
+  });
+
+  it("App 品類色彩與備註沿用正式網站管理後台的 category color、description 與排序設定", () => {
+    const tokenSource = read(path.join(mobileRoot, "src/ui/piggy.ts"));
+    const client = read(path.join(mobileRoot, "src/api/client.ts"));
+    const home = read(path.join(mobileRoot, "app/index.tsx"));
+    const calculator = read(path.join(mobileRoot, "app/calculator.tsx"));
+    expect(tokenSource).toContain("export const categoryTheme");
+    expect(client).toContain("description?: string");
+    expect(client).toContain("categoryOrder?: string[]");
+    expect(home).toContain("categoryTheme(key, value?.color)");
+    expect(home).toContain("value?.description");
+    expect(calculator).toContain("categoryTheme(key, category?.color)");
+    expect(calculator).toContain("category?.description");
+  });
+
+  it("包裹狀態、試算 CBM 模式與計費依據均以中文清楚呈現", () => {
+    const labels = read(path.join(mobileRoot, "src/lib/statusLabels.ts"));
+    const packages = read(path.join(mobileRoot, "app/packages.tsx"));
+    const calculator = read(path.join(mobileRoot, "app/calculator.tsx"));
+    expect(labels).toContain('PENDING: "待入庫"');
+    expect(labels).toContain('RECEIVED: "已入庫"');
+    expect(packages).toContain("packageStatusLabel(item.status)");
+    expect(calculator).toContain('"輸入體積（CBM）"');
+    expect(calculator).toContain('calcMethod: "cbm"');
+    expect(calculator).toContain("本商品以重量費計費");
+    expect(calculator).toContain("本商品以材積費計費");
+  });
+
+  it("錢包充值與常用收件人使用 owner-bound App API，並保留免責聲明、憑證、偏遠地區與集運帶入流程", () => {
+    const appApi = read(path.join(projectRoot, "server/appApiRoute.ts"));
+    const client = read(path.join(mobileRoot, "src/api/client.ts"));
+    const deposit = read(path.join(mobileRoot, "app/wallet-deposit.tsx"));
+    const recipients = read(path.join(mobileRoot, "app/recipients.tsx"));
+    const shipmentCreate = read(path.join(mobileRoot, "app/shipment-create.tsx"));
+    expect(appApi).toContain('"/api/v1/wallet/deposit"');
+    expect(appApi).toContain('"/api/v1/recipients"');
+    expect(client).toContain('walletDepositDisclaimer');
+    expect(client).toContain('createWalletDeposit');
+    expect(client).toContain('createRecipient');
+    expect(client).toContain('detectRemoteArea');
+    expect(deposit).toContain("充值免責聲明");
+    expect(deposit).toContain("proofImageBase64");
+    expect(recipients).toContain("偏遠地區");
+    expect(recipients).toContain('selectForShipment');
+    expect(shipmentCreate).toContain('router.push("/recipients?selectForShipment=1")');
+    expect(shipmentCreate).toContain("resolveRemoteArea");
+    expect(shipmentCreate).toContain("deliveryLocationRate: remoteRate");
+    expect(shipmentCreate).toContain("deliveryLocationName: remoteName");
   });
 
   it("登入、開啟畫面與 Android 圖示均使用原版小跑豬 LOGO", () => {
