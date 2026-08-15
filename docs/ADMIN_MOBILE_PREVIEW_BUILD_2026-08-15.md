@@ -71,3 +71,15 @@ Android 真機回報掃碼版安裝後閃退。診斷發現該管理端使用 Ex
 | Completed at | 2026-08-15T20:00:46.937Z |
 | APK artifact | https://expo.dev/artifacts/eas/khSeap9WXjHouCDfLctb0AwUcscPLv2GreDjQYeZacg.apk |
 | Scope | 其他系統設定依功能中文化、用途／影響／填寫說明、全螢幕直接表單、取消與儲存確認 |
+
+## 會員直接操作、總覽導向與職務權限版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `5d857b0`（管理端本機提交；GitHub 遠端 token 尚未能推送） |
+| Staging backend deployment | 2026-08-15 20:15 GMT+8（live，僅隔離 staging） |
+| Preview build ID | `442914c1-3587-4b01-b2e7-d9d8768c95ed` |
+| Final status | Finished |
+| Completed at | 2026-08-15T20:27:40.528Z |
+| APK artifact | https://expo.dev/artifacts/eas/bi2O6IhsIm3kejN_UOgc9TLTE5p1p35NNkieAh1JIac.apk |
+| Scope | 會員卡直接明細、總覽中文統計與待處理導向、職務建立／模組選擇／帳號指派，以及後端模組權限閘門 |
