@@ -116,6 +116,10 @@
 
 2026-08-15 已部署 `dep-d9vvvjjl550s73c8pefg` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `8f6e98fe`。以白名單管理員對包裹列表執行只讀查詢，當前 100 筆資料中沒有已設定 `billingCategory` 的包裹，故無法在不建立測試資料的前提下取得實際英文代碼的畫面截圖。中文映射的單元測試、TypeScript 與完整回歸均通過；本輪未新增、修改或刪除隔離業務資料，正式環境未變更。
 
+## 管理端列印與 PWA 動態資產驗收
+
+2026-08-15 已部署 `dep-da007d7lk1mc73eq9irg` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `b33b3c3a`。新版 service worker 已提供 `run-piggy-v2`，確認快取策略包含導覽與 `/assets/` 的網路優先規則。白名單管理員重新載入後，管理端集運單頁與 145 筆既有集運單清單正常載入，不再出現動態匯入失敗；開啟第一筆集運單的列印／報關預覽後，系統 LOGO、收件人表格、包裹空資料說明、日期與「列印」控制均正常呈現。本輪沒有點擊實際列印、未修改集運單或其他隔離業務資料；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
