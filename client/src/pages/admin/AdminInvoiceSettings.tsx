@@ -261,12 +261,13 @@ export default function AdminInvoiceSettings() {
             <Card className="border-blue-200 dark:border-blue-900 bg-blue-50/50 dark:bg-blue-950/20">
               <CardContent className="p-4 text-sm text-blue-800 dark:text-blue-200 space-y-1">
                 <p className="font-semibold">光茂 API 認證說明</p>
-                <p>每次 API 請求需在 HTTP Header 中帶入：</p>
+                <p>每次簽名 API 請求會以表單格式傳送：</p>
                 <ul className="list-disc list-inside space-y-0.5 text-xs mt-1">
-                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">CompanyId</code>：公司統一編號（8 碼）</li>
-                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">AppKey</code>：光茂提供的 App Key</li>
+                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">application/x-www-form-urlencoded</code>：請求內容格式</li>
+                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">invoice</code>：公司統一編號（8 碼）</li>
+                  <li><code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">data</code>、<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">time</code>、<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">sign</code>：系統會以 App Key 計算 <code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">md5(data + time + App Key)</code></li>
                 </ul>
-                <p className="text-xs mt-1">API Base URL：<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">https://invoice-api.amego.tw</code></p>
+                <p className="text-xs mt-1">系統會自動同步官方時間以維持時間戳記誤差；API Base URL：<code className="bg-blue-100 dark:bg-blue-900 px-1 rounded">https://invoice-api.amego.tw</code></p>
               </CardContent>
             </Card>
           </TabsContent>

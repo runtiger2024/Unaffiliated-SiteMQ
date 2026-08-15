@@ -1610,6 +1610,7 @@
 - [x] 完善發票 API：加入伺服器時間查詢（`/json/time）`，提供 `admin.invoices.amegoServerTime` 管理員 procedure
 - [x] 可靠性：以官方 `/json/time` GET 回應計算五分鐘快取的時間偏移，避免 API 規定的 ±60 秒時差造成簽名請求失敗；同步失敗安全退回本機時間
 - [x] 可靠性：發票列表查詢僅限管理員，驗證 YYYYMMDD 日期、20–500 筆上限與 1–10,000 頁範圍（V95 專屬 4 項、TypeScript 與完整 123 檔／1,333 項通過、1 檔／1 項跳過；官方規格記錄於 docs/AMEGO_API_INTEGRATION_NOTES.md）
+- [x] 修復：AdminInvoiceSettings 的 API 認證說明曾誤稱 HTTP Header（CompanyId + AppKey）；已同步為官方 `application/x-www-form-urlencoded`、invoice／data／time／sign 與 `md5(data + time + App Key)` 規格，並說明系統自動時間同步（V95 專屬 5 項、TypeScript 與完整 123 檔／1,334 項通過、1 檔／1 項跳過）
 
 #### 功能 13：LINE 管理員推播開關
 - [x] 後端：LINE 推播邏輯加入管理員推播功能（推播給有綁定 LINE 的管理員）

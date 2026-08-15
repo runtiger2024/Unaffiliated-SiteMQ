@@ -37,4 +37,10 @@ describe("V95：Amego 發票 API 與自動開立設定可靠性", () => {
     expect(settingsSource).toContain("skipNextEffect.current = true");
     expect(settingsSource).toContain("utils.admin.settings.list.invalidate()");
   });
+
+  it("管理端認證說明與官方表單簽名規格一致，不再誤導為 HTTP Header 認證", () => {
+    expect(settingsSource).toContain("application/x-www-form-urlencoded");
+    expect(settingsSource).toContain("md5(data + time + App Key)");
+    expect(settingsSource).not.toContain("需在 HTTP Header 中帶入");
+  });
 });
