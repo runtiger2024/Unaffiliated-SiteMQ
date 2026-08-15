@@ -1455,6 +1455,12 @@
 - [x] 後端：LINE 廣播更新與刪除建立活動日誌，既有建立日誌不再保存完整廣播正文
 - [x] 安全性：活動日誌僅保存可追溯的識別、標題、欄位與開關資訊，不保存內容正文、FAQ 回答或廣播訊息（V95 專屬 3 項、TypeScript 與完整 124 檔／1,337 項通過、1 檔／1 項跳過；staging dep-da014s7lk1mc73esgpv0 live，操作日誌頁與篩選控制正常、零內容寫入）
 
+### App 上架前發布設定整備
+- [x] 補回受版本控制的 `/home/ubuntu/piggy-mobile/eas.json`，提供 development、preview、production profiles 與 production 自動遞增版本；preview 固定隔離 staging、production 明確正式 API
+- [x] 驗證 Expo public config、iOS／Android／Web export、TypeScript 與 production profile 可被解析（iOS、Android、Web 靜態 bundle 均成功匯出）
+- [x] 更新商店上架清單，區分已完成技術項目與需 Apple／Google 帳號持有人完成的項目
+- [x] 建立私有行動端來源儲存庫並將 `/home/ubuntu/piggy-mobile` 的 Expo 原始碼、EAS 設定與上架檢查清單納入版本控制（`runtiger2024/piggy-mobile`，initial commit `bdaaf95` 已推送至 main）
+
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
 - [x] 修復 calculator.config 後端：rates_config 存的是物件，parseSetting 要正確處理 json 欄位回傳的物件（不只是字串）
