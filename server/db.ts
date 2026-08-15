@@ -1388,12 +1388,14 @@ export async function updatePayment(id: number, data: Partial<InsertPayment>) {
   await db.update(payments).set({ ...data, updatedAt: new Date() }).where(eq(payments.id, id));
 }
 
-export async function listPayments(opts: { page: number; limit: number; status?: string; userId?: number; relatedType?: string; search?: string }) {
+export async function listPayments(opts: { page: number; limit: number; status?: string; userId?: number; relatedType?: string; search?: string; startDate?: string; endDate?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(payments.status, opts.status as any));
   if (opts.userId) conds.push(eq(payments.userId, opts.userId));
   if (opts.relatedType) conds.push(eq(payments.relatedType, opts.relatedType as any));
+  if (opts.startDate) conds.push(gte(payments.createdAt, new Date(`${opts.startDate}T00:00:00.000`)));
+  if (opts.endDate) conds.push(lte(payments.createdAt, new Date(`${opts.endDate}T23:59:59.999`)));
   if (opts.search) {
     const s = opts.search.trim();
     conds.push(or(
@@ -1401,6 +1403,7 @@ export async function listPayments(opts: { page: number; limit: number; status?:
       sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
       sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
       sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`,
+      like(shipments.shipmentNo, `%${s}%`),
     ));
   }
   const where = conds.length > 0 ? and(...conds) : undefined;
@@ -1428,13 +1431,15 @@ export async function listPayments(opts: { page: number; limit: number; status?:
       userEmail: users.email,
       userMemberNo: users.memberNo,
       userPhone: users.phone,
+      shipmentNo: shipments.shipmentNo,
     }).from(payments)
       .leftJoin(users, eq(payments.userId, users.id))
+      .leftJoin(shipments, and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipments.id)))
       .where(where)
       .orderBy(desc(payments.createdAt))
       .limit(opts.limit)
       .offset((opts.page - 1) * opts.limit),
-    db.select({ count: count() }).from(payments).leftJoin(users, eq(payments.userId, users.id)).where(where),
+    db.select({ count: count() }).from(payments).leftJoin(users, eq(payments.userId, users.id)).leftJoin(shipments, and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipments.id))).where(where),
   ]);
   return { data: rows, total: tot[0]?.count ?? 0 };
 }

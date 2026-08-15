@@ -371,7 +371,7 @@ export const adminRouter = router({
 
   // ─── Payments ───
   payments: router({
-    list: adminProcedure.input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional() })).query(({ input }) => listPayments(input)),
+    list: adminProcedure.input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })).query(({ input }) => listPayments(input)),
     getById: adminProcedure.input(z.object({ id: z.number() })).query(({ input }) => getPaymentById(input.id)),
     updateStatus: adminProcedure
       .input(z.object({ id: z.number(), status: z.enum(["pending", "paid", "failed", "refunded", "expired"]) }))

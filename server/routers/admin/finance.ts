@@ -468,6 +468,8 @@ export const financeRouter = router({
           status: z.string().optional(),
           relatedType: z.string().optional(),
           search: z.string().optional(),
+          startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         })
       )
       .query(({ input }) => listPayments(input)),

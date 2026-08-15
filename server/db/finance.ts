@@ -1,4 +1,4 @@
-import { eq, and, desc, sql, like, or, count, gte, isNotNull, ne } from "drizzle-orm";
+import { eq, and, desc, sql, like, or, count, gte, lte, isNotNull, ne } from "drizzle-orm";
 import {
   wallets,
   transactions,
@@ -279,6 +279,8 @@ export async function listPayments(opts: {
   userId?: number;
   relatedType?: string;
   search?: string;
+  startDate?: string;
+  endDate?: string;
 }) {
   const db = await getDb();
   if (!db) return { data: [], total: 0 };
@@ -286,6 +288,8 @@ export async function listPayments(opts: {
   if (opts.status) conds.push(eq(payments.status, opts.status as any));
   if (opts.userId) conds.push(eq(payments.userId, opts.userId));
   if (opts.relatedType) conds.push(eq(payments.relatedType, opts.relatedType as any));
+  if (opts.startDate) conds.push(gte(payments.createdAt, new Date(`${opts.startDate}T00:00:00.000`)));
+  if (opts.endDate) conds.push(lte(payments.createdAt, new Date(`${opts.endDate}T23:59:59.999`)));
   if (opts.search) {
     const s = opts.search.trim();
     conds.push(
@@ -293,7 +297,8 @@ export async function listPayments(opts: {
         like(payments.merchantTradeNo, `%${s}%`),
         sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
         sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
-        sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`
+        sql`UPPER(${users.email}) LIKE UPPER(${`%${s}%`})`,
+        like(shipments.shipmentNo, `%${s}%`)
       )
     );
   }
@@ -323,9 +328,11 @@ export async function listPayments(opts: {
         userEmail: users.email,
         userMemberNo: users.memberNo,
         userPhone: users.phone,
+        shipmentNo: shipments.shipmentNo,
       })
       .from(payments)
       .leftJoin(users, eq(payments.userId, users.id))
+      .leftJoin(shipments, and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipments.id)))
       .where(where)
       .orderBy(desc(payments.createdAt))
       .limit(opts.limit)
@@ -334,6 +341,7 @@ export async function listPayments(opts: {
       .select({ count: count() })
       .from(payments)
       .leftJoin(users, eq(payments.userId, users.id))
+      .leftJoin(shipments, and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipments.id)))
       .where(where),
   ]);
   return { data: rows, total: tot[0]?.count ?? 0 };

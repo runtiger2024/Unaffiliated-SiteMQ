@@ -28,6 +28,8 @@ export default function AdminPayments() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const utils = trpc.useUtils();
 
   const { data: result, isLoading, isError, error: listError, refetch: refetchPayments } = trpc.admin.payments.list.useQuery({
@@ -35,6 +37,8 @@ export default function AdminPayments() {
     status: statusFilter === "all" ? undefined : statusFilter,
     relatedType: typeFilter === "all" ? undefined : typeFilter,
     search: search || undefined,
+    startDate: startDate || undefined,
+    endDate: endDate || undefined,
   });
 
   const updateStatusMutation = trpc.admin.payments.updateStatus.useMutation({
@@ -97,8 +101,10 @@ export default function AdminPayments() {
               <SelectItem value="furniture">傢俱訂單</SelectItem>
             </SelectContent>
           </Select>
-          {(search || statusFilter !== "all" || typeFilter !== "all") && (
-            <Button variant="ghost" size="sm" onClick={() => { setSearch(""); setSearchInput(""); setStatusFilter("all"); setTypeFilter("all"); setPage(1); }}>
+          <Input type="date" aria-label="開始日期" value={startDate} onChange={(e) => { setStartDate(e.target.value); setPage(1); }} className="w-[150px]" />
+          <Input type="date" aria-label="結束日期" value={endDate} onChange={(e) => { setEndDate(e.target.value); setPage(1); }} className="w-[150px]" />
+          {(search || statusFilter !== "all" || typeFilter !== "all" || startDate || endDate) && (
+            <Button variant="ghost" size="sm" onClick={() => { setSearch(""); setSearchInput(""); setStatusFilter("all"); setTypeFilter("all"); setStartDate(""); setEndDate(""); setPage(1); }}>
               <RefreshCw className="w-4 h-4 mr-1" /> 清除篩選
             </Button>
           )}
@@ -141,7 +147,7 @@ export default function AdminPayments() {
                           <Badge variant={status.variant}>{status.label}</Badge>
                           <Badge variant="outline" className="bg-muted/50">
                             {RELATED_TYPE_LABELS[p.relatedType] || p.relatedType}
-                            {p.relatedId && ` #${p.relatedId}`}
+                            {p.relatedType === "shipment" && p.shipmentNo ? `：${p.shipmentNo}` : p.relatedId ? ` #${p.relatedId}` : ""}
                           </Badge>
                         </div>
 
