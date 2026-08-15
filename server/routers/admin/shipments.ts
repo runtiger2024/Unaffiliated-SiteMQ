@@ -16,6 +16,7 @@ import {
   listAllShipments,
   getShipmentById,
   getShipmentsByIds,
+  getUsersByIds,
   updateShipment,
   deleteShipment,
   getShipmentPackages,
@@ -667,8 +668,12 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       let updated = 0;
       const skipped: number[] = [];
+      const shipments = await getShipmentsByIds(input.ids);
+      const shipmentsById = new Map(shipments.map((shipment) => [shipment.id, shipment]));
+      const users = await getUsersByIds(Array.from(new Set(shipments.map((shipment) => shipment.userId))));
+      const usersById = new Map(users.map((user) => [user.id, user]));
       const tasks = input.ids.map(async (id) => {
-        const shipment = await getShipmentById(id);
+        const shipment = shipmentsById.get(id);
         if (!shipment) {
           skipped.push(id);
           return;
@@ -695,7 +700,7 @@ export const shipmentsRouter = router({
           type: "SHIPMENT",
           link: "/dashboard/shipments",
         });
-        const userRecord = await getUserById(shipment.userId);
+        const userRecord = usersById.get(shipment.userId);
         if (userRecord?.lineUserId) {
           const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${SHIPMENT_STATUS_LABELS[input.status] || input.status}\n\n${SHIPMENT_STATUS_MESSAGES[input.status] ?? ""}\n\n請登入系統查看詳情。`;
           sendLinePush({

@@ -133,7 +133,7 @@ export async function getUsersByIds(ids: number[]) {
   const db = await getDb();
   if (!db || uniqueIds.length === 0) return [];
   return db
-    .select({ id: users.id, name: users.name, memberNo: users.memberNo })
+    .select({ id: users.id, name: users.name, memberNo: users.memberNo, lineUserId: users.lineUserId })
     .from(users)
     .where(inArray(users.id, uniqueIds));
 }
