@@ -20,6 +20,8 @@ import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_
 import type { ShipmentDetail, PaginatedResponse, Recipient } from "@/types/shipment";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { jsPDF } from "jspdf";
+import html2canvas from "html2canvas";
 
 // ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
 
@@ -1332,6 +1334,8 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
   const { t } = useLanguage();
   const [retryConfirmOpen, setRetryConfirmOpen] = useState(false);
   const [retryType, setRetryType] = useState<"ecpay" | "newebpay" | null>(null);
+  const [pdfGenerating, setPdfGenerating] = useState(false);
+  const pdfContentRef = useRef<HTMLDivElement>(null);
 
   const handleRetryClick = (type: "ecpay" | "newebpay") => {
     setRetryType(type);
@@ -1358,6 +1362,39 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       toast.success("虛擬帳號已複製");
     } catch {
       toast.error("無法複製帳號，請長按或手動選取後複製");
+    }
+  };
+
+  const handleDownloadFeePdf = async () => {
+    const content = pdfContentRef.current;
+    if (!content || pdfGenerating) return;
+    setPdfGenerating(true);
+    try {
+      const canvas = await html2canvas(content, {
+        backgroundColor: "#ffffff",
+        scale: 2,
+        useCORS: true,
+        logging: false,
+      });
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+      const margin = 10;
+      const contentWidth = 190;
+      const pageContentHeight = 277;
+      const imageHeight = (canvas.height * contentWidth) / canvas.width;
+      const image = canvas.toDataURL("image/png");
+      let renderedHeight = 0;
+      while (renderedHeight < imageHeight) {
+        if (renderedHeight > 0) pdf.addPage();
+        pdf.addImage(image, "PNG", margin, margin - renderedHeight, contentWidth, imageHeight, undefined, "FAST");
+        renderedHeight += pageContentHeight;
+      }
+      pdf.save(`${detail.shipmentNo}-費用明細.pdf`);
+      toast.success("費用明細 PDF 已開始下載");
+    } catch (error) {
+      console.error("[shipment-pdf] Failed to generate fee statement", error);
+      toast.error("PDF 產生失敗，請改用列印明細或稍後再試");
+    } finally {
+      setPdfGenerating(false);
     }
   };
 
@@ -1571,9 +1608,13 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
               <span className="text-sm text-muted-foreground">總費用</span>
               <div className="flex items-center gap-2">
                 <span className="text-xl font-bold text-primary">NT$ {Number(detail.totalCost).toLocaleString()}</span>
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-foreground" onClick={handlePrintPdf} title="列印/下載費用明細">
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-foreground" onClick={handleDownloadFeePdf} disabled={pdfGenerating} title="下載費用明細 PDF">
+                  {pdfGenerating ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <FileDown className="h-3.5 w-3.5 mr-1" />}
+                  <span className="text-xs">PDF</span>
+                </Button>
+                <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-foreground" onClick={handlePrintPdf} title="列印費用明細">
                   <Printer className="h-3.5 w-3.5 mr-1" />
-                  <span className="text-xs">明細</span>
+                  <span className="text-xs">列印</span>
                 </Button>
               </div>
             </div>
@@ -1911,6 +1952,48 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       ) : detail.status === "PENDING_PAYMENT" && (
         <ProofUploadSection detail={detail} proofInputRef={proofInputRef} proofUploading={proofUploading} onUploadProof={onUploadProof} />
       )}
+
+      <div ref={pdfContentRef} aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[760px] bg-white p-8 text-slate-900">
+        <div className="border-b-2 border-slate-900 pb-4">
+          <h2 className="text-center text-2xl font-bold">小跑豬物流－集運單費用明細</h2>
+          <div className="mt-3 grid grid-cols-2 gap-x-8 gap-y-1 text-sm">
+            <p>集運單號：<strong>{detail.shipmentNo}</strong></p>
+            <p>產生日期：{new Date().toLocaleDateString("zh-TW")}</p>
+            <p>收件人：{detail.recipientName}</p>
+            <p>聯絡電話：{detail.phone}</p>
+            <p className="col-span-2">收件地址：{detail.shippingAddress}</p>
+          </div>
+        </div>
+
+        <section className="mt-5">
+          <h3 className="border-l-4 border-primary pl-2 text-lg font-bold">包裹明細</h3>
+          <table className="mt-2 w-full border-collapse text-xs">
+            <thead><tr className="bg-slate-100 text-left"><th className="border p-2">物流編號</th><th className="border p-2">商品名稱</th><th className="border p-2 text-right">件數</th><th className="border p-2 text-right">費用</th></tr></thead>
+            <tbody>
+              {(detail.packages ?? []).map((pkg: any) => {
+                const entries = detail.breakdownJson?.packages?.filter((item: any) => item.trackingNumber === pkg.trackingNumber) ?? [];
+                const amount = entries.reduce((sum: number, item: any) => sum + Number(item.rawFee ?? item.finalFee ?? 0), 0) || Number(pkg.totalCalculatedFee ?? 0);
+                return <tr key={pkg.id ?? pkg.trackingNumber}><td className="border p-2 font-mono">{pkg.trackingNumber || "－"}</td><td className="border p-2">{pkg.productName || "未命名商品"}</td><td className="border p-2 text-right">{pkg.quantity ?? 1}</td><td className="border p-2 text-right">NT$ {amount.toLocaleString()}</td></tr>;
+              })}
+              {(detail.packages?.length ?? 0) === 0 && <tr><td className="border p-2 text-center text-slate-500" colSpan={4}>目前沒有可列出的包裹明細</td></tr>}
+              {detail.breakdownJson?.surcharges?.map((surcharge: any, index: number) => <tr key={`pdf-surcharge-${index}`}><td className="border p-2" colSpan={3}>{surcharge.name}</td><td className={`border p-2 text-right ${surcharge.amount < 0 ? "text-green-700" : ""}`}>{surcharge.amount < 0 ? "-" : "+"}NT$ {Math.abs(Number(surcharge.amount ?? 0)).toLocaleString()}</td></tr>)}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="mt-5 ml-auto w-[55%]">
+          <h3 className="border-l-4 border-primary pl-2 text-lg font-bold">費用總計</h3>
+          <div className="mt-2 space-y-1 border p-3 text-sm">
+            {detail.breakdownJson?.baseFreight != null && <div className="flex justify-between"><span>基本運費</span><span>NT$ {Number(detail.breakdownJson.baseFreight).toLocaleString()}</span></div>}
+            {Number(detail.breakdownJson?.deliveryFee ?? 0) > 0 && <div className="flex justify-between"><span>配送費用</span><span>NT$ {Number(detail.breakdownJson?.deliveryFee).toLocaleString()}</span></div>}
+            {Number(detail.breakdownJson?.additionalServicesFee ?? 0) > 0 && <div className="flex justify-between"><span>加值服務費</span><span>NT$ {Number(detail.breakdownJson?.additionalServicesFee).toLocaleString()}</span></div>}
+            {Number(detail.pointsDiscount ?? 0) > 0 && <div className="flex justify-between text-green-700"><span>積分折抵</span><span>-NT$ {Number(detail.pointsDiscount).toLocaleString()}</span></div>}
+            {Number((detail as any).paymentSurcharge ?? 0) > 0 && <div className="flex justify-between"><span>金流手續費</span><span>+NT$ {Number((detail as any).paymentSurcharge).toLocaleString()}</span></div>}
+            <div className="mt-2 flex justify-between border-t pt-2 text-base font-bold"><span>實付金額</span><span>NT$ {(Number(detail.totalCost ?? 0) + Number((detail as any).paymentSurcharge ?? 0)).toLocaleString()}</span></div>
+          </div>
+        </section>
+        <p className="mt-6 text-center text-xs text-slate-500">本費用明細由系統自動產生，如有疑問請聯繫客服。</p>
+      </div>
 
       <p className="text-xs text-muted-foreground">
         建立時間：{new Date(detail.createdAt).toLocaleString("zh-TW")}

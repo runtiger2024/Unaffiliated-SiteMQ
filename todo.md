@@ -1324,9 +1324,9 @@
 - [x] 原規劃的 window.print 已升級為 react-to-print，以 contentRef 隔離列印內容並支援 A4 自動分頁
 
 ### 3. 客戶端集運單費用明細 PDF 下載
-- [ ] 後端擴充 shipments.list 回傳 breakdownJson 欄位
-- [ ] 客戶端集運單列表/詳情加入「下載費用明細」按鈕
-- [ ] 使用 jsPDF 在前端生成 PDF（公司資訊、集運單號、收件人、包裹清單、費用逐項明細、總計）
+- [x] 後端：以 owner-bound `shipments.getById` 詳情回傳 breakdownJson，避免在集運單列表擴大敏感費用資料負載
+- [x] 客戶端集運單詳情加入「下載費用明細 PDF」按鈕（由列表的檢視詳情入口開啟後使用）
+- [x] 使用 jsPDF 與 html2canvas 在前端生成可保留繁體中文的多頁 PDF（集運單號、收件人、包裹清單、加價、費用逐項明細與實付總計；V95 專屬 3 項、TypeScript 與完整 127 檔／1,346 項通過、1 檔／1 項跳過）
 
 ### 4. 管理後台儀表板本月新增會員趨勢圖
 - [ ] 後端新增 admin.dashboard.memberTrend query（回傳本月每日新增會員數）
@@ -1344,9 +1344,9 @@
 - [x] 原規劃的 window.print 已升級為 react-to-print 內容引用與自動分頁實作
 
 ### 3. 客戶端集運單費用明細 PDF 下載
-- [ ] 後端擴充 shipments.list 回傳 breakdownJson 欄位
-- [ ] 客戶端集運單加入下載費用明細按鈕
-- [ ] 使用 jsPDF 在前端生成 PDF
+- [x] 後端：owner-bound 集運單詳情回傳 breakdownJson，避免列表放大費用資料負載
+- [x] 客戶端集運單詳情加入下載費用明細 PDF 按鈕
+- [x] 使用 jsPDF 與 html2canvas 生成多頁繁體中文費用明細 PDF
 
 ### 4. 管理後台儀表板本月新增會員趨勢圖
 - [ ] 後端新增 admin.dashboard.memberTrend query
