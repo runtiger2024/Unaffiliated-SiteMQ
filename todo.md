@@ -1474,19 +1474,20 @@
 - [x] 修復 Android preview 無法完成 Email OTP 驗證的 staging 登入設定：staging 白名單測試登入可發放 App Bearer token，維持 Email 外寄隔離與 production 封鎖
 - [x] 將 Expo App 的登入畫面與 Android 開啟畫面改用小跑豬原版 LOGO，維持原始比例
 - [x] 建立新版 Android preview APK（build `cf117741-648d-4dc2-aa3c-e8c8c26d9570`；APK artifact 已產生）
-- [ ] 使用白名單帳號在 Android 真機重新驗收 staging 測試登入、登入頁與開啟畫面品牌資產
+- [x] 使用白名單帳號在 Android 真機重新驗收 staging 測試登入、登入頁與開啟畫面品牌資產（使用者確認可操作）
 - [x] 修復 Android preview 真機登入頁在 STAGING_MODE 已啟用時未呈現「使用預覽測試登入」入口：改用 Expo 可靜態注入的直接 public env 讀取，並以隔離 staging API URL 作安全備援；staging 改顯示預填白名單帳號的單一主要登入按鈕，完整 Vitest 132 檔／1,356 項與 Android bundle 標記驗證通過
 - [x] 以入口可見性修復重新建置 Android preview APK（build `201f1ac9-3b67-48b4-a9ae-bc55db15f970` 已完成並產生 artifact）
-- [ ] 由白名單帳號在 Android 真機驗收新版 APK 的預填帳號、單一「使用預覽測試登入」按鈕、登入成功與開啟畫面品牌資產
+- [x] 由白名單帳號在 Android 真機驗收新版 APK 的預填帳號、單一「使用預覽測試登入」按鈕、登入成功與開啟畫面品牌資產（使用者確認可操作）
 - [x] 修復 Android preview 點選「使用預覽測試登入」後顯示「暫時無法連線」的資料契約錯配：staging 測試登入、App `/api/v1/me` 及首頁四個資料 endpoint 均確認 HTTP 200；App 將 server 的 `{ data: [] }` 分頁正規化為畫面所需的 `{ items: [] }`，避免首頁在登入後因 `items` 未定義誤顯示連線失敗（Expo TypeScript、Android bundle 與專屬 5 項回歸通過）
 - [x] 以資料契約修復重新建置 Android preview APK（build `42fecdff-abee-41d5-abac-3320100e17a7` 已完成並產生 artifact）
-- [ ] 由白名單帳號在 Android 真機驗收新版 APK：使用 staging 預覽測試登入後首頁、包裹、集運單、通知與錢包摘要正常載入
+- [x] 由白名單帳號在 Android 真機驗收新版 APK：使用 staging 預覽測試登入後首頁、包裹、集運單、通知與錢包摘要正常載入（使用者確認可操作）
 
 ### Android 客戶端視覺對齊與安全區域（已核准）
 - [x] 盤點正式網站版的色彩、字級、卡片、導航與客戶端資訊層次，建立可重用的 Expo 設計 token
 - [x] 導入全域 SafeAreaProvider／SafeAreaView 與可捲動畫面容器，修復登入、首頁及所有客戶端畫面被設備通知欄遮擋的問題
 - [x] 將登入、首頁、包裹、集運單、通知、錢包與個人資料畫面重構為接近正式網站版的配色、排版、卡片與操作層次
-- [ ] 為行動端視覺與安全區域基線加入回歸測試，驗證 TypeScript、Android bundle 與新版 preview APK
+- [x] 為行動端視覺與安全區域基線加入 9 項回歸測試，驗證 Expo TypeScript、Android bundle 與新版 preview APK（build `2af938d5-7b67-4781-9517-20c7e633abb1` 已完成）
+- [ ] 由白名單帳號在 Android 真機驗收新版網站式介面的安全區域、頂部通知欄避讓、藍白配色、卡片排版與核心流程操作
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）

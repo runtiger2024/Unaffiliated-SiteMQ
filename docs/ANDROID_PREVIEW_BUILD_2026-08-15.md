@@ -48,3 +48,15 @@ The app now accesses `EXPO_PUBLIC_STAGING_MODE` directly, with the isolated stag
 | APK artifact | https://expo.dev/artifacts/eas/iR1mk8ybGvFx23Qq11JucxHhhNTvGwajBQZw2eVwYWk.apk |
 
 This rebuild adds App API page normalization so the staging `{ data: [...] }` response is converted to the Expo screen contract `{ items: [...] }`. It prevents the home screen from treating successful post-login API responses as a generic connection failure.
+
+## 網站版視覺與 Safe Area 對齊版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `2a59fe3` |
+| Expo build ID | `2af938d5-7b67-4781-9517-20c7e633abb1` |
+| Build profile | `preview`（隔離 staging） |
+| Final status | Finished |
+| Completed at | 2026-08-15T14:15:32.925Z |
+| APK artifact | https://expo.dev/artifacts/eas/3sof7jGiyYgRHtLQfQBTAeivL_AXuKmVXy5_dZySOYc.apk |
+| Scope | 網站版藍白設計 token、品牌頁首、圓角卡片、核心畫面重構，以及 SafeArea／可捲動容器避免通知欄遮擋 |
