@@ -1574,7 +1574,7 @@
 #### 功能 6：快選按鈕自訂管理
 - [x] 後端：複用既有 `admin.settings.get` 與設定 upsert procedure，以 `fee_adjust_reasons` 設定 key 儲存常用原因，無需新增重複端點
 - [x] 前端：管理端系統設定頁加入「費用調整常用原因管理」分頁，可新增、刪除、還原預設、阻擋重複並儲存
-- [x] 前端：費用調整彈窗的快選按鈕改為從 DB 讀取，點選後填入／累加費用調整備註（V95 專屬 3 項、TypeScript 與完整 120 檔／1,322 項通過、1 檔／1 項跳過）
+- [x] 前端：費用調整彈窗的快選按鈕改為從 DB 讀取，點選後填入／累加費用調整備註（V95 專屬 3 項、TypeScript 與完整 120 檔／1,322 項通過、1 檔／1 項跳過；staging dep-da00entg1s2s73c24h50 live，六項快選與新增、刪除、重設、儲存控制正常，零設定寫入）
 
 #### 功能 7：Cloudinary 設定頁面
 - [ ] 後端：新增 Cloudinary 設定相關 procedure（get/upsert/test）
