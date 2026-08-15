@@ -50,6 +50,48 @@ describe("Android preview staging login and original branding", () => {
     }
   });
 
+  it("App 底部主導覽提供首頁、包裹、運費試算、通知與會員中心的一鍵切換", () => {
+    const nav = read(path.join(mobileRoot, "src/ui/PiggyBottomNav.tsx"));
+    const shell = read(path.join(mobileRoot, "src/ui/PiggyScreen.tsx"));
+    expect(nav).toContain('{ label: "首頁", route: "/"');
+    expect(nav).toContain('{ label: "包裹", route: "/packages"');
+    expect(nav).toContain('{ label: "試算", route: "/calculator"');
+    expect(nav).toContain('{ label: "通知", route: "/notifications"');
+    expect(nav).toContain('{ label: "會員", route: "/profile"');
+    expect(shell).toContain("showBottomNav");
+    expect(shell).toContain("PiggyBottomNav");
+  });
+
+  it("首頁的倉庫與收費資訊使用會員編號和正式網站設定，不硬編碼費率", () => {
+    const appApi = read(path.join(projectRoot, "server/appApiRoute.ts"));
+    const apiClient = read(path.join(mobileRoot, "src/api/client.ts"));
+    const home = read(path.join(mobileRoot, "app/index.tsx"));
+    expect(appApi).toContain("memberNo: u.memberNo");
+    expect(apiClient).toContain('trpcQuery<CalculatorConfig>("calculator.config")');
+    expect(home).toContain("小跑豬＋${memberNo}");
+    expect(home).toContain("config?.warehouseInfo");
+    expect(home).toContain("config?.rates?.categories");
+  });
+
+  it("運費試算復用正式網站 calculateSea API，顯示重量與材積取高、附加費和公式", () => {
+    const apiClient = read(path.join(mobileRoot, "src/api/client.ts"));
+    const calculator = read(path.join(mobileRoot, "app/calculator.tsx"));
+    expect(apiClient).toContain('trpcMutation<SeaQuote>("calculator.calculateSea"');
+    expect(calculator).toContain("比較重量與材積費用後取較高者");
+    expect(calculator).toContain("超長費");
+    expect(calculator).toContain("超重費");
+    expect(calculator).toContain("公式：尺寸材積才數");
+  });
+
+  it("會員中心整合會員編號、錢包、集運、通知與包裹預報入口", () => {
+    const profile = read(path.join(mobileRoot, "app/profile.tsx"));
+    expect(profile).toContain("我的會員編號");
+    expect(profile).toContain('router.push("/wallet")');
+    expect(profile).toContain('router.push("/shipments")');
+    expect(profile).toContain('router.push("/notifications")');
+    expect(profile).toContain('router.push("/package-prealert")');
+  });
+
   it("登入、開啟畫面與 Android 圖示均使用原版小跑豬 LOGO", () => {
     const login = read(path.join(mobileRoot, "app/login.tsx"));
     const appConfig = JSON.parse(read(path.join(mobileRoot, "app.json")));
