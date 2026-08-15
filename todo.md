@@ -1818,7 +1818,7 @@
 - [x] server/routers/admin/content.ts
 - [x] server/routers/admin/line.ts（抽取 lineBroadcast 的 list、getById、create、update、delete、send、linkedUsers、sendTest，保持既有 tRPC 契約與活動日誌）
 - [x] server/routers/admin/index.ts：統一組裝各分域 router（現行入口，取代舊 admin.ts）
-- [x] 安全性：LINE 廣播發送改由分域 router 管理，發送前強制套用 staging 外部副作用護欄，避免直接 fetch 繞過隔離規則（V96 專屬 3 項、活動日誌專屬 3 項、TypeScript 與完整 125 檔／1,340 項通過、1 檔／1 項跳過）
+- [x] 安全性：LINE 廣播發送改由分域 router 管理，發送前強制套用 staging 外部副作用護欄，避免直接 fetch 繞過隔離規則（V96 專屬 3 項、活動日誌專屬 3 項、TypeScript 與完整 125 檔／1,340 項通過、1 檔／1 項跳過；staging dep-da019h67bikc73e87oug live，廣播清單與 116 位綁定會員統計正常，零推播寫入與零外部發送）
 
 ### TypeScript 錯誤修復（34 個）
 - [x] AdminShipments.tsx（已通過 TypeScript 檢查）

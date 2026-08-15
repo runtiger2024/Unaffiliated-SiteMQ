@@ -148,6 +148,10 @@
 
 2026-08-15 已部署 `dep-da014s7lk1mc73esgpv0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `94b09b55`。白名單管理員開啟「操作日誌」頁，操作類型與日期篩選控制正常載入；隔離資料庫目前沒有既有活動紀錄。為不新增新聞、FAQ、靜態內容、服務項目或 LINE 廣播的測試寫入，本輪僅執行零寫入介面驗收；新增活動日誌覆蓋與正文保護由 3 項專屬單元測試驗證。正式環境未變更。
 
+## V96 LINE router 分域與廣播護欄驗收
+
+2026-08-15 已部署 `dep-da019h67bikc73e87oug` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `63054a11`。白名單管理員開啟 LINE 廣播管理頁，顯示 116 位已綁定 LINE 會員、新增推播控制與空的推播紀錄清單，確認抽取後的 list 與 linkedUsers procedures 可正常讀取。驗收未新增、編輯或發送推播；廣播 send 的 staging 外部副作用護欄由專屬單元測試驗證。正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
