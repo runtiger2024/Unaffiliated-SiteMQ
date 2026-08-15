@@ -1594,8 +1594,8 @@
 - [ ] 前端：客戶端集運單狀態顯示加入此狀態
 
 #### 功能 11：錢包儲值免責聲明
-- [ ] 前端：Wallet.tsx 儲值按鈕加入免責聲明彈窗（勾選同意後才能繼續）
-- [ ] 後端：複用現有 `public.getDisclaimer` API 或新增錢包專用免責聲明
+- [x] 前端：Wallet.tsx 儲值按鈕加入免責聲明彈窗（勾選同意後才能繼續；條款載入前不可同意；彈窗關閉或儲值視窗關閉後清除本次同意狀態；提交函式另有二次防護）
+- [x] 後端：新增錢包專用 `public.getWalletDepositDisclaimer` API，讀取可配置的 `wallet_deposit_disclaimer_clauses` 並提供安全預設條款；管理端系統設定新增「儲值聲明」分頁可編輯、增刪與儲存（V95 專屬 4 項、TypeScript 與完整 114 檔／1,303 項通過、1 檔／1 項跳過）
 
 #### 功能 12：修復發票自動開立設定 + 完善 Amego API
 - [ ] 修復 Amego API 請求格式（改為 application/x-www-form-urlencoded + time + sign MD5 簽名）

@@ -26,6 +26,15 @@ const TX_TYPE_MAP: Record<string, { label: string; icon: any; color: string }> =
   POINTS_EARN: { label: "積分退還", icon: ArrowDownRight, color: "text-purple-600" },
 };
 
+const DEFAULT_WALLET_DEPOSIT_DISCLAIMER_CLAUSES = [
+  { num: 1, text: "錢包餘額僅限消費使用，不可提現或轉出至任何外部帳戶。" },
+  { num: 2, text: "儲值後不可轉讓給其他帳號，也不可用於任何商業目的。" },
+  { num: 3, text: "儲值金額不可兌換現金，亦不計息。" },
+  { num: 4, text: "帳號停用時，未使用餘額依本公司服務條款處理，不保證退款。" },
+  { num: 5, text: "儲值實際入帳時間依審核流程而定，一般為 1 至 3 個工作日。" },
+  { num: 6, text: "本公司保留對儲值金額進行審核的權利，如發現異常儲值將不予入帳。" },
+];
+
 // TX_STATUS_MAP imported from @/lib/statusMaps
 
 export default function Wallet() {
@@ -43,6 +52,7 @@ function WalletContent() {
   const [showDeposit, setShowDeposit] = useState(false);
   const [showDisclaimerDialog, setShowDisclaimerDialog] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
+  const [depositDisclaimerAccepted, setDepositDisclaimerAccepted] = useState(false);
   const [depositMethod, setDepositMethod] = useState<"BANK_TRANSFER" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("BANK_TRANSFER");
   const [depositAmount, setDepositAmount] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
@@ -76,6 +86,10 @@ function WalletContent() {
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   const { data: transactions, isLoading: txLoading } = trpc.wallet.transactions.useQuery({ page, limit: 20, type: txFilter }, { enabled: walletEnabled });
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" }, { enabled: walletEnabled });
+  const { data: walletDisclaimerData, isLoading: walletDisclaimerLoading } = trpc.public.getWalletDepositDisclaimer.useQuery(undefined, { enabled: walletEnabled });
+  const walletDisclaimerClauses = walletDisclaimerData?.clauses?.length
+    ? walletDisclaimerData.clauses
+    : DEFAULT_WALLET_DEPOSIT_DISCLAIMER_CLAUSES;
 
   // Redirect if wallet is disabled
   useEffect(() => {
@@ -200,6 +214,13 @@ function WalletContent() {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     const amount = fd.get("amount") as string;
+
+    if (!depositDisclaimerAccepted) {
+      toast.error("請先閱讀並同意儲值免責聲明");
+      setShowDeposit(false);
+      setShowDisclaimerDialog(true);
+      return;
+    }
 
     if (depositMethod === "BANK_TRANSFER" && !proofFile) {
       toast.error("銀行轉帳儲值必須先上傳轉帳憑證截圖");
@@ -338,15 +359,18 @@ function WalletContent() {
                   </DialogHeader>
                   <div className="space-y-4">
                     <div className="bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4 text-sm">
-                      <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">請仔細閱讀以下暉款：</p>
-                      <ol className="text-amber-700 dark:text-amber-300 space-y-2 text-xs list-decimal list-inside">
-                        <li>錢包餘額<strong>僅限消費使用</strong>，不可提現或轉出至任何外部帳戶</li>
-                        <li>儲値後<strong>不可轉讓</strong>給其他帳號，也不可用於任何商業目的</li>
-                        <li>儲値金額<strong>不可兌換現金</strong>，亦不計息</li>
-                        <li>帳號停用時，未使用餘額依本公司服務條款處理，不保證退款</li>
-                        <li>儲値實際入帳時間依審核流程而定，一般為 1-3 個工作日</li>
-                        <li>本公司保留對儲値金額進行審核的權利，如發現異常儲値將不予入帳</li>
-                      </ol>
+                      <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">請仔細閱讀以下條款：</p>
+                      {walletDisclaimerLoading ? (
+                        <div className="flex items-center justify-center py-5 text-xs text-amber-700">
+                          <Loader2 className="h-4 w-4 animate-spin mr-2" />載入條款中...
+                        </div>
+                      ) : (
+                        <ol className="text-amber-700 dark:text-amber-300 space-y-2 text-xs list-decimal list-inside">
+                          {walletDisclaimerClauses.map((clause: { num: number; text: string }, index: number) => (
+                            <li key={`${clause.num}-${index}`}>{clause.text}</li>
+                          ))}
+                        </ol>
+                      )}
                     </div>
                     <div className="flex items-start gap-3 p-3 border rounded-lg">
                       <Checkbox
@@ -362,10 +386,11 @@ function WalletContent() {
                     <div className="flex gap-2 justify-end">
                       <Button variant="outline" onClick={() => setShowDisclaimerDialog(false)}>{t("取消")}</Button>
                       <Button
-                        disabled={!disclaimerAgreed}
+                        disabled={!disclaimerAgreed || walletDisclaimerLoading}
                         onClick={() => {
                           setShowDisclaimerDialog(false);
                           setDisclaimerAgreed(false);
+                          setDepositDisclaimerAccepted(true);
                           setShowDeposit(true);
                         }}
                       >
@@ -376,9 +401,9 @@ function WalletContent() {
                 </DialogContent>
               </Dialog>
 
-              <Dialog open={showDeposit} onOpenChange={(o) => { setShowDeposit(o); if (!o) { setProofFile(null); setProofPreview(null); } }}>
+              <Dialog open={showDeposit} onOpenChange={(o) => { setShowDeposit(o); if (!o) { setProofFile(null); setProofPreview(null); setDepositDisclaimerAccepted(false); } }}>
                 <DialogTrigger asChild>
-                  <Button size="sm" onClick={(e) => { e.preventDefault(); setShowDisclaimerDialog(true); }}><Plus className="h-4 w-4 mr-1" />儲値</Button>
+                  <Button size="sm" onClick={(e) => { e.preventDefault(); setDepositDisclaimerAccepted(false); setDisclaimerAgreed(false); setShowDisclaimerDialog(true); }}><Plus className="h-4 w-4 mr-1" />儲値</Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
                   <DialogHeader><DialogTitle>錢包儲值</DialogTitle></DialogHeader>

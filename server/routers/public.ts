@@ -477,6 +477,23 @@ export const publicRouter = router({
       const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
       return { clauses: Array.isArray(val) ? val : DEFAULT_CLAUSES };
     }),
+
+  // 錢包儲值免責聲明（公開，客戶開始儲值前顯示）
+  getWalletDepositDisclaimer: publicProcedure
+    .query(async () => {
+      const DEFAULT_WALLET_DEPOSIT_CLAUSES = [
+        { num: 1, text: "錢包餘額僅限消費使用，不可提現或轉出至任何外部帳戶。" },
+        { num: 2, text: "儲值後不可轉讓給其他帳號，也不可用於任何商業目的。" },
+        { num: 3, text: "儲值金額不可兌換現金，亦不計息。" },
+        { num: 4, text: "帳號停用時，未使用餘額依本公司服務條款處理，不保證退款。" },
+        { num: 5, text: "儲值實際入帳時間依審核流程而定，一般為 1 至 3 個工作日。" },
+        { num: 6, text: "本公司保留對儲值金額進行審核的權利，如發現異常儲值將不予入帳。" },
+      ];
+      const raw = await getSettingByKey("wallet_deposit_disclaimer_clauses");
+      if (!raw?.value) return { clauses: DEFAULT_WALLET_DEPOSIT_CLAUSES };
+      const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
+      return { clauses: Array.isArray(val) && val.length > 0 ? val : DEFAULT_WALLET_DEPOSIT_CLAUSES };
+    }),
 });
 
 // ─── 修改密碼（需登入）─── 放在 authRouter 中，這裡僅做重設密碼（透過 email OTP 驗證後）

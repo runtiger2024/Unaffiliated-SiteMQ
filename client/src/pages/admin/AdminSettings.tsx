@@ -160,6 +160,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
           <TabsTrigger value="smtp" className="text-xs gap-1"><Mail className="h-3.5 w-3.5" />Email 設定</TabsTrigger>
           <TabsTrigger value="disclaimer" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />免責聲明</TabsTrigger>
+          <TabsTrigger value="wallet_disclaimer" className="text-xs gap-1"><Wallet className="h-3.5 w-3.5" />儲值聲明</TabsTrigger>
           <TabsTrigger value="fee_reasons" className="text-xs gap-1"><Settings className="h-3.5 w-3.5" />費用調整原因</TabsTrigger>
           <TabsTrigger value="cloudinary" className="text-xs gap-1"><Cloud className="h-3.5 w-3.5" />Cloudinary</TabsTrigger>
           <TabsTrigger value="push_templates" className="text-xs gap-1"><MessageSquare className="h-3.5 w-3.5" />LINE 推播模板</TabsTrigger>
@@ -761,6 +762,9 @@ function AdminSettingsContent() {
         <TabsContent value="disclaimer">
           <DisclaimerSettingsTab />
         </TabsContent>
+        <TabsContent value="wallet_disclaimer">
+          <WalletDepositDisclaimerSettingsTab />
+        </TabsContent>
         <TabsContent value="fee_reasons">
           <FeeAdjustReasonsTab allSettings={allSettings} saveSection={saveSection} isPending={upsertMutation.isPending} />
         </TabsContent>
@@ -1093,6 +1097,96 @@ function DisclaimerSettingsTab() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+const DEFAULT_WALLET_DEPOSIT_CLAUSES = [
+  { num: 1, text: "錢包餘額僅限消費使用，不可提現或轉出至任何外部帳戶。" },
+  { num: 2, text: "儲值後不可轉讓給其他帳號，也不可用於任何商業目的。" },
+  { num: 3, text: "儲值金額不可兌換現金，亦不計息。" },
+  { num: 4, text: "帳號停用時，未使用餘額依本公司服務條款處理，不保證退款。" },
+  { num: 5, text: "儲值實際入帳時間依審核流程而定，一般為 1 至 3 個工作日。" },
+  { num: 6, text: "本公司保留對儲值金額進行審核的權利，如發現異常儲值將不予入帳。" },
+];
+
+function WalletDepositDisclaimerSettingsTab() {
+  const [clauses, setClauses] = useState<{ num: number; text: string }[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const query = trpc.admin.settings.get.useQuery({ key: "wallet_deposit_disclaimer_clauses" });
+  const upsertMutation = trpc.admin.settings.upsert.useMutation({
+    onSuccess: () => toast.success("儲值免責聲明已儲存"),
+    onError: (e: any) => toast.error(e.message),
+  });
+
+  useEffect(() => {
+    if (query.isLoading) return;
+    if (query.data?.value) {
+      try {
+        const value = typeof query.data.value === "string" ? JSON.parse(query.data.value) : query.data.value;
+        if (Array.isArray(value) && value.length > 0) {
+          setClauses(value);
+          setLoaded(true);
+          return;
+        }
+      } catch {}
+    }
+    setClauses(DEFAULT_WALLET_DEPOSIT_CLAUSES);
+    setLoaded(true);
+  }, [query.isLoading, query.data?.value]);
+
+  const updateClause = (index: number, text: string) => {
+    setClauses((current) => current.map((clause, idx) => idx === index ? { ...clause, text } : clause));
+  };
+
+  const removeClause = (index: number) => {
+    setClauses((current) => current.filter((_, idx) => idx !== index).map((clause, idx) => ({ ...clause, num: idx + 1 })));
+  };
+
+  const save = () => {
+    const normalized = clauses.map((clause, index) => ({ num: index + 1, text: clause.text.trim() }));
+    if (normalized.some((clause) => !clause.text)) {
+      toast.error("每一條儲值免責聲明都必須填寫內容");
+      return;
+    }
+    upsertMutation.mutate({
+      key: "wallet_deposit_disclaimer_clauses",
+      value: normalized,
+      category: "legal",
+      group: "法律聲明",
+      type: "json",
+      description: "客戶開始錢包儲值前顯示的免責聲明條款",
+    });
+  };
+
+  if (!loaded) {
+    return <div className="flex justify-center py-12 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin mr-2" />載入設定中...</div>;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2"><Wallet className="h-5 w-5 text-primary" />錢包儲值免責聲明</CardTitle>
+        <CardDescription>客戶每次點選儲值時必須閱讀並勾選同意，才可進入付款與轉帳憑證流程。修改後立即對後續儲值生效。</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-3">
+          {clauses.map((clause, index) => (
+            <div key={index} className="flex gap-2 items-start group">
+              <div className="flex-shrink-0 w-7 h-7 rounded-full bg-primary/10 text-primary text-xs font-bold flex items-center justify-center mt-1">{index + 1}</div>
+              <Textarea value={clause.text} onChange={(event) => updateClause(index, event.target.value)} rows={3} className="flex-1 text-sm resize-none" placeholder={`第 ${index + 1} 條儲值條款內容...`} />
+              <Button variant="ghost" size="icon" className="flex-shrink-0 h-7 w-7 mt-1 text-muted-foreground hover:text-destructive" onClick={() => removeClause(index)} disabled={clauses.length <= 1}>
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2 pt-2 border-t">
+          <Button variant="outline" size="sm" onClick={() => setClauses((current) => [...current, { num: current.length + 1, text: "" }])}><Plus className="h-4 w-4 mr-1" />新增條款</Button>
+          <Button variant="outline" size="sm" onClick={() => setClauses(DEFAULT_WALLET_DEPOSIT_CLAUSES)}>還原預設</Button>
+          <Button onClick={save} disabled={upsertMutation.isPending} className="ml-auto">{upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Save className="h-4 w-4 mr-1" />}儲存儲值聲明</Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
