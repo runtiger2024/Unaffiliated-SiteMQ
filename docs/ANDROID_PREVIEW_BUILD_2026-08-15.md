@@ -1,0 +1,22 @@
+# Android Preview Build Tracking — 2026-08-15
+
+## Scope
+
+This internal Android preview build packages the staging-only App token test-login path and the original RunPiggy logo for the login screen, splash screen, and Android adaptive icon. It does not publish to Google Play and it does not target the production API.
+
+## Build
+
+| Field | Value |
+| --- | --- |
+| Expo build ID | `cf117741-648d-4dc2-aa3c-e8c8c26d9570` |
+| Build profile | `preview` |
+| API target | `https://runpiggy-staging.onrender.com` |
+| Staging flag | `EXPO_PUBLIC_STAGING_MODE=true` |
+| Final status | Finished |
+| Completed at | 2026-08-15T12:44:42.914Z |
+| APK artifact | https://expo.dev/artifacts/eas/zBierfR3CyvDozorQQcKEw3Qufj8ZsBB5DyBr8xoVD8.apk |
+| Build page | https://expo.dev/accounts/runpiggy/projects/piggy-mobile/builds/cf117741-648d-4dc2-aa3c-e8c8c26d9570 |
+
+## Verified Pre-Build Checks
+
+The web TypeScript check, dedicated four-test staging-login and brand suite, Expo TypeScript check, public config validation, and Android static bundle export all passed before build upload. The isolated staging backend deployment `dep-da05kr5g1s2s73ccvolg` reached `live` and the staging root returned HTTP 200.
