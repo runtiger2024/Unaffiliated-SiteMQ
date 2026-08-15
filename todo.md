@@ -1551,7 +1551,7 @@
 
 #### 功能 2：全站計費類型中文化
 - [x] 建立 `BILLING_CATEGORY_MAP` 常數（英文 key → 中文顯示名稱），並提供 `billingCategoryLabel` 安全備援
-- [x] 全站所有顯示計費類型的地方改用中文顯示（倉庫查找、客戶包裹分箱與集運費用預覽均改用共用映射；V95 專屬 3 項、TypeScript 與完整 116 檔／1,310 項通過、1 檔／1 項跳過）
+- [x] 全站所有顯示計費類型的地方改用中文顯示（倉庫查找、客戶包裹分箱與集運費用預覽均改用共用映射；V95 專屬 3 項、TypeScript 與完整 116 檔／1,310 項通過、1 檔／1 項跳過；staging dep-d9vvvjjl550s73c8pefg live，僅有 0 筆含 billingCategory 的既有資料，故保留零寫入驗收）
 
 #### 功能 3：付款管理詳細資訊
 - [ ] DB：`listPayments` 加入 JOIN users 取得會員名稱、Email
