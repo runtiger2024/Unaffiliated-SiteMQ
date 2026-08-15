@@ -28,7 +28,7 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   PROCESSING: "已裝櫃",
   IN_WAREHOUSE: "已入庫",
   SHIPPED: "已出貨",
-  OCEAN_EXPRESS: "海快包裹",
+  OCEAN_EXPRESS: "轉海快包裹",
   PENDING: "待處理",
   RECEIVED: "已入庫",
   DELIVERING: "配送中",

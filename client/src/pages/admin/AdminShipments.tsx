@@ -299,7 +299,7 @@ function AdminShipmentsContent() {
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知，請稍候等候。` : "系統將發送通知給客戶。"}`))
                       batchUpdateStatusMutation.mutate({
                         ids: selectedIds,
-                        status: batchStatusTarget as "PENDING" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED",
+                        status: batchStatusTarget as "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED",
                         containerDate: batchStatusTarget === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
                       });
                   }}

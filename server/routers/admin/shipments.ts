@@ -100,6 +100,12 @@ export const shipmentsRouter = router({
       }
 
       const shipmentBefore = await getShipmentById(id);
+      if (input.status === "OCEAN_EXPRESS" && shipmentBefore?.status !== "PENDING") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "僅已審核的集運單可轉入海快包裹" });
+      }
+      if (shipmentBefore?.status === "OCEAN_EXPRESS" && input.status && !["PROCESSING", "CANCELLED"].includes(input.status)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "轉海快包裹後須先裝櫃，或取消集運單" });
+      }
       const feeChanged =
         input.totalCost !== undefined &&
         shipmentBefore &&
@@ -649,7 +655,7 @@ export const shipmentsRouter = router({
     .input(
       z.object({
         ids: z.array(z.number()).min(1).max(200),
-        status: z.enum(["PENDING", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED", "CANCELLED"]),
+        status: z.enum(["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED", "CANCELLED"]),
         containerDate: z.string().optional(),
       })
     )
@@ -659,6 +665,14 @@ export const shipmentsRouter = router({
       const tasks = input.ids.map(async (id) => {
         const shipment = await getShipmentById(id);
         if (!shipment) {
+          skipped.push(id);
+          return;
+        }
+        if (input.status === "OCEAN_EXPRESS" && shipment.status !== "PENDING") {
+          skipped.push(id);
+          return;
+        }
+        if (shipment.status === "OCEAN_EXPRESS" && !["PROCESSING", "CANCELLED"].includes(input.status)) {
           skipped.push(id);
           return;
         }
