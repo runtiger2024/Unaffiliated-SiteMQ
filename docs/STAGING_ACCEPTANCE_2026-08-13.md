@@ -140,6 +140,10 @@
 
 2026-08-15 已部署 `dep-da00u2vlk1mc73es1nog` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `a6edccb0`。白名單管理員開啟發票設定 API 分頁，頁面摘要與詳細認證說明均顯示表單編碼與 MD5 簽名：`application/x-www-form-urlencoded`、`invoice`、`data`、`time`、`sign` 與 `md5(data + time + App Key)`；不再出現 HTTP Header 認證字樣。驗收未儲存設定、未測試外部 API、未開立或查詢發票；正式環境未變更。
 
+## 帳號合併審計完整性驗收
+
+2026-08-15 已部署 `dep-da011v7lk1mc73esabl0` 至 `runpiggy-staging`，最終狀態為 `live`，並對應 checkpoint commit `99437a03`。白名單管理員開啟會員管理頁，151 筆既有會員清單、帳號合併入口與個別會員操作控制均正常呈現。為保留既有會員、包裹、錢包與活動日誌資料，本輪未開啟、選擇或確認任何帳號合併操作；正式環境未變更。
+
 ## 清理與安全提醒
 
 1. 隔離 DB 與 `randyhuang1007@gmail.com` 測試帳號僅用於 staging；2026-08-30 前需決定是否延長，否則依規劃刪除 staging service、隔離 DB 與該測試帳號。
