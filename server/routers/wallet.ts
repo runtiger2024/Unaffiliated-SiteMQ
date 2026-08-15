@@ -9,6 +9,7 @@ import { storagePut } from "../storage";
 import { nanoid } from "nanoid";
 import { sendLinePush, getSiteUrl } from "../linePush";
 import { logger } from "../utils/logger";
+import { isBankTransferProofMissing } from "../utils/paymentProofPolicy";
 
 /** Max Base64 string length for 5MB image (base64 overhead ~1.37x) */
 const MAX_PROOF_BASE64_LEN = 7_000_000;
@@ -41,10 +42,18 @@ export const walletRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (isBankTransferProofMissing(input.paymentMethod, input.proofImageBase64)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "銀行轉帳儲值必須上傳轉帳憑證截圖",
+        });
+      }
+
       const wallet = await getOrCreateWallet(ctx.user.id);
       let proofUrl: string | undefined;
-      if (input.proofImageBase64) {
-        const buf = Buffer.from(input.proofImageBase64, "base64");
+      const proofImageBase64 = input.proofImageBase64?.trim();
+      if (proofImageBase64) {
+        const buf = Buffer.from(proofImageBase64, "base64");
         const key = `deposits/${ctx.user.id}/${nanoid()}.jpg`;
         const { url } = await storagePut(key, buf, "image/jpeg");
         proofUrl = url;

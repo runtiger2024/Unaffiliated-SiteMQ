@@ -780,6 +780,9 @@ export const shipmentsRouter = router({
       if (shipment.status !== "PENDING_PAYMENT") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單狀態不允許上傳付款憑證" });
       }
+      if ((shipment as any).paymentMethod !== "TRANSFER") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "僅銀行轉帳集運單需要上傳付款憑證" });
+      }
       await updateShipment(input.id, {
         paymentProof: input.proofUrl,
         paymentProofUploadedAt: new Date(),

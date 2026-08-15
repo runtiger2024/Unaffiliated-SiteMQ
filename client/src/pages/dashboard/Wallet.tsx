@@ -201,6 +201,11 @@ function WalletContent() {
     const fd = new FormData(e.currentTarget);
     const amount = fd.get("amount") as string;
 
+    if (depositMethod === "BANK_TRANSFER" && !proofFile) {
+      toast.error("銀行轉帳儲值必須先上傳轉帳憑證截圖");
+      return;
+    }
+
     // Handle ECPay payment methods
     if (isEcpayMethod) {
       const ecpayMethodMap: Record<string, "credit_card" | "atm" | "cvs_code"> = {

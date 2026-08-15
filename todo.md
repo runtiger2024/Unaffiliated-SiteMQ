@@ -1582,9 +1582,9 @@
 - [ ] 後端：LINE 推播時改為從 DB 讀取模板內容
 
 #### 功能 9：轉帳憑證必填
-- [ ] 前端：錢包儲值（transfer 方式）上傳憑證設為必填
-- [ ] 前端：集運單付款（transfer 方式）上傳憑證設為必填
-- [ ] 後端：驗證 transfer 付款方式時 proofImage 為必填
+- [x] 前端：錢包儲值（transfer 方式）上傳憑證設為必填（保留送出按鈕停用，並在提交函式補上不可繞過的憑證檢查與錯誤提示）
+- [x] 前端：集運單付款（transfer 方式）上傳憑證設為必填（既有上傳按鈕未選檔不可送出；僅在有效 URL 憑證上傳後才進入待審核）
+- [x] 後端：驗證 transfer 付款方式時 proofImage 為必填（錢包 `BANK_TRANSFER` 缺少或空白 Base64 憑證直接回傳 BAD_REQUEST；集運單 submitProof 僅限 TRANSFER、有效 URL 才可轉 AWAITING_REVIEW；V95 專屬 4 項、TypeScript 與完整 113 檔／1,299 項通過、1 檔／1 項跳過）
 
 #### 功能 10：新增「轉海快包裹」集運單狀態
 - [ ] statusMaps.ts 加入 `OCEAN_EXPRESS` 狀態（轉海快包裹）
