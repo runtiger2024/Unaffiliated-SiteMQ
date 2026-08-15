@@ -36,7 +36,6 @@ import {
   shipments as shipmentsSchema,
   recipients,
   notifications as notificationsSchema,
-  activityLogs as activityLogsSchema,
   furnitureOrders as furnitureOrdersSchema,
   wallets,
   transactions as transactionsSchema,
@@ -293,11 +292,8 @@ export const usersRouter = router({
         .update(notificationsSchema)
         .set({ userId: input.targetId })
         .where(eq(notificationsSchema.userId, input.sourceId));
-      // 5. Transfer activityLogs
-      await db
-        .update(activityLogsSchema)
-        .set({ userId: input.targetId })
-        .where(eq(activityLogsSchema.userId, input.sourceId));
+      // 5. Preserve activity logs under their original actor/owner.
+      // Historical audit records must never be rewritten to the target account.
       // 6. Transfer furnitureOrders
       await db
         .update(furnitureOrdersSchema)
@@ -332,9 +328,11 @@ export const usersRouter = router({
           sourceId: input.sourceId,
           sourceName: sourceUser.name,
           sourceEmail: sourceUser.email,
+          sourceMemberNo: sourceUser.memberNo,
           targetId: input.targetId,
           targetName: targetUser.name,
           targetEmail: targetUser.email,
+          targetMemberNo: targetUser.memberNo,
         }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",

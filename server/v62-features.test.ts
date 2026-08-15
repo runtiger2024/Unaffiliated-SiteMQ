@@ -59,9 +59,9 @@ describe("V62: admin.users.mergeAccounts procedure", () => {
     expect(adminContent).toContain("notificationsSchema");
   });
 
-  it("transfers activityLogs from source to target", () => {
-    // After static import refactor: schema.activityLogs is aliased as activityLogsSchema
-    expect(adminContent).toContain("activityLogsSchema");
+  it("preserves source activity log ownership rather than rewriting audit history", () => {
+    expect(adminContent).toContain("Historical audit records must never be rewritten to the target account");
+    expect(adminContent).not.toContain("activityLogsSchema");
   });
 
   it("merges wallet balances using atomicAddBalance", () => {
@@ -81,6 +81,8 @@ describe("V62: admin.users.mergeAccounts procedure", () => {
 
   it("creates activity log for merge operation", () => {
     expect(adminContent).toContain("action: \"MERGE_ACCOUNTS\"");
+    expect(adminContent).toContain("sourceMemberNo: sourceUser.memberNo");
+    expect(adminContent).toContain("targetMemberNo: targetUser.memberNo");
   });
 
   it("returns success message with user names", () => {
