@@ -1569,7 +1569,7 @@
 #### 功能 5：批量狀態更新進度條
 - [x] 前端：批量更新時顯示「正在更新 X/N 筆...」進度提示（逐筆呼叫 API，使用既有 Progress 元件顯示百分比）
 - [x] 前端：逐筆重用既有 `admin.shipments.updateStatus` mutation，保留每筆通知、海快狀態限制與活動日誌規則
-- [x] 前端：顯示成功／失敗筆數與可辨識失敗原因，並可在目前請求完成後停止後續處理；失敗與未處理集運單保留選取供重試（V95 專屬 3 項、TypeScript 與完整 119 檔／1,319 項通過、1 檔／1 項跳過）
+- [x] 前端：顯示成功／失敗筆數與可辨識失敗原因，並可在目前請求完成後停止後續處理；失敗與未處理集運單保留選取供重試（V95 專屬 3 項、TypeScript 與完整 119 檔／1,319 項通過、1 檔／1 項跳過；staging dep-da00bqbl550s73c9nqj0 live，批量選取與狀態控制正常、零業務寫入）
 
 #### 功能 6：快選按鈕自訂管理
 - [ ] 後端：新增 `admin.settings.getFeeAdjustReasons` 和 `upsertFeeAdjustReasons` procedure
