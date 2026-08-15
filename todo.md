@@ -1560,10 +1560,10 @@
 - [ ] 前端：加入搜尋（依會員名稱/Email）和日期範圍篩選
 
 #### 功能 4：列印改用 react-to-print
-- [ ] 安裝 `react-to-print` 套件
-- [ ] AdminShipments.tsx：ShipmentPrintContent 改用 react-to-print
-- [ ] AdminShipments.tsx：CustomsPrintContent 改用 react-to-print
-- [ ] 列印時自動隱藏彈窗外框、支援自動分頁
+- [x] 安裝 `react-to-print` 套件
+- [x] AdminShipments.tsx：ShipmentPrintContent 改用 react-to-print（單筆集運單／報關明細以 contentRef 列印）
+- [x] AdminShipments.tsx：CustomsPrintContent 改用 react-to-print（批次報關清單以 contentRef 列印）
+- [x] 列印時自動隱藏彈窗外框、支援自動分頁（列印範圍僅限內容引用；表格列避免拆頁；批次每筆集運單套用 shipment-block 分頁；系統 LOGO、標頭與日期均保留；V95 專屬 3 項、TypeScript 與完整 117 檔／1,313 項通過、1 檔／1 項跳過）
 
 #### 功能 5：批量狀態更新進度條
 - [ ] 前端：批量更新時顯示「正在更新 X/N 筆...」進度提示（分批呼叫 API）

@@ -1192,6 +1192,7 @@ function PrintCustomsDialog({ open, onOpenChange, detail, loading }: {
         body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #111; font-size: 12px; }
         table { width: 100%; border-collapse: collapse; margin: 8px 0; }
         th, td { border: 1px solid #333; padding: 5px 8px; text-align: left; font-size: 11px; }
+        tr { break-inside: avoid; page-break-inside: avoid; }
         th { background: #f0f0f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: 600; }
         h1 { font-size: 18px; text-align: center; margin-bottom: 4px; }
         h2 { font-size: 14px; margin: 12px 0 6px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
@@ -1716,11 +1717,12 @@ function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
         body { font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif; color: #111; font-size: 11px; }
         table { width: 100%; border-collapse: collapse; margin: 6px 0; }
         th, td { border: 1px solid #333; padding: 4px 7px; text-align: left; font-size: 10px; }
+        tr { break-inside: avoid; page-break-inside: avoid; }
         th { background: #e8e8e8 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-weight: 700; }
         h1 { font-size: 16px; text-align: center; margin-bottom: 4px; }
         h2 { font-size: 12px; margin: 8px 0 5px; background: #333 !important; color: #fff !important; padding: 3px 8px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .shipment-block { page-break-after: always; border: 1px solid #aaa; padding: 8px; border-radius: 4px; }
-        .shipment-block:last-child { page-break-after: avoid; }
+        .shipment-block { break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; border: 1px solid #aaa; padding: 8px; border-radius: 4px; }
+        .shipment-block:last-child { break-after: auto; page-break-after: avoid; }
         img { max-width: 50px; max-height: 50px; object-fit: contain; }
       }
     `,
@@ -1763,7 +1765,7 @@ function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
               {details.map((detail, idx) => {
                 const pkgs = detail.packages ?? [];
                 return (
-                  <div key={detail.id} style={{ border: "1px solid #aaa", padding: "10px", borderRadius: "4px", marginBottom: "16px", pageBreakInside: "avoid" }}>
+                  <div key={detail.id} className="shipment-block" style={{ marginBottom: "16px" }}>
                     {/* Shipment header */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px", paddingBottom: "6px", borderBottom: "1px solid #ccc" }}>
                       <span style={{ fontSize: "14px", fontWeight: 700 }}>
