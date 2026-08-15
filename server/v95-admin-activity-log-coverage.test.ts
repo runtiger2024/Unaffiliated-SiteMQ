@@ -3,6 +3,7 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 
 const adminSource = readFileSync(resolve(__dirname, "../server/routers/admin/index.ts"), "utf-8");
+const lineSource = readFileSync(resolve(__dirname, "../server/routers/admin/line.ts"), "utf-8");
 
 describe("V95：管理端關鍵內容寫入活動日誌覆蓋", () => {
   it("為新聞、FAQ、靜態內容與服務項目建立管理員責任紀錄", () => {
@@ -22,17 +23,17 @@ describe("V95：管理端關鍵內容寫入活動日誌覆蓋", () => {
   });
 
   it("為 LINE 廣播建立、更新與刪除建立活動日誌", () => {
-    expect(adminSource).toContain('action: "CREATE_LINE_BROADCAST"');
-    expect(adminSource).toContain('action: "UPDATE_LINE_BROADCAST"');
-    expect(adminSource).toContain('action: "DELETE_LINE_BROADCAST"');
+    expect(lineSource).toContain('action: "CREATE_LINE_BROADCAST"');
+    expect(lineSource).toContain('action: "UPDATE_LINE_BROADCAST"');
+    expect(lineSource).toContain('action: "DELETE_LINE_BROADCAST"');
   });
 
   it("活動日誌僅保存安全的中繼資料，不保存新聞正文、FAQ 回答或廣播訊息", () => {
     expect(adminSource).toContain("updatedFields: Object.keys(data)");
-    expect(adminSource).toContain("hasImage: Boolean(input.imageUrl)");
-    expect(adminSource).not.toContain('details: JSON.stringify(input), userId: ctx.user.id');
     expect(adminSource).not.toContain("details: JSON.stringify({ content:");
     expect(adminSource).not.toContain("details: JSON.stringify({ answer:");
-    expect(adminSource).not.toContain("details: JSON.stringify({ message:");
+    expect(lineSource).toContain("hasImage: Boolean(input.imageUrl)");
+    expect(lineSource).not.toContain('details: JSON.stringify(input), userId: ctx.user.id');
+    expect(lineSource).not.toContain("details: JSON.stringify({ message:");
   });
 });

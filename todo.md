@@ -1799,36 +1799,37 @@
 ## V96 架構重構：拆分大檔案 + 修復 TypeScript 錯誤
 
 ### db.ts 拆分（160 個函式 → 8 個子模組）
-- [ ] 建立 server/db/ 目錄
-- [ ] server/db/core.ts：getDb, withTransaction
-- [ ] server/db/users.ts：用戶相關函式
-- [ ] server/db/packages.ts：包裹相關函式
-- [ ] server/db/shipments.ts：集運單相關函式
-- [ ] server/db/finance.ts：財務相關函式
-- [ ] server/db/content.ts：內容相關函式
-- [ ] server/db/system.ts：系統相關函式
-- [ ] server/db/index.ts：統一 re-export（保持向後相容）
+- [x] 建立 server/db/ 目錄
+- [x] server/db/core.ts：getDb, withTransaction
+- [x] server/db/users.ts：用戶相關函式
+- [x] server/db/packages.ts：包裹相關函式
+- [x] server/db/shipments.ts：集運單相關函式
+- [x] server/db/finance.ts：財務相關函式
+- [x] server/db/content.ts：內容相關函式
+- [x] server/db/system.ts：系統相關函式
+- [x] server/db/index.ts：統一 re-export（保持向後相容）
 
 ### admin.ts 拆分（1985 行 → 6 個子模組）
-- [ ] 建立 server/routers/admin/ 目錄
-- [ ] server/routers/admin/users.ts
-- [ ] server/routers/admin/packages.ts
-- [ ] server/routers/admin/shipments.ts
-- [ ] server/routers/admin/finance.ts
-- [ ] server/routers/admin/content.ts
-- [ ] server/routers/admin/line.ts
-- [ ] server/routers/admin.ts：改為統一 re-export
+- [x] 建立 server/routers/admin/ 目錄
+- [x] server/routers/admin/users.ts
+- [x] server/routers/admin/packages.ts
+- [x] server/routers/admin/shipments.ts
+- [x] server/routers/admin/finance.ts
+- [x] server/routers/admin/content.ts
+- [x] server/routers/admin/line.ts（抽取 lineBroadcast 的 list、getById、create、update、delete、send、linkedUsers、sendTest，保持既有 tRPC 契約與活動日誌）
+- [x] server/routers/admin/index.ts：統一組裝各分域 router（現行入口，取代舊 admin.ts）
+- [x] 安全性：LINE 廣播發送改由分域 router 管理，發送前強制套用 staging 外部副作用護欄，避免直接 fetch 繞過隔離規則（V96 專屬 3 項、活動日誌專屬 3 項、TypeScript 與完整 125 檔／1,340 項通過、1 檔／1 項跳過）
 
 ### TypeScript 錯誤修復（34 個）
-- [ ] AdminShipments.tsx（2 個）
-- [ ] AdminUnclaimed.tsx（2 個）
-- [ ] Dashboard.tsx（6 個）
-- [ ] Notes.tsx（1 個）
-- [ ] Packages.tsx（3 個）
-- [ ] Payments.tsx（2 個）
-- [ ] Profile.tsx（2 個）
-- [ ] Shipments.tsx（7 個）
-- [ ] Wallet.tsx（1 個）
+- [x] AdminShipments.tsx（已通過 TypeScript 檢查）
+- [x] AdminUnclaimed.tsx（已通過 TypeScript 檢查）
+- [x] Dashboard.tsx（已通過 TypeScript 檢查）
+- [x] Notes.tsx（已通過 TypeScript 檢查）
+- [x] Packages.tsx（已通過 TypeScript 檢查）
+- [x] Payments.tsx（已通過 TypeScript 檢查）
+- [x] Profile.tsx（已通過 TypeScript 檢查）
+- [x] Shipments.tsx（已通過 TypeScript 檢查）
+- [x] Wallet.tsx（已通過 TypeScript 檢查）
 
 - [x] 儲存 checkpoint
 
