@@ -15,8 +15,59 @@
 import { createHash } from "crypto";
 import { getSettingByKey } from "../db";
 import { assertExternalEffectAllowed } from "../_core/staging";
+import { ENV } from "../_core/env";
 
 const AMEGO_API_BASE = "https://invoice-api.amego.tw";
+const AMEGO_TIME_CACHE_MS = 5 * 60 * 1000;
+
+let amegoTimeOffsetMs = 0;
+let amegoTimeOffsetFetchedAt = 0;
+
+export type AmegoServerTime = {
+  timestamp: number;
+  text?: string;
+  source: "amego" | "local";
+};
+
+/**
+ * Amego only accepts a request timestamp within ±60 seconds of its server.
+ * Keep a short-lived offset so every signed request shares the same official clock
+ * without adding a second network request to each invoice operation.
+ */
+export async function getAmegoServerTime(): Promise<AmegoServerTime> {
+  const localTimestamp = Math.floor(Date.now() / 1000);
+  if (ENV.isStaging) return { timestamp: localTimestamp, source: "local" };
+
+  const response = await fetch(`${AMEGO_API_BASE}/json/time`, {
+    headers: { Accept: "application/json" },
+  });
+  if (!response.ok) throw new Error(`光茂伺服器時間查詢失敗（HTTP ${response.status}）`);
+
+  const data = await response.json() as { timestamp?: unknown; text?: unknown };
+  const timestamp = Number(data.timestamp);
+  if (!Number.isInteger(timestamp) || timestamp <= 0) {
+    throw new Error("光茂伺服器時間回應格式不正確");
+  }
+  return { timestamp, text: typeof data.text === "string" ? data.text : undefined, source: "amego" };
+}
+
+async function getAmegoRequestTime(): Promise<string> {
+  if (ENV.isStaging) return Math.floor(Date.now() / 1000).toString();
+
+  const now = Date.now();
+  if (now - amegoTimeOffsetFetchedAt > AMEGO_TIME_CACHE_MS) {
+    try {
+      const serverTime = await getAmegoServerTime();
+      amegoTimeOffsetMs = serverTime.timestamp * 1000 - now;
+      amegoTimeOffsetFetchedAt = now;
+    } catch (error) {
+      // Preserve availability for a transient read failure; the existing local clock
+      // remains the safe fallback and the original API response will still surface.
+      console.warn("[Amego] 伺服器時間同步失敗，改用本機時間", error);
+    }
+  }
+  return Math.floor((now + amegoTimeOffsetMs) / 1000).toString();
+}
 
 // ─── 讀取光茂設定 ───
 async function getAmegoConfig() {
@@ -48,8 +99,8 @@ async function amegoRequest(endpoint: string, body: any) {
   // 1. 將 body 轉為 JSON 字串
   const dataString = JSON.stringify(body);
 
-  // 2. 計算 Unix timestamp（10位數，不含毫秒）
-  const time = Math.floor(Date.now() / 1000).toString();
+  // 2. 計算 Unix timestamp（10位數，不含毫秒），以官方時間校正時差
+  const time = await getAmegoRequestTime();
 
   // 3. 計算 MD5 簽名：md5(data + time + APP Key)
   const signSource = dataString + time + appKey;
@@ -226,6 +277,23 @@ export async function queryInvoice(type: "order" | "invoice", id: string) {
     body.invoice_number = id;
   }
   return amegoRequest("/json/invoice_query", body);
+}
+
+// ─── 發票列表查詢 ───
+export async function listAmegoInvoices(input: {
+  dateSelect: 1 | 2;
+  dateStart: string;
+  dateEnd: string;
+  limit?: number;
+  page?: number;
+}) {
+  return amegoRequest("/json/invoice_list", {
+    date_select: input.dateSelect,
+    date_start: input.dateStart,
+    date_end: input.dateEnd,
+    limit: input.limit ?? 20,
+    page: input.page ?? 1,
+  });
 }
 
 // ─── 開立折讓 ───

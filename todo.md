@@ -1604,10 +1604,12 @@
 - [x] 後端：新增錢包專用 `public.getWalletDepositDisclaimer` API，讀取可配置的 `wallet_deposit_disclaimer_clauses` 並提供安全預設條款；管理端系統設定新增「儲值聲明」分頁可編輯、增刪與儲存（V95 專屬 4 項、TypeScript 與完整 114 檔／1,303 項通過、1 檔／1 項跳過；staging dep-d9vvm361egvs73fhgu3g live，未勾選無法繼續、勾選後可進入空白表單，錢包旗標已還原且零交易寫入）
 
 #### 功能 12：修復發票自動開立設定 + 完善 Amego API
-- [ ] 修復 Amego API 請求格式（改為 application/x-www-form-urlencoded + time + sign MD5 簽名）
-- [ ] 修復 `AdminInvoiceSettings.tsx` 自動開立設定儲存後跳回關閉的 bug
-- [ ] 完善發票 API：加入發票列表查詢（/json/invoice_list）
-- [ ] 完善發票 API：加入伺服器時間查詢（/json/time）確保時間戳記同步
+- [x] 修復 Amego API 請求格式（`application/x-www-form-urlencoded`、Unix time、`md5(data + time + App Key)` 簽名）
+- [x] 修復 `AdminInvoiceSettings.tsx` 自動開立設定儲存後跳回關閉的 bug（儲存後以 `skipNextEffect` 防止舊 query 回應覆寫剛選擇的開關）
+- [x] 完善發票 API：加入發票列表查詢（`/json/invoice_list`），提供 `admin.invoices.amegoList` 管理員 procedure
+- [x] 完善發票 API：加入伺服器時間查詢（`/json/time）`，提供 `admin.invoices.amegoServerTime` 管理員 procedure
+- [x] 可靠性：以官方 `/json/time` GET 回應計算五分鐘快取的時間偏移，避免 API 規定的 ±60 秒時差造成簽名請求失敗；同步失敗安全退回本機時間
+- [x] 可靠性：發票列表查詢僅限管理員，驗證 YYYYMMDD 日期、20–500 筆上限與 1–10,000 頁範圍（V95 專屬 4 項、TypeScript 與完整 123 檔／1,333 項通過、1 檔／1 項跳過；官方規格記錄於 docs/AMEGO_API_INTEGRATION_NOTES.md）
 
 #### 功能 13：LINE 管理員推播開關
 - [x] 後端：LINE 推播邏輯加入管理員推播功能（推播給有綁定 LINE 的管理員）

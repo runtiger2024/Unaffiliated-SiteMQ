@@ -12,6 +12,8 @@ import { sendLinePush } from "../../linePush";
 import { autoIssueTopupInvoice, autoIssueShipmentInvoice } from "../../services/autoInvoice";
 import {
   testAmegoConnection,
+  getAmegoServerTime,
+  listAmegoInvoices,
   issueInvoice,
   isAmegoSuccess,
   voidInvoice,
@@ -241,6 +243,18 @@ export const financeRouter = router({
       .query(({ input }) => listInvoiceAllowances(input.invoiceId)),
 
     testConnection: adminProcedure.mutation(async () => testAmegoConnection()),
+
+    amegoServerTime: adminProcedure.query(async () => getAmegoServerTime()),
+
+    amegoList: adminProcedure
+      .input(z.object({
+        dateSelect: z.union([z.literal(1), z.literal(2)]),
+        dateStart: z.string().regex(/^\d{8}$/, "開始日期須為 YYYYMMDD"),
+        dateEnd: z.string().regex(/^\d{8}$/, "結束日期須為 YYYYMMDD"),
+        limit: z.number().int().min(20).max(500).default(20),
+        page: z.number().int().min(1).max(10000).default(1),
+      }))
+      .query(({ input }) => listAmegoInvoices(input)),
 
     issue: adminProcedure
       .input(
