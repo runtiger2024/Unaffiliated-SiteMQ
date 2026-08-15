@@ -490,7 +490,11 @@ export const packagesRouter = router({
         packageId: z.number(),
         billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]),
         action: z.enum(["approve", "reject"]),
-        rejectReason: z.string().optional(),
+        rejectReason: z.string().max(500).optional(),
+      }).superRefine((value, refinementCtx) => {
+        if (value.action === "reject" && !value.rejectReason?.trim()) {
+          refinementCtx.addIssue({ code: z.ZodIssueCode.custom, path: ["rejectReason"], message: "駁回時必須填寫要求客戶補充的原因" });
+        }
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -535,7 +539,7 @@ export const packagesRouter = router({
         await updatePackage(input.packageId, {
           status: "PENDING_INFO",
           claimReviewStatus: "rejected",
-          exceptionNote: input.rejectReason,
+          exceptionNote: input.rejectReason?.trim(),
         });
         await createActivityLog({
           action: "REJECT_CLAIM_REVIEW",

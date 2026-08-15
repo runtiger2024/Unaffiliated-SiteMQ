@@ -400,13 +400,15 @@ function AdminUnclaimedContent() {
                           </p>
                         </div>
                         <div className="flex gap-2 shrink-0">
-                          <Button
-                            size="sm"
-                            className="gap-1 bg-green-600 hover:bg-green-700 text-white"
-                            onClick={() => openReview(pkg)}
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />審核
-                          </Button>
+                          {pkg.status === "PENDING_REVIEW" ? (
+                            <Button size="sm" className="gap-1 bg-green-600 hover:bg-green-700 text-white" onClick={() => openReview(pkg)}>
+                              <CheckCircle2 className="h-3.5 w-3.5" />審核
+                            </Button>
+                          ) : (
+                            <Button size="sm" variant="outline" disabled title="客戶尚未補充商品資訊，暫不可審核">
+                              等待補充
+                            </Button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -460,7 +462,7 @@ function AdminUnclaimedContent() {
                 </Select>
               </div>
               <div>
-                <Label>審核備註（選填）</Label>
+                <Label>審核備註（駁回時必填）</Label>
                 <Textarea
                   value={reviewNote}
                   onChange={(e) => setReviewNote(e.target.value)}
@@ -483,7 +485,7 @@ function AdminUnclaimedContent() {
                   rejectReason: reviewNote || undefined,
                 });
               }}
-              disabled={reviewClaimMutation.isPending}
+              disabled={reviewClaimMutation.isPending || !reviewNote.trim()}
             >
               <XCircle className="h-4 w-4" />拒絕，要求重新補充
             </Button>

@@ -160,13 +160,15 @@ export async function searchUnclaimedPackages(trackingNumber: string) {
 
 export async function claimPackage(packageId: number, userId: number) {
   const db = await getDb();
-  if (!db) return;
+  if (!db) return false;
   // 認領後直接設為 PENDING_INFO（等待客戶補充商品資訊），不先設 RECEIVED
   // WHERE 條件：userId=0 OR status='UNCLAIMED'，允許認領由管理端建立的 UNCLAIMED 包裹
-  await db
+  const claimed = await db
     .update(packages)
     .set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", updatedAt: new Date() })
-    .where(and(eq(packages.id, packageId), or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED'))));
+    .where(and(eq(packages.id, packageId), or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED'))))
+    .returning({ id: packages.id });
+  return claimed.length === 1;
 }
 
 /**

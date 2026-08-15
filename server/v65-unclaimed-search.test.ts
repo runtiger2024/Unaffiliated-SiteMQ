@@ -45,7 +45,9 @@ const mockDb = {
       return {
         where: (cond: any) => {
           lastWhereCondition = cond;
-          return Promise.resolve();
+          return {
+            returning: () => Promise.resolve([{ id: 1 }]),
+          };
         },
       };
     },

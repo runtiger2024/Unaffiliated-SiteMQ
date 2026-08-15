@@ -1539,12 +1539,15 @@
 ### V73 功能改善（13 項）
 
 #### 功能 1：無主包裹認領審核流程
-- [ ] Schema：packages 表加入 `billingCategory`（計費類型）、`claimReviewStatus`（認領審核狀態）欄位
-- [ ] DB：修改 `claimPackage` 函式，認領後狀態改為 `PENDING_INFO`（待補充資訊）
-- [ ] 後端：新增 `packages.submitClaimInfo`（客戶補充商品資訊）procedure
-- [ ] 後端：新增 `admin.packages.reviewClaim`（管理員審核計費類型）procedure
-- [ ] 前端：客戶端「我的包裹」加入「待補充資訊」狀態提示和補充表單
-- [ ] 前端：管理端「包裹管理」加入認領審核頁面/彈窗
+- [x] Schema：packages 表加入 `billingCategory`（計費類型）、`claimReviewStatus`（認領審核狀態）欄位
+- [x] DB：`claimPackage` 認領後改為 `PENDING_INFO`（待補充資訊），以 `userId=0 OR status=UNCLAIMED` 條件式更新取得所有權
+- [x] 後端：新增 `packages.submitClaimInfo`（客戶補充商品資訊）procedure，提交後轉為 `PENDING_REVIEW`
+- [x] 後端：新增 `admin.packages.reviewClaim`（管理員審核計費類型）procedure，核准後轉為 `ARRIVED`、駁回後回到 `PENDING_INFO` 並通知客戶
+- [x] 前端：客戶端「我的包裹」加入「待補充資訊」狀態提示和補充表單
+- [x] 前端：管理端「包裹管理」加入認領審核頁面／彈窗
+- [x] 可靠性：認領更新回傳實際取得所有權結果；併發認領失敗回傳 CONFLICT，不誤發成功通知
+- [x] 可靠性：管理端僅能對 `PENDING_REVIEW` 開啟審核；`PENDING_INFO` 明確顯示等待補充且無法操作
+- [x] 可靠性：駁回後客戶重新提交資料會清除過期拒絕原因；管理端駁回時前後端均要求填寫原因（V95 專屬 4 項、既有 36 項、TypeScript 與完整 115 檔／1,307 項通過、1 檔／1 項跳過）
 
 #### 功能 2：全站計費類型中文化
 - [ ] 建立 `BILLING_CATEGORY_MAP` 常數（英文 key → 中文顯示名稱）
