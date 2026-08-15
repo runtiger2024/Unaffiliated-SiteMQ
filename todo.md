@@ -1572,9 +1572,9 @@
 - [x] 前端：顯示成功／失敗筆數與可辨識失敗原因，並可在目前請求完成後停止後續處理；失敗與未處理集運單保留選取供重試（V95 專屬 3 項、TypeScript 與完整 119 檔／1,319 項通過、1 檔／1 項跳過；staging dep-da00bqbl550s73c9nqj0 live，批量選取與狀態控制正常、零業務寫入）
 
 #### 功能 6：快選按鈕自訂管理
-- [ ] 後端：新增 `admin.settings.getFeeAdjustReasons` 和 `upsertFeeAdjustReasons` procedure
-- [ ] 前端：管理端系統設定頁加入「費用調整常用原因管理」區塊
-- [ ] 前端：費用調整彈窗的快選按鈕改為從 DB 讀取
+- [x] 後端：複用既有 `admin.settings.get` 與設定 upsert procedure，以 `fee_adjust_reasons` 設定 key 儲存常用原因，無需新增重複端點
+- [x] 前端：管理端系統設定頁加入「費用調整常用原因管理」分頁，可新增、刪除、還原預設、阻擋重複並儲存
+- [x] 前端：費用調整彈窗的快選按鈕改為從 DB 讀取，點選後填入／累加費用調整備註（V95 專屬 3 項、TypeScript 與完整 120 檔／1,322 項通過、1 檔／1 項跳過）
 
 #### 功能 7：Cloudinary 設定頁面
 - [ ] 後端：新增 Cloudinary 設定相關 procedure（get/upsert/test）
