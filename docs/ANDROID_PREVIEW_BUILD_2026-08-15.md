@@ -73,3 +73,16 @@ This rebuild adds App API page normalization so the staging `{ data: [...] }` re
 | Completed at | 2026-08-15T14:51:28.356Z |
 | APK artifact | https://expo.dev/artifacts/eas/sM6T2llm8VGAWuHBF8wLjgG6KhazSiyL0QaOmpApaoc.apk |
 | Scope | 底部五項主導覽、會員專屬倉庫收件資訊、動態收費標準、沿用正式 API 的運費試算及會員中心服務入口 |
+
+## 正式網站同步與會員擴充版
+
+| 項目 | 值 |
+| --- | --- |
+| Source commit | `8216c92` |
+| Expo build ID | `615c981a-e3f9-45a2-8f68-23cf095d78ca` |
+| Build profile | `preview`（隔離 staging） |
+| Staging backend deployment | `dep-da088n6gekts739bk9f0`（live） |
+| Final status | Finished |
+| Completed at | 2026-08-15T15:34:21.508Z |
+| APK artifact | https://expo.dev/artifacts/eas/ap9oJdSqRVAygpoZhlEZZXlIUK-287UJzHgReN1aXAg.apk |
+| Scope | 管理後台品類色彩／備註同步、中文包裹狀態、尺寸／CBM 試算、錢包充值與流水、常用收件人及偏遠地區快速帶入 |

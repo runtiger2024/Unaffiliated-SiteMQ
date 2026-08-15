@@ -1507,7 +1507,8 @@
 - [x] 擴充會員錢包的餘額充值、免責聲明確認、交易流水與相關入口，沿用既有付款與錢包政策
 - [x] 建立常用收件人管理、建立／編輯／刪除與集運單快速帶入，保留偏遠地區判別與既有身份驗證
 - [x] 新增 3 項回歸，連同既有 10 項共 13 項驗證 TypeScript、Android bundle、色彩同步、中文狀態、CBM、充值、收件人與偏遠地區帶入
-- [ ] 建立隔離 staging EAS preview APK，並由白名單帳號在 Android 真機驗收本批八項功能
+- [x] 建立隔離 staging EAS preview APK（build `615c981a-e3f9-45a2-8f68-23cf095d78ca` 已完成並產生 artifact）
+- [ ] 由白名單帳號在 Android 真機驗收本批八項功能：正式網站色彩、倉庫卡、中文包裹狀態、品類備註、CBM、錢包充值與常用收件人
 
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
