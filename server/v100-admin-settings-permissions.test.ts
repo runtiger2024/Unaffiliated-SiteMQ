@@ -11,7 +11,7 @@ describe("V100 管理端中文設定與權限指派", () => {
     expect(screen).toContain("運費與計價規則");
     expect(screen).toContain("倉庫收件資訊");
     expect(screen).toContain("收款銀行帳戶");
-    expect(screen).toContain("設定內容會依原有系統格式儲存");
+    expect(screen).toContain("填寫說明");
     expect(screen).toContain("管理員帳號與權限");
   });
 
@@ -31,5 +31,16 @@ describe("V100 管理端中文設定與權限指派", () => {
     expect(dashboard).toContain("管理員權限");
     expect(dashboard).toContain("/admin/permissions");
     expect(settings).toContain("/admin/permissions");
+  });
+
+  it("其他系統設定顯示用途、影響功能與填寫說明，並以全螢幕表單直接開啟，不需手動上滑找內容", () => {
+    const settings = read("app/admin/settings.tsx");
+    expect(settings).toContain("這項設定是做什麼？");
+    expect(settings).toContain("會影響哪些功能？");
+    expect(settings).toContain("填寫說明");
+    expect(settings).toContain("點擊直接開啟完整設定表單");
+    expect(settings).toContain("presentationStyle=\"fullScreen\"");
+    expect(settings).toContain("確認並儲存設定");
+    expect(settings).toContain("取消，不儲存");
   });
 });
