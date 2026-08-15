@@ -327,7 +327,11 @@ export const publicRouter = router({
   // Staging-only test login. This must never be usable in production and only
   // grants a session to an existing account explicitly supplied by infrastructure.
   stagingTestLogin: publicProcedure
-    .input(z.object({ email: z.string().email() }))
+    .input(z.object({
+      email: z.string().email(),
+      clientType: z.enum(["web", "app"]).default("web"),
+      deviceName: z.string().max(128).optional(),
+    }))
     .mutation(async ({ input, ctx }) => {
       if (!isStagingMode) {
         throw new TRPCError({ code: "FORBIDDEN", message: "測試登入僅限 staging 環境使用" });
@@ -349,7 +353,8 @@ export const publicRouter = router({
 
       const token = await sdk.createSessionToken(user.openId, { name: user.name || email });
       ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
-      return { success: true, message: "staging 測試登入成功" };
+      const appTokens = input.clientType === "app" ? await issueAppTokens(user, input.deviceName) : undefined;
+      return { success: true, message: "staging 測試登入成功", appTokens };
     }),
 
   // ─── Email + 密碼 註冊 ───

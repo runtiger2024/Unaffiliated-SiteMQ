@@ -1470,6 +1470,11 @@
 - [ ] 使用 Expo EAS 建立 iOS preview 內部測試包；需 Apple Developer 帳號持有人完成憑證與 provisioning 授權，僅限內部安裝驗證、不發布 App Store
 - [x] 安裝並設定 expo-updates，讓 EAS 的 development／preview／production channel 可實際套用，避免目前僅有 profile 名稱但無 OTA channel 能力（TypeScript 與 Android bundle 再次通過，行動端 commit `96c350f`）
 
+### Android preview 真機回報修復
+- [ ] 修復 Android preview 無法完成 Email OTP 驗證的 API base URL、網路安全或 staging 登入設定問題
+- [ ] 將 Expo App 的登入畫面與 Android 開啟畫面改用小跑豬原版 LOGO，維持原始比例
+- [ ] 建立新版 Android preview APK 並進行 Email OTP 與品牌資產真機重新驗收
+
 ### V63 收費標準同步修復
 - [x] 修復 AdminRates.tsx 儲存時不應 JSON.stringify（value 欄位是 json 型別，直接傳物件即可）
 - [x] 修復 calculator.config 後端：rates_config 存的是物件，parseSetting 要正確處理 json 欄位回傳的物件（不只是字串）
@@ -2854,3 +2859,9 @@
 ## Render 唯讀存取前置
 - [x] 提供 Render API Key 的官方取得、保存與撤銷指引
 - [x] 以使用者提供的臨時 API Key 執行唯讀 API 呼叫，驗證權限、服務可見性與資料庫備份能力
+
+## Android preview 真機回報修復（已核准）
+- [x] 修復 staging 測試登入可為白名單 Expo App 發放 App JWT／refresh token，維持 STAGING_MODE 與 Email 白名單雙重封鎖，未解除 staging 的 Email 外寄隔離
+- [x] 在 Expo 登入、原生開啟畫面與 Android adaptive icon 使用小跑豬原版 LOGO；以透明方形衍生圖示保持原始比例、不拉伸
+- [x] 新增 4 項 staging App token、測試登入可見性、原版 LOGO 與 EAS profile 回歸測試；Web／Expo TypeScript、Expo 公開設定與 Android bundle 驗證通過
+- [ ] 保存 Web checkpoint、部署至隔離 staging，提交行動端私有來源庫並建立新版 Android preview APK

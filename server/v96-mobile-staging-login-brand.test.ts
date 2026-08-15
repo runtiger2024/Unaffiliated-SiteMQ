@@ -1,0 +1,45 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+
+const projectRoot = process.cwd();
+const mobileRoot = path.resolve(projectRoot, "..", "piggy-mobile");
+const read = (filePath: string) => fs.readFileSync(filePath, "utf8");
+
+describe("Android preview staging login and original branding", () => {
+  it("發放 staging 白名單 App token，但保留正式環境封鎖條件", () => {
+    const source = read(path.join(projectRoot, "server/routers/public.ts"));
+    expect(source).toContain('clientType: z.enum(["web", "app"]).default("web")');
+    expect(source).toContain('const appTokens = input.clientType === "app" ? await issueAppTokens(user, input.deviceName) : undefined;');
+    expect(source).toContain('if (!isStagingMode)');
+    expect(source).toContain('getStagingTestLoginEmails().has(email)');
+  });
+
+  it("Expo client 僅在 preview staging 顯示測試登入並保存 Bearer token", () => {
+    const source = read(path.join(mobileRoot, "src/api/client.ts"));
+    const login = read(path.join(mobileRoot, "app/login.tsx"));
+    expect(source).toContain('EXPO_PUBLIC_STAGING_MODE === "true"');
+    expect(source).toContain('public.stagingTestLogin');
+    expect(source).toContain('await tokenStore.save(result.appTokens.accessToken, result.appTokens.refreshToken)');
+    expect(login).toContain('appAuth.isStagingPreview');
+    expect(login).toContain('使用預覽測試登入');
+  });
+
+  it("登入、開啟畫面與 Android 圖示均使用原版小跑豬 LOGO", () => {
+    const login = read(path.join(mobileRoot, "app/login.tsx"));
+    const appConfig = JSON.parse(read(path.join(mobileRoot, "app.json")));
+    expect(login).toContain('piggy-original-logo.png');
+    expect(login).toContain('resizeMode="contain"');
+    expect(appConfig.expo.icon).toBe("./assets/piggy-app-icon.png");
+    expect(appConfig.expo.splash.image).toBe("./assets/piggy-original-logo.png");
+    expect(appConfig.expo.splash.resizeMode).toBe("contain");
+    expect(appConfig.expo.android.adaptiveIcon.foregroundImage).toBe("./assets/piggy-app-icon.png");
+  });
+
+  it("preview 固定 staging 且 production 明確關閉 staging 測試登入", () => {
+    const eas = JSON.parse(read(path.join(mobileRoot, "eas.json")));
+    expect(eas.build.preview.env.EXPO_PUBLIC_STAGING_MODE).toBe("true");
+    expect(eas.build.preview.env.EXPO_PUBLIC_API_BASE_URL).toBe("https://runpiggy-staging.onrender.com");
+    expect(eas.build.production.env.EXPO_PUBLIC_STAGING_MODE).toBe("false");
+  });
+});
