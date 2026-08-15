@@ -29,6 +29,7 @@ import {
   atomicDeductBalance,
   createTransaction,
   getUserById,
+  getUsersByIds,
   createNotification,
   createActivityLog,
   listInvoices,
@@ -657,16 +658,16 @@ export const financeRouter = router({
           limit: input.limit,
           status: input.status,
         });
-        const enriched = await Promise.all(
-          result.data.map(async (r: any) => {
-            const referred = await getUserById(r.referredId);
-            return {
-              ...r,
-              referredName: referred?.name || "用戶",
-              referredMemberNo: referred?.memberNo || "",
-            };
-          })
-        );
+        const referredUsers = await getUsersByIds(result.data.map((r: any) => r.referredId));
+        const referredById = new Map(referredUsers.map((user) => [user.id, user]));
+        const enriched = result.data.map((r: any) => {
+          const referred = referredById.get(r.referredId);
+          return {
+            ...r,
+            referredName: referred?.name || "用戶",
+            referredMemberNo: referred?.memberNo || "",
+          };
+        });
         return { data: enriched, total: result.total };
       }),
 

@@ -27,7 +27,7 @@ import { shipmentsRouter } from "./shipments";
 import {
   listAllTransactions, getTransactionById, updateTransaction, approveWalletTransaction,
   getOrCreateWallet, getWalletById, atomicAddBalance,
-  getUserById, createNotification, createActivityLog,
+  getUserById, getUsersByIds, createNotification, createActivityLog,
   listInvoices, getInvoiceById, updateInvoice, createInvoice,
   createInvoiceAllowance, listInvoiceAllowances, getInvoiceStats,
   listPayments, getPaymentById, updatePayment,
@@ -433,10 +433,12 @@ export const adminRouter = router({
       .input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional() }))
       .query(async ({ input }) => {
         const result = await listAllReferralRewards({ page: input.page, limit: input.limit, status: input.status });
-        const enriched = await Promise.all(result.data.map(async (r: any) => {
-          const referred = await getUserById(r.referredId);
+        const referredUsers = await getUsersByIds(result.data.map((r: any) => r.referredId));
+        const referredById = new Map(referredUsers.map((user) => [user.id, user]));
+        const enriched = result.data.map((r: any) => {
+          const referred = referredById.get(r.referredId);
           return { ...r, referredName: referred?.name || "用戶", referredMemberNo: referred?.memberNo || "" };
-        }));
+        });
         return { data: enriched, total: result.total };
       }),
     updateStatus: adminProcedure
