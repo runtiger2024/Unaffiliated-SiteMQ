@@ -30,3 +30,10 @@
 ## 掃碼版啟動閃退修復
 
 Android 真機回報掃碼版安裝後閃退。診斷發現該管理端使用 Expo SDK `54.0.29`，但相機依賴誤裝為 `expo-camera 57.0.3`；Expo 的相容性檢查明確要求 SDK 54 使用 `expo-camera ~17.0.10`。已改為 `expo-camera ^17.0.10`，並重新完成 TypeScript、Expo public config（含 `android.permission.CAMERA`）與 Android bundle 驗證。下一版 preview 會使用此相容原生模組。
+
+| 閃退修復版 source commit | `45f10bf` |
+| --- | --- |
+| Preview build ID | `8cc0e72a-f7c7-4a83-a78d-a2ae3c801858` |
+| Final status | Finished |
+| Completed at | 2026-08-15T17:07:26.553Z |
+| APK artifact | https://expo.dev/artifacts/eas/XhmY-zGIkJPCPYlqULqdF8HwP7vylYE9hiME77bY_xc.apk |

@@ -2921,4 +2921,5 @@
 - [x] 新增 4 項深度回歸，連同既有 4 項共 8 項驗證 TypeScript、Android bundle、相機權限與管理操作；新版 preview APK（build `166310d6-db96-4702-ae78-b8d1d55dc778`）已完成
 - [ ] 由隔離 staging 管理員在 Android 真機驗收相機掃碼、照片、分箱、歸戶、入庫通知、中文化與主要管理操作
 - [x] 修復管理端掃碼入庫版 Android preview 安裝後閃退根因：原使用 `expo-camera 57.0.3` 與 Expo SDK 54 不相容，已依 Expo 官方相容檢查改用 SDK 54 對應的 `expo-camera ^17.0.10`；TypeScript、相機權限及 Android bundle 通過
-- [ ] 以 SDK 54 相容相機模組重建管理端 Android preview APK，並在真機確認可開啟與掃碼入庫
+- [x] 以 SDK 54 相容相機模組重建管理端 Android preview APK（build `8cc0e72a-f7c7-4a83-a78d-a2ae3c801858` 已完成並產生 artifact）
+- [ ] 在 Android 真機確認 SDK 54 相容相機版管理端可開啟、登入並完成掃碼入庫
