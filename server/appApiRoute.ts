@@ -70,6 +70,14 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
   } catch (error) { console.error("[app-api.packages.create] LINE push failed:", error); }
   ok(res, { id }, { idempotency: "client-generated tracking number recommended" });
 });
+appApiRouter.post("/api/v1/packages/batch", async (req, res) => {
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.batchCreate(req.body ?? {}));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "批量預報包裹失敗");
+  }
+});
 appApiRouter.patch("/api/v1/packages/:id", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
