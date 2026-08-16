@@ -26,8 +26,9 @@ describe("V101 管理端會員、總覽與職務權限可操作化", () => {
   });
 
   it("職務頁可建立中文職務、勾選模組並指派或移除指定帳號", () => {
-    expect(permissions).toContain("第一步：建立或編輯職務");
-    expect(permissions).toContain("第二步：選擇管理人員並指派職務");
+    expect(permissions).toContain('title={editing ? "編輯職務" : "建立職務"}');
+    expect(permissions).toContain('title="指派管理員職務"');
+    expect(permissions).toContain("可操作模組");
     expect(permissions).toContain("adminApi.assignAdminRole");
     expect(permissions).toContain("adminApi.removeAdminRole");
     expect(api).toContain('"adminRoles.upsert"');
