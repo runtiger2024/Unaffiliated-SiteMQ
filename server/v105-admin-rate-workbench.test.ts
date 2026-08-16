@@ -22,4 +22,12 @@ describe("V105 管理端海快費率工作台", () => {
     expect(settings).toContain("海快費率工作台");
     expect(settings).toContain('router.push("/admin/rates" as any)');
   });
+
+  it("海運分類、最低收費、超重與超長附加規則可依正式費率契約更新", () => {
+    expect(rates).toContain("傢俱海運分類費率");
+    expect(rates).toContain("海運附加規則");
+    expect(rates).toContain("OVERWEIGHT_LIMIT");
+    expect(rates).toContain("OVERSIZED_STEP_FEE");
+    expect(rates).toContain("adminApi.updateSeaFreightRates");
+  });
 });
