@@ -15,14 +15,15 @@ describe("V100 管理端中文設定與權限指派", () => {
     expect(screen).toContain("管理員帳號與權限");
   });
 
-  it("管理員權限頁沿用正式 user/admin 後端契約，且可安全指派或移除管理員角色", () => {
+  it("管理員權限頁沿用正式職務角色後端契約，且可安全建立、指派或移除職務", () => {
     const screen = read("app/admin/permissions.tsx");
     const api = read("src/admin/adminApi.ts");
-    expect(screen).toContain("目前系統以「一般會員／管理員」兩種角色");
-    expect(screen).toContain("設為管理員");
-    expect(screen).toContain("改為一般會員");
-    expect(screen).toContain('role: "admin"');
-    expect(api).toContain("admin.users.update");
+    expect(screen).toContain("建立或編輯職務");
+    expect(screen).toContain("選擇管理人員並指派職務");
+    expect(screen).toContain("adminApi.assignAdminRole");
+    expect(screen).toContain("adminApi.removeAdminRole");
+    expect(api).toContain('"adminRoles.assign"');
+    expect(api).toContain('"adminRoles.remove"');
   });
 
   it("工作台與設定捷徑均可進入權限頁，讓工作人員不需理解路由或英文鍵名", () => {

@@ -48,9 +48,9 @@ describe("Expo App 認證用戶端契約", () => {
     const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
     const shipmentCreate = await readFile(new URL("../../piggy-mobile/app/shipment-create.tsx", import.meta.url), "utf8");
     expect(client).toContain('request<ShipmentPreview>("/api/v1/shipments/preview"');
-    expect(shipmentCreate).toContain("await appData.previewShipment({ packageIds: selected })");
+    expect(shipmentCreate).toContain("await appData.previewShipment({ packageIds: selected, deliveryLocationRate: remoteRate");
     expect(shipmentCreate).toContain("預覽費用明細");
-    expect(shipmentCreate).toContain("預估總費用");
+    expect(shipmentCreate).toContain("預估費用");
     expect(shipmentCreate).toContain("preview.breakdown.surcharges?.map");
   });
 
@@ -86,9 +86,9 @@ describe("Expo App 認證用戶端契約", () => {
     const login = await readFile(new URL("../../piggy-mobile/app/login.tsx", import.meta.url), "utf8");
     const wallet = await readFile(new URL("../../piggy-mobile/app/wallet.tsx", import.meta.url), "utf8");
     const notifications = await readFile(new URL("../../piggy-mobile/app/notifications.tsx", import.meta.url), "utf8");
-    expect(home).toContain('href="/login"');
-    expect(home).toContain('href="/wallet"');
-    expect(home).toContain('href="/notifications"');
+    expect(home).toContain('router.push("/login")');
+    expect(home).toContain('route: "/wallet"');
+    expect(home).toContain('route: "/notifications"');
     expect(login).toContain("await appAuth.verifyEmailOtp(email, otp)");
     expect(wallet).toContain("await appData.wallet()");
     expect(notifications).toContain("await appData.notifications()");

@@ -98,7 +98,7 @@ describe("Android preview staging login and original branding", () => {
     const client = read(path.join(mobileRoot, "src/api/client.ts"));
     const home = read(path.join(mobileRoot, "app/index.tsx"));
     const calculator = read(path.join(mobileRoot, "app/calculator.tsx"));
-    expect(tokenSource).toContain("export const categoryTheme");
+    expect(tokenSource).toContain("export function categoryTheme");
     expect(client).toContain("description?: string");
     expect(client).toContain("categoryOrder?: string[]");
     expect(home).toContain("categoryTheme(key, value?.color)");
