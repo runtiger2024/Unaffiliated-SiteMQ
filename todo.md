@@ -3062,6 +3062,12 @@
 - [x] 修正客戶端建立集運單可集運包裹的勾選視覺與狀態回饋，點擊整張項目或勾選框皆能正確選取／取消並同步 accessibility 狀態
 - [x] 強化客戶端「合併包裹並申請集運」按鈕的配色、對比、選取數量回饋與可點擊辨識度，新增 V144（2 項）回歸測試
 - [x] V144 客戶端隔離 staging Android preview APK 已完成：`420d470d-1139-43a8-a438-5ab3e63b2995`，產物對應私有 GitHub commit `4bcb5d5`
+- [ ] 依正式網站與後端程序檢閱客戶端運費試算、集運預估明細、派送地址及偏遠地區自動判別，先列出公式揭露與資料流程差異後再修正
+- [x] 客戶端運費試算已補齊台灣派送地址、自動偏遠地區判別、一般／偏遠結果卡與派送費率帶入正式試算
+- [x] 客戶端運費試算與 PDF 報價已補齊逐件材積公式、重量費／材積費比較、採用費用、低消、超長／超重一次性規則與派送費明細
+- [x] 客戶端建立集運單已補齊地址防抖偏遠判別、一般／偏遠回饋與逐箱材積／重量費公式、採用費用及整筆訂單附加費規則
+- [x] 新增花蓮壽豐、澎湖馬公、蘭嶼等偏遠地址與正式計價公式回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版 staging APK 驗證
+- [x] V145 正式公式與偏遠地區流程已完成：試算及 PDF 報價補齊地址、派送費、逐件公式與整筆規則；建立集運單補齊地址防抖判別與逐箱公式；花蓮壽豐、澎湖馬公、蘭嶼回歸、客戶端 TypeScript、Android／iOS bundle 與 staging Android preview APK 均通過
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
 - [ ] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收
 - [ ] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證
