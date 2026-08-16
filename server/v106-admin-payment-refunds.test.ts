@@ -21,4 +21,11 @@ describe("V106 管理端付款與退款工作流", () => {
     expect(finance).toContain("標記為退款");
     expect(finance).toContain('adminApi.updatePaymentStatus(row.id, "refunded")');
   });
+
+  it("交易與轉帳憑證可使用正式 proofImage 與 receiptImageUrl 欄位全螢幕檢視", () => {
+    expect(finance).toContain("proofImage?: string");
+    expect(finance).toContain("receiptImageUrl?: string");
+    expect(finance).toContain("放大檢視付款憑證");
+    expect(finance).toContain("<Modal visible={Boolean(previewUrl)}");
+  });
 });
