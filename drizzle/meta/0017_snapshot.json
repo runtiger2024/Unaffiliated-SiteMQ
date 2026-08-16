@@ -1,6 +1,6 @@
 {
-  "id": "e33096dc-145e-4e9e-817e-4009e18f60eb",
-  "prevId": "5d8ae3f4-5e6d-4855-847e-05ac8215e21c",
+  "id": "1e3088ac-cc77-4dc4-9196-08cbf59a8534",
+  "prevId": "e33096dc-145e-4e9e-817e-4009e18f60eb",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -268,6 +268,144 @@
           "nullsNotDistinct": false,
           "columns": [
             "name"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.app_oauth_handoffs": {
+      "name": "app_oauth_handoffs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "serial",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stateHash": {
+          "name": "stateHash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "codeHash": {
+          "name": "codeHash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "redirectUri": {
+          "name": "redirectUri",
+          "type": "varchar(256)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deviceName": {
+          "name": "deviceName",
+          "type": "varchar(128)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refCode": {
+          "name": "refCode",
+          "type": "varchar(32)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "userId": {
+          "name": "userId",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "consumedAt": {
+          "name": "consumedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "app_oauth_handoffs_provider_expiresAt_idx": {
+          "name": "app_oauth_handoffs_provider_expiresAt_idx",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "expiresAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "app_oauth_handoffs_userId_idx": {
+          "name": "app_oauth_handoffs_userId_idx",
+          "columns": [
+            {
+              "expression": "userId",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "consumedAt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "app_oauth_handoffs_stateHash_unique": {
+          "name": "app_oauth_handoffs_stateHash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "stateHash"
+          ]
+        },
+        "app_oauth_handoffs_codeHash_unique": {
+          "name": "app_oauth_handoffs_codeHash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "codeHash"
           ]
         }
       },

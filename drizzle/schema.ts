@@ -96,6 +96,29 @@ export const appRefreshTokens = pgTable(
   ]
 );
 
+// ─── Native OAuth handoffs (short-lived, one-time exchange codes) ───
+// Neither access tokens nor refresh tokens are ever included in a deep link.
+export const appOAuthHandoffs = pgTable(
+  "app_oauth_handoffs",
+  {
+    id: serial("id").primaryKey(),
+    provider: varchar("provider", { length: 16 }).notNull(),
+    stateHash: varchar("stateHash", { length: 64 }).notNull().unique(),
+    codeHash: varchar("codeHash", { length: 64 }).unique(),
+    redirectUri: varchar("redirectUri", { length: 256 }).notNull(),
+    deviceName: varchar("deviceName", { length: 128 }),
+    refCode: varchar("refCode", { length: 32 }),
+    userId: integer("userId"),
+    expiresAt: timestamp("expiresAt").notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("app_oauth_handoffs_provider_expiresAt_idx").on(t.provider, t.expiresAt),
+    index("app_oauth_handoffs_userId_idx").on(t.userId, t.consumedAt),
+  ]
+);
+
 // ─── App push device tokens (native iOS/Android only) ───
 export const appPushDevices = pgTable(
   "app_push_devices",

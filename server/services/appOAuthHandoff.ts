@@ -1,0 +1,65 @@
+import crypto from "node:crypto";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { appOAuthHandoffs, users } from "../../drizzle/schema";
+import { getDb } from "../db";
+import { issueAppTokens } from "./appAuth";
+
+const TTL_MS = 5 * 60 * 1000;
+const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
+
+function ensureAllowedRedirectUri(provider: string, redirectUri: string) {
+  const allowed = provider === "line"
+    ? /^(piggy|piggy-admin):\/\/auth\/complete$/
+    : /^(piggy|piggy-admin):\/\/auth\/complete$/;
+  if (!allowed.test(redirectUri)) throw new Error("不支援的 App 回調網址");
+}
+
+export async function createAppOAuthState(input: { provider: "line" | "apple"; redirectUri: string; deviceName?: string; refCode?: string }) {
+  ensureAllowedRedirectUri(input.provider, input.redirectUri);
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  const state = crypto.randomBytes(32).toString("base64url");
+  await db.insert(appOAuthHandoffs).values({
+    provider: input.provider,
+    stateHash: hash(state),
+    redirectUri: input.redirectUri,
+    deviceName: input.deviceName?.slice(0, 128),
+    refCode: input.refCode?.slice(0, 32),
+    expiresAt: new Date(Date.now() + TTL_MS),
+  });
+  return state;
+}
+
+export async function completeAppOAuthState(input: { provider: "line" | "apple"; state: string; userId: number }) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  const stateHash = hash(input.state);
+  const [handoff] = await db.select().from(appOAuthHandoffs).where(and(
+    eq(appOAuthHandoffs.provider, input.provider),
+    eq(appOAuthHandoffs.stateHash, stateHash),
+    gt(appOAuthHandoffs.expiresAt, new Date()),
+    isNull(appOAuthHandoffs.codeHash),
+  )).limit(1);
+  if (!handoff) throw new Error("登入狀態無效或已過期");
+  const code = crypto.randomBytes(32).toString("base64url");
+  await db.update(appOAuthHandoffs).set({ userId: input.userId, codeHash: hash(code) }).where(eq(appOAuthHandoffs.id, handoff.id));
+  return { code, redirectUri: handoff.redirectUri };
+}
+
+export async function exchangeAppOAuthCode(input: { provider: "line" | "apple"; code: string; deviceName?: string; requireAdmin?: boolean }) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  const codeHash = hash(input.code);
+  const [handoff] = await db.select().from(appOAuthHandoffs).where(and(
+    eq(appOAuthHandoffs.provider, input.provider),
+    eq(appOAuthHandoffs.codeHash, codeHash),
+    gt(appOAuthHandoffs.expiresAt, new Date()),
+    isNull(appOAuthHandoffs.consumedAt),
+  )).limit(1);
+  if (!handoff?.userId) throw new Error("登入交換碼無效或已使用");
+  await db.update(appOAuthHandoffs).set({ consumedAt: new Date() }).where(and(eq(appOAuthHandoffs.id, handoff.id), isNull(appOAuthHandoffs.consumedAt)));
+  const [user] = await db.select().from(users).where(eq(users.id, handoff.userId)).limit(1);
+  if (!user?.isActive) throw new Error("帳號無法使用");
+  if (input.requireAdmin && user.role !== "admin") throw new Error("此 LINE 帳號未具備管理端權限");
+  return { appTokens: await issueAppTokens(user, input.deviceName ?? handoff.deviceName ?? undefined), needsEmail: !user.email || !user.emailVerified };
+}

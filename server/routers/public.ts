@@ -3,7 +3,7 @@ import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
   getSettingByKey, createQuote, getDb,
-  upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId,
+  upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId, getUserByEmail,
 } from "../db";
 import { emailOtps, users } from "../../drizzle/schema";
 import { eq, and, gt, desc } from "drizzle-orm";
@@ -18,6 +18,8 @@ import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
 import { ENV } from "../_core/env";
 import { isStagingMode } from "../_core/staging";
 import { issueAppTokens, listAppSessions, revokeAppRefreshToken, revokeAppSession, rotateAppRefreshToken } from "../services/appAuth";
+import { createAppOAuthState, exchangeAppOAuthCode } from "../services/appOAuthHandoff";
+import { verifyAppleIdentityToken } from "../services/appleAppAuth";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -122,6 +124,50 @@ export const publicRouter = router({
       const state = `login_${stateBase64}_${Date.now()}`;
       const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(redirectUri)}&state=${state}&scope=profile%20openid`;
       return { url, configured: true };
+    }),
+
+  // 原生 App LINE 登入：callback 固定回到目前 API，再以短效單次 code 深連結回 App。
+  lineAppLoginUrl: publicProcedure
+    .input(z.object({ app: z.enum(["client", "admin"]).default("client"), deviceName: z.string().max(128).optional(), refCode: z.string().max(32).optional() }))
+    .query(async ({ input, ctx }) => {
+      const channelId = await getSettingByKey("line_channel_id");
+      if (!channelId?.value) return { url: null, configured: false };
+      const origin = `${ctx.req.protocol}://${ctx.req.get("host")}`;
+      const state = await createAppOAuthState({
+        provider: "line",
+        redirectUri: input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete",
+        deviceName: input.deviceName,
+        refCode: input.refCode,
+      });
+      const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(`${origin}/api/line/callback`)}&state=app_${state}&scope=profile%20openid`;
+      return { url, configured: true };
+    }),
+
+  // iOS 原生 Sign in with Apple：identity token 僅經 TLS 傳至伺服器驗證。
+  appleAppLogin: publicProcedure
+    .input(z.object({ identityToken: z.string().min(100).max(8192), nonce: z.string().min(8).max(256).optional(), deviceName: z.string().max(128).optional(), fullName: z.string().max(128).optional() }))
+    .mutation(async ({ input }) => {
+      let verified: Awaited<ReturnType<typeof verifyAppleIdentityToken>>;
+      try {
+        verified = await verifyAppleIdentityToken(input.identityToken, input.nonce);
+      } catch (error) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: error instanceof Error ? error.message : "Apple 身分驗證失敗" });
+      }
+      const openId = `apple:${verified.subject}`;
+      let user = await getUserByOpenId(openId);
+      if (!user && verified.email) {
+        const sameEmail = await getUserByEmail(verified.email);
+        if (sameEmail) throw new TRPCError({ code: "CONFLICT", message: "此 Email 已有會員帳號，請先使用 LINE 登入後再於帳號安全設定綁定 Apple" });
+      }
+      if (!user) {
+        await upsertUser({ openId, name: input.fullName?.trim() || "Apple 使用者", email: verified.email, loginMethod: "apple", lastSignedIn: new Date() });
+        user = await getUserByOpenId(openId);
+        if (user && verified.email && verified.emailVerified) await updateUserProfile(user.id, { emailVerified: true });
+      } else {
+        await updateUserProfile(user.id, { lastSignedIn: new Date() });
+      }
+      if (!user?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Apple 帳號無法使用" });
+      return { appTokens: await issueAppTokens(user, input.deviceName), needsEmail: !user.email || !user.emailVerified };
     }),
 
   // Email OTP 登入 - 發送 OTP
@@ -297,6 +343,13 @@ export const publicRouter = router({
     }),
 
   appToken: router({
+    exchangeOAuthCode: publicProcedure.input(z.object({ provider: z.enum(["line", "apple"]), code: z.string().min(32).max(256), deviceName: z.string().max(128).optional(), requireAdmin: z.boolean().optional() })).mutation(async ({ input }) => {
+      try {
+        return await exchangeAppOAuthCode(input);
+      } catch (error) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "第三方登入交換失敗" });
+      }
+    }),
     refresh: publicProcedure.input(z.object({ refreshToken: z.string().min(40).max(256), deviceName: z.string().max(128).optional() })).mutation(async ({ input }) => {
       const tokens = await rotateAppRefreshToken(input.refreshToken, input.deviceName);
       if (!tokens) throw new TRPCError({ code: "UNAUTHORIZED", message: "refresh token 無效、已撤銷或過期" });

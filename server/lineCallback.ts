@@ -9,6 +9,7 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSettingByKey, getUserByLineId, linkLineAccount, upsertUser } from "./db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
+import { completeAppOAuthState } from "./services/appOAuthHandoff";
 
 export const lineCallbackRouter = express.Router();
 
@@ -42,7 +43,8 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     //   "bind_{base64(JSON{userId,origin})}_{timestamp}" for binding (new)
     //   "{userId}_{timestamp}" for binding (legacy)
     //   "login_{base64(JSON{origin,refCode})}_{timestamp}" for login
-    const isLoginFlow = state.startsWith("login_");
+    const isAppFlow = state.startsWith("app_");
+    const isLoginFlow = state.startsWith("login_") || isAppFlow;
     const isBindFlow = state.startsWith("bind_");
     let origin = `${req.protocol}://${req.get("host")}`;
     let bindUserId: number | null = null;
@@ -187,6 +189,18 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       if (!user) {
         console.error("[LINE Callback] Failed to create/find user");
         return res.redirect(`/?line_error=user_creation_failed`);
+      }
+
+      // Native App callback only carries a one-time exchange code in its deep link.
+      // App JWT and refresh tokens remain in the TLS exchange endpoint.
+      if (isAppFlow) {
+        try {
+          const handoff = await completeAppOAuthState({ provider: "line", state: state.slice(4), userId: user.id });
+          return res.redirect(`${handoff.redirectUri}?provider=line&code=${encodeURIComponent(handoff.code)}`);
+        } catch (handoffError) {
+          console.error("[LINE Callback] App handoff failed", handoffError);
+          return res.redirect("piggy://auth/complete?provider=line&error=handoff_failed");
+        }
       }
 
       // Get the full user record to get openId

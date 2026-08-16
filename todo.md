@@ -3078,6 +3078,28 @@
 - [x] 建置僅供內部人員驗收的 production API Android 測試包；客戶端與管理端均已完成 internal distribution，未提交任何公開商店或變更網頁版
 - [x] 雙 App productionInternal Android 測試包已完成：客戶端 `2ff40faa-b150-4adc-89db-c6011661f329`、管理端 `fee5e8e3-7068-4d53-9eb2-96b5c63bc310`，皆為正式 API 的 internal distribution，未提交任何公開商店
 - [ ] 建立 Apple／Google 商店帳號、簽章、隱私政策、商店素材、測試軌道與漸進發布的送審前置清單
+- [ ] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用
+- [ ] 在 LINE Developers Console 新增已驗證的 App OAuth callback URI（production 與 staging 的 `/api/line/callback`），再啟用原生 LINE 登入真機測試
+- [ ] 在 Apple Developer 為 `com.runpiggy.client` 啟用 Sign in with Apple capability、完成 App ID／Provisioning Profile 更新與 App Store Connect 隱私標示，再建置 iOS Apple 登入測試包
+- [ ] 盤點正式網站 LINE 身分登入、Email 驗證／電子發票與 App JWT 契約，設計新會員 LINE 登入後必填 Email 的安全補件流程
+- [x] 完成 LINE 主登入與 Email 發票補件的契約盤點：App 以短效單次 OAuth code 交換 App JWT，LINE 新會員未完成 Email 驗證時禁止建立集運單，既有正式網站 Cookie 流程未變更
+- [ ] 建立 iOS Apple 登入後端驗證、帳號關聯、Email 補件與 App JWT 契約；在未提供 Apple Developer Sign in with Apple 設定前保留可驗證的受控入口與明確前置條件
+- [x] 建立 iOS Apple identity token 後端 JWK、issuer／audience／nonce 驗證、帳號建立／查找、Email 補件與 App JWT 契約；客戶端 iOS 使用系統 Apple 按鈕，管理端 LINE 交換前強制 admin 角色；新增 V151（2 項）回歸
+- [ ] 將雙 App 登入頁調整為 LINE 主登入／註冊，保留 Email 作為新會員發票聯絡資訊補件，不再將 Email OTP 顯示為一般登入方式
+- [x] 將客戶端登入頁調整為 LINE 主登入／註冊，Email 僅作為 LINE 新會員發票聯絡資料補件與驗證，不再提供一般 Email OTP 登入入口
+- [ ] 建立雙 App 開啟時安全檢查 OTA 更新、下載完成後提示重啟套用、失敗回退與 production／staging channel 隔離流程
+- [x] 建立雙 App 開啟時安全檢查 OTA 更新、下載完成後自動重啟套用、失敗回退與 production／staging channel 隔離流程；管理端已補齊 EAS Update URL
+- [x] 在雙 App 根路由加入非阻塞 OTA 檢查、下載、重啟套用與錯誤回退；僅套用相同 runtimeVersion 與當前 EAS channel 的簽名更新，原生權限或 SDK 變更仍要求商店／APK 更新；新增 V149（2 項）回歸並通過雙端 TypeScript
+- [ ] 建立 LINE App OAuth 的一次性授權交換契約，禁止在 deep link URL 放入 App JWT／refresh token，並於 LINE 新會員回到 App 後強制導引完成 Email 驗證再使用發票相關流程
+- [x] 建立 LINE App OAuth 的一次性授權交換契約，禁止在 deep link URL 放入 App JWT／refresh token，並於 LINE 新會員回到 App 後強制導引完成 Email 驗證再使用發票相關流程；新增 V150（2 項）回歸
+- [ ] 建立並遷移 App OAuth 一次性交換碼資料表，保存雜湊 state／code、目標 deep link、使用者、到期與已使用狀態；LINE callback 只回傳短效單次 code，App 透過受驗證程序交換 App JWT
+- [x] 建立並產生 App OAuth 一次性交換碼資料表遷移，保存雜湊 state／code、目標 deep link、使用者、到期與已使用狀態；LINE callback 只回傳短效單次 code，App 透過受驗證程序交換 App JWT；僅完成受控專案 schema 驗證，尚未對正式 Render DB 執行遷移
+- [ ] 建立 Apple native identity token 的 JWK 簽章、issuer／audience／nonce 驗證與帳號建立／查找契約，僅在 iOS 顯示 Apple 登入；待 Apple Developer 啟用 Sign in with Apple 後才建立可上架 iOS build
+- [ ] 建立 LINE／Apple 新會員 Email 補件與驗證頁，使用既有受保護 auth.updateEmail／emailVerifyStatus 契約，在 Email 未驗證時導引使用者完成發票聯絡資料設定
+- [x] 建立 LINE 新會員 Email 補件與驗證頁，使用既有受保護 auth.updateEmail／emailVerifyStatus 契約，在 Email 未驗證時導引使用者完成發票聯絡資料設定；Apple 流程待外部 Sign in with Apple 憑證啟用
+- [ ] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版測試包驗證
+- [x] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 V149–V151 共 6 項 Vitest 回歸，並通過三端 TypeScript；後續進行雙 App bundle、隔離 staging schema 遷移與新版測試包驗證
+- [x] 雙 App LINE／Apple／Email／OTA 變更已完成 Android 與 iOS 靜態 bundle；因新增原生 Apple entitlement、Expo 模組與 OTA 設定，仍需建立新版原生測試包驗收
 - [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證

@@ -33,7 +33,7 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
-  ok(res, { id: u.id, email: u.email, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role });
+  ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role });
 });
 appApiRouter.patch("/api/v1/me", async (req, res) => {
   const allowed = ["name", "phone", "defaultAddress", "defaultTaxId", "defaultInvoiceTitle"] as const;
@@ -164,6 +164,9 @@ appApiRouter.get("/api/v1/service-items", async (req, res) => {
 appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const user = (req as any).appUser;
   const input = req.body ?? {};
+  if (user.loginMethod === "line" && (!user.email || !user.emailVerified)) {
+    return fail(res, 428, "EMAIL_VERIFICATION_REQUIRED", "請先完成 Email 驗證，Email 將用於寄送電子發票與重要通知");
+  }
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
   const additionalServices = input.additionalServices && typeof input.additionalServices === "object" && !Array.isArray(input.additionalServices) ? Object.fromEntries(Object.keys(input.additionalServices).filter((id) => /^[1-9]\d*$/.test(id)).map((id) => [id, true])) : {};
