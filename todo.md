@@ -2998,4 +2998,8 @@
 - [ ] 補齊第三方互動、地圖、語音、文件下載與需要原生／WebView 替代的正式功能，保持後端權限與稽核一致
 - [ ] 進行多輪靜態、型別、單元、Android／iOS bundle、隔離 staging API、權限、文件及真機驗證；發現缺口即完成補強後再驗證
 - [x] 隔離 staging 唯讀驗證：公開 calculator.config、白名單 App 測試登入、Bearer 包裹 API 與管理端 dashboard 均回傳 HTTP 200；未對正式環境或業務資料寫入
+- [x] 最新原生靜態 bundle 驗證：客戶端及管理端的 Android／iOS Expo export 均成功完成
+- [x] 最新完整序列 Vitest 回歸：148 個測試檔、1,414 項測試通過，1 項 Render 前置條件測試依設計跳過
+- [x] Expo/EAS 發行 token 已透過官方 EAS CLI 唯讀 whoami 驗證，可存取 runpiggy 帳號；未建立或修改 Expo 資源
+- [x] 已完成新版隔離 staging Android preview APK：客戶端 build adbdb0e5-a52c-48ec-9321-1ac902438381、管理端 build 0f20577c-b5c6-4332-86f6-026cfa91bd54
 - [ ] 重建客戶端與管理端隔離 staging preview APK，完成全功能真機驗收後才提交完整結果
