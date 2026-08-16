@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listPackagesByUser, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
+import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
@@ -88,6 +88,22 @@ appApiRouter.get("/api/v1/payment-info", async (_req, res) => {
   } catch {
     ok(res, null);
   }
+});
+appApiRouter.get("/api/v1/payments", async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const status = typeof req.query.status === "string" ? req.query.status.slice(0, 64) : undefined;
+  const relatedType = typeof req.query.relatedType === "string" ? req.query.relatedType.slice(0, 64) : undefined;
+  const rows = await listPayments({ page, limit, status, relatedType, userId: (req as any).appUser.id });
+  ok(res, rows, { page, limit });
+});
+appApiRouter.get("/api/v1/invoices", async (req, res) => {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
+  const status = typeof req.query.status === "string" ? req.query.status.slice(0, 64) : undefined;
+  const search = typeof req.query.search === "string" ? req.query.search.slice(0, 128) : undefined;
+  const rows = await listInvoices({ page, limit, status, search, userId: (req as any).appUser.id });
+  ok(res, rows, { page, limit });
 });
 appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   const input = req.body ?? {};
