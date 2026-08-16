@@ -3006,6 +3006,7 @@
 - [x] Expo/EAS 發行 token 已透過官方 EAS CLI 唯讀 whoami 驗證，可存取 runpiggy 帳號；未建立或修改 Expo 資源
 - [x] 已完成新版隔離 staging Android preview APK：客戶端 build adbdb0e5-a52c-48ec-9321-1ac902438381、管理端 build 0f20577c-b5c6-4332-86f6-026cfa91bd54
 - [ ] 重建客戶端與管理端隔離 staging preview APK，完成全功能真機驗收後才提交完整結果
+- [x] 第四次嚴格審查版隔離 staging Android preview APK 已完成：客戶端 f0ca95b4-9f7a-4ffd-b301-dc90f6c9adcc、管理端 b7c74451-c42e-44cc-ab73-10c13ce1e712，均已產生可安裝 artifact
 - [x] V117 四項修復版隔離 staging Android preview APK 已完成：客戶端 cce13766-d0e5-4cd8-a90f-42dae082e887、管理端 6501e65e-2850-4139-8b5a-ec95d0399e64
 - [ ] 使用本機 Android Gradle 建置客戶端與管理端隔離 staging 測試 APK，驗證可安裝 artifact 後直接交付真機測試
 - [x] 使用已升級 Expo/EAS 重新建立客戶端與管理端隔離 staging Android preview APK：客戶端 f84f93eb-b44c-4a72-85bf-82a352fb5999、管理端 8b07b173-d09c-4c4c-97a1-39d553df9cf1，均已完成並產生 artifact
