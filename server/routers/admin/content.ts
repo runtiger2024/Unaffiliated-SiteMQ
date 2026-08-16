@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../../_core/trpc";
-import { sendLinePush, writePushLog } from "../../linePush";
+import { DEFAULT_PUSH_SETTINGS, PUSH_EVENT_LABELS, sendLinePush, writePushLog } from "../../linePush";
 import { sendEmail } from "../../services/email";
 import { testCloudinaryConnection } from "../../storage";
 import {
@@ -635,7 +635,11 @@ export const contentRouter = router({
 
   // ─── LINE Push Templates ───
   pushTemplates: router({
-    list: adminProcedure.query(() => listLinePushTemplates()),
+    list: adminProcedure.query(async () => {
+      const stored = await listLinePushTemplates() as Array<{ event: string; title: string; body: string; isAdminTarget?: boolean; isEnabled?: boolean }>;
+      const byEvent = new Map(stored.map((item) => [item.event, item]));
+      return Object.keys(DEFAULT_PUSH_SETTINGS).map((event) => byEvent.get(event) ?? ({ event, title: PUSH_EVENT_LABELS[event as keyof typeof PUSH_EVENT_LABELS], body: "{{message}}", isAdminTarget: event.endsWith("_admin"), isEnabled: true }));
+    }),
 
     upsert: adminProcedure
       .input(

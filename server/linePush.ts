@@ -437,6 +437,10 @@ export async function sendLinePush(opts: {
     let finalTitle: string;
     try {
       const tmpl = await getLinePushTemplateByEvent(opts.event);
+      if (tmpl && tmpl.isEnabled === false) {
+        await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled" });
+        return false;
+      }
       if (tmpl && tmpl.isEnabled) {
         // Replace placeholders in template body with actual message content
         // Template can use {{message}} as a placeholder for the original message
