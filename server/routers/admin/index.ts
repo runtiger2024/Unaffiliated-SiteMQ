@@ -23,6 +23,7 @@ import { usersRouter } from "./users";
 import { packagesRouter } from "./packages";
 import { shipmentsRouter } from "./shipments";
 import { lineBroadcastRouter } from "./line";
+import { dataOpsRouter } from "./dataOps";
 
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
@@ -72,6 +73,7 @@ export const adminRouter = router({
   users: usersRouter,
   packages: packagesRouter,
   shipments: shipmentsRouter,
+  dataOps: dataOpsRouter,
 
   // ─── Transactions ───
   transactions: router({
