@@ -109,11 +109,11 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const input = req.body ?? {};
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
-  const supportedPaymentMethods = ["TRANSFER", "WALLET"] as const;
+  const supportedPaymentMethods = ["TRANSFER", "WALLET", "SINOPAC_CREDIT", "SINOPAC_VACC"] as const;
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestKey)) return fail(res, 400, "BAD_REQUEST", "Idempotency-Key 格式無效");
   if (!input.disclaimerAgreed) return fail(res, 400, "BAD_REQUEST", "請同意免責聲明才能建立集運單");
   if (!packageIds.length || packageIds.length > 50 || packageIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
-  if (!supportedPaymentMethods.includes(input.paymentMethod)) return fail(res, 400, "BAD_REQUEST", "App v1 目前僅支援銀行轉帳或錢包付款");
+  if (!supportedPaymentMethods.includes(input.paymentMethod)) return fail(res, 400, "BAD_REQUEST", "App v1 目前僅支援銀行轉帳、錢包或豐收款線上付款");
   const requiredText: Array<[string, number]> = [["recipientName", 128], ["phone", 32], ["shippingAddress", 500], ["idNumber", 32]];
   for (const [field, max] of requiredText) {
     if (typeof input[field] !== "string" || !input[field].trim() || input[field].trim().length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${field} 格式無效`);
@@ -128,12 +128,15 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const existing = await getShipmentByAppRequestKey(user.id, requestKey);
   if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, replayed: true });
   try {
+    const siteUrl = await getSettingByKey("site_url");
+    const configuredOrigin = typeof siteUrl?.value === "string" ? siteUrl.value.trim().replace(/\/$/, "") : "";
+    const origin = /^https:\/\/[a-z0-9.-]+(?:\:\d+)?$/i.test(configuredOrigin) ? configuredOrigin : `${req.protocol}://${req.get("host")}`;
     const caller = shipmentsRouter.createCaller({ user, req, res } as any);
     const created = await caller.create({
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
       taxId: input.taxId?.trim(), invoiceTitle: input.invoiceTitle?.trim(), note: input.note?.trim(), carrierType: input.carrierType?.trim(),
       deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), paymentMethod: input.paymentMethod, packageIds, usePoints,
-      disclaimerAgreed: true, appRequestKey: requestKey,
+      disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
     ok(res, { ...created, replayed: false }, { idempotencyKey: requestKey });
   } catch (error: any) {
