@@ -18,8 +18,9 @@ describe("V100 管理端中文設定與權限指派", () => {
   it("管理員權限頁沿用正式職務角色後端契約，且可安全建立、指派或移除職務", () => {
     const screen = read("app/admin/permissions.tsx");
     const api = read("src/admin/adminApi.ts");
-    expect(screen).toContain("建立或編輯職務");
-    expect(screen).toContain("選擇管理人員並指派職務");
+    expect(screen).toContain("建立新職務");
+    expect(screen).toContain("指派管理員職務");
+    expect(screen).toContain("AdminFullScreenForm");
     expect(screen).toContain("adminApi.assignAdminRole");
     expect(screen).toContain("adminApi.removeAdminRole");
     expect(api).toContain('"adminRoles.assign"');

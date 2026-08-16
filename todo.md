@@ -3006,3 +3006,11 @@
 - [x] Expo/EAS 發行 token 已透過官方 EAS CLI 唯讀 whoami 驗證，可存取 runpiggy 帳號；未建立或修改 Expo 資源
 - [x] 已完成新版隔離 staging Android preview APK：客戶端 build adbdb0e5-a52c-48ec-9321-1ac902438381、管理端 build 0f20577c-b5c6-4332-86f6-026cfa91bd54
 - [ ] 重建客戶端與管理端隔離 staging preview APK，完成全功能真機驗收後才提交完整結果
+- [ ] 使用本機 Android Gradle 建置客戶端與管理端隔離 staging 測試 APK，驗證可安裝 artifact 後直接交付真機測試
+- [x] 使用已升級 Expo/EAS 重新建立客戶端與管理端隔離 staging Android preview APK：客戶端 f84f93eb-b44c-4a72-85bf-82a352fb5999、管理端 8b07b173-d09c-4c4c-97a1-39d553df9cf1，均已完成並產生 artifact
+- [x] 全面盤點客戶端與管理端的設定、表單、卡片及詳細作業入口，找出點選後仍需手動滑動才看得到內容的畫面；結果記錄於 docs/APP_FORM_USABILITY_AUDIT_2026-08-16.md
+- [x] 統一將上述入口改為同頁完整展開、全螢幕表單或導向後自動置頂，並保留取消、返回、儲存與既有權限流程
+- [ ] 新增雙 App 表單可用性回歸測試，完成型別、Android／iOS bundle 及新版 staging APK 驗證
+- [x] 雙 App 表單可用性已通過 TypeScript、V116（4 項）與 Android／iOS 靜態 bundle 驗證
+- [x] 修正 Expo 外部 token 唯讀驗證只在明確指定時執行，避免一般完整 Vitest 回歸遭外部 CLI 逾時阻塞；一般回歸可跳過，發布前仍可顯式執行唯讀驗證
+- [x] 更新 V100 管理職務權限回歸斷言，以對齊新的全螢幕職務與帳號指派表單；V100、V116 與 Expo 隔離測試共同通過
