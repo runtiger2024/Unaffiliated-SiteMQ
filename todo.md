@@ -3068,6 +3068,8 @@
 - [x] 客戶端建立集運單已補齊地址防抖偏遠判別、一般／偏遠回饋與逐箱材積／重量費公式、採用費用及整筆訂單附加費規則
 - [x] 新增花蓮壽豐、澎湖馬公、蘭嶼等偏遠地址與正式計價公式回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版 staging APK 驗證
 - [x] V145 正式公式與偏遠地區流程已完成：試算及 PDF 報價補齊地址、派送費、逐件公式與整筆規則；建立集運單補齊地址防抖判別與逐箱公式；花蓮壽豐、澎湖馬公、蘭嶼回歸、客戶端 TypeScript、Android／iOS bundle 與 staging Android preview APK 均通過
+- [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
+- [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
 - [ ] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收
 - [ ] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證
