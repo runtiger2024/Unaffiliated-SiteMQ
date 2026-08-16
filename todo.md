@@ -3051,10 +3051,11 @@
 - [x] 客戶端公開內容閱讀、正式付款結果安全瀏覽器交接與估價單 PDF 分享已覆蓋，分別使用正式內容資料、本機列印／系統分享及伺服器端金流回呼
 - [ ] 評估並在業務需求明確後補齊原生地圖與語音轉文字；兩者為不阻塞網站與 App 平行上線的後續增值能力
 - [x] 完成最新一輪只讀正式網站、後端程序、客戶端 App 與管理端 App 差異審查；分類清單見 docs/LATEST_READ_ONLY_PARITY_AUDIT_2026-08-16.md，功能實作待使用者確認後才開始
-- [ ] 補齊管理端報關、批量標籤與 A4 文件輸出；集運單 Excel 匯出／系統分享已覆蓋，後續僅補跨模組匯出與經驗證的大量匯入作業，確保檔案只使用授權的正式資料
+- [x] 補齊管理端報關、批量標籤與 A4 文件輸出；集運單 Excel／系統分享、會員／包裹 CSV 與經驗證的預報包裹批次匯入已完成，檔案僅使用授權資料及 App 暫存目錄
 - [x] 完成管理端集運單的 A4 作業單、報關清單與批量物流標籤 PDF 預覽／系統分享，沿用已授權的正式集運與包裹資料、單次上限 50 筆、HTML 轉義與系統分享沙盒輸出，並新增 V141（2 項）回歸測試
 - [x] 完成管理端跨模組檔案作業：集運 Excel 延續既有流程，會員／包裹 CSV 由 adminProcedure 匯出並寫入稽核；預報包裹 CSV 匯入限制 100 筆與 512 KB，驗證會員編號、欄位與重複物流編號，僅建立 PENDING 預報且逐筆寫入日誌；新增 V143（2 項）回歸並通過管理端 TypeScript 與 Android／iOS bundle
 - [x] 完成管理端 LINE 廣播的指定會員／會員等級受眾、草稿編輯／搜尋與綁定會員檢視，伺服器正規化既有字串或原生 ID 名單、維持 adminProcedure、活動日誌與 staging 外寄護欄，並新增 V142（2 項）回歸測試
+- [x] V141–V143 管理端隔離 staging Android preview APK 已完成：`423e139a-575d-421a-889b-1526a69d06eb`，產物已連結至此版本的私有 GitHub commit `996067c`
 - [ ] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收
 - [ ] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證
 - [x] 產出零中斷 App 商店上架方案：已於 docs/APP_STORE_ZERO_DOWNTIME_RELEASE_PLAN_2026-08-16.md 明確分離正式 API／資料庫、staging、簽章、商店帳號、隱私資料、測試軌道與漸進式發行步驟
