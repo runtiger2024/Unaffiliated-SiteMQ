@@ -138,16 +138,27 @@ appApiRouter.get("/api/v1/invoices", async (req, res) => {
 appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   const input = req.body ?? {};
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
+  const selectedServiceIds: string[] = Array.isArray(input.selectedServiceIds) ? Array.from(new Set((input.selectedServiceIds as unknown[]).filter((id): id is string => typeof id === "string" && /^[1-9]\d*$/.test(id)))) : [];
   const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
   if (!packageIds.length || packageIds.length > 50 || packageIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  if (selectedServiceIds.length > 50) return fail(res, 400, "BAD_REQUEST", "附加服務資料無效");
   if (!Number.isFinite(deliveryLocationRate) || deliveryLocationRate < 0) return fail(res, 400, "BAD_REQUEST", "偏遠地區費率無效");
   if (input.deliveryLocationName !== undefined && (typeof input.deliveryLocationName !== "string" || input.deliveryLocationName.trim().length > 64)) return fail(res, 400, "BAD_REQUEST", "偏遠地區名稱無效");
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    const preview = await caller.preview({ packageIds, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined });
+    const preview = await caller.preview({ packageIds, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds });
     ok(res, preview);
   } catch (error: any) {
     return fail(res, 400, "BAD_REQUEST", error?.message || "費用預覽失敗");
+  }
+});
+appApiRouter.get("/api/v1/service-items", async (req, res) => {
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const rows = await caller.listServiceItems() as Array<{ id: number | string; name?: string; price?: string | number; description?: string | null; remark?: string | null; isActive?: boolean }>;
+    ok(res, rows.filter((row) => row.isActive !== false).map((row) => ({ id: String(row.id), name: row.name || "未命名服務", price: Number(row.price) || 0, description: row.description || null, remark: row.remark || null })));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "無法載入附加服務");
   }
 });
 appApiRouter.post("/api/v1/shipments", async (req, res) => {
@@ -155,10 +166,12 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const input = req.body ?? {};
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
+  const additionalServices = input.additionalServices && typeof input.additionalServices === "object" && !Array.isArray(input.additionalServices) ? Object.fromEntries(Object.keys(input.additionalServices).filter((id) => /^[1-9]\d*$/.test(id)).map((id) => [id, true])) : {};
   const supportedPaymentMethods = ["TRANSFER", "WALLET", "SINOPAC_CREDIT", "SINOPAC_VACC"] as const;
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestKey)) return fail(res, 400, "BAD_REQUEST", "Idempotency-Key 格式無效");
   if (!input.disclaimerAgreed) return fail(res, 400, "BAD_REQUEST", "請同意免責聲明才能建立集運單");
   if (!packageIds.length || packageIds.length > 50 || packageIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  if (Object.keys(additionalServices).length > 50) return fail(res, 400, "BAD_REQUEST", "附加服務資料無效");
   if (!supportedPaymentMethods.includes(input.paymentMethod)) return fail(res, 400, "BAD_REQUEST", "App v1 目前僅支援銀行轉帳、錢包或豐收款線上付款");
   const requiredText: Array<[string, number]> = [["recipientName", 128], ["phone", 32], ["shippingAddress", 500], ["idNumber", 32]];
   for (const [field, max] of requiredText) {
@@ -181,7 +194,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
     const created = await caller.create({
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
       taxId: input.taxId?.trim(), invoiceTitle: input.invoiceTitle?.trim(), note: input.note?.trim(), carrierType: input.carrierType?.trim(),
-      deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), paymentMethod: input.paymentMethod, packageIds, usePoints,
+      deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, usePoints,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
     ok(res, { ...created, replayed: false }, { idempotencyKey: requestKey });
