@@ -329,8 +329,8 @@ export const contentRouter = router({
           limit: z.number().min(1).max(100).default(20),
           action: z.string().optional(),
           userId: z.number().optional(),
-          startDate: z.date().optional(),
-          endDate: z.date().optional(),
+          startDate: z.coerce.date().optional(),
+          endDate: z.coerce.date().optional(),
         })
       )
       .query(({ input }) => listActivityLogs(input)),
