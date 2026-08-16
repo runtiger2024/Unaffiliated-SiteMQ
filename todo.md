@@ -3056,8 +3056,13 @@
 - [x] 完成管理端跨模組檔案作業：集運 Excel 延續既有流程，會員／包裹 CSV 由 adminProcedure 匯出並寫入稽核；預報包裹 CSV 匯入限制 100 筆與 512 KB，驗證會員編號、欄位與重複物流編號，僅建立 PENDING 預報且逐筆寫入日誌；新增 V143（2 項）回歸並通過管理端 TypeScript 與 Android／iOS bundle
 - [x] 完成管理端 LINE 廣播的指定會員／會員等級受眾、草稿編輯／搜尋與綁定會員檢視，伺服器正規化既有字串或原生 ID 名單、維持 adminProcedure、活動日誌與 staging 外寄護欄，並新增 V142（2 項）回歸測試
 - [x] V141–V143 管理端隔離 staging Android preview APK 已完成：`423e139a-575d-421a-889b-1526a69d06eb`，產物已連結至此版本的私有 GitHub commit `996067c`
-- [ ] 完成最新正式網站、後端程序、客戶端 App、管理端 App 四向只讀差異審查，列出 V143 後仍未完整遷移或必須保留安全交接的精確功能
+- [x] 完成最新正式網站、後端程序、客戶端 App、管理端 App 四向只讀差異審查，列出 V143 後仍未完整遷移或必須保留安全交接的精確功能
 - [x] 完成 V143 後最新四向只讀差異審查，已排除非本專案多租戶掃描結果；結論見 docs/V143_POST_MIGRATION_PARITY_AUDIT_2026-08-16.md
+- [x] 客戶端建立集運單預估費用明細已全面中文化，逐項顯示計算依據、包裹計價方式、尺寸／重量與附加費原因，避免直接呈現後端英文欄位或代碼
+- [x] 修正客戶端建立集運單可集運包裹的勾選視覺與狀態回饋，點擊整張項目或勾選框皆能正確選取／取消並同步 accessibility 狀態
+- [x] 強化客戶端「合併包裹並申請集運」按鈕的配色、對比、選取數量回饋與可點擊辨識度，新增 V144（2 項）回歸測試
+- [x] V144 客戶端隔離 staging Android preview APK 已完成：`420d470d-1139-43a8-a438-5ab3e63b2995`，產物對應私有 GitHub commit `4bcb5d5`
+- [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
 - [ ] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收
 - [ ] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證
 - [x] 產出零中斷 App 商店上架方案：已於 docs/APP_STORE_ZERO_DOWNTIME_RELEASE_PLAN_2026-08-16.md 明確分離正式 API／資料庫、staging、簽章、商店帳號、隱私資料、測試軌道與漸進式發行步驟
