@@ -8,6 +8,7 @@ import { sendLinePush } from "./linePush";
 import { shipmentsRouter } from "./routers/shipments";
 import { recipientsRouter } from "./routers/recipients";
 import { walletRouter } from "./routers/wallet";
+import { packagesRouter } from "./routers/packages";
 import { storagePut } from "./storage";
 
 const appApiRouter = Router();
@@ -68,6 +69,27 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
     await Promise.all(admins.map((admin) => sendLinePush({ lineUserId: admin.lineUserId, userId: user.id, event: "package_pre_alert_admin", actionUrl: "/admin/packages", message: `📋 客戶預報包裹\n會員：${user.name ?? user.email ?? `ID:${user.id}`}\n商品：${productName || "未命名商品"}\n物流單號：${trackingNumber || "待補"}\n數量：${quantity}` })));
   } catch (error) { console.error("[app-api.packages.create] LINE push failed:", error); }
   ok(res, { id }, { idempotency: "client-generated tracking number recommended" });
+});
+appApiRouter.patch("/api/v1/packages/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const body = req.body ?? {};
+    ok(res, await caller.update({ id, trackingNumber: body.trackingNumber, productName: body.productName, productUrl: body.productUrl, quantity: body.quantity, modelNumber: body.modelNumber, spec: body.spec, productImages: body.productImages, note: body.note }));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "更新預報包裹失敗");
+  }
+});
+appApiRouter.delete("/api/v1/packages/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.delete({ id }));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "刪除預報包裹失敗");
+  }
 });
 appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
