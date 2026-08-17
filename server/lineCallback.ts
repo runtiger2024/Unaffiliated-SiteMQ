@@ -9,7 +9,7 @@ import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
 import { getSettingByKey, getUserByLineId, linkLineAccount, upsertUser } from "./db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
-import { completeAppOAuthState } from "./services/appOAuthHandoff";
+import { completeAppOAuthState, getAppOAuthState } from "./services/appOAuthHandoff";
 import { isStagingMode } from "./_core/staging";
 
 export const lineCallbackRouter = express.Router();
@@ -45,7 +45,9 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     //   "{userId}_{timestamp}" for binding (legacy)
     //   "login_{base64(JSON{origin,refCode})}_{timestamp}" for login
     const isAppFlow = state.startsWith("app_");
-    const isLoginFlow = state.startsWith("login_") || isAppFlow;
+    const appState = isAppFlow ? await getAppOAuthState(state.slice(4)) : null;
+    const isAppBindFlow = appState?.intent === "bind_line";
+    const isLoginFlow = state.startsWith("login_") || (isAppFlow && !isAppBindFlow);
     const isBindFlow = state.startsWith("bind_");
     let origin = `${req.protocol}://${req.get("host")}`;
     let bindUserId: number | null = null;
@@ -141,6 +143,23 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     const lineUserId = profile.userId as string;
     const displayName = profile.displayName as string;
     const pictureUrl = profile.pictureUrl as string | undefined;
+
+    if (isAppBindFlow) {
+      const bindUserId = appState?.initiatorUserId;
+      if (!bindUserId) return res.redirect("piggy://auth/complete?provider=line&error=invalid_binding_state");
+      const existingUser = await getUserByLineId(lineUserId);
+      if (existingUser && existingUser.id !== bindUserId) {
+        return res.redirect("piggy://auth/complete?provider=line&binding=conflict");
+      }
+      await linkLineAccount(bindUserId, { lineUserId, lineDisplayName: displayName, linePictureUrl: pictureUrl });
+      try {
+        const handoff = await completeAppOAuthState({ provider: "line", state: state.slice(4), userId: bindUserId });
+        return res.redirect(`${handoff.redirectUri}?provider=line&binding=success&code=${encodeURIComponent(handoff.code)}`);
+      } catch (handoffError) {
+        console.error("[LINE Callback] App binding handoff failed", handoffError);
+        return res.redirect("piggy://auth/complete?provider=line&error=binding_handoff_failed");
+      }
+    }
 
     if (isLoginFlow) {
       // ── LINE Login / Register Flow ──

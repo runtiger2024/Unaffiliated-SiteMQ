@@ -15,6 +15,7 @@ import {
   userNotes,
   noteLikes,
   commentLikes,
+  userExternalIdentities,
 } from "../../drizzle/schema";
 import { ENV } from "../_core/env";
 import { getDb } from "./core";
@@ -171,6 +172,58 @@ export async function getUserByLineId(lineUserId: string) {
   return r[0] ?? null;
 }
 
+export type ExternalIdentityProvider = "google" | "apple" | "line";
+
+export async function getUserByExternalIdentity(
+  provider: ExternalIdentityProvider,
+  subject: string
+) {
+  const db = await getDb();
+  if (!db) return null;
+  const [result] = await db
+    .select({ user: users })
+    .from(userExternalIdentities)
+    .innerJoin(users, eq(userExternalIdentities.userId, users.id))
+    .where(and(eq(userExternalIdentities.provider, provider), eq(userExternalIdentities.subject, subject)))
+    .limit(1);
+  return result?.user ?? null;
+}
+
+export async function createUserExternalIdentity(input: {
+  userId: number;
+  provider: ExternalIdentityProvider;
+  subject: string;
+  emailAtVerification?: string | null;
+  emailVerified?: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  await db
+    .insert(userExternalIdentities)
+    .values({
+      userId: input.userId,
+      provider: input.provider,
+      subject: input.subject,
+      emailAtVerification: input.emailAtVerification ?? null,
+      emailVerified: input.emailVerified ?? false,
+      lastUsedAt: new Date(),
+    })
+    .onConflictDoNothing();
+  const owner = await getUserByExternalIdentity(input.provider, input.subject);
+  if (!owner || owner.id !== input.userId) {
+    throw new Error("外部登入身分已綁定至其他會員");
+  }
+}
+
+export async function touchUserExternalIdentity(provider: ExternalIdentityProvider, subject: string) {
+  const db = await getDb();
+  if (!db) return;
+  await db
+    .update(userExternalIdentities)
+    .set({ lastUsedAt: new Date() })
+    .where(and(eq(userExternalIdentities.provider, provider), eq(userExternalIdentities.subject, subject)));
+}
+
 // ─── Update ───
 export async function updateUserProfile(userId: number, data: Partial<InsertUser>) {
   const db = await getDb();
@@ -255,6 +308,10 @@ export async function linkLineAccount(
 ) {
   const db = await getDb();
   if (!db) return;
+  const existing = await getUserByLineId(data.lineUserId);
+  if (existing && existing.id !== userId) {
+    throw new Error("此 LINE 帳號已綁定至其他會員，請聯繫客服協助處理");
+  }
   await db
     .update(users)
     .set({ ...data, lineLinkedAt: new Date(), updatedAt: new Date() })

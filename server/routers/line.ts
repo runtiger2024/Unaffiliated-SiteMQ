@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { ENV } from "../_core/env";
 import {
-  linkLineAccount, unlinkLineAccount, getSettingByKey,
+  getUserByLineId, linkLineAccount, unlinkLineAccount, getSettingByKey,
 } from "../db";
 
 export const lineRouter = router({
@@ -65,6 +65,10 @@ export const lineRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "無法取得 LINE 個人資料" });
       }
       const profile = await profileRes.json();
+      const existing = await getUserByLineId(profile.userId);
+      if (existing && existing.id !== ctx.user.id) {
+        throw new TRPCError({ code: "CONFLICT", message: "此 LINE 帳號已綁定至其他會員，請聯繫客服協助處理" });
+      }
       // Link account
       await linkLineAccount(ctx.user.id, {
         lineUserId: profile.userId,

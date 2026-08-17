@@ -15,7 +15,19 @@ function ensureAllowedRedirectUri(provider: string, redirectUri: string) {
   if (!allowed.test(redirectUri)) throw new Error("不支援的 App 回調網址");
 }
 
-export async function createAppOAuthState(input: { provider: "line" | "apple"; redirectUri: string; deviceName?: string; refCode?: string }) {
+export type AppOAuthIntent = "login" | "bind_line";
+
+export async function createAppOAuthState(input: {
+  provider: "line" | "apple";
+  redirectUri: string;
+  deviceName?: string;
+  refCode?: string;
+  intent?: AppOAuthIntent;
+  initiatorUserId?: number;
+}) {
+  if (input.intent === "bind_line" && (!input.initiatorUserId || input.provider !== "line")) {
+    throw new Error("LINE 綁定狀態無效");
+  }
   ensureAllowedRedirectUri(input.provider, input.redirectUri);
   const db = await getDb();
   if (!db) throw new Error("資料庫連線失敗");
@@ -26,9 +38,22 @@ export async function createAppOAuthState(input: { provider: "line" | "apple"; r
     redirectUri: input.redirectUri,
     deviceName: input.deviceName?.slice(0, 128),
     refCode: input.refCode?.slice(0, 32),
+    intent: input.intent ?? "login",
+    initiatorUserId: input.initiatorUserId,
     expiresAt: new Date(Date.now() + TTL_MS),
   });
   return state;
+}
+
+export async function getAppOAuthState(state: string) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  const [handoff] = await db.select().from(appOAuthHandoffs).where(and(
+    eq(appOAuthHandoffs.stateHash, hash(state)),
+    gt(appOAuthHandoffs.expiresAt, new Date()),
+    isNull(appOAuthHandoffs.codeHash),
+  )).limit(1);
+  return handoff ?? null;
 }
 
 export async function completeAppOAuthState(input: { provider: "line" | "apple"; state: string; userId: number }) {

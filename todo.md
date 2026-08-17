@@ -3206,3 +3206,24 @@
 - [x] 將「關於我們」頁的舊版內嵌隱私條款導向唯一新版 `/privacy`，避免公開網站出現相互矛盾的資料保存、金流或第三方服務聲明
 - [x] V159 公開頁面驗證：TypeScript、5 項 Vitest、開發預覽 `/privacy` 與 `/account-deletion` 匿名瀏覽通過；完整 Vite bundle 需於記憶體充足的環境重新驗證
 - [x] V159 正式網站部署與網址驗收：Render `dep-da1d2615efls73dvn0s0` 已 live，`https://run-piggy.com/privacy` 與 `https://run-piggy.com/account-deletion` 均以 HTTPS、匿名可讀方式驗證通過
+- [ ] 將客戶端與管理端的 Google Play／App Store 首發市場設定為台灣，預設商店語言採繁體中文（台灣），並以台灣使用者的物流、發票、客服及資料安全內容完成商店本地化
+- [ ] 優先完成客戶端 `com.runpiggy.client` 的 Google Play 台灣首發：建立內部測試版本、填寫商店資料與 Data Safety、邀請測試人員並完成功能驗收；Apple 作業因 Apple ID 密碼復原暫停
+- [ ] Google Play 管理端 `com.runpiggy.admin` 草稿待開發人員帳戶驗證解除新增 App 限制後建立；在此之前不以客戶端 App 取代管理端功能或公開管理作業
+- [x] 建立 Google Play 客戶端非公開草稿：小跑豬物流、`com.runpiggy.client`、Google Play app ID `4972428590705796768`、繁體中文（台灣）、免費；未上傳、未送審、未公開
+- [x] 建立 Google Play 管理端非公開草稿：小跑豬物流管理端、`com.runpiggy.admin`、Google Play app ID `4975939230044584694`、繁體中文（台灣）、免費；未上傳、未送審、未公開
+- [x] Google Play Android 開發人員驗證已由平台顯示為所有應用程式註冊成功，先前建立第二個 App 的限制已解除
+- [ ] 建立 Google Play 審核專用測試身分：僅具一般客戶最小權限、使用隔離測試資料、不得存取真實客戶／訂單／財務／管理資料，並提供可重複的 LINE 登入與審核操作說明
+- [x] 盤點既有 LINE 主登入、App JWT、Apple 登入、會員資料、LINE 推播與物流狀態通知的資料契約，建立 Google／Gmail 登入與 LINE 綁定的零資料遺失遷移模型；設計見 `GOOGLE_AUTH_AND_LINE_BINDING_MIGRATION_DESIGN_2026-08-17.md`
+- [ ] 新增 Google OAuth 原生／網站登入：驗證 ID token、限制可信 issuer／audience、避免 Email 冒認、簽發既有 App JWT，並保留既有 LINE 與 Apple 登入可用
+- [x] 新增會員原生 LINE 綁定、解除與衝突處理：以短效 OAuth state 綁定發起會員、拒絕已屬其他會員的 LINE 身分，不靜默合併；待正式 PostgreSQL migration 與部署後啟用
+- [x] 調整客戶端通知資格：Google／Gmail 登入會員可使用基本帳戶與物流功能；會員中心在未綁定時顯示可操作的 LINE 推播啟用提醒，綁定後顯示已啟用
+- [ ] 建立 Google Play 審核專用 Google 登入測試帳號與隔離資料，提供可重複使用的英文登入／操作說明；不得使用真實會員、訂單、包裹、金流或管理資料
+- [ ] 為 Google 登入、LINE 綁定、衝突拒絕、通知資格、既有 LINE 會員相容與雙 App 路由撰寫 Vitest 回歸，並完成 Android／iOS bundle 與 Google Play internal testing 驗收
+- [x] 在客戶端 App 新增 Google OAuth 授權碼＋PKCE 登入、後端 Google client 設定讀取及 App JWT 交換，並維持 Android／iOS／Web audience allowlist；網站 OAuth callback 仍待實作
+- [x] 在會員中心新增原生 LINE 綁定入口與綁定狀態；Google 登入會員未綁定時顯示包裹／集運／物流 LINE 推播未啟用提醒，綁定後才顯示已啟用
+- [x] V160／V161：Google external identity、Google ID token 驗證、LINE 跨帳號衝突拒絕、PKCE、原生 bind handoff 及通知資格 UI 共 8 項 Vitest 通過；客戶端 Android／iOS TypeScript 與 bundle 通過
+- [ ] 將 `user_external_identities`、`app_oauth_handoffs.intent` 與 `initiatorUserId` 以受控 production PostgreSQL migration 套用並部署；目前 migration 已產生、護欄驗證通過，尚未寫入正式資料庫
+- [ ] 同步 Google OAuth Android／iOS／Web client ID 與 server-only Web client secret 至正式 `runpiggy-api` 環境，不輸出值、不寫入 Git 或 Expo bundle
+- [x] 同步 Google OAuth Android／iOS／Web client ID 與 server-only Web client secret 至正式 `runpiggy-api` 環境；四個鍵已透過 Render API 逐筆更新，未輸出值、未寫入 Git 或 Expo bundle
+- [ ] 部署 Google 登入與原生 LINE 綁定正式後端，完成 API 健康檢查與既有 LINE／Apple／Cookie 流程相容性驗收
+- [ ] 發布客戶端與管理端 `production-internal` OTA，讓 Android／iOS 內部測試 App 接收 Google 登入與 LINE 綁定 JavaScript 更新

@@ -127,6 +127,20 @@
       "when": 1786898862721,
       "tag": "0017_romantic_smiling_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1786967994822,
+      "tag": "0018_absurd_pyro",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1786971567069,
+      "tag": "0019_round_rogue",
+      "breakpoints": true
     }
   ]
 }

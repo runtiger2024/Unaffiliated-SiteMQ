@@ -74,6 +74,28 @@ export const users = pgTable(
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+// ─── External login identities ───
+// `users.id` remains the business owner for packages, shipments, wallets and invoices.
+// Provider subjects are never merged based on email alone.
+export const userExternalIdentities = pgTable(
+  "user_external_identities",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    provider: varchar("provider", { length: 32 }).notNull(),
+    subject: varchar("subject", { length: 255 }).notNull(),
+    emailAtVerification: varchar("emailAtVerification", { length: 320 }),
+    emailVerified: boolean("emailVerified").default(false).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    lastUsedAt: timestamp("lastUsedAt").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("user_external_identities_provider_subject_unique").on(t.provider, t.subject),
+    uniqueIndex("user_external_identities_user_provider_unique").on(t.userId, t.provider),
+    index("user_external_identities_userId_idx").on(t.userId),
+  ]
+);
+
 // ─── App refresh token sessions (native iOS/Android only) ───
 // Tokens themselves are never stored; tokenHash is SHA-256(token).
 export const appRefreshTokens = pgTable(
@@ -108,6 +130,8 @@ export const appOAuthHandoffs = pgTable(
     redirectUri: varchar("redirectUri", { length: 256 }).notNull(),
     deviceName: varchar("deviceName", { length: 128 }),
     refCode: varchar("refCode", { length: 32 }),
+    intent: varchar("intent", { length: 24 }).notNull().default("login"),
+    initiatorUserId: integer("initiatorUserId"),
     userId: integer("userId"),
     expiresAt: timestamp("expiresAt").notNull(),
     consumedAt: timestamp("consumedAt"),
@@ -116,6 +140,7 @@ export const appOAuthHandoffs = pgTable(
   (t) => [
     index("app_oauth_handoffs_provider_expiresAt_idx").on(t.provider, t.expiresAt),
     index("app_oauth_handoffs_userId_idx").on(t.userId, t.consumedAt),
+    index("app_oauth_handoffs_initiatorUserId_idx").on(t.initiatorUserId, t.expiresAt),
   ]
 );
 

@@ -4,6 +4,7 @@ import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
   getSettingByKey, createQuote, getDb,
   upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId, getUserByEmail,
+  createUserExternalIdentity, getUserByExternalIdentity, touchUserExternalIdentity,
 } from "../db";
 import { emailOtps, users } from "../../drizzle/schema";
 import { eq, and, gt, desc } from "drizzle-orm";
@@ -20,6 +21,7 @@ import { isStagingMode } from "../_core/staging";
 import { issueAppTokens, listAppSessions, revokeAppRefreshToken, revokeAppSession, rotateAppRefreshToken } from "../services/appAuth";
 import { createAppOAuthState, exchangeAppOAuthCode } from "../services/appOAuthHandoff";
 import { verifyAppleIdentityToken } from "../services/appleAppAuth";
+import { verifyGoogleIdentityToken } from "../services/googleAppAuth";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -153,6 +155,29 @@ export const publicRouter = router({
       return { url, configured: true };
     }),
 
+  googleAppConfig: publicProcedure.query(() => ({
+    androidClientId: ENV.googleAndroidClientId || null,
+    iosClientId: ENV.googleIosClientId || null,
+    webClientId: ENV.googleWebClientId || null,
+  })),
+
+  lineAppBindUrl: protectedProcedure
+    .input(z.object({ deviceName: z.string().max(128).optional() }))
+    .query(async ({ ctx, input }) => {
+      const channelId = await getSettingByKey("line_channel_id");
+      if (!channelId?.value) return { url: null, configured: false };
+      const origin = getTrustedLineAppCallbackOrigin();
+      const state = await createAppOAuthState({
+        provider: "line",
+        redirectUri: "piggy://auth/complete",
+        deviceName: input.deviceName,
+        intent: "bind_line",
+        initiatorUserId: ctx.user.id,
+      });
+      const url = `https://access.line.me/oauth2/v2.1/authorize?response_type=code&client_id=${channelId.value}&redirect_uri=${encodeURIComponent(`${origin}/api/line/callback`)}&state=app_${state}&scope=profile%20openid`;
+      return { url, configured: true };
+    }),
+
   // iOS 原生 Sign in with Apple：identity token 僅經 TLS 傳至伺服器驗證。
   appleAppLogin: publicProcedure
     .input(z.object({ identityToken: z.string().min(100).max(8192), nonce: z.string().min(8).max(256).optional(), deviceName: z.string().max(128).optional(), fullName: z.string().max(128).optional() }))
@@ -178,6 +203,58 @@ export const publicRouter = router({
       }
       if (!user?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Apple 帳號無法使用" });
       return { appTokens: await issueAppTokens(user, input.deviceName), needsEmail: !user.email || !user.emailVerified };
+    }),
+
+  // Android/iOS Google Sign-In: ID token only crosses TLS to the server, where
+  // issuer, audience, expiry and optional nonce are verified before App JWT issuance.
+  googleAppLogin: publicProcedure
+    .input(z.object({ identityToken: z.string().min(100).max(8192), nonce: z.string().min(8).max(256).optional(), deviceName: z.string().max(128).optional() }))
+    .mutation(async ({ input }) => {
+      let verified: Awaited<ReturnType<typeof verifyGoogleIdentityToken>>;
+      try {
+        verified = await verifyGoogleIdentityToken(input.identityToken, input.nonce);
+      } catch (error) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: error instanceof Error ? error.message : "Google 身分驗證失敗" });
+      }
+      let user = await getUserByExternalIdentity("google", verified.subject);
+      const openId = `google:${verified.subject}`;
+      if (!user && verified.email) {
+        const sameEmail = await getUserByEmail(verified.email);
+        if (sameEmail) {
+          throw new TRPCError({ code: "CONFLICT", message: "此 Google Email 已有會員帳號，請先使用原登入方式登入後再於帳號安全設定綁定 Google" });
+        }
+      }
+      if (!user) {
+        await upsertUser({
+          openId,
+          name: verified.name || "Google 使用者",
+          avatar: verified.picture,
+          email: verified.email,
+          loginMethod: "google",
+          lastSignedIn: new Date(),
+        });
+        user = await getUserByOpenId(openId);
+        if (!user) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "無法建立 Google 會員" });
+        await createUserExternalIdentity({
+          userId: user.id,
+          provider: "google",
+          subject: verified.subject,
+          emailAtVerification: verified.email,
+          emailVerified: verified.emailVerified,
+        });
+        if (verified.email && verified.emailVerified) await updateUserProfile(user.id, { emailVerified: true });
+      } else {
+        await Promise.all([
+          touchUserExternalIdentity("google", verified.subject),
+          updateUserProfile(user.id, { lastSignedIn: new Date() }),
+        ]);
+      }
+      if (!user.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Google 帳號無法使用" });
+      return {
+        appTokens: await issueAppTokens(user, input.deviceName),
+        needsEmail: !user.email,
+        needsLineBinding: !user.lineUserId,
+      };
     }),
 
   // Email OTP 登入 - 發送 OTP

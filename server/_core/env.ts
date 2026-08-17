@@ -17,4 +17,11 @@ export const ENV = {
   // App metadata (for emails, etc.)
   appName: process.env.APP_NAME ?? "小跑豬家具專線",
   appUrl: process.env.APP_URL ?? "",
+
+  // Google identity. Public native client IDs are used only as token audiences;
+  // the optional web secret never reaches a browser or native bundle.
+  googleAndroidClientId: process.env.GOOGLE_OAUTH_ANDROID_CLIENT_ID ?? process.env.GOOGLE_ANDROID_CLIENT_ID ?? "",
+  googleIosClientId: process.env.GOOGLE_OAUTH_IOS_CLIENT_ID ?? process.env.GOOGLE_IOS_CLIENT_ID ?? "",
+  googleWebClientId: process.env.GOOGLE_OAUTH_WEB_CLIENT_ID ?? process.env.GOOGLE_WEB_CLIENT_ID ?? "",
+  googleWebClientSecret: process.env.GOOGLE_OAUTH_WEB_CLIENT_SECRET ?? process.env.GOOGLE_WEB_CLIENT_SECRET ?? "",
 };
