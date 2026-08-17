@@ -3105,6 +3105,8 @@
 - [ ] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版測試包驗證
 - [x] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 V149–V151 共 6 項 Vitest 回歸，並通過三端 TypeScript；後續進行雙 App bundle、隔離 staging schema 遷移與新版測試包驗證
 - [x] 雙 App LINE／Apple／Email／OTA 變更已完成 Android 與 iOS 靜態 bundle；因新增原生 Apple entitlement、Expo 模組與 OTA 設定，仍需建立新版原生測試包驗收
+- [x] 含 LINE 主登入、Email 補件、iOS Apple 入口與 OTA 的隔離 staging Android preview baseline build 已完成：客戶端 `f8f9e312-ced6-4f17-b7cc-b8975084bffe`、管理端 `03c75fba-c13c-462b-bdd8-0cb5d88d0838`
+- [x] 雙 App 隔離 preview channel OTA 驗證更新已發布：客戶端 update group `8ccc281d-f4ab-4761-98a3-0dd9eb96abdd`、管理端 update group `5025db18-ff2e-4bf0-837e-1be93d592fe8`；僅 runtimeVersion `0.1.0` 與 preview channel baseline 可自動下載套用
 - [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
