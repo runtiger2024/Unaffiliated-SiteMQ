@@ -3119,6 +3119,13 @@
 - [ ] 為 LINE 完整 handoff 與 OTA 視覺進度新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging、OTA 與新版 preview APK 真機驗收
 - [x] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 固定使用受信任 staging／production HTTPS callback，成功時只回傳深連結單次 code；新增 V155（2 項）回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
 - [x] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用與失敗回退；新增 V155 回歸並通過三端 TypeScript 與雙平台 bundle
+- [x] LINE HTTPS handoff 與小跑豬 OTA 進度已發布至隔離 preview channel：客戶端更新群組 `8187e372-4a0e-479f-b10d-4ea1b2cb6864`、管理端更新群組 `518efb04-72e4-4ae7-a3a4-44c602f87062`
+- [ ] 將雙 App OTA 小跑豬更新畫面改為階段式水平進度條，保留小跑豬原始比例、檢查／下載／套用／失敗回退狀態與不阻塞無更新啟動
+- [ ] 將 LINE 新會員常用 Email 改為必填但不驗證，僅作轉帳後電子發票聯絡資料；移除 App 建立集運單對 Email 驗證的阻擋，但保留 Email 格式與登入身分所有權檢查
+- [ ] 新增 OTA 水平進度與 LINE 新會員免驗證 Email 回歸，完成三端 TypeScript、雙 App bundle 與 preview OTA 真機驗收
+- [x] OTA 小跑豬更新畫面已改為階段式水平進度條，保留原始比例、檢查／下載／套用與失敗回退狀態，不以轉圈圈取代進度
+- [x] LINE 新會員常用 Email 已改為必填但不驗證，僅作轉帳後電子發票聯絡資料；App 集運建立僅檢查 Email 是否已填寫、保留格式與本人所有權檢查
+- [x] 新增 V156（2 項）OTA 水平進度與 LINE 新會員免驗證 Email 回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
 - [ ] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收
 - [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md

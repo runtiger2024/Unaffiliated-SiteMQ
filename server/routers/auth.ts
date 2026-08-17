@@ -60,6 +60,27 @@ export const authRouter = router({
       return { success: true, email };
     }),
 
+  // LINE／Apple 新會員的常用 Email：僅作電子發票與重要通知聯絡資料，不寄送驗證信。
+  updateInvoiceEmail: rateLimitedAuthProcedure
+    .input(z.object({ email: z.string().email("請輸入有效的 Email 格式").max(320) }))
+    .mutation(async ({ ctx, input }) => {
+      const email = input.email.trim().toLowerCase();
+      const db = await getDb();
+      if (db) {
+        const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+        if (existing.length > 0 && existing[0].id !== ctx.user.id) {
+          throw new TRPCError({ code: "CONFLICT", message: "此 Email 已被其他帳號使用" });
+        }
+      }
+      await updateUserProfile(ctx.user.id, {
+        email,
+        emailVerified: false,
+        emailVerifyToken: null,
+        emailVerifyExpiry: null,
+      } as any);
+      return { success: true, email, emailVerified: false };
+    }),
+
   // 更新 email（LINE 登入用戶首次設定 email）並自動寄送驗證信
   // Rate limited: 5 requests per minute per user
   updateEmail: rateLimitedAuthProcedure

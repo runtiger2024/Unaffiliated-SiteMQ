@@ -164,8 +164,8 @@ appApiRouter.get("/api/v1/service-items", async (req, res) => {
 appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const user = (req as any).appUser;
   const input = req.body ?? {};
-  if (user.loginMethod === "line" && (!user.email || !user.emailVerified)) {
-    return fail(res, 428, "EMAIL_VERIFICATION_REQUIRED", "請先完成 Email 驗證，Email 將用於寄送電子發票與重要通知");
+  if ((user.loginMethod === "line" || user.loginMethod === "apple") && !user.email) {
+    return fail(res, 428, "INVOICE_EMAIL_REQUIRED", "請先填寫常用 Email，Email 將用於寄送電子發票與重要通知");
   }
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
