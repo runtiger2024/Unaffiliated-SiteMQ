@@ -10,6 +10,7 @@ describe("App v1 API 契約", () => {
     expect(source).toContain('"/api/v1/packages"');
     expect(source).toContain('appApiRouter.get("/api/v1/packages/:id"');
     expect(source).toContain('"/api/v1/shipments"');
+    expect(source).toContain('appApiRouter.get("/api/v1/shipments/:id"');
     expect(source).toContain('"/api/v1/wallet"');
     expect(source).toContain("Math.min(100");
     expect(source).toContain("verifyAppAccessToken");
@@ -33,6 +34,12 @@ describe("App v1 API 契約", () => {
     const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
     expect(source).toContain('appApiRouter.get("/api/v1/packages/:id"');
     expect(source).toContain("caller.getById({ id })");
+    expect(source).toContain('"NOT_FOUND"');
+  });
+  it("App 集運詳情重用 user-bound shipments.getById，避免任意集運單 ID 存取收件與付款資訊", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.get("/api/v1/shipments/:id"');
+    expect(source).toContain("await caller.getById({ id })");
     expect(source).toContain('"NOT_FOUND"');
   });
   it("錢包端點提供受錢包所有權限制的交易分頁，且維持 page 上限", async () => {
