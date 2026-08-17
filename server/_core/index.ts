@@ -9,6 +9,7 @@ import { ecpayCallbackRouter } from "../ecpayCallback";
 import { newebpayCallbackRouter } from "../newebpayCallback";
 import { sinopacCallbackRouter } from "../sinopacCallback";
 import { lineCallbackRouter } from "../lineCallback";
+import { googleCallbackRouter } from "../googleCallback";
 import { assetlinksRouter } from "../assetlinksRoute";
 import { appApiRouter } from "../appApiRoute";
 import { appRouter } from "../routers";
@@ -73,6 +74,8 @@ async function startServer() {
   app.use(sinopacCallbackRouter);
   // LINE OAuth callback
   app.use(lineCallbackRouter);
+  // Google native OAuth callback: Google returns to HTTPS, then a short-lived handoff deep-links to App.
+  app.use(googleCallbackRouter);
   // TWA domain verification (Android APP)
   app.use(assetlinksRouter);
   app.use(appApiRouter);

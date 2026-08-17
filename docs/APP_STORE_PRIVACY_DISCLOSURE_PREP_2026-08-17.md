@@ -167,6 +167,10 @@ Google Play 已顯示「已儲存變更」，確認非健康聲明已寫入發�
 
 Google Play 已確認「已儲存變更」，廣告 ID 聲明已寫入發布總覽。此更新不包含 AAB 上傳、測試軌道發行、正式送審或公開發行。
 
+2026-08-17 再次於 Google Play Console 主控台核對，開發人員帳戶顯示已成功註冊所有應用程式並符合 Android 開發人員驗證規定。`com.runpiggy.client`（小跑豬物流）及 `com.runpiggy.admin`（小跑豬物流管理端）皆維持草稿狀態，尚無已安裝測試版本或正式發行版本。
+
+客戶端應用程式內容總覽目前顯示尚餘 5 項需處理聲明：登入詳細資料、內容分級、目標對象和內容、資料安全性及金融功能。隱私權政策、不含廣告、非政府、非健康及不使用廣告 ID 已完成草稿設定；尚未送交 Google 審查或公開發行。
+
 ## References
 
 [1] [Apple Developer — App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/)  

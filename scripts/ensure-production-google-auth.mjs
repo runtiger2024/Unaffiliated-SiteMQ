@@ -36,6 +36,8 @@ try {
 
   await client.query(`ALTER TABLE "app_oauth_handoffs" ADD COLUMN IF NOT EXISTS "intent" varchar(24) NOT NULL DEFAULT 'login'`);
   await client.query(`ALTER TABLE "app_oauth_handoffs" ADD COLUMN IF NOT EXISTS "initiatorUserId" integer`);
+  await client.query(`ALTER TABLE "app_oauth_handoffs" ADD COLUMN IF NOT EXISTS "oauthVerifier" varchar(256)`);
+  await client.query(`ALTER TABLE "app_oauth_handoffs" ADD COLUMN IF NOT EXISTS "oauthNonce" varchar(256)`);
   await client.query(`CREATE INDEX IF NOT EXISTS "app_oauth_handoffs_initiatorUserId_idx" ON "app_oauth_handoffs" ("initiatorUserId", "expiresAt")`);
   await client.query("COMMIT");
   console.log("Production Google identity and native LINE binding schema is present and verified.");

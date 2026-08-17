@@ -6,16 +6,17 @@ const root = resolve(import.meta.dirname, "..");
 const source = (path: string) => readFileSync(resolve(root, path), "utf8");
 
 describe("V162 Google OAuth configuration readiness", () => {
-  it("keeps the Google flow unavailable until the production configuration fetch has settled", () => {
+  it("starts Google OAuth through the server so client IDs and secrets are not required in the App bundle", () => {
     const login = source("../piggy-mobile/app/login.tsx");
-    expect(login).toContain("const [googleConfigReady, setGoogleConfigReady] = useState(false)");
-    expect(login).toContain(".finally(() => { if (active) setGoogleConfigReady(true); });");
-    expect(login).toContain("const googleLoginReady = googleConfigReady && !!googleRequest && !!googleDiscovery && !!googleClientId");
+    const client = source("../piggy-mobile/src/api/client.ts");
+    expect(login).toContain("appAuth.googleAppLoginUrl");
+    expect(client).toContain('"public.googleAppLoginUrl"');
+    expect(client).toContain('provider: "google"');
   });
 
-  it("distinguishes an in-flight configuration fetch from a genuinely incomplete OAuth setup", () => {
+  it("shows a clear error only when the server reports Google OAuth is genuinely incomplete", () => {
     const login = source("../piggy-mobile/app/login.tsx");
-    expect(login).toContain('setError("正在載入 Google 登入設定，請稍候再試。");');
-    expect(login).toContain("if (!googleLoginReady || !googleRequest || !googleDiscovery || !googleClientId)");
+    expect(login).toContain("if (!start.configured || !start.url)");
+    expect(login).toContain("Google 登入尚未完成安全設定");
   });
 });

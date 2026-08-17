@@ -19,9 +19,10 @@ import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
 import { ENV } from "../_core/env";
 import { isStagingMode } from "../_core/staging";
 import { issueAppTokens, listAppSessions, revokeAppRefreshToken, revokeAppSession, rotateAppRefreshToken } from "../services/appAuth";
-import { createAppOAuthState, exchangeAppOAuthCode } from "../services/appOAuthHandoff";
+import { createAppOAuthState, createGoogleAppOAuthState, exchangeAppOAuthCode } from "../services/appOAuthHandoff";
 import { verifyAppleIdentityToken } from "../services/appleAppAuth";
 import { verifyGoogleIdentityToken } from "../services/googleAppAuth";
+import { resolveGoogleIdentityUser } from "../services/googleIdentityLogin";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -47,6 +48,12 @@ function getTrustedLineAppCallbackOrigin(): string {
   return isStagingMode
     ? "https://runpiggy-staging.onrender.com"
     : "https://runpiggy-api.onrender.com";
+}
+
+function getTrustedGoogleAppCallbackOrigin(): string {
+  // This URI is the exact HTTPS callback registered on the Google Web OAuth client.
+  // Google must never be asked to redirect directly to piggy:// on Android.
+  return "https://run-piggy.com";
 }
 
 export const publicRouter = router({
@@ -161,6 +168,28 @@ export const publicRouter = router({
     webClientId: ENV.googleWebClientId || null,
   })),
 
+  googleAppLoginUrl: publicProcedure
+    .input(z.object({ deviceName: z.string().max(128).optional() }))
+    .query(async ({ input }) => {
+      if (!ENV.googleWebClientId || !ENV.googleWebClientSecret) return { url: null, configured: false };
+      const callbackUri = `${getTrustedGoogleAppCallbackOrigin()}/api/auth/google/callback`;
+      const handoff = await createGoogleAppOAuthState({ redirectUri: "piggy://auth/complete", deviceName: input.deviceName });
+      const codeChallenge = crypto.createHash("sha256").update(handoff.codeVerifier).digest("base64url");
+      const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      url.search = new URLSearchParams({
+        client_id: ENV.googleWebClientId,
+        redirect_uri: callbackUri,
+        response_type: "code",
+        scope: "openid email profile",
+        state: handoff.state,
+        nonce: handoff.nonce,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+        prompt: "select_account",
+      }).toString();
+      return { url: url.toString(), configured: true };
+    }),
+
   lineAppBindUrl: protectedProcedure
     .input(z.object({ deviceName: z.string().max(128).optional() }))
     .query(async ({ ctx, input }) => {
@@ -216,40 +245,12 @@ export const publicRouter = router({
       } catch (error) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: error instanceof Error ? error.message : "Google 身分驗證失敗" });
       }
-      let user = await getUserByExternalIdentity("google", verified.subject);
-      const openId = `google:${verified.subject}`;
-      if (!user && verified.email) {
-        const sameEmail = await getUserByEmail(verified.email);
-        if (sameEmail) {
-          throw new TRPCError({ code: "CONFLICT", message: "此 Google Email 已有會員帳號，請先使用原登入方式登入後再於帳號安全設定綁定 Google" });
-        }
+      let user;
+      try {
+        user = await resolveGoogleIdentityUser(verified);
+      } catch (error) {
+        throw new TRPCError({ code: "CONFLICT", message: error instanceof Error ? error.message : "Google 身分處理失敗" });
       }
-      if (!user) {
-        await upsertUser({
-          openId,
-          name: verified.name || "Google 使用者",
-          avatar: verified.picture,
-          email: verified.email,
-          loginMethod: "google",
-          lastSignedIn: new Date(),
-        });
-        user = await getUserByOpenId(openId);
-        if (!user) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "無法建立 Google 會員" });
-        await createUserExternalIdentity({
-          userId: user.id,
-          provider: "google",
-          subject: verified.subject,
-          emailAtVerification: verified.email,
-          emailVerified: verified.emailVerified,
-        });
-        if (verified.email && verified.emailVerified) await updateUserProfile(user.id, { emailVerified: true });
-      } else {
-        await Promise.all([
-          touchUserExternalIdentity("google", verified.subject),
-          updateUserProfile(user.id, { lastSignedIn: new Date() }),
-        ]);
-      }
-      if (!user.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Google 帳號無法使用" });
       return {
         appTokens: await issueAppTokens(user, input.deviceName),
         needsEmail: !user.email,
@@ -430,7 +431,7 @@ export const publicRouter = router({
     }),
 
   appToken: router({
-    exchangeOAuthCode: publicProcedure.input(z.object({ provider: z.enum(["line", "apple"]), code: z.string().min(32).max(256), deviceName: z.string().max(128).optional(), requireAdmin: z.boolean().optional() })).mutation(async ({ input }) => {
+    exchangeOAuthCode: publicProcedure.input(z.object({ provider: z.enum(["line", "apple", "google"]), code: z.string().min(32).max(256), deviceName: z.string().max(128).optional(), requireAdmin: z.boolean().optional() })).mutation(async ({ input }) => {
       try {
         return await exchangeAppOAuthCode(input);
       } catch (error) {

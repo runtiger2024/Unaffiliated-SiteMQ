@@ -3233,3 +3233,8 @@
 - [ ] 診斷並修復客戶端 Android `productionInternal` APK 仍顯示 staging 提示：驗證 EAS profile、遠端 build environment 與 APK 內嵌 API／staging 值，重建並離線驗收正式 API APK 後才交付連結
 - [x] V163 修復 productionInternal EAS environment 自動解析為 preview 的問題：明確指定 `environment: production`；V162／V163、TypeScript 與 Android／iOS bundle 通過
 - [x] 建置正式 Android internal APK：build `bd87bbb6-9e74-469e-94bb-20e46fc34037`、versionCode 2、commit `01c087d` 已完成；離線 bundle 僅檢出 `https://runpiggy-api.onrender.com`，未檢出 staging API URL，待實機確認 staging 提示消失
+- [ ] 建置客戶端 Google Play production AAB 最新基線，必須包含 V162 Google 設定初始化修復與 V163 正式 environment 鎖定，供後續內部測試上傳使用
+- [ ] 修復 Google Android OAuth `redirect_uri=piggy://auth/complete` 遭政策拒絕：改為 Android client 相容的 Google 原生 callback scheme、加入 Android intent filter、更新授權碼＋PKCE 設定、重建正式 APK 並以 Gmail 真機登入驗收
+- [x] V164 改用 Google 註冊的 HTTPS callback `https://run-piggy.com/api/auth/google/callback`：Google 僅回調 HTTPS，後端以 Web client secret、PKCE verifier、state 與 nonce 交換並驗證身分，再以短效一次性 handoff 深連結回 App；不在 URL 傳送 Google token、refresh token 或 App JWT
+- [x] V164 新增 Android `piggy://auth/complete` 明確 intent filter，並以 V160–V164、後端／客戶端 TypeScript 及 Android／iOS bundle 驗證通過
+- [ ] 將 V164 OAuth verifier／nonce 欄位以 production PostgreSQL migration 套用、部署 Google HTTPS callback 後端，並重建 Android productionInternal APK 供 Gmail 真機驗收

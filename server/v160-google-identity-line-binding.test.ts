@@ -16,11 +16,12 @@ describe("V160 Google identity and LINE binding safeguards", () => {
   it("verifies Google issuer and configured audiences before issuing App JWTs", () => {
     const service = read("server/services/googleAppAuth.ts");
     const router = read("server/routers/public.ts");
+    const identity = read("server/services/googleIdentityLogin.ts");
     expect(service).toContain("https://www.googleapis.com/oauth2/v3/certs");
     expect(service).toContain("GOOGLE_ISSUERS");
     expect(service).toContain("allowedAudiences");
     expect(router).toContain("googleAppLogin");
-    expect(router).toContain("此 Google Email 已有會員帳號");
+    expect(identity).toContain("此 Google Email 已有會員帳號");
   });
 
   it("rejects binding a LINE identity already owned by another member", () => {

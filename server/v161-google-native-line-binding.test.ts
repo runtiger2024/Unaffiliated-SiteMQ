@@ -8,10 +8,13 @@ const source = (path: string) => readFileSync(resolve(root, path), "utf8");
 describe("V161 Google native sign-in and LINE binding", () => {
   it("uses authorization code plus PKCE rather than exposing Google tokens in a redirect", () => {
     const login = source("../piggy-mobile/app/login.tsx");
-    expect(login).toContain("responseType: AuthSession.ResponseType.Code");
-    expect(login).toContain("usePKCE: true");
-    expect(login).toContain("AuthSession.exchangeCodeAsync");
-    expect(login).toContain("signInWithGoogle");
+    const router = source("server/routers/public.ts");
+    const callback = source("server/googleCallback.ts");
+    expect(login).toContain("appAuth.googleAppLoginUrl");
+    expect(login).toContain("exchangeGoogleCode");
+    expect(router).toContain("code_challenge_method: \"S256\"");
+    expect(callback).toContain("code_verifier: handoff.oauthVerifier");
+    expect(callback).toContain("completeAppOAuthState");
   });
 
   it("binds native LINE identity only through a short-lived state tied to the initiating member", () => {

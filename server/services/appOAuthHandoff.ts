@@ -16,14 +16,17 @@ function ensureAllowedRedirectUri(provider: string, redirectUri: string) {
 }
 
 export type AppOAuthIntent = "login" | "bind_line";
+export type AppOAuthProvider = "line" | "apple" | "google";
 
 export async function createAppOAuthState(input: {
-  provider: "line" | "apple";
+  provider: AppOAuthProvider;
   redirectUri: string;
   deviceName?: string;
   refCode?: string;
   intent?: AppOAuthIntent;
   initiatorUserId?: number;
+  oauthVerifier?: string;
+  oauthNonce?: string;
 }) {
   if (input.intent === "bind_line" && (!input.initiatorUserId || input.provider !== "line")) {
     throw new Error("LINE 綁定狀態無效");
@@ -40,9 +43,24 @@ export async function createAppOAuthState(input: {
     refCode: input.refCode?.slice(0, 32),
     intent: input.intent ?? "login",
     initiatorUserId: input.initiatorUserId,
+    oauthVerifier: input.oauthVerifier,
+    oauthNonce: input.oauthNonce,
     expiresAt: new Date(Date.now() + TTL_MS),
   });
   return state;
+}
+
+export async function createGoogleAppOAuthState(input: { redirectUri: string; deviceName?: string }) {
+  const codeVerifier = crypto.randomBytes(64).toString("base64url");
+  const nonce = crypto.randomBytes(32).toString("base64url");
+  const state = await createAppOAuthState({
+    provider: "google",
+    redirectUri: input.redirectUri,
+    deviceName: input.deviceName,
+    oauthVerifier: codeVerifier,
+    oauthNonce: nonce,
+  });
+  return { state, codeVerifier, nonce };
 }
 
 export async function getAppOAuthState(state: string) {
@@ -56,7 +74,7 @@ export async function getAppOAuthState(state: string) {
   return handoff ?? null;
 }
 
-export async function completeAppOAuthState(input: { provider: "line" | "apple"; state: string; userId: number }) {
+export async function completeAppOAuthState(input: { provider: AppOAuthProvider; state: string; userId: number }) {
   const db = await getDb();
   if (!db) throw new Error("資料庫連線失敗");
   const stateHash = hash(input.state);
@@ -72,7 +90,7 @@ export async function completeAppOAuthState(input: { provider: "line" | "apple";
   return { code, redirectUri: handoff.redirectUri };
 }
 
-export async function exchangeAppOAuthCode(input: { provider: "line" | "apple"; code: string; deviceName?: string; requireAdmin?: boolean }) {
+export async function exchangeAppOAuthCode(input: { provider: AppOAuthProvider; code: string; deviceName?: string; requireAdmin?: boolean }) {
   const db = await getDb();
   if (!db) throw new Error("資料庫連線失敗");
   const codeHash = hash(input.code);
@@ -90,5 +108,9 @@ export async function exchangeAppOAuthCode(input: { provider: "line" | "apple"; 
     const permissions = await getUserPermissions(user.id);
     if (permissions.length === 0) throw new Error("此 LINE 帳號未具備管理端權限");
   }
-  return { appTokens: await issueAppTokens(user, input.deviceName ?? handoff.deviceName ?? undefined), needsEmail: !user.email || !user.emailVerified };
+  return {
+    appTokens: await issueAppTokens(user, input.deviceName ?? handoff.deviceName ?? undefined),
+    needsEmail: !user.email || !user.emailVerified,
+    needsLineBinding: !user.lineUserId,
+  };
 }

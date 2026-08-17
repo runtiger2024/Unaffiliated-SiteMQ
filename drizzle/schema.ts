@@ -132,6 +132,8 @@ export const appOAuthHandoffs = pgTable(
     refCode: varchar("refCode", { length: 32 }),
     intent: varchar("intent", { length: 24 }).notNull().default("login"),
     initiatorUserId: integer("initiatorUserId"),
+    oauthVerifier: varchar("oauthVerifier", { length: 256 }),
+    oauthNonce: varchar("oauthNonce", { length: 256 }),
     userId: integer("userId"),
     expiresAt: timestamp("expiresAt").notNull(),
     consumedAt: timestamp("consumedAt"),

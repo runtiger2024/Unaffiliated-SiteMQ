@@ -69,9 +69,17 @@ Google Play 審核專用帳號改採 Google 登入，避免交付私人 LINE 密
 
 Render 的 Google OAuth 設定必須使用服務直接附掛的受控環境變數，禁止寫入 Git 或 Expo bundle。官方 API 的單一變數新增／更新端點為 `PUT /v1/services/{serviceId}/env-vars/{envVarKey}`，請求本文為 `{"value":"..."}`；它只作用於服務直接設定的變數，不能用來列出或覆寫連結環境群組內容。[4]
 
+## 7. 2026-08-17 Android 原生 Redirect URI 修正
+
+真機驗收顯示將 `piggy://auth/complete` 直接作為 Google 授權請求的 `redirect_uri`，會被 Google 拒絕為 `400 invalid_request`。Google 官方文件明確指出，Android 與 Chrome App 不再支援一般自訂 URI scheme 作為 OAuth 授權請求回調；不支援的 scheme 會造成政策驗證錯誤。[1] Expo 文件雖支援自訂原生 redirect，但也要求應依供應商的原生 callback 契約設定，並於 scheme 或 intent filter 變更後重建原生 binary。[5]
+
+修正後，App 改以 Web OAuth client 及 PKCE 向 Google 請求授權，Google **僅**回調已登記的 `https://run-piggy.com/api/auth/google/callback`。後端以 server-only Web client secret 交換授權碼、驗證 ID token 與 state／nonce，建立短效一次性 App handoff code，最後才將系統瀏覽器導向 `piggy://auth/complete?handoff=...`。因此 `piggy://` 僅是本公司 HTTPS callback 發起的 App 返回深連結，而非 Google OAuth redirect URI；URL 也不傳遞 Google token、refresh token 或 App JWT。
+
 ## References
 
 [1] [Google — OAuth 2.0 for iOS & Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app)  
 [2] [Google — Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)  
 [3] [Google Play Console Help — Provide app access instructions](https://support.google.com/googleplay/android-developer/answer/15748846?hl=en)
 [4] [Render API — Add or update environment variable](https://api-docs.render.com/reference/update-env-var)
+
+[5] [Expo — Authentication with OAuth or OpenID providers](https://docs.expo.dev/guides/authentication/)
