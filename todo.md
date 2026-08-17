@@ -3260,3 +3260,4 @@
 - [x] V171 客戶端 App 會員中心補齊預設收件地址、預設統一編號與預設發票抬頭的檢視與編輯，沿用既有 user-bound 個人資料欄位白名單與長度驗證
 - [x] V172 管理端 App 費率工作台補齊偏遠地區郵遞區號規則的中文化管理與地址判別測試，重用既有 `remote_area_zipcodes` 設定 CRUD 與 `calculator.detectRemoteArea`，維持後端活動日誌與資料驗證
 - [x] V173 客戶端 App 集運詳情補齊費用明細的原生列印／PDF 分享，僅使用現有 user-bound 詳情資料，且不在裝置或 API 日誌暴露付款憑證與身分敏感欄位
+- [x] V174 雙 App 根路由加入全域 ErrorBoundary 與中文化復原畫面，允許使用者重新載入本機畫面並保留現有 SecureStore token、OTA 與原生導航流程
