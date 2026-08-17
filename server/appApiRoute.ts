@@ -65,6 +65,17 @@ appApiRouter.get("/api/v1/packages", async (req, res) => {
   const rows = await listPackagesByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
   ok(res, rows, { page, limit });
 });
+appApiRouter.get("/api/v1/packages/:id", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.getById({ id }));
+  } catch (error: any) {
+    const message = error?.message || "無法載入包裹詳情";
+    return fail(res, /不存在/.test(message) ? 404 : 400, /不存在/.test(message) ? "NOT_FOUND" : "BAD_REQUEST", message);
+  }
+});
 appApiRouter.post("/api/v1/packages", async (req, res) => {
   const input = req.body ?? {};
   const productName = typeof input.productName === "string" ? input.productName.trim() : "";

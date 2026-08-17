@@ -8,6 +8,7 @@ describe("App v1 API 契約", () => {
     expect(source).toContain('res.json({ data, error: null, meta })');
     expect(source).toContain('"/api/v1/me"');
     expect(source).toContain('"/api/v1/packages"');
+    expect(source).toContain('appApiRouter.get("/api/v1/packages/:id"');
     expect(source).toContain('"/api/v1/shipments"');
     expect(source).toContain('"/api/v1/wallet"');
     expect(source).toContain("Math.min(100");
@@ -27,6 +28,12 @@ describe("App v1 API 契約", () => {
     expect(source).toContain('status: "PENDING"');
     expect(source).toContain("getAdminUsersWithLine");
     expect(source).toContain("package_pre_alert_admin");
+  });
+  it("App 包裹詳情重用 user-bound packages.getById，避免以列表資料或任意 ID 洩露照片與分箱", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.get("/api/v1/packages/:id"');
+    expect(source).toContain("caller.getById({ id })");
+    expect(source).toContain('"NOT_FOUND"');
   });
   it("錢包端點提供受錢包所有權限制的交易分頁，且維持 page 上限", async () => {
     const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
