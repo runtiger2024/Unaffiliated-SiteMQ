@@ -10,6 +10,7 @@ import { getSettingByKey, getUserByLineId, linkLineAccount, upsertUser } from ".
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
 import { completeAppOAuthState } from "./services/appOAuthHandoff";
+import { isStagingMode } from "./_core/staging";
 
 export const lineCallbackRouter = express.Router();
 
@@ -96,6 +97,13 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       }
     }
 
+    // 原生 App state 是資料庫雜湊的一次性亂數，無法提供網頁 origin。
+    // 授權請求與 token exchange 必須使用完全相同的 LINE 白名單 HTTPS callback。
+    if (isAppFlow) {
+      origin = isStagingMode
+        ? "https://runpiggy-staging.onrender.com"
+        : "https://runpiggy-api.onrender.com";
+    }
     const redirectUri = `${origin}/api/line/callback`;
 
     // Exchange code for access token
