@@ -42,7 +42,7 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
-  ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role });
+  ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role, defaultAddress: u.defaultAddress, defaultTaxId: u.defaultTaxId, defaultInvoiceTitle: u.defaultInvoiceTitle });
 });
 appApiRouter.patch("/api/v1/me", async (req, res) => {
   const allowed = ["name", "phone", "defaultAddress", "defaultTaxId", "defaultInvoiceTitle"] as const;
