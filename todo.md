@@ -3134,6 +3134,8 @@
 - [ ] 在正式 Render 資料庫以 TLS 與 production 護欄冪等建立 `app_oauth_handoffs`，不重跑已漂移 Drizzle journal、不刪除或改寫既有資料
 - [ ] 建立 production OAuth 冪等遷移指令：須顯式設定 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、啟用 TLS 並僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引
 - [x] 建立 production OAuth 冪等遷移指令：要求 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、強制 TLS，且僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引；未確認時已驗證不建立連線或寫入
+- [ ] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：僅在明確認可、非 staging、TLS 加密與 Render 內網服務情境接受自簽憑證，保留 IF NOT EXISTS 與交易回退
+- [x] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：明確認可且非 staging 時以加密連線接受 Render 自簽信任鏈，保留 IF NOT EXISTS、交易回退與未確認不連線護欄；語法與後端 TypeScript 已通過
 - [ ] 部署正式後端身份與 App context 修復，驗證 production LINE callback、Bearer 身分優先、Email 必填規則及既有網站 Cookie 流程
 - [ ] 以全功能 productionInternal 設定建置客戶端與管理端正式 API 測試包，保留現有角色、活動日誌、寫入驗證與所有權限制，不公開上架
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業

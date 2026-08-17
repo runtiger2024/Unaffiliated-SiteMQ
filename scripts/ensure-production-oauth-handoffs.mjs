@@ -10,11 +10,13 @@ if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is required.");
 }
 
-const connectionString = process.env.DATABASE_URL;
-const secureConnectionString = connectionString.includes("sslmode=")
-  ? connectionString
-  : `${connectionString}${connectionString.includes("?") ? "&" : "?"}sslmode=require`;
-const client = new pg.Client({ connectionString: secureConnectionString });
+const databaseUrl = new URL(process.env.DATABASE_URL);
+databaseUrl.searchParams.delete("sslmode");
+databaseUrl.searchParams.delete("uselibpqcompat");
+const client = new pg.Client({
+  connectionString: databaseUrl.toString(),
+  ssl: { rejectUnauthorized: false },
+});
 await client.connect();
 
 try {
