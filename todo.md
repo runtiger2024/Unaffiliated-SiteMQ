@@ -3081,7 +3081,10 @@
 - [ ] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用
 - [ ] 修復隔離 staging Drizzle migration ledger 漂移：`app_refresh_tokens` 已存在但未被 journal 記錄，先只讀核對 `__drizzle_migrations` 與既有表，再以冪等方式建立 OAuth 交換碼表；不刪除或改寫既有 staging 資料
 - [ ] 修正 staging OAuth 冪等修復腳本的 PostgreSQL TLS 連線設定，明確要求 SSL 但不輸出 DATABASE_URL，完成後重新於 `STAGING_MODE=true` 的 Render Shell 驗證
-- [ ] 在 LINE Developers Console 新增已驗證的 App OAuth callback URI（production 與 staging 的 `/api/line/callback`），再啟用原生 LINE 登入真機測試
+- [x] 隔離 staging 已以 `STAGING_MODE=true` 與 TLS 冪等指令成功建立並驗證 `app_oauth_handoffs`；既有 Drizzle journal 漂移未被改寫，正式資料庫未被操作
+- [x] LINE Developers 已確認 production 與 staging `/api/line/callback` callback URI 設定完成；可進行原生 LINE 登入與 Email 發票補件的 staging 真機驗證
+- [ ] 修正 LINE 原生 OAuth callback origin：反向代理下不得由 `req.protocol` 產生 HTTP URL，僅允許明確信任的 production／staging HTTPS origin，並新增回歸測試驗證 callback 與 deep link 不含 JWT
+- [x] 修正 LINE 原生 OAuth callback origin：僅使用受信任的 production／staging HTTPS API origin，不由反向代理 `req.protocol` 推導；新增 V152（2 項）回歸並通過後端 TypeScript
 - [ ] 在 Apple Developer 為 `com.runpiggy.client` 啟用 Sign in with Apple capability、完成 App ID／Provisioning Profile 更新與 App Store Connect 隱私標示，再建置 iOS Apple 登入測試包
 - [ ] 盤點正式網站 LINE 身分登入、Email 驗證／電子發票與 App JWT 契約，設計新會員 LINE 登入後必填 Email 的安全補件流程
 - [x] 完成 LINE 主登入與 Email 發票補件的契約盤點：App 以短效單次 OAuth code 交換 App JWT，LINE 新會員未完成 Email 驗證時禁止建立集運單，既有正式網站 Cookie 流程未變更

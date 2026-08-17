@@ -37,6 +37,16 @@ function getStagingTestLoginEmails(): Set<string> {
   );
 }
 
+/**
+ * 原生 App 的 LINE callback 不能相信反向代理轉送的 req.protocol。
+ * LINE 會逐字核對 redirect_uri，因此僅允許已在 LINE Developers 設定的公開 HTTPS API origin。
+ */
+function getTrustedLineAppCallbackOrigin(): string {
+  return isStagingMode
+    ? "https://runpiggy-staging.onrender.com"
+    : "https://runpiggy-api.onrender.com";
+}
+
 export const publicRouter = router({
   // 估價計算
   quote: publicProcedure
@@ -129,10 +139,10 @@ export const publicRouter = router({
   // 原生 App LINE 登入：callback 固定回到目前 API，再以短效單次 code 深連結回 App。
   lineAppLoginUrl: publicProcedure
     .input(z.object({ app: z.enum(["client", "admin"]).default("client"), deviceName: z.string().max(128).optional(), refCode: z.string().max(32).optional() }))
-    .query(async ({ input, ctx }) => {
+    .query(async ({ input }) => {
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) return { url: null, configured: false };
-      const origin = `${ctx.req.protocol}://${ctx.req.get("host")}`;
+      const origin = getTrustedLineAppCallbackOrigin();
       const state = await createAppOAuthState({
         provider: "line",
         redirectUri: input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete",
