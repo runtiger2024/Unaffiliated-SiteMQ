@@ -3132,12 +3132,15 @@
 - [x] 客戶端 Bearer 身分衝突修復已發布至隔離 preview OTA：更新群組 `83ccd76b-ef89-4a8d-8844-11440704b26a`，供已安裝修正版重新開啟後驗證常用 Email 儲存
 - [ ] 建立正式全功能對接矩陣，逐項確認雙 App 對接既有 production API、App JWT、LINE／Apple callback、付款、發票、上傳、通知與管理權限，不變更網頁版路由、DNS 或資料格式
 - [ ] 在正式 Render 資料庫以 TLS 與 production 護欄冪等建立 `app_oauth_handoffs`，不重跑已漂移 Drizzle journal、不刪除或改寫既有資料
+- [x] 正式 Render 資料庫已以 TLS、production 護欄與 IF NOT EXISTS 成功建立並驗證 `app_oauth_handoffs`；未重跑 Drizzle journal、未刪除或改寫既有業務資料
+- [x] 正式 API LINE App handoff 已唯讀驗證：可建立短效 OAuth state、callback 固定為受信任 HTTPS production origin，且回應不含 App JWT 或 refresh token
 - [ ] 建立 production OAuth 冪等遷移指令：須顯式設定 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、啟用 TLS 並僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引
 - [x] 建立 production OAuth 冪等遷移指令：要求 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、強制 TLS，且僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引；未確認時已驗證不建立連線或寫入
 - [ ] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：僅在明確認可、非 staging、TLS 加密與 Render 內網服務情境接受自簽憑證，保留 IF NOT EXISTS 與交易回退
 - [x] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：明確認可且非 staging 時以加密連線接受 Render 自簽信任鏈，保留 IF NOT EXISTS、交易回退與未確認不連線護欄；語法與後端 TypeScript 已通過
 - [ ] 部署正式後端身份與 App context 修復，驗證 production LINE callback、Bearer 身分優先、Email 必填規則及既有網站 Cookie 流程
 - [ ] 以全功能 productionInternal 設定建置客戶端與管理端正式 API 測試包，保留現有角色、活動日誌、寫入驗證與所有權限制，不公開上架
+- [x] 雙 App 全功能 productionInternal Android 測試包已完成：客戶端 `3e0c47ea-91c2-44c8-af0c-bc598d1e7de3`、管理端 `378b9813-cd25-4bc4-87c2-9f761657dab2`，均為正式 API internal distribution、未公開上架
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
 - [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
 - [ ] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌
