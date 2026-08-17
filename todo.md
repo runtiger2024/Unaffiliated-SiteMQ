@@ -3107,6 +3107,11 @@
 - [x] 雙 App LINE／Apple／Email／OTA 變更已完成 Android 與 iOS 靜態 bundle；因新增原生 Apple entitlement、Expo 模組與 OTA 設定，仍需建立新版原生測試包驗收
 - [x] 含 LINE 主登入、Email 補件、iOS Apple 入口與 OTA 的隔離 staging Android preview baseline build 已完成：客戶端 `f8f9e312-ced6-4f17-b7cc-b8975084bffe`、管理端 `03c75fba-c13c-462b-bdd8-0cb5d88d0838`
 - [x] 雙 App 隔離 preview channel OTA 驗證更新已發布：客戶端 update group `8ccc281d-f4ab-4761-98a3-0dd9eb96abdd`、管理端 update group `5025db18-ff2e-4bf0-837e-1be93d592fe8`；僅 runtimeVersion `0.1.0` 與 preview channel baseline 可自動下載套用
+- [ ] 診斷客戶端與管理端 LINE／Apple／OTA 測試包共同啟動閃退，收集 Android build log、Expo Updates 設定、原生 entitlement 與根路由初始化證據
+- [x] 將雙 App 的 Expo Linking、WebBrowser、Apple Authentication、Crypto 等原生模組對齊 Expo SDK 54 相容版本，移除 SDK 57 原生模組不相容風險；`expo install --check` 已通過
+- [x] 修正管理端實際啟動路由使用的 `/admin/login`，改為管理端專用 LINE 主登入與 OTA 相容封裝；新增 V153（2 項）回歸，V149–V153 共 10 項與雙 App Android／iOS bundle 均通過
+- [x] 雙 App SDK 54 相容修正版隔離 preview APK 已完成：客戶端 `952f7fbe-f8e3-46c5-b837-b8e4fb12b5bb`、管理端 `4da56efe-c472-4821-b3bc-8382c7994461`，已產生新的真機驗收 artifact
+- [ ] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收
 - [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
