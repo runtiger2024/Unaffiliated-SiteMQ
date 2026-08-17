@@ -3251,3 +3251,5 @@
 - [x] V165 比照客戶端登出流程，讓管理端登出先撤銷伺服器端 App Refresh Token，並在遠端請求失敗時仍清除本機 SecureStore 憑證
 - [x] V165 修正管理端 App 商店發行清單的 Bundle ID 與 deep-link scheme，避免與實際 `com.runpiggy.admin`／`piggy-admin://` 設定不一致
 - [x] V165 修復 Heartbeat SDK 引入後遺漏 Forge API 環境型別造成的 TypeScript 阻塞；僅宣告唯讀設定，不建立或啟用排程
+- [x] V166 客戶端 App 集運建立頁補齊既有綠界（信用卡／ATM／超商代碼）與藍新（信用卡／虛擬帳號／超商代碼）付款方式，並以系統瀏覽器安全開啟後端回傳的已簽章付款表單
+- [x] V166 客戶端 App 待付款集運單補齊綠界／藍新重新付款入口，保留銀行轉帳憑證與錢包付款既有流程，並於返回 App 後重新整理付款狀態

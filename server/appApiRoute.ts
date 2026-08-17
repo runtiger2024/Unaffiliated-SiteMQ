@@ -9,11 +9,20 @@ import { shipmentsRouter } from "./routers/shipments";
 import { recipientsRouter } from "./routers/recipients";
 import { walletRouter } from "./routers/wallet";
 import { packagesRouter } from "./routers/packages";
+import { createAppPaymentHandoff, type AppPaymentGateway } from "./services/appPaymentHandoff";
 import { storagePut } from "./storage";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
 const fail = (res: any, status: number, code: string, message: string) => res.status(status).json({ data: null, error: { code, message }, meta: {} });
+
+function paymentHandoff(userId: number, gateway: AppPaymentGateway, result: { actionUrl?: unknown; gatewayUrl?: unknown; params?: unknown }) {
+  const actionUrl = typeof result.actionUrl === "string" ? result.actionUrl : result.gatewayUrl;
+  if (typeof actionUrl !== "string" || !result.params || typeof result.params !== "object" || Array.isArray(result.params)) return null;
+  const fields = Object.fromEntries(Object.entries(result.params as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+  const token = createAppPaymentHandoff({ userId, gateway, actionUrl, fields });
+  return { gateway, url: `/api/app-payment-handoff/${encodeURIComponent(token)}` };
+}
 
 async function resolveUser(req: any) {
   try { return await sdk.authenticateRequest(req); } catch { /* Bearer fallback */ }
@@ -170,12 +179,12 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
   const additionalServices = input.additionalServices && typeof input.additionalServices === "object" && !Array.isArray(input.additionalServices) ? Object.fromEntries(Object.keys(input.additionalServices).filter((id) => /^[1-9]\d*$/.test(id)).map((id) => [id, true])) : {};
-  const supportedPaymentMethods = ["TRANSFER", "WALLET", "SINOPAC_CREDIT", "SINOPAC_VACC"] as const;
+  const supportedPaymentMethods = ["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS", "SINOPAC_CREDIT", "SINOPAC_VACC"] as const;
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestKey)) return fail(res, 400, "BAD_REQUEST", "Idempotency-Key 格式無效");
   if (!input.disclaimerAgreed) return fail(res, 400, "BAD_REQUEST", "請同意免責聲明才能建立集運單");
   if (!packageIds.length || packageIds.length > 50 || packageIds.some((id) => !Number.isSafeInteger(id) || id < 1)) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
   if (Object.keys(additionalServices).length > 50) return fail(res, 400, "BAD_REQUEST", "附加服務資料無效");
-  if (!supportedPaymentMethods.includes(input.paymentMethod)) return fail(res, 400, "BAD_REQUEST", "App v1 目前僅支援銀行轉帳、錢包或豐收款線上付款");
+  if (!supportedPaymentMethods.includes(input.paymentMethod)) return fail(res, 400, "BAD_REQUEST", "App v1 不支援此付款方式");
   const requiredText: Array<[string, number]> = [["recipientName", 128], ["phone", 32], ["shippingAddress", 500], ["idNumber", 32]];
   for (const [field, max] of requiredText) {
     if (typeof input[field] !== "string" || !input[field].trim() || input[field].trim().length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${field} 格式無效`);
@@ -200,7 +209,8 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
       deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, usePoints,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
-    ok(res, { ...created, replayed: false }, { idempotencyKey: requestKey });
+    const appPaymentHandoff = created.ecpayResult ? paymentHandoff(user.id, "ecpay", created.ecpayResult) : created.newebpayResult ? paymentHandoff(user.id, "newebpay", created.newebpayResult) : null;
+    ok(res, { ...created, appPaymentHandoff, replayed: false }, { idempotencyKey: requestKey });
   } catch (error: any) {
     const replay = await getShipmentByAppRequestKey(user.id, requestKey);
     if (replay) return ok(res, { id: replay.id, shipmentNo: replay.shipmentNo, status: replay.status, totalCost: replay.totalCost, replayed: true });
@@ -240,6 +250,25 @@ appApiRouter.post("/api/v1/shipments/:id/proof", async (req, res) => {
     ok(res, { success: true, status: "AWAITING_REVIEW" });
   } catch (error: any) {
     return fail(res, 400, "BAD_REQUEST", error?.message || "上傳付款憑證失敗");
+  }
+});
+appApiRouter.post("/api/v1/shipments/:id/payment-retry", async (req, res) => {
+  const id = Number(req.params.id);
+  const gateway = req.body?.gateway;
+  if (!Number.isSafeInteger(id) || id < 1 || !["ecpay", "newebpay"].includes(gateway)) return fail(res, 400, "BAD_REQUEST", "重新付款資料無效");
+  try {
+    const siteUrl = await getSettingByKey("site_url");
+    const configuredOrigin = typeof siteUrl?.value === "string" ? siteUrl.value.trim().replace(/\/$/, "") : "";
+    const origin = /^https:\/\/[a-z0-9.-]+(?:\:\d+)?$/i.test(configuredOrigin) ? configuredOrigin : `${req.protocol}://${req.get("host")}`;
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const result = gateway === "ecpay" ? await caller.retryEcpayPayment({ shipmentId: id, origin }) : await caller.retryNewebpayPayment({ shipmentId: id, origin });
+    const appPaymentHandoff = "ecpayResult" in result
+      ? paymentHandoff((req as any).appUser.id, "ecpay", result.ecpayResult)
+      : paymentHandoff((req as any).appUser.id, "newebpay", result.newebpayResult);
+    if (!appPaymentHandoff) return fail(res, 400, "BAD_REQUEST", "付款表單產生失敗，請稍後再試");
+    ok(res, { appPaymentHandoff });
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "重新付款失敗");
   }
 });
 appApiRouter.get("/api/v1/wallet", async (req, res) => {

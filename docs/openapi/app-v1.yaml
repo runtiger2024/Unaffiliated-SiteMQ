@@ -101,7 +101,7 @@ paths:
                 phone: { type: string, maxLength: 32 }
                 shippingAddress: { type: string, maxLength: 500 }
                 idNumber: { type: string, maxLength: 32 }
-                paymentMethod: { type: string, enum: [TRANSFER, WALLET] }
+                paymentMethod: { type: string, enum: [TRANSFER, WALLET, ECPAY_CREDIT, ECPAY_ATM, ECPAY_CVS, NEWEBPAY_CREDIT, NEWEBPAY_VACC, NEWEBPAY_CVS, SINOPAC_CREDIT, SINOPAC_VACC] }
                 packageIds:
                   {
                     type: array,
@@ -148,6 +148,23 @@ paths:
         "200": { $ref: "#/components/responses/SuccessResponse" }
         "400": { $ref: "#/components/responses/ErrorResponse" }
         "404": { $ref: "#/components/responses/ErrorResponse" }
+  /api/v1/shipments/{id}/payment-retry:
+    post:
+      summary: Create a short-lived signed browser handoff for a caller-owned pending ECPay or NewebPay shipment
+      parameters: [{ $ref: "#/components/parameters/ShipmentId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [gateway]
+              properties:
+                gateway: { type: string, enum: [ecpay, newebpay] }
+      responses:
+        "200": { $ref: "#/components/responses/SuccessResponse" }
+        "400": { $ref: "#/components/responses/ErrorResponse" }
   /api/v1/payment-info:
     get:
       summary: Get restricted bank transfer information for pending payment display

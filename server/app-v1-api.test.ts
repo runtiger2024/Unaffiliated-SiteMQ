@@ -43,7 +43,8 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("getShipmentByAppRequestKey(user.id, requestKey)");
     expect(source).toContain("shipmentsRouter.createCaller");
     expect(source).toContain("請同意免責聲明才能建立集運單");
-    expect(source).toContain('supportedPaymentMethods = ["TRANSFER", "WALLET"]');
+    expect(source).toContain('"ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"');
+    expect(source).toContain('"NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"');
     expect(routerSource).toContain("appRequestKey: z.string().min(8).max(128).optional()");
   });
   it("App 集運單費用預覽重用既有 user-bound 計價 procedure 並限制輸入邊界", async () => {
@@ -74,5 +75,15 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("buffer.length > 5 * 1024 * 1024");
     expect(source).toContain("shipment-proofs/${user.id}/${nanoid()}.${ext}");
     expect(source).toContain("caller.submitProof({ id, proofUrl: url })");
+  });
+  it("App 綠界與藍新重新付款沿用既有 user-bound procedure，僅回傳短效簽章 handoff", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    const handoff = await readFile(new URL("./services/appPaymentHandoff.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.post("/api/v1/shipments/:id/payment-retry"');
+    expect(source).toContain("caller.retryEcpayPayment");
+    expect(source).toContain("caller.retryNewebpayPayment");
+    expect(source).toContain("paymentHandoff((req as any).appUser.id");
+    expect(handoff).toContain("crypto.timingSafeEqual");
+    expect(handoff).toContain("HANDOFF_TTL_MS");
   });
 });

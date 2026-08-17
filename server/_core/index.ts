@@ -12,6 +12,7 @@ import { lineCallbackRouter } from "../lineCallback";
 import { googleCallbackRouter } from "../googleCallback";
 import { assetlinksRouter } from "../assetlinksRoute";
 import { appApiRouter } from "../appApiRoute";
+import { appPaymentHandoffRouter } from "../appPaymentHandoffRoute";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -78,6 +79,8 @@ async function startServer() {
   app.use(googleCallbackRouter);
   // TWA domain verification (Android APP)
   app.use(assetlinksRouter);
+  // Short-lived signed browser form handoff for native ECPay and NewebPay checkout.
+  app.use(appPaymentHandoffRouter);
   app.use(appApiRouter);
   // tRPC API
   app.use(

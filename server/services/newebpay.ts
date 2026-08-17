@@ -115,6 +115,7 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   formHtml: string;
   gatewayUrl: string;
   merchantOrderNo: string;
+  params: Record<string, string>;
 }> {
   assertExternalEffectAllowed("藍新付款訂單建立");
   const config = await getNewebpayConfig();
@@ -207,6 +208,12 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
     formHtml,
     gatewayUrl: config.gatewayUrl,
     merchantOrderNo: options.merchantOrderNo,
+    params: {
+      MerchantID: config.merchantId,
+      TradeInfo: tradeInfo,
+      TradeSha: tradeSha,
+      Version: "2.0",
+    },
   };
 }
 
