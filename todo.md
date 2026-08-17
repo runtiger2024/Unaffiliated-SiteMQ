@@ -3146,6 +3146,14 @@
 - [ ] 修正管理端根路由：已保存有效 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁
 - [x] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕無權限會員；新增 V158 回歸
 - [x] 修正管理端根路由：已保存 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁；V157／V158、TypeScript 與 Android／iOS bundle 已通過
+- [ ] 部署 V158 至正式 `runpiggy-api`，驗證新指派管理員可由 LINE 原生登入完成一次性交換、保存 App JWT 並進入管理總覽；不得影響既有網站 Cookie 登入
+- [ ] 重建含 V158 的管理端 Android／iOS `productionInternal` 內部測試版本，產出新的 Android APK 與 iOS 內部測試交付物
+- [ ] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並僅接受同 runtimeVersion 的簽名更新
+- [ ] 發布雙 App `production-internal` OTA 更新並驗證已安裝內部測試包於下次開啟時可檢查、下載、套用更新與失敗回退
+- [x] 部署 V158 至正式 `runpiggy-api`；Render 部署 `dep-da1c4o0u01pc739v2df0` 已於 2026-08-17 08:13 UTC+8 切換為 live，正式 API 根路徑唯讀健康檢查 HTTP 200
+- [x] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並以 `runtimeVersion: 0.1.0` 接受同原生版本的簽名更新
+- [x] 發布雙 App `production-internal` OTA：客戶端更新群組 `296d968e-7998-466c-868b-a80b8d23ceb1`，管理端 V158 更新群組 `9b385b6d-88cf-40ca-af12-8479b4607418`；均含 Android 與 iOS bundle，等待真機重新開啟驗收自動下載、套用與回退
+- [x] 重建含 V158 的管理端 Android `productionInternal` 內部測試 APK：build `b1a42c75-b1bc-4056-8f77-313f657625d9` 已完成，APK 為 `https://expo.dev/artifacts/eas/-_C5Aq9Hk2xX4kXOGt8E1-cU4EeZYuQmr8QzqQa41pA.apk`
 - [ ] 新增新管理員 LINE 登入／角色刷新回歸，完成管理端 TypeScript、production API 驗證與修正版 internal APK 真機驗收
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
 - [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
