@@ -99,3 +99,9 @@ GitHub 官方狀態頁在 2026-08-17 15:42 UTC 的未解決事件表示：Web �
 正式 `https://runpiggy-api.onrender.com` 與 staging `https://runpiggy-staging.onrender.com` 均已以 HTTP 200 唯讀檢查驗證可用。事件解除前必須維持既有 Git deployment credential，禁止 Disconnect 或刪除，並只監測官方狀態；恢復後才重試 V164 部署與 migration。
 
 [7] [GitHub Status — Incident with GitHub.com](https://www.githubstatus.com/)
+
+## 10. 2026-08-17 GitHub 事件恢復監測更新
+
+GitHub 官方事件頁於 2026-08-17 16:36 UTC 更新表示，已識別問題元件並採取修正措施，出現明顯恢復跡象；但事件仍是**未解除**，錯誤率仍略高。當時 Git Operations 與 Webhooks 仍為 degraded performance，API Requests 仍為 major outage，且此前已明示 raw repository 下載曾約有 50% 錯誤率。[7]
+
+因此 V164 的 Render Git-based deploy 仍維持不重試原則：不得斷開既有 Git credential、不得嘗試切換 repository；只有 GitHub Status 顯示事件解除且 Git Operations／API Requests 恢復 operational 後，才執行一次受控正式部署、production migration 與 Android productionInternal APK 重建。
