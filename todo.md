@@ -3154,6 +3154,11 @@
 - [x] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並以 `runtimeVersion: 0.1.0` 接受同原生版本的簽名更新
 - [x] 發布雙 App `production-internal` OTA：客戶端更新群組 `296d968e-7998-466c-868b-a80b8d23ceb1`，管理端 V158 更新群組 `9b385b6d-88cf-40ca-af12-8479b4607418`；均含 Android 與 iOS bundle，等待真機重新開啟驗收自動下載、套用與回退
 - [x] 重建含 V158 的管理端 Android `productionInternal` 內部測試 APK：build `b1a42c75-b1bc-4056-8f77-313f657625d9` 已完成，APK 為 `https://expo.dev/artifacts/eas/-_C5Aq9Hk2xX4kXOGt8E1-cU4EeZYuQmr8QzqQa41pA.apk`
+- [ ] 核對 Apple Developer Program 與 Google Play Console 帳號可用性、法人／個人組織資料、雙因素驗證與必要權限，建立客戶端／管理端各自的商店應用程式紀錄
+- [ ] 建立客戶端與管理端的 iOS／Android 商店原生發行版本與簽署流程，保留 `production` OTA channel、版本遞增與可回退的 internal 測試基線
+- [ ] 完成 App Store 與 Google Play 所需的圖示、截圖、商店說明、分類、聯絡資訊、隱私權政策 URL、資料安全／App Privacy 揭露與年齡分級資料
+- [ ] 完成 Google Play 封閉測試與 Apple TestFlight 外部測試驗收，確認 LINE 登入、Apple 登入、Email 發票補件、付款、相機掃碼、資料刪除與帳號支援流程
+- [ ] 在測試核可後提交雙平台審查，採分批／漸進式發行並保留正式 API、資料庫、OTA channel 與回退監控
 - [ ] 新增新管理員 LINE 登入／角色刷新回歸，完成管理端 TypeScript、production API 驗證與修正版 internal APK 真機驗收
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
 - [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
@@ -3194,3 +3199,9 @@
 - [x] 修正 Expo 外部 token 唯讀驗證只在明確指定時執行，避免一般完整 Vitest 回歸遭外部 CLI 逾時阻塞；一般回歸可跳過，發布前仍可顯式執行唯讀驗證
 - [x] 更新 V100 管理職務權限回歸斷言，以對齊新的全螢幕職務與帳號指派表單；V100、V116 與 Expo 隔離測試共同通過
 - [x] 更新 V101 職務權限回歸斷言，以對齊目前全螢幕職務建立與帳號指派表單；單獨回歸已通過，完整序列將於最終階段以序列模式再驗證
+- [x] 將「關於我們」頁的舊版內嵌隱私條款導向新版 `/privacy`，避免公開網站出現相互矛盾的資料保存、金流或第三方服務聲明
+- [x] 建立 V159 繁體中文公開隱私權政策 `/privacy`：納入客戶端／管理端實際帳號、物流、付款、發票、照片、裝置、管理作業、LINE／Apple、第三方處理、Cookie、資料權利與保留例外說明
+- [x] 建立 V159 公開帳號與資料刪除頁 `/account-deletion`：免登入、可寄送至 `2runtigers@gmail.com`、含身分核驗、可申請權利、未完成交易及法定保留例外
+- [x] 產出 `docs/APP_STORE_PRIVACY_DISCLOSURE_PREP_2026-08-17.md`：分別整理客戶端與管理端的 App Store App Privacy、Google Play Data Safety、刪除網址、測試軌道與送審核對事項
+- [x] 將「關於我們」頁的舊版內嵌隱私條款導向唯一新版 `/privacy`，避免公開網站出現相互矛盾的資料保存、金流或第三方服務聲明
+- [x] V159 公開頁面驗證：TypeScript、5 項 Vitest、開發預覽 `/privacy` 與 `/account-deletion` 匿名瀏覽通過；完整 Vite bundle 需於記憶體充足的環境重新驗證

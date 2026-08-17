@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
 import { ArrowLeft, Loader2 } from "lucide-react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { Streamdown } from "streamdown";
 import SEOHead from "@/components/SEOHead";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -30,30 +30,6 @@ const ABOUT_CONTENT = `# 歡迎來到小跑豬傢俱物流專線
 傢俱物流不只是搬運，更是一門守護美學的技術。從海外集貨、海關申報到台灣配送，我們全程監控流程。小跑豬結合了「十年的職人經驗」、「透明的計價機制」與「在地的法律保障」，讓跨境買傢俱不再是一場冒險。
 
 **小跑豬傢俱物流專線 —— 10 年專業護送，讓您買得安心，運得省心。**`;
-
-const PRIVACY_POLICY = `# 隱私權保護政策 (Privacy Policy)
-
-小跑豬傢俱物流專線（以下簡稱「本網站」）對於客戶的個人資料蒐集、處理及利用，均遵守中華民國《個人資料保護法》，內容如下：
-
-## 資料蒐集目的
-
-用於會員管理、物流配送、客戶服務及金流支付作業。
-
-## 資料類型
-
-包含姓名、聯絡電話、收件地址、電子郵件及貨物內容。
-
-## 資料利用期間與地區
-
-於本網站提供服務之地區及營運期間內，僅供物流與金流合作夥伴使用。
-
-## 金流安全
-
-本網站串接藍新金流（NewebPay），所有信用卡支付流程均符合 PCI-DSS 國際安全標準，本網站不儲存您的信用卡完整資訊。
-
-## 當事人權利
-
-您可隨時聯繫本公司客服，行使資料查詢、閱覽、補充或刪除之權利。`;
 
 const TERMS_OF_SERVICE = `# 會員服務條款 (Terms of Service)
 
@@ -186,10 +162,16 @@ export default function About() {
               </Streamdown>
             </TabsContent>
 
-            <TabsContent value="privacy" className="prose prose-neutral dark:prose-invert max-w-none">
-              <Streamdown>
-                {PRIVACY_POLICY}
-              </Streamdown>
+            <TabsContent value="privacy" className="max-w-none">
+              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-6 text-center sm:p-8">
+                <h2 className="text-xl font-bold text-foreground">隱私權政策已統一於公開頁面維護</h2>
+                <p className="mx-auto mt-3 max-w-2xl leading-7 text-muted-foreground">
+                  為確保網站、客戶端 App、管理端 App 與商店送審使用相同版本，請前往正式隱私權政策頁查看最新資料處理、帳號與資料刪除說明。
+                </p>
+                <Link href="/privacy" className="mt-5 inline-flex rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90">
+                  查看隱私權政策
+                </Link>
+              </div>
             </TabsContent>
 
             <TabsContent value="terms" className="prose prose-neutral dark:prose-invert max-w-none">

@@ -63,6 +63,7 @@ const WarehouseScan = lazy(() => import("./pages/admin/WarehouseScan"));
 const WarehouseFind = lazy(() => import("./pages/admin/WarehouseFind"));
 const AdminProductLinks = lazy(() => import("./pages/admin/AdminProductLinks"));
 const Privacy = lazy(() => import("./pages/Privacy"));
+const AccountDeletion = lazy(() => import("./pages/AccountDeletion"));
 const PaymentResult = lazy(() => import("./pages/PaymentResult"));
 
 function LoadingFallback() {
@@ -83,6 +84,7 @@ function Router() {
         <Route path="/about" component={About} />
         <Route path="/news" component={NewsPage} />
         <Route path="/privacy" component={Privacy} />
+        <Route path="/account-deletion" component={AccountDeletion} />
 
         {/* User dashboard */}
         <Route path="/dashboard" component={Dashboard} />
