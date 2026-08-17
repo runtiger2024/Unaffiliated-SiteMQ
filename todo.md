@@ -3111,6 +3111,8 @@
 - [x] 將雙 App 的 Expo Linking、WebBrowser、Apple Authentication、Crypto 等原生模組對齊 Expo SDK 54 相容版本，移除 SDK 57 原生模組不相容風險；`expo install --check` 已通過
 - [x] 修正管理端實際啟動路由使用的 `/admin/login`，改為管理端專用 LINE 主登入與 OTA 相容封裝；新增 V153（2 項）回歸，V149–V153 共 10 項與雙 App Android／iOS bundle 均通過
 - [x] 雙 App SDK 54 相容修正版隔離 preview APK 已完成：客戶端 `952f7fbe-f8e3-46c5-b837-b8e4fb12b5bb`、管理端 `4da56efe-c472-4821-b3bc-8382c7994461`，已產生新的真機驗收 artifact
+- [x] 修正客戶端與管理端 staging 登入頁：LINE 主登入／註冊始終可見，staging 白名單測試登入僅作明確標示的附加入口，不再取代正式登入流程
+- [x] 為 staging LINE 登入可見性新增 V154（2 項）回歸，完成雙 App TypeScript、Android／iOS bundle，並發布 preview OTA：客戶端群組 `089811dc-2ba4-40c9-97b6-b13ac2a38067`、管理端群組 `12069d4a-c1c7-4484-9c21-c7a3c2531c93`
 - [ ] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收
 - [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
