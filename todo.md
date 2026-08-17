@@ -3222,8 +3222,14 @@
 - [x] 在客戶端 App 新增 Google OAuth 授權碼＋PKCE 登入、後端 Google client 設定讀取及 App JWT 交換，並維持 Android／iOS／Web audience allowlist；網站 OAuth callback 仍待實作
 - [x] 在會員中心新增原生 LINE 綁定入口與綁定狀態；Google 登入會員未綁定時顯示包裹／集運／物流 LINE 推播未啟用提醒，綁定後才顯示已啟用
 - [x] V160／V161：Google external identity、Google ID token 驗證、LINE 跨帳號衝突拒絕、PKCE、原生 bind handoff 及通知資格 UI 共 8 項 Vitest 通過；客戶端 Android／iOS TypeScript 與 bundle 通過
-- [ ] 將 `user_external_identities`、`app_oauth_handoffs.intent` 與 `initiatorUserId` 以受控 production PostgreSQL migration 套用並部署；目前 migration 已產生、護欄驗證通過，尚未寫入正式資料庫
+- [x] 將 `user_external_identities`、`app_oauth_handoffs.intent` 與 `initiatorUserId` 以受控 production PostgreSQL migration 套用並部署：Render one-off job `job-da1gt0b7uimc73em49sg` 已成功，僅新增表、欄位與索引
 - [ ] 同步 Google OAuth Android／iOS／Web client ID 與 server-only Web client secret 至正式 `runpiggy-api` 環境，不輸出值、不寫入 Git 或 Expo bundle
 - [x] 同步 Google OAuth Android／iOS／Web client ID 與 server-only Web client secret 至正式 `runpiggy-api` 環境；四個鍵已透過 Render API 逐筆更新，未輸出值、未寫入 Git 或 Expo bundle
-- [ ] 部署 Google 登入與原生 LINE 綁定正式後端，完成 API 健康檢查與既有 LINE／Apple／Cookie 流程相容性驗收
-- [ ] 發布客戶端與管理端 `production-internal` OTA，讓 Android／iOS 內部測試 App 接收 Google 登入與 LINE 綁定 JavaScript 更新
+- [x] 部署 Google 登入與原生 LINE 綁定正式後端：commit `733a1042` 已在 `runpiggy-api` live，健康檢查 HTTP 200，公開 Google 設定端點載入 client IDs 且未暴露 secret
+- [x] 發布客戶端 `production-internal` OTA：Android／iOS 更新群組 `41fc9f4b-6423-4ab5-a40d-440ddd60e278` 已發布，runtimeVersion `0.1.0`；管理端無 Google 登入程式變更，因此未重複發布無效 OTA
+- [ ] 修復客戶端 Google 登入顯示「Google 登入設定尚未完成」：核對正式 API 回應、App 欄位映射、Android／iOS client ID、Web audience 及原生 Google OAuth hook 設定，重新發布 OTA 後以實機 Gmail 登入驗收
+- [x] V162 修復 Google OAuth 設定初始化競態：正式 API 三個 client ID 均為非空值，App 在設定與授權請求就緒前禁用登入按鈕並顯示載入狀態；V160–V162 共 8 項測試、TypeScript 與 Android／iOS bundle 通過
+- [x] 發布 V162 客戶端 `production-internal` OTA：更新群組 `7e56e9bd-dd5f-49f9-b8c2-017f823fb4de`，含 Android／iOS bundle、runtimeVersion `0.1.0`；待實機 Gmail 登入驗收
+- [ ] 診斷並修復客戶端 Android `productionInternal` APK 仍顯示 staging 提示：驗證 EAS profile、遠端 build environment 與 APK 內嵌 API／staging 值，重建並離線驗收正式 API APK 後才交付連結
+- [x] V163 修復 productionInternal EAS environment 自動解析為 preview 的問題：明確指定 `environment: production`；V162／V163、TypeScript 與 Android／iOS bundle 通過
+- [x] 建置正式 Android internal APK：build `bd87bbb6-9e74-469e-94bb-20e46fc34037`、versionCode 2、commit `01c087d` 已完成；離線 bundle 僅檢出 `https://runpiggy-api.onrender.com`，未檢出 staging API URL，待實機確認 staging 提示消失
