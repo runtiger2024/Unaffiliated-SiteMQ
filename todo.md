@@ -3080,6 +3080,7 @@
 - [ ] 建立 Apple／Google 商店帳號、簽章、隱私政策、商店素材、測試軌道與漸進發布的送審前置清單
 - [ ] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用
 - [ ] 修復隔離 staging Drizzle migration ledger 漂移：`app_refresh_tokens` 已存在但未被 journal 記錄，先只讀核對 `__drizzle_migrations` 與既有表，再以冪等方式建立 OAuth 交換碼表；不刪除或改寫既有 staging 資料
+- [ ] 修正 staging OAuth 冪等修復腳本的 PostgreSQL TLS 連線設定，明確要求 SSL 但不輸出 DATABASE_URL，完成後重新於 `STAGING_MODE=true` 的 Render Shell 驗證
 - [ ] 在 LINE Developers Console 新增已驗證的 App OAuth callback URI（production 與 staging 的 `/api/line/callback`），再啟用原生 LINE 登入真機測試
 - [ ] 在 Apple Developer 為 `com.runpiggy.client` 啟用 Sign in with Apple capability、完成 App ID／Provisioning Profile 更新與 App Store Connect 隱私標示，再建置 iOS Apple 登入測試包
 - [ ] 盤點正式網站 LINE 身分登入、Email 驗證／電子發票與 App JWT 契約，設計新會員 LINE 登入後必填 Email 的安全補件流程
