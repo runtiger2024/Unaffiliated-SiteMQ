@@ -75,6 +75,10 @@ Render 的 Google OAuth 設定必須使用服務直接附掛的受控環境變�
 
 修正後，App 改以 Web OAuth client 及 PKCE 向 Google 請求授權，Google **僅**回調已登記的 `https://run-piggy.com/api/auth/google/callback`。後端以 server-only Web client secret 交換授權碼、驗證 ID token 與 state／nonce，建立短效一次性 App handoff code，最後才將系統瀏覽器導向 `piggy://auth/complete?handoff=...`。因此 `piggy://` 僅是本公司 HTTPS callback 發起的 App 返回深連結，而非 Google OAuth redirect URI；URL 也不傳遞 Google token、refresh token 或 App JWT。
 
+## 8. V164 Render 部署請求
+
+Render 官方 Trigger deploy API 要求 `POST /v1/services/{serviceId}/deploys` 帶有明確 request body。V164 的前一次空 JSON 請求收到 HTTP 400；後續須傳送 `{"clearCache":"do_not_clear","deployMode":"build_and_deploy"}`，且不得同時傳遞 `deployMode` 與 commit、image 或其他不相容欄位。[6]
+
 ## References
 
 [1] [Google — OAuth 2.0 for iOS & Desktop Apps](https://developers.google.com/identity/protocols/oauth2/native-app)  
@@ -83,3 +87,5 @@ Render 的 Google OAuth 設定必須使用服務直接附掛的受控環境變�
 [4] [Render API — Add or update environment variable](https://api-docs.render.com/reference/update-env-var)
 
 [5] [Expo — Authentication with OAuth or OpenID providers](https://docs.expo.dev/guides/authentication/)
+
+[6] [Render API — Trigger deploy](https://api-docs.render.com/reference/create-deploy)
