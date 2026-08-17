@@ -25,10 +25,9 @@ export async function createContext(
     if (!bearerUser || !claims || bearerUser.id !== claims.userId || !bearerUser.isActive) {
       throw new Error("Invalid App Bearer token");
     }
-    if (user && user.id !== bearerUser.id) {
-      throw new Error("Cookie and Bearer identities conflict");
-    }
-    user = user ?? bearerUser;
+    // 原生 App 明確附上的 Bearer 為權威身分。LINE WebBrowser callback 可能留下
+    // 網站 cookie；不可讓該 cookie 阻擋 App 的本人資料更新或集運流程。
+    user = bearerUser;
   }
 
   return {

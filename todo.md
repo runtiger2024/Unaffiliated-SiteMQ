@@ -3126,6 +3126,11 @@
 - [x] OTA 小跑豬更新畫面已改為階段式水平進度條，保留原始比例、檢查／下載／套用與失敗回退狀態，不以轉圈圈取代進度
 - [x] LINE 新會員常用 Email 已改為必填但不驗證，僅作轉帳後電子發票聯絡資料；App 集運建立僅檢查 Email 是否已填寫、保留格式與本人所有權檢查
 - [x] 新增 V156（2 項）OTA 水平進度與 LINE 新會員免驗證 Email 回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
+- [x] 常用 Email 免驗證與水平 OTA 進度條已發布至隔離 preview channel：客戶端群組 `869aabf9-a443-47e6-b59a-0766830d5a10`、管理端群組 `60d4d584-087f-4464-8497-d1f91dad503a`
+- [ ] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突，明確使原生 App 請求使用 Bearer 身分並維持網站 cookie-only 流程
+- [x] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突：有效 App Bearer 明確優先，但仍驗證 token claims、使用者 ID 與啟用狀態；網站 cookie-only 流程不變，新增 V157（2 項）回歸並通過後端與客戶端 TypeScript
+- [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
+- [ ] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌
 - [ ] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收
 - [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
