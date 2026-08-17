@@ -3141,6 +3141,12 @@
 - [ ] 部署正式後端身份與 App context 修復，驗證 production LINE callback、Bearer 身分優先、Email 必填規則及既有網站 Cookie 流程
 - [ ] 以全功能 productionInternal 設定建置客戶端與管理端正式 API 測試包，保留現有角色、活動日誌、寫入驗證與所有權限制，不公開上架
 - [x] 雙 App 全功能 productionInternal Android 測試包已完成：客戶端 `3e0c47ea-91c2-44c8-af0c-bc598d1e7de3`、管理端 `378b9813-cd25-4bc4-87c2-9f761657dab2`，均為正式 API internal distribution、未公開上架
+- [ ] 診斷並修復正式 API 管理端新指派管理員 Android LINE 登入迴圈，核對角色指派後的 userInfo、App JWT claims、交換碼、SecureStore 保存與路由守衛
+- [ ] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕一般會員並寫入稽核
+- [ ] 修正管理端根路由：已保存有效 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁
+- [x] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕無權限會員；新增 V158 回歸
+- [x] 修正管理端根路由：已保存 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁；V157／V158、TypeScript 與 Android／iOS bundle 已通過
+- [ ] 新增新管理員 LINE 登入／角色刷新回歸，完成管理端 TypeScript、production API 驗證與修正版 internal APK 真機驗收
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
 - [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
 - [ ] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌

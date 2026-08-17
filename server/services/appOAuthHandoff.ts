@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { appOAuthHandoffs, users } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { getUserPermissions } from "../db/system";
 import { issueAppTokens } from "./appAuth";
 
 const TTL_MS = 5 * 60 * 1000;
@@ -60,6 +61,9 @@ export async function exchangeAppOAuthCode(input: { provider: "line" | "apple"; 
   await db.update(appOAuthHandoffs).set({ consumedAt: new Date() }).where(and(eq(appOAuthHandoffs.id, handoff.id), isNull(appOAuthHandoffs.consumedAt)));
   const [user] = await db.select().from(users).where(eq(users.id, handoff.userId)).limit(1);
   if (!user?.isActive) throw new Error("帳號無法使用");
-  if (input.requireAdmin && user.role !== "admin") throw new Error("此 LINE 帳號未具備管理端權限");
+  if (input.requireAdmin && user.role !== "admin") {
+    const permissions = await getUserPermissions(user.id);
+    if (permissions.length === 0) throw new Error("此 LINE 帳號未具備管理端權限");
+  }
   return { appTokens: await issueAppTokens(user, input.deviceName ?? handoff.deviceName ?? undefined), needsEmail: !user.email || !user.emailVerified };
 }
