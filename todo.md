@@ -3205,3 +3205,4 @@
 - [x] 產出 `docs/APP_STORE_PRIVACY_DISCLOSURE_PREP_2026-08-17.md`：分別整理客戶端與管理端的 App Store App Privacy、Google Play Data Safety、刪除網址、測試軌道與送審核對事項
 - [x] 將「關於我們」頁的舊版內嵌隱私條款導向唯一新版 `/privacy`，避免公開網站出現相互矛盾的資料保存、金流或第三方服務聲明
 - [x] V159 公開頁面驗證：TypeScript、5 項 Vitest、開發預覽 `/privacy` 與 `/account-deletion` 匿名瀏覽通過；完整 Vite bundle 需於記憶體充足的環境重新驗證
+- [x] V159 正式網站部署與網址驗收：Render `dep-da1d2615efls73dvn0s0` 已 live，`https://run-piggy.com/privacy` 與 `https://run-piggy.com/account-deletion` 均以 HTTPS、匿名可讀方式驗證通過

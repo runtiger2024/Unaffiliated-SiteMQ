@@ -11,3 +11,12 @@
 ## 補充驗證
 
 V159 TypeScript 與 4 項 Vitest 路由／內容回歸已通過。完整 Vite production bundle 在壓縮輸出階段因沙盒記憶體壓力遭系統終止，並非 TypeScript 或測試錯誤；開發伺服器維持運行，LSP 與 TypeScript 健康檢查無錯誤。正式發行前仍需在記憶體充足的建置環境重新執行完整 production build。
+
+## 正式網址驗證
+
+2026-08-17 已由 Render live deployment `dep-da1d2615efls73dvn0s0` 部署相同 checkpoint commit。下列正式 HTTPS 網址均已在匿名瀏覽器環境確認可讀、無登入牆，且 Email 與內部交叉連結可見：
+
+| 正式網址 | 結果 |
+|---|---|
+| `https://run-piggy.com/privacy` | 通過 |
+| `https://run-piggy.com/account-deletion` | 通過 |
