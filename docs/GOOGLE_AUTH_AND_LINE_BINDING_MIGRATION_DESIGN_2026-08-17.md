@@ -89,3 +89,13 @@ Render 官方 Trigger deploy API 要求 `POST /v1/services/{serviceId}/deploys` 
 [5] [Expo — Authentication with OAuth or OpenID providers](https://docs.expo.dev/guides/authentication/)
 
 [6] [Render API — Trigger deploy](https://api-docs.render.com/reference/create-deploy)
+
+## 9. 2026-08-17 GitHub 部署來源異常
+
+Render 在 V164 手動部署時回覆 Git repository access denied。唯讀比對確認 `runpiggy-api` 正確連結 `https://github.com/runtiger2024/runpiggycom` 的 `main`，而 remote `main` 與工作區均為 V164 commit `b4ed5fdb`，因此不是 repository 或分支錯置。
+
+GitHub 官方狀態頁在 2026-08-17 15:42 UTC 的未解決事件表示：Web 與 API 約有 20% 高錯誤率、archive 與 raw repository downloads 約有 50% 高錯誤率；Git Operations 與 Webhooks 為 degraded performance，API Requests 為 major outage。Render dashboard 亦顯示「GitHub Outage — Deploys from GitHub repositories may be affected」。
+
+正式 `https://runpiggy-api.onrender.com` 與 staging `https://runpiggy-staging.onrender.com` 均已以 HTTP 200 唯讀檢查驗證可用。事件解除前必須維持既有 Git deployment credential，禁止 Disconnect 或刪除，並只監測官方狀態；恢復後才重試 V164 部署與 migration。
+
+[7] [GitHub Status — Incident with GitHub.com](https://www.githubstatus.com/)

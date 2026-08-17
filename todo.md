@@ -3238,3 +3238,16 @@
 - [x] V164 改用 Google 註冊的 HTTPS callback `https://run-piggy.com/api/auth/google/callback`：Google 僅回調 HTTPS，後端以 Web client secret、PKCE verifier、state 與 nonce 交換並驗證身分，再以短效一次性 handoff 深連結回 App；不在 URL 傳送 Google token、refresh token 或 App JWT
 - [x] V164 新增 Android `piggy://auth/complete` 明確 intent filter，並以 V160–V164、後端／客戶端 TypeScript 及 Android／iOS bundle 驗證通過
 - [ ] 將 V164 OAuth verifier／nonce 欄位以 production PostgreSQL migration 套用、部署 Google HTTPS callback 後端，並重建 Android productionInternal APK 供 Gmail 真機驗收
+- [ ] 診斷 Render 顯示 GitHub 已連結但 API 回覆 repository access denied：唯讀核對 `runpiggy-api` 的 repo／branch／GitHub App 授權範圍，僅在確認 scope 或 token 失效後重新授權並重試 V164 部署
+- [x] 比對 Render `runpiggy-api` 實際連結的 `runtiger2024/runpiggycom` main 與目前 V164 工作區來源：兩者皆為 commit `b4ed5fdb` 且含 Google callback 檔案，確認問題不是來源錯置，而是 Render 讀取 GitHub commit 時的授權拒絕
+- [ ] GitHub Render App 授權頁目前回覆暫時無法服務：維持現有 Git deployment credential、不執行 Disconnect；待 `Configure on GitHub` 可用後確認 `runpiggycom` repository access，再重試 V164 部署
+- [ ] GitHub／Render 已公告 GitHub repository deploys 可能受影響：保持 `runpiggy-api`、`runpiggy-staging`、現有 credential 與已部署版本不變，待異常解除後再重新觸發 V164 部署與 migration
+- [ ] 在 GitHub 事件解除前每 15 分鐘受控檢查 GitHub 官方狀態與 Render 部署來源；僅做唯讀監測，不反覆觸發部署，恢復後才執行 V164 部署與 migration
+- [ ] 盤點 Google Play 與 App Store 上架剩餘條件：帳號與授權、正式原生版本、TestFlight／internal testing、商店圖文、App Privacy／Data Safety、審核登入、內容分級、台灣發行範圍與漸進式公開流程
+- [ ] 使用者已確認採每 15 分鐘自動監測 GitHub／Render；事件解除後自動接續 V164 部署、production migration、Android APK 重建、Gmail 驗收與 Google Play internal testing 準備
+- [ ] 採 A+B 策略：GitHub 異常期間維持目前工作階段唯讀監測，並完成可部署的長期受控監測設計；恢復後才觸發一次 V164 部署與其後續受控步驟
+- [ ] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證
+- [ ] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播
+- [x] V165 比照客戶端登出流程，讓管理端登出先撤銷伺服器端 App Refresh Token，並在遠端請求失敗時仍清除本機 SecureStore 憑證
+- [x] V165 修正管理端 App 商店發行清單的 Bundle ID 與 deep-link scheme，避免與實際 `com.runpiggy.admin`／`piggy-admin://` 設定不一致
+- [x] V165 修復 Heartbeat SDK 引入後遺漏 Forge API 環境型別造成的 TypeScript 阻塞；僅宣告唯讀設定，不建立或啟用排程

@@ -18,6 +18,11 @@ export const ENV = {
   appName: process.env.APP_NAME ?? "小跑豬家具專線",
   appUrl: process.env.APP_URL ?? "",
 
+  // Manus Forge API (only required when a deployed Heartbeat callback needs
+  // to create, list, update, or delete a managed schedule).
+  forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
+  forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
+
   // Google identity. Public native client IDs are used only as token audiences;
   // the optional web secret never reaches a browser or native bundle.
   googleAndroidClientId: process.env.GOOGLE_OAUTH_ANDROID_CLIENT_ID ?? process.env.GOOGLE_ANDROID_CLIENT_ID ?? "",
