@@ -3261,3 +3261,4 @@
 - [x] V172 管理端 App 費率工作台補齊偏遠地區郵遞區號規則的中文化管理與地址判別測試，重用既有 `remote_area_zipcodes` 設定 CRUD 與 `calculator.detectRemoteArea`，維持後端活動日誌與資料驗證
 - [x] V173 客戶端 App 集運詳情補齊費用明細的原生列印／PDF 分享，僅使用現有 user-bound 詳情資料，且不在裝置或 API 日誌暴露付款憑證與身分敏感欄位
 - [x] V174 雙 App 根路由加入全域 ErrorBoundary 與中文化復原畫面，允許使用者重新載入本機畫面並保留現有 SecureStore token、OTA 與原生導航流程
+- [x] V175 客戶端 App 會員中心加入「帳號與資料刪除」入口，開啟既有公開 HTTPS 刪除申請頁並明確說明不會在 App 端直接刪除帳號或資料
