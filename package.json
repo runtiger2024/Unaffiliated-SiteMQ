@@ -15,6 +15,7 @@
     "test": "vitest run",
     "db:push": "drizzle-kit generate && drizzle-kit migrate",
     "db:ensure:staging-oauth": "node scripts/ensure-staging-oauth-handoffs.mjs",
+    "db:ensure:production-oauth": "node scripts/ensure-production-oauth-handoffs.mjs",
     "cap:sync": "pnpm build && npx cap sync",
     "cap:android": "pnpm cap:sync && npx cap open android",
     "cap:ios": "pnpm cap:sync && npx cap open ios",
