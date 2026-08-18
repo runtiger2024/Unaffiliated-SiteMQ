@@ -3110,7 +3110,7 @@
 - [x] 建立雙 App 的正式 API 內部測試發行設定，執行 typecheck、bundle 與唯讀正式 API 契約驗證，不寫入正式業務資料（雙端 productionInternal 指向正式 API、使用 production-internal channel 且關閉 staging；V149 OTA 契約通過，V244 bundle 完成）
 - [x] 建置僅供內部人員驗收的 production API Android 測試包；客戶端與管理端均已完成 internal distribution，未提交任何公開商店或變更網頁版
 - [x] 雙 App productionInternal Android 測試包已完成：客戶端 `2ff40faa-b150-4adc-89db-c6011661f329`、管理端 `fee5e8e3-7068-4d53-9eb2-96b5c63bc310`，皆為正式 API 的 internal distribution，未提交任何公開商店
-- [ ] 建立 Apple／Google 商店帳號、簽章、隱私政策、商店素材、測試軌道與漸進發布的送審前置清單
+- [ ] 完成 Apple Developer／App Store Connect 的帳號登入、Sign in with Apple capability、簽章與公開審查人工設定；Google Play 繁中商店文案、隱私政策、圖示、Feature Graphic、5 張截圖、IARC、Data Safety 與 internal testing 已備妥，送交公開審查仍須負責人確認
 - [ ] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用
 - [ ] 修復隔離 staging Drizzle migration ledger 漂移：`app_refresh_tokens` 已存在但未被 journal 記錄，先只讀核對 `__drizzle_migrations` 與既有表，再以冪等方式建立 OAuth 交換碼表；不刪除或改寫既有 staging 資料
 - [ ] 修正 staging OAuth 冪等修復腳本的 PostgreSQL TLS 連線設定，明確要求 SSL 但不輸出 DATABASE_URL，完成後重新於 `STAGING_MODE=true` 的 Render Shell 驗證
