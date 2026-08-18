@@ -37,13 +37,23 @@
 | --- | --- | --- | --- |
 | App 圖示 | 已建立候選檔 | `/home/ubuntu/webdev-static-assets/runpiggy-google-play-icon-final-512.png` | 512×512 RGB PNG；已清理原始深色矩形背景，保留豬頭、帽子與「小跑豬」中文字樣比例，置於淺藍底色。上傳前仍應於 Play Console 預覽確認。 |
 | Feature Graphic | 已建立候選檔 | `/home/ubuntu/webdev-static-assets/runpiggy-google-play-feature-graphic-final-1024x500.png` | 1024×500 RGB PNG（無透明通道）；使用深藍品牌底色與清理背景後的原始比例 LOGO，沒有未經驗證的功能文字。另有生成版可在完成後評估是否替換。 |
-| 手機截圖 1 | 待取得 | 客戶端實機／正式 API 測試版 | 首頁：倉庫資訊、包裹摘要與通知入口。 |
-| 手機截圖 2 | 待取得 | 客戶端實機／正式 API 測試版 | 運費試算：海運／海快切換、公式與費用摘要。 |
-| 手機截圖 3 | 待取得 | 客戶端實機／正式 API 測試版 | 包裹管理：包裹狀態與建立集運入口。 |
-| 手機截圖 4 | 待取得 | 客戶端實機／正式 API 測試版 | 集運詳情：費用明細、偏遠地區與付款狀態。 |
-| 手機截圖 5 | 待取得 | 客戶端實機／正式 API 測試版 | 會員中心：LINE 綁定與帳戶資料管理。 |
+| 手機截圖 1 | 候選已完成 | `/home/ubuntu/webdev-static-assets/store-screenshots/runpiggy-google-play-login.png` | 實際登入頁：LINE、Google／Gmail 登入與 LINE 物流通知說明。 |
+| 手機截圖 2 | 候選已完成 | `/home/ubuntu/webdev-static-assets/store-screenshots/runpiggy-google-play-calculator.png` | 實際試算頁：海運／海快費用公式、尺寸／材積切換與台灣地址欄位。 |
+| 手機截圖 3 | 候選已完成 | `/home/ubuntu/webdev-static-assets/store-screenshots/runpiggy-google-play-package-prealert.png` | 實際包裹預報頁：商品、物流編號、數量與備註輸入流程。 |
+| 手機截圖 4 | 候選已完成 | `/home/ubuntu/webdev-static-assets/store-screenshots/runpiggy-google-play-shipment-create.png` | 實際建立集運頁：四步驟流程、包裹選取與費用確認入口。 |
+| 手機截圖 5 | 候選已完成 | `/home/ubuntu/webdev-static-assets/store-screenshots/runpiggy-google-play-furniture.png` | 實際傢俱代購頁：需求提交、詢價與客服聯繫流程。 |
 
 > **截圖原則**：只使用實機或同等的 App 執行畫面；避免用示意資料、未完成頁面、系統通知內容或含個資的畫面。若呈現訂單資料，必須使用不含真實個資的測試資料。
+
+> **擷取紀錄**：公開代理網址下的 Expo Web 預覽因正式 API 跨來源限制顯示「暫時無法載入」，該錯誤畫面已排除，不會用作商店素材。後續擷取將改用本機 `localhost` 原始來源，以保留 App 實際執行畫面。
+
+> **候選進度**：`runpiggy-client-login-screen.png` 已由客戶端實際 Expo App 登入路由擷取，不含會員、包裹或付款個資，可作為登入功能候選畫面。未登入首頁仍會因會員資料保護而顯示錯誤狀態，該畫面已排除；其餘物流頁需以隔離測試登入後的實際畫面擷取。
+
+> **候選進度更新**：`runpiggy-client-calculator-screen.png` 已由客戶端實際 Expo App 試算路由擷取，顯示正式費用公式、尺寸／材積輸入切換與台灣派送地址欄位，不含會員個資，可作為運費試算候選畫面。
+
+> **候選進度更新**：`runpiggy-client-furniture-candidate.png` 已由客戶端實際 Expo App 傢俱代購路由擷取，顯示需求提交、詢價與客服聯繫流程，不含會員、包裹或付款個資，可作為服務流程候選畫面。
+
+> **候選進度更新**：`runpiggy-client-prealert-candidate.png` 已由客戶端實際 Expo App 包裹預報路由擷取，顯示商品、物流編號、數量與備註表單，不含會員、包裹或付款個資，可作為包裹流程候選畫面。`runpiggy-client-public-content-candidate.png` 因公開內容資料讀取失敗而排除，不會用於商店素材。五張 720×1280 候選檔已另行輸出；聯絡表位於 `/home/ubuntu/webdev-static-assets/store-screenshots/runpiggy-google-play-contact-sheet.png`，僅供內部審閱。
 
 ## 上傳前最終確認
 
