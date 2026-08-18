@@ -576,18 +576,44 @@ export async function createReferralReward(data: InsertReferralReward) {
   return row.id;
 }
 
+export const MAX_REFERRAL_LIST_LIMIT = 100;
+
 export async function listReferralRewards(
   userId: number,
-  type: "referrer" | "referred" = "referrer"
+  type: "referrer" | "referred" = "referrer",
+  options?: { limit?: number }
 ) {
   const db = await getDb();
   if (!db) return [];
   const col = type === "referrer" ? referralRewards.referrerId : referralRewards.referredId;
+  const requestedLimit = options?.limit ?? MAX_REFERRAL_LIST_LIMIT;
+  const safeLimit = Math.max(1, Math.min(Math.floor(requestedLimit), MAX_REFERRAL_LIST_LIMIT));
   return db
     .select()
     .from(referralRewards)
     .where(eq(col, userId))
-    .orderBy(desc(referralRewards.createdAt));
+    .orderBy(desc(referralRewards.createdAt))
+    .limit(safeLimit);
+}
+
+export async function getReferralRewardSummary(
+  userId: number,
+  type: "referrer" | "referred" = "referrer"
+) {
+  const db = await getDb();
+  if (!db) return { totalRewards: 0, totalPoints: 0 };
+  const col = type === "referrer" ? referralRewards.referrerId : referralRewards.referredId;
+  const [summary] = await db
+    .select({
+      totalRewards: count(),
+      totalPoints: sql<number>`coalesce(sum(${referralRewards.points}), 0)`,
+    })
+    .from(referralRewards)
+    .where(eq(col, userId));
+  return {
+    totalRewards: Number(summary?.totalRewards ?? 0),
+    totalPoints: Number(summary?.totalPoints ?? 0),
+  };
 }
 
 export async function updateReferralReward(id: number, data: Partial<InsertReferralReward>) {

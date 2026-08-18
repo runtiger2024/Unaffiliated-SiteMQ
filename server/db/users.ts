@@ -382,9 +382,10 @@ export async function getUserReferrerInfo(userId: number) {
   return referrer ?? null;
 }
 
-export async function getReferredByUser(referrerId: number) {
+export async function getReferredByUser(referrerId: number, limit = 100) {
   const db = await getDb();
   if (!db) return [];
+  const safeLimit = Math.max(1, Math.min(Math.floor(limit), 100));
   return db
     .select({
       id: users.id,
@@ -395,7 +396,8 @@ export async function getReferredByUser(referrerId: number) {
     })
     .from(users)
     .where(eq(users.referrerId, referrerId))
-    .orderBy(desc(users.createdAt));
+    .orderBy(desc(users.createdAt))
+    .limit(safeLimit);
 }
 
 // ─── Delete ───

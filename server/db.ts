@@ -1563,10 +1563,46 @@ export async function createReferralReward(data: InsertReferralReward) {
   return row.id;
 }
 
-export async function listReferralRewards(userId: number, type: "referrer" | "referred" = "referrer") {
+export const MAX_REFERRAL_LIST_LIMIT = 100;
+
+function toSafeReferralLimit(limit?: number) {
+  const requestedLimit = limit ?? MAX_REFERRAL_LIST_LIMIT;
+  return Math.max(1, Math.min(Math.floor(requestedLimit), MAX_REFERRAL_LIST_LIMIT));
+}
+
+export async function listReferralRewards(
+  userId: number,
+  type: "referrer" | "referred" = "referrer",
+  options?: { limit?: number }
+) {
   const db = await getDb(); if (!db) return [];
   const col = type === "referrer" ? referralRewards.referrerId : referralRewards.referredId;
-  return db.select().from(referralRewards).where(eq(col, userId)).orderBy(desc(referralRewards.createdAt));
+  return db
+    .select()
+    .from(referralRewards)
+    .where(eq(col, userId))
+    .orderBy(desc(referralRewards.createdAt))
+    .limit(toSafeReferralLimit(options?.limit));
+}
+
+export async function getReferralRewardSummary(
+  userId: number,
+  type: "referrer" | "referred" = "referrer"
+) {
+  const db = await getDb();
+  if (!db) return { totalRewards: 0, totalPoints: 0 };
+  const col = type === "referrer" ? referralRewards.referrerId : referralRewards.referredId;
+  const [summary] = await db
+    .select({
+      totalRewards: count(),
+      totalPoints: sql<string>`COALESCE(SUM(CAST(${referralRewards.points} AS NUMERIC)), 0)`,
+    })
+    .from(referralRewards)
+    .where(eq(col, userId));
+  return {
+    totalRewards: Number(summary?.totalRewards ?? 0),
+    totalPoints: Number(summary?.totalPoints ?? 0),
+  };
 }
 
 /**
@@ -1817,7 +1853,9 @@ export async function listLinePushLogs(opts: { page?: number; limit?: number; st
 // ─── Admin: List All Referral Rewards (修復 userId=0 bug) ───
 export async function listAllReferralRewards(opts: { page: number; limit: number; status?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
-  const { page, limit, status } = opts;
+  const page = Math.max(1, Math.floor(opts.page));
+  const limit = toSafeReferralLimit(opts.limit);
+  const { status } = opts;
   const conds: any[] = [];
   if (status) conds.push(eq(referralRewards.status, status as any));
   const where = conds.length > 0 ? and(...conds) : undefined;
@@ -1909,7 +1947,9 @@ export async function setLastReminderDate(date: string): Promise<void> {
 // ─── Referral Network (介紹人 ↔ 被介紹人關聯) ───
 export async function getReferralNetwork(opts: { page: number; limit: number; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
-  const { page, limit, search } = opts;
+  const page = Math.max(1, Math.floor(opts.page));
+  const limit = toSafeReferralLimit(opts.limit);
+  const { search } = opts;
   const conds: any[] = [isNotNull(users.referrerId)];
   if (search) {
     conds.push(or(like(users.name, `%${search}%`), like(users.memberNo, `%${search}%`), like(users.email, `%${search}%`)));
@@ -1948,10 +1988,11 @@ export async function getUserReferrerInfo(userId: number) {
   return referrer ?? null;
 }
 
-export async function getReferredByUser(referrerId: number) {
+export async function getReferredByUser(referrerId: number, limit = MAX_REFERRAL_LIST_LIMIT) {
   const db = await getDb(); if (!db) return [];
+  const safeLimit = toSafeReferralLimit(limit);
   return db.select({ id: users.id, name: users.name, memberNo: users.memberNo, email: users.email, createdAt: users.createdAt })
-    .from(users).where(eq(users.referrerId, referrerId)).orderBy(desc(users.createdAt));
+    .from(users).where(eq(users.referrerId, referrerId)).orderBy(desc(users.createdAt)).limit(safeLimit);
 }
 
 // ─── 客戶端紅點提醒計數 ───

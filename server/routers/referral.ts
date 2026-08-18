@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure, createRateLimitedProtectedProcedure } from "../_core/trpc";
 import {
   getUserById, getUsersByIds, updateUserProfile, getUserByReferralCode,
-  createReferralReward, listReferralRewards,
+  createReferralReward, listReferralRewards, getReferralRewardSummary,
   getOrCreateWallet, createTransaction,
   atomicAddPoints,
   getSettingByKey, getDb,
@@ -51,14 +51,13 @@ export const referralRouter = router({
         await updateUserProfile(ctx.user.id, { referralCode: user.memberNo });
       }
 
-      const rewards = await listReferralRewards(ctx.user.id, "referrer");
-      const totalRewards = rewards.reduce((sum, r) => sum + Number(r.points || 0), 0);
+      const summary = await getReferralRewardSummary(ctx.user.id, "referrer");
 
       return {
         referralCode,
         memberNo: user.memberNo || null,
-        totalRewards,
-        totalReferred: rewards.length,
+        totalRewards: summary.totalPoints,
+        totalReferred: summary.totalRewards,
       };
     }),
 
