@@ -72,6 +72,7 @@ describe("V180 跨平台視覺系統契約", () => {
     const lineBroadcast = read("../piggy-admin-mobile/app/admin/line-broadcast.tsx");
     const activityLogs = read("../piggy-admin-mobile/app/admin/activity-logs.tsx");
     const dataOps = read("../piggy-admin-mobile/app/admin/data-ops.tsx");
+    const furnitureOrders = read("../piggy-admin-mobile/app/admin/furniture-orders.tsx");
     const quote = read("client/src/pages/Quote.tsx");
     const home = read("client/src/pages/Home.tsx");
     const userDashboard = read("client/src/components/UserDashboardLayout.tsx");
@@ -118,6 +119,9 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(dataOps).toContain("選擇 CSV 並驗證匯入");
     expect(dataOps).toContain("512 * 1024");
     expect(dataOps).toContain("importForecastPackages");
+    expect(furnitureOrders).toContain("代採購處理工作台");
+    expect(furnitureOrders).toContain("搜尋代採購訂單");
+    expect(furnitureOrders).toContain("adminApi.updateFurnitureOrder");
     expect(quote).toContain("RUN PIGGY · QUOTE");
     expect(quote).toContain("偏遠地區派送費");
     expect(quote).toContain("calculateSea");
