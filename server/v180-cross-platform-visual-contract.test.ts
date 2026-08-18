@@ -59,6 +59,11 @@ describe("V180 跨平台視覺系統契約", () => {
     const warehouse = read("../piggy-admin-mobile/app/admin/warehouse.tsx");
     const packages = read("../piggy-admin-mobile/app/admin/packages.tsx");
     const shipments = read("../piggy-admin-mobile/app/admin/shipments.tsx");
+    const users = read("../piggy-admin-mobile/app/admin/users.tsx");
+    const rates = read("../piggy-admin-mobile/app/admin/rates.tsx");
+    const settings = read("../piggy-admin-mobile/app/admin/settings.tsx");
+    const content = read("../piggy-admin-mobile/app/admin/content.tsx");
+    const permissions = read("../piggy-admin-mobile/app/admin/permissions.tsx");
     expect(dashboard).toContain('name="speedometer-outline"');
     expect(dashboard).toContain("badgeRoute(key)");
     expect(warehouse).toContain('name="scan-outline"');
@@ -70,6 +75,21 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(shipments).toContain("集運作業工作台");
     expect(shipments).toContain("批量報關 PDF");
     expect(shipments).toContain("AdminFullScreenForm");
+    expect(users).toContain("會員服務工作台");
+    expect(users).toContain("匯出會員資料 CSV 並分享");
+    expect(users).toContain("確認合併帳號");
+    expect(rates).toContain("計費與偏遠地區工作台");
+    expect(rates).toContain("儲存偏遠地區規則");
+    expect(rates).toContain("測試偏遠地區判別");
+    expect(settings).toContain("中文設定管理中樞");
+    expect(settings).toContain("確認並儲存設定");
+    expect(settings).toContain("敏感第三方密鑰不會顯示或儲存在 App");
+    expect(content).toContain("內容與服務工作台");
+    expect(content).toContain("確認並儲存內容");
+    expect(content).toContain("AdminFullScreenForm");
+    expect(permissions).toContain("管理員職務與權限工作台");
+    expect(permissions).toContain("一鍵建立倉庫人員職務");
+    expect(permissions).toContain("指派管理員職務");
   });
 
   it("網頁版使用相同品牌主色、圓角與可重用視覺表面類別", () => {
