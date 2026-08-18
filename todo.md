@@ -1182,7 +1182,9 @@
 - [ ] Home.tsx LoginDialog：加入 Email OTP 登入 Tab
 - [ ] 新增 OTP 輸入 UI（6 位數驗證碼）
 - [ ] 保留 LINE 登入按鈕
-- [ ] 移除 Manus 帳號登入選項
+- [x] 移除 Manus 帳號登入選項（V222 已移除未被引用的客戶可見 ManusDialog 舊版元件）
+- [x] V222 移除網站客戶可見的 ManusDialog 登入元件與舊版文案，確認登入入口僅保留 LINE、Google 與 Apple 身份流程
+- [x] V222 建立登入入口 Vitest 契約，驗證客戶端與網站不顯示 Manus 登入，且 LINE／Google／Apple 流程仍存在（完整 Vitest 232 檔通過、2 檔跳過、1,607 項通過）
 
 ### Render 部署設定
 - [ ] 建立 render.yaml（Web Service + 環境變數定義）
