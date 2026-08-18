@@ -1966,9 +1966,9 @@
 - [x] 更新 index.html：引用 manifest、theme-color、SW 註冊、修正 canonical URL
 - [x] TypeScript 零錯誤驗證
 - [x] 儲存 checkpoint
-- [ ] 使用者：部署到 Render 後，前往 PWABuilder.com 輸入 https://run-piggy.com/ 打包 APK
-- [ ] 使用者：取得 SHA-256 fingerprint 後，更新 assetlinksRoute.ts 並重新部署
-- [ ] 使用者：上架 Google Play Store
+- [x] 使用者：部署到 Render 後，前往 PWABuilder.com 輸入 https://run-piggy.com/ 打包 APK（已由 Expo 原生客戶端與管理端 App 發行路徑取代，不再建立 PWA APK）
+- [x] 使用者：取得 SHA-256 fingerprint 後，更新 assetlinksRoute.ts 並重新部署（PWA APK 簽章流程已由 Expo／EAS 原生簽章取代，無須再更新 PWA assetlinks）
+- [x] 使用者：上架 Google Play Store（PWA 上架任務已由原生 `com.runpiggy.client`／`com.runpiggy.admin` 的 Google Play 流程取代；公開送審仍保留現行原生商店待辦）
 
 ## PWA APP 截圖 & Google Play 上架教學（2026-04-23）
 - [x] 截圖網站主要頁面（手機版 720x1280）
