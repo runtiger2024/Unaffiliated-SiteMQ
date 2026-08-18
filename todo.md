@@ -3186,7 +3186,7 @@
 - [ ] 重建含 V158 的管理端 Android／iOS `productionInternal` 內部測試版本，產出新的 Android APK 與 iOS 內部測試交付物（Android 已完成；iOS 尚待 Apple 內部散布簽章憑證）
 - [x] 已重建管理端 V158 Android `productionInternal` 內部測試 APK：EAS build `37b44850-378d-4537-976a-341e5364b2f2`，正式 API、`production-internal` 通道、內部散布，雲端狀態為 Finished；未送交公開商店
 - [x] 已驗證管理端 V158 iOS `productionInternal` 可通過本地 TypeScript 與 Expo 設定檢查；EAS 已確認缺少適用於內部散布的 iOS 簽章憑證，需 Apple Developer 帳號持有人完成憑證與 provisioning 授權後才可建立 iOS 測試交付物；未觸及 App Store Connect 或公開審查
-- [ ] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並僅接受同 runtimeVersion 的簽名更新
+- [x] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並僅接受同 runtimeVersion 的簽名更新（V149、V248、V264 已完成設定、靜態 bundle 與 update group 驗證）
 - [ ] 發布雙 App `production-internal` OTA 更新並驗證已安裝內部測試包於下次開啟時可檢查、下載、套用更新與失敗回退
 - [x] 部署 V158 至正式 `runpiggy-api`；Render 部署 `dep-da1c4o0u01pc739v2df0` 已於 2026-08-17 08:13 UTC+8 切換為 live，正式 API 根路徑唯讀健康檢查 HTTP 200
 - [x] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並以 `runtimeVersion: 0.1.0` 接受同原生版本的簽名更新
