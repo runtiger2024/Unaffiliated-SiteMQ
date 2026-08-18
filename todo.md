@@ -3111,9 +3111,9 @@
 - [x] 建置僅供內部人員驗收的 production API Android 測試包；客戶端與管理端均已完成 internal distribution，未提交任何公開商店或變更網頁版
 - [x] 雙 App productionInternal Android 測試包已完成：客戶端 `2ff40faa-b150-4adc-89db-c6011661f329`、管理端 `fee5e8e3-7068-4d53-9eb2-96b5c63bc310`，皆為正式 API 的 internal distribution，未提交任何公開商店
 - [ ] 完成 Apple Developer／App Store Connect 的帳號登入、Sign in with Apple capability、簽章與公開審查人工設定；Google Play 繁中商店文案、隱私政策、圖示、Feature Graphic、5 張截圖、IARC、Data Safety 與 internal testing 已備妥，送交公開審查仍須負責人確認
-- [ ] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用
-- [ ] 修復隔離 staging Drizzle migration ledger 漂移：`app_refresh_tokens` 已存在但未被 journal 記錄，先只讀核對 `__drizzle_migrations` 與既有表，再以冪等方式建立 OAuth 交換碼表；不刪除或改寫既有 staging 資料
-- [ ] 修正 staging OAuth 冪等修復腳本的 PostgreSQL TLS 連線設定，明確要求 SSL 但不輸出 DATABASE_URL，完成後重新於 `STAGING_MODE=true` 的 Render Shell 驗證
+- [x] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用（3171 staging 成功驗證）
+- [x] 修復隔離 staging Drizzle migration ledger 漂移：`app_refresh_tokens` 已存在但未被 journal 記錄，先只讀核對 `__drizzle_migrations` 與既有表，再以冪等方式建立 OAuth 交換碼表；不刪除或改寫既有 staging 資料（3171 成功驗證，ledger 未被改寫）
+- [x] 修正 staging OAuth 冪等修復腳本的 PostgreSQL TLS 連線設定，明確要求 SSL 但不輸出 DATABASE_URL，完成後重新於 `STAGING_MODE=true` 的 Render Shell 驗證（已成功驗證；本地語法與 handoff 契約持續通過）
 - [x] 隔離 staging 已以 `STAGING_MODE=true` 與 TLS 冪等指令成功建立並驗證 `app_oauth_handoffs`；既有 Drizzle journal 漂移未被改寫，正式資料庫未被操作
 - [x] LINE Developers 已確認 production 與 staging `/api/line/callback` callback URI 設定完成；可進行原生 LINE 登入與 Email 發票補件的 staging 真機驗證
 - [x] 修正 LINE 原生 OAuth callback origin：反向代理下不得由 `req.protocol` 產生 HTTP URL，僅允許明確信任的 production／staging HTTPS origin，並新增回歸測試驗證 callback 與 deep link 不含 JWT（V152 完成）
