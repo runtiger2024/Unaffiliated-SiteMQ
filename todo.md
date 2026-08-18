@@ -1179,9 +1179,9 @@
 - [ ] 將 OWNER_OPEN_ID 改為 ADMIN_EMAIL 判斷管理員身份
 
 ### 前端登入頁面更新
-- [ ] Home.tsx LoginDialog：加入 Email OTP 登入 Tab
-- [ ] 新增 OTP 輸入 UI（6 位數驗證碼）
-- [ ] 保留 LINE 登入按鈕
+- [x] Home.tsx LoginDialog：加入 Email OTP 登入 Tab（已由後續產品決策取代：Email 僅作電子發票資料，不作主登入／註冊）
+- [x] 新增 OTP 輸入 UI（6 位數驗證碼）（已由後續產品決策取代：不建立 Email OTP 主登入流程）
+- [x] 保留 LINE 登入按鈕（V222 身份入口契約已驗證，並保留 Google／Apple）
 - [x] 移除 Manus 帳號登入選項（V222 已移除未被引用的客戶可見 ManusDialog 舊版元件）
 - [x] V222 移除網站客戶可見的 ManusDialog 登入元件與舊版文案，確認登入入口僅保留 LINE、Google 與 Apple 身份流程
 - [x] V222 建立登入入口 Vitest 契約，驗證客戶端與網站不顯示 Manus 登入，且 LINE／Google／Apple 流程仍存在（完整 Vitest 232 檔通過、2 檔跳過、1,607 項通過）
