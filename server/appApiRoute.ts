@@ -42,11 +42,11 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
-  ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role, defaultAddress: u.defaultAddress, defaultTaxId: u.defaultTaxId, defaultInvoiceTitle: u.defaultInvoiceTitle });
+  ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role, defaultAddress: u.defaultAddress, defaultTaxId: u.defaultTaxId, defaultInvoiceTitle: u.defaultInvoiceTitle, notificationPrefs: u.notificationPrefs });
 });
 appApiRouter.patch("/api/v1/me", async (req, res) => {
   const allowed = ["name", "phone", "defaultAddress", "defaultTaxId", "defaultInvoiceTitle"] as const;
-  const update: Record<string, string> = {};
+  const update: Record<string, unknown> = {};
   for (const key of allowed) {
     const value = req.body?.[key];
     if (value !== undefined) {
@@ -54,6 +54,14 @@ appApiRouter.patch("/api/v1/me", async (req, res) => {
       if (typeof value !== "string" || value.length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${key} 格式無效`);
       update[key] = value.trim();
     }
+  }
+  const notificationPrefs = req.body?.notificationPrefs;
+  if (notificationPrefs !== undefined) {
+    const allowedPreferenceKeys = ["email", "line"] as const;
+    if (!notificationPrefs || typeof notificationPrefs !== "object" || Array.isArray(notificationPrefs)) return fail(res, 400, "BAD_REQUEST", "通知偏好格式無效");
+    const entries = Object.entries(notificationPrefs as Record<string, unknown>);
+    if (entries.some(([key, value]) => !allowedPreferenceKeys.includes(key as typeof allowedPreferenceKeys[number]) || typeof value !== "boolean")) return fail(res, 400, "BAD_REQUEST", "通知偏好格式無效");
+    update.notificationPrefs = Object.fromEntries(entries) as Record<string, boolean>;
   }
   if (!Object.keys(update).length) return fail(res, 400, "BAD_REQUEST", "沒有可更新的欄位");
   await updateUserProfile((req as any).appUser.id, update);

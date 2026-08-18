@@ -3262,3 +3262,4 @@
 - [x] V173 客戶端 App 集運詳情補齊費用明細的原生列印／PDF 分享，僅使用現有 user-bound 詳情資料，且不在裝置或 API 日誌暴露付款憑證與身分敏感欄位
 - [x] V174 雙 App 根路由加入全域 ErrorBoundary 與中文化復原畫面，允許使用者重新載入本機畫面並保留現有 SecureStore token、OTA 與原生導航流程
 - [x] V175 客戶端 App 會員中心加入「帳號與資料刪除」入口，開啟既有公開 HTTPS 刪除申請頁並明確說明不會在 App 端直接刪除帳號或資料
+- [x] V176 客戶端 App 會員中心補齊既有 Email／LINE 通知偏好開關，沿用 user-bound 個人資料更新白名單並明確提示 LINE 推播仍須保持 LINE 綁定
