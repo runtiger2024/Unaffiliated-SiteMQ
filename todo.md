@@ -3107,7 +3107,7 @@
 - [x] 盤點客戶端與管理端 production／preview 發行設定、正式 API、App JWT、深連結、隱私權限與 staging 隔離差異，確認不需變更網頁版、正式 Web 部署、schema 或 DNS（V148、V149、V155、V163、V164、V165、V179 已覆蓋 production／preview channel、OTA、JWT、HTTPS callback／deep link 與正式 API 環境）
 - [x] 修正管理端登入頁改用管理端專用認證封裝與裝置名稱，production 包關閉 staging 白名單登入並沿用正式 OTP／App JWT 契約；新增 V147（2 項）回歸，通過 TypeScript 與 Android／iOS bundle
 - [x] 建立雙 App productionInternal 內部測試設定：指向正式 API、關閉 staging、維持 internal distribution 與獨立 channel；新增 V148（2 項）回歸並通過雙端 TypeScript
-- [ ] 建立雙 App 的正式 API 內部測試發行設定，執行 typecheck、bundle 與唯讀正式 API 契約驗證，不寫入正式業務資料
+- [x] 建立雙 App 的正式 API 內部測試發行設定，執行 typecheck、bundle 與唯讀正式 API 契約驗證，不寫入正式業務資料（雙端 productionInternal 指向正式 API、使用 production-internal channel 且關閉 staging；V149 OTA 契約通過，V244 bundle 完成）
 - [x] 建置僅供內部人員驗收的 production API Android 測試包；客戶端與管理端均已完成 internal distribution，未提交任何公開商店或變更網頁版
 - [x] 雙 App productionInternal Android 測試包已完成：客戶端 `2ff40faa-b150-4adc-89db-c6011661f329`、管理端 `fee5e8e3-7068-4d53-9eb2-96b5c63bc310`，皆為正式 API 的 internal distribution，未提交任何公開商店
 - [ ] 建立 Apple／Google 商店帳號、簽章、隱私政策、商店素材、測試軌道與漸進發布的送審前置清單
