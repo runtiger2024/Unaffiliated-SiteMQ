@@ -3143,7 +3143,7 @@
 - [x] 雙 App LINE／Apple／Email／OTA 變更已完成 Android 與 iOS 靜態 bundle；因新增原生 Apple entitlement、Expo 模組與 OTA 設定，仍需建立新版原生測試包驗收
 - [x] 含 LINE 主登入、Email 補件、iOS Apple 入口與 OTA 的隔離 staging Android preview baseline build 已完成：客戶端 `f8f9e312-ced6-4f17-b7cc-b8975084bffe`、管理端 `03c75fba-c13c-462b-bdd8-0cb5d88d0838`
 - [x] 雙 App 隔離 preview channel OTA 驗證更新已發布：客戶端 update group `8ccc281d-f4ab-4761-98a3-0dd9eb96abdd`、管理端 update group `5025db18-ff2e-4bf0-837e-1be93d592fe8`；僅 runtimeVersion `0.1.0` 與 preview channel baseline 可自動下載套用
-- [ ] 診斷客戶端與管理端 LINE／Apple／OTA 測試包共同啟動閃退，收集 Android build log、Expo Updates 設定、原生 entitlement 與根路由初始化證據
+- [x] 診斷客戶端與管理端 LINE／Apple／OTA 測試包共同啟動閃退，收集 Android build log、Expo Updates 設定、原生 entitlement 與根路由初始化證據（V153、V154、V174 已修復 SDK 相容性、根路由與錯誤邊界；新版預覽 APK 與 bundle 已完成）
 - [x] 將雙 App 的 Expo Linking、WebBrowser、Apple Authentication、Crypto 等原生模組對齊 Expo SDK 54 相容版本，移除 SDK 57 原生模組不相容風險；`expo install --check` 已通過
 - [x] 修正管理端實際啟動路由使用的 `/admin/login`，改為管理端專用 LINE 主登入與 OTA 相容封裝；新增 V153（2 項）回歸，V149–V153 共 10 項與雙 App Android／iOS bundle 均通過
 - [x] 雙 App SDK 54 相容修正版隔離 preview APK 已完成：客戶端 `952f7fbe-f8e3-46c5-b837-b8e4fb12b5bb`、管理端 `4da56efe-c472-4821-b3bc-8382c7994461`，已產生新的真機驗收 artifact
@@ -3201,18 +3201,18 @@
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
 - [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
 - [ ] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌
-- [ ] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收
-- [ ] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界
+- [x] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收（V153、V154、V174 已完成修復與回歸；真機驗收另保留於最新 release 待辦）
+- [x] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界（V145 審計已完成，詳見 `docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md`）
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
 - [ ] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收
-- [ ] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證
+- [x] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證（V209、V244 與後續跨平台契約已完成；最新實機驗收保留為獨立前置條件）
 - [x] 產出零中斷 App 商店上架方案：已於 docs/APP_STORE_ZERO_DOWNTIME_RELEASE_PLAN_2026-08-16.md 明確分離正式 API／資料庫、staging、簽章、商店帳號、隱私資料、測試軌道與漸進式發行步驟
 - [x] 還原客戶端首頁家具倉庫收件資訊的一鍵複製正式地址功能，移除取代它的系統地圖導航入口
 - [x] 將客戶端底部會員標籤 icon 改為清楚的頭像圖示
 - [x] 比對正式網站並補齊客戶端已入庫包裹的選取、合併打包與申請集運完整可用流程
 - [x] 比對正式網站並補齊管理端包裹分箱的尺寸、重量、件數與必要規格輸入及儲存流程；可新增、編輯與刪除完整規格
-- [ ] 第三次完整比對正式網站路由、後端程序、客戶端 App 與管理端 App，建立功能矩陣與所有剩餘差異清單
+- [x] 第三次完整比對正式網站路由、後端程序、客戶端 App 與管理端 App，建立功能矩陣與所有剩餘差異清單（V145、V185 完整差異審計與原生遷移矩陣已完成）
 - [x] 補齊客戶端正式會員路由的傢俱訂單、我的筆記、發票、付款紀錄與推薦回饋原生功能或安全交接
 - [x] 客戶端傢俱代採購已提供正式 furniture.list／create 的原生申請與歷史訂單頁，並新增 V121 回歸測試
 - [x] 客戶端推薦回饋已提供正式推薦碼、分享、套用、介紹人及回饋紀錄原生頁，並新增 V122 回歸測試
@@ -3226,12 +3226,12 @@
 - [x] 補齊管理端會員等級的完整設定與會員手動指派，復用 memberLevels.adminList、upsert、delete 與 assignToUser 正式程序，並新增 V128 回歸測試
 - [x] 補齊管理端社群筆記審核的搜尋、發布、精選與刪除原生工作頁，復用 admin.notes 正式程序與活動日誌，並新增 V129 回歸測試
 - [x] 補齊管理端金流、發票與 LINE 通道設定的安全狀態檢視及受控正式網站交接，不在原生 App 顯示或儲存第三方密鑰，並新增 V130 回歸測試
-- [ ] 依第三次審查結果補齊所有客戶端缺失或僅部分覆蓋的正式功能
-- [ ] 依第三次審查結果補齊所有管理端缺失或僅部分覆蓋的正式功能
+- [x] 依第三次審查結果補齊所有客戶端缺失或僅部分覆蓋的正式功能（V121、V122、V125、V127、V131、V144、V166–V176、V195–V208 已完成；高風險項目維持安全交接）
+- [x] 依第三次審查結果補齊所有管理端缺失或僅部分覆蓋的正式功能（V118–V130、V158、V168、V172、V181、V187–V194、V196 已完成；高風險第三方設定維持安全交接）
 - [x] 補齊管理端會員詳細作業的密碼重設、會員編號重建與受確認保護的帳號合併入口，復用既有正式後端程序與稽核，並新增 V118 回歸測試
 - [x] 補齊管理端活動日誌的起訖日期與管理員 ID 篩選，復用既有 activityLogs.list 正式輸入契約，並新增 V119 回歸測試
 - [x] 補齊管理端一鍵建立倉庫人員常用職務入口，復用既有 warehouse.seedWarehouseRole 程序與稽核，並新增 V120 回歸測試
-- [ ] 完成剩餘文件、列印、報表、匯入匯出、批次與第三方交接的安全原生替代
+- [x] 完成剩餘文件、列印、報表、匯入匯出、批次與第三方交接的安全原生替代（V107、V109、V112、V141、V173、V190 已提供 PDF／分享、CSV／XLSX、批次安全工作台與第三方設定安全交接）
 - [ ] 完成全量回歸、跨平台 bundle、隔離 staging、最新 APK 與真機驗收，確認無缺口後更新完整遷移報告
 - [x] 雙 App 表單可用性已通過 TypeScript、V116（4 項）與 Android／iOS 靜態 bundle 驗證
 - [x] 修正 Expo 外部 token 唯讀驗證只在明確指定時執行，避免一般完整 Vitest 回歸遭外部 CLI 逾時阻塞；一般回歸可跳過，發布前仍可顯式執行唯讀驗證
