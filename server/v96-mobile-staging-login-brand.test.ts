@@ -27,7 +27,7 @@ describe("Android preview staging login and original branding", () => {
     expect(login).toContain('appAuth.isStagingPreview');
     expect(login).toContain('appAuth.stagingPreviewEmail');
     expect(login).toContain('staging-preview-test-login');
-    expect(login).toContain('使用預覽測試登入');
+    expect(login).toContain('白名單測試登入（僅測試用）');
   });
 
   it("登入後首頁可相容 staging App API 的 data 分頁外層，不誤顯示連線失敗", () => {
@@ -41,8 +41,8 @@ describe("Android preview staging login and original branding", () => {
     const tokens = read(path.join(mobileRoot, "src/ui/piggy.ts"));
     expect(ui).toContain('SafeAreaView');
     expect(ui).toContain('edges = ["top", "left", "right"]');
-    expect(tokens).toContain('primary: "#2563EB"');
-    expect(tokens).toContain('canvas: "#F4F7FB"');
+    expect(tokens).toContain('primary: "#3156D3"');
+    expect(tokens).toContain('canvas: "#F6F8FC"');
     for (const screen of ["login.tsx", "index.tsx", "packages.tsx", "package-prealert.tsx", "shipments.tsx", "shipment-create.tsx", "notifications.tsx", "wallet.tsx", "profile.tsx"]) {
       const source = read(path.join(mobileRoot, "app", screen));
       expect(source).toMatch(/Piggy(SafeArea|ScrollScreen)/);
@@ -77,10 +77,10 @@ describe("Android preview staging login and original branding", () => {
     const apiClient = read(path.join(mobileRoot, "src/api/client.ts"));
     const calculator = read(path.join(mobileRoot, "app/calculator.tsx"));
     expect(apiClient).toContain('trpcMutation<SeaQuote>("calculator.calculateSea"');
-    expect(calculator).toContain("每件比較重量費與材積費後取較高者");
+    expect(calculator).toContain("運費以「重量費」與「材積費」取較高者計費");
     expect(calculator).toContain("超長費");
     expect(calculator).toContain("超重費");
-    expect(calculator).toContain("公式：尺寸材積才數");
+    expect(calculator).toContain("逐件包裹計價公式");
   });
 
   it("會員中心整合會員編號、錢包、集運、通知與包裹預報入口", () => {

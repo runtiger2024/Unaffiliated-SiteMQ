@@ -12,6 +12,6 @@ describe("V110 客戶端錢包交易狀態篩選", () => {
 
   it("篩選僅改變錢包流水顯示，不改變後端交易資料", () => {
     expect(wallet).toContain('filter === "all" || item.status === filter');
-    expect(wallet).toContain("此篩選條件下沒有交易流水。");
+    expect(wallet).toContain("此篩選條件下沒有交易流水");
   });
 });

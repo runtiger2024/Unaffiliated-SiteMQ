@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 
 describe("Expo App 認證用戶端契約", () => {
-  it("以 Email OTP 取得 App token、保存 SecureStore，並在 401 時執行 refresh rotation", async () => {
+  it("以 LINE、Google 或 Apple OAuth 取得 App token、保存 SecureStore，並在 401 時執行 refresh rotation", async () => {
     const source = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
-    expect(source).toContain('"public.sendOtp"');
-    expect(source).toContain('"public.verifyOtp"');
-    expect(source).toContain('clientType: "app"');
+    expect(source).toContain('"public.lineAppLoginUrl"');
+    expect(source).toContain('"public.googleAppLoginUrl"');
+    expect(source).toContain('"public.appleAppLogin"');
+    expect(source).toContain('"public.appToken.exchangeOAuthCode"');
     expect(source).toContain('"public.appToken.refresh"');
     expect(source).toContain("await tokenStore.save(result.appTokens.accessToken, result.appTokens.refreshToken)");
     expect(source).toContain("error.status !== 401");
@@ -19,7 +20,7 @@ describe("Expo App 認證用戶端契約", () => {
     expect(client).toContain('request<{ success: true }>("/api/v1/me"');
     expect(client).toContain('"public.appToken.logout"');
     expect(client).toContain("await tokenStore.clear()");
-    expect(profile).toContain("appData.updateProfile({ name: name.trim(), phone: phone.trim() })");
+    expect(profile).toContain("appData.updateProfile({ name: name.trim(), phone: phone.trim(), defaultAddress: defaultAddress.trim()");
     expect(profile).toContain("await appAuth.logout()");
   });
 
@@ -28,8 +29,8 @@ describe("Expo App 認證用戶端契約", () => {
     const prealert = await readFile(new URL("../../piggy-mobile/app/package-prealert.tsx", import.meta.url), "utf8");
     expect(client).toContain('request<{ id: number }>("/api/v1/packages"');
     expect(client).toContain('method: "POST"');
-    expect(prealert).toContain("await appData.createPackage({");
-    expect(prealert).toContain("parsedQuantity < 1 || parsedQuantity > 999");
+    expect(prealert).toContain("appData.createPackage(input[0])");
+    expect(prealert).toContain("!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 999");
     expect(prealert).toContain("maxLength={500}");
   });
 
@@ -37,7 +38,7 @@ describe("Expo App 認證用戶端契約", () => {
     const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
     const shipmentCreate = await readFile(new URL("../../piggy-mobile/app/shipment-create.tsx", import.meta.url), "utf8");
     expect(client).toContain('"Idempotency-Key": options.idempotencyKey');
-    expect(client).toContain('request<{ id: number; shipmentNo?: string | null; status?: string; totalCost?: string | number | null; replayed: boolean }>("/api/v1/shipments"');
+    expect(client).toContain('request<{ id: number; shipmentNo?: string | null; status?: string; totalCost?: string | number | null; replayed: boolean; appPaymentHandoff?');
     expect(shipmentCreate).toContain('item.status === "RECEIVED" || item.status === "RETURNED"');
     expect(shipmentCreate).toContain("if (!disclaimerAgreed) return setError");
     expect(shipmentCreate).toContain("保丟不保損原則");
@@ -48,10 +49,10 @@ describe("Expo App 認證用戶端契約", () => {
     const client = await readFile(new URL("../../piggy-mobile/src/api/client.ts", import.meta.url), "utf8");
     const shipmentCreate = await readFile(new URL("../../piggy-mobile/app/shipment-create.tsx", import.meta.url), "utf8");
     expect(client).toContain('request<ShipmentPreview>("/api/v1/shipments/preview"');
-    expect(shipmentCreate).toContain("await appData.previewShipment({ packageIds: selected, deliveryLocationRate: remoteRate");
-    expect(shipmentCreate).toContain("預覽費用明細");
-    expect(shipmentCreate).toContain("預估費用");
-    expect(shipmentCreate).toContain("preview.breakdown.surcharges?.map");
+    expect(shipmentCreate).toContain("await appData.previewShipment({");
+    expect(shipmentCreate).toContain("各項費用");
+    expect(shipmentCreate).toContain("本次集運預估合計");
+    expect(shipmentCreate).toContain("preview.breakdown.surcharges.map");
   });
 
   it("待付款集運單可顯示銀行帳號並使用原生剪貼簿一鍵複製", async () => {
@@ -81,7 +82,7 @@ describe("Expo App 認證用戶端契約", () => {
     expect(shipments).toContain("選取並上傳付款憑證");
   });
 
-  it("原生 App 保有可由首頁進入的 Email OTP、錢包與通知中心路由", async () => {
+  it("原生 App 保有可由首頁進入的 LINE／Google／Apple 登入、錢包與通知中心路由", async () => {
     const home = await readFile(new URL("../../piggy-mobile/app/index.tsx", import.meta.url), "utf8");
     const login = await readFile(new URL("../../piggy-mobile/app/login.tsx", import.meta.url), "utf8");
     const wallet = await readFile(new URL("../../piggy-mobile/app/wallet.tsx", import.meta.url), "utf8");
@@ -89,8 +90,10 @@ describe("Expo App 認證用戶端契約", () => {
     expect(home).toContain('router.push("/login")');
     expect(home).toContain('route: "/wallet"');
     expect(home).toContain('route: "/notifications"');
-    expect(login).toContain("await appAuth.verifyEmailOtp(email, otp)");
-    expect(wallet).toContain("await appData.wallet()");
-    expect(notifications).toContain("await appData.notifications()");
+    expect(login).toContain("使用 LINE 登入／註冊");
+    expect(login).toContain("使用 Google／Gmail 登入／註冊");
+    expect(login).toContain("AppleAuthentication.AppleAuthenticationButton");
+    expect(wallet).toContain("appData.wallet()");
+    expect(notifications).toContain("appData.notifications()");
   });
 });

@@ -20,9 +20,10 @@ describe("V150 LINE 主登入與發票 Email 補件", () => {
     expect(handoff).toContain("consumedAt");
   });
 
-  it("LINE 新會員必須完成 Email 驗證才可從 App 建立集運單", () => {
-    expect(appApi).toContain("EMAIL_VERIFICATION_REQUIRED");
-    expect(appApi).toContain("user.loginMethod === \"line\"");
+  it("LINE 或 Apple 新會員必須補齊未驗證的發票 Email 才可從 App 建立集運單", () => {
+    expect(appApi).toContain("INVOICE_EMAIL_REQUIRED");
+    expect(appApi).toContain('user.loginMethod === "line" || user.loginMethod === "apple"');
+    expect(appApi).toContain("!user.email");
     expect(login).toContain("使用 LINE 登入／註冊");
     expect(login).toContain('router.replace(exchange.needsEmail ? "/email-setup" : "/")');
     expect(login).not.toContain("requestEmailOtp(email)");

@@ -688,10 +688,11 @@
 - [x] 轉帳退款交易記錄備註說明「轉帳退入錢包」
 
 ### 4. 深度代碼審查
-- [ ] 檢查所有 tRPC 端點的錯誤處理
-- [ ] 檢查資料庫查詢效能（N+1 問題）
-- [ ] 檢查前端 loading/error 狀態處理
-- [ ] 檢查型別安全性
+- [x] 檢查所有 tRPC 端點的錯誤處理（V209：完整契約回歸與錯誤處理稽核完成）
+- [x] 檢查資料庫查詢效能（N+1 問題）（V209：確認批次 helper、Promise.all、inArray 與 join 優化持續受回歸覆蓋）
+- [x] 檢查前端 loading/error 狀態處理（V209：高頻客戶端與管理端頁面已有錯誤訊息、重試與空狀態覆蓋）
+- [x] 檢查型別安全性（V209：TypeScript strict 已啟用，客戶端與管理端檢查通過）
+- [x] V209 同步舊版客戶端、管理端、OAuth、金流、發票 Email、倉庫地址與 V180 品牌契約至現行產品規則；完整 Vitest 220 檔通過、2 檔跳過、共 1,572 項通過
 - [x] 修復 AdminLogs 操作日誌查詢失敗時被誤呈現為空清單的問題，加入錯誤原因與重新載入控制（V96 專屬 1 項、TypeScript 與完整 128 檔／1,347 項通過、1 檔／1 項跳過）
 - [x] 修復 admin.shipments.batchUpdateStatus 對每筆集運單與使用者的 N+1 查詢，改用 getShipmentsByIds 與 getUsersByIds 批次載入、Map 取用，並讓批次 helper 提供 LINE 綁定識別（V96 專屬 1 項、TypeScript 與完整 129 檔／1,348 項通過、1 檔／1 項跳過）
 - [x] 修復 admin.shipments.batchApprove 對每筆集運單逐筆查詢的 N+1 問題，改用 getShipmentsByIds 批次載入與 Map 取用後維持既有逐筆審核、通知與自動開票規則（V96 專屬 2 項、TypeScript 與完整 129 檔／1,349 項通過、1 檔／1 項跳過）

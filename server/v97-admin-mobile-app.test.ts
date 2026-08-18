@@ -27,7 +27,9 @@ describe("V97 管理端 App 架構與權限基線", () => {
     expect(shell).toContain('"/admin/packages"');
     expect(shell).toContain('"/admin/shipments"');
     expect(shell).toContain('"/admin/finance"');
-    for (const file of ["app/admin/login.tsx", "app/admin/dashboard.tsx", "app/admin/users.tsx", "app/admin/packages.tsx", "app/admin/shipments.tsx", "app/admin/warehouse.tsx", "app/admin/finance.tsx", "app/admin/settings.tsx", "app/admin/activity-logs.tsx", "app/admin/line-broadcast.tsx"]) expect(read(file).length).toBeGreaterThan(200);
+    expect(read("app/admin/login.tsx")).toContain('export { default } from "../login"');
+    expect(read("app/login.tsx")).toContain('import { adminAuth } from "@/src/admin/adminApi"');
+    for (const file of ["app/admin/dashboard.tsx", "app/admin/users.tsx", "app/admin/packages.tsx", "app/admin/shipments.tsx", "app/admin/warehouse.tsx", "app/admin/finance.tsx", "app/admin/settings.tsx", "app/admin/activity-logs.tsx", "app/admin/line-broadcast.tsx"]) expect(read(file).length).toBeGreaterThan(200);
   });
 
   it("staging 預覽版保留伺服器端 LINE 外寄阻擋提示", () => {

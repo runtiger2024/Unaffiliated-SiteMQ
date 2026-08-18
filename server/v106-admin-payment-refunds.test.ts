@@ -11,9 +11,9 @@ describe("V106 管理端付款與退款工作流", () => {
   });
 
   it("財務頁提供付款與退款分頁且載入付款清單", () => {
-    expect(finance).toContain('"payments"');
+    expect(finance).toContain('payments: "付款與退款"');
     expect(finance).toContain("付款與退款");
-    expect(finance).toContain("adminApi.payments()");
+    expect(finance).toContain("adminApi.payments(filters)");
   });
 
   it("僅已付款紀錄可執行退款標記並由既有狀態機處理", () => {

@@ -18,7 +18,8 @@ describe("V117：使用者回報的 App 作業流程", () => {
     const nav = read("../piggy-mobile/src/ui/PiggyBottomNav.tsx");
     const packages = read("../piggy-mobile/app/packages.tsx");
     const shipment = read("../piggy-mobile/app/shipment-create.tsx");
-    expect(nav).toContain('symbol: "👤"');
+    expect(nav).toContain('icon: "person-circle-outline"');
+    expect(nav).toContain('activeIcon: "person-circle"');
     expect(packages).toContain("合併");
     expect(packages).toContain('pathname: "/shipment-create"');
     expect(packages).toContain('item.status === "RECEIVED"');

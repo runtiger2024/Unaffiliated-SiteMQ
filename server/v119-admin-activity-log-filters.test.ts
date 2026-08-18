@@ -16,8 +16,8 @@ describe("V119：管理端活動日誌進階篩選", () => {
   it("管理端應提供操作、管理員、起訖日期的中文篩選入口", () => {
     const page = read("../piggy-admin-mobile/app/admin/activity-logs.tsx");
     expect(page).toContain("管理員 ID（選填）");
-    expect(page).toContain("開始日期 YYYY-MM-DD（選填）");
-    expect(page).toContain("結束日期 YYYY-MM-DD（選填）");
+    expect(page).toContain("開始 YYYY-MM-DD");
+    expect(page).toContain("結束 YYYY-MM-DD");
     expect(page).toContain("T23:59:59.999Z");
   });
 });

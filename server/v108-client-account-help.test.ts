@@ -5,9 +5,10 @@ describe("V108 客戶端網站帳號協助交接", () => {
   const login = fs.readFileSync("/home/ubuntu/piggy-mobile/app/login.tsx", "utf8");
   const packageJson = fs.readFileSync("/home/ubuntu/piggy-mobile/package.json", "utf8");
 
-  it("保留 App 的 Email OTP 登入主流程", () => {
-    expect(login).toContain("appAuth.requestEmailOtp");
-    expect(login).toContain("appAuth.verifyEmailOtp");
+  it("保留 App 的 LINE／Google／Apple 主登入流程", () => {
+    expect(login).toContain("使用 LINE 登入／註冊");
+    expect(login).toContain("使用 Google／Gmail 登入／註冊");
+    expect(login).toContain("AppleAuthentication.AppleAuthenticationButton");
   });
 
   it("以系統瀏覽器交接官方網站帳號協助而非嵌入未驗證登入頁", () => {
