@@ -50,40 +50,40 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  /* 小跑豬品牌色系 - 藍白配色 (#1a73e8) */
-  --background: oklch(0.98 0.003 250);
-  --foreground: oklch(0.18 0.02 260);
+  --radius: 0.9375rem;
+  /* 小跑豬跨平台品牌色系：主色 #3156D3、強調色 #F06B4E */
+  --background: oklch(0.978 0.006 260);
+  --foreground: oklch(0.225 0.022 263);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.02 260);
+  --card-foreground: oklch(0.225 0.022 263);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.02 260);
-  --primary: oklch(0.55 0.19 260);
+  --popover-foreground: oklch(0.225 0.022 263);
+  --primary: oklch(0.485 0.195 269);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.01 250);
-  --secondary-foreground: oklch(0.35 0.02 260);
-  --muted: oklch(0.96 0.005 250);
-  --muted-foreground: oklch(0.5 0.01 260);
-  --accent: oklch(0.94 0.02 250);
-  --accent-foreground: oklch(0.3 0.03 260);
-  --destructive: oklch(0.55 0.22 25);
+  --secondary: oklch(0.955 0.015 262);
+  --secondary-foreground: oklch(0.32 0.026 263);
+  --muted: oklch(0.957 0.007 262);
+  --muted-foreground: oklch(0.52 0.018 263);
+  --accent: oklch(0.94 0.032 35);
+  --accent-foreground: oklch(0.38 0.08 33);
+  --destructive: oklch(0.56 0.21 25);
   --destructive-foreground: oklch(0.99 0 0);
-  --border: oklch(0.91 0.01 250);
-  --input: oklch(0.91 0.01 250);
-  --ring: oklch(0.55 0.19 260);
-  --chart-1: oklch(0.55 0.19 260);
+  --border: oklch(0.9 0.012 262);
+  --input: oklch(0.88 0.015 262);
+  --ring: oklch(0.485 0.195 269);
+  --chart-1: oklch(0.485 0.195 269);
   --chart-2: oklch(0.6 0.16 200);
   --chart-3: oklch(0.65 0.15 155);
   --chart-4: oklch(0.7 0.14 55);
   --chart-5: oklch(0.55 0.12 280);
   --sidebar: oklch(0.98 0.005 250);
   --sidebar-foreground: oklch(0.25 0.02 260);
-  --sidebar-primary: oklch(0.55 0.19 260);
+  --sidebar-primary: oklch(0.485 0.195 269);
   --sidebar-primary-foreground: oklch(0.99 0 0);
   --sidebar-accent: oklch(0.94 0.02 250);
   --sidebar-accent-foreground: oklch(0.3 0.03 260);
   --sidebar-border: oklch(0.91 0.01 250);
-  --sidebar-ring: oklch(0.55 0.19 260);
+  --sidebar-ring: oklch(0.485 0.195 269);
   --success: oklch(0.6 0.16 155);
   --success-foreground: oklch(0.99 0 0);
   --warning: oklch(0.75 0.16 70);
@@ -96,7 +96,10 @@
   }
   body {
     @apply bg-background text-foreground;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
+  ::selection { background: oklch(0.88 0.07 268); color: oklch(0.25 0.04 268); }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
   [type="button"]:not(:disabled),
@@ -107,6 +110,14 @@
   input[type="checkbox"]:not(:disabled),
   input[type="radio"]:not(:disabled) {
     @apply cursor-pointer;
+  }
+  input, textarea, select {
+    border-radius: 0.9375rem;
+    transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  }
+  input:focus, textarea:focus, select:focus {
+    border-color: oklch(0.485 0.195 269);
+    box-shadow: 0 0 0 3px oklch(0.485 0.195 269 / 0.14);
   }
 }
 
@@ -122,6 +133,29 @@
   .flex {
     min-height: 0;
     min-width: 0;
+  }
+
+  .piggy-surface {
+    border: 1px solid oklch(0.9 0.012 262);
+    border-radius: 1.375rem;
+    background: oklch(1 0 0);
+    box-shadow: 0 10px 30px oklch(0.3 0.06 263 / 0.08);
+  }
+
+  .piggy-section-title {
+    color: oklch(0.225 0.022 263);
+    font-weight: 900;
+    letter-spacing: -0.02em;
+  }
+
+  .piggy-interactive {
+    transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+  }
+
+  .piggy-interactive:hover {
+    transform: translateY(-1px);
+    border-color: oklch(0.485 0.195 269 / 0.35);
+    box-shadow: 0 14px 30px oklch(0.3 0.06 263 / 0.12);
   }
 
   @media (min-width: 640px) {

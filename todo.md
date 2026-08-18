@@ -3250,10 +3250,12 @@
 - [x] V177 建置客戶端 Google Play production AAB，確認使用正式 API、Google OAuth HTTPS callback 與 runtimeVersion 0.1.0，供 Internal Testing 上傳與商店驗收使用
 - [ ] V177 Google Play Internal Testing 安裝驗收：待 Google Play 處理完成後，以 `Internal QA v4` 的受邀 Gmail 從 Play 安裝 versionCode 4，確認版本號、Google 登入、LINE 綁定與無 staging 提示
 - [ ] V177 修復 Google Play Internal Testing「App not available」：核對手機 Play 商店帳號與 `Internal QA v4` 名單、versionCode 4 是否已在 Internal track 生效，以及測試加入／安裝連結狀態
-- [ ] V177 重新建立並儲存僅含 `randyhuang1007@gmail.com` 的 Google Play Internal Testing 名單，明確指派至 versionCode 4 track，確認測試帳號實際取得參與資格
+- [x] V177 重新建立並儲存僅含 `randyhuang1007@gmail.com` 的 Google Play Internal Testing 名單，明確指派至有效的 Internal Testing track，確認測試帳號實際取得參與資格
 - [ ] V179 修復 Google Play versionCode 4 誤綁 staging 環境：核對 EAS production profile／環境變數載入來源，產生僅含 `runpiggy-api` 正式 API 的新 production AAB，替換 Internal Testing 後重新驗收 Google／LINE 登入
 - [x] V179 EAS `production` profile 已明確綁定 `environment=production`，並以 V163／V179 兩項回歸與雙端 TypeScript 驗證 production channel、正式 API 與 staging flag 鎖定
-- [ ] V179 建置 Android Google Play production AAB（新 versionCode），唯讀檢查其使用 production channel 與正式 API 後替換 Internal Testing 版本
+- [x] V179 建置 Android Google Play production AAB（新 versionCode），唯讀檢查其使用 production channel 與正式 API 後替換 Internal Testing 版本
+- [x] V179 改用使用者 Chrome 已登入工作階段完成 versionCode 5 Internal Testing 草稿預覽與發布，避免 Sandbox Google Play Console 載入異常阻礙驗收
+- [ ] V179 Google Play 實機驗收：使用 `Internal QA v4` Gmail 安裝 versionCode 5，確認無 staging 提示、Google 登入成功且 LINE 登入維持正常
 - [ ] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證
 - [ ] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播
 - [x] V165 比照客戶端登出流程，讓管理端登出先撤銷伺服器端 App Refresh Token，並在遠端請求失敗時仍清除本機 SecureStore 憑證
@@ -3280,3 +3282,19 @@
 - [x] V178 觸發正式 Render 部署、套用內容安全 migration、發布客戶端與管理端 production OTA，並驗證檢舉、封鎖及管理端結案流程
 - [x] V178 功能正式生效後完成 IARC 使用者內容安全問卷，據實聲明使用者內容不是主要內容、未分享裸露／暴力內容，且具檢舉、封鎖與管理審核控制
 - [x] V178 修復開發服務 `server/db/content` 缺少 `blockUser` 命名匯出造成的模組載入錯誤，確認資料層與筆記 router 使用同一安全函式名稱並補上回歸測試
+- [ ] V180 建立小跑豬跨平台設計系統：品牌色階、字體層級、間距、圓角、陰影、狀態色、卡片、按鈕、表單與空狀態規則
+- [x] V180 完成雙 App 共用視覺基礎：更新品牌權杖、卡片／按鈕層級、原生向量圖示底部導覽、安全區留白與管理控制中心標頭；雙 App TypeScript 通過
+- [x] V180 修正共用螢幕容器遺漏底部導覽高度常數匯入的型別錯誤，確認設計系統更新可於雙 App 正常編譯
+- [ ] V180 客戶端 App 視覺與互動重構：首頁、包裹、集運、試算、錢包、會員與社群筆記統一為現代行動物流體驗，並改善導覽、載入、空狀態與觸控回饋
+- [ ] V181 管理端 App 視覺與互動重構：總覽、倉庫、包裹、集運、會員、費率、內容安全、設定與權限頁建立清楚資訊層級、中文標示與作業效率
+- [ ] V182 網頁版視覺精修：公開頁與管理介面對齊新版品牌系統，提升可讀性、響應式佈局、表單清晰度與內容密度
+- [ ] V183 執行跨平台視覺回歸：客戶端與管理端 TypeScript、Android／iOS bundle、核心 Vitest、網頁預覽與可讀性檢查，確認不影響既有登入、金流與物流流程
+- [x] V180 客戶端首頁改造為品牌 Hero、原生通知入口、圖示化物流摘要卡、倉庫資訊與費率資訊層級；保留既有 API、導航與一鍵複製倉庫地址功能
+- [x] V180 客戶端包裹管理改造包裹狀態卡、可集運選取回饋、合併集運提示與空狀態；保留預報、編輯、詳情與集運建立路徑
+- [x] V180 客戶端運費試算改造計算方式選擇、表單、偏遠地區提示與報價總額視覺層級，並將顯示金額統一為無小數點格式；保留正式公式與 PDF 分享
+- [x] V180 客戶端會員中心改造會員頭像識別、服務捷徑圖示卡、LINE 狀態、偏好與資料表單層級；保留綁定、解除綁定、資料管理、通知與登出流程
+- [x] V181 管理端總覽改造即時營運概況、統計卡、待處理導引與中文化管理捷徑圖示；保留既有權限檢查、badge 路由與稽核入口
+- [x] V181 管理端倉庫作業改造掃碼入庫工作台 Hero、拍照與條碼圖示、現場操作按鈕、分箱及入庫成功狀態；保留相機權限、歸戶、分箱、通知與完整表單流程
+- [x] V180 客戶端登入頁改造原始比例 LOGO 品牌識別 Hero、LINE 物流通知安全提示及登入方式層級；保留 LINE、Google、Apple 與 staging 測試登入流程
+- [ ] V180 繼續客戶端登入、集運列表、通知中心、錢包與社群筆記頁的設計系統套用
+- [ ] V181 繼續管理端倉庫、包裹、集運、會員、費率、內容安全、設定與權限頁的設計系統套用

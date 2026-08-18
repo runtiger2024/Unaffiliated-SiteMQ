@@ -29,3 +29,14 @@ Google Play Dashboard 顯示初始設定已完成 4／11 項。已完成的項�
 自動化工作階段在此頁無法可靠切換至「應用程式內容」總覽；該導覽問題不影響已儲存的登入詳細資料。內容分級與資料安全性仍未保存，後續需在可正常操作的 Console 工作階段續辦。
 
 帳號擁有人重新開啟內容分級問卷後，第一步已確認為 IARC 類別選擇：遊戲、社交／通訊或其他所有應用類型。小跑豬物流符合「其他所有應用類型」，並已填入客服信箱作為 IARC 分級結果聯絡信箱；問卷尚未進入下一步或儲存內容分級聲明。
+
+## Internal Testing 環境修復（V179）
+
+| 項目 | 狀態 | 驗證／說明 |
+| --- | --- | --- |
+| versionCode 4 問題 | 已確認 | Google Play 安裝的 App 顯示 staging 預覽提示，且 Google 登入呼叫 staging 後端不存在的 `public.googleAppLoginUrl`；LINE 流程可用但該 AAB 不可作正式驗收。 |
+| 根因修復 | 已完成 | `eas.json` 的 store `production` profile 已強制使用 Expo `production` environment；V163／V179 回歸與 TypeScript 通過。 |
+| 修復版 AAB | 已完成 | EAS build `66a27fc1-171c-4ac5-a416-e4efb104bc64`；versionCode `5`、production channel、store distribution。 |
+| Google Play 修復版本 | 上傳中 | 已建立 Internal Testing release draft `2`，已於此頁選取 versionCode 5 AAB；尚未完成 Google 上傳、預覽或發布。 |
+
+> 在 versionCode 5 完成發布與真機驗收前，不得將 versionCode 4 視為正式 production 版本，亦不應用它驗收 Google 登入。
