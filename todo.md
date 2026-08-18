@@ -3104,7 +3104,7 @@
 - [x] 將客戶端建立集運單由長表單改為逐步分頁精靈：包裹選取、配送地址、附加服務、費用與免責確認、送出，提供上一步／下一步、進度、就地驗證及資料保留
 - [x] 為集運逐步精靈新增 V146（2 項）回歸測試並通過客戶端 TypeScript、Android 與 iOS 靜態 bundle
 - [x] 完成 V146 客戶端隔離 staging Android preview APK 建置：`6bb902a5-5789-49e5-b885-37813d78a998`，對應私有 GitHub commit `b0a1447`，已產生真機驗收 artifact
-- [ ] 盤點客戶端與管理端 production／preview 發行設定、正式 API、App JWT、深連結、隱私權限與 staging 隔離差異，確認不需變更網頁版、正式 Web 部署、schema 或 DNS
+- [x] 盤點客戶端與管理端 production／preview 發行設定、正式 API、App JWT、深連結、隱私權限與 staging 隔離差異，確認不需變更網頁版、正式 Web 部署、schema 或 DNS（V148、V149、V155、V163、V164、V165、V179 已覆蓋 production／preview channel、OTA、JWT、HTTPS callback／deep link 與正式 API 環境）
 - [x] 修正管理端登入頁改用管理端專用認證封裝與裝置名稱，production 包關閉 staging 白名單登入並沿用正式 OTP／App JWT 契約；新增 V147（2 項）回歸，通過 TypeScript 與 Android／iOS bundle
 - [x] 建立雙 App productionInternal 內部測試設定：指向正式 API、關閉 staging、維持 internal distribution 與獨立 channel；新增 V148（2 項）回歸並通過雙端 TypeScript
 - [ ] 建立雙 App 的正式 API 內部測試發行設定，執行 typecheck、bundle 與唯讀正式 API 契約驗證，不寫入正式業務資料
