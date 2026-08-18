@@ -3149,7 +3149,7 @@
 - [x] 雙 App SDK 54 相容修正版隔離 preview APK 已完成：客戶端 `952f7fbe-f8e3-46c5-b837-b8e4fb12b5bb`、管理端 `4da56efe-c472-4821-b3bc-8382c7994461`，已產生新的真機驗收 artifact
 - [x] 修正客戶端與管理端 staging 登入頁：LINE 主登入／註冊始終可見，staging 白名單測試登入僅作明確標示的附加入口，不再取代正式登入流程
 - [x] 為 staging LINE 登入可見性新增 V154（2 項）回歸，完成雙 App TypeScript、Android／iOS bundle，並發布 preview OTA：客戶端群組 `089811dc-2ba4-40c9-97b6-b13ac2a38067`、管理端群組 `12069d4a-c1c7-4484-9c21-c7a3c2531c93`
-- [ ] 診斷並修復 staging LINE 授權 callback 回到 App 後未帶回一次性交換碼的問題，驗證 LINE callback、受信任 callback origin、deep link scheme／path、query 格式與 App 解析程序
+- [x] 診斷並修復 staging LINE 授權 callback 回到 App 後未帶回一次性交換碼的問題，驗證 LINE callback、受信任 callback origin、deep link scheme／path、query 格式與 App 解析程序（V152 完成；preview APK 真機驗收仍保留 3154）
 - [x] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 必須重用受信任 staging／production HTTPS callback，而非由反向代理 `req.protocol` 推導 HTTP URL，並驗證成功時回傳深連結 code（V152 完成）
 - [x] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用、失敗回退與無更新狀態，避免無提示自動重啟（V155 完成）
 - [ ] 為 LINE 完整 handoff 與 OTA 視覺進度新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging、OTA 與新版 preview APK 真機驗收
