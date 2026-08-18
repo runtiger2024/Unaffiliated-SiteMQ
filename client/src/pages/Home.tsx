@@ -1402,10 +1402,23 @@ export default function Home() {
         );
       })()}
 
-      <div className="container max-w-2xl py-5 space-y-5 pb-24">
+      <div className="container max-w-3xl py-6 space-y-5 pb-24">
+        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-5 py-6 text-white shadow-[0_18px_42px_rgba(49,86,211,0.25)] sm:px-7 sm:py-7">
+          <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
+          <div className="pointer-events-none absolute -bottom-16 right-20 h-32 w-32 rounded-full border border-white/15" />
+          <div className="relative flex items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15 shadow-sm"><Calculator className="h-7 w-7" /></div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-bold tracking-[0.18em] text-blue-100">RUN PIGGY · SMART QUOTE</p>
+              <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">傢俱海運與海快試算</h1>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">運費規則、偏遠地區與費用明細都透明呈現；完成輸入後即可取得即時預估。</p>
+            </div>
+            <div className="hidden rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-right sm:block"><div className="text-xl font-black">{items.length}</div><div className="text-[10px] text-blue-100">件商品</div></div>
+          </div>
+        </section>
         {/* Warehouse Card */}
         {configLoading ? (
-          <Card><CardContent className="p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" /></CardContent></Card>
+          <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground">正在同步倉庫與費率資訊…</p></CardContent></Card>
         ) : (
           <WarehouseCard info={warehouseInfo} />
         )}
@@ -1414,8 +1427,8 @@ export default function Home() {
         {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} />}
 
         {/* Calculator Section */}
-        <Card>
-          <CardHeader className="pb-3">
+        <Card className="overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
+          <CardHeader className="border-b border-primary/10 bg-gradient-to-r from-primary/[0.07] to-transparent pb-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calculator className="h-5 w-5 text-primary" />
@@ -1428,13 +1441,13 @@ export default function Home() {
               )}
             </div>
             {/* 計費模式切換 */}
-            <div className="flex gap-2 mt-3">
+            <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-primary/[0.05] p-1.5">
               <button
                 onClick={() => { setCalcMode("sea"); setCalcResult(null); }}
-                className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm font-medium transition-all ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
                   calcMode === "sea"
-                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                    : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                    ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
+                    : "border-transparent bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
                 }`}
               >
                 <Sofa className="h-4 w-4" />
@@ -1442,10 +1455,10 @@ export default function Home() {
               </button>
               <button
                 onClick={() => { setCalcMode("sea_express"); setCalcResult(null); }}
-                className={`flex-1 flex items-center justify-center gap-1.5 rounded-lg border py-2 text-sm font-medium transition-all ${
+                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
                   calcMode === "sea_express"
-                    ? "bg-primary text-primary-foreground border-primary shadow-sm"
-                    : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                    ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
+                    : "border-transparent bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
                 }`}
               >
                 <Package className="h-4 w-4" />
@@ -1453,7 +1466,7 @@ export default function Home() {
               </button>
             </div>
             {calcMode === "sea_express" && (
-              <div className="mt-2 rounded-lg bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 p-2.5 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-2">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
                 <Info className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
                 <span>海快計費重＝長×寬×高÷9000＋實重×0.5。未滿 11 kg 的包裹加收 NT$100 台灣端派送費。</span>
               </div>
@@ -1473,12 +1486,12 @@ export default function Home() {
               ))}
             </div>
 
-            <Button variant="outline" className="w-full border-dashed gap-2" onClick={addItem}>
+            <Button variant="outline" className="w-full gap-2 border-dashed border-primary/35 bg-primary/[0.02] py-5 font-bold text-primary hover:bg-primary/[0.07]" onClick={addItem}>
               <Plus className="h-4 w-4" /> 加入下一件商品
             </Button>
 
             {/* Delivery Location - Auto Detect */}
-            <div className="border-t pt-4">
+            <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">
               <Label className="text-sm flex items-center gap-1.5 mb-2">
                 <MapPin className="h-4 w-4 text-primary" />
                 台灣派送地址 <span className="text-destructive">*</span>
@@ -1512,7 +1525,7 @@ export default function Home() {
                     }, 600);
                   }}
                   placeholder="輸入地址，例如：花蓮縣壽豐鄉... 或 974..."
-                  className="pr-10"
+                  className="h-11 border-primary/20 bg-background pr-10 shadow-sm focus-visible:ring-primary/30"
                 />
                 {addressDetecting ? (
                   <Loader2 className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
@@ -1540,8 +1553,8 @@ export default function Home() {
                 </p>
               )}
               {/* 手動選擇 fallback */}
-              <details className="mt-2">
-                <summary className="text-xs text-muted-foreground cursor-pointer hover:text-foreground transition-colors">
+              <details className="mt-3 rounded-xl border border-dashed border-border bg-background/70 px-3 py-2.5">
+                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors">
                   或手動選擇偏遠地區費率
                 </summary>
                 <div className="mt-2 space-y-2">
@@ -1561,18 +1574,18 @@ export default function Home() {
               </details>
             </div>
             {/* Calculate Button & Result Preview */}
-            <div className="border-t pt-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.08] to-primary/[0.025] p-4">
+              <div className="flex items-center justify-between gap-3">
                 <div className="text-sm">
-                  <span className="text-muted-foreground">預估總運費：</span>
-                  <span className="text-xl font-bold text-primary ml-1">
+                  <span className="block text-[11px] font-semibold text-muted-foreground">預估總運費</span>
+                  <span className="text-2xl font-black tracking-tight text-primary">
                     ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
                   </span>
                 </div>
                 {(() => {
                   const isPending = calcMode === "sea_express" ? calculateSeaExpressMutation.isPending : calculateMutation.isPending;
                   return (
-                    <Button onClick={handleCalculate} disabled={isPending} className="gap-2 px-6">
+                    <Button onClick={handleCalculate} disabled={isPending} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
                       {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
                       {isPending ? "計算中..." : "開始計算"}
                     </Button>

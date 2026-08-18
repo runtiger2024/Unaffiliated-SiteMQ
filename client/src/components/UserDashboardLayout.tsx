@@ -80,11 +80,14 @@ function LoginScreen() {
   const { data: lineLoginData } = trpc.public.lineLoginUrl.useQuery({ origin: window.location.origin, refCode: pendingRefCode });
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-background">
-      <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-        <div className="flex flex-col items-center gap-4">
-          <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-12 w-auto object-contain" />
-          <h1 className="text-2xl font-semibold tracking-tight text-center">
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F6F8FC] px-4 py-8">
+      <div className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
+      <div className="relative flex w-full max-w-md flex-col items-center gap-7 rounded-[28px] border border-primary/10 bg-background/95 p-7 shadow-[0_20px_54px_rgba(32,62,170,0.12)] backdrop-blur sm:p-9">
+        <div className="flex flex-col items-center gap-3">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-11 w-auto object-contain" /></div>
+          <p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · MEMBER</p>
+          <h1 className="text-center text-2xl font-black tracking-tight">
             登入小跑豬
           </h1>
           <p className="text-sm text-muted-foreground text-center max-w-sm">
@@ -95,7 +98,7 @@ function LoginScreen() {
           <Button
             onClick={() => { window.location.href = "/?showLogin=1"; }}
             size="lg"
-            className="w-full"
+            className="w-full rounded-xl py-6 font-bold shadow-lg shadow-primary/20"
           >
             登入 / 註冊
           </Button>
@@ -118,7 +121,7 @@ function LoginScreen() {
             </>
           )}
         </div>
-        <p className="text-xs text-muted-foreground text-center">
+          <p className="text-center text-xs leading-5 text-muted-foreground">
           登入即表示同意我們的服務條款與隱私政策
         </p>
       </div>
@@ -283,22 +286,22 @@ function UserDashboardContent({
       <div className="relative" ref={sidebarRef}>
         <Sidebar
           collapsible="icon"
-          className="border-r-0"
+          className="border-r border-primary/10 bg-[#F8FAFF]"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-16 justify-center">
+          <SidebarHeader className="h-16 justify-center border-b border-primary/10">
             <div className="flex items-center gap-3 px-2 transition-all w-full">
               <button
                 onClick={toggleSidebar}
-                className="h-8 w-8 flex items-center justify-center hover:bg-accent rounded-lg transition-colors focus:outline-none shrink-0"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-primary/10 focus:outline-none"
                 aria-label="Toggle navigation"
               >
                 <PanelLeft className="h-4 w-4 text-muted-foreground" />
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" />
-                  <span className="font-semibold tracking-tight truncate">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/[0.08]"><img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" /></div>
+                  <span className="truncate font-black tracking-tight text-primary-dark">
                     小跑豬
                   </span>
                 </div>
@@ -312,7 +315,7 @@ function UserDashboardContent({
                 <SidebarMenuButton
                   onClick={() => setLocation("/")}
                   tooltip="運費試算器"
-                  className="h-10 transition-all font-normal text-primary hover:bg-primary/10"
+                  className="h-10 rounded-xl bg-primary/[0.08] font-bold text-primary transition-all hover:bg-primary/[0.14]"
                 >
                   <Calculator className="h-4 w-4" />
                   <span className="flex items-center gap-1.5">運費試算器 <ExternalLink className="h-3 w-3 opacity-60" /></span>
@@ -328,12 +331,12 @@ function UserDashboardContent({
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
                       tooltip={t(item.label)}
-                      className={`h-10 transition-all font-normal`}
+                      className={`h-10 rounded-xl font-medium transition-all ${isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
                     >
                       {/* 圖示 + 收合時的紅點 */}
                       <div className="relative shrink-0">
                         <item.icon
-                          className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
+                          className={`h-4 w-4 ${isActive ? "text-primary-foreground" : ""}`}
                         />
                         {isCollapsed && badgeCount > 0 && (
                           <span className="absolute -top-1.5 -right-1.5 h-3.5 min-w-3.5 flex items-center justify-center rounded-full bg-destructive text-[8px] font-bold text-destructive-foreground leading-none px-0.5">
@@ -354,9 +357,9 @@ function UserDashboardContent({
           <SidebarFooter className="p-3">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none">
-                  <Avatar className="h-9 w-9 border shrink-0">
-                    <AvatarFallback className="text-xs font-medium bg-primary/10 text-primary">
+                <button className="flex w-full items-center gap-3 rounded-2xl border border-primary/10 bg-background/80 px-2 py-2 text-left transition-colors hover:bg-primary/[0.06] group-data-[collapsible=icon]:justify-center focus:outline-none">
+                  <Avatar className="h-9 w-9 shrink-0 border border-primary/15">
+                    <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
                       {user?.name?.charAt(0).toUpperCase() || "U"}
                     </AvatarFallback>
                   </Avatar>

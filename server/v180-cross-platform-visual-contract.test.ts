@@ -64,6 +64,9 @@ describe("V180 跨平台視覺系統契約", () => {
     const settings = read("../piggy-admin-mobile/app/admin/settings.tsx");
     const content = read("../piggy-admin-mobile/app/admin/content.tsx");
     const permissions = read("../piggy-admin-mobile/app/admin/permissions.tsx");
+    const quote = read("client/src/pages/Quote.tsx");
+    const home = read("client/src/pages/Home.tsx");
+    const userDashboard = read("client/src/components/UserDashboardLayout.tsx");
     expect(dashboard).toContain('name="speedometer-outline"');
     expect(dashboard).toContain("badgeRoute(key)");
     expect(warehouse).toContain('name="scan-outline"');
@@ -90,6 +93,16 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(permissions).toContain("管理員職務與權限工作台");
     expect(permissions).toContain("一鍵建立倉庫人員職務");
     expect(permissions).toContain("指派管理員職務");
+    expect(quote).toContain("RUN PIGGY · QUOTE");
+    expect(quote).toContain("偏遠地區派送費");
+    expect(quote).toContain("calculateSea");
+    expect(home).toContain("RUN PIGGY · SMART QUOTE");
+    expect(home).toContain("calculateSeaExpress");
+    expect(home).toContain("系統自動判別偏遠地區");
+    expect(home).toContain("正在同步倉庫與費率資訊…");
+    expect(userDashboard).toContain("RUN PIGGY · MEMBER");
+    expect(userDashboard).toContain("運費試算器");
+    expect(userDashboard).toContain("badgeCounts");
   });
 
   it("網頁版使用相同品牌主色、圓角與可重用視覺表面類別", () => {

@@ -128,7 +128,7 @@ export default function Quote() {
         description="即時計算海運集運費用，支援多種商品類別、偏遠地區加價、添加服務費用計算。"
         keywords="運費試算,海運費用,集運費用,傢俱運費"
       />
-      <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
+      <nav className="sticky top-0 z-50 border-b border-border/80 bg-background/95 backdrop-blur-xl">
         <div className="container flex h-16 items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")}>
             <ArrowLeft className="h-4 w-4 mr-1" />
@@ -138,13 +138,20 @@ export default function Quote() {
         </div>
       </nav>
 
-      <div className="container py-8 max-w-2xl space-y-5 pb-24">
-        <div className="text-center mb-4">
-          <div className="h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center mx-auto mb-4">
-            <Calculator className="h-7 w-7 text-primary" />
+      <div className="container py-8 max-w-3xl space-y-5 pb-28">
+        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-6 py-7 text-white shadow-[0_18px_42px_rgba(49,86,211,0.25)] sm:px-8">
+          <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
+          <div className="absolute -bottom-14 right-20 h-28 w-28 rounded-full border border-white/15" />
+          <div className="relative flex items-start gap-4">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15 shadow-sm">
+              <Calculator className="h-7 w-7" />
+            </div>
+            <div>
+              <p className="text-xs font-bold tracking-[0.18em] text-blue-100">RUN PIGGY · QUOTE</p>
+              <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{t("運費試算")}</h1>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">輸入包裹資訊後，即時取得透明的海運費用預估；材積與重量將自動比較，採較高者計費。</p>
+            </div>
           </div>
-          <h1 className="text-3xl font-bold mb-2">{t("運費試算")}</h1>
-          <p className="text-muted-foreground">輸入包裹資訊，即時計算海運運費</p>
         </div>
 
         {configLoading ? (
@@ -153,23 +160,23 @@ export default function Quote() {
           <>
             {/* Rate Table */}
             {Object.keys(categories).length > 0 && (
-              <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base">費率表</CardTitle>
+              <Card className="overflow-hidden border-primary/15 shadow-sm">
+                <CardHeader className="border-b border-primary/10 bg-primary/[0.035] pb-3">
+                  <CardTitle className="flex items-center gap-2 text-base"><Info className="h-4 w-4 text-primary" />費率摘要</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b">
-                          <th className="text-left pb-2 font-medium text-muted-foreground">類別</th>
+                          <th className="text-left pb-2 font-medium text-muted-foreground">商品類別</th>
                           <th className="text-right pb-2 font-medium text-muted-foreground">材積費 ($/材)</th>
                           <th className="text-right pb-2 font-medium text-muted-foreground">重量費 ($/kg)</th>
                         </tr>
                       </thead>
                       <tbody>
                         {Object.entries(categories).map(([key, cat]) => (
-                          <tr key={key} className="border-b last:border-0">
+                          <tr key={key} className="border-b border-border/70 last:border-0">
                             <td className="py-2">{cat.name}</td>
                             <td className="py-2 text-right font-mono">${cat.volumeRate}</td>
                             <td className="py-2 text-right font-mono">${cat.weightRate}</td>
@@ -183,8 +190,8 @@ export default function Quote() {
             )}
 
             {/* Calculator */}
-            <Card>
-              <CardHeader className="pb-3">
+            <Card className="overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
+              <CardHeader className="border-b border-primary/10 bg-gradient-to-r from-primary/[0.06] to-transparent pb-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Calculator className="h-5 w-5 text-primary" />
@@ -205,12 +212,12 @@ export default function Quote() {
                   ))}
                 </div>
 
-                <Button variant="outline" className="w-full border-dashed gap-2" onClick={addItem}>
+                <Button variant="outline" className="w-full border-dashed border-primary/35 bg-primary/[0.02] py-5 font-bold text-primary hover:bg-primary/[0.07] gap-2" onClick={addItem}>
                   <Plus className="h-4 w-4" /> 加入下一件商品
                 </Button>
 
                 {/* Delivery Location */}
-                <div className="border-t pt-4">
+                <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">
                   <Label className="text-sm flex items-center gap-1.5 mb-2">
                     <MapPin className="h-4 w-4 text-primary" />
                     配送目的地 <span className="text-destructive">*</span>
@@ -224,9 +231,9 @@ export default function Quote() {
                     </SelectContent>
                   </Select>
                   {deliveryRate && parseInt(deliveryRate) > 0 && (
-                    <div className="flex items-center gap-2 mt-2 bg-muted/50 rounded p-2 text-xs">
-                      <Info className="h-3.5 w-3.5 text-muted-foreground" />
-                      <span>偏遠地區派送費：<span className="text-destructive font-semibold">${deliveryRate}/方</span></span>
+                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                      <Info className="h-4 w-4 shrink-0 text-amber-600" />
+                      <span>偏遠地區派送費：<span className="font-bold text-amber-700">${deliveryRate}/方</span>，將在結果中列出。</span>
                     </div>
                   )}
                 </div>
@@ -244,15 +251,15 @@ export default function Quote() {
       </div>
 
       {/* Sticky Footer Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-background/95 backdrop-blur border-t z-40">
-        <div className="container max-w-2xl flex items-center justify-between py-3">
+      <div className="fixed bottom-0 left-0 right-0 z-40 border-t border-primary/15 bg-background/95 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur-xl">
+        <div className="container flex max-w-3xl items-center justify-between gap-3 py-3">
           <div className="text-sm">
-            <span className="text-muted-foreground">預估總運費：</span>
-            <span className="text-xl font-bold text-primary ml-1">
+            <span className="block text-[11px] font-semibold text-muted-foreground">預估總運費</span>
+            <span className="text-2xl font-black tracking-tight text-primary">
               ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
             </span>
           </div>
-          <Button onClick={handleCalculate} disabled={calculateMutation.isPending || configLoading} className="gap-2 px-6">
+          <Button onClick={handleCalculate} disabled={calculateMutation.isPending || configLoading} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
             {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
             {calculateMutation.isPending ? "計算中..." : "開始計算"}
           </Button>
@@ -273,11 +280,11 @@ function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
 }) {
   const { t } = useLanguage();
   return (
-    <Card className="border-dashed">
-      <CardContent className="p-3 space-y-3">
+    <Card className="border-primary/15 bg-gradient-to-br from-white to-primary/[0.018] shadow-sm">
+      <CardContent className="space-y-3 p-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
-            <Package className="h-3.5 w-3.5" /> 商品 #{index + 1}
+          <span className="flex items-center gap-1.5 text-xs font-bold text-primary">
+            <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-primary/10 text-[11px]">{index + 1}</span><Package className="h-3.5 w-3.5" /> 商品資訊
           </span>
           {canRemove && (
             <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-destructive" onClick={() => onRemove(item.id)}>
