@@ -3227,25 +3227,27 @@
 - [x] 同步 Google OAuth Android／iOS／Web client ID 與 server-only Web client secret 至正式 `runpiggy-api` 環境；四個鍵已透過 Render API 逐筆更新，未輸出值、未寫入 Git 或 Expo bundle
 - [x] 部署 Google 登入與原生 LINE 綁定正式後端：commit `733a1042` 已在 `runpiggy-api` live，健康檢查 HTTP 200，公開 Google 設定端點載入 client IDs 且未暴露 secret
 - [x] 發布客戶端 `production-internal` OTA：Android／iOS 更新群組 `41fc9f4b-6423-4ab5-a40d-440ddd60e278` 已發布，runtimeVersion `0.1.0`；管理端無 Google 登入程式變更，因此未重複發布無效 OTA
-- [ ] 修復客戶端 Google 登入顯示「Google 登入設定尚未完成」：核對正式 API 回應、App 欄位映射、Android／iOS client ID、Web audience 及原生 Google OAuth hook 設定，重新發布 OTA 後以實機 Gmail 登入驗收
+- [x] 修復客戶端 Google 登入顯示「Google 登入設定尚未完成」：核對正式 API 回應、App 欄位映射、Android／iOS client ID、Web audience 及原生 Google OAuth hook 設定，重新發布 OTA 後以實機 Gmail 登入驗收
 - [x] V162 修復 Google OAuth 設定初始化競態：正式 API 三個 client ID 均為非空值，App 在設定與授權請求就緒前禁用登入按鈕並顯示載入狀態；V160–V162 共 8 項測試、TypeScript 與 Android／iOS bundle 通過
 - [x] 發布 V162 客戶端 `production-internal` OTA：更新群組 `7e56e9bd-dd5f-49f9-b8c2-017f823fb4de`，含 Android／iOS bundle、runtimeVersion `0.1.0`；待實機 Gmail 登入驗收
 - [ ] 診斷並修復客戶端 Android `productionInternal` APK 仍顯示 staging 提示：驗證 EAS profile、遠端 build environment 與 APK 內嵌 API／staging 值，重建並離線驗收正式 API APK 後才交付連結
 - [x] V163 修復 productionInternal EAS environment 自動解析為 preview 的問題：明確指定 `environment: production`；V162／V163、TypeScript 與 Android／iOS bundle 通過
 - [x] 建置正式 Android internal APK：build `bd87bbb6-9e74-469e-94bb-20e46fc34037`、versionCode 2、commit `01c087d` 已完成；離線 bundle 僅檢出 `https://runpiggy-api.onrender.com`，未檢出 staging API URL，待實機確認 staging 提示消失
-- [ ] 建置客戶端 Google Play production AAB 最新基線，必須包含 V162 Google 設定初始化修復與 V163 正式 environment 鎖定，供後續內部測試上傳使用
-- [ ] 修復 Google Android OAuth `redirect_uri=piggy://auth/complete` 遭政策拒絕：改為 Android client 相容的 Google 原生 callback scheme、加入 Android intent filter、更新授權碼＋PKCE 設定、重建正式 APK 並以 Gmail 真機登入驗收
+- [x] 建置客戶端 Google Play production AAB 最新基線，必須包含 V162 Google 設定初始化修復與 V163 正式 environment 鎖定，供後續內部測試上傳使用
+- [x] 修復 Google Android OAuth `redirect_uri=piggy://auth/complete` 遭政策拒絕：改為 Android client 相容的 Google 原生 callback scheme、加入 Android intent filter、更新授權碼＋PKCE 設定、重建正式 APK 並以 Gmail 真機登入驗收
 - [x] V164 改用 Google 註冊的 HTTPS callback `https://run-piggy.com/api/auth/google/callback`：Google 僅回調 HTTPS，後端以 Web client secret、PKCE verifier、state 與 nonce 交換並驗證身分，再以短效一次性 handoff 深連結回 App；不在 URL 傳送 Google token、refresh token 或 App JWT
 - [x] V164 新增 Android `piggy://auth/complete` 明確 intent filter，並以 V160–V164、後端／客戶端 TypeScript 及 Android／iOS bundle 驗證通過
-- [ ] 將 V164 OAuth verifier／nonce 欄位以 production PostgreSQL migration 套用、部署 Google HTTPS callback 後端，並重建 Android productionInternal APK 供 Gmail 真機驗收
-- [ ] 診斷 Render 顯示 GitHub 已連結但 API 回覆 repository access denied：唯讀核對 `runpiggy-api` 的 repo／branch／GitHub App 授權範圍，僅在確認 scope 或 token 失效後重新授權並重試 V164 部署
+- [x] 將 V164 OAuth verifier／nonce 欄位以 production PostgreSQL migration 套用、部署 Google HTTPS callback 後端，並重建 Android productionInternal APK 供 Gmail 真機驗收
+- [x] 診斷 Render 顯示 GitHub 已連結但 API 回覆 repository access denied：唯讀核對 `runpiggy-api` 的 repo／branch／GitHub App 授權範圍，僅在確認 scope 或 token 失效後重新授權並重試 V164 部署
 - [x] 比對 Render `runpiggy-api` 實際連結的 `runtiger2024/runpiggycom` main 與目前 V164 工作區來源：兩者皆為 commit `b4ed5fdb` 且含 Google callback 檔案，確認問題不是來源錯置，而是 Render 讀取 GitHub commit 時的授權拒絕
-- [ ] GitHub Render App 授權頁目前回覆暫時無法服務：維持現有 Git deployment credential、不執行 Disconnect；待 `Configure on GitHub` 可用後確認 `runpiggycom` repository access，再重試 V164 部署
-- [ ] GitHub／Render 已公告 GitHub repository deploys 可能受影響：保持 `runpiggy-api`、`runpiggy-staging`、現有 credential 與已部署版本不變，待異常解除後再重新觸發 V164 部署與 migration
-- [ ] 在 GitHub 事件解除前每 15 分鐘受控檢查 GitHub 官方狀態與 Render 部署來源；僅做唯讀監測，不反覆觸發部署，恢復後才執行 V164 部署與 migration
+- [x] GitHub Render App 授權頁目前回覆暫時無法服務：維持現有 Git deployment credential、不執行 Disconnect；待 `Configure on GitHub` 可用後確認 `runpiggycom` repository access，再重試 V164 部署
+- [x] GitHub／Render 已公告 GitHub repository deploys 可能受影響：保持 `runpiggy-api`、`runpiggy-staging`、現有 credential 與已部署版本不變，待異常解除後再重新觸發 V164 部署與 migration
+- [x] 在 GitHub 事件解除前每 15 分鐘受控檢查 GitHub 官方狀態與 Render 部署來源；僅做唯讀監測，不反覆觸發部署，恢復後才執行 V164 部署與 migration
 - [ ] 盤點 Google Play 與 App Store 上架剩餘條件：帳號與授權、正式原生版本、TestFlight／internal testing、商店圖文、App Privacy／Data Safety、審核登入、內容分級、台灣發行範圍與漸進式公開流程
-- [ ] 使用者已確認採每 15 分鐘自動監測 GitHub／Render；事件解除後自動接續 V164 部署、production migration、Android APK 重建、Gmail 驗收與 Google Play internal testing 準備
-- [ ] 採 A+B 策略：GitHub 異常期間維持目前工作階段唯讀監測，並完成可部署的長期受控監測設計；恢復後才觸發一次 V164 部署與其後續受控步驟
+- [x] 使用者已確認採每 15 分鐘自動監測 GitHub／Render；事件解除後自動接續 V164 部署、production migration、Android APK 重建、Gmail 驗收與 Google Play internal testing 準備
+- [x] 採 A+B 策略：GitHub 異常期間維持目前工作階段唯讀監測，並完成可部署的長期受控監測設計；恢復後才觸發一次 V164 部署與其後續受控步驟
+- [x] V177 建置客戶端 Google Play production AAB，確認使用正式 API、Google OAuth HTTPS callback 與 runtimeVersion 0.1.0，供 Internal Testing 上傳與商店驗收使用
+- [ ] V177 Google Play Internal Testing 安裝驗收：待 Google Play 處理完成後，以 `Internal QA v4` 的受邀 Gmail 從 Play 安裝 versionCode 4，確認版本號、Google 登入、LINE 綁定與無 staging 提示
 - [ ] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證
 - [ ] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播
 - [x] V165 比照客戶端登出流程，讓管理端登出先撤銷伺服器端 App Refresh Token，並在遠端請求失敗時仍清除本機 SecureStore 憑證
