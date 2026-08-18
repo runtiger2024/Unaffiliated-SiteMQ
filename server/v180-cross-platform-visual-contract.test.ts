@@ -33,6 +33,7 @@ describe("V180 跨平台視覺系統契約", () => {
     const shipmentCreate = read("../piggy-mobile/app/shipment-create.tsx");
     const packageDetail = read("../piggy-mobile/app/package-detail.tsx");
     const sessions = read("../piggy-mobile/app/sessions.tsx");
+    const emailSetup = read("../piggy-mobile/app/email-setup.tsx");
     expect(home).toContain('import { Ionicons } from "@expo/vector-icons"');
     expect(home).toContain("styles.hero");
     expect(home).toContain("一鍵複製倉庫地址");
@@ -72,6 +73,9 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(sessions).toContain('name="shield-checkmark-outline"');
     expect(sessions).toContain("revokeAppSession(session.id)");
     expect(sessions).toContain("撤銷此裝置");
+    expect(emailSetup).toContain('name="receipt-outline"');
+    expect(emailSetup).toContain("不需要收取或點擊驗證信");
+    expect(emailSetup).toContain("updateInvoiceEmail(email)");
   });
 
   it("管理端工作台與倉庫掃碼入口使用原生圖示且維持作業路由", () => {
