@@ -3282,7 +3282,7 @@
 - [x] GitHub Render App 授權頁目前回覆暫時無法服務：維持現有 Git deployment credential、不執行 Disconnect；待 `Configure on GitHub` 可用後確認 `runpiggycom` repository access，再重試 V164 部署
 - [x] GitHub／Render 已公告 GitHub repository deploys 可能受影響：保持 `runpiggy-api`、`runpiggy-staging`、現有 credential 與已部署版本不變，待異常解除後再重新觸發 V164 部署與 migration
 - [x] 在 GitHub 事件解除前每 15 分鐘受控檢查 GitHub 官方狀態與 Render 部署來源；僅做唯讀監測，不反覆觸發部署，恢復後才執行 V164 部署與 migration
-- [ ] 盤點 Google Play 與 App Store 上架剩餘條件：帳號與授權、正式原生版本、TestFlight／internal testing、商店圖文、App Privacy／Data Safety、審核登入、內容分級、台灣發行範圍與漸進式公開流程
+- [x] 盤點 Google Play 與 App Store 上架剩餘條件：帳號與授權、正式原生版本、TestFlight／internal testing、商店圖文、App Privacy／Data Safety、審核登入、內容分級、台灣發行範圍與漸進式公開流程（2026-08-19 唯讀核對已記錄於 `docs/GOOGLE_PLAY_INTERNAL_STATUS_2026-08-19.md`；Google Play versionCode 5 已在 Internal Testing，Apple 仍需帳號登入、Sign in with Apple capability 與簽章）
 - [x] 使用者已確認採每 15 分鐘自動監測 GitHub／Render；事件解除後自動接續 V164 部署、production migration、Android APK 重建、Gmail 驗收與 Google Play internal testing 準備
 - [x] 採 A+B 策略：GitHub 異常期間維持目前工作階段唯讀監測，並完成可部署的長期受控監測設計；恢復後才觸發一次 V164 部署與其後續受控步驟
 - [x] V177 建置客戶端 Google Play production AAB，確認使用正式 API、Google OAuth HTTPS callback 與 runtimeVersion 0.1.0，供 Internal Testing 上傳與商店驗收使用
