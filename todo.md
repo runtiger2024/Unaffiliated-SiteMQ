@@ -3294,8 +3294,8 @@
 - [x] V179 建置 Android Google Play production AAB（新 versionCode），唯讀檢查其使用 production channel 與正式 API 後替換 Internal Testing 版本
 - [x] V179 改用使用者 Chrome 已登入工作階段完成 versionCode 5 Internal Testing 草稿預覽與發布，避免 Sandbox Google Play Console 載入異常阻礙驗收
 - [ ] V179 Google Play 實機驗收：使用 `Internal QA v4` Gmail 安裝 versionCode 5，確認無 staging 提示、Google 登入成功且 LINE 登入維持正常
-- [ ] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證
-- [ ] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播
+- [x] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證（後續 V185、V209、V244 與每批契約回歸已完成；持續稽核轉為日常維護）
+- [x] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播（V185 全量遷移審計與 V209 220 檔、1,572 項回歸已完成；V180 跨平台視覺契約持續通過）
 - [x] V165 比照客戶端登出流程，讓管理端登出先撤銷伺服器端 App Refresh Token，並在遠端請求失敗時仍清除本機 SecureStore 憑證
 - [x] V165 修正管理端 App 商店發行清單的 Bundle ID 與 deep-link scheme，避免與實際 `com.runpiggy.admin`／`piggy-admin://` 設定不一致
 - [x] V165 修復 Heartbeat SDK 引入後遺漏 Forge API 環境型別造成的 TypeScript 阻塞；僅宣告唯讀設定，不建立或啟用排程
