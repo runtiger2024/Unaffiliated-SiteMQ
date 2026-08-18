@@ -542,6 +542,8 @@ export const financeRouter = router({
                 shipmentNo: shipment.shipmentNo ?? "",
                 amount: Math.abs(Number(payment.amount)),
                 paymentMethod: "MANUAL",
+                overrideTaxId: shipment.taxId ?? undefined,
+                overrideInvoiceTitle: shipment.invoiceTitle ?? undefined,
               }).catch((err) => logger.error("AutoInvoice", "手動標記付款自動開立發票失敗", err));
               // LINE 推播通知客戶
               const userRecord = await getUserById(payment.userId);
@@ -627,6 +629,8 @@ export const financeRouter = router({
                 shipmentNo: shipment.shipmentNo ?? "",
                 amount: Math.abs(Number(payment.amount)),
                 paymentMethod: "BANK_TRANSFER",
+                overrideTaxId: shipment.taxId ?? undefined,
+                overrideInvoiceTitle: shipment.invoiceTitle ?? undefined,
               }).catch((err) =>
                 logger.error("AutoInvoice", "SHIPMENT TRANSFER 自動開立失敗", err)
               );

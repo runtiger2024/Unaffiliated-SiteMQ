@@ -1770,11 +1770,13 @@
 
 ## V83 發票開立失敗修復（光茂 API 統編不可為空）
 
-- [ ] 深度檢閱 amego.ts：找出 BAN（統編）傳遞邏輯問題
-- [ ] 深度檢閱 autoInvoice.ts：確認設定讀取和傳遞流程
-- [ ] 深度檢閱 admin.ts invoices.retry：確認重試流程
-- [ ] 修復根本原因並驗證
-- [ ] 撰寫測試確認修復
+- [x] 深度檢閱 amego.ts：找出 BAN（統編）傳遞邏輯問題（V221 確認 BuyerIdentifier／BuyerName 與 B2B 載具分流）
+- [x] 深度檢閱 autoInvoice.ts：確認設定讀取和傳遞流程（V221 確認 amego_company_ban／App Key 讀取與訂單覆寫優先順序）
+- [x] 深度檢閱 admin.ts invoices.retry：確認重試流程（V221 確認重試保留原 buyerIdentifier／buyerName）
+- [x] 修復根本原因並驗證（V221 將集運單 taxId／invoiceTitle 併入手動付款與銀行轉帳核准自動開票）
+- [x] 撰寫測試確認修復（V221 發票統編與抬頭傳遞契約完成）
+- [x] V221 管理端手動付款確認與銀行轉帳核准開票時，優先傳遞集運單 taxId／invoiceTitle 至 autoIssueShipmentInvoice；保留會員預設值作為後備
+- [x] V221 建立統編與發票抬頭傳遞 Vitest 契約，驗證 Amego 請求、autoInvoice 優先順序與管理端重試資料完整性（完整 Vitest 231 檔通過、2 檔跳過、1,604 項通過）
 - [x] 修復發票開立錯誤：Amego API 認證方式改為 form-urlencoded + MD5 簽名，修正回應欄位名稱（invoice_number 小寫），修復 getAllowanceNumber import 問題
 - [x] 修復一般消費者（無統編）發票開立失敗：BuyerIdentifier 應填 0000000000，CarrierType 格式修正（"1"→"amego", "2"→"CQ0001", "3"→"3J0002"）
 - [x] 修復主頁運費試算切換模式開關中「傢俱海運」文字錯誤（原為「傂俧海運」錯字）
