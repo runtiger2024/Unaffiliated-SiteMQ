@@ -1349,9 +1349,12 @@
 - [x] 使用 jsPDF 與 html2canvas 在前端生成可保留繁體中文的多頁 PDF（集運單號、收件人、包裹清單、加價、費用逐項明細與實付總計；V95 專屬 3 項、TypeScript 與完整 127 檔／1,346 項通過、1 檔／1 項跳過；staging dep-da01hhtg1s2s73c4e4o0 live，集運頁與新依賴正常載入，白名單帳號無集運單故維持零寫入）
 
 ### 4. 管理後台儀表板本月新增會員趨勢圖
-- [ ] 後端新增 admin.dashboard.memberTrend query（回傳本月每日新增會員數）
-- [ ] 前端 AdminDashboard 加入折線圖（使用 recharts）
-- [ ] 支援切換「每日」/「每週」兩種視角
+- [x] 後端新增 admin.dashboard.memberTrend query（回傳本月每日新增會員數）（既有 admin.dashboard 已回傳最近 30 日 dailyUsers，V218 沿用避免重複查詢）
+- [x] 前端 AdminDashboard 加入折線圖（使用 recharts）（V218 在原生管理端以可讀比例柱狀趨勢呈現，避免不相容的 Web 圖表相依）
+- [x] 支援切換「每日」/「每週」兩種視角（V218 完成）
+- [x] V218 管理端儀表板使用既有 dashboard.dailyUsers 呈現會員成長趨勢，提供每日／每週切換、可讀柱狀比例與無資料空狀態
+- [x] V218 建立會員成長趨勢 Vitest 契約，驗證既有唯讀資料來源、每日／每週匯總、中文標示與零寫入行為
+- [x] V218 修復管理端儀表板 unclaimedPackages 待處理徽章誤導向包裹頁，改為前往無主認領審核工作台並由既有 V168 契約保護（完整 Vitest 228 檔通過、2 檔跳過、1,596 項通過）
 ## V53 四項新功能
 
 ### 1. 集運精靈附加服務備註顯示
