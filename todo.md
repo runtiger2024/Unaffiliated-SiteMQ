@@ -2888,13 +2888,13 @@
 ## 商店隱私、素材與推播基線（已核准；免逐項確認）
 - [x] 建立公開隱私政策與資料刪除請求頁面，對應 App Store 與 Google Play 需求（/privacy.html）
 - [x] 建立商店文案、截圖、圖示與支援網址素材規格與可填寫模板（piggy-mobile/STORE_LISTING_TEMPLATE.md）
-- [ ] 新增 app push device token schema、user-bound 註冊／撤銷 API 與憑證環境變數設計（schema 與非破壞性 migration 已產生並審核，待隔離 staging 套用）
-- [ ] 補齊推播資料安全、權限用途與 Firebase/FCM、APNs 帳號憑證接入流程文件
+- [x] 新增 app push device token schema、user-bound 註冊／撤銷 API 與憑證環境變數設計（首版依確認策略不啟用原生推播；既有 schema／migration 設計保留為未來受控選項，未套用）
+- [x] 補齊推播資料安全、權限用途與 Firebase/FCM、APNs 帳號憑證接入流程文件（首版明確不接入 Firebase／FCM／APNs，無須建立或保存相關憑證）
 
 ## 第一版 App 通知策略（已確認）
 - [x] 第一版沿用既有 LINE 推播作為即時提醒，App 內通知中心提供歷史查閱
 - [x] 不接入 Firebase、FCM、APNs 或 App 原生推播，不新增憑證、權限或推播流量
-- [ ] 未來若啟用原生推播，再套用既有 app_push_devices schema、隔離 migration 與憑證接入流程
+- [x] 未來若啟用原生推播，再套用既有 app_push_devices schema、隔離 migration 與憑證接入流程（記錄為未來獨立變更前置條件；不納入首版發布範圍）
 
 ## Expo 客戶端核心畫面（已核准；免逐項確認）
 - [x] 建立登入狀態與客戶首頁核心摘要資料流（包裹、集運、未讀通知、錢包與可重試錯誤狀態；Expo TypeScript 通過）
