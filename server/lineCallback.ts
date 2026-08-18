@@ -18,10 +18,12 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
   const code = req.query.code as string;
   const state = req.query.state as string;
   const error = req.query.error as string;
+  const callbackFlow = !state ? "missing_state" : state.startsWith("app_") ? "app" : state.startsWith("login_") ? "login" : state.startsWith("bind_") ? "binding" : "legacy_binding";
+  let stage = "request";
 
   // Handle LINE error response
   if (error) {
-    console.error("[LINE Callback] Error from LINE:", error, req.query.error_description);
+    console.warn("[LINE Callback] Provider rejected authorization", { callbackFlow, providerError: error });
     return res.redirect(`/?line_error=${encodeURIComponent(error)}`);
   }
 
@@ -30,6 +32,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
   }
 
   try {
+    stage = "configuration";
     // Get LINE settings from DB
     const channelIdSetting = await getSettingByKey("line_channel_id");
     const channelSecretSetting = await getSettingByKey("line_channel_secret");
@@ -39,6 +42,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       return res.redirect(`/?line_error=not_configured`);
     }
 
+    stage = "state";
     // Determine redirect URI from state
     // state format:
     //   "bind_{base64(JSON{userId,origin})}_{timestamp}" for binding (new)
@@ -108,6 +112,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     }
     const redirectUri = `${origin}/api/line/callback`;
 
+    stage = "token_exchange";
     // Exchange code for access token
     const tokenRes = await fetch("https://api.line.me/oauth2/v2.1/token", {
       method: "POST",
@@ -129,6 +134,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
 
     const tokenData = await tokenRes.json();
 
+    stage = "profile";
     // Get LINE user profile
     const profileRes = await fetch("https://api.line.me/v2/profile", {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
@@ -145,6 +151,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     const pictureUrl = profile.pictureUrl as string | undefined;
 
     if (isAppBindFlow) {
+      stage = "app_binding";
       const bindUserId = appState?.initiatorUserId;
       if (!bindUserId) return res.redirect("piggy://auth/complete?provider=line&error=invalid_binding_state");
       const existingUser = await getUserByLineId(lineUserId);
@@ -162,6 +169,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     }
 
     if (isLoginFlow) {
+      stage = "user_resolution";
       // ── LINE Login / Register Flow ──
       // Check if a user with this LINE ID already exists
       let user = await getUserByLineId(lineUserId);
@@ -203,7 +211,10 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
               console.log(`[Referral] LINE: Bound user ${user.id} to referrer ${referrer.id} via code ${refCode}`);
             }
           } catch (e) {
-            console.error("[Referral] LINE: Failed to bind referral", e);
+            console.error("[LINE Callback] Referral binding failed", {
+              stage: "referral",
+              errorType: e instanceof Error ? e.name : "unknown",
+            });
           }
         }
       } else {
@@ -221,6 +232,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       // Native App callback only carries a one-time exchange code in its deep link.
       // App JWT and refresh tokens remain in the TLS exchange endpoint.
       if (isAppFlow) {
+        stage = "app_handoff";
         try {
           const handoff = await completeAppOAuthState({ provider: "line", state: state.slice(4), userId: user.id });
           return res.redirect(`${handoff.redirectUri}?provider=line&code=${encodeURIComponent(handoff.code)}`);
@@ -236,6 +248,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
         return res.redirect(`/?line_error=no_openid`);
       }
 
+      stage = "session";
       // Create session token
       const sessionToken = await sdk.createSessionToken(fullUser.openId, {
         name: displayName,
@@ -245,11 +258,12 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
-      console.log(`[LINE Callback] LINE Login success for user ${user.id} (${displayName})`);
+      console.log("[LINE Callback] Login completed", { callbackFlow });
       // Redirect admin users directly to admin panel
       const redirectPath = fullUser.role === "admin" ? "/admin" : "/dashboard";
       return res.redirect(redirectPath);
     } else {
+      stage = "binding";
       // ── LINE Account Binding Flow (for logged-in users) ──
       // Complete the binding server-side to avoid double-use of the authorization code
       if (!bindUserId) {
@@ -260,7 +274,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       // Check if this LINE account is already linked to another user
       const existingUser = await getUserByLineId(lineUserId);
       if (existingUser && existingUser.id !== bindUserId) {
-        console.warn(`[LINE Callback] LINE account already linked to user ${existingUser.id}`);
+        console.warn("[LINE Callback] LINE account already linked to another account", { callbackFlow });
         return res.redirect(`/dashboard/profile?line_error=already_linked`);
       }
 
@@ -271,11 +285,15 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
         linePictureUrl: pictureUrl,
       });
 
-      console.log(`[LINE Callback] Binding success: user ${bindUserId} linked to LINE ${lineUserId} (${displayName})`);
+      console.log("[LINE Callback] Binding completed", { callbackFlow });
       return res.redirect(`/dashboard/profile?line_success=1`);
     }
   } catch (error) {
-    console.error("[LINE Callback] Unexpected error:", error);
+    console.error("[LINE Callback] Unexpected error", {
+      callbackFlow,
+      stage: typeof stage === "string" ? stage : "unknown",
+      errorType: error instanceof Error ? error.name : "unknown",
+    });
     return res.redirect(`/?line_error=unexpected`);
   }
 });

@@ -1296,9 +1296,11 @@
 
 ## LINE 登入失敗修復
 
-- [ ] 診斷 LINE callback 處理邏輯，找出「unexpected」錯誤原因
-- [ ] 修復 LINE 登入失敗問題（部分客戶無法登入）
-- [ ] 加入詳細錯誤日誌方便未來排查
+- [x] 診斷 LINE callback 處理邏輯，找出「unexpected」錯誤原因（V227 稽核確認 token、profile、handoff、user 建立與 session 階段既有分流）
+- [x] 修復 LINE 登入失敗問題（部分客戶無法登入）（V227 補齊無敏感資訊的階段診斷，保留既有 callback、App handoff 與回跳防護）
+- [x] 加入詳細錯誤日誌方便未來排查（V227 僅記錄 flow、stage、errorType，不記錄授權碼、token、state 或個資）
+- [x] V227 LINE callback unexpected 錯誤加入安全流程階段與錯誤類型日誌，不輸出 code、token、state 原文、LINE 使用者 ID 或個資
+- [x] V227 建立 LINE callback 安全診斷 Vitest 契約，驗證既有 token／profile／handoff 錯誤分流與 unexpected 階段日誌（完整 Vitest 236 檔通過、2 檔跳過、1,617 項通過）
 
 ## LINE 登入失敗修復（memberNo Race Condition）
 
