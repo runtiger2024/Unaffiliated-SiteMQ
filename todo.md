@@ -2342,11 +2342,11 @@
 
 ## V32 修復藍新金流付款後狀態機設計（線上付款直接已付款，不走待審核）
 
-- [ ] 後端：`newebpayCallback.ts` handleNewebpaySuccess 付款成功後直接設為「已付款待出貨」狀態（PROCESSING），跳過 AWAITING_REVIEW
-- [ ] 後端：確認 PROCESSING 狀態的語意是否正確，或是否需要新增獨立的「已付款待出貨」狀態
-- [ ] 前端：`AdminTransfers.tsx` 線上付款記錄 Tab 移除「待審核」標籤，改為顯示「已付款」
-- [ ] 前端：`AdminShipments.tsx` 確認藍新付款的集運單在管理端顯示正確狀態
-- [ ] 前端：`Shipments.tsx` 確認客戶端藍新付款後顯示正確狀態
+- [x] 後端：`newebpayCallback.ts` handleNewebpaySuccess 付款成功後直接設為「已付款待出貨」狀態（PROCESSING），跳過 AWAITING_REVIEW（V32 採既有 `PENDING` 作為已付款待出貨狀態）
+- [x] 後端：確認 PROCESSING 狀態的語意是否正確，或是否需要新增獨立的「已付款待出貨」狀態（V32 確認以既有 `PENDING` 語意承載，避免新增重複狀態）
+- [x] 前端：`AdminTransfers.tsx` 線上付款記錄 Tab 移除「待審核」標籤，改為顯示「已付款」（V32 完成）
+- [x] 前端：`AdminShipments.tsx` 確認藍新付款的集運單在管理端顯示正確狀態（V32、V54 回歸覆蓋）
+- [x] 前端：`Shipments.tsx` 確認客戶端藍新付款後顯示正確狀態（V16、V115 回歸覆蓋）
 
 ## V32 修復藍新金流付款後狀態機設計（實際完成記錄）
 - [x] 後端：`newebpayCallback.ts` handleNewebpaySuccess 付款成功後直接設為 PENDING（已付款待出貨），跳過 AWAITING_REVIEW（V32 前已完成）
