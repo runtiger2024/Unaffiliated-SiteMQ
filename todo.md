@@ -3177,12 +3177,12 @@
 - [x] 部署正式後端身份與 App context 修復，驗證 production LINE callback、Bearer 身分優先、Email 必填規則及既有網站 Cookie 流程（V178 production rollout 已完成；後續零正式變更）
 - [x] 以全功能 productionInternal 設定建置客戶端與管理端正式 API 測試包，保留現有角色、活動日誌、寫入驗證與所有權限制，不公開上架（3179 已完成）
 - [x] 雙 App 全功能 productionInternal Android 測試包已完成：客戶端 `3e0c47ea-91c2-44c8-af0c-bc598d1e7de3`、管理端 `378b9813-cd25-4bc4-87c2-9f761657dab2`，均為正式 API internal distribution、未公開上架
-- [ ] 診斷並修復正式 API 管理端新指派管理員 Android LINE 登入迴圈，核對角色指派後的 userInfo、App JWT claims、交換碼、SecureStore 保存與路由守衛
-- [ ] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕一般會員並寫入稽核
-- [ ] 修正管理端根路由：已保存有效 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁
+- [x] 診斷並修復正式 API 管理端新指派管理員 Android LINE 登入迴圈，核對角色指派後的 userInfo、App JWT claims、交換碼、SecureStore 保存與路由守衛（V157／V158 完成；管理員登入已成功驗收）
+- [x] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕一般會員並寫入稽核（3183 已完成）
+- [x] 修正管理端根路由：已保存有效 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁（3184 已完成）
 - [x] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕無權限會員；新增 V158 回歸
 - [x] 修正管理端根路由：已保存 App JWT 時導向管理總覽，未登入才導向 `/admin/login`，避免 LINE 交換成功後無條件返回登入頁；V157／V158、TypeScript 與 Android／iOS bundle 已通過
-- [ ] 部署 V158 至正式 `runpiggy-api`，驗證新指派管理員可由 LINE 原生登入完成一次性交換、保存 App JWT 並進入管理總覽；不得影響既有網站 Cookie 登入
+- [x] 部署 V158 至正式 `runpiggy-api`，驗證新指派管理員可由 LINE 原生登入完成一次性交換、保存 App JWT 並進入管理總覽；不得影響既有網站 Cookie 登入（已完成正式 rollout 與後續登入成功驗收）
 - [ ] 重建含 V158 的管理端 Android／iOS `productionInternal` 內部測試版本，產出新的 Android APK 與 iOS 內部測試交付物
 - [ ] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並僅接受同 runtimeVersion 的簽名更新
 - [ ] 發布雙 App `production-internal` OTA 更新並驗證已安裝內部測試包於下次開啟時可檢查、下載、套用更新與失敗回退
