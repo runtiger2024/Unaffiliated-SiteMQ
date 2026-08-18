@@ -3268,3 +3268,6 @@
 - [ ] V178 補齊使用者生成內容安全控制：客戶端社群筆記提供檢舉內容／封鎖使用者入口；管理端提供待審核內容工作台與下架處理；所有操作具使用者綁定、管理權限、稽核紀錄與 Vitest 回歸
 - [x] V178 已完成檢舉／封鎖／下架／管理端結案的跨端實作、Drizzle 非破壞性 migration 生成、15 項 Vitest、三端 TypeScript 與雙 App Android／iOS bundle 驗證
 - [ ] V178 production rollout：取得使用者明確認可後，將 `0021_silly_living_tribunal.sql` 套用至 production PostgreSQL，部署後端與雙 App 更新，然後才在 IARC 問卷據實宣告具備使用者內容檢舉、封鎖與管理審核控制
+- [x] V178 建立並驗證 `db:ensure:production-content-safety` 受控指令：明確認可字串、拒絕 staging、強制 TLS、單一 transaction 與冪等 schema 建立
+- [ ] V178 觸發正式 Render 部署、套用內容安全 migration、發布客戶端與管理端 production OTA，並驗證檢舉、封鎖及管理端結案流程
+- [ ] V178 功能正式生效後完成 IARC 使用者內容安全問卷，據實聲明使用者內容不是主要內容、未分享裸露／暴力內容，且具檢舉、封鎖與管理審核控制
