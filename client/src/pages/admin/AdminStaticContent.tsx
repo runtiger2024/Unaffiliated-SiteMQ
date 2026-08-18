@@ -15,7 +15,6 @@ const CONTENT_PAGES = [
   { key: "contact", label: "聯絡資訊", icon: Phone, description: "聯絡電話、Email、營業時間等" },
   { key: "shipping_guide", label: "集運指南", icon: MapPin, description: "集運流程說明、注意事項等" },
   { key: "terms", label: "服務條款", icon: FileText, description: "使用者服務條款與隱私政策" },
-  { key: "warehouse_address", label: "倉庫地址", icon: MapPin, description: "大陸倉庫收貨地址資訊" },
 ];
 
 export default function AdminStaticContent() {
@@ -30,6 +29,7 @@ function StaticContentManager() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">靜態內容管理</h1>
         <p className="text-muted-foreground">管理網站的靜態頁面內容，如關於我們、聯絡資訊、集運指南等</p>
+        <p className="mt-2 text-sm text-muted-foreground">倉庫收件資訊已集中至 <a href="/admin/settings" className="font-semibold text-primary underline underline-offset-4">系統設定／倉庫收件資訊</a> 管理，修改後會同步會員首頁與 App，避免出現不同地址。</p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
