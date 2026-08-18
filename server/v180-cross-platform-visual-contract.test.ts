@@ -41,6 +41,7 @@ describe("V180 跨平台視覺系統契約", () => {
     const packagePrealert = read("../piggy-mobile/app/package-prealert.tsx");
     const packageEdit = read("../piggy-mobile/app/package-edit.tsx");
     const shipmentDetail = read("../piggy-mobile/app/shipment-detail.tsx");
+    const unclaimed = read("../piggy-mobile/app/unclaimed.tsx");
     expect(home).toContain('import { Ionicons } from "@expo/vector-icons"');
     expect(home).toContain("styles.hero");
     expect(home).toContain("一鍵複製倉庫地址");
@@ -109,6 +110,11 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(shipmentDetail).toContain("appData.shipmentDetail(shipmentId)");
     expect(shipmentDetail).toContain("Print.printToFileAsync");
     expect(shipmentDetail).toContain("不會包含收件電話、完整地址、付款憑證或身分資料");
+    expect(unclaimed).toContain('name="barcode-outline"');
+    expect(unclaimed).toContain("appData.searchUnclaimed(trackingNumber)");
+    expect(unclaimed).toContain("appData.claimUnclaimed(pkg.id)");
+    expect(unclaimed).toContain("appData.submitClaimInfo");
+    expect(unclaimed).toContain("LINE 與通知中心提醒");
   });
 
   it("管理端工作台與倉庫掃碼入口使用原生圖示且維持作業路由", () => {
