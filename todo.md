@@ -3265,9 +3265,11 @@
 - [x] V174 雙 App 根路由加入全域 ErrorBoundary 與中文化復原畫面，允許使用者重新載入本機畫面並保留現有 SecureStore token、OTA 與原生導航流程
 - [x] V175 客戶端 App 會員中心加入「帳號與資料刪除」入口，開啟既有公開 HTTPS 刪除申請頁並明確說明不會在 App 端直接刪除帳號或資料
 - [x] V176 客戶端 App 會員中心補齊既有 Email／LINE 通知偏好開關，沿用 user-bound 個人資料更新白名單並明確提示 LINE 推播仍須保持 LINE 綁定
-- [ ] V178 補齊使用者生成內容安全控制：客戶端社群筆記提供檢舉內容／封鎖使用者入口；管理端提供待審核內容工作台與下架處理；所有操作具使用者綁定、管理權限、稽核紀錄與 Vitest 回歸
+- [x] V178 補齊使用者生成內容安全控制：客戶端社群筆記提供檢舉內容／封鎖使用者入口；管理端提供待審核內容工作台與下架處理；所有操作具使用者綁定、管理權限、稽核紀錄與 Vitest 回歸
 - [x] V178 已完成檢舉／封鎖／下架／管理端結案的跨端實作、Drizzle 非破壞性 migration 生成、15 項 Vitest、三端 TypeScript 與雙 App Android／iOS bundle 驗證
-- [ ] V178 production rollout：取得使用者明確認可後，將 `0021_silly_living_tribunal.sql` 套用至 production PostgreSQL，部署後端與雙 App 更新，然後才在 IARC 問卷據實宣告具備使用者內容檢舉、封鎖與管理審核控制
+- [x] V178 production rollout：取得使用者明確認可後，將 `0021_silly_living_tribunal.sql` 套用至 production PostgreSQL，部署後端與雙 App 更新，然後才在 IARC 問卷據實宣告具備使用者內容檢舉、封鎖與管理審核控制
+- [x] V178 production 後端部署 `dep-da1v483qmmms73efeb9g`、production content safety schema migration 與雙 App production OTA（客戶端 `9d797272-2277-4b63-aedf-a0fa01ccd3a1`；管理端 `f96220e9-66e7-4c46-be48-5dec58f5c1c5`）均已成功完成
+- [ ] V178 實機驗收：在客戶端建立或查看社群筆記後驗證檢舉與封鎖作者；在管理端驗證待審核檢舉、下架與結案流程，確認 OTA 已自動套用
 - [x] V178 建立並驗證 `db:ensure:production-content-safety` 受控指令：明確認可字串、拒絕 staging、強制 TLS、單一 transaction 與冪等 schema 建立
 - [ ] V178 觸發正式 Render 部署、套用內容安全 migration、發布客戶端與管理端 production OTA，並驗證檢舉、封鎖及管理端結案流程
-- [ ] V178 功能正式生效後完成 IARC 使用者內容安全問卷，據實聲明使用者內容不是主要內容、未分享裸露／暴力內容，且具檢舉、封鎖與管理審核控制
+- [x] V178 功能正式生效後完成 IARC 使用者內容安全問卷，據實聲明使用者內容不是主要內容、未分享裸露／暴力內容，且具檢舉、封鎖與管理審核控制
