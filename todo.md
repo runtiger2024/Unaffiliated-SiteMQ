@@ -1646,10 +1646,12 @@
 - [x] 全站所有顯示計費類型的地方改用中文顯示（倉庫查找、客戶包裹分箱與集運費用預覽均改用共用映射；V95 專屬 3 項、TypeScript 與完整 116 檔／1,310 項通過、1 檔／1 項跳過；staging dep-d9vvvjjl550s73c8pefg live，僅有 0 筆含 billingCategory 的既有資料，故保留零寫入驗收）
 
 #### 功能 3：付款管理詳細資訊
-- [ ] DB：`listPayments` 加入 JOIN users 取得會員名稱、Email
-- [ ] DB：`listPayments` 加入相關單號（shipmentNo 或 transactionId）
-- [ ] 前端：AdminPayments.tsx 顯示會員資訊、付款方式、相關單號等詳細資訊
-- [ ] 前端：加入搜尋（依會員名稱/Email）和日期範圍篩選
+- [x] DB：`listPayments` 加入 JOIN users 取得會員名稱、Email（V220 驗證 users JOIN 與 userName／userEmail 回傳）
+- [x] DB：`listPayments` 加入相關單號（shipmentNo 或 transactionId）（V220 驗證 shipment JOIN 與 shipmentNo 回傳）
+- [x] 前端：AdminPayments.tsx 顯示會員資訊、付款方式、相關單號等詳細資訊（V220 驗證財務工作台會員、付款與憑證資訊入口）
+- [x] 前端：加入搜尋（依會員名稱/Email）和日期範圍篩選（V220 驗證 search、status、startDate／endDate 伺服器端條件）
+- [x] V220 驗證付款清單以 users／shipments JOIN 呈現會員、付款方式與集運單號，並保留關鍵字、狀態與日期區間篩選
+- [x] V220 建立付款清單資料完整性 Vitest 契約，確認財務工作台付款、退款與憑證操作不受影響（完整 Vitest 230 檔通過、2 檔跳過、1,601 項通過）
 
 #### 功能 4：列印改用 react-to-print
 - [x] 安裝 `react-to-print` 套件
