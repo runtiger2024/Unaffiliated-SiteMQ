@@ -82,13 +82,14 @@ describe("AdminSettings - LINE official URL", () => {
     expect(content).toContain("companyInfo?.lineOfficialUrl");
   });
 
-  it("should use lineOfficialUrl in LineFloatingButton", () => {
+  it("should use the specified official LINE URL in LineFloatingButton", () => {
     const content = readFileSync(
       path.resolve(__dirname, "../client/src/components/LineFloatingButton.tsx"),
       "utf-8"
     );
-    expect(content).toContain("config?.lineOfficialUrl");
-    expect(content).toContain("trpc.calculator.config.useQuery()");
+    expect(content).toContain('const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f"');
+    expect(content).toContain("const lineUrl = LINE_OFFICIAL_URL");
+    expect(content).toContain('window.open(lineUrl, "_blank", "noopener,noreferrer")');
   });
 });
 

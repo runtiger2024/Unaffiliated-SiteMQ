@@ -4,7 +4,6 @@ import { readFileSync } from "fs";
 import { resolve } from "path";
 
 const packagesRouterSrc = readFileSync(resolve(__dirname, "routers/admin/packages.ts"), "utf-8");
-const calcRouterSrc = readFileSync(resolve(__dirname, "routers/calculator.ts"), "utf-8");
 const dbSrc = readFileSync(resolve(__dirname, "db.ts"), "utf-8");
 const homeSrc = readFileSync(resolve(__dirname, "../client/src/pages/Home.tsx"), "utf-8");
 const appSrc = readFileSync(resolve(__dirname, "../client/src/App.tsx"), "utf-8");
@@ -36,10 +35,10 @@ describe("V58：倉庫資訊與 LINE 浮動按鈕", () => {
     expect(homeSrc).toContain("config?.warehouseInfo");
   });
 
-  it("LINE 浮動按鈕由 calculator.config 讀取官方帳號網址並全站掛載", () => {
-    expect(lineFloatingSrc).toContain("lineOfficialUrl");
+  it("LINE 浮動按鈕使用指定官方帳號網址並全站掛載", () => {
+    expect(lineFloatingSrc).toContain('const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f"');
     expect(appSrc).toContain("LineFloatingButton");
-    expect(calcRouterSrc).toContain("lineOfficialUrl");
+    expect(lineFloatingSrc).toContain('rel="noopener noreferrer"');
   });
 });
 

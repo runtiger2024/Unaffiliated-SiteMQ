@@ -1185,6 +1185,8 @@
 - [x] 移除 Manus 帳號登入選項（V222 已移除未被引用的客戶可見 ManusDialog 舊版元件）
 - [x] V222 移除網站客戶可見的 ManusDialog 登入元件與舊版文案，確認登入入口僅保留 LINE、Google 與 Apple 身份流程
 - [x] V222 建立登入入口 Vitest 契約，驗證客戶端與網站不顯示 Manus 登入，且 LINE／Google／Apple 流程仍存在（完整 Vitest 232 檔通過、2 檔跳過、1,607 項通過）
+- [x] V223 網站全域新增可拖曳 LINE 官方帳號圓形入口，使用 https://lin.ee/Z7Tv87f 並提供安全開啟、鍵盤可用性與拖曳後點擊保護
+- [x] V223 建立 LINE 全域入口 Vitest 契約，驗證網站與雙原生 App 皆使用正確連結，且原生外殼持續掛載浮動按鈕（完整 Vitest 233 檔通過、2 檔跳過、1,609 項通過）
 
 ### Render 部署設定
 - [ ] 建立 render.yaml（Web Service + 環境變數定義）

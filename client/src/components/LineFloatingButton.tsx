@@ -1,16 +1,16 @@
 import { useRef, useState, useEffect, useCallback } from "react";
-import { trpc } from "@/lib/trpc";
+
+const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
 
 /**
  * LineFloatingButton
  * A draggable floating button that links to the LINE official account.
  * - Positioned at bottom-right by default
  * - Draggable anywhere on screen
- * - Only renders if lineOfficialUrl is configured
+ * - Uses the official LINE account URL consistently across web and native apps
  */
 export default function LineFloatingButton() {
-  const { data: config } = trpc.calculator.config.useQuery();
-  const lineUrl = config?.lineOfficialUrl;
+  const lineUrl = LINE_OFFICIAL_URL;
 
   const btnRef = useRef<HTMLAnchorElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -65,7 +65,7 @@ export default function LineFloatingButton() {
     e.preventDefault();
   }, [lineUrl]);
 
-  if (!lineUrl || !pos) return null;
+  if (!pos) return null;
 
   return (
     <a
