@@ -2781,7 +2781,7 @@
 ## Staging service 建立（已核准）
 - [x] 新增 STAGING_MODE 與外部副作用統一護欄
 - [x] 在 staging 封鎖 LINE、Email、綠界、藍新、豐收款與電子發票的真實外部請求
-- [ ] 將 cookie、APP_URL、Cloudinary 與管理員驗證隔離為 staging 專用設定（建立服務時設定）
+- [x] 將 cookie、APP_URL、Cloudinary 與管理員驗證隔離為 staging 專用設定（建立服務時設定）（V78–V80 與 staging Cloudinary 憑證驗收完成；staging URL、host-only cookie、`staging/` 前綴與白名單管理員均受護欄保護）
 - [x] 新增 staging 安全回歸測試並通過完整測試與正式建置驗證
 - [x] 使用新的短期 Render API Key 建立 runpiggy-staging，僅連接隔離 DB（srv-d9umberm8hqs73d39kdg；auto-deploy 已關閉）
 - [x] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用（V80 部署 live；health 200；白名單管理員登入與管理儀表板正常）
