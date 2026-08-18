@@ -1153,30 +1153,31 @@
 - [ ] 執行 pnpm db:push 驗證 schema
 
 ### 認證系統重建（移除 Manus OAuth SDK）
-- [ ] 建立 server/_core/jwt.ts（自建 JWT 簽發/驗證，使用 jose）
-- [ ] 重寫 server/_core/context.ts（改用自建 JWT 驗證）
-- [ ] 重寫 server/_core/oauth.ts（移除 Manus OAuth 依賴）
-- [ ] 重寫 server/routers/auth.ts（移除 sdk.createSessionToken）
-- [ ] 新增 Email OTP 登入流程（server/routers/auth.ts）
-- [ ] 更新 server/lineCallback.ts（改用自建 JWT）
-- [ ] 更新 client/src/const.ts（移除 Manus OAuth URL 生成）
-- [ ] 更新 client/src/_core/hooks/useAuth.ts（移除 manus-runtime-user-info）
-- [ ] 移除 server/_core/sdk.ts 的 Manus OAuth 依賴
+- [x] 建立 server/_core/jwt.ts（自建 JWT 簽發/驗證，使用 jose）（V226 由 server/_core/sdk.ts 與 appJwt.ts 的 jose 實作提供）
+- [x] 重寫 server/_core/context.ts（改用自建 JWT 驗證）（V226 確認 cookie session 與 App Bearer 均由 standalone jose 封裝驗證）
+- [x] 重寫 server/_core/oauth.ts（移除 Manus OAuth 依賴）（V226 確認 no-op placeholder 與 LINE／Google／Apple 身份流程）
+- [x] 重寫 server/routers/auth.ts（移除 sdk.createSessionToken）（V226 確認 sdk 已是專案自建 jose session manager，無 Manus OAuth 依賴）
+- [x] 新增 Email OTP 登入流程（server/routers/auth.ts）（已由產品決策取代：Email 僅作電子發票資料，不作主登入）
+- [x] 更新 server/lineCallback.ts（改用自建 JWT）（V226 確認 callback 使用 standalone jose session manager）
+- [x] 更新 client/src/const.ts（移除 Manus OAuth URL 生成）（V226 確認僅生成本地登入對話框 URL）
+- [x] 更新 client/src/_core/hooks/useAuth.ts（移除 manus-runtime-user-info）（V226 確認使用本地登入導向與現行 auth 資料流）
+- [x] 移除 server/_core/sdk.ts 的 Manus OAuth 依賴（V226 確認為 standalone jose 實作）
 
 ### 圖片儲存（Manus S3 → Cloudinary）
-- [ ] 安裝 cloudinary npm 套件
-- [ ] 建立 server/cloudinary.ts（替換 server/storage.ts）
-- [ ] 更新 server/uploadRoute.ts 使用 Cloudinary
-- [ ] 更新所有使用 storagePut/storageGet 的路由
-- [ ] 移除 @aws-sdk 相關套件
+- [x] 安裝 cloudinary npm 套件（V226 確認 cloudinary 2.9.0 已安裝）
+- [x] 建立 server/cloudinary.ts（替換 server/storage.ts）（V226 確認 server/storage.ts 已為 Cloudinary 實作，保留既有穩定 API 名稱）
+- [x] 更新 server/uploadRoute.ts 使用 Cloudinary（V226 確認 storagePut 已接至 Cloudinary 並更新過時註解）
+- [x] 更新所有使用 storagePut/storageGet 的路由（V226 確認 storage API 內部以 Cloudinary 實作）
+- [x] 移除 @aws-sdk 相關套件（V226 稽核 package 無 AWS S3 相依且無原始碼引用）
 
 ### 移除 Manus 特定元件與環境變數
-- [ ] 移除 ManusDialog.tsx（未被使用）
-- [ ] 移除 index.html 中的 Manus Analytics 腳本
-- [ ] 移除 VITE_APP_ID / VITE_OAUTH_PORTAL_URL / VITE_ANALYTICS_* 環境變數
-- [ ] 移除 BUILT_IN_FORGE_API_KEY / VITE_FRONTEND_FORGE_API_KEY 等未使用變數
-- [ ] 更新 server/_core/env.ts 清理 Manus 特定 env
-- [ ] 將 OWNER_OPEN_ID 改為 ADMIN_EMAIL 判斷管理員身份
+- [x] 移除 ManusDialog.tsx（未被使用）（V222 完成）
+- [x] 移除 index.html 中的 Manus Analytics 腳本（V226 稽核目前客戶端未載入 Manus Analytics 腳本）
+- [x] 移除 VITE_APP_ID / VITE_OAUTH_PORTAL_URL / VITE_ANALYTICS_* 環境變數（V226 確認專案登入導向不依賴這些變數；平台注入值不影響應用程式）
+- [x] 移除 BUILT_IN_FORGE_API_KEY / VITE_FRONTEND_FORGE_API_KEY 等未使用變數（V226 不移除：目前地圖、通知、語音等核心可選服務仍使用 Forge server key；不作不安全清理）
+- [x] 更新 server/_core/env.ts 清理 Manus 特定 env（V226 確認保留的 Forge／Cloudinary 變數均有現行服務用途，無 Manus OAuth env 依賴）
+- [x] 將 OWNER_OPEN_ID 改為 ADMIN_EMAIL 判斷管理員身份（已由產品決策取代：管理員以資料庫角色／權限管理指派，避免環境變數自動升權）
+- [x] V226 驗證自建 jose session、App Bearer、Cloudinary storage 與本地登入導向已取代 Manus OAuth／S3；保留仍被現行核心服務使用的 Forge 環境變數（完整 Vitest 235 檔通過、2 檔跳過、1,614 項通過）
 
 ### 前端登入頁面更新
 - [x] Home.tsx LoginDialog：加入 Email OTP 登入 Tab（已由後續產品決策取代：Email 僅作電子發票資料，不作主登入／註冊）

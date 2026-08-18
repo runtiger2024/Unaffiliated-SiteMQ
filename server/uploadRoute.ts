@@ -1,7 +1,7 @@
 /**
  * File upload endpoint: POST /api/upload
  * Accepts multipart/form-data with field name "file" (max 10MB)
- * Returns { url, key } after uploading to S3 via storagePut
+ * Returns { url, key } after uploading to Cloudinary via storagePut
  * Requires authentication via sdk.authenticateRequest
  */
 import { Router } from "express";
