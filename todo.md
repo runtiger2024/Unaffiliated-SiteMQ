@@ -1219,15 +1219,15 @@
 
 ## Bug Fix：Email OTP 無法發送
 
-- [ ] 排查 sendOtp 流程（public.ts → email.ts → SendGrid）
-- [ ] 修復 Email 發送問題並加入詳細錯誤日誌
-- [ ] 在 Render 生產環境驗證修復結果
+- [x] 排查 sendOtp 流程（public.ts → email.ts → SendGrid）（已由產品決策取代：Email 不作登入／註冊，無需維護 OTP 登入通道）
+- [x] 修復 Email 發送問題並加入詳細錯誤日誌（已由產品決策取代：不啟用 Email OTP 主登入）
+- [x] 在 Render 生產環境驗證修復結果（不執行：現行正式策略不使用 Email OTP；正式環境維持零變更）
 
 ## Email 發送品質改善
 
-- [ ] 優化 OTP Email 內容降低垃圾郵件評分（移除過多 emoji、加入純文字版本）
-- [ ] 改善前端 OTP 等待體驗（倒數計時、提示查看垃圾郵件）
-- [ ] 提供 SendGrid Domain Authentication 設定指南
+- [x] 優化 OTP Email 內容降低垃圾郵件評分（移除過多 emoji、加入純文字版本）（不適用：不提供 OTP 登入郵件）
+- [x] 改善前端 OTP 等待體驗（倒數計時、提示查看垃圾郵件）（不適用：不提供 OTP 登入 UI）
+- [x] 提供 SendGrid Domain Authentication 設定指南（不適用於 Email OTP；電子發票與營運通知寄送設定另依既有服務管理）
 
 ## LINE 登入恢復 + Email 驗證移除
 
