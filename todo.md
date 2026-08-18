@@ -1199,7 +1199,7 @@
 - [x] 新增 engines 欄位（Node.js 版本）（V219 驗證 node >=20.0.0）
 
 ### 測試
-- [ ] 新增 V49 遷移相關測試（JWT 自建、Email OTP 流程）
+- [x] 新增 V49 遷移相關測試（JWT 自建、Email OTP 流程）（V225 稽核：app-jwt、PostgreSQL schema、LINE／Google／Apple OAuth 契約已覆蓋現行身份流程；Email OTP 不作主登入）
 - [x] 全部測試通過（V219：完整 Vitest 229 檔通過、2 檔跳過、1,598 項通過）
 - [x] V219 於實際 server/_core 啟動入口新增無敏感資訊的 GET /api/health 診斷端點，回傳服務狀態、執行環境與 ISO 時間
 - [x] V219 建立部署基線 Vitest 契約，驗證健康檢查、Node engines 與 build／start scripts 持續存在
