@@ -2,20 +2,22 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import {
-  listPublishedNotes, getNoteById, createNote, updateNote,
+  getNoteById, createNote, updateNote,
   toggleNoteLike, getUserNoteLikes, listComments, createComment, deleteComment,
 } from "../db";
+import { blockUser, createContentReport, getCommentById, listBlockedUserIds, listPublishedNotes, unblockUser } from "../db/content";
 
 export const notesRouter = router({
   list: publicProcedure
     .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(50).default(10), category: z.string().optional() }))
-    .query(({ input }) => listPublishedNotes(input)),
+    .query(async ({ ctx, input }) => listPublishedNotes({ ...input, excludedUserIds: ctx.user ? await listBlockedUserIds(ctx.user.id) : undefined })),
 
   getById: publicProcedure
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const note = await getNoteById(input.id);
       if (!note || !note.isPublished) throw new TRPCError({ code: "NOT_FOUND", message: "筆記不存在" });
+      if (ctx.user && note.userId && (await listBlockedUserIds(ctx.user.id)).includes(note.userId)) throw new TRPCError({ code: "NOT_FOUND", message: "筆記不存在" });
       const noteComments = await listComments({ noteId: input.id });
       return { ...note, comments: noteComments };
     }),
@@ -67,11 +69,31 @@ export const notesRouter = router({
 
   myLikes: protectedProcedure.query(({ ctx }) => getUserNoteLikes(ctx.user.id)),
 
+  report: protectedProcedure
+    .input(z.object({ targetType: z.enum(["note", "comment"]), targetId: z.number().int().positive(), reason: z.enum(["inappropriate", "harassment", "spam", "privacy", "other"]), details: z.string().max(500).optional() }))
+    .mutation(async ({ ctx, input }) => {
+      const target = input.targetType === "note" ? await getNoteById(input.targetId) : await getCommentById(input.targetId);
+      if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "內容不存在" });
+      if (target.userId === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "不能檢舉自己的內容" });
+      const id = await createContentReport({ ...input, reporterId: ctx.user.id });
+      return { id };
+    }),
+
+  blockUser: protectedProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    await blockUser(ctx.user.id, input.userId);
+    return { success: true };
+  }),
+  unblockUser: protectedProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
+    await unblockUser(ctx.user.id, input.userId);
+    return { success: true };
+  }),
+  blockedUsers: protectedProcedure.query(({ ctx }) => listBlockedUserIds(ctx.user.id)),
+
   // Comments
   comments: router({
     list: publicProcedure
       .input(z.object({ noteId: z.number().optional(), newsId: z.number().optional() }))
-      .query(({ input }) => listComments(input)),
+      .query(async ({ ctx, input }) => listComments({ ...input, excludedUserIds: ctx.user ? await listBlockedUserIds(ctx.user.id) : undefined } as any)),
 
     create: protectedProcedure
       .input(

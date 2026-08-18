@@ -1,4 +1,4 @@
-import { eq, and, desc, asc, sql, like, or, count } from "drizzle-orm";
+import { eq, and, desc, asc, sql, like, or, count, notInArray } from "drizzle-orm";
 import {
   news,
   faqs,
@@ -11,6 +11,8 @@ import {
   recipients,
   notifications,
   users,
+  userBlocks,
+  contentReports,
 } from "../../drizzle/schema";
 import { getDb } from "./core";
 
@@ -177,6 +179,7 @@ export async function listPublishedNotes(opts?: {
   page?: number;
   limit?: number;
   category?: string;
+  excludedUserIds?: number[];
 }) {
   const db = await getDb();
   if (!db) return { data: [], total: 0 };
@@ -184,6 +187,7 @@ export async function listPublishedNotes(opts?: {
     limit = opts?.limit ?? 20;
   const conds = [eq(userNotes.isPublished, true)];
   if (opts?.category) conds.push(eq(userNotes.category, opts.category));
+  if (opts?.excludedUserIds?.length) conds.push(notInArray(userNotes.userId, opts.excludedUserIds));
   const [data, tot] = await Promise.all([
     db
       .select()
@@ -255,12 +259,14 @@ export async function getUserNoteLikes(userId: number) {
 }
 
 // ─── Comments ───
-export async function listComments(opts: { noteId?: number; newsId?: number }) {
+export async function listComments(opts: { noteId?: number; newsId?: number; excludedUserIds?: number[] }) {
   const db = await getDb();
   if (!db) return [];
   const conds: any[] = [];
   if (opts.noteId) conds.push(eq(comments.noteId, opts.noteId));
   if (opts.newsId) conds.push(eq(comments.newsId, opts.newsId));
+  conds.push(eq(comments.isHidden, false));
+  if (opts.excludedUserIds?.length) conds.push(notInArray(comments.userId, opts.excludedUserIds));
   if (conds.length === 0) return [];
   return db
     .select()
@@ -291,6 +297,69 @@ export async function deleteComment(id: number, userId: number) {
   await db
     .delete(comments)
     .where(and(eq(comments.id, id), eq(comments.userId, userId)));
+}
+
+export async function getCommentById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(comments).where(eq(comments.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function listBlockedUserIds(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select({ blockedUserId: userBlocks.blockedUserId }).from(userBlocks).where(eq(userBlocks.userId, userId));
+  return rows.map((row) => row.blockedUserId);
+}
+
+export async function blockUser(userId: number, blockedUserId: number) {
+  if (userId === blockedUserId) throw new Error("不能封鎖自己");
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  await db.insert(userBlocks).values({ userId, blockedUserId }).onConflictDoNothing();
+}
+
+export async function unblockUser(userId: number, blockedUserId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.delete(userBlocks).where(and(eq(userBlocks.userId, userId), eq(userBlocks.blockedUserId, blockedUserId)));
+}
+
+export async function createContentReport(data: { reporterId: number; targetType: "note" | "comment"; targetId: number; reason: string; details?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const [row] = await db.insert(contentReports).values(data).onConflictDoNothing().returning({ id: contentReports.id });
+  if (row) return row.id;
+  const existing = await db.select({ id: contentReports.id }).from(contentReports).where(and(eq(contentReports.reporterId, data.reporterId), eq(contentReports.targetType, data.targetType), eq(contentReports.targetId, data.targetId))).limit(1);
+  return existing[0]?.id ?? 0;
+}
+
+export async function listContentReports(opts: { page?: number; limit?: number; status?: string } = {}) {
+  const db = await getDb();
+  if (!db) return { data: [], total: 0 };
+  const page = opts.page ?? 1, limit = opts.limit ?? 30;
+  const where = opts.status ? eq(contentReports.status, opts.status) : undefined;
+  const [data, totalRows] = await Promise.all([
+    db.select().from(contentReports).where(where).orderBy(asc(contentReports.status), desc(contentReports.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(contentReports).where(where),
+  ]);
+  return { data, total: totalRows[0]?.count ?? 0 };
+}
+
+export async function resolveContentReport(input: { id: number; reviewedBy: number; action: "remove" | "dismiss"; resolutionNote?: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const rows = await db.select().from(contentReports).where(eq(contentReports.id, input.id)).limit(1);
+  const report = rows[0];
+  if (!report) throw new Error("檢舉不存在");
+  if (report.status !== "pending") throw new Error("此檢舉已處理");
+  if (input.action === "remove") {
+    if (report.targetType === "note") await db.update(userNotes).set({ isPublished: false, updatedAt: new Date() }).where(eq(userNotes.id, report.targetId));
+    else await db.update(comments).set({ isHidden: true, moderationReason: input.resolutionNote ?? "違反社群規範", updatedAt: new Date() }).where(eq(comments.id, report.targetId));
+  }
+  await db.update(contentReports).set({ status: input.action === "remove" ? "resolved" : "dismissed", reviewedBy: input.reviewedBy, reviewedAt: new Date(), resolutionNote: input.resolutionNote ?? null }).where(eq(contentReports.id, input.id));
+  return report;
 }
 
 // ─── Furniture Orders ───

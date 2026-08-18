@@ -550,6 +550,8 @@ export const comments = pgTable(
     newsId: integer("newsId"),
     parentId: integer("parentId"),
     likeCount: integer("likeCount").default(0).notNull(),
+    isHidden: boolean("isHidden").default(false).notNull(),
+    moderationReason: text("moderationReason"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
@@ -582,7 +584,48 @@ export const commentLikes = pgTable(
 
 export type CommentLike = typeof commentLikes.$inferSelect;
 
-// ─── 20. LINE Broadcasts ───
+// ─── 20. User Blocks (社群封鎖) ───
+export const userBlocks = pgTable(
+  "user_blocks",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("userId").notNull(),
+    blockedUserId: integer("blockedUserId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("userBlocks_user_blocked_unique").on(t.userId, t.blockedUserId),
+    index("userBlocks_userId_idx").on(t.userId),
+    index("userBlocks_blockedUserId_idx").on(t.blockedUserId),
+  ]
+);
+export type UserBlock = typeof userBlocks.$inferSelect;
+
+// ─── 21. Content Reports (使用者內容檢舉) ───
+export const contentReports = pgTable(
+  "content_reports",
+  {
+    id: serial("id").primaryKey(),
+    reporterId: integer("reporterId").notNull(),
+    targetType: varchar("targetType", { length: 16 }).notNull(),
+    targetId: integer("targetId").notNull(),
+    reason: varchar("reason", { length: 32 }).notNull(),
+    details: text("details"),
+    status: varchar("status", { length: 16 }).default("pending").notNull(),
+    reviewedBy: integer("reviewedBy"),
+    reviewedAt: timestamp("reviewedAt"),
+    resolutionNote: text("resolutionNote"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("contentReports_reporter_target_unique").on(t.reporterId, t.targetType, t.targetId),
+    index("contentReports_status_createdAt_idx").on(t.status, t.createdAt),
+    index("contentReports_target_idx").on(t.targetType, t.targetId),
+  ]
+);
+export type ContentReport = typeof contentReports.$inferSelect;
+
+// ─── 22. LINE Broadcasts ───
 export const lineBroadcasts = pgTable(
   "line_broadcasts",
   {

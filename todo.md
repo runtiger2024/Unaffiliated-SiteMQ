@@ -3265,3 +3265,6 @@
 - [x] V174 雙 App 根路由加入全域 ErrorBoundary 與中文化復原畫面，允許使用者重新載入本機畫面並保留現有 SecureStore token、OTA 與原生導航流程
 - [x] V175 客戶端 App 會員中心加入「帳號與資料刪除」入口，開啟既有公開 HTTPS 刪除申請頁並明確說明不會在 App 端直接刪除帳號或資料
 - [x] V176 客戶端 App 會員中心補齊既有 Email／LINE 通知偏好開關，沿用 user-bound 個人資料更新白名單並明確提示 LINE 推播仍須保持 LINE 綁定
+- [ ] V178 補齊使用者生成內容安全控制：客戶端社群筆記提供檢舉內容／封鎖使用者入口；管理端提供待審核內容工作台與下架處理；所有操作具使用者綁定、管理權限、稽核紀錄與 Vitest 回歸
+- [x] V178 已完成檢舉／封鎖／下架／管理端結案的跨端實作、Drizzle 非破壞性 migration 生成、15 項 Vitest、三端 TypeScript 與雙 App Android／iOS bundle 驗證
+- [ ] V178 production rollout：取得使用者明確認可後，將 `0021_silly_living_tribunal.sql` 套用至 production PostgreSQL，部署後端與雙 App 更新，然後才在 IARC 問卷據實宣告具備使用者內容檢舉、封鎖與管理審核控制

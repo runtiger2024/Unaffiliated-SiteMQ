@@ -48,6 +48,7 @@ import {
   listAllNotes, deleteNote, updateNote, getNoteById,
   listLinePushTemplates, upsertLinePushTemplate, deleteLinePushTemplate,
 } from "../../db";
+import { listContentReports, resolveContentReport } from "../../db/content";
 import { sendLinePush, writePushLog } from "../../linePush";
 import { sendEmail } from "../../services/email";
 import { testCloudinaryConnection } from "../../storage";
@@ -446,6 +447,19 @@ export const adminRouter = router({
       await createActivityLog({ action: "ADMIN_DELETE_NOTE", targetId: String(input.id), details: "", userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
       return { success: true };
     }),
+  }),
+
+  contentSafety: router({
+    listReports: adminProcedure
+      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(30), status: z.enum(["pending", "resolved", "dismissed"]).optional() }))
+      .query(({ input }) => listContentReports(input)),
+    resolveReport: adminProcedure
+      .input(z.object({ id: z.number().int().positive(), action: z.enum(["remove", "dismiss"]), resolutionNote: z.string().max(500).optional() }))
+      .mutation(async ({ ctx, input }) => {
+        const report = await resolveContentReport({ ...input, reviewedBy: ctx.user.id });
+        await createActivityLog({ action: "RESOLVE_CONTENT_REPORT", targetId: String(input.id), details: `target:${report.targetType}:${report.targetId};action:${input.action};note:${input.resolutionNote ?? ""}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        return { success: true };
+      }),
   }),
 
   // ─── Cloudinary ───
