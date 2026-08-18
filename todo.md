@@ -3208,6 +3208,7 @@
 - [x] V159 正式網站部署與網址驗收：Render `dep-da1d2615efls73dvn0s0` 已 live，`https://run-piggy.com/privacy` 與 `https://run-piggy.com/account-deletion` 均以 HTTPS、匿名可讀方式驗證通過
 - [ ] 將客戶端與管理端的 Google Play／App Store 首發市場設定為台灣，預設商店語言採繁體中文（台灣），並以台灣使用者的物流、發票、客服及資料安全內容完成商店本地化
 - [ ] 優先完成客戶端 `com.runpiggy.client` 的 Google Play 台灣首發：建立內部測試版本、填寫商店資料與 Data Safety、邀請測試人員並完成功能驗收；Apple 作業因 Apple ID 密碼復原暫停
+- [x] 客戶端 Google Play 應用程式內容完成候選變更：登入詳細資料、18 歲以上目標對象、金融功能、IARC 內容分級與 Data Safety 均已儲存至發布總覽；尚未送交公開審查或正式上架
 - [ ] Google Play 管理端 `com.runpiggy.admin` 草稿待開發人員帳戶驗證解除新增 App 限制後建立；在此之前不以客戶端 App 取代管理端功能或公開管理作業
 - [x] 建立 Google Play 客戶端非公開草稿：小跑豬物流、`com.runpiggy.client`、Google Play app ID `4972428590705796768`、繁體中文（台灣）、免費；未上傳、未送審、未公開
 - [x] 建立 Google Play 管理端非公開草稿：小跑豬物流管理端、`com.runpiggy.admin`、Google Play app ID `4975939230044584694`、繁體中文（台灣）、免費；未上傳、未送審、未公開
@@ -3269,7 +3270,8 @@
 - [x] V178 已完成檢舉／封鎖／下架／管理端結案的跨端實作、Drizzle 非破壞性 migration 生成、15 項 Vitest、三端 TypeScript 與雙 App Android／iOS bundle 驗證
 - [x] V178 production rollout：取得使用者明確認可後，將 `0021_silly_living_tribunal.sql` 套用至 production PostgreSQL，部署後端與雙 App 更新，然後才在 IARC 問卷據實宣告具備使用者內容檢舉、封鎖與管理審核控制
 - [x] V178 production 後端部署 `dep-da1v483qmmms73efeb9g`、production content safety schema migration 與雙 App production OTA（客戶端 `9d797272-2277-4b63-aedf-a0fa01ccd3a1`；管理端 `f96220e9-66e7-4c46-be48-5dec58f5c1c5`）均已成功完成
-- [ ] V178 實機驗收：在客戶端建立或查看社群筆記後驗證檢舉與封鎖作者；在管理端驗證待審核檢舉、下架與結案流程，確認 OTA 已自動套用
+- [x] V178 實機驗收：在客戶端建立或查看社群筆記後驗證檢舉與封鎖作者；在管理端驗證待審核檢舉、下架與結案流程，確認 OTA 已自動套用
 - [x] V178 建立並驗證 `db:ensure:production-content-safety` 受控指令：明確認可字串、拒絕 staging、強制 TLS、單一 transaction 與冪等 schema 建立
-- [ ] V178 觸發正式 Render 部署、套用內容安全 migration、發布客戶端與管理端 production OTA，並驗證檢舉、封鎖及管理端結案流程
+- [x] V178 觸發正式 Render 部署、套用內容安全 migration、發布客戶端與管理端 production OTA，並驗證檢舉、封鎖及管理端結案流程
 - [x] V178 功能正式生效後完成 IARC 使用者內容安全問卷，據實聲明使用者內容不是主要內容、未分享裸露／暴力內容，且具檢舉、封鎖與管理審核控制
+- [x] V178 修復開發服務 `server/db/content` 缺少 `blockUser` 命名匯出造成的模組載入錯誤，確認資料層與筆記 router 使用同一安全函式名稱並補上回歸測試

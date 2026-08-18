@@ -21,6 +21,14 @@ describe("V178 使用者內容安全契約", () => {
     expect(router).toContain("不能檢舉自己的內容");
   });
 
+  it("筆記 router 與內容資料層維持 blockUser 命名匯出契約", () => {
+    const router = read("server/routers/notes.ts");
+    const content = read("server/db/content.ts");
+    expect(router).toContain('from "../db/content"');
+    expect(content).toContain("export async function blockUser(");
+    expect(content).toContain("export async function unblockUser(");
+  });
+
   it("管理端內容安全結案具 adminProcedure 與活動日誌，原生端有檢舉、封鎖及下架入口", () => {
     const admin = read("server/routers/admin/index.ts");
     const mobile = read("../piggy-mobile/app/notes.tsx");
