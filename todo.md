@@ -2613,11 +2613,11 @@
 
 ## V63 包裹認領流程修復（S71352550666）
 
-- [ ] 深度檢閱 searchUnclaimed / claim / submitClaimInfo 流程
-- [ ] 找出管理端模擬登入後無法完成認領的根本原因
-- [ ] 修復認領流程問題
-- [ ] 撰寫 Vitest 測試
-- [ ] 存檔 Checkpoint
+- [x] 深度檢閱 searchUnclaimed / claim / submitClaimInfo 流程（V228 稽核；現行 App API、資料層、管理端 claims 與客戶端 unclaimed 頁均有入口）
+- [x] 找出管理端模擬登入後無法完成認領的根本原因（V63 已定位認領後狀態與補件要求不一致）
+- [x] 修復認領流程問題（V63／V65 將認領轉為 PENDING_INFO、保留 claimReviewStatus 與原子 WHERE 條件）
+- [x] 撰寫 Vitest 測試（V63、V65、V208 契約已覆蓋查詢、認領、補件、審核與通知）
+- [x] 存檔 Checkpoint（V208 已保存相關原生流程；V228 稽核確認維持可用）
 
 ## V64 商品連結顯示功能
 
