@@ -30,6 +30,7 @@ describe("V180 跨平台視覺系統契約", () => {
     const notes = read("../piggy-mobile/app/notes.tsx");
     const furniture = read("../piggy-mobile/app/furniture.tsx");
     const referral = read("../piggy-mobile/app/referral.tsx");
+    const shipmentCreate = read("../piggy-mobile/app/shipment-create.tsx");
     expect(home).toContain('import { Ionicons } from "@expo/vector-icons"');
     expect(home).toContain("styles.hero");
     expect(home).toContain("一鍵複製倉庫地址");
@@ -60,6 +61,9 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(referral).toContain("gift-outline");
     expect(referral).toContain("appData.referralShareLink");
     expect(referral).toContain("appData.useReferralCode");
+    expect(shipmentCreate).toContain('name="receipt-outline"');
+    expect(shipmentCreate).toContain("previewShipment");
+    expect(shipmentCreate).toContain("託運確認與免責聲明");
   });
 
   it("管理端工作台與倉庫掃碼入口使用原生圖示且維持作業路由", () => {
