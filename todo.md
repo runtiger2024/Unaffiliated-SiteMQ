@@ -3269,7 +3269,7 @@
 - [x] 修復客戶端 Google 登入顯示「Google 登入設定尚未完成」：核對正式 API 回應、App 欄位映射、Android／iOS client ID、Web audience 及原生 Google OAuth hook 設定，重新發布 OTA 後以實機 Gmail 登入驗收
 - [x] V162 修復 Google OAuth 設定初始化競態：正式 API 三個 client ID 均為非空值，App 在設定與授權請求就緒前禁用登入按鈕並顯示載入狀態；V160–V162 共 8 項測試、TypeScript 與 Android／iOS bundle 通過
 - [x] 發布 V162 客戶端 `production-internal` OTA：更新群組 `7e56e9bd-dd5f-49f9-b8c2-017f823fb4de`，含 Android／iOS bundle、runtimeVersion `0.1.0`；待實機 Gmail 登入驗收
-- [ ] 診斷並修復客戶端 Android `productionInternal` APK 仍顯示 staging 提示：驗證 EAS profile、遠端 build environment 與 APK 內嵌 API／staging 值，重建並離線驗收正式 API APK 後才交付連結
+- [x] 診斷並修復客戶端 Android `productionInternal` APK 仍顯示 staging 提示：驗證 EAS profile、遠端 build environment 與 APK 內嵌 API／staging 值，重建並離線驗收正式 API APK後才交付連結（V163 已鎖定 `environment=production`；V163 回歸通過；正式 APK 離線僅含 `https://runpiggy-api.onrender.com` 且未含 staging API）
 - [x] V163 修復 productionInternal EAS environment 自動解析為 preview 的問題：明確指定 `environment: production`；V162／V163、TypeScript 與 Android／iOS bundle 通過
 - [x] 建置正式 Android internal APK：build `bd87bbb6-9e74-469e-94bb-20e46fc34037`、versionCode 2、commit `01c087d` 已完成；離線 bundle 僅檢出 `https://runpiggy-api.onrender.com`，未檢出 staging API URL，待實機確認 staging 提示消失
 - [x] 建置客戶端 Google Play production AAB 最新基線，必須包含 V162 Google 設定初始化修復與 V163 正式 environment 鎖定，供後續內部測試上傳使用
