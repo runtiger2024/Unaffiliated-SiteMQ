@@ -1187,13 +1187,15 @@
 ### Render 部署設定
 - [ ] 建立 render.yaml（Web Service + 環境變數定義）
 - [ ] 建立 .env.example（完整環境變數說明）
-- [ ] 新增 /api/health 健康檢查端點
-- [ ] 確認 package.json build/start scripts 正確
-- [ ] 新增 engines 欄位（Node.js 版本）
+- [x] 新增 /api/health 健康檢查端點（V219 完成，僅回傳狀態、環境與 ISO 時間）
+- [x] 確認 package.json build/start scripts 正確（V219 契約驗證 Vite 建置、核心伺服器 bundle 與 production start）
+- [x] 新增 engines 欄位（Node.js 版本）（V219 驗證 node >=20.0.0）
 
 ### 測試
 - [ ] 新增 V49 遷移相關測試（JWT 自建、Email OTP 流程）
-- [ ] 全部測試通過
+- [x] 全部測試通過（V219：完整 Vitest 229 檔通過、2 檔跳過、1,598 項通過）
+- [x] V219 於實際 server/_core 啟動入口新增無敏感資訊的 GET /api/health 診斷端點，回傳服務狀態、執行環境與 ISO 時間
+- [x] V219 建立部署基線 Vitest 契約，驗證健康檢查、Node engines 與 build／start scripts 持續存在
 
 ## Render 遷移 + Email OTP 登入
 
