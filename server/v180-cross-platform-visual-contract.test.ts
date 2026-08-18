@@ -36,6 +36,7 @@ describe("V180 跨平台視覺系統契約", () => {
     const emailSetup = read("../piggy-mobile/app/email-setup.tsx");
     const recipients = read("../piggy-mobile/app/recipients.tsx");
     const financeRecords = read("../piggy-mobile/app/finance-records.tsx");
+    const walletDeposit = read("../piggy-mobile/app/wallet-deposit.tsx");
     expect(home).toContain('import { Ionicons } from "@expo/vector-icons"');
     expect(home).toContain("styles.hero");
     expect(home).toContain("一鍵複製倉庫地址");
@@ -85,6 +86,9 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(financeRecords).toContain('name="receipt-outline"');
     expect(financeRecords).toContain("appData.payments");
     expect(financeRecords).toContain("appData.invoices");
+    expect(walletDeposit).toContain('name="business-outline"');
+    expect(walletDeposit).toContain('name="shield-checkmark-outline"');
+    expect(walletDeposit).toContain("createWalletDeposit");
   });
 
   it("管理端工作台與倉庫掃碼入口使用原生圖示且維持作業路由", () => {
