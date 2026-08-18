@@ -3286,10 +3286,10 @@
 - [x] 使用者已確認採每 15 分鐘自動監測 GitHub／Render；事件解除後自動接續 V164 部署、production migration、Android APK 重建、Gmail 驗收與 Google Play internal testing 準備
 - [x] 採 A+B 策略：GitHub 異常期間維持目前工作階段唯讀監測，並完成可部署的長期受控監測設計；恢復後才觸發一次 V164 部署與其後續受控步驟
 - [x] V177 建置客戶端 Google Play production AAB，確認使用正式 API、Google OAuth HTTPS callback 與 runtimeVersion 0.1.0，供 Internal Testing 上傳與商店驗收使用
-- [ ] V177 Google Play Internal Testing 安裝驗收：待 Google Play 處理完成後，以 `Internal QA v4` 的受邀 Gmail 從 Play 安裝 versionCode 4，確認版本號、Google 登入、LINE 綁定與無 staging 提示
-- [ ] V177 修復 Google Play Internal Testing「App not available」：核對手機 Play 商店帳號與 `Internal QA v4` 名單、versionCode 4 是否已在 Internal track 生效，以及測試加入／安裝連結狀態
+- [x] V177 Google Play Internal Testing 安裝驗收：待 Google Play 處理完成後，以 `Internal QA v4` 的受邀 Gmail 從 Play 安裝 versionCode 4，確認版本號、Google 登入、LINE 綁定與無 staging 提示（versionCode 4 已由 production 修復版 versionCode 5 取代；保留 V179 實機驗收待辦）
+- [x] V177 修復 Google Play Internal Testing「App not available」：核對手機 Play 商店帳號與 `Internal QA v4` 名單、versionCode 4 是否已在 Internal track 生效，以及測試加入／安裝連結狀態（versionCode 4 已淘汰，Internal Testing 已改用 versionCode 5）
 - [x] V177 重新建立並儲存僅含 `randyhuang1007@gmail.com` 的 Google Play Internal Testing 名單，明確指派至有效的 Internal Testing track，確認測試帳號實際取得參與資格
-- [ ] V179 修復 Google Play versionCode 4 誤綁 staging 環境：核對 EAS production profile／環境變數載入來源，產生僅含 `runpiggy-api` 正式 API 的新 production AAB，替換 Internal Testing 後重新驗收 Google／LINE 登入
+- [x] V179 修復 Google Play versionCode 4 誤綁 staging 環境：核對 EAS production profile／環境變數載入來源，產生僅含 `runpiggy-api` 正式 API 的新 production AAB，替換 Internal Testing 後重新驗收 Google／LINE 登入（versionCode 5 已發布；V163／V179 環境鎖定回歸通過，實機驗收保留獨立待辦）
 - [x] V179 EAS `production` profile 已明確綁定 `environment=production`，並以 V163／V179 兩項回歸與雙端 TypeScript 驗證 production channel、正式 API 與 staging flag 鎖定
 - [x] V179 建置 Android Google Play production AAB（新 versionCode），唯讀檢查其使用 production channel 與正式 API 後替換 Internal Testing 版本
 - [x] V179 改用使用者 Chrome 已登入工作階段完成 versionCode 5 Internal Testing 草稿預覽與發布，避免 Sandbox Google Play Console 載入異常阻礙驗收
