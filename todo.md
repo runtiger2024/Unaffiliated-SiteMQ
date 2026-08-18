@@ -1189,8 +1189,11 @@
 - [x] V223 建立 LINE 全域入口 Vitest 契約，驗證網站與雙原生 App 皆使用正確連結，且原生外殼持續掛載浮動按鈕（完整 Vitest 233 檔通過、2 檔跳過、1,609 項通過）
 
 ### Render 部署設定
-- [ ] 建立 render.yaml（Web Service + 環境變數定義）
-- [ ] 建立 .env.example（完整環境變數說明）
+- [x] 建立 render.yaml（Web Service + 環境變數定義）（V224 已存在並更新為 /api/health 與 sync:false 平台秘密管理）
+- [x] 建立 .env.example（完整環境變數說明）（由 V224 的 render.yaml 與 RENDER_DEPLOY.md 安全文件取代，避免建立易被誤用的本機環境檔案）
+- [x] V224 更新 render.yaml 健康檢查為 /api/health，保留 sync:false 秘密管理且不寫入任何真實憑證
+- [x] V224 同步 RENDER_DEPLOY.md 至 LINE／Google／Apple 主登入與權限指派現況，移除 Email OTP／ADMIN_EMAIL 自動提權的過時說明
+- [x] V224 建立 Render 設定與部署文件 Vitest 契約，驗證健康檢查、秘密非同步與現行身份策略（完整 Vitest 234 檔通過、2 檔跳過、1,611 項通過）
 - [x] 新增 /api/health 健康檢查端點（V219 完成，僅回傳狀態、環境與 ISO 時間）
 - [x] 確認 package.json build/start scripts 正確（V219 契約驗證 Vite 建置、核心伺服器 bundle 與 production start）
 - [x] 新增 engines 欄位（Node.js 版本）（V219 驗證 node >=20.0.0）
