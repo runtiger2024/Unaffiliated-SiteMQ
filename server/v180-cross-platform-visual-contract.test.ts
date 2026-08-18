@@ -66,6 +66,7 @@ describe("V180 跨平台視覺系統契約", () => {
     const permissions = read("../piggy-admin-mobile/app/admin/permissions.tsx");
     const finance = read("../piggy-admin-mobile/app/admin/finance.tsx");
     const lineBroadcast = read("../piggy-admin-mobile/app/admin/line-broadcast.tsx");
+    const activityLogs = read("../piggy-admin-mobile/app/admin/activity-logs.tsx");
     const quote = read("client/src/pages/Quote.tsx");
     const home = read("client/src/pages/Home.tsx");
     const userDashboard = read("client/src/components/UserDashboardLayout.tsx");
@@ -105,6 +106,9 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(lineBroadcast).toContain("建立 LINE 廣播草稿");
     expect(lineBroadcast).toContain("isStagingAdminPreview");
     expect(lineBroadcast).toContain("sendLineBroadcast");
+    expect(activityLogs).toContain("管理活動稽核");
+    expect(activityLogs).toContain("套用篩選條件");
+    expect(activityLogs).toContain("adminApi.activityLogs");
     expect(quote).toContain("RUN PIGGY · QUOTE");
     expect(quote).toContain("偏遠地區派送費");
     expect(quote).toContain("calculateSea");
