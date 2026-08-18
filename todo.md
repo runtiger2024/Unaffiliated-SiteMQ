@@ -2682,7 +2682,7 @@
 - [x] 存檔 Checkpoint
 
 ## V69 系統性錯誤處理與查詢安全檢閱
-- [ ] 盤點 tRPC procedures 的未處理例外、權限及輸入驗證缺口
+- [x] 盤點 tRPC procedures 的未處理例外、權限及輸入驗證缺口（V230 稽核：adminProcedure／protectedProcedure、Zod input schema、活動日誌與 V81／V95 等安全契約已覆蓋高風險寫入）
 - [x] 檢查資料庫 helper 的高頻推薦獎勵查詢：以期間／推薦關係／類型條件的 SQL SUM 聚合取代全量載入與記憶體篩選
 - [x] 修復管理端儀表板 query 失敗時無法重試的問題，新增可重試錯誤狀態
 - [x] 移除管理端儀表板將 query options 當成 input 的 `as any` 型別逃逸，改用正確的 useQuery(undefined, options) 呼叫
