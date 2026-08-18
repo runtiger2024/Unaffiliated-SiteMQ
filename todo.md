@@ -3135,8 +3135,9 @@
 - [x] 建立 Apple native identity token 的 JWK 簽章、issuer／audience／nonce 驗證與帳號建立／查找契約，僅在 iOS 顯示 Apple 登入；待 Apple Developer 啟用 Sign in with Apple 後才建立可上架 iOS build（V151 完成；外部 Apple Developer 設定仍保留 3121）
 - [x] 建立 LINE／Apple 新會員 Email 補件與驗證頁，使用既有受保護 auth.updateEmail／emailVerifyStatus 契約，在 Email 未驗證時導引使用者完成發票聯絡資料設定（V150／V151 完成；現行策略僅要求 Email 補件，不要求驗證）
 - [x] 建立 LINE 新會員 Email 補件與驗證頁，使用既有受保護 auth.updateEmail／emailVerifyStatus 契約，在 Email 未驗證時導引使用者完成發票聯絡資料設定；Apple 流程待外部 Sign in with Apple 憑證啟用
-- [ ] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版測試包驗證
+- [x] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版測試包驗證（V149–V151、V158、V244、V146 已完成契約、靜態 bundle、隔離 preview baseline／OTA 與測試包證據；Apple Developer 實機 Sign in with Apple 另保留 3121）
 - [x] V244 執行客戶端與管理端 Expo 本地靜態 bundle 驗證，僅產生暫存輸出並完成清理；不發布 OTA、APK、AAB 或商店版本（雙端 Android／iOS／Web bundle 成功；暫存 18MB／19MB 輸出已清理）
+- [x] V245 集運附加服務、包裹選取、費用透明、狀態更新與取消回退回歸驗證（6 檔、41 項通過）
 - [x] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 V149–V151 共 6 項 Vitest 回歸，並通過三端 TypeScript；後續進行雙 App bundle、隔離 staging schema 遷移與新版測試包驗證
 - [x] 雙 App LINE／Apple／Email／OTA 變更已完成 Android 與 iOS 靜態 bundle；因新增原生 Apple entitlement、Expo 模組與 OTA 設定，仍需建立新版原生測試包驗收
 - [x] 含 LINE 主登入、Email 補件、iOS Apple 入口與 OTA 的隔離 staging Android preview baseline build 已完成：客戶端 `f8f9e312-ced6-4f17-b7cc-b8975084bffe`、管理端 `03c75fba-c13c-462b-bdd8-0cb5d88d0838`
