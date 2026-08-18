@@ -1145,11 +1145,11 @@
 ## V49 Render 獨立部署遷移
 
 ### 資料庫遷移（MySQL → PostgreSQL）
-- [ ] 安裝 pg / drizzle-orm postgres 驅動，移除 mysql2
-- [ ] 更新 drizzle.config.ts 使用 pg dialect
-- [ ] 更新 server/db.ts 使用 postgres drizzle client
-- [ ] 修改 schema.ts：mysqlTable → pgTable，調整型別（mysqlEnum → pgEnum、text().notNull() 等）
-- [ ] 更新 server/_core/env.ts 移除 MySQL 特定設定
+- [x] 安裝 pg / drizzle-orm postgres 驅動，移除 mysql2（V211 稽核確認 package 已含 pg、postgres 且無 mysql2）
+- [x] 更新 drizzle.config.ts 使用 pg dialect（V211 稽核確認 dialect: postgresql 與 DATABASE_URL SSL 處理）
+- [x] 更新 server/db.ts 使用 postgres drizzle client（V211 稽核確認 node-postgres Pool 與 drizzle-orm/node-postgres）
+- [x] 修改 schema.ts：mysqlTable → pgTable，調整型別（mysqlEnum → pgEnum、text().notNull() 等）（V211 稽核確認 pgTable／pgEnum schema）
+- [x] 更新 server/_core/env.ts 移除 MySQL 特定設定（V211 稽核確認 active config 無 mysql2、MYSQL_、mysqlTable 或 mysqlEnum 參照）
 - [ ] 執行 pnpm db:push 驗證 schema
 
 ### 認證系統重建（移除 Manus OAuth SDK）
@@ -1268,8 +1268,10 @@
 ## V51 三項功能
 
 ### 刪除帳號前自動匯出 CSV
-- [ ] 後端：admin.users.exportData procedure（匯出用戶集運單/交易紀錄為 CSV 格式）
-- [ ] 前端：AdminUsers 刪除帳號對話框新增「先下載資料」按鈕（匯出後才可確認刪除）
+- [x] 後端：admin.users.exportData procedure（匯出用戶集運單/交易紀錄為 CSV 格式）（既有 procedure 已由 V212 管理端介面使用）
+- [x] 前端：AdminUsers 刪除帳號對話框新增「先下載資料」按鈕（匯出後才可確認刪除）（V212 完成）
+- [x] V212 管理端會員詳細作業加入先匯出 CSV、再二次確認刪除的安全流程；未完成匯出時禁止呼叫刪除 API
+- [x] V212 建立會員匯出與安全刪除 Vitest 契約，驗證 CSV、匯出成功狀態、二次確認與既有 admin.users.delete 稽核程序入口（完整 Vitest 222 檔通過、2 檔跳過、1,578 項通過）
 
 ### 登入失敗次數顯示
 - [ ] 後端：emailPasswordLogin 回傳剩餘嘗試次數（Rate Limit 資訊）
