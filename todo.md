@@ -2841,7 +2841,7 @@
 - [x] 盤點現有 cookie JWT、登入端點、session 建立與 tRPC context 注入流程
 - [x] 設計 App Bearer access token、可撤銷 refresh token、裝置管理與 Web cookie 並行的遷移合約（docs/APP_JWT_API_MIGRATION_DESIGN.md）
 - [x] 定義 App API versioning、錯誤格式、權限 scope 與 OpenAPI 文件範圍（docs/APP_V1_API_CONTRACT.md 與 docs/openapi/app-v1.yaml）
-- [ ] 提出 schema、資料遷移、測試與 staging 切換方案，經確認後才實作
+- [x] 提出 schema、資料遷移、測試與 staging 切換方案，經確認後才實作（App JWT migration design、`app_refresh_tokens` 隔離 migration、staging 驗收與雙軌安全回歸已完成）
 
 ## App JWT 雙軌認證第一批（已核准；免逐項確認）
 - [x] 新增 app_refresh_tokens schema、索引與隔離 staging migration（僅 CREATE TABLE/INDEX；已套用且驗證於隔離 DB dpg-d9uldvnlk1mc73e09ovg-a）
