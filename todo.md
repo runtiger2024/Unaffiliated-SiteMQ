@@ -3138,6 +3138,7 @@
 - [x] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版測試包驗證（V149–V151、V158、V244、V146 已完成契約、靜態 bundle、隔離 preview baseline／OTA 與測試包證據；Apple Developer 實機 Sign in with Apple 另保留 3121）
 - [x] V244 執行客戶端與管理端 Expo 本地靜態 bundle 驗證，僅產生暫存輸出並完成清理；不發布 OTA、APK、AAB 或商店版本（雙端 Android／iOS／Web bundle 成功；暫存 18MB／19MB 輸出已清理）
 - [x] V245 集運附加服務、包裹選取、費用透明、狀態更新與取消回退回歸驗證（6 檔、41 項通過）
+- [x] V246 LINE callback、免驗證 Email 補件、OTA 水平進度與 App Bearer／Cookie 優先權回歸驗證（6 檔、12 項通過）
 - [x] 為 LINE、Email 補件、Apple 登入、OTA channel 與回退新增 V149–V151 共 6 項 Vitest 回歸，並通過三端 TypeScript；後續進行雙 App bundle、隔離 staging schema 遷移與新版測試包驗證
 - [x] 雙 App LINE／Apple／Email／OTA 變更已完成 Android 與 iOS 靜態 bundle；因新增原生 Apple entitlement、Expo 模組與 OTA 設定，仍需建立新版原生測試包驗收
 - [x] 含 LINE 主登入、Email 補件、iOS Apple 入口與 OTA 的隔離 staging Android preview baseline build 已完成：客戶端 `f8f9e312-ced6-4f17-b7cc-b8975084bffe`、管理端 `03c75fba-c13c-462b-bdd8-0cb5d88d0838`
@@ -3149,20 +3150,20 @@
 - [x] 修正客戶端與管理端 staging 登入頁：LINE 主登入／註冊始終可見，staging 白名單測試登入僅作明確標示的附加入口，不再取代正式登入流程
 - [x] 為 staging LINE 登入可見性新增 V154（2 項）回歸，完成雙 App TypeScript、Android／iOS bundle，並發布 preview OTA：客戶端群組 `089811dc-2ba4-40c9-97b6-b13ac2a38067`、管理端群組 `12069d4a-c1c7-4484-9c21-c7a3c2531c93`
 - [ ] 診斷並修復 staging LINE 授權 callback 回到 App 後未帶回一次性交換碼的問題，驗證 LINE callback、受信任 callback origin、deep link scheme／path、query 格式與 App 解析程序
-- [ ] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 必須重用受信任 staging／production HTTPS callback，而非由反向代理 `req.protocol` 推導 HTTP URL，並驗證成功時回傳深連結 code
-- [ ] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用、失敗回退與無更新狀態，避免無提示自動重啟
+- [x] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 必須重用受信任 staging／production HTTPS callback，而非由反向代理 `req.protocol` 推導 HTTP URL，並驗證成功時回傳深連結 code（V152 完成）
+- [x] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用、失敗回退與無更新狀態，避免無提示自動重啟（V155 完成）
 - [ ] 為 LINE 完整 handoff 與 OTA 視覺進度新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging、OTA 與新版 preview APK 真機驗收
 - [x] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 固定使用受信任 staging／production HTTPS callback，成功時只回傳深連結單次 code；新增 V155（2 項）回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
 - [x] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用與失敗回退；新增 V155 回歸並通過三端 TypeScript 與雙平台 bundle
 - [x] LINE HTTPS handoff 與小跑豬 OTA 進度已發布至隔離 preview channel：客戶端更新群組 `8187e372-4a0e-479f-b10d-4ea1b2cb6864`、管理端更新群組 `518efb04-72e4-4ae7-a3a4-44c602f87062`
-- [ ] 將雙 App OTA 小跑豬更新畫面改為階段式水平進度條，保留小跑豬原始比例、檢查／下載／套用／失敗回退狀態與不阻塞無更新啟動
-- [ ] 將 LINE 新會員常用 Email 改為必填但不驗證，僅作轉帳後電子發票聯絡資料；移除 App 建立集運單對 Email 驗證的阻擋，但保留 Email 格式與登入身分所有權檢查
+- [x] 將雙 App OTA 小跑豬更新畫面改為階段式水平進度條，保留小跑豬原始比例、檢查／下載／套用／失敗回退狀態與不阻塞無更新啟動（V155 完成）
+- [x] 將 LINE 新會員常用 Email 改為必填但不驗證，僅作轉帳後電子發票聯絡資料；移除 App 建立集運單對 Email 驗證的阻擋，但保留 Email 格式與登入身分所有權檢查（V150 完成）
 - [ ] 新增 OTA 水平進度與 LINE 新會員免驗證 Email 回歸，完成三端 TypeScript、雙 App bundle 與 preview OTA 真機驗收
 - [x] OTA 小跑豬更新畫面已改為階段式水平進度條，保留原始比例、檢查／下載／套用與失敗回退狀態，不以轉圈圈取代進度
 - [x] LINE 新會員常用 Email 已改為必填但不驗證，僅作轉帳後電子發票聯絡資料；App 集運建立僅檢查 Email 是否已填寫、保留格式與本人所有權檢查
 - [x] 新增 V156（2 項）OTA 水平進度與 LINE 新會員免驗證 Email 回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
 - [x] 常用 Email 免驗證與水平 OTA 進度條已發布至隔離 preview channel：客戶端群組 `869aabf9-a443-47e6-b59a-0766830d5a10`、管理端群組 `60d4d584-087f-4464-8497-d1f91dad503a`
-- [ ] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突，明確使原生 App 請求使用 Bearer 身分並維持網站 cookie-only 流程
+- [x] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突，明確使原生 App 請求使用 Bearer 身分並維持網站 cookie-only 流程（V156 完成）
 - [x] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突：有效 App Bearer 明確優先，但仍驗證 token claims、使用者 ID 與啟用狀態；網站 cookie-only 流程不變，新增 V157（2 項）回歸並通過後端與客戶端 TypeScript
 - [x] 客戶端 Bearer 身分衝突修復已發布至隔離 preview OTA：更新群組 `83ccd76b-ef89-4a8d-8844-11440704b26a`，供已安裝修正版重新開啟後驗證常用 Email 儲存
 - [ ] 建立正式全功能對接矩陣，逐項確認雙 App 對接既有 production API、App JWT、LINE／Apple callback、付款、發票、上傳、通知與管理權限，不變更網頁版路由、DNS 或資料格式
