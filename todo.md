@@ -2284,12 +2284,12 @@
 
 ## V27 修正 LINE 推播連結 + site_url 設定 + 管理員推播開關
 
-- [ ] 深度重新檢閱 linePush.ts URL 補全邏輯，找出跳轉頁面錯誤的根本原因
-- [ ] 在系統設定加入 site_url 欄位（schema + db + router + 前端管理頁面）
-- [ ] 加入管理員推播開關功能（LINE 設定頁面，可控制各類管理員通知）
-- [ ] 修正所有推播 actionUrl 確保跳轉到正確頁面
-- [ ] TypeScript 型別檢查通過
-- [ ] db:push 同步 schema
+- [x] 深度重新檢閱 linePush.ts URL 補全邏輯，找出跳轉頁面錯誤的根本原因（V27 後續紀錄已確認為歷史訊息缺少 `site_url`；現行安全備援正常）
+- [x] 在系統設定加入 site_url 欄位（schema + db + router + 前端管理頁面）（V27 後續實作已完成，正式 site_url 為 `https://run-piggy.com`）
+- [x] 加入管理員推播開關功能（LINE 設定頁面，可控制各類管理員通知）（V27、V136、V194 已覆蓋）
+- [x] 修正所有推播 actionUrl 確保跳轉到正確頁面（V26、V27、V223 已覆蓋安全網址補全與全域官方 LINE 入口）
+- [x] TypeScript 型別檢查通過（後續 LINE 契約與 TypeScript 回歸均已通過）
+- [x] db:push 同步 schema（site_url 設定與 LINE push 設定已同步，無待處理 schema 變更）
 
 ## V27 修正 LINE 推播連結根本原因 + site_url 設定 + 管理員推播開關補齊
 
