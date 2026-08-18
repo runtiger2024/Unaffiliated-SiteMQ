@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, ShieldCheck, Truck } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Streamdown } from "streamdown";
 import SEOHead from "@/components/SEOHead";
@@ -122,7 +122,7 @@ export default function About() {
         description="了解小跑豬海運的服務理念、團隊介紹和公司資訊。"
         keywords="小跑豬,集運公司,關於我們"
       />
-      <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
+      <nav className="sticky top-0 z-50 border-b border-border/80 bg-background/95 backdrop-blur-xl">
         <div className="container flex h-16 items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => setLocation("/")}>
             <ArrowLeft className="h-4 w-4 mr-1" />
@@ -132,23 +132,17 @@ export default function About() {
         </div>
       </nav>
 
-      <div className="container py-12 max-w-4xl">
-        {/* Logo Section */}
-        <div className="flex justify-center mb-12">
-          <img 
-            src={PIGGY_LOGO} 
-            alt="小跑豬傢俱物流" 
-            className="h-24 w-auto object-contain"
-          />
-        </div>
+      <div className="container max-w-4xl space-y-6 py-8 sm:py-12">
+        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-6 py-7 text-white shadow-[0_18px_42px_rgba(49,86,211,0.22)] sm:px-8">
+          <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
+          <div className="relative flex items-center gap-4"><div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15"><img src={PIGGY_LOGO} alt="小跑豬傢俱物流" className="h-12 w-auto object-contain" /></div><div className="min-w-0"><p className="text-[11px] font-bold tracking-[0.16em] text-blue-100">RUN PIGGY · ABOUT</p><h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">關於小跑豬</h1><p className="mt-2 text-sm leading-6 text-blue-100">以透明計價、專業包裝與台灣在地服務，讓每一件傢俱跨境運輸都有清楚依據。</p></div></div>
+        </section>
 
         {isLoading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
+          <div className="space-y-4 rounded-[22px] border border-primary/10 bg-card p-6 shadow-sm"><div className="h-5 w-1/3 animate-pulse rounded bg-primary/10" /><div className="h-4 w-full animate-pulse rounded bg-muted" /><div className="h-4 w-11/12 animate-pulse rounded bg-muted" /><div className="h-4 w-4/5 animate-pulse rounded bg-muted" /><p className="pt-1 text-xs font-medium text-muted-foreground">正在同步服務資訊…</p></div>
         ) : (
           <Tabs defaultValue="about" className="w-full">
-            <TabsList className="grid w-full grid-cols-5 mb-8">
+            <TabsList className="mb-6 grid h-auto w-full grid-cols-2 gap-1 rounded-2xl bg-primary/[0.05] p-1.5 sm:grid-cols-5">
               <TabsTrigger value="about">{t("關於我們")}</TabsTrigger>
               <TabsTrigger value="privacy">隱私權保護</TabsTrigger>
               <TabsTrigger value="terms">服務條款</TabsTrigger>
@@ -156,14 +150,17 @@ export default function About() {
               <TabsTrigger value="shipping">運送與退換</TabsTrigger>
             </TabsList>
 
-            <TabsContent value="about" className="prose prose-neutral dark:prose-invert max-w-none">
+            <TabsContent value="about" className="rounded-[22px] border border-primary/10 bg-card p-5 shadow-sm sm:p-8">
+              <div className="mb-6 flex flex-wrap gap-2 text-xs"><span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-primary/[0.06] px-3 py-1.5 font-bold text-primary"><Truck className="h-3.5 w-3.5" />透明運費試算</span><span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-primary/[0.06] px-3 py-1.5 font-bold text-primary"><ShieldCheck className="h-3.5 w-3.5" />台灣在地服務</span></div>
+              <div className="prose prose-neutral max-w-none dark:prose-invert">
               <Streamdown>
                 {data?.content || ABOUT_CONTENT}
               </Streamdown>
+              </div>
             </TabsContent>
 
             <TabsContent value="privacy" className="max-w-none">
-              <div className="rounded-2xl border border-primary/20 bg-primary/5 p-6 text-center sm:p-8">
+              <div className="rounded-[22px] border border-primary/20 bg-primary/5 p-6 text-center shadow-sm sm:p-8">
                 <h2 className="text-xl font-bold text-foreground">隱私權政策已統一於公開頁面維護</h2>
                 <p className="mx-auto mt-3 max-w-2xl leading-7 text-muted-foreground">
                   為確保網站、客戶端 App、管理端 App 與商店送審使用相同版本，請前往正式隱私權政策頁查看最新資料處理、帳號與資料刪除說明。
@@ -174,23 +171,23 @@ export default function About() {
               </div>
             </TabsContent>
 
-            <TabsContent value="terms" className="prose prose-neutral dark:prose-invert max-w-none">
+            <TabsContent value="terms" className="rounded-[22px] border border-primary/10 bg-card p-5 shadow-sm sm:p-8"><div className="prose prose-neutral max-w-none dark:prose-invert">
               <Streamdown>
                 {TERMS_OF_SERVICE}
               </Streamdown>
-            </TabsContent>
+            </div></TabsContent>
 
-            <TabsContent value="consumer" className="prose prose-neutral dark:prose-invert max-w-none">
+            <TabsContent value="consumer" className="rounded-[22px] border border-primary/10 bg-card p-5 shadow-sm sm:p-8"><div className="prose prose-neutral max-w-none dark:prose-invert">
               <Streamdown>
                 {CONSUMER_RIGHTS}
               </Streamdown>
-            </TabsContent>
+            </div></TabsContent>
 
-            <TabsContent value="shipping" className="prose prose-neutral dark:prose-invert max-w-none">
+            <TabsContent value="shipping" className="rounded-[22px] border border-primary/10 bg-card p-5 shadow-sm sm:p-8"><div className="prose prose-neutral max-w-none dark:prose-invert">
               <Streamdown>
                 {SHIPPING_RETURNS}
               </Streamdown>
-            </TabsContent>
+            </div></TabsContent>
           </Tabs>
         )}
       </div>

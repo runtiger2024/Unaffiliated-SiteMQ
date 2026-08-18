@@ -104,15 +104,17 @@ export default function AdminDashboardLayout({
 
   if (!user) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex flex-col items-center gap-8 p-8 max-w-md w-full">
-          <h1 className="text-2xl font-semibold">請先登入</h1>
+      <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F6F8FC] px-4 py-8">
+        <div className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
+        <div className="relative flex w-full max-w-md flex-col items-center gap-6 rounded-[28px] border border-primary/10 bg-background/95 p-8 shadow-[0_20px_54px_rgba(32,62,170,0.12)] backdrop-blur">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><ShieldCheck className="h-7 w-7 text-primary" /></div>
+          <div className="text-center"><p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · ADMIN</p><h1 className="mt-2 text-2xl font-black">請先登入管理後台</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">登入後將依帳號職務顯示可操作的管理模組。</p></div>
           <Button
             onClick={() => {
               window.location.href = "/?showLogin=1";
             }}
             size="lg"
-            className="w-full"
+            className="w-full rounded-xl py-6 font-bold shadow-lg shadow-primary/20"
           >
             登入
           </Button>
@@ -209,11 +211,12 @@ function AdminDashboardContent({
   const hasNoAccess = !permLoading && !permError && permissions && permissions.length === 0 && user?.role !== 'admin';
   if (hasNoAccess) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="flex flex-col items-center gap-4 p-8">
-          <h1 className="text-2xl font-semibold text-destructive">權限不足</h1>
-          <p className="text-muted-foreground">您沒有管理員權限</p>
-          <Button onClick={() => (window.location.href = "/dashboard")}>返回用戶面板</Button>
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F8FC] px-4 py-8">
+        <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-[28px] border border-amber-200 bg-background p-8 text-center shadow-sm">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><ShieldCheck className="h-7 w-7 text-amber-700" /></div>
+          <h1 className="text-2xl font-black text-foreground">尚未取得管理權限</h1>
+          <p className="leading-6 text-muted-foreground">此帳號沒有被指派可使用的管理模組。請聯絡系統管理員協助設定職務。</p>
+          <Button className="mt-2 rounded-xl px-6 font-bold" onClick={() => (window.location.href = "/dashboard")}>返回會員控制中心</Button>
         </div>
       </div>
     );
@@ -250,21 +253,21 @@ function AdminDashboardContent({
       <div className="relative" ref={sidebarRef}>
         <Sidebar
           collapsible="icon"
-          className="border-r-0"
+          className="border-r border-primary/10 bg-[#F8FAFF]"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-16 justify-center">
+          <SidebarHeader className="h-16 justify-center border-b border-primary/10">
             <div className="flex items-center gap-3 px-2 transition-all w-full">
               <button
                 onClick={toggleSidebar}
-                className="h-8 w-8 flex items-center justify-center hover:bg-accent rounded-lg transition-colors focus:outline-none shrink-0"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-primary/10 focus:outline-none"
               >
                 <PanelLeft className="h-4 w-4 text-muted-foreground" />
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" />
-                  <span className="font-semibold tracking-tight truncate text-primary">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/[0.08]"><img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" /></div>
+                  <span className="truncate font-black tracking-tight text-primary">
                     管理後台
                   </span>
                 </div>
@@ -282,11 +285,11 @@ function AdminDashboardContent({
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
                       tooltip={t(item.label)}
-                      className="h-10 transition-all font-normal"
+                      className={`h-10 rounded-xl font-medium transition-all ${isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
                     >
                       <div className="relative">
                         <item.icon
-                          className={`h-4 w-4 ${isActive ? "text-primary" : ""}`}
+                          className={`h-4 w-4 ${isActive ? "text-primary-foreground" : ""}`}
                         />
                         {(badgeMap[item.path] ?? 0) > 0 && isCollapsed && (
                           <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
@@ -310,9 +313,9 @@ function AdminDashboardContent({
           <SidebarFooter className="p-3">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button className="flex items-center gap-3 rounded-lg px-1 py-1 hover:bg-accent/50 transition-colors w-full text-left group-data-[collapsible=icon]:justify-center focus:outline-none">
-                  <Avatar className="h-9 w-9 border shrink-0">
-                    <AvatarFallback className="text-xs font-medium bg-destructive/10 text-destructive">
+                <button className="flex w-full items-center gap-3 rounded-2xl border border-primary/10 bg-background/80 px-2 py-2 text-left transition-colors hover:bg-primary/[0.06] group-data-[collapsible=icon]:justify-center focus:outline-none">
+                  <Avatar className="h-9 w-9 shrink-0 border border-primary/15">
+                    <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
                       {user?.name?.charAt(0).toUpperCase() || "A"}
                     </AvatarFallback>
                   </Avatar>
@@ -358,10 +361,10 @@ function AdminDashboardContent({
 
       <SidebarInset>
         {isMobile && (
-          <div className="flex border-b h-14 items-center justify-between bg-background/95 px-2 backdrop-blur sticky top-0 z-40">
+          <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-primary/10 bg-background/95 px-2 backdrop-blur-xl">
             <div className="flex items-center gap-2">
-              <SidebarTrigger className="h-9 w-9 rounded-lg bg-background" />
-              <span className="tracking-tight text-foreground">
+              <SidebarTrigger className="h-9 w-9 rounded-xl bg-primary/[0.06] text-primary" />
+              <span className="font-bold tracking-tight text-foreground">
                 {activeMenuItem?.label ?? "管理"}
               </span>
             </div>

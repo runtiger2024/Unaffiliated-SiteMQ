@@ -67,6 +67,9 @@ describe("V180 跨平台視覺系統契約", () => {
     const quote = read("client/src/pages/Quote.tsx");
     const home = read("client/src/pages/Home.tsx");
     const userDashboard = read("client/src/components/UserDashboardLayout.tsx");
+    const adminDashboard = read("client/src/components/AdminDashboardLayout.tsx");
+    const faq = read("client/src/pages/Faq.tsx");
+    const about = read("client/src/pages/About.tsx");
     expect(dashboard).toContain('name="speedometer-outline"');
     expect(dashboard).toContain("badgeRoute(key)");
     expect(warehouse).toContain('name="scan-outline"');
@@ -103,6 +106,15 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(userDashboard).toContain("RUN PIGGY · MEMBER");
     expect(userDashboard).toContain("運費試算器");
     expect(userDashboard).toContain("badgeCounts");
+    expect(adminDashboard).toContain("RUN PIGGY · ADMIN");
+    expect(adminDashboard).toContain("myPermissions");
+    expect(adminDashboard).toContain("尚未取得管理權限");
+    expect(faq).toContain("RUN PIGGY · SUPPORT");
+    expect(faq).toContain("正在同步常見問題…");
+    expect(faq).toContain("public.faqs");
+    expect(about).toContain("RUN PIGGY · ABOUT");
+    expect(about).toContain("正在同步服務資訊…");
+    expect(about).toContain("public.content");
   });
 
   it("網頁版使用相同品牌主色、圓角與可重用視覺表面類別", () => {
