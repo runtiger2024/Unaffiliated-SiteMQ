@@ -2096,7 +2096,7 @@
 - [x] /admin 路由加入 permission 守衛：倉庫人員自動重導向 /admin/warehouse-scan
 - [x] AdminDashboard 頁面加入 dashboard permission 守衛
 - [x] 掃描已預報包裹入庫時，ConfirmDialog 加入選擇/更改會員功能
-- [ ] 無法辨識會員的包裹放到包裹認領（unclaimed）
+- [x] 無法辨識會員的包裹放到包裹認領（unclaimed）（V12、V58、V63、V65 已完成無主建立、查詢、認領、補件與審核流程）
 
 ## V11 四項功能更新
 
