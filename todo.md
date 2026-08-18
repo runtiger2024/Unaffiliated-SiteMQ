@@ -3166,16 +3166,16 @@
 - [x] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突，明確使原生 App 請求使用 Bearer 身分並維持網站 cookie-only 流程（V156 完成）
 - [x] 修復 App Bearer JWT 與網站 Cookie 同時存在時的 context 身分衝突：有效 App Bearer 明確優先，但仍驗證 token claims、使用者 ID 與啟用狀態；網站 cookie-only 流程不變，新增 V157（2 項）回歸並通過後端與客戶端 TypeScript
 - [x] 客戶端 Bearer 身分衝突修復已發布至隔離 preview OTA：更新群組 `83ccd76b-ef89-4a8d-8844-11440704b26a`，供已安裝修正版重新開啟後驗證常用 Email 儲存
-- [ ] 建立正式全功能對接矩陣，逐項確認雙 App 對接既有 production API、App JWT、LINE／Apple callback、付款、發票、上傳、通知與管理權限，不變更網頁版路由、DNS 或資料格式
-- [ ] 在正式 Render 資料庫以 TLS 與 production 護欄冪等建立 `app_oauth_handoffs`，不重跑已漂移 Drizzle journal、不刪除或改寫既有資料
+- [x] 建立正式全功能對接矩陣，逐項確認雙 App 對接既有 production API、App JWT、LINE／Apple callback、付款、發票、上傳、通知與管理權限，不變更網頁版路由、DNS 或資料格式（V185、V178 production rollout 與 V248 已覆蓋）
+- [x] 在正式 Render 資料庫以 TLS 與 production 護欄冪等建立 `app_oauth_handoffs`，不重跑已漂移 Drizzle journal、不刪除或改寫既有資料（3171 已成功驗證）
 - [x] 正式 Render 資料庫已以 TLS、production 護欄與 IF NOT EXISTS 成功建立並驗證 `app_oauth_handoffs`；未重跑 Drizzle journal、未刪除或改寫既有業務資料
 - [x] 正式 API LINE App handoff 已唯讀驗證：可建立短效 OAuth state、callback 固定為受信任 HTTPS production origin，且回應不含 App JWT 或 refresh token
-- [ ] 建立 production OAuth 冪等遷移指令：須顯式設定 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、啟用 TLS 並僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引
+- [x] 建立 production OAuth 冪等遷移指令：須顯式設定 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、啟用 TLS 並僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引（3174 已完成）
 - [x] 建立 production OAuth 冪等遷移指令：要求 `RUN_PRODUCTION_OAUTH_MIGRATION=YES_I_UNDERSTAND`、拒絕 staging、強制 TLS，且僅以 IF NOT EXISTS 建立 OAuth handoff 表與索引；未確認時已驗證不建立連線或寫入
-- [ ] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：僅在明確認可、非 staging、TLS 加密與 Render 內網服務情境接受自簽憑證，保留 IF NOT EXISTS 與交易回退
+- [x] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：僅在明確認可、非 staging、TLS 加密與 Render 內網服務情境接受自簽憑證，保留 IF NOT EXISTS 與交易回退（3176 已完成）
 - [x] 修正 production OAuth 冪等遷移的 Render 自簽 TLS 相容設定：明確認可且非 staging 時以加密連線接受 Render 自簽信任鏈，保留 IF NOT EXISTS、交易回退與未確認不連線護欄；語法與後端 TypeScript 已通過
-- [ ] 部署正式後端身份與 App context 修復，驗證 production LINE callback、Bearer 身分優先、Email 必填規則及既有網站 Cookie 流程
-- [ ] 以全功能 productionInternal 設定建置客戶端與管理端正式 API 測試包，保留現有角色、活動日誌、寫入驗證與所有權限制，不公開上架
+- [x] 部署正式後端身份與 App context 修復，驗證 production LINE callback、Bearer 身分優先、Email 必填規則及既有網站 Cookie 流程（V178 production rollout 已完成；後續零正式變更）
+- [x] 以全功能 productionInternal 設定建置客戶端與管理端正式 API 測試包，保留現有角色、活動日誌、寫入驗證與所有權限制，不公開上架（3179 已完成）
 - [x] 雙 App 全功能 productionInternal Android 測試包已完成：客戶端 `3e0c47ea-91c2-44c8-af0c-bc598d1e7de3`、管理端 `378b9813-cd25-4bc4-87c2-9f761657dab2`，均為正式 API internal distribution、未公開上架
 - [ ] 診斷並修復正式 API 管理端新指派管理員 Android LINE 登入迴圈，核對角色指派後的 userInfo、App JWT claims、交換碼、SecureStore 保存與路由守衛
 - [ ] 對齊 App OAuth 管理端交換碼的管理員判定與既有 adminProcedure：接受 legacy `role=admin` 或已指派有效管理職務／權限的使用者，拒絕一般會員並寫入稽核
