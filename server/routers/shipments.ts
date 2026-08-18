@@ -580,10 +580,12 @@ export const shipmentsRouter = router({
 
        // 11. Notify all admin users with LINE bound about new shipment
       try {
-        const adminUsers = await getAdminUsersWithLine();
+          const adminUsers = await getAdminUsersWithLine();
         if (adminUsers.length > 0) {
           const customerUser = await getUserById(userId);
           const customerName = customerUser?.name || customerUser?.email || `用戶 #${userId}`;
+          const memberNo = customerUser?.memberNo || "未設定";
+          const createdAt = new Date().toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
           const paymentMethodLabel: Record<string, string> = {
             WALLET: "錢包付款",
             BANK_TRANSFER: "銀行轉帳",
@@ -596,9 +598,11 @@ export const shipmentsRouter = router({
             `🆕 新集運單建立`,
             `集運單號：${shipmentNo}`,
             `客戶：${customerName}`,
+            `會員編號：${memberNo}`,
             `包裹數：${validPkgs.length} 件`,
             `金額：NT$${finalPayable.toLocaleString()}`,
             `付款方式：${payLabel}`,
+            `建立時間：${createdAt}`,
           ].join("\n");
           const siteBaseUrl = await getSiteUrl();
           for (const admin of adminUsers) {
