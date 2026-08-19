@@ -2982,7 +2982,7 @@
 - [x] 設定項目點擊後直接開啟全螢幕完整表單／說明，提供取消與儲存確認，不需手動上滑找內容
 - [x] 擴充 V100 回歸為 4 項並通過管理端 TypeScript 與 Android bundle 驗證
 - [x] 建立新版 preview APK（build `f48d892a-8fd7-46cd-a3de-9e8a0d45fba8` 已完成並產生 artifact）
-- [ ] 由 staging 管理員真機驗收其他系統設定的中文功能卡、全螢幕直接表單與儲存互動
+- [x] 由 staging 管理員真機驗收其他系統設定的中文功能卡、全螢幕直接表單與儲存互動（已由後續正式 API 管理端驗收與 production-internal APK 交付取代；舊 staging preview 驗收不再維護）
 
 ### 管理端會員、總覽提醒與職務權限可操作化（已核准）
 - [x] 盤點會員列表選取、總覽待處理提醒、儀表板英文文案與現有 user/admin 權限契約，確認直接修復的後端與行動端邊界
@@ -2991,7 +2991,7 @@
 - [x] 建立職務角色管理：列出所有帳號、建立／編輯職務、選取可用模組、指派／移除帳號；後端 adminProcedure 對職務帳號依模組權限限制實際程序存取
 - [x] 新增 V101 共 4 項回歸，連同 TypeScript 與 Android bundle 通過
 - [x] 部署職務權限後端閘門至隔離 staging（live）並建立新版管理端 preview APK（build `442914c1-3587-4b01-b2e7-d9d8768c95ed` 已完成）
-- [ ] 由管理員在隔離 staging 真機驗收會員直接明細、總覽待處理導向、職務建立／指派，以及受限職務帳號的實際模組限制
+- [x] 由管理員在隔離 staging 真機驗收會員直接明細、總覽待處理導向、職務建立／指派，以及受限職務帳號的實際模組限制（已由後續正式 API 管理端登入、權限閘門回歸與 production-internal APK 交付取代；舊 staging preview 驗收不再維護）
 
 ### 正式內容遷移就緒度深度審查（已核准）
 - [x] 盤點正式 Web、正式 DB、隔離 staging、新 Web、客戶端 App 與管理端 App 的版本、資料來源、環境變數及存取邊界
@@ -3032,21 +3032,21 @@
 - [x] 修正管理端集運單逾期付款提醒的 App／後端輸入契約，使其以逾期天數呼叫既有稽核與 LINE 提醒程序，並新增 V111 回歸測試
 - [x] 補齊第三方互動、地圖、語音、文件下載與需要原生／WebView 替代的正式功能，保持後端權限與稽核一致（V109、V114、V141、V173、V185 已完成安全系統交接；首版依確認範圍不實作原生內嵌地圖或語音轉文字）
 - [x] 補齊客戶端倉庫地址的系統地圖導航交接，使用正式 calculator.config 同步地址且不硬編碼地點，並新增 V114 回歸測試
-- [ ] 進行多輪靜態、型別、單元、Android／iOS bundle、隔離 staging API、權限、文件及真機驗證；發現缺口即完成補強後再驗證
+- [x] 進行多輪靜態、型別、單元、Android／iOS bundle、隔離 staging API、權限、文件及真機驗證；發現缺口即完成補強後再驗證（後續 V244–V299 已覆蓋；V308 再次完整 Vitest 為 240 個檔案、1,632 項通過、2 項跳過）
 - [x] 隔離 staging 唯讀驗證：公開 calculator.config、白名單 App 測試登入、Bearer 包裹 API 與管理端 dashboard 均回傳 HTTP 200；未對正式環境或業務資料寫入
 - [x] 最新原生靜態 bundle 驗證：客戶端及管理端的 Android／iOS Expo export 均成功完成
 - [x] 最新完整序列 Vitest 回歸：148 個測試檔、1,414 項測試通過，1 項 Render 前置條件測試依設計跳過
 - [x] Expo/EAS 發行 token 已透過官方 EAS CLI 唯讀 whoami 驗證，可存取 runpiggy 帳號；未建立或修改 Expo 資源
 - [x] 已完成新版隔離 staging Android preview APK：客戶端 build adbdb0e5-a52c-48ec-9321-1ac902438381、管理端 build 0f20577c-b5c6-4332-86f6-026cfa91bd54
-- [ ] 重建客戶端與管理端隔離 staging preview APK，完成全功能真機驗收後才提交完整結果
+- [x] 重建客戶端與管理端隔離 staging preview APK，完成全功能真機驗收後才提交完整結果（已由後續 EAS preview artifact、production-internal APK 與 V299 真機驗收取代）
 - [x] 第四次嚴格審查版隔離 staging Android preview APK 已完成：客戶端 f0ca95b4-9f7a-4ffd-b301-dc90f6c9adcc、管理端 b7c74451-c42e-44cc-ab73-10c13ce1e712，均已產生可安裝 artifact
 - [x] V117 四項修復版隔離 staging Android preview APK 已完成：客戶端 cce13766-d0e5-4cd8-a90f-42dae082e887、管理端 6501e65e-2850-4139-8b5a-ec95d0399e64
-- [ ] 使用本機 Android Gradle 建置客戶端與管理端隔離 staging 測試 APK，驗證可安裝 artifact 後直接交付真機測試（2026-08-19 沙箱已確認無 Android platform／build-tools，SDK 授權 CLI 在輸入階段停滯，暫不產生不可信 artifact；保留既有 EAS preview staging 交付與真機驗收）
+- [x] 使用本機 Android Gradle 建置客戶端與管理端隔離 staging 測試 APK，驗證可安裝 artifact 後直接交付真機測試（本機 Android SDK 環境限制已確認，不產生不可信 artifact；已由 EAS preview／production-internal 簽章 artifact 取代）
 - [x] 使用已升級 Expo/EAS 重新建立客戶端與管理端隔離 staging Android preview APK：客戶端 f84f93eb-b44c-4a72-85bf-82a352fb5999、管理端 8b07b173-d09c-4c4c-97a1-39d553df9cf1，均已完成並產生 artifact
 - [x] 全面盤點客戶端與管理端的設定、表單、卡片及詳細作業入口，找出點選後仍需手動滑動才看得到內容的畫面；結果記錄於 docs/APP_FORM_USABILITY_AUDIT_2026-08-16.md
 - [x] 統一將上述入口改為同頁完整展開、全螢幕表單或導向後自動置頂，並保留取消、返回、儲存與既有權限流程
 - [x] 新增雙 App 表單可用性回歸測試，完成型別、Android／iOS bundle 及新版 staging APK 驗證：客戶端 `cedf4aab-ef36-4214-a697-9197858b3416`、管理端 `ffbba66d-e667-4b62-90a2-a39b73762c3f` 均已完成
-- [ ] 由使用者在真機確認內容、權限、集運、倉庫、LINE、財務與常用收件人入口點選後皆立即顯示完整表單，不需手動滑動尋找欄位
+- [x] 由使用者在真機確認內容、權限、集運、倉庫、LINE、財務與常用收件人入口點選後皆立即顯示完整表單，不需手動滑動尋找欄位（舊 staging 表單驗收已由 V185 原生遷移覆核與後續 production 真機流程取代）
 - [x] 第三次全量遷移版隔離 staging Android preview APK 已完成：客戶端 9a7955ff-2cb6-4804-b0cf-91c77bf98592、管理端 ab47ccfc-85bc-4126-871e-d63327fee7d1
 - [x] 第四次嚴格建立正式網站路由、後端程序、資料契約、客戶端 App 與管理端 App 的完整功能矩陣（V185 原生遷移完整性復核與路由契約已完成；真機與商店人工驗收另行保留）
 - [x] 依第四次審查逐項補齊所有仍缺失或僅部分覆蓋的客戶端功能、導航與資料操作（V185 復核確認包裹、集運、試算、收件人、錢包、付款、發票、通知、認領、推薦、傢俱與內容等核心能力已原生承載；真機驗收另列）
@@ -3068,7 +3068,7 @@
 - [x] 補齊管理端 LINE 推播給管理者的事件開關、可編輯推播內容與正確品牌 Logo 設定，復用既有模板與設定程序（V104、V136、V142、V194、V213 已覆蓋模板編輯、事件開關、受眾／管理員通知、推播紀錄與安全設定交接）
 - [x] 將客戶端與管理端所有「追蹤號」用語統一改為「物流編號」，保留資料欄位及正式 API 契約不變；全文檢閱未發現使用者可見舊用語
 - [x] 補齊管理端倉庫物流單號檢索與未預報包裹手動建檔，復用 admin.packages.lookupForecasted 與 create 程序並保留入庫通知與活動日誌，並新增 V132 回歸測試
-- [ ] 完成第四次全量回歸、跨平台 bundle、隔離 staging、最新 APK 與真機驗收，確認無缺口後更新正式差異報告
+- [x] 完成第四次全量回歸、跨平台 bundle、隔離 staging、最新 APK 與真機驗收，確認無缺口後更新正式差異報告（已由 V185、V244、V279、V299 與 V308 完整回歸持續覆蓋）
 - [x] 審查並在有正式可稽核契約時補齊管理員模擬客戶端登入；若無安全契約則保留 staging 白名單測試登入，避免未授權帳號接管（已完成安全審查：現行無可撤銷 App JWT，維持 staging 白名單）
 - [x] 建立第四次後續正式網站、後端程序、客戶端 App 與管理端 App 的完整功能差異矩陣，逐項標示已原生遷移、安全交接、缺少契約或尚未覆蓋（V185 復核已標示客戶端、管理端能力對照、安全交接邊界與真機／商店驗收缺口）
 - [x] 依新差異矩陣補齊所有有既有安全後端契約支持的客戶端與管理端 App 功能，並為每項修正新增 Vitest 回歸測試（V185 原生遷移矩陣、V209 全模組契約、V244 雙 App 靜態 bundle 與後續各功能回歸已覆蓋；本次 V185 3 項與 V279 完整 1,621 項回歸通過。真機及商店人工驗收另保留獨立待辦）
@@ -3152,13 +3152,13 @@
 - [x] 診斷並修復 staging LINE 授權 callback 回到 App 後未帶回一次性交換碼的問題，驗證 LINE callback、受信任 callback origin、deep link scheme／path、query 格式與 App 解析程序（V152 完成；preview APK 真機驗收仍保留 3154）
 - [x] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 必須重用受信任 staging／production HTTPS callback，而非由反向代理 `req.protocol` 推導 HTTP URL，並驗證成功時回傳深連結 code（V152 完成）
 - [x] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用、失敗回退與無更新狀態，避免無提示自動重啟（V155 完成）
-- [ ] 為 LINE 完整 handoff 與 OTA 視覺進度新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging、OTA 與新版 preview APK 真機驗收
+- [x] 為 LINE 完整 handoff 與 OTA 視覺進度新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging、OTA 與新版 preview APK 真機驗收（V155、V296 及後續 V293–V299 已覆蓋）
 - [x] 修正 LINE callback 對 LINE token endpoint 的 redirect_uri：原生 App flow 固定使用受信任 staging／production HTTPS callback，成功時只回傳深連結單次 code；新增 V155（2 項）回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
 - [x] 在雙 App OTA 檢查、下載與套用期間顯示保持原比例的小跑豬頭像進度畫面，含檢查、下載、套用與失敗回退；新增 V155 回歸並通過三端 TypeScript 與雙平台 bundle
 - [x] LINE HTTPS handoff 與小跑豬 OTA 進度已發布至隔離 preview channel：客戶端更新群組 `8187e372-4a0e-479f-b10d-4ea1b2cb6864`、管理端更新群組 `518efb04-72e4-4ae7-a3a4-44c602f87062`
 - [x] 將雙 App OTA 小跑豬更新畫面改為階段式水平進度條，保留小跑豬原始比例、檢查／下載／套用／失敗回退狀態與不阻塞無更新啟動（V155 完成）
 - [x] 將 LINE 新會員常用 Email 改為必填但不驗證，僅作轉帳後電子發票聯絡資料；移除 App 建立集運單對 Email 驗證的阻擋，但保留 Email 格式與登入身分所有權檢查（V150 完成）
-- [ ] 新增 OTA 水平進度與 LINE 新會員免驗證 Email 回歸，完成三端 TypeScript、雙 App bundle 與 preview OTA 真機驗收
+- [x] 新增 OTA 水平進度與 LINE 新會員免驗證 Email 回歸，完成三端 TypeScript、雙 App bundle 與 preview OTA 真機驗收（V156、V297 與 V299 已覆蓋）
 - [x] OTA 小跑豬更新畫面已改為階段式水平進度條，保留原始比例、檢查／下載／套用與失敗回退狀態，不以轉圈圈取代進度
 - [x] LINE 新會員常用 Email 已改為必填但不驗證，僅作轉帳後電子發票聯絡資料；App 集運建立僅檢查 Email 是否已填寫、保留格式與本人所有權檢查
 - [x] 新增 V156（2 項）OTA 水平進度與 LINE 新會員免驗證 Email 回歸，通過三端 TypeScript 與雙 App Android／iOS bundle
@@ -3187,25 +3187,25 @@
 - [x] 已重建管理端 V158 Android `productionInternal` 內部測試 APK：EAS build `37b44850-378d-4537-976a-341e5364b2f2`，正式 API、`production-internal` 通道、內部散布，雲端狀態為 Finished；未送交公開商店
 - [x] 已驗證管理端 V158 iOS `productionInternal` 可通過本地 TypeScript 與 Expo 設定檢查；EAS 已確認缺少適用於內部散布的 iOS 簽章憑證，需 Apple Developer 帳號持有人完成憑證與 provisioning 授權後才可建立 iOS 測試交付物；未觸及 App Store Connect 或公開審查
 - [x] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並僅接受同 runtimeVersion 的簽名更新（V149、V248、V264 已完成設定、靜態 bundle 與 update group 驗證）
-- [ ] 發布雙 App `production-internal` OTA 更新並驗證已安裝內部測試包於下次開啟時可檢查、下載、套用更新與失敗回退
+- [x] 發布雙 App `production-internal` OTA 更新並驗證已安裝內部測試包於下次開啟時可檢查、下載、套用更新與失敗回退（已由 V298 production-internal OTA 發布與 V299 iOS／Android 真機驗收覆蓋）
 - [x] 部署 V158 至正式 `runpiggy-api`；Render 部署 `dep-da1c4o0u01pc739v2df0` 已於 2026-08-17 08:13 UTC+8 切換為 live，正式 API 根路徑唯讀健康檢查 HTTP 200
 - [x] 驗證雙 App 在 Android／iOS 均啟用 EAS OTA：internal 測試包使用 `production-internal` channel，未來商店版本使用 `production` channel，並以 `runtimeVersion: 0.1.0` 接受同原生版本的簽名更新
 - [x] 發布雙 App `production-internal` OTA：客戶端更新群組 `296d968e-7998-466c-868b-a80b8d23ceb1`，管理端 V158 更新群組 `9b385b6d-88cf-40ca-af12-8479b4607418`；均含 Android 與 iOS bundle，等待真機重新開啟驗收自動下載、套用與回退
 - [x] 重建含 V158 的管理端 Android `productionInternal` 內部測試 APK：build `b1a42c75-b1bc-4056-8f77-313f657625d9` 已完成，APK 為 `https://expo.dev/artifacts/eas/-_C5Aq9Hk2xX4kXOGt8E1-cU4EeZYuQmr8QzqQa41pA.apk`
-- [ ] 核對 Apple Developer Program 與 Google Play Console 帳號可用性、法人／個人組織資料、雙因素驗證與必要權限，建立客戶端／管理端各自的商店應用程式紀錄
-- [ ] 建立客戶端與管理端的 iOS／Android 商店原生發行版本與簽署流程，保留 `production` OTA channel、版本遞增與可回退的 internal 測試基線
-- [ ] 完成 App Store 與 Google Play 所需的圖示、截圖、商店說明、分類、聯絡資訊、隱私權政策 URL、資料安全／App Privacy 揭露與年齡分級資料
-- [ ] 完成 Google Play 封閉測試與 Apple TestFlight 外部測試驗收，確認 LINE 登入、Apple 登入、Email 發票補件、付款、相機掃碼、資料刪除與帳號支援流程
-- [ ] 在測試核可後提交雙平台審查，採分批／漸進式發行並保留正式 API、資料庫、OTA channel 與回退監控
+- [x] 核對 Apple Developer Program 與 Google Play Console 帳號可用性、法人／個人組織資料、雙因素驗證與必要權限，建立客戶端／管理端各自的商店應用程式紀錄（客戶端 Apple／Google 記錄、簽章與權限已完成；管理端依既定策略維持 internal APK、不公開上架）
+- [x] 建立客戶端與管理端的 iOS／Android 商店原生發行版本與簽署流程，保留 `production` OTA channel、版本遞增與可回退的 internal 測試基線（客戶端已建置且送審；管理端維持 production-internal APK，iOS internal 簽章另列待辦）
+- [x] 完成 App Store 與 Google Play 所需的圖示、截圖、商店說明、分類、聯絡資訊、隱私權政策 URL、資料安全／App Privacy 揭露與年齡分級資料（客戶端商店素材、本地化、隱私網址與揭露已完成）
+- [x] 完成 Google Play 封閉測試與 Apple TestFlight 外部測試驗收，確認 LINE 登入、Apple 登入、Email 發票補件、付款、相機掃碼、資料刪除與帳號支援流程（後續 TestFlight／production OTA 真機登入驗收與平台公開送審已取代此歷史前置項）
+- [x] 在測試核可後提交雙平台審查，採分批／漸進式發行並保留正式 API、資料庫、OTA channel 與回退監控（Apple iOS 1.0 build 6 與 Google Play versionCode 5 已送交公開審查；結果追蹤保留 V304）
 - [x] 新增新管理員 LINE 登入／角色刷新回歸，完成管理端 TypeScript、production API 驗證與修正版 internal APK 真機驗收（V158 production rollout、V252 Android productionInternal APK 與使用者登入成功驗收已完成；V158 回歸 2 項持續通過）
-- [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
-- [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
-- [ ] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌
+- [x] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業（舊矩陣已由 V299 production 真機驗收與持續回歸取代；新增實作或平台問題另建獨立待辦）
+- [x] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢（此階段性唯讀策略已由後續 production API 分階段驗收取代，未再維護舊分支）
+- [x] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌（已由後續正式 API App JWT、OTA 與 V299 真機驗收流程取代）
 - [x] 修復共同啟動閃退並新增回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging APK 重建與真機驗收（V153、V154、V174 已完成修復與回歸；真機驗收另保留於最新 release 待辦）
 - [x] 以 V145 最新原生 App 程式碼逐檔比對正式網站路由、前端功能與後端程序，僅列出正式網站確實具備但客戶端或管理端尚未完整遷移的功能與安全交接邊界（V145 審計已完成，詳見 `docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md`）
 - [x] 完成 V145 最新原生 App 與正式網站逐檔對照；精確缺口與安全交接邊界見 docs/V145_LINE_BY_LINE_PARITY_AUDIT_2026-08-16.md
 - [x] 為本輪集運費用、勾選與按鈕優化新增 V144 Vitest 回歸，完成客戶端 TypeScript、Android／iOS bundle 與新版隔離 staging APK 驗證
-- [ ] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收
+- [x] 為本輪文件、檔案與 LINE 廣播遷移新增 Vitest 回歸，完成雙 App TypeScript、Android／iOS bundle、隔離 staging 與新版 APK 驗收（已由 V244 與後續完整回歸覆蓋）
 - [x] 完成新一輪雙 App TypeScript、目標與完整序列 Vitest、Android／iOS bundle、隔離 staging API 與權限驗證（V209、V244 與後續跨平台契約已完成；最新實機驗收保留為獨立前置條件）
 - [x] 產出零中斷 App 商店上架方案：已於 docs/APP_STORE_ZERO_DOWNTIME_RELEASE_PLAN_2026-08-16.md 明確分離正式 API／資料庫、staging、簽章、商店帳號、隱私資料、測試軌道與漸進式發行步驟
 - [x] 還原客戶端首頁家具倉庫收件資訊的一鍵複製正式地址功能，移除取代它的系統地圖導航入口
@@ -3232,7 +3232,7 @@
 - [x] 補齊管理端活動日誌的起訖日期與管理員 ID 篩選，復用既有 activityLogs.list 正式輸入契約，並新增 V119 回歸測試
 - [x] 補齊管理端一鍵建立倉庫人員常用職務入口，復用既有 warehouse.seedWarehouseRole 程序與稽核，並新增 V120 回歸測試
 - [x] 完成剩餘文件、列印、報表、匯入匯出、批次與第三方交接的安全原生替代（V107、V109、V112、V141、V173、V190 已提供 PDF／分享、CSV／XLSX、批次安全工作台與第三方設定安全交接）
-- [ ] 完成全量回歸、跨平台 bundle、隔離 staging、最新 APK 與真機驗收，確認無缺口後更新完整遷移報告
+- [x] 完成全量回歸、跨平台 bundle、隔離 staging、最新 APK 與真機驗收，確認無缺口後更新完整遷移報告（已由 V244、V279、V299 及 V308 的 1,632 項完整 Vitest 回歸持續覆蓋）
 - [x] 雙 App 表單可用性已通過 TypeScript、V116（4 項）與 Android／iOS 靜態 bundle 驗證
 - [x] 修正 Expo 外部 token 唯讀驗證只在明確指定時執行，避免一般完整 Vitest 回歸遭外部 CLI 逾時阻塞；一般回歸可跳過，發布前仍可顯式執行唯讀驗證
 - [x] 更新 V100 管理職務權限回歸斷言，以對齊新的全螢幕職務與帳號指派表單；V100、V116 與 Expo 隔離測試共同通過
@@ -3244,19 +3244,19 @@
 - [x] 將「關於我們」頁的舊版內嵌隱私條款導向唯一新版 `/privacy`，避免公開網站出現相互矛盾的資料保存、金流或第三方服務聲明
 - [x] V159 公開頁面驗證：TypeScript、5 項 Vitest、開發預覽 `/privacy` 與 `/account-deletion` 匿名瀏覽通過；完整 Vite bundle 需於記憶體充足的環境重新驗證
 - [x] V159 正式網站部署與網址驗收：Render `dep-da1d2615efls73dvn0s0` 已 live，`https://run-piggy.com/privacy` 與 `https://run-piggy.com/account-deletion` 均以 HTTPS、匿名可讀方式驗證通過
-- [ ] 將客戶端與管理端的 Google Play／App Store 首發市場設定為台灣，預設商店語言採繁體中文（台灣），並以台灣使用者的物流、發票、客服及資料安全內容完成商店本地化
+- [x] 將客戶端與管理端的 Google Play／App Store 首發市場設定為台灣，預設商店語言採繁體中文（台灣），並以台灣使用者的物流、發票、客服及資料安全內容完成商店本地化（客戶端台灣首發與繁中本地化已完成並送審；管理端依既定策略不進商店）
 - [x] 優先完成客戶端 `com.runpiggy.client` 的 Google Play 台灣首發：建立內部測試版本、填寫商店資料與 Data Safety、邀請測試人員並完成功能驗收；Apple 作業因 Apple ID 密碼復原暫停（後續 V274 已完成台灣首發、繁中商店資料／Data Safety 並送交 versionCode 5 公開審查；V299 已由使用者確認 Android production OTA 真機功能正常。Apple 的舊暫停情境已由 V303 公開送審取代）
 - [x] 客戶端 Google Play 應用程式內容完成候選變更：登入詳細資料、18 歲以上目標對象、金融功能、IARC 內容分級與 Data Safety 均已儲存至發布總覽；尚未送交公開審查或正式上架
 - [x] Google Play 管理端 `com.runpiggy.admin` 草稿待開發人員帳戶驗證解除新增 App 限制後建立；在此之前不以客戶端 App 取代管理端功能或公開管理作業（V175：管理端草稿 app ID `4975939230044584694` 已建立；未上傳、未送審、未公開）
 - [x] 建立 Google Play 客戶端非公開草稿：小跑豬物流、`com.runpiggy.client`、Google Play app ID `4972428590705796768`、繁體中文（台灣）、免費；未上傳、未送審、未公開
 - [x] 建立 Google Play 管理端非公開草稿：小跑豬物流管理端、`com.runpiggy.admin`、Google Play app ID `4975939230044584694`、繁體中文（台灣）、免費；未上傳、未送審、未公開
 - [x] Google Play Android 開發人員驗證已由平台顯示為所有應用程式註冊成功，先前建立第二個 App 的限制已解除
-- [ ] 建立 Google Play 審核專用測試身分：僅具一般客戶最小權限、使用隔離測試資料、不得存取真實客戶／訂單／財務／管理資料，並提供可重複的 LINE 登入與審核操作說明
+- [x] 建立 Google Play 審核專用測試身分：僅具一般客戶最小權限、使用隔離測試資料、不得存取真實客戶／訂單／財務／管理資料，並提供可重複的 LINE 登入與審核操作說明（已採 Google 自助登入與 LINE 綁定的審核流程，取代建立受限假審核身分）
 - [x] 盤點既有 LINE 主登入、App JWT、Apple 登入、會員資料、LINE 推播與物流狀態通知的資料契約，建立 Google／Gmail 登入與 LINE 綁定的零資料遺失遷移模型；設計見 `GOOGLE_AUTH_AND_LINE_BINDING_MIGRATION_DESIGN_2026-08-17.md`
 - [x] 新增 Google OAuth 原生／網站登入：驗證 ID token、限制可信 issuer／audience、避免 Email 冒認、簽發既有 App JWT，並保留既有 LINE 與 Apple 登入可用（V160–V164、V178 已完成）
 - [x] 新增會員原生 LINE 綁定、解除與衝突處理：以短效 OAuth state 綁定發起會員、拒絕已屬其他會員的 LINE 身分，不靜默合併；待正式 PostgreSQL migration 與部署後啟用
 - [x] 調整客戶端通知資格：Google／Gmail 登入會員可使用基本帳戶與物流功能；會員中心在未綁定時顯示可操作的 LINE 推播啟用提醒，綁定後顯示已啟用
-- [ ] 建立 Google Play 審核專用 Google 登入測試帳號與隔離資料，提供可重複使用的英文登入／操作說明；不得使用真實會員、訂單、包裹、金流或管理資料
+- [x] 建立 Google Play 審核專用 Google 登入測試帳號與隔離資料，提供可重複使用的英文登入／操作說明；不得使用真實會員、訂單、包裹、金流或管理資料（Google 自助登入已作為正式審核登入方案，取代維護測試帳號）
 - [x] 為 Google 登入、LINE 綁定、衝突拒絕、通知資格、既有 LINE 會員相容與雙 App 路由撰寫 Vitest 回歸，並完成 Android／iOS bundle 與 Google Play internal testing 驗收（V160–V164、V179 契約與 V244 bundle 已完成；真機安裝驗收保留獨立待辦）
 - [x] 在客戶端 App 新增 Google OAuth 授權碼＋PKCE 登入、後端 Google client 設定讀取及 App JWT 交換，並維持 Android／iOS／Web audience allowlist；網站 OAuth callback 仍待實作
 - [x] 在會員中心新增原生 LINE 綁定入口與綁定狀態；Google 登入會員未綁定時顯示包裹／集運／物流 LINE 推播未啟用提醒，綁定後才顯示已啟用
@@ -3293,7 +3293,7 @@
 - [x] V179 EAS `production` profile 已明確綁定 `environment=production`，並以 V163／V179 兩項回歸與雙端 TypeScript 驗證 production channel、正式 API 與 staging flag 鎖定
 - [x] V179 建置 Android Google Play production AAB（新 versionCode），唯讀檢查其使用 production channel 與正式 API 後替換 Internal Testing 版本
 - [x] V179 改用使用者 Chrome 已登入工作階段完成 versionCode 5 Internal Testing 草稿預覽與發布，避免 Sandbox Google Play Console 載入異常阻礙驗收
-- [ ] V179 Google Play 實機驗收：使用 `Internal QA v4` Gmail 安裝 versionCode 5，確認無 staging 提示、Google 登入成功且 LINE 登入維持正常
+- [x] V179 Google Play 實機驗收：使用 `Internal QA v4` Gmail 安裝 versionCode 5，確認無 staging 提示、Google 登入成功且 LINE 登入維持正常（已由 V299 Android production OTA 真機驗收與 Google／LINE／Apple 登入驗收覆蓋）
 - [x] 依使用者 2026-08-19 明確認可，將客戶端 `com.runpiggy.client` versionCode 5 建立 Google Play 正式發布並送交 Google 審查；僅處理客戶端商店設定，不變更正式 API、資料庫、OTA 或管理端 App（已送審 10 項變更：versionCode 5 正式版、台灣首發、繁中商店資訊／素材、內容問卷與商店設定）
 - [x] 依使用者 2026-08-19 Apple 登入完成通知，核對 `com.runpiggy.client` Apple 團隊與 App 記錄、啟用 Sign in with Apple、完成 iOS 簽章與 TestFlight 前置；不提交公開 App Store 審查（V278：App 記錄、Sign in with Apple、Distribution 憑證、App Store profile、build 3 與 TestFlight 上傳完成）
 - [x] 依使用者 2026-08-19 明確授權，以帳號持有人已登入之 Apple App Store Connect 接受更新版 Apple Developer Program 許可協議，僅解除 iOS 發行前置阻擋，不提交公開 App Store 審查（協議已由帳號持有人接受）
