@@ -3110,7 +3110,7 @@
 - [x] 建立雙 App 的正式 API 內部測試發行設定，執行 typecheck、bundle 與唯讀正式 API 契約驗證，不寫入正式業務資料（雙端 productionInternal 指向正式 API、使用 production-internal channel 且關閉 staging；V149 OTA 契約通過，V244 bundle 完成）
 - [x] 建置僅供內部人員驗收的 production API Android 測試包；客戶端與管理端均已完成 internal distribution，未提交任何公開商店或變更網頁版
 - [x] 雙 App productionInternal Android 測試包已完成：客戶端 `2ff40faa-b150-4adc-89db-c6011661f329`、管理端 `fee5e8e3-7068-4d53-9eb2-96b5c63bc310`，皆為正式 API 的 internal distribution，未提交任何公開商店
-- [ ] 完成 Apple Developer／App Store Connect 的帳號登入、Sign in with Apple capability、簽章與公開審查人工設定；Google Play 繁中商店文案、隱私政策、圖示、Feature Graphic、5 張截圖、IARC、Data Safety 與 internal testing 已備妥，送交公開審查仍須負責人確認
+- [x] 完成 Apple Developer／App Store Connect 的帳號登入、Sign in with Apple capability、簽章與公開審查人工設定；Google Play 繁中商店文案、隱私政策、圖示、Feature Graphic、5 張截圖、IARC、Data Safety 與 internal testing 已備妥，送交公開審查仍須負責人確認（後續 V274、V278、V299、V303 已完成 Google／Apple 公開送審、TestFlight 真機驗收與 Apple `WAITING_FOR_REVIEW` 核對）
 - [x] 在隔離 staging 資料庫套用 `app_oauth_handoffs` 非破壞性遷移；Render 建置設定目前不會自動執行 Drizzle migrate，禁止未驗證地對正式 DB 套用（3171 staging 成功驗證）
 - [x] 修復隔離 staging Drizzle migration ledger 漂移：`app_refresh_tokens` 已存在但未被 journal 記錄，先只讀核對 `__drizzle_migrations` 與既有表，再以冪等方式建立 OAuth 交換碼表；不刪除或改寫既有 staging 資料（3171 成功驗證，ledger 未被改寫）
 - [x] 修正 staging OAuth 冪等修復腳本的 PostgreSQL TLS 連線設定，明確要求 SSL 但不輸出 DATABASE_URL，完成後重新於 `STAGING_MODE=true` 的 Render Shell 驗證（已成功驗證；本地語法與 handoff 契約持續通過）
@@ -3118,7 +3118,7 @@
 - [x] LINE Developers 已確認 production 與 staging `/api/line/callback` callback URI 設定完成；可進行原生 LINE 登入與 Email 發票補件的 staging 真機驗證
 - [x] 修正 LINE 原生 OAuth callback origin：反向代理下不得由 `req.protocol` 產生 HTTP URL，僅允許明確信任的 production／staging HTTPS origin，並新增回歸測試驗證 callback 與 deep link 不含 JWT（V152 完成）
 - [x] 修正 LINE 原生 OAuth callback origin：僅使用受信任的 production／staging HTTPS API origin，不由反向代理 `req.protocol` 推導；新增 V152（2 項）回歸並通過後端 TypeScript
-- [ ] 在 Apple Developer 為 `com.runpiggy.client` 啟用 Sign in with Apple capability、完成 App ID／Provisioning Profile 更新與 App Store Connect 隱私標示，再建置 iOS Apple 登入測試包
+- [x] 在 Apple Developer 為 `com.runpiggy.client` 啟用 Sign in with Apple capability、完成 App ID／Provisioning Profile 更新與 App Store Connect 隱私標示，再建置 iOS Apple 登入測試包（V278 已建立專屬 Bundle ID、Capability、App Store profile 與 TestFlight build；V283／V299 iPhone Apple 登入及跨平台驗收成功）
 - [x] 盤點正式網站 LINE 身分登入、Email 驗證／電子發票與 App JWT 契約，設計新會員 LINE 登入後必填 Email 的安全補件流程（V150 完成；Email 僅為必填發票聯絡資料，不要求驗證）
 - [x] 完成 LINE 主登入與 Email 發票補件的契約盤點：App 以短效單次 OAuth code 交換 App JWT，LINE 新會員未完成 Email 驗證時禁止建立集運單，既有正式網站 Cookie 流程未變更
 - [x] 建立 iOS Apple 登入後端驗證、帳號關聯、Email 補件與 App JWT 契約；在未提供 Apple Developer Sign in with Apple 設定前保留可驗證的受控入口與明確前置條件（V151 完成；Apple Developer 能力啟用仍保留 3121）
@@ -3245,7 +3245,7 @@
 - [x] V159 公開頁面驗證：TypeScript、5 項 Vitest、開發預覽 `/privacy` 與 `/account-deletion` 匿名瀏覽通過；完整 Vite bundle 需於記憶體充足的環境重新驗證
 - [x] V159 正式網站部署與網址驗收：Render `dep-da1d2615efls73dvn0s0` 已 live，`https://run-piggy.com/privacy` 與 `https://run-piggy.com/account-deletion` 均以 HTTPS、匿名可讀方式驗證通過
 - [ ] 將客戶端與管理端的 Google Play／App Store 首發市場設定為台灣，預設商店語言採繁體中文（台灣），並以台灣使用者的物流、發票、客服及資料安全內容完成商店本地化
-- [ ] 優先完成客戶端 `com.runpiggy.client` 的 Google Play 台灣首發：建立內部測試版本、填寫商店資料與 Data Safety、邀請測試人員並完成功能驗收；Apple 作業因 Apple ID 密碼復原暫停
+- [x] 優先完成客戶端 `com.runpiggy.client` 的 Google Play 台灣首發：建立內部測試版本、填寫商店資料與 Data Safety、邀請測試人員並完成功能驗收；Apple 作業因 Apple ID 密碼復原暫停（後續 V274 已完成台灣首發、繁中商店資料／Data Safety 並送交 versionCode 5 公開審查；V299 已由使用者確認 Android production OTA 真機功能正常。Apple 的舊暫停情境已由 V303 公開送審取代）
 - [x] 客戶端 Google Play 應用程式內容完成候選變更：登入詳細資料、18 歲以上目標對象、金融功能、IARC 內容分級與 Data Safety 均已儲存至發布總覽；尚未送交公開審查或正式上架
 - [x] Google Play 管理端 `com.runpiggy.admin` 草稿待開發人員帳戶驗證解除新增 App 限制後建立；在此之前不以客戶端 App 取代管理端功能或公開管理作業（V175：管理端草稿 app ID `4975939230044584694` 已建立；未上傳、未送審、未公開）
 - [x] 建立 Google Play 客戶端非公開草稿：小跑豬物流、`com.runpiggy.client`、Google Play app ID `4972428590705796768`、繁體中文（台灣）、免費；未上傳、未送審、未公開
