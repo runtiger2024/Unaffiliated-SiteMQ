@@ -121,3 +121,7 @@ build 6 最新錄影的直接證據顯示：LINE 授權完成後已回到 `runpi
 V293／V294 checkpoint 同步後，Render 已自動啟動 `runpiggy-api` 的 production deploy（commit `1d8eec6`）；本次唯讀檢視時仍為 Building，前一成功版本 `70fcb7b` 保持 Live，未見服務中斷。因此先等待新版本切換完成，再以 TestFlight build 6 進行 LINE 原生登入重測。
 
 後續唯讀檢視已確認 Render production API 的最新 Live commit 為 `1d8eec6`，V293／V294 deploy 已成功完成（約 1 分 34 秒）。自訂主網域 callback origin 與 LINE Developers iOS bundle ID 修復現已同時在正式流程生效；可直接使用現有 TestFlight build 6 重新測試，無需新增 iOS build。
+
+V296 已依使用者確認完成 production OTA 發布。EAS Update group 為 `024f22ef-a959-457d-bc39-c94acb57b68d`，iOS update ID 為 `01a01a45-a684-78c2-851c-72703f87952d`，branch 為 `production`、runtimeVersion 為 `0.1.0`；因此相容的 TestFlight build 6 在下一次完整重新開啟時會下載 auth/complete 路由與 state error recovery。production `https://run-piggy.com/api/health` 同時確認回應 `status: ok`、`environment: production`。此 OTA 不建立 IPA、不提交 App Store 公開審查，仍待 iPhone LINE 本機登入真機驗收。
+
+V297 使用者真機驗收顯示 LINE 已可登入，但成功登入後初次畫面仍停留登入狀態，重新啟動後才進入會員頁；原因是首頁只在初次掛載時讀取 App JWT，SecureStore 寫入 token 不會主動觸發既有首頁重新載入。現已改為在 Expo Router 重新取得 focus 時重讀會員、包裹、集運單、通知與錢包資料。另因服務端 App OAuth／Apple 原生登入曾以 `emailVerified` 決定 `needsEmail`，與「Email 僅供開立發票、無須驗證」規則不一致；現改為僅在 Email 空白時要求補件，Email 補件頁也會先讀取會員資料並自動略過已有 Email 的會員。V297 目標回歸 3 項、雙端 TypeScript 及完整 Vitest 240 個測試檔／1,632 項通過、2 項跳過；仍待使用者確認 production API 部署與 production OTA 發布，再以 iOS／Android 真機驗收。

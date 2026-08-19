@@ -241,7 +241,8 @@ export const publicRouter = router({
         await updateUserProfile(user.id, { lastSignedIn: new Date() });
       }
       if (!user?.isActive) throw new TRPCError({ code: "FORBIDDEN", message: "Apple 帳號無法使用" });
-      return { appTokens: await issueAppTokens(user, input.deviceName), needsEmail: !user.email || !user.emailVerified };
+      // 發票 Email 已儲存即可使用；原生 App 不要求既有會員每次登入重新驗證或補填。
+      return { appTokens: await issueAppTokens(user, input.deviceName), needsEmail: !user.email?.trim() };
     }),
 
   // Android/iOS Google Sign-In: ID token only crosses TLS to the server, where

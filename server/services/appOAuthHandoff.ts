@@ -112,7 +112,8 @@ export async function exchangeAppOAuthCode(input: { provider: AppOAuthProvider; 
   }
   return {
     appTokens: await issueAppTokens(user, input.deviceName ?? handoff.deviceName ?? undefined),
-    needsEmail: !user.email || !user.emailVerified,
+    // 發票 Email 只要求已儲存即可；產品規則不要求使用者每次登入或另行驗證 Email。
+    needsEmail: !user.email?.trim(),
     needsLineBinding: !user.lineUserId,
   };
 }
