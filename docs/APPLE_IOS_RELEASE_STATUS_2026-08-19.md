@@ -49,3 +49,7 @@ build 3 完成 Apple processing 後已進入 TestFlight 可設定狀態，且內
 TestFlight iOS 建置版本總覽已可正常載入。Apple 顯示 build 3 狀態為「準備提交」、90 天後到期，且目前邀請、安裝、階段作業、當機與回饋皆為空。平台流程明確要求先建立群組，再以電子郵件向測試人員傳送邀請；因此下一步為建立僅限小跑豬的內部 QA 群組，再重新選取既有管理者帳號。
 
 已建立僅限小跑豬的內部 TestFlight 群組「小跑豬內部 QA」，啟用自動分發並包含 build 3。依使用者最終決定，僅將既有 App Store Connect 管理者 `randyhuang1007@gmail.com` 加入群組；Apple 顯示其狀態為「已邀請」。先前輸入的其他兩個外部候選測試者未送出邀請，未送出 Beta App Review，亦未提交公開 App Store 審查。
+
+## iPhone TestFlight 真機驗收
+
+使用者已於 iPhone 透過 TestFlight 安裝並驗收小跑豬 `com.runpiggy.client` iOS build 3。回報結果為 App 可正常開啟，且可使用 Apple 帳號完成登入／註冊；此結果確認 iOS 啟動、TestFlight 內部散布與 Sign in with Apple 的核心流程可用。此驗收不代表已完成所有物流、付款與通知情境測試，亦不代表 App Store 公開審查已提交；公開送審仍須待使用者另行明確確認。
