@@ -73,3 +73,11 @@ V285 已在原始碼中將新版客戶端 callback 改為唯一的 `runpiggy-cli
 後續唯讀檢視 App Store Connect TestFlight iOS 頁面，已確認 version `0.1.0` 的 build 4 顯示為「準備提交」、90 天後到期，並已指派「小跑豬內部 QA」群組；build 3 仍保留以利回退比較。Apple processing 已完成至可供內部測試的狀態，下一步是以 iPhone TestFlight 更新 build 4 並重新驗證 LINE 登入。
 
 build 4 的最新 iPhone 錄影仍在使用者允許開啟 App 後顯示「發生錯誤，無法開啟應用程式」。對應的 production Render 日誌於 2026-08-19 18:47（GMT+8）記錄兩次 `[LINE Callback] App OAuth state expired or was not found { callbackFlow: 'app' }`。這證實 HTTPS callback 已執行並識別為 App flow，但 callback 讀不到原先建立的一次性 handoff state；後續修復應聚焦 production handoff state 的持久化／讀取一致性，而非單純調整 iOS scheme。
+
+V287 checkpoint `dcd9bae` 已觸發 runpiggy-api 的 Render Auto-Deploy。唯讀檢視時該部署狀態為 Building，前一個成功版本仍為 `2fc7d01`；因此在 V287 顯示成功／Live 前，不建立下一個 TestFlight build，以避免新版 App 指向尚未更新的 production callback。
+
+部署進行期間於 2026-08-19 11:02:00（GMT+8）唯讀檢查 production `/api/health`，回應維持 `status: ok`、`environment: production`，未見服務中斷。
+
+Render 後續確認 V287 commit `dcd9bae` 已成為 Last successfully deployed commit 並處於 Live 狀態。新版 EAS iOS production build 5 已完成簽章（build ID `f0469d23-4abe-4490-a9e2-ee19b8eb40ee`、version `0.1.0 (5)`），已成功上傳至 App Store Connect（submission ID `bfb4246a-963a-4b32-8c8f-48dba3f5c4c7`）。Apple 正在 processing；完成後由「小跑豬內部 QA」在 iPhone TestFlight 更新 build 5，驗證 LINE 登入不再出現 state not found／無法開啟應用程式。公開 App Store 審查仍未提交。
+
+上傳後的唯讀 TestFlight 檢視暫時僅列出 build 3 與 build 4，尚未顯示 build 5；因此 build 5 仍在 Apple processing，尚不可要求內部 QA 安裝或驗收。
