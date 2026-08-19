@@ -1070,16 +1070,26 @@ export async function deleteComment(id: number, userId: number) {
 // ─── LINE Integration ───
 export async function linkLineAccount(userId: number, data: { lineUserId: string; lineDisplayName?: string; linePictureUrl?: string }) {
   const db = await getDb(); if (!db) return;
+  const identityOwner = await getUserByExternalIdentity("line", data.lineUserId);
+  if (identityOwner && identityOwner.id !== userId) {
+    throw new Error("此 LINE 帳號已綁定至其他會員，請聯繫客服協助處理");
+  }
   const existing = await getUserByLineId(data.lineUserId);
   if (existing && existing.id !== userId) {
     throw new Error("此 LINE 帳號已綁定至其他會員，請聯繫客服協助處理");
   }
+  // 新舊資料模型都維持：lineUserId 用於既有推播與管理流程，
+  // user_external_identities 則讓 LINE 與 Google 採同一套登入身分解析。
+  await createUserExternalIdentity({ userId, provider: "line", subject: data.lineUserId });
   await db.update(users).set({ ...data, lineLinkedAt: new Date(), updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
 export async function unlinkLineAccount(userId: number) {
   const db = await getDb(); if (!db) return;
-  await db.update(users).set({ lineUserId: null, lineDisplayName: null, linePictureUrl: null, lineLinkedAt: null, updatedAt: new Date() }).where(eq(users.id, userId));
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ lineUserId: null, lineDisplayName: null, linePictureUrl: null, lineLinkedAt: null, updatedAt: new Date() }).where(eq(users.id, userId));
+    await tx.delete(userExternalIdentities).where(and(eq(userExternalIdentities.userId, userId), eq(userExternalIdentities.provider, "line")));
+  });
 }
 
 export async function getUserByLineId(lineUserId: string) {

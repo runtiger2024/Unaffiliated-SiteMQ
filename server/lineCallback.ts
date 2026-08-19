@@ -6,7 +6,7 @@
  */
 import express from "express";
 import { COOKIE_NAME, ONE_YEAR_MS } from "@shared/const";
-import { getSettingByKey, getUserByLineId, linkLineAccount, upsertUser } from "./db";
+import { getSettingByKey, getUserByExternalIdentity, getUserByLineId, linkLineAccount, upsertUser } from "./db";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
 import { completeAppOAuthState, getAppOAuthState } from "./services/appOAuthHandoff";
@@ -192,7 +192,9 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       stage = "user_resolution";
       // ── LINE Login / Register Flow ──
       // Check if a user with this LINE ID already exists
-      let user = await getUserByLineId(lineUserId);
+      // 優先使用 external identity，與 Google／Apple 的原生登入採用相同
+      // 的使用者識別模型；舊資料仍以 lineUserId 相容讀取並於成功登入時補齊。
+      let user = await getUserByExternalIdentity("line", lineUserId) ?? await getUserByLineId(lineUserId);
 
       let isNewUser = false;
       if (!user) {
@@ -238,10 +240,14 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
           }
         }
       } else {
-        // Existing user: update last signed in
-        await import("./db").then(db =>
-          db.updateUserProfile(user!.id, { lastSignedIn: new Date() })
-        );
+        // Existing LINE user: refresh legacy LINE profile and lazily backfill the
+        // external identity record before issuing a native App session.
+        await linkLineAccount(user.id, {
+          lineUserId,
+          lineDisplayName: displayName,
+          linePictureUrl: pictureUrl,
+        });
+        await import("./db").then(db => db.updateUserProfile(user!.id, { lastSignedIn: new Date() }));
       }
 
       if (!user) {

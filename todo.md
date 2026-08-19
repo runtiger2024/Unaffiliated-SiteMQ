@@ -3440,3 +3440,4 @@
 - [x] V312 修正管理端行動版切換單一功能旗標時必須保留 feature_config 既有付款與服務欄位，避免任何設定被覆寫遺失（V310 回歸新增保留欄位契約共 3 項通過；管理端 TypeScript／Android bundle 通過；production-internal OTA group `fb9e84a0-6e0e-4c33-9012-981fa0635048` 已發布）
 - [x] V313 修復客戶端會員中心 OTA 後「暫時無法載入」與管理端「Invalid App Bearer token」：追查 SecureStore、權杖傳遞、App JWT 驗證與 OTA 相容性，提供安全自動恢復或明確重新登入流程，並完成雙 App 回歸與 OTA 驗證（Render commit `014be1c4` 已 live；正式 invalid Bearer 驗證回傳 HTTP 401／`UNAUTHORIZED`；客戶端 production OTA group `ba3b92e8-32f2-474c-b4cb-e6dc8959c66f`、管理端 production-internal OTA group `9ce51332-ad83-4379-a5d4-f14cc8ed3d37` 已發布；完整 Vitest 241 檔、1,636 項通過、2 項跳過）
 - [ ] V313 由使用者在 Android 真機驗收：完全關閉後重新開啟客戶端與管理端兩次，確認過期憑證會自動恢復，或於 refresh 失效時安全回到登入頁，不再顯示英文 `Invalid App Bearer token`
+- [ ] V314 修復僅 LINE 登入會員於客戶端出現「暫時無法載入」：比對 LINE／Google 的 OAuth handoff、App JWT 簽發、refresh session 與會員資料讀取，補齊 LINE 專項回歸並發布相容 OTA；不影響 Google／Apple 登入、既有會員資料或商店版本
