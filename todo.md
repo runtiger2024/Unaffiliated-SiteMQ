@@ -3442,3 +3442,6 @@
 - [ ] V313 由使用者在 Android 真機驗收：完全關閉後重新開啟客戶端與管理端兩次，確認過期憑證會自動恢復，或於 refresh 失效時安全回到登入頁，不再顯示英文 `Invalid App Bearer token`
 - [x] V314 修復僅 LINE 登入會員於客戶端出現「暫時無法載入」：比對 LINE／Google 的 OAuth handoff、App JWT 簽發、refresh session 與會員資料讀取，補齊 LINE 專項回歸並發布相容 OTA（Render commit `618fae3c` 已 live；客戶端 production OTA group `365daa10-cd1b-4878-9d81-9bf841d3f2db` 已發布；完整 Vitest 242 檔、1,640 項通過、2 項跳過；網站與客戶端 TypeScript 通過）
 - [ ] V314 由使用者在 Android 真機驗收：完全關閉客戶端後重新開啟兩次，以 LINE 登入／註冊並進入會員中心，確認可載入會員資料且不再出現「暫時無法載入」
+- [x] V315 以正式服務日誌追查指定 LINE 帳號「物流助手皮卡超」於 Android 客戶端登入後載入失敗的確切階段，修復 OAuth callback、handoff、App JWT 或 `/api/v1/me` 資料鏈路，補齊針對性回歸並完成真機驗收（Render 唯讀日誌證實 production OAuth 起始，但 Android 正式 AAB 原生 scheme 為 `piggy`、與新版 iOS callback 不一致；V314 身分一致性與 V316 Android callback 修正已發布）
+- [x] V316 修復 Google Play Android versionCode 5 原生 `piggy://auth/complete` 與新版 `com.runpiggy.client://auth/complete` 不一致：依平台註冊 scheme 動態選擇 LINE 回呼、維持 iOS bundle-ID scheme，相容既有 OTA 與 App OAuth handoff，避免登入後停留舊鏈路（client production OTA group `c85ac9a1-1c35-41a1-bd67-969c472c89d8` 已以明確 production API 環境發布；V314/V316 7 項回歸、client TypeScript 與 Android bundle 通過）
+- [ ] V316 由使用者以「物流助手皮卡超」LINE 帳號在 Android 真機驗收：完整關閉後重新開啟客戶端兩次，確認 OTA 套用、LINE 回呼可返回 App、會員中心資料正常載入
