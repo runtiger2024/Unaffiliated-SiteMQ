@@ -3041,7 +3041,7 @@
 - [ ] 重建客戶端與管理端隔離 staging preview APK，完成全功能真機驗收後才提交完整結果
 - [x] 第四次嚴格審查版隔離 staging Android preview APK 已完成：客戶端 f0ca95b4-9f7a-4ffd-b301-dc90f6c9adcc、管理端 b7c74451-c42e-44cc-ab73-10c13ce1e712，均已產生可安裝 artifact
 - [x] V117 四項修復版隔離 staging Android preview APK 已完成：客戶端 cce13766-d0e5-4cd8-a90f-42dae082e887、管理端 6501e65e-2850-4139-8b5a-ec95d0399e64
-- [ ] 使用本機 Android Gradle 建置客戶端與管理端隔離 staging 測試 APK，驗證可安裝 artifact 後直接交付真機測試
+- [ ] 使用本機 Android Gradle 建置客戶端與管理端隔離 staging 測試 APK，驗證可安裝 artifact 後直接交付真機測試（2026-08-19 沙箱已確認無 Android platform／build-tools，SDK 授權 CLI 在輸入階段停滯，暫不產生不可信 artifact；保留既有 EAS preview staging 交付與真機驗收）
 - [x] 使用已升級 Expo/EAS 重新建立客戶端與管理端隔離 staging Android preview APK：客戶端 f84f93eb-b44c-4a72-85bf-82a352fb5999、管理端 8b07b173-d09c-4c4c-97a1-39d553df9cf1，均已完成並產生 artifact
 - [x] 全面盤點客戶端與管理端的設定、表單、卡片及詳細作業入口，找出點選後仍需手動滑動才看得到內容的畫面；結果記錄於 docs/APP_FORM_USABILITY_AUDIT_2026-08-16.md
 - [x] 統一將上述入口改為同頁完整展開、全螢幕表單或導向後自動置頂，並保留取消、返回、儲存與既有權限流程
