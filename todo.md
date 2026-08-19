@@ -2785,7 +2785,7 @@
 - [x] 新增 staging 安全回歸測試並通過完整測試與正式建置驗證
 - [x] 使用新的短期 Render API Key 建立 runpiggy-staging，僅連接隔離 DB（srv-d9umberm8hqs73d39kdg；auto-deploy 已關閉）
 - [x] 驗收 staging URL、健康檢查、測試帳號存取與無外部副作用（V80 部署 live；health 200；白名單管理員登入與管理儀表板正常）
-- [ ] 交付資源 ID、網址、成本、回滾與 API Key 撤銷紀錄
+- [x] 交付資源 ID、網址、成本、回滾與 API Key 撤銷紀錄（V277：已建立 `docs/STAGING_RESOURCE_HANDOFF_2026-08-19.md`；密鑰不記錄，實際成本以帳號 Billing 為準，撤銷／輪替保留至全部任務完成後由持有人操作）
 - [x] 驗收 staging 健康端點（system.health 回傳 HTTP 200 / ok=true）與 Render 服務狀態（live、not_suspended）
 - [x] 以 READ ONLY 交易驗證隔離 DB 的 9 個核心資料表可用，且 staging session 可讀取隔離帳號與錢包資料
 - [x] 驗收 live 白名單登入成功，並驗證非白名單帳號回傳 HTTP 403；V79 回歸測試 3 項通過
