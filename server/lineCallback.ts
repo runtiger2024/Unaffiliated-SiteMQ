@@ -51,8 +51,10 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     const isBindFlow = state.startsWith("bind_");
     const redirectAppOrWebError = (errorCode: string) => {
       if (isAppFlow) {
-        // App state 過期時仍返回預設客戶端 scheme，讓 iOS 能結束授權視窗並顯示可重試錯誤。
-        const redirectUri = appState?.redirectUri ?? "piggy://auth/complete";
+        // App state 過期時仍必須返回目前 TestFlight 客戶端 scheme，讓 iOS
+        // 可以結束授權工作階段並顯示可重試錯誤；舊 piggy scheme 已不由
+        // com.runpiggy.client 的原生 build 註冊。
+        const redirectUri = appState?.redirectUri ?? "com.runpiggy.client://auth/complete";
         return res.redirect(`${redirectUri}?provider=line&error=${encodeURIComponent(errorCode)}`);
       }
       return res.redirect(`/?line_error=${encodeURIComponent(errorCode)}`);
@@ -313,7 +315,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       errorType: error instanceof Error ? error.name : "unknown",
     });
     if (callbackFlow === "app") {
-      return res.redirect("piggy://auth/complete?provider=line&error=unexpected");
+      return res.redirect("com.runpiggy.client://auth/complete?provider=line&error=unexpected");
     }
     return res.redirect(`/?line_error=unexpected`);
   }

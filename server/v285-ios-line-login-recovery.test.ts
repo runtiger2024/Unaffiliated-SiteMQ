@@ -11,11 +11,11 @@ describe("V285 iOS LINE 登入失敗復原", () => {
     const source = fs.readFileSync(callbackPath, "utf8");
 
     expect(source).toContain('const redirectAppOrWebError = (errorCode: string) =>');
-    expect(source).toContain('const redirectUri = appState?.redirectUri ?? "piggy://auth/complete"');
+    expect(source).toContain('const redirectUri = appState?.redirectUri ?? "com.runpiggy.client://auth/complete"');
     expect(source).toContain('return redirectAppOrWebError("state_expired")');
     expect(source).toContain('return redirectAppOrWebError("provider_rejected")');
     expect(source).toContain('return redirectAppOrWebError("token_failed")');
-    expect(source).toContain('return res.redirect("piggy://auth/complete?provider=line&error=unexpected")');
+    expect(source).toContain('return res.redirect("com.runpiggy.client://auth/complete?provider=line&error=unexpected")');
   });
 
   it("iOS 原生登入頁會向使用者呈現取消與 callback error，而非靜默結束流程", () => {
@@ -33,9 +33,9 @@ describe("V285 iOS LINE 登入失敗復原", () => {
     const config = fs.readFileSync(appConfigPath, "utf8");
     const login = fs.readFileSync(loginPath, "utf8");
 
-    expect(handoff).toContain("runpiggy-client");
+    expect(handoff).toContain("com\\.runpiggy\\.client");
     expect(handoff).toContain("piggy-admin");
-    expect(config).toContain('"scheme": "runpiggy-client"');
+    expect(config).toContain('"scheme": "com.runpiggy.client"');
     expect(login).toContain("appAuthRedirectUri");
   });
 
@@ -45,7 +45,10 @@ describe("V285 iOS LINE 登入失敗復原", () => {
 
     expect(publicRouter).toContain('requestId: z.string().min(8).max(128).optional()');
     expect(publicRouter).toContain('ctx.res.setHeader("Cache-Control", "no-store, no-cache, max-age=0, private")');
+    expect(publicRouter).toContain('console.info("[LINE App OAuth] Authorization started"');
     expect(client).toContain("const createOAuthRequestId");
     expect(client).toContain("requestId: createOAuthRequestId()");
+    expect(client).toContain('cache: options?.noStore ? "no-store" : undefined');
+    expect(client).toContain('Pragma: "no-cache"');
   });
 });

@@ -10,8 +10,8 @@ const hash = (value: string) => crypto.createHash("sha256").update(value).digest
 
 function ensureAllowedRedirectUri(provider: string, redirectUri: string) {
   const allowed = provider === "line"
-    ? /^(piggy|piggy-admin|runpiggy-client):\/\/auth\/complete$/
-    : /^(piggy|piggy-admin|runpiggy-client):\/\/auth\/complete$/;
+    ? /^(piggy|piggy-admin|runpiggy-client|com\.runpiggy\.client):\/\/auth\/complete$/
+    : /^(piggy|piggy-admin|runpiggy-client|com\.runpiggy\.client):\/\/auth\/complete$/;
   if (!allowed.test(redirectUri)) throw new Error("不支援的 App 回調網址");
 }
 

@@ -154,6 +154,13 @@ export const publicRouter = router({
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) return { url: null, configured: false };
       const origin = getTrustedLineAppCallbackOrigin();
+      // 僅記錄不含 state、code、token 或使用者資料的啟動訊號，讓 production
+      // 可區分「未取得 LINE 授權網址」與「授權後未抵達 callback」兩種斷點。
+      console.info("[LINE App OAuth] Authorization started", {
+        callbackOrigin: origin,
+        redirectScheme: input.redirectUri?.split(":", 1)[0] ?? (input.app === "admin" ? "piggy-admin" : "piggy"),
+        hasRequestId: Boolean(input.requestId),
+      });
       const state = await createAppOAuthState({
         provider: "line",
         redirectUri: input.redirectUri ?? (input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete"),

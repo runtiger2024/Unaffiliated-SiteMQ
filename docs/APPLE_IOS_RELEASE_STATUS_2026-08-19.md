@@ -81,3 +81,9 @@ V287 checkpoint `dcd9bae` 已觸發 runpiggy-api 的 Render Auto-Deploy。唯讀
 Render 後續確認 V287 commit `dcd9bae` 已成為 Last successfully deployed commit 並處於 Live 狀態。新版 EAS iOS production build 5 已完成簽章（build ID `f0469d23-4abe-4490-a9e2-ee19b8eb40ee`、version `0.1.0 (5)`），已成功上傳至 App Store Connect（submission ID `bfb4246a-963a-4b32-8c8f-48dba3f5c4c7`）。Apple 正在 processing；完成後由「小跑豬內部 QA」在 iPhone TestFlight 更新 build 5，驗證 LINE 登入不再出現 state not found／無法開啟應用程式。公開 App Store 審查仍未提交。
 
 上傳後的唯讀 TestFlight 檢視暫時僅列出 build 3 與 build 4，尚未顯示 build 5；因此 build 5 仍在 Apple processing，尚不可要求內部 QA 安裝或驗收。
+
+後續唯讀重新整理 TestFlight 頁面，已確認 version `0.1.0` 的 build 5 顯示「準備提交」、90 天後到期，並已指派「小跑豬內部 QA」群組。build 5 現可由內部 QA 在 iPhone TestFlight 更新，進行 V285 的 LINE 登入重新驗收。
+
+使用者回報 build 5 仍無法完成 LINE 登入後，唯讀檢視 production Render 最近一小時日誌：V287 服務於 19:14（GMT+8）啟動並 Live，但沒有出現新的 `[LINE Callback]`、state 或 handoff 診斷事件。先前 18:47–18:48 的 state not found 紀錄屬 build 4／舊服務實例。此證據表示 build 5 的失敗可能發生在 callback 抵達 production API **之前**，後續稽核必須優先比對 iOS 授權返回、LINE 授權 URL 與 callback 註冊／瀏覽器 session 路徑。
+
+最新深度稽核補充：build 4 錄影顯示 LINE 已載入 production HTTPS callback，後續 Safari 提示「這個網站正在嘗試開啟另一個應用程式」，使用者允許後顯示「發生錯誤，無法開啟應用程式」，未回到小跑豬。此現象指向 HTTPS callback 後的 iOS 深連結喚回階段。直接檢視 build 5 已簽章 IPA 的 `CFBundleURLTypes`，確認同時註冊 `runpiggy-client` 與 `com.runpiggy.client`。為避免 LINE／Safari 對自訂連字號 scheme 的相容性差異，V290 改以已簽章 IPA 同樣註冊的 bundle-ID scheme `com.runpiggy.client://auth/complete` 作為所有新 LINE／Google App OAuth 回呼與 state 缺失 fallback，並保留舊 scheme 的伺服器端相容白名單。V290 的 3 個回歸檔共 9 項、後端與客戶端 TypeScript 檢查、iOS 靜態 bundle 均通過；仍需部署 production API、建立新原生 TestFlight build，才可驗證實際 iPhone 行為。
