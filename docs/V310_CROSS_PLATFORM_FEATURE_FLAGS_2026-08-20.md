@@ -50,6 +50,17 @@ App access token 採短效設計。原先當 access token 逾期時，tRPC conte
 | 管理端 OTA | `production-internal` update group `9ce51332-ad83-4379-a5d4-f14cc8ed3d37`。 |
 | 回歸結果 | Vitest 241 個檔案通過、1,636 項通過、2 項跳過；網站與雙 App TypeScript 通過。 |
 
+## V314 LINE 原生登入資料載入
+
+LINE 既有會員原先僅依 `users.lineUserId` 解析，而 Google 已使用 `user_external_identities`。V314 將 LINE 登入改為優先使用相同的 external identity、相容讀取舊欄位，並在既有 LINE 會員下一次成功登入時安全補齊該 identity；保留原 `lineUserId` 欄位以維持既有 LINE 推播與管理流程。解除 LINE 綁定時會同步移除 LINE identity。客戶端會員中心另將 LINE 綁定狀態查詢降級為非阻斷資料，不會再遮蔽基本會員資料。
+
+| 驗證項目 | 結果 |
+|---|---|
+| Render production API | commit `618fae3c` 已 `live`。 |
+| 客戶端 OTA | `production` update group `365daa10-cd1b-4878-9d81-9bf841d3f2db`，涵蓋 Android 與 iOS runtime `0.1.0`。 |
+| 回歸結果 | Vitest 242 個檔案通過、1,640 項通過、2 項跳過；網站與客戶端 TypeScript 通過。 |
+| 商店影響 | 未建立 IPA／AAB、未改變 Apple 或 Google 的送審版本。 |
+
 ## 驗收準則
 
 停用任一功能後，網站、iOS、Android 的會員端入口與直接路由都要立即顯示中文停用說明或回到會員中心；相關伺服器程序回傳明確的拒絕訊息。重新啟用後，三端在下一次資料刷新時恢復既有功能。管理端的功能開關頁只提供具設定權限的管理員使用，並沿用既有設定寫入與活動日誌流程。
