@@ -3438,4 +3438,5 @@
 - [x] V310 建立由正式設定讀取的跨平台功能旗標契約，網站、iOS 與 Android 客戶端應同步隱藏已停用入口、拒絕已停用路由，且伺服器端禁止一般會員執行已停用功能的寫入操作（網站／iOS／Android 共用設定讀取；傢俱與社群讀寫、錢包儲值／扣款受伺服器保護）
 - [x] V310 為功能旗標同步撰寫 Vitest 回歸，完成網站與雙 App TypeScript／bundle 驗證；不建立 IPA／AAB、不修改 Apple／Google 送審版本或正式設定值（Vitest 241 檔、1,634 項通過、2 項跳過；三端 TypeScript、客戶端 iOS bundle、管理端 Android bundle 通過）
 - [x] V312 修正管理端行動版切換單一功能旗標時必須保留 feature_config 既有付款與服務欄位，避免任何設定被覆寫遺失（V310 回歸新增保留欄位契約共 3 項通過；管理端 TypeScript／Android bundle 通過；production-internal OTA group `fb9e84a0-6e0e-4c33-9012-981fa0635048` 已發布）
-- [ ] V313 修復客戶端會員中心 OTA 後「暫時無法載入」與管理端「Invalid App Bearer token」：追查 SecureStore、權杖傳遞、App JWT 驗證與 OTA 相容性，提供安全自動恢復或明確重新登入流程，並完成雙 App 回歸與 OTA 驗證
+- [x] V313 修復客戶端會員中心 OTA 後「暫時無法載入」與管理端「Invalid App Bearer token」：追查 SecureStore、權杖傳遞、App JWT 驗證與 OTA 相容性，提供安全自動恢復或明確重新登入流程，並完成雙 App 回歸與 OTA 驗證（Render commit `014be1c4` 已 live；正式 invalid Bearer 驗證回傳 HTTP 401／`UNAUTHORIZED`；客戶端 production OTA group `ba3b92e8-32f2-474c-b4cb-e6dc8959c66f`、管理端 production-internal OTA group `9ce51332-ad83-4379-a5d4-f14cc8ed3d37` 已發布；完整 Vitest 241 檔、1,636 項通過、2 項跳過）
+- [ ] V313 由使用者在 Android 真機驗收：完全關閉後重新開啟客戶端與管理端兩次，確認過期憑證會自動恢復，或於 refresh 失效時安全回到登入頁，不再顯示英文 `Invalid App Bearer token`

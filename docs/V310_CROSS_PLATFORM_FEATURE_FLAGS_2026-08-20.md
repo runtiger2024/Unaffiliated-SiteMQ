@@ -36,6 +36,20 @@ Apple 要求商店資訊與 App 功能準確，且不允許隱藏、休眠或未
 
 V312 修正 Android 管理端更新單一功能開關時，會先解析並完整保留 `feature_config` 的既有欄位，再只覆寫被操作的旗標。因此綠界、轉帳或其他未在行動卡片顯示的既有設定不會遭到刪除。回歸測試、TypeScript 與 Android bundle 均通過；修正已發布至 `production-internal` OTA update group `fb9e84a0-6e0e-4c33-9012-981fa0635048`。
 
+## V313 App Bearer 自動恢復
+
+### 根因與修正
+
+App access token 採短效設計。原先當 access token 逾期時，tRPC context 會丟出一般例外，管理端收到的是不可恢復的 `Invalid App Bearer token`，不會觸發 refresh token 輪替。V313 改用標準 HTTP 401／tRPC `UNAUTHORIZED` 回應；客戶端與管理端收到 401 後會以仍有效的 refresh token 換發新的 access token 並重送一次原始請求。若 refresh token 已撤銷、過期或遺失，App 會清除本機憑證並安全回到登入流程。
+
+| 驗證項目 | 結果 |
+|---|---|
+| Render production API | commit `014be1c4` 已 `live`。 |
+| 正式失效 Bearer 合約 | `admin.dashboard` 使用無效 Bearer 回傳 HTTP 401 與 `UNAUTHORIZED`；不再回傳英文內部錯誤。 |
+| 客戶端 OTA | `production` update group `ba3b92e8-32f2-474c-b4cb-e6dc8959c66f`。 |
+| 管理端 OTA | `production-internal` update group `9ce51332-ad83-4379-a5d4-f14cc8ed3d37`。 |
+| 回歸結果 | Vitest 241 個檔案通過、1,636 項通過、2 項跳過；網站與雙 App TypeScript 通過。 |
+
 ## 驗收準則
 
 停用任一功能後，網站、iOS、Android 的會員端入口與直接路由都要立即顯示中文停用說明或回到會員中心；相關伺服器程序回傳明確的拒絕訊息。重新啟用後，三端在下一次資料刷新時恢復既有功能。管理端的功能開關頁只提供具設定權限的管理員使用，並沿用既有設定寫入與活動日誌流程。
