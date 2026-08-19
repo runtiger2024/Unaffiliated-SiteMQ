@@ -11,3 +11,7 @@
 | Google 審核專用帳號 | 已結案 | 已採 Google 自助登入與 LINE 綁定流程，取代建立受限假審核帳號的舊方案。 |
 
 以下項目不在本次結案範圍：Apple／Google 平台審查結果、管理端 iOS internal 簽章材料與未來必要的外部真機操作。
+
+## 公開審查唯讀追蹤
+
+2026-08-19 以 App Store Connect API 唯讀確認，客戶端 iOS 版本 `1.0` 仍為 `WAITING_FOR_REVIEW`，關聯 build `6` 的處理狀態為 `VALID`，並維持核准後發行設定。此查詢沒有更新、送出或刪除任何 Apple 資源。Google Play versionCode 5 仍保留「審查中的變更」的既有平台狀態；本輪未進入 Google Play Console 進行操作。

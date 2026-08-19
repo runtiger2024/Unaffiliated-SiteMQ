@@ -3317,7 +3317,7 @@
 - [x] V301 因已登入 App Store Connect 瀏覽器控制連續逾時，改用既有 App Store Connect API key 備援核對並提交小跑豬 iOS 1.0 正式審查；僅操作 Apple app ID `6802984473`、既有 build 6 與已填草稿，不得修改跑跑虎、其他 App、Google Play 或正式資料（API 已成功關聯 build、建立審查 detail 與唯讀核對；Apple 限制該 key 建立 submission，最終送件由使用者在 App Store Connect 完成）
 - [x] V302 使用者已提供 Apple 審查聯絡人，僅將其填入小跑豬 iOS 1.0 的 App 審查 detail 並完成公開送審資源關聯；不得公開姓名或電話、不得寫入專案文件、不得修改其他 App 或商店版本（App 審查 detail 已建立，文件僅記錄存在性）
 - [x] V303 使用者已自行提交小跑豬 iOS App Store 公開審查；僅以唯讀 API 核對正式版本狀態、build 6 關聯與雙商店追蹤，更新文件後結案，不再更動 Apple／Google 商店資料（iOS 1.0 狀態 `WAITING_FOR_REVIEW`，build 6 `VALID` 且已關聯）
-- [ ] V304 追蹤 Apple iOS 1.0 與 Google Play versionCode 5 的公開審查結果；未取得平台結果前不修改商店版本、公開發行設定或 production 資料
+- [ ] V304 追蹤 Apple iOS 1.0 與 Google Play versionCode 5 的公開審查結果；未取得平台結果前不修改商店版本、公開發行設定或 production 資料（2026-08-19 App Store Connect 唯讀確認 iOS 1.0 仍為 `WAITING_FOR_REVIEW`、build 6 `VALID`；Google Play 維持既有「審查中的變更」追蹤）
 - [x] V307 依使用者要求交付正式 API 對接的 Android 管理端 `com.runpiggy.admin` production-internal APK；僅供內部安裝測試，不提交 Google Play 或其他商店，核對版本設定、簽章與基本建置結果後提供檔案（EAS build `f5c99a6f-684f-42fe-975f-ca7ab621b3c1`、版本 `0.1.0`／build 1、production API、APK ZIP 結構驗證通過，SHA-256 已記錄）
 - [x] V290 依使用者確認，僅部署 bundle-ID scheme `com.runpiggy.client://auth/complete` 的 LINE callback 相容性修復並建立／上傳 iOS TestFlight build 6；不得提交 App Store 公開審查，不得改動網頁版介面或既有資料（Render production deploy 已成功；build 6 已完成簽章並上傳 App Store Connect，Apple processing 中。真機 LINE 重新驗收保留 V285）
 - [x] V286 依使用者確認，僅部署 V285 production API LINE callback 修復，並建立／上傳採用唯一 `runpiggy-client://auth/complete` scheme 的新版 iOS TestFlight build；不得提交 App Store 公開審查、不得改動網頁版介面或既有資料（production 健康端點正常；iOS build 4 已完成簽章、上傳，並在 App Store Connect 顯示「準備提交」且已指派「小跑豬內部 QA」。真機 LINE 重新驗收保留 V285）
