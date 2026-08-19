@@ -5,10 +5,10 @@ describe("V227 LINE callback 安全診斷", () => {
   const source = fs.readFileSync("/home/ubuntu/piggy-code-review/server/lineCallback.ts", "utf8");
 
   it("保留 LINE token、profile 與 App handoff 的明確錯誤分流", () => {
-    expect(source).toContain('line_error=token_failed');
-    expect(source).toContain('line_error=profile_failed');
-    expect(source).toContain('error=handoff_failed');
-    expect(source).toContain('error=binding_handoff_failed');
+    expect(source).toContain('redirectAppOrWebError("token_failed")');
+    expect(source).toContain('redirectAppOrWebError("profile_failed")');
+    expect(source).toContain('redirectAppOrWebError("handoff_failed")');
+    expect(source).toContain('redirectAppOrWebError("binding_handoff_failed")');
     expect(source).toContain("completeAppOAuthState");
   });
 

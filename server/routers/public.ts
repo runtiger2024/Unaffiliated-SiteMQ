@@ -147,14 +147,14 @@ export const publicRouter = router({
 
   // 原生 App LINE 登入：callback 固定回到目前 API，再以短效單次 code 深連結回 App。
   lineAppLoginUrl: publicProcedure
-    .input(z.object({ app: z.enum(["client", "admin"]).default("client"), deviceName: z.string().max(128).optional(), refCode: z.string().max(32).optional() }))
+    .input(z.object({ app: z.enum(["client", "admin"]).default("client"), deviceName: z.string().max(128).optional(), refCode: z.string().max(32).optional(), redirectUri: z.string().max(256).optional() }))
     .query(async ({ input }) => {
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) return { url: null, configured: false };
       const origin = getTrustedLineAppCallbackOrigin();
       const state = await createAppOAuthState({
         provider: "line",
-        redirectUri: input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete",
+        redirectUri: input.redirectUri ?? (input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete"),
         deviceName: input.deviceName,
         refCode: input.refCode,
       });
@@ -169,11 +169,11 @@ export const publicRouter = router({
   })),
 
   googleAppLoginUrl: publicProcedure
-    .input(z.object({ deviceName: z.string().max(128).optional() }))
+    .input(z.object({ deviceName: z.string().max(128).optional(), redirectUri: z.string().max(256).optional() }))
     .query(async ({ input }) => {
       if (!ENV.googleWebClientId || !ENV.googleWebClientSecret) return { url: null, configured: false };
       const callbackUri = `${getTrustedGoogleAppCallbackOrigin()}/api/auth/google/callback`;
-      const handoff = await createGoogleAppOAuthState({ redirectUri: "piggy://auth/complete", deviceName: input.deviceName });
+      const handoff = await createGoogleAppOAuthState({ redirectUri: input.redirectUri ?? "piggy://auth/complete", deviceName: input.deviceName });
       const codeChallenge = crypto.createHash("sha256").update(handoff.codeVerifier).digest("base64url");
       const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
       url.search = new URLSearchParams({
@@ -191,14 +191,14 @@ export const publicRouter = router({
     }),
 
   lineAppBindUrl: protectedProcedure
-    .input(z.object({ deviceName: z.string().max(128).optional() }))
+    .input(z.object({ deviceName: z.string().max(128).optional(), redirectUri: z.string().max(256).optional() }))
     .query(async ({ ctx, input }) => {
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) return { url: null, configured: false };
       const origin = getTrustedLineAppCallbackOrigin();
       const state = await createAppOAuthState({
         provider: "line",
-        redirectUri: "piggy://auth/complete",
+        redirectUri: input.redirectUri ?? "piggy://auth/complete",
         deviceName: input.deviceName,
         intent: "bind_line",
         initiatorUserId: ctx.user.id,

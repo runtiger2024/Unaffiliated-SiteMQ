@@ -16,7 +16,7 @@ describe("V152 - LINE 原生 App callback HTTPS origin", () => {
   it("LINE 授權網址仍使用 HTTPS callback，深連結僅由短效 state 決定", () => {
     const source = fs.readFileSync(publicRouterPath, "utf8");
     const lineProcedure = source.slice(source.indexOf("lineAppLoginUrl:"), source.indexOf("// iOS 原生 Sign in with Apple"));
-    expect(source).toContain('redirectUri: input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete"');
+    expect(source).toContain('redirectUri: input.redirectUri ?? (input.app === "admin" ? "piggy-admin://auth/complete" : "piggy://auth/complete")');
     expect(lineProcedure).toContain("`${origin}/api/line/callback`");
     expect(lineProcedure).toContain("state=app_${state}");
     expect(lineProcedure).not.toContain("appTokens");

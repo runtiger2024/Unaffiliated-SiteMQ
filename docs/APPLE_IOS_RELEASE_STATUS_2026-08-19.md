@@ -57,3 +57,9 @@ TestFlight iOS 建置版本總覽已可正常載入。Apple 顯示 build 3 狀�
 ## App Store 公開發佈前唯讀檢視
 
 本次以已登入的帳號持有人工作階段唯讀開啟小跑豬 iOS 發佈頁，但頁面僅載入 App Store Connect 標頭，未顯示版本卡、App Privacy、商店資料或送審控制項。因此無法從此頁確認公開發佈前欄位是否齊備；未編輯、儲存或提交任何資料。公開 App Store 審查仍維持「未送出」。
+
+## V285 iOS LINE 登入阻斷修復待驗收
+
+使用者提供的 iPhone 錄影顯示：LINE App 完成「登入中」後，瀏覽器已到達 `runpiggy-api.onrender.com`，並出現 iOS「這個網站正在嘗試開啟另一個應用程式」提示；使用者允許後卻回到 `access.line.me` 的「無法登入」畫面，而非停留在小跑豬 App。這與 Google／Apple 登入已正常的結果不同，顯示問題集中於 LINE OAuth 的自訂 scheme 喚醒與失敗回復。
+
+V285 已在原始碼中將新版客戶端 callback 改為唯一的 `runpiggy-client://auth/complete`，保留舊版 `piggy://auth/complete` 與管理端 `piggy-admin://auth/complete` 的伺服器相容性；LINE callback 的 state 過期、供應商拒絕、token/profile/handoff 失敗也會回到 App callback 並呈現可重試中文錯誤。此修改**尚未部署至 production API，也尚未建立新的 TestFlight 原生 build**；因 custom scheme 屬原生設定，需新 build 才能驗收。公開 App Store 審查持續暫停。

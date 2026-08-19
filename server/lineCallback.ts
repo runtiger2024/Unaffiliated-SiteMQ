@@ -21,13 +21,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
   const callbackFlow = !state ? "missing_state" : state.startsWith("app_") ? "app" : state.startsWith("login_") ? "login" : state.startsWith("bind_") ? "binding" : "legacy_binding";
   let stage = "request";
 
-  // Handle LINE error response
-  if (error) {
-    console.warn("[LINE Callback] Provider rejected authorization", { callbackFlow, providerError: error });
-    return res.redirect(`/?line_error=${encodeURIComponent(error)}`);
-  }
-
-  if (!code || !state) {
+  if (!state) {
     return res.status(400).send("Missing code or state");
   }
 
@@ -39,7 +33,9 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
 
     if (!channelIdSetting?.value || !channelSecretSetting?.value) {
       console.error("[LINE Callback] LINE Login not configured");
-      return res.redirect(`/?line_error=not_configured`);
+      return state.startsWith("app_")
+        ? res.redirect("piggy://auth/complete?provider=line&error=not_configured")
+        : res.redirect("/?line_error=not_configured");
     }
 
     stage = "state";
@@ -53,6 +49,28 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     const isAppBindFlow = appState?.intent === "bind_line";
     const isLoginFlow = state.startsWith("login_") || (isAppFlow && !isAppBindFlow);
     const isBindFlow = state.startsWith("bind_");
+    const redirectAppOrWebError = (errorCode: string) => {
+      if (isAppFlow) {
+        // App state 過期時仍返回預設客戶端 scheme，讓 iOS 能結束授權視窗並顯示可重試錯誤。
+        const redirectUri = appState?.redirectUri ?? "piggy://auth/complete";
+        return res.redirect(`${redirectUri}?provider=line&error=${encodeURIComponent(errorCode)}`);
+      }
+      return res.redirect(`/?line_error=${encodeURIComponent(errorCode)}`);
+    };
+
+    if (isAppFlow && !appState) {
+      console.warn("[LINE Callback] App OAuth state expired or was not found", { callbackFlow });
+      return redirectAppOrWebError("state_expired");
+    }
+
+    if (error) {
+      console.warn("[LINE Callback] Provider rejected authorization", { callbackFlow, providerError: error });
+      return redirectAppOrWebError("provider_rejected");
+    }
+
+    if (!code) {
+      return redirectAppOrWebError("missing_code");
+    }
     let origin = `${req.protocol}://${req.get("host")}`;
     let bindUserId: number | null = null;
     let refCode: string | undefined;
@@ -129,7 +147,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     if (!tokenRes.ok) {
       const err = await tokenRes.text();
       console.error("[LINE Callback] Token exchange failed:", err);
-      return res.redirect(`/?line_error=token_failed`);
+      return redirectAppOrWebError("token_failed");
     }
 
     const tokenData = await tokenRes.json();
@@ -142,7 +160,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
 
     if (!profileRes.ok) {
       console.error("[LINE Callback] Profile fetch failed");
-      return res.redirect(`/?line_error=profile_failed`);
+      return redirectAppOrWebError("profile_failed");
     }
 
     const profile = await profileRes.json();
@@ -153,10 +171,10 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     if (isAppBindFlow) {
       stage = "app_binding";
       const bindUserId = appState?.initiatorUserId;
-      if (!bindUserId) return res.redirect("piggy://auth/complete?provider=line&error=invalid_binding_state");
+      if (!bindUserId) return redirectAppOrWebError("invalid_binding_state");
       const existingUser = await getUserByLineId(lineUserId);
       if (existingUser && existingUser.id !== bindUserId) {
-        return res.redirect("piggy://auth/complete?provider=line&binding=conflict");
+        return redirectAppOrWebError("binding_conflict");
       }
       await linkLineAccount(bindUserId, { lineUserId, lineDisplayName: displayName, linePictureUrl: pictureUrl });
       try {
@@ -164,7 +182,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
         return res.redirect(`${handoff.redirectUri}?provider=line&binding=success&code=${encodeURIComponent(handoff.code)}`);
       } catch (handoffError) {
         console.error("[LINE Callback] App binding handoff failed", handoffError);
-        return res.redirect("piggy://auth/complete?provider=line&error=binding_handoff_failed");
+        return redirectAppOrWebError("binding_handoff_failed");
       }
     }
 
@@ -226,7 +244,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
 
       if (!user) {
         console.error("[LINE Callback] Failed to create/find user");
-        return res.redirect(`/?line_error=user_creation_failed`);
+        return redirectAppOrWebError("user_creation_failed");
       }
 
       // Native App callback only carries a one-time exchange code in its deep link.
@@ -238,7 +256,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
           return res.redirect(`${handoff.redirectUri}?provider=line&code=${encodeURIComponent(handoff.code)}`);
         } catch (handoffError) {
           console.error("[LINE Callback] App handoff failed", handoffError);
-          return res.redirect("piggy://auth/complete?provider=line&error=handoff_failed");
+          return redirectAppOrWebError("handoff_failed");
         }
       }
 
@@ -294,6 +312,9 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       stage: typeof stage === "string" ? stage : "unknown",
       errorType: error instanceof Error ? error.name : "unknown",
     });
+    if (callbackFlow === "app") {
+      return res.redirect("piggy://auth/complete?provider=line&error=unexpected");
+    }
     return res.redirect(`/?line_error=unexpected`);
   }
 });
