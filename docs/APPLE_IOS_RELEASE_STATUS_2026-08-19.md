@@ -87,3 +87,19 @@ Render 後續確認 V287 commit `dcd9bae` 已成為 Last successfully deployed c
 使用者回報 build 5 仍無法完成 LINE 登入後，唯讀檢視 production Render 最近一小時日誌：V287 服務於 19:14（GMT+8）啟動並 Live，但沒有出現新的 `[LINE Callback]`、state 或 handoff 診斷事件。先前 18:47–18:48 的 state not found 紀錄屬 build 4／舊服務實例。此證據表示 build 5 的失敗可能發生在 callback 抵達 production API **之前**，後續稽核必須優先比對 iOS 授權返回、LINE 授權 URL 與 callback 註冊／瀏覽器 session 路徑。
 
 最新深度稽核補充：build 4 錄影顯示 LINE 已載入 production HTTPS callback，後續 Safari 提示「這個網站正在嘗試開啟另一個應用程式」，使用者允許後顯示「發生錯誤，無法開啟應用程式」，未回到小跑豬。此現象指向 HTTPS callback 後的 iOS 深連結喚回階段。直接檢視 build 5 已簽章 IPA 的 `CFBundleURLTypes`，確認同時註冊 `runpiggy-client` 與 `com.runpiggy.client`。為避免 LINE／Safari 對自訂連字號 scheme 的相容性差異，V290 改以已簽章 IPA 同樣註冊的 bundle-ID scheme `com.runpiggy.client://auth/complete` 作為所有新 LINE／Google App OAuth 回呼與 state 缺失 fallback，並保留舊 scheme 的伺服器端相容白名單。V290 的 3 個回歸檔共 9 項、後端與客戶端 TypeScript 檢查、iOS 靜態 bundle 均通過；仍需部署 production API、建立新原生 TestFlight build，才可驗證實際 iPhone 行為。
+
+V290 checkpoint 同步後，Render 已自動啟動 `runpiggy-api` 的 production deploy（commit `7d168f5`）。本次唯讀檢視時服務仍處於 Building，前一個 Live commit 為 `035aad8`；因此尚未建立 build 6，會先等待 V290 切換完成，避免 TestFlight 版本在 callback API 尚未生效時被使用者驗收。
+
+V290 Render deploy 已成功切換 production API。iOS production build 6 已完成簽章，EAS build ID 為 `9e3356e9-c80a-42e3-8c50-4c0d53a1e9bb`，並已成功上傳 App Store Connect；EAS submission ID 為 `e6c0bbb9-c18c-4399-ae86-f25345c896ef`。Apple 正在 processing，完成後才會出現在 TestFlight 並供「小跑豬內部 QA」更新。此次未送出公開 App Store 審查，未修改跑跑虎 App、網頁版介面或既有資料。
+
+上傳後以已登入帳號唯讀開啟 TestFlight iOS 頁，頁面僅載入「發佈／分析」標頭，未出現 build 明細；這是 App Store Connect 前端載入不足，不能據此判定 processing 已完成或失敗。以 EAS submission 成功回覆為準，等待 Apple 完成後再請內部 QA 更新 build 6。
+
+直接下載並解析 build 6 的已簽章 IPA，`CFBundleURLTypes` 顯示僅有 `com.runpiggy.client`（出現兩次為同一 bundle-ID URL type 的原生設定結果），不再包含 `runpiggy-client` 或舊 `piggy`。因此 build 6 的 LINE OAuth deep link 與 production callback fallback 均使用同一個實際註冊的 bundle-ID scheme；待 Apple processing 完成後進行真機驗收。
+
+隨後 TestFlight 唯讀頁已正常載入，目前僅顯示 build 3、4、5（皆為「準備提交」並指派「小跑豬內部 QA」），尚未列出 build 6。此結果與 EAS 上傳成功且 Apple processing 的狀態一致；不將 build 6 尚未顯示誤報為可更新，待 Apple 完成處理後再通知內部 QA。
+
+V290 完整回歸已完成：原先 Google HTTPS callback 靜態契約仍期待過期的 `piggy://` 字串，已改為驗證登入頁使用共用 `appAuthRedirectUri` 與客戶端的 bundle-ID scheme 常數，未降低 Google HTTPS callback、PKCE 或一次性交換碼保障。完整 Vitest 為 238 個測試檔、1,625 項通過、2 項跳過；V164／V285 目標回歸 6 項通過。
+
+第二次唯讀刷新 TestFlight iOS 建置頁仍只列出 build 3、4、5，未顯示 build 6；Apple processing 尚未完成，未對測試群組、測試者或公開發行作任何修改。
+
+等待後第三次唯讀檢視仍只列出 build 3、4、5，表示 Apple 尚未完成 build 6 processing。維持不通知內部 QA 更新、不提交公開 App Store 審查的狀態；build 6 一旦出現並可指派，才開始 LINE 真機重新驗收。

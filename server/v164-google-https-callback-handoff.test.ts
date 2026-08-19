@@ -8,9 +8,11 @@ const read = (relative: string) => fs.readFileSync(path.join(root, relative), "u
 describe("V164 Google Android HTTPS callback handoff", () => {
   it("does not send Google directly to the piggy custom URI", () => {
     const login = read("../piggy-mobile/app/login.tsx");
+    const client = read("../piggy-mobile/src/api/client.ts");
     expect(login).not.toContain('makeRedirectUri({ scheme: "piggy"');
     expect(login).toContain("appAuth.googleAppLoginUrl");
-    expect(login).toContain('WebBrowser.openAuthSessionAsync(start.url, "piggy://auth/complete")');
+    expect(login).toContain("WebBrowser.openAuthSessionAsync(start.url, appAuthRedirectUri)");
+    expect(client).toContain('export const appAuthRedirectUri = "com.runpiggy.client://auth/complete"');
   });
 
   it("uses an exact HTTPS Google callback then only deep-links a short-lived handoff", () => {
