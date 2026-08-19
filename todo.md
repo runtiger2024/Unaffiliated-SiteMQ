@@ -3305,7 +3305,7 @@
 - [x] 依使用者改採內部 TestFlight 測試決策，取消未送出的外部測試候選名單，僅邀請 `randyhuang1007@gmail.com` 加入 App Store Connect 團隊並指派小跑豬 iOS build 3；不送 Beta App Review 或公開 App Store 審查（已建立「小跑豬內部 QA」、指派 build 3，既有管理者狀態為「已邀請」）
 - [x] V283 記錄使用者以 iPhone TestFlight 安裝小跑豬 `com.runpiggy.client` iOS build 3 的真機驗收：App 可正常開啟，且 Apple 帳號登入／註冊可用；執行對應登入／發行契約回歸後結案，不提交 App Store 公開審查（V150／V151 兩個測試檔、4 項通過；公開審查仍須使用者另行明確確認）
 - [ ] V285 修復 iOS TestFlight build 3 的 LINE 登入／註冊失敗：使用者已驗證 Google 與 Apple 登入／註冊正常、僅 LINE 無法正常登入，並提供 iPhone 螢幕錄影作為實際跳轉斷點依據；檢查原生 handoff、受信任回呼、深連結與 App JWT 交換，新增 Vitest 回歸並重新交付 iOS 驗收版本；公開 App Store 審查持續暫停
-- [ ] V286 依使用者確認，僅部署 V285 production API LINE callback 修復，並建立／上傳採用唯一 `runpiggy-client://auth/complete` scheme 的新版 iOS TestFlight build；不得提交 App Store 公開審查、不得改動網頁版介面或既有資料
+- [x] V286 依使用者確認，僅部署 V285 production API LINE callback 修復，並建立／上傳採用唯一 `runpiggy-client://auth/complete` scheme 的新版 iOS TestFlight build；不得提交 App Store 公開審查、不得改動網頁版介面或既有資料（production 健康端點正常；iOS build 4 已完成簽章、上傳，並在 App Store Connect 顯示「準備提交」且已指派「小跑豬內部 QA」。真機 LINE 重新驗收保留 V285）
 - [x] V279 確認 `getReferralRewardSummary` 在單體與相容資料庫入口皆可提供、清理開發服務過期模組快取，並執行完整 Vitest／TypeScript 回歸；不變更正式 API、production DB、OTA 或商店公開發行設定（新增雙入口匯出回歸契約；237 個測試檔 1,621 項通過、2 項跳過；`pnpm check` 通過，開發服務 LSP／TypeScript 無錯誤）
 - [x] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證（後續 V185、V209、V244 與每批契約回歸已完成；持續稽核轉為日常維護）
 - [x] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播（V185 全量遷移審計與 V209 220 檔、1,572 項回歸已完成；V180 跨平台視覺契約持續通過）

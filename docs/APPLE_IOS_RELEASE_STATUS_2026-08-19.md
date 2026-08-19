@@ -63,3 +63,11 @@ TestFlight iOS 建置版本總覽已可正常載入。Apple 顯示 build 3 狀�
 使用者提供的 iPhone 錄影顯示：LINE App 完成「登入中」後，瀏覽器已到達 `runpiggy-api.onrender.com`，並出現 iOS「這個網站正在嘗試開啟另一個應用程式」提示；使用者允許後卻回到 `access.line.me` 的「無法登入」畫面，而非停留在小跑豬 App。這與 Google／Apple 登入已正常的結果不同，顯示問題集中於 LINE OAuth 的自訂 scheme 喚醒與失敗回復。
 
 V285 已在原始碼中將新版客戶端 callback 改為唯一的 `runpiggy-client://auth/complete`，保留舊版 `piggy://auth/complete` 與管理端 `piggy-admin://auth/complete` 的伺服器相容性；LINE callback 的 state 過期、供應商拒絕、token/profile/handoff 失敗也會回到 App callback 並呈現可重試中文錯誤。此修改**尚未部署至 production API，也尚未建立新的 TestFlight 原生 build**；因 custom scheme 屬原生設定，需新 build 才能驗收。公開 App Store 審查持續暫停。
+
+## V286 已提交新版 TestFlight build，等待 Apple 處理
+
+依使用者 2026-08-19 明確認可，V285 修復來源已保存並同步；production 健康端點在 2026-08-19 10:41:50（GMT+8）回應 `status: ok`、`environment: production`，未見服務中斷。新版 EAS iOS production build 4 已完成簽章，EAS build ID 為 `5a41b311-a99d-41d6-8363-6e24dc61737e`，並已成功上傳至 App Store Connect；EAS submission ID 為 `512e774c-0650-4a09-912c-9fa65f45af6e`。Apple 目前正在 processing，完成後才可由「小跑豬內部 QA」測試者更新並進行 LINE 登入真機重新驗收。
+
+此次僅建立 TestFlight build，未提交公開 App Store 審查，未修改跑跑虎 App、網頁版介面或既有資料。
+
+後續唯讀檢視 App Store Connect TestFlight iOS 頁面，已確認 version `0.1.0` 的 build 4 顯示為「準備提交」、90 天後到期，並已指派「小跑豬內部 QA」群組；build 3 仍保留以利回退比較。Apple processing 已完成至可供內部測試的狀態，下一步是以 iPhone TestFlight 更新 build 4 並重新驗證 LINE 登入。
