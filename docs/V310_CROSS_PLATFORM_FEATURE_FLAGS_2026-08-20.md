@@ -16,9 +16,21 @@
 
 ## 商店審查考量
 
-本設計只會控制已在送審 App 內存在且已實作的會員服務入口，不會下載或解鎖未送審的新程式碼、改變 App 的核心用途、增加付款機制或改寫隱私資料處理。V310 也會維持三項功能預設啟用，因此目前審查人員可見的功能與送審版本描述不會因本次程式碼發布而消失。
+本設計只會控制已在送審 App 內存在且已實作的會員服務入口，不會下載或解鎖未送審的新程式碼、改變 App 的核心用途、增加付款機制或改寫隱私資料處理。程式碼層的三項功能均採預設啟用，讓尚無舊設定的環境維持既有行為。
 
 Apple 要求商店資訊與 App 功能準確，且不允許隱藏、休眠或未記載的功能；Google Play 同樣要求上架資訊與實際 App 設定完整一致。因此若日後在審查期間將核心功能關閉，須先評估商店說明、審查備註與審查帳號可否仍完整驗證流程。[1][2]
+
+> **V310 發布後的實際風險邊界：** OTA 不會建立新的 IPA、AAB 或送審紀錄，但會改變已安裝 App 的 JavaScript 行為。若審查人員於審查中取得 OTA，則會見到當下 `feature_config` 的服務可用性。因此營運端不應在審查期間關閉 App 核心流程，且若關閉的服務在商店文案或審查操作中被承諾可用，應先恢復啟用或更新審查說明。
+
+## V310 發布紀錄
+
+| 範圍 | 結果 |
+|---|---|
+| 正式 API | Render `runpiggy-api` 已部署 commit `3a95cf8d`，狀態 `live`。 |
+| 客戶端 OTA | `production` channel；update group `c6554d90-a8a6-488f-82e2-e91bfd651490`；iOS 與 Android runtime `0.1.0`。 |
+| 管理端 OTA | `production-internal` channel；update group `24440bfd-7422-46b1-8fd2-e0dfd086097b`；內部 Android APK 可於下次開啟自動取得。 |
+| 商店版本 | 未建立 IPA／AAB，未修改 Apple 或 Google Play 的送審版本、商店素材或公開發行設定。 |
+| 現行正式旗標 | `walletEnabled=false`、`furnitureEnabled=false`、`communityEnabled=true`；代表錢包與傢俱代採購在三端會員入口維持關閉，筆記與社群維持開啟。 |
 
 ## 驗收準則
 
