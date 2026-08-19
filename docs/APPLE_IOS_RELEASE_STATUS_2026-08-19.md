@@ -53,3 +53,7 @@ TestFlight iOS 建置版本總覽已可正常載入。Apple 顯示 build 3 狀�
 ## iPhone TestFlight 真機驗收
 
 使用者已於 iPhone 透過 TestFlight 安裝並驗收小跑豬 `com.runpiggy.client` iOS build 3。回報結果為 App 可正常開啟，且可使用 Apple 帳號完成登入／註冊；此結果確認 iOS 啟動、TestFlight 內部散布與 Sign in with Apple 的核心流程可用。此驗收不代表已完成所有物流、付款與通知情境測試，亦不代表 App Store 公開審查已提交；公開送審仍須待使用者另行明確確認。
+
+## App Store 公開發佈前唯讀檢視
+
+本次以已登入的帳號持有人工作階段唯讀開啟小跑豬 iOS 發佈頁，但頁面僅載入 App Store Connect 標頭，未顯示版本卡、App Privacy、商店資料或送審控制項。因此無法從此頁確認公開發佈前欄位是否齊備；未編輯、儲存或提交任何資料。公開 App Store 審查仍維持「未送出」。
