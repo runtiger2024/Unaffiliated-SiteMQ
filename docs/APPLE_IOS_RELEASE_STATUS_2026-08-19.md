@@ -71,3 +71,5 @@ V285 已在原始碼中將新版客戶端 callback 改為唯一的 `runpiggy-cli
 此次僅建立 TestFlight build，未提交公開 App Store 審查，未修改跑跑虎 App、網頁版介面或既有資料。
 
 後續唯讀檢視 App Store Connect TestFlight iOS 頁面，已確認 version `0.1.0` 的 build 4 顯示為「準備提交」、90 天後到期，並已指派「小跑豬內部 QA」群組；build 3 仍保留以利回退比較。Apple processing 已完成至可供內部測試的狀態，下一步是以 iPhone TestFlight 更新 build 4 並重新驗證 LINE 登入。
+
+build 4 的最新 iPhone 錄影仍在使用者允許開啟 App 後顯示「發生錯誤，無法開啟應用程式」。對應的 production Render 日誌於 2026-08-19 18:47（GMT+8）記錄兩次 `[LINE Callback] App OAuth state expired or was not found { callbackFlow: 'app' }`。這證實 HTTPS callback 已執行並識別為 App flow，但 callback 讀不到原先建立的一次性 handoff state；後續修復應聚焦 production handoff state 的持久化／讀取一致性，而非單純調整 iOS scheme。

@@ -147,8 +147,10 @@ export const publicRouter = router({
 
   // 原生 App LINE 登入：callback 固定回到目前 API，再以短效單次 code 深連結回 App。
   lineAppLoginUrl: publicProcedure
-    .input(z.object({ app: z.enum(["client", "admin"]).default("client"), deviceName: z.string().max(128).optional(), refCode: z.string().max(32).optional(), redirectUri: z.string().max(256).optional() }))
-    .query(async ({ input }) => {
+    .input(z.object({ app: z.enum(["client", "admin"]).default("client"), deviceName: z.string().max(128).optional(), refCode: z.string().max(32).optional(), redirectUri: z.string().max(256).optional(), requestId: z.string().min(8).max(128).optional() }))
+    .query(async ({ input, ctx }) => {
+      // 每次授權都必須產生新的短效 state；禁止中介層快取此 GET tRPC query。
+      ctx.res.setHeader("Cache-Control", "no-store, no-cache, max-age=0, private");
       const channelId = await getSettingByKey("line_channel_id");
       if (!channelId?.value) return { url: null, configured: false };
       const origin = getTrustedLineAppCallbackOrigin();
@@ -169,8 +171,9 @@ export const publicRouter = router({
   })),
 
   googleAppLoginUrl: publicProcedure
-    .input(z.object({ deviceName: z.string().max(128).optional(), redirectUri: z.string().max(256).optional() }))
-    .query(async ({ input }) => {
+    .input(z.object({ deviceName: z.string().max(128).optional(), redirectUri: z.string().max(256).optional(), requestId: z.string().min(8).max(128).optional() }))
+    .query(async ({ input, ctx }) => {
+      ctx.res.setHeader("Cache-Control", "no-store, no-cache, max-age=0, private");
       if (!ENV.googleWebClientId || !ENV.googleWebClientSecret) return { url: null, configured: false };
       const callbackUri = `${getTrustedGoogleAppCallbackOrigin()}/api/auth/google/callback`;
       const handoff = await createGoogleAppOAuthState({ redirectUri: input.redirectUri ?? "piggy://auth/complete", deviceName: input.deviceName });

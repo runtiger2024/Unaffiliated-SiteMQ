@@ -38,4 +38,14 @@ describe("V285 iOS LINE 登入失敗復原", () => {
     expect(config).toContain('"scheme": "runpiggy-client"');
     expect(login).toContain("appAuthRedirectUri");
   });
+
+  it("每次原生 OAuth 啟動都禁止快取並帶入唯一 request ID，避免舊 state 造成 callback 找不到 handoff", () => {
+    const publicRouter = fs.readFileSync("/home/ubuntu/piggy-code-review/server/routers/public.ts", "utf8");
+    const client = fs.readFileSync("/home/ubuntu/piggy-mobile/src/api/client.ts", "utf8");
+
+    expect(publicRouter).toContain('requestId: z.string().min(8).max(128).optional()');
+    expect(publicRouter).toContain('ctx.res.setHeader("Cache-Control", "no-store, no-cache, max-age=0, private")');
+    expect(client).toContain("const createOAuthRequestId");
+    expect(client).toContain("requestId: createOAuthRequestId()");
+  });
 });
