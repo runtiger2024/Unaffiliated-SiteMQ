@@ -3295,6 +3295,12 @@
 - [x] V179 改用使用者 Chrome 已登入工作階段完成 versionCode 5 Internal Testing 草稿預覽與發布，避免 Sandbox Google Play Console 載入異常阻礙驗收
 - [ ] V179 Google Play 實機驗收：使用 `Internal QA v4` Gmail 安裝 versionCode 5，確認無 staging 提示、Google 登入成功且 LINE 登入維持正常
 - [x] 依使用者 2026-08-19 明確認可，將客戶端 `com.runpiggy.client` versionCode 5 建立 Google Play 正式發布並送交 Google 審查；僅處理客戶端商店設定，不變更正式 API、資料庫、OTA 或管理端 App（已送審 10 項變更：versionCode 5 正式版、台灣首發、繁中商店資訊／素材、內容問卷與商店設定）
+- [x] 依使用者 2026-08-19 Apple 登入完成通知，核對 `com.runpiggy.client` Apple 團隊與 App 記錄、啟用 Sign in with Apple、完成 iOS 簽章與 TestFlight 前置；不提交公開 App Store 審查（V278：App 記錄、Sign in with Apple、Distribution 憑證、App Store profile、build 3 與 TestFlight 上傳完成）
+- [x] 依使用者 2026-08-19 明確授權，以帳號持有人已登入之 Apple App Store Connect 接受更新版 Apple Developer Program 許可協議，僅解除 iOS 發行前置阻擋，不提交公開 App Store 審查（協議已由帳號持有人接受）
+- [x] 依使用者 2026-08-19 確認協議已由正確帳號接受，僅為 `com.runpiggy.client` 建立／核對 iOS App 記錄、Sign in with Apple、簽章與 TestFlight 前置，禁止變更既有跑跑虎 App（已完成，跑跑虎未被修改）
+- [x] 使用 `production` EAS profile 與小跑豬專屬 App Store provisioning profile 建立 TestFlight iOS build；不誤用僅適用 Ad Hoc 的 `productionInternal` profile，且不提交公開 App Store 審查（EAS build 3 完成）
+- [x] 將小跑豬 `com.runpiggy.client` 已完成簽章的 iOS build 3 上傳至 TestFlight 處理；僅供測試人員驗收，不提交公開 App Store 審查（Apple 已成功接收，正在 processing）
+- [x] 建立僅供小跑豬 TestFlight 上傳的 App Store Connect API key，安全設定至 EAS 後上傳 build 3；不變更跑跑虎 App 或提交公開 App Store 審查（App 管理權限 key 已建立並僅用於本次上傳）
 - [x] 至 2026-08-19 10:00（GMT+8）前，於每批已完成實作後執行網頁版、客戶端 App、管理端 App 的功能差異檢查，將可安全補齊的缺口直接實作並以 Vitest／TypeScript／bundle 回歸驗證（後續 V185、V209、V244 與每批契約回歸已完成；持續稽核轉為日常維護）
 - [x] 截止前完成至少一輪全模組差異審計，涵蓋客戶端首頁、包裹、集運、試算、錢包、會員與通知；以及管理端總覽、包裹、集運、會員、財務、倉庫、權限、設定與 LINE 廣播（V185 全量遷移審計與 V209 220 檔、1,572 項回歸已完成；V180 跨平台視覺契約持續通過）
 - [x] V165 比照客戶端登出流程，讓管理端登出先撤銷伺服器端 App Refresh Token，並在遠端請求失敗時仍清除本機 SecureStore 憑證
