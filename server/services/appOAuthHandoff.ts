@@ -5,7 +5,9 @@ import { getDb } from "../db";
 import { getUserPermissions } from "../db/system";
 import { issueAppTokens } from "./appAuth";
 
-const TTL_MS = 5 * 60 * 1000;
+// LINE 可能開啟 App、要求帳號確認或改用另一台裝置掃描 QR code；
+// 保留 10 分鐘仍可防止 state 長期有效，並避免合法流程在回呼前過早失效。
+const TTL_MS = 10 * 60 * 1000;
 const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
 
 function ensureAllowedRedirectUri(provider: string, redirectUri: string) {

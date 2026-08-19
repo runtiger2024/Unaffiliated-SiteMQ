@@ -5,6 +5,7 @@ const callbackPath = "/home/ubuntu/piggy-code-review/server/lineCallback.ts";
 const loginPath = "/home/ubuntu/piggy-mobile/app/login.tsx";
 const handoffPath = "/home/ubuntu/piggy-code-review/server/services/appOAuthHandoff.ts";
 const appConfigPath = "/home/ubuntu/piggy-mobile/app.json";
+const authCompletePath = "/home/ubuntu/piggy-mobile/app/auth/complete.tsx";
 
 describe("V285 iOS LINE 登入失敗復原", () => {
   it("原生 LINE callback 在 state 過期、供應商拒絕或交換失敗時仍回到 App 深連結", () => {
@@ -50,5 +51,22 @@ describe("V285 iOS LINE 登入失敗復原", () => {
     expect(client).toContain("requestId: createOAuthRequestId()");
     expect(client).toContain('cache: options?.noStore ? "no-store" : undefined');
     expect(client).toContain('Pragma: "no-cache"');
+  });
+
+  it("iOS App 定義 auth/complete 路由以接收成功與錯誤 deep link，不會落入 Expo Router 未匹配頁面", () => {
+    const route = fs.readFileSync(authCompletePath, "utf8");
+    const login = fs.readFileSync(loginPath, "utf8");
+
+    expect(route).toContain('export default function AuthCompleteScreen()');
+    expect(route).toContain('router.replace({ pathname: "/login", params: { authError } })');
+    expect(route).toContain('await appAuth.exchangeLineCode(code, "RunPiggy iOS")');
+    expect(route).toContain('await appAuth.exchangeGoogleCode(code, "RunPiggy iOS")');
+    expect(login).toContain('const { authError } = useLocalSearchParams');
+    expect(login).toContain('setError(messages[authError]');
+  });
+
+  it("一次性 OAuth state 保留足夠時間完成 LINE App 或 QR 授權，但仍維持短效限制", () => {
+    const handoff = fs.readFileSync(handoffPath, "utf8");
+    expect(handoff).toContain('const TTL_MS = 10 * 60 * 1000');
   });
 });

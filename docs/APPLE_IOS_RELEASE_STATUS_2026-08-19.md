@@ -117,3 +117,7 @@ build 6 最新錄影的直接證據顯示：LINE 授權完成後已回到 `runpi
 更關鍵的唯讀核對：同一 LINE Login channel 的「Use LINE Login in your mobile app」已啟用，但 **iOS bundle ID 欄位為空白**；打開編輯面板後僅顯示 `com.example.app` placeholder，沒有任何已儲存值。TestFlight 實際 App bundle ID 為 `com.runpiggy.client`。此缺失與錄影一開始在 `access.line.me` 顯示「無法登入；如已安裝 LINE，請使用 LINE 應用程式登入」的現象高度吻合，表示 iOS 原生 LINE App 登入沒有在 LINE Developers channel 正確登錄小跑豬識別碼。Callback 網域調整仍可降低授權完成後的疑慮，但應將 `com.runpiggy.client` 寫入 LINE Developers iOS bundle ID 視為優先修復；該平台寫入須取得使用者明確確認。
 
 使用者明確認可後，已在**小跑豬傢俱海運專線 LINE Login channel** 儲存 iOS bundle ID `com.runpiggy.client`，並以頁面重新顯示的值確認寫入成功。未修改 iOS universal link、Android package／簽章／URL scheme、其他 LINE channel 或跑跑虎 App。LINE Developers 的自訂主網域 callback 原本已存在，故未變更該清單；下一步只需將已測試的 production server callback origin 部署為 `https://run-piggy.com`，再以現有 TestFlight build 6 重新驗收，不需建立新 iOS build。
+
+V293／V294 checkpoint 同步後，Render 已自動啟動 `runpiggy-api` 的 production deploy（commit `1d8eec6`）；本次唯讀檢視時仍為 Building，前一成功版本 `70fcb7b` 保持 Live，未見服務中斷。因此先等待新版本切換完成，再以 TestFlight build 6 進行 LINE 原生登入重測。
+
+後續唯讀檢視已確認 Render production API 的最新 Live commit 為 `1d8eec6`，V293／V294 deploy 已成功完成（約 1 分 34 秒）。自訂主網域 callback origin 與 LINE Developers iOS bundle ID 修復現已同時在正式流程生效；可直接使用現有 TestFlight build 6 重新測試，無需新增 iOS build。
