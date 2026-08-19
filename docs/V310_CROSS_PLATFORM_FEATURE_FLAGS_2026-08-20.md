@@ -32,6 +32,10 @@ Apple 要求商店資訊與 App 功能準確，且不允許隱藏、休眠或未
 | 商店版本 | 未建立 IPA／AAB，未修改 Apple 或 Google Play 的送審版本、商店素材或公開發行設定。 |
 | 現行正式旗標 | `walletEnabled=false`、`furnitureEnabled=false`、`communityEnabled=true`；代表錢包與傢俱代採購在三端會員入口維持關閉，筆記與社群維持開啟。 |
 
+### V312 管理端設定保護
+
+V312 修正 Android 管理端更新單一功能開關時，會先解析並完整保留 `feature_config` 的既有欄位，再只覆寫被操作的旗標。因此綠界、轉帳或其他未在行動卡片顯示的既有設定不會遭到刪除。回歸測試、TypeScript 與 Android bundle 均通過；修正已發布至 `production-internal` OTA update group `fb9e84a0-6e0e-4c33-9012-981fa0635048`。
+
 ## 驗收準則
 
 停用任一功能後，網站、iOS、Android 的會員端入口與直接路由都要立即顯示中文停用說明或回到會員中心；相關伺服器程序回傳明確的拒絕訊息。重新啟用後，三端在下一次資料刷新時恢復既有功能。管理端的功能開關頁只提供具設定權限的管理員使用，並沿用既有設定寫入與活動日誌流程。
