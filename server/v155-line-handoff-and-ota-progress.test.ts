@@ -6,7 +6,7 @@ const read = (path: string) => readFileSync(path, "utf8");
 describe("V155：LINE HTTPS handoff 與 OTA 小跑豬進度", () => {
   it("原生 LINE flow 對 token endpoint 使用受信任 HTTPS callback，成功 deep link 只含單次 code", () => {
     const source = read("/home/ubuntu/piggy-code-review/server/lineCallback.ts");
-    expect(source).toContain('origin = isStagingMode\n        ? "https://runpiggy-staging.onrender.com"\n        : "https://runpiggy-api.onrender.com"');
+    expect(source).toContain('origin = isStagingMode\n        ? "https://runpiggy-staging.onrender.com"\n        : "https://run-piggy.com"');
     expect(source).toContain("return res.redirect(`${handoff.redirectUri}?provider=line&code=${encodeURIComponent(handoff.code)}`)");
     expect(source).not.toContain("?provider=line&token=");
   });

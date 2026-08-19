@@ -5,10 +5,11 @@ import path from "node:path";
 const publicRouterPath = path.resolve(import.meta.dirname, "routers/public.ts");
 
 describe("V152 - LINE 原生 App callback HTTPS origin", () => {
-  it("僅使用明確信任的 production／staging HTTPS API origin，不從 req.protocol 推導", () => {
+  it("僅使用明確信任的 production 自訂網域與 staging HTTPS origin，不從 req.protocol 推導", () => {
     const source = fs.readFileSync(publicRouterPath, "utf8");
     expect(source).toContain('"https://runpiggy-staging.onrender.com"');
-    expect(source).toContain('"https://runpiggy-api.onrender.com"');
+    expect(source).toContain('"https://run-piggy.com"');
+    expect(source).not.toContain('"https://runpiggy-api.onrender.com"');
     expect(source).toContain("getTrustedLineAppCallbackOrigin()");
     expect(source).not.toContain('const origin = `${ctx.req.protocol}://${ctx.req.get("host")}`');
   });

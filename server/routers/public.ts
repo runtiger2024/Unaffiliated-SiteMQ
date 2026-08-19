@@ -47,7 +47,7 @@ function getStagingTestLoginEmails(): Set<string> {
 function getTrustedLineAppCallbackOrigin(): string {
   return isStagingMode
     ? "https://runpiggy-staging.onrender.com"
-    : "https://runpiggy-api.onrender.com";
+    : "https://run-piggy.com";
 }
 
 function getTrustedGoogleAppCallbackOrigin(): string {

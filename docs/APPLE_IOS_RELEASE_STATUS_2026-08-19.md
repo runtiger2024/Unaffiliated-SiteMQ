@@ -103,3 +103,17 @@ V290 完整回歸已完成：原先 Google HTTPS callback 靜態契約仍期待�
 第二次唯讀刷新 TestFlight iOS 建置頁仍只列出 build 3、4、5，未顯示 build 6；Apple processing 尚未完成，未對測試群組、測試者或公開發行作任何修改。
 
 等待後第三次唯讀檢視仍只列出 build 3、4、5，表示 Apple 尚未完成 build 6 processing。維持不通知內部 QA 更新、不提交公開 App Store 審查的狀態；build 6 一旦出現並可指派，才開始 LINE 真機重新驗收。
+
+後續重載 App Store Connect TestFlight 頁面曾先回傳空白內容，隨後僅顯示小跑豬物流標頭與載入指示而未載入 build 表格；此屬平台前端載入不完整，未取得 build 6 的新狀態。維持以 EAS 成功 submission 與最後一次完整 TestFlight 表格為準，繼續等待 Apple processing。
+
+Apple processing 已完成。TestFlight iOS 建置列表現已顯示 build 6，狀態為「準備提交」、90 天後到期，並已指派「小跑豬內部 QA」群組；其餘 build 3、4、5 維持可用作比較。可通知既有內部測試者以 iPhone 更新 build 6，重新驗證 LINE 登入是否回到小跑豬 App。
+
+build 6 最新錄影的直接證據顯示：LINE 授權完成後已回到 `runpiggy-api.onrender.com` 的 HTTPS callback，系統彈出「這個網站正在嘗試開啟另一個應用程式」提示；測試操作選擇「不允許」後，瀏覽器才返回 `access.line.me` 的登入錯誤頁。因此本次錄影中**立即造成失敗的動作是拒絕系統開啟小跑豬 App**，不能僅以 Render 網域本身判定為根因。
+
+不過，callback 改用已購買的主網域可減少使用者對 Render 主機名稱的疑慮，且經唯讀檢查 `https://run-piggy.com/api/line/callback` 已由正式後端承接（不帶參數時回傳 `Missing code or state`）；`https://www.run-piggy.com/api/line/callback` 會以 301 轉至非 www 主網域。因此若採用自訂網域，LINE Developers 的精確 Callback URL 應設定為 `https://run-piggy.com/api/line/callback`，而不是 www 或 Render API 網域；伺服器的 production LINE callback origin 與 LINE Developers 設定必須在同一次變更中同步，否則 LINE token exchange 會因 redirect URI 不一致失敗。此調整只影響伺服器 callback URL，不需新的原生 TestFlight build。
+
+已在登入的 LINE Developers Console 唯讀確認小跑豬 LINE Login channel 的 Callback URL 清單**已包含** `https://run-piggy.com/api/line/callback`，因此不需要新增或修改該平台欄位；目前程式才是仍固定產生 `runpiggy-api.onrender.com` callback 的一端。V293 將只部署已完成的伺服器 origin 調整，讓 LINE 授權 URL 與 token exchange 使用既有已登錄的自訂主網域；舊 Render callback 暫保留在 LINE 清單以避免未更新舊版的流程受影響。
+
+更關鍵的唯讀核對：同一 LINE Login channel 的「Use LINE Login in your mobile app」已啟用，但 **iOS bundle ID 欄位為空白**；打開編輯面板後僅顯示 `com.example.app` placeholder，沒有任何已儲存值。TestFlight 實際 App bundle ID 為 `com.runpiggy.client`。此缺失與錄影一開始在 `access.line.me` 顯示「無法登入；如已安裝 LINE，請使用 LINE 應用程式登入」的現象高度吻合，表示 iOS 原生 LINE App 登入沒有在 LINE Developers channel 正確登錄小跑豬識別碼。Callback 網域調整仍可降低授權完成後的疑慮，但應將 `com.runpiggy.client` 寫入 LINE Developers iOS bundle ID 視為優先修復；該平台寫入須取得使用者明確確認。
+
+使用者明確認可後，已在**小跑豬傢俱海運專線 LINE Login channel** 儲存 iOS bundle ID `com.runpiggy.client`，並以頁面重新顯示的值確認寫入成功。未修改 iOS universal link、Android package／簽章／URL scheme、其他 LINE channel 或跑跑虎 App。LINE Developers 的自訂主網域 callback 原本已存在，故未變更該清單；下一步只需將已測試的 production server callback origin 部署為 `https://run-piggy.com`，再以現有 TestFlight build 6 重新驗收，不需建立新 iOS build。

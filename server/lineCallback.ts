@@ -128,7 +128,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     if (isAppFlow) {
       origin = isStagingMode
         ? "https://runpiggy-staging.onrender.com"
-        : "https://runpiggy-api.onrender.com";
+        : "https://run-piggy.com";
     }
     const redirectUri = `${origin}/api/line/callback`;
 
