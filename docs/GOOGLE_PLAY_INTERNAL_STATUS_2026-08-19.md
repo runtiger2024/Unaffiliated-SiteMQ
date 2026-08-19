@@ -23,16 +23,17 @@
 
 ## App Store Connect 唯讀登入核對
 
-本次在 `https://appstoreconnect.apple.com/apps` 進行唯讀登入檢查時，系統導向 `authResult=FAILED` 的 Apple 登入頁，尚未取得 App Store Connect 工作階段。因此，無法在不進行帳號持有人驗證的情況下確認或建立 iOS App 記錄、啟用 Sign in with Apple、管理 provisioning profile、建立 TestFlight build 或提交審查。
+本節前段的登入失敗為早期歷史紀錄，已由後續 V278 發行前置作業取代。帳號持有人其後已接受 Apple Developer 協議，並僅為小跑豬 `com.runpiggy.client` 建立 App 記錄、啟用 Sign in with Apple、完成 App Store provisioning profile 與 Distribution 簽章。iOS production build 3 已上傳 TestFlight，且目前已建立「小跑豬內部 QA」群組並邀請 `randyhuang1007@gmail.com`。詳細狀態以 `APPLE_IOS_RELEASE_STATUS_2026-08-19.md` 為準。
 
 | iOS 發行前置條件 | 目前狀態 |
 | --- | --- |
-| Apple Developer／App Store Connect 工作階段 | 尚未取得；需帳號持有人完成登入或密碼復原 |
-| `com.runpiggy.client` Sign in with Apple capability | 待 Apple Developer 帳號持有人啟用並更新 App ID／Provisioning Profile |
-| iOS 內部散布簽章 | 待 Apple Developer 憑證與 provisioning 授權 |
-| TestFlight 與公開審查 | 尚未開始；需在簽章、隱私揭露與真機驗收完成後由負責人確認 |
+| Apple Developer／App Store Connect 工作階段 | 已完成帳號持有人協議與小跑豬專屬發行前置作業 |
+| `com.runpiggy.client` Sign in with Apple capability | 已啟用 |
+| iOS 內部散布簽章 | 已完成 App Store profile 與 Distribution 簽章 |
+| TestFlight | build 3 已上傳；內部 QA 測試者狀態為「已邀請」 |
+| App Store 公開審查 | 尚未提交，須待 TestFlight 真機驗收及使用者明確確認 |
 
-> 本次未嘗試輸入密碼、進行雙因素驗證、建立 App、修改 capability 或提交任何 Apple 平台資料。
+> 此更新不代表已提交公開 App Store 審查；亦未變更既有跑跑虎 App 或正式服務。
 
 ## 客戶端正式發布草稿進度
 
