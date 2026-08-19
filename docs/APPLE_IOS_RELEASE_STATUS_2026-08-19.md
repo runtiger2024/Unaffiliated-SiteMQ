@@ -37,3 +37,15 @@ Apple Developer 已建立小跑豬專屬的 App Store provisioning profile：`Ru
 小跑豬客戶端 iOS `production` build 已使用 App Store distribution 簽章完成 EAS 雲端建置，版本為 `0.1.0`、build number `3`，EAS build ID 為 `9cd8d947-7b2c-4a5d-9cbc-4737f2b9e346`。初次 P12 因 Keychain 匯入相容性失敗；改以相容封裝後，重建已成功完成。
 
 帳號持有人已授權 App Store Connect API 供內部開發、測試與報告使用，並建立名稱為 `Run Piggy EAS TestFlight`、App 管理角色的團隊 key。該 key 已僅用於將 build 3 上傳至小跑豬專屬 App Store Connect 記錄；Apple 已成功接收 binary，後續仍由 Apple 進行 TestFlight processing。公開 App Store 審查未送出，既有跑跑虎 App 未被變更。
+
+## TestFlight 內部測試資格核對
+
+build 3 完成 Apple processing 後已進入 TestFlight 可設定狀態，且內部驗收說明已儲存。依使用者後續決策，外部測試候選表單已取消，未送出 Beta App Review 或任何外部測試邀請。
+
+`randyhuang1007@gmail.com` 已是 App Store Connect 的既有管理者，具有所有 App 存取權、管理 TestFlight 建置版本及測試人員的權限，且最近登入日期為 2026-08-19。平台的「加入現有測試人員」選擇器目前仍暫未列出任何使用者；未變更其既有管理權限，也未建立外部邀請。後續將待 App Store Connect 使用者／TestFlight 資格同步後再次核對並指派 build 3。
+
+重新開啟 build 3 的 TestFlight 設定頁時，平台持續顯示載入中。此狀態下未建立任何群組、未指派任何測試人員，也未改變公開 App Store 審查設定。
+
+TestFlight iOS 建置版本總覽已可正常載入。Apple 顯示 build 3 狀態為「準備提交」、90 天後到期，且目前邀請、安裝、階段作業、當機與回饋皆為空。平台流程明確要求先建立群組，再以電子郵件向測試人員傳送邀請；因此下一步為建立僅限小跑豬的內部 QA 群組，再重新選取既有管理者帳號。
+
+已建立僅限小跑豬的內部 TestFlight 群組「小跑豬內部 QA」，啟用自動分發並包含 build 3。依使用者最終決定，僅將既有 App Store Connect 管理者 `randyhuang1007@gmail.com` 加入群組；Apple 顯示其狀態為「已邀請」。先前輸入的其他兩個外部候選測試者未送出邀請，未送出 Beta App Review，亦未提交公開 App Store 審查。

@@ -27,6 +27,16 @@ describe("推薦清單資料量護欄", () => {
     expect(referralRouter).toContain("totalReferred: summary.totalRewards");
   });
 
+  it("單體與相容資料庫入口皆維持推薦摘要匯出", () => {
+    const db = read("db.ts");
+    const dbBarrel = read("db/index.ts");
+    const finance = read("db/finance.ts");
+
+    expect(db).toContain("export async function getReferralRewardSummary(");
+    expect(finance).toContain("export async function getReferralRewardSummary(");
+    expect(dbBarrel).toContain('export * from "./finance";');
+  });
+
   it("管理端推薦清單與網路輸入限制每頁最多一百筆", () => {
     const adminFinance = read("routers/admin/finance.ts");
     const cappedInputs = adminFinance.match(/limit: z\.number\(\)\.int\(\)\.min\(1\)\.max\(100\)\.default\(20\)/g) ?? [];
