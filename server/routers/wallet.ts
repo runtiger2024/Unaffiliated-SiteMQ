@@ -10,9 +10,16 @@ import { nanoid } from "nanoid";
 import { sendLinePush, getSiteUrl } from "../linePush";
 import { logger } from "../utils/logger";
 import { isBankTransferProofMissing } from "../utils/paymentProofPolicy";
+import { isClientFeatureEnabled } from "../services/clientFeatureFlags";
 
 /** Max Base64 string length for 5MB image (base64 overhead ~1.37x) */
 const MAX_PROOF_BASE64_LEN = 7_000_000;
+
+async function ensureWalletEnabled() {
+  if (!(await isClientFeatureEnabled("walletEnabled"))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "錢包功能目前暫停使用，請稍後再試" });
+  }
+}
 
 export const walletRouter = router({
   my: protectedProcedure.query(async ({ ctx }) => {
@@ -42,6 +49,7 @@ export const walletRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      await ensureWalletEnabled();
       if (isBankTransferProofMissing(input.paymentMethod, input.proofImageBase64)) {
         throw new TRPCError({
           code: "BAD_REQUEST",

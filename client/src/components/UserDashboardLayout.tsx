@@ -211,17 +211,10 @@ function UserDashboardContent({
   const sidebarRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
 
-  // 讀取功能設定（錢包、綠界開關）
-  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
-  const featureConfig = (() => {
-    try {
-      const raw = (featureConfigSetting)?.value;
-      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03, furnitureEnabled: true };
-    } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03, furnitureEnabled: true }; }
-  })();
-  const walletEnabled = featureConfig.walletEnabled !== false;
-  const ecpayEnabled = featureConfig.ecpayEnabled !== false;
-  const furnitureEnabled = featureConfig.furnitureEnabled !== false;
+  // 與 iOS／Android 共用同一份最小化功能旗標，避免各端自行解析完整營運設定。
+  const { data: clientFeatures } = trpc.public.clientFeatures.useQuery();
+  const walletEnabled = clientFeatures?.walletEnabled !== false;
+  const furnitureEnabled = clientFeatures?.furnitureEnabled !== false;
 
   // 紅點提醒計數（每 60 秒刷新一次）
   const { data: badgeCounts } = trpc.notifications.badgeCounts.useQuery(undefined, {
@@ -248,6 +241,11 @@ function UserDashboardContent({
     return true;
   });
   const activeMenuItem = menuItems.find((item) => item.path === location);
+
+  useEffect(() => {
+    const disabledRoute = (!walletEnabled && location.startsWith("/dashboard/wallet")) || (!furnitureEnabled && location.startsWith("/dashboard/furniture"));
+    if (disabledRoute) setLocation("/dashboard");
+  }, [furnitureEnabled, location, setLocation, walletEnabled]);
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);

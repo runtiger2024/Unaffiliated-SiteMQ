@@ -86,6 +86,7 @@ function AdminSettingsContent() {
     sinopacFeeRate: 0.02,
     transferEnabled: true,
     furnitureEnabled: true,
+    communityEnabled: true,
   });
 
   const [memberConfig, setMemberConfig] = useState({
@@ -454,6 +455,36 @@ function AdminSettingsContent() {
                 <div className="flex justify-end">
                   <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
                     {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存功能設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><MessageSquare className="h-5 w-5 text-violet-600" />筆記與社群功能開關</CardTitle>
+                <CardDescription>控制會員端的我的筆記與社群入口。關閉後，網站、iOS 與 Android 會員端都會隱藏入口並由伺服器拒絕讀寫。</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用筆記與社群</Label>
+                    <p className="text-xs text-muted-foreground">關閉後會員不能瀏覽、發布、留言、按讚或操作社群內容；管理端仍可維護既有內容與內容安全。</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.communityEnabled !== false}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, communityEnabled: v }))}
+                  />
+                </div>
+                {featureConfig.communityEnabled === false && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-violet-50 text-violet-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>筆記與社群已關閉。會員端入口、直接頁面與 API 皆會停止使用；管理端內容審核不受影響。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存社群開關設定
                   </Button>
                 </div>
               </CardContent>

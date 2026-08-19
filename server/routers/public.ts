@@ -23,6 +23,7 @@ import { createAppOAuthState, createGoogleAppOAuthState, exchangeAppOAuthCode } 
 import { verifyAppleIdentityToken } from "../services/appleAppAuth";
 import { verifyGoogleIdentityToken } from "../services/googleAppAuth";
 import { resolveGoogleIdentityUser } from "../services/googleIdentityLogin";
+import { getClientFeatureFlags } from "../services/clientFeatureFlags";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -128,6 +129,7 @@ export const publicRouter = router({
       if (!PUBLIC_SETTINGS_WHITELIST.includes(input.key)) return null;
       return getSettingByKey(input.key);
     }),
+  clientFeatures: publicProcedure.query(() => getClientFeatureFlags()),
   // LINE 登入 URL（未登入用戶使用）
   lineLoginUrl: publicProcedure
     .input(z.object({ origin: z.string(), refCode: z.string().optional() }))

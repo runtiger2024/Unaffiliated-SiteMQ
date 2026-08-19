@@ -1,9 +1,20 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { createFurnitureOrder, listFurnitureOrdersByUser } from "../db";
+import { isClientFeatureEnabled } from "../services/clientFeatureFlags";
+
+async function ensureFurnitureEnabled() {
+  if (!(await isClientFeatureEnabled("furnitureEnabled"))) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "傢俱代採購功能目前暫停使用，請稍後再試" });
+  }
+}
 
 export const furnitureRouter = router({
-  list: protectedProcedure.query(({ ctx }) => listFurnitureOrdersByUser(ctx.user.id)),
+  list: protectedProcedure.query(async ({ ctx }) => {
+    await ensureFurnitureEnabled();
+    return listFurnitureOrdersByUser(ctx.user.id);
+  }),
 
   create: protectedProcedure
     .input(
@@ -18,6 +29,7 @@ export const furnitureRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      await ensureFurnitureEnabled();
       const id = await createFurnitureOrder({
         ...input,
         userId: ctx.user.id,

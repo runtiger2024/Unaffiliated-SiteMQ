@@ -11,6 +11,7 @@ import { walletRouter } from "./routers/wallet";
 import { packagesRouter } from "./routers/packages";
 import { createAppPaymentHandoff, type AppPaymentGateway } from "./services/appPaymentHandoff";
 import { storagePut } from "./storage";
+import { getClientFeatureFlags } from "./services/clientFeatureFlags";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -226,6 +227,9 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const usePoints = Number(input.usePoints ?? 0);
   const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
   if (!Number.isFinite(usePoints) || usePoints < 0 || !Number.isFinite(deliveryLocationRate) || deliveryLocationRate < 0) return fail(res, 400, "BAD_REQUEST", "積分或偏遠地區費率無效");
+  if ((input.paymentMethod === "WALLET" || usePoints > 0) && !(await getClientFeatureFlags()).walletEnabled) {
+    return fail(res, 403, "FEATURE_DISABLED", "錢包功能目前暫停使用，無法使用錢包餘額或積分折抵");
+  }
   const existing = await getShipmentByAppRequestKey(user.id, requestKey);
   if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, replayed: true });
   try {
@@ -302,6 +306,7 @@ appApiRouter.post("/api/v1/shipments/:id/payment-retry", async (req, res) => {
   }
 });
 appApiRouter.get("/api/v1/wallet", async (req, res) => {
+  if (!(await getClientFeatureFlags()).walletEnabled) return fail(res, 403, "FEATURE_DISABLED", "錢包功能目前暫停使用，請稍後再試");
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const wallet = await getOrCreateWallet((req as any).appUser.id);
@@ -309,6 +314,7 @@ appApiRouter.get("/api/v1/wallet", async (req, res) => {
   ok(res, { ...wallet, transactions: transactionPage }, { page, limit });
 });
 appApiRouter.post("/api/v1/wallet/deposit", async (req, res) => {
+  if (!(await getClientFeatureFlags()).walletEnabled) return fail(res, 403, "FEATURE_DISABLED", "錢包功能目前暫停使用，請稍後再試");
   try {
     const caller = walletRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     const created = await caller.deposit(req.body ?? {});
