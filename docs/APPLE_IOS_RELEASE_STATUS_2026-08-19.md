@@ -129,3 +129,27 @@ V297 使用者真機驗收顯示 LINE 已可登入，但成功登入後初次畫
 V298 已依使用者確認發布至 production OTA。EAS Update group 為 `43fd87ea-bab9-4fd5-83d5-e30dcc104e0b`，Android update ID 為 `01a01a6e-4585-73b3-b330-09541b95592d`，iOS update ID 為 `01a01a6e-4585-7844-abe5-d8976ba687a9`，runtimeVersion 均為 `0.1.0`。production `https://run-piggy.com/api/health` 回應 `status: ok`、`environment: production`。既有 TestFlight build 6 與 Android production 版本在完整關閉並重新開啟後可自動套用本次更新；不建立新 IPA／AAB，未提交 App Store 公開審查，Google Play 既有審查版本未變更。
 
 使用者已完成 V299 跨平台真機驗收並回覆「可以了」：iOS 與 Android 套用 production OTA 後，LINE／Google／Apple 登入均可直接進入會員頁，不需清除 App；已有發票 Email 的會員不再被導向 Email 補件，僅空白 Email 新會員維持一次性補件流程。至此 iOS LINE 原生登入、OAuth callback、App JWT、登入畫面刷新與發票 Email 補件的阻斷問題均完成驗收。Apple App Store 公開審查仍未送出；Google Play versionCode 5 仍維持既有審查追蹤狀態。
+
+使用者已明確認可送交 Apple 公開審查。App Store Connect 的「發佈」頁已開啟小跑豬 App 記錄並顯示載入指示，但尚未載入 iOS 正式版本、可選 build 或「送交審查」控制項；在可讀欄位出現前，尚未選取 build、儲存版本資料或提交公開審查。
+
+正式版本表單後續成功載入，狀態為「iOS App 版本 1.0／準備提交」，但尚未具備可送審條件：iPhone 6.5 吋截圖為 0 張、行銷宣傳文字／描述／關鍵字／支援 URL／版本／版權仍空白、未選擇任何建置版本，且 App 審查登入資訊需要填寫。頁面雖顯示「新增以供審查」控制項，未填齊上述必要資料前未點擊、未儲存，也未提交。預設版本發佈選項目前為手動發佈；此設定不等於公開送審。
+
+已以既有實際 App 畫面建立五張 1242×2688（6.5 吋）Apple 截圖候選。首輪檢視確認登入畫面完整、無個資與錯誤訊息，可保留；試算畫面雖呈現正式運費公式與地址流程，但底部包含 `Failed to fetch` 錯誤提示，已排除，不會上傳公開商店。其餘候選仍須逐張檢視，僅會使用沒有錯誤畫面或個資的實際功能截圖。
+
+第二輪檢視確認「預報包裹」與「建立集運單」均為實際 App 功能畫面，僅顯示空白表單或零筆包裹狀態，不含測試錯誤、使用者個資、住址或付款憑證，可保留為 Apple 公開商店截圖。建立集運單的零筆提示屬正常空資料狀態，非錯誤畫面。
+
+最終檢視發現「傢俱代採購」候選包含 `ExpoSecureStore.default.getValueWithKeyAsync is not a function` 執行錯誤，已排除。Apple 送審素材將只使用三張經檢視無錯誤的實際 App 截圖：登入、預報包裹與建立集運單，均為 1242×2688 RGB PNG，符合頁面所需的 iPhone 6.5 吋直式素材尺寸。
+
+使用者授權公開送審後，已在 App Store Connect iOS App 1.0 草稿上傳三張 6.5 吋截圖、填入繁體中文完整描述、關鍵字「傢俱海運,海快,集運,包裹追蹤,運費試算,跨境物流,台灣」、支援 URL `https://run-piggy.com` 與版權「2026 跑得快國際貿易有限公司」，並選取已完成跨平台真機驗收的 build 6（0.1.0）。這些資料目前仍為未儲存的版本草稿；正式提交控制項尚未點擊。App 審查區仍待補上登入／自助註冊說明、聯絡人資訊與備註；App Store 發佈選項仍需在正式提交前逐項核對。
+
+build 6（0.1.0）已正式關聯至 iOS App 1.0 草稿。App Store Connect 的發佈區目前顯示三個選項；畫面顯示「自動發佈此版本」處於選取狀態，尚未儲存或送出。App 審查備註欄仍空白，需說明審查人員可用 Apple／Google／LINE 自行建立帳號，並說明新帳號會要求填寫未驗證的常用 Email 供電子發票資訊；不提供或建立虛假審查帳號。
+
+已儲存 App 審查備註並嘗試新增以供審查，但 Apple 阻止提交，尚未建立審查提交。平台列出五項必填缺項：在 App 隱私權填寫隱私權政策 URL、填寫聯絡資訊、上傳 13 吋 iPad 顯示器截圖、在 App 資訊設定內容版權資訊，以及完成必要的年齡分級問題。下一步將逐項補齊，完成後才重新執行已獲使用者授權的公開送審操作。
+
+已補齊三張 2064×2752 的 13 吋 iPad 截圖，與 iPhone 截圖同樣使用經檢視的實際登入、預報包裹與建立集運畫面；已在 App Info 設定「具有第三方內容必要權利」。年齡分級問卷進行中，已依實際功能在第一步與第二步選擇不具分級保護、年齡確認、未限制網頁、公開使用者生成內容、社群媒體、訊息／聊天、廣告、粗話、驚悚題材或酒精菸草毒品內容。尚未完成問卷、更未再次提交公開審查。
+
+年齡分級問卷後續已依小跑豬物流實際功能完成：醫療或治療資訊、健康或保健主題、成人或暗示性題材、性內容或裸露、露骨性內容或裸露、卡通／現實／長時間露骨暴力、槍支或其他武器、模擬賭博與競賽皆為「無／否」。目前位於第 6 步「機率活動」，尚待確認實體賭博與轉蛋為「否」，再完成最後一步並儲存。
+
+年齡分級已完成第 7 步：實體賭博與轉蛋皆選「否」，未指定兒童專用或以更高年齡覆蓋，系統計算並儲存為**一般適用 4+**。App Store Connect 顯示加密文件可在提交 build 前選擇提供；App 隱私權及版本頁仍需在最終提交前重新核對，尚未再次點擊公開送審。
+
+使用者已於 App Store Connect 手動完成小跑豬 iOS 1.0 的公開送審。後續以 App Store Connect API 唯讀核對：version `1.0` 目前為 `WAITING_FOR_REVIEW`，release type 為 `AFTER_APPROVAL`；已關聯已驗收的 build 6（Apple build resource ID `539117d9-1843-4815-ae8b-6ac7c510c335`、processing state `VALID`），iPhone 6.5 吋與 iPad 13 吋截圖集合、繁中本地化與 App 審查 detail 均存在。build 6 的 `usesNonExemptEncryption` 為 `false`。App Store Connect API key 僅允許刪除、禁止以 API 建立送審，故最後公開提交由使用者在已登入的 App Store Connect 完成；未變更跑跑虎、管理端 App、Google Play 版本或 production 資料。
