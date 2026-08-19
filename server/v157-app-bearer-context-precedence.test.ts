@@ -14,4 +14,10 @@ describe("V157 App Bearer 身分優先", () => {
     expect(source).toContain("bearerUser.id !== claims.userId");
     expect(source).toContain("!bearerUser.isActive");
   });
+
+  it("失效 App Bearer 必須回傳可供原生 App refresh 的 UNAUTHORIZED，而非內部錯誤", () => {
+    expect(source).toContain('import { TRPCError } from "@trpc/server";');
+    expect(source).toContain('new TRPCError({ code: "UNAUTHORIZED"');
+    expect(source).not.toContain('throw new Error("Invalid App Bearer token")');
+  });
 });
