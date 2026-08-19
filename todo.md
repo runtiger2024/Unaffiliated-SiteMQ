@@ -3197,7 +3197,7 @@
 - [ ] 完成 App Store 與 Google Play 所需的圖示、截圖、商店說明、分類、聯絡資訊、隱私權政策 URL、資料安全／App Privacy 揭露與年齡分級資料
 - [ ] 完成 Google Play 封閉測試與 Apple TestFlight 外部測試驗收，確認 LINE 登入、Apple 登入、Email 發票補件、付款、相機掃碼、資料刪除與帳號支援流程
 - [ ] 在測試核可後提交雙平台審查，採分批／漸進式發行並保留正式 API、資料庫、OTA channel 與回退監控
-- [ ] 新增新管理員 LINE 登入／角色刷新回歸，完成管理端 TypeScript、production API 驗證與修正版 internal APK 真機驗收
+- [x] 新增新管理員 LINE 登入／角色刷新回歸，完成管理端 TypeScript、production API 驗證與修正版 internal APK 真機驗收（V158 production rollout、V252 Android productionInternal APK 與使用者登入成功驗收已完成；V158 回歸 2 項持續通過）
 - [ ] 完成正式 API 全功能真機驗收矩陣：客戶端登入、包裹、集運、付款、發票、錢包、通知；管理端倉庫、集運、財務、會員、內容、LINE、PDF／CSV 與權限作業
 - [ ] 建立 productionInternal 唯讀驗收設定：客戶端／管理端正式 API 測試包先封鎖所有寫入、外發、退款、刪除與批次匯入，僅開放登入與已授權唯讀資料查詢
 - [ ] 完成 productionInternal 唯讀 APK 的真機驗收後，依序以獨立功能旗標開放常用 Email／收件人、集運建立與管理端受控寫入；每批皆保留回退與活動日誌
