@@ -637,20 +637,19 @@ export const publicRouter = router({
       }
 
       // Only the owner-provided bootstrap account can be provisioned automatically.
-      if (input.username === "runpiggy") {
+      // Once it exists, normal login must work even after the one-time bootstrap secret is removed.
+      let existing = await getWarehousePasswordUser(input.username);
+      if (input.username === "runpiggy" && !existing) {
         const bootstrapPassword = process.env.WAREHOUSE_INITIAL_PASSWORD;
         if (!bootstrapPassword) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "倉庫初始帳號尚未由系統管理員完成佈建" });
-        const existing = await getWarehousePasswordUser(input.username);
-        if (!existing) {
-          await ensureWarehousePasswordUser({
-            username: input.username,
-            passwordHash: await bcrypt.hash(bootstrapPassword, 12),
-            name: "倉庫工作人員",
-          });
-        }
+        existing = await ensureWarehousePasswordUser({
+          username: input.username,
+          passwordHash: await bcrypt.hash(bootstrapPassword, 12),
+          name: "倉庫工作人員",
+        });
       }
 
-      const user = await getWarehousePasswordUser(input.username);
+      const user = existing ?? await getWarehousePasswordUser(input.username);
       const genericError = new TRPCError({ code: "UNAUTHORIZED", message: "帳號或密碼錯誤，請確認後再試" });
       if (!user || !user.isActive || !user.passwordHash || !isWarehousePasswordUser(user)) throw genericError;
       if (!(await bcrypt.compare(input.password, user.passwordHash))) throw genericError;

@@ -13,7 +13,8 @@ describe("V327 倉庫帳號密碼登入安全契約", () => {
     expect(source).toContain("bcrypt.compare(input.password, user.passwordHash)");
     expect(source).toContain("issueAppTokens(user");
     expect(source).toContain("WAREHOUSE_INITIAL_PASSWORD");
-    expect(source).toContain("if (!existing)");
+    expect(source).toContain('input.username === "runpiggy" && !existing');
+    expect(source).toContain("const user = existing ?? await getWarehousePasswordUser(input.username)");
   });
 
   it("倉庫帳號維持 user role，僅含倉庫最小權限，且首次登入強制變更密碼", () => {
