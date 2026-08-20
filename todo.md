@@ -3451,3 +3451,4 @@
 - [ ] V319 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，確認首頁顯示會員、包裹、集運與通知摘要，錢包關閉時不顯示錢包卡片且不再出現全頁「暫時無法載入」
 - [x] V320 修復 Android 客戶端 LINE 回呼後「登入交換碼無效或已使用」：追查 Expo Router／WebBrowser／深連結重送與 handoff code 消耗時序，建立回呼去重與已交換成功保護，完成回歸、OTA 與指定 LINE 帳號真機驗收（同 code 共用 provider/code Promise；production OTA group `af31ba78-fe00-4aaa-b88e-2e061b86fbfd` 已發布；完整 Vitest 244 檔、1,646 項通過、2 項跳過；客戶端 TypeScript 與 Android bundle 通過）
 - [ ] V320 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，執行一次 LINE 登入並確認不再出現「登入交換碼無效或已使用」，且可進入會員首頁
+- [ ] V321 針對「物流助手皮卡超」刪除後重新建立仍於客戶端顯示「LINE 登入暫時發生問題」案例，讀取 production callback 日誌、比對 users／外部身分／handoff 寫入順序，保留可識別錯誤碼並修復 callback、建帳或 handoff 根因後完成真機驗收

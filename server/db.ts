@@ -1119,6 +1119,24 @@ export async function createUserExternalIdentity(input: {
   emailVerified?: boolean;
 }) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
+  // Older user deletion flows predate user_external_identities. If an admin
+  // deleted the prior user, its provider/subject record can remain without a
+  // user owner and block that same real identity from registering again. Only
+  // recover a demonstrably orphaned record; an identity linked to any live
+  // user remains protected by the ownership check below.
+  const [existingIdentity] = await db
+    .select({ identityUserId: userExternalIdentities.userId, ownerId: users.id })
+    .from(userExternalIdentities)
+    .leftJoin(users, eq(userExternalIdentities.userId, users.id))
+    .where(and(eq(userExternalIdentities.provider, input.provider), eq(userExternalIdentities.subject, input.subject)))
+    .limit(1);
+  if (existingIdentity && existingIdentity.ownerId === null) {
+    await db.delete(userExternalIdentities).where(and(
+      eq(userExternalIdentities.provider, input.provider),
+      eq(userExternalIdentities.subject, input.subject),
+      eq(userExternalIdentities.userId, existingIdentity.identityUserId),
+    ));
+  }
   await db.insert(userExternalIdentities).values({
     userId: input.userId,
     provider: input.provider,
@@ -2060,6 +2078,7 @@ export async function deleteUserById(userId: number): Promise<void> {
   await db.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
   await db.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
   await db.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
+  await db.delete(userExternalIdentities).where(eq(userExternalIdentities.userId, userId));
   // emailOtps doesn't have userId; skip (OTPs are keyed by email and expire naturally)
   // await db.delete(emailOtps).where(eq(emailOtps.email, ...))  // would need email lookup first
   // Nullify userId on packages/shipments (keep records for audit, set to 0)

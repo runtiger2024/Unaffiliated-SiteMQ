@@ -12,11 +12,13 @@ describe("V285 iOS LINE 登入失敗復原", () => {
     const source = fs.readFileSync(callbackPath, "utf8");
 
     expect(source).toContain('const redirectAppOrWebError = (errorCode: string) =>');
-    expect(source).toContain('const redirectUri = appState?.redirectUri ?? "com.runpiggy.client://auth/complete"');
+    expect(source).toContain('let appRedirectUri = "com.runpiggy.client://auth/complete"');
+    expect(source).toContain('if (appState?.redirectUri) appRedirectUri = appState.redirectUri');
+    expect(source).toContain('return res.redirect(`${appRedirectUri}?provider=line&error=${encodeURIComponent(errorCode)}`)');
     expect(source).toContain('return redirectAppOrWebError("state_expired")');
     expect(source).toContain('return redirectAppOrWebError("provider_rejected")');
     expect(source).toContain('return redirectAppOrWebError("token_failed")');
-    expect(source).toContain('return res.redirect("com.runpiggy.client://auth/complete?provider=line&error=unexpected")');
+    expect(source).toContain('return res.redirect(`${appRedirectUri}?provider=line&error=${errorCode}`)');
   });
 
   it("iOS 原生登入頁會向使用者呈現取消與 callback error，而非靜默結束流程", () => {

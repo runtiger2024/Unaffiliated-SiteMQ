@@ -20,6 +20,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
   const error = req.query.error as string;
   const callbackFlow = !state ? "missing_state" : state.startsWith("app_") ? "app" : state.startsWith("login_") ? "login" : state.startsWith("bind_") ? "binding" : "legacy_binding";
   let stage = "request";
+  let appRedirectUri = "com.runpiggy.client://auth/complete";
 
   if (!state) {
     return res.status(400).send("Missing code or state");
@@ -46,6 +47,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     //   "login_{base64(JSON{origin,refCode})}_{timestamp}" for login
     const isAppFlow = state.startsWith("app_");
     const appState = isAppFlow ? await getAppOAuthState(state.slice(4)) : null;
+    if (appState?.redirectUri) appRedirectUri = appState.redirectUri;
     const isAppBindFlow = appState?.intent === "bind_line";
     const isLoginFlow = state.startsWith("login_") || (isAppFlow && !isAppBindFlow);
     const isBindFlow = state.startsWith("bind_");
@@ -54,8 +56,7 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
         // App state 過期時仍必須返回目前 TestFlight 客戶端 scheme，讓 iOS
         // 可以結束授權工作階段並顯示可重試錯誤；舊 piggy scheme 已不由
         // com.runpiggy.client 的原生 build 註冊。
-        const redirectUri = appState?.redirectUri ?? "com.runpiggy.client://auth/complete";
-        return res.redirect(`${redirectUri}?provider=line&error=${encodeURIComponent(errorCode)}`);
+        return res.redirect(`${appRedirectUri}?provider=line&error=${encodeURIComponent(errorCode)}`);
       }
       return res.redirect(`/?line_error=${encodeURIComponent(errorCode)}`);
     };
@@ -315,13 +316,19 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
       return res.redirect(`/dashboard/profile?line_success=1`);
     }
   } catch (error) {
+    const errorCode = error instanceof Error && error.message.includes("外部登入身分")
+      ? "external_identity_conflict"
+      : error instanceof Error && error.message.includes("LINE 帳號已綁定")
+        ? "line_identity_conflict"
+        : "unexpected";
     console.error("[LINE Callback] Unexpected error", {
       callbackFlow,
       stage: typeof stage === "string" ? stage : "unknown",
       errorType: error instanceof Error ? error.name : "unknown",
+      errorCode,
     });
     if (callbackFlow === "app") {
-      return res.redirect("com.runpiggy.client://auth/complete?provider=line&error=unexpected");
+      return res.redirect(`${appRedirectUri}?provider=line&error=${errorCode}`);
     }
     return res.redirect(`/?line_error=unexpected`);
   }
