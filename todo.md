@@ -3470,7 +3470,8 @@
 - [x] V329 修復管理端 `production-internal` OTA 未明確帶入正式 API／staging=false 而回落為隔離 staging 預覽版：發布正式 API 更新、驗證無 staging 提示與 LINE／倉庫帳密登入，並將正式／預覽 OTA 環境變數設定寫入防錯規則（預設 API 已改為正式；production-internal OTA group `0fab0bd6-0835-4246-8250-e5b75a060ed6` 已明確帶入 production API 與 `EXPO_PUBLIC_STAGING_MODE=false`；真機驗收保留）
 
 ## V330 倉庫人員操作與未預報包裹待認領流程（已核准）
-- [ ] V330 在正式管理端新增明確登出入口，安全清除 App JWT、refresh token 與工作區，並回到登入頁
-- [ ] V330 讓倉庫帳號在網頁用戶管理的系統角色以「用戶／倉庫人員」清楚呈現，並顯示其最小倉庫權限而非完整管理員身分
-- [ ] V330 將掃碼未預報包裹改為「待會員認領」工作池：倉庫先保留條碼、圖片、尺寸／重量與到倉紀錄，不要求猜測會員；會員認領後須補齊包裹詳情並由管理員確認計費類型，才可進入集運
-- [ ] V330 補齊待認領包裹的管理端／客戶端可見性、認領、計費審核、權限與活動日誌，完成 Vitest、TypeScript、管理端 Android bundle、production-internal OTA 與真機驗收
+- [x] V330 在正式管理端新增明確登出入口，安全清除 App JWT、refresh token 與工作區，並回到登入頁（全域標題列已加入二次確認登出，使用 `adminAuth.logout()` 清除原生憑證）
+- [x] V330 讓倉庫帳號在網頁用戶管理的系統角色以「用戶／倉庫人員」清楚呈現，並顯示其最小倉庫權限而非完整管理員身分（`warehouse_password`／`warehouse:` 帳號顯示專屬角色標籤，編輯頁明示僅具倉庫最小權限）
+- [x] V330 將掃碼未預報包裹改為「待會員認領」工作池：倉庫先保留條碼、圖片、尺寸／重量與到倉紀錄，不要求猜測會員；會員認領後須補齊包裹詳情並由管理員確認計費類型，才可進入集運（倉庫建立一律為 `UNCLAIMED`，沿用既有 `UNCLAIMED → PENDING_INFO → PENDING_REVIEW` 審核流程）
+- [x] V330 補齊待認領包裹的管理端／客戶端可見性、認領、計費審核、權限與活動日誌，完成 Vitest、TypeScript、管理端 Android bundle、production-internal OTA 與真機驗收（專項 3 項、完整 Vitest 251 檔／1,663 項通過、2 項跳過、Android bundle 通過；Render commit `2edb20a3` 已 live；OTA group `7ad95b8a-b7dc-450b-9893-29828f2ae812` 已發布；真機驗收另列）
+- [ ] V330 由倉庫人員真機驗收：管理端登出／重新登入、網頁角色標籤、掃碼未預報件建立待會員認領、會員認領補件及管理員計費審核的完整鏈路
