@@ -3475,3 +3475,6 @@
 - [x] V330 將掃碼未預報包裹改為「待會員認領」工作池：倉庫先保留條碼、圖片、尺寸／重量與到倉紀錄，不要求猜測會員；會員認領後須補齊包裹詳情並由管理員確認計費類型，才可進入集運（倉庫建立一律為 `UNCLAIMED`，沿用既有 `UNCLAIMED → PENDING_INFO → PENDING_REVIEW` 審核流程）
 - [x] V330 補齊待認領包裹的管理端／客戶端可見性、認領、計費審核、權限與活動日誌，完成 Vitest、TypeScript、管理端 Android bundle、production-internal OTA 與真機驗收（專項 3 項、完整 Vitest 251 檔／1,663 項通過、2 項跳過、Android bundle 通過；Render commit `2edb20a3` 已 live；OTA group `7ad95b8a-b7dc-450b-9893-29828f2ae812` 已發布；真機驗收另列）
 - [x] V330 由倉庫人員真機驗收：管理端登出／重新登入、網頁角色標籤、掃碼未預報件建立待會員認領、會員認領補件及管理員計費審核的完整鏈路（使用者已回覆「可以了」）
+
+## V331 商店送審狀態與原生版本核對
+- [x] V331 唯讀核對 Apple iOS 1.0 build 6 與 Google Play versionCode 5 的公開審查狀態，並依 runtime／原生變更邊界判定是否需上傳新版本；不修改商店資源（Apple iOS 1.0 build 6 仍 `WAITING_FOR_REVIEW`／`VALID`；Google Play versionCode 5 仍在正式審查；無原生變更，不需新版本；詳見 `docs/V331_STORE_REVIEW_STATUS_2026-08-20.md`）
