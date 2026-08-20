@@ -431,7 +431,7 @@ export const warehouseRouter = router({
    * - 用於掃碼到未預報包裹時，倉庫人員直接填寫資訊並入庫
    * - userId = 0 代表「未知會員」，後續可由管理員補充指定
    */
-  createAndScanIn: adminProcedure
+  createAndScanIn: warehouseFindProcedure
     .input(
       z.object({
         trackingNumber: z.string().min(1).max(200),
@@ -454,6 +454,10 @@ export const warehouseRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const isWarehousePasswordAccount = ctx.user.loginMethod === "warehouse_password";
+      if (isWarehousePasswordAccount && (input.userId || input.billingCategory)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "倉庫帳號不可替未預報包裹指定會員或計價類別，請建立待會員認領紀錄" });
+      }
       // 防止重複：先確認此物流單號是否已存在
       const existing = await findPackageByTrackingNo(input.trackingNumber);
       if (existing) {
@@ -468,7 +472,7 @@ export const warehouseRouter = router({
         trackingNumber: input.trackingNumber.trim(),
         productName: input.productName || "未知商品",
         quantity: input.quantity,
-        status: "RECEIVED", // 直接設為已入庫
+        status: input.userId ? "RECEIVED" : "UNCLAIMED",
         userId: input.userId ?? 0,
         warehouseRemark: input.warehouseRemark ?? "",
         billingCategory: input.billingCategory ?? null,
@@ -486,7 +490,7 @@ export const warehouseRouter = router({
           productName: input.productName,
           operator: ctx.user.email,
           assignedUserId: input.userId ?? null,
-          note: input.userId ? "未預報包裹，倉庫直接建立並入庫（已指定會員）" : "未預報包裹，倉庫直接建立並入庫（無主包裹）",
+          note: input.userId ? "未預報包裹，倉庫直接建立並入庫（已指定會員）" : "未預報包裹，已留存到倉證據並等待會員認領",
         }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
@@ -539,7 +543,7 @@ export const warehouseRouter = router({
             ? (await getUserById(input.userId))?.name ?? "未知會員"
             : "無主包裹";
           const adminMsg = [
-            `📦 未預報包裹入庫`,
+            `📦 未預報包裹待認領`,
             `物流單號：${input.trackingNumber}`,
             ...(input.productName ? [`商品：${input.productName}`] : []),
             `會員：${memberName}`,
@@ -551,7 +555,7 @@ export const warehouseRouter = router({
               event: "package_received_admin",
               userId: admin.id,
               message: adminMsg,
-              actionUrl: `/admin/packages`,
+              actionUrl: `/admin/unclaimed`,
             }).catch(err => logger.error("LINE Push", "入庫管理員通知失敗", err));
           }
         }
@@ -565,7 +569,7 @@ export const warehouseRouter = router({
         trackingNumber: input.trackingNumber,
         message: input.userId
           ? `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，已指定會員`
-          : `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，請記得補充會員資訊`,
+          : `✅ 未預報包裹「${input.trackingNumber}」已留存到倉證據，已進入待會員認領工作池`,
       };
     }),
   /**
@@ -672,6 +676,7 @@ export const warehouseRouter = router({
 
       const STATUS_LABELS: Record<string, string> = {
         PENDING: "待處理",
+        UNCLAIMED: "待會員認領",
         IN_TRANSIT: "已預報（待入庫）",
         RECEIVED: "已入庫",
         ARRIVED: "已到倉",

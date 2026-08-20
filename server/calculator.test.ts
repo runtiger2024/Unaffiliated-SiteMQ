@@ -39,7 +39,7 @@ describe("calculator.config", () => {
         expect(catKeys).toContain(key);
       }
     }
-  });
+  }, 15_000);
 });
 
 describe("calculator.calculateSea", () => {

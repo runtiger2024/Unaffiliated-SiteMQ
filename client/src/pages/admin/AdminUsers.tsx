@@ -274,8 +274,9 @@ function AdminUsersContent() {
               </tr>
             </thead>
             <tbody>
-              {items.map((u: any) => (
-                <tr key={u.id} className="border-b hover:bg-muted/50">
+              {items.map((u: any) => {
+                const isWarehouseWorker = u.loginMethod === "warehouse_password" || String(u.openId ?? "").startsWith("warehouse:");
+                return <tr key={u.id} className="border-b hover:bg-muted/50">
                   <td className="py-3 font-mono text-primary font-semibold">{u.memberNo || "-"}</td>
                   <td className="py-3">{u.name || "-"}</td>
                   <td className="py-3 text-muted-foreground">{u.email}</td>
@@ -288,8 +289,8 @@ function AdminUsersContent() {
                     </span>
                   </td>
                   <td className="py-3">
-                    <span className={`text-xs px-2 py-0.5 rounded-full ${u.role === "admin" ? "bg-red-100 text-red-700" : "bg-blue-100 text-blue-700"}`}>
-                      {u.role === "admin" ? "管理員" : "用戶"}
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${u.role === "admin" ? "bg-red-100 text-red-700" : isWarehouseWorker ? "bg-amber-100 text-amber-800" : "bg-blue-100 text-blue-700"}`}>
+                      {u.role === "admin" ? "管理員" : isWarehouseWorker ? "用戶／倉庫人員" : "用戶"}
                     </span>
                   </td>
                   <td className="py-3">
@@ -359,8 +360,8 @@ function AdminUsersContent() {
                       </Button>
                     </div>
                   </td>
-                </tr>
-              ))}
+                </tr>;
+              })}
             </tbody>
           </table>
           <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
@@ -391,14 +392,7 @@ function AdminUsersContent() {
               <div><Label>電話</Label><Input value={editForm.phone} onChange={(e) => setEditForm(f => ({ ...f, phone: e.target.value }))} /></div>
               <div>
                 <Label>系統角色</Label>
-                <Select value={editForm.role} onValueChange={(v) => setEditForm(f => ({ ...f, role: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="user">用戶</SelectItem>
-                    <SelectItem value="admin">管理員</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground mt-1">設為「管理員」後，可在「管理角色」分頁指派具體權限</p>
+                {editItem?.loginMethod === "warehouse_password" || String(editItem?.openId ?? "").startsWith("warehouse:") ? <><div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">用戶／倉庫人員</div><p className="text-xs text-muted-foreground mt-1">此帳號僅具倉庫掃碼、查詢與包裹作業的最小權限；如需變更職務，請先停用或另建帳號。</p></> : <><Select value={editForm.role} onValueChange={(v) => setEditForm(f => ({ ...f, role: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="user">用戶</SelectItem><SelectItem value="admin">管理員</SelectItem></SelectContent></Select><p className="text-xs text-muted-foreground mt-1">設為「管理員」後，可在「管理角色」分頁指派具體權限</p></>}
               </div>
               <div className="flex items-center justify-between">
                 <Label>帳號啟用</Label>

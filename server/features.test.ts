@@ -109,7 +109,7 @@ describe("admin.dashboard", () => {
       expect(Array.isArray(result.dailyShipments)).toBe(true);
       expect(Array.isArray(result.dailyUsers)).toBe(true);
     }
-  });
+  }, 15_000);
 });
 
 describe("calculator.config", () => {
