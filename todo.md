@@ -3478,3 +3478,6 @@
 
 ## V331 商店送審狀態與原生版本核對
 - [x] V331 唯讀核對 Apple iOS 1.0 build 6 與 Google Play versionCode 5 的公開審查狀態，並依 runtime／原生變更邊界判定是否需上傳新版本；不修改商店資源（Apple iOS 1.0 build 6 仍 `WAITING_FOR_REVIEW`／`VALID`；Google Play versionCode 5 仍在正式審查；無原生變更，不需新版本；詳見 `docs/V331_STORE_REVIEW_STATUS_2026-08-20.md`）
+
+## V332 OTA 正式環境連線唯讀核對
+- [x] V332 唯讀核對公開客戶端 iOS／Android `production` OTA、internal APK `production-internal` OTA 與管理端 `production-internal` OTA 的 branch、runtime、正式 API 與 staging 開關，確認不會回落 staging（公開／內部客戶端 runtime 均為 `0.1.0`；三個正式 channel 均使用正式 API／`staging=false`；詳見 `docs/V332_OTA_PRODUCTION_ENVIRONMENT_AUDIT_2026-08-20.md`）
