@@ -3447,4 +3447,5 @@
 - [ ] V316 由使用者以「物流助手皮卡超」LINE 帳號在 Android 真機驗收：完整關閉後重新開啟客戶端兩次，確認 OTA 套用、LINE 回呼可返回 App、會員中心資料正常載入
 - [x] V317 建立客戶端 `com.runpiggy.client` 與管理端 `com.runpiggy.admin` 最新 Android production-internal APK，對接正式 API、僅供重新安裝驗收，絕不提交 Google Play／Apple 或改動已送審版本（client build `b0f47828-dcde-47cc-a495-93e643dc3b07`；admin build `f2b8829e-e3db-45af-a10d-2623c1ef34ef`；兩者 APK ZIP header 驗證通過）
 - [x] V318 下載 V317 客戶端與管理端完整 APK，完成 ZIP／SHA-256 驗證並直接以明確 `.apk` 檔名附件交付，避免 Expo artifact 網址造成下載辨識混淆（client 71MB SHA-256 `33caed144dd7be856f032990b9630a98eb43d6b36c782c746d207ce0defe20e7`；admin 93MB SHA-256 `435064f382369c0a36b11f827ef932493a333203877e1cf5dae0544f27e3ffa7`；ZIP 結構驗證通過）
-- [ ] V319 修復客戶端 LINE 登入後會員中心限定的「暫時無法載入」：逐項追查 `/api/v1/me`、包裹摘要、通知、LINE 綁定狀態與首頁／會員資料組合，讓單一非核心 API 失敗不再遮蔽會員基本資料，並完成真機驗收
+- [x] V319 修復客戶端 LINE 登入後會員中心限定的「暫時無法載入」：逐項追查 `/api/v1/me`、包裹摘要、通知、LINE 綁定狀態與首頁／會員資料組合，讓單一非核心 API 失敗不再遮蔽會員基本資料，並完成真機驗收（根因為首頁將已停用錢包的預期 403 與全部摘要置於同一 `Promise.all`；改為依 feature flag 跳過錢包並採 `Promise.allSettled`；production OTA group `954be9d3-eb17-455d-aef2-156172f22a2c` 已發布；完整 Vitest 243 檔、1,644 項通過、2 項跳過）
+- [ ] V319 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，確認首頁顯示會員、包裹、集運與通知摘要，錢包關閉時不顯示錢包卡片且不再出現全頁「暫時無法載入」
