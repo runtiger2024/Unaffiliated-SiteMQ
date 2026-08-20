@@ -3467,4 +3467,4 @@
 - [x] V327 為登入、限流、最小權限、首登改密與停用流程撰寫 Vitest，完成後端／管理端 TypeScript、Android bundle、production-internal OTA 及真機驗收（專項 4 項通過；完整 Vitest 249 檔、1,658 項通過、2 項跳過；管理端 Android bundle 通過；OTA group `0607521a-715c-41e2-8c74-58473fff4a67` 已發布；真機首登改密驗收保留）
 - [x] V328 修正已存在倉庫帳號登入不應依賴 bootstrap secret，僅於第一次佈建時暫時注入正式環境初始密碼，成功建立後立即刪除該環境變數（帳號建立後已刪除正式 `WAREHOUSE_INITIAL_PASSWORD`、重啟服務並驗證帳密登入仍成功）
 - [ ] V327 由使用者在 Android 管理端真機驗收：完全關閉後重開兩次，使用指定倉庫帳號登入、首次依提示變更密碼，再確認可掃碼／查詢／一般入庫且不可進入財務、會員管理、系統設定與強制入庫功能
-- [ ] V329 修復管理端 `production-internal` OTA 未明確帶入正式 API／staging=false 而回落為隔離 staging 預覽版：發布正式 API 更新、驗證無 staging 提示與 LINE／倉庫帳密登入，並將正式／預覽 OTA 環境變數設定寫入防錯規則
+- [x] V329 修復管理端 `production-internal` OTA 未明確帶入正式 API／staging=false 而回落為隔離 staging 預覽版：發布正式 API 更新、驗證無 staging 提示與 LINE／倉庫帳密登入，並將正式／預覽 OTA 環境變數設定寫入防錯規則（預設 API 已改為正式；production-internal OTA group `0fab0bd6-0835-4246-8250-e5b75a060ed6` 已明確帶入 production API 與 `EXPO_PUBLIC_STAGING_MODE=false`；真機驗收保留）
