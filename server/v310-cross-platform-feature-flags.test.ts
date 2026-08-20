@@ -19,4 +19,11 @@ describe("V310：跨平台會員功能旗標", () => {
     expect(mobileSettingsSource).toContain("const featureConfigRaw = parseSettingObject(featureSetting?.value);");
     expect(mobileSettingsSource).toContain("value: { ...featureConfigRaw, [key]: enabled }");
   });
+
+  it("V319：已停用錢包時，客戶端首頁不得發送錢包請求或以單一摘要失敗遮蔽會員首頁", () => {
+    const homeSource = readFileSync(resolve(process.cwd(), "../piggy-mobile/app/index.tsx"), "utf8");
+    expect(homeSource).toContain('enabledFeatures.walletEnabled ? appData.wallet() : Promise.resolve(null)');
+    expect(homeSource).toContain("Promise.allSettled");
+    expect(homeSource).toContain("setHasPartialData");
+  });
 });
