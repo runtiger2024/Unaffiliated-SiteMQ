@@ -20,3 +20,7 @@ V323 的目的是停止依猜測持續修補登入流程。當新建 LINE 會員
 | 行動端驗證 | 客戶端 TypeScript 與 Android bundle 通過。 |
 
 > 收到實際 `stage`、`endpoint`、`status` 與 `errorKind` 前，不將 V323 視為產品修復，不再發布功能性推測修正。
+
+## 正式診斷發布
+
+Render production API commit `23214081` 已切換為 `live`。客戶端診斷 OTA 已發布至 `production` channel：update group `2fefb06e-bfab-4243-aa70-84b07bd63f44`，Android update `01a01d4f-6278-76e8-b9d5-4c02969c0745`，iOS update `01a01d4f-6278-79de-99e7-9cc2dbc86fb7`。此更新只增加受限診斷事件，未變更商店版本或帳務／會員資料。
