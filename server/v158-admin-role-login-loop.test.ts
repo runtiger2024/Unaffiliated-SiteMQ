@@ -14,10 +14,11 @@ describe("V158 管理端新角色 LINE 登入", () => {
     expect(source).toContain('"此 LINE 帳號未具備管理端權限"');
   });
 
-  it("管理端根路由會等待 SecureStore token，再導向總覽或登入頁", () => {
+  it("管理端根路由會等待 SecureStore token 與工作區，再導向總覽、倉庫或登入頁", () => {
     const source = read("piggy-admin-mobile/app/index.tsx");
-    expect(source).toContain("void tokenStore.access()");
-    expect(source).toContain('token ? "/admin/dashboard" : "/admin/login"');
+    expect(source).toContain("void Promise.all([tokenStore.access(), tokenStore.workspace()])");
+    expect(source).toContain('workspace === "warehouse" ? "/admin/warehouse" : "/admin/dashboard"');
+    expect(source).toContain(': "/admin/login"');
     expect(source).not.toContain('return <Redirect href={"/admin/login" as any} />;');
   });
 });

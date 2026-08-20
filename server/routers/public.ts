@@ -5,6 +5,8 @@ import {
   getSettingByKey, createQuote, getDb,
   upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId, getUserByEmail,
   createUserExternalIdentity, getUserByExternalIdentity, touchUserExternalIdentity,
+  createActivityLog, ensureWarehousePasswordUser, getUserPermissions, getWarehousePasswordUser,
+  isWarehousePasswordUser, mustChangeWarehousePassword, completeWarehousePasswordChange,
 } from "../db";
 import { emailOtps, users } from "../../drizzle/schema";
 import { eq, and, gt, desc } from "drizzle-orm";
@@ -618,6 +620,72 @@ export const publicRouter = router({
       ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 
       return { success: true, message: "登入成功" };
+    }),
+
+  // Android 管理端倉庫人員專用帳密登入。帳號維持 user role，僅透過直接權限操作倉庫模組。
+  warehousePasswordLogin: publicProcedure
+    .input(z.object({
+      username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{2,31}$/, "帳號格式不正確"),
+      password: z.string().min(8).max(128),
+      deviceName: z.string().max(128).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const clientIp = getClientIp(ctx.req as any);
+      const rate = checkRateLimit(`warehousePasswordLogin:${clientIp}:${input.username}`, 5, 60 * 1000);
+      if (!rate.allowed) {
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "登入嘗試次數過多，請稍後再試" });
+      }
+
+      // Only the owner-provided bootstrap account can be provisioned automatically.
+      if (input.username === "runpiggy") {
+        const bootstrapPassword = process.env.WAREHOUSE_INITIAL_PASSWORD;
+        if (!bootstrapPassword) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "倉庫初始帳號尚未由系統管理員完成佈建" });
+        const existing = await getWarehousePasswordUser(input.username);
+        if (!existing) {
+          await ensureWarehousePasswordUser({
+            username: input.username,
+            passwordHash: await bcrypt.hash(bootstrapPassword, 12),
+            name: "倉庫工作人員",
+          });
+        }
+      }
+
+      const user = await getWarehousePasswordUser(input.username);
+      const genericError = new TRPCError({ code: "UNAUTHORIZED", message: "帳號或密碼錯誤，請確認後再試" });
+      if (!user || !user.isActive || !user.passwordHash || !isWarehousePasswordUser(user)) throw genericError;
+      if (!(await bcrypt.compare(input.password, user.passwordHash))) throw genericError;
+      const permissions = await getUserPermissions(user.id);
+      if (!permissions.includes("warehouse_scan")) throw genericError;
+
+      await updateUserProfile(user.id, { lastSignedIn: new Date() });
+      await createActivityLog({
+        action: "WAREHOUSE_PASSWORD_LOGIN",
+        targetId: String(user.id),
+        details: JSON.stringify({ channel: "admin_app", deviceName: input.deviceName ?? "RunPiggy Admin Warehouse" }),
+        userId: user.id,
+        userEmail: "",
+      });
+      return {
+        appTokens: await issueAppTokens(user, input.deviceName ?? "RunPiggy Admin Warehouse"),
+        mustChangePassword: mustChangeWarehousePassword(user),
+        workspace: "warehouse" as const,
+      };
+    }),
+
+  warehouseChangePassword: protectedProcedure
+    .input(z.object({ currentPassword: z.string().min(8).max(128), newPassword: z.string().min(12, "新密碼至少 12 個字元").max(128) }))
+    .mutation(async ({ ctx, input }) => {
+      const username = ctx.user.openId.startsWith("warehouse:") ? ctx.user.openId.slice("warehouse:".length) : "";
+      const user = username ? await getWarehousePasswordUser(username) : null;
+      if (!user || user.id !== ctx.user.id || !isWarehousePasswordUser(user) || !user.passwordHash) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "此帳號不能使用倉庫密碼變更功能" });
+      }
+      if (!(await bcrypt.compare(input.currentPassword, user.passwordHash))) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "目前密碼錯誤" });
+      }
+      await completeWarehousePasswordChange(user.id, await bcrypt.hash(input.newPassword, 12));
+      await createActivityLog({ action: "WAREHOUSE_PASSWORD_CHANGED", targetId: String(user.id), details: "{}", userId: user.id, userEmail: "" });
+      return { success: true } as const;
     }),
 
   // 免責聲明條款（公開，客戶端建立集運單前顯示）

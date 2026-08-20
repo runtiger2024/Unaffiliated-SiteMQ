@@ -164,6 +164,57 @@ export async function updateUserProfile(userId: number, data: Partial<InsertUser
   await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
+const WAREHOUSE_LOGIN_PREFIX = "warehouse:";
+const WAREHOUSE_BASE_PERMISSIONS = ["warehouse_scan", "warehouse_find", "packages"];
+const WAREHOUSE_FORCE_PASSWORD_CHANGE = "warehouse_force_password_change";
+
+export async function getWarehousePasswordUser(username: string) {
+  return getUserByOpenId(`${WAREHOUSE_LOGIN_PREFIX}${username.trim().toLowerCase()}`);
+}
+
+/**
+ * Create the single warehouse bootstrap account only when it does not exist.
+ * Existing hashes are deliberately never overwritten by normal login requests.
+ */
+export async function ensureWarehousePasswordUser(input: { username: string; passwordHash: string; name: string }) {
+  const db = await getDb();
+  if (!db) throw new Error("資料庫連線失敗");
+  const username = input.username.trim().toLowerCase();
+  const openId = `${WAREHOUSE_LOGIN_PREFIX}${username}`;
+  const existing = await getUserByOpenId(openId);
+  if (existing) return existing;
+  const [created] = await db.insert(users).values({
+    openId,
+    name: input.name,
+    passwordHash: input.passwordHash,
+    permissions: [...WAREHOUSE_BASE_PERMISSIONS, WAREHOUSE_FORCE_PASSWORD_CHANGE],
+    isActive: true,
+    loginMethod: "warehouse_password",
+    role: "user",
+    lastSignedIn: new Date(),
+  }).returning();
+  return created;
+}
+
+export function isWarehousePasswordUser(user: { loginMethod: string | null; openId: string } | null | undefined) {
+  if (!user) return false;
+  return user.loginMethod === "warehouse_password" && user.openId.startsWith(WAREHOUSE_LOGIN_PREFIX);
+}
+
+export function mustChangeWarehousePassword(user: { permissions: string[] | null } | null | undefined) {
+  return Array.isArray(user?.permissions) && user.permissions.includes(WAREHOUSE_FORCE_PASSWORD_CHANGE);
+}
+
+export async function completeWarehousePasswordChange(userId: number, passwordHash: string) {
+  const user = await getUserById(userId);
+  if (!user || !isWarehousePasswordUser(user)) throw new Error("此帳號不是倉庫帳號");
+  const current = Array.isArray(user.permissions) ? user.permissions : [];
+  await updateUserProfile(userId, {
+    passwordHash,
+    permissions: current.filter(permission => permission !== WAREHOUSE_FORCE_PASSWORD_CHANGE),
+  });
+}
+
 export async function listUsers(opts: { page: number; limit: number; search?: string; hasLine?: boolean }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const offset = (opts.page - 1) * opts.limit;

@@ -3459,3 +3459,9 @@
 - [x] V324 已收到使用者重現 V323 診斷事件；讀取正式 `[app-diagnostic]` stage／endpoint／status／errorKind，建立對應根因回歸後才修復並發布（重現包為 V164 internal channel，未含 V323 診斷；以 EAS channel audit 確認單一根因為 OTA 通道錯配，V325 發布後使用者已成功登入）
 - [x] V325 修復客戶端 production-internal APK 與 production OTA 通道錯配：將 V319–V323 的客戶端更新發布至 `production-internal` channel，確認 internal APK 會實際取得更新，再重現 Email 補件流程取得診斷事件（舊 internal channel 停留於 2 天前 V164；V325 update group `74e9b5c6-2546-42bb-b038-00ae2074515e` 已發布，Android update `01a01d57-f8f3-746b-90a7-94a20361be79`）
 - [x] V326 記錄使用者已以 Android client internal APK 完成 LINE 登入真機驗收，結案 V321／V322／V323／V324 的登入阻斷鏈路，並建立後續 OTA 必須依 APK 所綁 channel 發布的防錯規則（使用者已回報「登入成功」；詳見 `docs/OTA_CHANNEL_RELEASE_RULES_2026-08-20.md`）
+
+## V327 Android 管理端倉庫帳號密碼登入（已核准）
+- [ ] V327 盤點既有管理端 App JWT、管理員帳號、職務與權限模型，定義倉庫人員帳號僅能操作倉庫入庫、掃碼、包裹查詢與必要包裹狀態更新的最小權限
+- [ ] V327 新增管理端帳號密碼登入、每 IP／帳號嘗試限流、雜湊密碼、首次登入強制改密、停用／重設與活動日誌，保留 LINE／Google 管理員登入
+- [ ] V327 安全佈建使用者指定的初始倉庫帳號 `runpiggy` 與初始密碼，且不將明文密碼寫入程式碼、版本庫、文件、日誌或客戶端
+- [ ] V327 為登入、限流、最小權限、首登改密與停用流程撰寫 Vitest，完成後端／管理端 TypeScript、Android bundle、production-internal OTA 及真機驗收

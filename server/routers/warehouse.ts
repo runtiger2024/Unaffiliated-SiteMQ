@@ -22,6 +22,7 @@ import {
   listPackageBoxes,
   deletePackageBox,
   getAdminUsersWithLine,
+  getUserPermissions,
 } from "../db";
 import { getDb } from "../db";
 import { packages, users } from "../../drizzle/schema";
@@ -92,7 +93,7 @@ export const warehouseRouter = router({
    * 根據物流單號查找包裹（掃碼後的確認步驟）
    * 回傳包裹基本資訊 + 會員資訊 + 目前狀態
    */
-  scanLookup: adminProcedure
+  scanLookup: warehouseFindProcedure
     .input(
       z.object({
         trackingNo: z.string().min(1, "物流單號不可為空").max(200),
@@ -153,7 +154,7 @@ export const warehouseRouter = router({
    * - 發送 LINE 通知給會員
    * - 記錄活動日誌
    */
-  scanIn: adminProcedure
+  scanIn: warehouseFindProcedure
     .input(
       z.object({
         packageId: z.number().int().positive(),
@@ -175,6 +176,11 @@ export const warehouseRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const permissions = await getUserPermissions(ctx.user.id);
+      const isFullAdmin = ctx.user.role === "admin" || permissions.includes("super_admin");
+      if (!isFullAdmin && (input.forceIn || input.userId !== undefined || input.billingCategory !== undefined)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "倉庫帳號僅能執行一般掃碼入庫，不能強制入庫、變更會員或調整計價類別" });
+      }
       const pkg = await getPackageById(input.packageId);
       if (!pkg) {
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到此包裹，請確認包裹 ID 是否正確" });
@@ -324,7 +330,7 @@ export const warehouseRouter = router({
   /**
    * 查詢今日入庫紀錄（方便倉庫人員確認當天入庫清單）
    */
-  todayHistory: adminProcedure
+  todayHistory: warehouseFindProcedure
     .input(
       z.object({
         page: z.number().min(1).default(1),
@@ -399,7 +405,7 @@ export const warehouseRouter = router({
   /**
    * 上傳入庫照片（接收 base64 圖片，上傳至 S3/Cloudinary 並回傳 URL）
    */
-  uploadPhoto: adminProcedure
+  uploadPhoto: warehouseFindProcedure
     .input(
       z.object({
         base64: z.string().min(1), // data:image/jpeg;base64,... 或純 base64
