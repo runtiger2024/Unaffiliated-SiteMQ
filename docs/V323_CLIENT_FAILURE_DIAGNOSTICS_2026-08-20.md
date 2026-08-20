@@ -24,3 +24,7 @@ V323 的目的是停止依猜測持續修補登入流程。當新建 LINE 會員
 ## 正式診斷發布
 
 Render production API commit `23214081` 已切換為 `live`。客戶端診斷 OTA 已發布至 `production` channel：update group `2fefb06e-bfab-4243-aa70-84b07bd63f44`，Android update `01a01d4f-6278-76e8-b9d5-4c02969c0745`，iOS update `01a01d4f-6278-79de-99e7-9cc2dbc86fb7`。此更新只增加受限診斷事件，未變更商店版本或帳務／會員資料。
+
+## V325 internal APK 通道修正
+
+V317 交付的客戶端 APK 是 `production-internal` channel，而先前 V319–V323 的更新均發布至 `production` channel。因此使用者即使完全關閉並重新開啟 internal APK，也只能取得 `production-internal` 最後一個兩天前的更新，無法執行後續的 LINE、Email 與診斷程式。V325 已將同一份最新客戶端程式發布至 `production-internal` branch：update group `74e9b5c6-2546-42bb-b038-00ae2074515e`，Android update `01a01d57-f8f3-746b-90a7-94a20361be79`。這是通道對齊，未建立原生新版本、未改商店送審版本。

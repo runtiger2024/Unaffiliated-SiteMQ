@@ -3456,3 +3456,5 @@
 - [x] V322 修復新建 LINE 會員完成 Email 補件後跳至「暫時無法載入」：追查 email-setup 儲存、App JWT／會員資料快取、首頁摘要讀取與導頁順序，補齊回歸與 production OTA 後完成指定 LINE 帳號真機驗收（Render commit `48fe5d0a` 已 live；production OTA group `97d0944f-5727-4780-a0c7-30c17a3c9784` 已發布；完整 Vitest 246 檔、1,651 項通過、2 項跳過；客戶端 TypeScript 與 Android bundle 通過）
 - [ ] V322 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：刪除後重新 LINE 註冊、輸入 Email、儲存後確認直接進入會員首頁，且首頁可載入會員、包裹、集運與通知摘要
 - [ ] V323 停止推測式 OTA 修復；為新建 LINE 會員 Email 補件後首頁失敗加入不含姓名、Email、LINE ID、token 或內容資料的診斷事件，紀錄流程階段、端點代號、HTTP 狀態與安全錯誤類型，依正式日誌確認單一根因後才發布修正（Render commit `23214081` 已 live；production 診斷 OTA group `2fefb06e-bfab-4243-aa70-84b07bd63f44` 已發布；等待重現後的實際 stage／endpoint／status）
+- [ ] V324 已收到使用者重現 V323 診斷事件；讀取正式 `[app-diagnostic]` stage／endpoint／status／errorKind，建立對應根因回歸後才修復並發布
+- [x] V325 修復客戶端 production-internal APK 與 production OTA 通道錯配：將 V319–V323 的客戶端更新發布至 `production-internal` channel，確認 internal APK 會實際取得更新，再重現 Email 補件流程取得診斷事件（舊 internal channel 停留於 2 天前 V164；V325 update group `74e9b5c6-2546-42bb-b038-00ae2074515e` 已發布，Android update `01a01d57-f8f3-746b-90a7-94a20361be79`）
