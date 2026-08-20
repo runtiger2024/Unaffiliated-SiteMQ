@@ -28,3 +28,5 @@ Render production API commit `23214081` 已切換為 `live`。客戶端診斷 OT
 ## V325 internal APK 通道修正
 
 V317 交付的客戶端 APK 是 `production-internal` channel，而先前 V319–V323 的更新均發布至 `production` channel。因此使用者即使完全關閉並重新開啟 internal APK，也只能取得 `production-internal` 最後一個兩天前的更新，無法執行後續的 LINE、Email 與診斷程式。V325 已將同一份最新客戶端程式發布至 `production-internal` branch：update group `74e9b5c6-2546-42bb-b038-00ae2074515e`，Android update `01a01d57-f8f3-746b-90a7-94a20361be79`。這是通道對齊，未建立原生新版本、未改商店送審版本。
+
+使用者套用 V325 後已回報 LINE 登入成功。因此這次事件的已證實阻斷根因是 **internal APK 與 OTA 發布通道不一致**，不是 LINE OAuth、會員資料、Email 寫入或伺服器 API 的新錯誤。

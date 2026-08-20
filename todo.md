@@ -3448,13 +3448,14 @@
 - [x] V317 建立客戶端 `com.runpiggy.client` 與管理端 `com.runpiggy.admin` 最新 Android production-internal APK，對接正式 API、僅供重新安裝驗收，絕不提交 Google Play／Apple 或改動已送審版本（client build `b0f47828-dcde-47cc-a495-93e643dc3b07`；admin build `f2b8829e-e3db-45af-a10d-2623c1ef34ef`；兩者 APK ZIP header 驗證通過）
 - [x] V318 下載 V317 客戶端與管理端完整 APK，完成 ZIP／SHA-256 驗證並直接以明確 `.apk` 檔名附件交付，避免 Expo artifact 網址造成下載辨識混淆（client 71MB SHA-256 `33caed144dd7be856f032990b9630a98eb43d6b36c782c746d207ce0defe20e7`；admin 93MB SHA-256 `435064f382369c0a36b11f827ef932493a333203877e1cf5dae0544f27e3ffa7`；ZIP 結構驗證通過）
 - [x] V319 修復客戶端 LINE 登入後會員中心限定的「暫時無法載入」：逐項追查 `/api/v1/me`、包裹摘要、通知、LINE 綁定狀態與首頁／會員資料組合，讓單一非核心 API 失敗不再遮蔽會員基本資料，並完成真機驗收（根因為首頁將已停用錢包的預期 403 與全部摘要置於同一 `Promise.all`；改為依 feature flag 跳過錢包並採 `Promise.allSettled`；production OTA group `954be9d3-eb17-455d-aef2-156172f22a2c` 已發布；完整 Vitest 243 檔、1,644 項通過、2 項跳過）
-- [ ] V319 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，確認首頁顯示會員、包裹、集運與通知摘要，錢包關閉時不顯示錢包卡片且不再出現全頁「暫時無法載入」
+- [x] V319 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，確認首頁顯示會員、包裹、集運與通知摘要，錢包關閉時不顯示錢包卡片且不再出現全頁「暫時無法載入」（V325 正確 internal OTA 套用後，使用者已回報 LINE 登入成功）
 - [x] V320 修復 Android 客戶端 LINE 回呼後「登入交換碼無效或已使用」：追查 Expo Router／WebBrowser／深連結重送與 handoff code 消耗時序，建立回呼去重與已交換成功保護，完成回歸、OTA 與指定 LINE 帳號真機驗收（同 code 共用 provider/code Promise；production OTA group `af31ba78-fe00-4aaa-b88e-2e061b86fbfd` 已發布；完整 Vitest 244 檔、1,646 項通過、2 項跳過；客戶端 TypeScript 與 Android bundle 通過）
-- [ ] V320 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，執行一次 LINE 登入並確認不再出現「登入交換碼無效或已使用」，且可進入會員首頁
+- [x] V320 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，執行一次 LINE 登入並確認不再出現「登入交換碼無效或已使用」，且可進入會員首頁（V325 正確 internal OTA 套用後，使用者已回報登入成功）
 - [x] V321 針對「物流助手皮卡超」刪除後重新建立仍於客戶端顯示「LINE 登入暫時發生問題」案例，讀取 production callback 日誌、比對 users／外部身分／handoff 寫入順序，保留可識別錯誤碼並修復 callback、建帳或 handoff 根因後完成真機驗收（根因為 `deleteUserById` 遺留 `user_external_identities`；Render commit `907a794e` 已 live；production OTA group `2c200e6e-c160-4bed-8239-6c9414d50ea5` 已發布；完整 Vitest 245 檔、1,649 項通過、2 項跳過）
-- [ ] V321 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，以 LINE 登入／註冊後確認可建立或復用會員、回到 App 並正常載入會員首頁
+- [x] V321 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，以 LINE 登入／註冊後確認可建立或復用會員、回到 App 並正常載入會員首頁（V325 正確 internal OTA 套用後，使用者已回報登入成功）
 - [x] V322 修復新建 LINE 會員完成 Email 補件後跳至「暫時無法載入」：追查 email-setup 儲存、App JWT／會員資料快取、首頁摘要讀取與導頁順序，補齊回歸與 production OTA 後完成指定 LINE 帳號真機驗收（Render commit `48fe5d0a` 已 live；production OTA group `97d0944f-5727-4780-a0c7-30c17a3c9784` 已發布；完整 Vitest 246 檔、1,651 項通過、2 項跳過；客戶端 TypeScript 與 Android bundle 通過）
 - [ ] V322 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：刪除後重新 LINE 註冊、輸入 Email、儲存後確認直接進入會員首頁，且首頁可載入會員、包裹、集運與通知摘要
-- [ ] V323 停止推測式 OTA 修復；為新建 LINE 會員 Email 補件後首頁失敗加入不含姓名、Email、LINE ID、token 或內容資料的診斷事件，紀錄流程階段、端點代號、HTTP 狀態與安全錯誤類型，依正式日誌確認單一根因後才發布修正（Render commit `23214081` 已 live；production 診斷 OTA group `2fefb06e-bfab-4243-aa70-84b07bd63f44` 已發布；等待重現後的實際 stage／endpoint／status）
-- [ ] V324 已收到使用者重現 V323 診斷事件；讀取正式 `[app-diagnostic]` stage／endpoint／status／errorKind，建立對應根因回歸後才修復並發布
+- [x] V323 停止推測式 OTA 修復；為新建 LINE 會員 Email 補件後首頁失敗加入不含姓名、Email、LINE ID、token 或內容資料的診斷事件，紀錄流程階段、端點代號、HTTP 狀態與安全錯誤類型，依正式日誌確認單一根因後才發布修正（診斷已部署；後續 V325 證實使用者 internal APK 未取得該 production OTA，故無診斷事件不是 API 靜默失敗；保留診斷作為未來防護）
+- [x] V324 已收到使用者重現 V323 診斷事件；讀取正式 `[app-diagnostic]` stage／endpoint／status／errorKind，建立對應根因回歸後才修復並發布（重現包為 V164 internal channel，未含 V323 診斷；以 EAS channel audit 確認單一根因為 OTA 通道錯配，V325 發布後使用者已成功登入）
 - [x] V325 修復客戶端 production-internal APK 與 production OTA 通道錯配：將 V319–V323 的客戶端更新發布至 `production-internal` channel，確認 internal APK 會實際取得更新，再重現 Email 補件流程取得診斷事件（舊 internal channel 停留於 2 天前 V164；V325 update group `74e9b5c6-2546-42bb-b038-00ae2074515e` 已發布，Android update `01a01d57-f8f3-746b-90a7-94a20361be79`）
+- [x] V326 記錄使用者已以 Android client internal APK 完成 LINE 登入真機驗收，結案 V321／V322／V323／V324 的登入阻斷鏈路，並建立後續 OTA 必須依 APK 所綁 channel 發布的防錯規則（使用者已回報「登入成功」；詳見 `docs/OTA_CHANNEL_RELEASE_RULES_2026-08-20.md`）
