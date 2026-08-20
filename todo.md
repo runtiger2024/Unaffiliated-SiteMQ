@@ -3455,3 +3455,4 @@
 - [ ] V321 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，以 LINE 登入／註冊後確認可建立或復用會員、回到 App 並正常載入會員首頁
 - [x] V322 修復新建 LINE 會員完成 Email 補件後跳至「暫時無法載入」：追查 email-setup 儲存、App JWT／會員資料快取、首頁摘要讀取與導頁順序，補齊回歸與 production OTA 後完成指定 LINE 帳號真機驗收（Render commit `48fe5d0a` 已 live；production OTA group `97d0944f-5727-4780-a0c7-30c17a3c9784` 已發布；完整 Vitest 246 檔、1,651 項通過、2 項跳過；客戶端 TypeScript 與 Android bundle 通過）
 - [ ] V322 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：刪除後重新 LINE 註冊、輸入 Email、儲存後確認直接進入會員首頁，且首頁可載入會員、包裹、集運與通知摘要
+- [ ] V323 停止推測式 OTA 修復；為新建 LINE 會員 Email 補件後首頁失敗加入不含姓名、Email、LINE ID、token 或內容資料的診斷事件，紀錄流程階段、端點代號、HTTP 狀態與安全錯誤類型，依正式日誌確認單一根因後才發布修正

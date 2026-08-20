@@ -16,6 +16,33 @@ import { getClientFeatureFlags } from "./services/clientFeatureFlags";
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
 const fail = (res: any, status: number, code: string, message: string) => res.status(status).json({ data: null, error: { code, message }, meta: {} });
+const appDiagnosticStages = new Set([
+  "email_setup_profile",
+  "home_me",
+  "home_client_features",
+  "home_packages",
+  "home_shipments",
+  "home_notifications",
+  "home_wallet",
+  "home_calculator_config",
+]);
+const appDiagnosticErrorKinds = new Set(["api", "network", "unknown"]);
+
+// This endpoint intentionally accepts only a fixed stage, endpoint alias and
+// numeric status. It records no bearer token, name, email, LINE ID, IP-derived
+// identifier, request body or server error text, so production logs can expose
+// the failed branch without turning authentication debugging into data logging.
+appApiRouter.post("/api/app-diagnostics", (req, res) => {
+  const stage = typeof req.body?.stage === "string" ? req.body.stage : "";
+  const endpoint = typeof req.body?.endpoint === "string" ? req.body.endpoint : "";
+  const errorKind = typeof req.body?.errorKind === "string" ? req.body.errorKind : "";
+  const status = Number(req.body?.status ?? 0);
+  if (!appDiagnosticStages.has(stage) || !/^[a-z_]{2,48}$/.test(endpoint) || !appDiagnosticErrorKinds.has(errorKind) || !Number.isInteger(status) || status < 0 || status > 599) {
+    return res.status(204).end();
+  }
+  console.warn("[app-diagnostic]", { stage, endpoint, errorKind, status });
+  return res.status(204).end();
+});
 
 function paymentHandoff(userId: number, gateway: AppPaymentGateway, result: { actionUrl?: unknown; gatewayUrl?: unknown; params?: unknown }) {
   const actionUrl = typeof result.actionUrl === "string" ? result.actionUrl : result.gatewayUrl;
