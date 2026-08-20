@@ -59,8 +59,9 @@ describe("V285 iOS LINE 登入失敗復原", () => {
 
     expect(route).toContain('export default function AuthCompleteScreen()');
     expect(route).toContain('router.replace({ pathname: "/login", params: { authError } })');
-    expect(route).toContain('await appAuth.exchangeLineCode(code, "RunPiggy iOS")');
-    expect(route).toContain('await appAuth.exchangeGoogleCode(code, "RunPiggy iOS")');
+    expect(route).toContain('await appAuth.exchangeLineCode(code, `RunPiggy ${Platform.OS === "ios" ? "iOS" : "Android"}`)');
+    expect(route).toContain('await appAuth.exchangeGoogleCode(code, `RunPiggy ${Platform.OS === "ios" ? "iOS" : "Android"}`)');
+    expect(route).toContain('import { ActivityIndicator, Platform, StyleSheet, Text, View } from "react-native"');
     expect(login).toContain('const { authError } = useLocalSearchParams');
     expect(login).toContain('setError(messages[authError]');
   });

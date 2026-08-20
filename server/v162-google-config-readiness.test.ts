@@ -11,7 +11,8 @@ describe("V162 Google OAuth configuration readiness", () => {
     const client = source("../piggy-mobile/src/api/client.ts");
     expect(login).toContain("appAuth.googleAppLoginUrl");
     expect(client).toContain('"public.googleAppLoginUrl"');
-    expect(client).toContain('provider: "google"');
+    expect(client).toContain('exchangeGoogleCode: (code: string, deviceName = "RunPiggy Mobile") => exchangeOAuthCodeOnce("google", code, deviceName)');
+    expect(client).toContain('trpcMutation<OAuthExchangeResult>("public.appToken.exchangeOAuthCode", { provider, code, deviceName })');
   });
 
   it("shows a clear error only when the server reports Google OAuth is genuinely incomplete", () => {
