@@ -3453,3 +3453,4 @@
 - [ ] V320 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，執行一次 LINE 登入並確認不再出現「登入交換碼無效或已使用」，且可進入會員首頁
 - [x] V321 針對「物流助手皮卡超」刪除後重新建立仍於客戶端顯示「LINE 登入暫時發生問題」案例，讀取 production callback 日誌、比對 users／外部身分／handoff 寫入順序，保留可識別錯誤碼並修復 callback、建帳或 handoff 根因後完成真機驗收（根因為 `deleteUserById` 遺留 `user_external_identities`；Render commit `907a794e` 已 live；production OTA group `2c200e6e-c160-4bed-8239-6c9414d50ea5` 已發布；完整 Vitest 245 檔、1,649 項通過、2 項跳過）
 - [ ] V321 由使用者以「物流助手皮卡超」LINE 帳號在 Android 客戶端真機驗收：完全關閉後重開兩次，以 LINE 登入／註冊後確認可建立或復用會員、回到 App 並正常載入會員首頁
+- [ ] V322 修復新建 LINE 會員完成 Email 補件後跳至「暫時無法載入」：追查 email-setup 儲存、App JWT／會員資料快取、首頁摘要讀取與導頁順序，補齊回歸與 production OTA 後完成指定 LINE 帳號真機驗收

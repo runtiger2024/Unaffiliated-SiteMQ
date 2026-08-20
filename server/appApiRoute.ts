@@ -26,12 +26,17 @@ function paymentHandoff(userId: number, gateway: AppPaymentGateway, result: { ac
 }
 
 async function resolveUser(req: any) {
-  try { return await sdk.authenticateRequest(req); } catch { /* Bearer fallback */ }
   const raw = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
-  const claims = raw ? await verifyAppAccessToken(raw) : null;
-  if (!claims) return null;
-  const user = await getUserByOpenId(claims.openId);
-  return user && user.id === claims.userId && user.isActive ? user : null;
+  if (raw) {
+    // Native clients always send an App JWT. Resolve it before attempting the
+    // web-session SDK so a valid Bearer identity cannot be shadowed by an
+    // unrelated or absent browser-cookie context after email setup.
+    const claims = await verifyAppAccessToken(raw);
+    if (!claims) return null;
+    const user = await getUserByOpenId(claims.openId);
+    return user && user.id === claims.userId && user.isActive ? user : null;
+  }
+  try { return await sdk.authenticateRequest(req); } catch { return null; }
 }
 
 appApiRouter.use("/api/v1", async (req, res, next) => {
