@@ -99,6 +99,7 @@ describe("packages.create", () => {
       trackingNumber: `TEST-${Date.now()}`,
       productName: "測試商品",
       productUrl: "https://example.com/product",
+      productImages: ["https://example.com/product-photo.jpg"],
       quantity: 1,
     });
     expect(result).toHaveProperty("id");

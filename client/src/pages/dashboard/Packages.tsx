@@ -92,6 +92,10 @@ function PackagesContent() {
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (productImages.length < 1) {
+      toast.error("請至少上傳 1 張商品照片，供報關與客服確認計價類別");
+      return;
+    }
     const fd = new FormData(e.currentTarget);
     createMutation.mutate({
       trackingNumber: (fd.get("trackingNumber") as string) || "",
@@ -100,7 +104,7 @@ function PackagesContent() {
       quantity: parseInt(fd.get("quantity") as string) || 1,
       modelNumber: (fd.get("modelNumber") as string) || undefined,
       spec: (fd.get("spec") as string) || undefined,
-      productImages: productImages.length > 0 ? productImages : undefined,
+      productImages,
       remark: (fd.get("remark") as string) || undefined,
     });
   };
@@ -224,7 +228,7 @@ function PackagesContent() {
                   </div>
                 </div>
                 <div>
-                  <Label>商品照片（選填）</Label>
+                  <Label>商品照片 <span className="text-destructive">*</span></Label>
                   <ImageUpload value={productImages} onChange={setProductImages} maxFiles={3} />
                 </div>
                 <div>

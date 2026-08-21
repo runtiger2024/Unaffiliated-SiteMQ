@@ -81,6 +81,7 @@ const samplePackage = {
   shipmentId: null,
   trackingNumber: "TRK001",
   productName: "沙發",
+  productImages: ["https://example.com/sofa.jpg"],
   weight: "50",
   cbm: "0.5",
   arrivedBoxesJson: JSON.stringify([
@@ -96,6 +97,7 @@ const samplePackage2 = {
   shipmentId: null,
   trackingNumber: "TRK002",
   productName: "書架",
+  productImages: ["https://example.com/bookshelf.jpg"],
   weight: "30",
   cbm: "0.3",
   arrivedBoxesJson: JSON.stringify([

@@ -102,10 +102,11 @@ describe("V180 跨平台視覺系統契約", () => {
     expect(packagePrealert).toContain("barcode-outline");
     expect(packagePrealert).toContain("appData.createPackage");
     expect(packagePrealert).toContain("item.quantity < 1 || item.quantity > 999");
-    expect(packageEdit).toContain('name="time-outline"');
+    expect(packageEdit).toContain('name={received ? "images-outline" : "time-outline"}');
     expect(packageEdit).toContain("appData.updatePackage");
     expect(packageEdit).toContain("appData.deletePackage");
-    expect(packageEdit).toContain("found.status !== \"PENDING\" || found.shipmentId");
+    expect(packageEdit).toContain('["PENDING", "RECEIVED", "RETURNED"].includes(found.status)');
+    expect(packageEdit).toContain("補交商品照片");
     expect(shipmentDetail).toContain('name="navigate-circle-outline"');
     expect(shipmentDetail).toContain("appData.shipmentDetail(shipmentId)");
     expect(shipmentDetail).toContain("Print.printToFileAsync");

@@ -218,6 +218,7 @@ describe("shipments.preview", () => {
     const mockPkgs = [
       {
         id: 1, userId: 10, status: "RECEIVED", shipmentId: null,
+        productImages: ["https://example.com/item-1.jpg"],
         arrivedBoxesJson: [{ boxNumber: 1, length: 100, width: 50, height: 50, weight: 20, cbm: 0.25, type: "general" }],
       },
     ];
@@ -263,6 +264,7 @@ describe("shipments.create", () => {
     const mockPkgs = [
       {
         id: 1, userId: 10, status: "RECEIVED", shipmentId: null,
+        productImages: ["https://example.com/item-1.jpg"],
         arrivedBoxesJson: [{ boxNumber: 1, length: 100, width: 50, height: 50, weight: 20, cbm: 0.25, type: "general" }],
       },
     ];
@@ -306,6 +308,7 @@ describe("shipments.create", () => {
     const mockPkgs = [
       {
         id: 2, userId: 10, status: "RECEIVED", shipmentId: null,
+        productImages: ["https://example.com/item-2.jpg"],
         arrivedBoxesJson: [{ boxNumber: 1, length: 80, width: 40, height: 40, weight: 15, cbm: 0.128, type: "general" }],
       },
     ];

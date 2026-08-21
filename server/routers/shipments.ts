@@ -41,6 +41,21 @@ function getCategoryRate(rates: any, typeInput: string) {
   return rates.categories[key] || rates.categories["general"] || DEFAULT_RATES.categories.general;
 }
 
+/** 歷史包裹可能為 JSON 字串；新版則為受控儲存服務的 URL 陣列。 */
+function packageHasCustomsEvidence(pkg: any) {
+  let images = pkg?.productImages;
+  if (typeof images === "string") { try { images = JSON.parse(images); } catch { images = []; } }
+  const hasImage = Array.isArray(images) && images.some((image) => typeof image === "string" && image.trim().length > 0);
+  const hasLink = typeof pkg?.productUrl === "string" && pkg.productUrl.trim().length > 0;
+  return hasImage || hasLink;
+}
+
+function assertPackagesHaveCustomsEvidence(pkgs: any[]) {
+  if (pkgs.some((pkg) => !packageHasCustomsEvidence(pkg))) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹尚未提供商品照片或商品連結，請先在包裹詳情補交資料，讓客服完成報關與計價確認後再建立集運單" });
+  }
+}
+
 /**
  * Core cost calculation from packages' arrivedBoxesJson.
  * Mirrors the original shipmentHelpers.calculateShipmentDetails logic.
@@ -278,6 +293,7 @@ export const shipmentsRouter = router({
       // Verify ownership and status
       const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "找不到可集運的包裹" });
+      assertPackagesHaveCustomsEvidence(validPkgs);
 
       // Get rates from DB
       const ratesSetting = await getSettingByKey("rates_config");
@@ -378,6 +394,7 @@ export const shipmentsRouter = router({
       const pkgs = await getPackagesByIds(packageIds);
       const validPkgs = pkgs.filter(p => p.userId === userId && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無可集運包裹" });
+      assertPackagesHaveCustomsEvidence(validPkgs);
 
       // 2. Calculate cost
       const ratesSetting = await getSettingByKey("rates_config");

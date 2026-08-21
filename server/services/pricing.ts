@@ -39,7 +39,9 @@ export const DEFAULT_RATE_CONFIG = {
     special_a: { name: "特殊傢俱A", description: "大理石、岩板傢俱、一般馬桶、床墊、地板、格柵、屏風、洞洞板、衛浴配件、水龍頭、浴櫃、臉盆、水槽、窗簾、地毯..", weightRate: 32, volumeRate: 184 },
     special_b: { name: "特殊傢俱B", description: "門、背景岩板、鏡子、玻璃屏風、智能傢俱、建材類、燈具、保險箱、鏡櫃..", weightRate: 40, volumeRate: 224 },
     special_c: { name: "特殊傢俱C (電器類)", description: "智能馬桶、冰箱、洗衣機、熱泵、帶電大家電", weightRate: 50, volumeRate: 274 },
+    special_equipment: { name: "特殊設備（機械類）", description: "機械設備、工業工具、設備零組件與其他需專案確認的特殊貨物", weightRate: 55, volumeRate: 300 },
   },
+  categoryOrder: ["general", "special_a", "special_b", "special_c", "special_equipment"],
   constants: {
     VOLUME_DIVISOR: 28317,
     CBM_TO_CAI_FACTOR: 35.3,
@@ -75,6 +77,10 @@ function finiteNumber(value: unknown, fallback: number) {
 /** 將歷史 rates_config 補齊為新版結構，保留既有管理端自訂值。 */
 export function normalizeRateConfig(raw: unknown): any {
   const config = raw && typeof raw === "object" ? raw as Record<string, any> : {};
+  const rawCategories = config.categories && typeof config.categories === "object" ? config.categories : {};
+  const categories = { ...DEFAULT_RATE_CONFIG.categories, ...rawCategories };
+  const suppliedOrder = Array.isArray(config.categoryOrder) ? config.categoryOrder.filter((key): key is string => typeof key === "string" && key in categories) : [];
+  const categoryOrder = [...suppliedOrder, ...Object.keys(categories).filter((key) => !suppliedOrder.includes(key))];
   const rawConstants = config.constants && typeof config.constants === "object" ? config.constants : {};
   const rawSeaExpress = config.seaExpress && typeof config.seaExpress === "object" ? config.seaExpress : {};
 
@@ -82,7 +88,8 @@ export function normalizeRateConfig(raw: unknown): any {
 
   return {
     ...config,
-    categories: config.categories || DEFAULT_RATE_CONFIG.categories,
+    categories,
+    categoryOrder,
     constants: {
       ...DEFAULT_RATE_CONFIG.constants,
       ...rawConstants,

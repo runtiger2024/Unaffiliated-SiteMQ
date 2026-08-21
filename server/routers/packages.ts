@@ -37,7 +37,7 @@ export const packagesRouter = router({
         quantity: z.number().int().min(1).default(1),
         modelNumber: z.string().max(128).optional(),
         spec: z.string().max(256).optional(),
-        productImages: z.array(z.string()).optional(),
+        productImages: z.array(z.string().url("商品照片網址格式無效")).min(1, "預報包裹至少需要 1 張商品照片，供報關與確認計價類別").max(5, "商品照片最多 5 張"),
         remark: z.string().max(500).optional(),
       })
     )
@@ -135,6 +135,7 @@ export const packagesRouter = router({
             quantity: z.number().int().min(1).default(1),
             modelNumber: z.string().max(128).optional(),
             spec: z.string().max(256).optional(),
+            productImages: z.array(z.string().url("商品照片網址格式無效")).min(1, "每筆預報包裹至少需要 1 張商品照片").max(5, "商品照片最多 5 張"),
             remark: z.string().max(500).optional(),
           })
         ).min(1).max(20),
@@ -152,6 +153,7 @@ export const packagesRouter = router({
           productUrl: normalizeUrl(pkg.productUrl),
           modelNumber: pkg.modelNumber,
           spec: pkg.spec,
+          productImages: pkg.productImages,
           userId: ctx.user.id,
           status: "PENDING",
         });
@@ -207,7 +209,7 @@ export const packagesRouter = router({
       productUrl: z.string().max(512).optional(),
       modelNumber: z.string().max(128).optional(),
       spec: z.string().max(512).optional(),
-      billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]),
+      billingCategory: z.enum(["general", "special_a", "special_b", "special_c", "special_equipment"]),
       note: z.string().max(500).optional(),
       origin: z.string().optional(),
     }))
@@ -238,6 +240,7 @@ export const packagesRouter = router({
             special_a: "特殊傢俱A",
             special_b: "特殊傢俱B",
             special_c: "特殊傢俱C (電器類)",
+            special_equipment: "特殊設備（機械類）",
           };
           const adminMsg = [
             `📦 無主包裹認領資訊已提交`,

@@ -123,13 +123,20 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
   const trackingNumber = typeof input.trackingNumber === "string" ? input.trackingNumber.trim() : "";
   const quantity = Number(input.quantity ?? 1);
   if (productName.length > 256 || trackingNumber.length > 128 || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) return fail(res, 400, "BAD_REQUEST", "預報包裹資料無效");
-  const user = (req as any).appUser;
-  const id = await createPackage({ trackingNumber: trackingNumber || `PRE-${nanoid(10)}`, productName: productName || "未命名商品", quantity, note: typeof input.remark === "string" ? input.remark.slice(0, 500) : undefined, productUrl: typeof input.productUrl === "string" ? input.productUrl.slice(0, 512) : undefined, userId: user.id, status: "PENDING" });
   try {
-    const admins = await getAdminUsersWithLine();
-    await Promise.all(admins.map((admin) => sendLinePush({ lineUserId: admin.lineUserId, userId: user.id, event: "package_pre_alert_admin", actionUrl: "/admin/packages", message: `📋 客戶預報包裹\n會員：${user.name ?? user.email ?? `ID:${user.id}`}\n商品：${productName || "未命名商品"}\n物流單號：${trackingNumber || "待補"}\n數量：${quantity}` })));
-  } catch (error) { console.error("[app-api.packages.create] LINE push failed:", error); }
-  ok(res, { id }, { idempotency: "client-generated tracking number recommended" });
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const result = await caller.create({
+      trackingNumber,
+      productName,
+      quantity,
+      remark: typeof input.remark === "string" ? input.remark.slice(0, 500) : undefined,
+      productUrl: typeof input.productUrl === "string" ? input.productUrl.slice(0, 512) : undefined,
+      productImages: Array.isArray(input.productImages) ? input.productImages : [],
+    });
+    ok(res, result, { idempotency: "client-generated tracking number recommended" });
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "預報包裹需要完整商品照片資料");
+  }
 });
 appApiRouter.post("/api/v1/packages/batch", async (req, res) => {
   try {

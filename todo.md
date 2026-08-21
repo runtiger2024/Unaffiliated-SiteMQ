@@ -3497,3 +3497,11 @@
 ## V336 已授權 Apple 重新送審執行
 - [x] V336 上傳 iOS build 7 至 App Store Connect，驗證 build processing 完成、App 版本與 bundle ID 均正確（build 7=`VALID`、`com.runpiggy.client`、production channel）
 - [x] V336 選取 build 7，填入麥克風權限修復說明，並重新提交 iOS 1.0 至 Apple App Review（狀態：等待審查）
+
+## V337 客戶端照片、通知與費率資料品質優化
+- [x] V337 允許會員為已入庫包裹補交商品照片，並修復會員端入庫照片未顯示問題
+- [x] V337 將預報包裹的商品照片改為必填；商品連結為強烈建議資料，且歷史包裹若同時缺照片與連結會在預覽／建立集運時阻擋並提示補交
+- [x] V337 在客戶端底部通知中心加入未讀通知紅點；點擊通知中心後以會員已讀狀態消除紅點
+- [x] V337 在首頁收費標準完整呈現海快方案，並與試算頁使用相同資料來源
+- [x] V337 在正式費率規則加入「特殊設備（機械類）」：重量 NT$55/kg、材積 NT$300/材，並同步首頁、試算、預報分類與計費結果
+- [ ] V337 Vitest、正式服務／客戶端 TypeScript、iOS bundle 與 OTA 相容驗證均已通過；待明確核准後部署正式 API，再發布公開客戶端 production OTA；不改原生設定或商店送審 build

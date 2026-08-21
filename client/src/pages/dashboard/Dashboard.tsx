@@ -283,6 +283,10 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
       toast.error("請填寫商品名稱");
       return;
     }
+    if (imageUrls.length < 1) {
+      toast.error("請至少上傳 1 張商品照片，供報關與客服確認計價類別");
+      return;
+    }
     try {
       await createPackage.mutateAsync({
         trackingNumber: form.trackingNumber || "",
@@ -291,7 +295,7 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
         modelNumber: form.modelNumber || undefined,
         spec: form.spec || undefined,
         productUrl: form.productUrl || undefined,
-        productImages: imageUrls.length > 0 ? imageUrls : undefined,
+        productImages: imageUrls,
         remark: form.note || undefined,
       });
       toast.success("包裹預報成功！");
@@ -353,7 +357,7 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
             value={imageUrls}
             onChange={setImageUrls}
             maxFiles={3}
-            label="商品照片 (選填)"
+            label="商品照片（必填，供報關與計價確認）"
           />
           <div>
             <Label className="text-xs">{t("備註")}</Label>
@@ -492,12 +496,13 @@ interface BatchItem {
   modelNumber: string;
   spec: string;
   productUrl: string;
+  productImages: string[];
   note: string;
 }
 
 function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useLanguage();
-  const emptyItem = (): BatchItem => ({ id: String(Date.now() + Math.random()), trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" });
+  const emptyItem = (): BatchItem => ({ id: String(Date.now() + Math.random()), trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", productImages: [], note: "" });
   const [items, setItems] = useState<BatchItem[]>([
     { ...emptyItem(), id: "1" },
     { ...emptyItem(), id: "2" },
@@ -527,11 +532,18 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const updateRow = (id: string, field: keyof BatchItem, value: string | number) => {
     setItems(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
   };
+  const updateRowImages = (id: string, productImages: string[]) => {
+    setItems(prev => prev.map(item => item.id === id ? { ...item, productImages } : item));
+  };
 
   const handleSubmit = async () => {
     const validItems = items.filter(item => item.productName.trim());
     if (validItems.length === 0) {
       toast.error("請至少填寫一個商品名稱");
+      return;
+    }
+    if (validItems.some((item) => item.productImages.length < 1)) {
+      toast.error("每筆預報包裹都必須至少上傳 1 張商品照片；請點選「展開」補上照片後再提交");
       return;
     }
     setSubmitting(true);
@@ -546,6 +558,7 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           modelNumber: item.modelNumber || undefined,
           spec: item.spec || undefined,
           productUrl: item.productUrl || undefined,
+          productImages: item.productImages,
           remark: item.note || undefined,
         });
         successCount++;
@@ -580,7 +593,7 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         </DialogHeader>
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
-            一次預報多個包裹。填寫商品名稱（必填），點擊「展開」可填寫型號、規格、連結等完整資訊。電器類商品請展開填寫完整。
+            一次預報多個包裹。每筆皆須填寫商品名稱與至少 1 張商品照片；點擊「展開」可上傳照片、補充型號、規格與商品連結，讓客服完成報關與計價確認。
           </p>
 
           {/* Rows */}
@@ -657,6 +670,9 @@ function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChan
                         onChange={(e) => updateRow(item.id, "productUrl", e.target.value)}
                         className="h-9 text-sm mt-1"
                       />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <ImageUpload value={item.productImages} onChange={(productImages) => updateRowImages(item.id, productImages)} maxFiles={3} label="商品照片（必填）" />
                     </div>
                     <div className="sm:col-span-2">
                       <Label className="text-xs">{t("備註")}</Label>

@@ -22,13 +22,12 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("await updateUserProfile((req as any).appUser.id, update)");
     expect(source).toContain("沒有可更新的欄位");
   });
-  it("預報包裹建立沿用 user-bound 資料與管理員通知流程", async () => {
+  it("預報包裹建立重用 user-bound 共用 router，統一套用商品照片與管理員通知流程", async () => {
     const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
     expect(source).toContain('appApiRouter.post("/api/v1/packages"');
-    expect(source).toContain("userId: user.id");
-    expect(source).toContain('status: "PENDING"');
-    expect(source).toContain("getAdminUsersWithLine");
-    expect(source).toContain("package_pre_alert_admin");
+    expect(source).toContain("packagesRouter.createCaller");
+    expect(source).toContain("caller.create({");
+    expect(source).toContain("productImages: Array.isArray(input.productImages) ? input.productImages : []");
   });
   it("App 包裹詳情重用 user-bound packages.getById，避免以列表資料或任意 ID 洩露照片與分箱", async () => {
     const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
