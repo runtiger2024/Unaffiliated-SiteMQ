@@ -18,3 +18,5 @@ Google Play 未出現被拒或暫停證據，正式版 versionCode `5` 仍為有
 既有 App Store Connect API 唯讀查詢已確認 review contact 與 reviewer notes 均已填寫，但此 API 端點不會回傳 Apple 審查訊息正文。隨後嘗試開啟 App Store Connect 的 in-flight version 頁面時，Apple 回傳 `authResult=FAILED`，表示目前 My Browser 沒有可用的 App Store Connect 工作階段。尚未讀到具體拒絕準則或原因，且沒有對 Apple 送出任何回覆或變更。
 
 使用者重新登入後，in-flight version URL 已可開啟且不再回傳登入失敗；但兩次載入結果僅顯示空白的 App Store Connect 外殼，沒有可擷取的審查內容或互動項目。此結果尚不足以判定拒絕原因，亦未進行任何商店操作。
+
+為取得 Apple 審查通知正文，已唯讀開啟已登入郵件中針對 Apple App Review 的搜尋；該頁面尚未載入搜尋結果，隨後檢視連線逾時（My Browser extension HTTP 504）。目前沒有任何可驗證的 rejection reason 文字，因此不能以猜測修復或建立新 iOS build。
