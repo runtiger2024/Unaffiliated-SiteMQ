@@ -12,3 +12,7 @@
 Apple `REJECTED` 是平台狀態變更，應先讀取 App Store Connect 的 rejection reason／Resolution Center 訊息，再判斷是否可透過伺服器或相容 OTA 修正，或必須上傳新的 iOS binary。未確認 Apple 審查意見前，不應假設原因或重新提交。
 
 Google Play 未出現被拒或暫停證據，正式版 versionCode `5` 仍為有效且審核中。
+
+## V334 拒絕原因讀取阻礙
+
+既有 App Store Connect API 唯讀查詢已確認 review contact 與 reviewer notes 均已填寫，但此 API 端點不會回傳 Apple 審查訊息正文。隨後嘗試開啟 App Store Connect 的 in-flight version 頁面時，Apple 回傳 `authResult=FAILED`，表示目前 My Browser 沒有可用的 App Store Connect 工作階段。尚未讀到具體拒絕準則或原因，且沒有對 Apple 送出任何回覆或變更。

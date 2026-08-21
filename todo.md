@@ -3484,3 +3484,6 @@
 
 ## V333 雙平台最新審查狀態唯讀核對
 - [x] V333 重新唯讀核對 App Store Connect iOS 1.0 build 6 與 Google Play production versionCode 5 的最新審查狀態，記錄結果且不修改商店資源（Apple iOS 1.0 為 `REJECTED`；Google Play 5 (0.1.0) 為有效且正處於審核階段；詳見 `docs/V333_STORE_REVIEW_STATUS_2026-08-20.md`）
+
+## V334 Apple 被拒原因唯讀調查
+- [ ] V334 在 App Store Connect 工作階段恢復後，唯讀取得 iOS 1.0 build 6 Resolution Center 的具體 rejection reason／Guideline，據以判定 OTA、商店資料或新 binary 修正路徑；不在原因確認前重新提交
