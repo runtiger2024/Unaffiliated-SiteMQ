@@ -3486,4 +3486,10 @@
 - [x] V333 重新唯讀核對 App Store Connect iOS 1.0 build 6 與 Google Play production versionCode 5 的最新審查狀態，記錄結果且不修改商店資源（Apple iOS 1.0 為 `REJECTED`；Google Play 5 (0.1.0) 為有效且正處於審核階段；詳見 `docs/V333_STORE_REVIEW_STATUS_2026-08-20.md`）
 
 ## V334 Apple 被拒原因唯讀調查
-- [ ] V334 在 App Store Connect 工作階段恢復後，唯讀取得 iOS 1.0 build 6 Resolution Center 的具體 rejection reason／Guideline，據以判定 OTA、商店資料或新 binary 修正路徑；不在原因確認前重新提交
+- [x] V334 取得 iOS 1.0 build 6 的 Apple App Review 意見：`NSMicrophoneUsageDescription` 為不足的通用文字；確認必須建立新 iOS binary，不能以 OTA 修正
+
+## V335 Apple 麥克風用途說明拒絕修復與重送
+- [x] V335 確認客戶端 App 沒有必需的錄音／語音功能，移除 iOS 麥克風權限、`NSMicrophoneUsageDescription` 與僅為麥克風而存在的原生外掛設定
+- [x] V335 新增權限設定回歸測試，驗證 iOS 設定不再輸出麥克風使用說明且既有登入、掃碼、影像上傳功能不受影響
+- [ ] V335 已完成客戶端測試、TypeScript、Expo 原生設定驗證與 iOS production build 7（EAS `d7d8909d-5e25-4f26-a18e-8240a95b1ee0`）；待確認後上傳 App Store Connect 並驗證 processing 結果
+- [ ] V335 在確認新的 iOS build 選取正確、審查說明完成後，取得送審前確認並重新提交 Apple 審查
