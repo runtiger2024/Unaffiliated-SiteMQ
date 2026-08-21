@@ -3504,4 +3504,4 @@
 - [x] V337 在客戶端底部通知中心加入未讀通知紅點；點擊通知中心後以會員已讀狀態消除紅點
 - [x] V337 在首頁收費標準完整呈現海快方案，並與試算頁使用相同資料來源
 - [x] V337 在正式費率規則加入「特殊設備（機械類）」：重量 NT$55/kg、材積 NT$300/材，並同步首頁、試算、預報分類與計費結果
-- [ ] V337 Vitest、正式服務／客戶端 TypeScript、iOS bundle 與 OTA 相容驗證均已通過；待明確核准後部署正式 API，再發布公開客戶端 production OTA；不改原生設定或商店送審 build
+- [x] V337 Vitest、正式服務／客戶端 TypeScript、iOS bundle 與 OTA 相容驗證均已通過；正式 API deploy `dep-da3vjvqjobas739t8gog` 已 live 且健康端點 HTTP 200，公開 client production OTA group `3bd5f3d8-3932-48a6-8b5c-1d65ff66b60b` 已發布；未改原生設定或商店送審 build
