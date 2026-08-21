@@ -30,3 +30,21 @@ Apple 指出 iOS 1.0 build 6 的 `NSMicrophoneUsageDescription` 為通用文字�
 ## 發行邊界
 
 此修復變更 iOS 原生 `Info.plist` 權限宣告，**不能**透過 OTA 修正，必須建立新的 iOS binary。建置完成且上傳 App Store Connect 後，應選取 build 7，並在 Resolution Center／App Review Notes 中簡述「移除非必要的麥克風權限，並更新相機與相簿用途說明」後重新送審。正式 API、資料庫與已上線 Android／iOS 使用者資料均未變更。
+
+## V336 上傳與重新送審執行紀錄
+
+build `7` 已透過 EAS 成功上傳 App Store Connect，Apple 處理狀態為 `VALID`。已以 App Store Connect API 將 iOS `1.0` 版本選取為 build `7`，並保留既有 reviewer notes 後追加英文修正說明。選取新 build 後，Apple 將版本狀態由 `REJECTED` 轉為 `PREPARE_FOR_SUBMISSION`，此為可重新送件狀態。
+
+App Store Connect API key 對 `appStoreVersionSubmissions` 僅具刪除權限，Apple 回傳 `403 FORBIDDEN` 並拒絕 API 建立送審；因此需改由已登入的 App Store Connect 網頁介面完成最後一次「Submit for Review」。目前 My Browser 可開啟送審頁 URL 與識別帳號，但頁面主內容尚未載入，未能點擊提交按鈕。
+
+重新載入後，App Review 網頁已顯示 iOS `1.0` 使用 build `0.1.0 (7)`，且「重新提交至 App 審查」控制項可見。已依授權點擊該控制項，但頁面仍維持「已拒絕」且未顯示新的 submission 成功狀態。提交列表同時顯示待辦準則 `5.1.1 Legal: Privacy - Data Collection and Storage`；必須先檢視該項目的編輯頁或錯誤詳情，確認是否仍有未完成的 metadata／隱私聲明要求，才能安全完成重新提交。
+
+在 iOS `1.0` 編輯頁確認 build `7` 已被正確選取，App 審查登入資訊、聯絡人與備註欄均存在，且頁面提供「更新審查內容」動作。未見額外的必填欄位錯誤；畫面中的 `5.1.1 Legal: Privacy - Data Collection and Storage` 是被拒提交的待辦標籤。下一步將依授權以「更新審查內容」重新建立／更新審查提交，再核對狀態。
+
+已完成「更新審查內容」流程，提交項目更新為 build `0.1.0 (7)` 的「準備審查」。隨後再次點擊「重新提交至 App 審查」並成功完成送件；App Store Connect 顯示 iOS App `1.0`／build `0.1.0 (7)` 狀態為**等待審查**，提交時間為 2026-08-21 13:34（使用者時區），提交 ID 維持 `5a1f91d4-af7b-4870-bcca-8b31161287c5`。舊的 App Review 訊息仍會保留在訊息串中，並不代表 build 7 再次遭拒。
+
+## 參考資料
+
+[1] [Apple：Modify the build for an app store version](https://developer.apple.com/documentation/appstoreconnectapi/patch-v1-appstoreversions-_id_-relationships-build)
+
+[2] [Apple：Modify an app store review detail](https://developer.apple.com/documentation/appstoreconnectapi/patch-v1-appstorereviewdetails-_id_)

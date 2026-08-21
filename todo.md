@@ -3491,5 +3491,9 @@
 ## V335 Apple 麥克風用途說明拒絕修復與重送
 - [x] V335 確認客戶端 App 沒有必需的錄音／語音功能，移除 iOS 麥克風權限、`NSMicrophoneUsageDescription` 與僅為麥克風而存在的原生外掛設定
 - [x] V335 新增權限設定回歸測試，驗證 iOS 設定不再輸出麥克風使用說明且既有登入、掃碼、影像上傳功能不受影響
-- [ ] V335 已完成客戶端測試、TypeScript、Expo 原生設定驗證與 iOS production build 7（EAS `d7d8909d-5e25-4f26-a18e-8240a95b1ee0`）；待確認後上傳 App Store Connect 並驗證 processing 結果
-- [ ] V335 在確認新的 iOS build 選取正確、審查說明完成後，取得送審前確認並重新提交 Apple 審查
+- [x] V335 已完成客戶端測試、TypeScript、Expo 原生設定驗證與 iOS production build 7（EAS `d7d8909d-5e25-4f26-a18e-8240a95b1ee0）；已上傳 App Store Connect 且處理結果為 `VALID`
+- [x] V335 在確認新的 iOS build 選取正確、審查說明完成後，取得送審前確認並重新提交 Apple 審查（iOS 1.0／build 7 已為等待審查）
+
+## V336 已授權 Apple 重新送審執行
+- [x] V336 上傳 iOS build 7 至 App Store Connect，驗證 build processing 完成、App 版本與 bundle ID 均正確（build 7=`VALID`、`com.runpiggy.client`、production channel）
+- [x] V336 選取 build 7，填入麥克風權限修復說明，並重新提交 iOS 1.0 至 Apple App Review（狀態：等待審查）
