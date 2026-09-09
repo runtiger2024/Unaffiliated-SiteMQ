@@ -1,0 +1,77 @@
+# V343 iOS build 11 LINE 登入失敗診斷
+
+## 審查狀態
+
+Apple 已於 2026-09-09 將 iOS 1.0 build 11 的既有 submission `5a1f91d4-af7b-4870-bcca-8b31161287c5` 設為 **Waiting for Review**。此項狀態與本診斷分開處理；在有完整替代 build 前，不撤回 build 11。
+
+## 真機錄影觀察
+
+使用者提供的 iOS build 11 錄影顯示以下固定流程：
+
+| 階段 | 可觀察到的結果 |
+|---|---|
+| App 內開始 LINE 登入 | App 以 `WebBrowser.openAuthSessionAsync` 開啟 `access.line.me`。 |
+| LINE Web Login | LINE 顯示既有的「無法登入」說明，並提供「使用 LINE 應用程式登入」。 |
+| LINE App 返回服務網站 | 回呼抵達 `run-piggy.com` 後，iOS 顯示「這個網站正在嘗試開啟另一個應用程式」。 |
+| 使用者操作 | 錄影中按下「不允許」，因此系統不會開啟小跑豬 App，登入未完成。 |
+
+錄影未顯示 staging 標記；客戶端 build 11 的公開 API fallback 為 `https://runpiggy-api.onrender.com`，LINE server callback 則固定為 `https://run-piggy.com/api/line/callback`。
+
+## 根因判斷
+
+build 11 的 `com.runpiggy.client://auth/complete` custom URL scheme 已在 iOS 註冊，後端 handoff whitelist 亦允許該 URI。問題不是 state、token exchange 或 scheme 白名單被拒，而是 LINE 完成 HTTPS callback 後，伺服器以 custom scheme 將使用者由 `run-piggy.com` 帶回 App。iOS 對網站開啟另一個 App 顯示使用者確認提示；錄影中拒絕提示，因此流程被中止。
+
+`run-piggy.com` 目前未提供有效的 `apple-app-site-association` JSON；兩個標準 AASA 路徑均回傳 SPA HTML。故 iOS 無法把 LINE callback URL 視為受驗證的 Universal Link，不能無提示地安全回到小跑豬 App。
+
+Apple 明確建議 Universal Links 優先於 custom URL schemes；LINE 的 iOS 文件亦建議為 LINE Login 設定 Universal Link，以便 LINE 優先開啟 App。[1] [2]
+
+## 修復方向
+
+修復需同時包含：
+
+1. 在 `run-piggy.com` 提供 `/.well-known/apple-app-site-association`，內容綁定 Team ID `V2NGGZ65S8`、bundle ID `com.runpiggy.client` 與限定的 `/line-auth/*` 路徑。
+2. 在 iOS app 加入 `applinks:run-piggy.com` Associated Domains entitlement，並新增受單次 OAuth code 保護的 Universal Link handler。
+3. 將原生 App LINE OAuth completion 導向 `https://run-piggy.com/line-auth/complete`，而非由網站呼叫 custom URL scheme；保留目前 custom scheme 作為相容 fallback，且不讓 URL 直接攜帶 app token。
+4. 在 LINE Developers Console 將同一個 Universal Link 設定為小跑豬 client channel 的 iOS universal link。
+
+此修復會新增 iOS Associated Domains entitlement，**不能只靠 OTA**；必須完成新 iOS binary 並重新送審。Android 不需要新的商店版本。
+
+## 已完成的程式修復與驗證
+
+已在 `runpiggy-api`／`run-piggy.com` 的同一個正式專案完成以下未發布修復：
+
+| 範圍 | 已完成內容 |
+|---|---|
+| Apple 網域驗證 | 新增 `/.well-known/apple-app-site-association` 與 `/apple-app-site-association`。兩個端點均回傳 HTTP 200、`application/json`、五分鐘快取，僅關聯 `V2NGGZ65S8.com.runpiggy.client` 的 `/line-auth/complete`。路由在 SPA fallback 前掛載。 |
+| 後端 OAuth 安全性 | handoff redirect URI 白名單只新增精確的 `https://run-piggy.com/line-auth/complete`，且只允許 `line` provider；既有 Android／admin custom schemes 未放寬。 |
+| iOS 原生設定 | 新增 `applinks:run-piggy.com` Associated Domains entitlement。 |
+| iOS LINE 登入／綁定 | iOS 改由一般瀏覽器開啟 LINE 授權，並以 Universal Link 回到 `app/line-auth/complete.tsx` 安全交換一次性 code；Android 仍使用現有 custom scheme 與 `openAuthSessionAsync`。 |
+
+| 驗證 | 結果 |
+|---|---|
+| AASA 路由 HTTP 實測 | 兩條標準路徑均為 HTTP 200、JSON、正確 app ID 與限定 completion path。 |
+| V343 後端回歸 | 2 項通過。 |
+| V337／V342／V343 後端相關回歸 | 4 檔、11 項通過。 |
+| 行動端完整 Vitest | 3 檔、9 項通過。 |
+| 後端與行動端 TypeScript | 均通過。 |
+| iOS JavaScript bundle 匯出與 Expo 解析設定 | 通過，設定已解析出 `applinks:run-piggy.com`。 |
+
+## build 11 處置
+
+build 11 缺少 Associated Domains entitlement，安裝後無法驗證 Universal Link；**即使先發布 OTA，也不能讓 build 11 取得此原生 entitlement**。因此 build 11 不足以修復錄影中的 LINE 回呼問題，且 Apple 正在等待審查的版本亦不能靠 OTA 補上該能力。
+
+正確處置是：保留 build 11 不撤回，直到新的 iOS build 已完成、AASA 路由已部署並可公開驗證；之後建立含 entitlement 的下一個 production binary、真機測試 iPhone/iPad LINE 登入，再於 App Store Connect 以新 build 取代 build 11 並重新送審。Android 已上線版本僅需取得發布後的 JavaScript OTA，**不建立新的 Android 商店版本**。
+
+## 目前待核對項目
+
+- LINE Developers Console 中 Universal Link 欄位的現況。
+- `run-piggy.com` 前端服務對 AASA JSON 的無重新導向與正確 Content-Type 發布。
+- build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
+
+2026-09-09 的唯讀 Console 核對被 LINE Business ID 登入頁阻擋，尚未取得 channel `2008848533` 的 iOS Universal Link 現況。此登入阻礙不影響已確認的 AASA 缺失與原生 Associated Domains 修復必要性。
+
+## References
+
+[1] [Apple: Defining a custom URL scheme for your app](https://developer.apple.com/documentation/xcode/defining-a-custom-url-scheme-for-your-app)
+
+[2] [LINE Developers: Using universal links](https://developers.line.biz/en/docs/line-login-sdks/ios-sdk/swift/universal-links-support/)

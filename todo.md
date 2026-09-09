@@ -3514,3 +3514,15 @@
 - [x] Android 正式上線版本維持不變，完成跨端回歸確認；正式 API health 及未登入公開 tRPC 端點均為 HTTP 200，公開 production OTA group `83e75705-fd4e-4a96-b68c-a16ab9de7f5f` 已發布
 - [x] 已建立並驗證 Apple Distribution Certificate `76RXG5R7SD` 與 Run Piggy Client App Store V342 2026 描述檔，成功完成 iOS 1.0 build 11（EAS build `39bc0a5f-bce3-43df-bef1-215aa93c21ae`）；build 8 至 10 未形成可送審 binary
 - [x] 經送審前確認後上傳 iOS build 11 至 App Store Connect，待 Apple 處理有效後選取該 build、附上三項修正說明並重新送審；submission `5a1f91d4-af7b-4870-bcca-8b31161287c5` 現為 Waiting for Review
+
+## V343 iOS build 11 LINE 登入失敗
+- [x] 分析使用者提供的 iOS build 11 真機錄影，確認 LINE 登入失敗的精確畫面、回呼階段與錯誤症狀：HTTPS callback 到達 run-piggy.com 後 iOS 顯示開啟 App 提示，錄影中按下不允許而中止；詳見 `docs/V343_IOS_LINE_LOGIN_DIAGNOSIS_2026-09-09.md`
+- [x] 確認 `run-piggy.com`／`www.run-piggy.com` 直接掛載於 Render `runpiggy-api`，來源為 `runtiger2024/runpiggycom` main；不需額外存取 `runpiggy-project` 即可修復 AASA 路由
+- [x] 在 runpiggy-api 提供正確 AASA JSON，並於開發服務以兩個標準路徑實測 HTTP 200、無重新導向與 `application/json`；待正式 API 部署後再核對正式網域
+- [x] 將 iOS LINE OAuth completion 改為受一次性 code 保護的 Universal Link，新增 Associated Domains entitlement 並保留 Android custom-scheme fallback；V343 相關、V337／V342 回歸、TypeScript 與 iOS bundle 均通過
+- [ ] 核對 LINE Developers channel 2008848533 的 iOS Universal Link 設定（目前 LINE Business ID 登入阻擋），完成 iPhone／iPad 真機回呼驗證
+- [ ] 經授權後部署 AASA 與 LINE 回呼修復、核對正式網域，建立含 Associated Domains entitlement 的新 iOS production binary；真機通過後在 App Store Connect 以新 build 取代 build 11 並重新送審
+- [x] 核對 iOS URL scheme、LINE Developers bundle 設定、OAuth redirect、production API 與 OTA 設定，找出最小修復範圍（已確認改用 Universal Link、AASA 與 Associated Domains；LINE Console 欄位仍待登入唯讀核對）
+- [x] 實作修復並補齊 Vitest、iOS bundle 與既有 LINE 登入回歸測試（V343、V337／V342 相關回歸與 TypeScript／iOS bundle 均通過）
+- [x] 判定修復是否可由 production OTA 安全處理，或是否必須撤回／重建 Apple 審查 binary（Associated Domains 為原生 entitlement，必須建立新 iOS binary；在新 build 可用前不撤回 build 11）
+- [ ] 經授權部署修復、發布必要 OTA，並保存 Apple Waiting for Review 的風險處理紀錄

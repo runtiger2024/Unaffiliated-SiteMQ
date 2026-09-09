@@ -11,6 +11,7 @@ import { sinopacCallbackRouter } from "../sinopacCallback";
 import { lineCallbackRouter } from "../lineCallback";
 import { googleCallbackRouter } from "../googleCallback";
 import { assetlinksRouter } from "../assetlinksRoute";
+import { appleAppSiteAssociationRouter } from "../appleAppSiteAssociationRoute";
 import { appApiRouter } from "../appApiRoute";
 import { appPaymentHandoffRouter } from "../appPaymentHandoffRoute";
 import { appRouter } from "../routers";
@@ -87,6 +88,9 @@ async function startServer() {
   app.use(googleCallbackRouter);
   // TWA domain verification (Android APP)
   app.use(assetlinksRouter);
+  // iOS Universal Link verification. This must be registered before the SPA
+  // fallback so Apple receives JSON rather than index.html.
+  app.use(appleAppSiteAssociationRouter);
   // Short-lived signed browser form handoff for native ECPay and NewebPay checkout.
   app.use(appPaymentHandoffRouter);
   app.use(appApiRouter);

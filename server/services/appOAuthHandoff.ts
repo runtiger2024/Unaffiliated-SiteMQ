@@ -11,10 +11,11 @@ const TTL_MS = 10 * 60 * 1000;
 const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
 
 function ensureAllowedRedirectUri(provider: string, redirectUri: string) {
-  const allowed = provider === "line"
-    ? /^(piggy|piggy-admin|runpiggy-client|com\.runpiggy\.client):\/\/auth\/complete$/
-    : /^(piggy|piggy-admin|runpiggy-client|com\.runpiggy\.client):\/\/auth\/complete$/;
-  if (!allowed.test(redirectUri)) throw new Error("不支援的 App 回調網址");
+  const customSchemeAllowed = /^(piggy|piggy-admin|runpiggy-client|com\.runpiggy\.client):\/\/auth\/complete$/;
+  const lineUniversalLinkAllowed = redirectUri === "https://run-piggy.com/line-auth/complete";
+  if (!customSchemeAllowed.test(redirectUri) && !(provider === "line" && lineUniversalLinkAllowed)) {
+    throw new Error("不支援的 App 回調網址");
+  }
 }
 
 export type AppOAuthIntent = "login" | "bind_line";
