@@ -95,7 +95,7 @@ export const packagesRouter = router({
         quantity: z.number().int().min(1).optional(),
         modelNumber: z.string().max(128).optional(),
         spec: z.string().max(256).optional(),
-        productImages: z.array(z.string()).optional(),
+        productImages: z.array(z.string().url("商品照片網址格式無效")).min(1, "至少需要 1 張商品照片").max(5, "商品照片最多 5 張").optional(),
         note: z.string().max(500).optional(),
       })
     )
@@ -104,6 +104,18 @@ export const packagesRouter = router({
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
       const { id, ...data } = input;
+      if (pkg.status !== "PENDING" && pkg.status !== "RECEIVED") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹目前無法由會員修改" });
+      }
+      if (pkg.status === "RECEIVED") {
+        const receivedAllowedFields = new Set(["productUrl", "productImages"]);
+        if (Object.keys(data).some((key) => !receivedAllowedFields.has(key))) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹僅可補交商品照片與商品連結" });
+        }
+        if (!data.productImages?.length) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹補交時至少需要保留 1 張商品照片" });
+        }
+      }
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
       await updatePackage(id, data as any);
       return { success: true };

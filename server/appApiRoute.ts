@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
+import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
@@ -99,6 +99,22 @@ appApiRouter.patch("/api/v1/me", async (req, res) => {
   if (!Object.keys(update).length) return fail(res, 400, "BAD_REQUEST", "沒有可更新的欄位");
   await updateUserProfile((req as any).appUser.id, update);
   ok(res, { success: true });
+});
+appApiRouter.delete("/api/v1/me", async (req, res) => {
+  // Apple permits an accidental-deletion confirmation, but the action must be
+  // completable in-app without email, customer service, password or a second account.
+  if (req.body?.confirmed !== true) return fail(res, 400, "CONFIRMATION_REQUIRED", "請先確認要永久刪除帳戶");
+  const user = (req as any).appUser;
+  if (user.role === "admin" || user.openId.startsWith("warehouse:")) {
+    return fail(res, 403, "FORBIDDEN", "管理與倉庫帳號不可透過會員 App 刪除");
+  }
+  try {
+    await deleteUserById(user.id);
+    return ok(res, { success: true, deleted: true });
+  } catch (error) {
+    console.error("[App account deletion] failed", { userId: user.id, error: error instanceof Error ? error.name : "unknown" });
+    return fail(res, 500, "ACCOUNT_DELETION_FAILED", "帳戶刪除暫時失敗，請稍後再試");
+  }
 });
 appApiRouter.get("/api/v1/packages", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);

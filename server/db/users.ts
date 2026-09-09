@@ -16,6 +16,9 @@ import {
   noteLikes,
   commentLikes,
   userExternalIdentities,
+  appRefreshTokens,
+  appPushDevices,
+  appOAuthHandoffs,
 } from "../../drizzle/schema";
 import { ENV } from "../_core/env";
 import { getDb } from "./core";
@@ -406,6 +409,15 @@ export async function deleteUserById(userId: number): Promise<void> {
   if (!db) throw new Error("資料庫連線失敗");
 
   await db.transaction(async (tx) => {
+    // 原生 App 的 refresh token、推播裝置與 OAuth handoff 都不能在會員刪除後
+    // 繼續指向已不存在的 user，否則可能造成 token refresh 或重新綁定異常。
+    await tx.delete(appRefreshTokens).where(eq(appRefreshTokens.userId, userId));
+    await tx.delete(appPushDevices).where(eq(appPushDevices.userId, userId));
+    await tx.delete(appOAuthHandoffs).where(or(
+      eq(appOAuthHandoffs.userId, userId),
+      eq(appOAuthHandoffs.initiatorUserId, userId),
+    ));
+    await tx.delete(userExternalIdentities).where(eq(userExternalIdentities.userId, userId));
     await tx.delete(commentLikes).where(eq(commentLikes.userId, userId));
     await tx.delete(noteLikes).where(eq(noteLikes.userId, userId));
     await tx.delete(comments).where(eq(comments.userId, userId));

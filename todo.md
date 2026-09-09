@@ -3505,3 +3505,11 @@
 - [x] V337 在首頁收費標準完整呈現海快方案，並與試算頁使用相同資料來源
 - [x] V337 在正式費率規則加入「特殊設備（機械類）」：重量 NT$55/kg、材積 NT$300/材，並同步首頁、試算、預報分類與計費結果
 - [x] V337 Vitest、正式服務／客戶端 TypeScript、iOS bundle 與 OTA 相容驗證均已通過；正式 API deploy `dep-da3vjvqjobas739t8gog` 已 live 且健康端點 HTTP 200，公開 client production OTA group `3bd5f3d8-3932-48a6-8b5c-1d65ff66b60b` 已發布；未改原生設定或商店送審 build
+
+## V342 Apple iOS build 7 拒絕修復
+- [x] 修復 iPad Air 上 Google／Gmail 登入顯示錯誤：統一改用正式伺服器 PKCE OAuth handoff 與一次性 code 回 App，公開版缺少環境變數時安全回落正式 API；V342／V337 行動端回歸、TypeScript 與 iOS bundle 均通過
+- [x] 在客戶端提供符合 Apple 5.1.1(v) 的會員自助帳戶刪除流程，並完成後端資料清理與安全驗證：App 內一次確認即可完成，交易清理 App token、裝置、OAuth handoff 與外部身份；V342 後端回歸通過
+- [x] 允許未登入使用者查看非帳戶核心服務資訊：訪客可直接查看運費試算、收費標準、公告、常見問題與隱私資訊；會員與物流資料仍要求登入
+- [x] 判定三項修復的 OTA／新 iOS binary 邊界，更新 Apple 重新送審準備文件（技術上可 OTA；但 Apple 審查需新 iOS binary，詳見 `docs/V342_APPLE_REVIEW_REMEDIATION_2026-08-24.md`）
+- [x] Android 正式上線版本維持不變，完成跨端回歸確認；待 API health check 後將發布同一份公開 production OTA
+- [ ] 經授權後部署正式 API、健康檢查並發布公開 production OTA；接著建立 iOS build 8、處理 App Store Connect 並重新送審
