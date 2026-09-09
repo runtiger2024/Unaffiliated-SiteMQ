@@ -61,7 +61,19 @@ Apple 明確建議 Universal Links 優先於 custom URL schemes；LINE 的 iOS �
 
 build 11 缺少 Associated Domains entitlement，安裝後無法驗證 Universal Link；**即使先發布 OTA，也不能讓 build 11 取得此原生 entitlement**。因此 build 11 不足以修復錄影中的 LINE 回呼問題，且 Apple 正在等待審查的版本亦不能靠 OTA 補上該能力。
 
-正確處置是：保留 build 11 不撤回，直到新的 iOS build 已完成、AASA 路由已部署並可公開驗證；之後建立含 entitlement 的下一個 production binary、真機測試 iPhone/iPad LINE 登入，再於 App Store Connect 以新 build 取代 build 11 並重新送審。Android 已上線版本僅需取得發布後的 JavaScript OTA，**不建立新的 Android 商店版本**。
+build 11 已依使用者授權撤回，避免帶有 LINE custom-scheme 回呼風險的版本先被核准。後續會建立含 entitlement 的下一個 production binary、真機測試 iPhone/iPad LINE 登入，再於 App Store Connect 以新 build 重新送審。Android 已上線版本僅需取得發布後的 JavaScript OTA，**不建立新的 Android 商店版本**。
+
+## V345 Apple 簽章修復進度
+
+使用者已明確授權後，已於 Apple Developer 的 `Run Piggy Client` App ID（`com.runpiggy.client`）啟用 **Associated Domains** capability。Apple 明確提示此類 capability 變動會使包含該 App ID 的既有 provisioning profiles 失效；因此必須以同一個 App ID 與小跑豬專用 Distribution Certificate 重新產生 App Store Provisioning Profile，才可重試 build 12。
+
+Apple Developer Profiles 清單已確認既有 `Run Piggy Client App Store 2026` 與 `Run Piggy Client App Store V342 2026` 均顯示 **Invalid**。已開始建立新的 `iOS App Store Connect` distribution provisioning profile；將只選擇 `com.runpiggy.client` 與小跑豬新建的 Apple Distribution Certificate `76RXG5R7SD`。
+
+新的 **Run Piggy Client App Store V345 2026** provisioning profile 已產生，profile ID 為 `Z3VKL4FWRM`，到期日為 2027-09-09。它綁定 `V2NGGZ65S8.com.runpiggy.client` 與 Certificate `76RXG5R7SD`，等待下載並匯入 EAS local credentials 後重試 build 12。
+
+V345 profile 已下載、以受保護檔案權限匯入 EAS local credentials，並確認包含 `com.apple.developer.associated-domains` entitlement。第一次 build 12 已因舊 V342 profile 缺少 entitlement 正確失敗；EAS remote build number 會遞增，故重試產出的可用版本為 **iOS 1.0 build 13**（EAS build `0ef73221-61f2-4c14-9809-3fab73ad383b`）。
+
+build 13 已完成。唯讀解開 IPA 後確認：Bundle ID 為 `com.runpiggy.client`、app version 為 `0.1.0`、嵌入描述檔包含 Associated Domains、相機與相簿用途文字仍存在、`NSMicrophoneUsageDescription` 不存在。build 13 尚未上傳至 App Store Connect；下一步是上傳至 TestFlight，完成 iPhone／iPad LINE 登入與 LINE 綁定真機驗收後才重新送審。
 
 ## 目前待核對項目
 

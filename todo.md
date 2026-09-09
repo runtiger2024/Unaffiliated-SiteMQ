@@ -3521,8 +3521,20 @@
 - [x] 在 runpiggy-api 提供正確 AASA JSON，並於開發服務以兩個標準路徑實測 HTTP 200、無重新導向與 `application/json`；待正式 API 部署後再核對正式網域
 - [x] 將 iOS LINE OAuth completion 改為受一次性 code 保護的 Universal Link，新增 Associated Domains entitlement 並保留 Android custom-scheme fallback；V343 相關、V337／V342 回歸、TypeScript 與 iOS bundle 均通過
 - [x] 確認 LINE Developers channel 2008848533 不需新增 Universal Link：本系統保留既有 HTTPS callback `https://run-piggy.com/api/line/callback`，僅由小跑豬伺服器在完成授權後回跳 Universal Link；待新 binary 的 iPhone／iPad 真機回呼驗證
-- [ ] AASA 與 LINE 回呼修復已隨 V343 Render deploy 正式上線且正式網域核對通過；經授權後發布 client production OTA、建立含 Associated Domains entitlement 的新 iOS production binary，真機通過後在 App Store Connect 以新 build 取代 build 11 並重新送審
+- [ ] AASA 與 LINE 回呼修復已隨 V343 Render deploy 正式上線且正式網域核對通過，含 entitlement 的 iOS build 13 已完成；經授權後發布 client production OTA、完成真機驗收並以 build 13 重新送審
 - [x] 核對 iOS URL scheme、LINE Developers bundle 設定、OAuth redirect、production API 與 OTA 設定，找出最小修復範圍（已確認改用 Universal Link、AASA 與 Associated Domains；LINE Console 欄位仍待登入唯讀核對）
 - [x] 實作修復並補齊 Vitest、iOS bundle 與既有 LINE 登入回歸測試（V343、V337／V342 相關回歸與 TypeScript／iOS bundle 均通過）
 - [x] 判定修復是否可由 production OTA 安全處理，或是否必須撤回／重建 Apple 審查 binary（Associated Domains 為原生 entitlement，必須建立新 iOS binary；在新 build 可用前不撤回 build 11）
-- [ ] 經授權發布必要 production OTA、建立新 iOS binary，並保存 Apple Waiting for Review 的替換與重新送審紀錄
+- [ ] 經授權發布必要 production OTA、完成 build 13 真機驗收，並保存 Apple 替換與重新送審紀錄
+
+## V344 iOS build 12 Universal Link 替換送審
+- [x] 依使用者確認撤回仍有 LINE custom-scheme 回呼風險的 iOS build 11 Waiting for Review 提交
+- [x] 建立含 `applinks:run-piggy.com` entitlement 的 iOS production build：build 12 因舊描述檔缺 entitlement 正確失敗；有效替代版本為 iOS 1.0 build 13，IPA 已驗證 bundle、AASA entitlement、相機／相簿用途文字與麥克風權限移除
+- [x] build 12 已因舊描述檔缺 Associated Domains entitlement 失敗且不再作為驗收版本；由已簽章完成的 build 13 取代
+- [ ] 在 iPhone／iPad 實機驗收 build 13 LINE 登入及 LINE 綁定回呼，不再顯示網站要求開啟 App 的 custom-scheme 提示
+- [ ] build 13 驗收後上傳 App Store Connect、選取並重新提交 Apple App Review；Android 正式商店版本維持不變
+
+## V345 Associated Domains 簽章修復
+- [x] 依使用者確認在 Apple Developer 只對 `com.runpiggy.client` 啟用 Associated Domains capability
+- [x] 重新產生、下載並匯入只供小跑豬使用的 V345 App Store Provisioning Profile，取代不含 `com.apple.developer.associated-domains` 的 V342 描述檔
+- [x] 重新執行 iOS build，確認 Xcode 簽章通過 Associated Domains entitlement 驗證；有效產物為 iOS 1.0 build 13
