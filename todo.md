@@ -3511,5 +3511,6 @@
 - [x] 在客戶端提供符合 Apple 5.1.1(v) 的會員自助帳戶刪除流程，並完成後端資料清理與安全驗證：App 內一次確認即可完成，交易清理 App token、裝置、OAuth handoff 與外部身份；V342 後端回歸通過
 - [x] 允許未登入使用者查看非帳戶核心服務資訊：訪客可直接查看運費試算、收費標準、公告、常見問題與隱私資訊；會員與物流資料仍要求登入
 - [x] 判定三項修復的 OTA／新 iOS binary 邊界，更新 Apple 重新送審準備文件（技術上可 OTA；但 Apple 審查需新 iOS binary，詳見 `docs/V342_APPLE_REVIEW_REMEDIATION_2026-08-24.md`）
-- [x] Android 正式上線版本維持不變，完成跨端回歸確認；待 API health check 後將發布同一份公開 production OTA
-- [ ] 經授權後部署正式 API、健康檢查並發布公開 production OTA；接著建立 iOS build 8、處理 App Store Connect 並重新送審
+- [x] Android 正式上線版本維持不變，完成跨端回歸確認；正式 API health 及未登入公開 tRPC 端點均為 HTTP 200，公開 production OTA group `83e75705-fd4e-4a96-b68c-a16ab9de7f5f` 已發布
+- [x] 已建立並驗證 Apple Distribution Certificate `76RXG5R7SD` 與 Run Piggy Client App Store V342 2026 描述檔，成功完成 iOS 1.0 build 11（EAS build `39bc0a5f-bce3-43df-bef1-215aa93c21ae`）；build 8 至 10 未形成可送審 binary
+- [ ] 經送審前確認後上傳 iOS build 11 至 App Store Connect，待 Apple 處理有效後選取該 build、附上三項修正說明並重新送審

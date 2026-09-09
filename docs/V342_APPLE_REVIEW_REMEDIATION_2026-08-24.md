@@ -33,11 +33,19 @@ Apple 於 2026-08-24 針對 iOS 1.0 build 7 提出三項意見。本版修復僅
 
 上述三項皆為 JavaScript 與 API 邏輯，技術上可透過 runtime `0.1.0` 的 production OTA 傳送給既有使用者；不涉及新 iOS 權限、URL scheme、SDK、Bundle ID 或 runtimeVersion。
 
-但是 **Apple 審查不能以 OTA 作為 build 7 缺漏功能的修正依據**。Google 登入、帳戶刪除與未登入資訊入口必須包含在 Apple 可下載審查的新 binary。因此完成正式 API 部署與公開 production OTA 後，仍需建立新的 iOS production binary（預期 EAS remote build 8），上傳、選取並重新送審。
+但是 **Apple 審查不能以 OTA 作為 build 7 缺漏功能的修正依據**。Google 登入、帳戶刪除與未登入資訊入口必須包含在 Apple 可下載審查的新 binary。因此完成正式 API 部署與公開 production OTA 後，仍需建立新的 iOS production binary，上傳、選取並重新送審。
+
+## 發布與簽章進度
+
+正式 API 已於 Render deploy `dep-dagbm73l550s73be3nrg` 上線；`/health` 與 `/api/health` 均回傳 HTTP 200。行動端實際使用的未登入 tRPC 端點 `calculator.config`、`public.faqs` 與 `public.news.list` 均回傳 HTTP 200，確認訪客可在不登入的情況下讀取試算與服務資訊。
+
+公開 client `production` OTA 已發布至 group `83e75705-fd4e-4a96-b68c-a16ab9de7f5f`，runtimeVersion 為 `0.1.0`，同時涵蓋 Android 與 iOS；環境強制為正式 API 與 `staging=false`。Android 已上線商店版本無需重建 binary。
+
+由於工作區恢復後遺失舊的本機 `credentials.json`，EAS 無法使用原本設定的 local signing。Apple Developer 已核對團隊 `V2NGGZ65S8` 中現存 Distribution Certificate（到期 2027-08-19）與 `Run Piggy Client App Store 2026` 描述檔（到期 2027-08-19）。為避免修改其他 App，已建立新的本機 CSR，並在 Apple Developer 選取 Apple Distribution 類型、上傳 CSR 後建立新的 Distribution Certificate `76RXG5R7SD`（到期 2027-09-09）；下載已觸發。已另建立 App Store profile `Run Piggy Client App Store V342 2026`（profile `Q5T4R5LRR3`、App ID `V2NGGZ65S8.com.runpiggy.client`、到期 2027-09-09），並觸發下載。此材料僅供小跑豬新 iOS build 使用，不會修改跑跑虎的 identifier、profile 或商店資源。
+
+使用新建立的本機簽章材料，EAS iOS production build `39bc0a5f-bce3-43df-bef1-215aa93c21ae` 已於 2026-09-09 成功完成。成功 binary 為 **iOS 1.0 build 11**；build 8 至 10 僅因先前簽章環境嘗試而保留版本號，未形成可送審安裝檔。完成的 IPA 已唯讀稽核：Bundle ID 為 `com.runpiggy.client`、version 為 `0.1.0`、build 為 `11`，且主 `Info.plist` 不包含 `NSMicrophoneUsageDescription`。
 
 ## 尚待外部操作
 
-1. 經明確授權後部署正式 API，讓自助帳戶刪除與已入庫補件端點可用。
-2. 健康檢查通過後，發布 client `production` OTA，讓已上線 Android 使用者取得同一份 JavaScript 修復。
-3. 建立 iOS production build 8，完成 TestFlight／App Store Connect 處理、選取與 Apple 重新送審。
-
+1. 經送審前確認後，上傳 iOS build 11 至 App Store Connect。
+2. 等待 Apple 處理為有效 build，選取 build 11，附上三項修正說明並重新送交 App Review。
