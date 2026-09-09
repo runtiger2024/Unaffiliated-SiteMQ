@@ -102,6 +102,18 @@ V348 OTA 後的最新三次登入錄影顯示，前兩次 LINE 授權完成後�
 
 使用者授權後，V352 已發布到公開 `production` branch，OTA group 為 `accdf166-41d6-472e-9387-d5c4a22056f1`，runtime version 為 `0.1.0`，適用 iOS 與 Android。EAS 唯讀核對確認 branch 為 `production`、未回退內嵌版本；iOS update ID 為 `01a085ab-15ea-7fd5-b88f-6a72a0e16f75`，Android update ID 為 `01a085ab-15ea-768c-afdb-12aac74f1c51`。發布命令明確帶入正式 API `https://runpiggy-api.onrender.com` 與 `EXPO_PUBLIC_STAGING_MODE=false`。
 
+## V353：V352 OTA 後的最新真機錄影觀察
+
+使用者在兩支 build 13 真機錄影中重現間歇現象。每支錄影均從小跑豬登入頁開始、進入 `access.line.me` 的 LINE 授權頁、切換至 LINE App／`run-piggy.com`，但回 App 的完成順序並不穩定。第一支 37 秒錄影中，約第 12 秒與第 28 秒可觀察到 `run-piggy.com` 顯示「嘗試開啟另一個 App」確認提示；其後多次回到 `access.line.me`，直到約第 36 秒才進入小跑豬已登入首頁。第二支 32 秒錄影中，約第 10 至 18 秒停在 `run-piggy.com`，隨後又回到 LINE 授權頁；約第 28 秒才登入成功。兩段皆可觀察到成功登入前授權瀏覽器仍曾保持可見，與「登入成功立即結束認證工作階段」的預期不符。
+
+這些畫面證據表示 V352 已能在部分時序下完成登入，但仍存在至少一條將 `run-piggy.com` 回呼交給一般瀏覽器或重複開啟認證頁的路徑。後續必須將錄影時序對照 client 的 `openAuthSessionAsync`、`Linking` listener、Expo Router callback 與正式 server handoff redirect，確認是哪一個入口仍未被同一完成鎖接管。
+
+V353 對照後確認兩個獨立因素。第一，iOS 的 `openAuthSessionAsync` 使用 `ASWebAuthenticationSession`，Expo 官方文件指出 iOS 不需要額外 `Linking.addEventListener`，因其會與認證工作階段的 redirect 處理產生副作用；原本登入頁仍保留此競爭入口。第二，正式 Render 日誌在使用者測試時段記錄多次 `App OAuth state expired or was not found`，且在 `token_exchange` 階段出現一次未處理的 `TypeError`。前者與使用者重試後的舊回呼返回一致；後者則是尚未取得 HTTP 回應的傳輸層失敗，而非 LINE 回傳的 `invalid_grant`。
+
+V353 修復將 iOS LINE 登入／綁定的 handoff redirect 改為既有 Associated Domains 的 `https://run-piggy.com/line-auth/complete`，Android 維持已嵌入的 custom scheme。登入頁不再在 iOS 加入第二個 `Linking` listener；若同一 code 由認證工作階段重複遞送，所有消費者會等待同一個完成 promise，而非把有效登入誤判成「未取得交換碼」。新增共用 `dismissOAuthBrowser`，先嘗試關閉 iOS `ASWebAuthenticationSession`，再關閉一般瀏覽器 presentation，套用於登入、Universal Link completion、custom-scheme fallback 與 LINE 綁定。服務端的 LINE token exchange 僅在 `TypeError` 傳輸失敗且尚無 HTTP 回應時重試一次；任何 HTTP 回應（包含 `invalid_grant`）均不重試，避免重複消費一次性 authorization code。
+
+驗證結果：行動端 V343／V353 Vitest 2 檔 5 項通過；服務端 V353 Vitest 1 檔 2 項通過；行動端與服務端 TypeScript 均通過；iOS JavaScript/Hermes bundle 匯出成功。無資料庫遷移、無 entitlement／原生設定變更。待使用者確認後，才部署正式 API 的單次 token transport retry 並發布新的 production OTA 進行 build 13 真機複測。[4]
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
@@ -115,3 +127,5 @@ V348 OTA 後的最新三次登入錄影顯示，前兩次 LINE 授權完成後�
 [2] [LINE Developers: Using universal links](https://developers.line.biz/en/docs/line-login-sdks/ios-sdk/swift/universal-links-support/)
 
 [3] [LINE Developers: Using universal links](https://developers.line.biz/en/docs/line-login-sdks/ios-sdk/swift/universal-links-support/)
+
+[4] [Expo: WebBrowser API](https://docs.expo.dev/versions/latest/sdk/webbrowser/)

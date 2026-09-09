@@ -10,6 +10,7 @@ import { getSettingByKey, getUserByExternalIdentity, getUserByLineId, linkLineAc
 import { getSessionCookieOptions } from "./_core/cookies";
 import { sdk } from "./_core/sdk";
 import { completeAppOAuthState, getAppOAuthState } from "./services/appOAuthHandoff";
+import { exchangeLineTokenWithSingleTransportRetry } from "./services/lineOAuthTransport";
 import { isStagingMode } from "./_core/staging";
 
 export const lineCallbackRouter = express.Router();
@@ -135,16 +136,11 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
 
     stage = "token_exchange";
     // Exchange code for access token
-    const tokenRes = await fetch("https://api.line.me/oauth2/v2.1/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: redirectUri,
-        client_id: channelIdSetting.value as string,
-        client_secret: channelSecretSetting.value as string,
-      }),
+    const tokenRes = await exchangeLineTokenWithSingleTransportRetry({
+      code,
+      redirectUri,
+      channelId: channelIdSetting.value as string,
+      channelSecret: channelSecretSetting.value as string,
     });
 
     if (!tokenRes.ok) {
