@@ -3595,4 +3595,4 @@
 - [x] 查明 iOS 客戶端未套用網頁／Android 管理端「錢包關閉」的根因，包含正式 API、快取、預設值、帳戶權限及 OTA runtime 差異：正式 API 正確回傳三個 false；iOS 會員中心為靜態入口且首頁設定請求失敗時回退全部啟用
 - [x] 建立單一正式功能旗標資料契約與管理端更新策略，使網頁及 Android 管理端任一變更皆同步影響 iOS／Android 客戶端：admin settings 在服務端合併 `feature_config` patch；客戶端全域 provider 重新同步、失敗保守關閉並保留服務端權限保護
 - [x] 補齊服務端與客戶端 Vitest，驗證錢包及所有受控模組在開關切換後正確隱藏、禁止進入並保留管理權限：服務端 2 檔 7 項、V356 client 2 項、完整 mobile 6 檔 16 項、雙端 TypeScript、iOS／Android bundle 均通過
-- [ ] 於回歸通過並取得使用者確認後，部署正式 API 與發布 production OTA；不建立 Android 新商店版本，並評估是否需新 iOS binary
+- [x] 依使用者確認部署正式 API（Render `dep-dagkli2d0e5s73ctgsf0` live、兩個正式 health 均 ok）並發布 production OTA group `25798c41-a165-400a-bdb7-27c0df6522d9`；核對 production branch、runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`，未建立新商店 binary

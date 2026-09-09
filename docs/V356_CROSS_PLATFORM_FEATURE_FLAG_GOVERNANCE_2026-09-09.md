@@ -35,3 +35,5 @@
 管理員可在網頁管理端或 Android 管理端 APK 關閉／開啟錢包、傢俱代採購與筆記社群。兩者皆應以現有 `feature_config` 為正式共同來源；切換後，客戶端在重新開啟 App、回到首頁／會員中心，或進入受控頁面時會重新同步。服務關閉後，iOS 與 Android 都應同時隱藏會員中心入口並拒絕直接路由；服務開啟後則重新顯示。
 
 本修復不涉及資料庫 schema、iOS entitlement 或 Android 原生設定。正式 API 部署及 production OTA 發布仍需使用者明確確認；Android 不需建立新的商店 binary，iOS 是否需要新 binary 將在 OTA 真機驗收後依 Apple 審查節點評估。
+
+使用者授權後，正式 Render deploy `dep-dagkli2d0e5s73ctgsf0` 已以 checkpoint commit `5c46799909ee29f22faebfc349464fe57f81367f` 完成並進入 `live`。`https://runpiggy-api.onrender.com/api/health` 與 `https://run-piggy.com/api/health` 均回傳 production／ok；正式 `public.clientFeatures` 仍確認三個受控功能皆為 false。V356 已發布至公開 `production` OTA group `25798c41-a165-400a-bdb7-27c0df6522d9`、runtime `0.1.0`，且非 rollback；iOS update ID 為 `01a08610-5041-7c2a-9af5-dfc8154cbe4b`，Android update ID 為 `01a08610-5041-7557-aa0a-15d69e47447e`。發布命令明確使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`，未建立 Android 新商店 binary、未建立新 iOS binary，亦未變更已處於 Apple `WAITING_FOR_REVIEW` 的 build 14 submission。
