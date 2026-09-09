@@ -12,21 +12,28 @@ export const DEFAULT_CLIENT_FEATURE_FLAGS: ClientFeatureFlags = {
   communityEnabled: true,
 };
 
-export function parseClientFeatureFlags(raw: unknown): ClientFeatureFlags {
+type FeatureConfig = Record<string, unknown>;
+
+function unwrapFeatureConfig(raw: unknown): FeatureConfig {
   let value = raw;
-  if (value && typeof value === "object" && "value" in value) {
-    value = (value as { value?: unknown }).value;
-  }
+  if (value && typeof value === "object" && "value" in value) value = (value as { value?: unknown }).value;
   if (typeof value === "string") {
-    try {
-      value = JSON.parse(value);
-    } catch {
-      value = null;
-    }
+    try { value = JSON.parse(value); } catch { value = null; }
   }
-  const config = value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
-    : {};
+  return value && typeof value === "object" && !Array.isArray(value) ? { ...(value as FeatureConfig) } : {};
+}
+
+/** Preserve unrelated payment and pricing settings when either admin UI changes a single feature toggle. */
+export function mergeClientFeatureConfig(existing: unknown, patch: unknown): FeatureConfig {
+  const next = unwrapFeatureConfig(patch);
+  for (const key of Object.keys(DEFAULT_CLIENT_FEATURE_FLAGS) as Array<keyof ClientFeatureFlags>) {
+    if (key in next && typeof next[key] !== "boolean") throw new Error(`${key} 必須為 boolean`);
+  }
+  return { ...unwrapFeatureConfig(existing), ...next };
+}
+
+export function parseClientFeatureFlags(raw: unknown): ClientFeatureFlags {
+  const config = unwrapFeatureConfig(raw);
   return {
     walletEnabled: config.walletEnabled !== false,
     furnitureEnabled: config.furnitureEnabled !== false,

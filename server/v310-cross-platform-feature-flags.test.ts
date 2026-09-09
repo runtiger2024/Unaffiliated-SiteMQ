@@ -15,13 +15,14 @@ describe("V310：跨平台會員功能旗標", () => {
   });
 
   it("V312：管理端切換單一功能時必須保留 feature_config 既有欄位", () => {
-    const mobileSettingsSource = readFileSync(resolve(process.cwd(), "../piggy-admin-mobile/app/admin/settings.tsx"), "utf8");
-    expect(mobileSettingsSource).toContain("const featureConfigRaw = parseSettingObject(featureSetting?.value);");
-    expect(mobileSettingsSource).toContain("value: { ...featureConfigRaw, [key]: enabled }");
+    const contentRouterSource = readFileSync(resolve(process.cwd(), "server/routers/admin/content.ts"), "utf8");
+    const legacyRouterSource = readFileSync(resolve(process.cwd(), "server/routers/admin/index.ts"), "utf8");
+    expect(contentRouterSource).toContain("mergeClientFeatureConfig");
+    expect(legacyRouterSource).toContain("mergeClientFeatureConfig");
   });
 
   it("V319：已停用錢包時，客戶端首頁不得發送錢包請求或以單一摘要失敗遮蔽會員首頁", () => {
-    const homeSource = readFileSync(resolve(process.cwd(), "../piggy-mobile/app/index.tsx"), "utf8");
+    const homeSource = readFileSync(resolve(process.cwd(), "../piggy-mobile-full/app/index.tsx"), "utf8");
     expect(homeSource).toContain('enabledFeatures.walletEnabled ? appData.wallet() : Promise.resolve(null)');
     expect(homeSource).toContain("Promise.allSettled");
     expect(homeSource).toContain("setHasPartialData");

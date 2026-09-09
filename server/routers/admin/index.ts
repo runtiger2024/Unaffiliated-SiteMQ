@@ -24,6 +24,7 @@ import { packagesRouter } from "./packages";
 import { shipmentsRouter } from "./shipments";
 import { lineBroadcastRouter } from "./line";
 import { dataOpsRouter } from "./dataOps";
+import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
@@ -155,8 +156,11 @@ export const adminRouter = router({
       .input(z.object({ key: z.string().min(1), value: z.any(), category: z.string().optional(), group: z.string().optional(), type: z.string().optional(), description: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
-        await upsertSetting(key, value, opts);
-        await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: JSON.stringify(value), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        const storedValue = key === "feature_config"
+          ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
+          : value;
+        await upsertSetting(key, storedValue, opts);
+        await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: JSON.stringify(storedValue), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
     getDisclaimer: adminProcedure.query(async () => {

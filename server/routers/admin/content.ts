@@ -51,6 +51,7 @@ import {
 } from "../../db";
 import { logger } from "../../utils/logger";
 import { DEFAULT_DISCLAIMER_CLAUSES, FURNITURE_STATUS_LABELS } from "./shared";
+import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 
 export const contentRouter = router({
   // ─── Settings ───
@@ -76,11 +77,14 @@ export const contentRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
-        await upsertSetting(key, value, opts);
+        const storedValue = key === "feature_config"
+          ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
+          : value;
+        await upsertSetting(key, storedValue, opts);
         await createActivityLog({
           action: "UPDATE_SETTING",
           targetId: key,
-          details: JSON.stringify(value),
+          details: JSON.stringify(storedValue),
           userId: ctx.user.id,
           userEmail: ctx.user.email ?? "",
         });

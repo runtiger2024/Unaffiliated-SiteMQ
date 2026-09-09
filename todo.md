@@ -3589,3 +3589,10 @@
 - [x] 上傳 build 14 至 App Store Connect，確認 Apple build `d6007d69-41aa-4e1a-890c-7a4da28d2775` 的 TestFlight processing state 為 VALID、未過期
 - [x] 在 TestFlight 安裝 build 14 進行 iPhone／iPad LINE 登入與 LINE 綁定快速 smoke test：使用者確認「build 14 smoke test 通過」
 - [x] 依使用者最終確認，選取 build 14、填入 LINE 登入修正說明並重新提交 Apple App Review：iOS 1.0 與 Review Submission `93806178-7f42-4532-bbcb-f6ad6f3a0f34` 均為 WAITING_FOR_REVIEW
+
+## V356 跨平台功能旗標同步治理
+- [x] 盤點網頁管理端、Android 管理端 APK、iOS／Android 客戶端與正式 API 的錢包、傢俱代採購、我的筆記與社群等功能旗標讀取與寫入路徑：正式共同來源為 `feature_config`／`public.clientFeatures`；服務端受控 API 已有拒絕保護
+- [x] 查明 iOS 客戶端未套用網頁／Android 管理端「錢包關閉」的根因，包含正式 API、快取、預設值、帳戶權限及 OTA runtime 差異：正式 API 正確回傳三個 false；iOS 會員中心為靜態入口且首頁設定請求失敗時回退全部啟用
+- [x] 建立單一正式功能旗標資料契約與管理端更新策略，使網頁及 Android 管理端任一變更皆同步影響 iOS／Android 客戶端：admin settings 在服務端合併 `feature_config` patch；客戶端全域 provider 重新同步、失敗保守關閉並保留服務端權限保護
+- [x] 補齊服務端與客戶端 Vitest，驗證錢包及所有受控模組在開關切換後正確隱藏、禁止進入並保留管理權限：服務端 2 檔 7 項、V356 client 2 項、完整 mobile 6 檔 16 項、雙端 TypeScript、iOS／Android bundle 均通過
+- [ ] 於回歸通過並取得使用者確認後，部署正式 API 與發布 production OTA；不建立 Android 新商店版本，並評估是否需新 iOS binary
