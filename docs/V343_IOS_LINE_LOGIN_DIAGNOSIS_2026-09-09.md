@@ -124,6 +124,8 @@ V353 相對 V352 的關鍵差異是將 `openAuthSessionAsync` 的 iOS `redirectU
 
 V354 已完成最小化修復：`lineAppAuthRedirectUri` 回復為 iOS `com.runpiggy.client://auth/complete`／Android `piggy://auth/complete`；登入和 LINE 綁定在 `openAuthSessionAsync` 前不再呼叫無作用的 session dismiss；成功 callback 後的 `dismissOAuthBrowser`、iOS 不設第二個 `Linking` listener、同 code completion promise、Universal Link fallback route 與 server TypeError 單次 retry 均維持。行動端 V343／V353／V354 Vitest 3 檔 7 項通過、TypeScript 通過、iOS JavaScript/Hermes bundle 匯出成功。沒有新的 server 程式變更，故不需再次部署 API；待使用者確認才發布 V354 production OTA。
 
+使用者授權後，V354 已發布至公開 `production` branch，OTA group 為 `44879aa1-997b-4dd6-899c-9d1817595596`，runtime 為 `0.1.0`；iOS update ID 為 `01a085dd-804c-7333-b7ca-fa2f65204c10`，Android update ID 為 `01a085dd-804c-78c5-8ec9-60b110b0244c`。EAS 唯讀核對確認最新更新在 `production` branch，發布命令明確指定正式 API `https://runpiggy-api.onrender.com` 與 `EXPO_PUBLIC_STAGING_MODE=false`。無 API 部署、無新 iOS binary、無 Apple 審查動作。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。

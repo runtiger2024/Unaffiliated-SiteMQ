@@ -3580,4 +3580,5 @@
 - [x] 分析使用者提供的 V353 build 13 真機錄影，確認點擊 LINE 按鈕後已成功取得授權 URL、啟動 AuthSession，但 `access.line.me` 空白頁自行收起且未抵達 callback
 - [x] 比對 V352 與 V353 iOS LINE redirect URI、AuthSession 啟動與 browser dismiss 順序，定位造成無反應的最小差異：Expo SDK 54 AuthSession 不相容將 `https` Universal Link 作為 iOS redirect URL
 - [x] 以最小化安全回退恢復可啟動的 LINE 登入，補齊 Vitest、TypeScript、iOS bundle 驗證：恢復原生 custom scheme，移除啟動前 dismiss，保留 V353 去重與成功後自動關閉保護
-- [ ] 僅在回歸通過並取得使用者明確確認後，發布 V354 production OTA 並重新執行 build 13 iPhone／iPad 真機測試
+- [x] 依使用者確認發布 V354 production OTA group `44879aa1-997b-4dd6-899c-9d1817595596`；核對 production branch、runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`
+- [ ] 於 TestFlight build 13 iPhone／iPad 完整關閉後重新開啟兩次，驗收 LINE 登入與已登入帳戶 LINE 綁定都可啟動、無重試且授權頁立即自動關閉回 App
