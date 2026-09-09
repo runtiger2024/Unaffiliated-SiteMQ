@@ -116,6 +116,14 @@ V353 修復將 iOS LINE 登入／綁定的 handoff redirect 改為既有 Associa
 
 使用者授權後，正式 Render deploy `dep-dagjj70u01pc73863g1g` 已以 checkpoint commit `dbc241173d720f4367fbb626c0bedf0a9e973d39` 完成並進入 `live`。`https://runpiggy-api.onrender.com/api/health` 與 `https://run-piggy.com/api/health` 皆回傳 HTTP 200 與 `environment: production`。V353 已發布至公開 `production` branch，OTA group 為 `004bc7a2-8c85-4937-b857-038767616432`、runtime `0.1.0`；iOS update ID 為 `01a085cd-1427-74c3-a19d-87c7fa6def45`，Android update ID 為 `01a085cd-1427-78d6-b569-c6013417eafd`。EAS 唯讀核對確認 branch 為 `production`，發布命令明確帶入正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。下一步僅為 TestFlight build 13 真機驗收；不建立新 binary、不重新提交 Apple 審查。
 
+## V354：V353 OTA 後 iOS LINE AuthSession 啟動回歸
+
+使用者最新錄影顯示，按下 LINE 登入後 App 能取得授權 URL、顯示 iOS「小跑豬想要使用 line.me 登入」同意框，並短暫開啟 `access.line.me`；但空白授權頁隨即自行收起，未出現 `run-piggy.com` 或任何 callback，最後回到登入頁並顯示登入失敗。正式 Render 也只記錄多次 `[LINE App OAuth] Authorization started`，未記錄相應的 LINE callback，證明啟動端點與 state 建立正常，失敗位於 iOS 認證工作階段期待回呼的相容性層。
+
+V353 相對 V352 的關鍵差異是將 `openAuthSessionAsync` 的 iOS `redirectUrl` 從 `com.runpiggy.client://auth/complete` 改成 `https://run-piggy.com/line-auth/complete`。本專案採用 Expo SDK 54；其官方文件明確規定 iOS `ASWebAuthenticationSession` 的 redirect URI 必須使用 app.json 已註冊 scheme，而非 `https`。因此 Universal Link 不可作為本 SDK 54 AuthSession 的主回呼。V354 將以最小化回退方式恢復 iOS custom-scheme AuthSession；Universal Link route、Associated Domains 與 V353 的同 code 去重／AuthSession 關閉修復仍保留為非主路徑相容保護。[5]
+
+V354 已完成最小化修復：`lineAppAuthRedirectUri` 回復為 iOS `com.runpiggy.client://auth/complete`／Android `piggy://auth/complete`；登入和 LINE 綁定在 `openAuthSessionAsync` 前不再呼叫無作用的 session dismiss；成功 callback 後的 `dismissOAuthBrowser`、iOS 不設第二個 `Linking` listener、同 code completion promise、Universal Link fallback route 與 server TypeError 單次 retry 均維持。行動端 V343／V353／V354 Vitest 3 檔 7 項通過、TypeScript 通過、iOS JavaScript/Hermes bundle 匯出成功。沒有新的 server 程式變更，故不需再次部署 API；待使用者確認才發布 V354 production OTA。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
@@ -131,3 +139,5 @@ V353 修復將 iOS LINE 登入／綁定的 handoff redirect 改為既有 Associa
 [3] [LINE Developers: Using universal links](https://developers.line.biz/en/docs/line-login-sdks/ios-sdk/swift/universal-links-support/)
 
 [4] [Expo: WebBrowser API](https://docs.expo.dev/versions/latest/sdk/webbrowser/)
+
+[5] [Expo SDK 54: WebBrowser API](https://docs.expo.dev/versions/v54.0.0/sdk/webbrowser/)
