@@ -114,6 +114,8 @@ V353 修復將 iOS LINE 登入／綁定的 handoff redirect 改為既有 Associa
 
 驗證結果：行動端 V343／V353 Vitest 2 檔 5 項通過；服務端 V353 Vitest 1 檔 2 項通過；行動端與服務端 TypeScript 均通過；iOS JavaScript/Hermes bundle 匯出成功。無資料庫遷移、無 entitlement／原生設定變更。待使用者確認後，才部署正式 API 的單次 token transport retry 並發布新的 production OTA 進行 build 13 真機複測。[4]
 
+使用者授權後，正式 Render deploy `dep-dagjj70u01pc73863g1g` 已以 checkpoint commit `dbc241173d720f4367fbb626c0bedf0a9e973d39` 完成並進入 `live`。`https://runpiggy-api.onrender.com/api/health` 與 `https://run-piggy.com/api/health` 皆回傳 HTTP 200 與 `environment: production`。V353 已發布至公開 `production` branch，OTA group 為 `004bc7a2-8c85-4937-b857-038767616432`、runtime `0.1.0`；iOS update ID 為 `01a085cd-1427-74c3-a19d-87c7fa6def45`，Android update ID 為 `01a085cd-1427-78d6-b569-c6013417eafd`。EAS 唯讀核對確認 branch 為 `production`，發布命令明確帶入正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。下一步僅為 TestFlight build 13 真機驗收；不建立新 binary、不重新提交 Apple 審查。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。

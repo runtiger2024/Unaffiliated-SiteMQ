@@ -3573,4 +3573,5 @@
 - [x] 分析使用者提供的兩支 build 13 真機錄影，逐段標記 LINE 授權、WebBrowser、App callback、token 交換與登入頁殘留的時序：兩支均多次停留 `access.line.me`／`run-piggy.com`，且成功登入前授權頁仍保持可見
 - [x] 對照正式 client／server 的 LINE OAuth callback 與 handoff 記錄，定位造成間歇需重試及授權頁未自動關閉的實際競態或失敗路徑：iOS `Linking` listener 與 AuthSession／Router 競爭；Render 同時記錄舊 state 回呼與 token_exchange TypeError
 - [x] 實作針對根因的穩定登入與瀏覽器自動關閉修復，補齊 Vitest、TypeScript、iOS bundle 驗證：iOS Universal Link completion、同 code promise、ASWebAuthenticationSession dismiss、LINE 綁定去重與服務端單次 transport retry 均已完成
-- [ ] 僅在回歸通過並取得使用者明確確認後，部署正式 API、發布 production OTA 並於 build 13 iPhone／iPad 真機複測
+- [x] 依使用者確認部署正式 API（Render `dep-dagjj70u01pc73863g1g` live、正式 health HTTP 200）並發布 production OTA group `004bc7a2-8c85-4937-b857-038767616432`；核對 runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`
+- [ ] 於 TestFlight build 13 iPhone／iPad 完整關閉後重新開啟兩次，驗收 LINE 登入與已登入帳戶 LINE 綁定都不需重試、授權頁會立即自動關閉並回到 App
