@@ -32,7 +32,7 @@ Apple 明確建議 Universal Links 優先於 custom URL schemes；LINE 的 iOS �
 1. 在 `run-piggy.com` 提供 `/.well-known/apple-app-site-association`，內容綁定 Team ID `V2NGGZ65S8`、bundle ID `com.runpiggy.client` 與限定的 `/line-auth/*` 路徑。
 2. 在 iOS app 加入 `applinks:run-piggy.com` Associated Domains entitlement，並新增受單次 OAuth code 保護的 Universal Link handler。
 3. 將原生 App LINE OAuth completion 導向 `https://run-piggy.com/line-auth/complete`，而非由網站呼叫 custom URL scheme；保留目前 custom scheme 作為相容 fallback，且不讓 URL 直接攜帶 app token。
-4. 在 LINE Developers Console 將同一個 Universal Link 設定為小跑豬 client channel 的 iOS universal link。
+4. 保持 LINE Developers Console 現有的 HTTPS callback `https://run-piggy.com/api/line/callback`；Universal Link 是伺服器完成 LINE token exchange 後的第二段安全跳轉，不是 LINE OAuth provider callback，因此不需要改動 LINE channel 設定。
 
 此修復會新增 iOS Associated Domains entitlement，**不能只靠 OTA**；必須完成新 iOS binary 並重新送審。Android 不需要新的商店版本。
 
@@ -55,6 +55,7 @@ Apple 明確建議 Universal Links 優先於 custom URL schemes；LINE 的 iOS �
 | 行動端完整 Vitest | 3 檔、9 項通過。 |
 | 後端與行動端 TypeScript | 均通過。 |
 | iOS JavaScript bundle 匯出與 Expo 解析設定 | 通過，設定已解析出 `applinks:run-piggy.com`。 |
+| 正式網域 AASA 實測 | V343 Render deploy 已 live；兩個標準路徑均為 HTTP 200、`application/json`，且無 redirect。 |
 
 ## build 11 處置
 
@@ -64,11 +65,9 @@ build 11 缺少 Associated Domains entitlement，安裝後無法驗證 Universal
 
 ## 目前待核對項目
 
-- LINE Developers Console 中 Universal Link 欄位的現況。
-- `run-piggy.com` 前端服務對 AASA JSON 的無重新導向與正確 Content-Type 發布。
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
 
-2026-09-09 的唯讀 Console 核對被 LINE Business ID 登入頁阻擋，尚未取得 channel `2008848533` 的 iOS Universal Link 現況。此登入阻礙不影響已確認的 AASA 缺失與原生 Associated Domains 修復必要性。
+2026-09-09 的唯讀 Console 核對被 LINE Business ID 登入頁阻擋。後續確認目前架構保留既有 LINE HTTPS callback，Universal Link 僅由小跑豬伺服器在完成授權後回跳，因此不需要改動 LINE Console；此登入阻礙不再是發布前依賴。
 
 ## References
 
