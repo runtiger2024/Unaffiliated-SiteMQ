@@ -92,6 +92,14 @@ build 13 已於 2026-09-09 上傳至 App Store Connect，build ID `324faec2-d3bb
 
 使用者已於 2026-09-09 在 LINE Developers Console 儲存 iOS universal link `https://run-piggy.com/line-auth/complete`。V348 client JavaScript 修復已發布至公開 `production` OTA group `897da578-7c83-4121-bbab-2e0f38a141c0`，適用 runtime `0.1.0` 的 iOS／Android，並明確使用正式 API、`staging=false`。build 13 重新開啟後可接收此更新；待 iPhone／iPad 真機複測後再決定下一個 Apple binary。
 
+## V352：需手動重新整理才登入與授權頁未自動關閉
+
+V348 OTA 後的最新三次登入錄影顯示，前兩次 LINE 授權完成後尚未取得 App login token；第三次在網站手動重新整理後才完成交換，且 `access.line.me` 授權頁仍覆蓋在已登入 App 上。這是回呼競態：Universal Link／custom scheme 可能在 `openAuthSessionAsync` resolve 前交給 Expo Router，或 resolve 後再被 Router 重複接收；原有程式沒有統一完成鎖與主動關閉殘留瀏覽器。
+
+修復在登入頁建立單一 `finishLineCallback`：以 code 作為去重鎖，同時接收 `Linking` event 與 `openAuthSessionAsync` result；取得單次 code 後先呼叫 `WebBrowser.dismissBrowser()`，再交換 token 並立即 `router.replace()` 導向 Email 補件或首頁。`/line-auth/complete`、`/auth/complete` 與會員 LINE 綁定亦在成功交換前關閉瀏覽器。因此使用者不需重新整理，成功時 LINE／Safari 授權頁會自動消失。
+
+驗證結果：行動端完整 Vitest 3 檔 9 項通過、TypeScript 通過、iOS JavaScript bundle 匯出成功並產生 Hermes bundle 與 metadata。此項為 JavaScript 回呼與 UI state 修復，與已安裝 build 13 相容，可由 production OTA 提供真機複測；在真機確認前不建立新的 Apple binary。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
