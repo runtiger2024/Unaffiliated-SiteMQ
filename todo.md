@@ -3567,18 +3567,25 @@
 - [x] 分析使用者提供的三次 build 13 LINE 登入錄影，定位前兩次失敗、第三次重新整理後成功及登入介面未自動關閉的實際時序：Router、Linking event 與認證工作階段 result 未協調，導致單次 code 交換延遲或重複處理
 - [x] 修正 OAuth callback、單次 code 交換與 WebBrowser／App state 同步，使登入成功時自動進入 App 並關閉授權介面：以 code 去重鎖統一處理 event/result，先 dismiss browser 再交換 token 與 router replace；LINE 綁定同步修復
 - [x] 完成 V352 回歸並發布公開 production OTA group `accdf166-41d6-472e-9387-d5c4a22056f1`；唯讀核對 production branch、runtime 0.1.0、iOS/Android updates、正式 API 與 `staging=false`
-- [ ] 使用 build 13 於 iPhone／iPad 重新開啟 App 後，驗收 LINE 登入與已登入帳戶 LINE 綁定均不需手動重新整理、且授權頁會自動關閉並回到 App
+- [x] 使用 build 13 於 iPhone／iPad 重新開啟 App 後，驗收 LINE 登入與已登入帳戶 LINE 綁定均不需手動重新整理、且授權頁會自動關閉並回到 App；後續 V354 真機結果由使用者確認可正常使用
 
 ## V353 V352 OTA 真機間歇 LINE 登入失敗
 - [x] 分析使用者提供的兩支 build 13 真機錄影，逐段標記 LINE 授權、WebBrowser、App callback、token 交換與登入頁殘留的時序：兩支均多次停留 `access.line.me`／`run-piggy.com`，且成功登入前授權頁仍保持可見
 - [x] 對照正式 client／server 的 LINE OAuth callback 與 handoff 記錄，定位造成間歇需重試及授權頁未自動關閉的實際競態或失敗路徑：iOS `Linking` listener 與 AuthSession／Router 競爭；Render 同時記錄舊 state 回呼與 token_exchange TypeError
 - [x] 實作針對根因的穩定登入與瀏覽器自動關閉修復，補齊 Vitest、TypeScript、iOS bundle 驗證：iOS Universal Link completion、同 code promise、ASWebAuthenticationSession dismiss、LINE 綁定去重與服務端單次 transport retry 均已完成
 - [x] 依使用者確認部署正式 API（Render `dep-dagjj70u01pc73863g1g` live、正式 health HTTP 200）並發布 production OTA group `004bc7a2-8c85-4937-b857-038767616432`；核對 runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`
-- [ ] 於 TestFlight build 13 iPhone／iPad 完整關閉後重新開啟兩次，驗收 LINE 登入與已登入帳戶 LINE 綁定都不需重試、授權頁會立即自動關閉並回到 App
+- [x] 於 TestFlight build 13 iPhone／iPad 完整關閉後重新開啟兩次，驗收 LINE 登入與已登入帳戶 LINE 綁定都不需重試、授權頁會立即自動關閉並回到 App；最終由 V354 真機結果確認可正常使用
 
 ## V354 V353 OTA iOS LINE 按鈕無反應阻斷性回歸
 - [x] 分析使用者提供的 V353 build 13 真機錄影，確認點擊 LINE 按鈕後已成功取得授權 URL、啟動 AuthSession，但 `access.line.me` 空白頁自行收起且未抵達 callback
 - [x] 比對 V352 與 V353 iOS LINE redirect URI、AuthSession 啟動與 browser dismiss 順序，定位造成無反應的最小差異：Expo SDK 54 AuthSession 不相容將 `https` Universal Link 作為 iOS redirect URL
 - [x] 以最小化安全回退恢復可啟動的 LINE 登入，補齊 Vitest、TypeScript、iOS bundle 驗證：恢復原生 custom scheme，移除啟動前 dismiss，保留 V353 去重與成功後自動關閉保護
 - [x] 依使用者確認發布 V354 production OTA group `44879aa1-997b-4dd6-899c-9d1817595596`；核對 production branch、runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`
-- [ ] 於 TestFlight build 13 iPhone／iPad 完整關閉後重新開啟兩次，驗收 LINE 登入與已登入帳戶 LINE 綁定都可啟動、無重試且授權頁立即自動關閉回 App
+- [x] 於 TestFlight build 13 iPhone／iPad 完整關閉後重新開啟兩次，驗收 LINE 登入與已登入帳戶 LINE 綁定都可啟動、無重試且授權頁立即自動關閉回 App；使用者確認「可以沒問題了」
+
+## V355 iOS production binary 與 Apple 審查準備
+- [x] 稽核 production build 設定、Bundle ID、Associated Domains、簽章與正式 API／staging 設定：com.runpiggy.client、applinks:run-piggy.com、正式 API、staging=false、production channel 與本機受保護簽章均符合
+- [x] 建立新的 iOS production binary build 14（EAS `41c0c204-9a3f-4121-8ac5-c4f4e830d72b`），核對 IPA metadata、entitlements 與用途說明：IPA 完整、Associated Domains 存在、無 NSMicrophoneUsageDescription
+- [x] 上傳 build 14 至 App Store Connect，確認 Apple build `d6007d69-41aa-4e1a-890c-7a4da28d2775` 的 TestFlight processing state 為 VALID、未過期
+- [ ] 在 TestFlight 安裝 build 14 進行 iPhone／iPad LINE 登入與 LINE 綁定快速 smoke test
+- [ ] 準備 LINE 登入修正說明；取得使用者最終確認前，不選取 build、不重新提交 Apple App Review

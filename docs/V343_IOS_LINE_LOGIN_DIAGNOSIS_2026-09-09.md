@@ -126,6 +126,16 @@ V354 已完成最小化修復：`lineAppAuthRedirectUri` 回復為 iOS `com.runp
 
 使用者授權後，V354 已發布至公開 `production` branch，OTA group 為 `44879aa1-997b-4dd6-899c-9d1817595596`，runtime 為 `0.1.0`；iOS update ID 為 `01a085dd-804c-7333-b7ca-fa2f65204c10`，Android update ID 為 `01a085dd-804c-78c5-8ec9-60b110b0244c`。EAS 唯讀核對確認最新更新在 `production` branch，發布命令明確指定正式 API `https://runpiggy-api.onrender.com` 與 `EXPO_PUBLIC_STAGING_MODE=false`。無 API 部署、無新 iOS binary、無 Apple 審查動作。
 
+## V355：iOS production binary 與 App Store Connect 上傳
+
+使用者確認 V354 build 13 真機 LINE 流程恢復後，已授權建立新的 iOS production binary 並上傳 App Store Connect，但尚未授權選取 build 或重新送審。發行前稽核確認 production profile 使用 `com.runpiggy.client`、`applinks:run-piggy.com`、正式 API、`staging=false`、local signing 與 production channel。EAS 由遠端版本來源將 build number 自動由 13 遞增為 14。
+
+iOS `0.1.0 (14)` EAS build `41c0c204-9a3f-4121-8ac5-c4f4e830d72b` 已完成。IPA 完整性驗證通過；封裝包含 `com.runpiggy.client`、相機／相簿用途說明、Associated Domains entitlement，且無 `NSMicrophoneUsageDescription`。已透過 App Store Connect API key 上傳；Apple build ID `d6007d69-41aa-4e1a-890c-7a4da28d2775` 的 processing state 為 `VALID`、未過期。尚未選取此 build、未建立或修改 review submission、未重新送 Apple App Review。
+
+建議送審說明草稿：
+
+> Resolved the LINE sign-in flow on iPhone and iPad. The app now uses the registered native callback required by iOS authentication sessions, deduplicates the one-time authorization handoff, and automatically returns to the app after successful LINE authentication. The flow was validated through TestFlight OTA testing. The app continues to provide in-app account deletion and unauthenticated access to service information.
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
