@@ -3566,4 +3566,5 @@
 ## V352 LINE 登入手動重新整理與授權介面未關閉
 - [x] 分析使用者提供的三次 build 13 LINE 登入錄影，定位前兩次失敗、第三次重新整理後成功及登入介面未自動關閉的實際時序：Router、Linking event 與認證工作階段 result 未協調，導致單次 code 交換延遲或重複處理
 - [x] 修正 OAuth callback、單次 code 交換與 WebBrowser／App state 同步，使登入成功時自動進入 App 並關閉授權介面：以 code 去重鎖統一處理 event/result，先 dismiss browser 再交換 token 與 router replace；LINE 綁定同步修復
-- [ ] 補齊 V352 回歸、發布真機複測 OTA，驗證不再需要手動重新整理且登入畫面會自動消失
+- [x] 完成 V352 回歸並發布公開 production OTA group `accdf166-41d6-472e-9387-d5c4a22056f1`；唯讀核對 production branch、runtime 0.1.0、iOS/Android updates、正式 API 與 `staging=false`
+- [ ] 使用 build 13 於 iPhone／iPad 重新開啟 App 後，驗收 LINE 登入與已登入帳戶 LINE 綁定均不需手動重新整理、且授權頁會自動關閉並回到 App

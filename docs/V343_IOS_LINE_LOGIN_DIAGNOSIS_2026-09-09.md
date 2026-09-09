@@ -100,6 +100,8 @@ V348 OTA 後的最新三次登入錄影顯示，前兩次 LINE 授權完成後�
 
 驗證結果：行動端完整 Vitest 3 檔 9 項通過、TypeScript 通過、iOS JavaScript bundle 匯出成功並產生 Hermes bundle 與 metadata。此項為 JavaScript 回呼與 UI state 修復，與已安裝 build 13 相容，可由 production OTA 提供真機複測；在真機確認前不建立新的 Apple binary。
 
+使用者授權後，V352 已發布到公開 `production` branch，OTA group 為 `accdf166-41d6-472e-9387-d5c4a22056f1`，runtime version 為 `0.1.0`，適用 iOS 與 Android。EAS 唯讀核對確認 branch 為 `production`、未回退內嵌版本；iOS update ID 為 `01a085ab-15ea-7fd5-b88f-6a72a0e16f75`，Android update ID 為 `01a085ab-15ea-768c-afdb-12aac74f1c51`。發布命令明確帶入正式 API `https://runpiggy-api.onrender.com` 與 `EXPO_PUBLIC_STAGING_MODE=false`。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
