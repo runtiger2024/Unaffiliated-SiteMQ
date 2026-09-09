@@ -47,5 +47,15 @@ Apple 於 2026-08-24 針對 iOS 1.0 build 7 提出三項意見。本版修復僅
 
 ## 尚待外部操作
 
-1. 經送審前確認後，上傳 iOS build 11 至 App Store Connect。
+既有 App Store Connect key `4PFK8BR4LP`（App Manager）的私密 `.p8` 檔已遺失，Apple 不支援重新下載既有 key。因此已取得建立替代 key 的明確授權；已建立 `Run Piggy Build 11 Upload`（key ID `5522GDM2W7`、App Manager），其一次性私密檔下載已觸發，待本機檔案驗證後才使用。新 key 將只用於上傳 build 11、選取送審版本及讀取審查狀態，私密檔僅會保存在受保護本機簽章目錄且不提交版本庫。
+
+1. 建立並下載替代 App Store Connect API key，再上傳 iOS build 11。
 2. 等待 Apple 處理為有效 build，選取 build 11，附上三項修正說明並重新送交 App Review。
+
+build 11 已成功上傳並在 App Store Connect 處理為 `VALID`。iOS 1.0 已選取 build 11，且既有審查備註已追加 Google 登入、App 內自助帳戶刪除與未登入公開服務資訊三項修正說明。App Store Connect API 對此既有 submission 僅允許刪除、拒絕 `CREATE appStoreVersionSubmissions`，因此重新送審將使用既有 App Store Connect 網頁提交介面完成。
+
+在既有網頁 submission 中，build 11 已顯示為提交項目，但「Resubmit to App Review」控制項目前被 App Store Connect 停用。下一步將只檢查 iOS 1.0 的必填審查資料與隱私聲明，確認是否有阻擋提交的缺項；不會修改資料以外的商店資源。
+
+iOS 1.0 編輯頁的「Update Review」已啟動處理，正式將 build 11 與更新後審查說明同步到既有 submission；待 App Store Connect 處理完成後，將再次核對「Resubmit to App Review」是否解除停用。
+
+App Store Connect 已於 2026-09-09 03:13 顯示 iOS 1.0 build 11 為 **Waiting for Review**。既有 submission `5a1f91d4-af7b-4870-bcca-8b31161287c5` 已重新送交 Apple；Apple 後續可能改為 In Review、Accepted／Ready for Distribution，或提出新的具體意見。此時不應撤回送審或更換 build。
