@@ -3538,3 +3538,27 @@
 - [x] 依使用者確認在 Apple Developer 只對 `com.runpiggy.client` 啟用 Associated Domains capability
 - [x] 重新產生、下載並匯入只供小跑豬使用的 V345 App Store Provisioning Profile，取代不含 `com.apple.developer.associated-domains` 的 V342 描述檔
 - [x] 重新執行 iOS build，確認 Xcode 簽章通過 Associated Domains entitlement 驗證；有效產物為 iOS 1.0 build 13
+
+## V346 build 13 TestFlight 真機驗收
+- [x] 依使用者確認上傳 iOS build 13 至 App Store Connect／TestFlight；build ID `324faec2-d3bb-44a3-8ba8-71d139a6899d` 已為 VALID，可供內部 iPhone／iPad 安裝測試
+- [ ] 使用 build 13 驗收 LINE 登入與 LINE 綁定回呼，確認不再出現網站要求開啟 App 的 custom-scheme 提示
+- [ ] 僅在真機驗收通過後選取 build 13 並重新提交 Apple App Review
+
+## V347 build 13 Universal Link 未回 App
+- [x] 分析使用者提供的 build 13 完整錄影，定位 LINE 授權後網站錯誤、網頁版登入成功與 Universal Link 未觸發的確切階段：LINE Console 的 iOS universal link 空白，Chrome 落入 `/line-auth/complete` 網站 404，手動 custom-scheme 回呼已 state_expired
+- [x] 核對 iOS AASA、Universal Link path、Safari／LINE 外部瀏覽器與伺服器 completion 回應，建立不依賴使用者手動切換的安全回 App 修復：採 LINE Console Universal Link + `openAuthSessionAsync` custom-scheme 攔截的雙層模式
+- [ ] 補齊 V347 回歸測試、建立替代 TestFlight 版本並完成 iPhone／iPad LINE 登入、LINE 綁定驗收後再重新送審
+
+## V348 LINE Console Universal Link 與回呼修復
+- [ ] 將 LINE Developers iOS universal link 設定為 `https://run-piggy.com/line-auth/complete`，與 AASA 與 `applinks:run-piggy.com` entitlement 完全一致
+- [x] 修正 iOS LINE 登入與綁定改用 `openAuthSessionAsync` 攔截已註冊 custom-scheme callback，並新增 `auth/complete` 回呼頁作為瀏覽器／手動開啟 fallback
+- [x] 補齊 V348 單元、完整行動端、TypeScript 與 iOS bundle 驗證；待 LINE Console 寫入、OTA／替代 TestFlight 真機驗收，確認不再落入網站 404、網頁版登入或 state_expired
+
+## V349 已授權 LINE Console 寫入
+- [x] 依使用者確認將 channel 2008848533 的 iOS universal link 寫入 `https://run-piggy.com/line-auth/complete`，使用者截圖已確認設定已儲存
+
+## V350 已儲存 LINE Universal Link 的 OTA 複測
+- [x] 記錄使用者已儲存 LINE channel 2008848533 的 iOS universal link `https://run-piggy.com/line-auth/complete`，並發布 V348 client production OTA group `897da578-7c83-4121-bbab-2e0f38a141c0` 供 build 13 iPhone／iPad LINE 複測
+
+## V351 已授權 V348 production OTA
+- [x] 依使用者確認發布 V348 client 至公開 production OTA，並核對 runtime 0.1.0、正式 API 與 `staging=false`

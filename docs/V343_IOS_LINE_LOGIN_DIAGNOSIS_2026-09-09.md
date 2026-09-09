@@ -75,6 +75,23 @@ V345 profile 已下載、以受保護檔案權限匯入 EAS local credentials，
 
 build 13 已完成。唯讀解開 IPA 後確認：Bundle ID 為 `com.runpiggy.client`、app version 為 `0.1.0`、嵌入描述檔包含 Associated Domains、相機與相簿用途文字仍存在、`NSMicrophoneUsageDescription` 不存在。build 13 尚未上傳至 App Store Connect；下一步是上傳至 TestFlight，完成 iPhone／iPad LINE 登入與 LINE 綁定真機驗收後才重新送審。
 
+build 13 已於 2026-09-09 上傳至 App Store Connect，build ID `324faec2-d3bb-44a3-8ba8-71d139a6899d`，處理狀態為 **VALID**。它已可供具內部 TestFlight 存取權的團隊成員安裝驗收；尚未選取為 App Store 送審版本，也未公開發布。
+
+## V347／V348：build 13 真機錄影的修正結論
+
+使用者提供的 build 13 錄影證實先前 Universal Link 導入並未完成：LINE 授權後在 Chrome 開啟 `run-piggy.com`，網站對 `/line-auth/complete` 呈現 SPA 404；使用者手動允許 custom scheme 時，先前 OAuth state 已被延遲流程耗盡，最後進入 `com.runpiggy.client://auth/complete?...error=state_expired` 的 Expo Router `Unmatched Route`。
+
+使用者提供的 LINE Developers Console 截圖補足關鍵外部設定：iOS Bundle ID `com.runpiggy.client` 正確，**iOS universal link 欄位為空白**。LINE 官方文件指出，若要讓 LINE 優先以 Universal Link 開啟 iOS App，必須同時完成 AASA、Associated Domains、LINE Console Universal Link 與 App 端回呼處理。[3]
+
+因此採取雙層修復：
+
+1. 保留 AASA 與 Associated Domains，並將 LINE Console 的 iOS universal link 設為 `https://run-piggy.com/line-auth/complete`，讓 LINE app-to-app 流程可優先辨識小跑豬。
+2. iOS LINE 登入與綁定一律回到已嵌入 build 的 `com.runpiggy.client://auth/complete`，由 `openAuthSessionAsync` 在認證工作階段直接攔截一次性 code；新增 `/auth/complete` fallback，避免使用者在認證工作階段外開啟 callback 時再落入 `Unmatched Route`。不再讓 HTTPS Universal Link 成為唯一登入 completion 依賴。
+
+已完成行動端驗證：V343 callback 契約 2 項、行動端完整 Vitest 3 檔 9 項、TypeScript 與 iOS JavaScript bundle 匯出均通過。尚待 LINE Console 寫入、正式 client OTA 與真機驗收；為讓 Apple 審查可直接驗證程式碼，真機通過後仍需建立新的 iOS binary。
+
+使用者已於 2026-09-09 在 LINE Developers Console 儲存 iOS universal link `https://run-piggy.com/line-auth/complete`。V348 client JavaScript 修復已發布至公開 `production` OTA group `897da578-7c83-4121-bbab-2e0f38a141c0`，適用 runtime `0.1.0` 的 iOS／Android，並明確使用正式 API、`staging=false`。build 13 重新開啟後可接收此更新；待 iPhone／iPad 真機複測後再決定下一個 Apple binary。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。
@@ -86,3 +103,5 @@ build 13 已完成。唯讀解開 IPA 後確認：Bundle ID 為 `com.runpiggy.cl
 [1] [Apple: Defining a custom URL scheme for your app](https://developer.apple.com/documentation/xcode/defining-a-custom-url-scheme-for-your-app)
 
 [2] [LINE Developers: Using universal links](https://developers.line.biz/en/docs/line-login-sdks/ios-sdk/swift/universal-links-support/)
+
+[3] [LINE Developers: Using universal links](https://developers.line.biz/en/docs/line-login-sdks/ios-sdk/swift/universal-links-support/)
