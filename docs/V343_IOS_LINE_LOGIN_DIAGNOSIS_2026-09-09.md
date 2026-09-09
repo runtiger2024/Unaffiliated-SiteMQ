@@ -136,6 +136,8 @@ iOS `0.1.0 (14)` EAS build `41c0c204-9a3f-4121-8ac5-c4f4e830d72b` 已完成。IP
 
 > Resolved the LINE sign-in flow on iPhone and iPad. The app now uses the registered native callback required by iOS authentication sessions, deduplicates the one-time authorization handoff, and automatically returns to the app after successful LINE authentication. The flow was validated through TestFlight OTA testing. The app continues to provide in-app account deletion and unauthenticated access to service information.
 
+使用者在 build 14 TestFlight iPhone／iPad LINE 登入與 LINE 綁定 smoke test 通過後，明確授權重新送審。App Store Connect 已選取 build `d6007d69-41aa-4e1a-890c-7a4da28d2775`，並在既有 App Review notes 保留先前 build 7／11 修正說明的前提下追加 build 14 LINE 修正說明。以 Apple 現行 Review Submissions API 建立並送出 submission `93806178-7f42-4532-bbcb-f6ad6f3a0f34`；唯讀核對 iOS 1.0 App Store version 與該 submission 均為 `WAITING_FOR_REVIEW`。Android 已上線版本及其商店版本未變更。
+
 ## 目前待核對項目
 
 - build 12 於真機 iPhone／iPad 的 LINE app login 回呼。

@@ -3587,5 +3587,5 @@
 - [x] 稽核 production build 設定、Bundle ID、Associated Domains、簽章與正式 API／staging 設定：com.runpiggy.client、applinks:run-piggy.com、正式 API、staging=false、production channel 與本機受保護簽章均符合
 - [x] 建立新的 iOS production binary build 14（EAS `41c0c204-9a3f-4121-8ac5-c4f4e830d72b`），核對 IPA metadata、entitlements 與用途說明：IPA 完整、Associated Domains 存在、無 NSMicrophoneUsageDescription
 - [x] 上傳 build 14 至 App Store Connect，確認 Apple build `d6007d69-41aa-4e1a-890c-7a4da28d2775` 的 TestFlight processing state 為 VALID、未過期
-- [ ] 在 TestFlight 安裝 build 14 進行 iPhone／iPad LINE 登入與 LINE 綁定快速 smoke test
-- [ ] 準備 LINE 登入修正說明；取得使用者最終確認前，不選取 build、不重新提交 Apple App Review
+- [x] 在 TestFlight 安裝 build 14 進行 iPhone／iPad LINE 登入與 LINE 綁定快速 smoke test：使用者確認「build 14 smoke test 通過」
+- [x] 依使用者最終確認，選取 build 14、填入 LINE 登入修正說明並重新提交 Apple App Review：iOS 1.0 與 Review Submission `93806178-7f42-4532-bbcb-f6ad6f3a0f34` 均為 WAITING_FOR_REVIEW
