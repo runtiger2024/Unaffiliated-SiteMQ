@@ -700,7 +700,7 @@ export const shipmentsRouter = router({
           title: "集運單狀態更新",
           message: `${SHIPMENT_STATUS_MESSAGES[input.status] ?? input.status}（${shipment.shipmentNo}）`,
           type: "SHIPMENT",
-          link: "/dashboard/shipments",
+          link: `/dashboard/shipments?shipmentId=${shipment.id}`,
         });
         const userRecord = usersById.get(shipment.userId);
         if (userRecord?.lineUserId) {

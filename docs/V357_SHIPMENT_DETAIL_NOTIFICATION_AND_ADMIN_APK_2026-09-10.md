@@ -55,3 +55,5 @@ V357 沒有改動 iOS／Android 原生設定、bundle identifier、權限、runt
 V357 已部署至 `runpiggy-api` 正式服務，Render deploy `dep-dah05q61egvs73c06l40` 為 live，且其 commit 為 `6f67f45961cc2c9f45ba24d519db750d0aa3957c`。`https://runpiggy-api.onrender.com/api/health` 與 `https://run-piggy.com/api/health` 皆回應 HTTP 200、`environment: production`；未登入請求 `/api/v1/shipments/1` 回應 HTTP 401，表示詳情仍受既有身份邊界保護。
 
 公開 client production OTA group 為 `3a75a4f8-2396-4c80-a122-7d4edee0f535`，branch 為 `production`、runtime 為 `0.1.0`、明確使用正式 API 與 `staging=false`。Android update ID 為 `01a088de-bf4a-7447-8f9b-fd455c60e5b0`，iOS update ID 為 `01a088de-bf4a-78c6-88b5-5499db78e014`。本次沒有建立 Android 商店 binary、沒有建立新的 iOS binary，且沒有變更或中斷 Apple build 14 的審查狀態。
+
+在發布後的通知生產端稽核中，補齊管理端批次集運狀態更新通知的 `shipmentId`；這讓狀態異動通知與建立／付款通知同樣直接開啟單筆詳情，而非只到集運列表。該服務端最小化修正已由 Render deploy `dep-dah09915efls73fe5vug` 發布為 live，並重新確認 `https://runpiggy-api.onrender.com/api/health` 為 HTTP 200。它只影響後續新建立的狀態通知，不需要再發布 client OTA 或新 binary。
