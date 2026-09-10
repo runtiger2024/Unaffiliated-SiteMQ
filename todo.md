@@ -3604,4 +3604,4 @@
 - [x] 補齊網頁、iOS、Android 的集運單詳細頁與由通知導向該頁的安全路由，確保已集運訂單不再只有摘要且保留無權限／資料不存在狀態
 - [x] 盤點通知類型與 payload，建立通知目標路由 mapping，讓包裹、集運、付款、公告等通知點擊後導向正確頁面並在無有效目標時安全退回通知中心
 - [x] 補齊服務端與行動端 Vitest、TypeScript、iOS／Android bundle 與網頁回歸驗證；完整服務端回歸僅因既有 `/home/ubuntu/piggy-admin-mobile` 原始碼缺失而失敗，V170／V357 與全行動端回歸均通過
-- [ ] 依使用者確認部署正式 API、發布 client production OTA，建立並稽核最新 Android 管理端 APK；明確記錄 iOS Apple Review／新 binary 是否受此修復影響
+- [x] 依使用者確認部署正式 API（Render `dep-dah05q61egvs73c06l40` live；正式 API／自訂網域 health 均 HTTP 200，未登入集運詳情為 HTTP 401）並發布 client production OTA group `3a75a4f8-2396-4c80-a122-7d4edee0f535`；核對 production branch、runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`。Android 管理端採既有已稽核 latest APK；不建立 Android 商店版本、不建立新 iOS binary，build 14 Apple 審查不受中斷

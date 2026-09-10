@@ -49,3 +49,9 @@
 V357 沒有改動 iOS／Android 原生設定、bundle identifier、權限、runtime 或商店 metadata。正式 API 部署後，網頁立即生效，已安裝的 iOS／Android 客戶端可由 `production` OTA 取得集運明細與通知導頁。
 
 目前 Apple 審查中的 iOS build 14 不包含 V357 的 UI 程式碼。V357 是純 JavaScript 與服務端資料展示更新，不需要為已安裝的 TestFlight build 14 另建 native binary；但若希望 Apple 本輪也審查這一批新增介面，則必須在 build 14 的審查結果出來後依情況建立新的 iOS binary，不能把 OTA 當成 Apple binary 的替代品。本輪不應自行撤回或中斷已送出的 build 14 審查。
+
+## 正式發布證據
+
+V357 已部署至 `runpiggy-api` 正式服務，Render deploy `dep-dah05q61egvs73c06l40` 為 live，且其 commit 為 `6f67f45961cc2c9f45ba24d519db750d0aa3957c`。`https://runpiggy-api.onrender.com/api/health` 與 `https://run-piggy.com/api/health` 皆回應 HTTP 200、`environment: production`；未登入請求 `/api/v1/shipments/1` 回應 HTTP 401，表示詳情仍受既有身份邊界保護。
+
+公開 client production OTA group 為 `3a75a4f8-2396-4c80-a122-7d4edee0f535`，branch 為 `production`、runtime 為 `0.1.0`、明確使用正式 API 與 `staging=false`。Android update ID 為 `01a088de-bf4a-7447-8f9b-fd455c60e5b0`，iOS update ID 為 `01a088de-bf4a-78c6-88b5-5499db78e014`。本次沒有建立 Android 商店 binary、沒有建立新的 iOS binary，且沒有變更或中斷 Apple build 14 的審查狀態。
