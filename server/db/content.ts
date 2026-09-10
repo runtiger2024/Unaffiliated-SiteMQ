@@ -15,6 +15,7 @@ import {
   contentReports,
 } from "../../drizzle/schema";
 import { getDb } from "./core";
+import { resolveNotificationLink } from "../services/notificationLinks";
 
 // ─── News ───
 export async function listPublishedNews(opts?: { page?: number; limit?: number }) {
@@ -563,7 +564,10 @@ export async function createNotification(data: {
 }) {
   const db = await getDb();
   if (!db) return;
-  await db.insert(notifications).values(data);
+  await db.insert(notifications).values({
+    ...data,
+    link: resolveNotificationLink(data.type, data.link),
+  });
 }
 
 export async function markNotificationRead(id: number, userId: number) {

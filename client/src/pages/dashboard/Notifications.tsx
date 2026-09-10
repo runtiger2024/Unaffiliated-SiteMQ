@@ -7,6 +7,12 @@ import { Bell, Loader2, CheckCheck } from "lucide-react";
 import { useState } from "react";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { useLocation } from "wouter";
+
+function notificationDestination(link?: string | null) {
+  const safeLink = link?.trim() ?? "";
+  return safeLink.startsWith("/dashboard/") && !safeLink.startsWith("//") ? safeLink : null;
+}
 
 export default function Notifications() {
   return <UserDashboardLayout><NotificationsContent /></UserDashboardLayout>;
@@ -15,6 +21,7 @@ export default function Notifications() {
 function NotificationsContent() {
   const { t } = useLanguage();
   const [page, setPage] = useState(1);
+  const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const { data, isLoading, isError, error, refetch } = trpc.notifications.list.useQuery({ page, limit: 20 });
 
@@ -32,6 +39,11 @@ function NotificationsContent() {
 
   const items = (data)?.data ?? [];
   const total = (data)?.total ?? 0;
+  const openNotification = (notification: { id: number; isRead: boolean; link?: string | null }) => {
+    if (!notification.isRead) markReadMutation.mutate({ id: notification.id });
+    const destination = notificationDestination(notification.link);
+    if (destination) navigate(destination);
+  };
 
   return (
     <div className="space-y-6">
@@ -70,7 +82,7 @@ function NotificationsContent() {
             <Card
               key={n.id}
               className={`cursor-pointer transition-colors ${!n.isRead ? "border-primary/30 bg-primary/5" : ""}`}
-              onClick={() => { if (!n.isRead) markReadMutation.mutate({ id: n.id }); }}
+              onClick={() => openNotification(n)}
             >
               <CardContent className="p-4">
                 <div className="flex items-start gap-3">
@@ -78,6 +90,7 @@ function NotificationsContent() {
                   <div className="flex-1">
                     <p className="font-medium text-sm">{n.title}</p>
                     <p className="text-sm text-muted-foreground mt-1">{n.message}</p>
+                    {notificationDestination(n.link) && <p className="text-xs text-primary font-medium mt-2">點擊查看相關紀錄</p>}
                     <p className="text-xs text-muted-foreground mt-2">
                       {formatDate(n.createdAt)}
                     </p>

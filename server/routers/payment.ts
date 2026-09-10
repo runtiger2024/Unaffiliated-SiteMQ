@@ -393,6 +393,7 @@ export const paymentRouter = router({
                   title: "集運單付款成功",
                   message: `集運單 ${shipment.shipmentNo} 豐收款付款成功，已確認付款，等待出貨安排。`,
                   type: "SHIPMENT",
+                  link: `/dashboard/shipments?shipmentId=${shipment.id}`,
                 });
               }
             }

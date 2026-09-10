@@ -109,6 +109,11 @@ function ShipmentsContent() {
       setShowDisclaimer(true);
       navigate("/dashboard/shipments", { replace: true });
     }
+    const shipmentId = Number(params.get("shipmentId"));
+    if (Number.isSafeInteger(shipmentId) && shipmentId > 0) {
+      setViewId(shipmentId);
+      navigate("/dashboard/shipments", { replace: true });
+    }
     // Handle payment gateway result redirect (ECPay / NewebPay)
     const paymentResult = params.get("payment");
     const gateway = params.get("gateway") ?? "";

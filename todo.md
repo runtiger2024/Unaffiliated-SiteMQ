@@ -3596,3 +3596,12 @@
 - [x] 建立單一正式功能旗標資料契約與管理端更新策略，使網頁及 Android 管理端任一變更皆同步影響 iOS／Android 客戶端：admin settings 在服務端合併 `feature_config` patch；客戶端全域 provider 重新同步、失敗保守關閉並保留服務端權限保護
 - [x] 補齊服務端與客戶端 Vitest，驗證錢包及所有受控模組在開關切換後正確隱藏、禁止進入並保留管理權限：服務端 2 檔 7 項、V356 client 2 項、完整 mobile 6 檔 16 項、雙端 TypeScript、iOS／Android bundle 均通過
 - [x] 依使用者確認部署正式 API（Render `dep-dagkli2d0e5s73ctgsf0` live、兩個正式 health 均 ok）並發布 production OTA group `25798c41-a165-400a-bdb7-27c0df6522d9`；核對 production branch、runtime 0.1.0、iOS／Android update ID、正式 API 與 `staging=false`，未建立新商店 binary
+
+## V357 集運單全明細、通知深連結與 Android 管理端 APK
+- [x] 稽核 Android 管理端目前 production-internal build／channel／runtime；確認最新可交付 `com.runpiggy.admin` APK 為 EAS build `f2b8829e-e3db-45af-a10d-2623c1ef34ef`，其開啟後取得 V330 production-internal OTA；本機舊管理端原始碼工作目錄已不存在，未以替代專案重建
+- [x] 盤點網頁、iOS、Android 客戶端及管理端已集運集運單的明細 API、欄位、權限與 UI；根因為既有 user-bound detail API 未被行動端 UI／通知 click 串接，而非集運資料遺失
+- [x] 設計並實作統一集運單 detail contract，涵蓋進度、包裹詳細規格／照片／商品連結、實重／材積、計費規則與費用明細、付款與物流資訊，並保留既有所有權保護
+- [x] 補齊網頁、iOS、Android 的集運單詳細頁與由通知導向該頁的安全路由，確保已集運訂單不再只有摘要且保留無權限／資料不存在狀態
+- [x] 盤點通知類型與 payload，建立通知目標路由 mapping，讓包裹、集運、付款、公告等通知點擊後導向正確頁面並在無有效目標時安全退回通知中心
+- [x] 補齊服務端與行動端 Vitest、TypeScript、iOS／Android bundle 與網頁回歸驗證；完整服務端回歸僅因既有 `/home/ubuntu/piggy-admin-mobile` 原始碼缺失而失敗，V170／V357 與全行動端回歸均通過
+- [ ] 依使用者確認部署正式 API、發布 client production OTA，建立並稽核最新 Android 管理端 APK；明確記錄 iOS Apple Review／新 binary 是否受此修復影響

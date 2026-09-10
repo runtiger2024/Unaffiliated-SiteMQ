@@ -96,6 +96,7 @@ async function handleSinopacSuccess(payment: any, amount: number, payToken: stri
           title: "集運單付款成功",
           message: `集運單 ${shipment.shipmentNo} 豐收款付款成功，已確認付款，等待出貨安排。`,
           type: "SHIPMENT",
+          link: `/dashboard/shipments?shipmentId=${shipment.id}`,
         });
         logger.info("Sinopac Success", `集運單 ${shipment.shipmentNo} 已更新為 PENDING`);
         autoIssueShipmentInvoice({

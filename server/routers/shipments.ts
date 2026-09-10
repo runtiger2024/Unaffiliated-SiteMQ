@@ -531,6 +531,7 @@ export const shipmentsRouter = router({
         title: "集運單已建立",
         message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付完成付款" : isNewebpay ? "請透過藍新金流完成付款" : "請完成付款"}`,
         type: "SHIPMENT",
+        link: `/dashboard/shipments?shipmentId=${id}`,
       });
 
       // 9. If TRANSFER payment, create payment record for invoice auto-issuance
