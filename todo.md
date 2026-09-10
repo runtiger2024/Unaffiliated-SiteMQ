@@ -3609,3 +3609,6 @@
 ## V358 審查狀態與跨平台完整性盤點
 - [x] 唯讀核對 Apple build 14／iOS 1.0 Review Submission 的最新審查狀態：build 14 為 VALID、未過期；iOS 1.0 與 Review Submission `93806178-7f42-4532-bbcb-f6ad6f3a0f34` 均為 WAITING_FOR_REVIEW
 - [x] 盤點網頁、iOS、Android 客戶端及 Android 管理端的功能完整性、可靠性、營運效率與安全缺口，建立 OTA／Android 管理端 APK／iOS 商店 binary 的優先級建議；完整結論見 `docs/V358_PRODUCT_COMPLETENESS_AND_RELEASE_ROADMAP_2026-09-10.md`
+
+## V359 審查期間優化項目確認
+- [x] 將後續跨平台優化內容逐項展開為使用情境、完成條件、影響平台、相依關係及 OTA／APK／iOS binary 發行方式，供使用者確認後依序實作；詳細清單見 `docs/V359_DETAILED_OPTIMIZATION_BACKLOG_2026-09-10.md`
