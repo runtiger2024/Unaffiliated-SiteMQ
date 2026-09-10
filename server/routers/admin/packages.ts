@@ -33,9 +33,33 @@ import {
   getUserById,
   listUsers,
   createActivityLog,
+  getSettingByKey,
 } from "../../db";
 import { findForecastedByTrackingNumber } from "../../db/packages";
 import { logger } from "../../utils/logger";
+import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../../services/billingCategories";
+
+async function assertConfiguredBillingCategory(category: string) {
+  const setting = await getSettingByKey("rates_config");
+  if (!isConfiguredBillingCategory(setting?.value, category)) {
+    const allowed = getBillingCategoryOptions(setting?.value).map((item) => item.name).join("、");
+    throw new TRPCError({ code: "BAD_REQUEST", message: `計價類別不存在或已停用，請選擇正式費率設定中的類別。可用類別：${allowed || "尚未設定"}` });
+  }
+}
+
+async function resolveBoxType(packageId: number, requestedType?: string) {
+  const pkg = await getPackageById(packageId);
+  if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+  if (pkg.status === "UNCLAIMED" || pkg.status === "PENDING_REVIEW" || !pkg.billingCategory) {
+    if (requestedType && requestedType !== "pending_review") {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "待認領或待計價審核包裹不可指定計價類別，請先完成認領審核" });
+    }
+    return "pending_review";
+  }
+  const resolved = requestedType ?? pkg.billingCategory;
+  await assertConfiguredBillingCategory(resolved);
+  return resolved;
+}
 
 export const packagesRouter = router({
   list: adminProcedure
@@ -277,13 +301,22 @@ export const packagesRouter = router({
         totalCalculatedFee: z.number().optional(),
         exceptionStatus: z.string().optional(),
         exceptionNote: z.string().optional(),
-        billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]).optional(),
+        billingCategory: z.string().min(1).max(64).optional(),
+        ownerChangeReason: z.string().trim().min(1).max(500).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, ...data } = input;
+      const { id, ownerChangeReason, ...data } = input;
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
-      const pkgBefore = data.status === "RECEIVED" ? await getPackageById(id) : null;
+      const pkgBefore = await getPackageById(id);
+      if (!pkgBefore) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      const isOwnerCorrection = data.userId !== undefined && data.userId !== pkgBefore.userId;
+      if (isOwnerCorrection) {
+        if (!ownerChangeReason?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "更正歸戶時必須填寫原因，並以會員編號或姓名搜尋確認會員" });
+        const targetUser = await getUserById(data.userId!);
+        if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "找不到指定會員，請以會員編號或姓名重新搜尋" });
+      }
+      if (data.billingCategory) await assertConfiguredBillingCategory(data.billingCategory);
       const wasNotReceived = pkgBefore?.status !== "RECEIVED";
       await updatePackage(id, data as any);
       // 若更新了 billingCategory，同步更新所有分箱的 type
@@ -299,7 +332,7 @@ export const packagesRouter = router({
       await createActivityLog({
         action: "UPDATE_PACKAGE",
         targetId: String(id),
-        details: JSON.stringify(data),
+        details: JSON.stringify({ ...data, ownerChangeReason: isOwnerCorrection ? ownerChangeReason?.trim() : undefined }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });
@@ -430,13 +463,14 @@ export const packagesRouter = router({
           width: z.number().positive().optional(),
           height: z.number().positive().optional(),
           weight: z.number().positive().optional(),
-          type: z.string().optional(),
+          type: z.string().max(64).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
         const existingBoxes = await listPackageBoxes(input.packageId);
         const boxNumber = input.boxNumber ?? existingBoxes.length + 1;
-        const id = await createPackageBox({ ...input, boxNumber, type: input.type ?? "general" } as any);
+        const type = await resolveBoxType(input.packageId, input.type);
+        const id = await createPackageBox({ ...input, boxNumber, type } as any);
         // 同步 arrivedBoxesJson（含 CBM 計算）
         await syncArrivedBoxesJson(input.packageId);
         await createActivityLog({
@@ -458,12 +492,13 @@ export const packagesRouter = router({
           width: z.number().positive().optional(),
           height: z.number().positive().optional(),
           weight: z.number().positive().optional(),
-          type: z.string().optional(),
+          type: z.string().max(64).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
         const { id, packageId, ...data } = input;
-        await updatePackageBox(id, data as any);
+        const type = await resolveBoxType(packageId, data.type);
+        await updatePackageBox(id, { ...data, type } as any);
         // 同步 arrivedBoxesJson（含 CBM 計算）
         await syncArrivedBoxesJson(packageId);
         await createActivityLog({
@@ -497,7 +532,7 @@ export const packagesRouter = router({
     .input(
       z.object({
         packageId: z.number(),
-        billingCategory: z.enum(["general", "special_a", "special_b", "special_c"]),
+        billingCategory: z.string().min(1).max(64),
         action: z.enum(["approve", "reject"]),
         rejectReason: z.string().max(500).optional(),
       }).superRefine((value, refinementCtx) => {
@@ -512,6 +547,7 @@ export const packagesRouter = router({
       if (pkg.status !== "PENDING_REVIEW")
         throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹不在待審核狀態" });
       if (input.action === "approve") {
+        await assertConfiguredBillingCategory(input.billingCategory);
         await updatePackage(input.packageId, {
           billingCategory: input.billingCategory,
           status: "ARRIVED",

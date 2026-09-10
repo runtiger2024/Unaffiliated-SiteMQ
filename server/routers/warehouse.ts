@@ -23,11 +23,24 @@ import {
   deletePackageBox,
   getAdminUsersWithLine,
   getUserPermissions,
+  getSettingByKey,
 } from "../db";
 import { getDb } from "../db";
 import { packages, users } from "../../drizzle/schema";
 import { eq, like, and, desc, gte, or } from "drizzle-orm";
 import { logger } from "../utils/logger";
+import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../services/billingCategories";
+
+async function assertConfiguredBillingCategory(category: string) {
+  const setting = await getSettingByKey("rates_config");
+  if (!isConfiguredBillingCategory(setting?.value, category)) {
+    const allowed = getBillingCategoryOptions(setting?.value).map((item) => item.name).join("、");
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `計價類別不存在或已停用，請重新載入正式費率設定後選擇。可用類別：${allowed || "尚未設定"}`,
+    });
+  }
+}
 
 // ─── 根據物流單號精確或模糊查找包裹（含會員資訊）───
 async function findPackageByTrackingNo(trackingNo: string) {
@@ -52,6 +65,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
       userEmail: users.email,
       userMemberNo: users.memberNo,
       userLineUserId: users.lineUserId,
+      billingCategory: packages.billingCategory,
     })
     .from(packages)
     .leftJoin(users, eq(packages.userId, users.id))
@@ -78,6 +92,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
       userEmail: users.email,
       userMemberNo: users.memberNo,
       userLineUserId: users.lineUserId,
+      billingCategory: packages.billingCategory,
     })
     .from(packages)
     .leftJoin(users, eq(packages.userId, users.id))
@@ -133,6 +148,7 @@ export const warehouseRouter = router({
           userName: pkg.userName ?? "未知會員",
           userEmail: pkg.userEmail ?? "",
           userMemberNo: pkg.userMemberNo ?? "",
+          billingCategory: pkg.billingCategory ?? "",
           shipmentId: pkg.shipmentId,
           warehouseRemark: pkg.warehouseRemark ?? "",
           arrivedBoxesJson: pkg.arrivedBoxesJson ?? [],
@@ -172,6 +188,7 @@ export const warehouseRouter = router({
           })
         ).optional(), // 分箱資訊（可選，入庫時填寫）
         userId: z.number().int().positive().optional(), // 指定/更改包裹主人（選填）
+        ownerChangeReason: z.string().trim().min(1).max(500).optional(),
         billingCategory: z.string().max(64).optional(), // 計價類別（選填）
       })
     )
@@ -184,6 +201,22 @@ export const warehouseRouter = router({
       const pkg = await getPackageById(input.packageId);
       if (!pkg) {
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到此包裹，請確認包裹 ID 是否正確" });
+      }
+
+      const isOwnerCorrection = input.userId !== undefined && input.userId !== pkg.userId;
+      if (isOwnerCorrection) {
+        if (!isFullAdmin) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "倉庫人員不得變更已預報包裹的歸戶會員" });
+        }
+        if (!input.ownerChangeReason?.trim()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "更正歸戶時必須填寫原因，請改由會員編號或姓名搜尋後再確認" });
+        }
+        const targetUser = await getUserById(input.userId!);
+        if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "找不到指定會員，請以會員編號或姓名重新搜尋" });
+      }
+      if (input.billingCategory !== undefined) await assertConfiguredBillingCategory(input.billingCategory);
+      for (const box of input.boxes ?? []) {
+        if (box.type) await assertConfiguredBillingCategory(box.type);
       }
 
       // 防止重複入庫（除非強制）
@@ -209,8 +242,8 @@ export const warehouseRouter = router({
       if (input.warehouseRemark !== undefined) {
         updateData.warehouseRemark = input.warehouseRemark;
       }
-      // 指定/更改包裹主人
-      if (input.userId !== undefined) {
+      // 預報包裹的歸戶只有完整管理員可更正，並必須保留原因。
+      if (isOwnerCorrection) {
         updateData.userId = input.userId;
       }
       // 計價類別
@@ -261,6 +294,8 @@ export const warehouseRouter = router({
           trackingNumber: pkg.trackingNumber,
           productName: pkg.productName,
           userId: pkg.userId,
+          correctedUserId: isOwnerCorrection ? input.userId : undefined,
+          ownerChangeReason: isOwnerCorrection ? input.ownerChangeReason?.trim() : undefined,
           previousStatus: pkg.status,
           warehouseRemark: input.warehouseRemark ?? "",
           operator: ctx.user.email,
@@ -270,7 +305,7 @@ export const warehouseRouter = router({
       });
 
       // 發送 LINE 通知給會員（優先使用 input.userId，否則用原本的 pkg.userId）
-      const notifyUserId = input.userId ?? pkg.userId;
+      const notifyUserId = isOwnerCorrection ? input.userId! : pkg.userId;
       const trackingNo = pkg.trackingNumber || `#${pkg.id}`;
       const productName = pkg.productName || "";
       if (notifyUserId && notifyUserId !== 0) {
@@ -427,9 +462,9 @@ export const warehouseRouter = router({
     }),
 
   /**
-   * 建立未預報包裹並直接入庫
-   * - 用於掃碼到未預報包裹時，倉庫人員直接填寫資訊並入庫
-   * - userId = 0 代表「未知會員」，後續可由管理員補充指定
+   * 建立未預報包裹並留存到倉證據
+   * - 未預報包裹一律先進入待會員認領與計價審核工作池
+   * - 不允許在掃碼入庫時直接指定會員或計價類別
    */
   createAndScanIn: warehouseFindProcedure
     .input(
@@ -439,8 +474,8 @@ export const warehouseRouter = router({
         quantity: z.number().int().min(1).default(1),
         warehouseRemark: z.string().max(500).optional(),
         photoUrl: z.string().url().optional(),
-        userId: z.number().int().positive().optional(), // 指定包裹主人（選填，不填則為無主包裹）
-        billingCategory: z.string().max(64).optional(), // 計價類別（選填）
+        userId: z.number().int().positive().optional(), // 舊版相容欄位；不可直接指定
+        billingCategory: z.string().max(64).optional(), // 舊版相容欄位；認領審核後才設定
         boxes: z.array(
           z.object({
             boxNo: z.number().int().positive(),
@@ -454,9 +489,8 @@ export const warehouseRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const isWarehousePasswordAccount = ctx.user.loginMethod === "warehouse_password";
-      if (isWarehousePasswordAccount && (input.userId || input.billingCategory)) {
-        throw new TRPCError({ code: "FORBIDDEN", message: "倉庫帳號不可替未預報包裹指定會員或計價類別，請建立待會員認領紀錄" });
+      if (input.userId !== undefined || input.billingCategory !== undefined) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "未預報包裹一律先建立待會員認領紀錄，不可直接指定會員或計價類別" });
       }
       // 防止重複：先確認此物流單號是否已存在
       const existing = await findPackageByTrackingNo(input.trackingNumber);
@@ -467,15 +501,15 @@ export const warehouseRouter = router({
         });
       }
 
-      // 建立包裹（若有指定 userId 則綁定會員，否則 userId=0 代表無主包裹）
+      // 未預報包裹只能在認領審核後設定會員與計價類別。
       const newPkgId = await createPackage({
         trackingNumber: input.trackingNumber.trim(),
         productName: input.productName || "未知商品",
         quantity: input.quantity,
-        status: input.userId ? "RECEIVED" : "UNCLAIMED",
-        userId: input.userId ?? 0,
+        status: "UNCLAIMED",
+        userId: 0,
         warehouseRemark: input.warehouseRemark ?? "",
-        billingCategory: input.billingCategory ?? null,
+        billingCategory: null,
         arrivedBoxesJson: null, // 由 syncArrivedBoxesJson 在 createPackageBox 後統一寫入（含 CBM 計算）
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
         updatedAt: new Date(),
@@ -489,8 +523,8 @@ export const warehouseRouter = router({
           trackingNumber: input.trackingNumber,
           productName: input.productName,
           operator: ctx.user.email,
-          assignedUserId: input.userId ?? null,
-          note: input.userId ? "未預報包裹，倉庫直接建立並入庫（已指定會員）" : "未預報包裹，已留存到倉證據並等待會員認領",
+          assignedUserId: null,
+          note: "未預報包裹，已留存到倉證據並等待會員認領與計價審核",
         }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
@@ -507,7 +541,7 @@ export const warehouseRouter = router({
               width: box.width ?? undefined,
               height: box.height ?? undefined,
               weight: box.weight ?? undefined,
-              type: box.type ?? "general",
+              type: "pending_review",
             });
           }
           // 同步 arrivedBoxesJson（含 CBM 計算），確保分箱資訊完整
@@ -517,31 +551,11 @@ export const warehouseRouter = router({
         }
       }
 
-      // 發送 LINE 通知給會員
-      if (input.userId && input.userId !== 0) {
-        try {
-          const user = await getUserById(input.userId);
-          if (user?.lineUserId) {
-            const siteUrl = await getSiteUrl();
-            await sendLinePush({
-              lineUserId: user.lineUserId,
-              event: "package_received",
-              userId: input.userId,
-              message: `📦 包裹已入庫\n\n物流單號：${input.trackingNumber}${input.productName ? `\n商品：${input.productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-              actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
-            });
-          }
-        } catch (err) {
-          logger.error("LINE Push", "未預報包裹入庫 LINE 通知失敗", err);
-        }
-      }
       // 發送 LINE 通知給管理員
       try {
         const adminUsers = await getAdminUsersWithLine();
         if (adminUsers.length > 0) {
-          const memberName = input.userId && input.userId !== 0
-            ? (await getUserById(input.userId))?.name ?? "未知會員"
-            : "無主包裹";
+          const memberName = "待會員認領";
           const adminMsg = [
             `📦 未預報包裹待認領`,
             `物流單號：${input.trackingNumber}`,
@@ -567,9 +581,7 @@ export const warehouseRouter = router({
         success: true,
         packageId: newPkgId,
         trackingNumber: input.trackingNumber,
-        message: input.userId
-          ? `✅ 未預報包裹「${input.trackingNumber}」已建立並入庫，已指定會員`
-          : `✅ 未預報包裹「${input.trackingNumber}」已留存到倉證據，已進入待會員認領工作池`,
+        message: `✅ 未預報包裹「${input.trackingNumber}」已留存到倉證據，已進入待會員認領與計價審核工作池`,
       };
     }),
   /**
