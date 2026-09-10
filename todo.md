@@ -3622,3 +3622,4 @@
 - [x] 已確認規則：未預報包裹的倉庫人員一律只能建立為待認領，不得自行指定會員或計價類別；完整管理員另走受稽核的認領／計價審核流程
 - [x] 已確認規則：管理端計價選項由正式 `rates_config` 動態提供，顯示與客戶端試算相同的中文類別、說明及重量／材積費率，包含特殊設備（機械類）與後續管理員自訂分類
 - [x] 依使用者確認部署 V360 正式 API（Render `dep-dah51kpt0dsc73dmi2jg` live；正式 API／自訂網域 health 均 HTTP 200，正式 calculator.config 保有 6 個分類與特殊設備）並發布 Android 管理端 production-internal OTA group `08d15419-9cf4-47b5-99a6-e2062f4b96ca`（Android update `01a08a12-a19c-7425-bf65-28c1f27706bd`、runtime 0.1.0、正式 API、staging=false）。完成並稽核 `com.runpiggy.admin` internal APK build `717b4b60-507a-4ee4-8007-646658302dcf`；不發布客戶端 production OTA、不建立 Android Google Play 或 iOS App Store 新商店版本，Apple build 14 審查未中斷
+- [x] 使用者已完成新版 Android 管理端真機驗收並確認「可以了」：會員歸戶識別、待認領規則與動態正式計價分類可正常使用

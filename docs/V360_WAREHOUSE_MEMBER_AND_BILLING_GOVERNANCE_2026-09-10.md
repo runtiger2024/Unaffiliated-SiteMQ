@@ -56,3 +56,7 @@ Render 由 V360 checkpoint 自動觸發正式部署，`runpiggy-api` deploy `dep
 Android 管理端 V360 OTA 已發布至 **`production-internal`**（不是公開 client `production`）branch：group `08d15419-9cf4-47b5-99a6-e2062f4b96ca`、runtime `0.1.0`、Android update ID `01a08a12-a19c-7425-bf65-28c1f27706bd`。管理端 APK build `717b4b60-507a-4ee4-8007-646658302dcf` 已完成，profile 為 `productionInternal`、distribution 為 `INTERNAL`、package 為 `com.runpiggy.admin`、version `0.1.0 (1)`。APK 經完整下載與 `unzip -t` 封裝驗證，大小 `94,192,823` bytes、SHA-256 `5787c70246eaf8e044f9bfed962b144ad036841dec6e3ab50910c35af7690ccb`。
 
 沒有建立 Google Play 新商店版本、沒有發布一般客戶端 OTA、沒有建立新的 iOS binary，且 Apple build 14 審查沒有被撤回或變更。
+
+## 真機驗收
+
+使用者已安裝新版 Android 管理端 APK 並完成現場測試，確認 V360 的會員歸戶識別、未預報待認領規則與動態正式計價分類均可正常使用。驗收結果為「可以了」。
