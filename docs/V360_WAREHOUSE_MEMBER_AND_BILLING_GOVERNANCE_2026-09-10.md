@@ -48,3 +48,11 @@
 V360 需要先部署正式 API，再發布 **Android 管理端 `production-internal` OTA**。為提供使用者可直接安裝且內含 V360 的「最新完整 APK」，需另外建立一個 `productionInternal` Android internal build；它不會建立 Google Play 商店版本。
 
 本次沒有修改 iOS／Android 客戶端 app、Expo runtime、原生權限或 bundle identifier。它不需客戶端 production OTA、不需新的 iOS binary，且不會中斷目前 Apple build 14 的審查。
+
+## 正式發布證據
+
+Render 由 V360 checkpoint 自動觸發正式部署，`runpiggy-api` deploy `dep-dah51kpt0dsc73dmi2jg` 已為 live，commit 為 `7f308e08271d9099bb4ea7c851a2b26a116d5825`。`https://runpiggy-api.onrender.com/api/health` 與 `https://run-piggy.com/api/health` 均回傳 HTTP 200 與 `environment: production`。正式 `calculator.config` 回應中保有 6 個分類、`special_equipment` 為啟用，且 category order 與客戶端試算一致。
+
+Android 管理端 V360 OTA 已發布至 **`production-internal`**（不是公開 client `production`）branch：group `08d15419-9cf4-47b5-99a6-e2062f4b96ca`、runtime `0.1.0`、Android update ID `01a08a12-a19c-7425-bf65-28c1f27706bd`。管理端 APK build `717b4b60-507a-4ee4-8007-646658302dcf` 已完成，profile 為 `productionInternal`、distribution 為 `INTERNAL`、package 為 `com.runpiggy.admin`、version `0.1.0 (1)`。APK 經完整下載與 `unzip -t` 封裝驗證，大小 `94,192,823` bytes、SHA-256 `5787c70246eaf8e044f9bfed962b144ad036841dec6e3ab50910c35af7690ccb`。
+
+沒有建立 Google Play 新商店版本、沒有發布一般客戶端 OTA、沒有建立新的 iOS binary，且 Apple build 14 審查沒有被撤回或變更。
