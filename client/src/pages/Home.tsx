@@ -23,6 +23,46 @@ import { getWarehouseRecipient } from "@/lib/warehouseRecipient";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
+const IOS_APP_DOWNLOAD_URL = "https://reurl.cc/yWOykl";
+const ANDROID_APP_DOWNLOAD_URL = "https://reurl.cc/DYx1mN";
+
+function AppDownloadLinks({ compact = false }: { compact?: boolean }) {
+  const buttonClass = compact
+    ? "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-bold text-foreground shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    : "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/20 bg-white px-4 py-3 text-sm font-bold text-[#203EAA] shadow-sm transition-all hover:-translate-y-0.5 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-primary";
+
+  return (
+    <div className={compact ? "flex flex-wrap items-center justify-center gap-2" : "flex flex-col gap-2 sm:flex-row"}>
+      <a href={IOS_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className={buttonClass} data-testid="download-ios-app" aria-label="前往 iOS App 下載頁面">
+        <Download className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} /> iOS 系統下載
+      </a>
+      <a href={ANDROID_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className={buttonClass} data-testid="download-android-app" aria-label="前往 Android App 下載頁面">
+        <Download className={compact ? "h-3.5 w-3.5" : "h-4 w-4"} /> Android 系統下載
+      </a>
+    </div>
+  );
+}
+
+function AppDownloadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Download className="h-5 w-5 text-primary" />下載小跑豬 App</DialogTitle>
+          <DialogDescription>選擇您的手機系統前往正式下載頁面；下載後可使用帳號管理包裹、集運與通知。</DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-2 pt-1">
+          <a href={IOS_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm font-bold transition-colors hover:border-primary/40 hover:bg-primary/5" data-testid="navbar-download-ios-app">
+            <span>iOS 系統下載</span><ExternalLink className="h-4 w-4 text-primary" />
+          </a>
+          <a href={ANDROID_APP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" className="flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm font-bold transition-colors hover:border-primary/40 hover:bg-primary/5" data-testid="navbar-download-android-app">
+            <span>Android 系統下載</span><ExternalLink className="h-4 w-4 text-primary" />
+          </a>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // ─── Types ───
 interface ItemData {
@@ -321,6 +361,7 @@ function Navbar() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [showDownloadDialog, setShowDownloadDialog] = useState(false);
   const { t } = useLanguage();
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const furnitureEnabled = (() => {
@@ -360,6 +401,9 @@ function Navbar() {
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitcher variant="compact" />
+          <Button variant="outline" size="sm" className="hidden sm:inline-flex gap-1.5" onClick={() => setShowDownloadDialog(true)} data-testid="navbar-download-app">
+            <Download className="h-3.5 w-3.5" /> 下載 App
+          </Button>
           {isAuthenticated ? (
             <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
           ) : (
@@ -371,11 +415,13 @@ function Navbar() {
         </div>
       </div>
       <LoginDialog open={showLoginDialog} onClose={() => setShowLoginDialog(false)} />
+      <AppDownloadDialog open={showDownloadDialog} onOpenChange={setShowDownloadDialog} />
       {mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("運費試算")}</button>
           <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("會員中心")}</button>
           {furnitureEnabled && <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>}
+          <button onClick={() => { setMobileOpen(false); setShowDownloadDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">下載 App</button>
           {!isAuthenticated && (
             <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">{t("會員登入")}</button>
           )}
@@ -1426,6 +1472,18 @@ export default function Home() {
         {/* Rate Table */}
         {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} />}
 
+        <section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
+          <div className="pointer-events-none absolute -right-8 top-1/2 h-36 w-36 -translate-y-1/2 rounded-full border border-white/15" />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-lg">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[0.16em] text-blue-100"><Download className="h-4 w-4" />RUN PIGGY APP</div>
+              <h2 id="app-download-title" className="text-xl font-black tracking-tight">下載小跑豬 App，隨時掌握包裹進度</h2>
+              <p className="mt-2 text-sm leading-6 text-blue-100">使用 App 可管理預報包裹、集運單與物流通知；網頁與 App 使用同一個帳號與正式資料。</p>
+            </div>
+            <AppDownloadLinks />
+          </div>
+        </section>
+
         {/* Calculator Section */}
         <Card className="overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
           <CardHeader className="border-b border-primary/10 bg-gradient-to-r from-primary/[0.07] to-transparent pb-4">
@@ -1611,6 +1669,10 @@ export default function Home() {
       {/* Footer */}
       <footer className="border-t py-6">
         <div className="container max-w-2xl flex flex-col items-center gap-3">
+          <div className="flex flex-col items-center gap-2">
+            <span className="text-xs font-semibold text-muted-foreground">下載小跑豬 App</span>
+            <AppDownloadLinks compact />
+          </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
             <a href="https://lin.ee/ZHj6bL7" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LINE 客服</a>
             <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">{t("Email")}</a>

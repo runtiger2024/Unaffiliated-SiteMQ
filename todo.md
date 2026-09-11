@@ -3663,3 +3663,9 @@
 - [x] 修復一般客戶端公告清單對 `public.news.list` 正式 API 的 `data` 回應欄位解析，確保 iOS／Android 顯示管理端發布的新聞公告；V367 Vitest 2 項、TypeScript與正式 iOS／Android bundle 通過
 - [x] 修復一般客戶端在正式公告清單為空時持續顯示載入中的問題，改為清楚的空狀態說明；V367 Vitest、TypeScript與正式 iOS／Android bundle 均再次通過
 - [x] 依使用者確認發布 V367 iOS 與 Android 客戶端 production OTA group `468bc272-477d-4d3c-8bc1-eb8f48991eff`；唯讀核對 iOS update `01a0913c-c5f1-775c-9378-31666d8bcd98`、Android update `01a0913c-c5f1-7bed-ab56-575abee58a94` 均為 production、runtime 0.1.0、非 rollback、正式 API且 staging=false；未建立 Google Play 或 App Store 新 binary
+
+## 網頁版 App 下載入口
+- [x] 在首頁試算區與收費資訊之間新增「下載小跑豬 App」區塊，使用 iOS `https://reurl.cc/yWOykl` 與 Android `https://reurl.cc/DYx1mN`，提供明確平台按鈕與安全外開連結
+- [x] 在桌機導覽列加入「下載 App」入口與雙平台彈出選單，並在手機版導覽選單加入同等入口
+- [x] 在網站頁尾加入雙平台下載連結，確保所有頁面皆有穩定入口
+- [x] 新增 Vitest 回歸測試，並以桌機與手機截圖驗證下載入口的可見性、可讀性與響應式版面；Vitest 2 項、TypeScript、1280px 與 375px 截圖均通過
