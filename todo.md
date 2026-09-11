@@ -3627,3 +3627,8 @@
 ## V361 Apple build 14 審查期間穩定治理
 - [ ] 維持 iOS build 14 App Review 的唯讀狀態追蹤；除登入、付款、個資、安全或資料遺失等 P0 問題外，不啟動新的 iOS 客戶端功能批次、不建立新 binary、不撤回審查
 - [ ] Apple 審查結束後，依使用者確認啟動 V359 後續優化的下一個批次
+
+## V362 Android LINE 登入 P0 修復
+- [x] 分析 Android 真機錄影、production OTA 版本、Android custom-scheme 回呼與正式 OAuth handoff／token exchange 日誌，定位「登入交換失敗」根因：Android 的 Linking listener、AuthSession result 與 Expo Router completion route 對同一一次性交換碼存在三方競爭；錄影中錯誤頁來自 Router completion route
+- [x] 修復 Android LINE 一次性交換失敗，指定 Expo Router completion route 為 Android 唯一交換入口，移除 Android 的競爭 listener／AuthSession 二次交換，並加上 callback render guard；OAuth 契約 4 檔／9 項、完整行動端 Vitest 8 檔／20 項、TypeScript 與 Android Hermes bundle 均通過
+- [ ] 在使用者確認後發布 Android-only client `production` OTA（正式 API、`staging=false`），不建立 Android Google Play 新版本、不發布 iOS OTA且維持 iOS build 14 Apple 審查；完成後進行 Android 真機 LINE 登入複測
