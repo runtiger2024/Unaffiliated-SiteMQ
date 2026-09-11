@@ -3662,4 +3662,4 @@
 - [x] 稽核公告、費率與運費類別自網頁管理端／Android 管理端寫入後，網頁、iOS、Android 客戶端與管理端是否均讀取同一正式 API 資料來源，並記錄快取與生效時機；首頁公告為 `announcement`、新聞公告為 `news`、費率與分類為 `rates_config`
 - [x] 修復一般客戶端公告清單對 `public.news.list` 正式 API 的 `data` 回應欄位解析，確保 iOS／Android 顯示管理端發布的新聞公告；V367 Vitest 2 項、TypeScript與正式 iOS／Android bundle 通過
 - [x] 修復一般客戶端在正式公告清單為空時持續顯示載入中的問題，改為清楚的空狀態說明；V367 Vitest、TypeScript與正式 iOS／Android bundle 均再次通過
-- [ ] 待使用者確認後發布 V367 iOS 與 Android 客戶端 production OTA，交付新聞公告 `data` 欄位解析與空公告狀態修復；不建立 Google Play 或 App Store 新 binary
+- [x] 依使用者確認發布 V367 iOS 與 Android 客戶端 production OTA group `468bc272-477d-4d3c-8bc1-eb8f48991eff`；唯讀核對 iOS update `01a0913c-c5f1-775c-9378-31666d8bcd98`、Android update `01a0913c-c5f1-7bed-ab56-575abee58a94` 均為 production、runtime 0.1.0、非 rollback、正式 API且 staging=false；未建立 Google Play 或 App Store 新 binary
