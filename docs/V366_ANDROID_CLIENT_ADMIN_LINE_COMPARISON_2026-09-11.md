@@ -32,3 +32,5 @@ Android 改為以**實際被 Google Play 回跳掛載的 Router completion route
 | Google Play | 此為 runtime `0.1.0` 相容 JavaScript 修復，可用 Android-only `production` OTA；不需建立新商店 binary。 |
 
 待使用者確認後才發布 Android-only production OTA，並要求以 Google Play 安裝版完整關閉／重開兩次後連續測試 LINE 登入三次。
+
+使用者確認後，V366 已發布至公開 `production` OTA group `50d323b5-85ba-4074-84e3-2b8d7690b024`。EAS 唯讀核對顯示僅有 Android update `01a09128-c6d3-71d2-a930-90cd5dfce8be`，runtime 為 `0.1.0`、branch 為 `production`、`isRollBackToEmbedded=false`；發布命令明確使用正式 API與 `EXPO_PUBLIC_STAGING_MODE=false`。未發布 iOS OTA、未建立 Google Play 新 binary，已上架 iOS 版本維持不變。

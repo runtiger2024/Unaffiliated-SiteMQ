@@ -3657,4 +3657,5 @@
 - [x] 對照可正常登入的 Android 管理端與 Google Play 客戶端的 package、scheme、OAuth redirect URI、handoff clientType 與 token 交換契約：client 為 `com.runpiggy.client`／`piggy://`，admin 為 `com.runpiggy.admin`／`piggy-admin://`；兩者均由正式 App OAuth state 產生一次性 code
 - [x] 以影片、正式 state 契約和雙 App 程式碼定位客戶端獨有根因：client 將實際先掛載的 Android Router completion route 視為 fallback，owner marker 等待 origin Activity 寫入 session 後放棄交換，造成完成頁停留
 - [x] 實作 Router-primary 客戶端修復與可執行回歸測試：Android Router 唯一交換 code、origin Activity 僅等待持久化 session、Android 交換時不 dismiss browser；OAuth 4 檔 10 項、TypeScript 與 Android bundle 通過
-- [ ] 僅在使用者確認後發布 V366 Android production OTA，不建立 Google Play 新版本或 iOS OTA；Google Play 真機完整關閉重開兩次後連續 LINE 登入至少 3 次
+- [x] 依使用者確認發布 V366 Android production OTA group `50d323b5-85ba-4074-84e3-2b8d7690b024`；唯讀核對僅含 Android update `01a09128-c6d3-71d2-a930-90cd5dfce8be`、runtime 0.1.0、production branch、正式 API、staging=false 與非 rollback，未發布 iOS／Google Play 新版本
+- [ ] 以 Google Play 安裝版完整關閉重開兩次後，連續 LINE 登入至少 3 次，確認 V366 自動回 App 且不再顯示「登入交換失敗」
