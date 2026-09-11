@@ -40,4 +40,14 @@ Android 的 `piggy://auth/complete` 同時可能由下列三個客戶端入口�
 
 ## 發行建議
 
-待使用者確認後，只發布 `piggy-mobile-full` 的 **Android-only `production` OTA**，明確指定 `EXPO_PUBLIC_API_BASE_URL=https://runpiggy-api.onrender.com`、`EXPO_PUBLIC_STAGING_MODE=false` 和 Android 平台。這不會產生 Google Play 新版本，也不會向 iOS 發送新的 OTA，因此不會改變正在 Apple 審查的 build 14。發布後應以 Android 一般客戶端完整關閉、重開兩次，連續測試 LINE 登入至少三次；成功標準是每次都自動返回 App 並前往首頁或 Email 設定頁，不顯示交換失敗。
+經使用者授權後，已於 2026-09-11 發布 `piggy-mobile-full` 的 **Android-only `production` OTA**。發布時明確指定 `EXPO_PUBLIC_API_BASE_URL=https://runpiggy-api.onrender.com`、`EXPO_PUBLIC_STAGING_MODE=false` 及 Android 平台。唯讀核對結果如下：
+
+| 欄位 | 已核對值 |
+|---|---|
+| Branch | `production` |
+| Runtime | `0.1.0` |
+| Platform | `android`（僅 Android） |
+| Update group ID | `37d2c079-8846-4a94-af92-20b3e05f73d9` |
+| Android update ID | `01a09032-f662-7d5b-b300-fe51da29df81` |
+
+本次不會產生 Google Play 新版本，也不會向 iOS 發送新的 OTA，因此不會改變正在 Apple 審查的 build 14。下一步應以 Android 一般客戶端完整關閉、重開兩次，連續測試 LINE 登入至少三次；成功標準是每次都自動返回 App 並前往首頁或 Email 設定頁，不顯示交換失敗。
