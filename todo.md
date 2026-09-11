@@ -3640,3 +3640,12 @@
 - [x] 修復 Android 客戶端 LINE 登入與管理端安全登出，補齊 Vitest、TypeScript、Android bundle 與回歸驗證：AuthSession 主交換、跨 JS context session recovery、Router fallback guard、全域管理端登出均完成；mobile 8 檔 20 項、管理端 1 項、三端 TypeScript 與雙 Android bundle 通過
 - [x] 依使用者確認發布 Android 客戶端 production OTA group `7c3c1e34-86d3-4297-8828-020b45d18ba8`、管理端 production-internal OTA group `5136d724-853b-484d-bbcf-0b4a7f5937d4`，並完成 APK build `1419ec75-c787-49b4-8642-46650b0b9e18`（`com.runpiggy.admin`）；兩者均為 runtime 0.1.0、正式 API、staging=false，未發布 iOS／Google Play 新版本且 Apple build 14 審查未變
 - [ ] 以 Android 客戶端完全關閉重開兩次後連續 LINE 登入至少 3 次，並以新版管理端 APK 驗證全域登出會清除憑證、回到 `/admin/login`
+
+## V364 Google Play Android LINE handoff P0
+- [x] 根據使用者截圖記錄 Google Play 安裝版 LINE 已顯示「登入成功」但 App 顯示「登入交換失敗」的 handoff token 完成失敗證據：故障位於成功回跳後的 `/auth/complete` fallback，而非 LINE 授權本身
+- [x] 核對 Google Play binary runtime、EAS production OTA 相容性與回呼路徑：Google Play binary runtime 0.1.0 可接收公開 production OTA；Android `piggy://auth/complete` 為已註冊原生 scheme
+- [x] 從一次性交換與多 context 回呼程式釐清根因：origin AuthSession 與 Router fallback 跨 JavaScript context 的 SecureStore 寫入可見性競爭；既有靜態測試未模擬此實際時序
+- [x] 實作 SecureStore OAuth owner marker、有界 session recovery 與可執行回歸測試：OAuth 4 檔 10 項、TypeScript 與 Android bundle 通過；待使用者確認後發布 Android-only production OTA，不需 Google Play 新 binary或 iOS OTA
+
+## V365 iOS build 14 正式上架狀態
+- [x] 使用者確認 iOS build 14 已通過 Apple 審核並正式上架；後續不再以審查等待為由阻擋必要的跨平台發行，但仍須逐次確認 OTA 與新 binary 範圍
