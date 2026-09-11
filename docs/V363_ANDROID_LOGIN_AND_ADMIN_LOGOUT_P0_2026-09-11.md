@@ -22,3 +22,7 @@ Android 管理端的登出問題則來自 V360 恢復的管理端程式中，共
 ## 發行範圍
 
 此批為 Android JavaScript 修復，需在使用者確認後分別發布：一般 Android 客戶端至公開 `production` OTA，以及 Android 管理端至 `production-internal` OTA。管理端如需提供重新安裝包，會另建 internal APK。此批不建立 Google Play 新版本、不發布 iOS OTA，亦不變更正在 Apple App Review 的 iOS build 14。
+
+使用者授權後，Android 客戶端 V363 已發布至公開 `production` OTA group `7c3c1e34-86d3-4297-8828-020b45d18ba8`，Android update ID 為 `01a090a8-ad2f-78dc-a0e5-6c3e7ebc5eb6`；Android 管理端已發布至 `production-internal` OTA group `5136d724-853b-484d-bbcf-0b4a7f5937d4`，Android update ID 為 `01a090a9-d4f1-75a4-9f86-c04130a3a0a6`。兩者均為 runtime `0.1.0`、正式 API、`staging=false`，且唯讀核對沒有發布至 iOS。
+
+管理端內部 APK build `1419ec75-c787-49b4-8642-46650b0b9e18` 已完成，package 為 `com.runpiggy.admin`、profile 為 `productionInternal`、channel 為 `production-internal`。APK 已下載並通過 ZIP 封裝測試，大小為 94,193,431 bytes，SHA-256 為 `558efc535faa09c9b9da7569b8f66802be0c7e5f3e41a74c84386dfefc404622`。未建立 Google Play 新版本、未發布 iOS OTA，Apple build 14 審查未改動。

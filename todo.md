@@ -3638,4 +3638,5 @@
 - [x] 分析 V362 Android production OTA 後 LINE 登入仍失敗的最新 OAuth callback、一次性交換與 client callback 路徑：Router-only completion 未涵蓋 Android Activity／Custom Tab 的實際回復順序，可能將已完成的 handoff 誤顯示為失敗
 - [x] 盤點 Android 管理端新版 APK／production-internal OTA 的登入後導航、帳戶選單與登出 action，定位原有登出入口消失原因：共用 AdminShell 未接入既有 `adminAuth.logout()`，原 client profile 登出不會出現在管理端頁面
 - [x] 修復 Android 客戶端 LINE 登入與管理端安全登出，補齊 Vitest、TypeScript、Android bundle 與回歸驗證：AuthSession 主交換、跨 JS context session recovery、Router fallback guard、全域管理端登出均完成；mobile 8 檔 20 項、管理端 1 項、三端 TypeScript 與雙 Android bundle 通過
-- [ ] 僅在使用者確認後分別發布 Android 客戶端 production OTA 與管理端 production-internal OTA／APK；不建立 Google Play 新版本、不發布 iOS OTA、不變更 Apple build 14 審查
+- [x] 依使用者確認發布 Android 客戶端 production OTA group `7c3c1e34-86d3-4297-8828-020b45d18ba8`、管理端 production-internal OTA group `5136d724-853b-484d-bbcf-0b4a7f5937d4`，並完成 APK build `1419ec75-c787-49b4-8642-46650b0b9e18`（`com.runpiggy.admin`）；兩者均為 runtime 0.1.0、正式 API、staging=false，未發布 iOS／Google Play 新版本且 Apple build 14 審查未變
+- [ ] 以 Android 客戶端完全關閉重開兩次後連續 LINE 登入至少 3 次，並以新版管理端 APK 驗證全域登出會清除憑證、回到 `/admin/login`
