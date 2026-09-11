@@ -3633,3 +3633,9 @@
 - [x] 修復 Android LINE 一次性交換失敗，指定 Expo Router completion route 為 Android 唯一交換入口，移除 Android 的競爭 listener／AuthSession 二次交換，並加上 callback render guard；OAuth 契約 4 檔／9 項、完整行動端 Vitest 8 檔／20 項、TypeScript 與 Android Hermes bundle 均通過
 - [x] 經使用者確認發布 Android-only client `production` OTA（正式 API、`staging=false`）：group `37d2c079-8846-4a94-af92-20b3e05f73d9`、Android update `01a09032-f662-7d5b-b300-fe51da29df81`、production branch、runtime 0.1.0；未建立 Android Google Play 新版本、未發布 iOS OTA且 iOS build 14 Apple 審查不變
 - [ ] 進行 Android 一般客戶端真機 LINE 登入複測：完整關閉重開兩次後，連續登入至少 3 次，確認每次均自動回 App 且不再出現「登入交換失敗」
+
+## V363 Android LINE 登入與管理端登出雙重 P0 回歸
+- [x] 分析 V362 Android production OTA 後 LINE 登入仍失敗的最新 OAuth callback、一次性交換與 client callback 路徑：Router-only completion 未涵蓋 Android Activity／Custom Tab 的實際回復順序，可能將已完成的 handoff 誤顯示為失敗
+- [x] 盤點 Android 管理端新版 APK／production-internal OTA 的登入後導航、帳戶選單與登出 action，定位原有登出入口消失原因：共用 AdminShell 未接入既有 `adminAuth.logout()`，原 client profile 登出不會出現在管理端頁面
+- [x] 修復 Android 客戶端 LINE 登入與管理端安全登出，補齊 Vitest、TypeScript、Android bundle 與回歸驗證：AuthSession 主交換、跨 JS context session recovery、Router fallback guard、全域管理端登出均完成；mobile 8 檔 20 項、管理端 1 項、三端 TypeScript 與雙 Android bundle 通過
+- [ ] 僅在使用者確認後分別發布 Android 客戶端 production OTA 與管理端 production-internal OTA／APK；不建立 Google Play 新版本、不發布 iOS OTA、不變更 Apple build 14 審查
