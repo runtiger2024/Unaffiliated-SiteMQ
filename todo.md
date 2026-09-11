@@ -3658,4 +3658,8 @@
 - [x] 以影片、正式 state 契約和雙 App 程式碼定位客戶端獨有根因：client 將實際先掛載的 Android Router completion route 視為 fallback，owner marker 等待 origin Activity 寫入 session 後放棄交換，造成完成頁停留
 - [x] 實作 Router-primary 客戶端修復與可執行回歸測試：Android Router 唯一交換 code、origin Activity 僅等待持久化 session、Android 交換時不 dismiss browser；OAuth 4 檔 10 項、TypeScript 與 Android bundle 通過
 - [x] 依使用者確認發布 V366 Android production OTA group `50d323b5-85ba-4074-84e3-2b8d7690b024`；唯讀核對僅含 Android update `01a09128-c6d3-71d2-a930-90cd5dfce8be`、runtime 0.1.0、production branch、正式 API、staging=false 與非 rollback，未發布 iOS／Google Play 新版本
-- [ ] 以 Google Play 安裝版完整關閉重開兩次後，連續 LINE 登入至少 3 次，確認 V366 自動回 App 且不再顯示「登入交換失敗」
+- [x] 使用者確認 iOS 客戶端、Google Play Android 客戶端與 Android 管理端皆可完成登入；V366 Google Play LINE 登入真機驗收通過
+- [x] 稽核公告、費率與運費類別自網頁管理端／Android 管理端寫入後，網頁、iOS、Android 客戶端與管理端是否均讀取同一正式 API 資料來源，並記錄快取與生效時機；首頁公告為 `announcement`、新聞公告為 `news`、費率與分類為 `rates_config`
+- [x] 修復一般客戶端公告清單對 `public.news.list` 正式 API 的 `data` 回應欄位解析，確保 iOS／Android 顯示管理端發布的新聞公告；V367 Vitest 2 項、TypeScript與正式 iOS／Android bundle 通過
+- [x] 修復一般客戶端在正式公告清單為空時持續顯示載入中的問題，改為清楚的空狀態說明；V367 Vitest、TypeScript與正式 iOS／Android bundle 均再次通過
+- [ ] 待使用者確認後發布 V367 iOS 與 Android 客戶端 production OTA，交付新聞公告 `data` 欄位解析與空公告狀態修復；不建立 Google Play 或 App Store 新 binary
