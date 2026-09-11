@@ -23,3 +23,5 @@ V364 新增 SecureStore 持久化的短時 OAuth owner marker。使用者開始 
 | Android JavaScript／Hermes bundle | 以正式 API、`staging=false` 匯出成功。 |
 
 iOS build 14 已由使用者確認通過 Apple 審核並正式上架。V364 僅修改 Android JavaScript OAuth 完成協調，適合先發布 Android-only `production` OTA；不需 Google Play 新 binary、不需 iOS OTA，也不變更已上架 iOS 版本。
+
+使用者授權後，V364 已發布至公開 `production` OTA group `2587e457-c47b-4012-bf9e-32566d5d9442`。唯讀核對確認只有 Android update `01a09113-c5fd-768c-9bf0-06c383e8082b`，runtime 為 `0.1.0`、branch 為 `production`，沒有 iOS update。發布命令明確帶入正式 API `https://runpiggy-api.onrender.com` 與 `EXPO_PUBLIC_STAGING_MODE=false`；沒有建立 Google Play 新版本，也沒有變更已上架 iOS App。

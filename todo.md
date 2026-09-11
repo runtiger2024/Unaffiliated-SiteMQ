@@ -3645,7 +3645,9 @@
 - [x] 根據使用者截圖記錄 Google Play 安裝版 LINE 已顯示「登入成功」但 App 顯示「登入交換失敗」的 handoff token 完成失敗證據：故障位於成功回跳後的 `/auth/complete` fallback，而非 LINE 授權本身
 - [x] 核對 Google Play binary runtime、EAS production OTA 相容性與回呼路徑：Google Play binary runtime 0.1.0 可接收公開 production OTA；Android `piggy://auth/complete` 為已註冊原生 scheme
 - [x] 從一次性交換與多 context 回呼程式釐清根因：origin AuthSession 與 Router fallback 跨 JavaScript context 的 SecureStore 寫入可見性競爭；既有靜態測試未模擬此實際時序
-- [x] 實作 SecureStore OAuth owner marker、有界 session recovery 與可執行回歸測試：OAuth 4 檔 10 項、TypeScript 與 Android bundle 通過；待使用者確認後發布 Android-only production OTA，不需 Google Play 新 binary或 iOS OTA
+- [x] 實作 SecureStore OAuth owner marker、有界 session recovery 與可執行回歸測試：OAuth 4 檔 10 項、TypeScript 與 Android bundle 通過
+- [x] 依使用者確認發布 V364 Android-only production OTA group `2587e457-c47b-4012-bf9e-32566d5d9442`；唯讀核對僅含 Android update `01a09113-c5fd-768c-9bf0-06c383e8082b`、runtime 0.1.0、production branch、正式 API 與 staging=false，未發布 iOS／Google Play 新版本
+- [ ] 以 Google Play 安裝版完全關閉後重開兩次，連續 LINE 登入至少 3 次，確認 V364 不再顯示「登入交換失敗」且自動回到 App
 
 ## V365 iOS build 14 正式上架狀態
 - [x] 使用者確認 iOS build 14 已通過 Apple 審核並正式上架；後續不再以審查等待為由阻擋必要的跨平台發行，但仍須逐次確認 OTA 與新 binary 範圍
