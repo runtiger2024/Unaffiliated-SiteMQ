@@ -3651,3 +3651,10 @@
 
 ## V365 iOS build 14 正式上架狀態
 - [x] 使用者確認 iOS build 14 已通過 Apple 審核並正式上架；後續不再以審查等待為由阻擋必要的跨平台發行，但仍須逐次確認 OTA 與新 binary 範圍
+
+## V366 Android 客戶端／管理端 LINE 登入對照 P0
+- [x] 逐段分析使用者提供的客戶端登入失敗影片，記錄 LINE 授權、回跳、交換失敗與 App 導頁時序：客戶端 LINE 成功後停留 Router completion 頁並要求手動返回；管理端則自動回工作台
+- [x] 對照可正常登入的 Android 管理端與 Google Play 客戶端的 package、scheme、OAuth redirect URI、handoff clientType 與 token 交換契約：client 為 `com.runpiggy.client`／`piggy://`，admin 為 `com.runpiggy.admin`／`piggy-admin://`；兩者均由正式 App OAuth state 產生一次性 code
+- [x] 以影片、正式 state 契約和雙 App 程式碼定位客戶端獨有根因：client 將實際先掛載的 Android Router completion route 視為 fallback，owner marker 等待 origin Activity 寫入 session 後放棄交換，造成完成頁停留
+- [x] 實作 Router-primary 客戶端修復與可執行回歸測試：Android Router 唯一交換 code、origin Activity 僅等待持久化 session、Android 交換時不 dismiss browser；OAuth 4 檔 10 項、TypeScript 與 Android bundle 通過
+- [ ] 僅在使用者確認後發布 V366 Android production OTA，不建立 Google Play 新版本或 iOS OTA；Google Play 真機完整關閉重開兩次後連續 LINE 登入至少 3 次
