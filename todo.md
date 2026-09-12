@@ -3676,4 +3676,4 @@
 - [x] 實作最小化錯誤恢復／相容性修復並以 Vitest、TypeScript與正式建置靜態服務驗證；不影響登入、資料庫或 API 契約
 - [x] 修正正式 SPA fallback：缺失的 `/assets/*` JavaScript 模組改為回傳 404 純文字，不再回傳 `index.html`；本機正式建置已驗證 `/dashboard` 200 HTML、缺失 asset 404 text/plain
 - [x] 為 index.html 加入一次性的舊版 module 載入失敗復原：僅清除同網域 `run-piggy-*` Service Worker／Cache Storage 後重新載入，避免無法掛載 React 時持續呈現空白頁；Service Worker cache 升為 v3
-- [ ] 待使用者明確確認後部署 V368 網頁白屏修復至正式 Render，並以 run-piggy.com 驗證前端路由、缺失 asset 404 及登入流程
+- [x] 依使用者確認部署 V368 網頁白屏修復至正式 Render deploy `dep-daic1qvqj5pc739fr5bg`（live）；已驗證 run-piggy.com 首頁與 dashboard 200、缺失 asset 404 text/plain、Service Worker v3、一次性復原鉤子、API health 200與登入視窗正常開啟

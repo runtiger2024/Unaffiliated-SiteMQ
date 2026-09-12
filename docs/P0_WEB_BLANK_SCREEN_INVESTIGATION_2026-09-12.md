@@ -33,3 +33,19 @@ V95／V368 Vitest 共 7 項、TypeScript 與正式 `pnpm run build` 均通過。
 ## 發布條件
 
 程式已完成並保存為待發布版本。由於正式 Render 部署會立即影響網站，必須在使用者明確確認後才部署；部署後再以正式網域確認前端路由與缺失資產的回應行為。
+
+## 正式發布與驗證
+
+使用者明確確認後，V368 已透過 Render deploy `dep-daic1qvqj5pc739fr5bg` 發布並進入 `live` 狀態。正式驗證結果如下：
+
+| 項目 | 正式結果 |
+|---|---|
+| `https://run-piggy.com/` | HTTP 200，首頁 React 介面正常掛載 |
+| `https://run-piggy.com/dashboard` | HTTP 200，前端路由仍正確取得 SPA 文件 |
+| 不存在的 `/assets/index-obsolete-test.js` | HTTP 404、`text/plain`、`Not found`，不再錯誤回傳 HTML |
+| Service Worker | 正式回應含 `run-piggy-v3` |
+| entry module 復原鉤子 | 正式首頁包含一次性 `run-piggy-module-recovery-v1` |
+| API 健康檢查 | 正式 API `/api/health` HTTP 200 |
+| 網頁登入入口 | 正式首頁可開啟帳號登入視窗，未進行實際帳號登入 |
+
+本次只部署網站白屏恢復機制，未變更 iOS／Android App、資料庫、正式 API 契約、帳號資料或既有登入流程。
