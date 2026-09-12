@@ -3669,3 +3669,11 @@
 - [x] 在桌機導覽列加入「下載 App」入口與雙平台彈出選單，並在手機版導覽選單加入同等入口
 - [x] 在網站頁尾加入雙平台下載連結，確保所有頁面皆有穩定入口
 - [x] 新增 Vitest 回歸測試，並以桌機與手機截圖驗證下載入口的可見性、可讀性與響應式版面；Vitest 2 項、TypeScript、1280px 與 375px 截圖均通過
+
+## P0 網頁登入後空白畫面調查
+- [x] 以正式網站、正式 API 與部署平台唯讀日誌比對部分裝置登入後空白畫面的資源請求、登入回呼與前端錯誤；正式首頁可正常載入，截圖時段的 app log 未見可直接歸因的白屏例外
+- [x] 針對 iOS 行動瀏覽器與其他可重現裝置，檢查登入回跳、快取資源與 JavaScript 相容性差異，定位根因：舊雜湊 asset 不存在時被 SPA fallback 以 HTTP 200 HTML 回覆，瀏覽器拒絕當作 JavaScript module 後 React 無法掛載
+- [x] 實作最小化錯誤恢復／相容性修復並以 Vitest、TypeScript與正式建置靜態服務驗證；不影響登入、資料庫或 API 契約
+- [x] 修正正式 SPA fallback：缺失的 `/assets/*` JavaScript 模組改為回傳 404 純文字，不再回傳 `index.html`；本機正式建置已驗證 `/dashboard` 200 HTML、缺失 asset 404 text/plain
+- [x] 為 index.html 加入一次性的舊版 module 載入失敗復原：僅清除同網域 `run-piggy-*` Service Worker／Cache Storage 後重新載入，避免無法掛載 React 時持續呈現空白頁；Service Worker cache 升為 v3
+- [ ] 待使用者明確確認後部署 V368 網頁白屏修復至正式 Render，並以 run-piggy.com 驗證前端路由、缺失 asset 404 及登入流程

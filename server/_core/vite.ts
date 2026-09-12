@@ -5,6 +5,7 @@ import { nanoid } from "nanoid";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import viteConfig from "../../vite.config";
+import { getRequestPathname, shouldServeSpaIndex } from "../services/spaFallback";
 
 export async function setupVite(app: Express, server: Server) {
   const serverOptions = {
@@ -60,8 +61,17 @@ export function serveStatic(app: Express) {
 
   app.use(express.static(distPath));
 
-  // fall through to index.html if the file doesn't exist
-  app.use("*", (_req, res) => {
-    res.sendFile(path.resolve(distPath, "index.html"));
+  // Only client-side routes should fall through to index.html. Returning HTML
+  // for a missing versioned JavaScript module causes browsers to reject its
+  // MIME type before React can mount, which presents as a blank page.
+  app.use("*", (req, res, next) => {
+    const pathname = getRequestPathname(req.originalUrl || req.url);
+    if (shouldServeSpaIndex(req.method, pathname)) {
+      return res.sendFile(path.resolve(distPath, "index.html"));
+    }
+    if (pathname.startsWith("/assets/") || path.extname(pathname) !== "") {
+      return res.status(404).type("text/plain").send("Not found");
+    }
+    return next();
   });
 }

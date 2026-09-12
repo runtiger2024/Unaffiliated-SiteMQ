@@ -6,7 +6,7 @@ const serviceWorkerSource = readFileSync(resolve(__dirname, "../client/public/sw
 
 describe("V95：PWA 跨部署動態資產快取", () => {
   it("升級快取版本且不再預快取首頁，避免舊 index 引用已移除的雜湊 chunk", () => {
-    expect(serviceWorkerSource).toContain('const CACHE_NAME = "run-piggy-v2"');
+    expect(serviceWorkerSource).toContain('const CACHE_NAME = "run-piggy-v3"');
     const precacheBlock = serviceWorkerSource.match(/const STATIC_ASSETS = \[[\s\S]*?\];/)?.[0] ?? "";
     expect(precacheBlock).not.toContain('"/"');
   });

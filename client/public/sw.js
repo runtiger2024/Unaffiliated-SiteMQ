@@ -4,7 +4,7 @@
  * with cache fallback only when the network is unavailable.
  */
 
-const CACHE_NAME = "run-piggy-v2";
+const CACHE_NAME = "run-piggy-v3";
 const STATIC_ASSETS = [
   "/manifest.json",
   "/icon-192.png",
