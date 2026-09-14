@@ -22,3 +22,7 @@
 首頁公告內容或顏色更新後，客戶端會視為新版通知；即使客戶之前選過三天內不自動顯示，也會在首頁重新提示。單純重新開啟 App 或離開再進入「公告與服務說明」頁即可重新擷取內容；已停留在既有頁面的畫面不會強制即時重繪。
 
 V370 尚待發布 App OTA。網頁首頁的公告讀取既有正式 API，無需因本次 App 頁面整合而重新部署網站或更改資料庫。
+
+## 正式發布紀錄
+
+使用者明確授權後，V370 已發布至公開 `production` OTA group `5e2da8ce-9702-4f4e-8aec-8b2b2ee2b640`。EAS 唯讀核對確認此群組僅含 iOS update `01a09ef7-5b3b-70aa-932d-9c3f0d263f45` 與 Android update `01a09ef7-5b3b-7274-a83c-64a314e42747`；兩者皆為 branch `production`、runtime `0.1.0`、且 `isRollBackToEmbedded=false`。發布使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`，未建立 Google Play 或 App Store 新 binary，Android 管理端未受影響。

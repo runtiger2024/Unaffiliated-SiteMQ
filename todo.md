@@ -3690,4 +3690,4 @@
 - [x] 維持首頁彈窗、App 公告頁與網站首頁共用正式 `calculator.config.announcement`，明確區分首頁公告與新聞公告，避免新增第二份資料或互相覆寫
 - [x] 新增 Vitest 驗證公告頁、首頁彈窗及網站設定來源共享相同公告欄位，並檢查 TypeScript 與 iOS／Android production bundle
 - [x] 更新管理端操作文件：首頁公告由網頁管理端「系統設定 → 公告管理 → 首頁公告」維護；新聞公告由「新聞公告」管理，兩者皆會在對應 App 頁面同步讀取
-- [ ] 待使用者確認後發布 V370 iOS＋Android client production OTA；不建立 Google Play 或 App Store 新 binary
+- [x] 依使用者確認發布 V370 iOS＋Android client production OTA group `5e2da8ce-9702-4f4e-8aec-8b2b2ee2b640`；唯讀核對 iOS update `01a09ef7-5b3b-70aa-932d-9c3f0d263f45`、Android update `01a09ef7-5b3b-7274-a83c-64a314e42747` 均為 production、runtime 0.1.0、非 rollback、正式 API且 staging=false；未建立 Google Play 或 App Store 新 binary
