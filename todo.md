@@ -3677,3 +3677,10 @@
 - [x] 修正正式 SPA fallback：缺失的 `/assets/*` JavaScript 模組改為回傳 404 純文字，不再回傳 `index.html`；本機正式建置已驗證 `/dashboard` 200 HTML、缺失 asset 404 text/plain
 - [x] 為 index.html 加入一次性的舊版 module 載入失敗復原：僅清除同網域 `run-piggy-*` Service Worker／Cache Storage 後重新載入，避免無法掛載 React 時持續呈現空白頁；Service Worker cache 升為 v3
 - [x] 依使用者確認部署 V368 網頁白屏修復至正式 Render deploy `dep-daic1qvqj5pc739fr5bg`（live）；已驗證 run-piggy.com 首頁與 dashboard 200、缺失 asset 404 text/plain、Service Worker v3、一次性復原鉤子、API health 200與登入視窗正常開啟
+
+## V369 客戶端首頁公告彈窗
+- [x] 延伸 iOS／Android 共用 `calculator.config` 資料契約，讀取網頁管理端「首頁公告」的 enabled、text 與 color，維持單一正式資料來源
+- [x] 在客戶端首頁加入公告 Modal；管理端公告啟用且文字非空時顯示，包含清楚的關閉與「三天內不再顯示」操作，長公告內容可於彈窗捲動
+- [x] 以本機 SecureStore 保存公告內容版本與暫停期限；同內容僅暫停 72 小時，公告內容或樣式更新後視為新版並再次提示，不刪除登入 Token 或其他使用者資料
+- [x] 新增 Vitest 覆蓋公告啟用、空內容、72 小時暫停、期限到期與公告更新重新顯示，並驗證 TypeScript、iOS／Android production bundle；V367/V369 Vitest 5 項、TypeScript與雙平台正式 Hermes export 通過
+- [ ] 待使用者確認後發布 V369 iOS＋Android client production OTA；不建立 Google Play 或 App Store 新 binary
