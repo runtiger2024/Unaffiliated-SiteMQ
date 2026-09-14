@@ -3683,4 +3683,4 @@
 - [x] 在客戶端首頁加入公告 Modal；管理端公告啟用且文字非空時顯示，包含清楚的關閉與「三天內不再顯示」操作，長公告內容可於彈窗捲動
 - [x] 以本機 SecureStore 保存公告內容版本與暫停期限；同內容僅暫停 72 小時，公告內容或樣式更新後視為新版並再次提示，不刪除登入 Token 或其他使用者資料
 - [x] 新增 Vitest 覆蓋公告啟用、空內容、72 小時暫停、期限到期與公告更新重新顯示，並驗證 TypeScript、iOS／Android production bundle；V367/V369 Vitest 5 項、TypeScript與雙平台正式 Hermes export 通過
-- [ ] 待使用者確認後發布 V369 iOS＋Android client production OTA；不建立 Google Play 或 App Store 新 binary
+- [x] 依使用者確認發布 V369 iOS＋Android client production OTA group `b6dbac40-f177-48bd-b2d4-8326aa9e0b4a`；唯讀核對 iOS update `01a09e87-ab40-7f13-a1e9-4669557a696f`、Android update `01a09e87-ab40-75a5-bd58-2c3ebb48d500` 均為 production、runtime 0.1.0、非 rollback、正式 API且 staging=false；未建立 Google Play 或 App Store 新 binary

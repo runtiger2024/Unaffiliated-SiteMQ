@@ -22,3 +22,7 @@
 ## 驗證與發行判定
 
 V369 Vitest 共 5 項驗證公告啟用、空內容、版本變更、72 小時暫停與資料契約；一般客戶端 TypeScript 通過；在明確正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false` 下，iOS 與 Android Expo export 均各產出一個 Hermes bundle。這是 runtime `0.1.0` 相容的 JavaScript 功能，發布時可使用公開 client `production` OTA 同步推送 iOS 與 Android，不需建立 Google Play 或 App Store 新 binary；仍需使用者明確發行授權。
+
+## 正式發布紀錄
+
+使用者已明確授權後，V369 已發布至公開 `production` OTA group `b6dbac40-f177-48bd-b2d4-8326aa9e0b4a`。EAS 唯讀核對確認此群組僅含 iOS update `01a09e87-ab40-7f13-a1e9-4669557a696f` 與 Android update `01a09e87-ab40-75a5-bd58-2c3ebb48d500`；兩者皆為 branch `production`、runtime `0.1.0`、且 `isRollBackToEmbedded=false`。發布明確使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。未建立 Google Play 或 App Store 新 binary，Android 管理端未受本次客戶端 OTA 影響。
