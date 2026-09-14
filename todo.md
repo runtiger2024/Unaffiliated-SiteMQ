@@ -3684,3 +3684,10 @@
 - [x] 以本機 SecureStore 保存公告內容版本與暫停期限；同內容僅暫停 72 小時，公告內容或樣式更新後視為新版並再次提示，不刪除登入 Token 或其他使用者資料
 - [x] 新增 Vitest 覆蓋公告啟用、空內容、72 小時暫停、期限到期與公告更新重新顯示，並驗證 TypeScript、iOS／Android production bundle；V367/V369 Vitest 5 項、TypeScript與雙平台正式 Hermes export 通過
 - [x] 依使用者確認發布 V369 iOS＋Android client production OTA group `b6dbac40-f177-48bd-b2d4-8326aa9e0b4a`；唯讀核對 iOS update `01a09e87-ab40-7f13-a1e9-4669557a696f`、Android update `01a09e87-ab40-75a5-bd58-2c3ebb48d500` 均為 production、runtime 0.1.0、非 rollback、正式 API且 staging=false；未建立 Google Play 或 App Store 新 binary
+
+## V370 公告與服務說明頁整合
+- [x] 在 iOS／Android 共用「公告與服務說明」頁加入目前首頁公告區塊，讓客戶即使選擇三天內不自動彈出，仍可隨時手動查看
+- [x] 維持首頁彈窗、App 公告頁與網站首頁共用正式 `calculator.config.announcement`，明確區分首頁公告與新聞公告，避免新增第二份資料或互相覆寫
+- [x] 新增 Vitest 驗證公告頁、首頁彈窗及網站設定來源共享相同公告欄位，並檢查 TypeScript 與 iOS／Android production bundle
+- [x] 更新管理端操作文件：首頁公告由網頁管理端「系統設定 → 公告管理 → 首頁公告」維護；新聞公告由「新聞公告」管理，兩者皆會在對應 App 頁面同步讀取
+- [ ] 待使用者確認後發布 V370 iOS＋Android client production OTA；不建立 Google Play 或 App Store 新 binary
