@@ -3701,3 +3701,4 @@
 - [x] 新增 V371 Vitest 可讀性回歸測試，驗證所有 app／共用 UI 明示字級至少 14pt、未關閉系統字級縮放、共用控制項安全尺寸、首頁／費率／會員單欄排版與底部導覽安全空間
 - [x] 驗證完成：行動端 Vitest 12 檔／32 項通過、TypeScript `tsc --noEmit` 通過、git diff 檢查通過、以正式 API `https://runpiggy-api.onrender.com` 及 `EXPO_PUBLIC_STAGING_MODE=false` 匯出 iOS 與 Android Hermes bundle 通過
 - [ ] 待使用者明確授權後，才發布 iOS＋Android 客戶端 `production` OTA；符合既有 runtime 0.1.0，僅 JS／樣式變更，無需建立 Google Play 或 App Store 新 binary
+- [x] 依使用者明確授權發布 V371 iOS＋Android 客戶端 production OTA group `103ca179-a382-4689-8f15-49a20395d66c`；唯讀核對 Android update `01a0b440-e5b0-7625-ac97-5cb544ff99ce`、iOS update `01a0b440-e5b0-743d-a183-7a79959b3935` 均為 production branch、runtime `0.1.0`、非 rollback，production channel 未暫停且指向此雙平台更新。發佈固定使用正式 API與 `EXPO_PUBLIC_STAGING_MODE=false`；未建立 Google Play 或 App Store 新 binary，未發布 Android 管理端 OTA，未變更資料庫、API 或原生設定。
