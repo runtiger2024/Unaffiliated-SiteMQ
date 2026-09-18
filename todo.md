@@ -3691,3 +3691,13 @@
 - [x] 新增 Vitest 驗證公告頁、首頁彈窗及網站設定來源共享相同公告欄位，並檢查 TypeScript 與 iOS／Android production bundle
 - [x] 更新管理端操作文件：首頁公告由網頁管理端「系統設定 → 公告管理 → 首頁公告」維護；新聞公告由「新聞公告」管理，兩者皆會在對應 App 頁面同步讀取
 - [x] 依使用者確認發布 V370 iOS＋Android client production OTA group `5e2da8ce-9702-4f4e-8aec-8b2b2ee2b640`；唯讀核對 iOS update `01a09ef7-5b3b-70aa-932d-9c3f0d263f45`、Android update `01a09ef7-5b3b-7274-a83c-64a314e42747` 均為 production、runtime 0.1.0、非 rollback、正式 API且 staging=false；未建立 Google Play 或 App Store 新 binary
+
+## V371 iOS／Android 客戶端可讀性與舒適排版
+- [x] 深度稽核 iOS／Android 共用 Expo 客戶端的文字、輸入、卡片、底部導覽與高密度資訊版面；原始樣式含 150 以上明示字級，其中 150 項低於 14pt，核心首頁、費率、公告、通知與表單在一般手機上閱讀密度偏高
+- [x] 建立統一可讀性基準：所有 app 與共用 UI 明示文字字級提升至至少 14pt，保留 iOS／Android 系統字級縮放，不停用 `allowFontScaling`
+- [x] 將共用螢幕標題、說明、通知、卡片、主按鈕、返回入口、輸入欄位、底部導覽與浮動 LINE 客服按鈕放大；主按鈕最小高度為 56px，表單輸入最低 56px，底部導覽提高至 78px 並保留 120px 捲動安全間距
+- [x] 將首頁摘要、首頁收費類別與會員中心捷徑改為單欄資訊卡；費率試算的費用列加入彈性標籤與金額欄寬，避免放大後擠壓、重疊或截斷
+- [x] 同步提高包裹、集運、通知、公告、付款與收件人等頁面的正文與表單字級、行高、內距、勾選與操作區域；未改動登入、LINE／Google／Apple OAuth、API、資料庫、原生模組、runtime 或功能開關
+- [x] 新增 V371 Vitest 可讀性回歸測試，驗證所有 app／共用 UI 明示字級至少 14pt、未關閉系統字級縮放、共用控制項安全尺寸、首頁／費率／會員單欄排版與底部導覽安全空間
+- [x] 驗證完成：行動端 Vitest 12 檔／32 項通過、TypeScript `tsc --noEmit` 通過、git diff 檢查通過、以正式 API `https://runpiggy-api.onrender.com` 及 `EXPO_PUBLIC_STAGING_MODE=false` 匯出 iOS 與 Android Hermes bundle 通過
+- [ ] 待使用者明確授權後，才發布 iOS＋Android 客戶端 `production` OTA；符合既有 runtime 0.1.0，僅 JS／樣式變更，無需建立 Google Play 或 App Store 新 binary
