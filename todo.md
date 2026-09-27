@@ -3709,3 +3709,4 @@
 - [ ] 待使用者確認放大版圖示視覺效果後，才替換正式圖示資產與 app.json 的 iOS／Android 對應設定，執行原生資產驗證並建立新的 iOS／Android 商店 binary
 - [ ] 商店新 binary 僅在使用者另行明確授權後建立與提交：App Icon 為原生資源，無法使用 OTA；iOS 必須上傳新版本並提交 Apple 審查，Android 必須上傳新的 AAB 至 Google Play 更新軌道
 - [x] 依使用者第二次指示更新候選稿：背景改用參考圖邊界主色 `#C5D9FA`，iOS 豬頭主體提高至 760px（約 74% 畫布寬），Android 前景提高至 740px 並保留 Adaptive Icon 遮罩安全邊界；iOS／Android 白底與藍底合成預覽均已目視檢查，角色完整、耳朵與帽子未裁切
+- [x] 依使用者要求再放大候選稿：iOS 主體提高至 800px（約 78% 畫布寬），Android 前景提高至 760px（約 74%），淺藍底 `#C5D9FA` 不變；已目視驗證帽子、雙耳與臉部完整保留，Android 版本仍保留遮罩安全邊界
