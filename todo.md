@@ -3702,3 +3702,9 @@
 - [x] 驗證完成：行動端 Vitest 12 檔／32 項通過、TypeScript `tsc --noEmit` 通過、git diff 檢查通過、以正式 API `https://runpiggy-api.onrender.com` 及 `EXPO_PUBLIC_STAGING_MODE=false` 匯出 iOS 與 Android Hermes bundle 通過
 - [ ] 待使用者明確授權後，才發布 iOS＋Android 客戶端 `production` OTA；符合既有 runtime 0.1.0，僅 JS／樣式變更，無需建立 Google Play 或 App Store 新 binary
 - [x] 依使用者明確授權發布 V371 iOS＋Android 客戶端 production OTA group `103ca179-a382-4689-8f15-49a20395d66c`；唯讀核對 Android update `01a0b440-e5b0-7625-ac97-5cb544ff99ce`、iOS update `01a0b440-e5b0-743d-a183-7a79959b3935` 均為 production branch、runtime `0.1.0`、非 rollback，production channel 未暫停且指向此雙平台更新。發佈固定使用正式 API與 `EXPO_PUBLIC_STAGING_MODE=false`；未建立 Google Play 或 App Store 新 binary，未發布 Android 管理端 OTA，未變更資料庫、API 或原生設定。
+
+## V372 客戶端 App Icon 主體放大
+- [x] 依使用者確認建立不變更角色造型的放大版圖示候選稿：iOS 使用不透明白底 1024px 主圖示，豬頭主體寬度提升至 720px；Android 使用透明前景 1024px，主體寬度 700px 以保留 Adaptive Icon 遮罩安全區
+- [x] 對現有資產的透明邊緣雜訊進行限定清理，避免 Android Adaptive Icon 在非白色背景或系統遮罩下出現彩色殘影；已檢視 iOS 白底、Android 前景與 Android 白底實際合成預覽，無主體裁切或可見雜訊
+- [ ] 待使用者確認放大版圖示視覺效果後，才替換正式圖示資產與 app.json 的 iOS／Android 對應設定，執行原生資產驗證並建立新的 iOS／Android 商店 binary
+- [ ] 商店新 binary 僅在使用者另行明確授權後建立與提交：App Icon 為原生資源，無法使用 OTA；iOS 必須上傳新版本並提交 Apple 審查，Android 必須上傳新的 AAB 至 Google Play 更新軌道
