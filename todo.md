@@ -3711,3 +3711,6 @@
 - [x] 依使用者第二次指示更新候選稿：背景改用參考圖邊界主色 `#C5D9FA`，iOS 豬頭主體提高至 760px（約 74% 畫布寬），Android 前景提高至 740px 並保留 Adaptive Icon 遮罩安全邊界；iOS／Android 白底與藍底合成預覽均已目視檢查，角色完整、耳朵與帽子未裁切
 - [x] 依使用者要求再放大候選稿：iOS 主體提高至 800px（約 78% 畫布寬），Android 前景提高至 760px（約 74%），淺藍底 `#C5D9FA` 不變；已目視驗證帽子、雙耳與臉部完整保留，Android 版本仍保留遮罩安全邊界
 - [x] 依使用者再次要求建立最大安全比例候選稿：iOS 主體提高至 840px（約 82% 畫布寬）、Android 前景 780px（約 76%），背景維持 `#C5D9FA`；已目視驗證主體未裁切。此為目前兼顧 iOS 圓角與 Android Adaptive Icon 遮罩相容性的建議最大比例
+- [x] 已依使用者確認套用 V372 最大版：正式 iOS 圖示 `piggy-app-icon-v372.png` 為 1024px 不透明 RGB、淺藍底 `#C5D9FA`、豬頭 840px；Android 獨立 Adaptive Icon 前景 `piggy-adaptive-icon-foreground-v372.png` 為 1024px RGBA、豬頭 780px，adaptive 背景同為 `#C5D9FA`
+- [x] 新增 V372 圖示原生設定與識別／deep-link 回歸測試，並完成驗證：Vitest 13 檔／34 項、TypeScript、Expo resolved config、正式 API／staging=false iOS／Android Hermes export 與 diff 檢查均通過；未變更 bundle ID、package、runtime、登入或正式 API
+- [ ] 待使用者另行明確授權後才建立 iOS／Android 新 binary，並另行確認後續 Google Play／App Store 上傳與送審動作；App Icon 為原生資源，不可透過 OTA 更新
