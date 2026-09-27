@@ -3714,3 +3714,6 @@
 - [x] 已依使用者確認套用 V372 最大版：正式 iOS 圖示 `piggy-app-icon-v372.png` 為 1024px 不透明 RGB、淺藍底 `#C5D9FA`、豬頭 840px；Android 獨立 Adaptive Icon 前景 `piggy-adaptive-icon-foreground-v372.png` 為 1024px RGBA、豬頭 780px，adaptive 背景同為 `#C5D9FA`
 - [x] 新增 V372 圖示原生設定與識別／deep-link 回歸測試，並完成驗證：Vitest 13 檔／34 項、TypeScript、Expo resolved config、正式 API／staging=false iOS／Android Hermes export 與 diff 檢查均通過；未變更 bundle ID、package、runtime、登入或正式 API
 - [ ] 待使用者另行明確授權後才建立 iOS／Android 新 binary，並另行確認後續 Google Play／App Store 上傳與送審動作；App Icon 為原生資源，不可透過 OTA 更新
+- [x] 已依使用者授權建立 V372 雙平台 STORE production binary：Android EAS build `b0390879-2d21-45ff-92c0-05da5b05d39b`（versionCode 6）與 iOS EAS build `b584ab1a-0065-4cca-9ac1-26f97d03a1fd`（build 15）均 FINISHED 且有成品；正式 API、staging=false、production channel 確認不變
+- [x] Android 初次建置在提交前因本機 credentials.json 未配置 Android keystore 停止，未產生 binary；唯讀確認 EAS 有既有 Google Play 對應遠端 keystore 後，新增僅供 V372 使用的 `productionAndroidV372` profile，繼承 production 環境並改用 remote credentials、保留已預留的 versionCode 6。未建立、替換、下載或揭露任何簽署金鑰
+- [ ] 待使用者另行明確授權：上傳 V372 Android AAB 至 Google Play 更新軌道，以及上傳 iOS build 15 至 App Store Connect；上傳後仍需再確認各平台送審／發布動作
