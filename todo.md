@@ -3726,3 +3726,5 @@
 - [x] 將 Expo 公開版本由 `0.1.0` 提升為 `0.1.1`，以建立新的 iOS Apple 發布列；runtime 維持 `appVersion` policy、bundle ID／登入／圖示設定不變。Android V372 versionCode 6／version 0.1.0 已存 Google Play 草稿，無需重傳。
 - [ ] 待驗證 V373 版本修正後，取得使用者明確授權才建立新的 iOS production binary、上傳 App Store Connect；不得自動送 Apple 審查。
 - [x] V373 驗證通過：Vitest 14 檔／36 項（新增 iOS 發布列 2 項）、TypeScript、Expo resolved config（version 0.1.1、runtime appVersion、既有 bundle ID／Android package／V372 圖示）與正式 API／staging=false iOS Hermes export 均成功；diff 檢查通過。
+- [x] 已依使用者明確確認建立 V373 iOS production binary：EAS build `41f439f1-4249-47b3-8044-1b51603a9dc5` 已 FINISHED，iOS STORE、公開版本 `0.1.1`、build 16 且具有 IPA 成品；production／正式 API／staging=false、bundle ID、登入與 Android V372 草稿均維持不變。
+- [ ] 待使用者另行明確授權才上傳 V373 iOS build 16 至 App Store Connect；上傳後仍需再確認 Apple 送審與最終發布。
