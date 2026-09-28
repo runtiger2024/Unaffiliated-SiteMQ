@@ -3717,3 +3717,12 @@
 - [x] 已依使用者授權建立 V372 雙平台 STORE production binary：Android EAS build `b0390879-2d21-45ff-92c0-05da5b05d39b`（versionCode 6）與 iOS EAS build `b584ab1a-0065-4cca-9ac1-26f97d03a1fd`（build 15）均 FINISHED 且有成品；正式 API、staging=false、production channel 確認不變
 - [x] Android 初次建置在提交前因本機 credentials.json 未配置 Android keystore 停止，未產生 binary；唯讀確認 EAS 有既有 Google Play 對應遠端 keystore 後，新增僅供 V372 使用的 `productionAndroidV372` profile，繼承 production 環境並改用 remote credentials、保留已預留的 versionCode 6。未建立、替換、下載或揭露任何簽署金鑰
 - [ ] 待使用者另行明確授權：上傳 V372 Android AAB 至 Google Play 更新軌道，以及上傳 iOS build 15 至 App Store Connect；上傳後仍需再確認各平台送審／發布動作
+- [x] 已依使用者明確授權上傳 V372 商店 binary：iOS build 15 已經由 EAS submission `c32340fd-ace1-4e23-8388-a558b728f2c0` 成功送至 App Store Connect，Apple 處理中；未選擇版本或送 Apple 審查
+- [x] Google Play 正式版草稿已上傳並最佳化完成，Console 顯示 `application-b0390879-2d21-45ff-92c0-05da5b05d39b.aab`、versionCode `6 (0.1.0)`、target SDK 36；已按「儲存為草稿」，未按「下一步」、未送審、未開始推出
+- [ ] 待使用者在 Apple 處理完成後另行明確授權：提交 iOS build 15 Apple App Review；待使用者另行明確授權：提交 Google Play V372 正式版草稿供審查。兩平台審查通過後，開始推出／正式發布仍須個別再次確認
+
+## V373 iOS App Store 新發布列
+- [x] 唯讀確認 App Store Connect 已拒絕 V372 iOS build 15：`90062` 指出 `CFBundleShortVersionString 0.1.0` 未高於已核准版本，`90186` 指出 0.1.0 發布列已關閉；未進入審查，既有正式 iOS build 14 不受影響。
+- [x] 將 Expo 公開版本由 `0.1.0` 提升為 `0.1.1`，以建立新的 iOS Apple 發布列；runtime 維持 `appVersion` policy、bundle ID／登入／圖示設定不變。Android V372 versionCode 6／version 0.1.0 已存 Google Play 草稿，無需重傳。
+- [ ] 待驗證 V373 版本修正後，取得使用者明確授權才建立新的 iOS production binary、上傳 App Store Connect；不得自動送 Apple 審查。
+- [x] V373 驗證通過：Vitest 14 檔／36 項（新增 iOS 發布列 2 項）、TypeScript、Expo resolved config（version 0.1.1、runtime appVersion、既有 bundle ID／Android package／V372 圖示）與正式 API／staging=false iOS Hermes export 均成功；diff 檢查通過。
