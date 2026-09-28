@@ -3728,3 +3728,6 @@
 - [x] V373 驗證通過：Vitest 14 檔／36 項（新增 iOS 發布列 2 項）、TypeScript、Expo resolved config（version 0.1.1、runtime appVersion、既有 bundle ID／Android package／V372 圖示）與正式 API／staging=false iOS Hermes export 均成功；diff 檢查通過。
 - [x] 已依使用者明確確認建立 V373 iOS production binary：EAS build `41f439f1-4249-47b3-8044-1b51603a9dc5` 已 FINISHED，iOS STORE、公開版本 `0.1.1`、build 16 且具有 IPA 成品；production／正式 API／staging=false、bundle ID、登入與 Android V372 草稿均維持不變。
 - [ ] 待使用者另行明確授權才上傳 V373 iOS build 16 至 App Store Connect；上傳後仍需再確認 Apple 送審與最終發布。
+- [x] 已依使用者明確確認上傳 V373 iOS build 16：EAS 已回報成功上傳至 App Store Connect，Apple 處理中；未選擇 App Store 版本、未填送審資料、未送 Apple App Review 或發布。
+- [ ] 待 Apple 完成處理後，取得使用者另行明確授權才選取 iOS 0.1.1 build 16 並提交 Apple App Review；Apple 核准後正式發布仍須再次確認。
+- [x] 已唯讀核對 App Store Connect：新 `0.1.1 (16)` 已列出且狀態為「處理中」；舊 `0.1.0 (15)` 保留失敗記錄、已正式上架的 `0.1.0 (14)` 不受影響。此時未選擇版本、未填送審資料、未送 Apple App Review 或發布。
