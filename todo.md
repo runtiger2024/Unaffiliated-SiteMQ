@@ -3731,3 +3731,10 @@
 - [x] 已依使用者明確確認上傳 V373 iOS build 16：EAS 已回報成功上傳至 App Store Connect，Apple 處理中；未選擇 App Store 版本、未填送審資料、未送 Apple App Review 或發布。
 - [ ] 待 Apple 完成處理後，取得使用者另行明確授權才選取 iOS 0.1.1 build 16 並提交 Apple App Review；Apple 核准後正式發布仍須再次確認。
 - [x] 已唯讀核對 App Store Connect：新 `0.1.1 (16)` 已列出且狀態為「處理中」；舊 `0.1.0 (15)` 保留失敗記錄、已正式上架的 `0.1.0 (14)` 不受影響。此時未選擇版本、未填送審資料、未送 Apple App Review 或發布。
+
+## V374 V372／V373 雙平台商店審查提交
+- [x] 使用者明確授權後，Android V372 已由 Google Play 正式版版本 6（0.1.0）送交審查；發布總覽顯示「審查中的變更」。唯一顯示項目為支援裝置摘要警告，手機、平板、TV、Chromebook 與 Android XR 均為 0 停止支援／0 新增支援，非阻擋錯誤。
+- [x] 已確認 Google Play「控管型發布」處於開啟狀態；審查通過後會保留待人工發布，不會自動向所有使用者全面推出。
+- [x] 使用者明確授權後，iOS V373 已建立 App Store version 0.1.1、附加 build 16、填入繁中更新說明並成功提交 Apple App Review；App Store Connect 顯示「正在等待審查」與「已提交 1 個項目」。保留手動發布，核准後不會自動上架。
+- [ ] 等待 Google Play 審查結果；核准後需使用者另行明確確認才人工發布 Android V372。
+- [ ] 等待 Apple App Review 結果；核准後需使用者另行明確確認才手動發布 iOS V373。
