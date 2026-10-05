@@ -3746,3 +3746,5 @@
 - [x] 網站首頁、iOS／Android 首頁彈窗與「公告與服務說明 → 目前首頁公告」均顯示同一公告圖片，採完整呈現不裁切；圖片變動納入公告版本，會覆蓋舊的三日暫停並重新提示。
 - [x] 驗證：網站公告圖片專屬 Vitest 2 檔／4 項、行動端 Vitest 14 檔／36 項、網站／行動端 TypeScript、網站 production build、diff 檢查、正式 API／staging=false iOS／Android Hermes export 均通過。網站全量歷史 Vitest 仍因既有測試指向不存在的 `/home/ubuntu/piggy-mobile` 路徑失敗，非 V375 修改導致；專屬測試已通過。
 - [ ] 待使用者明確授權後部署 Render 正式網站／API，並為 client production runtime 0.1.0 與 0.1.1 分別發布 iOS＋Android OTA；不建立或提交新的 Google Play／App Store binary。
+- [x] 使用者確認後已部署 Render 正式服務：`dep-db1fmk8jo6nc73ai6qtg`（commit `11d0042`）為 live；正式 `calculator.config` 已有 announcement.imageUrl，正式 API與自訂網域 health 均通過。
+- [x] 使用者確認後已發布 V375 公開 client `production` OTA，固定正式 API、staging=false、非 rollback：runtime 0.1.0 group `3b87c72d-7a0c-426b-8cd9-b4c336460470`（Android `01a109f0-0c38-73c1-b485-d23c148f2c33`、iOS `01a109f0-0c38-7eee-b332-3eeed01f725f`）；runtime 0.1.1 group `58d7cfd2-0711-46a6-99aa-b16ad5258296`（Android `01a109f2-1a91-76ff-b2df-770ea41bab3f`、iOS `01a109f2-1a91-75e7-8116-c17935d81676`）。不建立、不上傳或不提交新商店 binary。

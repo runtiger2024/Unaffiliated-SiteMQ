@@ -1,7 +1,7 @@
 # V375：首頁公告圖片跨平台支援
 
 **日期：**2026-10-05  
-**狀態：**程式與驗證完成，尚未部署正式網站／API，尚未發布 OTA  
+**狀態：**已部署正式網站／API，已發布公開 client production OTA  
 **範圍：**正式網站管理端、正式網站首頁、iOS／Android 客戶端首頁公告彈窗與「公告與服務說明」頁
 
 ## 目的
@@ -47,13 +47,20 @@
 
 網站全量歷史 Vitest 目前仍有既有失敗：部分歷史測試硬編碼讀取已不存在的 `/home/ubuntu/piggy-mobile` 目錄，與 V375 無關。V375 涉及的兩份網站專屬測試、所有行動端測試與兩端型別／bundle 驗證均已通過。
 
-## 發布規劃
+## 正式發布結果
 
-發布需要兩項獨立授權：
+使用者已明確授權後，正式發布完成如下：
 
-1. **Render 正式部署**：讓管理端可以儲存圖片，並讓正式 `calculator.config` 回傳 `imageUrl`。
-2. **公開 client production OTA**：因 V373 將 app version 升為 0.1.1、runtime 使用 appVersion policy，需為既有 runtime `0.1.0` 與待審的新 binary runtime `0.1.1` 分別發布相同的 iOS／Android OTA，讓目前商店版與新的商店 binary 都可取得圖片公告功能。兩組 OTA 都固定使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。
+| 發布項目 | 結果 |
+|---|---|
+| Render 正式部署 | `dep-db1fmk8jo6nc73ai6qtg`，commit `11d0042ccf954e63a06994f75317aea41a6ea240`，狀態 `live` |
+| 正式 API | `calculator.config` 已回傳 announcement 的 `imageUrl` 欄位；正式 API 與自訂網域 health 均通過 |
+| production channel | active、未暫停，持續指向 `production` branch |
+| 既有商店 App runtime 0.1.0 | OTA group `3b87c72d-7a0c-426b-8cd9-b4c336460470`：Android `01a109f0-0c38-73c1-b485-d23c148f2c33`、iOS `01a109f0-0c38-7eee-b332-3eeed01f725f` |
+| 新商店 binary runtime 0.1.1 | OTA group `58d7cfd2-0711-46a6-99aa-b16ad5258296`：Android `01a109f2-1a91-76ff-b2df-770ea41bab3f`、iOS `01a109f2-1a91-75e7-8116-c17935d81676` |
+
+兩組 OTA 都在 `production` branch，皆為 iOS＋Android、非 rollback，且使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。
 
 發布時僅會暫時以 `0.1.0` 產生舊 runtime 的同一份 JS bundle，完成後立即還原專案設定為正式的 `0.1.1`，再產生新 runtime bundle；不會改變任何已建置 binary、native 設定或商店版本資料。
 
-不需建立新的商店 binary；此次功能不會影響正在審查的 Android V372 或 iOS V373 binary，OTA 會在 App 完全關閉後重新開啟時載入。
+不需建立新的商店 binary；此次功能未影響正在審查的 Android V372 或 iOS V373 binary。客戶端完全關閉後重新開啟，即可下載相容 runtime 的 OTA。
