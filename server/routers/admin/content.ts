@@ -52,6 +52,7 @@ import {
 import { logger } from "../../utils/logger";
 import { DEFAULT_DISCLAIMER_CLAUSES, FURNITURE_STATUS_LABELS } from "./shared";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
+import { normalizeStoredHomeAnnouncement } from "../../services/homeAnnouncement";
 
 export const contentRouter = router({
   // ─── Settings ───
@@ -79,7 +80,9 @@ export const contentRouter = router({
         const { key, value, ...opts } = input;
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
-          : value;
+          : key === "announcement"
+            ? normalizeStoredHomeAnnouncement(value)
+            : value;
         await upsertSetting(key, storedValue, opts);
         await createActivityLog({
           action: "UPDATE_SETTING",

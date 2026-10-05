@@ -11,6 +11,7 @@ import {
   calculateSeaOrderSurcharges,
   normalizeRateConfig,
 } from "../services/pricing";
+import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
 
 // ─── Default Config (fallback when DB is empty) ───
 export const DEFAULT_RATES = DEFAULT_RATE_CONFIG;
@@ -102,7 +103,7 @@ export const calculatorRouter = router({
       remoteAreas: parseSetting(remoteAreasSetting?.value, DEFAULT_REMOTE_AREAS),
       warehouseInfo: parseSetting(warehouseSetting?.value, DEFAULT_WAREHOUSE_INFO),
       bankInfo: parseSetting(bankSetting?.value, DEFAULT_BANK_INFO),
-      announcement: parseSetting(announcementSetting?.value, { enabled: false, text: "", color: "info" }),
+      announcement: toPublicHomeAnnouncement(announcementSetting?.value),
       lineOfficialUrl: (companyInfo?.lineOfficialUrl as string) || "",
     };
   }),

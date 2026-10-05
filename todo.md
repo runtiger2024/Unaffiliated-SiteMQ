@@ -3738,3 +3738,11 @@
 - [x] 使用者明確授權後，iOS V373 已建立 App Store version 0.1.1、附加 build 16、填入繁中更新說明並成功提交 Apple App Review；App Store Connect 顯示「正在等待審查」與「已提交 1 個項目」。保留手動發布，核准後不會自動上架。
 - [ ] 等待 Google Play 審查結果；核准後需使用者另行明確確認才人工發布 Android V372。
 - [ ] 等待 Apple App Review 結果；核准後需使用者另行明確確認才手動發布 iOS V373。
+
+## V375 首頁公告圖片跨平台支援
+- [x] 深度稽核現有 `system_settings.announcement`、網頁管理端、網站首頁、iOS／Android 首頁 Modal、公告與服務說明頁、SecureStore 三日暫停與既有圖片上傳端點；確認可沿用同一正式 API，不新增資料表或第二份公告來源。
+- [x] 管理端「系統設定 → 公告管理 → 首頁公告」新增單張公告圖片上傳、移除、預覽與圖文／純圖片公告說明；沿用既有登入上傳端點，檔案限制維持 10MB。
+- [x] 正式公告資料新增可選 `imageUrl`，管理端寫入時正規化；公開 `calculator.config` 僅回傳 HTTPS 圖片網址，拒絕不安全、空白與無效網址；未啟用或圖文皆空時不公開。
+- [x] 網站首頁、iOS／Android 首頁彈窗與「公告與服務說明 → 目前首頁公告」均顯示同一公告圖片，採完整呈現不裁切；圖片變動納入公告版本，會覆蓋舊的三日暫停並重新提示。
+- [x] 驗證：網站公告圖片專屬 Vitest 2 檔／4 項、行動端 Vitest 14 檔／36 項、網站／行動端 TypeScript、網站 production build、diff 檢查、正式 API／staging=false iOS／Android Hermes export 均通過。網站全量歷史 Vitest 仍因既有測試指向不存在的 `/home/ubuntu/piggy-mobile` 路徑失敗，非 V375 修改導致；專屬測試已通過。
+- [ ] 待使用者明確授權後部署 Render 正式網站／API，並為 client production runtime 0.1.0 與 0.1.1 分別發布 iOS＋Android OTA；不建立或提交新的 Google Play／App Store binary。

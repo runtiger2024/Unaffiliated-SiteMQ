@@ -10,6 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, ShoppingBag, Info, Shield, Wallet, CreditCard, Mail, FileText, Plus, Trash2, GripVertical, Cloud, MessageSquare, Eye, EyeOff, CheckCircle2, XCircle, Zap, ToggleLeft, ToggleRight, TestTube, ShieldCheck, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { ImageUpload } from "@/components/ImageUpload";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
@@ -68,6 +69,7 @@ function AdminSettingsContent() {
     enabled: false,
     text: "",
     color: "info" as string,
+    imageUrl: "",
   });
 
   const [procurementConfig, setProcurementConfig] = useState({
@@ -119,7 +121,15 @@ function AdminSettingsContent() {
       try { setBankInfo(typeof settingsMap.bank_info === "string" ? JSON.parse(settingsMap.bank_info) : settingsMap.bank_info); } catch {}
     }
     if (settingsMap.announcement) {
-      try { setAnnouncement(typeof settingsMap.announcement === "string" ? JSON.parse(settingsMap.announcement) : settingsMap.announcement); } catch {}
+      try {
+        const raw = typeof settingsMap.announcement === "string" ? JSON.parse(settingsMap.announcement) : settingsMap.announcement;
+        setAnnouncement({
+          enabled: raw?.enabled === true,
+          text: typeof raw?.text === "string" ? raw.text : "",
+          color: typeof raw?.color === "string" ? raw.color : "info",
+          imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : "",
+        });
+      } catch {}
     }
     if (settingsMap.furniture_config) {
       try { setProcurementConfig(typeof settingsMap.furniture_config === "string" ? JSON.parse(settingsMap.furniture_config) : settingsMap.furniture_config); } catch {}
@@ -316,8 +326,16 @@ function AdminSettingsContent() {
               </div>
               {announcement.enabled && (
                 <>
-                  <SettingField label="公告內容" description="顯示在首頁頂部的公告文字">
-                    <Textarea value={announcement.text} onChange={(e) => setAnnouncement(a => ({ ...a, text: e.target.value }))} placeholder="輸入公告內容..." rows={3} />
+                  <SettingField label="公告內容" description="可單獨使用圖片；若同時填寫文字，會顯示在圖片下方">
+                    <Textarea value={announcement.text} onChange={(e) => setAnnouncement(a => ({ ...a, text: e.target.value }))} placeholder="輸入公告文字（選填）..." rows={3} />
+                  </SettingField>
+                  <SettingField label="公告圖片（選填）" description="上傳一張公告圖，網站、iOS 與 Android App 會同步顯示；建議使用 JPG、PNG 或 WebP，單檔不超過 10MB">
+                    <ImageUpload
+                      value={announcement.imageUrl ? [announcement.imageUrl] : []}
+                      onChange={(urls) => setAnnouncement(a => ({ ...a, imageUrl: urls[0] ?? "" }))}
+                      maxFiles={1}
+                      label="公告圖片"
+                    />
                   </SettingField>
                   <SettingField label="公告樣式" description="公告的顏色風格">
                     <div className="flex gap-2">
@@ -337,7 +355,7 @@ function AdminSettingsContent() {
                       ))}
                     </div>
                   </SettingField>
-                  {announcement.text && (
+                  {(announcement.text || announcement.imageUrl) && (
                     <div className={`p-3 rounded-lg text-sm ${
                       announcement.color === "warning" ? "bg-amber-50 text-amber-700" :
                       announcement.color === "success" ? "bg-emerald-50 text-emerald-700" :
@@ -345,7 +363,8 @@ function AdminSettingsContent() {
                       "bg-blue-50 text-blue-700"
                     }`}>
                       <p className="font-medium text-xs mb-1">預覽效果：</p>
-                      {announcement.text}
+                      {announcement.imageUrl ? <img src={announcement.imageUrl} alt="公告圖片預覽" className="mb-3 max-h-64 w-full rounded-md border border-black/10 bg-white/70 object-contain" /> : null}
+                      {announcement.text ? <p className="whitespace-pre-wrap">{announcement.text}</p> : null}
                     </div>
                   )}
                 </>

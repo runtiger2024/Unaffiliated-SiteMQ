@@ -1438,11 +1438,18 @@ export default function Home() {
         };
         const colorKey = (config.announcement.color as string) || "info";
         const c = ANNOUNCEMENT_COLORS[colorKey] ?? ANNOUNCEMENT_COLORS.info;
+        const text = typeof config.announcement.text === "string" ? config.announcement.text.trim() : "";
+        const imageUrl = typeof config.announcement.imageUrl === "string" ? config.announcement.imageUrl : "";
+        if (!text && !imageUrl) return null;
         return (
           <div className={`border-b ${c.bg} ${c.border}`}>
-            <div className={`py-2.5 px-4 flex items-center justify-center gap-2 text-sm font-medium text-center ${c.text}`}>
-              <span className="shrink-0 text-base leading-none">{c.icon}</span>
-              <span className="max-w-2xl">{config.announcement.text}</span>
+            <div className={`mx-auto flex max-w-3xl flex-col items-center gap-3 px-4 py-3 text-center text-sm font-medium ${c.text}`}>
+              <div className="flex items-center justify-center gap-2">
+                <span className="shrink-0 text-base leading-none">{c.icon}</span>
+                <span>小跑豬重要公告</span>
+              </div>
+              {imageUrl ? <img src={imageUrl} alt="首頁公告圖片" className="max-h-80 w-full rounded-xl border border-black/10 bg-white/70 object-contain shadow-sm" /> : null}
+              {text ? <span className="max-w-2xl whitespace-pre-wrap">{text}</span> : null}
             </div>
           </div>
         );

@@ -18,7 +18,7 @@ describe("V370：首頁公告跨平台單一資料來源", () => {
     const calculator = read("./routers/calculator.ts");
     const home = read("../client/src/pages/Home.tsx");
     expect(calculator).toContain('getSettingByKey("announcement")');
-    expect(calculator).toContain("announcement: parseSetting(announcementSetting?.value");
+    expect(calculator).toContain("announcement: toPublicHomeAnnouncement(announcementSetting?.value)");
     expect(home).toContain("config?.announcement?.enabled");
   });
 });
