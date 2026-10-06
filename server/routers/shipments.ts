@@ -16,7 +16,7 @@ import { createPaymentOrder } from "../services/ecpay";
 import { createNewebpayOrder } from "../services/newebpay";
 import { logger } from "../utils/logger";
 import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig } from "../services/pricing";
-import { isClientFeatureEnabled } from "../services/clientFeatureFlags";
+import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -386,8 +386,12 @@ export const shipmentsRouter = router({
       const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
       const isNewebpay = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
       const isSinopac = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod);
-      if ((isWalletPay || usePoints > 0) && !(await isClientFeatureEnabled("walletEnabled"))) {
+      const paymentFeatures = await getClientPaymentFeatureFlags();
+      if ((isWalletPay || usePoints > 0) && !paymentFeatures.walletEnabled) {
         throw new TRPCError({ code: "FORBIDDEN", message: "錢包功能目前暫停使用，無法使用錢包餘額或積分折抵" });
+      }
+      if ((isEcpay && !paymentFeatures.ecpayEnabled) || (isNewebpay && !paymentFeatures.newebpayEnabled) || (isSinopac && !paymentFeatures.sinopacEnabled)) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "線上信用卡與虛擬帳號付款功能目前尚未開放，請改用銀行轉帳" });
       }
 
       // 1. Fetch and validate packages

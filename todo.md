@@ -3748,3 +3748,12 @@
 - [ ] 待使用者明確授權後部署 Render 正式網站／API，並為 client production runtime 0.1.0 與 0.1.1 分別發布 iOS＋Android OTA；不建立或提交新的 Google Play／App Store binary。
 - [x] 使用者確認後已部署 Render 正式服務：`dep-db1fmk8jo6nc73ai6qtg`（commit `11d0042`）為 live；正式 `calculator.config` 已有 announcement.imageUrl，正式 API與自訂網域 health 均通過。
 - [x] 使用者確認後已發布 V375 公開 client `production` OTA，固定正式 API、staging=false、非 rollback：runtime 0.1.0 group `3b87c72d-7a0c-426b-8cd9-b4c336460470`（Android `01a109f0-0c38-73c1-b485-d23c148f2c33`、iOS `01a109f0-0c38-7eee-b332-3eeed01f725f`）；runtime 0.1.1 group `58d7cfd2-0711-46a6-99aa-b16ad5258296`（Android `01a109f2-1a91-76ff-b2df-770ea41bab3f`、iOS `01a109f2-1a91-75e7-8116-c17935d81676`）。不建立、不上傳或不提交新商店 binary。
+
+## V376 集運常用 Email 與未開放付款功能隱藏
+- [x] 依使用者影片逐幀確認：建立集運單按鈕有送出請求，實際被正式 API 的 `INVOICE_EMAIL_REQUIRED` 攔截；原因是會員尚未設定可寄送電子發票與重要通知的常用 Email，非免責聲明勾選失效
+- [x] iOS／Android 集運步驟 1 增加常用 Email 欄位與前置格式驗證；缺少 Email 的 LINE／Apple 會員可直接在流程內設定，成功後只保存一次。已存在的相同 Email 不重複寫入；API 驗證 Email 格式、唯一性與會員所有權，避免覆寫其他帳戶
+- [x] 會員端暫時只保留銀行轉帳：隱藏錢包、儲值、積分折抵、線上信用卡、ATM 虛擬帳號與超商代碼選項；網站首頁／側欄／錢包路由、iOS／Android 主頁與集運流程一致採保守預設
+- [x] 伺服器增加防繞過保護：錢包必須明確開啟 `walletEnabled`，線上金流必須同時明確開啟 `onlinePaymentsEnabled` 與相對應個別金流旗標；舊版 App 或網頁即使直接呼叫 API 也會被拒絕，既有付款紀錄和管理端對帳不受影響
+- [x] 網頁管理端「系統設定 → 功能設定」新增線上付款總開關；未來完成金流後，需同時啟用總開關與個別金流開關才會對會員顯示
+- [x] 驗證完成：V376 相關網站/API Vitest 3 檔／20 項、行動端完整 Vitest 15 檔／38 項、網站與行動端 TypeScript、網站 production build、diff 檢查、正式功能設定唯讀稽核皆通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes export 均以正式 API與 staging=false 通過。網站完整歷史測試有 69 項因舊測試硬編碼不存在 `/home/ubuntu/piggy-mobile` 目錄而失敗，與 V376 無關；195 項通過、2 項跳過
+- [ ] 待使用者明確授權後才部署 Render 正式服務，並發布 iOS＋Android `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組；不建立 Google Play／App Store 新 binary

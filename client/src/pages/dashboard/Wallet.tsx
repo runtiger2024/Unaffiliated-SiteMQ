@@ -70,13 +70,14 @@ function WalletContent() {
   const featureConfig = (() => {
     try {
       const raw = (featureConfigSetting)?.value;
-      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 };
-    } catch { return { walletEnabled: true, ecpayEnabled: true, ecpayFeeRate: 0.03 }; }
+      return raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : { walletEnabled: false, ecpayEnabled: false, ecpayFeeRate: 0.03 };
+    } catch { return { walletEnabled: false, ecpayEnabled: false, ecpayFeeRate: 0.03 }; }
   })();
-  const walletEnabled: boolean = featureConfig.walletEnabled !== false;
-  const ecpayEnabled: boolean = featureConfig.ecpayEnabled !== false;
-  const newebpayEnabled: boolean = featureConfig.newebpayEnabled === true;
-  const sinopacEnabled: boolean = featureConfig.sinopacEnabled === true;
+  const onlinePaymentsEnabled: boolean = featureConfig.onlinePaymentsEnabled === true;
+  const walletEnabled: boolean = featureConfig.walletEnabled === true;
+  const ecpayEnabled: boolean = onlinePaymentsEnabled && featureConfig.ecpayEnabled === true;
+  const newebpayEnabled: boolean = onlinePaymentsEnabled && featureConfig.newebpayEnabled === true;
+  const sinopacEnabled: boolean = onlinePaymentsEnabled && featureConfig.sinopacEnabled === true;
   const ecpayFeeRate: number = Number(featureConfig.ecpayFeeRate ?? 0.03);
   // 藍新手續費率：讀取 newebpayFeeRate，若未設定則預設與綠界相同
   const newebpayFeeRate: number = Number(featureConfig.newebpayFeeRate ?? ecpayFeeRate);

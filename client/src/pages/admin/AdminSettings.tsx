@@ -79,8 +79,9 @@ function AdminSettingsContent() {
   });
 
   const [featureConfig, setFeatureConfig] = useState({
-    walletEnabled: true,
-    ecpayEnabled: true,
+    walletEnabled: false,
+    onlinePaymentsEnabled: false,
+    ecpayEnabled: false,
     ecpayFeeRate: 0.03,
     newebpayEnabled: false,
     newebpayFeeRate: 0.02,
@@ -474,6 +475,36 @@ function AdminSettingsContent() {
                 <div className="flex justify-end">
                   <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
                     {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存功能設定
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-lg flex items-center gap-2"><CreditCard className="h-5 w-5 text-slate-700" />線上付款總開關</CardTitle>
+                <CardDescription>信用卡與虛擬帳號必須同時開啟此總開關及各金流開關才會對會員顯示；預設關閉，避免未完成服務出現在網站、iOS 或 Android。</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
+                  <div className="space-y-1">
+                    <Label className="text-sm font-medium">啟用線上信用卡與虛擬帳號付款</Label>
+                    <p className="text-xs text-muted-foreground">關閉時會員端只保留銀行轉帳；即使舊版 App 或網頁直接呼叫金流 API，伺服器也會拒絕。</p>
+                  </div>
+                  <Switch
+                    checked={featureConfig.onlinePaymentsEnabled === true}
+                    onCheckedChange={(v) => setFeatureConfig(c => ({ ...c, onlinePaymentsEnabled: v }))}
+                  />
+                </div>
+                {!featureConfig.onlinePaymentsEnabled && (
+                  <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
+                    <Info className="h-4 w-4 shrink-0 mt-0.5" />
+                    <p>線上付款總開關已關閉。會員端不會顯示信用卡、ATM 虛擬帳號或超商代碼付款；既有交易紀錄與管理端對帳不受影響。</p>
+                  </div>
+                )}
+                <div className="flex justify-end">
+                  <Button onClick={() => saveSection("feature_config", featureConfig, "features")} disabled={upsertMutation.isPending} className="gap-2">
+                    {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存線上付款開關
                   </Button>
                 </div>
               </CardContent>

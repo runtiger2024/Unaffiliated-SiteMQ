@@ -405,13 +405,14 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     try {
       const raw = (featureConfigSetting as { value?: unknown } | null | undefined)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
+      const onlinePaymentsEnabled = cfg?.onlinePaymentsEnabled === true;
       return {
-        ecpayEnabled: cfg?.ecpayEnabled !== false,
-        walletEnabled: cfg?.walletEnabled !== false,
-        newebpayEnabled: cfg?.newebpayEnabled === true,
-        sinopacEnabled: cfg?.sinopacEnabled === true,
+        ecpayEnabled: onlinePaymentsEnabled && cfg?.ecpayEnabled === true,
+        walletEnabled: cfg?.walletEnabled === true,
+        newebpayEnabled: onlinePaymentsEnabled && cfg?.newebpayEnabled === true,
+        sinopacEnabled: onlinePaymentsEnabled && cfg?.sinopacEnabled === true,
       };
-    } catch { return { ecpayEnabled: true, walletEnabled: true, newebpayEnabled: false, sinopacEnabled: false }; }
+    } catch { return { ecpayEnabled: false, walletEnabled: false, newebpayEnabled: false, sinopacEnabled: false }; }
   })();
   const { data: walletData } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   // Parse bank info - handle both string (JSON.stringify'd) and object (direct json field)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { mergeClientFeatureConfig } from "./services/clientFeatureFlags";
+import { mergeClientFeatureConfig, parseClientPaymentFeatureFlags } from "./services/clientFeatureFlags";
 
 describe("V356：跨平台功能旗標治理", () => {
   it("管理端局部更新功能旗標時，應保留既有付款與費率設定", () => {
@@ -13,6 +13,11 @@ describe("V356：跨平台功能旗標治理", () => {
 
   it("拒絕非 boolean 的會員功能旗標，避免錯誤格式被所有客戶端誤解", () => {
     expect(() => mergeClientFeatureConfig({}, { furnitureEnabled: "false" })).toThrow("furnitureEnabled 必須為 boolean");
+  });
+
+  it("線上金流必須由總開關及個別開關明確啟用，避免未完善付款服務被預設顯示", () => {
+    expect(parseClientPaymentFeatureFlags({ newebpayEnabled: true })).toMatchObject({ newebpayEnabled: false });
+    expect(parseClientPaymentFeatureFlags({ onlinePaymentsEnabled: true, newebpayEnabled: true })).toMatchObject({ newebpayEnabled: true });
   });
 
   it("客戶端應在設定讀取失敗時保守隱藏入口，並保護錢包、代採購與社群直接路由", () => {

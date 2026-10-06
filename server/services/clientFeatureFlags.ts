@@ -6,6 +6,13 @@ export type ClientFeatureFlags = {
   communityEnabled: boolean;
 };
 
+export type ClientPaymentFeatureFlags = {
+  walletEnabled: boolean;
+  ecpayEnabled: boolean;
+  newebpayEnabled: boolean;
+  sinopacEnabled: boolean;
+};
+
 export const DEFAULT_CLIENT_FEATURE_FLAGS: ClientFeatureFlags = {
   walletEnabled: true,
   furnitureEnabled: true,
@@ -35,14 +42,35 @@ export function mergeClientFeatureConfig(existing: unknown, patch: unknown): Fea
 export function parseClientFeatureFlags(raw: unknown): ClientFeatureFlags {
   const config = unwrapFeatureConfig(raw);
   return {
-    walletEnabled: config.walletEnabled !== false,
+    // 付款服務涉及帳務與外部金流；沒有明確開啟時一律不向會員展示。
+    walletEnabled: config.walletEnabled === true,
     furnitureEnabled: config.furnitureEnabled !== false,
     communityEnabled: config.communityEnabled !== false,
   };
 }
 
+/**
+ * 會員端付款能力必須同時通過總開關與個別金流開關。
+ * 既有 feature_config 缺少 onlinePaymentsEnabled 時視為尚未完成、維持隱藏，
+ * 避免部分平台因舊的預設啟用邏輯而露出不能完成付款的入口。
+ */
+export function parseClientPaymentFeatureFlags(raw: unknown): ClientPaymentFeatureFlags {
+  const config = unwrapFeatureConfig(raw);
+  const onlinePaymentsEnabled = config.onlinePaymentsEnabled === true;
+  return {
+    walletEnabled: config.walletEnabled === true,
+    ecpayEnabled: onlinePaymentsEnabled && config.ecpayEnabled === true,
+    newebpayEnabled: onlinePaymentsEnabled && config.newebpayEnabled === true,
+    sinopacEnabled: onlinePaymentsEnabled && config.sinopacEnabled === true,
+  };
+}
+
 export async function getClientFeatureFlags(): Promise<ClientFeatureFlags> {
   return parseClientFeatureFlags(await getSettingByKey("feature_config"));
+}
+
+export async function getClientPaymentFeatureFlags(): Promise<ClientPaymentFeatureFlags> {
+  return parseClientPaymentFeatureFlags(await getSettingByKey("feature_config"));
 }
 
 export async function isClientFeatureEnabled(feature: keyof ClientFeatureFlags): Promise<boolean> {

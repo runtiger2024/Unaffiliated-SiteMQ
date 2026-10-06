@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
+import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByEmail, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
@@ -11,7 +11,7 @@ import { walletRouter } from "./routers/wallet";
 import { packagesRouter } from "./routers/packages";
 import { createAppPaymentHandoff, type AppPaymentGateway } from "./services/appPaymentHandoff";
 import { storagePut } from "./storage";
-import { getClientFeatureFlags } from "./services/clientFeatureFlags";
+import { getClientFeatureFlags, getClientPaymentFeatureFlags } from "./services/clientFeatureFlags";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -87,6 +87,15 @@ appApiRouter.patch("/api/v1/me", async (req, res) => {
       if (typeof value !== "string" || value.length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${key} 格式無效`);
       update[key] = value.trim();
     }
+  }
+  if (req.body?.email !== undefined) {
+    const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "BAD_REQUEST", "常用 Email 格式無效");
+    const owner = await getUserByEmail(email);
+    if (owner && owner.id !== (req as any).appUser.id) return fail(res, 409, "EMAIL_IN_USE", "此 Email 已被其他會員使用");
+    update.email = email;
+    // Email 可先用於寄送發票與重要通知；驗證流程仍由既有帳號安全功能處理。
+    update.emailVerified = false;
   }
   const notificationPrefs = req.body?.notificationPrefs;
   if (notificationPrefs !== undefined) {
@@ -282,8 +291,15 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const usePoints = Number(input.usePoints ?? 0);
   const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
   if (!Number.isFinite(usePoints) || usePoints < 0 || !Number.isFinite(deliveryLocationRate) || deliveryLocationRate < 0) return fail(res, 400, "BAD_REQUEST", "積分或偏遠地區費率無效");
-  if ((input.paymentMethod === "WALLET" || usePoints > 0) && !(await getClientFeatureFlags()).walletEnabled) {
+  const paymentFeatures = await getClientPaymentFeatureFlags();
+  const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(input.paymentMethod);
+  const isNewebpay = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(input.paymentMethod);
+  const isSinopac = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(input.paymentMethod);
+  if ((input.paymentMethod === "WALLET" || usePoints > 0) && !paymentFeatures.walletEnabled) {
     return fail(res, 403, "FEATURE_DISABLED", "錢包功能目前暫停使用，無法使用錢包餘額或積分折抵");
+  }
+  if ((isEcpay && !paymentFeatures.ecpayEnabled) || (isNewebpay && !paymentFeatures.newebpayEnabled) || (isSinopac && !paymentFeatures.sinopacEnabled)) {
+    return fail(res, 403, "FEATURE_DISABLED", "線上信用卡與虛擬帳號付款功能目前尚未開放，請改用銀行轉帳");
   }
   const existing = await getShipmentByAppRequestKey(user.id, requestKey);
   if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, replayed: true });

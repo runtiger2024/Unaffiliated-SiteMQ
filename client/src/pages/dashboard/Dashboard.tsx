@@ -36,10 +36,10 @@ function DashboardContent() {
       const raw = (featureConfigSetting as any)?.value;
       const cfg = raw ? (typeof raw === "string" ? JSON.parse(raw) : raw) : {};
       return {
-        walletEnabled: cfg?.walletEnabled !== false,
+        walletEnabled: cfg?.walletEnabled === true,
         furnitureEnabled: cfg?.furnitureEnabled !== false,
       };
-    } catch { return { walletEnabled: true, furnitureEnabled: true }; }
+    } catch { return { walletEnabled: false, furnitureEnabled: true }; }
   })();
   const { data: wallet, isLoading: walletLoading } = trpc.wallet.my.useQuery(undefined, { enabled: walletEnabled });
   const { data: packages } = trpc.packages.list.useQuery({ page: 1, limit: 5 });

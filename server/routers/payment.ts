@@ -13,6 +13,7 @@ import { createNewebpayFormHtml } from "../services/newebpay";
 import { createSinopacOrder, querySinopacPayment, getSinopacConfig } from "../services/sinopac";
 import { storagePut } from "../storage";
 import crypto from "crypto";
+import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 
 function generateTradeNo() {
   const now = new Date();
@@ -22,38 +23,17 @@ function generateTradeNo() {
 
 /** 取得 feature_config 並回傳 ecpayEnabled 狀態（預設 true） */
 async function isEcpayEnabled(): Promise<boolean> {
-  try {
-    const raw = await getSettingByKey("feature_config");
-    if (!raw) return true;
-    const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
-    return val?.ecpayEnabled !== false;
-  } catch {
-    return true;
-  }
+  return (await getClientPaymentFeatureFlags()).ecpayEnabled;
 }
 
 /** 取得 feature_config 並回傳 sinopacEnabled 狀態（預設 false） */
 async function isSinopacEnabled(): Promise<boolean> {
-  try {
-    const raw = await getSettingByKey("feature_config");
-    if (!raw) return false;
-    const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
-    return val?.sinopacEnabled === true;
-  } catch {
-    return false;
-  }
+  return (await getClientPaymentFeatureFlags()).sinopacEnabled;
 }
 
 /** 取得 feature_config 並回傳 newebpayEnabled 狀態（預設 false） */
 async function isNewebpayEnabled(): Promise<boolean> {
-  try {
-    const raw = await getSettingByKey("feature_config");
-    if (!raw) return false;
-    const val = typeof raw.value === "string" ? JSON.parse(raw.value) : raw.value;
-    return val?.newebpayEnabled === true;
-  } catch {
-    return false;
-  }
+  return (await getClientPaymentFeatureFlags()).newebpayEnabled;
 }
 
 export const paymentRouter = router({

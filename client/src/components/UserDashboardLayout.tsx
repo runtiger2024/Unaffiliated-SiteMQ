@@ -213,7 +213,7 @@ function UserDashboardContent({
 
   // 與 iOS／Android 共用同一份最小化功能旗標，避免各端自行解析完整營運設定。
   const { data: clientFeatures } = trpc.public.clientFeatures.useQuery();
-  const walletEnabled = clientFeatures?.walletEnabled !== false;
+  const walletEnabled = clientFeatures?.walletEnabled === true;
   const furnitureEnabled = clientFeatures?.furnitureEnabled !== false;
 
   // 紅點提醒計數（每 60 秒刷新一次）
