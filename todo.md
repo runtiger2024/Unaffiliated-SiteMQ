@@ -3756,4 +3756,5 @@
 - [x] 伺服器增加防繞過保護：錢包必須明確開啟 `walletEnabled`，線上金流必須同時明確開啟 `onlinePaymentsEnabled` 與相對應個別金流旗標；舊版 App 或網頁即使直接呼叫 API 也會被拒絕，既有付款紀錄和管理端對帳不受影響
 - [x] 網頁管理端「系統設定 → 功能設定」新增線上付款總開關；未來完成金流後，需同時啟用總開關與個別金流開關才會對會員顯示
 - [x] 驗證完成：V376 相關網站/API Vitest 3 檔／20 項、行動端完整 Vitest 15 檔／38 項、網站與行動端 TypeScript、網站 production build、diff 檢查、正式功能設定唯讀稽核皆通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes export 均以正式 API與 staging=false 通過。網站完整歷史測試有 69 項因舊測試硬編碼不存在 `/home/ubuntu/piggy-mobile` 目錄而失敗，與 V376 無關；195 項通過、2 項跳過
-- [ ] 待使用者明確授權後才部署 Render 正式服務，並發布 iOS＋Android `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組；不建立 Google Play／App Store 新 binary
+- [x] 已依使用者明確授權部署 Render：`dep-db2fg4vlk1mc738sve4g` live，正式首頁／dashboard／API health 都回應 200；正式 clientFeatures 唯讀核對確認 `walletEnabled=false`
+- [x] 已依使用者明確授權發布 iOS＋Android `production` OTA：runtime `0.1.0` group `06b9b3f5-4fa7-454d-9567-8091109013f7`（Android `01a11191-92fa-71f3-a47d-8b927462970e`，iOS `01a11191-92fa-739d-a785-59a81b85d17c`）；runtime `0.1.1` group `794303ec-ef93-482d-9a0e-f349eb51b161`（Android `01a11193-2bf8-73f7-9ef1-31bb8e25be97`，iOS `01a11193-2bf8-725e-bd7d-a08d6ec8ea4b`）。兩組皆為 production、非 rollback、正式 API、staging=false；未建立或提交新的 Google Play／App Store binary

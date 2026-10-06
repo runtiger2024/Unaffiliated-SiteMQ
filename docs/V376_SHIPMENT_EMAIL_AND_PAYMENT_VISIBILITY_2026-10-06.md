@@ -2,7 +2,7 @@
 
 **日期：**2026-10-06  
 **範圍：**正式網站、iOS／Android 客戶端、正式 API  
-**狀態：**程式與驗證完成；尚未部署或發布 OTA
+**狀態：**已部署正式 Render，並已發布 iOS／Android 雙 runtime production OTA
 
 ## 影片根因
 
@@ -57,9 +57,19 @@
 
 > 網站完整 `pnpm test` 中，195 個測試通過、2 個跳過；另有 69 個既有測試因仍硬編碼不存在的歷史目錄 `/home/ubuntu/piggy-mobile` 而失敗。這些失敗發生於舊測試的檔案讀取前，與 V376 修改無關；本次相關測試、型別檢查與 production build 均通過。
 
-## 發布範圍
+## 正式發布結果
 
-- 需先部署 Render，讓網站介面、API Email 更新和伺服器付款防護同步生效。
-- 客戶端是 JavaScript／樣式與 API 契約變更，**不需建立新的商店 binary**。
-- 由於 runtime 採 `appVersion` policy，正式 OTA 應同時發布 `0.1.0` 與 `0.1.1` 兩組 iOS＋Android `production` 更新，並固定使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。
-- 本文件所述發布尚未執行，必須另取得使用者明確授權。
+使用者已於 2026-10-06 明確授權部署與發布。
+
+| 項目 | 結果 |
+|---|---|
+| Render 正式部署 | `dep-db2fg4vlk1mc738sve4g`，狀態 `live`，來源為 V376 checkpoint commit `06f25dd8` |
+| 正式網站／dashboard | `https://run-piggy.com/` 與 `/dashboard` 均為 HTTP 200 |
+| 正式 API health | HTTP 200，環境回應為 `production` |
+| 正式 clientFeatures | `walletEnabled: false`、傢俱與社群亦為關閉狀態 |
+| OTA runtime 0.1.0 | production group `06b9b3f5-4fa7-454d-9567-8091109013f7`；Android `01a11191-92fa-71f3-a47d-8b927462970e`、iOS `01a11191-92fa-739d-a785-59a81b85d17c` |
+| OTA runtime 0.1.1 | production group `794303ec-ef93-482d-9a0e-f349eb51b161`；Android `01a11193-2bf8-73f7-9ef1-31bb8e25be97`、iOS `01a11193-2bf8-725e-bd7d-a08d6ec8ea4b` |
+
+兩個 OTA group 均已以 EAS 唯讀核對：branch 為 `production`、各含 Android 與 iOS、runtime 分別為 `0.1.0` 與 `0.1.1`、`isRollBackToEmbedded=false`。發布時固定使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。
+
+本次只發布 JavaScript OTA，**未建立、上傳或提交新的 Google Play／App Store binary**。客戶完全關閉再重開 App 後會下載相容 runtime 的更新。
