@@ -3765,4 +3765,4 @@
 - [x] 共用包裹編輯頁新增 `PENDING_INFO` 補件模式：可填商品名稱、件數、商品連結、型號、規格、計費類別與備註，送出現有受登入保護的 `submitClaimInfo`，進入管理員審核並沿用通知；不修改物流編號、倉庫資訊或包裹所有權
 - [x] 補齊客戶端型別的 `exceptionNote`／`claimReviewStatus`，並在認領與待補充表單同步加入「特殊設備／機械類」計費選項；`PENDING_INFO` 不新增圖片強制規則，維持既有後端補件契約
 - [x] 驗證完成：V377 Vitest 4 項、相關行動端回歸 9 項、行動端完整 Vitest 16 檔／42 項、行動端與網站 TypeScript、後端無主包裹／功能旗標 Vitest 2 檔／30 項、diff 檢查均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes export 均使用正式 API與 staging=false 通過
-- [ ] 待使用者明確授權後才發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組 iOS＋Android；不需 Render 部署、不建立 Google Play／App Store 新 binary
+- [x] 已依使用者明確授權發布公開 client `production` OTA：runtime `0.1.0` group `8a06e155-4e0a-46b7-ad39-e9484fab9bb8`（Android `01a11a4f-dafe-7be7-b169-1c29c433a282`，iOS `01a11a4f-dafe-744c-bb43-26fae29481cf`）；runtime `0.1.1` group `56c351a1-efa9-4c02-8112-545009e0b463`（Android `01a11a51-0a61-7ae1-ad1a-b32c32a70a9a`，iOS `01a11a51-0a61-7224-9447-c0cc0c3dc561`）。兩組皆為 production、非 rollback、正式 API、staging=false；未部署 Render、未建立或提交 Google Play／App Store 新 binary

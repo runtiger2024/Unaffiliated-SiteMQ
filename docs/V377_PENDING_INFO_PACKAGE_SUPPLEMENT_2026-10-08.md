@@ -2,7 +2,7 @@
 
 **日期：**2026-10-08  
 **範圍：**iOS／Android 客戶端  
-**狀態：**程式與驗證完成，待授權發布 OTA
+**狀態：**已發布 iOS／Android production OTA
 
 ## 問題確認
 
@@ -41,8 +41,17 @@
 | iOS／Android Hermes export | runtime `0.1.0`、`0.1.1` 均以正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false` 匯出通過 |
 | Git diff 檢查 | 通過 |
 
-## 發布範圍
+## 正式發布結果
 
 本次是純行動端 JavaScript／表單路由修復；正式 API 已存在且不需資料庫、Render 或商店 binary 變更。
 
-由於公開客戶端仍同時存在 runtime `0.1.0` 與已送審／新版 runtime `0.1.1`，需在 `production` branch 對兩個 runtime 各發布一組 iOS＋Android OTA。使用者完全關閉再開啟 App 後，會載入相容 runtime 的修復版本。
+使用者已明確授權後，於 `production` branch 發布兩組 iOS＋Android OTA：
+
+| Runtime | OTA group | Android update | iOS update |
+|---|---|---|---|
+| `0.1.0` | `8a06e155-4e0a-46b7-ad39-e9484fab9bb8` | `01a11a4f-dafe-7be7-b169-1c29c433a282` | `01a11a4f-dafe-744c-bb43-26fae29481cf` |
+| `0.1.1` | `56c351a1-efa9-4c02-8112-545009e0b463` | `01a11a51-0a61-7ae1-ad1a-b32c32a70a9a` | `01a11a51-0a61-7224-9447-c0cc0c3dc561` |
+
+EAS 唯讀核對確認兩組皆為 `production`、各含 iOS 與 Android、`isRollBackToEmbedded=false`，且發佈固定使用正式 API與 `EXPO_PUBLIC_STAGING_MODE=false`。未建立、上傳或提交 Google Play／App Store 新 binary。
+
+使用者完全關閉再開啟 App 後，會自動載入相容 runtime 的更新。
