@@ -3758,3 +3758,11 @@
 - [x] 驗證完成：V376 相關網站/API Vitest 3 檔／20 項、行動端完整 Vitest 15 檔／38 項、網站與行動端 TypeScript、網站 production build、diff 檢查、正式功能設定唯讀稽核皆通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes export 均以正式 API與 staging=false 通過。網站完整歷史測試有 69 項因舊測試硬編碼不存在 `/home/ubuntu/piggy-mobile` 目錄而失敗，與 V376 無關；195 項通過、2 項跳過
 - [x] 已依使用者明確授權部署 Render：`dep-db2fg4vlk1mc738sve4g` live，正式首頁／dashboard／API health 都回應 200；正式 clientFeatures 唯讀核對確認 `walletEnabled=false`
 - [x] 已依使用者明確授權發布 iOS＋Android `production` OTA：runtime `0.1.0` group `06b9b3f5-4fa7-454d-9567-8091109013f7`（Android `01a11191-92fa-71f3-a47d-8b927462970e`，iOS `01a11191-92fa-739d-a785-59a81b85d17c`）；runtime `0.1.1` group `794303ec-ef93-482d-9a0e-f349eb51b161`（Android `01a11193-2bf8-73f7-9ef1-31bb8e25be97`，iOS `01a11193-2bf8-725e-bd7d-a08d6ec8ea4b`）。兩組皆為 production、非 rollback、正式 API、staging=false；未建立或提交新的 Google Play／App Store binary
+
+## V377 客戶端待補充資訊包裹可續填
+- [x] 依使用者截圖確認：`PENDING_INFO`（待補充資訊）包裹在「我的包裹」未被視為可操作狀態，卡片與補充資訊按鈕無導向；但後端既有 `packages.submitClaimInfo` 可安全將該會員自己的包裹送入 `PENDING_REVIEW`，根因為行動端入口遺漏，非帳號權限或資料庫問題
+- [x] iOS／Android 包裹列表新增 `PENDING_INFO` 明確「立即補充商品資訊」按鈕、整張卡片點擊入口、無障礙標籤與管理員補充說明顯示；不影響待入庫編輯、已入庫照片補交或可集運包裹的選取行為
+- [x] 共用包裹編輯頁新增 `PENDING_INFO` 補件模式：可填商品名稱、件數、商品連結、型號、規格、計費類別與備註，送出現有受登入保護的 `submitClaimInfo`，進入管理員審核並沿用通知；不修改物流編號、倉庫資訊或包裹所有權
+- [x] 補齊客戶端型別的 `exceptionNote`／`claimReviewStatus`，並在認領與待補充表單同步加入「特殊設備／機械類」計費選項；`PENDING_INFO` 不新增圖片強制規則，維持既有後端補件契約
+- [x] 驗證完成：V377 Vitest 4 項、相關行動端回歸 9 項、行動端完整 Vitest 16 檔／42 項、行動端與網站 TypeScript、後端無主包裹／功能旗標 Vitest 2 檔／30 項、diff 檢查均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes export 均使用正式 API與 staging=false 通過
+- [ ] 待使用者明確授權後才發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組 iOS＋Android；不需 Render 部署、不建立 Google Play／App Store 新 binary
