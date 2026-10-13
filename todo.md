@@ -3766,3 +3766,12 @@
 - [x] 補齊客戶端型別的 `exceptionNote`／`claimReviewStatus`，並在認領與待補充表單同步加入「特殊設備／機械類」計費選項；`PENDING_INFO` 不新增圖片強制規則，維持既有後端補件契約
 - [x] 驗證完成：V377 Vitest 4 項、相關行動端回歸 9 項、行動端完整 Vitest 16 檔／42 項、行動端與網站 TypeScript、後端無主包裹／功能旗標 Vitest 2 檔／30 項、diff 檢查均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes export 均使用正式 API與 staging=false 通過
 - [x] 已依使用者明確授權發布公開 client `production` OTA：runtime `0.1.0` group `8a06e155-4e0a-46b7-ad39-e9484fab9bb8`（Android `01a11a4f-dafe-7be7-b169-1c29c433a282`，iOS `01a11a4f-dafe-744c-bb43-26fae29481cf`）；runtime `0.1.1` group `56c351a1-efa9-4c02-8112-545009e0b463`（Android `01a11a51-0a61-7ae1-ad1a-b32c32a70a9a`，iOS `01a11a51-0a61-7224-9447-c0cc0c3dc561`）。兩組皆為 production、非 rollback、正式 API、staging=false；未部署 Render、未建立或提交 Google Play／App Store 新 binary
+
+## V378 iOS／Android 傢俱海運多分箱試算
+- [x] 深度比對確認：網站端以 `items[]` 支援「加入下一件商品」並將所有商品合併計算；iOS／Android 原本僅有單一表單，App API 也強制包裝單一 item，確實遺漏多分箱功能
+- [x] App 改用獨立 `boxes[]`：每個分箱可填名稱、計費類別、尺寸或 CBM、單箱重量與同規格箱數；提供「新增分箱」與移除入口，至少保留一箱。不同分箱資料不會錯誤混合
+- [x] 提交前逐箱驗證重量、尺寸／CBM，並一次對齊既有 `calculator.calculateSea.items[]` 正式契約；後端逐箱比較重量費與材積費、整筆訂單僅套用一次低消、超長、超重與偏遠派送費，無需改 API、資料庫或網站端
+- [x] 結果新增逐箱計價公式、整筆訂單費用、合併分箱數與 PDF 報價分享；PDF 僅帶入試算輸入與費用，不含帳戶或物流敏感資料
+- [x] 驗證完成：行動端專屬 9 項、完整 Vitest 17 檔／46 項、TypeScript、後端專屬計價／契約 13 項、網站 TypeScript、production build、diff 檢查均通過；正式 API/staging=false 的 iOS／Android Hermes bundle 已分別為 runtime `0.1.0` 與 `0.1.1` 匯出通過。預覽已實際新增第二個分箱；Sandbox 網域無 API CORS 權限，分類選項未於 web 預覽載入，但正式 API 唯讀確認完整 categories 與 categoryOrder 可讀，原生 App 不受此限制
+- [x] 已記錄網站完整歷史測試的既有基線失敗：69 個舊測試引用已不存在的歷史行動端路徑或假設舊付款開關，與 V378 無關；未修改這些舊測試以避免掩蓋問題
+- [ ] 待使用者明確授權後發布 iOS＋Android 公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組；純 JS/樣式與既有 API 契約變更，不需 Render deploy、Android 管理端 OTA、Google Play 或 App Store 新 binary
