@@ -3774,4 +3774,4 @@
 - [x] 結果新增逐箱計價公式、整筆訂單費用、合併分箱數與 PDF 報價分享；PDF 僅帶入試算輸入與費用，不含帳戶或物流敏感資料
 - [x] 驗證完成：行動端專屬 9 項、完整 Vitest 17 檔／46 項、TypeScript、後端專屬計價／契約 13 項、網站 TypeScript、production build、diff 檢查均通過；正式 API/staging=false 的 iOS／Android Hermes bundle 已分別為 runtime `0.1.0` 與 `0.1.1` 匯出通過。預覽已實際新增第二個分箱；Sandbox 網域無 API CORS 權限，分類選項未於 web 預覽載入，但正式 API 唯讀確認完整 categories 與 categoryOrder 可讀，原生 App 不受此限制
 - [x] 已記錄網站完整歷史測試的既有基線失敗：69 個舊測試引用已不存在的歷史行動端路徑或假設舊付款開關，與 V378 無關；未修改這些舊測試以避免掩蓋問題
-- [ ] 待使用者明確授權後發布 iOS＋Android 公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組；純 JS/樣式與既有 API 契約變更，不需 Render deploy、Android 管理端 OTA、Google Play 或 App Store 新 binary
+- [x] 使用者確認後已發布 iOS＋Android 公開 client `production` OTA：runtime `0.1.0` group `e0d94562-bbef-48dc-9863-1daa1716d413`（Android `01a137aa-9c15-7df4-a602-86dc926e66bf`；iOS `01a137aa-9c15-774d-8a81-e1c89e908370`）；runtime `0.1.1` group `e957d00a-e2f2-480e-a5c0-54e5d61dc496`（Android `01a137ab-c4f4-75f5-8c50-0b7b0bfbd660`；iOS `01a137ab-c4f4-7fdb-963d-054d6bae78be`）。唯讀核對均為 production branch、runtime 相符、非 rollback，production channel Active；兩組固定正式 API且 staging=false。未部署 Render、未發布 Android 管理端、未建立商店 binary或提交商店審查

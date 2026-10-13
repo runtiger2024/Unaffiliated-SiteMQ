@@ -2,7 +2,7 @@
 
 **日期：**2026-10-14  
 **範圍：**iOS／Android 客戶端傢俱海運試算  
-**狀態：**驗證完成，尚未發布
+**狀態：**已發布至公開 client production OTA
 
 ## 稽核結論
 
@@ -31,3 +31,14 @@
 - **雙 runtime bundle：**使用正式 API 及 `EXPO_PUBLIC_STAGING_MODE=false` 匯出 runtime `0.1.0`、`0.1.1` 的 iOS 與 Android Hermes bundle 均通過；來源 `app.json` 已還原為 `0.1.1`。
 - **互動預覽：**行動端 web 預覽成功從單一分箱新增為兩個獨立表單，並同步更新計算按鈕為「開始計算 2 個分箱運費」。Sandbox 預覽網域不在正式 API 的 CORS 白名單，故未載入正式分類選項與地址 API；以正式 API 唯讀核對確認 `rates.categories` 與 `categoryOrder` 均含完整分類。正式 iOS／Android 原生 App 不受瀏覽器 CORS 限制。
 - **既有歷史測試：**網站完整測試套件仍有 69 個失敗，原因為舊測試引用已不存在的 `/home/ubuntu/piggy-mobile` 與舊付款功能預期，與 V378 無關；未以改動歷史測試掩蓋該基線問題。
+
+## 正式發布紀錄
+
+使用者於 2026-10-14 明確確認後，已發佈以下公開 client `production` OTA；兩組均使用正式 API `https://runpiggy-api.onrender.com`、`EXPO_PUBLIC_STAGING_MODE=false`，且非 rollback：
+
+| 相容 runtime | EAS update group | Android update | iOS update |
+|---|---|---|---|
+| `0.1.0` | `e0d94562-bbef-48dc-9863-1daa1716d413` | `01a137aa-9c15-7df4-a602-86dc926e66bf` | `01a137aa-9c15-774d-8a81-e1c89e908370` |
+| `0.1.1` | `e957d00a-e2f2-480e-a5c0-54e5d61dc496` | `01a137ab-c4f4-75f5-8c50-0b7b0bfbd660` | `01a137ab-c4f4-7fdb-963d-054d6bae78be` |
+
+唯讀核對確認兩組皆為 `production` branch、production channel 狀態 Active、對應 runtime 正確且 `isRollBackToEmbedded=false`。來源設定已還原為 `0.1.1`、runtime policy `appVersion`；沒有部署 Render、發布 Android 管理端 OTA、建立新的商店 binary，或提交 Google Play／App Store 審查。
