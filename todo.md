@@ -3786,3 +3786,12 @@
 - [x] 驗證完成：V379 與相依後端 5 檔／33 項、行動端相依 3 檔／8 項、行動端完整 18 檔／49 項、雙端 TypeScript、網站 production build、企業資料正規化實測、runtime 0.1.0／0.1.1 iOS＋Android Hermes export皆通過；正式 API／網站和 OTA 尚未發布。
 - [x] 使用者確認後已部署 Render 正式 API／網站：`dep-db8p9rbncjis73evdqlg` live；正式首頁、API health 與 calculator.config 均 HTTP 200。
 - [x] 已發布 iOS＋Android client `production` OTA：runtime `0.1.0` group `4695be75-351f-43ba-b709-5a65000fdd76`（Android `01a142b6-dad2-7b68-8ad4-ccbb5728facc`；iOS `01a142b6-dad2-7a51-ae50-1117a4dc7575`）；runtime `0.1.1` group `89964c33-a57d-417d-ba89-f5fba58178de`（Android `01a142b8-1169-75d7-af0a-a62d7306d380`；iOS `01a142b8-1169-7940-bd60-1b4b0c4754ff`）。唯讀核對皆為 production、runtime 相符、非 rollback，production channel Active；固定正式 API 且 staging=false，未建立／提交商店 binary，Android 管理端未變更。
+
+## V380 商品照片補件跨平台修復
+- [x] 深度稽核確認：網頁與 iOS／Android 的「已入庫包裹」既有照片補交入口可用；但「待補充資訊（PENDING_INFO）」及「無主包裹認領後補件」兩條流程均未將照片傳給 `packages.submitClaimInfo`，後端也未接受／保存 `productImages`，問題確實存在
+- [x] 網頁「我的包裹 → 補充資訊」新增照片上傳、預覽與移除；iOS／Android 待補充資訊與無主包裹認領後的補件表單均新增相同照片選擇、上傳、預覽與移除。照片與商品連結至少擇一，最多 5 張，送出後統一進入管理員審核
+- [x] 正式 API `packages.submitClaimInfo` 增加受控圖片 URL 驗證、保存與資料完整性檢查；未提供照片與連結任一者會收到可理解的錯誤，避免客服無法報關或計價
+- [x] 修正 iPhone HEIC／HEIF 路徑：Image Picker 優先取得相容表示；正式 `/api/upload` 接受 HEIC／HEIF，Cloudinary 儲存時轉交付 JPEG，讓 iOS、Android、網站與後台均可預覽
+- [x] 網頁補件同步納入既有特殊設備／機械類計費選項，消除三端選項差異
+- [x] 驗證完成：網站/API 回歸 3 檔／41 項、行動端相關回歸 3 檔／10 項、完整行動端 Vitest 19 檔／52 項、網站／行動端 TypeScript、網站 production build、diff 檢查均通過；正式 API/staging=false 下 runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均通過
+- [ ] 待使用者明確授權後才部署 Render 正式網站／API，並發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各含 iOS＋Android；不建立 Google Play／App Store 新 binary，也不發布 Android 管理端 OTA

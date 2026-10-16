@@ -126,7 +126,7 @@ export function ImageUpload({ value, onChange, maxFiles = 5, label = "上傳照�
             )}
           </Button>
           <p className="text-xs text-muted-foreground mt-1">
-            支援 JPG、PNG、GIF、WebP，單檔最大 10MB
+            支援 JPG、PNG、GIF、WebP、HEIC，單檔最大 10MB
           </p>
         </div>
       )}

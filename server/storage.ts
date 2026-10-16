@@ -69,6 +69,9 @@ export async function storagePut(
     : contentType.startsWith("video/")
     ? "video"
     : "raw";
+  // iPhone 相簿常見 HEIC／HEIF。Cloudinary 可接收該格式，但 Android、網頁
+  // 與部分後台預覽器未必能直接顯示，因此在受控儲存時統一交付 JPEG。
+  const deliverAsJpeg = /^image\/hei[cf]$/i.test(contentType);
   let uploadSource: string;
   if (typeof data === "string") {
     uploadSource = data;
@@ -80,6 +83,7 @@ export async function storagePut(
     public_id: publicId,
     resource_type: resourceType,
     overwrite: true,
+    ...(deliverAsJpeg ? { format: "jpg" } : {}),
   });
   return { key: relKey, url: result.secure_url };
 }

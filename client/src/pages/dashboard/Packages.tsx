@@ -57,7 +57,7 @@ function PackagesContent() {
   const [showClaim, setShowClaim] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [claimInfoPkg, setClaimInfoPkg] = useState<any>(null);
-  const [claimInfoForm, setClaimInfoForm] = useState<{ productName: string; quantity: string; productUrl: string; modelNumber: string; spec: string; billingCategory: "general" | "special_a" | "special_b" | "special_c"; note: string }>({ productName: "", quantity: "1", productUrl: "", modelNumber: "", spec: "", billingCategory: "general", note: "" });
+  const [claimInfoForm, setClaimInfoForm] = useState<{ productName: string; quantity: string; productUrl: string; productImages: string[]; modelNumber: string; spec: string; billingCategory: "general" | "special_a" | "special_b" | "special_c" | "special_equipment"; note: string }>({ productName: "", quantity: "1", productUrl: "", productImages: [], modelNumber: "", spec: "", billingCategory: "general", note: "" });
   // Edit product images for RECEIVED packages
   const [editProductImages, setEditProductImages] = useState<string[]>([]);
 
@@ -422,7 +422,7 @@ function PackagesContent() {
                           size="sm"
                           className="gap-1 text-xs border-orange-300 text-orange-700 hover:bg-orange-50"
                           onClick={() => {
-                            setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: (pkg.billingCategory || "general") as "general" | "special_a" | "special_b" | "special_c", note: pkg.note || "" });
+                            setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", productImages: pkg.productImages || [], modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: (pkg.billingCategory || "general") as "general" | "special_a" | "special_b" | "special_c" | "special_equipment", note: pkg.note || "" });
                             setClaimInfoPkg(pkg);
                           }}
                         >
@@ -519,7 +519,7 @@ function PackagesContent() {
       <ClaimPackageDialog open={showClaim} onOpenChange={setShowClaim} onClaimSuccess={(pkg) => {
         // 認領成功後自動開啟補充資訊 dialog
         setClaimInfoPkg(pkg);
-        setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: "general", note: pkg.note || "" });
+        setClaimInfoForm({ productName: pkg.productName || "", quantity: String(pkg.quantity || 1), productUrl: pkg.productUrl || "", productImages: pkg.productImages || [], modelNumber: pkg.modelNumber || "", spec: pkg.spec || "", billingCategory: "general", note: pkg.note || "" });
       }} />
 
       {/* Submit Claim Info Dialog */}
@@ -552,19 +552,24 @@ function PackagesContent() {
                 <Input value={claimInfoForm.spec} onChange={e => setClaimInfoForm(p => ({ ...p, spec: e.target.value }))} placeholder="例：220V" />
               </div>
               <div>
-                <Label>商品連結（報關必填）</Label>
+                <Label>商品連結（與照片擇一）</Label>
                 <Input value={claimInfoForm.productUrl} onChange={e => setClaimInfoForm(p => ({ ...p, productUrl: e.target.value }))} placeholder="淡寶商品網址" />
               </div>
             </div>
             <div>
+              <Label>商品照片（與商品連結擇一，建議上傳）</Label>
+              <ImageUpload value={claimInfoForm.productImages} onChange={(productImages) => setClaimInfoForm(p => ({ ...p, productImages }))} maxFiles={5} />
+            </div>
+            <div>
               <Label>計費類型（請選擇最接近的類型） <span className="text-destructive">*</span></Label>
-              <Select value={claimInfoForm.billingCategory} onValueChange={v => setClaimInfoForm(p => ({ ...p, billingCategory: v as "general" | "special_a" | "special_b" | "special_c" }))}>
+              <Select value={claimInfoForm.billingCategory} onValueChange={v => setClaimInfoForm(p => ({ ...p, billingCategory: v as "general" | "special_a" | "special_b" | "special_c" | "special_equipment" }))}>
                 <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="general">一般傢俱（沙發、床架、桌椅、櫃子、書架…）</SelectItem>
                   <SelectItem value="special_a">特殊傢俱A（大理石、岩板傢俱、一般馬桶、床墊、地板…）</SelectItem>
                   <SelectItem value="special_b">特殊傢俱B（門、背景岩板、鏡子、玻璃屏風、智能傢俱…）</SelectItem>
                   <SelectItem value="special_c">特殊傢俱C（電器類：智能馬桶、冰箱、洗衣機、熱泵…）</SelectItem>
+                  <SelectItem value="special_equipment">特殊設備／機械類</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-1">管理員審核後將根據實際包裹狀況確認最終計費類型</p>
@@ -579,11 +584,13 @@ function PackagesContent() {
             <Button
               onClick={() => {
                 if (!claimInfoForm.productName.trim()) { toast.error("請填寫商品名稱"); return; }
+                if (!claimInfoForm.productImages.length && !claimInfoForm.productUrl.trim()) { toast.error("請至少提供一張商品照片或商品連結，供報關與計價確認"); return; }
                 submitClaimInfoMutation.mutate({
                   packageId: claimInfoPkg.id,
                   productName: claimInfoForm.productName,
                   quantity: parseInt(claimInfoForm.quantity) || 1,
                   productUrl: claimInfoForm.productUrl || undefined,
+                  productImages: claimInfoForm.productImages,
                   modelNumber: claimInfoForm.modelNumber || undefined,
                   spec: claimInfoForm.spec || undefined,
                   billingCategory: claimInfoForm.billingCategory,

@@ -221,6 +221,7 @@ export const packagesRouter = router({
       productUrl: z.string().max(512).optional(),
       modelNumber: z.string().max(128).optional(),
       spec: z.string().max(512).optional(),
+      productImages: z.array(z.string().url("商品照片網址格式無效")).max(5, "商品照片最多 5 張").optional(),
       billingCategory: z.enum(["general", "special_a", "special_b", "special_c", "special_equipment"]),
       note: z.string().max(500).optional(),
       origin: z.string().optional(),
@@ -230,12 +231,17 @@ export const packagesRouter = router({
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此包裹" });
       if (pkg.status !== "PENDING_INFO") throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹無需補充資訊" });
+      const productUrl = normalizeUrl(input.productUrl);
+      if (!input.productImages?.length && !productUrl) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "請至少提供 1 張商品照片或商品連結，供報關與計價確認" });
+      }
       await updatePackage(input.packageId, {
         productName: input.productName,
         quantity: input.quantity,
-        productUrl: normalizeUrl(input.productUrl),
+        productUrl,
         modelNumber: input.modelNumber,
         spec: input.spec,
+        productImages: input.productImages,
         billingCategory: input.billingCategory,
         note: input.note,
         status: "PENDING_REVIEW",

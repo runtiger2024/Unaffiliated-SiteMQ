@@ -15,13 +15,13 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
   fileFilter: (_req, file, cb) => {
-    const allowed = /jpeg|jpg|png|gif|webp|pdf|mp4|mov/;
+    const allowed = /jpeg|jpg|png|gif|webp|heic|heif|pdf|mp4|mov/;
     const mimeOk = allowed.test(file.mimetype);
     const extOk = allowed.test(file.originalname.split(".").pop()?.toLowerCase() ?? "");
     if (mimeOk || extOk) {
       cb(null, true);
     } else {
-      cb(new Error("不支援的檔案格式，僅允許圖片、PDF 或影片"));
+      cb(new Error("不支援的檔案格式，僅允許 JPG、PNG、WebP、HEIC、PDF 或影片"));
     }
   },
 });
