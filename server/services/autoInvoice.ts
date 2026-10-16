@@ -17,7 +17,7 @@
  * - parseBool 處理 PostgreSQL JSON 欄位返回 boolean 或 string 的情況
  */
 
-import { getSettingByKey, getUserById, createInvoice, getInvoiceByOrderId } from "../db";
+import { getSettingByKey, getUserById, getShipmentById, createInvoice, getInvoiceByOrderId } from "../db";
 import { issueInvoice, isAmegoSuccess } from "./amego";
 import { logger } from "../utils/logger";
 
@@ -205,9 +205,13 @@ export async function autoIssueShipmentInvoice(opts: {
     const user = await getUserById(opts.userId);
     if (!user) throw new Error(`找不到使用者 userId=${opts.userId}`);
 
-    // 優先使用本次集運單填寫的統編/抬頭，其次使用會員預設值
-    const taxId = opts.overrideTaxId || user.defaultTaxId || "";
-    const invoiceTitle = opts.overrideInvoiceTitle || user.defaultInvoiceTitle || user.name || "消費者";
+    // 優先使用明確覆寫，再讀取本次集運單資料；舊訂單才回落會員預設值。
+    // 因此企業可於單筆結帳指定統編，不會被日後修改的會員預設資料覆蓋。
+    const shipment = await getShipmentById(opts.shipmentId);
+    const shipmentTaxId = typeof shipment?.taxId === "string" ? shipment.taxId.trim() : "";
+    const shipmentInvoiceTitle = typeof shipment?.invoiceTitle === "string" ? shipment.invoiceTitle.trim() : "";
+    const taxId = opts.overrideTaxId || shipmentTaxId || user.defaultTaxId || "";
+    const invoiceTitle = opts.overrideInvoiceTitle || shipmentInvoiceTitle || user.defaultInvoiceTitle || user.name || "消費者";
     const buyerEmail = user.email || "";
 
     const buyerIdentifier = taxId || "0000000000";

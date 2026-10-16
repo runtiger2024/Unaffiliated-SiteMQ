@@ -39,7 +39,7 @@ describe("V376：集運可完成性與未開放付款功能保護", () => {
 
   it("行動端在集運流程中顯示並一次性儲存常用 Email，且只保留銀行轉帳", () => {
     expect(mobileShipmentCreate).toContain("常用 Email（電子發票與重要通知）");
-    expect(mobileShipmentCreate).toContain("if (normalizedEmail !== storedEmail)");
+    expect(mobileShipmentCreate).toContain("if (normalizedEmail !== storedEmail || shouldSaveCompanyInvoice)");
     expect(mobileShipmentCreate).toContain('useState<PaymentMethod>("TRANSFER")');
     expect(mobileShipmentCreate).not.toContain('title: "線上信用卡"');
     expect(mobileShipmentCreate).not.toContain('title: "線上虛擬帳號"');

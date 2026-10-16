@@ -9,6 +9,7 @@ import { users } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { sendEmail, buildVerifyEmailHtml, buildForgotPasswordHtml } from "../services/email";
 import bcrypt from "bcryptjs";
+import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 
 // Rate-limited procedures for sensitive auth operations
 // 5 requests per minute per user
@@ -204,9 +205,21 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { notificationPrefs, ...rest } = input;
+      const { notificationPrefs, defaultTaxId, defaultInvoiceTitle, ...rest } = input;
+      let companyInvoice: { taxId: string; invoiceTitle: string } | undefined;
+      if (defaultTaxId !== undefined || defaultInvoiceTitle !== undefined) {
+        try {
+          companyInvoice = normalizeCompanyInvoiceDetails({ taxId: defaultTaxId, invoiceTitle: defaultInvoiceTitle });
+        } catch (error) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: error instanceof CompanyInvoiceValidationError ? error.message : "公司發票資料無效",
+          });
+        }
+      }
       await updateUserProfile(ctx.user.id, {
         ...rest,
+        ...(companyInvoice ? { defaultTaxId: companyInvoice.taxId, defaultInvoiceTitle: companyInvoice.invoiceTitle } : {}),
         ...(notificationPrefs !== undefined ? { notificationPrefs: notificationPrefs as Record<string, boolean> } : {}),
       });
       return { success: true };

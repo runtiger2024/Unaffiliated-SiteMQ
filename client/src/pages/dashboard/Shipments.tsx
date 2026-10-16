@@ -763,9 +763,13 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div><Label>統一編號</Label><Input value={recipientData.taxId} onChange={(e) => setRecipientData(prev => ({ ...prev, taxId: e.target.value }))} /></div>
-              <div><Label>發票抬頭</Label><Input value={recipientData.invoiceTitle} onChange={(e) => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value }))} /></div>
+            <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 space-y-3">
+              <p className="text-sm font-medium text-blue-900">企業發票資料（自然人免填）</p>
+              <p className="text-xs text-blue-800">只有需要開立公司發票時才填寫；統一編號須為 8 碼數字，並需同時填寫公司抬頭。</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div><Label>公司統一編號</Label><Input value={recipientData.taxId} inputMode="numeric" maxLength={8} placeholder="8 碼（選填）" onChange={(e) => setRecipientData(prev => ({ ...prev, taxId: e.target.value }))} /></div>
+                <div><Label>公司發票抬頭</Label><Input value={recipientData.invoiceTitle} placeholder="企業選填" onChange={(e) => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value }))} /></div>
+              </div>
             </div>
 
             {/* Additional Services */}

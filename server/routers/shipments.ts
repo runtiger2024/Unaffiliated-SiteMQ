@@ -17,6 +17,7 @@ import { createNewebpayOrder } from "../services/newebpay";
 import { logger } from "../utils/logger";
 import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig } from "../services/pricing";
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
+import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -380,7 +381,16 @@ export const shipmentsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, ...shipmentData } = input;
+      const { packageIds, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, ...shipmentData } = input;
+      let companyInvoice: { taxId: string; invoiceTitle: string };
+      try {
+        companyInvoice = normalizeCompanyInvoiceDetails({ taxId, invoiceTitle });
+      } catch (error) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: error instanceof CompanyInvoiceValidationError ? error.message : "公司發票資料無效",
+        });
+      }
       const userId = ctx.user.id;
       const isWalletPay = paymentMethod === "WALLET";
       const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
@@ -501,6 +511,8 @@ export const shipmentsRouter = router({
         // 6. Create shipment
         const newId = await createShipment({
           ...shipmentData,
+          taxId: companyInvoice.taxId || undefined,
+          invoiceTitle: companyInvoice.invoiceTitle || undefined,
           shipmentNo,
           userId,
           status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",

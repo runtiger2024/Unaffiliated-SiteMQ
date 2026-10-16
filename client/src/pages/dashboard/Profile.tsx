@@ -208,23 +208,25 @@ function BasicProfileTab() {
                 <FileText className="h-3.5 w-3.5" />
                 發票資訊
               </Label>
-              <p className="text-xs text-muted-foreground mb-3">開立發票時自動帶入以下資訊</p>
+              <p className="text-xs text-muted-foreground mb-3">僅企業客戶需要填寫；自然人請保留空白。建立集運單時可再個別確認或修改。</p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Label>統一編號</Label>
+                <Label>公司統一編號</Label>
                 <Input
                   value={form.defaultTaxId}
                   onChange={(e) => setForm(f => ({ ...f, defaultTaxId: e.target.value }))}
-                  placeholder="選填"
+                  placeholder="8 碼（企業選填）"
+                  inputMode="numeric"
+                  maxLength={8}
                 />
               </div>
               <div>
-                <Label>發票抬頭</Label>
+                <Label>公司發票抬頭</Label>
                 <Input
                   value={form.defaultInvoiceTitle}
                   onChange={(e) => setForm(f => ({ ...f, defaultInvoiceTitle: e.target.value }))}
-                  placeholder="選填"
+                  placeholder="企業選填"
                 />
               </div>
             </div>

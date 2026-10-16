@@ -3775,3 +3775,13 @@
 - [x] 驗證完成：行動端專屬 9 項、完整 Vitest 17 檔／46 項、TypeScript、後端專屬計價／契約 13 項、網站 TypeScript、production build、diff 檢查均通過；正式 API/staging=false 的 iOS／Android Hermes bundle 已分別為 runtime `0.1.0` 與 `0.1.1` 匯出通過。預覽已實際新增第二個分箱；Sandbox 網域無 API CORS 權限，分類選項未於 web 預覽載入，但正式 API 唯讀確認完整 categories 與 categoryOrder 可讀，原生 App 不受此限制
 - [x] 已記錄網站完整歷史測試的既有基線失敗：69 個舊測試引用已不存在的歷史行動端路徑或假設舊付款開關，與 V378 無關；未修改這些舊測試以避免掩蓋問題
 - [x] 使用者確認後已發布 iOS＋Android 公開 client `production` OTA：runtime `0.1.0` group `e0d94562-bbef-48dc-9863-1daa1716d413`（Android `01a137aa-9c15-7df4-a602-86dc926e66bf`；iOS `01a137aa-9c15-774d-8a81-e1c89e908370`）；runtime `0.1.1` group `e957d00a-e2f2-480e-a5c0-54e5d61dc496`（Android `01a137ab-c4f4-75f5-8c50-0b7b0bfbd660`；iOS `01a137ab-c4f4-7fdb-963d-054d6bae78be`）。唯讀核對均為 production branch、runtime 相符、非 rollback，production channel Active；兩組固定正式 API且 staging=false。未部署 Render、未發布 Android 管理端、未建立商店 binary或提交商店審查
+
+## V379 企業客戶統一編號與發票抬頭跨平台補齊
+- [x] 深度比對網站、iOS／Android 與正式 API：網站既有企業發票欄位；行動端建立集運流程未提供本次統編／抬頭輸入與送出，客戶回報屬實。
+- [x] 新增共用 `server/services/companyInvoice.ts` 正規化與驗證：自然人兩欄皆空合法；企業必須同時提供 8 碼統一編號與非空公司發票抬頭。
+- [x] 對齊 App `/api/v1/me`、App 集運建立、網站集運、會員預設資料與常用收件人 API 的企業發票驗證與清除行為；不新增資料表、不變更既有自然人流程。
+- [x] iOS／Android 建立集運單新增「本次需要開立公司發票」切換、條件式統編／抬頭欄位、企業預設保存選項；常用收件人可帶入企業資料，且非同步會員預設不會覆蓋選取收件人資料。
+- [x] iOS／Android 會員中心與常用收件人頁補齊企業發票選填說明、8 碼輸入限制、資料驗證；集運詳情顯示已附加的企業發票資料。
+- [x] 自動開票改為優先採用本次集運明確覆寫／集運單保存資料，再回落會員預設，避免單張企業發票資料被後續會員設定覆蓋。
+- [x] 驗證完成：V379 與相依後端 5 檔／33 項、行動端相依 3 檔／8 項、行動端完整 18 檔／49 項、雙端 TypeScript、網站 production build、企業資料正規化實測、runtime 0.1.0／0.1.1 iOS＋Android Hermes export皆通過；正式 API／網站和 OTA 尚未發布。
+- [ ] 待使用者確認後：部署 Render 正式 API／網站，並發布 runtime 0.1.0 與 0.1.1 的 iOS＋Android client `production` OTA（共四個更新；正式 API、`staging=false`）。

@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("./db", () => ({
   getSettingByKey: vi.fn(),
   getUserById: vi.fn(),
+  getShipmentById: vi.fn().mockResolvedValue(null),
   createInvoice: vi.fn(),
   getInvoiceByOrderId: vi.fn(),
 }));

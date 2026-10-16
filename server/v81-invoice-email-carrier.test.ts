@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../server/db", () => ({
   getSettingByKey: vi.fn(),
   getUserById: vi.fn(),
+  getShipmentById: vi.fn().mockResolvedValue(null),
   createInvoice: vi.fn().mockResolvedValue(1),
   getInvoiceByOrderId: vi.fn().mockResolvedValue(null),
 }));
@@ -17,12 +18,13 @@ vi.mock("../server/services/amego", () => ({
   isAmegoSuccess: vi.fn(),
 }));
 
-import { getSettingByKey, getUserById, getInvoiceByOrderId } from "../server/db";
+import { getSettingByKey, getUserById, getShipmentById, getInvoiceByOrderId } from "../server/db";
 import { issueInvoice, isAmegoSuccess } from "../server/services/amego";
 import { autoIssueTopupInvoice, autoIssueShipmentInvoice } from "../server/services/autoInvoice";
 
 const mockGetSettingByKey = vi.mocked(getSettingByKey);
 const mockGetUserById = vi.mocked(getUserById);
+const mockGetShipmentById = vi.mocked(getShipmentById);
 const mockGetInvoiceByOrderId = vi.mocked(getInvoiceByOrderId);
 const mockIssueInvoice = vi.mocked(issueInvoice);
 const mockIsAmegoSuccess = vi.mocked(isAmegoSuccess);
@@ -44,6 +46,7 @@ function setupEnabledConfig() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetInvoiceByOrderId.mockResolvedValue(null);
+  mockGetShipmentById.mockResolvedValue(null);
   mockIsAmegoSuccess.mockReturnValue(true);
   mockIssueInvoice.mockResolvedValue({ code: 0, InvoiceNumber: "AB12345678", RandomNumber: "1234" });
 });
@@ -213,6 +216,31 @@ describe("V81 - 集運單發票 overrideTaxId 邏輯", () => {
     const call = mockIssueInvoice.mock.calls[0][0];
     expect(call.buyerEmail).toBe("ship@example.com");
     expect(call.carrierType).toBe("1");
+  });
+
+  it("本次集運填寫的企業統編與抬頭優先於會員預設資料", async () => {
+    setupEnabledConfig();
+    mockGetUserById.mockResolvedValue({
+      id: 2,
+      email: "ship@example.com",
+      name: "集運用戶",
+      defaultTaxId: "99999999",
+      defaultInvoiceTitle: "預設公司",
+    } as any);
+    mockGetShipmentById.mockResolvedValue({ taxId: "12345678", invoiceTitle: "本次集運公司" } as any);
+
+    await autoIssueShipmentInvoice({
+      userId: 2,
+      shipmentId: 379,
+      shipmentNo: "SH-V379",
+      amount: 1000,
+      paymentMethod: "BANK_TRANSFER",
+    });
+
+    const call = mockIssueInvoice.mock.calls[0][0];
+    expect(call.buyerIdentifier).toBe("12345678");
+    expect(call.buyerName).toBe("本次集運公司");
+    expect(call.carrierType).toBeUndefined();
   });
 
   it("WALLET 付款的集運單不開立發票", async () => {

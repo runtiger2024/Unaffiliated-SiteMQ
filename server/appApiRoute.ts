@@ -12,6 +12,7 @@ import { packagesRouter } from "./routers/packages";
 import { createAppPaymentHandoff, type AppPaymentGateway } from "./services/appPaymentHandoff";
 import { storagePut } from "./storage";
 import { getClientFeatureFlags, getClientPaymentFeatureFlags } from "./services/clientFeatureFlags";
+import { normalizeCompanyInvoiceDetails } from "./services/companyInvoice";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -78,14 +79,30 @@ appApiRouter.get("/api/v1/me", async (req, res) => {
   ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role, defaultAddress: u.defaultAddress, defaultTaxId: u.defaultTaxId, defaultInvoiceTitle: u.defaultInvoiceTitle, notificationPrefs: u.notificationPrefs });
 });
 appApiRouter.patch("/api/v1/me", async (req, res) => {
-  const allowed = ["name", "phone", "defaultAddress", "defaultTaxId", "defaultInvoiceTitle"] as const;
+  const allowed = ["name", "phone", "defaultAddress"] as const;
   const update: Record<string, unknown> = {};
   for (const key of allowed) {
     const value = req.body?.[key];
     if (value !== undefined) {
-      const max = key === "defaultAddress" ? 500 : key === "defaultInvoiceTitle" ? 128 : 128;
+      const max = key === "defaultAddress" ? 500 : 128;
       if (typeof value !== "string" || value.length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${key} 格式無效`);
       update[key] = value.trim();
+    }
+  }
+  const hasDefaultCompanyInvoice = req.body?.defaultTaxId !== undefined || req.body?.defaultInvoiceTitle !== undefined;
+  if (hasDefaultCompanyInvoice) {
+    if (typeof req.body?.defaultTaxId !== "string" || typeof req.body?.defaultInvoiceTitle !== "string") {
+      return fail(res, 400, "BAD_REQUEST", "公司統編與發票抬頭須同時提供");
+    }
+    try {
+      const companyInvoice = normalizeCompanyInvoiceDetails({
+        taxId: req.body.defaultTaxId,
+        invoiceTitle: req.body.defaultInvoiceTitle,
+      });
+      update.defaultTaxId = companyInvoice.taxId;
+      update.defaultInvoiceTitle = companyInvoice.invoiceTitle;
+    } catch (error) {
+      return fail(res, 400, "BAD_REQUEST", error instanceof Error ? error.message : "公司發票資料無效");
     }
   }
   if (req.body?.email !== undefined) {
@@ -288,6 +305,12 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   for (const [field, max] of optionalText) {
     if (input[field] !== undefined && (typeof input[field] !== "string" || input[field].trim().length > max)) return fail(res, 400, "BAD_REQUEST", `欄位 ${field} 格式無效`);
   }
+  let companyInvoice: { taxId: string; invoiceTitle: string };
+  try {
+    companyInvoice = normalizeCompanyInvoiceDetails({ taxId: input.taxId, invoiceTitle: input.invoiceTitle });
+  } catch (error) {
+    return fail(res, 400, "BAD_REQUEST", error instanceof Error ? error.message : "公司發票資料無效");
+  }
   const usePoints = Number(input.usePoints ?? 0);
   const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
   if (!Number.isFinite(usePoints) || usePoints < 0 || !Number.isFinite(deliveryLocationRate) || deliveryLocationRate < 0) return fail(res, 400, "BAD_REQUEST", "積分或偏遠地區費率無效");
@@ -310,7 +333,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
     const caller = shipmentsRouter.createCaller({ user, req, res } as any);
     const created = await caller.create({
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
-      taxId: input.taxId?.trim(), invoiceTitle: input.invoiceTitle?.trim(), note: input.note?.trim(), carrierType: input.carrierType?.trim(),
+      taxId: companyInvoice.taxId || undefined, invoiceTitle: companyInvoice.invoiceTitle || undefined, note: input.note?.trim(), carrierType: input.carrierType?.trim(),
       deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, usePoints,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });

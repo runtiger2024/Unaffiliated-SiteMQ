@@ -1,6 +1,19 @@
 import { z } from "zod";
+import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import { listRecipientsByUser, createRecipient, updateRecipient, deleteRecipient } from "../db";
+import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
+
+function normalizeRecipientCompanyInvoice(input: { taxId?: string; invoiceTitle?: string }) {
+  try {
+    return normalizeCompanyInvoiceDetails(input);
+  } catch (error) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: error instanceof CompanyInvoiceValidationError ? error.message : "公司發票資料無效",
+    });
+  }
+}
 
 export const recipientsRouter = router({
   list: protectedProcedure.query(({ ctx }) => listRecipientsByUser(ctx.user.id)),
@@ -18,7 +31,13 @@ export const recipientsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const id = await createRecipient({ ...input, userId: ctx.user.id });
+      const companyInvoice = normalizeRecipientCompanyInvoice(input);
+      const id = await createRecipient({
+        ...input,
+        taxId: companyInvoice.taxId || undefined,
+        invoiceTitle: companyInvoice.invoiceTitle || undefined,
+        userId: ctx.user.id,
+      });
       return { id };
     }),
 
@@ -37,7 +56,22 @@ export const recipientsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...data } = input;
-      await updateRecipient(id, ctx.user.id, data);
+      const updatesCompanyInvoice = data.taxId !== undefined || data.invoiceTitle !== undefined;
+      if (updatesCompanyInvoice) {
+        const existing = (await listRecipientsByUser(ctx.user.id)).find((recipient) => recipient.id === id);
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "常用收件人不存在" });
+        const companyInvoice = normalizeRecipientCompanyInvoice({
+          taxId: data.taxId ?? existing.taxId ?? "",
+          invoiceTitle: data.invoiceTitle ?? existing.invoiceTitle ?? "",
+        });
+        await updateRecipient(id, ctx.user.id, {
+          ...data,
+          taxId: companyInvoice.taxId,
+          invoiceTitle: companyInvoice.invoiceTitle,
+        });
+      } else {
+        await updateRecipient(id, ctx.user.id, data);
+      }
       return { success: true };
     }),
 
