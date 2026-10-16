@@ -3784,4 +3784,5 @@
 - [x] iOS／Android 會員中心與常用收件人頁補齊企業發票選填說明、8 碼輸入限制、資料驗證；集運詳情顯示已附加的企業發票資料。
 - [x] 自動開票改為優先採用本次集運明確覆寫／集運單保存資料，再回落會員預設，避免單張企業發票資料被後續會員設定覆蓋。
 - [x] 驗證完成：V379 與相依後端 5 檔／33 項、行動端相依 3 檔／8 項、行動端完整 18 檔／49 項、雙端 TypeScript、網站 production build、企業資料正規化實測、runtime 0.1.0／0.1.1 iOS＋Android Hermes export皆通過；正式 API／網站和 OTA 尚未發布。
-- [ ] 待使用者確認後：部署 Render 正式 API／網站，並發布 runtime 0.1.0 與 0.1.1 的 iOS＋Android client `production` OTA（共四個更新；正式 API、`staging=false`）。
+- [x] 使用者確認後已部署 Render 正式 API／網站：`dep-db8p9rbncjis73evdqlg` live；正式首頁、API health 與 calculator.config 均 HTTP 200。
+- [x] 已發布 iOS＋Android client `production` OTA：runtime `0.1.0` group `4695be75-351f-43ba-b709-5a65000fdd76`（Android `01a142b6-dad2-7b68-8ad4-ccbb5728facc`；iOS `01a142b6-dad2-7a51-ae50-1117a4dc7575`）；runtime `0.1.1` group `89964c33-a57d-417d-ba89-f5fba58178de`（Android `01a142b8-1169-75d7-af0a-a62d7306d380`；iOS `01a142b8-1169-7940-bd60-1b4b0c4754ff`）。唯讀核對皆為 production、runtime 相符、非 rollback，production channel Active；固定正式 API 且 staging=false，未建立／提交商店 binary，Android 管理端未變更。
