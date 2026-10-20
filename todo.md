@@ -3813,4 +3813,4 @@
 - [x] 網頁管理端集運詳情新增獨立「下單會員」區塊；收件人資訊保留在原區塊並明確分離
 - [x] Android 管理端集運詳情新增「下單會員」工作卡，清單與詳情皆相容正規化 API 欄位別名
 - [x] 回歸驗證：V210＋V382 Vitest 2 檔／7 項、網站 TypeScript／production build／diff check、Android 管理端 TypeScript／diff check、正式 API＋staging=false Android Hermes bundle 均通過；全套網站歷史測試含未觸及 OAuth／舊流程的既有靜態斷言失敗，不列為 V382 回歸
-- [ ] 待使用者明確確認後部署 Render 正式網站／API並發布 Android 管理端 `production-internal` OTA；不發布客戶端 iOS／Android OTA、不建立商店 binary
+- [x] 使用者確認後已完成正式發布：Render commit 自動部署 `dep-dbbmmv7lk1mc73dvqp1g` live，正式網站首頁／dashboard／API health 均 HTTP 200；Android 管理端 `production-internal` OTA group `4c6d6be0-df7c-4125-95bb-22bad4fef5b7`（Android `01a1597f-1f24-78ac-8298-0cf74eefc2c1`、runtime `0.1.0`、正式 API、staging=false、非 rollback）已發佈。未發布客戶端 OTA、未建立商店 binary、未變更資料庫

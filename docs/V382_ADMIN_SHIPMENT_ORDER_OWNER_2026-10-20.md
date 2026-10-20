@@ -58,3 +58,17 @@
 2. 發布 Android 管理端 `production-internal` OTA，固定使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。
 
 此項修正不需要客戶端 iOS／Android OTA，不需要建立 APK、Google Play 或 App Store 新 binary。
+
+## 正式發布紀錄
+
+**發布時間：**2026-10-20 21:25–21:28（Asia/Taipei）
+
+- Render 服務 `runpiggy-api` 採 Git main 自動部署；V382 commit `5afc97b4` 對應 deploy `dep-dbbmmv7lk1mc73dvqp1g` 已為 `live`。因服務啟用 commit 自動部署，沒有重複手動觸發部署。
+- 正式健康核對：`https://run-piggy.com/`、`/dashboard` 均回應 HTTP 200，`https://runpiggy-api.onrender.com/api/health` 回應 production `ok`。Render 啟動日誌顯示服務成功啟動，未見 V382 相關錯誤。
+- Android 管理端 `production-internal` OTA 已發布：group `4c6d6be0-df7c-4125-95bb-22bad4fef5b7`、Android update `01a1597f-1f24-78ac-8298-0cf74eefc2c1`、runtime `0.1.0`、branch／channel `production-internal`、非 rollback。
+- OTA 發布明確使用正式 API `https://runpiggy-api.onrender.com` 與 `EXPO_PUBLIC_STAGING_MODE=false`；唯讀核對確認 production-internal channel 為 Active，最新群組即為 V382。
+- 未發布客戶端 iOS／Android OTA，未建立或送出 Google Play／App Store binary，未變更資料庫。
+
+## 驗收建議
+
+Android 管理端完全關閉後重開兩次，登入後前往「集運單管理」任選一筆集運單開啟詳情。應同時看到「下單會員」和「收件人資訊」兩個獨立區塊；前者須顯示建立訂單會員的 RP 編號、姓名與 Email，後者仍只顯示實際收件資料。
