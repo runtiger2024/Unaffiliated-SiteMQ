@@ -56,3 +56,11 @@ pnpm db:ensure:production-shipment-numbering
 ```
 
 部署 live 且以唯讀 SQL 驗證結構後，將發布公開 client `production` OTA 至 runtime `0.1.0` 與 `0.1.1`，兩組均含 iOS／Android。此功能無需建立新的 Google Play、App Store 或 Android 管理端 binary／OTA。
+
+## 正式發布結果
+
+- Render deployment `dep-dbbmdr3m8hqs7394cjkg` 已 live。啟動日誌出現 `[V381] Shipment numbering schema is present and verified.`；公開首頁、`/dashboard` 與 API health 皆為 HTTP 200。
+- 以 Render Postgres 唯讀查詢確認：`shipments` 的 3 個新欄位均存在、`shipment_number_counters` 與 `shipment_boxes` 兩張新表均存在、3 個流水／分箱唯一索引均存在。未執行任何歷史資料回填或改號。
+- runtime `0.1.0` production OTA group `ac515672-9bb2-44ef-bd31-e05d06800d64`：Android `01a1596d-fcfc-7439-bb84-10a8c927ac26`、iOS `01a1596d-fcfc-74d1-95c3-494f28673976`。
+- runtime `0.1.1` production OTA group `debebfe5-b108-48c5-bd18-a987883d3d72`：Android `01a1596f-d43d-7164-be41-52bf34b59cfd`、iOS `01a1596f-d43d-7c47-afd6-7abfdfa4c103`。
+- 四個 update 均已唯讀核對為 `production` branch、預期 runtime、`isRollBackToEmbedded=false`，並固定使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`。未建立 Google Play／App Store 新 binary，也未發布 Android 管理端 OTA。
