@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench } from "lucide-react";
+import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench, UserRound } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { useState, useRef } from "react";
@@ -719,6 +719,16 @@ function AdminShipmentsContent() {
                     detail.paymentMethod
                   }</div>}
                 </div>
+              </div>
+              {/* Order Owner — distinct from recipient because a shipment may be delivered to another person. */}
+              <div className="border border-primary/25 rounded-lg p-3 bg-primary/5">
+                <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><UserRound className="h-3.5 w-3.5 text-primary" />下單會員</h4>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
+                  <div><span className="text-muted-foreground">會員編號：</span><span className="font-mono font-medium">{detail.memberNo ?? detail.userMemberNo ?? "未設定"}</span></div>
+                  <div><span className="text-muted-foreground">會員姓名：</span><span className="font-medium">{detail.userName ?? "未設定"}</span></div>
+                  <div className="col-span-2"><span className="text-muted-foreground">會員 Email：</span>{detail.userEmail ?? "未設定"}</div>
+                </div>
+                <p className="text-xs text-muted-foreground mt-2">此為建立集運單的會員帳戶，與下方收件人資訊分開顯示。</p>
               </div>
               {/* Recipient Info */}
               <div className="border rounded-lg p-3">

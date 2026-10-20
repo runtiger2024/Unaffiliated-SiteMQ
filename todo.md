@@ -3806,3 +3806,11 @@
 - [x] 新增受保護正式 migration 指令 `db:ensure:production-shipment-numbering`：拒絕 staging、要求明確確認字串、單一交易與 `IF NOT EXISTS`，只新增結構和索引、不更新歷史資料
 - [x] 驗證完成：網站/API 專屬回歸 3 檔／24 項、iOS／Android 完整 Vitest 19 檔／52 項、兩端 TypeScript、網站 production build、diff 檢查、正式 migration guard 均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均以正式 API、staging=false 匯出通過。網站全量歷史測試有 68 個已知基線失敗（早期測試引用已不存在的 `piggy-mobile` 路徑或過期規則），V381 相依測試均通過，未修改無關舊測試
 - [x] 正式發布完成：Render deploy `dep-dbbmdr3m8hqs7394cjkg` 已 live，啟動日誌確認 V381 schema 已驗證；唯讀 SQL 確認 3 個新欄位、2 張新表與 3 個唯一索引均存在，未回填或改動歷史集運單。公開 client production OTA 已發布：runtime `0.1.0` group `ac515672-9bb2-44ef-bd31-e05d06800d64`、runtime `0.1.1` group `debebfe5-b108-48c5-bd18-a987883d3d72`，兩組各含 iOS＋Android、正式 API、staging=false、非 rollback。未建立 Google Play／App Store binary，未發布 Android 管理端 OTA
+
+## V382 管理端集運單詳情顯示下單會員
+- [x] 深度比對網頁管理端、Android 管理端與正式管理 API：問題成立；收件人可非下單會員，原詳情無法可靠辨識訂單帳戶，且 `memberNo`／`userMemberNo` 欄位別名不一致會造成部分畫面空白
+- [x] 新增管理端下單會員正規化契約：單筆與批次詳情均依 `shipments.userId` 查詢／組裝會員編號、姓名、Email；不以收件人資料推論會員，無資料時安全顯示「未設定」
+- [x] 網頁管理端集運詳情新增獨立「下單會員」區塊；收件人資訊保留在原區塊並明確分離
+- [x] Android 管理端集運詳情新增「下單會員」工作卡，清單與詳情皆相容正規化 API 欄位別名
+- [x] 回歸驗證：V210＋V382 Vitest 2 檔／7 項、網站 TypeScript／production build／diff check、Android 管理端 TypeScript／diff check、正式 API＋staging=false Android Hermes bundle 均通過；全套網站歷史測試含未觸及 OAuth／舊流程的既有靜態斷言失敗，不列為 V382 回歸
+- [ ] 待使用者明確確認後部署 Render 正式網站／API並發布 Android 管理端 `production-internal` OTA；不發布客戶端 iOS／Android OTA、不建立商店 binary

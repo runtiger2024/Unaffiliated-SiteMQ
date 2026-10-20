@@ -12,6 +12,7 @@ import { adminProcedure, router } from "../../_core/trpc";
 import * as XLSX from "xlsx";
 import { sendLinePush } from "../../linePush";
 import { autoIssueShipmentInvoice } from "../../services/autoInvoice";
+import { toAdminShipmentOwner } from "../../services/adminShipmentOwner";
 import {
   listAllShipments,
   getShipmentById,
@@ -61,9 +62,22 @@ export const shipmentsRouter = router({
     .query(async ({ input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment) throw new TRPCError({ code: "NOT_FOUND" });
-      const pkgs = await getShipmentPackages(input.id);
-      const shipmentBoxes = await listShipmentBoxes(input.id);
-      return { ...shipment, packages: pkgs, shipmentBoxes };
+      const [pkgs, shipmentBoxes, owner] = await Promise.all([
+        getShipmentPackages(input.id),
+        listShipmentBoxes(input.id),
+        getUserById(shipment.userId),
+      ]);
+      return {
+        ...shipment,
+        ...toAdminShipmentOwner({
+          userId: shipment.userId,
+          memberNo: owner?.memberNo,
+          name: owner?.name,
+          email: owner?.email,
+        }),
+        packages: pkgs,
+        shipmentBoxes,
+      };
     }),
 
   getByIds: adminProcedure
@@ -72,6 +86,8 @@ export const shipmentsRouter = router({
         const shipmentsData = await getShipmentsByIds(input.ids);
         const packageRows = await getShipmentPackagesByShipmentIds(shipmentsData.map((shipment) => shipment.id));
         const shipmentBoxRows = await listShipmentBoxesByShipmentIds(shipmentsData.map((shipment) => shipment.id));
+        const users = await getUsersByIds(Array.from(new Set(shipmentsData.map((shipment) => shipment.userId))));
+        const usersById = new Map(users.map((user) => [user.id, user]));
         const packagesByShipmentId = new Map<number, typeof packageRows>();
         const boxesByShipmentId = new Map<number, typeof shipmentBoxRows>();
         for (const pkg of packageRows) {
@@ -86,6 +102,12 @@ export const shipmentsRouter = router({
         }
         return shipmentsData.map((shipment) => ({
           ...shipment,
+          ...toAdminShipmentOwner({
+            userId: shipment.userId,
+            memberNo: usersById.get(shipment.userId)?.memberNo,
+            name: usersById.get(shipment.userId)?.name,
+            email: usersById.get(shipment.userId)?.email,
+          }),
           packages: packagesByShipmentId.get(shipment.id) ?? [],
           shipmentBoxes: boxesByShipmentId.get(shipment.id) ?? [],
         }));
