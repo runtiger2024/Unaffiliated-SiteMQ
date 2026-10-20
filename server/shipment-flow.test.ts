@@ -17,6 +17,9 @@ const mockAtomicAddBalance = vi.fn();
 const mockAtomicAddPoints = vi.fn();
 const mockCreateTransaction = vi.fn();
 const mockCreateShipment = vi.fn();
+const mockReserveNextShipmentNumber = vi.fn();
+const mockCreateShipmentBoxes = vi.fn();
+const mockCreatePayment = vi.fn();
 const mockUpdatePackage = vi.fn();
 const mockCreateNotification = vi.fn();
 const mockGetShipmentById = vi.fn();
@@ -37,6 +40,10 @@ vi.mock("./db", () => ({
   atomicAddPoints: (...args: any[]) => mockAtomicAddPoints(...args),
   createTransaction: (...args: any[]) => mockCreateTransaction(...args),
   createShipment: (...args: any[]) => mockCreateShipment(...args),
+  reserveNextShipmentNumber: (...args: any[]) => mockReserveNextShipmentNumber(...args),
+  createShipmentBoxes: (...args: any[]) => mockCreateShipmentBoxes(...args),
+  listShipmentBoxes: vi.fn().mockResolvedValue([]),
+  createPayment: (...args: any[]) => mockCreatePayment(...args),
   updatePackage: (...args: any[]) => mockUpdatePackage(...args),
   createNotification: (...args: any[]) => mockCreateNotification(...args),
   getShipmentById: (...args: any[]) => mockGetShipmentById(...args),
@@ -48,7 +55,15 @@ vi.mock("./db", () => ({
   getAdminUsersWithLine: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock("nanoid", () => ({ nanoid: () => "ABCD" }));
+vi.mock("./services/clientFeatureFlags", () => ({
+  getClientPaymentFeatureFlags: vi.fn().mockResolvedValue({
+    walletEnabled: true,
+    onlinePaymentsEnabled: true,
+    ecpayEnabled: true,
+    newebpayEnabled: true,
+    sinopacEnabled: true,
+  }),
+}));
 
 // Import after mocks
 import { appRouter } from "./routers";
@@ -223,6 +238,14 @@ describe("shipments.create", () => {
     mockAtomicDeductPoints.mockResolvedValue(true);
     mockCreateTransaction.mockResolvedValue(1);
     mockCreateShipment.mockResolvedValue(1);
+    mockCreatePayment.mockResolvedValue(1);
+    mockReserveNextShipmentNumber.mockResolvedValue({
+      shipmentNo: "LH20261020011",
+      businessDate: "2026-10-20",
+      dailySequence: 11,
+      numberScheme: "taipei_daily_v1",
+    });
+    mockCreateShipmentBoxes.mockResolvedValue(undefined);
     mockUpdatePackage.mockResolvedValue(true);
     mockCreateNotification.mockResolvedValue(true);
   });
@@ -243,10 +266,13 @@ describe("shipments.create", () => {
     const result = await caller.shipments.create(baseInput);
 
     expect(result.id).toBe(1);
-    expect(result.shipmentNo).toBeDefined();
+    expect(result.shipmentNo).toBe("LH20261020011");
     expect(result.totalCost).toBeGreaterThan(0);
     expect(mockAtomicDeductBalance).toHaveBeenCalled();
     expect(mockCreateShipment).toHaveBeenCalled();
+    expect(mockCreateShipmentBoxes).toHaveBeenCalledWith(expect.arrayContaining([
+      expect.objectContaining({ shipmentId: 1, shipmentBoxNo: "LH20261020011", packageId: 101 }),
+    ]));
     expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "SHIPPED" }));
     expect(mockCreateNotification).toHaveBeenCalled();
 

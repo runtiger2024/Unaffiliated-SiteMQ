@@ -21,6 +21,18 @@ export interface EcpayInfo {
 /** Full shipment detail returned by shipments.getById (includes joined packages and ecpayInfo) */
 export interface ShipmentDetail extends Shipment {
   packages?: Package[];
+  shipmentBoxes?: Array<{
+    packageId: number;
+    sourceBoxNumber: number;
+    displaySequence: number;
+    shipmentBoxNo: string;
+    length?: number | null;
+    width?: number | null;
+    height?: number | null;
+    weight?: number | null;
+    cbm?: number | null;
+    type?: string | null;
+  }>;
   ecpayInfo?: EcpayInfo | null;
 }
 

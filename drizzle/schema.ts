@@ -208,6 +208,9 @@ export const shipments = pgTable(
   {
     id: serial("id").primaryKey(),
     shipmentNo: varchar("shipmentNo", { length: 64 }).unique(),
+    numberScheme: varchar("numberScheme", { length: 32 }),
+    taipeiBusinessDate: varchar("taipeiBusinessDate", { length: 10 }),
+    dailySequence: integer("dailySequence"),
     recipientName: varchar("recipientName", { length: 128 }).notNull(),
     phone: varchar("phone", { length: 32 }).notNull(),
     shippingAddress: text("shippingAddress").notNull(),
@@ -258,12 +261,49 @@ export const shipments = pgTable(
     index("shipments_status_idx").on(t.status),
     index("shipments_userId_status_idx").on(t.userId, t.status),
     index("shipments_createdAt_idx").on(t.createdAt),
+    uniqueIndex("shipments_taipeiBusinessDate_dailySequence_unique").on(t.taipeiBusinessDate, t.dailySequence),
     uniqueIndex("shipments_userId_appRequestKey_unique").on(t.userId, t.appRequestKey),
   ]
 );
 
 export type Shipment = typeof shipments.$inferSelect;
 export type InsertShipment = typeof shipments.$inferInsert;
+
+// ─── 3a. Shipment Number Counters & Frozen Shipment Boxes ───
+export const shipmentNumberCounters = pgTable("shipment_number_counters", {
+  taipeiBusinessDate: varchar("taipeiBusinessDate", { length: 10 }).primaryKey(),
+  lastSequence: integer("lastSequence").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+export type ShipmentNumberCounter = typeof shipmentNumberCounters.$inferSelect;
+
+export const shipmentBoxes = pgTable(
+  "shipment_boxes",
+  {
+    id: serial("id").primaryKey(),
+    shipmentId: integer("shipmentId").notNull(),
+    packageId: integer("packageId").notNull(),
+    sourceBoxNumber: integer("sourceBoxNumber").notNull(),
+    displaySequence: integer("displaySequence").notNull(),
+    shipmentBoxNo: varchar("shipmentBoxNo", { length: 80 }).notNull(),
+    length: real("length"),
+    width: real("width"),
+    height: real("height"),
+    weight: real("weight"),
+    cbm: real("cbm"),
+    type: varchar("type", { length: 32 }),
+    remark: text("remark"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("shipmentBoxes_shipmentId_idx").on(t.shipmentId),
+    index("shipmentBoxes_packageId_idx").on(t.packageId),
+    uniqueIndex("shipmentBoxes_shipment_displaySequence_unique").on(t.shipmentId, t.displaySequence),
+    uniqueIndex("shipmentBoxes_shipmentBoxNo_unique").on(t.shipmentBoxNo),
+  ]
+);
+export type ShipmentBox = typeof shipmentBoxes.$inferSelect;
+export type InsertShipmentBox = typeof shipmentBoxes.$inferInsert;
 
 // ─── 4. CalculationQuotes ───
 export const calculationQuotes = pgTable("calculation_quotes", {

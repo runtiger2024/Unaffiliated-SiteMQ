@@ -18,6 +18,7 @@
     "db:ensure:production-oauth": "node scripts/ensure-production-oauth-handoffs.mjs",
     "db:ensure:production-google-auth": "node scripts/ensure-production-google-auth.mjs",
     "db:ensure:production-content-safety": "node scripts/ensure-production-content-safety.mjs",
+    "db:ensure:production-shipment-numbering": "node scripts/ensure-production-shipment-numbering.mjs",
     "sync:render:google-oauth": "node scripts/sync-render-google-oauth.mjs",
     "cap:sync": "pnpm build && npx cap sync",
     "cap:android": "pnpm cap:sync && npx cap open android",

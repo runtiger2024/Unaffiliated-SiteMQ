@@ -8,16 +8,17 @@ import {
   atomicDeductBalance, atomicDeductPoints, atomicAddBalance, atomicAddPoints,
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
   createPayment, getPaymentByShipmentId, listServiceItems,
-  getAdminUsersWithLine, withTransaction,
+  getAdminUsersWithLine, withTransaction, reserveNextShipmentNumber,
+  createShipmentBoxes, listShipmentBoxes,
 } from "../db";
 import { sendLinePush, writePushLog, getSiteUrl } from "../linePush";
-import { nanoid } from "nanoid";
 import { createPaymentOrder } from "../services/ecpay";
 import { createNewebpayOrder } from "../services/newebpay";
 import { logger } from "../utils/logger";
 import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig } from "../services/pricing";
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
+import { buildShipmentBoxManifest } from "../services/shipmentNumber";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -97,8 +98,10 @@ function calculateShipmentCost(
       const pkgCbm = parseFloat(pkg.cbm) || 0;
       totalVolumetricCai += Math.round(pkgCbm * (CONSTANTS.CBM_TO_CAI_FACTOR || 35.3));
       breakdown.packages.push({
+        packageId: pkg.id,
         trackingNumber: pkg.trackingNumber,
         productName: pkg.productName,
+        sourceBoxNumber: 1,
         note: "無測量數據",
         finalFee: legacyFee,
         weight: `${pkg.weight || 0} kg`,
@@ -138,9 +141,11 @@ function calculateShipmentCost(
         totalRawBaseCost += finalBoxFee;
 
         breakdown.packages.push({
+          packageId: pkg.id,
           trackingNumber: pkg.trackingNumber,
           productName: pkg.productName,
           boxIndex: i + 1,
+          sourceBoxNumber: Math.max(1, Math.floor(Number(box.boxNumber ?? box.boxNo ?? i + 1) || i + 1)),
           type: typeName,
           categoryWeightRate: rateInfo.weightRate,
           categoryVolumeRate: rateInfo.volumeRate,
@@ -241,6 +246,7 @@ export const shipmentsRouter = router({
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
       const packages = await getShipmentPackages(input.id);
+      const shipmentBoxes = await listShipmentBoxes(input.id);
       // 如果是 ECPay 付款，取得付款資訊（ATM 虛擬帳號、超商代碼等）
       let ecpayInfo: { bankCode?: string | null; vAccount?: string | null; paymentNo?: string | null; expireDate?: Date | null; barcode1?: string | null; barcode2?: string | null; barcode3?: string | null; merchantTradeNo?: string | null; paymentMethod?: string | null; status?: string | null; } | null = null;
       const paymentProof = shipment.paymentProof as string | null;
@@ -275,7 +281,7 @@ export const shipmentsRouter = router({
           };
         }
       }
-      return { ...shipment, packages, ecpayInfo, sinopacInfo };
+      return { ...shipment, packages, shipmentBoxes, ecpayInfo, sinopacInfo };
     }),
 
   /**
@@ -471,7 +477,22 @@ export const shipmentsRouter = router({
       // 實際送往金流的金額 = 集運費 + 手續費
       const finalPayableWithFee = finalPayable + paymentSurcharge;
 
-      const shipmentNo = `SH${Date.now().toString(36).toUpperCase()}${nanoid(4).toUpperCase()}`;
+      // Persist the number reservation before any external side effect. A cancelled or
+      // failed attempt may leave a gap, but a logistics number is never re-issued.
+      const numberReservation = await reserveNextShipmentNumber();
+      const shipmentNo = numberReservation.shipmentNo;
+      const shipmentBoxManifest = buildShipmentBoxManifest(shipmentNo, validPkgs);
+      const shipmentBoxNoBySource = new Map(
+        shipmentBoxManifest.map((box) => [`${box.packageId}:${box.sourceBoxNumber}`, box]),
+      );
+      calcResult.breakdown.packages = calcResult.breakdown.packages.map((row: any) => {
+        const snapshot = shipmentBoxNoBySource.get(`${row.packageId}:${row.sourceBoxNumber}`);
+        return snapshot ? {
+          ...row,
+          shipmentBoxNo: snapshot.shipmentBoxNo,
+          shipmentBoxSequence: snapshot.displaySequence,
+        } : row;
+      });
 
       // Steps 4-7: Atomic transaction — deduct points, deduct balance, create shipment, update packages
       // If any step fails, the entire operation rolls back to prevent partial state
@@ -514,6 +535,9 @@ export const shipmentsRouter = router({
           taxId: companyInvoice.taxId || undefined,
           invoiceTitle: companyInvoice.invoiceTitle || undefined,
           shipmentNo,
+          numberScheme: numberReservation.numberScheme,
+          taipeiBusinessDate: numberReservation.businessDate,
+          dailySequence: numberReservation.dailySequence,
           userId,
           status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
           carrierType: input.carrierType ?? "專車派送",
@@ -534,6 +558,7 @@ export const shipmentsRouter = router({
           transactionId: txTransactionId,
           disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
         });
+        await createShipmentBoxes(shipmentBoxManifest.map((box) => ({ ...box, shipmentId: newId })));
         // 7. Update packages to IN_SHIPMENT
         for (const pkg of validPkgs) {
           await updatePackage(pkg.id, { shipmentId: newId, status: "SHIPPED" } as any);

@@ -32,6 +32,8 @@ import {
   getReferralShipmentRewardPointsTotal,
   getSettingByKey,
   updatePackage,
+  listShipmentBoxes,
+  listShipmentBoxesByShipmentIds,
 } from "../../db";
 import { getShipmentPackagesByShipmentIds } from "../../db/shipments";
 import { logger } from "../../utils/logger";
@@ -60,7 +62,8 @@ export const shipmentsRouter = router({
       const shipment = await getShipmentById(input.id);
       if (!shipment) throw new TRPCError({ code: "NOT_FOUND" });
       const pkgs = await getShipmentPackages(input.id);
-      return { ...shipment, packages: pkgs };
+      const shipmentBoxes = await listShipmentBoxes(input.id);
+      return { ...shipment, packages: pkgs, shipmentBoxes };
     }),
 
   getByIds: adminProcedure
@@ -68,15 +71,23 @@ export const shipmentsRouter = router({
       .query(async ({ input }) => {
         const shipmentsData = await getShipmentsByIds(input.ids);
         const packageRows = await getShipmentPackagesByShipmentIds(shipmentsData.map((shipment) => shipment.id));
+        const shipmentBoxRows = await listShipmentBoxesByShipmentIds(shipmentsData.map((shipment) => shipment.id));
         const packagesByShipmentId = new Map<number, typeof packageRows>();
+        const boxesByShipmentId = new Map<number, typeof shipmentBoxRows>();
         for (const pkg of packageRows) {
           const current = packagesByShipmentId.get(pkg.shipmentId ?? -1) ?? [];
           current.push(pkg);
           packagesByShipmentId.set(pkg.shipmentId ?? -1, current);
         }
+        for (const box of shipmentBoxRows) {
+          const current = boxesByShipmentId.get(box.shipmentId) ?? [];
+          current.push(box);
+          boxesByShipmentId.set(box.shipmentId, current);
+        }
         return shipmentsData.map((shipment) => ({
           ...shipment,
           packages: packagesByShipmentId.get(shipment.id) ?? [],
+          shipmentBoxes: boxesByShipmentId.get(shipment.id) ?? [],
         }));
       }),
 

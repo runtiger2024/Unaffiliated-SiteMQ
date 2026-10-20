@@ -1045,7 +1045,7 @@ function AdminShipmentsContent() {
                                 <div key={bpIdx} className="bg-white border rounded p-2 text-xs">
                                   <div className="flex items-center justify-between mb-1">
                                     <div className="flex items-center gap-1.5">
-                                      {bp.boxIndex && <span className="font-medium">第 {bp.boxIndex} 筱</span>}
+                                      {(bp.shipmentBoxNo || bp.boxIndex) && <span className="font-medium">{bp.shipmentBoxNo || `第 ${bp.boxIndex} 箱`}</span>}
                                       {bp.type && (
                                         <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 font-medium">{bp.type}</span>
                                       )}
@@ -1082,10 +1082,11 @@ function AdminShipmentsContent() {
                               <Boxes className="h-3 w-3" />分箱入庫明細（{pkg.arrivedBoxesJson.length} 箱）
                             </p>
                             <div className="space-y-1.5">
-                              {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
-                                <div key={idx} className="bg-white border rounded p-2 text-xs">
+                              {pkg.arrivedBoxesJson.map((box: any, idx: number) => {
+                                const shipmentBoxNo = detail.shipmentBoxes?.find((shipmentBox: any) => shipmentBox.packageId === pkg.id && shipmentBox.sourceBoxNumber === Number(box.boxNumber ?? box.boxNo ?? idx + 1))?.shipmentBoxNo;
+                                return <div key={idx} className="bg-white border rounded p-2 text-xs">
                                   <div className="flex items-center justify-between mb-1">
-                                    <span className="font-medium">箱 {box.boxNumber || idx + 1}</span>
+                                    <span className="font-medium">{shipmentBoxNo || `箱 ${box.boxNumber || idx + 1}`}</span>
                                     {box.weight && (
                                       <span className="flex items-center gap-0.5 text-muted-foreground">
                                         <Weight className="h-3 w-3" />{box.weight} kg
@@ -1113,8 +1114,8 @@ function AdminShipmentsContent() {
                                   {box.fee != null && (
                                     <div className="mt-1 text-right font-medium text-primary">NT$ {Number(box.fee).toLocaleString()}</div>
                                   )}
-                                </div>
-                              ))}
+                                </div>;
+                              })}
                             </div>
                           </div>
                         )}
@@ -1334,6 +1335,7 @@ function PrintCustomsDialog({ open, onOpenChange, detail, loading }: {
 
 function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
   const bd = detail.breakdownJson;
+  const shipmentBoxNoFor = (packageId: number, sourceBoxNumber: number) => detail.shipmentBoxes?.find((box: any) => box.packageId === packageId && box.sourceBoxNumber === sourceBoxNumber)?.shipmentBoxNo;
   const bdPkgMap: Record<string, any[]> = {};
   if (bd?.packages) {
     for (const bp of bd.packages) {
@@ -1363,7 +1365,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
             {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontFamily: "monospace", fontSize: "11px", verticalAlign: "middle" }}>{pkg.trackingNumber || "-"}</td> : null}
             {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "12px", verticalAlign: "middle" }}>{pkg.productName || "未命名"}</td> : null}
             {bpIdx === 0 ? <td rowSpan={bps.length} style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "12px", verticalAlign: "middle" }}>{pkg.quantity ?? 1}</td> : null}
-            <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", textAlign: "center" }}>筱{bp.boxIndex || bpIdx + 1}</td>
+            <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", textAlign: "center" }}>{bp.shipmentBoxNo || shipmentBoxNoFor(pkg.id, Number(bp.sourceBoxNumber ?? bp.boxIndex ?? bpIdx + 1)) || `箱${bp.boxIndex || bpIdx + 1}`}</td>
             <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>{bp.dims || "-"}</td>
             <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>{bp.weight || "-"}</td>
             <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>{bp.calcMethod || "-"}</td>
@@ -1378,7 +1380,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontFamily: "monospace", fontSize: "11px" }}>{pkg.trackingNumber || "-"}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "12px" }}>{pkg.productName || "未命名"}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "12px" }}>{pkg.quantity ?? 1}</td>
-          <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", textAlign: "center" }}>-</td>
+          <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", textAlign: "center" }}>{bp?.shipmentBoxNo || shipmentBoxNoFor(pkg.id, Number(bp?.sourceBoxNumber ?? bp?.boxIndex ?? 1)) || "-"}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>{bp?.dims || (boxes[0] ? `${boxes[0].length ?? "-"}×${boxes[0].width ?? "-"}×${boxes[0].height ?? "-"} cm` : "-")}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>{bp?.weight || (boxes[0]?.weight ? `${boxes[0].weight} kg` : "-")}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>{bp?.calcMethod || "-"}</td>
@@ -1395,7 +1397,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontFamily: "monospace", fontSize: "11px", verticalAlign: "middle" }}>{pkg.trackingNumber || "-"}</td> : null}
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "12px", verticalAlign: "middle" }}>{pkg.productName || "未命名"}</td> : null}
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "12px", verticalAlign: "middle" }}>{pkg.quantity ?? 1}</td> : null}
-          <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", textAlign: "center" }}>筱{boxIdx + 1}</td>
+          <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", textAlign: "center" }}>{shipmentBoxNoFor(pkg.id, Number(box.boxNumber ?? box.boxNo ?? boxIdx + 1)) || `箱${boxIdx + 1}`}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>{box.length && box.width && box.height ? `${box.length}×${box.width}×${box.height} cm` : "-"}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>{box.weight ? `${box.weight} kg` : "-"}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>-</td>

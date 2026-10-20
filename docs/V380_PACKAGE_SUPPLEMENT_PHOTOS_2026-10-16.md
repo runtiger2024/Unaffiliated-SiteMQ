@@ -48,6 +48,14 @@ Cloudinary 官方文件列出 HEIF／HEIC 為可上傳且可轉換的圖片格�
 - iOS／Android UI 與 payload 修復需要 public client `production` OTA；因正式商店版仍同時存在 runtime `0.1.0` 與 `0.1.1`，兩個 runtime 都需發布 iOS＋Android OTA。
 - 本次僅修改 TypeScript／JavaScript、API 驗證和既有 Image Picker 行為；沒有新增原生模組、權限、scheme、runtime、bundle ID 或資料庫 migration，不需要新的 Google Play 或 App Store binary。
 
+## 正式發布結果
+
+Render 已於 2026-10-16 自動部署 V380 checkpoint commit `d44a38f3816a80708489e4e2bedfc4661af3892a`，部署 `dep-db8t8ak9v7es7399h1m0` 狀態為 live。2026-10-20 再次核對正式首頁、Dashboard 與 API health 均回應 HTTP 200；因此依使用者授權不重複觸發無變更部署。
+
+V380 已發布公開 client `production` OTA，固定使用正式 API 與 `staging=false`。runtime `0.1.0` group 為 `62883af4-55c5-47e1-80dd-430890ab60ef`，Android update 為 `01a158ec-7a4e-7bfe-92eb-663085d73671`、iOS update 為 `01a158ec-7a4e-740f-8d3f-434f528e16af`。runtime `0.1.1` group 為 `0735547e-e891-4425-8636-9412dd04e996`，Android update 為 `01a158ed-c0c7-7699-809d-ba82cbe88801`、iOS update 為 `01a158ed-c0c7-7311-bfd8-ebbaf76ad845`。四個更新均經唯讀核對為 production branch、runtime 相符、非 rollback，production channel 為 Active 且指向這四項更新。
+
+未建立或提交 Google Play／App Store 新 binary，Android 管理端未變更。
+
 ## References
 
 [1]: https://cloudinary.com/documentation/image_format_support "Cloudinary Image format support"

@@ -1342,6 +1342,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
   detail: ShipmentDetail; proofInputRef: React.RefObject<HTMLInputElement | null>; proofUploading: boolean; onUploadProof: (id: number) => void;
 }) {
   const { t } = useLanguage();
+  const shipmentBoxNoFor = (packageId: number, sourceBoxNumber: number) => detail.shipmentBoxes?.find((box) => box.packageId === packageId && box.sourceBoxNumber === sourceBoxNumber)?.shipmentBoxNo;
   const [retryConfirmOpen, setRetryConfirmOpen] = useState(false);
   const [retryType, setRetryType] = useState<"ecpay" | "newebpay" | null>(null);
   const [pdfGenerating, setPdfGenerating] = useState(false);
@@ -1422,7 +1423,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
           (bpIdx === 0 ? `<td rowspan="${bps.length}" style="border:1px solid #ccc;padding:4px 8px;font-family:monospace;font-size:11px;vertical-align:middle">${pkg.trackingNumber || '-'}</td>` : '') +
           (bpIdx === 0 ? `<td rowspan="${bps.length}" style="border:1px solid #ccc;padding:4px 8px;vertical-align:middle">${pkg.productName || '未命名'}</td>` : '') +
           `<td style="border:1px solid #ccc;padding:4px 8px;text-align:center">${pkg.quantity ?? 1}</td>` +
-          `<td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp.dims || '-'}</td>` +
+          `<td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp.shipmentBoxNo ? `${bp.shipmentBoxNo}<br/>` : ''}${bp.dims || '-'}</td>` +
           `<td style="border:1px solid #ccc;padding:4px 8px;text-align:center;font-size:11px">${bp.weight || '-'}</td>` +
           `<td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp.calcMethod || '-'}</td>` +
           `<td style="border:1px solid #ccc;padding:4px 8px;text-align:right;font-weight:600">${bp.rawFee != null ? 'NT$ ' + Number(bp.rawFee).toLocaleString() : '-'}</td>` +
@@ -1435,7 +1436,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         <td style="border:1px solid #ccc;padding:4px 8px;font-family:monospace;font-size:11px">${pkg.trackingNumber || '-'}</td>
         <td style="border:1px solid #ccc;padding:4px 8px">${pkg.productName || '未命名'}</td>
         <td style="border:1px solid #ccc;padding:4px 8px;text-align:center">${pkg.quantity ?? 1}</td>
-        <td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp?.dims || (pkg.arrivedBoxesJson?.[0] ? `${pkg.arrivedBoxesJson[0].length}×${pkg.arrivedBoxesJson[0].width}×${pkg.arrivedBoxesJson[0].height}` : '-')}</td>
+        <td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp?.shipmentBoxNo ? `${bp.shipmentBoxNo}<br/>` : ''}${bp?.dims || (pkg.arrivedBoxesJson?.[0] ? `${pkg.arrivedBoxesJson[0].length}×${pkg.arrivedBoxesJson[0].width}×${pkg.arrivedBoxesJson[0].height}` : '-')}</td>
         <td style="border:1px solid #ccc;padding:4px 8px;text-align:center;font-size:11px">${bp?.weight || (pkg.arrivedBoxesJson?.[0]?.weight ? pkg.arrivedBoxesJson[0].weight + ' kg' : '-')}</td>
         <td style="border:1px solid #ccc;padding:4px 8px;font-size:11px">${bp?.calcMethod || '-'}</td>
         <td style="border:1px solid #ccc;padding:4px 8px;text-align:right;font-weight:600">${bp?.rawFee != null ? 'NT$ ' + Number(bp.rawFee).toLocaleString() : (pkg.totalCalculatedFee != null ? 'NT$ ' + Number(pkg.totalCalculatedFee).toLocaleString() : '-')}</td>
@@ -1665,7 +1666,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
               <h4 className="text-xs font-medium text-muted-foreground mb-2">費用明細</h4>
               {detail.breakdownJson.packages.map((pkg: any, i: number) => (
                 <div key={i} className="flex justify-between text-xs">
-                  <span>{pkg.productName || pkg.trackingNumber} {pkg.boxIndex ? `第${pkg.boxIndex}箱` : ""} {pkg.calcMethod ? `(${pkg.calcMethod})` : ""}</span>
+                  <span>{pkg.shipmentBoxNo || pkg.productName || pkg.trackingNumber} {!pkg.shipmentBoxNo && pkg.boxIndex ? `第${pkg.boxIndex}箱` : ""} {pkg.calcMethod ? `(${pkg.calcMethod})` : ""}</span>
                   <span className="font-mono">NT$ {(pkg.rawFee ?? pkg.finalFee ?? 0).toLocaleString()}</span>
                 </div>
               ))}
@@ -1721,7 +1722,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
                     </div>
                     {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
                       <div key={idx} className="flex items-center gap-3 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground">第 {box.boxNumber || idx + 1} 箱</span>
+                        <span className="font-medium text-foreground">{shipmentBoxNoFor(pkg.id, Number(box.boxNumber ?? box.boxNo ?? idx + 1)) || `第 ${box.boxNumber || idx + 1} 箱`}</span>
                         {(box.length || box.width || box.height) && (
                           <span className="flex items-center gap-0.5">
                             <Ruler className="h-3 w-3" />{box.length}x{box.width}x{box.height} cm

@@ -31,12 +31,15 @@ import {
   adminRoles, InsertAdminRole,
   adminRoleAssignments, InsertAdminRoleAssignment,
   packageBoxes, InsertPackageBox,
+  shipmentNumberCounters,
+  shipmentBoxes, InsertShipmentBox,
   linePushLogs, InsertLinePushLog,
   linePushTemplates, InsertLinePushTemplate,
   emailOtps,
   userExternalIdentities,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
+import { FIRST_DAILY_SEQUENCE, MAX_DAILY_SEQUENCE, formatShipmentNo, taipeiBusinessDate } from "./services/shipmentNumber";
 
 let _pool: Pool | null = null;
 let _db: ReturnType<typeof drizzle<any>> | null = null;
@@ -385,6 +388,60 @@ export async function createShipment(data: InsertShipment) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
   const [row] = await db.insert(shipments).values(data).returning({ id: shipments.id });
   return row.id;
+}
+
+/**
+ * Allocates a non-reusable daily sequence directly in PostgreSQL. We intentionally
+ * never derive it from existing shipments, so deleted/cancelled records can never
+ * make a previously issued logistics number reappear.
+ */
+export async function reserveNextShipmentNumber(now = new Date()) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const businessDate = taipeiBusinessDate(now);
+  const result = await db.execute(sql`
+    INSERT INTO "shipment_number_counters" ("taipeiBusinessDate", "lastSequence", "updatedAt")
+    VALUES (${businessDate}, ${FIRST_DAILY_SEQUENCE}, NOW())
+    ON CONFLICT ("taipeiBusinessDate") DO UPDATE
+      SET "lastSequence" = "shipment_number_counters"."lastSequence" + 1,
+          "updatedAt" = NOW()
+    RETURNING "lastSequence"
+  `);
+  const rows = (result as any).rows ?? result;
+  const sequence = Number(rows?.[0]?.lastSequence);
+  if (!Number.isInteger(sequence) || sequence < FIRST_DAILY_SEQUENCE || sequence > MAX_DAILY_SEQUENCE) {
+    throw new Error("今日集運單已超過 999 筆，請聯絡系統管理員處理流水號容量");
+  }
+  return {
+    businessDate,
+    dailySequence: sequence,
+    numberScheme: "taipei_daily_v1",
+    shipmentNo: formatShipmentNo(businessDate, sequence),
+  };
+}
+
+export async function createShipmentBoxes(rows: InsertShipmentBox[]) {
+  if (!rows.length) return;
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  await db.insert(shipmentBoxes).values(rows);
+}
+
+export async function listShipmentBoxes(shipmentId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(shipmentBoxes)
+    .where(eq(shipmentBoxes.shipmentId, shipmentId))
+    .orderBy(asc(shipmentBoxes.displaySequence));
+}
+
+export async function listShipmentBoxesByShipmentIds(shipmentIds: number[]) {
+  const uniqueIds = Array.from(new Set(shipmentIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
+  const db = await getDb();
+  if (!db || uniqueIds.length === 0) return [];
+  return db.select().from(shipmentBoxes)
+    .where(inArray(shipmentBoxes.shipmentId, uniqueIds))
+    .orderBy(asc(shipmentBoxes.shipmentId), asc(shipmentBoxes.displaySequence));
 }
 
 export async function getShipmentById(id: number) {

@@ -3794,4 +3794,15 @@
 - [x] 修正 iPhone HEIC／HEIF 路徑：Image Picker 優先取得相容表示；正式 `/api/upload` 接受 HEIC／HEIF，Cloudinary 儲存時轉交付 JPEG，讓 iOS、Android、網站與後台均可預覽
 - [x] 網頁補件同步納入既有特殊設備／機械類計費選項，消除三端選項差異
 - [x] 驗證完成：網站/API 回歸 3 檔／41 項、行動端相關回歸 3 檔／10 項、完整行動端 Vitest 19 檔／52 項、網站／行動端 TypeScript、網站 production build、diff 檢查均通過；正式 API/staging=false 下 runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均通過
-- [ ] 待使用者明確授權後才部署 Render 正式網站／API，並發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各含 iOS＋Android；不建立 Google Play／App Store 新 binary，也不發布 Android 管理端 OTA
+- [x] 使用者確認後已核對 Render V380 checkpoint commit `d44a38f3816a80708489e4e2bedfc4661af3892a` 的自動部署 `dep-db8t8ak9v7es7399h1m0` 為 live；正式首頁、Dashboard、API health 皆 HTTP 200，故不重複觸發無變更部署。已發布公開 client production OTA：runtime `0.1.0` group `62883af4-55c5-47e1-80dd-430890ab60ef`（Android `01a158ec-7a4e-7bfe-92eb-663085d73671`、iOS `01a158ec-7a4e-740f-8d3f-434f528e16af`）；runtime `0.1.1` group `0735547e-e891-4425-8636-9412dd04e996`（Android `01a158ed-c0c7-7699-809d-ba82cbe88801`、iOS `01a158ed-c0c7-7311-bfd8-ebbaf76ad845`）。四項皆為 production、runtime 相符、非 rollback，channel Active；固定正式 API與 staging=false。未建立／提交 Google Play 或 App Store binary，Android 管理端未變更
+
+## V381 集運單台北日流水與固定分箱編號
+- [x] 深度稽核確認：現行網站與 App 都由後端亂數產生集運單號，且分箱僅顯示包裹內部「第 N 箱」，沒有跨平台固定物流識別；Android 管理端只消費既有 API，無獨立編號來源
+- [x] 新集運單改採台北營業日（`Asia/Taipei`）日流水：格式 `LHYYYYMMDDNNN`，每日從 `011` 開始。例：2026-10-20 第一、二、三筆為 `LH20261020011`、`LH20261020012`、`LH20261020013`
+- [x] 新增固定分箱快照：單箱沿用母單號；多箱以跨包裹實體箱排序產生 `-1`、`-2`…，例如 `LH20261020011-1`、`LH20261020011-2`。建立當下即保存包裹、原箱號、尺寸／重量與顯示順序，後續不因包裹資料調整而漂移
+- [x] 資料庫層使用 PostgreSQL 原子 upsert 保留日流水，並以 `(taipeiBusinessDate, dailySequence)`、`shipmentBoxNo` 和每張單的分箱序列唯一約束防止併發重複；每日最多 `999` 筆，達上限會明確拒絕而不回繞
+- [x] 網頁客戶端、網頁管理端／列印、iOS、Android 的集運詳情與計費明細均讀取固定 `shipmentBoxNo`；Android 管理端透過同一詳情 API 接收，不需獨立 OTA
+- [x] 既有歷史集運單不回填、不改號，避免破壞既有付款、報關、客服與對帳紀錄；新規則僅在正式 migration 之後建立的新集運單啟用
+- [x] 新增受保護正式 migration 指令 `db:ensure:production-shipment-numbering`：拒絕 staging、要求明確確認字串、單一交易與 `IF NOT EXISTS`，只新增結構和索引、不更新歷史資料
+- [x] 驗證完成：網站/API 專屬回歸 3 檔／24 項、iOS／Android 完整 Vitest 19 檔／52 項、兩端 TypeScript、網站 production build、diff 檢查、正式 migration guard 均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均以正式 API、staging=false 匯出通過。網站全量歷史測試有 68 個已知基線失敗（早期測試引用已不存在的 `piggy-mobile` 路徑或過期規則），V381 相依測試均通過，未修改無關舊測試
+- [ ] 待使用者明確授權後，依序執行正式資料庫 migration、Render deploy 與 iOS＋Android client `production` OTA（runtime `0.1.0`、`0.1.1` 各一組）；不建立 Google Play／App Store 新 binary，不發布 Android 管理端 OTA
