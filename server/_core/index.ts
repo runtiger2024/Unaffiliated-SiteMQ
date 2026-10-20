@@ -18,6 +18,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { startScheduler } from "../scheduler";
+import { ensureProductionShipmentNumberingSchema } from "../services/shipmentNumberingSchema";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -39,6 +40,10 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  // V381: Deploy-safe, idempotent schema verification for new shipment numbers.
+  // This runs only in production and never alters historic shipments.
+  await ensureProductionShipmentNumberingSchema();
+
   const app = express();
   const server = createServer(app);
   // Configure body parser with larger size limit for file uploads

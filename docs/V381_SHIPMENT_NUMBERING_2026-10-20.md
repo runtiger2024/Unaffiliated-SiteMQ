@@ -44,12 +44,15 @@ pnpm db:ensure:production-shipment-numbering
 
 網站全量歷史測試目前仍有 68 個既有失敗，主要是早期測試引用不存在的 `/home/ubuntu/piggy-mobile` 專案路徑或已被後續正式規則取代的過期斷言；V381 專屬與相依集運流程測試皆通過，未改寫無關歷史測試以免掩蓋基線問題。
 
-## 發布計畫
+## 正式發布方式
 
-待使用者明確授權後依序執行：
+使用者已授權正式 migration、Render 部署與雙 runtime OTA。由於正式 Render Shell 沒有可用的互動登入／SSH session，V381 以同樣受保護、可重複執行的結構驗證納入 production API 啟動流程：只在 `NODE_ENV=production` 且非 staging 執行，並用單一 Drizzle transaction 依序套用所有 `IF NOT EXISTS` 結構操作。Render 的 `main` 自動部署會在 API 開始接收流量前完成此步驟；任一 DDL 失敗時部署不會啟動，因此不會出現程式碼已上線但缺少資料表的狀況。
 
-1. 在正式 Render 資料庫執行受保護 migration 並核對結構。
-2. 部署正式 Render 網站／API，檢查健康端點與新表可寫入性。
-3. 發布公開 client `production` OTA 至 runtime `0.1.0` 與 `0.1.1`，兩個 runtime 均包含 iOS／Android。
+服務啟動時不會執行歷史資料回填、更新既有集運單或修改包裹資料。Shell 可用時，原有受保護手動指令仍可安全重跑作為維護檢查：
 
-此功能無需建立新的 Google Play、App Store 或 Android 管理端 binary／OTA。
+```bash
+RUN_PRODUCTION_SHIPMENT_NUMBERING_MIGRATION=YES_I_UNDERSTAND_SHIPMENT_NUMBERING_MIGRATION \
+pnpm db:ensure:production-shipment-numbering
+```
+
+部署 live 且以唯讀 SQL 驗證結構後，將發布公開 client `production` OTA 至 runtime `0.1.0` 與 `0.1.1`，兩組均含 iOS／Android。此功能無需建立新的 Google Play、App Store 或 Android 管理端 binary／OTA。

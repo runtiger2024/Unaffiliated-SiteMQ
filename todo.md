@@ -3805,4 +3805,4 @@
 - [x] 既有歷史集運單不回填、不改號，避免破壞既有付款、報關、客服與對帳紀錄；新規則僅在正式 migration 之後建立的新集運單啟用
 - [x] 新增受保護正式 migration 指令 `db:ensure:production-shipment-numbering`：拒絕 staging、要求明確確認字串、單一交易與 `IF NOT EXISTS`，只新增結構和索引、不更新歷史資料
 - [x] 驗證完成：網站/API 專屬回歸 3 檔／24 項、iOS／Android 完整 Vitest 19 檔／52 項、兩端 TypeScript、網站 production build、diff 檢查、正式 migration guard 均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均以正式 API、staging=false 匯出通過。網站全量歷史測試有 68 個已知基線失敗（早期測試引用已不存在的 `piggy-mobile` 路徑或過期規則），V381 相依測試均通過，未修改無關舊測試
-- [ ] 待使用者明確授權後，依序執行正式資料庫 migration、Render deploy 與 iOS＋Android client `production` OTA（runtime `0.1.0`、`0.1.1` 各一組）；不建立 Google Play／App Store 新 binary，不發布 Android 管理端 OTA
+- [x] 使用者已確認正式 migration、Render deploy 與雙 runtime OTA。因 Render Shell／SSH 在當前環境不可用，新增同樣安全、可重複執行的 production 啟動結構驗證：只在 production、非 staging 以單一交易建立缺少的結構；任何結構錯誤會令服務不啟動，避免程式碼已上線但資料表缺失。啟動 migration 回歸 2 項、V381 相依回歸 26 項、TypeScript、production build 均通過；下一步由 main 自動部署完成 migration，再以唯讀 SQL 核對後發布雙 runtime OTA。未建立 Google Play／App Store binary，未發布 Android 管理端 OTA
