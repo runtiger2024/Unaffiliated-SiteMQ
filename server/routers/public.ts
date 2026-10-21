@@ -572,26 +572,24 @@ export const publicRouter = router({
       refCode: z.string().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-
-      const openId = `email:${input.email}`;
-      const existing = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
-      if (existing.length === 0) {
+      const email = input.email.trim().toLowerCase();
+      // Email 是會員的聯絡與帳戶識別資料，不能假設每位設定過 Email 的會員
+      // 都是以 `email:` 為 openId 建立。Apple／LINE 會員設定密碼後也應能登入。
+      const user = await getUserByEmail(email);
+      if (!user) {
         throw new TRPCError({ code: "NOT_FOUND", message: "此 Email 尚未註冊，請先建立帳號" });
       }
 
-      const user = existing[0];
-
-      // 如果沒有密碼（舊帳號），提示設定密碼
+      // 外部登入建立的會員若尚未設定密碼，必須沿用原本的身份提供者登入；
+      // 不會依 Email 自動合併帳戶或建立新身份。
       if (!user.passwordHash) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此帳號尚未設定密碼，請使用 LINE 登入或聯絡客服重設密碼" });
+        const provider = user.loginMethod === "apple" ? "Apple" : user.loginMethod === "line" ? "LINE" : "原本的登入方式";
+        throw new TRPCError({ code: "BAD_REQUEST", message: `此帳號尚未設定 Email 密碼，請使用 ${provider} 登入後再設定，或聯絡客服協助。` });
       }
 
       // Rate limit: max 5 attempts per IP per minute
       const clientIp = getClientIp(ctx.req as any);
-      const rlKey = `emailPasswordLogin:${clientIp}:${input.email}`;
+      const rlKey = `emailPasswordLogin:${clientIp}:${email}`;
       const rl = checkRateLimit(rlKey, 5, 60 * 1000);
       if (!rl.allowed) {
         const resetInSec = Math.ceil((rl.resetAt - Date.now()) / 1000);
@@ -615,7 +613,7 @@ export const publicRouter = router({
       
       await updateUserProfile(user.id, { lastSignedIn: new Date() });
 
-      const token = await sdk.createSessionToken(openId, { name: user.name || input.email.split("@")[0] });
+      const token = await sdk.createSessionToken(user.openId, { name: user.name || email.split("@")[0] });
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.cookie(COOKIE_NAME, token, cookieOptions);
 

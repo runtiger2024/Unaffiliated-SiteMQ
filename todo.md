@@ -3814,3 +3814,14 @@
 - [x] Android 管理端集運詳情新增「下單會員」工作卡，清單與詳情皆相容正規化 API 欄位別名
 - [x] 回歸驗證：V210＋V382 Vitest 2 檔／7 項、網站 TypeScript／production build／diff check、Android 管理端 TypeScript／diff check、正式 API＋staging=false Android Hermes bundle 均通過；全套網站歷史測試含未觸及 OAuth／舊流程的既有靜態斷言失敗，不列為 V382 回歸
 - [x] 使用者確認後已完成正式發布：Render commit 自動部署 `dep-dbbmmv7lk1mc73dvqp1g` live，正式網站首頁／dashboard／API health 均 HTTP 200；Android 管理端 `production-internal` OTA group `4c6d6be0-df7c-4125-95bb-22bad4fef5b7`（Android `01a1597f-1f24-78ac-8298-0cf74eefc2c1`、runtime `0.1.0`、正式 API、staging=false、非 rollback）已發佈。未發布客戶端 OTA、未建立商店 binary、未變更資料庫
+
+## V383 外部會員 Email 登入與 LINE 授權中斷復原
+- [x] 已以正式資料庫與服務日誌唯讀稽核指定會員：帳戶啟用且已有密碼雜湊，帳戶主識別為 Apple 外部身份，非 `email:` 前綴；帳戶、資料、綁定與密碼均未更動
+- [x] 根因確認：網站 Email／密碼登入原先只以 `email:<Email>` 尋找 `openId`，使 Apple／LINE 會員即使已設定同一 Email 與密碼仍被誤判為「Email 尚未註冊」
+- [x] Email 登入改為 `email` 欄位不分大小寫、去除首尾空白的查找，登入成功後沿用會員既有 `openId` 建立 session；不自動合併 Apple／LINE／Google 帳戶。未設密碼的外部會員會得到正確原身份登入指引
+- [x] 根因確認：使用者提供的 LINE 400 在 callback／交換碼前由 LINE 授權頁拒絕；正式服務日誌沒有對應 handoff callback 或交換失敗。既有 LINE redirect URI、授權 state、Android Router 單一交換與 iOS AuthSession 均保持不變
+- [x] iOS／Android 對非使用者取消的 LINE AuthSession 結果新增可重試指引；LINE 400 時提示關閉授權頁重試，必要時可先用 Apple／Google 登入後到會員中心綁定 LINE
+- [x] SendGrid 外寄失敗時加入已配置 SMTP 的備援嘗試；正式環境目前唯讀確認無可用 SMTP 備援設定，因此本次不假稱能以寄信解決外寄服務問題，也未改動外寄憑證
+- [x] 網站登入頁補充 Apple／LINE 建立的會員在設定密碼後可用同一 Email 登入的說明
+- [x] 驗證完成：V285、V383、密碼管理網站回歸 25 項、行動端完整 Vitest 20 檔／54 項、兩端 TypeScript、網站 production build、diff 檢查均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均以正式 API與 staging=false 匯出通過。既有網站全量測試仍有歷史路徑／過期流程造成的基線失敗；本次已更新相關的 V285 OAuth 回歸測試至現行行動端目錄，未修改無關舊測試
+- [ ] 待使用者明確授權後才部署 Render 正式服務，並發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組 iOS＋Android；不需資料庫 migration、Android 管理端 OTA、Google Play 或 App Store 新 binary

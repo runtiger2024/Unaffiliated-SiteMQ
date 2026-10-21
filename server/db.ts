@@ -2208,7 +2208,12 @@ export async function deleteUserById(userId: number): Promise<void> {
 export async function getUserByEmail(email: string) {
   const db = await getDb();
   if (!db) return null;
-  const result = await db.select().from(users).where(eq(users.email, email)).limit(1);
+  const normalizedEmail = email.trim().toLowerCase();
+  const result = await db
+    .select()
+    .from(users)
+    .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
+    .limit(1);
   return result[0] ?? null;
 }
 

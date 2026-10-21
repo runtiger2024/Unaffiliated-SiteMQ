@@ -192,6 +192,12 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
           </DialogDescription>
         </DialogHeader>
 
+        {mode === "login" && (
+          <p className="rounded-lg bg-blue-50 px-3 py-2 text-center text-xs leading-5 text-blue-900">
+            使用 Apple 或 LINE 建立的會員，若已設定登入密碼，也可用同一個 Email 在此登入。
+          </p>
+        )}
+
         <div className="space-y-3 py-2">
           {/* Email */}
           <div className="space-y-1.5">

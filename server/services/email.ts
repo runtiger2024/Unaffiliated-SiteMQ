@@ -39,6 +39,32 @@ async function getSmtpConfig(): Promise<SmtpConfig | null> {
   }
 }
 
+async function sendWithSmtp(
+  opts: { to: string; subject: string; html: string; text?: string },
+  config: SmtpConfig,
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const transporter = nodemailer.createTransport({
+      host: config.host,
+      port: config.port,
+      secure: config.secure,
+      auth: { user: config.user, pass: config.pass },
+    });
+
+    await transporter.sendMail({
+      from: `小跑豬家具專線 <${config.from}>`,
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      text: opts.text,
+    });
+    return { success: true };
+  } catch (err: any) {
+    console.error("[Email/SMTP] Send failed:", err?.message);
+    return { success: false, error: err?.message || "SMTP 發送失敗" };
+  }
+}
+
 /** Send an email. Returns success/failure with optional error details. */
 export async function sendEmail(opts: {
   to: string;
@@ -77,6 +103,15 @@ export async function sendEmail(opts: {
         errors: JSON.stringify(errors),
         fullError: err?.response?.body ? JSON.stringify(err.response.body) : err?.message,
       });
+      // SendGrid 額度、寄件網域或暫時服務錯誤不應阻斷已配置的 SMTP 備援。
+      // 僅在 SMTP 也無法寄送時才把失敗交給呼叫端顯示。
+      const smtpConfig = await getSmtpConfig();
+      if (smtpConfig) {
+        console.warn("[Email] SendGrid failed; attempting configured SMTP fallback", { statusCode });
+        const smtpResult = await sendWithSmtp(opts, smtpConfig);
+        if (smtpResult.success) return smtpResult;
+        return { success: false, error: `SendGrid error (${statusCode}): ${msg}; SMTP fallback failed: ${smtpResult.error}` };
+      }
       return { success: false, error: `SendGrid error (${statusCode}): ${msg}` };
     }
   }
@@ -87,27 +122,7 @@ export async function sendEmail(opts: {
     return { success: false, smtpNotConfigured: true, error: "Email 服務尚未設定（需要 SENDGRID_API_KEY 或 SMTP 設定）" };
   }
 
-  try {
-    const transporter = nodemailer.createTransport({
-      host: config.host,
-      port: config.port,
-      secure: config.secure,
-      auth: { user: config.user, pass: config.pass },
-    });
-
-    await transporter.sendMail({
-      from: `小跑豬家具專線 <${config.from}>`,
-      to: opts.to,
-      subject: opts.subject,
-      html: opts.html,
-      text: opts.text,
-    });
-
-    return { success: true };
-  } catch (err: any) {
-    console.error("[Email/SMTP] Send failed:", err?.message);
-    return { success: false, error: err?.message || "Email 發送失敗" };
-  }
+  return sendWithSmtp(opts, config);
 }
 
 /** Build HTML for email verification email */
