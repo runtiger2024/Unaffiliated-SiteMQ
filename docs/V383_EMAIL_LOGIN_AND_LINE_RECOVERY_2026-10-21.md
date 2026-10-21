@@ -52,3 +52,16 @@
 - `EXPO_PUBLIC_STAGING_MODE=false`
 - 公開 client channel：`production`
 - runtime：`0.1.0` 與 `0.1.1` 分別發布 iOS／Android 更新
+
+## 正式發布結果
+
+使用者於 2026-10-21 明確授權後，Render 已自動將 V383 commit 部署至正式服務，deploy `dep-dbc8p3u7bikc73fpf0f0` 為 `live`。部署後 `run-piggy.com` 首頁、`/dashboard` 與 API health 均回傳 HTTP 200；啟動日誌確認服務正常接流量，未見 V383 相關啟動錯誤。
+
+公開 client 已發布至 Expo `production` channel，固定使用正式 API 與 `EXPO_PUBLIC_STAGING_MODE=false`：
+
+| runtime | OTA group | Android update | iOS update |
+|---|---|---|---|
+| `0.1.0` | `8027e2b8-e526-47c0-b39c-50b82cad5336` | `01a15e48-5d93-7e14-a37e-5cd295c7a0ef` | `01a15e48-5d93-7238-95bd-205b43b06c6d` |
+| `0.1.1` | `636868ec-e354-4d51-97a0-ef38c7aa7b75` | `01a15e49-b864-714b-81c6-8474984597ad` | `01a15e49-b864-74dc-bca8-4cda28c08a69` |
+
+四個更新皆已唯讀核對為 `production` branch、各自正確 runtime、iOS 與 Android 各一筆，且 `isRollBackToEmbedded=false`。未建立或提交 Google Play／App Store 新 binary，未發布 Android 管理端 OTA，未變更資料庫、LINE 憑證或任何會員帳戶資料。

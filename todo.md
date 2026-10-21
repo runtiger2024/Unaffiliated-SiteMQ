@@ -3824,4 +3824,4 @@
 - [x] SendGrid 外寄失敗時加入已配置 SMTP 的備援嘗試；正式環境目前唯讀確認無可用 SMTP 備援設定，因此本次不假稱能以寄信解決外寄服務問題，也未改動外寄憑證
 - [x] 網站登入頁補充 Apple／LINE 建立的會員在設定密碼後可用同一 Email 登入的說明
 - [x] 驗證完成：V285、V383、密碼管理網站回歸 25 項、行動端完整 Vitest 20 檔／54 項、兩端 TypeScript、網站 production build、diff 檢查均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均以正式 API與 staging=false 匯出通過。既有網站全量測試仍有歷史路徑／過期流程造成的基線失敗；本次已更新相關的 V285 OAuth 回歸測試至現行行動端目錄，未修改無關舊測試
-- [ ] 待使用者明確授權後才部署 Render 正式服務，並發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組 iOS＋Android；不需資料庫 migration、Android 管理端 OTA、Google Play 或 App Store 新 binary
+- [x] 使用者確認後，Render 已部署 commit `a7129e5794963cea2ff7e60a4a7059ab9e949c79`，deploy `dep-dbc8p3u7bikc73fpf0f0` 為 live；首頁、dashboard、API health 均 HTTP 200，啟動日誌無 V383 錯誤。公開 client `production` OTA 已發布：runtime `0.1.0` group `8027e2b8-e526-47c0-b39c-50b82cad5336`（Android `01a15e48-5d93-7e14-a37e-5cd295c7a0ef`、iOS `01a15e48-5d93-7238-95bd-205b43b06c6d`）；runtime `0.1.1` group `636868ec-e354-4d51-97a0-ef38c7aa7b75`（Android `01a15e49-b864-714b-81c6-8474984597ad`、iOS `01a15e49-b864-74dc-bca8-4cda28c08a69`）。四筆皆為 production、正式 API、staging=false、非 rollback；未建立商店 binary、未發布 Android 管理端 OTA、未變更資料庫或帳戶資料
