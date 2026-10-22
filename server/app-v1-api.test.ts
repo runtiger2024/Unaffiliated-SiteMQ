@@ -35,6 +35,15 @@ describe("App v1 API 契約", () => {
     expect(source).toContain("caller.getById({ id })");
     expect(source).toContain('"NOT_FOUND"');
   });
+  it("已入庫包裹補件只將實際 JSON 欄位轉交共用 router，避免 omitted 欄位誤觸安全 guard", async () => {
+    const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    const inputAdapter = await readFile(new URL("./services/appPackageUpdateInput.ts", import.meta.url), "utf8");
+    expect(source).toContain('appApiRouter.patch("/api/v1/packages/:id"');
+    expect(source).toContain("const update = selectAppPackageUpdateInput(req.body)");
+    expect(source).toContain("await caller.update({ id, ...update })");
+    expect(inputAdapter).toContain("Object.prototype.hasOwnProperty.call(source, field)");
+    expect(inputAdapter).toContain("source[field] !== undefined");
+  });
   it("App 集運詳情重用 user-bound shipments.getById，避免任意集運單 ID 存取收件與付款資訊", async () => {
     const source = await readFile(new URL("./appApiRoute.ts", import.meta.url), "utf8");
     expect(source).toContain('appApiRouter.get("/api/v1/shipments/:id"');

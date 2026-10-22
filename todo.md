@@ -3858,3 +3858,15 @@
 - [x] 驗證完成：公開 client 完整 Vitest 22 檔／63 項、TypeScript、`git diff --check` 全部通過；固定正式 API、staging=false 的 runtime `0.1.0` 與 `0.1.1` iOS＋Android Hermes bundle 均通過；來源 `app.json` 已還原為 version `0.1.1`、runtime policy `appVersion`。
 - [x] 網站端與後端補件／上傳契約經獨立稽核未發現同一個隱藏回歸；正式服務近期沒有相應 application error。本次不需修改、部署 Render 或發布 Android 管理端，不建立商店 binary。
 - [x] 使用者於 2026-10-22 明確授權後，已發布公開 client `production` OTA：runtime `0.1.0` 群組 `3d3ad057-3c38-4b51-b0ff-1b85b1a4a656`（Android `01a162c0-2e58-7ed3-9673-87dd03268492`、iOS `01a162c0-2e58-7f05-881d-923b2f733235`）；runtime `0.1.1` 群組 `aefb8f3a-4ced-4866-a5e8-fd5f65cfb47c`（Android `01a162c2-70eb-7f10-876a-2e68bc4e9caf`、iOS `01a162c2-70eb-739b-8bb4-be0043aff71e`）。遠端唯讀核對均為 production、runtime 相符、雙平台且非 rollback；production channel Active、正式 API health 正常。公開來源已確認 version `0.1.1`／runtime policy `appVersion`；未部署後端、未變更資料庫、未發布 Android 管理端 OTA，亦未建立／上傳／提交商店 binary。
+
+## V386 已入庫包裹補件保存失效修復
+
+- [x] 深度確認根因：公開 App 對 `RECEIVED` 包裹正確只送 `productUrl`／`productImages`，但 `/api/v1/packages/:id` REST adapter 以固定 object literal 合成所有可更新欄位（未送欄位為 own property `undefined`）。共用 package router 的已入庫安全 guard 因此誤判為嘗試更新物流、商品名稱、件數等未授權欄位，拒絕整筆照片／連結補件。
+- [x] 新增 `server/services/appPackageUpdateInput.ts`，以固定 allowlist、own-property 檢查及 `undefined` 排除，只轉交 App JSON request 實際送出的欄位；REST PATCH 改用該 helper。未知欄位不會轉交、`null` 不會被靜默放行，仍交由 Zod 拒絕。
+- [x] 保留全部已入庫安全限制：會員所有權、已加入集運單禁止修改、`RECEIVED` 只可補 `productUrl`／`productImages`、至少保留一張照片、URL 正規化與資料型別驗證均未放寬。
+- [x] 公開 App 補強操作回饋：商品連結標示為選填補充且明示照片仍必填；儲存中鎖定連結欄位；相簿無法開啟時顯示可重試錯誤。照片上傳、認證及 10 MB 限制維持。
+- [x] 正式 API 唯讀健康檢查正常，未授權 `/api/upload` 正確回應 401；本次回報時段 error／warn 日誌未見額外 application error（該 guard 是受控 400 回應，不必然產生日誌）。
+- [x] 驗證完成：網站/API 相關 Vitest 4 檔／23 項、TypeScript、production build、diff check 通過；公開 client 完整 Vitest 23 檔／65 項、TypeScript、diff check 通過；以正式 API、staging=false 匯出 runtime 0.1.0／0.1.1 的 iOS＋Android Hermes bundle 均通過，公開來源已確認 version 0.1.1／runtime policy appVersion。
+- [x] 完整紀錄：`docs/V386_RECEIVED_PACKAGE_SUPPLEMENT_SAVE_FIX_2026-10-22.md`。
+- [ ] 待使用者明確授權後：先部署 V386 Render 正式 API，並核對 health、部署日誌與 `PATCH /api/v1/packages/:id` 路由；不涉及資料庫 migration。
+- [ ] 待 Render 部署核對通過且使用者明確授權後：發布公開 client `production` OTA，runtime 0.1.0 與 0.1.1 各一組 iOS＋Android；不發布 Android 管理端 OTA，不建立／上傳／提交 Google Play 或 App Store binary。

@@ -13,6 +13,7 @@ import { createAppPaymentHandoff, type AppPaymentGateway } from "./services/appP
 import { storagePut } from "./storage";
 import { getClientFeatureFlags, getClientPaymentFeatureFlags } from "./services/clientFeatureFlags";
 import { normalizeCompanyInvoiceDetails } from "./services/companyInvoice";
+import { selectAppPackageUpdateInput } from "./services/appPackageUpdateInput";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -193,8 +194,8 @@ appApiRouter.patch("/api/v1/packages/:id", async (req, res) => {
   if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "包裹資料無效");
   try {
     const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    const body = req.body ?? {};
-    ok(res, await caller.update({ id, trackingNumber: body.trackingNumber, productName: body.productName, productUrl: body.productUrl, quantity: body.quantity, modelNumber: body.modelNumber, spec: body.spec, productImages: body.productImages, note: body.note }));
+    const update = selectAppPackageUpdateInput(req.body);
+    ok(res, await caller.update({ id, ...update }));
   } catch (error: any) {
     return fail(res, 400, "BAD_REQUEST", error?.message || "更新預報包裹失敗");
   }
