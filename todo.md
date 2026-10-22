@@ -3825,3 +3825,11 @@
 - [x] 網站登入頁補充 Apple／LINE 建立的會員在設定密碼後可用同一 Email 登入的說明
 - [x] 驗證完成：V285、V383、密碼管理網站回歸 25 項、行動端完整 Vitest 20 檔／54 項、兩端 TypeScript、網站 production build、diff 檢查均通過；runtime `0.1.0` 與 `0.1.1` 的 iOS／Android Hermes bundle 均以正式 API與 staging=false 匯出通過。既有網站全量測試仍有歷史路徑／過期流程造成的基線失敗；本次已更新相關的 V285 OAuth 回歸測試至現行行動端目錄，未修改無關舊測試
 - [x] 使用者確認後，Render 已部署 commit `a7129e5794963cea2ff7e60a4a7059ab9e949c79`，deploy `dep-dbc8p3u7bikc73fpf0f0` 為 live；首頁、dashboard、API health 均 HTTP 200，啟動日誌無 V383 錯誤。公開 client `production` OTA 已發布：runtime `0.1.0` group `8027e2b8-e526-47c0-b39c-50b82cad5336`（Android `01a15e48-5d93-7e14-a37e-5cd295c7a0ef`、iOS `01a15e48-5d93-7238-95bd-205b43b06c6d`）；runtime `0.1.1` group `636868ec-e354-4d51-97a0-ef38c7aa7b75`（Android `01a15e49-b864-714b-81c6-8474984597ad`、iOS `01a15e49-b864-74dc-bca8-4cda28c08a69`）。四筆皆為 production、正式 API、staging=false、非 rollback；未建立商店 binary、未發布 Android 管理端 OTA、未變更資料庫或帳戶資料
+
+## V384 集運狀態與網站／App 功能對等稽核
+- [x] 完成網站、iOS／Android 客戶端與 Android 管理端的唯讀跨平台稽核；完整報告記錄 App 集運狀態、批量取消／退回、轉海快、物流收件、付款發票錢包、會員內容、首頁通知與深連結的現況、證據、風險與路線圖
+- [x] 結論：App 的集運 `status` 資料鏈並未在目前原始碼遺失，但 App 狀態字典漂移、漏 `CUSTOMS_INSPECTION`、沒有階段時間線／最後更新／事件歷程，導致客戶看見「處理中」而非可理解的運送進度；若實機完全空白，須先用非敏感測試單核對已部署 API payload、App build 與 OTA revision
+- [x] 已整理「網站有、App 未有」清單與三批建議：V384-A 先修統一狀態文案、App 階段時間線、通知導頁、包裹詳情入口與 Android 管理端非法狀態選項；V384-B 建立受控狀態機、批量取消／退回 transaction、付款／發票安全；V384-C 建立 shipment_status_events、通知 outbox、封存與跨端對等
+- [x] 已納入使用者指定規則：客戶端與管理端的批量「刪除」應對一般會員定義為可稽核取消／退回，成功後包裹回 `RECEIVED`（已入倉）並可再次集運；不得讓客戶硬刪已付款／已開票／已裝櫃資料。轉海快應由已審核的 `PENDING` 進入，後續受完整 transition matrix 管制
+- [x] 本次只檢閱、撰寫報告與保存 checkpoint；未修改程式、資料庫、正式服務、OTA、商店 binary 或任何帳戶資料
+- [ ] 待使用者指定優先範圍後，建議先實作 V384-A 的 App 運送狀態可讀性與通知導頁；V384-B、V384-C 涉及後端／資料庫與財務安全，應分批另行確認
