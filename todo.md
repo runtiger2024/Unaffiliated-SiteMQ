@@ -3850,3 +3850,11 @@
 - [x] 使用者明確確認後，Android 管理端 `production-internal` OTA 已發佈並唯讀核對：group `8e7249ee-fca3-46d2-89b4-cc6a47e5607e`（Android `01a1622d-02c0-7e92-bc3d-7b39627ae115`、runtime `0.1.0`），channel Active、正式 API、staging=false、非 rollback。未建立 APK 或任何商店 binary。
 - [x] 已實測未授權的 `POST /api/scheduled/notification-outbox` 回覆 HTTP 403；V384 未建立或變更外部 cron／付費雲端資源。
 - [ ] 若需通知可靠重試，待管理者另行確認既有外部排程能以安全設定呼叫 `/api/scheduled/notification-outbox`；若沒有現成排程，不自行新增資源或洩露授權資料，另行請求授權。
+
+## V385 已入庫包裹商品照片補交回歸修復
+- [x] 深度稽核確認使用者回報屬實：公開 App `RECEIVED`（已入庫）包裹可進入「補交商品照片／連結」頁，但 `app/package-edit.tsx` 以 `!isReceived` 錯誤隱藏 `ProductPhotoPicker`，因此照片選擇按鈕未渲染、完全不會發出上傳請求；商品連結欄位仍可見，與使用者症狀一致。
+- [x] 已移除錯誤隱藏條件；`PENDING`、`PENDING_INFO`、`RECEIVED` 的可編輯補件流程均可顯示並使用既有商品照片選擇器。已入庫包裹仍只可更新 `productUrl`／`productImages`，不改動物流、倉庫、所有權或已加入集運單資料。
+- [x] 新增 `tests/v385-received-package-photo-supplement.test.ts` 兩項回歸：保護 `RECEIVED` 實際保留照片選擇器，且只提交商品連結／商品照片；不改變待補充資訊照片或連結擇一、已入庫至少保留一張商品照片的既有規格。
+- [x] 驗證完成：公開 client 完整 Vitest 22 檔／63 項、TypeScript、`git diff --check` 全部通過；固定正式 API、staging=false 的 runtime `0.1.0` 與 `0.1.1` iOS＋Android Hermes bundle 均通過；來源 `app.json` 已還原為 version `0.1.1`、runtime policy `appVersion`。
+- [x] 網站端與後端補件／上傳契約經獨立稽核未發現同一個隱藏回歸；正式服務近期沒有相應 application error。本次不需修改、部署 Render 或發布 Android 管理端，不建立商店 binary。
+- [ ] 待使用者明確授權後，僅發布公開 client `production` OTA：runtime `0.1.0` 與 `0.1.1` 各一組 iOS＋Android V385 更新；不部署 Render，不建立／上傳／提交 Google Play 或 App Store binary。
