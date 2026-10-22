@@ -3868,5 +3868,5 @@
 - [x] 正式 API 唯讀健康檢查正常，未授權 `/api/upload` 正確回應 401；本次回報時段 error／warn 日誌未見額外 application error（該 guard 是受控 400 回應，不必然產生日誌）。
 - [x] 驗證完成：網站/API 相關 Vitest 4 檔／23 項、TypeScript、production build、diff check 通過；公開 client 完整 Vitest 23 檔／65 項、TypeScript、diff check 通過；以正式 API、staging=false 匯出 runtime 0.1.0／0.1.1 的 iOS＋Android Hermes bundle 均通過，公開來源已確認 version 0.1.1／runtime policy appVersion。
 - [x] 完整紀錄：`docs/V386_RECEIVED_PACKAGE_SUPPLEMENT_SAVE_FIX_2026-10-22.md`。
-- [ ] 待使用者明確授權後：先部署 V386 Render 正式 API，並核對 health、部署日誌與 `PATCH /api/v1/packages/:id` 路由；不涉及資料庫 migration。
-- [ ] 待 Render 部署核對通過且使用者明確授權後：發布公開 client `production` OTA，runtime 0.1.0 與 0.1.1 各一組 iOS＋Android；不發布 Android 管理端 OTA，不建立／上傳／提交 Google Play 或 App Store binary。
+- [x] V386 checkpoint 寫入 `main` 後觸發既有 Render autoDeploy，commit `315065cc9d6a2eb2e9aaa63c2e7ba06280a27fef` 已部署為 `dep-dbcttebbc2fs738rn5b0` 且為 live；使用者隨後確認繼續後，正式 API health 為 production 正常、網站首頁／dashboard HTTP 200，未授權 `PATCH /api/v1/packages/:id` 正確回應 401，部署後 error／warn 日誌無新 application error。未涉及資料庫 migration。
+- [x] 使用者確認後，公開 client `production` OTA 已發布並遠端唯讀核對：runtime `0.1.0` group `42cdff55-98cd-4db7-bdc1-41daede2c78f`（Android `01a16319-b24c-7a3c-a665-eb12b4f3fbe9`、iOS `01a16319-b24c-7bae-bd81-29dd56ee8922`）；runtime `0.1.1` group `4c8a84d8-bf12-4859-8eed-c5a8f11af51f`（Android `01a1631d-161b-7475-9777-3a7a1aa192c2`、iOS `01a1631d-161b-7b69-82f7-a38738798a0f`）。四個皆為 production、runtime 相符、iOS／Android 雙平台、非 rollback；固定正式 API與 staging=false。未發布 Android 管理端 OTA，未建立／上傳／提交 Google Play 或 App Store binary。

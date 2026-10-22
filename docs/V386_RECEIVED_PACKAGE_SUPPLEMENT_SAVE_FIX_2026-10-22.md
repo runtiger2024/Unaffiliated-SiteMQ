@@ -2,7 +2,7 @@
 
 **日期：** 2026-10-22  
 **範圍：** 已入庫（`RECEIVED`）包裹的商品照片與商品連結補交  
-**發布狀態：** 程式修復與驗證完成；尚未部署正式 API，尚未發布 OTA，未建立商店 binary。
+**發布狀態：** 正式 API 已部署並健康，公開 client 雙 runtime iOS／Android `production` OTA 已發布；未建立商店 binary。
 
 ## 使用者回報與實際根因
 
@@ -43,11 +43,16 @@
 - 以固定正式 API、`staging=false` 匯出公開 client Hermes bundle：runtime `0.1.0` 的 iOS／Android 各 1 個、runtime `0.1.1` 的 iOS／Android 各 1 個，均通過。
 - 公開 client 來源 `app.json` 已確認還原為 version `0.1.1`、runtime policy `appVersion`。
 
-## 發布判定與待授權項目
+## 正式發布結果
 
-這次修復同時含後端 REST adapter 與公開 App JavaScript 畫面：
+這次修復同時含後端 REST adapter 與公開 App JavaScript 畫面。V386 checkpoint 寫入 `main` 後觸發既有 Render autoDeploy，服務在後續使用者確認 OTA 前已成為 live；使用者於 2026-10-22 隨後明確確認 V386 Render 部署與公開 client 雙 runtime iOS＋Android production OTA，並完成以下健康核對與 OTA 發布。
 
-1. 必須先部署 Render 正式 API，才能讓已入庫包裹的安全補件 PATCH 實際不再被誤擋。
-2. Render health 與該路由確認正常後，才可發布公開 client `production` OTA，以支援兩種已上架 runtime：`0.1.0` 和 `0.1.1`，各含 iOS／Android。
-3. 不需 Android 管理端 OTA，不需資料庫 migration，不需新 APK／AAB／iOS binary，也不需提交商店審查。
-4. 上述部署與 OTA 均尚未執行，需使用者另行明確授權。
+- Render 的 `main` 自動部署已將 checkpoint commit `315065cc9d6a2eb2e9aaa63c2e7ba06280a27fef` 部署為 `dep-dbcttebbc2fs738rn5b0`，狀態為 `live`。本次沒有資料庫 migration。
+- 部署後正式 API health 回應 production 正常；`https://run-piggy.com/` 與 `/dashboard` 均為 HTTP 200。
+- 未帶登入憑證的 `PATCH /api/v1/packages/:id` 回應 HTTP 401，確認 V386 白名單修復沒有繞過帳戶驗證或擴大寫入權限。
+- 部署完成至 OTA 發布後的 Render application error／warning 日誌均無新項目。
+- 公開 client `production` OTA 已發布並經遠端唯讀核對：
+  - runtime `0.1.0`：group `42cdff55-98cd-4db7-bdc1-41daede2c78f`；Android `01a16319-b24c-7a3c-a665-eb12b4f3fbe9`；iOS `01a16319-b24c-7bae-bd81-29dd56ee8922`。
+  - runtime `0.1.1`：group `4c8a84d8-bf12-4859-8eed-c5a8f11af51f`；Android `01a1631d-161b-7475-9777-3a7a1aa192c2`；iOS `01a1631d-161b-7b69-82f7-a38738798a0f`。
+- 四個 OTA 更新均為 production branch、正確 runtime、iOS／Android 雙平台且 `isRollBackToEmbedded=false`。發布時固定注入正式 API 與 `staging=false`，並已在發布前的兩組 Hermes bundle 驗證中確認該設定。
+- 公開 client 來源已保留 version `0.1.1`、runtime policy `appVersion`；不需 Android 管理端 OTA，不建立 APK／AAB／iOS binary，也不提交商店審查。
