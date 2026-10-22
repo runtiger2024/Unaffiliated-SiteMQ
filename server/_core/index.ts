@@ -17,8 +17,9 @@ import { appPaymentHandoffRouter } from "../appPaymentHandoffRoute";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { startScheduler } from "../scheduler";
 import { ensureProductionShipmentNumberingSchema } from "../services/shipmentNumberingSchema";
+import { ensureProductionShipmentLifecycleSchema } from "../services/shipmentLifecycleSchema";
+import { notificationOutboxScheduledHandler } from "../scheduled/notificationOutbox";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -43,6 +44,9 @@ async function startServer() {
   // V381: Deploy-safe, idempotent schema verification for new shipment numbers.
   // This runs only in production and never alters historic shipments.
   await ensureProductionShipmentNumberingSchema();
+  // V384: additive event/outbox structures for lifecycle history and reliable
+  // notification retries. Historic shipments, finance and invoices are intact.
+  await ensureProductionShipmentLifecycleSchema();
 
   const app = express();
   const server = createServer(app);
@@ -99,6 +103,9 @@ async function startServer() {
   // Short-lived signed browser form handoff for native ECPay and NewebPay checkout.
   app.use(appPaymentHandoffRouter);
   app.use(appApiRouter);
+  // External, token-protected cron drains durable LINE notification jobs. This
+  // sits before SPA/static fallthrough and contains no in-process timer.
+  app.post("/api/scheduled/notification-outbox", notificationOutboxScheduledHandler);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -123,8 +130,6 @@ async function startServer() {
 
   server.listen(port, () => {
     console.log(`Server running on http://localhost:${port}/`);
-    // Start background scheduler (overdue reminders, etc.)
-    startScheduler();
   });
 }
 

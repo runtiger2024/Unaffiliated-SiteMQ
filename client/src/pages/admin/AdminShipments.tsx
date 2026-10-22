@@ -80,11 +80,15 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
-  const batchDeleteMutation = trpc.admin.shipments.batchDelete.useMutation({
+  const batchCancelMutation = trpc.admin.shipments.batchCancel.useMutation({
     onSuccess: (result) => {
-      toast.success(`已删除 ${result.deleted} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆無法删除（狀態不符）` : ""}`);
+      const skippedSummary = result.skipped.length > 0
+        ? `；${result.skipped.length} 筆略過：${result.skipped.slice(0, 2).map((item) => item.reason).join("；")}`
+        : "";
+      toast.success(`已取消並釋放包裹 ${result.cancelled.length} 筆${skippedSummary}`);
       setSelectedIds([]); setSelectMode(false);
       utils.admin.shipments.list.invalidate();
+      utils.admin.badgeCounts.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -120,7 +124,7 @@ function AdminShipmentsContent() {
   })();
   const batchSingleStatusMutation = trpc.admin.shipments.updateStatus.useMutation();
 
-  const runBatchStatusUpdate = async (status: "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED") => {
+  const runBatchStatusUpdate = async (status: "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED") => {
     const ids = [...selectedIds];
     const total = ids.length;
     if (total === 0) return;
@@ -184,9 +188,10 @@ function AdminShipmentsContent() {
     onError: (e) => toast.error(e.message),
   });
 
-  const deleteMutation = trpc.admin.shipments.delete.useMutation({
-    onSuccess: () => {
-      toast.success("集運單已刪除");
+  const cancelShipmentMutation = trpc.admin.shipments.batchCancel.useMutation({
+    onSuccess: (result) => {
+      if (result.cancelled.length > 0) toast.success("集運單已取消，包裹已退回入倉清單");
+      if (result.skipped.length > 0) toast.error(result.skipped[0].reason);
       utils.admin.shipments.list.invalidate();
       utils.admin.badgeCounts.invalidate();
     },
@@ -331,7 +336,6 @@ function AdminShipmentsContent() {
                     <SelectItem value="OCEAN_EXPRESS">轉海快包裹</SelectItem>
                     <SelectItem value="SHIPPED">已出貨</SelectItem>
                     <SelectItem value="DELIVERED">已送達</SelectItem>
-                    <SelectItem value="CANCELLED">已取消</SelectItem>
                   </SelectContent>
                 </Select>
                 {batchStatusTarget === "PROCESSING" && (
@@ -350,11 +354,11 @@ function AdminShipmentsContent() {
                   className="bg-violet-600 hover:bg-violet-700 text-white h-8 text-xs"
                   disabled={selectedIds.length === 0 || !batchStatusTarget || isBatchUpdateRunning}
                   onClick={() => {
-                    const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", CUSTOMS_INSPECTION: "海關查驗", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達", CANCELLED: "已取消" };
+                    const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", CUSTOMS_INSPECTION: "海關查驗", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達" };
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知並顯示處理進度。` : "系統將發送通知給客戶。"}`)) {
-                      void runBatchStatusUpdate(batchStatusTarget as "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED" | "CANCELLED");
+                      void runBatchStatusUpdate(batchStatusTarget as "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED");
                     }
                   }}
                 >
@@ -365,15 +369,14 @@ function AdminShipmentsContent() {
               </div>
               <Button
                 variant="destructive" size="sm"
-                disabled={selectedIds.length === 0 || batchDeleteMutation.isPending || isBatchUpdateRunning}
+                disabled={selectedIds.length === 0 || batchCancelMutation.isPending || isBatchUpdateRunning}
                 onClick={() => {
-                  if (confirm(`確定要批量删除 ${selectedIds.length} 筆集運單？未取消的集運單將自動取消並退款，包裹將退回已入倉狀態。`)) {
-                    batchDeleteMutation.mutate({ ids: selectedIds });
-                  }
+                  const reason = window.prompt(`請輸入取消 ${selectedIds.length} 筆集運單的原因（將保留記錄並釋放可退回包裹）：`);
+                  if (reason?.trim()) batchCancelMutation.mutate({ ids: selectedIds, reason: reason.trim() });
                 }}
               >
-                {batchDeleteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
-                批量删除 ({selectedIds.length})
+                {batchCancelMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                批量取消 ({selectedIds.length})
               </Button>
               <Button
                 variant="outline" size="sm"
@@ -540,13 +543,12 @@ function AdminShipmentsContent() {
                       <Button
                         variant="ghost" size="icon"
                         className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
-                        disabled={deleteMutation.isPending}
+                        disabled={cancelShipmentMutation.isPending}
                         onClick={() => {
-                          if (confirm(`確定要永久刪除集運單 ${s.shipmentNo}？\n此操作無法復原，相關包裹將被釋放回包裹清單。`)) {
-                            deleteMutation.mutate({ id: s.id });
-                          }
+                          const reason = window.prompt(`請輸入取消集運單 ${s.shipmentNo} 的原因（記錄會保留，符合條件的包裹會退回入倉）：`);
+                          if (reason?.trim()) cancelShipmentMutation.mutate({ ids: [s.id], reason: reason.trim() });
                         }}
-                        title="永久刪除"
+                        title="取消並釋放包裹"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

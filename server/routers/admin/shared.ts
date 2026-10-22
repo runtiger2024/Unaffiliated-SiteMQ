@@ -1,34 +1,11 @@
-/**
- * server/routers/admin/shared.ts
- * ─────────────────────────────────────────────────────────────────────────────
- * Shared constants used across all admin sub-routers.
- */
+/** Shared constants used across all admin sub-routers. */
+import {
+  SHIPMENT_STATUS_MESSAGES as lifecycleMessages,
+  SHIPMENT_STATUS_LABELS as lifecycleLabels,
+} from "../../services/shipmentLifecycle";
 
-export const SHIPMENT_STATUS_MESSAGES: Record<string, string> = {
-  PENDING: "您的集運單已審核通過，正在安排處理",
-  OCEAN_EXPRESS: "您的集運單已轉入海快包裹作業，正在等待裝櫃安排",
-  PROCESSING: "您的集運單已裝櫃，正在運輸中",
-  CUSTOMS_INSPECTION: "您的集運單目前正在進行海關查驗，請耕心等候，如有需要我們會主動聯絡您",
-  SHIPPED: "您的集運單已出貨，正在派送中",
-  DELIVERED: "您的集運單已送達，請確認收貨",
-  CANCELLED: "您的集運單已取消",
-  RETURNED: "您的集運單已退回，請登入系統查看原因並重新操作",
-  PENDING_PAYMENT: "您的集運單已建立，請完成付款以繼續處理",
-  AWAITING_REVIEW: "您的付款已收到，正在審核中，請耐心等候",
-};
-
-export const SHIPMENT_STATUS_LABELS: Record<string, string> = {
-  PENDING: "已審核",
-  OCEAN_EXPRESS: "轉海快包裹",
-  PROCESSING: "已裝櫃",
-  CUSTOMS_INSPECTION: "海關查驗",
-  SHIPPED: "派送中",
-  DELIVERED: "已送達",
-  CANCELLED: "已取消",
-  RETURNED: "已退回",
-  PENDING_PAYMENT: "待付款",
-  AWAITING_REVIEW: "審核中",
-};
+export const SHIPMENT_STATUS_MESSAGES: Record<string, string> = lifecycleMessages;
+export const SHIPMENT_STATUS_LABELS: Record<string, string> = lifecycleLabels;
 
 export const FURNITURE_STATUS_LABELS: Record<string, string> = {
   PENDING: "待處理",

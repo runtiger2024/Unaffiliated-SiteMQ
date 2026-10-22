@@ -269,6 +269,62 @@ export const shipments = pgTable(
 export type Shipment = typeof shipments.$inferSelect;
 export type InsertShipment = typeof shipments.$inferInsert;
 
+// ─── 3a. Shipment status events ───
+// Immutable history for client timelines, operational audits and reliable notification recovery.
+export const shipmentStatusEvents = pgTable(
+  "shipment_status_events",
+  {
+    id: serial("id").primaryKey(),
+    shipmentId: integer("shipmentId").notNull(),
+    userId: integer("userId").notNull(),
+    previousStatus: varchar("previousStatus", { length: 32 }),
+    status: varchar("status", { length: 32 }).notNull(),
+    source: varchar("source", { length: 32 }).notNull(),
+    actorUserId: integer("actorUserId"),
+    reason: text("reason"),
+    metadata: json("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("shipmentStatusEvents_shipmentId_createdAt_idx").on(t.shipmentId, t.createdAt),
+    index("shipmentStatusEvents_userId_createdAt_idx").on(t.userId, t.createdAt),
+  ]
+);
+export type ShipmentStatusEvent = typeof shipmentStatusEvents.$inferSelect;
+export type InsertShipmentStatusEvent = typeof shipmentStatusEvents.$inferInsert;
+
+// ─── 3aa. Notification outbox ───
+// A durable delivery queue for customer-facing shipment notifications. The
+// in-app notification is created first; LINE delivery is then independently
+// retried without losing the operational event when an external service fails.
+export const notificationOutbox = pgTable(
+  "notification_outbox",
+  {
+    id: serial("id").primaryKey(),
+    notificationId: integer("notificationId").notNull(),
+    userId: integer("userId").notNull(),
+    lineUserId: varchar("lineUserId", { length: 128 }).notNull(),
+    event: varchar("event", { length: 64 }).notNull(),
+    message: text("message").notNull(),
+    actionUrl: text("actionUrl"),
+    status: varchar("status", { length: 16 }).default("PENDING").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    availableAt: timestamp("availableAt").defaultNow().notNull(),
+    lockedAt: timestamp("lockedAt"),
+    sentAt: timestamp("sentAt"),
+    lastError: text("lastError"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  (t) => [
+    index("notificationOutbox_status_availableAt_idx").on(t.status, t.availableAt),
+    index("notificationOutbox_userId_createdAt_idx").on(t.userId, t.createdAt),
+    uniqueIndex("notificationOutbox_notificationId_unique").on(t.notificationId),
+  ]
+);
+export type NotificationOutbox = typeof notificationOutbox.$inferSelect;
+export type InsertNotificationOutbox = typeof notificationOutbox.$inferInsert;
+
 // ─── 3a. Shipment Number Counters & Frozen Shipment Boxes ───
 export const shipmentNumberCounters = pgTable("shipment_number_counters", {
   taipeiBusinessDate: varchar("taipeiBusinessDate", { length: 10 }).primaryKey(),

@@ -9,7 +9,7 @@ import {
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
   createPayment, getPaymentByShipmentId, listServiceItems,
   getAdminUsersWithLine, withTransaction, reserveNextShipmentNumber,
-  createShipmentBoxes, listShipmentBoxes,
+  createShipmentBoxes, listShipmentBoxes, createShipmentStatusEvent, listShipmentStatusEvents,
 } from "../db";
 import { sendLinePush, writePushLog, getSiteUrl } from "../linePush";
 import { createPaymentOrder } from "../services/ecpay";
@@ -19,6 +19,7 @@ import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig }
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { buildShipmentBoxManifest } from "../services/shipmentNumber";
+import { buildShipmentTimeline, cancellationBlockReason } from "../services/shipmentLifecycle";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -245,8 +246,11 @@ export const shipmentsRouter = router({
     .query(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
-      const packages = await getShipmentPackages(input.id);
-      const shipmentBoxes = await listShipmentBoxes(input.id);
+      const [packages, shipmentBoxes, statusEvents] = await Promise.all([
+        getShipmentPackages(input.id),
+        listShipmentBoxes(input.id),
+        listShipmentStatusEvents(input.id),
+      ]);
       // 如果是 ECPay 付款，取得付款資訊（ATM 虛擬帳號、超商代碼等）
       let ecpayInfo: { bankCode?: string | null; vAccount?: string | null; paymentNo?: string | null; expireDate?: Date | null; barcode1?: string | null; barcode2?: string | null; barcode3?: string | null; merchantTradeNo?: string | null; paymentMethod?: string | null; status?: string | null; } | null = null;
       const paymentProof = shipment.paymentProof as string | null;
@@ -281,7 +285,15 @@ export const shipmentsRouter = router({
           };
         }
       }
-      return { ...shipment, packages, shipmentBoxes, ecpayInfo, sinopacInfo };
+      return {
+        ...shipment,
+        packages,
+        shipmentBoxes,
+        ecpayInfo,
+        sinopacInfo,
+        statusEvents,
+        shipmentTimeline: buildShipmentTimeline(shipment.status, shipment.createdAt, statusEvents),
+      };
     }),
 
   /**
@@ -559,6 +571,15 @@ export const shipmentsRouter = router({
           disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
         });
         await createShipmentBoxes(shipmentBoxManifest.map((box) => ({ ...box, shipmentId: newId })));
+        await createShipmentStatusEvent({
+          shipmentId: newId,
+          userId,
+          previousStatus: null,
+          status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
+          source: "shipment_create",
+          actorUserId: userId,
+          metadata: { paymentMethod },
+        });
         // 7. Update packages to IN_SHIPMENT
         for (const pkg of validPkgs) {
           await updatePackage(pkg.id, { shipmentId: newId, status: "SHIPPED" } as any);
@@ -784,9 +805,9 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
-      if (!["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"].includes(shipment.status)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此狀態的集運單無法取消" });
-      }
+      const payment = await getPaymentByShipmentId(input.id);
+      const blockReason = cancellationBlockReason({ ...shipment, paymentStatus: payment?.status });
+      if (blockReason) throw new TRPCError({ code: "BAD_REQUEST", message: blockReason });
 
       // Refund to wallet only if payment was made (not PENDING_PAYMENT = not yet paid)
       // PENDING_PAYMENT means the user hasn't paid yet, so no refund needed
@@ -829,11 +850,29 @@ export const shipmentsRouter = router({
       }
 
       await updateShipment(input.id, { status: "CANCELLED" } as any);
+      await createShipmentStatusEvent({
+        shipmentId: input.id,
+        userId: shipment.userId,
+        previousStatus: shipment.status,
+        status: "CANCELLED",
+        source: "customer_cancel",
+        actorUserId: ctx.user.id,
+        reason: "會員取消集運單",
+      });
       // Release packages
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
         await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
       }
+      await createNotification({
+        userId: shipment.userId,
+        title: "集運單已取消",
+        message: `您的集運單 ${shipment.shipmentNo} 已取消，包裹已退回已入倉清單。`,
+        type: "SHIPMENT",
+        link: `/dashboard/shipments?shipmentId=${shipment.id}`,
+        lineEvent: "status_cancelled",
+        lineMessage: `【小跑豬家具專線】集運單已取消\n\n集運單編號：${shipment.shipmentNo}\n包裹已退回已入倉清單。\n\n請登入系統查看詳情。`,
+      });
       return { success: true };
     }),
 
@@ -855,6 +894,15 @@ export const shipmentsRouter = router({
         paymentProofUploadedAt: new Date(),
         status: "AWAITING_REVIEW",
       } as any);
+      await createShipmentStatusEvent({
+        shipmentId: input.id,
+        userId: shipment.userId,
+        previousStatus: shipment.status,
+        status: "AWAITING_REVIEW",
+        source: "payment_proof",
+        actorUserId: ctx.user.id,
+        reason: "會員已上傳付款憑證，等待管理端審核",
+      });
       // Notify admins via LINE push
       try {
         const adminUsers = await getAdminUsersWithLine();
@@ -887,12 +935,20 @@ export const shipmentsRouter = router({
   batchCancel: protectedProcedure
     .input(z.object({ ids: z.array(z.number()).min(1).max(50) }))
     .mutation(async ({ ctx, input }) => {
-      let cancelled = 0;
-      const skipped: number[] = [];
+      const cancelled: number[] = [];
+      const skipped: Array<{ id: number; code: string; reason: string }> = [];
       for (const id of input.ids) {
         const shipment = await getShipmentById(id);
-        if (!shipment || shipment.userId !== ctx.user.id) { skipped.push(id); continue; }
-        if (!["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"].includes(shipment.status)) { skipped.push(id); continue; }
+        if (!shipment || shipment.userId !== ctx.user.id) {
+          skipped.push({ id, code: "NOT_FOUND", reason: "找不到可取消的集運單" });
+          continue;
+        }
+        const payment = await getPaymentByShipmentId(id);
+        const blockReason = cancellationBlockReason({ ...shipment, paymentStatus: payment?.status });
+        if (blockReason) {
+          skipped.push({ id, code: "CANCEL_BLOCKED", reason: blockReason });
+          continue;
+        }
 
         // Refund to wallet only if payment was made (not PENDING_PAYMENT = not yet paid)
         const wasPaid = shipment.status !== "PENDING_PAYMENT" && shipment.paymentProof;
@@ -932,13 +988,22 @@ export const shipmentsRouter = router({
         }
 
         await updateShipment(id, { status: "CANCELLED" } as any);
+        await createShipmentStatusEvent({
+          shipmentId: id,
+          userId: shipment.userId,
+          previousStatus: shipment.status,
+          status: "CANCELLED",
+          source: "customer_batch_cancel",
+          actorUserId: ctx.user.id,
+          reason: "會員批量取消集運單",
+        });
         const pkgs = await getShipmentPackages(id);
         for (const pkg of pkgs) {
           await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
         }
-        cancelled++;
+        cancelled.push(id);
       }
-      return { success: true, cancelled, skipped: skipped.length };
+      return { success: true, cancelled, skipped };
     }),
 
   // 重新取得綠界付款連結（對於 PENDING_PAYMENT 狀態的集運單）

@@ -22,21 +22,23 @@ describe("V98 管理端可操作化、中文與倉庫掃碼基線", () => {
     expect(screen).toContain("一般入庫（已入庫包裹會被後端拒絕）");
   });
 
-  it("會員與集運管理包含資料編輯、明細及退回原因流程", () => {
+  it("會員與集運管理包含資料編輯、明細及受控取消／退回原因流程", () => {
     const users = read("app/admin/users.tsx");
     const shipments = read("app/admin/shipments.tsx");
     expect(users).toContain("儲存並啟用");
     expect(users).toContain("停用帳號");
     expect(shipments).toContain("集運單詳細作業");
-    expect(shipments).toContain("退回原因（退回時必填）");
-    expect(shipments).toContain("rejectShipment");
+    expect(shipments).toContain("取消或退回原因（必填）");
+    expect(shipments).toContain("returnShipment");
+    expect(shipments).toContain("取消並釋放包裹");
   });
 
   it("管理端以共用中文狀態、財務與活動日誌對照呈現權威代碼", () => {
     const labels = read("src/admin/labels.ts");
     const finance = read("app/admin/finance.tsx");
     const logs = read("app/admin/activity-logs.tsx");
-    expect(labels).toContain('OCEAN_EXPRESS: "海快運輸中"');
+    expect(labels).toContain('import { shipmentStatusText } from "./shipmentLifecycle"');
+    expect(labels).toContain("...shipmentStatusText");
     expect(labels).toContain('WAREHOUSE_SCAN_IN: "倉庫掃碼入庫"');
     expect(finance).toContain("zhFinanceKey");
     expect(logs).toContain("zhAction");

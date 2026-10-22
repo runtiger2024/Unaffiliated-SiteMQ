@@ -213,7 +213,13 @@ appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
   const rows = await listShipmentsByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
-  ok(res, rows, { page, limit });
+  ok(res, {
+    items: rows.data,
+    total: rows.total,
+    page,
+    limit,
+    hasMore: page * limit < rows.total,
+  });
 });
 appApiRouter.get("/api/v1/shipments/:id", async (req, res) => {
   const id = Number(req.params.id);
@@ -356,6 +362,19 @@ appApiRouter.delete("/api/v1/shipments/:id", async (req, res) => {
     const message = error?.message || "取消集運單失敗";
     const status = /不存在/.test(message) ? 404 : 400;
     return fail(res, status, status === 404 ? "NOT_FOUND" : "BAD_REQUEST", message);
+  }
+});
+appApiRouter.post("/api/v1/shipments/batch-cancel", async (req, res) => {
+  const rawIds: unknown[] = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  if (!rawIds.length || rawIds.length > 50 || rawIds.some((id) => !Number.isSafeInteger(id) || (id as number) < 1)) {
+    return fail(res, 400, "BAD_REQUEST", "批量取消的集運單資料無效");
+  }
+  const ids = Array.from(new Set(rawIds as number[]));
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.batchCancel({ ids }));
+  } catch (error: any) {
+    return fail(res, 400, "BAD_REQUEST", error?.message || "批量取消集運單失敗");
   }
 });
 appApiRouter.post("/api/v1/shipments/:id/proof", async (req, res) => {

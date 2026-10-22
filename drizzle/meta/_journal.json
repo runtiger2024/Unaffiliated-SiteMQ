@@ -162,6 +162,20 @@
       "when": 1792494551935,
       "tag": "0022_worried_mathemanic",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792643888074,
+      "tag": "0023_wild_riptide",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792644777242,
+      "tag": "0024_aromatic_scourge",
+      "breakpoints": true
     }
   ]
 }

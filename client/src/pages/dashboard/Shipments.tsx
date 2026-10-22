@@ -152,7 +152,10 @@ function ShipmentsContent() {
 
   const batchCancelMutation = trpc.shipments.batchCancel.useMutation({
     onSuccess: (result) => {
-      toast.success(`已取消 ${result.cancelled} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆無法取消（狀態不符）` : ""}`);
+      const skippedSummary = result.skipped.length > 0
+        ? `，${result.skipped.length} 筆未取消：${result.skipped.slice(0, 2).map((item) => item.reason).join("；")}`
+        : "";
+      toast.success(`已取消 ${result.cancelled.length} 筆集運單${skippedSummary}`);
       setSelectedIds([]); setSelectMode(false);
       utils.shipments.list.invalidate(); utils.packages.list.invalidate(); utils.wallet.my.invalidate();
     },

@@ -34,6 +34,7 @@ export async function getSiteUrl(): Promise<string> {
 /** All LINE push event keys */
 export type LinePushEvent =
   | "status_pending"         // 集運單狀態：已審核
+  | "status_ocean_express"   // 集運單狀態：已轉海快
   | "status_processing"      // 集運單狀態：已裝櫃
   | "status_customs_inspection" // 集運單狀態：海關查驗
   | "status_shipped"         // 集運單狀態：派送中
@@ -60,6 +61,7 @@ export type LinePushEvent =
 /** Default push settings (all enabled) */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   status_pending: true,
+  status_ocean_express: true,
   status_processing: true,
   status_customs_inspection: true,
   status_shipped: true,
@@ -87,6 +89,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
 /** Human-readable labels for each push event */
 export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   status_pending: "集運單狀態：已審核",
+  status_ocean_express: "集運單狀態：已轉海快",
   status_processing: "集運單狀態：已裝櫃",
   status_customs_inspection: "集運單狀態：海關查驗",
   status_shipped: "集運單狀態：派送中",
@@ -114,6 +117,7 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
 /** Event → header color mapping */
 const EVENT_COLORS: Record<LinePushEvent, string> = {
   status_pending:         "#4CAF50",  // 綠
+  status_ocean_express:   "#0097A7",  // 青藍
   status_processing:      "#2196F3",  // 藍
   status_customs_inspection: "#FF9800",  // 橙
   status_shipped:         "#2196F3",  // 藍
@@ -141,6 +145,7 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
 /** Event → icon emoji */
 const EVENT_ICONS: Record<LinePushEvent, string> = {
   status_pending:         "✅",
+  status_ocean_express:   "⚡",
   status_processing:      "📦",
   status_customs_inspection: "🔎",
   status_shipped:         "🚢",

@@ -33,6 +33,8 @@ import {
   packageBoxes, InsertPackageBox,
   shipmentNumberCounters,
   shipmentBoxes, InsertShipmentBox,
+  shipmentStatusEvents, InsertShipmentStatusEvent,
+  notificationOutbox,
   linePushLogs, InsertLinePushLog,
   linePushTemplates, InsertLinePushTemplate,
   emailOtps,
@@ -425,6 +427,22 @@ export async function createShipmentBoxes(rows: InsertShipmentBox[]) {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
   await db.insert(shipmentBoxes).values(rows);
+}
+
+/** Writes an immutable shipment lifecycle record for client progress and operational audit. */
+export async function createShipmentStatusEvent(data: InsertShipmentStatusEvent) {
+  const db = await getDb();
+  if (!db) throw new Error("DB not available");
+  const [row] = await db.insert(shipmentStatusEvents).values(data).returning({ id: shipmentStatusEvents.id });
+  return row.id;
+}
+
+export async function listShipmentStatusEvents(shipmentId: number) {
+  const db = await getDb();
+  if (!db) return [];
+  return db.select().from(shipmentStatusEvents)
+    .where(eq(shipmentStatusEvents.shipmentId, shipmentId))
+    .orderBy(asc(shipmentStatusEvents.createdAt), asc(shipmentStatusEvents.id));
 }
 
 export async function listShipmentBoxes(shipmentId: number) {
@@ -828,9 +846,120 @@ export async function listNotifications(userId: number, opts?: { page?: number; 
   return { data, total: tot[0]?.count ?? 0, unread: unr[0]?.count ?? 0 };
 }
 
-export async function createNotification(data: { userId: number; title: string; message: string; type: string; link?: string }) {
+export type CreateNotificationInput = {
+  userId: number;
+  title: string;
+  message: string;
+  type: string;
+  link?: string;
+  /**
+   * Customer-facing LINE events use the durable outbox instead of an
+   * in-request push. This prevents an external LINE failure from losing the
+   * corresponding in-app status notification.
+   */
+  lineEvent?: string;
+  lineMessage?: string;
+};
+
+export async function createNotification(data: CreateNotificationInput) {
   const db = await getDb(); if (!db) return;
-  await db.insert(notifications).values(data);
+  const { lineEvent, lineMessage, ...notificationData } = data;
+  const notification = await db.transaction(async (tx) => {
+    const [notification] = await tx.insert(notifications).values(notificationData).returning({ id: notifications.id });
+    if (!notification || !lineEvent) return notification;
+
+    const [recipient] = await tx
+      .select({ lineUserId: users.lineUserId })
+      .from(users)
+      .where(eq(users.id, data.userId))
+      .limit(1);
+    if (!recipient?.lineUserId) return notification;
+
+    await tx.insert(notificationOutbox).values({
+      notificationId: notification.id,
+      userId: data.userId,
+      lineUserId: recipient.lineUserId,
+      event: lineEvent,
+      message: lineMessage ?? `【小跑豬家具專線】${data.title}\n\n${data.message}\n\n請登入系統查看詳情。`,
+      actionUrl: data.link,
+    });
+    return notification;
+  });
+  // Best-effort immediate delivery keeps the previous responsive behaviour.
+  // Failures remain in notification_outbox for the scheduled retry worker.
+  if (lineEvent && notification) {
+    void import("./services/notificationOutbox")
+      .then(({ dispatchNotificationOutbox }) => dispatchNotificationOutbox(1))
+      .catch((error) => console.error("[NotificationOutbox] Immediate dispatch failed:", error));
+  }
+  return notification;
+}
+
+/** Claim exactly one due outbox row. The conditional update makes the claim safe across concurrent workers. */
+export async function claimNextNotificationOutbox() {
+  const db = await getDb(); if (!db) return null;
+  const now = new Date();
+  return db.transaction(async (tx) => {
+    const [candidate] = await tx
+      .select()
+      .from(notificationOutbox)
+      .where(and(inArray(notificationOutbox.status, ["PENDING", "RETRY"]), lte(notificationOutbox.availableAt, now)))
+      .orderBy(asc(notificationOutbox.availableAt), asc(notificationOutbox.id))
+      .limit(1);
+    if (!candidate) return null;
+    const [claimed] = await tx
+      .update(notificationOutbox)
+      .set({
+        status: "SENDING",
+        attempts: sql`${notificationOutbox.attempts} + 1`,
+        lockedAt: now,
+        updatedAt: now,
+      } as any)
+      .where(and(eq(notificationOutbox.id, candidate.id), inArray(notificationOutbox.status, ["PENDING", "RETRY"])))
+      .returning();
+    return claimed ?? null;
+  });
+}
+
+/** Requeue jobs left in SENDING by a terminated worker after a short lease. */
+export async function recoverExpiredNotificationOutboxLeases() {
+  const db = await getDb(); if (!db) return 0;
+  const now = new Date();
+  const leaseExpiry = new Date(now.getTime() - 5 * 60 * 1000);
+  const recovered = await db.update(notificationOutbox).set({
+    status: "RETRY",
+    availableAt: now,
+    lockedAt: null,
+    lastError: "Worker lease expired; scheduled retry",
+    updatedAt: now,
+  } as any).where(and(eq(notificationOutbox.status, "SENDING"), lte(notificationOutbox.lockedAt, leaseExpiry))).returning({ id: notificationOutbox.id });
+  return recovered.length;
+}
+
+export async function markNotificationOutboxSent(id: number) {
+  const db = await getDb(); if (!db) return;
+  const now = new Date();
+  await db.update(notificationOutbox).set({ status: "SENT", sentAt: now, lockedAt: null, lastError: null, updatedAt: now } as any).where(eq(notificationOutbox.id, id));
+}
+
+export async function markNotificationOutboxRetry(id: number, attempts: number, error: string) {
+  const db = await getDb(); if (!db) return;
+  const cappedAttempts = Math.max(1, Number(attempts) || 1);
+  const terminal = cappedAttempts >= 6;
+  const delayMs = Math.min(30 * 60 * 1000, 60 * 1000 * 2 ** Math.max(0, cappedAttempts - 1));
+  const now = new Date();
+  await db.update(notificationOutbox).set({
+    status: terminal ? "FAILED" : "RETRY",
+    availableAt: new Date(now.getTime() + delayMs),
+    lockedAt: null,
+    lastError: error.slice(0, 1000),
+    updatedAt: now,
+  } as any).where(eq(notificationOutbox.id, id));
+}
+
+export async function markNotificationOutboxSkipped(id: number, reason: string) {
+  const db = await getDb(); if (!db) return;
+  await db.update(notificationOutbox).set({ status: "SKIPPED", lockedAt: null, lastError: reason.slice(0, 1000), updatedAt: new Date() } as any).where(eq(notificationOutbox.id, id));
 }
 
 export async function markNotificationRead(id: number, userId: number) {

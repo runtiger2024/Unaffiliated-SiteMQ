@@ -27,6 +27,8 @@ const mockGetShipmentPackages = vi.fn();
 const mockListShipmentsByUser = vi.fn();
 const mockListRecipientsByUser = vi.fn();
 const mockUpdateShipment = vi.fn();
+const mockGetPaymentByShipmentId = vi.fn();
+const mockCreateShipmentStatusEvent = vi.fn();
 
 vi.mock("./db", () => ({
   getPackagesByIds: (...args: any[]) => mockGetPackagesByIds(...args),
@@ -51,6 +53,8 @@ vi.mock("./db", () => ({
   listShipmentsByUser: (...args: any[]) => mockListShipmentsByUser(...args),
   listRecipientsByUser: (...args: any[]) => mockListRecipientsByUser(...args),
   updateShipment: (...args: any[]) => mockUpdateShipment(...args),
+  getPaymentByShipmentId: (...args: any[]) => mockGetPaymentByShipmentId(...args),
+  createShipmentStatusEvent: (...args: any[]) => mockCreateShipmentStatusEvent(...args),
   withTransaction: vi.fn((fn) => fn(null)),
   getAdminUsersWithLine: vi.fn().mockResolvedValue([]),
 }));
@@ -333,22 +337,29 @@ describe("shipments.cancel", () => {
     mockUpdateShipment.mockResolvedValue(true);
     mockGetShipmentPackages.mockResolvedValue([{ id: 101 }]);
     mockUpdatePackage.mockResolvedValue(true);
+    mockGetPaymentByShipmentId.mockResolvedValue(null);
+    mockCreateShipmentStatusEvent.mockResolvedValue(1);
   });
 
-  it("cancels AWAITING_REVIEW shipment and refunds wallet + points", async () => {
+  it("cancels an unpaid PENDING_PAYMENT shipment and returns its packages", async () => {
     mockGetShipmentById.mockResolvedValue({
-      id: 1, userId: 1, status: "AWAITING_REVIEW", shipmentNo: "SH001",
-      totalCost: 3000, paymentProof: "WALLET_PAY", pointsUsed: "50",
+      id: 1, userId: 1, status: "PENDING_PAYMENT", shipmentNo: "SH001",
+      totalCost: 3000, paymentProof: null, pointsUsed: "0",
     });
 
     const caller = makeCaller(1);
     const result = await caller.shipments.cancel({ id: 1 });
 
     expect(result.success).toBe(true);
-    expect(mockAtomicAddBalance).toHaveBeenCalledWith(1, "3000");
-    expect(mockAtomicAddPoints).toHaveBeenCalledWith(1, "50");
+    expect(mockAtomicAddBalance).not.toHaveBeenCalled();
+    expect(mockAtomicAddPoints).not.toHaveBeenCalled();
     expect(mockUpdateShipment).toHaveBeenCalledWith(1, expect.objectContaining({ status: "CANCELLED" }));
     expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "RECEIVED", shipmentId: null }));
+    expect(mockCreateShipmentStatusEvent).toHaveBeenCalledWith(expect.objectContaining({
+      previousStatus: "PENDING_PAYMENT",
+      status: "CANCELLED",
+      source: "customer_cancel",
+    }));
   });
 
   it("cancels PENDING_PAYMENT shipment without wallet refund", async () => {
@@ -365,14 +376,14 @@ describe("shipments.cancel", () => {
     expect(mockAtomicAddPoints).not.toHaveBeenCalled();
   });
 
-  it("rejects cancelling SHIPPED shipment", async () => {
+  it("rejects cancelling an already paid or under-review shipment", async () => {
     mockGetShipmentById.mockResolvedValue({
-      id: 3, userId: 1, status: "SHIPPED", shipmentNo: "SH003",
+      id: 3, userId: 1, status: "AWAITING_REVIEW", shipmentNo: "SH003",
       totalCost: 3000, paymentProof: "WALLET_PAY", pointsUsed: "0",
     });
 
     const caller = makeCaller(1);
-    await expect(caller.shipments.cancel({ id: 3 })).rejects.toThrow("此狀態的集運單無法取消");
+    await expect(caller.shipments.cancel({ id: 3 })).rejects.toThrow("付款已完成或正在核款");
   });
 
   it("rejects cancelling another user's shipment", async () => {

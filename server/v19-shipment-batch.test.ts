@@ -1,11 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * V19 Tests: Batch cancel/delete shipments and admin cancel status correction.
+ * V19/V384：批量集運操作。
+ * 「刪除」已改為保留稽核紀錄的取消／退回，測試不得再期望永久刪除。
  */
-
 const mockGetShipmentById = vi.fn();
 const mockGetShipmentPackages = vi.fn();
+const mockGetPaymentByShipmentId = vi.fn();
 const mockUpdateShipment = vi.fn();
 const mockUpdatePackage = vi.fn();
 const mockGetOrCreateWallet = vi.fn();
@@ -13,22 +14,15 @@ const mockAtomicAddBalance = vi.fn();
 const mockAtomicAddPoints = vi.fn();
 const mockCreateTransaction = vi.fn();
 const mockCreateNotification = vi.fn();
+const mockCreateShipmentStatusEvent = vi.fn();
 const mockCreateActivityLog = vi.fn();
-const mockListShipmentsByUser = vi.fn();
-const mockListRecipientsByUser = vi.fn();
-const mockGetPackagesByIds = vi.fn();
-const mockGetSettingByKey = vi.fn();
-const mockGetUserById = vi.fn();
-const mockGetMemberLevelByCode = vi.fn();
-const mockAtomicDeductBalance = vi.fn();
-const mockAtomicDeductPoints = vi.fn();
-const mockCreateShipment = vi.fn();
 const mockListAllShipments = vi.fn();
 const mockExportAllShipments = vi.fn();
-const mockDeleteShipment = vi.fn();
+
 vi.mock("./db", () => ({
   getShipmentById: (...args: any[]) => mockGetShipmentById(...args),
   getShipmentPackages: (...args: any[]) => mockGetShipmentPackages(...args),
+  getPaymentByShipmentId: (...args: any[]) => mockGetPaymentByShipmentId(...args),
   updateShipment: (...args: any[]) => mockUpdateShipment(...args),
   updatePackage: (...args: any[]) => mockUpdatePackage(...args),
   getOrCreateWallet: (...args: any[]) => mockGetOrCreateWallet(...args),
@@ -36,22 +30,11 @@ vi.mock("./db", () => ({
   atomicAddPoints: (...args: any[]) => mockAtomicAddPoints(...args),
   createTransaction: (...args: any[]) => mockCreateTransaction(...args),
   createNotification: (...args: any[]) => mockCreateNotification(...args),
+  createShipmentStatusEvent: (...args: any[]) => mockCreateShipmentStatusEvent(...args),
   createActivityLog: (...args: any[]) => mockCreateActivityLog(...args),
-  listShipmentsByUser: (...args: any[]) => mockListShipmentsByUser(...args),
-  listRecipientsByUser: (...args: any[]) => mockListRecipientsByUser(...args),
-  getPackagesByIds: (...args: any[]) => mockGetPackagesByIds(...args),
-  getSettingByKey: (...args: any[]) => mockGetSettingByKey(...args),
-  getUserById: (...args: any[]) => mockGetUserById(...args),
-  getMemberLevelByCode: (...args: any[]) => mockGetMemberLevelByCode(...args),
-  atomicDeductBalance: (...args: any[]) => mockAtomicDeductBalance(...args),
-  atomicDeductPoints: (...args: any[]) => mockAtomicDeductPoints(...args),
-  createShipment: (...args: any[]) => mockCreateShipment(...args),
   listAllShipments: (...args: any[]) => mockListAllShipments(...args),
   exportAllShipments: (...args: any[]) => mockExportAllShipments(...args),
-  deleteShipment: (...args: any[]) => mockDeleteShipment(...args),
 }));
-
-vi.mock("nanoid", () => ({ nanoid: () => "ABCD" }));
 
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
@@ -66,170 +49,130 @@ function makeCaller(userId = 1, role = "user") {
       avatar: null,
       role: role as any,
     },
-  };
+  } as TrpcContext;
   return appRouter.createCaller(ctx);
 }
 
-function makeAdminCaller() {
-  return makeCaller(1, "admin");
-}
+const unpaidShipment = (id: number, userId = 1) => ({
+  id,
+  userId,
+  status: "PENDING_PAYMENT",
+  shipmentNo: `LH202610220${id}1`,
+  totalCost: 3000,
+  paymentProof: null,
+  pointsUsed: "0",
+  invoiceNumber: null,
+});
 
 describe("shipments.batchCancel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetOrCreateWallet.mockResolvedValue({ id: 1, balance: "5000", points: "100" });
-    mockAtomicAddBalance.mockResolvedValue(true);
-    mockAtomicAddPoints.mockResolvedValue(true);
+    mockAtomicAddBalance.mockResolvedValue({ balance: "5000" });
+    mockAtomicAddPoints.mockResolvedValue({ points: "100" });
     mockCreateTransaction.mockResolvedValue(1);
+    mockCreateShipmentStatusEvent.mockResolvedValue(1);
+    mockCreateNotification.mockResolvedValue(1);
     mockUpdateShipment.mockResolvedValue(true);
     mockGetShipmentPackages.mockResolvedValue([{ id: 101 }, { id: 102 }]);
     mockUpdatePackage.mockResolvedValue(true);
+    mockGetPaymentByShipmentId.mockResolvedValue(null);
   });
 
-  it("batch cancels multiple AWAITING_REVIEW shipments", async () => {
+  it("cancels each safe unpaid shipment, keeps its record, and releases its packages", async () => {
     mockGetShipmentById
-      .mockResolvedValueOnce({ id: 1, userId: 1, status: "AWAITING_REVIEW", shipmentNo: "SH001", totalCost: 2000, paymentProof: "WALLET_PAY", pointsUsed: "0" })
-      .mockResolvedValueOnce({ id: 2, userId: 1, status: "PENDING_PAYMENT", shipmentNo: "SH002", totalCost: 3000, paymentProof: null, pointsUsed: "0" });
+      .mockResolvedValueOnce(unpaidShipment(1))
+      .mockResolvedValueOnce(unpaidShipment(2));
 
-    const caller = makeCaller(1);
-    const result = await caller.shipments.batchCancel({ ids: [1, 2] });
+    const result = await makeCaller(1).shipments.batchCancel({ ids: [1, 2] });
 
-    expect(result.cancelled).toBe(2);
-    expect(result.skipped).toBe(0);
-    // First shipment should refund wallet (WALLET_PAY)
-    expect(mockAtomicAddBalance).toHaveBeenCalledWith(1, "2000");
-    // Both should release packages back to RECEIVED
+    expect(result.cancelled).toEqual([1, 2]);
+    expect(result.skipped).toEqual([]);
+    expect(mockUpdateShipment).toHaveBeenCalledWith(1, expect.objectContaining({ status: "CANCELLED" }));
+    expect(mockUpdateShipment).toHaveBeenCalledWith(2, expect.objectContaining({ status: "CANCELLED" }));
     expect(mockUpdatePackage).toHaveBeenCalledWith(101, expect.objectContaining({ status: "RECEIVED", shipmentId: null }));
+    expect(mockCreateShipmentStatusEvent).toHaveBeenCalledWith(expect.objectContaining({
+      previousStatus: "PENDING_PAYMENT",
+      status: "CANCELLED",
+      source: "customer_batch_cancel",
+    }));
   });
 
-  it("skips non-cancellable shipments (SHIPPED)", async () => {
+  it("returns an individual reason rather than deleting paid, invoiced, or shipped records", async () => {
     mockGetShipmentById
-      .mockResolvedValueOnce({ id: 1, userId: 1, status: "AWAITING_REVIEW", shipmentNo: "SH001", totalCost: 0, paymentProof: null, pointsUsed: "0" })
-      .mockResolvedValueOnce({ id: 2, userId: 1, status: "SHIPPED", shipmentNo: "SH002", totalCost: 3000, paymentProof: "WALLET_PAY", pointsUsed: "0" });
+      .mockResolvedValueOnce(unpaidShipment(1))
+      .mockResolvedValueOnce({ ...unpaidShipment(2), status: "AWAITING_REVIEW", paymentProof: "WALLET_PAY" })
+      .mockResolvedValueOnce({ ...unpaidShipment(3), status: "SHIPPED" });
 
-    const caller = makeCaller(1);
-    const result = await caller.shipments.batchCancel({ ids: [1, 2] });
+    const result = await makeCaller(1).shipments.batchCancel({ ids: [1, 2, 3] });
 
-    expect(result.cancelled).toBe(1);
-    expect(result.skipped).toBe(1);
+    expect(result.cancelled).toEqual([1]);
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ id: 2, code: "CANCEL_BLOCKED", reason: expect.stringContaining("付款") }),
+      expect.objectContaining({ id: 3, code: "CANCEL_BLOCKED", reason: expect.stringContaining("運送") }),
+    ]);
   });
 
-  it("skips shipments belonging to other users", async () => {
-    mockGetShipmentById
-      .mockResolvedValueOnce({ id: 1, userId: 999, status: "AWAITING_REVIEW", shipmentNo: "SH001" });
+  it("never lets one member cancel another member's shipment", async () => {
+    mockGetShipmentById.mockResolvedValueOnce(unpaidShipment(1, 999));
 
-    const caller = makeCaller(1);
-    const result = await caller.shipments.batchCancel({ ids: [1] });
+    const result = await makeCaller(1).shipments.batchCancel({ ids: [1] });
 
-    expect(result.cancelled).toBe(0);
-    expect(result.skipped).toBe(1);
-  });
-
-  it("refunds points when cancelling shipment with points used", async () => {
-    mockGetShipmentById.mockResolvedValueOnce({
-      id: 1, userId: 1, status: "AWAITING_REVIEW", shipmentNo: "SH001",
-      totalCost: 2000, paymentProof: "WALLET_PAY", pointsUsed: "50",
-    });
-
-    const caller = makeCaller(1);
-    await caller.shipments.batchCancel({ ids: [1] });
-
-    expect(mockAtomicAddPoints).toHaveBeenCalledWith(1, "50");
+    expect(result.cancelled).toEqual([]);
+    expect(result.skipped).toEqual([expect.objectContaining({ id: 1, code: "NOT_FOUND" })]);
   });
 });
 
-describe("admin.shipments.batchDelete", () => {
+describe("admin.shipments.batchCancel and reject", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetOrCreateWallet.mockResolvedValue({ id: 1, balance: "5000", points: "100" });
-    mockAtomicAddBalance.mockResolvedValue(true);
-    mockAtomicAddPoints.mockResolvedValue(true);
+    mockGetOrCreateWallet.mockResolvedValue({ id: 9, balance: "5000", points: "100" });
+    mockAtomicAddBalance.mockResolvedValue({ balance: "5000" });
+    mockAtomicAddPoints.mockResolvedValue({ points: "100" });
     mockCreateTransaction.mockResolvedValue(1);
+    mockCreateNotification.mockResolvedValue(1);
+    mockCreateShipmentStatusEvent.mockResolvedValue(1);
+    mockCreateActivityLog.mockResolvedValue(1);
     mockUpdateShipment.mockResolvedValue(true);
     mockGetShipmentPackages.mockResolvedValue([{ id: 201 }]);
     mockUpdatePackage.mockResolvedValue(true);
-    mockCreateActivityLog.mockResolvedValue(1);
+    mockGetPaymentByShipmentId.mockResolvedValue(null);
   });
 
-  it("deletes already cancelled shipments without refund", async () => {
-    mockGetShipmentById.mockResolvedValueOnce({
-      id: 1, userId: 2, status: "CANCELLED", shipmentNo: "SH001",
-      totalCost: 3000, paymentProof: "WALLET_PAY", pointsUsed: "0",
+  it("uses a reasoned batch cancel instead of permanent deletion", async () => {
+    mockGetShipmentById.mockResolvedValueOnce(unpaidShipment(1, 2));
+
+    const result = await makeCaller(1, "admin").admin.shipments.batchCancel({
+      ids: [1],
+      reason: "會員重整訂單",
     });
 
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.batchDelete({ ids: [1] });
-
-    expect(result.deleted).toBe(1);
-    // Already CANCELLED, should NOT refund again
-    expect(mockAtomicAddBalance).not.toHaveBeenCalled();
-    // Should NOT release packages (already released when cancelled)
-    expect(mockUpdatePackage).not.toHaveBeenCalled();
-  });
-
-  it("deletes AWAITING_REVIEW shipment with refund and package release", async () => {
-    mockGetShipmentById.mockResolvedValueOnce({
-      id: 1, userId: 2, status: "AWAITING_REVIEW", shipmentNo: "SH001",
-      totalCost: 5000, paymentProof: "WALLET_PAY", pointsUsed: "30",
-    });
-
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.batchDelete({ ids: [1] });
-
-    expect(result.deleted).toBe(1);
-    expect(mockAtomicAddBalance).toHaveBeenCalledWith(1, "5000");
-    expect(mockAtomicAddPoints).toHaveBeenCalledWith(1, "30");
+    expect(result.cancelled).toEqual([1]);
+    expect(result.skipped).toEqual([]);
+    expect(mockUpdateShipment).toHaveBeenCalledWith(1, expect.objectContaining({
+      status: "CANCELLED",
+      adminNote: "取消原因: 會員重整訂單",
+    }));
     expect(mockUpdatePackage).toHaveBeenCalledWith(201, expect.objectContaining({ status: "RECEIVED", shipmentId: null }));
+    expect(mockCreateActivityLog).toHaveBeenCalledWith(expect.objectContaining({ action: "BATCH_CANCEL_SHIPMENTS" }));
   });
 
-  it("skips PROCESSING shipments (cannot delete)", async () => {
+  it("blocks an admin return when payment proof is already under review", async () => {
     mockGetShipmentById.mockResolvedValueOnce({
-      id: 1, userId: 2, status: "PROCESSING", shipmentNo: "SH001",
+      ...unpaidShipment(1, 2),
+      status: "AWAITING_REVIEW",
+      paymentProof: "WALLET_PAY",
     });
 
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.batchDelete({ ids: [1] });
-
-    expect(result.deleted).toBe(0);
-    expect(result.skipped).toBe(1);
+    await expect(makeCaller(1, "admin").admin.shipments.reject({
+      id: 1,
+      returnReason: "測試退回",
+    })).rejects.toThrow("付款已完成或正在核款");
   });
 
-  it("skips SHIPPED shipments (cannot delete)", async () => {
-    mockGetShipmentById.mockResolvedValueOnce({
-      id: 1, userId: 2, status: "SHIPPED", shipmentNo: "SH001",
-    });
-
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.batchDelete({ ids: [1] });
-
-    expect(result.deleted).toBe(0);
-    expect(result.skipped).toBe(1);
-  });
-
-  it("handles mixed statuses correctly", async () => {
-    mockGetShipmentById
-      .mockResolvedValueOnce({ id: 1, userId: 2, status: "CANCELLED", shipmentNo: "SH001", totalCost: 0, paymentProof: null, pointsUsed: "0" })
-      .mockResolvedValueOnce({ id: 2, userId: 2, status: "SHIPPED", shipmentNo: "SH002", totalCost: 3000, paymentProof: "WALLET_PAY", pointsUsed: "0" })
-      .mockResolvedValueOnce({ id: 3, userId: 2, status: "RETURNED", shipmentNo: "SH003", totalCost: 0, paymentProof: null, pointsUsed: "0" });
-
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.batchDelete({ ids: [1, 2, 3] });
-
-    expect(result.deleted).toBe(2); // CANCELLED + RETURNED
-    expect(result.skipped).toBe(1); // SHIPPED
-  });
-
-  it("logs activity after batch delete", async () => {
-    mockGetShipmentById.mockResolvedValueOnce({
-      id: 1, userId: 2, status: "CANCELLED", shipmentNo: "SH001", totalCost: 0, paymentProof: null, pointsUsed: "0",
-    });
-
-    const caller = makeAdminCaller();
-    await caller.admin.shipments.batchDelete({ ids: [1] });
-
-    expect(mockCreateActivityLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "BATCH_DELETE_SHIPMENTS" })
-    );
+  it("keeps the old permanent-delete endpoint blocked for audit safety", async () => {
+    await expect(makeCaller(1, "admin").admin.shipments.batchDelete({ ids: [1] }))
+      .rejects.toThrow("停用永久刪除");
   });
 });
 
@@ -242,107 +185,40 @@ describe("admin.shipments.export", () => {
   it("exports shipments to Excel base64", async () => {
     mockExportAllShipments.mockResolvedValue([
       {
-        id: 1, shipmentNo: "SH001", recipientName: "黃小黑", phone: "0912345678",
+        id: 1, shipmentNo: "LH20261022011", recipientName: "黃小黑", phone: "0912345678",
         shippingAddress: "台北市", idNumber: "A123456789", taxId: null, invoiceTitle: null,
         status: "SHIPPED", totalCost: 5000, totalWeight: 100, totalCbm: 2.5,
         totalCai: 10, packageCount: 3, trackingNumberTW: "TW001",
         carrierType: "專車派送", carrierId: null, loadingDate: null,
-        note: null, adminNote: null, paymentMethod: "WALLET",
-        paymentProof: "WALLET_PAY", pointsUsed: "0", pointsDiscount: "0",
+        note: null, adminNote: null, paymentMethod: "TRANSFER",
+        paymentProof: null, pointsUsed: "0", pointsDiscount: "0",
         deliveryLocationName: "台北", deliveryLocationRate: 0,
         invoiceNumber: null, invoiceDate: null, userId: 1,
         createdAt: new Date("2026-03-12"),
       },
     ]);
 
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.export({});
+    const result = await makeCaller(1, "admin").admin.shipments.export({});
 
     expect(result.base64).toBeDefined();
     expect(result.base64.length).toBeGreaterThan(0);
     expect(result.filename).toContain("集運單匯出");
     expect(result.filename).toContain(".xlsx");
     expect(result.count).toBe(1);
-    expect(mockCreateActivityLog).toHaveBeenCalledWith(
-      expect.objectContaining({ action: "EXPORT_SHIPMENTS" })
-    );
+    expect(mockCreateActivityLog).toHaveBeenCalledWith(expect.objectContaining({ action: "EXPORT_SHIPMENTS" }));
   });
 
-  it("exports with status filter", async () => {
+  it("exports with status and date filters", async () => {
     mockExportAllShipments.mockResolvedValue([]);
 
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.export({ status: "SHIPPED" });
+    const caller = makeCaller(1, "admin");
+    await caller.admin.shipments.export({ status: "SHIPPED" });
+    await caller.admin.shipments.export({ dateFrom: "2026-01-01", dateTo: "2026-03-31" });
 
-    expect(result.count).toBe(0);
-    expect(mockExportAllShipments).toHaveBeenCalledWith(
-      expect.objectContaining({ status: "SHIPPED" })
-    );
-  });
-
-  it("exports with date range filter", async () => {
-    mockExportAllShipments.mockResolvedValue([]);
-
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.export({
-      dateFrom: "2026-01-01",
-      dateTo: "2026-03-31",
-    });
-
-    expect(result.count).toBe(0);
-    expect(mockExportAllShipments).toHaveBeenCalledWith(
-      expect.objectContaining({
-        dateFrom: expect.any(Date),
-        dateTo: expect.any(Date),
-      })
-    );
-  });
-});
-
-describe("admin.shipments.updateStatus CANCELLED releases packages", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockGetOrCreateWallet.mockResolvedValue({ id: 1, balance: "5000", points: "100" });
-    mockAtomicAddBalance.mockResolvedValue(true);
-    mockAtomicAddPoints.mockResolvedValue(true);
-    mockCreateTransaction.mockResolvedValue(1);
-    mockUpdateShipment.mockResolvedValue(true);
-    mockGetShipmentPackages.mockResolvedValue([{ id: 301 }, { id: 302 }]);
-    mockUpdatePackage.mockResolvedValue(true);
-    mockCreateNotification.mockResolvedValue(true);
-    mockCreateActivityLog.mockResolvedValue(1);
-  });
-
-  it("releases packages and refunds when admin sets status to CANCELLED", async () => {
-    mockGetShipmentById.mockResolvedValue({
-      id: 1, userId: 2, status: "PENDING", shipmentNo: "SH001",
-      totalCost: 4000, paymentProof: "WALLET_PAY", pointsUsed: "20",
-    });
-
-    const caller = makeAdminCaller();
-    const result = await caller.admin.shipments.updateStatus({ id: 1, status: "CANCELLED" });
-
-    expect(result.success).toBe(true);
-    // Should release packages back to RECEIVED
-    expect(mockUpdatePackage).toHaveBeenCalledWith(301, expect.objectContaining({ status: "RECEIVED", shipmentId: null }));
-    expect(mockUpdatePackage).toHaveBeenCalledWith(302, expect.objectContaining({ status: "RECEIVED", shipmentId: null }));
-    // Should refund wallet
-    expect(mockAtomicAddBalance).toHaveBeenCalledWith(1, "4000");
-    // Should refund points
-    expect(mockAtomicAddPoints).toHaveBeenCalledWith(1, "20");
-  });
-
-  it("does NOT release packages when admin sets status to PROCESSING", async () => {
-    mockGetShipmentById.mockResolvedValue({
-      id: 1, userId: 2, status: "PENDING", shipmentNo: "SH001",
-      totalCost: 4000, paymentProof: "WALLET_PAY", pointsUsed: "0",
-    });
-
-    const caller = makeAdminCaller();
-    await caller.admin.shipments.updateStatus({ id: 1, status: "PROCESSING" });
-
-    // Should NOT release packages for non-CANCELLED status
-    expect(mockUpdatePackage).not.toHaveBeenCalled();
-    expect(mockAtomicAddBalance).not.toHaveBeenCalled();
+    expect(mockExportAllShipments).toHaveBeenCalledWith(expect.objectContaining({ status: "SHIPPED" }));
+    expect(mockExportAllShipments).toHaveBeenCalledWith(expect.objectContaining({
+      dateFrom: expect.any(Date),
+      dateTo: expect.any(Date),
+    }));
   });
 });

@@ -3833,3 +3833,19 @@
 - [x] 已納入使用者指定規則：客戶端與管理端的批量「刪除」應對一般會員定義為可稽核取消／退回，成功後包裹回 `RECEIVED`（已入倉）並可再次集運；不得讓客戶硬刪已付款／已開票／已裝櫃資料。轉海快應由已審核的 `PENDING` 進入，後續受完整 transition matrix 管制
 - [x] 本次只檢閱、撰寫報告與保存 checkpoint；未修改程式、資料庫、正式服務、OTA、商店 binary 或任何帳戶資料
 - [ ] 待使用者指定優先範圍後，建議先實作 V384-A 的 App 運送狀態可讀性與通知導頁；V384-B、V384-C 涉及後端／資料庫與財務安全，應分批另行確認
+
+## V384 集運生命週期、可靠通知 Outbox 與跨端對等實作
+
+- [x] 完成 V384-A：以 `shipmentLifecycle.ts` 統一 10 個集運狀態的中文、說明與合法轉換；網站、iOS／Android 公開客戶端與 Android 管理端均採同一規格。公開 App 新增集運篩選、分頁、詳情進度線、狀態事件、包裹詳情入口與通知導頁；Android 管理端只顯示合法下一步狀態操作。
+- [x] 完成 V384-B：會員與管理端的集運「刪除」改為保留紀錄的取消／退回，不再永久刪除；安全取消會將包裹釋放回 `RECEIVED`（已入倉）。批量取消逐筆回傳成功或略過結果，管理端 UI 必填取消原因；舊 `delete`／`batchDelete` 僅保留相容端點並明確拒絕永久刪除。
+- [x] 完成付款、發票與物流安全防護：存在任何付款憑證，或付款為 paid／reviewing／approved，皆禁止直接取消或管理端退回；已開票、裝櫃、海運、海關查驗、派送及已送達亦禁止直接取消／退回，避免包裹與財務資料不一致。
+- [x] 完成 V384-C：新增 `shipment_status_events` 可稽核時間線與 `notification_outbox` 可靠通知佇列；完整海快狀態機納入 `OCEAN_EXPRESS`、`PROCESSING`、`CUSTOMS_INSPECTION`、`SHIPPED`、`DELIVERED` 的受控轉換。管理端狀態通知先寫入可重試 outbox，既有常駐 scheduler 改為外部排程呼叫。
+- [x] 新增 `drizzle/0023_wild_riptide.sql`（集運狀態事件）與 `drizzle/0024_aromatic_scourge.sql`（通知 outbox）。production startup 以 transaction、`IF NOT EXISTS` 與冪等 schema ensure 驗證／建立結構；僅新增資料表與索引，不回填或修改歷史集運、付款、發票或通知資料。
+- [x] 新增受保護 `POST /api/scheduled/notification-outbox`：未授權一律拒絕，授權後以受上限、冪等方式執行維護與 outbox 派送；未自行建立外部 cron／付費雲端資源。
+- [x] 驗證完成：網站 V384 相依 Vitest 7 檔／43 項、V384 startup schema 測試、網站 TypeScript／production build／diff check 通過；公開 client 完整 Vitest 21 檔／61 項、TypeScript／diff check、runtime 0.1.1 iOS＋Android Hermes export 通過，並已維持 runtime 0.1.0 相容 bundle 驗證；Android 管理端 Node 測試 2 項、TypeScript／diff check、正式 Android Hermes export 通過。所有 bundle 固定正式 API、staging=false。
+- [x] 已重跑網站完整 Vitest 基線：277 檔中 208 通過、67 失敗、2 跳過；1,685 項中 1,602 通過、81 失敗、2 跳過。V384 相關 shipment-flow、v19、v90、v98、v357、v384 lifecycle／outbox／startup 均通過。其餘為既有歷史測試引用不存在的舊行動端路徑、舊視覺 token、已關閉錢包開關與永久刪除預期，未以修改無關測試掩蓋。
+- [x] 已建立完整實作紀錄：`docs/V384_SHIPMENT_LIFECYCLE_OUTBOX_AND_PARITY_2026-10-22.md`。
+- [ ] 待使用者明確授權後才部署 V384 Render 正式服務；部署會在 production、非 staging 啟動時執行兩個 additive schema ensure，並需在部署後核對 health、啟動日誌與資料表／索引。不得自行執行。
+- [ ] 待使用者明確授權後才發布公開 client `production` OTA：runtime 0.1.0 及 0.1.1 各一組 iOS＋Android；不建立或提交 Google Play／App Store 新 binary。
+- [ ] 待使用者明確授權後才發布 Android 管理端 `production-internal` OTA；不建立 APK 或商店 binary。
+- [ ] 若需通知可靠重試，待部署後確認既有 Render 外部排程能以安全設定呼叫 `/api/scheduled/notification-outbox`；若沒有現成排程，不自行新增資源或洩露授權資料，另行請求授權。

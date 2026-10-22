@@ -23,6 +23,10 @@ export const ENV = {
   forgeApiUrl: process.env.BUILT_IN_FORGE_API_URL ?? "",
   forgeApiKey: process.env.BUILT_IN_FORGE_API_KEY ?? "",
 
+  // Required only by the deployed, external scheduler that drains durable
+  // notification outbox jobs. It is never exposed to web or mobile clients.
+  notificationOutboxCronToken: process.env.NOTIFICATION_OUTBOX_CRON_TOKEN ?? "",
+
   // Google identity. Public native client IDs are used only as token audiences;
   // the optional web secret never reaches a browser or native bundle.
   googleAndroidClientId: process.env.GOOGLE_OAUTH_ANDROID_CLIENT_ID ?? process.env.GOOGLE_ANDROID_CLIENT_ID ?? "",
