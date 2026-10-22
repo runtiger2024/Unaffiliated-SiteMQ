@@ -2,7 +2,7 @@
 
 **日期：** 2026-10-22  
 **範圍：** iOS／Android 公開客戶端的已入庫包裹補件頁  
-**發布狀態：** 程式修復與驗證完成；尚未發布 OTA，未部署後端，未建立商店 binary。
+**發布狀態：** 已完成公開 client 雙 runtime iOS／Android production OTA；未部署後端，未建立商店 binary。
 
 ## 使用者回報與根因
 
@@ -38,4 +38,15 @@
 
 ## 發布判定與邊界
 
-本次修復僅涉及已安裝原生 runtime 載入的 TypeScript／JavaScript 畫面，不涉及原生依賴、權限、資料庫、API 或登入設定。因此只需要向公開 client `production` 發布相容的 runtime `0.1.0` 與 `0.1.1` iOS／Android OTA；不需要 Render 部署，不需要 Android 管理端 OTA，也不需要新的 Google Play 或 App Store binary／審查。
+本次修復僅涉及已安裝原生 runtime 載入的 TypeScript／JavaScript 畫面，不涉及原生依賴、權限、資料庫、API 或登入設定。因此只需向公開 client `production` 發布相容的 runtime `0.1.0` 與 `0.1.1` iOS／Android OTA；不需要後端部署，不需要 Android 管理端 OTA，也不需要新的商店 binary／審查。
+
+## 正式 OTA 發布紀錄
+
+使用者明確授權後，已發佈以下公開 client 更新：
+
+| Runtime | 更新群組 | Android 更新 | iOS 更新 |
+|---|---|---|---|
+| `0.1.0` | `3d3ad057-3c38-4b51-b0ff-1b85b1a4a656` | `01a162c0-2e58-7ed3-9673-87dd03268492` | `01a162c0-2e58-7f05-881d-923b2f733235` |
+| `0.1.1` | `aefb8f3a-4ced-4866-a5e8-fd5f65cfb47c` | `01a162c2-70eb-7f10-876a-2e68bc4e9caf` | `01a162c2-70eb-739b-8bb4-be0043aff71e` |
+
+已以遠端唯讀資料確認兩組皆為 `production` branch、分別對應正確 runtime、同時包含 iOS／Android，且 `isRollBackToEmbedded=false`；production channel 為啟用狀態。公開 client 來源已確認恢復為 version `0.1.1`、runtime policy `appVersion`。正式 API health 同時正常。未進行後端部署、資料庫變更、Android 管理端更新或建立／提交商店 binary。
