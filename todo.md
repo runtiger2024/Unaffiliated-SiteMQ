@@ -3845,7 +3845,8 @@
 - [x] 驗證完成：網站 V384 相依 Vitest 7 檔／43 項、V384 startup schema 測試、網站 TypeScript／production build／diff check 通過；公開 client 完整 Vitest 21 檔／61 項、TypeScript／diff check、runtime 0.1.1 iOS＋Android Hermes export 通過，並已維持 runtime 0.1.0 相容 bundle 驗證；Android 管理端 Node 測試 2 項、TypeScript／diff check、正式 Android Hermes export 通過。所有 bundle 固定正式 API、staging=false。
 - [x] 已重跑網站完整 Vitest 基線：277 檔中 208 通過、67 失敗、2 跳過；1,685 項中 1,602 通過、81 失敗、2 跳過。V384 相關 shipment-flow、v19、v90、v98、v357、v384 lifecycle／outbox／startup 均通過。其餘為既有歷史測試引用不存在的舊行動端路徑、舊視覺 token、已關閉錢包開關與永久刪除預期，未以修改無關測試掩蓋。
 - [x] 已建立完整實作紀錄：`docs/V384_SHIPMENT_LIFECYCLE_OUTBOX_AND_PARITY_2026-10-22.md`。
-- [ ] 待使用者明確授權後才部署 V384 Render 正式服務；部署會在 production、非 staging 啟動時執行兩個 additive schema ensure，並需在部署後核對 health、啟動日誌與資料表／索引。不得自行執行。
-- [ ] 待使用者明確授權後才發布公開 client `production` OTA：runtime 0.1.0 及 0.1.1 各一組 iOS＋Android；不建立或提交 Google Play／App Store 新 binary。
-- [ ] 待使用者明確授權後才發布 Android 管理端 `production-internal` OTA；不建立 APK 或商店 binary。
-- [ ] 若需通知可靠重試，待部署後確認既有 Render 外部排程能以安全設定呼叫 `/api/scheduled/notification-outbox`；若沒有現成排程，不自行新增資源或洩露授權資料，另行請求授權。
+- [x] 使用者明確確認後，Render 已自動部署 V384 checkpoint commit `45616df86e74c247c115469c8e852ea2cc5cb85b`：deploy `dep-dbcppt7avr4c73ct5ug0` 為 live。啟動日誌確認 V384 schema ensure 已驗證；唯讀 SQL 確認 `shipment_status_events`、`notification_outbox` 及 7 個索引存在。正式首頁／Dashboard／API health 皆 HTTP 200，未見 V384 上線後 application error。
+- [x] 使用者明確確認後，公開 client `production` OTA 已發佈並唯讀核對：runtime `0.1.0` group `c89983c3-3bd8-4d57-bfa5-924b12ba3a83`（Android `01a16229-0132-7e39-bea9-65b36a6a21f9`、iOS `01a16229-0132-7e7e-ab8c-ef8bf2c1b18a`）；runtime `0.1.1` group `a28353d8-ebf8-4df0-90a2-1532f33c8b96`（Android `01a1622b-2872-73c3-ab25-f1d56cb8922c`、iOS `01a1622b-2872-7157-8f2e-49300a810476`）。四個更新皆為 Active production channel、指定 runtime、正式 API、staging=false、非 rollback。
+- [x] 使用者明確確認後，Android 管理端 `production-internal` OTA 已發佈並唯讀核對：group `8e7249ee-fca3-46d2-89b4-cc6a47e5607e`（Android `01a1622d-02c0-7e92-bc3d-7b39627ae115`、runtime `0.1.0`），channel Active、正式 API、staging=false、非 rollback。未建立 APK 或任何商店 binary。
+- [x] 已實測未授權的 `POST /api/scheduled/notification-outbox` 回覆 HTTP 403；V384 未建立或變更外部 cron／付費雲端資源。
+- [ ] 若需通知可靠重試，待管理者另行確認既有外部排程能以安全設定呼叫 `/api/scheduled/notification-outbox`；若沒有現成排程，不自行新增資源或洩露授權資料，另行請求授權。

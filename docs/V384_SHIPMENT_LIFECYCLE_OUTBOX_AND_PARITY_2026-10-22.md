@@ -2,7 +2,7 @@
 
 **日期：** 2026-10-22  
 **範圍：** 網站／API、iOS／Android 公開客戶端、Android 管理端  
-**發布狀態：** 已完成程式與驗證；**尚未**部署正式服務、套用正式 schema ensure、發佈任何 OTA 或建立商店 binary。
+**發布狀態：** 已完成正式部署與 OTA 發布；未建立或提交任何商店 binary。正式通知 outbox 的外部重試排程尚未由本次工作建立。
 
 ## 目標與邊界
 
@@ -126,13 +126,15 @@ V384 依既有跨端稽核與使用者授權，完成下列三個工作流：
 - `app.json` 已確認為版本 `0.1.0`，runtime policy 為 `appVersion`。
 - 以正式 API 與非 staging 設定匯出 Android Hermes bundle 通過。
 
-## 尚未執行的正式動作
+## 正式發布紀錄
 
-下列項目故意保留為待授權，尚未執行：
+使用者於 2026-10-22 明確確認後，V384 已完成下列正式動作：
 
-1. 部署 Render 正式服務；此動作會使 V384 兩項 additive schema ensure 在 production 進行驗證／建立。
-2. 發佈公開 client `production` OTA：因仍需支援兩組既有 runtime，須各自發佈 runtime `0.1.0` 與 `0.1.1` 的 iOS／Android 更新。
-3. 發佈 Android 管理端 `production-internal` OTA。
-4. 設定或調整雲端排程，以受保護方式呼叫 outbox endpoint，讓失敗通知可持續重試。
+1. **正式服務部署：** Render 自動部署 commit `45616df86e74c247c115469c8e852ea2cc5cb85b`，部署 `dep-dbcppt7avr4c73ct5ug0` 為 `live`。啟動日誌確認 V384 schema 已驗證；唯讀 SQL 確認 `shipment_status_events`、`notification_outbox` 兩張資料表及其 7 個索引均存在。正式網站首頁、Dashboard 和 API health 均回應 HTTP 200。
+2. **公開 client production OTA（runtime 0.1.0）：** group `c89983c3-3bd8-4d57-bfa5-924b12ba3a83`，Android update `01a16229-0132-7e39-bea9-65b36a6a21f9`，iOS update `01a16229-0132-7e7e-ab8c-ef8bf2c1b18a`。
+3. **公開 client production OTA（runtime 0.1.1）：** group `a28353d8-ebf8-4df0-90a2-1532f33c8b96`，Android update `01a1622b-2872-73c3-ab25-f1d56cb8922c`，iOS update `01a1622b-2872-7157-8f2e-49300a810476`。
+4. **Android 管理端 production-internal OTA：** group `8e7249ee-fca3-46d2-89b4-cc6a47e5607e`，Android update `01a1622d-02c0-7e92-bc3d-7b39627ae115`，runtime `0.1.0`。
 
-以上 OTA 均為 JavaScript 更新；V384 不需要建立新的 Google Play 或 App Store binary，也不會自動提交任何商店審查。
+三組更新均經遠端唯讀核對為正確 channel／branch、正確 runtime、指定平台，且 `isRollBackToEmbedded=false`。所有 bundle 均以正式 API 及 `staging=false` 建立；公開 client 的 production channel 和管理端的 production-internal channel 都是 Active。沒有建立、上傳或提交新的 Google Play／App Store binary，也沒有變更登入資料或授權憑證。
+
+未授權的 `POST /api/scheduled/notification-outbox` 已實測回覆 HTTP 403。V384 未自行建立或調整雲端 cron；若要讓短暫失敗的通知在無即時派送後持續自動重試，仍需由管理者另行確認既有外部排程的安全呼叫設定，或另行授權建立排程資源。
