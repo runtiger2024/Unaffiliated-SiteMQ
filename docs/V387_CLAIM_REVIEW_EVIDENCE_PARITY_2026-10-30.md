@@ -40,10 +40,14 @@
 ## 驗證結果
 
 - 網站/API：V387 與認領補件相依 Vitest 4 檔／38 項全數通過；TypeScript、production build、`git diff --check` 通過。production build 僅有既有 chunk size 警告，未阻擋輸出。
-- Android 管理端：Node 回歸 6 項全數通過（包括 URL 安全、三類佐證、待審核篩選／導頁與具名型別）；TypeScript、`git diff --check` 通過。
+- Android 管理端：Node 回歸 7 項全數通過（包括 URL 安全、三類佐證、待審核篩選／導頁、具名型別，以及正式 API fallback 防護）；TypeScript、`git diff --check` 通過。
 - Android 管理端正式 Hermes bundle：以正式 API 與 `staging=false` 匯出成功；來源仍為 `version 0.1.0`、runtime policy `appVersion`。
+- 追加安全加固：`src/admin/adminApi.ts` 與 `src/api/client.ts` 在 `EXPO_PUBLIC_API_BASE_URL` 缺失時，都改以正式 API 為預設值；staging 只能由 development／preview profile 的明確 API URL 或明確 staging flag 啟用，不能再因 OTA 或原生設定遺漏而降級至 staging。
 - 本次沒有資料庫 migration、沒有建立新商店 binary，也沒有放寬後端審核權限或改寫既有客戶照片／網址資料。
 
-## 發布狀態
+## 正式發布結果
 
-待儲存 V387 checkpoint 後，依使用者於 2026-10-30 的明確授權部署正式 Render，並發佈 Android 管理端 `production-internal` OTA。公開客戶端 iOS／Android 不在本次發布範圍。
+- V387 checkpoint `67a722b952073e024528afde6e520869b5791b50` 已由既有 Render autoDeploy 部署為 `dep-dbi7m6942hec73fbdiqg`，狀態 `live`。正式網站首頁、dashboard 與 API health 均回應 HTTP 200；health 確認為 production，部署後 error 等級應用日誌為空。沒有資料庫 migration。
+- Android 管理端最終 OTA 已發佈至 `production-internal`：群組 `c21131c8-3f67-4c01-8d3d-69f309488f39`、Android update `01a18c8a-1d4d-7a96-a836-417cde6e11ad`、runtime `0.1.0`。遠端唯讀核對：channel Active、branch `production-internal`、僅 Android、非 rollback。
+- 發布過程中先建立一組同範圍 OTA，隨即發現環境變數缺失時的 staging fallback 風險；已完成上述安全修正、完整重驗證並以最終群組覆蓋 channel。最終應採用本節列出的群組／update；不需要使用先前暫時群組。
+- 公開客戶端 iOS／Android、本次無變更；未建立 APK／AAB、未上傳或提交 Google Play／App Store binary。

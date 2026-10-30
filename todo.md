@@ -3882,5 +3882,7 @@
 - [x] Android 管理端新增安全 URL helper；圖片、商品連結複製與系統瀏覽器開啟均只接受具 hostname 的絕對 http/https URL，拒絕 custom scheme、`data:`、`file:`、`ftp:`與畸形值。
 - [x] Android 管理端新增具名 `AdminPackageDetail`／`AdminPackageBox` 型別與 `PENDING_INFO`／`PENDING_REVIEW` 包裹篩選；工作台待認領提醒直接進入待審核篩選與佐證畫面。
 - [x] Android 管理端鎖定 `PENDING_REVIEW` 的一般狀態與計費編輯，避免繞過核准／駁回的受控認領審核流程。
-- [x] 驗證完成：網站/API V387 與認領補件相依 Vitest 4 檔／38 項、TypeScript、production build、diff check 通過；Android 管理端 Node 回歸 6 項、TypeScript、diff check 與正式 API／staging=false Android Hermes bundle 通過。未執行資料庫 migration、未建立商店 binary。
-- [x] 使用者已明確授權本次 Render 部署與 Android 管理端 `production-internal` OTA；公開 client iOS／Android OTA 不在本次範圍。待 checkpoint 後部署與記錄實際結果。
+- [x] 發現並加固 Android 管理端環境安全：`adminApi` 與共用 `client` 將「公開 API 環境變數缺失」fallback 從 staging 改為正式 API；staging 只允許由明確 profile／flag 啟用，避免正式管理端因設定遺漏意外進入 staging 預覽。
+- [x] 驗證完成：網站/API V387 與認領補件相依 Vitest 4 檔／38 項、TypeScript、production build、diff check 通過；Android 管理端 Node 回歸 7 項、TypeScript、diff check 與正式 API／staging=false Android Hermes bundle 通過。未執行資料庫 migration、未建立商店 binary。
+- [x] V387 checkpoint `67a722b952073e024528afde6e520869b5791b50` 由既有 Render autoDeploy 部署為 `dep-dbi7m6942hec73fbdiqg` 且為 live；正式首頁、dashboard 與 API health 均 HTTP 200／production，部署後 error 等級應用日誌為空。
+- [x] 使用者明確授權後，Android 管理端最終 `production-internal` OTA 已發布：group `c21131c8-3f67-4c01-8d3d-69f309488f39`、Android update `01a18c8a-1d4d-7a96-a836-417cde6e11ad`、runtime `0.1.0`；遠端唯讀核對為 Active channel、Android only、非 rollback、正式 API／staging=false。發布中偵測到 fallback 安全風險後已修正並以此最終 group 覆蓋先前暫時更新；不建立 APK/AAB 或任何商店 binary。公開 client iOS／Android 本次不變。
