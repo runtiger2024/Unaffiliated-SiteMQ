@@ -1,6 +1,6 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
-import { ensureHttps } from "@/lib/utils";
+import { ensureHttps, getSafeHttpUrl } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import {
   PackageSearch, Loader2, Search, UserPlus, Package, AlertCircle, Plus, Trash2, Eye,
   CheckCircle2, XCircle, ClipboardList, ExternalLink,
 } from "lucide-react";
-import { useState, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose,
@@ -18,7 +18,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { ImageUpload } from "@/components/ImageUpload";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BILLING_CATEGORY_MAP } from "@/lib/statusMaps";
 
 // 物流編號遮碼：保留前 4 碼和後 3 碼，中間以 **** 取代
 function maskTrackingNumber(tracking: string | null | undefined): string {
@@ -28,6 +27,68 @@ function maskTrackingNumber(tracking: string | null | undefined): string {
   const prefix = t.slice(0, 4);
   const suffix = t.slice(-3);
   return `${prefix}****${suffix}`;
+}
+
+type BillingCategoryConfig = { name?: string; description?: string };
+
+function getSafeEvidenceUrls(images: unknown): string[] {
+  if (!Array.isArray(images)) return [];
+  return images
+    .filter((image): image is string => typeof image === "string")
+    .map((image) => getSafeHttpUrl(image))
+    .filter((image): image is string => image !== null);
+}
+
+function EvidencePhotoGroup({
+  title,
+  images,
+  altPrefix,
+  compact = false,
+}: {
+  title: string;
+  images: unknown;
+  altPrefix: string;
+  compact?: boolean;
+}) {
+  const safeImages = getSafeEvidenceUrls(images);
+  const imageSize = compact ? "w-14 h-14" : "w-20 h-20";
+
+  return (
+    <section className="space-y-1.5">
+      <p className="text-xs font-medium text-muted-foreground">
+        {title} <span className="font-normal">（{safeImages.length} 張）</span>
+      </p>
+      {safeImages.length > 0 ? (
+        <div className="flex gap-2 flex-wrap">
+          {safeImages.map((imageUrl, index) => (
+            <a
+              key={imageUrl}
+              href={ensureHttps(imageUrl)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`在新分頁開啟${title}`}
+              className="block"
+            >
+              <img src={imageUrl} alt={`${altPrefix} ${index + 1}`} className={`${imageSize} object-cover rounded border`} />
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground rounded border border-dashed px-2 py-2">尚無{title}</p>
+      )}
+    </section>
+  );
+}
+
+function ProductUrlLink({ productUrl, label = "商品連結" }: { productUrl: unknown; label?: string }) {
+  const safeUrl = getSafeHttpUrl(typeof productUrl === "string" ? productUrl : null);
+  if (!safeUrl) return null;
+
+  return (
+    <a href={ensureHttps(safeUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
+      <ExternalLink className="h-3 w-3" />{label}
+    </a>
+  );
 }
 
 export default function AdminUnclaimed() {
@@ -45,7 +106,7 @@ function AdminUnclaimedContent() {
 
   // Review dialog state
   const [reviewPkg, setReviewPkg] = useState<any>(null);
-  const [reviewBillingCategory, setReviewBillingCategory] = useState<"general" | "special_a" | "special_b" | "special_c">("general");
+  const [reviewBillingCategory, setReviewBillingCategory] = useState("");
   const [reviewNote, setReviewNote] = useState("");
 
   const { data, isLoading } = trpc.admin.packages.list.useQuery({
@@ -56,6 +117,35 @@ function AdminUnclaimedContent() {
 
   // listPendingReview 同時包含 PENDING_INFO（客戶已認領但尚未補充資訊）和 PENDING_REVIEW（客戶已補充，等待管理員審核）
   const { data: reviewData, isLoading: reviewLoading } = trpc.admin.packages.listPendingReview.useQuery();
+  // 與費率管理共用正式設定，品類可隨 rates.categories 動態增減及排序。
+  const {
+    data: calculatorConfig,
+    isLoading: calculatorConfigLoading,
+    isError: calculatorConfigError,
+  } = trpc.calculator.config.useQuery();
+  const billingCategories = useMemo<Record<string, BillingCategoryConfig>>(() => {
+    const categories = calculatorConfig?.rates?.categories;
+    if (!categories || typeof categories !== "object") return {};
+    return categories as Record<string, BillingCategoryConfig>;
+  }, [calculatorConfig]);
+  const billingCategoryKeys = useMemo(() => {
+    const keys = Object.keys(billingCategories);
+    const categoryOrder = calculatorConfig?.rates?.categoryOrder;
+    if (!Array.isArray(categoryOrder)) return keys;
+    const orderedKeys = categoryOrder.filter(
+      (key): key is string => typeof key === "string" && key in billingCategories,
+    );
+    return [...orderedKeys, ...keys.filter((key) => !orderedKeys.includes(key))];
+  }, [billingCategories, calculatorConfig]);
+  const billingCategoryLabel = (categoryKey: string | null | undefined) => {
+    if (!categoryKey) return calculatorConfigLoading ? "載入中…" : "未設定";
+    return billingCategories[categoryKey]?.name || categoryKey;
+  };
+  const canApproveClaim =
+    !calculatorConfigLoading &&
+    !calculatorConfigError &&
+    billingCategoryKeys.length > 0 &&
+    Boolean(billingCategories[reviewBillingCategory]);
 
   const createPkg = trpc.admin.packages.create.useMutation({
     onSuccess: () => {
@@ -168,7 +258,7 @@ function AdminUnclaimedContent() {
 
   const openReview = (pkg: any) => {
     setReviewPkg(pkg);
-    setReviewBillingCategory(pkg.billingCategory || "general");
+    setReviewBillingCategory(pkg.billingCategory || "");
     setReviewNote("");
   };
 
@@ -374,27 +464,17 @@ function AdminUnclaimedContent() {
                           <div className="flex items-center gap-3 text-sm flex-wrap">
                             <div>
                               <span className="text-muted-foreground">客戶建議計費類型：</span>
-                              <span className="font-medium text-primary">{BILLING_CATEGORY_MAP[pkg.billingCategory] || "未設定"}</span>
+                              <span className="font-medium text-primary">{billingCategoryLabel(pkg.billingCategory)}</span>
                             </div>
-                            {pkg.productUrl && (
-                              <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
-                                <ExternalLink className="h-3 w-3" />商品連結
-                              </a>
-                            )}
+                            <ProductUrlLink productUrl={pkg.productUrl} />
                           </div>
                           {pkg.note && (
                             <p className="text-xs text-muted-foreground bg-muted/50 rounded px-2 py-1">備註：{pkg.note}</p>
                           )}
-                          {/* Warehouse images */}
-                          {pkg.warehouseImages?.length > 0 && (
-                            <div className="flex gap-2 flex-wrap">
-                              {pkg.warehouseImages.slice(0, 3).map((img: string, i: number) => (
-                                <a key={i} href={img} target="_blank" rel="noopener noreferrer">
-                                  <img src={img} alt={`入庫照片 ${i + 1}`} className="w-14 h-14 object-cover rounded border" />
-                                </a>
-                              ))}
-                            </div>
-                          )}
+                          <div className="grid gap-3 sm:grid-cols-2 pt-1">
+                            <EvidencePhotoGroup title="客戶商品照片" images={pkg.productImages} altPrefix="客戶商品照片" compact />
+                            <EvidencePhotoGroup title="倉庫入庫照片" images={pkg.warehouseImages} altPrefix="倉庫入庫照片" compact />
+                          </div>
                           <p className="text-xs text-muted-foreground">
                             認領時間：{pkg.updatedAt ? new Date(pkg.updatedAt).toLocaleString("zh-TW") : "-"}
                           </p>
@@ -429,37 +509,42 @@ function AdminUnclaimedContent() {
 
       {/* ── Review Dialog ── */}
       <Dialog open={!!reviewPkg} onOpenChange={(o) => !o && setReviewPkg(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>審核認領包裹計費類型</DialogTitle>
           </DialogHeader>
           {reviewPkg && (
-            <div className="space-y-4">
+            <div className="flex-1 min-h-0 space-y-4 overflow-y-auto pr-1">
               <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
                 <p><span className="text-muted-foreground">商品名稱：</span><span className="font-medium">{reviewPkg.productName}</span></p>
                 <p><span className="text-muted-foreground">物流編號：</span><span className="font-mono text-xs">{reviewPkg.trackingNumber}</span></p>
                 {reviewPkg.modelNumber && <p><span className="text-muted-foreground">型號：</span>{reviewPkg.modelNumber}</p>}
                 {reviewPkg.spec && <p><span className="text-muted-foreground">規格：</span>{reviewPkg.spec}</p>}
-                {reviewPkg.productUrl && (
-                  <a href={ensureHttps(reviewPkg.productUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs text-primary hover:underline">
-                    <ExternalLink className="h-3 w-3" />查看商品連結
-                  </a>
-                )}
+                <ProductUrlLink productUrl={reviewPkg.productUrl} label="查看商品連結" />
                 <p><span className="text-muted-foreground">客戶建議類型：</span>
-                  <span className="font-medium text-primary">{BILLING_CATEGORY_MAP[reviewPkg.billingCategory] || "未設定"}</span>
+                  <span className="font-medium text-primary">{billingCategoryLabel(reviewPkg.billingCategory)}</span>
                 </p>
+              </div>
+              <div className="rounded-lg border p-3 space-y-3">
+                <p className="text-sm font-medium">審核證據照片</p>
+                <EvidencePhotoGroup title="客戶商品照片" images={reviewPkg.productImages} altPrefix="客戶商品照片" />
+                <EvidencePhotoGroup title="倉庫入庫照片" images={reviewPkg.warehouseImages} altPrefix="倉庫入庫照片" />
               </div>
               <div>
                 <Label>確認計費類型 <span className="text-destructive">*</span></Label>
-                <Select value={reviewBillingCategory} onValueChange={v => setReviewBillingCategory(v as "general" | "special_a" | "special_b" | "special_c")}>
-                  <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <Select value={reviewBillingCategory} onValueChange={setReviewBillingCategory} disabled={calculatorConfigLoading || calculatorConfigError || billingCategoryKeys.length === 0}>
+                  <SelectTrigger className="mt-1"><SelectValue placeholder={calculatorConfigLoading ? "正在載入正式費率類別…" : "請選擇計費類型"} /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="general">一般傢俱（沙發、床架、桌椅、櫃子、書架…）</SelectItem>
-                    <SelectItem value="special_a">特殊傢俱A（大理石、岩板傢俱、一般馬桶、床墊、地板…）</SelectItem>
-                    <SelectItem value="special_b">特殊傢俱B（門、背景岩板、鏡子、玻璃屏風、智能傢俱…）</SelectItem>
-                    <SelectItem value="special_c">特殊傢俱C（電器類：智能馬桶、冰箱、洗衣機、熱泵…）</SelectItem>
+                    {billingCategoryKeys.map((categoryKey) => (
+                      <SelectItem key={categoryKey} value={categoryKey}>
+                        {billingCategories[categoryKey]?.name || categoryKey}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
+                {calculatorConfigLoading && <p className="mt-1 text-xs text-muted-foreground">正在載入正式費率類別；載入完成前不可核准。</p>}
+                {calculatorConfigError && <p className="mt-1 text-xs text-destructive">無法載入正式費率類別，請重新整理後再核准。</p>}
+                {!calculatorConfigLoading && !calculatorConfigError && billingCategoryKeys.length === 0 && <p className="mt-1 text-xs text-destructive">正式費率未設定任何計費類別，無法核准。</p>}
               </div>
               <div>
                 <Label>審核備註（駁回時必填）</Label>
@@ -492,6 +577,10 @@ function AdminUnclaimedContent() {
             <Button
               className="gap-1 bg-green-600 hover:bg-green-700 text-white"
               onClick={() => {
+                if (!canApproveClaim) {
+                  toast.error("正式費率類別尚未載入或無效，無法核准");
+                  return;
+                }
                 reviewActionRef.current = "approve";
                 reviewClaimMutation.mutate({
                   packageId: reviewPkg.id,
@@ -500,7 +589,7 @@ function AdminUnclaimedContent() {
                   rejectReason: reviewNote || undefined,
                 });
               }}
-              disabled={reviewClaimMutation.isPending}
+              disabled={reviewClaimMutation.isPending || !canApproveClaim}
             >
               {reviewClaimMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
               核准入庫

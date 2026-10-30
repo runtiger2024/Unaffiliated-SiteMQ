@@ -3870,3 +3870,17 @@
 - [x] 完整紀錄：`docs/V386_RECEIVED_PACKAGE_SUPPLEMENT_SAVE_FIX_2026-10-22.md`。
 - [x] V386 checkpoint 寫入 `main` 後觸發既有 Render autoDeploy，commit `315065cc9d6a2eb2e9aaa63c2e7ba06280a27fef` 已部署為 `dep-dbcttebbc2fs738rn5b0` 且為 live；使用者隨後確認繼續後，正式 API health 為 production 正常、網站首頁／dashboard HTTP 200，未授權 `PATCH /api/v1/packages/:id` 正確回應 401，部署後 error／warn 日誌無新 application error。未涉及資料庫 migration。
 - [x] 使用者確認後，公開 client `production` OTA 已發布並遠端唯讀核對：runtime `0.1.0` group `42cdff55-98cd-4db7-bdc1-41daede2c78f`（Android `01a16319-b24c-7a3c-a665-eb12b4f3fbe9`、iOS `01a16319-b24c-7bae-bd81-29dd56ee8922`）；runtime `0.1.1` group `4c8a84d8-bf12-4859-8eed-c5a8f11af51f`（Android `01a1631d-161b-7475-9777-3a7a1aa192c2`、iOS `01a1631d-161b-7b69-82f7-a38738798a0f`）。四個皆為 production、runtime 相符、iOS／Android 雙平台、非 rollback；固定正式 API與 staging=false。未發布 Android 管理端 OTA，未建立／上傳／提交 Google Play 或 App Store binary。
+
+
+## V387 網頁管理端無主認領審核證據
+
+- [x] 網頁管理端待審核清單與審核彈窗分別標示客戶商品照片與倉庫入庫照片，包含清楚空態及新分頁檢視縮圖。
+- [x] 網頁管理端商品連結與照片採用安全 http/https URL 檢查，外部連結一律使用新分頁與安全 rel 屬性。
+- [x] 網頁管理端審核費率類別改由正式 calculator.config 動態讀取，並在費率設定尚未載入或不可用時拒絕核准。
+- [x] 網頁管理端審核彈窗加入高度限制與證據區捲動，確保大量證據時審核按鈕仍可操作。
+- [x] Android 管理端包裹詳情新增分區「認領佐證」：客戶商品照片、倉庫現場照片與商品連結各自明示來源；照片可全螢幕預覽，壞圖只略過該張，不影響審核。
+- [x] Android 管理端新增安全 URL helper；圖片、商品連結複製與系統瀏覽器開啟均只接受具 hostname 的絕對 http/https URL，拒絕 custom scheme、`data:`、`file:`、`ftp:`與畸形值。
+- [x] Android 管理端新增具名 `AdminPackageDetail`／`AdminPackageBox` 型別與 `PENDING_INFO`／`PENDING_REVIEW` 包裹篩選；工作台待認領提醒直接進入待審核篩選與佐證畫面。
+- [x] Android 管理端鎖定 `PENDING_REVIEW` 的一般狀態與計費編輯，避免繞過核准／駁回的受控認領審核流程。
+- [x] 驗證完成：網站/API V387 與認領補件相依 Vitest 4 檔／38 項、TypeScript、production build、diff check 通過；Android 管理端 Node 回歸 6 項、TypeScript、diff check 與正式 API／staging=false Android Hermes bundle 通過。未執行資料庫 migration、未建立商店 binary。
+- [x] 使用者已明確授權本次 Render 部署與 Android 管理端 `production-internal` OTA；公開 client iOS／Android OTA 不在本次範圍。待 checkpoint 後部署與記錄實際結果。
