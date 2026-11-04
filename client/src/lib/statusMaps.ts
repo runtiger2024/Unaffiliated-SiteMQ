@@ -2,6 +2,7 @@
  * 共用狀態對應表 (Status Maps)
  * 整合所有頁面中重複定義的 STATUS_MAP，統一維護
  */
+import { DEFAULT_BILLING_CATEGORY_LABELS, resolveBillingCategoryLabel } from "@shared/billingCategoryLabels";
 
 // ─── Package Status ───
 export const PACKAGE_STATUS_MAP: Record<string, { label: string; color: string }> = {
@@ -88,17 +89,9 @@ export const TRANSFER_STATUS_MAP: Record<string, { label: string; color: string;
 };
 
 // ─── Billing Category Map (計費類型中文化) ───
-export const BILLING_CATEGORY_MAP: Record<string, string> = {
-  general: "一般傢俱",
-  special_a: "特殊傢俱A",
-  special_b: "特殊傢俱B",
-  special_c: "特殊傢俱C（電器類）",
-};
+export const BILLING_CATEGORY_MAP = DEFAULT_BILLING_CATEGORY_LABELS;
 
-export function billingCategoryLabel(category: string | null | undefined): string {
-  if (!category) return "未設定";
-  return BILLING_CATEGORY_MAP[category] ?? category;
-}
+export const billingCategoryLabel = resolveBillingCategoryLabel;
 
 // ─── Helper: render status badge className ───
 export function statusBadgeClass(

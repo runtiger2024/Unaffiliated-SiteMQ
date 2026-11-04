@@ -20,7 +20,8 @@ import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 
 import { StatusBadge , PaginationBar} from "@/components/StatusBadge";
-import { PACKAGE_STATUS_MAP, billingCategoryLabel } from "@/lib/statusMaps";
+import { PACKAGE_STATUS_MAP } from "@/lib/statusMaps";
+import { useBillingCategoryLabel } from "@/hooks/useBillingCategoryLabel";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -34,6 +35,7 @@ export default function Packages() {
 
 function PackagesContent() {
   const { t } = useLanguage();
+  const billingCategoryLabel = useBillingCategoryLabel();
   const [page, setPage] = useState(1);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);

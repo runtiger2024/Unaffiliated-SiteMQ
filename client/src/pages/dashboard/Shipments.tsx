@@ -16,7 +16,8 @@ import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { useSearch, useLocation } from "wouter";
-import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS, billingCategoryLabel } from "@/lib/statusMaps";
+import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS } from "@/lib/statusMaps";
+import { useBillingCategoryLabel } from "@/hooks/useBillingCategoryLabel";
 import type { ShipmentDetail, PaginatedResponse, Recipient } from "@/types/shipment";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
@@ -371,6 +372,7 @@ type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
 export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false }: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean }) {
   const { t } = useLanguage();
+  const billingCategoryLabel = useBillingCategoryLabel();
   const { user } = useAuth();
   const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
     enabled: !!user,

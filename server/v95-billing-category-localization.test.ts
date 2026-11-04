@@ -8,12 +8,12 @@ const packagesSource = readFileSync(resolve(__dirname, "../client/src/pages/dash
 const shipmentsSource = readFileSync(resolve(__dirname, "../client/src/pages/dashboard/Shipments.tsx"), "utf-8");
 
 describe("V95：全站計費類型中文化", () => {
-  it("以中文顯示預設計費類型，並保留自訂類型名稱作為安全備援", () => {
+  it("以中文顯示預設計費類型，未知代碼則提示名稱待同步", () => {
     expect(billingCategoryLabel("general")).toBe("一般傢俱");
     expect(billingCategoryLabel("special_a")).toBe("特殊傢俱A");
     expect(billingCategoryLabel("special_b")).toBe("特殊傢俱B");
     expect(billingCategoryLabel("special_c")).toBe("特殊傢俱C（電器類）");
-    expect(billingCategoryLabel("custom_fragile")).toBe("custom_fragile");
+    expect(billingCategoryLabel("custom_fragile")).toBe("類別名稱待同步");
     expect(billingCategoryLabel(null)).toBe("未設定");
   });
 

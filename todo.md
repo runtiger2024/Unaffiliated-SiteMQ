@@ -3886,3 +3886,16 @@
 - [x] 驗證完成：網站/API V387 與認領補件相依 Vitest 4 檔／38 項、TypeScript、production build、diff check 通過；Android 管理端 Node 回歸 7 項、TypeScript、diff check 與正式 API／staging=false Android Hermes bundle 通過。未執行資料庫 migration、未建立商店 binary。
 - [x] V387 checkpoint `67a722b952073e024528afde6e520869b5791b50` 由既有 Render autoDeploy 部署為 `dep-dbi7m6942hec73fbdiqg` 且為 live；正式首頁、dashboard 與 API health 均 HTTP 200／production，部署後 error 等級應用日誌為空。
 - [x] 使用者明確授權後，Android 管理端最終 `production-internal` OTA 已發布：group `c21131c8-3f67-4c01-8d3d-69f309488f39`、Android update `01a18c8a-1d4d-7a96-a836-417cde6e11ad`、runtime `0.1.0`；遠端唯讀核對為 Active channel、Android only、非 rollback、正式 API／staging=false。發布中偵測到 fallback 安全風險後已修正並以此最終 group 覆蓋先前暫時更新；不建立 APK/AAB 或任何商店 binary。公開 client iOS／Android 本次不變。
+
+## V388 自訂計費類型顯示內部 cat 代碼修復（2026-11-04）
+
+- [x] 唯讀正式 calculator.config 確認 `cat_1774362367040` 對應「海快包裹(不包稅)」；內部 key 是新增類別識別碼，非物流編號或轉海快狀態。
+- [x] 找出會員網站與 App 包裹／集運明細固定中文映射的 raw key fallback，與後台動態名稱資料鏈未接合。
+- [x] 網站與 App 共用同一純解析規則：精確 categories[key] 名稱優先、保留舊中文與特殊設備、無法識別時顯示「類別名稱待同步」，不猜測所有 cat 類別為海快。
+- [x] 網站會員包裹列表／分箱詳情、建立集運費用預覽接入既有正式 calculator.config；App 包裹與集運明細獨立載入名稱，不阻塞物流資料；集運分箱以包裹及来源箱號精確對應快照分類。
+- [x] 保留原始類別 key、費率、金額、計費方式、歷史中文快照、物流狀態、付款、登入及補件安全；不涉及 DB migration 或管理端修改。
+- [x] 網站 V388 及相依回歸 5 檔／58 項通過（V388 新增43項）；TypeScript、production build、diff check 通過。網站全量歷史回歸此次未重跑，不宣稱歷史失敗清除。
+- [x] 公開 App 完整 Vitest 24 檔／102 項通過（V388 新增37項）；TypeScript、diff check與正式 API／staging=false runtime 0.1.0／0.1.1 iOS＋Android 四組 Hermes export 通過；來源 app.json 已還原 0.1.1／appVersion。
+- [x] 建立 `docs/V388_DYNAMIC_BILLING_CATEGORY_LABELS_2026-11-04.md`，保存本機 V388 checkpoint；避免以推送 main 的 checkpoint 操作觸發未授權的 Render autoDeploy。
+- [x] 使用者於 2026-11-04 19:22 明確授權 V388 Render 與公開 client 雙 runtime iOS＋Android production OTA；不含 migration、Android 管理端 OTA、APK/AAB 或商店提交。
+- [ ] 完成已授權的 V388 Render 部署、正式健康驗證及公開 client 雙 runtime production OTA 發布後，記錄遠端發布識別碼。
