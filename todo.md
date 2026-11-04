@@ -3898,4 +3898,6 @@
 - [x] 公開 App 完整 Vitest 24 檔／102 項通過（V388 新增37項）；TypeScript、diff check與正式 API／staging=false runtime 0.1.0／0.1.1 iOS＋Android 四組 Hermes export 通過；來源 app.json 已還原 0.1.1／appVersion。
 - [x] 建立 `docs/V388_DYNAMIC_BILLING_CATEGORY_LABELS_2026-11-04.md`，保存本機 V388 checkpoint；避免以推送 main 的 checkpoint 操作觸發未授權的 Render autoDeploy。
 - [x] 使用者於 2026-11-04 19:22 明確授權 V388 Render 與公開 client 雙 runtime iOS＋Android production OTA；不含 migration、Android 管理端 OTA、APK/AAB 或商店提交。
-- [ ] 完成已授權的 V388 Render 部署、正式健康驗證及公開 client 雙 runtime production OTA 發布後，記錄遠端發布識別碼。
+- [x] 使用者授權後的 checkpoint `6f9263c50fbff7cbfcf9ac76c33336e098f9dddb` 由既有 Render autoDeploy 部署為 `dep-dblhc8s9v7es73d4sv50` 且於 19:27 live；首頁／dashboard／API health HTTP 200／production、實際網站 main module及相依狀態 chunk已核對含 V388 resolver，error 等級應用日誌為空。
+- [x] V388 公開 client production OTA 已發布並遠端核對：runtime 0.1.0 group `494bc7d8-cf49-438e-ba9c-7c3ca71ab035`（Android `01a1a652-535a-7229-b2d4-ddf37abaa41b`、iOS `01a1a652-535a-7f80-8396-2171d1c382ef`）；runtime 0.1.1 group `ddf1b069-f5d3-4722-b627-651fab86a52d`（Android `01a1a655-d066-73be-919f-f615cdd1c88e`、iOS `01a1a655-d066-7f2b-961b-d6ad807bb584`）。四個皆 production、runtime 相符、雙平台、非 rollback，channel Active。
+- [x] 各 runtime/platform 的 production channel protocol 1 manifest 實際 update ID、SHA-256與asset key均已對上 EAS 发布 Hermes產物；固定正式 API／staging=false，來源最終version0.1.1已還原、TypeScript／diff check通過。未新建APK/AAB、未商店提交、未管理端OTA或本次migration。
