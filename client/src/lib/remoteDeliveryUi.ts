@@ -1,0 +1,88 @@
+import {
+  getRemoteDeliveryOptions,
+  isRemoteResultUsable,
+  normalizeRemoteDeliveryConfig,
+  type RemoteDeliveryConfig,
+  type RemoteDeliveryOption,
+} from "@shared/remoteDeliveryConfig";
+
+/** Only the canonical config is a valid source; loading/missing data is not free delivery. */
+export function readPublicRemoteConfig(value: unknown): RemoteDeliveryConfig | null {
+  if (!value || typeof value !== "object") return null;
+  const payload = value as { remoteDeliveryConfig?: unknown; remoteAreas?: unknown };
+  try {
+    if (payload.remoteDeliveryConfig !== undefined) {
+      const config = payload.remoteDeliveryConfig as RemoteDeliveryConfig;
+      if (config?.version !== 2 || !Array.isArray(config.zones)) return null;
+      const normalized = normalizeRemoteDeliveryConfig(config, undefined);
+      return { ...config, ...normalized, warnings: [...normalized.warnings, ...(Array.isArray(config.warnings) ? config.warnings : [])] };
+    }
+    // Old API only: names/prices survive, but no ZIP coverage is inferred.
+    return payload.remoteAreas !== undefined ? normalizeRemoteDeliveryConfig(undefined, payload.remoteAreas) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function publicRemoteOptions(config: RemoteDeliveryConfig | null): RemoteDeliveryOption[] {
+  return config ? getRemoteDeliveryOptions(config) : [];
+}
+
+export function remoteConfigKey(config: RemoteDeliveryConfig | null): string {
+  return JSON.stringify(config);
+}
+
+export type DeliveryDecision =
+  | { status: "ready"; source: "manual" | "automatic"; fee: number; label: string; optionId?: string }
+  | { status: "unknown"; source: null; fee: null; label: string };
+
+export function resolveDeliveryDecision(
+  options: RemoteDeliveryOption[],
+  manualId: string | null,
+  automatic: unknown,
+): DeliveryDecision {
+  // An explicit normal/zero option is a real selection, never a falsy fallback.
+  if (manualId !== null) {
+    const option = options.find(option => option.id === manualId);
+    if (option && Number.isFinite(option.fee) && option.fee >= 0) {
+      return { status: "ready", source: "manual", fee: option.fee, label: option.areaName, optionId: option.id };
+    }
+    return { status: "unknown", source: null, fee: null, label: "所選地區設定已變更，請重新選擇" };
+  }
+  const result = automatic as { fee?: number; label?: string } | null;
+  if (options.length > 0 && isRemoteResultUsable(result) && typeof result?.fee === "number" && Number.isFinite(result.fee) && result.fee >= 0) {
+    return { status: "ready", source: "automatic", fee: result.fee, label: result.label || "自動判別地區" };
+  }
+  return { status: "unknown", source: null, fee: null, label: "派送費尚未確認，請補充地址或手動選擇地區" };
+}
+
+export type BoundRequestToken = Readonly<{ sequence: number; binding: string }>;
+
+/** Shared by detection and quote hooks; A→B→A and unmount still reject the first A. */
+export function createBoundRequestGuard(initialBinding = "") {
+  let sequence = 0;
+  let binding = initialBinding;
+  return {
+    bind(nextBinding: string) {
+      if (binding !== nextBinding) {
+        binding = nextBinding;
+        sequence += 1;
+      }
+    },
+    invalidate() { sequence += 1; },
+    begin(nextBinding: string): BoundRequestToken {
+      binding = nextBinding;
+      sequence += 1;
+      return { sequence, binding };
+    },
+    isCurrent(token: BoundRequestToken) {
+      return token.sequence === sequence && token.binding === binding;
+    },
+  };
+}
+
+/** Unknown resolutions must not leak their compatibility fee:0 to legacy address consumers. */
+export function usableAddressCallback<T>(result: T): T | null {
+  const fee = (result as { fee?: unknown } | null)?.fee;
+  return isRemoteResultUsable(result) && typeof fee === "number" && Number.isFinite(fee) && fee >= 0 ? result : null;
+}

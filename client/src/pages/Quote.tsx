@@ -14,6 +14,9 @@ import { useState, useMemo, useCallback } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
+import { readPublicRemoteConfig, publicRemoteOptions, resolveDeliveryDecision } from "@/lib/remoteDeliveryUi";
+import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
 
 interface ItemData {
   id: number;
@@ -46,46 +49,36 @@ export default function Quote() {
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
   const [nextId, setNextId] = useState(2);
-  const [deliveryRate, setDeliveryRate] = useState<string>("");
-  const [calcResult, setCalcResult] = useState<any>(null);
+  const [manualSelectionId, setManualSelectionId] = useState<string | null>(null);
+  const remoteConfig = useMemo(() => readPublicRemoteConfig(config), [config]);
+  const deliveryOptions = useMemo(() => publicRemoteOptions(remoteConfig), [remoteConfig]);
+  const deliveryDecision = resolveDeliveryDecision(deliveryOptions, manualSelectionId, null);
+  const quote = useQuoteSnapshot<any>(JSON.stringify([items, manualSelectionId, deliveryDecision, config]));
+  const calcResult = quote.result;
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
     return config.rates.categories as Record<string, CategoryRate>;
   }, [config]);
 
-  const remoteAreas = useMemo(() => {
-    if (!config?.remoteAreas) return {};
-    return config.remoteAreas as Record<string, string[]>;
-  }, [config]);
-
-  const deliveryOptions = useMemo(() => {
-    const opts: { value: string; label: string }[] = [];
-    for (const [fee, areas] of Object.entries(remoteAreas)) {
-      const feeNum = parseInt(fee);
-      const feeLabel = feeNum === 0 ? "免偏遠費" : `+$${feeNum}/方`;
-      for (const area of areas as string[]) {
-        opts.push({ value: fee, label: `${area} (${feeLabel})` });
-      }
-    }
-    return opts;
-  }, [remoteAreas]);
-
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
+    quote.invalidate();
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));
-  }, []);
+  }, [quote.invalidate]);
 
   const removeItem = useCallback((id: number) => {
+    quote.invalidate();
     setItems((prev) => prev.filter((it) => it.id !== id));
-  }, []);
+  }, [quote.invalidate]);
 
   const addItem = useCallback(() => {
+    quote.invalidate();
     setItems((prev) => [...prev, createEmptyItem(nextId)]);
     setNextId((n) => n + 1);
-  }, [nextId]);
+  }, [nextId, quote.invalidate]);
 
   const handleCalculate = async () => {
-    if (!deliveryRate) {
+    if (configLoading || deliveryDecision.status !== "ready") {
       toast.error("請選擇配送目的地！");
       return;
     }
@@ -94,6 +87,8 @@ export default function Quote() {
       toast.error("請填寫每件商品的重量（必須大於 0）");
       return;
     }
+    const token = quote.begin();
+    const deliverySnapshot = { ...deliveryDecision };
     try {
       const res = await calculateMutation.mutateAsync({
         items: items.map((it) => ({
@@ -107,17 +102,18 @@ export default function Quote() {
           weight: it.weight,
           quantity: it.quantity,
         })),
-        deliveryLocationRate: parseFloat(deliveryRate),
+        deliveryLocationRate: deliveryDecision.fee,
       });
-      if (res.success) {
-        setCalcResult(res);
+      if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
         toast.success("運費計算完成！");
         setTimeout(() => {
-          document.getElementById("quote-results")?.scrollIntoView({ behavior: "smooth" });
+          if (quote.isCurrent(token)) document.getElementById("quote-results")?.scrollIntoView({ behavior: "smooth" });
         }, 100);
       }
     } catch (err: any) {
-      toast.error(err.message || "計算失敗，請檢查輸入");
+      if (quote.isCurrent(token)) toast.error(err.message || "計算失敗，請檢查輸入");
+    } finally {
+      quote.finish(token);
     }
   };
 
@@ -222,20 +218,8 @@ export default function Quote() {
                     <MapPin className="h-4 w-4 text-primary" />
                     配送目的地 <span className="text-destructive">*</span>
                   </Label>
-                  <Select value={deliveryRate} onValueChange={setDeliveryRate}>
-                    <SelectTrigger><SelectValue placeholder="--- 請選擇偏遠地區派送 ---" /></SelectTrigger>
-                    <SelectContent>
-                      {deliveryOptions.map((opt, i) => (
-                        <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {deliveryRate && parseInt(deliveryRate) > 0 && (
-                    <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-                      <Info className="h-4 w-4 shrink-0 text-amber-600" />
-                      <span>偏遠地區派送費：<span className="font-bold text-amber-700">${deliveryRate}/方</span>，將在結果中列出。</span>
-                    </div>
-                  )}
+                  <RemoteDeliveryControls id="quote-delivery-region" options={deliveryOptions} manualId={manualSelectionId} decision={deliveryDecision} loading={configLoading}
+                    onManualChange={(id) => { quote.invalidate(); setManualSelectionId(id); }} />
                 </div>
               </CardContent>
             </Card>
@@ -243,6 +227,7 @@ export default function Quote() {
             {/* Results */}
             {calcResult?.calculationResult && (
               <div id="quote-results">
+                <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（手動確認），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
                 <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />
               </div>
             )}
@@ -256,12 +241,12 @@ export default function Quote() {
           <div className="text-sm">
             <span className="block text-[11px] font-semibold text-muted-foreground">預估總運費</span>
             <span className="text-2xl font-black tracking-tight text-primary">
-              ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
+              {calcResult ? `NT$${calcResult.calculationResult?.finalTotal?.toLocaleString()}` : "待重新試算"}
             </span>
           </div>
-          <Button onClick={handleCalculate} disabled={calculateMutation.isPending || configLoading} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
-            {calculateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
-            {calculateMutation.isPending ? "計算中..." : "開始計算"}
+          <Button onClick={handleCalculate} disabled={quote.pending || configLoading || deliveryDecision.status !== "ready"} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
+            {quote.pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+            {quote.pending ? "計算中..." : "開始計算"}
           </Button>
         </div>
       </div>
@@ -372,6 +357,7 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
       <h3 className="text-lg font-bold flex items-center gap-2">
         <CheckCircle2 className="h-5 w-5 text-green-500" /> 試算結果
       </h3>
+      <RemoteDeliveryNotice />
       {items.map((item: any, i: number) => {
         const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
         return (

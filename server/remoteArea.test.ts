@@ -144,11 +144,15 @@ describe("remoteAreaDetector", () => {
       const result = detectRemoteArea("", defaultConfig);
       expect(result.isRemote).toBe(false);
       expect(result.matchMethod).toBe("none");
+      expect(result.resolutionStatus).toBe("unresolved");
+      expect(result.requiresConfirmation).toBe(true);
     });
 
     it("should return default for single character", () => {
       const result = detectRemoteArea("a", defaultConfig);
       expect(result.matchMethod).toBe("none");
+      expect(result.resolutionStatus).toBe("unresolved");
+      expect(result.requiresConfirmation).toBe(true);
     });
 
     it("should handle address with extra spaces", () => {
@@ -168,6 +172,8 @@ describe("remoteAreaDetector", () => {
       const result = detectByZipCode("100", defaultConfig);
       expect(result.isRemote).toBe(false);
       expect(result.level).toBe("normal");
+      expect(result.resolutionStatus).toBe("matched");
+      expect(result.requiresConfirmation).toBe(false);
     });
 
     it("should detect remote area", () => {
@@ -180,6 +186,8 @@ describe("remoteAreaDetector", () => {
       const result = detectByZipCode("999", defaultConfig);
       expect(result.isRemote).toBe(false);
       expect(result.label).toBe("無法識別的郵遞區號");
+      expect(result.resolutionStatus).toBe("unresolved");
+      expect(result.requiresConfirmation).toBe(true);
     });
   });
 

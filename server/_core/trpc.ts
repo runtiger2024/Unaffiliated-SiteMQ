@@ -38,6 +38,7 @@ const ADMIN_PATH_PERMISSION: Array<[RegExp, string]> = [
   [/^admin\.shipments\./, "shipments"],
   [/^admin\.transactions\./, "wallet"],
   [/^admin\.transfers\./, "transfers"],
+  [/^calculator\.updateRemoteAreaConfig$/, "settings"],
   [/^admin\.invoices\./, "invoices"],
   [/^admin\.settings\./, "settings"],
   [/^admin\.news\./, "news"],

@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import QRCode from "qrcode";
+import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
 
 // Load Noto Sans TC font for Chinese support
 let fontLoaded = false;
@@ -65,11 +66,15 @@ interface QuotePdfOptions {
   result: any;
   rules: any;
   quoteId?: number;
+  /** Form edits or unmount during font/assets loading invalidate this export. */
+  isCurrent?: () => boolean;
 }
 
-export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptions) {
+export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () => true }: QuotePdfOptions) {
+  if (!isCurrent()) return;
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   await loadChineseFont(doc);
+  if (!isCurrent()) return;
 
   // Pre-load assets in parallel
   const calculatorUrl = `${window.location.origin}`;
@@ -77,6 +82,7 @@ export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptio
     loadImageAsDataUrl(PIGGY_LOGO_URL),
     generateQrDataUrl(calculatorUrl),
   ]);
+  if (!isCurrent()) return;
 
   const pageWidth = 210;
   const margin = 15;
@@ -341,6 +347,14 @@ export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptio
     y += 6;
   }
 
+  // Visible for every completed quote, including explicitly selected zero rates.
+  const remoteNoticeLines = doc.splitTextToSize(REMOTE_DELIVERY_DISCLAIMER, contentWidth - 6);
+  checkPageBreak(remoteNoticeLines.length * 5 + 10);
+  setFont(10);
+  doc.setTextColor("#92400e");
+  doc.text(remoteNoticeLines, margin + 3, y);
+  y += remoteNoticeLines.length * 5 + 5;
+
   // ─── Footer with QR Code ───
   checkPageBreak(50);
   y += 5;
@@ -385,5 +399,5 @@ export async function generateQuotePdf({ result, rules, quoteId }: QuotePdfOptio
 
   // Save
   const filename = quoteId ? `小跑豬報價單_${quoteId}.pdf` : `小跑豬報價單_${Date.now()}.pdf`;
-  doc.save(filename);
+  if (isCurrent()) doc.save(filename);
 }

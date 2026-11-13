@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import SEOHead from "@/components/SEOHead";
@@ -21,6 +21,11 @@ import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getWarehouseRecipient } from "@/lib/warehouseRecipient";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
+import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
+import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDeliveryDecision } from "@/lib/remoteDeliveryUi";
+import { useRemoteDeliveryDetection } from "@/hooks/useRemoteDeliveryDetection";
+import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 const IOS_APP_DOWNLOAD_URL = "https://reurl.cc/yWOykl";
@@ -721,6 +726,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
     text += `─────────────\n`;
     text += `總運費：NT$ ${result.finalTotal?.toLocaleString()}\n`;
     if (result.isDiscounted) text += `會員折扣：${result.userLevelName} (${Math.round((1 - result.discountRate) * 100)}% off)\n`;
+    text += `${REMOTE_DELIVERY_DISCLAIMER}\n`;
     text += `\n線上試算：${window.location.origin}\n`;
     return text;
   };
@@ -738,6 +744,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
           <Share2 className="h-3.5 w-3.5" /> 分享
         </Button>
       </div>
+      <RemoteDeliveryNotice />
 
       {/* Share Dialog */}
       <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
@@ -862,7 +869,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
           {result.remoteFee === 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>派送費</span>
-              <span>NT$0（一般地區）</span>
+              <span>NT$0（本次參考費用）</span>
             </div>
           )}
           {result.applyMinimum && (
@@ -888,7 +895,7 @@ function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: 
 }
 
 // ─── Results Display ───
-function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void }) {
+function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = () => true }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean }) {
   const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
@@ -898,16 +905,18 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
   const batchCreateMutation = trpc.packages.batchCreate.useMutation();
 
   const handleExportPdf = async () => {
+    if (!isQuoteCurrent()) return;
     setIsExporting(true);
     try {
       const { generateQuotePdf } = await import("@/lib/generateQuotePdf");
-      await generateQuotePdf({ result, rules, quoteId });
-      toast.success("PDF 報價單已下載！");
+      if (!isQuoteCurrent()) return;
+      await generateQuotePdf({ result, rules, quoteId, isCurrent: isQuoteCurrent });
+      if (isQuoteCurrent()) toast.success("PDF 報價單已下載！");
     } catch (err) {
       console.error(err);
-      toast.error("PDF 產生失敗，請稍後再試");
+      if (isQuoteCurrent()) toast.error("PDF 產生失敗，請稍後再試");
     } finally {
-      setIsExporting(false);
+      if (isQuoteCurrent()) setIsExporting(false);
     }
   };
 
@@ -960,6 +969,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
     if (result.isDiscounted) {
       text += `會員折扣：${result.userLevelName} (${Math.round((1 - result.discountRate) * 100)}% off)\n`;
     }
+    text += `${REMOTE_DELIVERY_DISCLAIMER}\n`;
     text += `\n線上試算：${window.location.origin}\n`;
     return text;
   };
@@ -1008,6 +1018,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
           </Button>
         </div>
       </div>
+      <RemoteDeliveryNotice />
 
       {/* Share Dialog */}
       <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
@@ -1196,7 +1207,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast }: { result: any; r
             {result.remoteFee === 0 && (
               <div className="flex justify-between text-muted-foreground">
                 <span>偏遠地區派送費</span>
-                <span>$0（一般地區）</span>
+                <span>$0（本次參考費用）</span>
               </div>
             )}
             {result.totalOverweightFee > 0 && (
@@ -1306,13 +1317,15 @@ export default function Home() {
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
   const [nextId, setNextId] = useState(2);
-  const [deliveryRate, setDeliveryRate] = useState<string>("");
-  const [calcResult, setCalcResult] = useState<any>(null);
+  const [manualSelectionId, setManualSelectionId] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
-  const [addressDetecting, setAddressDetecting] = useState(false);
-  const [remoteDetectResult, setRemoteDetectResult] = useState<any>(null);
-  const addressDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const detectMutation = trpc.calculator.detectRemoteArea.useMutation();
+  const remoteConfig = useMemo(() => readPublicRemoteConfig(config), [config]);
+  const deliveryOptions = useMemo(() => publicRemoteOptions(remoteConfig), [remoteConfig]);
+  const detection = useRemoteDeliveryDetection(deliveryAddress, remoteConfigKey(remoteConfig));
+  const { result: remoteDetectResult, detecting: addressDetecting } = detection;
+  const deliveryDecision = resolveDeliveryDecision(deliveryOptions, manualSelectionId, remoteDetectResult);
+  const quote = useQuoteSnapshot<any>(JSON.stringify([items, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config]));
+  const calcResult = quote.result;
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
@@ -1327,35 +1340,33 @@ export default function Home() {
     return Object.keys(categories);
   }, [config, categories]);
 
-  const remoteAreas = useMemo(() => {
-    if (!config?.remoteAreas) return {};
-    return config.remoteAreas as Record<string, string[]>;
-  }, [config]);
-
   const warehouseInfo = useMemo(() => {
     const base = config?.warehouseInfo || { recipient: "小跑豬+會員", phone: "載入中...", zip: "載入中...", address: "載入中..." };
     return { ...base, recipient: getWarehouseRecipient(isAuthenticated, user?.memberNo) };
   }, [config, isAuthenticated, user?.memberNo]);
 
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
+    quote.invalidate();
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));
-  }, []);
+  }, [quote.invalidate]);
 
   const removeItem = useCallback((id: number) => {
+    quote.invalidate();
     setItems((prev) => prev.filter((it) => it.id !== id));
-  }, []);
+  }, [quote.invalidate]);
 
   const addItem = useCallback(() => {
+    quote.invalidate();
     setItems((prev) => [...prev, createEmptyItem(nextId)]);
     setNextId((n) => n + 1);
-  }, [nextId]);
+  }, [nextId, quote.invalidate]);
 
   const handleCalculate = async () => {
-    if (deliveryRate === "" && !remoteDetectResult) {
-      toast.error("請輸入台灣派送地址以判別偏遠地區！");
+    if (configLoading || deliveryDecision.status !== "ready") {
+      toast.error("派送費尚未確認，請補充地址或手動選擇地區！");
       return;
     }
-    const finalRate = deliveryRate !== "" ? deliveryRate : String(remoteDetectResult?.fee || 0);
+    const finalRate = deliveryDecision.fee;
     const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
     if (hasInvalidWeight) {
       toast.error("請填寫每件商品的重量（必須大於 0）");
@@ -1368,6 +1379,8 @@ export default function Home() {
         return;
       }
     }
+    const token = quote.begin();
+    const deliverySnapshot = { ...deliveryDecision, address: deliveryAddress };
     try {
       if (calcMode === "sea_express") {
         const res = await calculateSeaExpressMutation.mutateAsync({
@@ -1379,12 +1392,11 @@ export default function Home() {
             weight: it.weight,
             quantity: it.quantity,
           })),
-          deliveryLocationRate: parseFloat(finalRate),
+          deliveryLocationRate: finalRate,
         });
-        if (res.success) {
-          setCalcResult(res);
+        if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
           toast.success("海快運費計算完成！");
-          setTimeout(() => { document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
+          setTimeout(() => { if (quote.isCurrent(token)) document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
         }
       } else {
         const res = await calculateMutation.mutateAsync({
@@ -1399,31 +1411,19 @@ export default function Home() {
             weight: it.weight,
             quantity: it.quantity,
           })),
-          deliveryLocationRate: parseFloat(finalRate),
+          deliveryLocationRate: finalRate,
         });
-        if (res.success) {
-          setCalcResult(res);
+        if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
           toast.success("運費計算完成！");
-          setTimeout(() => { document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
+          setTimeout(() => { if (quote.isCurrent(token)) document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
         }
       }
     } catch (err: any) {
-      toast.error(err.message || "計算失敗，請檢查輸入");
+      if (quote.isCurrent(token)) toast.error(err.message || "計算失敗，請檢查輸入");
+    } finally {
+      quote.finish(token);
     }
   };
-
-  // Build delivery options from remoteAreas
-  const deliveryOptions = useMemo(() => {
-    const opts: { value: string; label: string }[] = [];
-    for (const [fee, areas] of Object.entries(remoteAreas)) {
-      const feeNum = parseInt(fee);
-      const feeLabel = feeNum === 0 ? "免偏遠費" : `+$${feeNum}/方`;
-      for (const area of areas as string[]) {
-        opts.push({ value: fee, label: `${area} (${feeLabel})` });
-      }
-    }
-    return opts;
-  }, [remoteAreas]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -1514,7 +1514,8 @@ export default function Home() {
             {/* 計費模式切換 */}
             <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-primary/[0.05] p-1.5">
               <button
-                onClick={() => { setCalcMode("sea"); setCalcResult(null); }}
+                type="button" aria-pressed={calcMode === "sea"}
+                onClick={() => { quote.invalidate(); setCalcMode("sea"); }}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
                   calcMode === "sea"
                     ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
@@ -1525,7 +1526,8 @@ export default function Home() {
                 {t("傢俱海運")}
               </button>
               <button
-                onClick={() => { setCalcMode("sea_express"); setCalcResult(null); }}
+                type="button" aria-pressed={calcMode === "sea_express"}
+                onClick={() => { quote.invalidate(); setCalcMode("sea_express"); }}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
                   calcMode === "sea_express"
                     ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
@@ -1563,37 +1565,19 @@ export default function Home() {
 
             {/* Delivery Location - Auto Detect */}
             <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">
-              <Label className="text-sm flex items-center gap-1.5 mb-2">
+              <Label htmlFor="home-delivery-address" className="text-base flex items-center gap-1.5 mb-2">
                 <MapPin className="h-4 w-4 text-primary" />
                 台灣派送地址 <span className="text-destructive">*</span>
                 <span className="text-xs text-muted-foreground font-normal ml-1">（系統自動判別偏遠地區）</span>
               </Label>
               <div className="relative">
                 <Input
+                  id="home-delivery-address" aria-describedby="home-address-status" autoComplete="street-address"
                   value={deliveryAddress}
                   onChange={(e) => {
-                    const addr = e.target.value;
-                    setDeliveryAddress(addr);
-                    // Debounce auto-detect
-                    if (addressDebounceRef.current) clearTimeout(addressDebounceRef.current);
-                    if (addr.length < 2) {
-                      setRemoteDetectResult(null);
-                      setDeliveryRate("");
-                      return;
-                    }
-                    addressDebounceRef.current = setTimeout(async () => {
-                      setAddressDetecting(true);
-                      try {
-                        const result = await detectMutation.mutateAsync({ address: addr });
-                        setRemoteDetectResult(result);
-                        // 自動設定偏遠費率
-                        setDeliveryRate(String(result.fee || 0));
-                      } catch {
-                        setRemoteDetectResult(null);
-                      } finally {
-                        setAddressDetecting(false);
-                      }
-                    }, 600);
+                    quote.invalidate();
+                    detection.invalidate();
+                    setDeliveryAddress(e.target.value);
                   }}
                   placeholder="輸入地址，例如：花蓮縣壽豐鄉... 或 974..."
                   className="h-11 border-primary/20 bg-background pr-10 shadow-sm focus-visible:ring-primary/30"
@@ -1604,45 +1588,21 @@ export default function Home() {
                   <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 )}
               </div>
-              {remoteDetectResult && remoteDetectResult.matchMethod !== "none" && (
-                <div className="mt-2">
+              <div id="home-address-status" role="status" aria-live="polite" className="mt-2 text-sm leading-6">
+                {addressDetecting ? "正在判別地址；自動判別不會覆蓋手動選擇。" : detection.error ? "地址判別失敗，請重新輸入地址或手動選擇地區；尚未確認派送費。" : !remoteDetectResult ? "請輸入可辨識的地址，或手動確認派送地區。" : null}
+              </div>
+              {remoteDetectResult && (
+                <div className="mt-2" aria-label="地址自動判別結果">
                   <RemoteAreaBadge
-                    isRemote={remoteDetectResult.isRemote}
-                    level={remoteDetectResult.level}
-                    label={remoteDetectResult.label}
-                    fee={remoteDetectResult.fee}
-                    matchedCity={remoteDetectResult.matchedCity}
-                    matchedDistrict={remoteDetectResult.matchedDistrict}
-                    confidence={remoteDetectResult.confidence}
+                    {...remoteDetectResult}
                   />
                 </div>
               )}
-              {!remoteDetectResult && deliveryAddress.length >= 2 && !addressDetecting && (
-                <p className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">
-                  <Info className="h-3 w-3" />
-                  請輸入更完整的地址以自動判別偏遠地區
-                </p>
-              )}
-              {/* 手動選擇 fallback */}
-              <details className="mt-3 rounded-xl border border-dashed border-border bg-background/70 px-3 py-2.5">
-                <summary className="cursor-pointer text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors">
-                  或手動選擇偏遠地區費率
-                </summary>
-                <div className="mt-2 space-y-2">
-                  <Select value={deliveryRate} onValueChange={setDeliveryRate}>
-                    <SelectTrigger className="text-sm"><SelectValue placeholder="選擇偏遠地區" /></SelectTrigger>
-                    <SelectContent>
-                      {deliveryOptions.map((opt, i) => (
-                        <SelectItem key={`${opt.value}-${i}`} value={`${opt.value}`}>{opt.label}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                    <Info className="h-3 w-3 flex-shrink-0" />
-                    偏遠地區派送費僅供參考，實際費用依客服提供為準
-                  </p>
-                </div>
-              </details>
+              <div className="mt-4 rounded-xl border border-border bg-background/70 p-3">
+                <RemoteDeliveryControls id="home-delivery-region" options={deliveryOptions} manualId={manualSelectionId} decision={deliveryDecision} loading={configLoading}
+                  onManualChange={(id) => { quote.invalidate(); setManualSelectionId(id); }}
+                  onRestoreAuto={() => { quote.invalidate(); setManualSelectionId(null); }} />
+              </div>
             </div>
             {/* Calculate Button & Result Preview */}
             <div className="rounded-2xl border border-primary/20 bg-gradient-to-r from-primary/[0.08] to-primary/[0.025] p-4">
@@ -1650,13 +1610,13 @@ export default function Home() {
                 <div className="text-sm">
                   <span className="block text-[11px] font-semibold text-muted-foreground">預估總運費</span>
                   <span className="text-2xl font-black tracking-tight text-primary">
-                    ${calcResult?.calculationResult?.finalTotal?.toLocaleString() || "0"}
+                    {calcResult ? `NT$${calcResult.calculationResult?.finalTotal?.toLocaleString()}` : "待重新試算"}
                   </span>
                 </div>
                 {(() => {
-                  const isPending = calcMode === "sea_express" ? calculateSeaExpressMutation.isPending : calculateMutation.isPending;
+                  const isPending = quote.pending;
                   return (
-                    <Button onClick={handleCalculate} disabled={isPending} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
+                    <Button onClick={handleCalculate} disabled={isPending || configLoading || deliveryDecision.status !== "ready"} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
                       {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
                       {isPending ? "計算中..." : "開始計算"}
                     </Button>
@@ -1670,10 +1630,11 @@ export default function Home() {
         {/* Results */}
         {calcResult?.calculationResult && (
           <div id="results-section">
+            <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（{calcResult.deliverySnapshot.source === "manual" ? "手動確認" : "自動判別"}），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
             {calcResult.calculationResult.mode === "sea_express" ? (
               <SeaExpressResultsDisplay result={calcResult.calculationResult} quoteId={calcResult.quoteId} />
             ) : (
-              <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} />
+              <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
             )}
           </div>
         )}

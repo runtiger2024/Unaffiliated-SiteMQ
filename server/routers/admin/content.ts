@@ -53,6 +53,7 @@ import { logger } from "../../utils/logger";
 import { DEFAULT_DISCLAIMER_CLAUSES, FURNITURE_STATUS_LABELS } from "./shared";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 import { normalizeStoredHomeAnnouncement } from "../../services/homeAnnouncement";
+import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 
 export const contentRouter = router({
   // ─── Settings ───
@@ -78,6 +79,7 @@ export const contentRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
+        assertUnifiedRemoteSettingsWrite(key);
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
           : key === "announcement"

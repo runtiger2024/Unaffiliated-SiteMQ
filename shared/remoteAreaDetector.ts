@@ -1,13 +1,5 @@
-/**
- * 台灣偏遠地區自動判別工具
- * 
- * 支援三種判別方式：
- * 1. 郵遞區號直接比對
- * 2. 地址文字解析（縣市 + 鄉鎮市區）
- * 3. 模糊匹配（部分地址）
- */
-
-import { TW_ZIPCODE_MAP, CITY_ALIASES } from "./remoteAreaData";
+/** Taiwan remote delivery resolver. Geography confidence is not pricing completeness. */
+import { TW_ZIPCODE_MAP } from "./remoteAreaData";
 
 export interface RemoteAreaResult {
   isRemote: boolean;
@@ -19,341 +11,431 @@ export interface RemoteAreaResult {
   matchedDistrict: string | null;
   confidence: "high" | "medium" | "low";
   matchMethod: "zipcode" | "address_parse" | "fuzzy" | "none";
+  resolutionStatus:
+    | "matched"
+    | "unresolved"
+    | "ambiguous"
+    | "conflict"
+    | "config_gap";
+  requiresConfirmation: boolean;
+  reason?: string;
+  matchedZoneId?: string;
+  candidates?: Array<{ city: string; district: string; zipCode: string }>;
 }
-
 export interface RemoteAreaConfig {
   zones: Array<{
     id: string;
     label: string;
-    level: "normal" | "remote_1" | "remote_2" | "island";
+    level: RemoteAreaResult["level"];
     fee: number;
     zipCodes: string[];
+    areas?: string[];
   }>;
+  warnings?: Array<{ code: string; message: string; zoneId?: string }>;
 }
-
-/**
- * 從地址字串中提取郵遞區號（3碼）
- */
-function extractZipCode(address: string): string | null {
-  // 移除所有空白
-  const cleaned = address.replace(/\s+/g, "");
-  // 嘗試匹配開頭的 3 碼或 5 碼郵遞區號
-  const match = cleaned.match(/^(\d{3})(\d{2,3})?/);
-  if (match) {
-    const zip3 = match[1];
-    if (TW_ZIPCODE_MAP[zip3]) {
-      return zip3;
-    }
+type Candidate = { city: string; district: string; zipCode: string };
+type Zone = RemoteAreaConfig["zones"][number];
+const norm = (value: string) =>
+  value.replace(/臺/g, "台").replace(/南莊/g, "南庄").trim();
+const compact = (value: string) => norm(value).replace(/\s+/g, "");
+const base = (value: string) => norm(value).replace(/[區鄉鎮市]$/, "");
+const entries: Candidate[] = Object.entries(TW_ZIPCODE_MAP).map(
+  ([zipCode, info]) => ({ ...info, zipCode })
+);
+const cityNames = Array.from(
+  new Set(entries.map(info => norm(info.city)))
+).sort((a, b) => b.length - a.length);
+const aliases = new Map<string, Candidate[]>();
+for (const candidate of entries) {
+  for (const name of Array.from(
+    new Set([norm(candidate.district), base(candidate.district)])
+  )) {
+    const existing = aliases.get(name) || [];
+    existing.push(candidate);
+    aliases.set(name, existing);
   }
-  // 嘗試在地址中間找到郵遞區號（有些人會寫在縣市後面）
-  // 但排除「路/街/巷/弄/號/樓/之」前面的數字（那些是門牌號碼）
-  const midMatch = cleaned.match(/[^\d](\d{3})(?!\d*[號路街巷弄樓之段])/g);
-  if (midMatch) {
-    for (const m of midMatch) {
-      const zip3 = m.replace(/[^\d]/g, "").slice(0, 3);
-      if (TW_ZIPCODE_MAP[zip3]) {
-        return zip3;
-      }
-    }
-  }
-  return null;
 }
+const fullNames = Array.from(
+  new Set(entries.map(info => norm(info.district)))
+).sort((a, b) => b.length - a.length);
 
-/**
- * 標準化縣市名稱（處理臺/台等異體字）
- */
-function normalizeCity(city: string): string {
-  return CITY_ALIASES[city] || city;
-}
-
-/**
- * 從地址中解析縣市和鄉鎮市區
- */
-function parseAddress(address: string): { city: string | null; district: string | null } {
-  // 移除郵遞區號和空白
-  let cleaned = address.replace(/^\s*\d{3,6}\s*/, "").trim();
-  
-  // 標準化臺/台
-  cleaned = cleaned.replace(/臺/g, "台");
-
-  let city: string | null = null;
-  let district: string | null = null;
-
-  // 嘗試匹配縣市
-  const cityPatterns = [
-    // 直轄市
-    /^(台北市|新北市|桃園市|台中市|台南市|高雄市)/,
-    // 省轄市
-    /^(基隆市|新竹市|嘉義市)/,
-    // 縣
-    /^(宜蘭縣|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|台東縣|花蓮縣|澎湖縣|金門縣|連江縣)/,
-  ];
-
-  for (const pattern of cityPatterns) {
-    const match = cleaned.match(pattern);
-    if (match) {
-      city = match[1];
-      cleaned = cleaned.slice(match[0].length);
-      break;
-    }
-  }
-
-  // 嘗試匹配鄉鎮市區
-  // 先嘗試完整匹配（如「三地門鄉」、「那瑪夏區」）
-  const districtMatch = cleaned.match(/^(.{1,4}(?:區|鄉|鎮|市))/);
-  if (districtMatch) {
-    district = districtMatch[1];
-  }
-
-  return { city, district };
-}
-
-/**
- * 根據縣市和鄉鎮市區查找郵遞區號
- */
-function findZipByAddress(city: string | null, district: string | null): string | null {
-  if (!city && !district) return null;
-
-  const normalizedCity = city ? normalizeCity(city) : null;
-
-  for (const [zip, info] of Object.entries(TW_ZIPCODE_MAP)) {
-    const infoCity = normalizeCity(info.city);
-    
-    if (normalizedCity && district) {
-      // 完整匹配：縣市 + 鄉鎮市區
-      if (infoCity === normalizedCity && info.district === district) {
-        return zip;
-      }
-    } else if (normalizedCity && !district) {
-      // 只有縣市：對於只有一個區的市（如新竹市、嘉義市），可以直接匹配
-      if (infoCity === normalizedCity && info.district === normalizedCity) {
-        return zip;
-      }
-    } else if (!normalizedCity && district) {
-      // 只有鄉鎮市區：嘗試匹配（可能有重名，取第一個）
-      if (info.district === district) {
-        return zip;
-      }
-    }
-  }
-
-  // 模糊匹配：去掉後綴再比對
-  if (district) {
-    const districtBase = district.replace(/[區鄉鎮市]$/, "");
-    for (const [zip, info] of Object.entries(TW_ZIPCODE_MAP)) {
-      const infoCity = normalizeCity(info.city);
-      const infoBase = info.district.replace(/[區鄉鎮市]$/, "");
-      
-      if (normalizedCity) {
-        if (infoCity === normalizedCity && infoBase === districtBase) {
-          return zip;
-        }
-      } else {
-        if (infoBase === districtBase) {
-          return zip;
-        }
-      }
-    }
-  }
-
-  return null;
-}
-
-/**
- * 根據郵遞區號查找偏遠地區等級
- */
-function lookupRemoteLevel(
-  zipCode: string,
-  config: RemoteAreaConfig
-): { level: "normal" | "remote_1" | "remote_2" | "island"; label: string; fee: number } {
-  for (const zone of config.zones) {
-    if (zone.zipCodes.includes(zipCode)) {
-      return { level: zone.level, label: zone.label, fee: zone.fee };
-    }
-  }
-  return { level: "normal", label: "一般地區", fee: 0 };
-}
-
-/**
- * 主要判別函式：自動判別地址是否為偏遠地區
- * 
- * @param address - 台灣地址字串（可包含郵遞區號）
- * @param config - 偏遠地區設定（從資料庫載入）
- * @returns RemoteAreaResult
- */
-export function detectRemoteArea(address: string, config: RemoteAreaConfig): RemoteAreaResult {
-  const defaultResult: RemoteAreaResult = {
+function unresolved(
+  reason: string,
+  status: RemoteAreaResult["resolutionStatus"] = "unresolved",
+  details: Partial<RemoteAreaResult> = {}
+): RemoteAreaResult {
+  return {
     isRemote: false,
     level: "normal",
-    label: "一般地區",
+    label: "配送地區待確認",
     fee: 0,
     matchedZipCode: null,
     matchedCity: null,
     matchedDistrict: null,
     confidence: "low",
     matchMethod: "none",
+    resolutionStatus: status,
+    requiresConfirmation: true,
+    reason,
+    ...details,
   };
-
-  if (!address || address.trim().length < 2) {
-    return defaultResult;
-  }
-
-  // 方法 1: 嘗試從地址中提取郵遞區號
-  const zipCode = extractZipCode(address);
-  if (zipCode) {
-    const zipInfo = TW_ZIPCODE_MAP[zipCode];
-    if (zipInfo) {
-      const remote = lookupRemoteLevel(zipCode, config);
-      return {
-        isRemote: remote.level !== "normal",
-        level: remote.level,
-        label: remote.label,
-        fee: remote.fee,
-        matchedZipCode: zipCode,
-        matchedCity: zipInfo.city,
-        matchedDistrict: zipInfo.district,
-        confidence: "high",
-        matchMethod: "zipcode",
-      };
+}
+function zoneNames(zone: Zone): string[] {
+  // Include the legacy label even when areas are present: never hide known priced scope.
+  return Array.from(
+    new Set(
+      [...(zone.areas || []), ...zone.label.split(/[\/／]/)]
+        .map(compact)
+        .filter(Boolean)
+    )
+  );
+}
+function scopeCity(name: string): string | null {
+  // Only recognize an explicit county/city or county-level scope, never assign a ZIP.
+  const scope = name.replace(/(?:全區|全境|全部|其他地區)$/, "");
+  return (
+    cityNames.find(
+      city => scope === city || scope === city.replace(/[縣市]$/, "")
+    ) || null
+  );
+}
+function namedCandidates(name: string): Candidate[] {
+  const city = cityNames.find(item => name.startsWith(item));
+  return (aliases.get(city ? name.slice(city.length) : name) || []).filter(
+    item => !city || norm(item.city) === city
+  );
+}
+function pricedScopeGap(
+  candidate: Candidate | null,
+  city: string | null,
+  remainder: string,
+  config: RemoteAreaConfig
+): boolean {
+  for (const zone of config.zones) {
+    if (!(zone.fee > 0)) continue;
+    if (candidate && zone.zipCodes.includes(candidate.zipCode)) continue;
+    for (const name of zoneNames(zone)) {
+      const scope = scopeCity(name);
+      if (scope && scope === (candidate ? norm(candidate.city) : city))
+        return true;
+      if (
+        candidate &&
+        namedCandidates(name).some(item => item.zipCode === candidate.zipCode)
+      )
+        return true;
+      // A special business name at the structured district position is only a gap,
+      // not geographic evidence (e.g. 陽明山/梨山/宜蘭其他地區).
+      if (
+        name &&
+        remainder.startsWith(name) &&
+        (remainder === name ||
+          !/^[路街巷弄號段]/.test(remainder.slice(name.length)))
+      )
+        return true;
     }
   }
-
-  // 方法 2: 解析地址文字
-  const { city, district } = parseAddress(address);
-  const foundZip = findZipByAddress(city, district);
-  
-  if (foundZip) {
-    const zipInfo = TW_ZIPCODE_MAP[foundZip];
-    const remote = lookupRemoteLevel(foundZip, config);
-    return {
-      isRemote: remote.level !== "normal",
-      level: remote.level,
-      label: remote.label,
-      fee: remote.fee,
-      matchedZipCode: foundZip,
-      matchedCity: zipInfo?.city || city,
-      matchedDistrict: zipInfo?.district || district,
-      confidence: city && district ? "high" : "medium",
-      matchMethod: "address_parse",
-    };
-  }
-
-  // 方法 3: 模糊匹配 - 直接在地址中搜尋已知的偏遠地區名稱
-  const normalizedAddr = address.replace(/臺/g, "台").replace(/\s+/g, "");
-  
-  for (const [zip, info] of Object.entries(TW_ZIPCODE_MAP)) {
-    const cityNorm = normalizeCity(info.city);
-    // 檢查地址是否包含「縣市名+鄉鎮市區名」
-    if (normalizedAddr.includes(cityNorm) && normalizedAddr.includes(info.district)) {
-      const remote = lookupRemoteLevel(zip, config);
-      return {
-        isRemote: remote.level !== "normal",
-        level: remote.level,
-        label: remote.label,
-        fee: remote.fee,
-        matchedZipCode: zip,
-        matchedCity: info.city,
-        matchedDistrict: info.district,
-        confidence: "medium",
-        matchMethod: "fuzzy",
-      };
-    }
-  }
-
-  // 只匹配到縣市，但沒有鄉鎮市區
-  if (city) {
-    // 特殊處理：整個縣市都是偏遠的情況（如澎湖縣、金門縣、連江縣）
-    const allZipsForCity = Object.entries(TW_ZIPCODE_MAP)
-      .filter(([, info]) => normalizeCity(info.city) === normalizeCity(city))
-      .map(([zip]) => zip);
-    
-    if (allZipsForCity.length > 0) {
-      // 檢查該縣市所有區域是否都在同一個偏遠等級
-      const levels = allZipsForCity.map(z => lookupRemoteLevel(z, config));
-      const allSameLevel = levels.every(l => l.level === levels[0].level);
-      
-      if (allSameLevel && levels[0].level !== "normal") {
-        return {
-          isRemote: true,
-          level: levels[0].level,
-          label: levels[0].label,
-          fee: levels[0].fee,
-          matchedZipCode: null,
-          matchedCity: city,
-          matchedDistrict: null,
-          confidence: "medium",
-          matchMethod: "fuzzy",
-        };
-      }
-    }
-
-    return {
-      ...defaultResult,
-      matchedCity: city,
-      confidence: "low",
-      matchMethod: "fuzzy",
-    };
-  }
-
-  return defaultResult;
+  // A matched ZIP cannot resolve county-priced exceptions in another group.
+  return false;
 }
 
-/**
- * 根據郵遞區號直接判別（用於已知郵遞區號的場景）
- */
-export function detectByZipCode(zipCode: string, config: RemoteAreaConfig): RemoteAreaResult {
-  const zipInfo = TW_ZIPCODE_MAP[zipCode];
-  if (!zipInfo) {
-    return {
-      isRemote: false,
-      level: "normal",
-      label: "無法識別的郵遞區號",
-      fee: 0,
-      matchedZipCode: zipCode,
-      matchedCity: null,
-      matchedDistrict: null,
-      confidence: "low",
-      matchMethod: "none",
-    };
+interface ParsedAdmin {
+  city: string | null;
+  candidates: Candidate[];
+  remainder: string;
+  hasDistrictText: boolean;
+  hasConflictingPrefix: boolean;
+}
+function parseAdmin(value: string): ParsedAdmin {
+  const cleaned = compact(value).replace(
+    /^[,，、()（）]+|[,，、()（）]+$/g,
+    ""
+  );
+  const city = cityNames.find(name => cleaned.startsWith(name)) || null;
+  const remainder = city ? cleaned.slice(city.length) : cleaned;
+  // Short aliases are accepted only as the complete administrative expression.
+  // "竹南路" and arbitrary street substrings are deliberately not aliases.
+  let candidates = aliases.get(remainder) || [];
+  let consumed = candidates.length ? remainder : "";
+  if (!candidates.length) {
+    const name = fullNames.find(
+      item =>
+        remainder.startsWith(item) &&
+        !/^[路街巷弄號段]/.test(remainder.slice(item.length))
+    );
+    if (name) {
+      candidates = aliases.get(name) || [];
+      consumed = name;
+    }
   }
+  const hasDistrictText = candidates.length > 0;
+  const tail = remainder.slice(consumed.length).replace(/^[,，、()（）]+/, "");
+  const hasConflictingPrefix =
+    cityNames.some(name => tail.startsWith(name)) ||
+    (Boolean(consumed) &&
+      fullNames.some(
+        name =>
+          tail.startsWith(name) &&
+          !/^[路街巷弄號段]/.test(tail.slice(name.length))
+      ));
+  if (city)
+    candidates = candidates.filter(candidate => norm(candidate.city) === city);
+  // The simplified data has one whole-city record for 300/600; retain that fact,
+  // but never use it to automatically extend a named district's paid scope.
+  if (city && !remainder)
+    candidates = entries.filter(
+      candidate =>
+        norm(candidate.city) === city && norm(candidate.district) === city
+    );
+  return { city, candidates, remainder, hasDistrictText, hasConflictingPrefix };
+}
+interface ZipTokens {
+  zips: string[];
+  withoutZips: string;
+  invalidPostalToken: boolean;
+}
+function extractZipTokens(value: string): ZipTokens {
+  const normalized = norm(value);
+  const zips: string[] = [];
+  const ranges: Array<[number, number]> = [];
+  let invalidPostalToken = false;
+  for (const match of Array.from(normalized.matchAll(/\d+/g))) {
+    const token = match[0];
+    const index = match.index!;
+    const before = normalized.slice(0, index);
+    const after = normalized.slice(index + token.length);
+    if (/[A-Za-z0-9]$/.test(before) || /^[A-Za-z0-9]/.test(after)) continue;
+    if (
+      /^\s*[號路街巷弄樓之段]/.test(after) ||
+      /[路街巷弄段號樓之]\s*$/.test(before)
+    )
+      continue;
+    const atStart = !before.trim();
+    const beforeBoundary =
+      atStart ||
+      /[\s,，(（:]$/.test(before) ||
+      cityNames.some(city => compact(before).endsWith(city)) ||
+      /(?:郵碼|郵遞區號)[:：\s]*$/.test(before);
+    const afterBoundary =
+      !after.trim() ||
+      /^[\s,，)）]/.test(after) ||
+      cityNames.some(city => compact(after).startsWith(city)) ||
+      fullNames.some(name => compact(after).startsWith(name));
+    if (!beforeBoundary || !afterBoundary) continue;
+    if (
+      ![3, 5, 6].includes(token.length) ||
+      !TW_ZIPCODE_MAP[token.slice(0, 3)]
+    ) {
+      invalidPostalToken = true;
+      continue;
+    }
+    zips.push(token.slice(0, 3));
+    ranges.push([index, index + token.length]);
+  }
+  let withoutZips = normalized;
+  for (const [start, end] of ranges.reverse())
+    withoutZips = withoutZips.slice(0, start) + withoutZips.slice(end);
+  withoutZips = withoutZips.replace(/(?:郵碼|郵遞區號)[:：\s]*/g, "");
+  return { zips: Array.from(new Set(zips)), withoutZips, invalidPostalToken };
+}
 
-  const remote = lookupRemoteLevel(zipCode, config);
+function resolveCandidate(
+  candidate: Candidate,
+  config: RemoteAreaConfig,
+  method: RemoteAreaResult["matchMethod"],
+  confidence: RemoteAreaResult["confidence"],
+  remainder = ""
+): RemoteAreaResult {
+  const details: Partial<RemoteAreaResult> = {
+    matchedZipCode: candidate.zipCode,
+    matchedCity: candidate.city,
+    matchedDistrict: candidate.district,
+    matchMethod: method,
+    confidence,
+  };
+  if (
+    !config ||
+    !Array.isArray(config.zones) ||
+    !config.zones.length ||
+    config.warnings?.some(item => item.code === "missing_config")
+  )
+    return unresolved("偏遠派送設定尚未載入", "config_gap", details);
+  const owners = config.zones.filter(
+    zone =>
+      Array.isArray(zone.zipCodes) && zone.zipCodes.includes(candidate.zipCode)
+  );
+  if (owners.length > 1)
+    return unresolved(
+      "此郵碼屬於多個收費群組，須確認設定",
+      "conflict",
+      details
+    );
+  const owner = owners[0];
+  if (
+    config.zones.some(
+      zone =>
+        !Array.isArray(zone.zipCodes) ||
+        !Number.isFinite(zone.fee) ||
+        zone.fee < 0 ||
+        !["normal", "remote_1", "remote_2", "island"].includes(zone.level) ||
+        (zone.level === "normal" && zone.fee !== 0)
+    )
+  )
+    return unresolved("偏遠派送設定格式無效", "config_gap", details);
+  // 300 is a whole-city record. 香山 is not represented separately in this table.
+  // Preserve the configured ZIP but do not automatically charge all of 新竹市.
+  if (
+    candidate.zipCode === "300" &&
+    config.zones.some(
+      zone => zone.fee > 0 && zoneNames(zone).some(name => /香山/.test(name))
+    )
+  )
+    return unresolved(
+      "300 為新竹市粗粒度郵碼，香山收費範圍須人工確認",
+      "config_gap",
+      details
+    );
+  if (pricedScopeGap(candidate, norm(candidate.city), remainder, config))
+    return unresolved(
+      "此地區有已知收費名稱或縣市範圍，但郵碼涵蓋／例外尚未確認",
+      "config_gap",
+      details
+    );
   return {
-    isRemote: remote.level !== "normal",
-    level: remote.level,
-    label: remote.label,
-    fee: remote.fee,
-    matchedZipCode: zipCode,
-    matchedCity: zipInfo.city,
-    matchedDistrict: zipInfo.district,
-    confidence: "high",
-    matchMethod: "zipcode",
+    isRemote: owner ? owner.level !== "normal" || owner.fee > 0 : false,
+    level: owner?.level || "normal",
+    label: owner?.label || "一般地區",
+    fee: owner?.fee || 0,
+    matchedZipCode: candidate.zipCode,
+    matchedCity: candidate.city,
+    matchedDistrict: candidate.district,
+    confidence,
+    matchMethod: method,
+    resolutionStatus: "matched",
+    requiresConfirmation: false,
+    ...(owner ? { matchedZoneId: owner.id } : {}),
   };
 }
 
-/**
- * 取得所有縣市列表（去重）
- */
-export function getAllCities(): string[] {
-  const cities = new Set<string>();
-  for (const info of Object.values(TW_ZIPCODE_MAP)) {
-    cities.add(info.city);
+export function detectRemoteArea(
+  address: string,
+  config: RemoteAreaConfig
+): RemoteAreaResult {
+  if (typeof address !== "string" || !address.trim())
+    return unresolved("請提供縣市及行政區、有效郵碼，或手動選擇地區");
+  const tokens = extractZipTokens(address);
+  const admin = parseAdmin(tokens.withoutZips);
+  if (admin.hasConflictingPrefix)
+    return unresolved("地址前綴包含多個縣市或行政區，請確認地址", "conflict", {
+      matchedCity: admin.city,
+    });
+  if (tokens.invalidPostalToken)
+    return unresolved("郵碼格式或郵碼不存在，請確認地址", "unresolved", {
+      matchedCity: admin.city,
+    });
+  if (tokens.zips.length > 1)
+    return unresolved("地址包含互相矛盾的郵遞區號", "conflict", {
+      candidates: tokens.zips.map(zipCode => ({
+        ...TW_ZIPCODE_MAP[zipCode],
+        zipCode,
+      })),
+    });
+  if (tokens.zips.length === 1) {
+    const zipCode = tokens.zips[0];
+    const candidate = { ...TW_ZIPCODE_MAP[zipCode], zipCode };
+    // This map does not represent districts within whole-city ZIP records.
+    const coarseCity =
+      admin.city === norm(candidate.city) &&
+      norm(candidate.district) === norm(candidate.city);
+    if (
+      (admin.city && admin.city !== norm(candidate.city)) ||
+      (!coarseCity &&
+        admin.candidates.length > 0 &&
+        !admin.candidates.some(item => item.zipCode === zipCode)) ||
+      (!coarseCity && admin.hasDistrictText && !admin.candidates.length)
+    )
+      return unresolved("郵碼與縣市／行政區互相矛盾", "conflict", {
+        matchedZipCode: zipCode,
+        matchedCity: admin.city,
+        candidates: [candidate, ...admin.candidates],
+      });
+    // An explicit ZIP can safely disambiguate same-name administrative candidates.
+    return resolveCandidate(
+      candidate,
+      config,
+      "zipcode",
+      "high",
+      admin.remainder
+    );
   }
-  return Array.from(cities).sort();
+  if (admin.candidates.length > 1)
+    return unresolved("此行政區名稱在不同縣市重複，請補充縣市", "ambiguous", {
+      candidates: admin.candidates,
+    });
+  if (admin.candidates.length === 1)
+    return resolveCandidate(
+      admin.candidates[0],
+      config,
+      "address_parse",
+      admin.city ? "high" : "medium",
+      admin.remainder
+    );
+  const details: Partial<RemoteAreaResult> = {
+    matchedCity: admin.city,
+    matchMethod: admin.city ? "fuzzy" : "none",
+  };
+  if (admin.hasDistrictText)
+    return unresolved(
+      "縣市與行政區不一致，或資料表缺少細行政區，請確認地址",
+      "conflict",
+      details
+    );
+  if (
+    config?.zones?.length &&
+    pricedScopeGap(null, admin.city, admin.remainder, config)
+  )
+    return unresolved(
+      "已識別收費範圍名稱，但缺少可確認的郵碼涵蓋，請手動選擇",
+      "config_gap",
+      details
+    );
+  return unresolved(
+    admin.hasDistrictText
+      ? "縣市與行政區不一致，請確認地址"
+      : "行政區未能唯一識別，請補充縣市及行政區或手動選擇",
+    admin.hasDistrictText ? "conflict" : "unresolved",
+    details
+  );
 }
 
-/**
- * 取得指定縣市的所有鄉鎮市區
- */
-export function getDistrictsByCity(city: string): Array<{ district: string; zipCode: string }> {
-  const normalizedCity = normalizeCity(city);
-  const districts: Array<{ district: string; zipCode: string }> = [];
-  
-  for (const [zip, info] of Object.entries(TW_ZIPCODE_MAP)) {
-    if (normalizeCity(info.city) === normalizedCity) {
-      districts.push({ district: info.district, zipCode: zip });
-    }
-  }
-  
-  return districts.sort((a, b) => a.zipCode.localeCompare(b.zipCode));
+export function detectByZipCode(
+  zipCode: string,
+  config: RemoteAreaConfig
+): RemoteAreaResult {
+  const value = typeof zipCode === "string" ? zipCode.trim() : "";
+  if (
+    !/^(?:\d{3}|\d{5}|\d{6})$/.test(value) ||
+    !TW_ZIPCODE_MAP[value.slice(0, 3)]
+  )
+    return unresolved("請提供有效的 3／5／6 碼郵遞區號", "unresolved", {
+      label: "無法識別的郵遞區號",
+      matchedZipCode: value || null,
+    });
+  const zip3 = value.slice(0, 3);
+  return resolveCandidate(
+    { ...TW_ZIPCODE_MAP[zip3], zipCode: zip3 },
+    config,
+    "zipcode",
+    "high"
+  );
+}
+export function getAllCities(): string[] {
+  return Array.from(new Set(entries.map(info => info.city))).sort();
+}
+export function getDistrictsByCity(
+  city: string
+): Array<{ district: string; zipCode: string }> {
+  return entries
+    .filter(info => norm(info.city) === norm(city))
+    .map(({ district, zipCode }) => ({ district, zipCode }))
+    .sort((a, b) => a.zipCode.localeCompare(b.zipCode));
 }

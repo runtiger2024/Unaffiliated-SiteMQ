@@ -3901,3 +3901,32 @@
 - [x] 使用者授權後的 checkpoint `6f9263c50fbff7cbfcf9ac76c33336e098f9dddb` 由既有 Render autoDeploy 部署為 `dep-dblhc8s9v7es73d4sv50` 且於 19:27 live；首頁／dashboard／API health HTTP 200／production、實際網站 main module及相依狀態 chunk已核對含 V388 resolver，error 等級應用日誌為空。
 - [x] V388 公開 client production OTA 已發布並遠端核對：runtime 0.1.0 group `494bc7d8-cf49-438e-ba9c-7c3ca71ab035`（Android `01a1a652-535a-7229-b2d4-ddf37abaa41b`、iOS `01a1a652-535a-7f80-8396-2171d1c382ef`）；runtime 0.1.1 group `ddf1b069-f5d3-4722-b627-651fab86a52d`（Android `01a1a655-d066-73be-919f-f615cdd1c88e`、iOS `01a1a655-d066-7f2b-961b-d6ad807bb584`）。四個皆 production、runtime 相符、雙平台、非 rollback，channel Active。
 - [x] 各 runtime/platform 的 production channel protocol 1 manifest 實際 update ID、SHA-256與asset key均已對上 EAS 发布 Hermes產物；固定正式 API／staging=false，來源最終version0.1.1已還原、TypeScript／diff check通過。未新建APK/AAB、未商店提交、未管理端OTA或本次migration。
+
+## V389 偏遠派送費簡稱匹配與手機對等功能稽核（2026-11-13）
+
+- [x] 唯讀正式API重現13組地址：竹南none／0、苗栗縣竹南low／0；竹南鎮／完整行政區／350均採既有2000／CBM，確認是簡稱解析入口失敗，不是350未設定。
+- [x] 確認手選remote_areas與自動remote_area_zipcodes兩份資料涵蓋不同：除2000群組外七個有價格群組的zipCodes皆空；花蓮全區4500對照壽豐974實際回0，不能把配置缺口當免費或自行按label猜映射。
+- [x] 確認網站手選可被較晚自動回應覆蓋；App calculator缺手選、remoteAreas型別、指定完整提醒，且未知／網路失敗及舊回應可造成0或舊費率試算。
+- [x] 稽核AdminRates載入名稱損失、空郵碼誤寫一般、query先後競態、同價key覆蓋及非原子雙寫；未指認某次營運操作為正式缺口成因。
+- [x] 建立 `docs/V389_REMOTE_DELIVERY_MATCHING_AND_MOBILE_PARITY_AUDIT_2026-11-13.md`，提案V389-A安全簡稱／未知狀態／手機手選／手選優先／跨端固定提醒／PDF快照與V389-B設定保留及原子保存。
+- [x] 既有remoteArea測試28項通過；v172現行管理端契約2項失敗、v145舊App路徑導致整檔未執行，盤查如實記錄基線；此次未修改產品程式。
+- [x] 保存不推送main的本機文件checkpoint，避免未授權Render autoDeploy；未變更正式收費設定、資料庫、OTA或商店binary。
+- [x] 使用者於10:42授權後完成V389-A與設定整合：安全匹配、iOS／Android手選、手選優先、未知不可零費試算、報價／PDF版本防護及全文提醒；本次及相依Vitest、TypeScript、production build、雙runtime四組Hermes驗證通過。
+- [ ] 正式收費範圍／特殊地區優先序需先給差異清單並取得營運確認；不能自行回填預設、猜測空群組郵碼或擴大整個縣市收費。
+- [ ] Render、公開client雙runtime production OTA與任何正式設定寫入須另取本次明確授權，先前V388授權不延伸。
+
+## V389-A 與設定整合實作完成（2026-11-13）
+
+- [x] 建立同一canonical模型與App位元組一致副本；完整保留兩份地名、群組ID、費率與有效ZIP涵蓋，七組非零空ZIP保留手選，228重複只於相容讀取去重並警告。
+- [x] 網頁後台改為單次完整載入／單次原子保存：嚴格格式／有效ZIP／重複驗證、expectedRevision衝突保護、同transaction兩設定與活動稽核；舊通用兩key分寫拒絕，其餘設定及既有settings職務權限保留。
+- [x] 網站Home／Quote、iOS／Android試算加入uniqueID手選、搜尋（App）、恢復自動、地址與quote版本guard、固定選擇／結果／PDF提醒；保持原多分箱、計價與登入流程。
+- [x] 網站本次／相依9檔275項測試、TypeScript、production build、diff check通過；V389新增193項。未重跑網站全量歷史套件，不宣稱歷史v145／v172失敗清除。
+- [x] 公開App完整25檔132項（V389新增30項）、TypeScript、diff check、runtime0.1.0／0.1.1雙平台Hermes四組通過；固定正式API／staging=false，來源version0.1.1／appVersion已還原。
+- [x] 本機窄螢幕瀏覽器5流程通過：提醒可見、手選0不被竹南晚回應覆蓋、恢復自動後花蓮涵蓋缺口提示、空ZIP收費群組手選、Quote明確0選擇。API導向本機讀取並攔截寫入及追蹤；非實機手機驗收。
+- [x] 建立實作文件 `docs/V389_REMOTE_DELIVERY_IMPLEMENTATION_AND_SETTINGS_INTEGRATION_2026-11-13.md` 與差異清單 `docs/V389_REMOTE_SETTINGS_INTEGRATION_DIFF_2026-11-13.md`，確認原八組價格／郵碼涵蓋／全部舊地名保留；整合快照161個選項包含保留別名，不是新收費範圍。
+- [x] 保存不推送main的本機完整checkpoint與測試／匯出證據；未Render部署、OTA、正式設定寫入、migration、APK/AAB或商店提交。
+- [ ] 待本次明確授權部署V389 Render及公開client雙runtime iOS＋Android production OTA；此發布不含正式收費範圍寫入、Android管理端OTA或新商店binary。
+
+### V389 正式發布授權（2026-11-13 11:25）
+- [x] 使用者確認部署 V389 Render 並發布公開 client runtime0.1.0／0.1.1 iOS＋Android production OTA；不含正式費率／郵碼範圍寫入、migration、Android管理端OTA、新APK/AAB或商店提交。
+- [ ] 保存已授權可部署checkpoint，驗證正式Render live／網站資產／API健康與日誌後發布兩組公開OTA，再逐平台核對實際production channel manifest及Hermes內容雜湊，回寫結果。

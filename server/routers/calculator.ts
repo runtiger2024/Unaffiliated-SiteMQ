@@ -3,8 +3,8 @@ import { TRPCError } from "@trpc/server";
 import { adminProcedure, createRateLimitedProcedure, publicProcedure, router } from "../_core/trpc";
 import { getSettingByKey, upsertSetting, createQuote, getQuoteById } from "../db";
 import { detectRemoteArea, detectByZipCode, getAllCities, getDistrictsByCity } from "@shared/remoteAreaDetector";
-import { DEFAULT_REMOTE_ZIPCODES } from "@shared/remoteAreaData";
-import type { RemoteAreaConfig } from "@shared/remoteAreaDetector";
+import { REMOTE_DELIVERY_DISCLAIMER, toLegacyRemoteAreas } from "@shared/remoteDeliveryConfig";
+import { loadRemoteDeliverySettings, saveRemoteDeliverySettings, remoteDeliveryUpdateSchema } from "../services/remoteDeliverySettings";
 import {
   DEFAULT_RATE_CONFIG,
   calculateSeaExpressItem as calculateConfiguredSeaExpressItem,
@@ -82,8 +82,8 @@ export const calculatorRouter = router({
     const ratesSetting = await getSettingByKey("rates_config");
     const rates = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
 
-    const [remoteAreasSetting, warehouseSetting, bankSetting, announcementSetting, furnitureConfigSetting, usageSetting, companyInfoSetting] = await Promise.all([
-      getSettingByKey("remote_areas"),
+    const [remoteDeliveryConfig, warehouseSetting, bankSetting, announcementSetting, furnitureConfigSetting, usageSetting, companyInfoSetting] = await Promise.all([
+      loadRemoteAreaConfig(),
       getSettingByKey("warehouse_info"),
       getSettingByKey("bank_info"),
       getSettingByKey("announcement"),
@@ -100,7 +100,9 @@ export const calculatorRouter = router({
     return {
       usageCount: BASELINE_USAGE + currentUsage,
       rates,
-      remoteAreas: parseSetting(remoteAreasSetting?.value, DEFAULT_REMOTE_AREAS),
+      remoteAreas: toLegacyRemoteAreas(remoteDeliveryConfig),
+      remoteDeliveryConfig,
+      remoteDeliveryDisclaimer: REMOTE_DELIVERY_DISCLAIMER,
       warehouseInfo: parseSetting(warehouseSetting?.value, DEFAULT_WAREHOUSE_INFO),
       bankInfo: parseSetting(bankSetting?.value, DEFAULT_BANK_INFO),
       announcement: toPublicHomeAnnouncement(announcementSetting?.value),
@@ -426,6 +428,11 @@ export const calculatorRouter = router({
     return loadRemoteAreaConfig();
   }),
 
+  // V389: both compatibility settings and audit are committed together.
+  updateRemoteAreaConfig: adminProcedure
+    .input(remoteDeliveryUpdateSchema)
+    .mutation(({ ctx, input }) => saveRemoteDeliverySettings(input, ctx.user)),
+
   // ─── 管理員：更新海快費率設定 ───
   updateSeaExpressRates: adminProcedure
     .input(z.object({
@@ -500,20 +507,6 @@ export const calculatorRouter = router({
 });
 
 // ─── Helper: 載入偏遠地區設定 ───
-async function loadRemoteAreaConfig(): Promise<RemoteAreaConfig> {
-  const setting = await getSettingByKey("remote_area_zipcodes");
-  if (setting?.value) {
-    const parsed = typeof setting.value === "string" ? JSON.parse(setting.value) : setting.value;
-    if (parsed?.zones && Array.isArray(parsed.zones)) {
-      return parsed as RemoteAreaConfig;
-    }
-  }
-  const zones = Object.entries(DEFAULT_REMOTE_ZIPCODES).map(([id, data]) => ({
-    id,
-    label: data.label,
-    level: data.level,
-    fee: data.fee,
-    zipCodes: data.zipCodes,
-  }));
-  return { zones };
+async function loadRemoteAreaConfig() {
+  return loadRemoteDeliverySettings(DEFAULT_REMOTE_AREAS);
 }

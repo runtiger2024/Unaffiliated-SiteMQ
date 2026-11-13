@@ -9,18 +9,15 @@ import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2,
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
+import { REMOTE_DELIVERY_DISCLAIMER, isRemoteResultUsable } from "@shared/remoteDeliveryConfig";
+import {
+  buildRemoteAreaUpdate, createAdminSavedDetectionGuard, initializeRemoteAreaEditor,
+  inspectRemoteAreaDraft, parseRemoteAreaZipCodes,
+  type RemoteAreaItem, type RemoteAreaEditorSnapshot,
+} from "./remoteDeliveryAdminAdapter";
 
 export default function AdminRates() {
   return <AdminDashboardLayout><AdminRatesContent /></AdminDashboardLayout>;
-}
-
-interface RemoteAreaItem {
-  id: string;
-  name: string;
-  fee: number;
-  areas: string[];
-  level: "normal" | "remote_1" | "remote_2" | "island";
-  zipCodes: string[];
 }
 
 interface CategoryRate {
@@ -80,13 +77,6 @@ interface RatesConfig {
 function AdminRatesContent() {
   const utils = trpc.useUtils();
   const { data: configData, isLoading } = trpc.calculator.config.useQuery();
-  const upsertSetting = trpc.admin.settings.upsert.useMutation({
-    onSuccess: () => {
-      toast.success("設定已儲存");
-      utils.calculator.config.invalidate();
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
   const updateSeaFreightMutation = trpc.calculator.updateSeaFreightRates.useMutation({
     onSuccess: () => {
       toast.success("海運費率與附加費規則已儲存");
@@ -133,9 +123,11 @@ function AdminRatesContent() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
 
   // ─── Remote Areas State ───
-  const [remoteAreas, setRemoteAreas] = useState<RemoteAreaItem[]>([
-    { id: "normal", name: "一般地區", fee: 0, areas: ["一般地區"], level: "normal", zipCodes: [] },
-  ]);
+  const [remoteAreas, setRemoteAreas] = useState<RemoteAreaItem[]>([]);
+  const [remoteSnapshot, setRemoteSnapshot] = useState<RemoteAreaEditorSnapshot | null>(null);
+  const [remoteDirty, setRemoteDirty] = useState(false);
+  const [remoteLoadError, setRemoteLoadError] = useState<string | null>(null);
+  const [remoteSaveError, setRemoteSaveError] = useState<string | null>(null);
 
   const [showAddArea, setShowAddArea] = useState(false);
   const [newAreaName, setNewAreaName] = useState("");
@@ -165,8 +157,102 @@ function AdminRatesContent() {
   const [testResult, setTestResult] = useState<any>(null);
   const [testDetecting, setTestDetecting] = useState(false);
   const testDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const testGuard = useRef(createAdminSavedDetectionGuard());
+  const [testError, setTestError] = useState<string | null>(null);
+  const [testedAddress, setTestedAddress] = useState("");
   const detectMutation = trpc.calculator.detectRemoteArea.useMutation();
-  const { data: remoteAreaConfig } = trpc.calculator.getRemoteAreaConfig.useQuery();
+  const remoteAreaQuery = trpc.calculator.getRemoteAreaConfig.useQuery();
+
+  const resetSavedTest = useCallback(() => {
+    testGuard.current.invalidate();
+    if (testDebounceRef.current) clearTimeout(testDebounceRef.current);
+    setTestResult(null);
+    setTestError(null);
+    setTestDetecting(false);
+    setTestedAddress("");
+  }, []);
+
+  const applyRemoteSnapshot = useCallback((raw: unknown) => {
+    const snapshot = initializeRemoteAreaEditor(raw);
+    setRemoteSnapshot(snapshot);
+    setRemoteAreas(snapshot.items);
+    setRemoteDirty(false);
+    setRemoteLoadError(null);
+    setRemoteSaveError(null);
+    resetSavedTest();
+  }, [resetSavedTest]);
+
+  const updateRemoteAreaMutation = trpc.calculator.updateRemoteAreaConfig.useMutation({
+    onSuccess: result => {
+      try {
+        applyRemoteSnapshot({ ...result.config, revision: result.revision });
+        toast.success("偏遠地區設定已儲存");
+      } catch (error) {
+        setRemoteLoadError(error instanceof Error ? error.message : "保存回應不完整，請重新載入。");
+      }
+      void utils.calculator.config.invalidate();
+      void utils.calculator.getRemoteAreaConfig.invalidate();
+    },
+    onError: error => {
+      setRemoteSaveError(error.data?.code === "CONFLICT"
+        ? `設定版本衝突：${error.message} 請按「重新載入」取得最新設定後，再核對並修改。`
+        : error.message);
+      toast.error(error.message);
+    },
+  });
+  const remoteReady = remoteSnapshot !== null && !remoteAreaQuery.isError && !remoteLoadError;
+  const remoteDraftStatus = inspectRemoteAreaDraft(remoteAreas);
+  const remoteWarnings = [...(remoteSnapshot?.warnings ?? []), ...remoteDraftStatus.warnings]
+    .filter((warning, index, all) => all.findIndex(other => other.code === warning.code
+      && other.zoneId === warning.zoneId && other.message === warning.message) === index);
+  const remoteBusy = !remoteReady || remoteAreaQuery.isFetching || updateRemoteAreaMutation.isPending;
+
+  useEffect(() => {
+    // Only the complete canonical query may initialize the editor, never config.remoteAreas.
+    if (remoteSnapshot === null && remoteAreaQuery.isSuccess) {
+      try { applyRemoteSnapshot(remoteAreaQuery.data); }
+      catch (error) { setRemoteLoadError(error instanceof Error ? error.message : "設定載入失敗"); }
+    }
+  }, [remoteAreaQuery.data, remoteAreaQuery.isSuccess, remoteSnapshot, applyRemoteSnapshot]);
+
+  useEffect(() => { resetSavedTest(); }, [remoteAreaQuery.dataUpdatedAt, resetSavedTest]);
+  useEffect(() => {
+    if (!remoteReady || remoteAreaQuery.isFetching) resetSavedTest();
+  }, [remoteReady, remoteAreaQuery.isFetching, resetSavedTest]);
+  useEffect(() => () => {
+    testGuard.current.invalidate();
+    if (testDebounceRef.current) clearTimeout(testDebounceRef.current);
+  }, []);
+
+  const reloadRemoteAreas = async () => {
+    if (remoteDirty && !window.confirm("重新載入將捨棄尚未儲存的地區草稿，是否繼續？")) return;
+    resetSavedTest();
+    const result = await remoteAreaQuery.refetch();
+    if (!result.isSuccess) return;
+    try { applyRemoteSnapshot(result.data); setShowAddArea(false); }
+    catch (error) { setRemoteLoadError(error instanceof Error ? error.message : "設定載入失敗"); }
+  };
+
+  const handleTestAddressChange = (address: string) => {
+    setTestAddress(address);
+    resetSavedTest();
+    if (!remoteReady || updateRemoteAreaMutation.isPending || !address.trim()) return;
+    const token = testGuard.current.begin();
+    setTestDetecting(true);
+    testDebounceRef.current = setTimeout(async () => {
+      try {
+        const result = await detectMutation.mutateAsync({ address: address.trim() });
+        if (!testGuard.current.isCurrent(token)) return;
+        setTestResult(result);
+        setTestedAddress(address.trim());
+      } catch (error) {
+        if (!testGuard.current.isCurrent(token)) return;
+        setTestError(error instanceof Error ? error.message : "已儲存設定測試失敗，請重試；不能視為免收派送費。");
+      } finally {
+        if (testGuard.current.isCurrent(token)) setTestDetecting(false);
+      }
+    }, 400);
+  };
 
   // ─── Ordered category keys ───
   const orderedKeys = rates.categoryOrder && rates.categoryOrder.length > 0
@@ -175,7 +261,6 @@ function AdminRatesContent() {
 
   // ─── Load from DB (only once on initial load) ───
   const hasLoadedRates = useRef(false);
-  const hasLoadedRemoteAreas = useRef(false);
 
   // Load sea express rates from DB once
   useEffect(() => {
@@ -216,38 +301,7 @@ function AdminRatesContent() {
         });
       }
     }
-    // Load remote area zipcode config (also only once)
-    if (!hasLoadedRemoteAreas.current) {
-      if (remoteAreaConfig?.zones) {
-        const items: RemoteAreaItem[] = remoteAreaConfig.zones.map((z: any) => ({
-          id: z.id,
-          name: z.label,
-          fee: z.fee,
-          areas: z.zipCodes.length > 0 ? [] : ["一般地區"],
-          level: z.level,
-          zipCodes: z.zipCodes,
-        }));
-        if (items.length > 0) {
-          hasLoadedRemoteAreas.current = true;
-          setRemoteAreas(items);
-        }
-      } else if (configData?.remoteAreas) {
-        const ra = configData.remoteAreas as Record<string, string[]>;
-        const items: RemoteAreaItem[] = Object.entries(ra).map(([fee, areas]) => ({
-          id: fee,
-          name: areas.join("/"),
-          fee: Number(fee),
-          areas,
-          level: "remote_1" as const,
-          zipCodes: [],
-        }));
-        if (items.length > 0) {
-          hasLoadedRemoteAreas.current = true;
-          setRemoteAreas(items);
-        }
-      }
-    }
-  }, [configData, remoteAreaConfig]);
+  }, [configData]);
 
   // ─── Save Handlers ───
   const handleSaveRates = () => {
@@ -255,22 +309,17 @@ function AdminRatesContent() {
   };
 
   const handleSaveRemoteAreas = () => {
-    // Save old format for backward compat
-    const remoteAreasObj: Record<string, string[]> = {};
-    remoteAreas.forEach((item) => {
-      remoteAreasObj[String(item.fee)] = item.areas.length > 0 ? item.areas : [item.name];
-    });
-    upsertSetting.mutate({ key: "remote_areas", value: remoteAreasObj, category: "shipping" });
-
-    // Save new zipcode-based config
-    const zones = remoteAreas.map((item) => ({
-      id: item.id,
-      label: item.name,
-      level: item.level,
-      fee: item.fee,
-      zipCodes: item.zipCodes,
-    }));
-    upsertSetting.mutate({ key: "remote_area_zipcodes", value: { zones }, category: "shipping" });
+    if (remoteBusy || showAddArea) return;
+    try {
+      const payload = buildRemoteAreaUpdate(remoteAreas, remoteSnapshot?.revision, remoteReady);
+      setRemoteSaveError(null);
+      resetSavedTest();
+      updateRemoteAreaMutation.mutate(payload);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "地區設定驗證失敗";
+      setRemoteSaveError(message);
+      toast.error(message);
+    }
   };
 
   // ─── Category Rate Update (inline) ───
@@ -424,25 +473,33 @@ function AdminRatesContent() {
 
   // ─── Remote Area CRUD ───
   const handleAddArea = () => {
+    if (remoteBusy) return;
     if (!newAreaName.trim()) { toast.error("請輸入地區名稱"); return; }
     const areas = newAreaLocations.split(/[,，、\n]/).map(s => s.trim()).filter(Boolean);
-    const zipCodes = newAreaZipCodes.split(/[,，、\n\s]/).map(s => s.trim()).filter(s => /^\d{3}$/.test(s));
-    const id = editingAreaId || `custom_${Date.now()}`;
+    const zipCodes = parseRemoteAreaZipCodes(newAreaZipCodes);
+    const id = editingAreaId || `custom_${globalThis.crypto.randomUUID()}`;
 
     const newItem: RemoteAreaItem = {
       id,
-      name: newAreaName,
+      name: newAreaName.trim(),
       fee: newAreaFee,
       areas,
       level: newAreaLevel,
       zipCodes,
     };
 
-    if (editingAreaId) {
-      setRemoteAreas(prev => prev.map(a => a.id === editingAreaId ? newItem : a));
-    } else {
-      setRemoteAreas(prev => [...prev, newItem]);
+    const items = editingAreaId
+      ? remoteAreas.map(item => item.id === editingAreaId ? newItem : item)
+      : [...remoteAreas, newItem];
+    try { buildRemoteAreaUpdate(items, remoteSnapshot?.revision, remoteReady); }
+    catch (error) {
+      toast.error(error instanceof Error ? error.message : "地區設定驗證失敗");
+      return;
     }
+    setRemoteAreas(items);
+    setRemoteDirty(true);
+    setRemoteSaveError(null);
+    resetSavedTest();
     setShowAddArea(false);
     setNewAreaName("");
     setNewAreaFee(0);
@@ -453,6 +510,7 @@ function AdminRatesContent() {
   };
 
   const handleEditArea = (item: RemoteAreaItem) => {
+    if (remoteBusy) return;
     setEditingAreaId(item.id);
     setNewAreaName(item.name);
     setNewAreaFee(item.fee);
@@ -463,7 +521,13 @@ function AdminRatesContent() {
   };
 
   const handleDeleteArea = (id: string) => {
+    if (remoteBusy) return;
+    const item = remoteAreas.find(area => area.id === id);
+    if (!item || !window.confirm(`確定從草稿刪除「${item.name}」？需儲存地區才會生效。`)) return;
     setRemoteAreas(prev => prev.filter(a => a.id !== id));
+    setRemoteDirty(true);
+    setRemoteSaveError(null);
+    resetSavedTest();
   };
 
   if (isLoading) {
@@ -749,19 +813,46 @@ function AdminRatesContent() {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4" /> 偏遠地區派送費</CardTitle>
-              <CardDescription className="text-xs mt-1">依配送地區收取額外派送費用（每立方米），系統根據郵遞區號自動判別偏遠地區</CardDescription>
+              <CardDescription className="text-xs mt-1">依配送地區收取額外派送費用（每立方米）；只依已確認郵碼自動判別，不從地名推算涵蓋範圍。</CardDescription>
             </div>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => { setEditingAreaId(null); setNewAreaName(""); setNewAreaFee(0); setNewAreaLocations(""); setNewAreaLevel("remote_1"); setNewAreaZipCodes(""); setShowAddArea(true); }} className="gap-1.5">
+            <div className="flex gap-2 flex-wrap justify-end">
+              <Button variant="outline" size="sm" onClick={reloadRemoteAreas} disabled={remoteAreaQuery.isFetching || updateRemoteAreaMutation.isPending}>重新載入</Button>
+              <Button variant="outline" size="sm" disabled={remoteBusy} onClick={() => { setEditingAreaId(null); setNewAreaName(""); setNewAreaFee(0); setNewAreaLocations(""); setNewAreaLevel("remote_1"); setNewAreaZipCodes(""); setShowAddArea(true); }} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" /> 新增地區
               </Button>
-              <Button onClick={handleSaveRemoteAreas} disabled={upsertSetting.isPending} size="sm" className="gap-1.5">
-                {upsertSetting.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存地區
+              <Button onClick={handleSaveRemoteAreas} disabled={remoteBusy || showAddArea || !!remoteDraftStatus.error} size="sm" className="gap-1.5">
+                {updateRemoteAreaMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存地區
               </Button>
             </div>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          <p className="text-xs text-muted-foreground">{REMOTE_DELIVERY_DISCLAIMER}</p>
+          {remoteAreaQuery.isLoading && <p role="status" className="text-sm text-muted-foreground">正在載入完整地區設定，載入成功前不能編輯或保存。</p>}
+          {(remoteAreaQuery.isError || remoteLoadError) && (
+            <div role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+              <p>偏遠地區設定載入失敗，禁止保存；不會使用預設值覆蓋已儲存設定。</p>
+              <p className="mt-1 text-xs">{remoteLoadError || remoteAreaQuery.error?.message}</p>
+              <p className="mt-1 text-xs">請重新載入。尚未儲存的草稿不會自動覆蓋。</p>
+            </div>
+          )}
+          {remoteReady && <p className="text-xs text-muted-foreground">{remoteDirty ? "尚未儲存的地區草稿" : "已載入已儲存設定"}；同價群組仍保留各自 ID、名稱、地名和郵碼。新增／編輯後需按「儲存地區」才會生效。</p>}
+          {showAddArea && <p role="status" className="text-xs text-amber-700">地區編輯視窗尚未套用，請先更新或取消，再儲存地區。</p>}
+          {remoteWarnings.length > 0 && (
+            <div role="alert" className="rounded border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 space-y-1">
+              <p className="font-semibold">設定警告／待營運確認（保留現有費率與範圍）</p>
+              <p>包含載入時既有警告及草稿驗證。草稿尚未生效；已儲存設定的警告會在保存成功或重新載入後更新。</p>
+              {remoteWarnings.map((warning, index) => <p key={`${warning.code}-${warning.zoneId ?? "all"}-${index}`}>
+                {warning.zoneId && <span className="font-mono">[{warning.zoneId}] </span>}{warning.message}
+              </p>)}
+            </div>
+          )}
+          {remoteReady && remoteDraftStatus.error && <p role="alert" className="text-sm text-destructive">草稿不能保存：{remoteDraftStatus.error}</p>}
+          {remoteSaveError && <div role="alert" className="rounded border border-destructive/30 p-3 text-sm text-destructive">
+            <p>地區設定未儲存：{remoteSaveError}</p>
+            <p className="mt-1 text-xs">草稿已保留。若版本已變更，請重新載入並核對差異，不要直接覆寫他人的設定。</p>
+          </div>}
+          <p className="text-xs text-amber-700">空郵碼收費群組可保留並儲存，但僅供手動選擇／人工確認，不是一般地區。多義地名、香山／300、陽明山、梨山、宜蘭其他地區與全縣例外，請先確認範圍；系統不會推測或自動補郵碼。</p>
           {/* 地區列表 */}
           <div className="space-y-2">
             {remoteAreas.map((item) => (
@@ -770,7 +861,7 @@ function AdminRatesContent() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-sm">{item.name}</span>
                     <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-mono font-semibold ${item.fee === 0 ? "bg-emerald-100 text-emerald-700" : item.fee >= 5000 ? "bg-red-100 text-red-700" : item.fee >= 3000 ? "bg-amber-100 text-amber-700" : "bg-blue-100 text-blue-700"}`}>
-                      {item.fee === 0 ? "免費" : `+NT$${item.fee.toLocaleString()}/方`}
+                      {item.fee === 0 ? "設定費率 NT$0/方" : `+NT$${item.fee.toLocaleString()}/方`}
                     </span>
                     {item.zipCodes && item.zipCodes.length > 0 && (
                       <span className="text-xs text-muted-foreground bg-muted px-1.5 py-0.5 rounded">
@@ -778,6 +869,9 @@ function AdminRatesContent() {
                       </span>
                     )}
                   </div>
+                  <p className="text-[10px] font-mono text-muted-foreground mt-1">ID：{item.id}</p>
+                  {item.areas.length > 0 && <p className="text-xs text-muted-foreground mt-1">包含地名：{item.areas.join("、")}</p>}
+                  {item.fee > 0 && item.zipCodes.length === 0 && <p className="text-xs text-amber-700 mt-1">僅供手動選擇／人工確認：尚無已確認郵碼涵蓋，仍保留此收費群組。</p>}
                   {item.zipCodes && item.zipCodes.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1.5">
                       {item.zipCodes.slice(0, 15).map((zip, i) => (
@@ -790,11 +884,11 @@ function AdminRatesContent() {
                   )}
                 </div>
                 <div className="flex gap-1 shrink-0">
-                  <Button variant="ghost" size="sm" onClick={() => handleEditArea(item)} className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground">
+                  <Button variant="ghost" size="sm" disabled={remoteBusy} aria-label={`編輯 ${item.name}`} onClick={() => handleEditArea(item)} className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground">
                     <Settings2 className="h-3.5 w-3.5" />
                   </Button>
                   {item.fee !== 0 && (
-                    <Button variant="ghost" size="sm" onClick={() => handleDeleteArea(item.id)} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive">
+                    <Button variant="ghost" size="sm" disabled={remoteBusy} aria-label={`刪除 ${item.name}`} onClick={() => handleDeleteArea(item.id)} className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
                   )}
@@ -807,26 +901,16 @@ function AdminRatesContent() {
           <div className="border-t pt-4">
             <Label className="text-sm font-medium flex items-center gap-1.5 mb-2">
               <Search className="h-3.5 w-3.5" />
-              地址判別測試
+              地址判別測試（已儲存設定）
             </Label>
-            <p className="text-xs text-muted-foreground mb-2">輸入地址測試自動判別結果，確認設定是否正確</p>
+            <p className="text-xs text-muted-foreground mb-2">此測試只讀伺服器目前已儲存設定，不套用本頁尚未儲存的草稿。需先儲存地區，才可驗證變更；未知或待確認結果不能視為免收派送費。</p>
+            {remoteDirty && <p className="text-xs text-amber-700 mb-2">目前有未儲存草稿，以下結果仍是已儲存設定。</p>}
             <div className="relative">
               <Input
                 value={testAddress}
-                onChange={(e) => {
-                  const addr = e.target.value;
-                  setTestAddress(addr);
-                  if (testDebounceRef.current) clearTimeout(testDebounceRef.current);
-                  if (addr.length < 2) { setTestResult(null); return; }
-                  testDebounceRef.current = setTimeout(async () => {
-                    setTestDetecting(true);
-                    try {
-                      const result = await detectMutation.mutateAsync({ address: addr });
-                      setTestResult(result);
-                    } catch { setTestResult(null); }
-                    finally { setTestDetecting(false); }
-                  }, 400);
-                }}
+                disabled={remoteBusy}
+                aria-label="以已儲存設定測試地址"
+                onChange={(e) => handleTestAddressChange(e.target.value)}
                 placeholder="輸入地址測試，例如：974 或 花蓮縣壽豐鄉..."
                 className="pr-10"
               />
@@ -836,9 +920,11 @@ function AdminRatesContent() {
                 <Search className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               )}
             </div>
-            {testResult && testResult.matchMethod !== "none" && (
+            {testError && <p role="alert" className="text-xs text-destructive mt-2">已儲存設定測試失敗：{testError}；不能視為免收派送費。</p>}
+            {testResult && (
               <div className="mt-2 space-y-2">
-                <RemoteAreaBadge
+                <p className="text-xs text-muted-foreground">已儲存設定測試地址：{testedAddress}</p>
+                {isRemoteResultUsable(testResult) ? <RemoteAreaBadge
                   isRemote={testResult.isRemote}
                   level={testResult.level}
                   label={testResult.label}
@@ -846,9 +932,10 @@ function AdminRatesContent() {
                   matchedCity={testResult.matchedCity}
                   matchedDistrict={testResult.matchedDistrict}
                   confidence={testResult.confidence}
-                />
+                /> : <p role="alert" className="text-sm text-amber-700">需要人工確認，不能判為一般地區或免收派送費。{testResult.reason || "請補充完整縣市行政區，或核對設定涵蓋範圍。"}</p>}
                 <div className="text-xs text-muted-foreground bg-muted/50 rounded p-2 space-y-0.5">
-                  <p>判別方式：{testResult.matchMethod === "zipcode" ? "郵遞區號比對" : testResult.matchMethod === "address_parse" ? "地址解析" : "模糊匹配"}</p>
+                  <p>判別方式：{testResult.matchMethod === "zipcode" ? "郵遞區號比對" : testResult.matchMethod === "address_parse" ? "地址解析" : testResult.matchMethod === "fuzzy" ? "模糊匹配" : "未匹配"}</p>
+                  {testResult.resolutionStatus && <p>狀態：{({ matched: "已匹配", unresolved: "未能辨識", ambiguous: "多義，需補充縣市", conflict: "地址與郵碼矛盾", config_gap: "設定涵蓋待確認" } as Record<string, string>)[testResult.resolutionStatus] || "待確認"}</p>}
                   {testResult.matchedZipCode && <p>匹配郵遞區號：{testResult.matchedZipCode}</p>}
                   <p>信心度：{testResult.confidence === "high" ? "高" : testResult.confidence === "medium" ? "中" : "低"}</p>
                 </div>
@@ -1188,6 +1275,7 @@ function AdminRatesContent() {
                 <Label>偏遠等級</Label>
                 <select
                   value={newAreaLevel}
+                  disabled={remoteBusy}
                   onChange={(e) => setNewAreaLevel(e.target.value as "normal" | "remote_1" | "remote_2" | "island")}
                   className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
@@ -1201,16 +1289,17 @@ function AdminRatesContent() {
                 <Label>派送費（TWD/方）</Label>
                 <div className="relative mt-1">
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
-                  <Input type="number" value={newAreaFee} onChange={(e) => setNewAreaFee(Number(e.target.value))} className="pl-10" placeholder="2000" />
+                  <Input type="number" min={0} disabled={remoteBusy} value={Number.isNaN(newAreaFee) ? "" : newAreaFee} onChange={(e) => setNewAreaFee(e.target.value === "" ? NaN : Number(e.target.value))} className="pl-10" placeholder="2000" />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/方</span>
                 </div>
               </div>
             </div>
             <div>
               <Label>郵遞區號（用於自動判別）</Label>
-              <p className="text-xs text-muted-foreground mt-0.5 mb-1">輸入 3 碼郵遞區號，用逗號、空格或換行分隔</p>
+              <p className="text-xs text-muted-foreground mt-0.5 mb-1">輸入已確認的有效 3 碼郵遞區號，用逗號、空格或換行分隔。格式錯誤、組內或跨組重複都不能保存，不會自動移除錯字。</p>
               <textarea
                 value={newAreaZipCodes}
+                disabled={remoteBusy}
                 onChange={(e) => setNewAreaZipCodes(e.target.value)}
                 placeholder="例如：972, 974, 975, 976"
                 rows={3}
@@ -1218,15 +1307,17 @@ function AdminRatesContent() {
               />
               {newAreaZipCodes && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  已輸入 {newAreaZipCodes.split(/[,，、\n\s]/).filter(s => /^\d{3}$/.test(s.trim())).length} 個有效郵遞區號
+                  已輸入 {parseRemoteAreaZipCodes(newAreaZipCodes).length} 筆郵碼；更新時會驗證格式、有效郵碼及重複情形。
                 </p>
               )}
+              {newAreaFee > 0 && parseRemoteAreaZipCodes(newAreaZipCodes).length === 0 && <p className="text-xs text-amber-700 mt-1">可保留空郵碼並儲存此收費群組，但僅供手動選擇／人工確認，不是一般地區；不會從下方地名自動補郵碼。</p>}
             </div>
             <div>
-              <Label>包含地區名稱（選填，用於顯示）</Label>
-              <p className="text-xs text-muted-foreground mt-0.5 mb-1">多個地區請用逗號、頓號或換行分隔</p>
+              <Label>包含地區名稱（保留逐項手動選擇地名）</Label>
+              <p className="text-xs text-muted-foreground mt-0.5 mb-1">多個地區請用逗號、頓號或換行分隔。群組名稱只作標籤，不會取代這些地名或拆斜線推算郵碼。</p>
               <textarea
                 value={newAreaLocations}
+                disabled={remoteBusy}
                 onChange={(e) => setNewAreaLocations(e.target.value)}
                 placeholder="例如：花蓮市、吉安鄉、新城鄉"
                 rows={2}
@@ -1236,7 +1327,7 @@ function AdminRatesContent() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowAddArea(false)}>取消</Button>
-            <Button onClick={handleAddArea}>{editingAreaId ? "更新" : "新增"}</Button>
+            <Button disabled={remoteBusy} onClick={handleAddArea}>{editingAreaId ? "更新草稿" : "新增至草稿"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

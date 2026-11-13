@@ -25,7 +25,7 @@ import { shipmentsRouter } from "./shipments";
 import { lineBroadcastRouter } from "./line";
 import { dataOpsRouter } from "./dataOps";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
-
+import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
   listAllTransactions, getTransactionById, updateTransaction, approveWalletTransaction,
@@ -156,6 +156,7 @@ export const adminRouter = router({
       .input(z.object({ key: z.string().min(1), value: z.any(), category: z.string().optional(), group: z.string().optional(), type: z.string().optional(), description: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
+        assertUnifiedRemoteSettingsWrite(key);
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
           : value;
