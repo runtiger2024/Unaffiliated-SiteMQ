@@ -3913,7 +3913,7 @@
 - [x] 保存不推送main的本機文件checkpoint，避免未授權Render autoDeploy；未變更正式收費設定、資料庫、OTA或商店binary。
 - [x] 使用者於10:42授權後完成V389-A與設定整合：安全匹配、iOS／Android手選、手選優先、未知不可零費試算、報價／PDF版本防護及全文提醒；本次及相依Vitest、TypeScript、production build、雙runtime四組Hermes驗證通過。
 - [ ] 正式收費範圍／特殊地區優先序需先給差異清單並取得營運確認；不能自行回填預設、猜測空群組郵碼或擴大整個縣市收費。
-- [ ] Render、公開client雙runtime production OTA與任何正式設定寫入須另取本次明確授權，先前V388授權不延伸。
+- [x] 2026-11-13 11:25已另取得並執行V389 Render與公開client雙runtime production OTA授權；正式費率／範圍寫入仍不在本次授權內。
 
 ## V389-A 與設定整合實作完成（2026-11-13）
 
@@ -3925,8 +3925,11 @@
 - [x] 本機窄螢幕瀏覽器5流程通過：提醒可見、手選0不被竹南晚回應覆蓋、恢復自動後花蓮涵蓋缺口提示、空ZIP收費群組手選、Quote明確0選擇。API導向本機讀取並攔截寫入及追蹤；非實機手機驗收。
 - [x] 建立實作文件 `docs/V389_REMOTE_DELIVERY_IMPLEMENTATION_AND_SETTINGS_INTEGRATION_2026-11-13.md` 與差異清單 `docs/V389_REMOTE_SETTINGS_INTEGRATION_DIFF_2026-11-13.md`，確認原八組價格／郵碼涵蓋／全部舊地名保留；整合快照161個選項包含保留別名，不是新收費範圍。
 - [x] 保存不推送main的本機完整checkpoint與測試／匯出證據；未Render部署、OTA、正式設定寫入、migration、APK/AAB或商店提交。
-- [ ] 待本次明確授權部署V389 Render及公開client雙runtime iOS＋Android production OTA；此發布不含正式收費範圍寫入、Android管理端OTA或新商店binary。
+- [x] 本次明確授權的V389 Render與公開client雙runtime iOS＋Android production OTA已完成；不含正式收費範圍寫入、Android管理端OTA或新商店binary。
 
 ### V389 正式發布授權（2026-11-13 11:25）
 - [x] 使用者確認部署 V389 Render 並發布公開 client runtime0.1.0／0.1.1 iOS＋Android production OTA；不含正式費率／郵碼範圍寫入、migration、Android管理端OTA、新APK/AAB或商店提交。
-- [ ] 保存已授權可部署checkpoint，驗證正式Render live／網站資產／API健康與日誌後發布兩組公開OTA，再逐平台核對實際production channel manifest及Hermes內容雜湊，回寫結果。
+- [x] 可部署checkpoint `a24d796d4bfad32ba014c1d893f95e57384bc44d` 經Render autoDeploy為 `dep-dbr88hm8bjmc73bgarg0`，11:31:50 live；網站首頁／dashboard／API health 200 production，新版main/shared提醒資產與七組正式只讀地址結果已核對，error應用日誌為空。
+- [x] 公開client production OTA：runtime0.1.0 group `98053d0f-f858-438a-bb1d-5f8af3a9bb50`（Android `01a1d2f9-733d-7323-8a62-f402f416a742`、iOS `01a1d2f9-733d-7448-8ca7-ab51a5168b9d`）；runtime0.1.1 group `51430060-fcfd-43d3-b900-574f3e55a604`（Android `01a1d2fb-1c15-7217-b438-a02f56d38cd3`、iOS `01a1d2fb-1c15-78ea-96f6-7ccf7cc91f9a`）。
+- [x] 四個遠端更新皆production、正確runtime/platform、非rollback；channelActive只映射production，protocol1實際manifest updateID、SHA-256與assetkey對上本次EAS Hermes。正式API／stagingfalse變數已編譯，來源0.1.1還原、發布後TS／diff通過。
+- [x] 兩次只讀DB偏遠設定hash與updatedAt相同且早於部署：remote_areas `11333020d060487fd59b2d05baf70a5d`、remote_area_zipcodes `7436a8334e7f96732e85896f9ec826f0`，時間 `2026-11-13T02:19:34.927Z`；本次未正式設定寫入、migration、管理端OTA或商店binary。實作／發布文件已回寫。

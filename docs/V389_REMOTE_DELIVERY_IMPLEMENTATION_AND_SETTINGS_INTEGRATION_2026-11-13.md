@@ -1,7 +1,7 @@
 # V389 偏遠派送費：安全匹配、App 手選與設定整合實作
 
 日期：2026-11-13（台灣時間）  
-狀態：V389-A 與設定整合程式已完成，本機驗證通過；尚未部署 Render、發布 OTA 或寫入正式收費設定。
+狀態：V389-A 與設定整合程式已完成，Render 與公開 client 雙 runtime iOS＋Android production OTA 已正式發布並核對；沒有寫入正式收費設定。
 
 ## 一、已完成的客戶端行為
 
@@ -84,8 +84,33 @@ App 新增可搜尋的手選視窗與 FlatList，保留既有多分箱、尺寸�
 
 公開 App：`app/calculator.tsx`、`src/api/client.ts` 的 calculator 型別、`src/calculator/remoteDeliveryConfig.ts`、`remoteDeliveryState.ts` 與 V389 測試。未修改 app.json 的最終來源設定、原生權限、商店 binary 或 Android 管理端。
 
-## 六、尚未發布與 checkpoint
+## 六、授權與 checkpoint 紀錄
 
-實作期間先保存不推送主線的本機 checkpoint（完整本次檔案、patch、測試及匯出證據），避免未授權的 Render autoDeploy。使用者於 2026-11-13 11:25 明確確認部署 V389 Render 並發布公開 client 雙 runtime iOS＋Android production OTA；接下來保存可部署 checkpoint 並驗證正式結果。
+實作期間先保存不推送主線的本機 checkpoint（完整本次檔案、patch、測試及匯出證據），避免未授權的 Render autoDeploy。使用者於 2026-11-13 11:25 明確確認部署 V389 Render 並發布公開 client 雙 runtime iOS＋Android production OTA；隨後已保存可部署 checkpoint 並完成正式結果核對。
 
-本次已授權發布固定正式 API／staging=false，在 Render 正式健康驗證後發布 runtime 0.1.0／0.1.1 iOS＋Android `production` OTA；不包含正式費率／郵碼範圍寫入、migration、Android 管理端 OTA、APK/AAB 建置或商店提交。尚未完成發布，實際結果將另行回寫。
+本次發布已依此授權完成，固定正式 API／staging=false，先確認 Render live 與正式健康後才發布 runtime 0.1.0／0.1.1 iOS＋Android `production` OTA；不包含正式費率／郵碼範圍寫入、migration、Android 管理端 OTA、APK/AAB 建置或商店提交。
+
+## 七、正式發布結果（2026-11-13）
+
+### Render 與正式驗證
+
+checkpoint `a24d796d4bfad32ba014c1d893f95e57384bc44d` 由既有 main 自動部署為 `dep-dbr88hm8bjmc73bgarg0`，於 11:31:50 台灣時間完成 live。正式首頁、dashboard 與 API health 均 HTTP 200，health 的環境為 production；部署後 application error 等級日誌查詢為空。
+
+實際 main 資產 `/assets/index-C45JcZeu.js` 與懶載入共用提醒 chunk 已唯讀核對包含本次全文提醒。正式 API 再次測得竹南／苗栗縣竹南／竹南鎮／350 均為 matched、NT$2,000／CBM 且不需補確認；中正區為 ambiguous、台北市竹南路1號為 unresolved、花蓮縣壽豐鄉為 config_gap，均要求確認而非默認免費。最初網站資產核對腳本漏抓 Vite 相對 assets 路徑而停在 OTA 前，修正查找後正式核對通過；沒有因此修改產品或重複發布。
+
+### 公開 client OTA
+
+| Runtime | 平台 | Update ID | Group ID |
+|---|---|---|---|
+| 0.1.0 | Android | `01a1d2f9-733d-7323-8a62-f402f416a742` | `98053d0f-f858-438a-bb1d-5f8af3a9bb50` |
+| 0.1.0 | iOS | `01a1d2f9-733d-7448-8ca7-ab51a5168b9d` | `98053d0f-f858-438a-bb1d-5f8af3a9bb50` |
+| 0.1.1 | Android | `01a1d2fb-1c15-7217-b438-a02f56d38cd3` | `51430060-fcfd-43d3-b900-574f3e55a604` |
+| 0.1.1 | iOS | `01a1d2fb-1c15-78ea-96f6-7ccf7cc91f9a` | `51430060-fcfd-43d3-b900-574f3e55a604` |
+
+四個更新皆遠端核對為 production branch、runtime／平台正確、非 rollback；production channel Active 且只映射 production。逐 runtime／平台讀取實際 channel protocol 1 manifest，確認服務的 update ID；launchAsset SHA-256及asset key與本次 EAS bundle一致，並確認正式 API 字串以及 EXPO_PUBLIC_API_BASE_URL／EXPO_PUBLIC_STAGING_MODE 已編譯而非留待未知環境。來源 version0.1.1／appVersion 已還原，發布後 TypeScript 與 diff check 通過。OTA 依既有 binary 載入機制套用，不需重新送審本次 JS 更新。
+
+### 正式設定保持不變
+
+發布期間兩次只讀 PostgreSQL 查詢得到相同內容雜湊與時間：`remote_areas` hash `11333020d060487fd59b2d05baf70a5d`，`remote_area_zipcodes` hash `7436a8334e7f96732e85896f9ec826f0`；兩筆 updatedAt 都是 `2026-11-13T02:19:34.927Z`，早於本次部署啟動 `03:30:14.693Z`。這確認本次程式部署與 OTA 沒有重寫正式費率或郵碼範圍。
+
+設定整合的相容讀取已生效，後台統一保存入口可用；尚未自動填補特殊範圍的空郵碼。後續營運補齊涵蓋仍需確認範圍並另行授權，不在本次已完成發布中。
