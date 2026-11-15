@@ -3968,3 +3968,4 @@
 - [ ] 保存已授權checkpoint並確認V392 Render live、健康及日誌。
 - [ ] revision仍等基線時匯入八組完整草稿並單次統一保存；重新逐碼／細地址／八組費率及其他費率不變核對。
 - [ ] 依序發布公開client雙runtime production OTA，四platform/runtime實際manifest ID／hash／Hermes遠端核對後回寫紀錄及最終checkpoint。
+- [x] 正式完整JSON匯入時發現文字框自動增高遮住按鈕，尚未正式保存；安全關閉並只限制匯入框／視窗尺寸，追加防回歸後網站14檔507項、TypeScript／build／diff通過，草稿及手機來源未變。

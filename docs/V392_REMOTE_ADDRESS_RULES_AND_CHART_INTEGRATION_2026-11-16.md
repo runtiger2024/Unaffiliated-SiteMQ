@@ -44,3 +44,9 @@
 本機430px隔離圖表fixture互動6流程通過：固定提醒、水里1,800、局部手選待確認、手選不被晚回應覆蓋、完整陽明山不誤當免收、Quote金山4,500起。沒有在互動測試中建立報價或保存設定；不是實機手機驗收。
 
 使用者00:05已授權V392 Render、公開client0.1.0／0.1.1 iOS＋Android production OTA與統一偏遠設定更新。不含migration、Android管理端OTA、APK/AAB、商店送審或新增付費資源。正式保存前重查版本，若不符停止，不覆蓋其他管理員更新。
+
+## 正式匯入視窗驗收修正
+
+首個V392程式部署已於01:35 live，正式API健康且舊設定版本未變。正式後台貼入完整8,065字元JSON後，通用文字框的field-sizing-content將視窗撐高，驗證按鈕不可見；當時没有按正式保存，已安全關閉。只在本匯入文字框指定field-sizing-fixed、256px上下限與內捲動，並限制視窗85vh可捲動；不修改其他文字框、規則、郵碼、價格或公開App。
+
+新增一項防回歸，網站相依14檔共507項、TypeScript、production build及diff check通過。後續仍採用同一完整草稿、同一expectedRevision，只有一次「儲存地區」正式更新。

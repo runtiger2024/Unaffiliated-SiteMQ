@@ -1310,11 +1310,11 @@ function AdminRatesContent() {
       </Dialog>
 
       <Dialog open={showRemoteImport} onOpenChange={setShowRemoteImport}>
-        <DialogContent className="max-w-3xl">
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>匯入完整偏遠地區設定</DialogTitle></DialogHeader>
           <p className="text-sm text-amber-800">將取代本頁偏遠設定草稿，不會立即修改正式資料。必須含目前expectedRevision、完整zones與規則確認欄位；核對全部群組後再按「儲存地區」。不會更改貨物品類或其他費率。</p>
           <Label htmlFor="remote-import-json">完整地區JSON</Label>
-          <Textarea id="remote-import-json" value={remoteImportText} onChange={event => setRemoteImportText(event.target.value)} disabled={remoteBusy} maxLength={200000} className="min-h-64 font-mono text-xs" />
+          <Textarea id="remote-import-json" value={remoteImportText} onChange={event => setRemoteImportText(event.target.value)} disabled={remoteBusy} maxLength={200000} className="field-sizing-fixed h-64 min-h-64 max-h-64 overflow-y-auto font-mono text-xs" />
           {remoteImportError && <p role="alert" className="text-sm text-destructive">{remoteImportError}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowRemoteImport(false)}>取消匯入</Button>
