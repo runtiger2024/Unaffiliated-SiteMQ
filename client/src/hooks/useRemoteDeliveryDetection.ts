@@ -25,6 +25,12 @@ export function useRemoteDeliveryDetection(address: string, configBinding = "") 
     const timer = setTimeout(async () => {
       try {
         const result = await detectRef.current({ address });
+        let expectedRevision: unknown;
+        try { expectedRevision = JSON.parse(configBinding)?.revision; } catch { /* legacy caller has no config snapshot */ }
+        if (typeof expectedRevision === "string" && result.configRevision && result.configRevision !== expectedRevision) {
+          if (guard.isCurrent(token)) setState({ token, status: "error", result: null });
+          return;
+        }
         if (guard.isCurrent(token)) setState({ token, status: "success", result });
       } catch {
         if (guard.isCurrent(token)) setState({ token, status: "error", result: null });

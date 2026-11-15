@@ -1,0 +1,22 @@
+import { describe,it,expect } from 'vitest';
+import fs from 'node:fs';
+import {importRemoteDeliveryDraft} from '../client/src/pages/admin/remoteDeliveryImport';
+import {initializeRemoteAreaEditor} from '../client/src/pages/admin/remoteAddressRulesAdmin';
+const revision='a'.repeat(64);
+const zone={id:'1800',label:'水里',level:'remote_1',fee:1800,zipCodes:['553'],areas:['南投縣水里鄉']};
+const current=()=>initializeRemoteAreaEditor({version:2,warnings:[],zones:[zone],revision,addressRuleSupport:1});
+const payload=()=>({zones:[zone],expectedRevision:revision,acknowledgeAddressRules:true,coveragePolicy:'confirmed_only'});
+describe('V392 version-bound remote draft import',()=>{
+ it('retains exact rates, policy, version and support without mutating source snapshot',()=>{const before=current();const clone=JSON.stringify(before);const next=importRemoteDeliveryDraft(JSON.stringify(payload()),before);expect(next.items[0].fee).toBe(1800);expect(next.coveragePolicy).toBe('confirmed_only');expect(next.revision).toBe(revision);expect(next.addressRuleSupport).toBe(1);expect(JSON.stringify(before)).toBe(clone);});
+ it('requires loaded snapshot',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify(payload()),null)).toThrow('載入'));
+ it('requires server capability',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify(payload()),{...current(),addressRuleSupport:undefined})).toThrow('載入'));
+ it('rejects stale version',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify({...payload(),expectedRevision:'b'.repeat(64)}),current())).toThrow('版本'));
+ it('rejects missing version',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify({...payload(),expectedRevision:undefined}),current())).toThrow('版本'));
+ it('requires explicit rule acknowledgement',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify({...payload(),acknowledgeAddressRules:false}),current())).toThrow('明確'));
+ it('rejects unrelated rates',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify({...payload(),categories:{}}),current())).toThrow('非地區'));
+ it('rejects invalid postal code',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify({...payload(),zones:[{...zone,zipCodes:['xyz']}]}),current())).toThrow());
+ it('rejects invalid policy',()=>expect(()=>importRemoteDeliveryDraft(JSON.stringify({...payload(),coveragePolicy:'unrestricted'}),current())).toThrow());
+ it('rejects bad JSON, array and oversized content',()=>{for(const text of ['{','[]','x'.repeat(200001)])expect(()=>importRemoteDeliveryDraft(text,current())).toThrow();});
+ it('reloaded snapshot preserves coverage policy',()=>expect(initializeRemoteAreaEditor({...payload(),version:2,warnings:[],revision,addressRuleSupport:1}).coveragePolicy).toBe('confirmed_only'));
+ it('UI applies only a draft and submits policy through existing transaction RPC',()=>{const source=fs.readFileSync(new URL('../client/src/pages/admin/AdminRates.tsx',import.meta.url),'utf8');const handler=source.slice(source.indexOf('const handleImportRemoteDraft'),source.indexOf('const handleSaveRemoteAreas'));expect(handler).toContain('setRemoteDirty(true)');expect(handler).not.toContain('.mutate(');expect(source).toContain('coveragePolicy: remoteSnapshot.coveragePolicy');expect(source).toContain('驗證並套用地區草稿');});
+});

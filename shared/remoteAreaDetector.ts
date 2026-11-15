@@ -1,5 +1,12 @@
 /** Taiwan remote delivery resolver. Geography confidence is not pricing completeness. */
 import { TW_ZIPCODE_MAP } from "./remoteAreaData";
+import {
+  REMOTE_DELIVERY_PENDING_POSTAL_SCOPES,
+  validateRemoteDeliveryAddressRule,
+  validateRemoteDeliveryCoveragePolicy,
+  type RemoteDeliveryAddressRule,
+  type RemoteDeliveryCoveragePolicy,
+} from "./remoteDeliveryConfig";
 
 export interface RemoteAreaResult {
   isRemote: boolean;
@@ -20,9 +27,13 @@ export interface RemoteAreaResult {
   requiresConfirmation: boolean;
   reason?: string;
   matchedZoneId?: string;
+  matchedRuleId?: string;
+  matchedRuleIds?: string[];
+  note?: string;
   candidates?: Array<{ city: string; district: string; zipCode: string }>;
 }
 export interface RemoteAreaConfig {
+  coveragePolicy?: RemoteDeliveryCoveragePolicy;
   zones: Array<{
     id: string;
     label: string;
@@ -30,6 +41,7 @@ export interface RemoteAreaConfig {
     fee: number;
     zipCodes: string[];
     areas?: string[];
+    addressRules?: RemoteDeliveryAddressRule[];
   }>;
   warnings?: Array<{ code: string; message: string; zoneId?: string }>;
 }
@@ -39,14 +51,32 @@ const norm = (value: string) =>
   value.replace(/臺/g, "台").replace(/南莊/g, "南庄").trim();
 const compact = (value: string) => norm(value).replace(/\s+/g, "");
 const base = (value: string) => norm(value).replace(/[區鄉鎮市]$/, "");
+// Postal validation-only scopes do not modify TW_ZIPCODE_MAP or billing defaults.
+const postalMap = {
+  ...TW_ZIPCODE_MAP,
+  ...REMOTE_DELIVERY_PENDING_POSTAL_SCOPES,
+};
 const entries: Candidate[] = Object.entries(TW_ZIPCODE_MAP).map(
   ([zipCode, info]) => ({ ...info, zipCode })
 );
 const cityNames = Array.from(
   new Set(entries.map(info => norm(info.city)))
 ).sort((a, b) => b.length - a.length);
+// Validation-only administrative detail for coarse 300; no new ZIP or billing coverage.
+// https://dep-n-district.hccg.gov.tw/ch/home.jsp?id=10&parentpath=0,1
+const adminEntries = [
+  ...entries,
+  ...Object.entries(REMOTE_DELIVERY_PENDING_POSTAL_SCOPES).map(
+    ([zipCode, info]) => ({ ...info, zipCode })
+  ),
+  ...["東區", "北區", "香山區"].map(district => ({
+    city: "新竹市",
+    district,
+    zipCode: "300",
+  })),
+];
 const aliases = new Map<string, Candidate[]>();
-for (const candidate of entries) {
+for (const candidate of adminEntries) {
   for (const name of Array.from(
     new Set([norm(candidate.district), base(candidate.district)])
   )) {
@@ -56,7 +86,7 @@ for (const candidate of entries) {
   }
 }
 const fullNames = Array.from(
-  new Set(entries.map(info => norm(info.district)))
+  new Set(adminEntries.map(info => norm(info.district)))
 ).sort((a, b) => b.length - a.length);
 
 function unresolved(
@@ -136,6 +166,238 @@ function pricedScopeGap(
   }
   // A matched ZIP cannot resolve county-priced exceptions in another group.
   return false;
+}
+
+/** Literal matching with address-component boundaries, never arbitrary substring/regex. */
+function literalTermMatches(value: string, term: string): boolean {
+  const address = compact(value);
+  const name = compact(term);
+  let index = address.indexOf(name);
+  while (index !== -1) {
+    const before = address.slice(0, index);
+    const after = address.slice(index + name.length);
+    const leftBoundary = !before || /[區鄉鎮市里村,，、()（）]$/.test(before);
+    const rightBoundary = !after || /^[\d\u4e00-\u9fff,，、()（）]/.test(after);
+    // A bare business/admin name followed by 路/街 is a different road, not that place.
+    const roadSuffix =
+      !/(?:路|街|大道)(?:[一二三四五六七八九十\d]+段)?$/.test(name) &&
+      /^[路街]/.test(after);
+    if (leftBoundary && rightBoundary && !roadSuffix) return true;
+    index = address.indexOf(name, index + name.length);
+  }
+  return false;
+}
+
+function detailTail(candidate: Candidate, remainder: string): string {
+  const value = compact(remainder);
+  const district = norm(candidate.district);
+  return value.startsWith(district) ? value.slice(district.length) : value;
+}
+
+function ruleMatchesCandidate(
+  rule: RemoteDeliveryAddressRule,
+  candidate: Candidate,
+  tail: string
+): boolean {
+  return (
+    rule.zipCodes.includes(candidate.zipCode) &&
+    norm(rule.county) === norm(candidate.city) &&
+    norm(rule.district) === norm(candidate.district) &&
+    (rule.scopeType === "district" ||
+      rule.matchTerms.some(term => literalTermMatches(tail, term)))
+  );
+}
+
+function hasLishanException(config: RemoteAreaConfig): boolean {
+  return config.zones.some(
+    zone =>
+      (zone.fee > 0 && zoneNames(zone).includes("梨山")) ||
+      (zone.addressRules || []).some(
+        rule =>
+          rule.zipCodes.includes("424") &&
+          (compact(rule.label) === "梨山" ||
+            rule.matchTerms.some(term => compact(term) === "梨山"))
+      )
+  );
+}
+
+function pendingNamedScope(
+  candidate: Candidate,
+  remainder: string,
+  config: RemoteAreaConfig
+): boolean {
+  const tail = detailTail(candidate, remainder);
+  return config.zones.some(
+    zone =>
+      zone.fee > 0 &&
+      zoneNames(zone).some(name => {
+        if (scopeCity(name) || namedCandidates(name).length) return false;
+        // Hsinchu 香山 has its own separate coarse guard below.
+        if (name === "香山區") return false;
+        return (
+          literalTermMatches(tail, name) &&
+          !config.zones.some(owner =>
+            (owner.addressRules || []).some(
+              rule =>
+                ruleMatchesCandidate(rule, candidate, tail) &&
+                !rule.requiresConfirmation &&
+                rule.scopeType !== "district" &&
+                // An unrelated road in this district does not own the named scope.
+                (compact(rule.label) === name ||
+                  rule.matchTerms.some(term => compact(term) === name))
+            )
+          )
+        );
+      })
+  );
+}
+
+function resolveAddressRules(
+  candidate: Candidate,
+  config: RemoteAreaConfig,
+  details: Partial<RemoteAreaResult>,
+  remainder: string
+): RemoteAreaResult | null {
+  const scoped = config.zones
+    .flatMap(zone => (zone.addressRules || []).map(rule => ({ zone, rule })))
+    .filter(
+      ({ rule }) =>
+        rule.zipCodes.includes(candidate.zipCode) &&
+        norm(rule.county) === norm(candidate.city)
+    );
+  const relevant = scoped.filter(
+    ({ rule }) => norm(rule.district) === norm(candidate.district)
+  );
+  const tail = detailTail(candidate, remainder);
+  const matched = relevant.filter(({ rule }) =>
+    ruleMatchesCandidate(rule, candidate, tail)
+  );
+  const specific = matched.filter(({ rule }) => rule.scopeType !== "district");
+  const winners = specific.length ? specific : matched;
+  // A road/house/village string alone is not verified evidence excluding 梨山.
+  // Only a configured local match may settle this shared postal scope.
+  if (
+    !specific.length &&
+    candidate.zipCode === "424" &&
+    hasLishanException(config)
+  )
+    return unresolved(
+      "424 包含和平／梨山局部範圍，尚無已確認的局部規則命中，需客服確認",
+      "config_gap",
+      details
+    );
+  if (
+    !specific.length &&
+    config.zones.some(zone =>
+      (zone.addressRules || []).some(
+        rule =>
+          rule.scopeType !== "district" &&
+          rule.matchTerms.some(term => literalTermMatches(tail, term)) &&
+          (norm(rule.county) !== norm(candidate.city) ||
+            norm(rule.district) !== norm(candidate.district))
+      )
+    )
+  )
+    return unresolved(
+      "已知局部地名與規則縣市／行政區不一致，需客服確認",
+      "config_gap",
+      details
+    );
+  if (!specific.length) {
+    if (
+      (candidate.zipCode === "300" &&
+        scoped.length &&
+        candidate.district === candidate.city) ||
+      (relevant.some(({ rule }) => rule.scopeType !== "district") &&
+        (!tail || !/[里村路街巷弄號]/.test(tail)))
+    )
+      return unresolved(
+        "此郵碼包含局部地址範圍，請提供完整行政區與詳細地址",
+        "config_gap",
+        details
+      );
+    if (
+      relevant.some(({ rule }) => rule.scopeType === "village") &&
+      !/[^\d][里村]/.test(tail)
+    )
+      return unresolved(
+        "此行政區包含村里例外，請補充里／村名稱",
+        "config_gap",
+        details
+      );
+  }
+  if (winners.length) {
+    const matchedRuleIds = winners.map(({ rule }) => rule.id);
+    const decisionKeys = winners.map(({ zone, rule }) =>
+      JSON.stringify([
+        zone.fee,
+        zone.level,
+        !!rule.requiresConfirmation,
+        rule.note || "",
+      ])
+    );
+    if (new Set(decisionKeys).size > 1)
+      return unresolved(
+        "同等詳細地址範圍命中不同費率、配送等級或確認語意，需客服確認",
+        "conflict",
+        { ...details, matchedRuleIds }
+      );
+    const pending = winners.find(({ rule }) => rule.requiresConfirmation);
+    if (pending)
+      return unresolved("此詳細地址範圍需客服確認", "config_gap", {
+        ...details,
+        matchedZoneId: pending.zone.id,
+        matchedRuleId: pending.rule.id,
+        matchedRuleIds,
+        label: `${pending.rule.label}（需客服確認）`,
+        note: pending.rule.note,
+      });
+    // Only equivalent selectors are duplicate evidence. Road/village/landmark
+    // inclusion is not established by a scope-type or word-length hierarchy.
+    const selectors = winners.map(({ rule }) =>
+      JSON.stringify([
+        rule.scopeType,
+        norm(rule.county),
+        norm(rule.district),
+        [...rule.zipCodes].sort(),
+        rule.scopeType === "district"
+          ? []
+          : rule.matchTerms.map(compact).sort(),
+      ])
+    );
+    if (new Set(selectors).size > 1)
+      return unresolved(
+        "多個局部範圍命中但包含關係尚未確認，需客服確認",
+        "conflict",
+        { ...details, matchedRuleIds }
+      );
+    // A district rule does not settle a local landmark that has no complete rule.
+    if (pendingNamedScope(candidate, remainder, config))
+      return unresolved(
+        "此地址包含未完成涵蓋的局部地名，需客服確認",
+        "config_gap",
+        details
+      );
+    const { zone, rule } = winners[0];
+    return {
+      isRemote: zone.level !== "normal" || zone.fee > 0,
+      level: zone.level,
+      label: rule.label,
+      fee: zone.fee,
+      matchedZipCode: candidate.zipCode,
+      matchedCity: candidate.city,
+      matchedDistrict: rule.district,
+      confidence: details.confidence || "high",
+      matchMethod: details.matchMethod || "address_parse",
+      resolutionStatus: "matched",
+      requiresConfirmation: false,
+      matchedZoneId: zone.id,
+      matchedRuleId: rule.id,
+      matchedRuleIds,
+      ...(rule.note === undefined ? {} : { note: rule.note }),
+    };
+  }
+  return null;
 }
 
 interface ParsedAdmin {
@@ -221,10 +483,7 @@ function extractZipTokens(value: string): ZipTokens {
       cityNames.some(city => compact(after).startsWith(city)) ||
       fullNames.some(name => compact(after).startsWith(name));
     if (!beforeBoundary || !afterBoundary) continue;
-    if (
-      ![3, 5, 6].includes(token.length) ||
-      !TW_ZIPCODE_MAP[token.slice(0, 3)]
-    ) {
+    if (![3, 5, 6].includes(token.length) || !postalMap[token.slice(0, 3)]) {
       invalidPostalToken = true;
       continue;
     }
@@ -252,6 +511,12 @@ function resolveCandidate(
     matchMethod: method,
     confidence,
   };
+  if (REMOTE_DELIVERY_PENDING_POSTAL_SCOPES[candidate.zipCode])
+    return unresolved(
+      "此郵碼為有效郵政範圍，但物流配送服務與費用尚待客服確認",
+      "config_gap",
+      details
+    );
   if (
     !config ||
     !Array.isArray(config.zones) ||
@@ -259,17 +524,6 @@ function resolveCandidate(
     config.warnings?.some(item => item.code === "missing_config")
   )
     return unresolved("偏遠派送設定尚未載入", "config_gap", details);
-  const owners = config.zones.filter(
-    zone =>
-      Array.isArray(zone.zipCodes) && zone.zipCodes.includes(candidate.zipCode)
-  );
-  if (owners.length > 1)
-    return unresolved(
-      "此郵碼屬於多個收費群組，須確認設定",
-      "conflict",
-      details
-    );
-  const owner = owners[0];
   if (
     config.zones.some(
       zone =>
@@ -281,6 +535,45 @@ function resolveCandidate(
     )
   )
     return unresolved("偏遠派送設定格式無效", "config_gap", details);
+  try {
+    validateRemoteDeliveryCoveragePolicy(config.coveragePolicy);
+    const ids = new Set<string>();
+    for (const zone of config.zones) {
+      if (zone.addressRules !== undefined && !Array.isArray(zone.addressRules))
+        throw new Error("rules");
+      for (const rule of zone.addressRules || []) {
+        const validatedRule = validateRemoteDeliveryAddressRule(rule);
+        if (ids.has(validatedRule.id)) throw new Error("duplicate rule ID");
+        ids.add(validatedRule.id);
+      }
+    }
+  } catch {
+    return unresolved("偏遠派送詳細地址規則格式無效", "config_gap", details);
+  }
+  const ruleResult = resolveAddressRules(candidate, config, details, remainder);
+  if (ruleResult) return ruleResult;
+  if (candidate.zipCode === "424" && hasLishanException(config))
+    return unresolved(
+      "424 包含和平／梨山局部範圍，尚無已確認的局部規則命中，需客服確認",
+      "config_gap",
+      details
+    );
+  const owners = config.zones.filter(zone =>
+    zone.zipCodes.includes(candidate.zipCode)
+  );
+  if (owners.length > 1)
+    return unresolved(
+      "此郵碼屬於多個收費群組，須確認設定",
+      "conflict",
+      details
+    );
+  const owner = owners[0];
+  if (pendingNamedScope(candidate, remainder, config))
+    return unresolved(
+      "此地址包含未完成涵蓋的局部地名，需客服確認",
+      "config_gap",
+      details
+    );
   // 300 is a whole-city record. 香山 is not represented separately in this table.
   // Preserve the configured ZIP but do not automatically charge all of 新竹市.
   if (
@@ -297,6 +590,12 @@ function resolveCandidate(
   if (pricedScopeGap(candidate, norm(candidate.city), remainder, config))
     return unresolved(
       "此地區有已知收費名稱或縣市範圍，但郵碼涵蓋／例外尚未確認",
+      "config_gap",
+      details
+    );
+  if (!owner && config.coveragePolicy === "confirmed_only")
+    return unresolved(
+      "此地區未列入已確認的地址／郵碼範圍，需客服確認",
       "config_gap",
       details
     );
@@ -335,23 +634,18 @@ export function detectRemoteArea(
   if (tokens.zips.length > 1)
     return unresolved("地址包含互相矛盾的郵遞區號", "conflict", {
       candidates: tokens.zips.map(zipCode => ({
-        ...TW_ZIPCODE_MAP[zipCode],
+        ...postalMap[zipCode],
         zipCode,
       })),
     });
   if (tokens.zips.length === 1) {
     const zipCode = tokens.zips[0];
-    const candidate = { ...TW_ZIPCODE_MAP[zipCode], zipCode };
-    // This map does not represent districts within whole-city ZIP records.
-    const coarseCity =
-      admin.city === norm(candidate.city) &&
-      norm(candidate.district) === norm(candidate.city);
+    const candidate = { ...postalMap[zipCode], zipCode };
     if (
       (admin.city && admin.city !== norm(candidate.city)) ||
-      (!coarseCity &&
-        admin.candidates.length > 0 &&
+      (admin.candidates.length > 0 &&
         !admin.candidates.some(item => item.zipCode === zipCode)) ||
-      (!coarseCity && admin.hasDistrictText && !admin.candidates.length)
+      (admin.hasDistrictText && !admin.candidates.length)
     )
       return unresolved("郵碼與縣市／行政區互相矛盾", "conflict", {
         matchedZipCode: zipCode,
@@ -360,7 +654,7 @@ export function detectRemoteArea(
       });
     // An explicit ZIP can safely disambiguate same-name administrative candidates.
     return resolveCandidate(
-      candidate,
+      admin.candidates.find(item => item.zipCode === zipCode) || candidate,
       config,
       "zipcode",
       "high",
@@ -412,17 +706,14 @@ export function detectByZipCode(
   config: RemoteAreaConfig
 ): RemoteAreaResult {
   const value = typeof zipCode === "string" ? zipCode.trim() : "";
-  if (
-    !/^(?:\d{3}|\d{5}|\d{6})$/.test(value) ||
-    !TW_ZIPCODE_MAP[value.slice(0, 3)]
-  )
+  if (!/^(?:\d{3}|\d{5}|\d{6})$/.test(value) || !postalMap[value.slice(0, 3)])
     return unresolved("請提供有效的 3／5／6 碼郵遞區號", "unresolved", {
       label: "無法識別的郵遞區號",
       matchedZipCode: value || null,
     });
   const zip3 = value.slice(0, 3);
   return resolveCandidate(
-    { ...TW_ZIPCODE_MAP[zip3], zipCode: zip3 },
+    { ...postalMap[zip3], zipCode: zip3 },
     config,
     "zipcode",
     "high"

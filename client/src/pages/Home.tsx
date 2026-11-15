@@ -23,7 +23,7 @@ import { getWarehouseRecipient } from "@/lib/warehouseRecipient";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
 import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
-import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDeliveryDecision } from "@/lib/remoteDeliveryUi";
+import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDeliveryDecision, remoteSelectionForQuote } from "@/lib/remoteDeliveryUi";
 import { useRemoteDeliveryDetection } from "@/hooks/useRemoteDeliveryDetection";
 import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
 
@@ -1367,6 +1367,7 @@ export default function Home() {
       return;
     }
     const finalRate = deliveryDecision.fee;
+    const remoteSelection = remoteSelectionForQuote(remoteConfig, deliveryDecision, deliveryAddress);
     const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
     if (hasInvalidWeight) {
       toast.error("請填寫每件商品的重量（必須大於 0）");
@@ -1393,6 +1394,7 @@ export default function Home() {
             quantity: it.quantity,
           })),
           deliveryLocationRate: finalRate,
+          remoteSelection,
         });
         if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
           toast.success("海快運費計算完成！");
@@ -1412,6 +1414,7 @@ export default function Home() {
             quantity: it.quantity,
           })),
           deliveryLocationRate: finalRate,
+          remoteSelection,
         });
         if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
           toast.success("運費計算完成！");

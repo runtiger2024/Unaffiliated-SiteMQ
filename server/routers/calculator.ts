@@ -12,6 +12,7 @@ import {
   normalizeRateConfig,
 } from "../services/pricing";
 import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
+import { remoteDeliverySelectionSchema, resolveRemoteDeliverySelectionRate } from "../services/remoteDeliverySelection";
 
 // ─── Default Config (fallback when DB is empty) ───
 export const DEFAULT_RATES = DEFAULT_RATE_CONFIG;
@@ -128,9 +129,11 @@ export const calculatorRouter = router({
           })
         ).min(1),
         deliveryLocationRate: z.number().min(0).default(0),
+        remoteSelection: remoteDeliverySelectionSchema.optional(),
       })
     )
     .mutation(async ({ input }) => {
+      const deliveryLocationRate = await resolveRemoteDeliverySelectionRate(input, DEFAULT_REMOTE_AREAS);
       const ratesSetting = await getSettingByKey("rates_config");
       const ratesData = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
       const RATES = ratesData.categories;
@@ -219,7 +222,7 @@ export const calculatorRouter = router({
       } = surcharge;
       const caiToCbmFactor = CONSTANTS.CBM_TO_CAI_FACTOR;
       const totalCbm = totalShipmentVolume / caiToCbmFactor;
-      const remoteFee = totalCbm * input.deliveryLocationRate;
+      const remoteFee = totalCbm * deliveryLocationRate;
       const finalTotal = finalSeaFreightCost + remoteFee + totalOverweightFee + totalOversizedFee;
 
       const calculationResult = {
@@ -229,7 +232,7 @@ export const calculatorRouter = router({
         initialSeaFreightCost: Math.round(initialSeaFreightCost),
         finalSeaFreightCost: Math.round(finalSeaFreightCost),
         minimumCharge,
-        remoteAreaRate: input.deliveryLocationRate,
+        remoteAreaRate: deliveryLocationRate,
         remoteFee: Math.round(remoteFee),
         hasAnyOversizedItem, hasAnyOverweightItem,
         totalOverweightFee, totalOversizedFee,
@@ -271,9 +274,11 @@ export const calculatorRouter = router({
           })
         ).min(1),
         deliveryLocationRate: z.number().min(0).default(0), // 偏遠地區費（元/CBM）
+        remoteSelection: remoteDeliverySelectionSchema.optional(),
       })
     )
     .mutation(async ({ input }) => {
+      const deliveryLocationRate = await resolveRemoteDeliverySelectionRate(input, DEFAULT_REMOTE_AREAS);
       const ratesSetting = await getSettingByKey("rates_config");
       const ratesData = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
       const SEA_EXPRESS = ratesData.seaExpress;
@@ -343,7 +348,7 @@ export const calculatorRouter = router({
         // 但我們沒有直接存 CBM，改用 volumetricWeight * 9000 / 1000000 = volumetricWeight / 111.11
         return acc + (it.volumetricWeight * SEA_EXPRESS.volumeDivisor) / 1_000_000;
       }, 0);
-      const remoteFee = Math.round(totalVolumeCbm * input.deliveryLocationRate);
+      const remoteFee = Math.round(totalVolumeCbm * deliveryLocationRate);
 
       // 低消
       const minimumCharge = SEA_EXPRESS.minimumCharge || 200;
@@ -370,7 +375,7 @@ export const calculatorRouter = router({
         minimumCharge,
         applyMinimum,
         finalFreight: Math.round(finalFreight),
-        remoteAreaRate: input.deliveryLocationRate,
+        remoteAreaRate: deliveryLocationRate,
         remoteFee,
         userLevel: userLevelCode,
         userLevelName,
@@ -404,7 +409,7 @@ export const calculatorRouter = router({
     .input(z.object({ address: z.string().min(1) }))
     .mutation(async ({ input }) => {
       const config = await loadRemoteAreaConfig();
-      return detectRemoteArea(input.address, config);
+      return { ...detectRemoteArea(input.address, config), configRevision: config.revision };
     }),
 
   // ─── 根據郵遞區號判別 ───
@@ -412,7 +417,7 @@ export const calculatorRouter = router({
     .input(z.object({ zipCode: z.string().length(3) }))
     .query(async ({ input }) => {
       const config = await loadRemoteAreaConfig();
-      return detectByZipCode(input.zipCode, config);
+      return { ...detectByZipCode(input.zipCode, config), configRevision: config.revision };
     }),
 
   // ─── 取得所有縣市列表 ───

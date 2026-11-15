@@ -15,7 +15,7 @@ import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
-import { readPublicRemoteConfig, publicRemoteOptions, resolveDeliveryDecision } from "@/lib/remoteDeliveryUi";
+import { readPublicRemoteConfig, publicRemoteOptions, resolveDeliveryDecision, remoteSelectionForQuote } from "@/lib/remoteDeliveryUi";
 import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
 
 interface ItemData {
@@ -103,6 +103,7 @@ export default function Quote() {
           quantity: it.quantity,
         })),
         deliveryLocationRate: deliveryDecision.fee,
+        remoteSelection: remoteSelectionForQuote(remoteConfig, deliveryDecision),
       });
       if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
         toast.success("運費計算完成！");

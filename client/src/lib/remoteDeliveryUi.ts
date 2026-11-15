@@ -44,6 +44,9 @@ export function resolveDeliveryDecision(
   // An explicit normal/zero option is a real selection, never a falsy fallback.
   if (manualId !== null) {
     const option = options.find(option => option.id === manualId);
+    if (option?.requiresConfirmation) {
+      return { status: "unknown", source: null, fee: null, label: `${option.areaName}：${option.note || "此細地址範圍須由客服確認，請勿視為免費或已確認派送費。"}` };
+    }
     if (option && Number.isFinite(option.fee) && option.fee >= 0) {
       return { status: "ready", source: "manual", fee: option.fee, label: option.areaName, optionId: option.id };
     }
@@ -54,6 +57,16 @@ export function resolveDeliveryDecision(
     return { status: "ready", source: "automatic", fee: result.fee, label: result.label || "自動判別地區" };
   }
   return { status: "unknown", source: null, fee: null, label: "派送費尚未確認，請補充地址或手動選擇地區" };
+}
+
+/** A server-validated selection binds reference quotes to the exact current settings. */
+export function remoteSelectionForQuote(config: unknown, decision: DeliveryDecision, address = "") {
+  const revision = (config as { revision?: unknown } | null)?.revision;
+  if (decision.status !== "ready" || typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision)) return undefined;
+  if (decision.source === "manual") {
+    return decision.optionId ? { source: "manual" as const, optionId: decision.optionId, expectedRevision: revision } : undefined;
+  }
+  return address.trim() ? { source: "auto" as const, address: address.trim(), expectedRevision: revision } : undefined;
 }
 
 export type BoundRequestToken = Readonly<{ sequence: number; binding: string }>;

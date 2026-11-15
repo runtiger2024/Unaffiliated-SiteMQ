@@ -3933,3 +3933,38 @@
 - [x] 公開client production OTA：runtime0.1.0 group `98053d0f-f858-438a-bb1d-5f8af3a9bb50`（Android `01a1d2f9-733d-7323-8a62-f402f416a742`、iOS `01a1d2f9-733d-7448-8ca7-ab51a5168b9d`）；runtime0.1.1 group `51430060-fcfd-43d3-b900-574f3e55a604`（Android `01a1d2fb-1c15-7217-b438-a02f56d38cd3`、iOS `01a1d2fb-1c15-78ea-96f6-7ccf7cc91f9a`）。
 - [x] 四個遠端更新皆production、正確runtime/platform、非rollback；channelActive只映射production，protocol1實際manifest updateID、SHA-256與assetkey對上本次EAS Hermes。正式API／stagingfalse變數已編譯，來源0.1.1還原、發布後TS／diff通過。
 - [x] 兩次只讀DB偏遠設定hash與updatedAt相同且早於部署：remote_areas `11333020d060487fd59b2d05baf70a5d`、remote_area_zipcodes `7436a8334e7f96732e85896f9ec826f0`，時間 `2026-11-13T02:19:34.927Z`；本次未正式設定寫入、migration、管理端OTA或商店binary。實作／發布文件已回寫。
+
+## V390 消費回饋合夥人計畫可行性評估（2026-11-14）
+
+- [x] 閱讀使用者PRD及Prisma示例；以八項平行專題對照現有Drizzle/PostgreSQL、users/RP/LH、網站、公開App及Android管理端，完成綜合報告 `/home/ubuntu/reports/V390_PARTNER_PROGRAM_FEASIBILITY_2026-11-14.md`。
+- [x] 評估六項deliverables：動態參數與VIP、實收給券／直接推薦、期數兌換、季度預覽與正式派發、逐批折抵金到期、跨端合夥人看板；不重建會員、不替換ORM、不混用舊cash／舊運費積分與新資產。
+- [x] 指出靜態帳務前置缺口：PostgreSQL扣款成功判斷、交易tx傳遞、可信運費實收拆項、退款／舊推薦設定及來源稽核。沒有執行正式交易或DB驗證，不認定已發生營運損失。
+- [x] 完成Decimal/Fraction純算例與公式分析：100積分/券不是千分位、135元推薦67.5積分不能用Int丟失、個人ceil穿池、每批期限不等整錢包歸零、永久單位稀釋及實收口徑；不是新的產品測試通過宣稱。
+- [x] 查證台灣金融／電支／禮券／個資及商店官方來源；付費VIP加速永久收入分配不得僅靠非證券條款保證合法，需先專業個案評估；純JS與原生IAP之OTA／binary界線分開。
+- [x] 提出相容資料表與API概念、原應用外部排程整合、版本不溯改、分階段依賴及六項營運決策；既有Cron實際启用仍未確認，不新增排程或宣稱可靠運行。
+- [x] 保存不提交／不推送主線的本機評估checkpoint；只更新本工作清單及報告，未改產品程式、正式費率、資料庫、金流、帳戶、Render、OTA或商店binary。
+- [ ] 待使用者核定VIP／永久單位連動、實收口徑、進位補貼或封池、退款回收、期數與期限生效、角色／營運責任及法規結論後，另取實作授權；本次沒有開始開發新回饋功能。
+
+## V391 偏遠派送郵碼正式補入（2026-11-15）
+
+- [x] 依使用者授權，以中華郵政官方三碼表及行政區XML逐八組核對；原八組ID／label／areas／level／fee／順序保留，沒有以官方郵碼推導新價格。
+- [x] 正式My Browser `/admin/rates` 逐欄填入六組102個新增郵碼，23:33只按一次統一儲存；2000原35碼完整保留、7000仍0，共137個全群組唯一官方三碼。保存前revision未變，保存後zones精確等於完整草稿，原費率未改。
+- [x] 群組保存碼數：1800=14、2000=35、2500=31、3000=6、4000=10、4500=36、5000=5、7000=0；花蓮13區及台東16區依原全區名稱展開，不保證離島可派送。
+- [x] 正式137碼逐一分類：136碼匹配原群組及費率，其中102新增碼全數通過；原300為新竹市共用粗碼，保持config_gap／人工確認，不擴收東區北區。竹南、台中東勢、雲林東勢、北門、埔里、壽豐、卑南、梅山八組地址皆正確。
+- [x] 梨山里／枋寮／南澳仍要求確認；另發現完整「臺北市北投區陽明山」會解析北投112並回一般／0而漏攔特殊地名，已記錄尚未修復。不能宣稱全部細地址或全部空白範圍完成。
+- [x] 操作前既有統一設定交易／權限Vitest20項及純payload驗證通過；未改產品程式，未重跑產品build，未Render部署、OTA、DB migration、APK/AAB或商店提交；網站／App重新讀取正式設定即可採用本次郵碼。
+- [x] 新revision `6b3122ee88d4284d288989bd263f463d669a4cc1bab39e35a25297aa2850e95a`；完整正式更新報告與137碼證據位於 `/home/ubuntu/reports/v391-remote-postcodes/`，保存不提交／不推送main的本機checkpoint。
+- [ ] 待營運確認屏東4500與7000明列鄉鎮互斥、宜蘭其他與南澳邊界、和平424／梨山細地址、陽明山／竹圍／香山局部及釣魚臺290派送與碼表限制，才補入剩餘例外；不猜較高費率優先。
+- [ ] 陽明山完整地址漏判須另獲產品修復及Render／公開client雙runtime OTA授權；本次只補設定郵碼，未偷偷改程式或擴大整個北投／士林收費。
+
+## V392 四張偏遠費率表／官方郵碼與細地址整合（2026-11-16）
+- [x] 八組官方逐項對照151列新圖表；水里553全鄉1,800，4,500誤植不採；重複金山合併。完整CSV保留原圖價／採用價、三碼、行政區、細詞與官方來源。
+- [x] 草稿130全區三碼、21細地址規則、153手選選項，其中15規則需客服確認。局部码不展開全區，粗碼遇例外須完整地址；290不保證派送，新表未列不繼承舊全縣價。
+- [x] 共用核心／行政區資料一致，細度優先、同細度衝突防護及道路邊界；confirmed_only政策與設定revision避免旧價、未知默認免收。網站／App手選優先、每方起價、全文提醒及報價／PDF失效防護。
+- [x] 後台細規則編輯與來源／待確認，加版本綁定JSON整批匯入只套草稿；保存仍同transaction兩key＋稽核／advisory lock，保留coveragePolicy，拒舊介面覆蓋規則或混入其他費率。
+- [x] 網站V389／V392相依14檔506項、TypeScript／production build／diff通過；App完整27檔198項、TypeScript／四組雙runtime Hermes正式API／stagingfalse與來源0.1.1還原通過。網站歷史全量未重跑。
+- [x] 草稿130碼、14自動地址／16待確認邊界纯驗證通過；本機430px隔離fixture六流程通過，不寫實際資料，非手機實機驗收。
+- [x] 00:05取得V392 Render、公開client0.1.0／0.1.1 iOS＋Android production OTA及統一設定更新授權；不含migration、管理端OTA、APK/AAB、商店送審或新增付費資源。
+- [ ] 保存已授權checkpoint並確認V392 Render live、健康及日誌。
+- [ ] revision仍等基線時匯入八組完整草稿並單次統一保存；重新逐碼／細地址／八組費率及其他費率不變核對。
+- [ ] 依序發布公開client雙runtime production OTA，四platform/runtime實際manifest ID／hash／Hermes遠端核對後回寫紀錄及最終checkpoint。

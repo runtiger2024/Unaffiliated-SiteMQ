@@ -190,7 +190,7 @@ describe("V389 SSR public controls and quote", () => {
     expect(html).toContain('id="test-region"');
     expect(html).toContain("恢復自動判別");
     expect(html).toContain("採用手動選擇");
-    expect(html).toContain("NT$0/CBM");
+    expect(html).toContain("NT$0/方起");
     expect(renderToStaticMarkup(createElement(RemoteDeliveryNotice))).toContain(REMOTE_DELIVERY_DISCLAIMER);
   });
 

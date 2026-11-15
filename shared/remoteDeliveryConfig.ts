@@ -1,6 +1,49 @@
-/** V389: pure compatibility read and strict atomic-save contract, shared with React Native. */
+/** V392: compatible version-2 read/save contract, shared with React Native. */
+import { TW_ZIPCODE_MAP } from "./remoteAreaData";
+
 export const REMOTE_DELIVERY_DISCLAIMER =
   "偏遠地區派送費僅供參考，實際費用依客服提供為準";
+
+/** Portable capability declaration, not proof that a runtime has been deployed. */
+export const REMOTE_DELIVERY_CORE_METADATA = {
+  configVersion: 2,
+  coreContractVersion: 2,
+  addressRuleSupport: 1,
+  features: {
+    literalAddressRules: true,
+    coveragePolicy: true,
+    globalRuleIds: true,
+    guardedLegacyProjection: true,
+    effectiveDecisionConflicts: true,
+    scopeBoundNamedGuards: true,
+    sharedPostalLocalGuards: true,
+    exclusions: false,
+  },
+} as const;
+
+/** Missing policy means V389 compatibility; rule presence never changes this. */
+export type RemoteDeliveryCoveragePolicy = "legacy" | "confirmed_only";
+
+/** Postal identity only: never general ZIP coverage or evidence of carrier service. */
+export const REMOTE_DELIVERY_PENDING_POSTAL_SCOPES: Record<
+  string,
+  { city: string; district: string }
+> = {
+  "290": { city: "宜蘭縣", district: "釣魚臺" },
+};
+
+/** Literal address scopes inherit their parent zone's fee; they never expand broad ZIPs. */
+export interface RemoteDeliveryAddressRule {
+  id: string;
+  label: string;
+  scopeType: "district" | "village" | "road" | "landmark";
+  county: string;
+  district: string;
+  zipCodes: string[];
+  matchTerms: string[];
+  requiresConfirmation?: boolean;
+  note?: string;
+}
 
 export interface RemoteDeliveryZone {
   id: string;
@@ -9,10 +52,12 @@ export interface RemoteDeliveryZone {
   fee: number;
   zipCodes: string[];
   areas: string[];
+  addressRules?: RemoteDeliveryAddressRule[];
 }
 export interface RemoteDeliveryConfig {
   version: 2;
   zones: RemoteDeliveryZone[];
+  coveragePolicy?: RemoteDeliveryCoveragePolicy;
   warnings: Array<{ code: string; message: string; zoneId?: string }>;
 }
 export interface RemoteDeliveryOption {
@@ -22,10 +67,13 @@ export interface RemoteDeliveryOption {
   label: string;
   fee: number;
   level: RemoteDeliveryZone["level"];
+  requiresConfirmation?: boolean;
+  note?: string;
+  ruleId?: string;
 }
 
 // Snapshot of keys in shared/remoteAreaData.ts (not coverage/pricing defaults).
-// Kept local so the App can byte-copy this module without server/web/data dependencies.
+// Kept local for compatibility ZIP validation; geography uses the shared postal table.
 // A parity test guards this validation table against drift.
 const VALID_ZIPS = new Set(
   (
@@ -74,6 +122,136 @@ function parse(raw: unknown, field: string): unknown {
     return fail(`${field} JSON 格式錯誤，請確認設定`);
   }
 }
+const geoName = (value: string) =>
+  value.replace(/臺/g, "台").replace(/南莊/g, "南庄");
+
+export function validateRemoteDeliveryCoveragePolicy(
+  value: unknown
+): RemoteDeliveryCoveragePolicy | undefined {
+  if (value === undefined) return undefined;
+  if (value !== "legacy" && value !== "confirmed_only")
+    fail("涵蓋政策必須是 legacy 或 confirmed_only");
+  return value;
+}
+
+const CONFIRMATION_SUFFIX = "（需客服確認）";
+const areaIdentity = (name: string) => geoName(name.trim());
+function canonicalRuleNames(zones: RemoteDeliveryZone[]): Set<string> {
+  return new Set(
+    zones.flatMap(zone =>
+      (zone.addressRules || []).flatMap(rule => [
+        areaIdentity(rule.label),
+        areaIdentity(rule.label + CONFIRMATION_SUFFIX),
+      ])
+    )
+  );
+}
+
+// Validation-only districts missing from the coarse 300 record. No fee/coverage is inferred.
+// Official reference: https://dep-n-district.hccg.gov.tw/ch/home.jsp?id=10&parentpath=0,1
+const HSINCHU_DISTRICTS = new Set(["東區", "北區", "香山區"]);
+
+export function validateRemoteDeliveryAddressRule(
+  raw: unknown
+): RemoteDeliveryAddressRule {
+  if (!isRecord(raw)) fail("詳細地址規則格式錯誤");
+  const fields = new Set([
+    "id",
+    "label",
+    "scopeType",
+    "county",
+    "district",
+    "zipCodes",
+    "matchTerms",
+    "requiresConfirmation",
+    "note",
+  ]);
+  if (Object.keys(raw).some(field => !fields.has(field)))
+    fail("詳細地址規則包含不支援欄位，費率須繼承群組");
+  const id = text(raw.id, "規則 ID");
+  const label = text(raw.label, `${id} 規則名稱`);
+  if (
+    !["district", "village", "road", "landmark"].includes(String(raw.scopeType))
+  )
+    fail(`${id} 地址範圍類型無效`);
+  const scopeType = raw.scopeType as RemoteDeliveryAddressRule["scopeType"];
+  const county = text(raw.county, `${id} 縣市`);
+  const district = text(raw.district, `${id} 行政區`);
+  const geography = Object.entries({
+    ...TW_ZIPCODE_MAP,
+    ...REMOTE_DELIVERY_PENDING_POSTAL_SCOPES,
+  }).filter(
+    ([zip, info]) =>
+      geoName(info.city) === geoName(county) &&
+      (geoName(info.district) === geoName(district) ||
+        (zip === "300" && HSINCHU_DISTRICTS.has(district)))
+  );
+  if (!geography.length) fail(`${id} 縣市／行政區不符合行政區對照`);
+  if (!Array.isArray(raw.zipCodes) || !raw.zipCodes.length)
+    fail(`${id} 規則須提供三碼郵遞區號`);
+  const zipCodes = raw.zipCodes.map(zip => {
+    if (
+      typeof zip !== "string" ||
+      !/^\d{3}$/.test(zip) ||
+      !geography.some(([code]) => code === zip)
+    )
+      fail(`${id} 規則郵碼與縣市／行政區不一致`);
+    if (
+      REMOTE_DELIVERY_PENDING_POSTAL_SCOPES[zip] &&
+      raw.requiresConfirmation !== true
+    )
+      fail(`${id} 郵碼 ${zip} 的物流服務尚待確認，規則須需客服確認`);
+    return zip;
+  });
+  if (unique(zipCodes).length !== zipCodes.length) fail(`${id} 規則郵碼重複`);
+  const matchTerms = unique(names(raw.matchTerms, `${id} 字面比對詞`));
+  if (scopeType !== "district" && !matchTerms.length)
+    fail(`${id} 局部範圍須提供字面比對詞`);
+  for (const term of matchTerms) {
+    if (term.length < 2 || /[\\^$.*+?()[\]{}|]/.test(term))
+      fail(`${id} 比對詞必須是字面地名，不可使用正規表示式`);
+    if (scopeType === "village" && !/[里村]$/.test(term))
+      fail(`${id} 村里比對詞須包含里／村`);
+    if (
+      scopeType === "road" &&
+      !/(?:路|街|大道)(?:[一二三四五六七八九十\d]+段)?$/.test(term)
+    )
+      fail(`${id} 道路比對詞須包含完整路／街名稱`);
+    if (
+      scopeType === "district" &&
+      ![
+        geoName(district),
+        geoName(district).replace(/[區鄉鎮市]$/, ""),
+        geoName(county + district),
+      ].includes(geoName(term))
+    )
+      fail(`${id} 全行政區比對詞不符合行政區`);
+  }
+  if (
+    raw.requiresConfirmation !== undefined &&
+    typeof raw.requiresConfirmation !== "boolean"
+  )
+    fail(`${id} 確認狀態必須是布林值`);
+  if (
+    raw.note !== undefined &&
+    (typeof raw.note !== "string" || /[\u0000-\u001f\u007f]/.test(raw.note))
+  )
+    fail(`${id} 備註必須是有效文字`);
+  return {
+    id,
+    label,
+    scopeType,
+    county,
+    district,
+    zipCodes,
+    matchTerms,
+    ...(raw.requiresConfirmation === undefined
+      ? {}
+      : { requiresConfirmation: raw.requiresConfirmation as boolean }),
+    ...(raw.note === undefined ? {} : { note: (raw.note as string).trim() }),
+  };
+}
+
 function readZone(raw: unknown, legacyRead: boolean): RemoteDeliveryZone {
   if (!isRecord(raw)) fail("地區群組格式錯誤");
   const id = text(raw.id, "群組 ID");
@@ -101,12 +279,33 @@ function readZone(raw: unknown, legacyRead: boolean): RemoteDeliveryZone {
           .map(name => name.trim())
           .filter(Boolean)
       : names(raw.areas, `${id} 地名`);
-  if (!areas.length && level !== "normal") fail(`${id} 必須保留至少一個地名`);
-  return { id, label, level, fee: raw.fee, zipCodes, areas: unique(areas) };
+  if (raw.addressRules !== undefined && !Array.isArray(raw.addressRules))
+    fail(`${id} 詳細地址規則必須是陣列`);
+  const addressRules =
+    raw.addressRules === undefined
+      ? undefined
+      : (raw.addressRules as unknown[]).map(validateRemoteDeliveryAddressRule);
+  if (
+    addressRules &&
+    unique(addressRules.map(rule => rule.id)).length !== addressRules.length
+  )
+    fail(`${id} 規則 ID 重複`);
+  if (!areas.length && !addressRules?.length && level !== "normal")
+    fail(`${id} 必須保留至少一個地名`);
+  return {
+    id,
+    label,
+    level,
+    fee: raw.fee,
+    zipCodes,
+    areas: unique(areas),
+    ...(addressRules === undefined ? {} : { addressRules }),
+  };
 }
 function inspect(zones: RemoteDeliveryZone[], strict: boolean): Warning[] {
   const warnings: Warning[] = [];
   const ids = new Set<string>();
+  const ruleIds = new Set<string>();
   const zipOwners = new Map<string, string>();
   for (const zone of zones) {
     if (ids.has(zone.id)) fail(`群組 ID ${zone.id} 重複`);
@@ -132,7 +331,17 @@ function inspect(zones: RemoteDeliveryZone[], strict: boolean): Warning[] {
       local.add(zip);
       zipOwners.set(zip, zone.id);
     }
-    if (zone.fee > 0 && !zone.zipCodes.length)
+    for (const rule of zone.addressRules || []) {
+      if (ruleIds.has(rule.id)) fail(`規則 ID ${rule.id} 全設定重複`);
+      ruleIds.add(rule.id);
+      if (rule.requiresConfirmation)
+        warnings.push({
+          code: "address_rule_confirmation",
+          zoneId: zone.id,
+          message: `${rule.label} 需客服確認${rule.note ? `：${rule.note}` : ""}`,
+        });
+    }
+    if (zone.fee > 0 && !zone.zipCodes.length && !zone.addressRules?.length)
       warnings.push({
         code: "manual_only",
         zoneId: zone.id,
@@ -152,12 +361,18 @@ export function normalizeRemoteDeliveryConfig(
   if (raw !== undefined && (!isRecord(raw) || !Array.isArray(raw.zones)))
     fail("郵碼設定缺少 zones 陣列");
   if (legacy !== undefined && !isRecord(legacy)) fail("舊地區設定格式錯誤");
+  const coveragePolicy = validateRemoteDeliveryCoveragePolicy(
+    isRecord(raw) ? raw.coveragePolicy : undefined
+  );
   const zones =
     raw === undefined
       ? []
       : (raw as { zones: unknown[] }).zones.map(zone => readZone(zone, true));
   const warnings = inspect(zones, false);
   for (const zone of zones) zone.zipCodes = unique(zone.zipCodes);
+  // Names-only projections have no confirmation semantics and are display-only.
+  // Filter globally, including stale pending projections and same-fee groups.
+  const ruleNames = canonicalRuleNames(zones);
   if (legacy !== undefined) {
     for (const [feeKey, rawNames] of Object.entries(
       legacy as Record<string, unknown>
@@ -165,7 +380,9 @@ export function normalizeRemoteDeliveryConfig(
       if (!/^\d+(?:\.\d+)?$/.test(feeKey)) fail(`舊費率 ${feeKey} 無效`);
       const fee = Number(feeKey);
       if (!Number.isFinite(fee) || fee < 0) fail(`舊費率 ${feeKey} 無效`);
-      const areaNames = unique(names(rawNames, `${feeKey} 舊地名`));
+      const areaNames = unique(names(rawNames, `${feeKey} 舊地名`)).filter(
+        name => !ruleNames.has(areaIdentity(name))
+      );
       if (!areaNames.length) continue;
       const sameFee = zones.filter(zone => zone.fee === fee);
       if (sameFee.length === 1) {
@@ -212,7 +429,12 @@ export function normalizeRemoteDeliveryConfig(
       code: "missing_config",
       message: "偏遠派送設定尚未載入或沒有群組，請勿視為確認免收",
     });
-  return { version: 2, zones, warnings };
+  return {
+    version: 2,
+    zones,
+    ...(coveragePolicy === undefined ? {} : { coveragePolicy }),
+    warnings,
+  };
 }
 
 export function getRemoteDeliveryOptions(
@@ -235,16 +457,34 @@ export function getRemoteDeliveryOptions(
       level: "normal",
     },
   ];
+  const ruleNames = canonicalRuleNames(config.zones);
   for (const zone of config.zones) {
-    if (zone.id === "normal") continue;
-    for (const areaName of unique(zone.areas))
+    const rules = zone.addressRules || [];
+    for (const areaName of zone.id === "normal" ? [] : unique(zone.areas)) {
+      // A rule-specific name must not also offer an unguarded legacy selection.
+      if (ruleNames.has(areaIdentity(areaName))) continue;
       options.push({
         id: `zone:${encodeURIComponent(zone.id)}:area:${encodeURIComponent(areaName)}`,
         zoneId: zone.id,
         areaName,
-        label: areaName,
+        label: `${areaName}，NT$${zone.fee.toLocaleString("en-US")}／方起`,
         fee: zone.fee,
         level: zone.level,
+      });
+    }
+    for (const rule of rules)
+      options.push({
+        id: `zone:${encodeURIComponent(zone.id)}:rule:${encodeURIComponent(rule.id)}`,
+        zoneId: zone.id,
+        ruleId: rule.id,
+        areaName: rule.label,
+        label: `${rule.label}${rule.requiresConfirmation ? "（需客服確認）" : ""}，NT$${zone.fee.toLocaleString("en-US")}／方起`,
+        fee: zone.fee,
+        level: zone.level,
+        ...(rule.requiresConfirmation === undefined
+          ? {}
+          : { requiresConfirmation: rule.requiresConfirmation }),
+        ...(rule.note === undefined ? {} : { note: rule.note }),
       });
   }
   return options;
@@ -254,9 +494,20 @@ export function toLegacyRemoteAreas(
   config: RemoteDeliveryConfig
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
+  const ruleNames = canonicalRuleNames(config.zones);
   for (const zone of config.zones) {
     const key = String(zone.fee);
-    result[key] = unique([...(result[key] || []), ...zone.areas]);
+    // The legacy API is a names-only projection, not a structured rule storage format.
+    // Keep every rule visible, including confirmation, without expanding ZIP coverage.
+    const rules = zone.addressRules || [];
+    const areas = zone.areas.filter(name => !ruleNames.has(areaIdentity(name)));
+    result[key] = unique([
+      ...(result[key] || []),
+      ...areas,
+      ...rules.map(
+        rule => rule.label + (rule.requiresConfirmation ? "（需客服確認）" : "")
+      ),
+    ]);
   }
   return result;
 }
@@ -264,11 +515,20 @@ export function toLegacyRemoteAreas(
 /** Save validation throws before persistence; empty priced ZIP groups remain manual-only. */
 export function validateRemoteDeliveryConfig(input: {
   zones: RemoteDeliveryZone[];
+  coveragePolicy?: RemoteDeliveryCoveragePolicy;
 }): RemoteDeliveryConfig {
   if (!isRecord(input) || !Array.isArray(input.zones) || !input.zones.length)
     fail("至少須保留一個群組，不能以空設定覆蓋正式設定");
+  const coveragePolicy = validateRemoteDeliveryCoveragePolicy(
+    input.coveragePolicy
+  );
   const zones = input.zones.map(zone => readZone(zone, false));
-  return { version: 2, zones, warnings: inspect(zones, true) };
+  return {
+    version: 2,
+    zones,
+    ...(coveragePolicy === undefined ? {} : { coveragePolicy }),
+    warnings: inspect(zones, true),
+  };
 }
 
 export function isRemoteResultUsable(result: unknown): boolean {

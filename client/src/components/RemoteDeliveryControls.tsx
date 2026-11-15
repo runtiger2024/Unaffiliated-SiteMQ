@@ -17,19 +17,21 @@ export function RemoteDeliveryControls({ id, options, manualId, onManualChange, 
   decision: DeliveryDecision;
   loading?: boolean;
 }) {
+  const selected = options.find(option => option.id === manualId);
   return (
     <div className="space-y-3">
       <Label htmlFor={id} className="block text-base font-semibold">手動選擇派送地區</Label>
       <Select value={options.some(option => option.id === manualId) ? manualId! : ""} onValueChange={onManualChange} disabled={loading || options.length === 0}>
         <SelectTrigger id={id} aria-describedby={`${id}-status`} className="min-h-11 text-base"><SelectValue placeholder={loading ? "地區設定載入中…" : options.length ? "請選擇地區（含自行確認的一般地區）" : "地區設定無法載入"} /></SelectTrigger>
         <SelectContent>
-          {options.map(option => <SelectItem key={option.id} value={option.id} className="text-base">{option.areaName}（NT${option.fee.toLocaleString()}/CBM）</SelectItem>)}
+          {options.map(option => <SelectItem key={option.id} value={option.id} className="text-base">{option.areaName}（NT${option.fee.toLocaleString()}/方起{option.requiresConfirmation ? "，需客服確認" : ""}）</SelectItem>)}
         </SelectContent>
       </Select>
       {onRestoreAuto && <Button type="button" variant="outline" className="min-h-11 text-base" onClick={onRestoreAuto} disabled={manualId === null}>恢復自動判別</Button>}
+      {selected?.note && <p className="text-sm leading-6 text-amber-800 dark:text-amber-200">範圍說明：{selected.note}</p>}
       <p id={`${id}-status`} role="status" aria-live="polite" className="text-sm leading-6">
         {decision.status === "ready"
-          ? `${decision.source === "manual" ? "採用手動選擇" : "採用自動判別"}：${decision.label}，參考派送費率 NT$${decision.fee.toLocaleString()}/CBM`
+          ? `${decision.source === "manual" ? "採用手動選擇" : "採用自動判別"}：${decision.label}，參考派送費率 NT$${decision.fee.toLocaleString()}/方起`
           : loading ? "地區設定載入中，尚未確認派送費。" : decision.label}
         {manualId !== null && onRestoreAuto ? "。手動選擇優先，修改地址不會覆蓋；可按「恢復自動判別」。" : ""}
       </p>
