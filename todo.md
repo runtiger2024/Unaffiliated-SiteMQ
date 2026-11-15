@@ -3959,13 +3959,14 @@
 
 ## V392 四張偏遠費率表／官方郵碼與細地址整合（2026-11-16）
 - [x] 八組官方逐項對照151列新圖表；水里553全鄉1,800，4,500誤植不採；重複金山合併。完整CSV保留原圖價／採用價、三碼、行政區、細詞與官方來源。
-- [x] 草稿130全區三碼、21細地址規則、153手選選項，其中15規則需客服確認。局部码不展開全區，粗碼遇例外須完整地址；290不保證派送，新表未列不繼承舊全縣價。
-- [x] 共用核心／行政區資料一致，細度優先、同細度衝突防護及道路邊界；confirmed_only政策與設定revision避免旧價、未知默認免收。網站／App手選優先、每方起價、全文提醒及報價／PDF失效防護。
+- [x] 草稿130全區三碼、21細地址規則、153手選選項，其中15規則需客服確認。局部碼不展開全區，粗碼遇例外須完整地址；290不保證派送，新表未列不繼承舊全縣價。
+- [x] 共用核心／行政區資料一致，細度優先、同細度衝突防護及道路邊界；confirmed_only政策與設定revision避免舊價、未知默認免收。網站／App手選優先、每方起價、全文提醒及報價／PDF失效防護。
 - [x] 後台細規則編輯與來源／待確認，加版本綁定JSON整批匯入只套草稿；保存仍同transaction兩key＋稽核／advisory lock，保留coveragePolicy，拒舊介面覆蓋規則或混入其他費率。
 - [x] 網站V389／V392相依14檔506項、TypeScript／production build／diff通過；App完整27檔198項、TypeScript／四組雙runtime Hermes正式API／stagingfalse與來源0.1.1還原通過。網站歷史全量未重跑。
-- [x] 草稿130碼、14自動地址／16待確認邊界纯驗證通過；本機430px隔離fixture六流程通過，不寫實際資料，非手機實機驗收。
+- [x] 草稿130碼、14自動地址／16待確認邊界純驗證通過；本機430px隔離fixture六流程通過，不寫實際資料，非手機實機驗收。
 - [x] 00:05取得V392 Render、公開client0.1.0／0.1.1 iOS＋Android production OTA及統一設定更新授權；不含migration、管理端OTA、APK/AAB、商店送審或新增付費資源。
-- [ ] 保存已授權checkpoint並確認V392 Render live、健康及日誌。
-- [ ] revision仍等基線時匯入八組完整草稿並單次統一保存；重新逐碼／細地址／八組費率及其他費率不變核對。
-- [ ] 依序發布公開client雙runtime production OTA，四platform/runtime實際manifest ID／hash／Hermes遠端核對後回寫紀錄及最終checkpoint。
+- [x] 已授權checkpoint `59d615d0da8527904c299c2fff19e8fb69557c2f` 部署為Render `dep-dbsuut2jnfac73co5tv0` 01:46 live；正式網站／dashboard／API health 200 production，error應用日誌為空。
+- [x] 保存前revision及其他費率等於基線，約01:49:57只按一次「儲存地區」；8組新表、130全區碼、21細規則正式保存為revision `7c5905833551af28d60bb5af09749397e34cebbde3bd73b63fb1204df63bfe7f`，160組正式只讀核對全通過，其他費率未變。
+- [x] 公開client production雙runtime OTA已依序發布並遠端核對：0.1.0 group `b1db3ce3-771c-46ab-8a01-7fb31f46421a`（Android `01a1e057-219b-792d-8e7e-65d5c742ec42`、iOS `01a1e057-219b-7c25-a24f-d6f31448e9b8`）；0.1.1 group `e9351723-428f-456b-aa86-d4af7bf2409f`（Android `01a1e058-8818-7bb7-ae79-0b631b43d9ee`、iOS `01a1e058-8818-7bbd-8bb0-a3e6e53e0aea`）。四個production、非rollback、正確runtime/platform，實際channel manifest ID/hash/assetkey對上Hermes，API正式／stagingfalse、channelActive僅production，來源0.1.1還原後TS／diff通過；紀錄已回寫。
 - [x] 正式完整JSON匯入時發現文字框自動增高遮住按鈕，尚未正式保存；安全關閉並只限制匯入框／視窗尺寸，追加防回歸後網站14檔507項、TypeScript／build／diff通過，草稿及手機來源未變。
+- [x] 完整151列UTF-8 BOM郵碼細地址CSV、實作／發布文件及安全更新摘要已保存；15條局部／歧義規則明確待客服，不把粗郵碼展開整區，不承諾釣魚臺派送。最終checkpoint不包含憑證或臨時簽名URL。
