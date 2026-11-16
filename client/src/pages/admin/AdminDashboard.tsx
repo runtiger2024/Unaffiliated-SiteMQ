@@ -210,6 +210,9 @@ function AdminDashboardContent() {
       const permToPath: Record<string, string> = {
         warehouse_scan: "/admin/warehouse-scan",
         packages: "/admin/packages",
+        mall_products: "/admin/mall/products",
+        mall_orders: "/admin/mall/orders",
+        warehouses: "/admin/warehouses",
         shipments: "/admin/shipments",
         users: "/admin/users",
         wallet: "/admin/wallet",

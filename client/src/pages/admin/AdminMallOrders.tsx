@@ -17,6 +17,9 @@ import { OrderDetail } from "./v394/OrderDetail";
 import { paymentLabels, orderLabels, money, dateTime } from "./v394/helpers";
 import { Field, Choice, Loading, Failure, Pager, actionClass } from "./v394/ui";
 
+const procurementOrderStatuses = orderStatuses.filter(status => status !== "RETURN_REQUESTED" && status !== "RETURNED");
+const procurementPaymentStatuses = paymentStatuses.filter(status => status !== "REFUNDED");
+
 export default function AdminMallOrders() {
   return (
     <AdminDashboardLayout>
@@ -62,7 +65,7 @@ export function AdminMallOrdersContent() {
             商城訂單管理
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            核對轉帳、客服附加費、分批配送與人工退款紀錄。
+            核對銀行轉帳、客服附加費、採購訂單與分批配送進度。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -134,12 +137,12 @@ export function AdminMallOrdersContent() {
               label="訂單狀態"
               value={status ?? "all"}
               onChange={value => {
-                setStatus(orderStatuses.find(s => s === value));
+                setStatus(procurementOrderStatuses.find(s => s === value));
                 setPage(1);
               }}
             >
               <option value="all">全部</option>
-              {orderStatuses.map(s => (
+              {procurementOrderStatuses.map(s => (
                 <option key={s} value={s}>
                   {orderLabels[s]}
                 </option>
@@ -149,12 +152,12 @@ export function AdminMallOrdersContent() {
               label="基本款狀態／待核款"
               value={paymentStatus ?? "all"}
               onChange={value => {
-                setPaymentStatus(paymentStatuses.find(s => s === value));
+                setPaymentStatus(procurementPaymentStatuses.find(s => s === value));
                 setPage(1);
               }}
             >
               <option value="all">全部</option>
-              {paymentStatuses.map(s => (
+              {procurementPaymentStatuses.map(s => (
                 <option key={s} value={s}>
                   {s === "REVIEWING" ? "待核款（含附加費）" : paymentLabels[s]}
                 </option>

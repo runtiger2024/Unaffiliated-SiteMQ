@@ -164,7 +164,7 @@ function PaymentProof({
           {paymentLabel[payment.status]}
         </Badge>
       </div>
-      <p className="text-2xl font-bold text-primary">{money(payment.amount)}</p>
+      <p className="mall-price text-2xl font-bold">{money(payment.amount)}</p>
       {payment.purpose === "EXTRA" && (
         <p className="text-sm text-muted-foreground">
           配送組 {payment.groupId}・請全額補款，不分訂金／尾款。
@@ -336,7 +336,7 @@ export function FulfillmentGroup({
               <p className="text-sm">
                 {item.quantity} 件 × {money(item.unitPrice)}
               </p>
-              <p className="font-medium">{money(item.lineTotal)}</p>
+              <p className="mall-price font-medium">{money(item.lineTotal)}</p>
               <p className="text-sm text-muted-foreground">
                 {item.fulfilledAt
                   ? `已出貨：${dateText(item.fulfilledAt)}`
@@ -425,7 +425,7 @@ export function FulfillmentGroup({
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="mall-theme max-h-[88dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>確認另計費用報價</DialogTitle>
             <DialogDescription>
@@ -434,7 +434,7 @@ export function FulfillmentGroup({
           </DialogHeader>
           {quote && (
             <>
-              <p className="text-2xl font-bold text-primary">
+              <p className="mall-price text-2xl font-bold">
                 {money(quote.amount)}
               </p>
               <p className="whitespace-pre-wrap break-words leading-relaxed">
@@ -515,7 +515,9 @@ function OrderActions({
   return (
     <>
       <section className={`${panelClass} space-y-4`}>
-        <h2 className="text-xl font-semibold">{automatic ? "取消未付款訂單" : "採購說明"}</h2>
+        <h2 className="text-xl font-semibold">
+          {automatic ? "取消未付款訂單" : "採購說明"}
+        </h2>
         <p className="text-sm leading-relaxed text-muted-foreground">
           完成核款後安排採購，請付款前確認規格及配送方式；供貨或訂單問題請聯絡客服。
         </p>
@@ -541,7 +543,7 @@ function OrderActions({
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="mall-theme max-h-[88dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>確認取消未付款訂單</DialogTitle>
             <DialogDescription>
@@ -563,10 +565,17 @@ function OrderActions({
             </p>
           )}
           <DialogFooter>
-            <Button variant="outline" disabled={busy} onClick={() => setAction(null)}>
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => setAction(null)}
+            >
               返回
             </Button>
-            <Button disabled={busy || !reason.trim()} onClick={() => void submit()}>
+            <Button
+              disabled={busy || !reason.trim()}
+              onClick={() => void submit()}
+            >
               {busy ? "處理中…" : "確認取消"}
             </Button>
           </DialogFooter>
@@ -620,7 +629,7 @@ function OrderContent({ id }: { id: number }) {
           </div>
           <div className="space-y-2 sm:text-right">
             <p className="text-sm">商品訂單金額</p>
-            <p className="text-2xl font-bold text-primary">
+            <p className="mall-price text-2xl font-bold">
               {money(data.amount)}
             </p>
             <Button
@@ -634,7 +643,9 @@ function OrderContent({ id }: { id: number }) {
           </div>
         </div>
         {data.expiresAt && (
-          <Notice>商品款付款期限（不適用客服補款）：{dateText(data.expiresAt)}</Notice>
+          <Notice>
+            商品款付款期限（不適用客服補款）：{dateText(data.expiresAt)}
+          </Notice>
         )}
       </section>
       <FeeNotice />

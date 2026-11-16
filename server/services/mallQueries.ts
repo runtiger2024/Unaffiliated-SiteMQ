@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, exists, ilike, inArray, SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, exists, ilike, inArray, sql, SQL } from "drizzle-orm";
 import {
   mallProducts as products,
   mallSkus as skus,
@@ -45,6 +45,7 @@ import {
   multiplyTwd,
   sumTwd,
   toUtcIso,
+  twdToCents,
 } from "../../shared/mall";
 import { publicWarehouse } from "../../shared/warehouse";
 import { database, fail, iso, settingValue, type Reader } from "./mallCore";
@@ -93,7 +94,8 @@ export async function productDTO(
     .select()
     .from(warehouses)
     .where(eq(warehouses.id, row.warehouseId));
-  if (!warehouse) fail("商品倉庫資料無法使用");
+  if (!warehouse || (!admin && (!warehouse.isActive || !row.isActive)))
+    fail("商品倉庫資料無法使用");
   const variants = await db
     .select()
     .from(skus)
@@ -129,6 +131,17 @@ export function publicProduct(row: MallAdminProductDTO): MallProductDTO {
   const { revision: _revision, ...product } = row;
   return {
     ...product,
+    // The saleMode filter selects products, not variants. Keep the displayed
+    // starting price aligned with SQL MIN over every active SKU, even sold out.
+    fromWarehousePrice: row.skus
+      .filter(s => s.isActive)
+      .reduce<string | null>(
+        (lowest, s) =>
+          lowest === null || twdToCents(s.warehousePrice) < twdToCents(lowest)
+            ? s.warehousePrice
+            : lowest,
+        null
+      ),
     skus: row.skus.map(
       ({
         stockOnHand: _a,
@@ -142,12 +155,16 @@ export function publicProduct(row: MallAdminProductDTO): MallProductDTO {
   };
 }
 export async function listProducts(
-  input: MallAdminInputs["products"],
+  input: MallInputs["listProducts"] | MallAdminInputs["products"],
   admin = false
 ) {
   const db = await database();
   if (!admin) await requireEnabled(db);
-  const { page = 1, limit = 20, search, isActive } = input ?? {};
+  const { page = 1, limit = 20, search } = input ?? {};
+  const { isActive } = (input ?? {}) as NonNullable<MallAdminInputs["products"]>;
+  const { saleMode, sort = "RECOMMENDED" } = (input ?? {}) as NonNullable<
+    MallInputs["listProducts"]
+  >;
   const filter = and(
     search ? ilike(products.name, `%${search}%`) : undefined,
     admin
@@ -163,13 +180,47 @@ export async function listProducts(
             .select({ id: warehouses.id })
             .from(warehouses)
             .where(eq(warehouses.isActive, true))
+        ),
+    !admin && saleMode
+      ? exists(
+          db
+            .select({ id: skus.id })
+            .from(skus)
+            .where(
+              and(
+                eq(skus.productId, products.id),
+                eq(skus.isActive, true),
+                eq(skus.saleMode, saleMode)
+              )
+            )
         )
+      : undefined
   );
+  // warehousePrice is PostgreSQL numeric(14,2); no float/string sorting and no
+  // client prices. Correlation avoids duplicate products and works before LIMIT.
+  const fromWarehousePrice = sql<string | null>`(
+    select min(${skus.warehousePrice}) from ${skus}
+    where ${skus.productId} = ${products.id} and ${skus.isActive} = true
+  )`;
+  let ordering: SQL[] = [asc(products.sortOrder), desc(products.id)];
+  if (!admin) {
+    switch (sort) {
+      case "NEWEST":
+        ordering = [desc(products.id)];
+        break;
+      case "WAREHOUSE_PRICE_ASC":
+        ordering = [sql`${fromWarehousePrice} asc nulls last`, desc(products.id)];
+        break;
+      case "WAREHOUSE_PRICE_DESC":
+        ordering = [sql`${fromWarehousePrice} desc nulls last`, desc(products.id)];
+        break;
+    }
+  }
   const rows = await db
     .select()
     .from(products)
     .where(filter)
-    .orderBy(asc(products.sortOrder), desc(products.id))
+    .orderBy(...ordering)
     .limit(limit)
     .offset((page - 1) * limit);
   const [total] = await db

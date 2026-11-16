@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import type { MallOrderSummaryDTO } from "@shared/mall";
 import {
   Empty,
   ErrorState,
@@ -15,8 +16,29 @@ import {
 } from "./components";
 import { dateText, money, orderLabel, paymentLabel } from "./helpers";
 
+type OrderTab = "ALL" | "PAYMENT" | "REVIEW" | "PROCESSING" | "COMPLETED";
+const tabs: { value: OrderTab; label: string }[] = [
+  { value: "ALL", label: "全部" },
+  { value: "PAYMENT", label: "待轉帳" },
+  { value: "REVIEW", label: "待核款" },
+  { value: "PROCESSING", label: "處理中" },
+  { value: "COMPLETED", label: "已完成" },
+];
+export function matchesOrderTab(
+  order: MallOrderSummaryDTO,
+  tab: OrderTab
+): boolean {
+  if (tab === "ALL") return true;
+  if (tab === "COMPLETED") return order.status === "COMPLETED";
+  if (order.status !== "OPEN") return false;
+  if (tab === "PAYMENT")
+    return ["PENDING", "REJECTED"].includes(order.paymentStatus);
+  if (tab === "REVIEW") return order.paymentStatus === "REVIEWING";
+  return order.paymentStatus === "APPROVED";
+}
 function OrdersContent() {
   const [page, setPage] = useState(1);
+  const [tab, setTab] = useState<OrderTab>("ALL");
   const input = useMemo(() => ({ page, limit: 15 }), [page]);
   const orders = trpc.mall.orders.useQuery(input, {
     refetchOnWindowFocus: true,
@@ -32,14 +54,34 @@ function OrdersContent() {
         </Button>
       </Empty>
     );
+  const visible = orders.data.items.filter(order =>
+    matchesOrderTab(order, tab)
+  );
   return (
     <>
       <Notice>
         訂單成立後以全額銀行轉帳付款，上傳憑證後等待人工核款。商城暫停購物時，既有訂單仍可繼續處理。
       </Notice>
-      <div className="flex items-center justify-between">
+      <div
+        className="mall-order-tabs"
+        role="group"
+        aria-label="本頁訂單狀態篩選"
+      >
+        {tabs.map(item => (
+          <button
+            type="button"
+            key={item.value}
+            aria-pressed={tab === item.value}
+            onClick={() => setTab(item.value)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
-          共 {orders.data.total} 筆訂單
+          共 {orders.data.total} 筆訂單 · 狀態切換僅篩選本頁，顯示{" "}
+          {visible.length} 筆
         </p>
         <Button
           variant="outline"
@@ -50,53 +92,72 @@ function OrdersContent() {
           更新狀態
         </Button>
       </div>
-      <div className="space-y-4">
-        {orders.data.items.map(order => (
-          <article key={order.id} className={panelClass}>
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="space-y-3">
-                <Link
-                  href={`/mall/orders/${order.id}`}
-                  className="break-all font-semibold text-primary"
-                >
-                  {order.orderNo}
-                </Link>
-                <p className="text-sm text-muted-foreground">
-                  成立時間：{dateText(order.createdAt)}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant="outline">{orderLabel[order.status]}</Badge>
-                  <Badge
-                    variant={
-                      order.paymentStatus === "APPROVED"
-                        ? "secondary"
-                        : "outline"
-                    }
+      {visible.length === 0 ? (
+        <Empty title="本頁沒有此狀態的訂單">
+          <p className="text-sm text-muted-foreground">
+            可切換「全部」或查看其他頁，不代表所有訂單皆無此狀態。
+          </p>
+          <Button variant="outline" onClick={() => setTab("ALL")}>
+            查看本頁全部
+          </Button>
+        </Empty>
+      ) : (
+        <div className="space-y-4">
+          {visible.map(order => (
+            <article key={order.id} className={panelClass}>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-3">
+                  <Link
+                    href={`/mall/orders/${order.id}`}
+                    className="break-all font-semibold text-primary"
                   >
-                    {paymentLabel[order.paymentStatus]}
-                  </Badge>
-                </div>
-                {order.expiresAt && order.status === "OPEN" && (
+                    {order.orderNo}
+                  </Link>
                   <p className="text-sm text-muted-foreground">
-                    付款期限：{dateText(order.expiresAt)}
+                    成立時間：{dateText(order.createdAt)}
                   </p>
-                )}
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant="outline">{orderLabel[order.status]}</Badge>
+                    <Badge
+                      variant={
+                        order.paymentStatus === "APPROVED"
+                          ? "secondary"
+                          : "outline"
+                      }
+                    >
+                      {paymentLabel[order.paymentStatus]}
+                    </Badge>
+                  </div>
+                  {order.expiresAt && order.status === "OPEN" && (
+                    <p className="text-sm text-muted-foreground">
+                      付款期限：{dateText(order.expiresAt)}
+                    </p>
+                  )}
+                </div>
+                <div className="space-y-3 sm:text-right">
+                  <p className="text-xs text-muted-foreground">商品訂單金額</p>
+                  <p className="mall-price text-xl font-bold">
+                    {money(order.amount)}
+                  </p>
+                  <Button asChild variant="outline" className="min-h-11">
+                    <Link href={`/mall/orders/${order.id}`}>
+                      查看訂單與付款
+                    </Link>
+                  </Button>
+                </div>
               </div>
-              <div className="space-y-3 sm:text-right">
-                <p className="text-xl font-bold">{money(order.amount)}</p>
-                <Button asChild variant="outline" className="min-h-11">
-                  <Link href={`/mall/orders/${order.id}`}>查看訂單與付款</Link>
-                </Button>
-              </div>
-            </div>
-          </article>
-        ))}
-      </div>
+            </article>
+          ))}
+        </div>
+      )}
       <Pager
         page={orders.data.page}
         hasMore={orders.data.hasMore}
         busy={orders.isFetching}
-        onPage={setPage}
+        onPage={next => {
+          setPage(next);
+          setTab("ALL");
+        }}
       />
     </>
   );

@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
   authenticated: false,
   id: "1",
   path: "/mall",
+  search: "",
   loading: false,
   error: false,
   config: {
@@ -61,6 +62,7 @@ vi.mock("wouter", () => ({
     href: string;
     children: import("react").ReactNode;
   }) => createElement("a", { href, ...rest }, children),
+  useSearch: () => state.search,
   useRoute: () => [true, { id: state.id }],
   useLocation: () => [state.path, vi.fn()],
 }));
@@ -103,7 +105,6 @@ vi.mock("@/lib/trpc", () => {
         submitPaymentProof: mutation(),
         acceptExtraCharge: mutation(),
         cancel: mutation(),
-        requestReturn: mutation(),
       },
     },
   };
@@ -124,6 +125,7 @@ import Product from "./Product";
 import Cart from "./Cart";
 import Checkout from "./Checkout";
 import Orders from "./Orders";
+import { checkoutView } from "./helpers";
 import OrderDetail, { assertCanCancelDirectly } from "./OrderDetail";
 
 const warehouse = {
@@ -220,6 +222,7 @@ beforeEach(() => {
   state.error = false;
   state.id = "1";
   state.path = "/mall";
+  state.search = "";
   state.config = {
     enabled: true,
     warehouses: [],
@@ -477,15 +480,19 @@ describe("會員動作與正式訂單狀態", () => {
   });
   it("未付款取消 callback guard 僅接受可直接取消的訂單", () => {
     expect(() => assertCanCancelDirectly(order)).toThrow();
-    expect(() => assertCanCancelDirectly({
-      ...order,
-      paymentStatus: "PENDING",
-      payments: [{ ...payment, status: "PENDING", proofUrl: null }],
-    })).not.toThrow();
-    expect(() => assertCanCancelDirectly({
-      ...order,
-      payments: [{ ...payment, status: "APPROVED", proofUrl: "proof" }],
-    })).toThrow();
+    expect(() =>
+      assertCanCancelDirectly({
+        ...order,
+        paymentStatus: "PENDING",
+        payments: [{ ...payment, status: "PENDING", proofUrl: null }],
+      })
+    ).not.toThrow();
+    expect(() =>
+      assertCanCancelDirectly({
+        ...order,
+        payments: [{ ...payment, status: "APPROVED", proofUrl: "proof" }],
+      })
+    ).toThrow();
   });
   it("銀行讀取失敗不提供未確認帳號", () => {
     state.authenticated = true;
@@ -510,5 +517,128 @@ describe("會員動作與正式訂單狀態", () => {
     expect(html).toContain("處理中");
     expect(html).toContain("待核款");
     expect(html).toContain('href="/mall/orders/1"');
+  });
+});
+
+describe("V395商城局部鵝黃與真購物動線", () => {
+  it.each([Mall, Product, Cart, Checkout, Orders, OrderDetail])(
+    "每頁使用商城專用shell，沒有巢狀anchor",
+    page => {
+      state.authenticated = true;
+      const html = render(page);
+      expect(html).toContain('class="mall-theme min-h-screen"');
+      let anchors = 0;
+      for (const tag of html.match(/<\/?a(?:\s[^>]*|)>/g) ?? []) {
+        if (tag.startsWith("</")) anchors -= 1;
+        else {
+          expect(anchors).toBe(0);
+          anchors += 1;
+        }
+      }
+      expect(anchors).toBe(0);
+    }
+  );
+  it("搜尋與供貨排序均有真UI，沒有報告hero或假促銷", () => {
+    state.catalog.items = [product];
+    const html = render(Mall);
+    expect(html).toContain('role="search"');
+    expect(html).toContain('aria-label="商品供貨篩選"');
+    expect(html).toContain('value="WAREHOUSE_PRICE_ASC"');
+    expect(html).toContain("送倉價：低到高");
+    expect(html).toContain("mall-product-grid");
+    expect(html).not.toContain("配送方式一次安排");
+    for (const claim of ["銷量", "五星", "免運", "倒計時", "優惠券"])
+      expect(html).not.toContain(claim);
+  });
+  it("商品提供規格彈窗觸發與底部操作，桌面未選規格仍disabled", () => {
+    const html = render(Product);
+    expect(html).toContain('aria-haspopup="dialog"');
+    expect(html).toContain("mall-product-mobile-buy");
+    expect(html).toContain("立即購買");
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>請先選擇規格<\/button>/);
+    state.product = {
+      ...product,
+      skus: [{ ...product.skus[0], availableQuantity: 0 }],
+    };
+    expect(render(Product)).toContain("目前售完");
+  });
+  it("立即購買結帳只呈現目標規格，未知目標不結其他商品", () => {
+    state.authenticated = true;
+    state.cart = {
+      items: [1, 2].map(id => ({
+        id,
+        productId: 1,
+        skuId: id,
+        quantity: 1,
+        deliveryMode: "WAREHOUSE",
+        selected: true,
+        product: {
+          ...product,
+          name: id === 1 ? "目標規格商品" : "其他購物車商品",
+        },
+        sku: product.skus[0],
+        warehouse,
+        currentPrice: "123.45",
+        lineTotal: "123.45",
+        available: true,
+        unavailableReason: null,
+        updatedAt: "2026-01-01T00:00:00Z",
+      })),
+      subtotal: "246.90",
+      currency: "TWD",
+    };
+    state.search = "item=1";
+    const html = render(Checkout);
+    expect(html).toContain("目標規格商品");
+    expect(html).not.toContain("其他購物車商品</p>");
+    expect(html).toContain("本次只結帳此規格");
+    expect(html).not.toContain("246.90");
+    expect(checkoutView(state.cart, state.search).subtotal).toBe("123.45");
+    state.search = "item=999";
+    expect(render(Checkout)).toContain("請先勾選可結帳商品");
+  });
+  it("訂單狀態切換明確僅篩選本頁，不稱全商城／全部會員訂單", () => {
+    state.authenticated = true;
+    state.orders.items = [order];
+    const html = render(Orders);
+    expect(html).toContain('aria-label="本頁訂單狀態篩選"');
+    expect(html).toContain("狀態切換僅篩選本頁");
+    expect(html).not.toContain("待收貨");
+  });
+});
+
+describe("V395歷史狀態不重新宣傳已移除服務", () => {
+  it("客戶訂單與列表以中性客服狀態呈現歷史資料", () => {
+    state.authenticated = true;
+    state.order = {
+      ...order,
+      status: "RETURNED",
+      paymentStatus: "REFUNDED",
+      payments: [{ ...payment, status: "REFUNDED" }],
+    };
+    state.orders.items = [state.order];
+    state.payment = {
+      ...state.payment!,
+      payments: [{ ...payment, status: "REFUNDED" }],
+    };
+    for (const page of [Orders, OrderDetail]) {
+      const html = render(page);
+      expect(html).toContain("客服已處理");
+      expect(html).not.toContain("退貨");
+      expect(html).not.toContain("退款");
+    }
+  });
+});
+
+describe("V395最低送倉價回傳契約", () => {
+  it("優先使用伺服器最低送倉價，混合供貨規格仍清楚提示", () => {
+    state.catalog.items = [{ ...product, fromWarehousePrice: "100.00" }];
+    const html = render(Mall);
+    expect(html).toContain("NT$ 100");
+    expect(html).toContain("全部有效規格的最低送倉價");
+  });
+  it("null代表無有效起價，不以舊SKU起價覆蓋", () => {
+    state.catalog.items = [{ ...product, fromWarehousePrice: null }];
+    expect(render(Mall)).toContain("暫無可售規格");
   });
 });

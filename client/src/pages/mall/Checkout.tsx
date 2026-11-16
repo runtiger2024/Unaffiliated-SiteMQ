@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
+import { useSearch } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -23,6 +24,7 @@ import {
   cartGroups,
   cartReviewSignature,
   checkoutPayload,
+  checkoutView,
   checkoutRetryKey,
   chosenItems,
   clearRetryKey,
@@ -47,6 +49,7 @@ function CheckoutContent() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
+  const search = useSearch();
   const config = trpc.mall.config.useQuery();
   const cart = trpc.mall.cart.useQuery(undefined, {
     staleTime: 0,
@@ -81,7 +84,8 @@ function CheckoutContent() {
         if (
           !cart.data ||
           !reviewedSignature ||
-          reviewedSignature !== cartReviewSignature(cart.data)
+          reviewedSignature !==
+            cartReviewSignature(checkoutView(cart.data, search))
         )
           throw new Error("請確認最新商品明細與費用說明。");
         const fresh = await cart.refetch();
@@ -89,17 +93,18 @@ function CheckoutContent() {
           setMessage("無法確認最新購物車，請重新載入後再試。");
           return;
         }
-        if (cartReviewSignature(fresh.data) !== reviewedSignature) {
+        const freshView = checkoutView(fresh.data, search);
+        if (cartReviewSignature(freshView) !== reviewedSignature) {
           setReviewedSignature(null);
           setMessage(
             "購物車的價格、數量或配送安排已更新，請重新查看明細並確認。"
           );
           return;
         }
-        const selected = chosenItems(fresh.data);
+        const selected = chosenItems(freshView);
         if (
           !selected.length ||
-          fresh.data.items.some(i => i.selected && !i.available)
+          freshView.items.some(i => i.selected && !i.available)
         ) {
           setReviewedSignature(null);
           setMessage("所選商品目前無法結帳，請返回購物車調整。");
@@ -174,7 +179,7 @@ function CheckoutContent() {
   if (!attempt && config.error)
     return <ErrorState retry={() => void config.refetch()} />;
   if (!attempt && !config.data?.enabled) return <ShopUnavailable />;
-  const data = cart.data;
+  const data = cart.data ? checkoutView(cart.data, search) : undefined;
   const selected = data ? chosenItems(data) : [];
   if (!attempt && selected.length === 0)
     return (
@@ -188,6 +193,11 @@ function CheckoutContent() {
   const frozen = busy || !!attempt;
   return (
     <>
+      {new URLSearchParams(search).has("item") && (
+        <Notice>
+          立即購買：本次只結帳此規格，其他購物車商品保留；若已有相同規格，數量已合併，請核對明細。
+        </Notice>
+      )}
       <Notice>
         一次全額銀行轉帳，訂單成立後顯示付款帳戶。請先核對商品明細；我們會在成立訂單時再次確認售價與可售數量。
       </Notice>
@@ -347,7 +357,7 @@ function CheckoutContent() {
                   <p>
                     {item.quantity} 件 × {money(item.currentPrice)}
                   </p>
-                  <p className="text-right font-medium">
+                  <p className="mall-price text-right font-medium">
                     {money(item.lineTotal)}
                   </p>
                 </div>
@@ -357,7 +367,7 @@ function CheckoutContent() {
           {data && !attempt && (
             <div className="flex flex-wrap justify-between gap-2">
               <span>商品應付金額</span>
-              <strong className="text-xl text-primary">
+              <strong className="mall-price text-xl">
                 {money(data.subtotal)}
               </strong>
             </div>

@@ -95,12 +95,21 @@ function CartContent() {
   const chosen = chosenItems(data);
   const selectedIds = data.items.filter(i => i.selected).map(i => i.id);
   return (
-    <>
+    <div className="mall-with-bottom-bar space-y-5">
       {!config.data?.enabled && <ShopUnavailable />}
       <Notice>
         購物車與您的會員帳號同步；登入網站或 App
         都可接續選購。結帳時會再次確認價格與可售數量。
       </Notice>
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-semibold">共 {data.items.length} 個品項</p>
+        <Link
+          href="/mall"
+          className="inline-flex min-h-11 items-center text-sm text-primary"
+        >
+          繼續選購 →
+        </Link>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         <Button
           variant="outline"
@@ -150,31 +159,26 @@ function CartContent() {
         <aside className={`${panelClass} space-y-4 lg:sticky lg:top-28`}>
           <h2 className="text-lg font-semibold">已勾選商品</h2>
           <p>{chosen.length} 個可結帳品項</p>
-          <p className="text-2xl font-bold text-primary">
+          <p className="mall-price text-2xl font-bold">
             {money(data.subtotal)}
           </p>
           <p className="text-sm text-muted-foreground">
             送倉後續集運另計；直送另計費用待客服確認，不計入此次商品款。
           </p>
-          <Button
-            asChild
-            className="h-12 w-full"
-            disabled={
-              busy ||
-              cart.isFetching ||
-              chosen.length === 0 ||
-              !config.data?.enabled
-            }
-          >
+          <div className="mall-cart-desktop-cta">
             {busy ||
             cart.isFetching ||
             chosen.length === 0 ||
             !config.data?.enabled ? (
-              <span>目前無法結帳</span>
+              <Button className="h-12 w-full" disabled>
+                目前無法結帳
+              </Button>
             ) : (
-              <Link href="/mall/checkout">前往結帳</Link>
+              <Button asChild className="h-12 w-full">
+                <Link href="/mall/checkout">前往結帳</Link>
+              </Button>
             )}
-          </Button>
+          </div>
         </aside>
       </div>
       <section className={`${panelClass} space-y-4`}>
@@ -197,7 +201,32 @@ function CartContent() {
         )}
       </section>
       <FeeNotice />
-    </>
+      <div
+        className="mall-buy-bar mall-cart-mobile-summary"
+        aria-label="購物車結帳操作"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-muted-foreground">
+            已選 {chosen.length} 個品項・商品款
+          </p>
+          <p className="mall-price mall-summary-price">
+            {money(data.subtotal)}
+          </p>
+        </div>
+        {busy ||
+        cart.isFetching ||
+        chosen.length === 0 ||
+        !config.data?.enabled ? (
+          <Button className="h-12 px-5" disabled>
+            無法結帳
+          </Button>
+        ) : (
+          <Button asChild className="h-12 px-5">
+            <Link href="/mall/checkout">結帳（{chosen.length}）</Link>
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 export default function Cart() {

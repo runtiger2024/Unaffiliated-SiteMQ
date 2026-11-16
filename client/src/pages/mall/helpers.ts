@@ -6,6 +6,7 @@ import {
   mallInputs,
   twdToCents,
   centsToTwd,
+  sumTwd,
   type DeliveryMode,
   type MallCartDTO,
   type MallCartItemDTO,
@@ -26,15 +27,15 @@ export const paymentLabel = {
   REVIEWING: "憑證已送出・待核款",
   APPROVED: "已核款",
   REJECTED: "請重新提供憑證",
-  REFUNDED: "已登記退款",
+  REFUNDED: "款項已由客服處理",
 } as const;
 export const orderLabel = {
   OPEN: "處理中",
   CANCELLED: "已取消",
   EXPIRED: "付款已到期",
   COMPLETED: "已完成",
-  RETURN_REQUESTED: "取消／退貨申請中",
-  RETURNED: "退貨已處理",
+  RETURN_REQUESTED: "客服處理中",
+  RETURNED: "客服已處理",
 } as const;
 export const fulfillmentLabel = {
   PENDING: "準備中",
@@ -57,13 +58,6 @@ export const invoiceLabel = {
   ISSUED: "已開立",
   ERROR: "開立處理中，請洽客服",
   VOIDED: "已作廢",
-} as const;
-export const returnLabel = {
-  REQUESTED: "待客服審核",
-  APPROVED: "已核准，請依客服指示處理",
-  REJECTED: "未核准",
-  RECEIVED: "已收到退貨",
-  REFUNDED: "已登記銀行退款",
 } as const;
 
 /** Format decimal strings without floating-point money arithmetic. */
@@ -131,6 +125,23 @@ export function quantityValue(
 }
 export function chosenItems(cart: MallCartDTO): MallCartItemDTO[] {
   return cart.items.filter(item => item.selected && item.available);
+}
+/** A buy-now URL scopes checkout without deselecting the rest of the cart. */
+export function checkoutView(cart: MallCartDTO, search: string): MallCartDTO {
+  const params = new URLSearchParams(search);
+  if (!params.has("item")) return cart;
+  const values = params.getAll("item");
+  const id = values.length === 1 ? routeId(values[0]) : null;
+  const items = id === null ? [] : cart.items.filter(item => item.id === id);
+  return {
+    ...cart,
+    items,
+    subtotal: sumTwd(
+      items
+        .filter(item => item.selected && item.available)
+        .map(item => item.lineTotal)
+    ),
+  };
 }
 export function cartGroups(
   items: readonly MallCartItemDTO[]
@@ -247,11 +258,16 @@ export function proofExpiry(
 }
 export function proofAllowed(
   order: Pick<MallOrderDTO, "status" | "expiresAt">,
-  payment: Pick<MallPaymentDTO, "status"> & Partial<Pick<MallPaymentDTO, "purpose">>,
+  payment: Pick<MallPaymentDTO, "status"> &
+    Partial<Pick<MallPaymentDTO, "purpose">>,
   now = new Date()
 ): boolean {
   try {
-    assertCanSubmitProof({ ...order, expiresAt: proofExpiry(order, payment) }, payment, now);
+    assertCanSubmitProof(
+      { ...order, expiresAt: proofExpiry(order, payment) },
+      payment,
+      now
+    );
     return true;
   } catch {
     return false;

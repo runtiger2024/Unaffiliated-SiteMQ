@@ -3,6 +3,7 @@ import type { PublicWarehouse, WarehouseSnapshot } from "./warehouse";
 export const MALL_CURRENCY = "TWD" as const;
 export const deliveryModes = ["WAREHOUSE", "DIRECT_TW"] as const;
 export const saleModes = ["IN_STOCK", "PREORDER"] as const;
+export const catalogSorts = ["RECOMMENDED", "NEWEST", "WAREHOUSE_PRICE_ASC", "WAREHOUSE_PRICE_DESC"] as const;
 export const orderStatuses = ["OPEN", "CANCELLED", "EXPIRED", "COMPLETED", "RETURN_REQUESTED", "RETURNED"] as const;
 export const paymentStatuses = ["PENDING", "REVIEWING", "APPROVED", "REJECTED", "REFUNDED"] as const;
 export const fulfillmentStatuses = ["PENDING", "READY", "PARTIALLY_FULFILLED", "FULFILLED", "COMPLETED", "CANCELLED"] as const;
@@ -12,6 +13,7 @@ export const returnStatuses = ["REQUESTED", "APPROVED", "REJECTED", "RECEIVED", 
 export const mallInvoiceStatuses = ["NONE", "ISSUING", "ISSUED", "ERROR", "VOIDED"] as const;
 export type DeliveryMode = typeof deliveryModes[number];
 export type SaleMode = typeof saleModes[number];
+export type CatalogSort = typeof catalogSorts[number];
 export type MallOrderStatus = typeof orderStatuses[number];
 export type MallPaymentStatus = typeof paymentStatuses[number];
 export type MallFulfillmentStatus = typeof fulfillmentStatuses[number];
@@ -47,6 +49,7 @@ export const idSchema = z.number().int().positive();
 export const quantitySchema = z.number().int().min(1).max(10000);
 export const deliveryModeSchema = z.enum(deliveryModes);
 export const saleModeSchema = z.enum(saleModes);
+export const catalogSortSchema = z.enum(catalogSorts);
 export const twdAmountSchema = z.string().refine(v => { try { return twdToCents(v) <= 99999999999999; } catch { return false; } }, "金額格式無效或超過可處理範圍").transform(v => centsToTwd(twdToCents(v)));
 export const positiveTwdSchema = twdAmountSchema.refine(v => twdToCents(v) > 0, "售價須大於零");
 /** HTTPS URLs, no credentials/private address. Service must enforce configured upload host, never fetch arbitrary URLs. */
@@ -97,7 +100,7 @@ export const paginationSchema = z.object({ page: z.number().int().min(1).max(100
 const idsSchema = z.array(idSchema).min(1).max(100).refine(v => new Set(v).size === v.length, "項目不可重複");
 const reasonSchema = z.string().trim().min(1).max(2000);
 export const mallInputs = {
-  config: z.void(), listProducts: paginationSchema.extend({ search: optionalText(100) }).optional(), product: z.object({ id: idSchema }).strict(), cart: z.void(),
+  config: z.void(), listProducts: paginationSchema.extend({ search: optionalText(100), saleMode: saleModeSchema.optional(), sort: catalogSortSchema.optional() }).optional(), product: z.object({ id: idSchema }).strict(), cart: z.void(),
   addCart: z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema }).strict(),
   updateCart: z.object({ id: idSchema, quantity: quantitySchema.optional(), deliveryMode: deliveryModeSchema.optional(), selected: z.boolean().optional() }).strict().refine(v => v.quantity !== undefined || v.deliveryMode !== undefined || v.selected !== undefined, "請提供要更新的項目"), removeCart: z.object({ ids: idsSchema }).strict(),
   checkout: z.object({ cartItemIds: idsSchema, idempotencyKey: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/), recipient: recipientSchema, invoice: invoiceSchema, customerNote: optionalText(2000) }).strict(),
@@ -120,7 +123,8 @@ export interface MallConfigDTO extends Omit<MallSettingsDTO, "revision"> { wareh
 export interface BankInfoDTO { bankName: string; branchName: string; bankCode?: string; accountNumber: string; accountName: string }
 export interface MallSkuDTO { id: number; productId: number; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; saleMode: SaleMode; availableQuantity: number; leadTimeDays: number | null; batchKey: string; isActive: boolean }
 export interface MallAdminSkuDTO extends MallSkuDTO { stockOnHand: number; stockReserved: number; preorderLimit: number | null; preorderReserved: number; revision: number }
-export interface MallProductDTO { id: number; name: string; description: string; imageUrls: string[]; warehouseId: number; warehouse: PublicWarehouse; isActive: boolean; sortOrder: number; skus: MallSkuDTO[]; createdAt: string; updatedAt: string }
+/** Public responses always include fromWarehousePrice: the minimum across all active SKUs, or null. Optional for older stored/client DTOs. */
+export interface MallProductDTO { id: number; name: string; description: string; imageUrls: string[]; warehouseId: number; warehouse: PublicWarehouse; isActive: boolean; sortOrder: number; skus: MallSkuDTO[]; fromWarehousePrice?: TWDAmount | null; createdAt: string; updatedAt: string }
 export interface MallAdminProductDTO extends Omit<MallProductDTO, "skus"> { skus: MallAdminSkuDTO[]; revision: number }
 export interface Paginated<T> { items: T[]; total: number; page: number; limit: number; hasMore: boolean }
 export interface MallCartItemDTO { id: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; selected: boolean; product: MallProductDTO; sku: MallSkuDTO; warehouse: PublicWarehouse; currentPrice: TWDAmount; lineTotal: TWDAmount; available: boolean; unavailableReason: string | null; updatedAt: string }

@@ -25,11 +25,11 @@ import {
   saleText,
   skuText,
 } from "./helpers";
+import "./mall.css";
 
 const LOGO =
   "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
-export const panelClass =
-  "rounded-2xl border border-border bg-card text-card-foreground p-5 shadow-sm sm:p-6";
+export const panelClass = "mall-panel";
 export function MallShell({
   title,
   children,
@@ -43,48 +43,51 @@ export function MallShell({
 }) {
   const { user, loading } = useAuth();
   const [location] = useLocation();
+  const isStore = location === "/mall";
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-30 border-b bg-card/95 text-card-foreground backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 font-bold">
+    <div className="mall-theme min-h-screen">
+      <header className="mall-header sticky top-0 z-30">
+        <div className="mall-header-row">
+          <Link
+            href="/mall"
+            className="mall-brand"
+            aria-label="小跑豬採購商城首頁"
+          >
             <img src={LOGO} alt="小跑豬" className="h-9 w-auto" />
             <span>
-              小跑豬
-              <span className="ml-2 hidden text-sm font-normal text-muted-foreground sm:inline">
-                採購商城
-              </span>
+              小跑豬<small>採購商城</small>
             </span>
           </Link>
-          <nav
-            aria-label="商城導覽"
-            className="flex flex-wrap items-center gap-1 text-sm"
-          >
+          <nav aria-label="商城導覽" className="mall-nav">
             <Link
               href="/mall"
-              className="rounded-lg px-3 py-3 font-medium hover:bg-primary/5 hover:text-primary"
-              aria-current={location === "/mall" ? "page" : undefined}
+              className="mall-nav-link"
+              aria-current={isStore ? "page" : undefined}
             >
               逛商城
             </Link>
             <Link
               href="/mall/cart"
-              className="flex items-center gap-1 rounded-lg px-3 py-3 hover:bg-primary/5 hover:text-primary"
+              className="mall-nav-link"
+              aria-current={location === "/mall/cart" ? "page" : undefined}
             >
               <ShoppingCart className="h-4 w-4" />
               購物車
             </Link>
             <Link
               href="/mall/orders"
-              className="flex items-center gap-1 rounded-lg px-3 py-3 hover:bg-primary/5 hover:text-primary"
+              className="mall-nav-link"
+              aria-current={
+                location.startsWith("/mall/orders") ? "page" : undefined
+              }
             >
               <ClipboardList className="h-4 w-4" />
-              訂單
+              我的訂單
             </Link>
             {!loading && (
               <Link
                 href={user ? "/dashboard" : getLoginUrl(location)}
-                className="rounded-lg bg-primary px-3 py-2.5 font-medium text-primary-foreground"
+                className="mall-nav-link mall-member-link"
               >
                 {user ? "會員中心" : "會員登入"}
               </Link>
@@ -93,26 +96,36 @@ export function MallShell({
         </div>
       </header>
       <main
-        className={`mx-auto ${wide ? "max-w-7xl" : "max-w-5xl"} space-y-6 px-4 py-6 pb-16 sm:px-6 sm:py-8`}
+        className={`mall-main mx-auto ${wide ? "max-w-7xl" : "max-w-5xl"} space-y-5 px-4 sm:px-6`}
       >
-        <div>
-          <Link
-            href={back}
-            className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-primary"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            {back === "/mall/orders"
-              ? "返回我的訂單"
-              : back === "/mall/cart"
-                ? "返回購物車"
-                : "返回商城"}
-          </Link>
-          <h1 className="text-2xl font-bold sm:text-3xl">{title}</h1>
+        <div className="mall-page-heading">
+          {!isStore && (
+            <Link
+              href={back}
+              className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-primary"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              {back === "/mall/orders"
+                ? "我的訂單"
+                : back === "/mall/cart"
+                  ? "購物車"
+                  : "商城"}
+            </Link>
+          )}
+          <h1 className="font-bold">{title}</h1>
+          {isStore && (
+            <Link
+              href="/"
+              className="ml-auto inline-flex min-h-11 items-center text-sm text-muted-foreground"
+            >
+              物流首頁 →
+            </Link>
+          )}
         </div>
         {children}
       </main>
       <footer className="border-t px-4 py-6 text-center text-sm text-muted-foreground">
-        小跑豬採購商城・新台幣銀行轉帳・客服人工核款
+        小跑豬採購商城・新台幣全額銀行轉帳・客服人工核款
       </footer>
     </div>
   );
@@ -232,24 +245,24 @@ export function ShopUnavailable() {
 }
 export function FeeNotice() {
   return (
-    <Notice>
-      <div className="grid gap-3 sm:grid-cols-2">
+    <aside aria-label="配送費用包含範圍" className="mall-fees">
+      <div className="mall-fees-grid">
         <p className="flex items-start gap-2">
-          <Warehouse className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <Warehouse className="mt-1 h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>送倉價</strong>
-            含商品與工廠至指定倉庫的運費，後續集運至台灣另計。
+            <strong>送倉價｜後續集運另計</strong>
+            含商品與工廠至指定倉庫的運費，不含後續集運至台灣。
           </span>
         </p>
         <p className="flex items-start gap-2">
-          <Truck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+          <Truck className="mt-1 h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>直送台灣價</strong>
+            <strong>直送台灣價｜另計服務需確認</strong>
             含商品及物流；偏遠、上樓、組裝費需客服確認，報價同意與補款核准後安排配送。
           </span>
         </p>
       </div>
-    </Notice>
+    </aside>
   );
 }
 export function Photo({
@@ -270,12 +283,12 @@ export function Photo({
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
-      className={`w-full bg-muted object-contain ${className}`}
+      className={`mall-photo w-full object-contain ${className}`}
       onError={() => setFailed(true)}
     />
   ) : (
     <div
-      className={`flex w-full items-center justify-center bg-muted text-muted-foreground ${className}`}
+      className={`mall-photo flex w-full items-center justify-center text-muted-foreground ${className}`}
       role="img"
       aria-label={`${alt}：暫無圖片`}
     >
@@ -355,7 +368,9 @@ export function CartLine({
           <p className="text-sm text-muted-foreground">{skuText(item.sku)}</p>
           <p className="text-sm text-primary">{saleText(item.sku)}</p>
           <p className="text-sm">指定倉庫：{item.warehouse.name}</p>
-          <p>單價 {money(item.currentPrice)}</p>
+          <p className="mall-price font-semibold">
+            單價 {money(item.currentPrice)}
+          </p>
         </div>
       </div>
       {!item.available && (
@@ -408,7 +423,7 @@ export function CartLine({
           移除
         </Button>
       </div>
-      <p className="mt-4 text-right font-semibold">
+      <p className="mall-price mt-4 text-right font-semibold">
         小計 {money(item.lineTotal)}
       </p>
     </article>

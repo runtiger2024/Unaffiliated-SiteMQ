@@ -4011,3 +4011,17 @@
 - [x] 共用右上鈴鐺、完整未讀摘要、商城底部導覽、真會員等級解析、收費與會員分類收摺均實作，最新公開App498項、TypeScript與四組Hermes通過且本次已發布雙runtime production OTA；不更動正式會員／折扣設定。
 - [x] 17:27再次唯讀核對既有Render工作區，未發現Cron；不自行新增／付費或觸發maintenance。採購商城退貨退款已按最新規格移除，未付款取消保留。
 - [ ] 後續另確認是否有Render之外的既有外部排程可攜帶授權header呼叫maintenance；沒有可用排程時不宣稱定時釋放／outbox背景派送已啟用。
+
+## V395 商城鵝黃色購物改版與App包裹修復（2026-11-16）
+
+- [x] 管理側欄最上方獨立採購商城分組，商品與開關／訂單與核款、縮欄tooltip／無障礙與手機抽屜保留。不依客戶商城開關隱藏、不自動升權；9項React真渲染與瀏覽器雙向點擊過，分組flex壓縮遮擋已修。
+- [x] 網站／App商城六頁與規格彈窗統一鵝黃色局部主題，搜尋、供貨tabs、真商品卡、規格／數量、購物車／結帳對齊蝦皮式購物資訊層次。物流／會員全域主題不改，不新增假銷量／評價／折扣／免運／退款。
+- [x] 伺服器在LIMIT／OFFSET前處理全部／現貨／預購及推薦／最新／全部有效規格最低送倉價排序，total同條件、null最後、穩定ID；舊客戶可省略新參數。8項隔離PG跨頁／供貨／價格檢查全過且transaction回滾，無正式DB寫入／migration。
+- [x] 正式唯讀重現warehouses.list無input200、JSON null400；App省略input修正，包裹與非必要倉庫獨立loading/error／重試。倉庫失敗仍可看包裹／詳情與合法補件，禁猜倉／新預報／集運；登入與全域auth序列化不改。
+- [x] 建立集運首次四資源失敗可安全重試，ready重抓保留收件／企業發票草稿；帳號／generation／卸載隔離、目錄失效清selection／preview、真同倉／來源防護保留。22項新增實際畫面生命周期回歸過。
+- [x] 最終網站指定35檔615項、商城獨立3檔113項、公開App完整48檔558項全過；兩端TS／diff、網站production build過（僅既有chunk提醒）。不宣稱全部歷史網站或實機全綠。
+- [x] 網站13個390／430／1440px流程／99RPC全攔截，4張商品照片實載；App Expo web相容5流程／17API全攔截，含規格確認按鈕、600px短視窗、倉庫503包裹顯示與重試。0正式API／寫入，範例會員商品不上架，web不替代實機鍵盤。
+- [x] 0.1.0／0.1.1 iOS+Android四組本機Hermes固定正式API／stagingfalse全過，無QA stub／合成token。來源0.1.1/appVersion精確還原，暫時Metro配置移除、App驗收服務已停。
+- [x] docs/V395_MALL_YELLOW_SHOPPING_LAYOUT_SIDEBAR_AND_APP_PACKAGE_FIX_2026-11-16.md與reports/v395記錄最後證據；12個核心來源指紋保存。採refs/manus-checkpoints/v395-local-validated不推送快照，保留main HEAD/index，避免WebDev工具autoDeploy。
+- [ ] 另取V395 Render部署＋公開client雙runtime iOS/Android production OTA授權，不繼承V394；無新migration、APK/AAB／商店binary、Android管理端OTA或付費Cron。
+- [ ] 正式OTA後iPhone／Android實際裝置驗收。

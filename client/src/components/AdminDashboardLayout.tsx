@@ -13,6 +13,9 @@ import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -75,8 +78,8 @@ const menuItems = [
   { icon: Wallet, label: "錢包管理", path: "/admin/wallet", perm: "wallet" },
   { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
   { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
-  { icon: ShoppingBag, label: "商城商品", path: "/admin/mall/products", perm: "mall_products" },
-  { icon: ClipboardList, label: "商城訂單", path: "/admin/mall/orders", perm: "mall_orders" },
+  { icon: ShoppingBag, label: "商城商品與開關", path: "/admin/mall/products", perm: "mall_products" },
+  { icon: ClipboardList, label: "商城訂單與核款", path: "/admin/mall/orders", perm: "mall_orders" },
   { icon: Warehouse, label: "倉庫管理", path: "/admin/warehouses", perm: "warehouses" },
   { icon: DollarSign, label: "費率管理", path: "/admin/rates", perm: "rates" },
   { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed", perm: "unclaimed" },
@@ -210,22 +213,14 @@ function AdminDashboardContent({
     };
   }, [badgeCounts]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
+  const menuGroups = [
+    { title: "採購商城管理", mall: true, items: filteredMenuItems.filter(item => item.path.startsWith("/admin/mall/")) },
+    { title: "日常管理", mall: false, items: filteredMenuItems.filter(item => !item.path.startsWith("/admin/mall/")) },
+  ];
 
   // Show access denied only if API returned successfully but with empty permissions
   // and user is not admin role and not owner.
   const hasNoAccess = !permLoading && !permError && permissions && permissions.length === 0 && user?.role !== 'admin';
-  if (hasNoAccess) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F6F8FC] px-4 py-8">
-        <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-[28px] border border-amber-200 bg-background p-8 text-center shadow-sm">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><ShieldCheck className="h-7 w-7 text-amber-700" /></div>
-          <h1 className="text-2xl font-black text-foreground">尚未取得管理權限</h1>
-          <p className="leading-6 text-muted-foreground">此帳號沒有被指派可使用的管理模組。請聯絡系統管理員協助設定職務。</p>
-          <Button className="mt-2 rounded-xl px-6 font-bold" onClick={() => (window.location.href = "/dashboard")}>返回會員控制中心</Button>
-        </div>
-      </div>
-    );
-  }
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -252,6 +247,19 @@ function AdminDashboardContent({
       document.body.style.userSelect = "";
     };
   }, [isResizing, setSidebarWidth]);
+
+  if (hasNoAccess) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F8FC] px-4 py-8">
+        <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-[28px] border border-amber-200 bg-background p-8 text-center shadow-sm">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><ShieldCheck className="h-7 w-7 text-amber-700" /></div>
+          <h1 className="text-2xl font-black text-foreground">尚未取得管理權限</h1>
+          <p className="leading-6 text-muted-foreground">此帳號沒有被指派可使用的管理模組。請聯絡系統管理員協助設定職務。</p>
+          <Button className="mt-2 rounded-xl px-6 font-bold" onClick={() => (window.location.href = "/dashboard")}>返回會員控制中心</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -281,8 +289,12 @@ function AdminDashboardContent({
           </SidebarHeader>
 
           <SidebarContent className="gap-0">
-            <SidebarMenu className="px-2 py-1">
-              {filteredMenuItems.map((item) => {
+            {permLoading ? <p className="px-4 py-3 text-sm text-muted-foreground" role="status">正在載入管理選單…</p> : permError ? <div className="px-3 py-3" role="alert"><p className="text-sm leading-6 text-muted-foreground">暫時無法確認管理權限，請重新載入。</p></div> : null}
+            {menuGroups.filter(group => group.items.length > 0).map(group => <SidebarGroup key={group.title} className={group.mall ? "shrink-0 mb-2 border-b border-[#E8D291] bg-[#FFFBE8]" : "shrink-0"}>
+              <SidebarGroupLabel className={group.mall ? "font-black text-[#806315]" : ""}>{t(group.title)}</SidebarGroupLabel>
+              <SidebarGroupContent>
+              <SidebarMenu className="py-1">
+              {group.items.map((item) => {
                 const isActive = location === item.path;
                 return (
                   <SidebarMenuItem key={item.path}>
@@ -290,11 +302,12 @@ function AdminDashboardContent({
                       isActive={isActive}
                       onClick={() => setLocation(item.path)}
                       tooltip={t(item.label)}
-                      className={`h-10 rounded-xl font-medium transition-all ${isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
+                      aria-label={t(item.label)}
+                      className={`h-10 rounded-xl font-medium transition-all ${group.mall ? isActive ? "bg-[#F6D76B] text-[#3C321D] shadow-sm hover:bg-[#EFC952]" : "text-[#5D4A16] hover:bg-[#FFF1B8]" : isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
                     >
                       <div className="relative">
                         <item.icon
-                          className={`h-4 w-4 ${isActive ? "text-primary-foreground" : ""}`}
+                          className={`h-4 w-4 ${isActive && !group.mall ? "text-primary-foreground" : ""}`}
                         />
                         {(badgeMap[item.path] ?? 0) > 0 && isCollapsed && (
                           <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center">
@@ -312,7 +325,9 @@ function AdminDashboardContent({
                   </SidebarMenuItem>
                 );
               })}
-            </SidebarMenu>
+              </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>)}
           </SidebarContent>
 
           <SidebarFooter className="p-3">
