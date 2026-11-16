@@ -6,7 +6,7 @@
 
 使用者於 2026-11-17 01:39 明確要求：FS 訂單編號每天從 588 開始，修改完成後發布 V397。本次範圍為 V397 正式追加資料庫 migration、Render 正式網站／API 部署，以及公開 client runtime 0.1.0、0.1.1 的 iOS＋Android production OTA。Android 管理端 OTA 不包含於本次範圍，仍須另外確認。
 
-**每日 588 已完成修改與最終驗收；01:59 正式追加 migration 已提交並通過資料保全及兩個保護 trigger 核對。Render 與公開 OTA 尚待本次發布驗證。** 既有訂單、資料與設定未被改寫，未建立正式測試訂單。
+**每日 588 已完成修改與最終驗收；01:59 正式追加 migration 已提交並通過資料保全及兩個保護 trigger 核對。Render 已於 02:02:27 正式 live（功能版本 `e18295e6`），健康與新受保護 API 就緒；公開 OTA 仍須待正式資源核對後發布。** 既有訂單、資料與設定未被改寫，未建立正式測試訂單。
 
 ## FS 最新編號規則
 
@@ -38,7 +38,7 @@ Schema 成功後才保存正式網站功能 checkpoint，觸發既有 Render aut
 
 - 每日 588 的 22 項新回歸、網站 55 檔 1,246 項、商城 151 項、公開 App 742 項、管理端 33 項及三端 TypeScript／網站 build／diff 全過。真本機 PG 15 項、跨分鐘／午夜與兩連線 588／589 併發驗證通過。
 - 01:59 正式 migration 已提交；四個新表與新增欄位完整，兩個不可變保護 trigger 存在，舊欄位內容、編號與設定核對未改，未回填歷史完成或調整職務。
-- Render 功能版本、部署 ID、live／健康與日誌。
+- Render 功能版本 `e18295e6c25fecfcb0150d83f3d829f90248288a`，部署 `dep-dbtk9gijnfac73eflgqg`，02:02:27 live，正式 health200／production，新 V397 RPC 存在且未授權拒絕。02:02:27–02:04:26 application error 日誌為空。
 - 兩個 runtime、四平台更新及遠端 manifest 結果。
 - 最後來源還原與版本保存。
 

@@ -133,7 +133,7 @@ export default function Mall() {
             </select>
           </div>
           <p className="text-xs text-muted-foreground">
-            起價以商品全部有效規格的最低送倉價／直送價為準；價格排序由伺服器按所選配送的活動有效價在分頁前計算，現貨／預購篩選不變更各規格價格。
+            起價為商品可售規格的最低價格，實際金額請選擇規格及配送方式查看。
           </p>
           {search && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
