@@ -279,8 +279,10 @@ export function OrderCard({
           </p>
         </div>
         <p className="break-words text-sm">
-          收件人：{order.recipientSnapshot.name}
+          {order.recipientSnapshot ? `台灣收件人：${order.recipientSnapshot.name}` : "送倉配送，無台灣收件資料"}
         </p>
+        <p className="break-words text-sm font-semibold">商品：{order.items.map(item => `${item.snapshot.productName} · ${item.snapshot.skuCode} × ${item.quantity}`).join("；") || "未提供品項快照"}</p>
+        <p className="break-words text-sm text-muted-foreground">指定倉：{order.groups.map(group => group.warehouseSnapshot.name).join("／") || "未提供倉庫快照"}</p>
         <p className="text-sm text-muted-foreground">
           {order.groups.length} 個配送批次 · {order.items.length} 個品項
         </p>

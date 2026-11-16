@@ -1,5 +1,6 @@
 import {
   integer,
+  bigint,
   pgEnum,
   pgTable,
   text,
@@ -18,6 +19,10 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { MallOrderStatus, MallPaymentStatus, MallFulfillmentStatus, MallExtraChargeStatus, MallQuoteStatus, MallReturnStatus, MallInvoiceStatus, DeliveryMode, SaleMode, RecipientSnapshot, InvoiceSnapshot, MallOrderItemSnapshot } from "../shared/mall";
+import type { MallPromotionType } from "../shared/mallV397Pricing";
+import type { MallMemberSnapshot } from "../shared/mallV397Checkout";
+import type { MallItemProgressStatus, ShipmentCompletionActorRole } from "../shared/mallV397Lifecycle";
+import type { MallInvoiceIntentPayload, MallInvoiceIntentState } from "../shared/mallV397Invoice";
 import type { WarehouseSnapshot } from "../shared/warehouse";
 
 // ─── Enums ───
@@ -237,6 +242,12 @@ export const shipments = pgTable(
     deliveryLocationRate: real("deliveryLocationRate"),
     deliveryLocationName: varchar("deliveryLocationName", { length: 64 }),
     status: varchar("status", { length: 32 }).default("AWAITING_REVIEW").notNull(),
+    revision: integer("revision").default(1).notNull(),
+    deliveredAt: timestamp("deliveredAt", { withTimezone: true }),
+    completedAt: timestamp("completedAt", { withTimezone: true }),
+    completedBy: integer("completedBy").references(() => users.id, { onDelete: "restrict" }),
+    completedByRole: varchar("completedByRole", { length: 16 }).$type<ShipmentCompletionActorRole>(),
+    completionRequestKey: varchar("completionRequestKey", { length: 128 }),
     totalCost: real("totalCost"),
     totalWeight: real("totalWeight").default(0),
     totalCbm: real("totalCbm").default(0),
@@ -274,6 +285,9 @@ export const shipments = pgTable(
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
+    check("shipments_revision_check", sql`${t.revision} > 0`),
+    check("shipments_completion_check", sql`(${t.completedAt} IS NULL AND ${t.completedBy} IS NULL AND ${t.completedByRole} IS NULL AND ${t.completionRequestKey} IS NULL) OR (${t.completedAt} IS NOT NULL AND ${t.completedBy} IS NOT NULL AND ${t.completedByRole} IS NOT NULL AND ${t.completedByRole} IN ('MEMBER','STAFF') AND ${t.completionRequestKey} IS NOT NULL AND ${t.status} = 'DELIVERED' AND ${t.deliveredAt} IS NOT NULL AND ${t.completedAt} >= ${t.deliveredAt})`),
+    index("shipments_completion_idx").on(t.userId, t.completedAt),
     index("shipments_userId_idx").on(t.userId),
     index("shipments_status_idx").on(t.status),
     index("shipments_userId_status_idx").on(t.userId, t.status),
@@ -304,9 +318,13 @@ export const shipmentStatusEvents = pgTable(
     actorUserId: integer("actorUserId"),
     reason: text("reason"),
     metadata: json("metadata").$type<Record<string, unknown>>(),
+    dedupeKey: varchar("dedupeKey", { length: 128 }),
+    shipmentRevision: integer("shipmentRevision"),
+    action: varchar("action", { length: 32 }),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
+    uniqueIndex("shipmentStatusEvents_shipment_dedupe_unique").on(t.shipmentId, t.dedupeKey),
     index("shipmentStatusEvents_shipmentId_createdAt_idx").on(t.shipmentId, t.createdAt),
     index("shipmentStatusEvents_userId_createdAt_idx").on(t.userId, t.createdAt),
   ]
@@ -1099,10 +1117,10 @@ export type Warehouse = typeof warehouses.$inferSelect;
 export type InsertWarehouse = typeof warehouses.$inferInsert;
 
 export const mallProducts = pgTable("mall_products", {
-  id: serial("id").primaryKey(), name: varchar("name", { length: 256 }).notNull(), description: text("description").notNull(), imageUrls: json("imageUrls").$type<string[]>().default([]).notNull(),
+  id: serial("id").primaryKey(), name: varchar("name", { length: 256 }).notNull(), description: text("description").notNull(), youtubeUrl: text("youtubeUrl"), imageUrls: json("imageUrls").$type<string[]>().default([]).notNull(),
   warehouseId: integer("warehouseId").notNull().references(() => warehouses.id, { onDelete: "restrict" }),
   isActive: boolean("isActive").default(false).notNull(), sortOrder: integer("sortOrder").default(0).notNull(), revision: integer("revision").default(1).notNull(), ...mallDates(),
-}, t => [index("mallProducts_active_sort_idx").on(t.isActive, t.sortOrder, t.id), index("mallProducts_warehouseId_idx").on(t.warehouseId), check("mallProducts_name_revision_check", sql`length(trim(${t.name})) > 0 AND ${t.revision} > 0`)]);
+}, t => [check("mallProducts_youtube_check", sql`${t.youtubeUrl} IS NULL OR ${t.youtubeUrl} ~ '^https://www[.]youtube[.]com/watch[?]v=[A-Za-z0-9_-]{11}$'`), index("mallProducts_active_sort_idx").on(t.isActive, t.sortOrder, t.id), index("mallProducts_warehouseId_idx").on(t.warehouseId), check("mallProducts_name_revision_check", sql`length(trim(${t.name})) > 0 AND ${t.revision} > 0`)]);
 export type MallProduct = typeof mallProducts.$inferSelect;
 export type InsertMallProduct = typeof mallProducts.$inferInsert;
 
@@ -1141,7 +1159,10 @@ export const mallOrders = pgTable("mall_orders", {
   idempotencyKey: varchar("idempotencyKey", { length: 128 }).notNull(), requestHash: varchar("requestHash", { length: 64 }).notNull(),
   status: varchar("status", { length: 32 }).$type<MallOrderStatus>().default("OPEN").notNull(), paymentStatus: varchar("paymentStatus", { length: 16 }).$type<MallPaymentStatus>().default("PENDING").notNull(),
   amount: mallMoney("amount").notNull(), currency: varchar("currency", { length: 3 }).$type<"TWD">().default("TWD").notNull(),
-  recipientSnapshot: json("recipientSnapshot").$type<RecipientSnapshot>().notNull(), invoiceSnapshot: json("invoiceSnapshot").$type<InvoiceSnapshot>().notNull(), customerNote: text("customerNote"),
+  recipientSnapshot: json("recipientSnapshot").$type<RecipientSnapshot>(), invoiceSnapshot: json("invoiceSnapshot").$type<InvoiceSnapshot>().notNull(), customerNote: text("customerNote"),
+  memberSnapshot: json("memberSnapshot").$type<MallMemberSnapshot>(),
+  pricingConfirmedAt: timestamp("pricingConfirmedAt", { withTimezone: true }),
+  pricingTokenHash: varchar("pricingTokenHash", { length: 64 }),
   paymentWindowHours: integer("paymentWindowHours"), expiresAt: timestamp("expiresAt", { withTimezone: true }),
   invoiceStatus: varchar("invoiceStatus", { length: 16 }).$type<MallInvoiceStatus>().default("NONE").notNull(), invoiceId: integer("invoiceId").references(() => invoices.id, { onDelete: "restrict" }),
   invoiceNumber: varchar("invoiceNumber", { length: 64 }), invoiceRequestKey: varchar("invoiceRequestKey", { length: 128 }), revision: integer("revision").default(1).notNull(),
@@ -1163,8 +1184,9 @@ export const mallFulfillmentGroups = pgTable("mall_fulfillment_groups", {
   id: serial("id").primaryKey(), orderId: integer("orderId").notNull().references(() => mallOrders.id, { onDelete: "restrict" }),
   deliveryMode: varchar("deliveryMode", { length: 16 }).$type<DeliveryMode>().notNull(), warehouseId: integer("warehouseId").notNull().references(() => warehouses.id, { onDelete: "restrict" }),
   saleMode: varchar("saleMode", { length: 16 }).$type<SaleMode>().notNull(), batchKey: varchar("batchKey", { length: 64 }).default("").notNull(), leadTimeDays: integer("leadTimeDays"),
-  warehouseSnapshot: json("warehouseSnapshot").$type<WarehouseSnapshot>().notNull(), recipientSnapshot: json("recipientSnapshot").$type<RecipientSnapshot>().notNull(),
+  warehouseSnapshot: json("warehouseSnapshot").$type<WarehouseSnapshot>().notNull(), recipientSnapshot: json("recipientSnapshot").$type<RecipientSnapshot>(),
   status: varchar("status", { length: 32 }).$type<MallFulfillmentStatus>().default("PENDING").notNull(), extraChargeStatus: varchar("extraChargeStatus", { length: 16 }).$type<MallExtraChargeStatus>().notNull(),
+  revision: integer("revision").default(1).notNull(),
   quoteRevision: integer("quoteRevision").default(0).notNull(), trackingNumber: varchar("trackingNumber", { length: 128 }), carrier: varchar("carrier", { length: 128 }),
   fulfilledAt: timestamp("fulfilledAt", { withTimezone: true }), completedAt: timestamp("completedAt", { withTimezone: true }), ...mallDates(),
 }, t => [
@@ -1174,6 +1196,7 @@ export const mallFulfillmentGroups = pgTable("mall_fulfillment_groups", {
   mallStateCheck("mallGroups_delivery_check", t.deliveryMode, ["WAREHOUSE", "DIRECT_TW"]), mallStateCheck("mallGroups_sale_check", t.saleMode, ["IN_STOCK", "PREORDER"]),
   mallStateCheck("mallGroups_status_check", t.status, ["PENDING", "READY", "PARTIALLY_FULFILLED", "FULFILLED", "COMPLETED", "CANCELLED"]),
   mallStateCheck("mallGroups_extra_check", t.extraChargeStatus, ["UNCONFIRMED", "QUOTED", "ACCEPTED", "PAID", "NOT_REQUIRED"]),
+  check("mallGroups_revision_check", sql`${t.revision} > 0`),
   check("mallGroups_quoteRevision_check", sql`${t.quoteRevision} >= 0 AND (${t.deliveryMode} <> 'WAREHOUSE' OR ${t.extraChargeStatus} = 'NOT_REQUIRED') AND (${t.deliveryMode} <> 'DIRECT_TW' OR ${t.quoteRevision} > 0 OR ${t.extraChargeStatus} = 'UNCONFIRMED')`),
   check("mallGroups_leadTime_check", sql`(${t.leadTimeDays} IS NULL OR ${t.leadTimeDays} BETWEEN 1 AND 3650) AND (${t.saleMode} <> 'PREORDER' OR ${t.leadTimeDays} IS NOT NULL)`),
 ]);
@@ -1187,6 +1210,12 @@ export const mallOrderItems = pgTable("mall_order_items", {
   warehouseId: integer("warehouseId").notNull().references(() => warehouses.id, { onDelete: "restrict" }), leadTimeDays: integer("leadTimeDays"), batchKey: varchar("batchKey", { length: 64 }).default("").notNull(),
   unitPrice: mallMoney("unitPrice").notNull(), lineTotal: mallMoney("lineTotal").notNull(), snapshot: json("snapshot").$type<MallOrderItemSnapshot>().notNull(),
   reservationReleasedAt: timestamp("reservationReleasedAt", { withTimezone: true }), fulfilledAt: timestamp("fulfilledAt", { withTimezone: true }), receivedBackAt: timestamp("receivedBackAt", { withTimezone: true }), restockedAt: timestamp("restockedAt", { withTimezone: true }),
+  revision: integer("revision").default(1).notNull(),
+  progressStatus: varchar("progressStatus", { length: 32 }).$type<MallItemProgressStatus>(),
+  orderedAt: timestamp("orderedAt", { withTimezone: true }), makingAt: timestamp("makingAt", { withTimezone: true }),
+  chinaInTransitAt: timestamp("chinaInTransitAt", { withTimezone: true }), warehouseArrivedAt: timestamp("warehouseArrivedAt", { withTimezone: true }),
+  directTwInTransitAt: timestamp("directTwInTransitAt", { withTimezone: true }), deliveredTwAt: timestamp("deliveredTwAt", { withTimezone: true }),
+  warehouseScannedAt: timestamp("warehouseScannedAt", { withTimezone: true }),
   packageId: integer("packageId").references((): AnyPgColumn => packages.id, { onDelete: "restrict" }), trackingNumber: varchar("trackingNumber", { length: 128 }), carrier: varchar("carrier", { length: 128 }), ...mallDates(),
 }, t => [
   uniqueIndex("mallItems_id_order_unique").on(t.id, t.orderId), uniqueIndex("mallItems_packageId_unique").on(t.packageId),
@@ -1194,6 +1223,11 @@ export const mallOrderItems = pgTable("mall_order_items", {
   index("mallItems_orderId_idx").on(t.orderId), index("mallItems_groupId_idx").on(t.groupId), index("mallItems_skuId_idx").on(t.skuId), index("mallItems_warehouse_idx").on(t.warehouseId),
   foreignKey({ name: "mallItems_group_order_fk", columns: [t.groupId, t.orderId], foreignColumns: [mallFulfillmentGroups.id, mallFulfillmentGroups.orderId] }).onDelete("restrict"),
   foreignKey({ name: "mallItems_sku_product_fk", columns: [t.skuId, t.productId], foreignColumns: [mallSkus.id, mallSkus.productId] }).onDelete("restrict"),
+  check("mallItems_revision_check", sql`${t.revision} > 0`),
+  check("mallItems_progress_check", sql`${t.progressStatus} IS NULL OR (${t.deliveryMode} = 'WAREHOUSE' AND ${t.progressStatus} IN ('ORDERED','MAKING','CHINA_IN_TRANSIT','WAREHOUSE_ARRIVED')) OR (${t.deliveryMode} = 'DIRECT_TW' AND ${t.progressStatus} IN ('ORDERED','MAKING','DIRECT_TW_IN_TRANSIT','DELIVERED_TW'))`),
+  check("mallItems_progress_evidence_check", sql`${t.progressStatus} IS NULL OR (${t.orderedAt} IS NOT NULL AND (${t.progressStatus} NOT IN ('MAKING','CHINA_IN_TRANSIT','WAREHOUSE_ARRIVED','DIRECT_TW_IN_TRANSIT','DELIVERED_TW') OR ${t.makingAt} IS NOT NULL) AND (${t.progressStatus} <> 'CHINA_IN_TRANSIT' OR ${t.chinaInTransitAt} IS NOT NULL) AND (${t.progressStatus} <> 'WAREHOUSE_ARRIVED' OR ${t.warehouseArrivedAt} IS NOT NULL) AND (${t.progressStatus} <> 'DIRECT_TW_IN_TRANSIT' OR ${t.directTwInTransitAt} IS NOT NULL) AND (${t.progressStatus} <> 'DELIVERED_TW' OR ${t.deliveredTwAt} IS NOT NULL))`),
+  check("mallItems_progress_dates_check", sql`(${t.makingAt} IS NULL OR (${t.orderedAt} IS NOT NULL AND ${t.makingAt} >= ${t.orderedAt})) AND (${t.chinaInTransitAt} IS NULL OR (${t.makingAt} IS NOT NULL AND ${t.chinaInTransitAt} >= ${t.makingAt})) AND (${t.warehouseArrivedAt} IS NULL OR (${t.chinaInTransitAt} IS NOT NULL AND ${t.warehouseArrivedAt} >= ${t.chinaInTransitAt})) AND (${t.directTwInTransitAt} IS NULL OR (${t.makingAt} IS NOT NULL AND ${t.directTwInTransitAt} >= ${t.makingAt})) AND (${t.deliveredTwAt} IS NULL OR (${t.directTwInTransitAt} IS NOT NULL AND ${t.deliveredTwAt} >= ${t.directTwInTransitAt})) AND (${t.deliveryMode} <> 'DIRECT_TW' OR (${t.chinaInTransitAt} IS NULL AND ${t.warehouseArrivedAt} IS NULL AND ${t.warehouseScannedAt} IS NULL AND ${t.packageId} IS NULL)) AND (${t.deliveryMode} <> 'WAREHOUSE' OR (${t.directTwInTransitAt} IS NULL AND ${t.deliveredTwAt} IS NULL))`),
+  index("mallItems_progress_idx").on(t.progressStatus, t.warehouseId),
   check("mallItems_quantity_check", sql`${t.quantity} BETWEEN 1 AND 10000`), mallMoneyCheck("mallItems_unitPrice_check", t.unitPrice, true), mallMoneyCheck("mallItems_lineTotal_check", t.lineTotal, true),
   check("mallItems_lineTotal_check_exact", sql`${t.lineTotal} = ${t.unitPrice} * ${t.quantity}`),
   mallStateCheck("mallItems_delivery_check", t.deliveryMode, ["WAREHOUSE", "DIRECT_TW"]), mallStateCheck("mallItems_sale_check", t.saleMode, ["IN_STOCK", "PREORDER"]),
@@ -1279,3 +1313,44 @@ export const mallSettings = pgTable("mall_settings", {
 }, t => [check("mallSettings_singleton_check", sql`${t.id} = 1 AND ${t.revision} > 0`), check("mallSettings_paymentWindow_check", sql`${t.paymentWindowHours} IS NULL OR ${t.paymentWindowHours} BETWEEN 1 AND 8760`)]);
 export type MallSettings = typeof mallSettings.$inferSelect;
 export type InsertMallSettings = typeof mallSettings.$inferInsert;
+
+// ─── V397 additive contracts; manual SQL only, never startup ensure ───
+export const mallPromotions = pgTable("mall_promotions", {
+  id: serial("id").primaryKey(), skuId: integer("skuId").notNull().references(() => mallSkus.id, { onDelete: "restrict" }),
+  deliveryMode: varchar("deliveryMode", { length: 16 }).$type<DeliveryMode>().notNull(), type: varchar("type", { length: 16 }).$type<MallPromotionType>().notNull(),
+  value: numeric("value", { precision: 16, scale: 4 }).notNull(), startsAt: timestamp("startsAt", { withTimezone: true }).notNull(), endsAt: timestamp("endsAt", { withTimezone: true }).notNull(),
+  isEnabled: boolean("isEnabled").default(false).notNull(), revision: integer("revision").default(1).notNull(),
+  createdBy: integer("createdBy").notNull().references(() => users.id, { onDelete: "restrict" }), updatedBy: integer("updatedBy").notNull().references(() => users.id, { onDelete: "restrict" }), reason: text("reason").notNull(), ...mallDates(),
+}, t => [
+  index("mallPromotions_sku_delivery_period_idx").on(t.skuId, t.deliveryMode, t.startsAt, t.endsAt),
+  check("mallPromotions_period_revision_check", sql`${t.startsAt} < ${t.endsAt} AND ${t.revision} > 0 AND length(trim(${t.reason})) > 0`),
+  mallStateCheck("mallPromotions_delivery_check", t.deliveryMode, ["WAREHOUSE", "DIRECT_TW"]),
+  check("mallPromotions_type_value_check", sql`${t.value} > 0 AND ((${t.type} = 'PERCENT_OFF' AND ${t.value} < 100) OR (${t.type} IN ('DIRECT_PRICE','AMOUNT_OFF') AND ${t.value} <= 999999999999.99 AND ${t.value} = round(${t.value}, 2)))`),
+]);
+// Manual SQL additionally installs native range EXCLUDE USING gist: no btree_gist extension required.
+export type MallPromotion = typeof mallPromotions.$inferSelect;
+export type InsertMallPromotion = typeof mallPromotions.$inferInsert;
+
+export const mallSkuCosts = pgTable("mall_sku_costs", {
+  skuId: integer("skuId").primaryKey().references(() => mallSkus.id, { onDelete: "restrict" }),
+  productCostCny: numeric("productCostCny", { precision: 16, scale: 4 }), chinaFreightCny: numeric("chinaFreightCny", { precision: 16, scale: 4 }), reinforcementCny: numeric("reinforcementCny", { precision: 16, scale: 4 }), taiwanFreightTwd: numeric("taiwanFreightTwd", { precision: 16, scale: 4 }), exchangeRate: numeric("exchangeRate", { precision: 18, scale: 8 }),
+  rateSource: varchar("rateSource", { length: 256 }), rateAsOf: timestamp("rateAsOf", { withTimezone: true }), revision: integer("revision").default(1).notNull(),
+  createdBy: integer("createdBy").notNull().references(() => users.id, { onDelete: "restrict" }), updatedBy: integer("updatedBy").notNull().references(() => users.id, { onDelete: "restrict" }), reason: text("reason").notNull(), ...mallDates(),
+}, t => [check("mallSkuCosts_amount_check", sql`(${t.productCostCny} IS NULL OR ${t.productCostCny} BETWEEN 0 AND 999999999999.9999) AND (${t.chinaFreightCny} IS NULL OR ${t.chinaFreightCny} BETWEEN 0 AND 999999999999.9999) AND (${t.reinforcementCny} IS NULL OR ${t.reinforcementCny} BETWEEN 0 AND 999999999999.9999) AND (${t.taiwanFreightTwd} IS NULL OR ${t.taiwanFreightTwd} BETWEEN 0 AND 999999999999.9999) AND (${t.exchangeRate} IS NULL OR ${t.exchangeRate} > 0 AND ${t.exchangeRate} <= 9999999999.99999999)`), check("mallSkuCosts_revision_check", sql`${t.revision} > 0 AND length(trim(${t.reason})) > 0`)]);
+export type MallSkuCost = typeof mallSkuCosts.$inferSelect;
+export type InsertMallSkuCost = typeof mallSkuCosts.$inferInsert;
+
+export const mallOrderNumberCounters = pgTable("mall_order_number_counters", {
+  taipeiMinute: varchar("taipeiMinute", { length: 12 }).primaryKey(), lastSequence: bigint("lastSequence", { mode: "bigint" }).notNull(), updatedAt: timestamp("updatedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => [check("mallOrderNumberCounters_format_check", sql`${t.taipeiMinute} ~ '^[0-9]{12}$' AND ${t.lastSequence} > 0`)]);
+export type MallOrderNumberCounter = typeof mallOrderNumberCounters.$inferSelect;
+export type InsertMallOrderNumberCounter = typeof mallOrderNumberCounters.$inferInsert;
+
+export const mallInvoiceIntents = pgTable("mall_invoice_intents", {
+  id: serial("id").primaryKey(), orderId: integer("orderId").notNull().references(() => mallOrders.id, { onDelete: "restrict" }), invoiceId: integer("invoiceId").references(() => invoices.id, { onDelete: "restrict" }),
+  orderKey: varchar("orderKey", { length: 128 }).notNull(), merchantIdentity: varchar("merchantIdentity", { length: 128 }).notNull(), payload: json("payload").$type<MallInvoiceIntentPayload>().notNull(), payloadHash: varchar("payloadHash", { length: 64 }).notNull(),
+  state: varchar("state", { length: 32 }).$type<MallInvoiceIntentState>().default("PREPARED").notNull(), revision: integer("revision").default(1).notNull(),
+  preparedBy: integer("preparedBy").notNull().references(() => users.id, { onDelete: "restrict" }), preparedAt: timestamp("preparedAt", { withTimezone: true }).defaultNow().notNull(), attemptedAt: timestamp("attemptedAt", { withTimezone: true }), confirmedAt: timestamp("confirmedAt", { withTimezone: true }), lastError: text("lastError"), ...mallDates(),
+}, t => [uniqueIndex("mallInvoiceIntents_order_unique").on(t.orderId), uniqueIndex("mallInvoiceIntents_invoice_unique").on(t.invoiceId), uniqueIndex("mallInvoiceIntents_merchant_key_unique").on(t.merchantIdentity, t.orderKey), check("mallInvoiceIntents_identity_check", sql`${t.orderKey} = 'MALL-' || ${t.orderId}::text AND length(trim(${t.merchantIdentity})) > 0 AND ${t.payloadHash} ~ '^[a-f0-9]{64}$' AND ${t.revision} > 0`), mallStateCheck("mallInvoiceIntents_state_check", t.state, ["PREPARED", "SENDING", "UNKNOWN", "CONFIRMED", "REJECTED", "NOT_SENT", "FINANCE_REQUIRED"])]);
+export type MallInvoiceIntent = typeof mallInvoiceIntents.$inferSelect;
+export type InsertMallInvoiceIntent = typeof mallInvoiceIntents.$inferInsert;

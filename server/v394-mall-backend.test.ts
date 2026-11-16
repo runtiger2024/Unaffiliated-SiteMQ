@@ -2,13 +2,23 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { TrpcContext } from "./_core/context";
+import type { PriceConfirmationLine } from "./services/mallPricing";
 const mocks = vi.hoisted(() => ({
-  getDb: vi.fn(),
-  withTransaction: vi.fn(),
-  getUserPermissions: vi.fn(),
+  getDb: vi.fn<() => Promise<unknown>>(() => { throw new Error("COMMERCE_DB_MOCK_NOT_CONFIGURED"); }),
+  withTransaction: vi.fn<(fn?: unknown) => Promise<unknown>>(() => { throw new Error("COMMERCE_TX_MOCK_NOT_CONFIGURED"); }),
+  getUserPermissions: vi.fn<(id: number) => Promise<string[]>>(() => { throw new Error("COMMERCE_GRANT_MOCK_NOT_CONFIGURED"); }),
 }));
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => mocks);
-vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({
+// Read-only legacy cart assertions do not exercise signing or submit this sentinel to checkout.
+// Retain every actual pricing resolver and checkout confirmation guard; no secret/env fallback.
+vi.mock("/home/ubuntu/piggy-code-review/server/services/mallPricing.ts", async importOriginal => ({
+  ...await importOriginal<typeof import("./services/mallPricing")>(),
+  mintPriceConfirmation: (userId: number, lines: readonly PriceConfirmationLine[], at: Date) => {
+    if (userId !== 10 || !lines.length || lines.some(line => line.warehousePricing.promotion || line.directPricing.promotion)) throw new Error("UNCONFIGURED_CART_SIGNER_FIXTURE");
+    return { priceConfirmationToken: "READ_ONLY_TEST_SIGNER_NOT_A_VALID_CHECKOUT_TOKEN", priceConfirmationExpiresAt: at.toISOString() };
+  },
+}));
+vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issueMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, queryMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, voidMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, allowanceMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); },
   issueInvoice: vi.fn(() => {
     throw new Error("REAL_INVOICE_FORBIDDEN");
   }),
@@ -46,6 +56,8 @@ import {
 } from "./services/mallReturns";
 import { fulfill, completeGroup } from "./services/mallFulfillment";
 import { issueMallInvoice, saveSettings } from "./services/mallInvoice";
+import { updateItemProgress } from "./services/mallProcurementProgress";
+import { updatePackageAtWarehouse } from "./services/warehouses";
 import {
   settings,
   parseBankInfo,
@@ -64,12 +76,18 @@ const created = new Date("2026-01-01T00:00:00Z");
 /** Executes real generated Drizzle predicates over state. Serialized transaction mock
  * models row/advisory lock exclusion, atomic commit/rollback; it is NOT a live PG test. */
 class MemoryDb {
-  rows: Record<string, Row[]> = {};
+  rows: Record<string, Row[]> = { mall_promotions: [], mall_invoice_intents: [], mall_order_number_counters: [], admin_role_assignments: [], admin_roles: [] };
   calls: string[] = [];
   failTable: string | null = null;
   commits = 0;
   rollbacks = 0;
   private tail = Promise.resolve();
+  private fsSavepoint: Record<string, Row[]> | null = null;
+  table(name: string) {
+    const rows = this.rows[name];
+    if (!rows) throw new Error(`UNSUPPORTED_MOCK_TABLE:${name}`);
+    return rows;
+  }
   constructor() {
     for (const t of [
       "warehouses",
@@ -158,6 +176,7 @@ class MemoryDb {
     const chain = {
       from: (t: Table) => {
         state.table = getTableName(t);
+        this.table(state.table);
         return chain;
       },
       where: (s: SQL) => {
@@ -181,7 +200,7 @@ class MemoryDb {
         Promise.resolve()
           .then(() => {
             this.calls.push(`select:${state.table}`);
-            let result = this.rows[state.table]
+            let result = this.table(state.table)
               .filter(r => this.matches(r, state.condition))
               .map(r => structuredClone(r));
             if (projection && "count" in projection)
@@ -221,34 +240,54 @@ class MemoryDb {
   }
   insert(t: Table) {
     const name = getTableName(t);
+    this.table(name);
     return {
-      values: (v: Row | Row[]) =>
-        this.mutation(name, () => {
-          const result: Row[] = (Array.isArray(v) ? v : [v]).map(fields => ({
-            id: Math.max(0, ...this.rows[name].map(r => Number(r.id))) + 1,
-            ...defaults(name),
-            ...structuredClone(fields),
-          }));
-          if (
-            name === "mall_order_events" &&
-            result.some(r =>
-              this.rows[name].some(
-                e => e.orderId === r.orderId && e.dedupeKey === r.dedupeKey
-              )
-            )
-          )
-            return [];
-          if (
-            name === "mall_payments" &&
-            result.some(
-              r =>
-                r.quoteId && this.rows[name].some(p => p.quoteId === r.quoteId)
-            )
-          )
-            return [];
-          this.rows[name].push(...result);
-          return result;
-        }),
+      values: (v: Row | Row[]) => {
+        let ignore = false;
+        let upsert: Row | null = null;
+        let applied: Row[] | undefined;
+        const run = () => {
+          if (applied) return structuredClone(applied);
+          this.calls.push(`write:${name}`);
+          if (this.failTable === name) throw new Error("MOCK_WRITE_FAILED");
+          applied = (Array.isArray(v) ? v : [v]).flatMap(fields => {
+            if (name === "mall_order_number_counters") {
+              if (!upsert || typeof fields.lastSequence !== "bigint") throw new Error("UNSUPPORTED_FS_UPSERT");
+              const existing = this.table(name).find(r => r.taipeiMinute === fields.taipeiMinute);
+              if (existing) {
+                const increment = upsert.lastSequence;
+                if (!(increment instanceof SQL) || dialect.sqlToQuery(increment).sql !== '"mall_order_number_counters"."lastSequence" + 1' || typeof existing.lastSequence !== "bigint") throw new Error("UNSUPPORTED_FS_INCREMENT");
+                existing.lastSequence += BigInt(1);
+                existing.updatedAt = structuredClone(upsert.updatedAt);
+                return [existing];
+              }
+            } else if (upsert) throw new Error(`UNSUPPORTED_UPSERT:${name}`);
+            const duplicate = name === "mall_order_events" ? this.table(name).some(r => r.orderId === fields.orderId && r.dedupeKey === fields.dedupeKey)
+              : name === "mall_payments" ? fields.quoteId != null && this.table(name).some(r => r.quoteId === fields.quoteId)
+              : name === "mall_invoice_intents" ? this.table(name).some(r => r.orderId === fields.orderId)
+              : name === "mall_orders" ? this.table(name).some(r => r.orderNo === fields.orderNo) : false;
+            if (duplicate) {
+              if (ignore) return [];
+              throw Object.assign(new Error(`MOCK_UNIQUE_CONFLICT:${name}`), { code: "23505", constraint: name === "mall_orders" ? "mallOrders_orderNo_unique" : `${name}_unique` });
+            }
+            const row: Row = { id: Math.max(0, ...this.table(name).map(r => Number(r.id))) + 1, ...defaults(name), ...structuredClone(fields) };
+            this.table(name).push(row);
+            return [row];
+          });
+          return structuredClone(applied);
+        };
+        const chain = {
+          onConflictDoNothing: () => { ignore = true; return chain; },
+          onConflictDoUpdate: (config: { target: { name: string }; set: Row }) => {
+            if (name !== "mall_order_number_counters" || config.target.name !== "taipeiMinute") throw new Error("UNSUPPORTED_UPSERT_TARGET");
+            upsert = config.set;
+            return chain;
+          },
+          returning: (projection?: Row) => Promise.resolve().then(run).then(rows => projection ? rows.map(row => Object.fromEntries(Object.keys(projection).map(key => [key, row[key]]))) : rows),
+          then: (resolve: (rows: Row[]) => unknown, reject: (error: unknown) => unknown) => Promise.resolve().then(run).then(resolve, reject),
+        };
+        return chain;
+      },
     };
   }
   update(t: Table) {
@@ -261,8 +300,11 @@ class MemoryDb {
               .filter(r => this.matches(r, condition))
               .map(row => {
                 for (const [k, v] of Object.entries(fields))
-                  row[k] =
-                    v instanceof SQL ? Number(row[k]) + 1 : structuredClone(v);
+                  if (v instanceof SQL) {
+                    const query = dialect.sqlToQuery(v);
+                    if (!/^"[^"]+"\."revision" \+ 1$/.test(query.sql) || typeof row[k] !== "number") throw new Error(`UNSUPPORTED_MOCK_UPDATE:${query.sql}`);
+                    row[k] = row[k] + 1;
+                  } else row[k] = structuredClone(v);
                 return row;
               })
           ),
@@ -285,8 +327,19 @@ class MemoryDb {
     };
   }
   async execute(s: SQL) {
-    expect(dialect.sqlToQuery(s).sql).toContain("pg_advisory_xact_lock");
-    this.calls.push("advisory");
+    const query = dialect.sqlToQuery(s).sql;
+    if (query === "SAVEPOINT mall_fs_insert") {
+      if (this.fsSavepoint) throw new Error("MOCK_NESTED_FS_SAVEPOINT");
+      this.fsSavepoint = structuredClone(this.rows);
+    } else if (query === "ROLLBACK TO SAVEPOINT mall_fs_insert") {
+      if (!this.fsSavepoint) throw new Error("MOCK_MISSING_FS_SAVEPOINT");
+      this.rows = structuredClone(this.fsSavepoint);
+    } else if (query === "RELEASE SAVEPOINT mall_fs_insert") {
+      if (!this.fsSavepoint) throw new Error("MOCK_MISSING_FS_SAVEPOINT");
+      this.fsSavepoint = null;
+    } else if (query.includes("pg_advisory_xact_lock")) this.calls.push("advisory");
+    else throw new Error(`UNSUPPORTED_MOCK_EXECUTE:${query}`);
+    this.calls.push(`execute:${query}`);
     return [];
   }
   async transaction<T>(fn: (tx: MemoryDb) => Promise<T>): Promise<T> {
@@ -304,6 +357,7 @@ class MemoryDb {
       this.rollbacks++;
       throw e;
     } finally {
+      this.fsSavepoint = null;
       release();
     }
   }
@@ -311,6 +365,8 @@ class MemoryDb {
 function defaults(table: string): Row {
   const common = { revision: 1, createdAt: created, updatedAt: created };
   if (table === "packages") return { ...common, shipmentId: null };
+  if (table === "mall_invoice_intents") return { ...common, attemptedAt: null, confirmedAt: null, lastError: null };
+  if (table === "invoices") return { ...common, shipmentId: null, invoiceNumber: null, randomNumber: null, invoiceDate: null };
   if (table === "mall_orders")
     return {
       ...common,
@@ -393,7 +449,7 @@ const checkoutInput: MallInputs["checkout"] = {
 };
 const proof = "https://res.cloudinary.com/test-only/image/upload/proof.jpg";
 function seed() {
-  db.rows.users = [{ id: 10, lineUserId: "TEST_LINE" }];
+  db.rows.users = [{ id: 10, lineUserId: "TEST_LINE", name: "測試會員姓名", memberNo: "RP000010", isActive: true, permissions: [] }, { id: 99, isActive: true, permissions: ["invoices", "mall_orders", "warehouse_scan", "shipments", "warehouse_scope:1"] }];
   db.rows.system_settings = [
     {
       id: 1,
@@ -478,8 +534,15 @@ beforeEach(() => {
   db = new MemoryDb();
   seed();
   mocks.getDb.mockResolvedValue(db);
-  mocks.withTransaction.mockImplementation(fn => db.transaction(fn));
-  mocks.getUserPermissions.mockResolvedValue([]);
+  mocks.withTransaction.mockImplementation((fn?: unknown) => {
+    if (typeof fn !== "function") throw new Error("COMMERCE_MISSING_TRANSACTION_CALLBACK");
+    return db.transaction(fn as (tx: MemoryDb) => Promise<unknown>);
+  });
+  mocks.getUserPermissions.mockImplementation(async (id: number) => {
+    const user = db.rows.users.find(row => row.id === id);
+    if (!user?.isActive || !Array.isArray(user.permissions)) return [];
+    return user.permissions.filter((grant): grant is string => typeof grant === "string");
+  });
 });
 const first = () => checkout(10, checkoutInput);
 async function approveBase() {
@@ -487,6 +550,16 @@ async function approveBase() {
   await submitPaymentProof(10, { orderId: result.orderId, proofUrl: proof });
   await reviewPayment(99, { paymentId: 1, approved: true });
   return result;
+}
+function progressInput(target: MallAdminInputs["updateItemProgress"]["target"], requestKey: string, itemIds = [1], reference?: string): MallAdminInputs["updateItemProgress"] {
+  return { orderId: 1, groupId: 1, target, requestKey, expectedOrderRevision: Number(db.rows.mall_orders[0].revision), expectedGroupRevision: Number(db.rows.mall_fulfillment_groups[0].revision),
+    items: itemIds.map(itemId => ({ itemId, expectedRevision: Number(db.rows.mall_order_items.find(row => row.id === itemId)?.revision ?? 1) })), reason: "隔離測試貨態", ...(reference ? { evidence: { reference } } : {}) };
+}
+const making = () => updateItemProgress(99, progressInput("MAKING", "legacy_commerce_making"));
+const dispatchInput = (trackingNumber: string, itemIds = [1]) => progressInput(db.rows.mall_fulfillment_groups[0].deliveryMode === "WAREHOUSE" ? "CHINA_IN_TRANSIT" : "DIRECT_TW_IN_TRANSIT", `legacy_dispatch_${trackingNumber}`, itemIds, trackingNumber);
+const dispatch = (trackingNumber: string, itemIds = [1]) => updateItemProgress(99, dispatchInput(trackingNumber, itemIds));
+function configureInvoiceMerchant() {
+  db.rows.system_settings.push({ id: 2, key: "amego_company_ban", settingKey: "amego_company_ban", value: "12345678" });
 }
 const ctx = (role = "user", id = 10) =>
   ({
@@ -499,6 +572,10 @@ describe("商城交易與授權", () => {
     const result = await first();
     expect(result.amount).toBe("200.50");
     expect(db.rows.mall_orders[0].expiresAt).toBeNull();
+    expect(db.rows.mall_orders[0].orderNo).toMatch(/^FS\d{12}-588$/);
+    expect(db.rows.mall_orders[0].memberSnapshot).toMatchObject({ userId: 10, memberNo: "RP000010", name: "測試會員姓名" });
+    expect(db.rows.mall_orders[0].recipientSnapshot).toBeNull();
+    expect(db.rows.mall_fulfillment_groups[0].recipientSnapshot).toBeNull();
     expect(db.rows.mall_skus[0].stockReserved).toBe(2);
     expect(db.rows.mall_cart_items).toHaveLength(0);
     expect(db.rows.mall_order_items[0].snapshot).toMatchObject({
@@ -519,6 +596,8 @@ describe("商城交易與授權", () => {
     expect(db.rows.mall_orders).toHaveLength(1);
     expect(db.rows.mall_skus[0].stockReserved).toBe(2);
     expect(db.rows.notification_outbox).toHaveLength(1);
+    expect(db.rows.mall_order_number_counters).toHaveLength(1);
+    expect(db.rows.mall_order_number_counters[0].lastSequence).toBe(BigInt(588));
   });
   it("same key different payload is conflict without writes", async () => {
     await first();
@@ -546,6 +625,7 @@ describe("商城交易與授權", () => {
     expect(db.rows.mall_cart_items).toHaveLength(1);
     expect(db.rows.mall_order_events).toHaveLength(0);
     expect(db.rollbacks).toBe(1);
+    expect(db.rows.mall_order_number_counters).toHaveLength(0);
   });
   it("aggregate reservation across delivery modes cannot oversell", async () => {
     db.rows.mall_skus[0].stockOnHand = 3;
@@ -653,7 +733,7 @@ describe("商城交易與授權", () => {
       mallAdminRouter.createCaller(ctx()).pendingPaymentCount()
     ).rejects.toThrow();
     expect(
-      await mallAdminRouter.createCaller(ctx("admin")).pendingPaymentCount()
+      await mallAdminRouter.createCaller(ctx("admin", 99)).pendingPaymentCount()
     ).toEqual({ count: 0 });
   });
 });
@@ -787,8 +867,10 @@ describe("附加費與分批履約", () => {
   it("DIRECT cannot dispatch unconfirmed fee; zero still needs acceptance", async () => {
     db.rows.mall_cart_items[0].deliveryMode = "DIRECT_TW";
     await approveBase();
+    await expect(fulfill(99, { groupId: 1, trackingNumber: "TEST_DIRECT" })).rejects.toThrow("新版逐品項");
+    await making();
     await expect(
-      fulfill(99, { groupId: 1, trackingNumber: "TEST_DIRECT" })
+      dispatch("TEST_DIRECT")
     ).rejects.toThrow("附加費");
     const q = await quoteExtraCharge(99, {
       groupId: 1,
@@ -796,10 +878,10 @@ describe("附加費與分批履約", () => {
       description: "測試確認無加收",
     });
     await expect(
-      fulfill(99, { groupId: 1, trackingNumber: "TEST_DIRECT" })
+      dispatch("TEST_DIRECT")
     ).rejects.toThrow("同意");
     await acceptExtraCharge(10, { groupId: 1, quoteRevision: q.revision });
-    await fulfill(99, { groupId: 1, trackingNumber: "TEST_DIRECT" });
+    await dispatch("TEST_DIRECT");
     expect(db.rows.packages).toHaveLength(0);
     expect(db.rows.mall_skus[0].stockOnHand).toBe(8);
     expect(db.rows.mall_skus[0].stockReserved).toBe(0);
@@ -807,6 +889,7 @@ describe("附加費與分批履約", () => {
   it("nonzero extra needs separate proof + full approval before dispatch", async () => {
     db.rows.mall_cart_items[0].deliveryMode = "DIRECT_TW";
     await approveBase();
+    await making();
     const q = await quoteExtraCharge(99, {
       groupId: 1,
       amount: "50",
@@ -814,14 +897,14 @@ describe("附加費與分批履約", () => {
     });
     await acceptExtraCharge(10, { groupId: 1, quoteRevision: q.revision });
     await expect(
-      fulfill(99, { groupId: 1, trackingNumber: "TEST_DIRECT" })
+      dispatch("TEST_DIRECT")
     ).rejects.toThrow("補款核准");
     await submitPaymentProof(10, { orderId: 1, paymentId: 2, proofUrl: proof });
     await expect(
       quoteExtraCharge(99, { groupId: 1, amount: "60", description: "修改" })
     ).rejects.toThrow("轉帳記錄");
     await reviewPayment(99, { paymentId: 2, approved: true });
-    await fulfill(99, { groupId: 1, trackingNumber: "TEST_DIRECT" });
+    await dispatch("TEST_DIRECT");
     expect(db.rows.mall_fulfillment_groups[0].extraChargeStatus).toBe("PAID");
     expect(db.rows.mall_orders[0].amount).toBe("401.00");
     expect(db.rows.mall_payments[1].amount).toBe("50.00");
@@ -851,8 +934,10 @@ describe("附加費與分批履約", () => {
   });
   it("warehouse fulfil creates owned PENDING with exact source then retry is no-op", async () => {
     await approveBase();
-    await fulfill(99, { groupId: 1, trackingNumber: "TEST_WAREHOUSE" });
-    await fulfill(99, { groupId: 1, trackingNumber: "TEST_WAREHOUSE" });
+    await making();
+    const input = dispatchInput("TEST_WAREHOUSE");
+    await updateItemProgress(99, input);
+    await updateItemProgress(99, input);
     expect(db.rows.packages).toHaveLength(1);
     expect(db.rows.packages[0]).toMatchObject({
       status: "PENDING",
@@ -865,15 +950,21 @@ describe("附加費與分批履約", () => {
     await expect(completeGroup(99, { groupId: 1 })).rejects.toThrow(
       "實際入庫掃描"
     );
-    db.rows.packages[0].status = "RECEIVED";
+    await updateItemProgress(99, progressInput("WAREHOUSE_ARRIVED", "legacy_warehouse_arrived", [1], "TEST_WAREHOUSE"));
+    await expect(completeGroup(99, { groupId: 1 })).rejects.toThrow("入庫");
+    await updatePackageAtWarehouse(1, 1, { status: "RECEIVED" }, { id: 99 }, pkg => {
+      if (pkg.trackingNumber !== "TEST_WAREHOUSE") throw new Error("TEST_SCAN_MISMATCH");
+    });
+    expect(db.rows.mall_order_items[0].warehouseScannedAt).toBeInstanceOf(Date);
     await completeGroup(99, { groupId: 1 });
     expect(db.rows.mall_orders[0].status).toBe("COMPLETED");
   });
   it("fulfil stock/outbox error rolls back prealert and consumed stock", async () => {
     await approveBase();
+    await making();
     db.failTable = "notification_outbox";
     await expect(
-      fulfill(99, { groupId: 1, trackingNumber: "TEST_WAREHOUSE" })
+      dispatch("TEST_WAREHOUSE")
     ).rejects.toThrow("MOCK_WRITE_FAILED");
     expect(db.rows.packages).toHaveLength(0);
     expect(db.rows.mall_skus[0].stockOnHand).toBe(10);
@@ -881,12 +972,13 @@ describe("附加費與分批履約", () => {
   });
   it("fulfil refuses foreign item and disabled actual warehouse", async () => {
     await approveBase();
+    await making();
     await expect(
-      fulfill(99, { groupId: 1, trackingNumber: "TEST", itemIds: [999] })
+      dispatch("TEST", [999])
     ).rejects.toThrow("不屬於");
     db.rows.warehouses[0].isActive = false;
     await expect(
-      fulfill(99, { groupId: 1, trackingNumber: "TEST" })
+      dispatch("TEST")
     ).rejects.toThrow("已停用");
   });
 });
@@ -931,7 +1023,8 @@ describe("人工退貨退款與發票", () => {
   });
   it("shipped stock cannot restock before actual receive", async () => {
     await approveBase();
-    await fulfill(99, { groupId: 1, trackingNumber: "TEST_WAREHOUSE" });
+    await making();
+    await dispatch("TEST_WAREHOUSE");
     const r = await requestReturn(10, { orderId: 1, reason: "測試退貨" });
     await reviewReturn(99, { returnId: r.id, approved: true, reason: "核准" });
     const refund = {
@@ -955,8 +1048,10 @@ describe("人工退貨退款與發票", () => {
   it("bound issued invoice blocks cancellation refund until confirmed full void", async () => {
     db.rows.mall_skus[0].warehousePrice = "100.00";
     await approveBase();
-    const adapter = { issue: vi.fn().mockResolvedValue({ code: 0, invoice_number: "QA_BOUND_INVOICE" }), lookup: vi.fn() };
+    configureInvoiceMerchant();
+    const adapter = { issue: vi.fn().mockResolvedValue({ code: 0, invoice_number: "AB12345678" }), lookup: vi.fn(() => { throw new Error("UNCONFIGURED_INVOICE_LOOKUP"); }) };
     await issueMallInvoice(99, { orderId: 1 }, adapter);
+    expect(db.rows.mall_orders[0].invoiceStatus).toBe("ISSUED");
     expect(db.rows.mall_orders[0].invoiceId).toBe(db.rows.invoices[0].id);
     expect(db.rows.mall_orders[0].invoiceRequestKey).toBe("MALL-1");
     const r = await requestReturn(10, { orderId: 1, reason: "測試退貨" });
@@ -973,17 +1068,18 @@ describe("人工退貨退款與發票", () => {
   it("manual invoice has own MALL key, no shipment ID, cannot duplicate external calls", async () => {
     db.rows.mall_skus[0].warehousePrice = "100.00";
     await approveBase();
+    configureInvoiceMerchant();
     const adapter = {
       issue: vi
         .fn()
-        .mockResolvedValue({ code: 0, invoice_number: "TEST_INVOICE" }),
-      lookup: vi.fn(),
+        .mockResolvedValue({ code: 0, invoice_number: "AB12345678" }),
+      lookup: vi.fn(() => { throw new Error("UNCONFIGURED_INVOICE_LOOKUP"); }),
     };
     const result = await issueMallInvoice(99, { orderId: 1 }, adapter);
     await issueMallInvoice(99, { orderId: 1 }, adapter);
     expect(result.status).toBe("ISSUED");
     expect(adapter.issue).toHaveBeenCalledTimes(1);
-    expect(adapter.issue.mock.calls[0][0].orderId).toBe("MALL-1");
+    expect(adapter.issue.mock.calls[0][0].orderKey).toBe("MALL-1");
     expect(db.rows.invoices[0].shipmentId).toBeNull();
   });
   it("ambiguous invoice retry only queries same key, never resends", async () => {
@@ -993,8 +1089,9 @@ describe("人工退貨退款與發票", () => {
       issue: vi.fn().mockRejectedValue(new Error("TIMEOUT")),
       lookup: vi
         .fn()
-        .mockResolvedValue({ code: 0, invoice_number: "TEST_RECOVERED" }),
+        .mockResolvedValue({ code: 0, data: { invoice_number: "AB12345678", order_id: "MALL-1", buyer_identifier: "0000000000", buyer_name: "測試會員姓名", seller_identifier: "12345678", total_amount: "200.00", sales_amount: "200.00", tax_amount: "0.00", invoice_type: "C0401", invoice_status: 31 } }),
     };
+    configureInvoiceMerchant();
     expect((await issueMallInvoice(99, { orderId: 1 }, adapter)).status).toBe(
       "ISSUING"
     );
@@ -1002,15 +1099,20 @@ describe("人工退貨退款與發票", () => {
       "ISSUED"
     );
     expect(adapter.issue).toHaveBeenCalledTimes(1);
-    expect(adapter.lookup).toHaveBeenCalledWith("MALL-1");
+    expect(adapter.lookup).toHaveBeenCalledWith("MALL-1", "AMEGO:12345678:f0401-v397");
   });
   it("fractional invoice amount fails closed without external call", async () => {
+    configureInvoiceMerchant();
     await approveBase();
-    const adapter = { issue: vi.fn(), lookup: vi.fn() };
-    await expect(issueMallInvoice(99, { orderId: 1 }, adapter)).rejects.toThrow(
-      "發票数值".replace("数", "數")
-    );
+    const adapter = { issue: vi.fn(() => { throw new Error("FRACTIONAL_ISSUE_FORBIDDEN"); }), lookup: vi.fn(() => { throw new Error("FRACTIONAL_LOOKUP_FORBIDDEN"); }) };
+    // V397 persists the exact finance-required intent after payment; no rounding or provider IO.
+    expect((await issueMallInvoice(99, { orderId: 1 }, adapter)).status).toBe("ERROR");
+    expect(db.rows.mall_invoice_intents[0]).toMatchObject({ state: "FINANCE_REQUIRED", attemptedAt: null });
+    expect((db.rows.mall_invoice_intents[0].payload as Row).totalAmount).toBe("200.50");
+    expect(db.rows.mall_orders[0].amount).toBe("200.50");
+    expect(db.rows.mall_payments[0]).toMatchObject({ amount: "200.50", status: "APPROVED" });
     expect(adapter.issue).not.toHaveBeenCalled();
+    expect(adapter.lookup).not.toHaveBeenCalled();
   });
   it("event dedupe keeps notification/outbox exactly once in same tx", async () => {
     await first();

@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import type { Tx } from "./services/mallCore";
+import type { MallOrder, MallOrderItem, MallReturn } from "../drizzle/schema";
 import type { TrpcContext } from "./_core/context";
 const mocks = vi.hoisted(() => {
   delete process.env.DATABASE_URL;
@@ -12,8 +14,10 @@ const mocks = vi.hoisted(() => {
   globalThis.fetch = forbidden;
   return {
     getDb: vi.fn<() => Promise<unknown>>(async () => forbidden()),
-    withTransaction: vi.fn<(fn: (tx: any) => Promise<any>) => Promise<any>>(async () => forbidden()),
-    getUserPermissions: vi.fn(forbidden),
+    withTransaction: vi.fn<(fn: (tx: import("./services/mallCore").Tx) => Promise<unknown>) => Promise<unknown>>(async () => forbidden()),
+    getUserPermissions: vi.fn<(id: number) => Promise<string[]>>(forbidden),
+    issue: vi.fn<(payload: import("../shared/mallV397Invoice").MallInvoiceIntentPayload) => Promise<unknown>>(forbidden),
+    lookup: vi.fn<(key: string, merchant: string) => Promise<unknown>>(forbidden),
     forbidden,
   };
 });
@@ -21,7 +25,7 @@ const mocks = vi.hoisted(() => {
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => mocks);
 vi.mock("/home/ubuntu/piggy-code-review/server/_core/env.ts", () => ({ ENV: {} }));
 vi.mock("pg", () => ({ Pool: mocks.forbidden, Client: mocks.forbidden, default: { Pool: mocks.forbidden, Client: mocks.forbidden } }));
-vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({
+vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issueMallInvoiceExact: mocks.issue, queryMallInvoiceExact: mocks.lookup, voidMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, allowanceMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); },
   issueInvoice: mocks.forbidden,
   queryInvoice: mocks.forbidden,
   voidInvoice: mocks.forbidden,
@@ -37,7 +41,7 @@ import { itemDTO, listOrders, orderDTO } from "/home/ubuntu/piggy-code-review/se
 import { issueMallInvoice } from "/home/ubuntu/piggy-code-review/server/services/mallInvoice.ts";
 import { mallAdminRouter } from "/home/ubuntu/piggy-code-review/server/routers/mallAdmin.ts";
 const dialect = new PgDialect();
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
 const created = new Date("2026-01-01T00:00:00Z");
 const proof = "https://res.cloudinary.com/payment-test-only/image/upload/proof.jpg";
@@ -48,7 +52,7 @@ class MemoryDb {
   rows: Record<string, Row[]> = Object.fromEntries([
     "mall_orders", "mall_fulfillment_groups", "mall_extra_charge_quotes", "mall_payments",
     "mall_order_items", "mall_returns", "mall_order_events", "users", "system_settings",
-    "notifications", "notification_outbox", "invoices",
+    "notifications", "notification_outbox", "mall_invoice_intents", "invoices",
   ].map(name => [name, []]));
   calls: string[] = [];
   predicates: string[] = [];
@@ -70,7 +74,7 @@ class MemoryDb {
     );
     if (/\b(select|exists)\b/i.test(expression)) throw new Error(`UNSUPPORTED_MOCK_SQL:${query.sql}`);
     expression = expression
-      .replace(/"[^"]+"\."([^"]+)"/g, (_, field) => `r[${JSON.stringify(field)}]`)
+      .replace(/"[^"]+"\."([^"]+)"/g, (_, field) => `r[${JSON.stringify(field === "settingKey" ? "key" : field)}]`)
       .replace(/\$(\d+)/g, (_, n) => `p[${Number(n) - 1}]`)
       .replace(/(r\["[^"]+"\]) ilike (p\[\d+\])/gi, "like($1,$2)")
       .replace(/\bAND\b/gi, "&&").replace(/\bOR\b/gi, "||")
@@ -101,7 +105,7 @@ class MemoryDb {
           const sort = dialect.sqlToQuery(state.sort[0]).sql;
           const match = sort.match(/"[^"]+"\."([^"]+)" (asc|desc)/i);
           if (!match) throw new Error(`UNSUPPORTED_MOCK_SORT:${sort}`);
-          result.sort((a, b) => (a[match[1]] - b[match[1]]) * (match[2].toLowerCase() === "desc" ? -1 : 1));
+          result.sort((a, b) => (Number(a[match[1]]) - Number(b[match[1]])) * (match[2].toLowerCase() === "desc" ? -1 : 1));
         }
         result = result.slice(state.offset, state.limit === undefined ? undefined : state.offset + state.limit);
         if (projection) result = result.map(row => Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])));
@@ -131,7 +135,7 @@ class MemoryDb {
       const rows = this.table(name);
       if (name === "mall_order_events" && rows.some(r => r.orderId === values.orderId && r.dedupeKey === values.dedupeKey)) return [];
       if (name === "mall_payments" && values.quoteId && rows.some(r => r.quoteId === values.quoteId)) return [];
-      const row = { id: Math.max(0, ...rows.map(r => r.id)) + 1, ...defaults(name), ...structuredClone(values) };
+      const row = { id: Math.max(0, ...rows.map(r => Number(r.id))) + 1, ...defaults(name), ...structuredClone(values) };
       rows.push(row);
       return [row];
     }) };
@@ -143,20 +147,20 @@ class MemoryDb {
         if (value instanceof SQL) {
           const query = dialect.sqlToQuery(value);
           if (!/\."revision" \+ 1$/.test(query.sql)) throw new Error(`UNSUPPORTED_MOCK_UPDATE:${query.sql}`);
-          row[key] += 1;
+          row[key] = Number(row[key]) + 1;
         } else row[key] = structuredClone(value);
       }
       return row;
     })) }) };
   }
   execute() { throw new Error("UNEXPECTED_MOCK_EXECUTE_FORBIDDEN"); }
-  async transaction<T>(fn: (tx: MemoryDb) => Promise<T>) {
+  async transaction<T>(fn: (tx: Tx) => Promise<T>) {
     let release!: () => void;
     const prior = this.tail;
     this.tail = new Promise<void>(r => { release = r; });
     await prior;
     const before = structuredClone(this.rows);
-    try { const result = await fn(this); this.commits++; return result; }
+    try { const result = await fn(this as unknown as Tx); this.commits++; return result; }
     catch (error) { this.rows = before; this.rollbacks++; throw error; }
     finally { release(); }
   }
@@ -164,23 +168,36 @@ class MemoryDb {
 function defaults(name: string): Row {
   const common = { revision: 1, createdAt: created, updatedAt: created };
   if (name === "mall_payments") return { ...common, purpose: "BASE", amount: "400.00", currency: "TWD", status: "PENDING", groupId: null, quoteId: null, proofUrl: null, bankLastFive: null, note: null, submittedAt: null, reviewedAt: null, reviewedBy: null, reviewReason: null };
+  if (name === "invoices") return { ...common, invoiceDate: null, invoiceNumber: null, amegoResponse: null };
+  if (name === "mall_invoice_intents") return { ...common, attemptedAt: null, confirmedAt: null, lastError: null, preparedAt: created };
   if (name === "mall_extra_charge_quotes") return { ...common, status: "QUOTED", acceptedAt: null, acceptedBy: null };
   return common;
 }
 let db: MemoryDb;
 function seed() {
-  db.rows.mall_orders = [{ id: 1, userId: 10, orderNo: "TEST-PAYMENT-1", status: "OPEN", paymentStatus: "PENDING", amount: "400.00", currency: "TWD", revision: 1, invoiceStatus: "NONE", invoiceRequestKey: null, invoiceId: null, invoiceNumber: null, expiresAt: null, paymentWindowHours: null, customerNote: null, recipientSnapshot: { name: "測試收件人", phone: "TEST_PHONE", address: "測試專用地址" }, invoiceSnapshot: { type: "PERSONAL", taxId: "", invoiceTitle: "", email: "test@example.invalid" }, createdAt: created, updatedAt: created }];
+  db.rows.mall_orders = [{ id: 1, userId: 10, orderNo: "TEST-PAYMENT-1", status: "OPEN", paymentStatus: "PENDING", amount: "400.00", currency: "TWD", revision: 1, invoiceStatus: "NONE", invoiceRequestKey: null, invoiceId: null, invoiceNumber: null, expiresAt: null, paymentWindowHours: null, customerNote: null, recipientSnapshot: { name: "測試收件人", phone: "TEST_PHONE", address: "測試專用地址" }, invoiceSnapshot: { type: "PERSONAL", taxId: "", invoiceTitle: "", email: "test@example.invalid", buyerName: "測試會員", buyerNameSource: "MEMBER_SNAPSHOT" }, createdAt: created, updatedAt: created }];
   db.rows.mall_fulfillment_groups = [{ id: 1, orderId: 1, deliveryMode: "DIRECT_TW", warehouseId: 1, saleMode: "IN_STOCK", batchKey: "", warehouseSnapshot: { id: 1, code: "TEST", name: "測試倉" }, recipientSnapshot: db.rows.mall_orders[0].recipientSnapshot, status: "PENDING", extraChargeStatus: "UNCONFIRMED", quoteRevision: 0, trackingNumber: null, carrier: null, fulfilledAt: null, completedAt: null, createdAt: created, updatedAt: created }];
   db.rows.mall_payments = [{ id: 1, orderId: 1, userId: 10, ...defaults("mall_payments") }];
+  db.rows.mall_order_items = [{ id: 1, orderId: 1, groupId: 1, warehouseId: 1, quantity: 1, deliveryMode: "DIRECT_TW", unitPrice: "400.00", lineTotal: "400.00", snapshot: { productName: "測試商品", unitPrice: "400.00" } }];
   db.rows.users = [{ id: 10, lineUserId: null }];
-  db.rows.system_settings = [{ id: 1, key: "cloudinary_cloud_name", settingKey: "cloudinary_cloud_name", value: "payment-test-only" }];
+  db.rows.system_settings = [{ id: 1, key: "cloudinary_cloud_name", settingKey: "cloudinary_cloud_name", value: "payment-test-only" }, { key: "amego_company_ban", value: "12345678" }];
 }
 beforeEach(() => {
   vi.clearAllMocks();
   db = new MemoryDb(); seed();
+  mocks.getUserPermissions.mockResolvedValue(["invoices"]);
+  mocks.issue.mockResolvedValue({ code: 0, invoice_number: "AB12345678", invoice_date: "20260101" });
+  mocks.lookup.mockImplementation(mocks.forbidden);
   mocks.getDb.mockImplementation(async () => db);
   mocks.withTransaction.mockImplementation(fn => db.transaction(fn));
 });
+async function readyForManual() {
+  await approveBase(); const q = await quoteExtraCharge(99, zeroInput);
+  // Typed historical accepted quote fixture, no automatic hook replay or historical sweep.
+  Object.assign(db.rows.mall_extra_charge_quotes[0], { status: "ACCEPTED", acceptedAt: created, acceptedBy: 10 });
+  Object.assign(db.rows.mall_fulfillment_groups[0], { extraChargeStatus: "NOT_REQUIRED" });
+  return q;
+}
 const zeroInput = { groupId: 1, amount: "0.00", description: "確認無額外服務費" };
 async function approveBase() {
   await submitPaymentProof(10, { orderId: 1, proofUrl: proof });
@@ -192,7 +209,7 @@ async function approveZero() {
   await acceptExtraCharge(10, { groupId: 1, quoteRevision: quote.revision });
   return quote;
 }
-const adapter = () => ({ issue: vi.fn(async () => ({ code: 0, invoice_number: "TEST-PAYMENT-INVOICE" })), lookup: vi.fn(mocks.forbidden) });
+const adapter = () => ({ issue: mocks.issue, lookup: mocks.lookup });
 const caller = () => mallAdminRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as unknown as TrpcContext);
 const writes = () => db.calls.filter(c => c.startsWith("write:"));
 
@@ -256,7 +273,7 @@ describe("V394 payment 安全正向回歸", () => {
     expect(db.rows).toEqual(before);
   });
   it("真正 invoice prepare 與 requote 並發：intent 已 commit、adapter 待回應期間不得改價", async () => {
-    const q = await approveZero();
+    const q = await readyForManual();
     let signal!: () => void; const entered = new Promise<void>(r => { signal = r; });
     let finish!: (value: unknown) => void; const response = new Promise<unknown>(r => { finish = r; });
     const inv = { issue: vi.fn(() => { signal(); return response; }), lookup: vi.fn(mocks.forbidden) };
@@ -268,14 +285,14 @@ describe("V394 payment 安全正向回歸", () => {
     expect(await quoteExtraCharge(99, zeroInput)).toMatchObject({ id: q.id, amount: "0.00" });
     await acceptExtraCharge(10, { groupId: 1, quoteRevision: q.revision });
     expect(db.rows).toEqual(before); expect(writes()).toHaveLength(writeCount);
-    finish({ code: 0, invoice_number: "TEST-PAYMENT-RACE" });
-    expect(await issuing).toMatchObject({ status: "ISSUED", invoiceNumber: "TEST-PAYMENT-RACE" });
+    finish({ code: 0, invoice_number: "AB12345678" });
+    expect(await issuing).toMatchObject({ status: "ISSUED", invoiceNumber: "AB12345678" });
     expect(db.rows.invoices[0].totalAmount).toBe("400.00");
     expect(db.calls.filter(c => c === "lock:mall_orders:update").length).toBeGreaterThanOrEqual(5);
     expect(inv.issue).toHaveBeenCalledTimes(1);
   });
   it("反向並發：quote 先改價 commit，invoice 重新讀取後拒絕未確認補款，不送 adapter", async () => {
-    await approveZero(); const inv = adapter();
+    await readyForManual(); const inv = adapter();
     const outcomes = await Promise.allSettled([
       quoteExtraCharge(99, { ...zeroInput, amount: "50" }),
       issueMallInvoice(99, { orderId: 1 }, inv),

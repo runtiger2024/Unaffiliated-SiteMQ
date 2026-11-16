@@ -107,7 +107,11 @@ export function minimumPrice(
 ): string | null {
   const prices = product.skus
     .filter(s => s.isActive)
-    .map(s => (mode === "WAREHOUSE" ? s.warehousePrice : s.directPrice));
+    .map(s =>
+      mode === "WAREHOUSE"
+        ? (s.warehousePricing?.effectivePrice ?? s.warehousePrice)
+        : (s.directPricing?.effectivePrice ?? s.directPrice)
+    );
   return prices.length
     ? prices.reduce((a, b) => (twdToCents(a) <= twdToCents(b) ? a : b))
     : null;
@@ -177,9 +181,55 @@ export function cartReviewSignature(cart: MallCartDTO): string {
         i.sku.leadTimeDays,
         i.sku.batchKey,
         i.warehouse.id,
+        priceIdentity(i.sku.warehousePricing),
+        priceIdentity(i.sku.directPricing),
       ])
       .sort((a, b) => Number(a[0]) - Number(b[0]))
   );
+}
+function priceIdentity(price: MallSkuDTO["warehousePricing"]) {
+  if (!price) return null;
+  return [
+    price.originalPrice,
+    price.effectivePrice,
+    price.skuRevision,
+    price.promotion,
+  ];
+}
+export function priceConfirmationIsCurrent(
+  cart: MallCartDTO,
+  now = Date.now()
+): boolean {
+  const token = cart.priceConfirmationToken;
+  const expiry = cart.priceConfirmationExpiresAt
+    ? new Date(cart.priceConfirmationExpiresAt).getTime()
+    : NaN;
+  return (
+    !!token &&
+    Number.isFinite(expiry) &&
+    now < expiry &&
+    !chosenItems(cart).some(item =>
+      [item.sku.warehousePricing, item.sku.directPricing].some(
+        p => p?.promotion && now >= new Date(p.promotion.endsAt).getTime()
+      )
+    )
+  );
+}
+/** Exact allowlist only; never display arbitrary server/SQL error messages. */
+export function priceChangeReason(
+  error: unknown
+):
+  | "PRICE_CHANGED"
+  | "PROMOTION_EXPIRED"
+  | "PRICE_CONFIRMATION_REQUIRED"
+  | null {
+  if (!error || typeof error !== "object" || !("message" in error)) return null;
+  const message = error.message;
+  return message === "PRICE_CHANGED" ||
+    message === "PROMOTION_EXPIRED" ||
+    message === "PRICE_CONFIRMATION_REQUIRED"
+    ? message
+    : null;
 }
 export function checkoutPayload(
   input: Omit<MallInputs["checkout"], "idempotencyKey">,
@@ -200,6 +250,7 @@ export function canonicalCheckout(
     recipient: validated.recipient,
     invoice: validated.invoice,
     customerNote: validated.customerNote ?? "",
+    priceConfirmation: validated.priceConfirmation ?? null,
   });
 }
 export interface RetryStorage {
@@ -307,6 +358,7 @@ export function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 export function definitiveCheckoutFailure(error: unknown): boolean {
+  if (priceChangeReason(error)) return true;
   const code =
     error &&
     typeof error === "object" &&

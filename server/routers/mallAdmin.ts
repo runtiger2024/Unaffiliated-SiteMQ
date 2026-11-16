@@ -8,7 +8,17 @@ import * as fulfillment from "../services/mallFulfillment";
 import * as returns from "../services/mallReturns";
 import { denyMallRefundWorkflowAsReturn } from "../services/mallProcurementPolicy";
 import { saveSettings, issueMallInvoice } from "../services/mallInvoice";
+import { mallProductAdminProcedures } from "./mallProductAdmin";
+import * as pricing from "../services/mallPricing";
+import { updateItemProgress } from "../services/mallProcurementProgress";
 export const mallAdminRouter = router({
+  ...mallProductAdminProcedures,
+  promotions: adminProcedure.input(mallAdminInputs.promotions)
+    .query(({ ctx, input }) => pricing.promotions(ctx.user.id, input)),
+  savePromotion: adminProcedure.input(mallAdminInputs.savePromotion)
+    .mutation(({ ctx, input }) => pricing.savePromotion(ctx.user.id, input)),
+  updateItemProgress: adminProcedure.input(mallAdminInputs.updateItemProgress)
+    .mutation(({ ctx, input }) => updateItemProgress(ctx.user.id, input)),
   products: adminProcedure
     .input(mallAdminInputs.products)
     .query(({ input }) => query.listProducts(input, true)),

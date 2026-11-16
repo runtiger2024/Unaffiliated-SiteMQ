@@ -5,6 +5,7 @@ import { ImageUpload } from "@/components/ImageUpload";
 import { toast } from "sonner";
 import type { MallAdminInputs, MallAdminProductDTO } from "@shared/mall";
 import type { WarehouseDTO } from "@shared/warehouse";
+import { canonicalYouTubeUrl } from "@shared/mallV397Media";
 import {
   buildProduct,
   productDraft,
@@ -31,7 +32,9 @@ export function ProductEditor({
   // A background refetch must not pair old editable stock with newer revisions.
   // Cancel/reopen the editor to adopt a newly loaded product snapshot.
   const [original] = useState(() => product);
-  const [draft, setDraft] = useState<ProductDraft>(() => productDraft(original));
+  const [draft, setDraft] = useState<ProductDraft>(() =>
+    productDraft(original)
+  );
   const patch = (value: Partial<ProductDraft>) =>
     setDraft(current => ({ ...current, ...value }));
   const patchSku = (index: number, value: Partial<SkuDraft>) =>
@@ -106,6 +109,28 @@ export function ProductEditor({
               value={draft.imageUrls}
               onChange={imageUrls => patch({ imageUrls })}
             />
+            <Field
+              label="YouTube影片canonical URL（可選）"
+              value={draft.youtubeUrl}
+              onChange={youtubeUrl => patch({ youtubeUrl })}
+              hint="僅安全HTTPS youtube.com/watch?v= 或 youtu.be/ 11碼影片ID；不接受iframe、轉址參數、帳密或port。空白會清除影片。"
+            />
+            {draft.youtubeUrl && (
+              <p role="status" className="break-all text-sm leading-6">
+                {canonicalYouTubeUrl(draft.youtubeUrl.trim())
+                  ? `儲存canonical：${canonicalYouTubeUrl(draft.youtubeUrl.trim())}`
+                  : "影片連結無效，不能儲存商品。"}
+              </p>
+            )}
+            <Info title="成本與活動使用獨立SKU專用表單">
+              <p>
+                請先儲存商品及新規格，取得伺服器SKU
+                ID與revision；回到清單再逐SKU設定雙配送活動及（有獨立權限時）私有成本。
+              </p>
+              <p>
+                商品儲存不等於成本或活動已儲存。新規格尚無ID，不提供假設定入口；任何失敗須明確處理，不以0代填成本。
+              </p>
+            </Info>
             <Info title="售價包含範圍">
               <p>送倉價：商品＋工廠到指定倉庫的派送費；後續集運另計。</p>
               <p>

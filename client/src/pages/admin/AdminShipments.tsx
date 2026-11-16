@@ -1,6 +1,7 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
+import { StaffShipmentCompletion } from "@/components/completionUI";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -140,8 +141,12 @@ function AdminShipmentsContent() {
     for (const id of ids) {
       if (stopBatchUpdateRef.current) break;
       try {
+        const snapshot = items.find(row => row.id === id);
+        const revision = snapshot?.revision;
+        if (!snapshot || snapshot.completedAt || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw new Error("缺少實際版本或已確認完成，請重新載入後處理。");
         await batchSingleStatusMutation.mutateAsync({
           id,
+          expectedRevision: revision,
           status,
           containerDate: status === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
         });
@@ -507,12 +512,13 @@ function AdminShipmentsContent() {
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
                       {STATUS_MAP[s.status]?.label ?? s.status}
                     </span>
+                    {s.completedAt && <p className="mt-1 text-xs font-semibold text-primary">已確認收貨 · 首次{ s.completedByRole === "MEMBER" ? "會員" : "工作人員" } {s.completedBy ?? "未提供"} · {formatDate(s.completedAt)}</p>}
                   </td>
                   <td className="py-3">{s.totalCost ? `NT$ ${s.totalCost}` : "-"}</td>
                   <td className="py-3 text-muted-foreground text-xs">{formatDateShort(s.createdAt)}</td>
                   <td className="py-3 flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewId(s.id)} title="查看詳情"><Eye className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => {
+                    <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!!s.completedAt} onClick={() => {
                       setEditItem(s);
                       setEditForm({
                         status: s.status, adminNote: s.adminNote ?? "",
@@ -530,7 +536,8 @@ function AdminShipmentsContent() {
                       <>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" onClick={() => {
                           if (confirm("確定審核通過此集運單？")) {
-                            updateMutation.mutate({ id: s.id, status: "PENDING" });
+                            if (s.completedAt || !Number.isSafeInteger(s.revision) || s.revision < 1) { toast.error("缺少實際版本或已完成，請重新載入。"); return; }
+                            updateMutation.mutate({ id: s.id, expectedRevision: s.revision, status: "PENDING" });
                           }
                         }} title="審核通過"><CheckCircle2 className="h-4 w-4" /></Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => {
@@ -667,8 +674,10 @@ function AdminShipmentsContent() {
                   toast.error("調整價格時必須填寫調整原因");
                   return;
                 }
+                if (editItem.completedAt || !Number.isSafeInteger(editItem.revision) || editItem.revision < 1) { toast.error("缺少實際版本或已確認完成，請重新載入。"); return; }
                 updateMutation.mutate({
                   id: editItem.id,
+                  expectedRevision: editItem.revision,
                   status: editForm.status,
                   adminNote: editForm.adminNote || undefined,
                   totalCost: editForm.totalCost ? parseFloat(editForm.totalCost) : undefined,
@@ -695,6 +704,7 @@ function AdminShipmentsContent() {
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
           ) : detail ? (
             <div className="space-y-4">
+              <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
               {/* Basic Info */}
               <div className="border rounded-lg p-3 bg-muted/20">
                 <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Info className="h-3.5 w-3.5 text-primary" />集運單基本資訊</h4>
@@ -864,6 +874,7 @@ function AdminShipmentsContent() {
                       variant="ghost"
                       size="sm"
                       className="h-7 px-2 text-xs"
+                      disabled={!!detail.completedAt}
                       onClick={() => { setNoteValue(detail.adminNote ?? ""); setEditingNote(true); }}
                     >
                       <Pencil className="h-3 w-3 mr-1" />
@@ -895,7 +906,10 @@ function AdminShipmentsContent() {
                       <Button
                         size="sm"
                         className="h-7 px-3 text-xs"
-                        onClick={() => saveNoteMutation.mutate({ id: detail.id, adminNote: noteValue })}
+                        onClick={() => {
+                          if (detail.completedAt || !Number.isSafeInteger(detail.revision) || detail.revision < 1) { toast.error("缺少實際版本或已完成，請重新載入。"); return; }
+                          saveNoteMutation.mutate({ id: detail.id, expectedRevision: detail.revision, adminNote: noteValue });
+                        }}
                         disabled={saveNoteMutation.isPending}
                       >
                         {saveNoteMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Save className="h-3 w-3 mr-1" />}
@@ -916,8 +930,8 @@ function AdminShipmentsContent() {
                     className="flex-1 bg-green-600 hover:bg-green-700 text-white"
                     onClick={() => {
                       if (confirm(`確定審核通過集運單 ${detail.shipmentNo}？`)) {
-                        updateMutation.mutate({ id: detail.id, status: "PENDING" });
-                        setViewId(null);
+                        if (detail.completedAt || !Number.isSafeInteger(detail.revision) || detail.revision < 1) { toast.error("缺少實際版本或已完成，請重新載入。"); return; }
+                        updateMutation.mutate({ id: detail.id, expectedRevision: detail.revision, status: "PENDING" });
                       }
                     }}
                     disabled={updateMutation.isPending}

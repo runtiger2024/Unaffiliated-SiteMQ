@@ -4,13 +4,35 @@ import { router, adminProcedure, protectedProcedure } from "../_core/trpc";
 import {
   listAdminRoles, getAdminRoleById, upsertAdminRole, deleteAdminRole,
   assignAdminRole, removeAdminRole, getUserAdminRoles, getUserPermissions,
-  listAdminRoleAssignments, createActivityLog, updateUserProfile,
+  listAdminRoleAssignments, createActivityLog, getDb,
 } from "../db";
 import { ALL_PERMISSIONS } from "../../shared/permissions";
+import { asc, inArray } from "drizzle-orm";
+import { warehouses } from "../../drizzle/schema";
+
+// Canonical positive PostgreSQL integer IDs only; no wildcard, coercion or leading zeros.
+function warehouseScopeId(permission: string): number | null {
+  if (!/^warehouse_scope:[1-9][0-9]*$/.test(permission)) return null;
+  const id = Number(permission.slice("warehouse_scope:".length));
+  return Number.isSafeInteger(id) && id <= 2147483647 ? id : null;
+}
+
+async function scopeDatabase() {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "倉庫範圍資料暫時無法讀取，請稍後重試" });
+  return db;
+}
 
 export const adminRolesRouter = router({
   // List all roles
   list: adminProcedure.query(() => listAdminRoles(true)),
+
+  // Role managers need scope choices, not warehouse-management access or private addresses.
+  warehouseScopeOptions: adminProcedure.query(async () => {
+    const db = await scopeDatabase();
+    return db.select({ id: warehouses.id, code: warehouses.code, name: warehouses.name, isActive: warehouses.isActive })
+      .from(warehouses).orderBy(asc(warehouses.code));
+  }),
 
   // Get role by id
   getById: adminProcedure
@@ -28,11 +50,25 @@ export const adminRolesRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       // Validate permissions
-      const invalidPerms = input.permissions.filter(p => !ALL_PERMISSIONS.includes(p as any) && p !== "super_admin");
+      const invalidPerms = input.permissions.filter(p => !ALL_PERMISSIONS.some(code => code === p) && p !== "super_admin" && warehouseScopeId(p) === null);
       if (invalidPerms.length > 0) {
         throw new TRPCError({ code: "BAD_REQUEST", message: `Invalid permissions: ${invalidPerms.join(", ")}` });
       }
-      const id = await upsertAdminRole(input as any);
+      const scopeIds = Array.from(new Set(input.permissions.map(warehouseScopeId).filter((id): id is number => id !== null)));
+      if (scopeIds.length > 0) {
+        const previous = input.id === undefined ? null : await getAdminRoleById(input.id);
+        if (input.id !== undefined && !previous) throw new TRPCError({ code: "NOT_FOUND", message: "角色不存在" });
+        const db = await scopeDatabase();
+        const rows = await db.select({ id: warehouses.id, isActive: warehouses.isActive }).from(warehouses).where(inArray(warehouses.id, scopeIds));
+        for (const warehouseId of scopeIds) {
+          const warehouse = rows.find(row => row.id === warehouseId);
+          if (!warehouse) throw new TRPCError({ code: "BAD_REQUEST", message: `指定倉庫不存在：${warehouseId}` });
+          if (!warehouse.isActive && !previous?.permissions?.includes(`warehouse_scope:${warehouseId}`)) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `倉庫已停用，不可新增作業範圍：${warehouseId}` });
+          }
+        }
+      }
+      const id = await upsertAdminRole(input);
       await createActivityLog({
         action: input.id ? "UPDATE_ADMIN_ROLE" : "CREATE_ADMIN_ROLE",
         targetId: String(id),

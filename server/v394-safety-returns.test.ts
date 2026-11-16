@@ -1,13 +1,19 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import type { TrpcContext } from "./_core/context";
+import type { Tx } from "./services/mallCore";
+import type { MallOrder, MallOrderItem, MallReturn } from "../drizzle/schema";
+import type { MallInvoiceIntentPayload } from "../shared/mallV397Invoice";
+import type { MallAllowanceBody } from "./services/mallInvoiceAllowance";
+import { invoicePayloadHash } from "./services/mallInvoiceSnapshot";
 const m = vi.hoisted(() => {
   const forbidden = () => { throw new Error("UNMATCHED_RETURNS_DB_OR_PROVIDER_MOCK_FORBIDDEN"); };
-  return { forbidden, getDb: vi.fn(forbidden), withTransaction: vi.fn<(fn: (tx: any) => Promise<any>) => Promise<any>>(forbidden), provider: vi.fn(forbidden) };
+  return { forbidden, getDb: vi.fn(forbidden), withTransaction: vi.fn<(fn: (tx: import("./services/mallCore").Tx) => Promise<unknown>) => Promise<unknown>>(forbidden), provider: vi.fn(forbidden) };
 });
 // Complete absolute .ts module identity; no importOriginal/importActual DB fallback.
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => ({ getDb: m.getDb, withTransaction: m.withTransaction, getUserPermissions: m.forbidden }));
-vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issueInvoice: m.provider, queryInvoice: m.provider, voidInvoice: m.provider, issueAllowance: m.provider, isAmegoSuccess: m.forbidden, isAmegoAllowanceSuccess: (r: any) => r?.code === 0 && !!r.data?.[0]?.allowance_number, getAllowanceNumber: (r: any) => r?.data?.[0]?.allowance_number ?? null }));
+vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issueMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, queryMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, voidMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, allowanceMallInvoiceExact: () => { throw new Error("UNCONFIGURED_EXACT_INVOICE_PROVIDER"); }, issueInvoice: m.provider, queryInvoice: m.provider, voidInvoice: m.provider, issueAllowance: m.provider, isAmegoSuccess: m.forbidden, isAmegoAllowanceSuccess: (r: { code?: number; data?: Array<{ allowance_number?: string }> }) => r?.code === 0 && !!r.data?.[0]?.allowance_number, getAllowanceNumber: (r: { data?: Array<{ allowance_number?: string }> }) => r?.data?.[0]?.allowance_number ?? null }));
 import { getDb, withTransaction } from "/home/ubuntu/piggy-code-review/server/db.ts";
 import { reviewReturn, recordRefund } from "/home/ubuntu/piggy-code-review/server/services/mallReturns.ts";
 import { voidMallInvoice, allowanceMallInvoice } from "/home/ubuntu/piggy-code-review/server/services/mallInvoiceAdjustments.ts";
@@ -15,10 +21,10 @@ import { lockShipmentWarehousePackages } from "/home/ubuntu/piggy-code-review/se
 import { mallAdminRouter } from "/home/ubuntu/piggy-code-review/server/routers/mallAdmin.ts";
 import { assertCanReviewReturn } from "../shared/mall";
 const dialect = new PgDialect();
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
 class MemoryDb {
-  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_order_items", "mall_payments", "mall_returns", "mall_skus", "mall_fulfillment_groups", "packages", "warehouses", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "notification_outbox"].map(t => [t, []]));
+  rows: Record<string, Row[]> = Object.fromEntries(["mall_invoice_intents", "mall_orders", "mall_order_items", "mall_payments", "mall_returns", "mall_skus", "mall_fulfillment_groups", "packages", "warehouses", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "notification_outbox"].map(t => [t, []]));
   calls: string[] = [];
   failNextTable: string | null = null;
   private tail = Promise.resolve();
@@ -34,19 +40,19 @@ class MemoryDb {
     let table = "", condition: SQL | undefined;
     const chain = { from: (t: Table) => { table = this.table(t); return chain; }, where: (c: SQL) => { condition = c; return chain; }, orderBy: (..._: unknown[]) => chain, limit: (_: number) => chain,
       for: (mode: string) => { this.calls.push(`lock:${table}:${mode}`); return chain; },
-      then: (resolve: any, reject: any) => Promise.resolve().then(() => { this.calls.push(`select:${table}`); return this.rows[table].filter(row => this.matches(row, condition)).map(row => projection ? Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])) : structuredClone(row)); }).then(resolve, reject) };
+      then: <T = Row[], R = never>(resolve?: ((rows: Row[]) => T | PromiseLike<T>) | null, reject?: ((error: unknown) => R | PromiseLike<R>) | null) => Promise.resolve().then(() => { this.calls.push(`select:${table}`); return this.rows[table].filter(row => this.matches(row, condition)).map(row => projection ? Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])) : structuredClone(row)); }).then(resolve, reject) };
     return chain;
   }
   mutation(table: string, apply: () => Row[]) {
     let result: Row[] | undefined;
     const run = () => { if (result) return structuredClone(result); if (this.failNextTable === table) { this.failNextTable = null; throw new Error("FAKE_LOCAL_WRITE_FAILURE"); } this.calls.push(`write:${table}`); result = apply(); return structuredClone(result); };
-    const chain = { returning: () => Promise.resolve().then(run), onConflictDoNothing: () => chain, then: (r: any, e: any) => Promise.resolve().then(run).then(r, e) }; return chain;
+    const chain = { returning: () => Promise.resolve().then(run), onConflictDoNothing: () => chain, then: <T = Row[], R = never>(r?: ((rows: Row[]) => T | PromiseLike<T>) | null, e?: ((error: unknown) => R | PromiseLike<R>) | null) => Promise.resolve().then(run).then(r, e) }; return chain;
   }
   insert(t: Table) {
     const table = this.table(t);
     return { values: (value: Row) => this.mutation(table, () => {
       if (table === "mall_order_events" && this.rows[table].some(r => r.dedupeKey === value.dedupeKey && r.orderId === value.orderId)) return [];
-      const row = { id: Math.max(0, ...this.rows[table].map(r => r.id)) + 1, allowanceNumber: null, createdAt: new Date(), ...structuredClone(value) };
+      const row = { id: Math.max(0, ...this.rows[table].map(r => Number(r.id))) + 1, allowanceNumber: null, createdAt: new Date(), ...structuredClone(value) };
       this.rows[table].push(row); return [row];
     }) };
   }
@@ -63,10 +69,10 @@ class MemoryDb {
       return row;
     })) }) };
   }
-  async transaction<T>(fn: (tx: MemoryDb) => Promise<T>) {
+  async transaction<T>(fn: (tx: Tx) => Promise<T>) {
     let release!: () => void; const previous = this.tail; this.tail = new Promise<void>(r => { release = r; }); await previous;
     const before = structuredClone(this.rows);
-    try { return await fn(this); } catch (error) { this.rows = before; throw error; } finally { release(); }
+    try { return await fn(this as unknown as Tx); } catch (error) { this.rows = before; throw error; } finally { release(); }
   }
 }
 let db: MemoryDb;
@@ -74,7 +80,7 @@ const date = new Date("2026-01-01T00:00:00Z");
 const warehouse = { id: 7, code: "TEST", name: "測試倉", recipient: "測試", phone: "測試", postalCode: "測試", address: "測試", isActive: true, isDefault: true, revision: 1, createdAt: date, updatedAt: date };
 const snapshot = { productName: "測試商品", skuCode: "TEST-SKU", color: "藍", size: "", style: "", imageUrl: null, warehousePrice: "200.00", directPrice: "200.00", unitPrice: "200.00", currency: "TWD", warehouse, recipient: { name: "測試", phone: "測試", address: "測試" }, invoice: { type: "PERSONAL", taxId: "", invoiceTitle: "", email: "" } };
 function seed(issued = false) {
-  db.rows.mall_orders.push({ id: 1, userId: 11, status: "RETURN_REQUESTED", paymentStatus: "APPROVED", amount: "400.00", currency: "TWD", invoiceStatus: issued ? "ISSUED" : "NONE", invoiceId: issued ? 9 : null, invoiceNumber: issued ? "TEST1234" : null, invoiceRequestKey: issued ? "MALL-1" : null, revision: 1, createdAt: date, updatedAt: date });
+  db.rows.mall_orders.push({ id: 1, userId: 11, status: "RETURN_REQUESTED", paymentStatus: "APPROVED", amount: "400.00", currency: "TWD", invoiceStatus: issued ? "ISSUED" : "NONE", invoiceId: issued ? 9 : null, invoiceNumber: issued ? "AB12345678" : null, invoiceRequestKey: issued ? "MALL-1" : null, revision: 1, createdAt: date, updatedAt: date });
   db.rows.mall_returns.push({ id: 1, orderId: 1, userId: 11, status: "APPROVED", reason: "測試退貨", reviewReason: "已核准", reviewedBy: 99, requestedAt: date, reviewedAt: date, receivedAt: null, receivedItemIds: [], restockedItemIds: [], refundedAmount: null, bankReference: null, refundedAt: null, createdAt: date, updatedAt: date });
   db.rows.mall_payments.push({ id: 1, orderId: 1, userId: 11, purpose: "BASE", status: "APPROVED", amount: "400.00", reviewedAt: date });
   db.rows.mall_fulfillment_groups.push({ id: 1, orderId: 1, deliveryMode: "WAREHOUSE", warehouseId: 7, status: "FULFILLED", warehouseSnapshot: warehouse, saleMode: "IN_STOCK" });
@@ -85,12 +91,16 @@ function seed(issued = false) {
     db.rows.mall_order_items.push({ id, orderId: 1, groupId: 1, skuId: 1, productId: 1, quantity: 1, deliveryMode: "WAREHOUSE", warehouseId: 7, saleMode: "IN_STOCK", fulfilledAt: date, receivedBackAt: null, restockedAt: null, reservationReleasedAt: null, packageId: 100 + id, trackingNumber: `TEST-TRACK-${id}`, carrier: "TEST", snapshot: structuredClone(snapshot), createdAt: date, updatedAt: date });
     db.rows.packages.push({ id: 100 + id, sourceOrderId: 1, sourceOrderItemId: id, userId: 11, warehouseId: 7, status: "RECEIVED", shipmentId: null, trackingNumber: `TEST-TRACK-${id}`, quantity: 1, productName: snapshot.productName, modelNumber: snapshot.skuCode, spec: "藍", updatedAt: date });
   }
-  if (issued) db.rows.invoices.push({ id: 9, userId: 11, shipmentId: null, orderId: "MALL-1", invoiceNumber: "TEST1234", status: "issued", totalAmount: "400.00", invoiceDate: date, buyerIdentifier: "0000000000", buyerName: "測試", amegoResponse: null });
+  if (issued) {
+    const payload: MallInvoiceIntentPayload = { version: 397, orderId: 1, orderKey: "MALL-1", merchantIdentity: "AMEGO:12345678:f0401-v397", buyerIdentifier: "0000000000", buyerName: "測試", buyerEmail: null, currency: "TWD", totalAmount: "400.00", salesAmount: "400.00", taxAmount: "0.00", items: [1, 2].map(sourceItemId => ({ sourceItemId, sourceGroupId: 1, description: "測試商品", quantity: 1, unitPrice: "200.00", amount: "200.00" })) };
+    db.rows.mall_invoice_intents.push({ id: 1, orderId: 1, invoiceId: 9, orderKey: payload.orderKey, merchantIdentity: payload.merchantIdentity, payload, payloadHash: invoicePayloadHash(payload), state: "CONFIRMED", revision: 1 });
+  }
+  if (issued) db.rows.invoices.push({ id: 9, userId: 11, shipmentId: null, orderId: "MALL-1", invoiceNumber: "AB12345678", status: "issued", totalAmount: "400.00", invoiceDate: date, buyerIdentifier: "0000000000", buyerName: "測試", salesAmount: "400.00", taxAmount: "0.00", amegoResponse: null });
 }
-const order = () => db.rows.mall_orders[0];
-const request = () => db.rows.mall_returns[0];
-const line = (id: number) => db.rows.mall_order_items.find(i => i.id === id)!;
-const caller = () => mallAdminRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as any);
+const order = () => db.rows.mall_orders[0] as unknown as MallOrder;
+const request = () => db.rows.mall_returns[0] as unknown as MallReturn;
+const line = (id: number) => db.rows.mall_order_items.find(i => i.id === id)! as unknown as MallOrderItem;
+const caller = () => mallAdminRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as unknown as TrpcContext);
 const receive = (ids: number[], reason = "實收測試") => reviewReturn(99, { returnId: 1, approved: true, reason, receivedItemIds: ids });
 const refundInput = (ids?: number[]) => ({ returnId: 1, amount: "400.00", bankReference: "TEST-BANK-REF", refundedAt: "2026-01-02T00:00:00Z", ...(ids?.length ? { restockItemIds: ids } : {}) });
 async function receivedAll() { await receive([1]); await receive([2]); }
@@ -99,9 +109,13 @@ async function unchangedFailure(action: () => Promise<unknown>, message?: string
   if (message) await expect(action()).rejects.toThrow(message); else await expect(action()).rejects.toThrow();
   expect(db.rows).toEqual(before);
 }
+function officialQuery(changes: Record<string, unknown> = {}) {
+  return { code: 0, data: { invoice_number: "AB12345678", invoice_date: "20260101", order_id: "MALL-1", buyer_identifier: "0000000000", buyer_name: "測試", total_amount: 400, sales_amount: 400, tax_amount: 0, invoice_type: "C0401", invoice_status: 99, wait: [], ...changes } };
+}
+function officialVoid() { return officialQuery({ invoice_type: "C0501" }); }
 function confirmedVoid() {
   db.rows.invoices[0].status = "voided";
-  db.rows.invoices[0].amegoResponse = { mallFinance: { version: 394, orderKey: "MALL-1", invoiceId: 9, void: { id: "TEST-VOID", state: "CONFIRMED", invoiceNumber: "TEST1234", reason: "測試作廢", result: { code: 0 } } } };
+  db.rows.invoices[0].amegoResponse = { mallFinance: { version: 394, orderKey: "MALL-1", invoiceId: 9, void: { id: "TEST-VOID", state: "CONFIRMED", invoiceNumber: "AB12345678", reason: "測試作廢", result: officialVoid() } } };
 }
 beforeEach(() => {
   vi.clearAllMocks(); db = new MemoryDb(); m.getDb.mockImplementation(m.forbidden); m.provider.mockImplementation(m.forbidden); m.withTransaction.mockImplementation(fn => db.transaction(fn));
@@ -132,7 +146,7 @@ describe("歷史內部 guard：returns safety real services + serialized transac
   it("historical legal partial RECEIVED accepts the remaining real receipt and dedupes", async () => {
     seed(); line(1).receivedBackAt = date; request().receivedItemIds = [1]; request().status = "RECEIVED"; request().receivedAt = date;
     expect(() => assertCanReviewReturn("RECEIVED", 1)).not.toThrow();
-    await receive([2]); expect(request().status).toBe("RECEIVED"); expect(request().receivedItemIds).toEqual([1, 2]); expect(line(2).receivedBackAt).toBeInstanceOf(Date); expect(request().receivedAt.getTime()).toBeGreaterThan(date.getTime());
+    await receive([2]); expect(request().status).toBe("RECEIVED"); expect(request().receivedItemIds).toEqual([1, 2]); expect(line(2).receivedBackAt).toBeInstanceOf(Date); expect(request().receivedAt!.getTime()).toBeGreaterThan(date.getTime());
     const before = structuredClone(db.rows); await receive([2]); expect(db.rows).toEqual(before);
   });
   it("shared receive guard permits approved/legacy received batches but preserves terminal and invalid-count guards", () => {
@@ -146,11 +160,11 @@ describe("歷史內部 guard：returns safety real services + serialized transac
     seed(); await receivedAll(); await recordRefund(99, refundInput());
     expect(db.rows.mall_skus[0].stockOnHand).toBe(8); expect(db.rows.mall_order_items.every(i => !i.restockedAt)).toBe(true);
     expect(db.rows.packages.map(p => p.status)).toEqual(["CANCELLED", "CANCELLED"]);
-    await unchangedFailure(() => db.transaction(tx => lockShipmentWarehousePackages(tx as any, [101, 102], 11, 7, 7)), "無法集運");
+    await unchangedFailure(() => db.transaction(tx => lockShipmentWarehousePackages(tx, [101, 102], 11, 7, 7)), "無法集運");
   });
   it("source ledger itself denies refunded items even if a stale package still says RECEIVED", async () => {
     seed(); await receivedAll(); await recordRefund(99, refundInput()); db.rows.packages[0].status = "RECEIVED";
-    await unchangedFailure(() => db.transaction(tx => lockShipmentWarehousePackages(tx as any, [101], 11, 7)), "無法作業");
+    await unchangedFailure(() => db.transaction(tx => lockShipmentWarehousePackages(tx, [101], 11, 7)), "無法作業");
   });
   it("one selected restock still cancels both source parcels, without restocking the unchecked item", async () => {
     seed(); await receivedAll(); await recordRefund(99, refundInput([1]));
@@ -183,7 +197,7 @@ describe("歷史內部 guard：returns safety real services + serialized transac
     expect(request().refundedAmount).toBe("100.25"); expect(order().paymentStatus).toBe("APPROVED"); expect(db.rows.mall_payments[0].status).toBe("APPROVED");
     await unchangedFailure(() => recordRefund(99, { ...refundInput(), amount: "299.75" }));
   });
-  it.each(["REQUESTED", "REJECTED"])("unapproved return %s cannot refund", async status => {
+  it.each(["REQUESTED", "REJECTED"] as const)("unapproved return %s cannot refund", async status => {
     seed(); await receivedAll(); request().status = status; await unchangedFailure(() => recordRefund(99, refundInput()), "尚未核准");
   });
   it.each(["PENDING", "REJECTED", "REVIEWING"])("unapproved payment %s cannot refund", async status => {
@@ -247,11 +261,11 @@ describe("歷史內部 guard：returns safety real services + serialized transac
   });
   it("real finance void success followed by refund is a complete offline closed loop", async () => {
     seed(true); await receivedAll(); const fakeVoid = vi.fn(async () => ({ code: 0 }));
-    await voidMallInvoice(99, { invoiceId: 9, orderId: 1, expectedRevision: order().revision, reason: "退款作廢" }, { void: fakeVoid, lookup: m.forbidden, allowance: m.forbidden });
+    await voidMallInvoice(99, { invoiceId: 9, orderId: 1, expectedRevision: order().revision, reason: "退款作廢" }, { void: fakeVoid, lookup: async () => officialVoid(), allowance: m.forbidden });
     expect(fakeVoid).toHaveBeenCalledTimes(1); expect(order().invoiceStatus).toBe("VOIDED"); await recordRefund(99, refundInput([1, 2])); expect(request().status).toBe("REFUNDED"); expect(db.rows.mall_skus[0].stockOnHand).toBe(10);
   });
   it.each(["FAILED", "UNKNOWN", "PENDING"])("invoice void %s does not permit refund", async state => {
-    seed(true); await receivedAll(); confirmedVoid(); db.rows.invoices[0].amegoResponse.mallFinance.void.state = state;
+    seed(true); await receivedAll(); confirmedVoid(); (db.rows.invoices[0].amegoResponse as { mallFinance: { void: { state: string } } }).mallFinance.void.state = state;
     await unchangedFailure(() => recordRefund(99, refundInput()), "整張發票作廢");
   });
   it("real failed financial void cannot unlock refund", async () => {
@@ -267,8 +281,8 @@ describe("歷史內部 guard：returns safety real services + serialized transac
     seed(); await receivedAll(); order().invoiceRequestKey = "MALL-1"; await unchangedFailure(() => recordRefund(99, refundInput()), "保留身份");
     order().invoiceRequestKey = null; db.rows.invoices.push({ id: 9, orderId: "MALL-1" }); await unchangedFailure(() => recordRefund(99, refundInput()), "未關聯發票");
   });
-  it.each([100, 400])("real confirmed allowance %s is evidence only, never full-cancellation refund authority", async amount => {
-    seed(true); await receivedAll(); await allowanceMallInvoice(99, { invoiceId: 9, orderId: 1, expectedRevision: order().revision, reason: "測試折讓", items: [{ description: "測試", quantity: 1, unitPrice: amount, amount }] }, { allowance: async () => ({ code: 0, data: [{ allowance_number: `TEST-ALLOW-${amount}` }] }), void: m.forbidden, lookup: m.forbidden });
+  it.each([200, 400])("real confirmed allowance %s is evidence only, never full-cancellation refund authority", async amount => {
+    seed(true); await receivedAll(); let allowanceBody: MallAllowanceBody | undefined; await allowanceMallInvoice(99, { invoiceId: 9, orderId: 1, expectedRevision: order().revision, reason: "測試折讓", items: (amount === 400 ? [0, 1] : [0]).map(sourceLineIndex => ({ sourceLineIndex, description: "測試商品", quantity: 1, unitPrice: 200, amount: 200 })) }, { allowance: m.forbidden, exactAllowance: async (body: MallAllowanceBody) => { allowanceBody = body; return { code: 0 }; }, void: m.forbidden, lookup: async () => { if (!allowanceBody) throw new Error("UNPREPARED_ALLOWANCE_FIXTURE"); return officialQuery({ allowance: [{ allowance_number: allowanceBody.AllowanceNumber, allowance_date: allowanceBody.AllowanceDate, invoice_type: "D0401", invoice_status: 99, total_amount: allowanceBody.TotalAmount, tax_amount: allowanceBody.TaxAmount }] }); } });
     expect(db.rows.invoice_allowances[0].status).toBe("issued"); expect(order().invoiceStatus).toBe("ISSUED"); await unchangedFailure(() => recordRefund(99, refundInput()), "折讓不授權整單退款");
   });
 });

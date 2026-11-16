@@ -30,6 +30,7 @@ export const PERMISSION_MODULES = {
   WAREHOUSE_SCAN: "warehouse_scan",
   WAREHOUSE_FIND: "warehouse_find",
   MALL_PRODUCTS: "mall_products",
+  MALL_COSTS: "mall_costs",
   MALL_ORDERS: "mall_orders",
   WAREHOUSES: "warehouses",
 } as const;
@@ -66,6 +67,7 @@ export const PERMISSION_LABELS: Record<PermissionModule, string> = {
   warehouse_scan: "掃碼入庫",
   warehouse_find: "包裹查找",
   mall_products: "商城商品管理",
+  mall_costs: "商城私有成本",
   mall_orders: "商城訂單管理",
   warehouses: "倉庫管理",
 };
@@ -86,7 +88,7 @@ export const PERMISSION_GROUPS: { label: string; modules: PermissionModule[] }[]
   },
   {
     label: "財務管理",
-    modules: ["wallet", "payments", "transfers", "invoices"],
+    modules: ["wallet", "payments", "transfers", "invoices", "mall_costs"],
   },
   {
     label: "內容管理",

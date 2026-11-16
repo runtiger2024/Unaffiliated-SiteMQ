@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useRoute } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
@@ -17,6 +17,8 @@ import {
 import { ShoppingCart, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import type { DeliveryMode, MallProductDTO } from "@shared/mall";
+import { canonicalYouTubeUrl } from "@shared/mallV397Media";
+import { ImageLightbox, SkuPrice, StartingPrice } from "./v397";
 import {
   DeliveryPicker,
   ErrorState,
@@ -31,8 +33,6 @@ import {
 import {
   errorMessage,
   imageUrl,
-  minimumPrice,
-  money,
   quantityValue,
   routeId,
   saleText,
@@ -49,6 +49,7 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
   const [mode, setMode] = useState<DeliveryMode>("WAREHOUSE");
   const [quantity, setQuantity] = useState("1");
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [lightbox, setLightbox] = useState(false);
   const [added, setAdded] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [intent, setIntent] = useState<PurchaseIntent>("cart");
@@ -69,6 +70,13 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
       ),
     [sku?.imageUrl, product.imageUrls]
   );
+  useEffect(() => {
+    setGalleryIndex(0);
+    setLightbox(false);
+  }, [skuId, gallery]);
+  const youtube = product.youtubeUrl
+    ? canonicalYouTubeUrl(product.youtubeUrl)
+    : null;
   const qty = sku ? quantityValue(quantity, sku.availableQuantity) : null;
   const add = trpc.mall.addCart.useMutation();
   const select = trpc.mall.updateCart.useMutation();
@@ -81,11 +89,6 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
     !sku ||
     qty === null ||
     !product.isActive;
-  const price = sku
-    ? mode === "WAREHOUSE"
-      ? sku.warehousePrice
-      : sku.directPrice
-    : minimumPrice(product, mode);
   const purchase = async (action: PurchaseIntent) => {
     if (cannotPurchase || lock.current || !sku || !qty) return;
     if (!user) {
@@ -185,11 +188,8 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
                     : "目前售完"}
                 </p>
                 <p className="mt-2 text-sm">
-                  送倉{" "}
-                  <span className="mall-price font-semibold">
-                    {money(option.warehousePrice)}
-                  </span>{" "}
-                  ／ 直送 {money(option.directPrice)}
+                  送倉 <SkuPrice sku={option} mode="WAREHOUSE" />
+                  ／ 直送 <SkuPrice sku={option} mode="DIRECT_TW" />
                 </p>
               </button>
             ))}
@@ -215,9 +215,7 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
               {mode === "WAREHOUSE" ? "送倉單價" : "直送台灣單價"}
             </p>
             <p className="mall-price mt-1 text-3xl font-bold">
-              {money(
-                mode === "WAREHOUSE" ? sku.warehousePrice : sku.directPrice
-              )}
+              <SkuPrice sku={sku} mode={mode} />
             </p>
           </div>
           <div className="space-y-2">
@@ -268,11 +266,25 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
     <div className="mall-with-bottom-bar space-y-5">
       <div className="grid items-start gap-6 lg:grid-cols-[1.1fr_1fr]">
         <section aria-label="商品圖片" className="space-y-3">
-          <Photo
-            url={gallery[galleryIndex] ?? gallery[0]}
-            alt={product.name}
-            className="aspect-square rounded-2xl border bg-card"
-          />
+          <button
+            type="button"
+            className="mall-image-opener"
+            disabled={!gallery.length}
+            aria-haspopup="dialog"
+            aria-label="放大查看商品圖片"
+            onClick={() => setLightbox(true)}
+          >
+            <Photo
+              url={gallery[galleryIndex] ?? gallery[0]}
+              alt={product.name}
+              className="aspect-square rounded-2xl border bg-card"
+            />
+          </button>
+          {!!gallery.length && (
+            <p className="text-xs text-muted-foreground">
+              點圖放大，可用按鈕縮放 1–4 倍。
+            </p>
+          )}
           {gallery.length > 1 && (
             <div className="grid grid-cols-5 gap-2">
               {gallery.map((url, index) => (
@@ -301,15 +313,10 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
               {!sku && "・各規格價格不同"}
             </p>
             <p className="mall-price mt-1 text-3xl font-extrabold">
-              {price ? (
-                <>
-                  {money(price)}
-                  {!sku && (
-                    <small className="ml-1 text-sm font-medium">起</small>
-                  )}
-                </>
+              {sku ? (
+                <SkuPrice sku={sku} mode={mode} />
               ) : (
-                "暫無可售規格"
+                <StartingPrice product={product} mode={mode} />
               )}
             </p>
           </div>
@@ -360,6 +367,16 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
         <p className="whitespace-pre-wrap break-words leading-relaxed">
           {product.description || "商品說明尚待補充，如有選購問題請聯絡客服。"}
         </p>
+        {youtube && (
+          <a
+            href={youtube}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-12 items-center text-primary underline"
+          >
+            在 YouTube 外部觀看商品影片
+          </a>
+        )}
       </section>
       <section className={panelClass}>
         <h2 className="mb-3 text-lg font-semibold">指定倉庫</h2>
@@ -445,6 +462,15 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
           </div>
         </DialogContent>
       </Dialog>
+      {lightbox && (
+        <ImageLightbox
+          images={gallery}
+          index={galleryIndex}
+          alt={product.name}
+          onIndex={setGalleryIndex}
+          onClose={() => setLightbox(false)}
+        />
+      )}
     </div>
   );
 }

@@ -16,6 +16,45 @@ import {
 } from "./components";
 import { dateText, money, orderLabel, paymentLabel } from "./helpers";
 
+function OrderProducts({ id }: { id: number }) {
+  const [open, setOpen] = useState(false);
+  const detail = trpc.mall.order.useQuery(
+    { id },
+    { enabled: open, staleTime: 0 }
+  );
+  return (
+    <div className="space-y-2">
+      <Button
+        type="button"
+        variant="ghost"
+        aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+        className="min-h-11"
+      >
+        {open ? "收起商品明細" : "查看商品明細"}
+      </Button>
+      {open &&
+        (detail.isLoading ? (
+          <Loading text="載入成立時商品明細…" />
+        ) : detail.error ? (
+          <ErrorState
+            retry={() => void detail.refetch()}
+            text="目前無法讀取商品快照，請重試或查看訂單詳情。"
+          />
+        ) : detail.data ? (
+          <ul className="space-y-1 text-sm">
+            {detail.data.items.map(item => (
+              <li key={item.id}>
+                {item.snapshot.productName} · {item.quantity} 件
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Notice>尚未取得商品明細，請查看訂單詳情。</Notice>
+        ))}
+    </div>
+  );
+}
 type OrderTab = "ALL" | "PAYMENT" | "REVIEW" | "PROCESSING" | "COMPLETED";
 const tabs: { value: OrderTab; label: string }[] = [
   { value: "ALL", label: "全部" },
@@ -116,6 +155,7 @@ function OrdersContent() {
                   <p className="text-sm text-muted-foreground">
                     成立時間：{dateText(order.createdAt)}
                   </p>
+                  <OrderProducts id={order.id} />
                   <div className="flex flex-wrap gap-2">
                     <Badge variant="outline">{orderLabel[order.status]}</Badge>
                     <Badge

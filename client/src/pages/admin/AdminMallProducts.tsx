@@ -12,6 +12,8 @@ import { ProductEditor } from "./v394/ProductEditor";
 import { CommerceSettings } from "./v394/CommerceSettings";
 import { money } from "./v394/helpers";
 import { Field, Choice, Loading, Failure, Pager, actionClass } from "./v394/ui";
+import { hasPermission } from "@shared/permissions";
+import { ProductTable } from "./v397/productTable";
 
 export default function AdminMallProducts() {
   return (
@@ -41,6 +43,11 @@ export function AdminMallProductsContent() {
   );
   const query = trpc.mallAdmin.products.useQuery(input);
   const warehouseQuery = trpc.warehouses.adminList.useQuery();
+  const permissions = trpc.adminRoles.myPermissions.useQuery();
+  const canCosts =
+    !permissions.isLoading &&
+    !permissions.isError &&
+    hasPermission(permissions.data, "mall_costs");
   const refresh = async () => {
     await utils.mallAdmin.products.invalidate();
     await utils.mall.invalidate();
@@ -73,6 +80,10 @@ export function AdminMallProductsContent() {
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             管理商品圖片、規格、兩種配送售價與可售數量。
+          </p>
+          <p className="mt-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            新商品先儲存取得SKU
+            ID，再設定獨立活動與有權限的私有成本；不混入批次售價／庫存。
           </p>
         </div>
         <Button
@@ -194,20 +205,16 @@ export function AdminMallProductsContent() {
           <p className="text-sm text-muted-foreground">
             共 {query.data.total} 項商品
           </p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {query.data.items.map((product: MallAdminProductDTO) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                busy={busy || !!editor}
-                edit={() => {
-                  setConfirm(null);
-                  setEditor(product);
-                }}
-                toggle={() => setConfirm(product)}
-              />
-            ))}
-          </div>
+          <ProductTable
+            products={query.data.items}
+            busy={busy || !!editor}
+            canCosts={canCosts}
+            edit={product => {
+              setConfirm(null);
+              setEditor(product);
+            }}
+            onChanged={refresh}
+          />
           <Pager
             page={page}
             hasMore={query.data.hasMore}

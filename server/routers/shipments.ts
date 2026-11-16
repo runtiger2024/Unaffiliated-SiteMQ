@@ -9,7 +9,7 @@ import {
   createTransaction, getSettingByKey, getMemberLevelByCode, createNotification,
   createPayment, getPaymentByShipmentId, listServiceItems,
   getAdminUsersWithLine, withTransaction, reserveNextShipmentNumber,
-  createShipmentBoxes, listShipmentBoxes, createShipmentStatusEvent, listShipmentStatusEvents,
+  createShipmentBoxes, listShipmentBoxes, listShipmentStatusEvents,
 } from "../db";
 import { sendLinePush, writePushLog, getSiteUrl } from "../linePush";
 import { createPaymentOrder } from "../services/ecpay";
@@ -24,6 +24,9 @@ import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse 
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 import { packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
+
+import { confirmShipmentComplete, getShipmentCompletion } from "../services/shipmentCompletion";
+import { shipmentCompletionInputSchema } from "../../shared/shipmentCompletion";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -237,6 +240,10 @@ function calculateShipmentCost(
 }
 
 export const shipmentsRouter = router({
+  confirmComplete: protectedProcedure.input(shipmentCompletionInputSchema)
+    .mutation(({ ctx, input }) => confirmShipmentComplete(input, { id: ctx.user.id, role: "MEMBER" })),
+  completionInfo: protectedProcedure.input(z.object({ shipmentId: z.number().int().positive() }).strict())
+    .query(({ ctx, input }) => getShipmentCompletion(input, { id: ctx.user.id, role: "MEMBER" })),
   // Public: list active service items for client shipment form
   listServiceItems: protectedProcedure
     .query(() => listServiceItems()),
@@ -296,6 +303,7 @@ export const shipmentsRouter = router({
         ecpayInfo,
         sinopacInfo,
         statusEvents,
+        completion: await getShipmentCompletion({ shipmentId: input.id }, { id: ctx.user.id, role: "MEMBER" }),
         shipmentTimeline: buildShipmentTimeline(shipment.status, shipment.createdAt, statusEvents),
       };
     }),
@@ -869,30 +877,13 @@ export const shipmentsRouter = router({
         });
       }
 
-      await updateShipment(input.id, { status: "CANCELLED" } as any);
-      await createShipmentStatusEvent({
-        shipmentId: input.id,
-        userId: shipment.userId,
-        previousStatus: shipment.status,
-        status: "CANCELLED",
-        source: "customer_cancel",
-        actorUserId: ctx.user.id,
-        reason: "會員取消集運單",
-      });
+      await updateShipment(input.id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_cancel" });
       // Release packages
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
         await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
       }
-      await createNotification({
-        userId: shipment.userId,
-        title: "集運單已取消",
-        message: `您的集運單 ${shipment.shipmentNo} 已取消，包裹已退回已入倉清單。`,
-        type: "SHIPMENT",
-        link: `/dashboard/shipments?shipmentId=${shipment.id}`,
-        lineEvent: "status_cancelled",
-        lineMessage: `【小跑豬家具專線】集運單已取消\n\n集運單編號：${shipment.shipmentNo}\n包裹已退回已入倉清單。\n\n請登入系統查看詳情。`,
-      });
+
       return { success: true };
     }),
 
@@ -909,20 +900,7 @@ export const shipmentsRouter = router({
       if ((shipment as any).paymentMethod !== "TRANSFER") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "僅銀行轉帳集運單需要上傳付款憑證" });
       }
-      await updateShipment(input.id, {
-        paymentProof: input.proofUrl,
-        paymentProofUploadedAt: new Date(),
-        status: "AWAITING_REVIEW",
-      } as any);
-      await createShipmentStatusEvent({
-        shipmentId: input.id,
-        userId: shipment.userId,
-        previousStatus: shipment.status,
-        status: "AWAITING_REVIEW",
-        source: "payment_proof",
-        actorUserId: ctx.user.id,
-        reason: "會員已上傳付款憑證，等待管理端審核",
-      });
+      await updateShipment(input.id, { paymentProof: input.proofUrl, paymentProofUploadedAt: new Date(), status: "AWAITING_REVIEW" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "payment_proof" });
       // Notify admins via LINE push
       try {
         const adminUsers = await getAdminUsersWithLine();
@@ -1007,16 +985,7 @@ export const shipmentsRouter = router({
           });
         }
 
-        await updateShipment(id, { status: "CANCELLED" } as any);
-        await createShipmentStatusEvent({
-          shipmentId: id,
-          userId: shipment.userId,
-          previousStatus: shipment.status,
-          status: "CANCELLED",
-          source: "customer_batch_cancel",
-          actorUserId: ctx.user.id,
-          reason: "會員批量取消集運單",
-        });
+        await updateShipment(id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_batch_cancel" });
         const pkgs = await getShipmentPackages(id);
         for (const pkg of pkgs) {
           await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);

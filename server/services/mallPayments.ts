@@ -30,6 +30,7 @@ import {
   type Tx,
 } from "./mallCore";
 import { paymentDTO, quoteDTO, groupDTO } from "./mallQueries";
+import { prepareMallInvoiceInTransaction, dispatchPreparedMallInvoice, type PreparedMallInvoice, type MallInvoiceAdapter } from "./mallInvoice";
 export async function pendingPaymentCount() {
   const db = await database();
   const [row] = await db
@@ -130,10 +131,12 @@ export async function submitPaymentProof(
 }
 export async function reviewPayment(
   actor: number,
-  input: MallAdminInputs["reviewPayment"]
+  input: MallAdminInputs["reviewPayment"],
+  invoiceAdapter?: MallInvoiceAdapter
 ) {
   const data = mallAdminInputs.reviewPayment.parse(input);
-  return withTransaction(async (tx: Tx) => {
+  let invoiceIntent: PreparedMallInvoice | null = null;
+  const reviewed = await withTransaction(async (tx: Tx) => {
     const [found] = await tx
       .select()
       .from(payments)
@@ -211,8 +214,12 @@ export async function reviewPayment(
       payment.groupId,
       { reason: data.reason ?? null }
     );
+    if (data.approved) invoiceIntent = await prepareMallInvoiceInTransaction(tx, await orderLock(tx, order.id), actor);
     return paymentDTO(updated);
   });
+  // COMMIT precedes external effect. External/recording failure never changes approved payment.
+  if (invoiceIntent) { try { await dispatchPreparedMallInvoice(actor, invoiceIntent, invoiceAdapter); } catch { /* Durable intent remains for financial original-key recovery. */ } }
+  return reviewed;
 }
 export async function quoteExtraCharge(
   actor: number,
@@ -301,10 +308,12 @@ function assertExtraChargeMutable(order: {
 }
 export async function acceptExtraCharge(
   userId: number,
-  input: MallInputs["acceptExtraCharge"]
+  input: MallInputs["acceptExtraCharge"],
+  invoiceAdapter?: MallInvoiceAdapter
 ) {
   const data = mallInputs.acceptExtraCharge.parse(input);
-  return withTransaction(async (tx: Tx) => {
+  let invoiceIntent: PreparedMallInvoice | null = null;
+  const accepted = await withTransaction(async (tx: Tx) => {
     const { order, group } = await groupLock(tx, data.groupId, userId);
     const [q] = await tx
       .select()
@@ -357,6 +366,9 @@ export async function acceptExtraCharge(
       `accept:${q.id}`,
       group.id
     );
+    if (!positive) invoiceIntent = await prepareMallInvoiceInTransaction(tx, await orderLock(tx, order.id), userId);
     return groupDTO(tx, updated);
   });
+  if (invoiceIntent) { try { await dispatchPreparedMallInvoice(userId, invoiceIntent, invoiceAdapter); } catch { /* Payment/zero quote acceptance already committed. */ } }
+  return accepted;
 }

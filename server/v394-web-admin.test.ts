@@ -93,6 +93,7 @@ vi.mock("@/lib/trpc", () => {
   const invalidation = { invalidate: hooks.invalidate };
   return {
     trpc: {
+      adminRoles: { myPermissions: { useQuery: () => ({ data: ["super_admin"], isLoading: false, error: null }) } },
       useUtils: () => ({
         mallAdmin: {
           products: invalidation,
@@ -116,6 +117,9 @@ vi.mock("@/lib/trpc", () => {
           },
         },
         saveProduct: mutation,
+        cost: { useQuery: () => { throw new Error("UNCONFIGURED_PRIVATE_COST_QUERY"); } },
+        saveCost: mutation, promotions: { useQuery: () => { throw new Error("UNCONFIGURED_PROMOTION_QUERY"); } },
+        savePromotion: mutation, previewBulk: mutation, bulkUpdate: mutation,
         setProductActive: mutation,
         saveSettings: mutation,
         reviewPayment: mutation,
@@ -133,6 +137,7 @@ vi.mock("@/lib/trpc", () => {
         setDefault: mutation,
       },
       admin: {
+        invoices: { mallState: { useQuery: () => ({ data: null, isLoading: false, error: null, refetch: hooks.order.refetch }) }, void: mutation },
         users: {
           getById: {
             useQuery: (...args: unknown[]) => {
@@ -606,13 +611,13 @@ describe("V394 web-admin 精確資料與 guard", () => {
 });
 
 describe("V394 web-admin SSR 完整頁面與安全狀態", () => {
-  it("商品頁實際兩價、SKU、倉庫與營業設定，無不易閱讀表格", () => {
+  it("商品頁實際兩價、SKU、倉庫與營業設定，桌機表格窄屏hybrid", () => {
     const html = render(createElement(AdminMallProducts));
     expect(html).toContain("NT$ 1,200.25");
     expect(html).toContain("NT$ 2,400.75");
     expect(html).toContain("TEST-SKU");
     expect(html).toContain("商城營業與付款期限設定");
-    expect(html).not.toContain("<table");
+    expect(html).toContain("<table");
     expect(hooks.mutate).not.toHaveBeenCalled();
   });
   it("商品編輯包含圖片、三種組合、兩價、庫存與已預留", () => {

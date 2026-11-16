@@ -113,6 +113,7 @@ export interface ProductDraft {
   name: string;
   description: string;
   imageUrls: string[];
+  youtubeUrl: string;
   warehouseId: string;
   isActive: boolean;
   sortOrder: string;
@@ -141,6 +142,7 @@ export function productDraft(product?: MallAdminProductDTO): ProductDraft {
       name: "",
       description: "",
       imageUrls: [],
+      youtubeUrl: "",
       warehouseId: "",
       isActive: false,
       sortOrder: "0",
@@ -152,6 +154,7 @@ export function productDraft(product?: MallAdminProductDTO): ProductDraft {
     name: product.name,
     description: product.description,
     imageUrls: [...product.imageUrls],
+    youtubeUrl: product.youtubeUrl ?? "",
     warehouseId: String(product.warehouseId),
     isActive: product.isActive,
     sortOrder: String(product.sortOrder),
@@ -186,6 +189,7 @@ export function buildProduct(
   const data = mallAdminInputs.saveProduct.parse({
     ...draft,
     warehouseId,
+    youtubeUrl: draft.youtubeUrl.trim() || null,
     sortOrder: integer(draft.sortOrder, "排序"),
     skus: draft.skus.map(sku => ({
       ...sku,

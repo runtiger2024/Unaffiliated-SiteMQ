@@ -1,9 +1,17 @@
 import { z } from "zod";
+import { promotionSaveSchema, priceConfirmationSchema } from "./mallV397Pricing";
+import type { MallPriceDTO, MallPromotionDTO } from "./mallV397Pricing";
+import { bulkUpdateSchema } from "./mallV397Bulk";
+import type { MallBulkResult, MallBulkPreviewDTO } from "./mallV397Bulk";
+import { youtubeUrlSchema } from "./mallV397Media";
+import { itemProgressInputSchema } from "./mallV397Lifecycle";
+import type { MallItemProgressDTO, MallItemProgressResultDTO } from "./mallV397Lifecycle";
+import type { MallMemberSnapshot } from "./mallV397Checkout";
 import type { PublicWarehouse, WarehouseSnapshot } from "./warehouse";
 export const MALL_CURRENCY = "TWD" as const;
 export const deliveryModes = ["WAREHOUSE", "DIRECT_TW"] as const;
 export const saleModes = ["IN_STOCK", "PREORDER"] as const;
-export const catalogSorts = ["RECOMMENDED", "NEWEST", "WAREHOUSE_PRICE_ASC", "WAREHOUSE_PRICE_DESC"] as const;
+export const catalogSorts = ["RECOMMENDED", "NEWEST", "WAREHOUSE_PRICE_ASC", "WAREHOUSE_PRICE_DESC", "DIRECT_PRICE_ASC", "DIRECT_PRICE_DESC"] as const;
 export const orderStatuses = ["OPEN", "CANCELLED", "EXPIRED", "COMPLETED", "RETURN_REQUESTED", "RETURNED"] as const;
 export const paymentStatuses = ["PENDING", "REVIEWING", "APPROVED", "REJECTED", "REFUNDED"] as const;
 export const fulfillmentStatuses = ["PENDING", "READY", "PARTIALLY_FULFILLED", "FULFILLED", "COMPLETED", "CANCELLED"] as const;
@@ -66,18 +74,19 @@ export const httpsUrlSchema = z.string().max(2048).refine(v => isTrustedHttpsUrl
 const optionalText = (max: number) => z.string().trim().max(max).optional();
 export const recipientSchema = z.object({ name: z.string().trim().min(1).max(128), phone: z.string().trim().min(1).max(32), address: z.string().trim().min(1).max(2000) }).strict();
 export interface RecipientSnapshot { name: string; phone: string; address: string }
-export interface InvoiceSnapshot { taxId: string; invoiceTitle: string; email: string; type: "PERSONAL" | "COMPANY" }
+export interface InvoiceSnapshot { taxId: string; invoiceTitle: string; email: string; type: "PERSONAL" | "COMPANY"; buyerName?: string | null; buyerNameSource?: "MEMBER_SNAPSHOT" | "INVOICE_INPUT" | "COMPANY_TITLE" | null }
 /** Same 8-digit/title-pair normalization as existing companyInvoice.ts, no new checksum rule. */
-export function normalizeMallInvoice(input: { taxId?: string; invoiceTitle?: string; email?: string }): InvoiceSnapshot {
+export function normalizeMallInvoice(input: { taxId?: string; invoiceTitle?: string; email?: string; buyerName?: string }): InvoiceSnapshot {
   const taxId = (input.taxId ?? "").trim(), invoiceTitle = (input.invoiceTitle ?? "").trim(), email = (input.email ?? "").trim();
   if (taxId || invoiceTitle) {
     if (!/^[0-9]{8}$/.test(taxId)) throw new Error("公司統一編號須為 8 碼數字");
     if (!invoiceTitle) throw new Error("開立公司發票時，請填寫公司發票抬頭");
   }
   if (invoiceTitle.length > 128 || email.length > 320 || email && !z.email().safeParse(email).success) throw new Error("發票資料格式無效");
-  return { taxId, invoiceTitle, email, type: taxId ? "COMPANY" : "PERSONAL" };
+  if (input.buyerName !== undefined && (!input.buyerName.trim() || input.buyerName.trim().length > 128)) throw new Error("請填寫有效發票買方姓名");
+  return { taxId, invoiceTitle, email, type: taxId ? "COMPANY" : "PERSONAL", ...(input.buyerName !== undefined ? { buyerName: input.buyerName.trim() } : {}) };
 }
-export const invoiceSchema = z.object({ taxId: optionalText(32), invoiceTitle: optionalText(128), email: optionalText(320) }).strict().superRefine((v, ctx) => {
+export const invoiceSchema = z.object({ taxId: optionalText(32), invoiceTitle: optionalText(128), email: optionalText(320), buyerName: optionalText(128) }).strict().superRefine((v, ctx) => {
   try { normalizeMallInvoice(v); } catch (error) { ctx.addIssue({ code: "custom", message: error instanceof Error ? error.message : "發票資料格式無效" }); }
 });
 export const skuSaveSchema = z.object({
@@ -90,7 +99,7 @@ export const skuSaveSchema = z.object({
   if (v.saleMode === "PREORDER" && (v.preorderLimit === null || v.leadTimeDays === null)) ctx.addIssue({ code: "custom", message: "預購須設定可售上限與交期" });
 });
 export function skuCombinationKey(sku: { color: string; size: string; style: string }): string { return JSON.stringify([sku.color.trim().normalize("NFKC"), sku.size.trim().normalize("NFKC"), sku.style.trim().normalize("NFKC")]); }
-export const productSaveSchema = z.object({ id: idSchema.optional(), expectedRevision: idSchema.optional(), name: z.string().trim().min(1).max(256), description: z.string().max(20000), imageUrls: z.array(httpsUrlSchema).max(20), warehouseId: idSchema, isActive: z.boolean().default(false), sortOrder: z.number().int().default(0), skus: z.array(skuSaveSchema).min(1).max(500) }).strict().superRefine((v, ctx) => {
+export const productSaveSchema = z.object({ id: idSchema.optional(), expectedRevision: idSchema.optional(), name: z.string().trim().min(1).max(256), description: z.string().max(20000), imageUrls: z.array(httpsUrlSchema).max(20), youtubeUrl: youtubeUrlSchema.nullable().optional(), warehouseId: idSchema, isActive: z.boolean().default(false), sortOrder: z.number().int().default(0), skus: z.array(skuSaveSchema).min(1).max(500) }).strict().superRefine((v, ctx) => {
   if (v.id !== undefined && v.expectedRevision === undefined) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: "請重新讀取商品後再儲存" });
   const combos = new Set<string>(), codes = new Set<string>(), ids = new Set<number>();
   v.skus.forEach((sku, i) => { const key = skuCombinationKey(sku); if (combos.has(key) || codes.has(sku.skuCode) || sku.id !== undefined && ids.has(sku.id)) ctx.addIssue({ code: "custom", path: ["skus", i], message: "商品規格或編號不可重複" }); combos.add(key); codes.add(sku.skuCode); if (sku.id !== undefined) ids.add(sku.id); });
@@ -100,15 +109,17 @@ export const paginationSchema = z.object({ page: z.number().int().min(1).max(100
 const idsSchema = z.array(idSchema).min(1).max(100).refine(v => new Set(v).size === v.length, "項目不可重複");
 const reasonSchema = z.string().trim().min(1).max(2000);
 export const mallInputs = {
-  config: z.void(), listProducts: paginationSchema.extend({ search: optionalText(100), saleMode: saleModeSchema.optional(), sort: catalogSortSchema.optional() }).optional(), product: z.object({ id: idSchema }).strict(), cart: z.void(),
+  config: z.void(), listProducts: paginationSchema.extend({ search: optionalText(100), saleMode: saleModeSchema.optional(), sort: catalogSortSchema.optional() }).optional(), product: z.object({ id: idSchema }).strict(), cart: z.object({ cartItemIds: idsSchema }).strict().optional(),
   addCart: z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema }).strict(),
   updateCart: z.object({ id: idSchema, quantity: quantitySchema.optional(), deliveryMode: deliveryModeSchema.optional(), selected: z.boolean().optional() }).strict().refine(v => v.quantity !== undefined || v.deliveryMode !== undefined || v.selected !== undefined, "請提供要更新的項目"), removeCart: z.object({ ids: idsSchema }).strict(),
-  checkout: z.object({ cartItemIds: idsSchema, idempotencyKey: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/), recipient: recipientSchema, invoice: invoiceSchema, customerNote: optionalText(2000) }).strict(),
+  checkout: z.object({ cartItemIds: idsSchema, idempotencyKey: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/), recipient: recipientSchema.nullable().optional(), priceConfirmation: priceConfirmationSchema.optional(), invoice: invoiceSchema, customerNote: optionalText(2000) }).strict(),
   orders: paginationSchema.optional(), order: z.object({ id: idSchema }).strict(), paymentInfo: z.object({ orderId: idSchema }).strict(),
   submitPaymentProof: z.object({ orderId: idSchema, paymentId: idSchema.optional(), proofUrl: httpsUrlSchema, bankLastFive: z.string().regex(/^\d{5}$/).optional(), note: optionalText(2000) }).strict(),
   cancel: z.object({ orderId: idSchema, reason: reasonSchema }).strict(), acceptExtraCharge: z.object({ groupId: idSchema, quoteRevision: idSchema }).strict(), requestReturn: z.object({ orderId: idSchema, reason: reasonSchema }).strict(),
 } as const;
 export const mallAdminInputs = {
+  promotions: z.object({ skuId: idSchema }).strict(), savePromotion: promotionSaveSchema,
+  previewBulk: bulkUpdateSchema, bulkUpdate: bulkUpdateSchema, updateItemProgress: itemProgressInputSchema,
   products: paginationSchema.extend({ search: optionalText(100), isActive: z.boolean().optional() }).optional(), saveProduct: productSaveSchema,
   setProductActive: z.object({ id: idSchema, isActive: z.boolean(), expectedRevision: idSchema }).strict(),
   orders: paginationSchema.extend({ search: optionalText(100), status: z.enum(orderStatuses).optional(), paymentStatus: z.enum(paymentStatuses).optional() }).optional(), order: z.object({ id: idSchema }).strict(), pendingPaymentCount: z.void(),
@@ -121,24 +132,24 @@ export const mallAdminInputs = {
 export interface MallSettingsDTO { enabled: boolean; paymentWindowHours: number | null; notices: string[]; revision: number }
 export interface MallConfigDTO extends Omit<MallSettingsDTO, "revision"> { warehouses: PublicWarehouse[] }
 export interface BankInfoDTO { bankName: string; branchName: string; bankCode?: string; accountNumber: string; accountName: string }
-export interface MallSkuDTO { id: number; productId: number; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; saleMode: SaleMode; availableQuantity: number; leadTimeDays: number | null; batchKey: string; isActive: boolean }
+export interface MallSkuDTO { id: number; productId: number; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; saleMode: SaleMode; availableQuantity: number; leadTimeDays: number | null; batchKey: string; isActive: boolean; warehousePricing?: MallPriceDTO | null; directPricing?: MallPriceDTO | null }
 export interface MallAdminSkuDTO extends MallSkuDTO { stockOnHand: number; stockReserved: number; preorderLimit: number | null; preorderReserved: number; revision: number }
 /** Public responses always include fromWarehousePrice: the minimum across all active SKUs, or null. Optional for older stored/client DTOs. */
-export interface MallProductDTO { id: number; name: string; description: string; imageUrls: string[]; warehouseId: number; warehouse: PublicWarehouse; isActive: boolean; sortOrder: number; skus: MallSkuDTO[]; fromWarehousePrice?: TWDAmount | null; createdAt: string; updatedAt: string }
+export interface MallProductDTO { id: number; name: string; description: string; imageUrls: string[]; warehouseId: number; warehouse: PublicWarehouse; isActive: boolean; sortOrder: number; skus: MallSkuDTO[]; fromWarehousePrice?: TWDAmount | null; fromDirectPrice?: TWDAmount | null; youtubeUrl?: string | null; createdAt: string; updatedAt: string }
 export interface MallAdminProductDTO extends Omit<MallProductDTO, "skus"> { skus: MallAdminSkuDTO[]; revision: number }
 export interface Paginated<T> { items: T[]; total: number; page: number; limit: number; hasMore: boolean }
 export interface MallCartItemDTO { id: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; selected: boolean; product: MallProductDTO; sku: MallSkuDTO; warehouse: PublicWarehouse; currentPrice: TWDAmount; lineTotal: TWDAmount; available: boolean; unavailableReason: string | null; updatedAt: string }
-export interface MallCartDTO { items: MallCartItemDTO[]; subtotal: TWDAmount; currency: "TWD" }
+export interface MallCartDTO { items: MallCartItemDTO[]; subtotal: TWDAmount; currency: "TWD"; priceConfirmationToken?: string | null; priceConfirmationExpiresAt?: string | null }
 export interface MallCheckoutDTO { orderId: number; orderNo: string; amount: TWDAmount; currency: "TWD" }
-export interface MallOrderItemSnapshot { productName: string; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; unitPrice: TWDAmount; currency: "TWD"; warehouse: WarehouseSnapshot; recipient: RecipientSnapshot; invoice: InvoiceSnapshot }
-export interface MallOrderItemDTO { id: number; orderId: number; groupId: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; saleMode: SaleMode; warehouseId: number; leadTimeDays: number | null; batchKey: string; unitPrice: TWDAmount; lineTotal: TWDAmount; snapshot: MallOrderItemSnapshot; reservationReleasedAt: string | null; fulfilledAt: string | null; receivedBackAt: string | null; restockedAt: string | null; packageId: number | null; trackingNumber?: string | null; carrier?: string | null }
+export interface MallOrderItemSnapshot { productName: string; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; unitPrice: TWDAmount; currency: "TWD"; warehouse: WarehouseSnapshot; recipient: RecipientSnapshot | null; member?: MallMemberSnapshot | null; warehousePricing?: MallPriceDTO | null; directPricing?: MallPriceDTO | null; pricing?: MallPriceDTO | null; invoice: InvoiceSnapshot }
+export interface MallOrderItemDTO { id: number; orderId: number; groupId: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; saleMode: SaleMode; warehouseId: number; leadTimeDays: number | null; batchKey: string; unitPrice: TWDAmount; lineTotal: TWDAmount; snapshot: MallOrderItemSnapshot; reservationReleasedAt: string | null; fulfilledAt: string | null; receivedBackAt: string | null; restockedAt: string | null; packageId: number | null; trackingNumber?: string | null; carrier?: string | null; progress?: MallItemProgressDTO | null; revision?: number | null }
 export interface MallPaymentDTO { id: number; orderId: number; groupId: number | null; quoteId: number | null; purpose: "BASE" | "EXTRA"; amount: TWDAmount; currency: "TWD"; status: MallPaymentStatus; proofUrl: string | null; bankLastFive: string | null; note: string | null; submittedAt: string | null; reviewedAt: string | null; reviewReason: string | null; createdAt: string; updatedAt: string }
 export interface MallExtraChargeQuoteDTO { id: number; orderId: number; groupId: number; revision: number; amount: TWDAmount; description: string; status: MallQuoteStatus; acceptedAt: string | null; createdAt: string }
-export interface MallFulfillmentGroupDTO { id: number; orderId: number; deliveryMode: DeliveryMode; warehouseId: number; saleMode: SaleMode; batchKey: string; warehouseSnapshot: WarehouseSnapshot; recipientSnapshot: RecipientSnapshot; status: MallFulfillmentStatus; extraChargeStatus: MallExtraChargeStatus; quoteRevision: number; trackingNumber: string | null; carrier: string | null; fulfilledAt: string | null; completedAt: string | null; items: MallOrderItemDTO[]; quotes: MallExtraChargeQuoteDTO[] }
+export interface MallFulfillmentGroupDTO { id: number; orderId: number; deliveryMode: DeliveryMode; warehouseId: number; saleMode: SaleMode; batchKey: string; warehouseSnapshot: WarehouseSnapshot; recipientSnapshot: RecipientSnapshot | null; status: MallFulfillmentStatus; extraChargeStatus: MallExtraChargeStatus; quoteRevision: number; revision?: number | null; progress?: MallItemProgressDTO["status"] | "MIXED" | null; trackingNumber: string | null; carrier: string | null; fulfilledAt: string | null; completedAt: string | null; items: MallOrderItemDTO[]; quotes: MallExtraChargeQuoteDTO[] }
 export interface MallReturnDTO { id: number; orderId: number; status: MallReturnStatus; reason: string; reviewReason: string | null; refundedAmount: TWDAmount | null; bankReference: string | null; refundedAt: string | null; requestedAt: string; reviewedAt: string | null; receivedAt: string | null }
 export interface MallOrderEventDTO { id: number; orderId: number; type: string; message: string; createdAt: string }
 export interface MallOrderSummaryDTO { id: number; orderNo: string; status: MallOrderStatus; paymentStatus: MallPaymentStatus; amount: TWDAmount; currency: "TWD"; expiresAt: string | null; createdAt: string; updatedAt: string; invoiceStatus: MallInvoiceStatus }
-export interface MallOrderDTO extends MallOrderSummaryDTO { recipientSnapshot: RecipientSnapshot; invoiceSnapshot: InvoiceSnapshot; customerNote: string | null; paymentWindowHours: number | null; groups: MallFulfillmentGroupDTO[]; items: MallOrderItemDTO[]; payments: MallPaymentDTO[]; returns: MallReturnDTO[]; events: MallOrderEventDTO[]; invoiceNumber: string | null }
+export interface MallOrderDTO extends MallOrderSummaryDTO { memberSnapshot?: MallMemberSnapshot | null; recipientSnapshot: RecipientSnapshot | null; invoiceSnapshot: InvoiceSnapshot; customerNote: string | null; paymentWindowHours: number | null; groups: MallFulfillmentGroupDTO[]; items: MallOrderItemDTO[]; payments: MallPaymentDTO[]; returns: MallReturnDTO[]; events: MallOrderEventDTO[]; invoiceNumber: string | null }
 export interface MallAdminOrderDTO extends MallOrderDTO { userId: number | null; revision: number }
 export interface MallPaymentInfoDTO { orderId: number; orderNo: string; bankInfo: BankInfoDTO; payments: MallPaymentDTO[]; amount: TWDAmount; currency: "TWD"; expiresAt: string | null }
 export interface MallCancelDTO { success: true; orderId: number; outcome: "CANCELLED" | "REQUESTED"; returnId: number | null }
@@ -146,7 +157,7 @@ export interface MallInvoiceResultDTO { orderId: number; status: MallInvoiceStat
 export type MallInputs = { [K in keyof typeof mallInputs]: z.input<(typeof mallInputs)[K]> };
 export type MallAdminInputs = { [K in keyof typeof mallAdminInputs]: z.input<(typeof mallAdminInputs)[K]> };
 export interface MallOutputs { config: MallConfigDTO; listProducts: Paginated<MallProductDTO>; product: MallProductDTO; cart: MallCartDTO; addCart: MallCartDTO; updateCart: MallCartDTO; removeCart: MallCartDTO; checkout: MallCheckoutDTO; orders: Paginated<MallOrderSummaryDTO>; order: MallOrderDTO; paymentInfo: MallPaymentInfoDTO; submitPaymentProof: MallPaymentDTO; cancel: MallCancelDTO; acceptExtraCharge: MallFulfillmentGroupDTO; requestReturn: MallReturnDTO }
-export interface MallAdminOutputs { products: Paginated<MallAdminProductDTO>; saveProduct: MallAdminProductDTO; setProductActive: MallAdminProductDTO; orders: Paginated<MallAdminOrderDTO>; order: MallAdminOrderDTO; pendingPaymentCount: { count: number }; reviewPayment: MallPaymentDTO; quoteExtraCharge: MallExtraChargeQuoteDTO; fulfill: MallFulfillmentGroupDTO; completeGroup: MallFulfillmentGroupDTO; reviewReturn: MallReturnDTO; recordRefund: MallReturnDTO; settings: MallSettingsDTO; saveSettings: MallSettingsDTO; issueInvoice: MallInvoiceResultDTO }
+export interface MallAdminOutputs { promotions: MallPromotionDTO[]; savePromotion: MallPromotionDTO; previewBulk: MallBulkPreviewDTO; bulkUpdate: MallBulkResult; updateItemProgress: MallItemProgressResultDTO; products: Paginated<MallAdminProductDTO>; saveProduct: MallAdminProductDTO; setProductActive: MallAdminProductDTO; orders: Paginated<MallAdminOrderDTO>; order: MallAdminOrderDTO; pendingPaymentCount: { count: number }; reviewPayment: MallPaymentDTO; quoteExtraCharge: MallExtraChargeQuoteDTO; fulfill: MallFulfillmentGroupDTO; completeGroup: MallFulfillmentGroupDTO; reviewReturn: MallReturnDTO; recordRefund: MallReturnDTO; settings: MallSettingsDTO; saveSettings: MallSettingsDTO; issueInvoice: MallInvoiceResultDTO }
 export type MallAPI = { [K in keyof MallInputs]: (input: MallInputs[K]) => Promise<MallOutputs[K]> };
 export type MallAdminAPI = { [K in keyof MallAdminInputs]: (input: MallAdminInputs[K]) => Promise<MallAdminOutputs[K]> };
 export function toUtcIso(value: Date | string): string { if (typeof value === "string" && !/(Z|[+-]\d{2}:\d{2})$/.test(value)) throw new Error("日期須包含時區"); const date = new Date(value); if (!Number.isFinite(date.getTime())) throw new Error("日期無效"); return date.toISOString(); }

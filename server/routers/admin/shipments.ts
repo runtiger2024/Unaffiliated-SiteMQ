@@ -35,7 +35,6 @@ import {
   updatePackage,
   listShipmentBoxes,
   listShipmentBoxesByShipmentIds,
-  createShipmentStatusEvent,
   listShipmentStatusEvents,
   getPaymentByShipmentId,
 } from "../../db";
@@ -49,6 +48,12 @@ import { canTransitionShipmentStatus, cancellationBlockReason, isShipmentLifecyc
 import { assertShipmentWarehouseBinding, enrichShipmentWarehouseIds } from "../../services/warehouses";
 import { warehouseIdSchema } from "../../../shared/warehouse";
 
+import { confirmShipmentComplete, getShipmentCompletion, type ShipmentTx } from "../../services/shipmentCompletion";
+import { shipmentCompletionInputSchema } from "../../../shared/shipmentCompletion";
+import { updateShipmentLocked } from "../../services/shipmentLifecycle";
+import { withTransaction } from "../../db";
+import type { InsertShipment } from "../../../drizzle/schema";
+
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
 function rejectPermanentShipmentDeletion(): void {
@@ -56,6 +61,10 @@ function rejectPermanentShipmentDeletion(): void {
 }
 
 export const shipmentsRouter = router({
+  confirmComplete: adminProcedure.input(shipmentCompletionInputSchema)
+    .mutation(({ ctx, input }) => confirmShipmentComplete(input, { id: ctx.user.id, role: "STAFF" })),
+  completionInfo: adminProcedure.input(z.object({ shipmentId: z.number().int().positive() }).strict())
+    .query(({ ctx, input }) => getShipmentCompletion(input, { id: ctx.user.id, role: "STAFF" })),
   list: adminProcedure
     .input(
       z.object({
@@ -135,6 +144,7 @@ export const shipmentsRouter = router({
       z.object({
         id: z.number(),
         warehouseId: warehouseIdSchema.optional(),
+        expectedRevision: z.number().int().positive().optional(),
         status: z.string().optional(),
         adminNote: z.string().optional(),
         totalCost: z.number().optional(),
@@ -148,8 +158,8 @@ export const shipmentsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, warehouseId, loadingDate, containerDate, ...data } = input;
-      const updateData: any = { ...data };
+      const { id, warehouseId, expectedRevision, loadingDate, containerDate, ...data } = input;
+      const updateData: Partial<InsertShipment> = { ...data };
       if (loadingDate) updateData.loadingDate = new Date(loadingDate);
       // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
       if (input.status === "PROCESSING") {
@@ -187,37 +197,21 @@ export const shipmentsRouter = router({
       }
 
       const shipment = shipmentBefore;
-      if (shipment && input.status && SHIPMENT_STATUS_MESSAGES[input.status]) {
-        const eventKey = `status_${input.status.toLowerCase()}`;
-        const lineMsg = `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${SHIPMENT_STATUS_LABELS[input.status] || input.status}\n\n${SHIPMENT_STATUS_MESSAGES[input.status]}\n\n請登入系統查看詳情。`;
-        await createNotification({
-          userId: shipment.userId,
-          title: "集運單狀態更新",
-          message: `${SHIPMENT_STATUS_MESSAGES[input.status]}（${shipment.shipmentNo}）`,
-          type: "SHIPMENT",
-          link: `/dashboard/shipments?shipmentId=${shipment.id}`,
-          lineEvent: eventKey,
-          lineMessage: lineMsg,
-        });
-      }
 
       // 退回付款憑證時清除 paymentProof，讓客戶可以重新上傳
       if (input.status === "PENDING_PAYMENT" && shipmentBefore?.status === "AWAITING_REVIEW") {
         updateData.paymentProof = null;
         updateData.paymentProofUploadedAt = null;
       }
-      await updateShipment(id, updateData);
-      if (input.status && input.status !== shipmentBefore.status) {
-        await createShipmentStatusEvent({
-          shipmentId: id,
-          userId: shipmentBefore.userId,
-          previousStatus: shipmentBefore.status,
-          status: input.status,
-          source: "admin_update",
-          actorUserId: ctx.user.id,
+      const write = await withTransaction(async (tx: ShipmentTx) => {
+        const result = await updateShipmentLocked(tx, id, updateData, {
+          expectedRevision: expectedRevision ?? shipmentBefore.revision,
+          expectedStatus: shipmentBefore.status,
+          actorUserId: ctx.user.id, source: "admin_update",
           reason: input.returnReason || input.adminNote || null,
         });
-      }
+        return result;
+      });
 
       if (feeChanged && shipmentBefore) {
         const oldFee = Number(shipmentBefore.totalCost || 0);
@@ -303,7 +297,7 @@ export const shipmentsRouter = router({
       }
 
       // Referral reward when DELIVERED
-      if (input.status === "DELIVERED" && shipment && shipmentBefore?.status !== "DELIVERED") {
+      if (input.status === "DELIVERED" && shipment && write.statusChanged) {
         try {
           const shipmentUser = await getUserById(shipment.userId);
           if (shipmentUser?.referrerId) {
@@ -424,27 +418,10 @@ export const shipmentsRouter = router({
             status: "COMPLETED",
           });
         }
-        await updateShipment(id, { status: "CANCELLED", adminNote: `取消原因: ${input.reason}` } as any);
-        await createShipmentStatusEvent({
-          shipmentId: id,
-          userId: shipment.userId,
-          previousStatus: shipment.status,
-          status: "CANCELLED",
-          source: "admin_batch_cancel",
-          actorUserId: ctx.user.id,
-          reason: input.reason,
-        });
+        await updateShipment(id, { status: "CANCELLED", adminNote: `取消原因: ${input.reason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_cancel" });
         const pkgs = await getShipmentPackages(id);
         for (const pkg of pkgs) await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
-        await createNotification({
-          userId: shipment.userId,
-          title: "集運單已取消",
-          message: `您的集運單 ${shipment.shipmentNo} 已取消，包裹已退回已入倉清單。原因：${input.reason}`,
-          type: "SHIPMENT",
-          link: `/dashboard/shipments?shipmentId=${id}`,
-          lineEvent: "status_cancelled",
-          lineMessage: `【小跑豬家具專線】集運單已取消\n\n集運單編號：${shipment.shipmentNo}\n包裹已退回已入倉清單。\n原因：${input.reason}\n\n請登入系統查看詳情。`,
-        });
+
         cancelled.push(id);
       }
       await createActivityLog({
@@ -505,33 +482,12 @@ export const shipmentsRouter = router({
           status: "COMPLETED",
         });
       }
-      await updateShipment(input.id, {
-        status: "RETURNED",
-        returnReason: input.returnReason,
-        adminNote: `退回原因: ${input.returnReason}`,
-      } as any);
-      await createShipmentStatusEvent({
-        shipmentId: input.id,
-        userId: shipment.userId,
-        previousStatus: shipment.status,
-        status: "RETURNED",
-        source: "admin_return",
-        actorUserId: ctx.user.id,
-        reason: input.returnReason,
-      });
+      await updateShipment(input.id, { status: "RETURNED", returnReason: input.returnReason, adminNote: `退回原因: ${input.returnReason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_return" });
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
         await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
       }
-      await createNotification({
-        userId: shipment.userId,
-        title: "集運單已退回",
-        message: `您的集運單 ${shipment.shipmentNo} 已被退回，原因：${input.returnReason}。包裹已退回您的包裹清單，費用已退還。`,
-        type: "SHIPMENT",
-        link: `/dashboard/shipments?shipmentId=${input.id}`,
-        lineEvent: "status_returned",
-        lineMessage: `【小跑豬家具專線】集運單已退回\n\n集運單編號：${shipment.shipmentNo}\n原因：${input.returnReason}\n包裹已退回您的包裹清單。\n\n請登入系統查看詳情。`,
-      });
+
       await createActivityLog({
         action: "REJECT_SHIPMENT",
         targetId: String(input.id),
@@ -771,25 +727,7 @@ export const shipmentsRouter = router({
           continue;
         }
         await assertShipmentWarehouseBinding(shipment);
-        await updateShipment(id, { status: "PENDING" } as any);
-        await createShipmentStatusEvent({
-          shipmentId: id,
-          userId: shipment.userId,
-          previousStatus: "AWAITING_REVIEW",
-          status: "PENDING",
-          source: "admin_batch_approve",
-          actorUserId: ctx.user.id,
-          reason: "管理端批量審核通過",
-        });
-        await createNotification({
-          userId: shipment.userId,
-          title: "集運單審核通過",
-          message: `您的集運單已審核通過，正在安排處理（${shipment.shipmentNo}）`,
-          type: "SHIPMENT",
-          link: `/dashboard/shipments?shipmentId=${id}`,
-          lineEvent: "status_pending",
-          lineMessage: `【小跑豬家具專線】集運單審核通過\n\n集運單編號：${shipment.shipmentNo}\n狀態：已審核，正在安排處理。\n\n請登入系統查看詳情。`,
-        });
+        await updateShipment(id, { status: "PENDING" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_approve" });
         const payMethod = (shipment as any).paymentMethod || "";
         if (payMethod !== "WALLET") {
           autoIssueShipmentInvoice({
@@ -839,33 +777,20 @@ export const shipmentsRouter = router({
           return;
         }
         await assertShipmentWarehouseBinding(shipment, input.warehouseId);
-        const batchUpdateData: any = { status: input.status };
+        const batchUpdateData: Partial<InsertShipment> = { status: input.status };
         // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
         if (input.status === "PROCESSING") {
           batchUpdateData.containerDate = input.containerDate ? new Date(input.containerDate) : new Date();
         }
-        await updateShipment(id, batchUpdateData);
-        if (shipment.status !== input.status) {
-          await createShipmentStatusEvent({
-            shipmentId: id,
-            userId: shipment.userId,
-            previousStatus: shipment.status,
-            status: input.status,
-            source: "admin_batch_update",
-            actorUserId: ctx.user.id,
-            reason: "管理端批量更新狀態",
+        try {
+          await withTransaction(async (tx: ShipmentTx) => {
+            await updateShipmentLocked(tx, id, batchUpdateData, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_update", reason: "管理端批量更新狀態" });
           });
+          updated++;
+        } catch (e) {
+          if (e instanceof TRPCError && e.code === "CONFLICT") { skipped.push(id); return; }
+          throw e;
         }
-        updated++;
-        await createNotification({
-          userId: shipment.userId,
-          title: "集運單狀態更新",
-          message: `${SHIPMENT_STATUS_MESSAGES[input.status] ?? input.status}（${shipment.shipmentNo}）`,
-          type: "SHIPMENT",
-          link: `/dashboard/shipments?shipmentId=${shipment.id}`,
-          lineEvent: `status_${input.status.toLowerCase()}`,
-          lineMessage: `【小跑豬家具專線】集運單狀態更新\n\n集運單編號：${shipment.shipmentNo}\n狀態：${SHIPMENT_STATUS_LABELS[input.status] || input.status}\n\n${SHIPMENT_STATUS_MESSAGES[input.status] ?? ""}\n\n請登入系統查看詳情。`,
-        });
       });
       await Promise.all(tasks);
       await createActivityLog({

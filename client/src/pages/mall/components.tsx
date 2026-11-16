@@ -25,6 +25,7 @@ import {
   saleText,
   skuText,
 } from "./helpers";
+import { Price, skuPricing } from "./v397";
 import "./mall.css";
 
 const LOGO =
@@ -369,7 +370,11 @@ export function CartLine({
           <p className="text-sm text-primary">{saleText(item.sku)}</p>
           <p className="text-sm">指定倉庫：{item.warehouse.name}</p>
           <p className="mall-price font-semibold">
-            單價 {money(item.currentPrice)}
+            單價{" "}
+            <Price
+              amount={item.currentPrice}
+              pricing={skuPricing(item.sku, item.deliveryMode)}
+            />
           </p>
         </div>
       </div>

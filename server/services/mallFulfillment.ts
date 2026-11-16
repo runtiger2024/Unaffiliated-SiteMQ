@@ -1,303 +1,144 @@
 import { and, asc, eq, ne, inArray } from "drizzle-orm";
 import {
-  mallFulfillmentGroups as groups,
-  mallPayments as payments,
-  mallExtraChargeQuotes as quotes,
-  mallOrderItems as items,
-  mallSkus as skus,
-  packages,
-  warehouses,
+  mallFulfillmentGroups as groups, mallPayments as payments, mallExtraChargeQuotes as quotes,
+  mallOrderItems as items, mallSkus as skus, packages, warehouses,
+  type MallOrder, type MallFulfillmentGroup, type MallOrderItem, type MallSku, type Package,
 } from "../../drizzle/schema";
 import {
-  mallAdminInputs,
-  assertCanFulfill,
-  assertCanCompleteGroup,
-  releaseSkuInventory,
+  mallAdminInputs, assertCanFulfill, assertCanCompleteGroup, releaseSkuInventory, twdToCents,
+  type MallAdminInputs,
 } from "../../shared/mall";
-import type { MallAdminInputs } from "../../shared/mall";
-import {
-  withTransaction,
-  groupLock,
-  sortedSkus,
-  event,
-  bumpOrder,
-  now,
-  guard,
-  fail,
-  type Tx,
-} from "./mallCore";
+import { withTransaction, groupLock, sortedSkus, event, bumpOrder, now, guard, fail, type Tx } from "./mallCore";
 import { groupDTO, quoteDTO } from "./mallQueries";
-export async function fulfill(
-  actor: number,
-  input: MallAdminInputs["fulfill"]
-) {
+import { assertMallProgressActor } from "./mallProcurementProgress";
+import { assertLockedPackageSource, type PackageSourceContext } from "./packageSourceSafety";
+
+/** Exact approved BASE evidence, plus current accepted DIRECT_TW quote/EXTRA gates.
+ * For already dispatched groups, retain payment gates without pretending they are dispatchable again.
+ */
+export async function assertMallFulfillmentPayment(tx: Tx, order: MallOrder, group: MallFulfillmentGroup, makingOnly: boolean): Promise<true> {
+  const [base] = await tx.select().from(payments).where(and(eq(payments.orderId, order.id), eq(payments.purpose, "BASE"))).for("update");
+  if (order.paymentStatus !== "APPROVED" || !base || base.orderId !== order.id || base.userId !== order.userId || base.purpose !== "BASE" || base.status !== "APPROVED" || base.currency !== "TWD" || !base.reviewedAt || !base.reviewedBy || !base.proofUrl || !base.submittedAt || twdToCents(base.amount) !== twdToCents(order.amount)) fail("BASE_PAYMENT_REQUIRED");
+  if (makingOnly) return true;
+  const current = await tx.select().from(quotes).where(and(eq(quotes.groupId, group.id), ne(quotes.status, "SUPERSEDED"))).for("update");
+  if (current.length > 1) fail("附加費報價來源不一致", "CONFLICT");
+  const quote = current[0];
+  const extraRows = quote ? await tx.select().from(payments).where(eq(payments.quoteId, quote.id)).for("update") : [];
+  const extra = extraRows[0];
+  if (quote && (quote.orderId !== order.id || quote.groupId !== group.id || quote.acceptedBy !== order.userId)) fail("附加費同意來源不一致", "CONFLICT");
+  if (extraRows.length > 1 || extra && (extra.orderId !== order.id || extra.groupId !== group.id || extra.userId !== order.userId || extra.purpose !== "EXTRA" || extra.currency !== "TWD" || !quote || twdToCents(extra.amount) !== twdToCents(quote.amount))) fail("補款來源不一致", "CONFLICT");
+  if (quote && twdToCents(quote.amount) > 0 && (!extra?.proofUrl || !extra.submittedAt || !extra.reviewedAt || !extra.reviewedBy)) fail("附加費尚未完成補款核准");
+  guard(() => assertCanFulfill({
+    orderStatus: order.status, basePaymentStatus: base.status,
+    groupStatus: group.status === "FULFILLED" ? "PARTIALLY_FULFILLED" : group.status,
+    deliveryMode: group.deliveryMode, extraChargeStatus: group.extraChargeStatus,
+    quote: quote ? quoteDTO(quote) : null, quoteRevision: group.quoteRevision,
+    extraPaymentStatus: extra?.status ?? null,
+  }));
+  return true;
+}
+/** Caller owns order→group→all items→sorted SKU→warehouse locks and payment/auth checks.
+ * Never creates a DIRECT_TW package; a warehouse line remains one source parcel for its whole quantity.
+ */
+export async function dispatchMallItemsLocked(tx: Tx, order: MallOrder, group: MallFulfillmentGroup, all: MallOrderItem[], selected: MallOrderItem[], stocks: MallSku[], trackingNumber: string, carrier: string | null, at: Date): Promise<MallFulfillmentGroup> {
+  if (!trackingNumber.trim() || trackingNumber.length > 128 || carrier !== null && carrier.length > 128) fail("派送物流單號或承運商資料無效");
+  if (group.deliveryMode === "WAREHOUSE" && selected.length !== 1) fail("送倉請逐品項登記物流單號，以建立正確會員預報");
+  if (!selected.length || selected.some(i => i.fulfilledAt || i.packageId || i.receivedBackAt || i.reservationReleasedAt || i.restockedAt || i.orderId !== order.id || i.groupId !== group.id || i.deliveryMode !== group.deliveryMode || i.warehouseId !== group.warehouseId || i.snapshot.warehouse.id !== group.warehouseId || group.warehouseSnapshot.id !== group.warehouseId)) fail("部分品項已出貨或來源倉庫不一致", "CONFLICT");
+  if (order.userId === null && group.deliveryMode === "WAREHOUSE") fail("此訂單會員已刪除，請由客服處理履約");
+  if (stocks.length !== new Set(selected.map(i => i.skuId)).size || selected.some(i => !stocks.some(s => s.id === i.skuId && s.productId === i.productId))) fail("SKU品項來源不一致", "CONFLICT");
+  for (const sku of stocks) {
+    let state = { stockOnHand: sku.stockOnHand, stockReserved: sku.stockReserved, preorderLimit: sku.preorderLimit, preorderReserved: sku.preorderReserved };
+    for (const item of selected.filter(i => i.skuId === sku.id)) {
+      state = guard(() => releaseSkuInventory(state, item.saleMode, item.quantity));
+      if (item.saleMode === "IN_STOCK") state.stockOnHand -= item.quantity;
+      else if (state.preorderLimit !== null) state.preorderLimit -= item.quantity;
+      else fail("預購 allocation 不一致");
+    }
+    const [updated] = await tx.update(skus).set({ ...state, revision: sku.revision + 1, updatedAt: at }).where(and(eq(skus.id, sku.id), eq(skus.revision, sku.revision))).returning();
+    if (!updated) fail("REVISION_CONFLICT", "CONFLICT");
+  }
+  for (const item of selected) {
+    let packageId: number | null = null;
+    if (group.deliveryMode === "WAREHOUSE") {
+      const [bySource] = await tx.select().from(packages).where(eq(packages.sourceOrderItemId, item.id)).for("update");
+      const [byTracking] = await tx.select().from(packages).where(eq(packages.trackingNumber, trackingNumber)).for("update");
+      const linked = bySource ?? byTracking;
+      if (linked) {
+        if (bySource && byTracking && bySource.id !== byTracking.id || linked.sourceOrderItemId !== item.id || linked.sourceOrderId !== order.id || linked.userId !== order.userId || linked.warehouseId !== item.warehouseId || linked.trackingNumber !== trackingNumber || linked.status !== "PENDING" || linked.shipmentId || linked.quantity !== item.quantity || linked.productName !== item.snapshot.productName || linked.modelNumber !== item.snapshot.skuCode || (linked.spec ?? "") !== [item.snapshot.color, item.snapshot.size, item.snapshot.style].filter(Boolean).join("／")) fail("物流單號已使用或預報關聯不一致", "CONFLICT");
+        packageId = linked.id;
+      } else {
+        const [pkg] = await tx.insert(packages).values({ userId: order.userId!, trackingNumber, productName: item.snapshot.productName, quantity: item.quantity, modelNumber: item.snapshot.skuCode, spec: [item.snapshot.color, item.snapshot.size, item.snapshot.style].filter(Boolean).join("／"), productImages: item.snapshot.imageUrl ? [item.snapshot.imageUrl] : [], status: "PENDING", warehouseId: item.warehouseId, sourceOrderId: order.id, sourceOrderItemId: item.id, note: "商城送倉預報" }).returning({ id: packages.id });
+        if (!pkg) fail("來源包裹建立失敗", "CONFLICT");
+        packageId = pkg.id;
+      }
+    }
+    const [updated] = await tx.update(items).set({ fulfilledAt: at, trackingNumber, carrier, packageId, revision: item.revision + 1, updatedAt: at }).where(and(eq(items.id, item.id), eq(items.revision, item.revision))).returning();
+    if (!updated) fail("REVISION_CONFLICT", "CONFLICT");
+  }
+  const full = all.every(i => i.fulfilledAt || selected.some(s => s.id === i.id));
+  const [updated] = await tx.update(groups).set({ status: full ? "FULFILLED" : "PARTIALLY_FULFILLED", trackingNumber, carrier, fulfilledAt: full ? at : null, revision: group.revision + 1, updatedAt: at }).where(and(eq(groups.id, group.id), eq(groups.revision, group.revision))).returning();
+  if (!updated) fail("REVISION_CONFLICT", "CONFLICT");
+  return updated;
+}
+export async function fulfill(actor: number, input: MallAdminInputs["fulfill"]) {
   const data = mallAdminInputs.fulfill.parse(input);
   return withTransaction(async (tx: Tx) => {
     const { order, group } = await groupLock(tx, data.groupId);
-    const all = await tx
-      .select()
-      .from(items)
-      .where(eq(items.groupId, group.id))
-      .orderBy(asc(items.id))
-      .for("update");
-    const selected = data.itemIds
-      ? data.itemIds.map(id => {
-          const item = all.find(i => i.id === id);
-          if (!item) fail("出貨品項不屬於此配送批次", "FORBIDDEN");
-          return item;
-        })
-      : all.filter(i => !i.fulfilledAt);
-    if (!selected.length) {
-      if (
-        all.length &&
-        all.every(
-          i =>
-            i.fulfilledAt &&
-            i.trackingNumber === data.trackingNumber &&
-            (i.carrier ?? "") === (data.carrier ?? "")
-        )
-      )
-        return groupDTO(tx, group);
-      fail("沒有可出貨品項");
-    }
-    if (
-      selected.every(
-        i =>
-          i.fulfilledAt &&
-          i.trackingNumber === data.trackingNumber &&
-          (i.carrier ?? "") === (data.carrier ?? "")
-      )
-    )
-      return groupDTO(tx, group);
-    if (
-      selected.some(
-        i => i.fulfilledAt || i.reservationReleasedAt || i.restockedAt
-      )
-    )
-      fail("部分品項已出貨或取消，請重新確認");
-    const [base] = await tx
-      .select()
-      .from(payments)
-      .where(and(eq(payments.orderId, order.id), eq(payments.purpose, "BASE")));
-    const [quote] = await tx
-      .select()
-      .from(quotes)
-      .where(
-        and(eq(quotes.groupId, group.id), ne(quotes.status, "SUPERSEDED"))
-      );
-    const [extra] = quote
-      ? await tx.select().from(payments).where(eq(payments.quoteId, quote.id))
-      : [];
-    guard(() =>
-      assertCanFulfill({
-        orderStatus: order.status,
-        basePaymentStatus: base?.status ?? "PENDING",
-        groupStatus: group.status,
-        deliveryMode: group.deliveryMode,
-        extraChargeStatus: group.extraChargeStatus,
-        quote: quote ? quoteDTO(quote) : null,
-        quoteRevision: group.quoteRevision,
-        extraPaymentStatus: extra?.status ?? null,
-      })
-    );
-    // Warehouse owner contract accepts the passed tx; no nested transaction or implicit default warehouse.
-    const [warehouse] = await tx
-      .select()
-      .from(warehouses)
-      .where(eq(warehouses.id, group.warehouseId))
-      .for("update");
+    await assertMallProgressActor(tx, actor, group.warehouseId, group.deliveryMode === "WAREHOUSE" ? ["mall_orders", "warehouse_scan"] : ["mall_orders", "shipments"]);
+    const all = await tx.select().from(items).where(eq(items.groupId, group.id)).orderBy(asc(items.id)).for("update");
+    // New authoritative progress must use requestKey+all expected revisions; legacy API cannot bypass it.
+    if (all.some(i => i.progressStatus != null)) fail("請使用新版逐品項貨態登記（含版本與請求識別）");
+    const selected = data.itemIds ? data.itemIds.map(id => { const item = all.find(i => i.id === id); if (!item) fail("出貨品項不屬於此配送批次", "FORBIDDEN"); return item; }) : all.filter(i => !i.fulfilledAt);
+    const replay = selected.length ? selected : all;
+    if (replay.length && replay.every(i => i.fulfilledAt && i.trackingNumber === data.trackingNumber && (i.carrier ?? "") === (data.carrier ?? ""))) return groupDTO(tx, group);
+    await assertMallFulfillmentPayment(tx, order, group, false);
+    const stocks = await sortedSkus(tx, selected.map(i => i.skuId));
+    const [warehouse] = await tx.select().from(warehouses).where(eq(warehouses.id, group.warehouseId)).for("update");
     if (!warehouse?.isActive) fail("此商品倉庫已停用，請聯絡客服");
-    if (order.userId === null && group.deliveryMode === "WAREHOUSE")
-      fail("此訂單會員已刪除，請由客服處理履約");
-    const stocks = await sortedSkus(
-      tx,
-      selected.map(i => i.skuId)
-    );
-    for (const sku of stocks) {
-      const selectedSku = selected.filter(i => i.skuId === sku.id);
-      let state = {
-        stockOnHand: sku.stockOnHand,
-        stockReserved: sku.stockReserved,
-        preorderLimit: sku.preorderLimit,
-        preorderReserved: sku.preorderReserved,
-      };
-      for (const item of selectedSku) {
-        state = guard(() =>
-          releaseSkuInventory(state, item.saleMode, item.quantity)
-        );
-        if (item.saleMode === "IN_STOCK") state.stockOnHand -= item.quantity;
-        else if (state.preorderLimit !== null)
-          state.preorderLimit -= item.quantity;
-        else fail("預購 allocation 不一致");
-      }
-      await tx
-        .update(skus)
-        .set({ ...state, revision: sku.revision + 1, updatedAt: now() })
-        .where(eq(skus.id, sku.id));
-    }
-    // Legacy packages require a unique tracking number per parcel. A line is one prealert,
-    // so multiple warehouse lines cannot silently share a physical tracking number.
-    if (group.deliveryMode === "WAREHOUSE" && selected.length !== 1)
-      fail("送倉請逐品項登記物流單號，以建立正確會員預報");
-    for (const item of selected) {
-      let packageId: number | null = null;
-      if (group.deliveryMode === "WAREHOUSE") {
-        const [bySource] = await tx
-          .select()
-          .from(packages)
-          .where(eq(packages.sourceOrderItemId, item.id))
-          .for("update");
-        const [byTracking] = await tx
-          .select()
-          .from(packages)
-          .where(eq(packages.trackingNumber, data.trackingNumber))
-          .for("update");
-        const linked = bySource ?? byTracking;
-        if (linked) {
-          if (
-            linked.sourceOrderItemId !== item.id ||
-            linked.sourceOrderId !== order.id ||
-            linked.userId !== order.userId ||
-            linked.warehouseId !== item.warehouseId ||
-            linked.trackingNumber !== data.trackingNumber
-          )
-            fail("物流單號已使用或預報關聯不一致", "CONFLICT");
-          packageId = linked.id;
-        } else {
-          const [pkg] = await tx
-            .insert(packages)
-            .values({
-              userId: order.userId!,
-              trackingNumber: data.trackingNumber,
-              productName: item.snapshot.productName,
-              quantity: item.quantity,
-              modelNumber: item.snapshot.skuCode,
-              spec: [
-                item.snapshot.color,
-                item.snapshot.size,
-                item.snapshot.style,
-              ]
-                .filter(Boolean)
-                .join("／"),
-              productImages: item.snapshot.imageUrl
-                ? [item.snapshot.imageUrl]
-                : [],
-              status: "PENDING",
-              warehouseId: item.warehouseId,
-              sourceOrderId: order.id,
-              sourceOrderItemId: item.id,
-              note: "商城送倉預報",
-            })
-            .returning({ id: packages.id });
-          packageId = pkg.id;
-        }
-      }
-      await tx
-        .update(items)
-        .set({
-          fulfilledAt: now(),
-          trackingNumber: data.trackingNumber,
-          carrier: data.carrier ?? null,
-          packageId,
-          updatedAt: now(),
-        })
-        .where(eq(items.id, item.id));
-    }
-    const full = all.every(
-      i => i.fulfilledAt || selected.some(s => s.id === i.id)
-    );
-    const [updated] = await tx
-      .update(groups)
-      .set({
-        status: full ? "FULFILLED" : "PARTIALLY_FULFILLED",
-        trackingNumber: data.trackingNumber,
-        carrier: data.carrier ?? null,
-        fulfilledAt: full ? now() : null,
-        updatedAt: now(),
-      })
-      .where(eq(groups.id, group.id))
-      .returning();
+    const updated = await dispatchMallItemsLocked(tx, order, group, all, selected, stocks, data.trackingNumber, data.carrier ?? null, now());
     await bumpOrder(tx, order.id);
-    await event(
-      tx,
-      order,
-      actor,
-      "FULFILLED",
-      group.deliveryMode === "WAREHOUSE"
-        ? "商品已送往指定倉庫，已建立會員預報；實際收貨後將更新入庫狀態。"
-        : "商品已直送台灣，可查看配送單號。",
-      `fulfill:${group.id}:${selected
-        .map(i => i.id)
-        .sort((a, b) => a - b)
-        .join("-")}`,
-      group.id
-    );
+    await event(tx, order, actor, "FULFILLED", group.deliveryMode === "WAREHOUSE" ? "商品已送往指定倉庫，已建立會員預報；實際收貨後將更新入庫狀態。" : "商品已直送台灣，可查看配送單號。", `fulfill:${group.id}:${selected.map(i => i.id).sort((a,b) => a-b).join("-")}`, group.id);
     return groupDTO(tx, updated);
   });
 }
-export async function completeGroup(
-  actor: number,
-  input: MallAdminInputs["completeGroup"]
-) {
+/** Warehouse group closure means scanned source fulfillment, not Taiwan shipment completion.
+ * DIRECT_TW requires actual new delivered evidence; historical null never guesses a delivery time.
+ */
+export function assertMallGroupCompletionFacts(order: MallOrder, group: MallFulfillmentGroup, rows: readonly MallOrderItem[], received: readonly Package[]): void {
+  guard(() => assertCanCompleteGroup({ orderStatus: order.status, groupStatus: group.status, itemCount: rows.length, fulfilledItemCount: rows.filter(i => i.fulfilledAt).length }));
+  if (rows.some(i => i.orderId !== order.id || i.groupId !== group.id || i.deliveryMode !== group.deliveryMode || i.warehouseId !== group.warehouseId || i.receivedBackAt || i.restockedAt || i.reservationReleasedAt)) fail("履約來源不一致", "CONFLICT");
+  if (group.deliveryMode === "DIRECT_TW") {
+    if (received.length || rows.some(i => i.packageId !== null || i.progressStatus !== "DELIVERED_TW" || !i.directTwInTransitAt || !i.deliveredTwAt || i.deliveredTwAt < i.directTwInTransitAt || i.warehouseScannedAt || i.warehouseArrivedAt || i.chinaInTransitAt)) fail("直送須具備台灣實際送達證據；歷史資料不足請聯絡客服");
+    return;
+  }
+  if (received.length !== rows.length || new Set(rows.map(i => i.packageId)).size !== rows.length) fail("送倉商品須完成實際入庫掃描後才能結案");
+  const context: PackageSourceContext = { discovered: new Map(received.map(p => [p.id, p])), orders: new Map([[order.id, order]]), groups: new Map([[group.id, group]]), items: new Map(rows.map(i => [i.id, i])) };
+  for (const pkg of received) {
+    assertLockedPackageSource(context, pkg);
+    if (!["RECEIVED", "IN_SHIPMENT", "SHIPPED", "DELIVERED"].includes(pkg.status)) fail("送倉商品須完成實際入庫掃描後才能結案");
+  }
+  if (rows.some(i => i.progressStatus != null && (i.progressStatus !== "WAREHOUSE_ARRIVED" || !i.warehouseArrivedAt || !i.warehouseScannedAt || i.warehouseScannedAt < i.warehouseArrivedAt))) fail("中國到倉不等於物流倉掃碼入庫");
+}
+export async function completeGroup(actor: number, input: MallAdminInputs["completeGroup"]) {
   const data = mallAdminInputs.completeGroup.parse(input);
   return withTransaction(async (tx: Tx) => {
     const { order, group } = await groupLock(tx, data.groupId);
+    await assertMallProgressActor(tx, actor, group.warehouseId, group.deliveryMode === "WAREHOUSE" ? ["mall_orders", "warehouse_scan"] : ["mall_orders", "shipments"]);
     if (group.status === "COMPLETED") return groupDTO(tx, group);
-    const rows = await tx
-      .select()
-      .from(items)
-      .where(eq(items.groupId, group.id));
-    guard(() =>
-      assertCanCompleteGroup({
-        orderStatus: order.status,
-        groupStatus: group.status,
-        itemCount: rows.length,
-        fulfilledItemCount: rows.filter(i => i.fulfilledAt).length,
-      })
-    );
-    if (group.deliveryMode === "WAREHOUSE") {
-      const ids = rows
-        .map(i => i.packageId)
-        .filter((id): id is number => id !== null);
-      const received = ids.length
-        ? await tx.select().from(packages).where(inArray(packages.id, ids))
-        : [];
-      if (
-        received.length !== rows.length ||
-        received.some(
-          p =>
-            !["RECEIVED", "IN_SHIPMENT", "SHIPPED", "DELIVERED"].includes(
-              p.status
-            )
-        )
-      )
-        fail("送倉商品須完成實際入庫掃描後才能結案");
-    }
-    const [updated] = await tx
-      .update(groups)
-      .set({ status: "COMPLETED", completedAt: now(), updatedAt: now() })
-      .where(eq(groups.id, group.id))
-      .returning();
-    const all = await tx
-      .select()
-      .from(groups)
-      .where(eq(groups.orderId, order.id));
-    await bumpOrder(
-      tx,
-      order.id,
-      all.every(g => g.status === "COMPLETED")
-        ? { status: "COMPLETED", completedAt: now() }
-        : {}
-    );
-    await event(
-      tx,
-      order,
-      actor,
-      "GROUP_COMPLETED",
-      "配送批次已完成。",
-      `complete:${group.id}`,
-      group.id
-    );
+    const rows = await tx.select().from(items).where(eq(items.groupId, group.id)).orderBy(asc(items.id)).for("update");
+    await assertMallFulfillmentPayment(tx, order, group, false);
+    await sortedSkus(tx, rows.map(i => i.skuId));
+    const [warehouse] = await tx.select().from(warehouses).where(eq(warehouses.id, group.warehouseId)).for("update");
+    if (!warehouse?.isActive) fail("此商品倉庫已停用，請聯絡客服");
+    const ids = rows.map(i => i.packageId).filter((id): id is number => id !== null);
+    const received = ids.length ? await tx.select().from(packages).where(inArray(packages.id, ids)).orderBy(asc(packages.id)).for("update") : [];
+    assertMallGroupCompletionFacts(order, group, rows, received);
+    const at = now();
+    const [updated] = await tx.update(groups).set({ status: "COMPLETED", completedAt: at, revision: group.revision + 1, updatedAt: at }).where(and(eq(groups.id, group.id), eq(groups.revision, group.revision))).returning();
+    if (!updated) fail("REVISION_CONFLICT", "CONFLICT");
+    const all = await tx.select().from(groups).where(eq(groups.orderId, order.id));
+    await bumpOrder(tx, order.id, all.every(g => g.status === "COMPLETED") ? { status: "COMPLETED", completedAt: at } : {});
+    await event(tx, order, actor, "GROUP_COMPLETED", "商城配送批次已完成；不表示來源集運單確認收貨完成。", `complete:${group.id}`, group.id);
     return groupDTO(tx, updated);
   });
 }

@@ -42,13 +42,17 @@ import type {
 } from "../../shared/mall";
 import {
   availableSkuQuantity,
+  mallInputs,
   multiplyTwd,
   sumTwd,
   toUtcIso,
   twdToCents,
 } from "../../shared/mall";
 import { publicWarehouse } from "../../shared/warehouse";
-import { database, fail, iso, settingValue, type Reader } from "./mallCore";
+import { database, fail, iso, now, settingValue, type Reader } from "./mallCore";
+import { readPromotions, skuPricing, productStartingPriceSql, mintPriceConfirmation } from "./mallPricing";
+import type { MallPromotionDTO } from "../../shared/mallV397Pricing";
+import { mallItemProgressDTO, mallGroupProgressDTO } from "./mallProcurementProgress";
 export async function settings(db: Reader): Promise<MallSettingsDTO> {
   const [row] = await db
     .select()
@@ -67,7 +71,7 @@ export async function requireEnabled(db: Reader) {
   if (!(await settings(db)).enabled)
     fail("商城目前未開放，既有訂單仍可查詢與付款");
 }
-export function skuDTO(s: MallSku) {
+export function skuDTO(s: MallSku, promotions: readonly MallPromotionDTO[] = [], at: Date = now()) {
   return {
     id: s.id,
     productId: s.productId,
@@ -83,12 +87,14 @@ export function skuDTO(s: MallSku) {
     leadTimeDays: s.leadTimeDays,
     batchKey: s.batchKey,
     isActive: s.isActive,
+    ...skuPricing(s, promotions, at),
   };
 }
 export async function productDTO(
   db: Reader,
   row: MallProduct,
-  admin = false
+  admin = false,
+  at: Date = now()
 ): Promise<MallAdminProductDTO> {
   const [warehouse] = await db
     .select()
@@ -105,10 +111,12 @@ export async function productDTO(
         : and(eq(skus.productId, row.id), eq(skus.isActive, true))
     )
     .orderBy(asc(skus.id));
+  const promotions = await readPromotions(db, variants.map(s => s.id));
   return {
     id: row.id,
     name: row.name,
     description: row.description,
+    youtubeUrl: row.youtubeUrl,
     imageUrls: row.imageUrls,
     warehouseId: row.warehouseId,
     warehouse: publicWarehouse(warehouse),
@@ -118,7 +126,7 @@ export async function productDTO(
     createdAt: toUtcIso(row.createdAt),
     updatedAt: toUtcIso(row.updatedAt),
     skus: variants.map(s => ({
-      ...skuDTO(s),
+      ...skuDTO(s, promotions, at),
       stockOnHand: s.stockOnHand,
       stockReserved: s.stockReserved,
       preorderLimit: s.preorderLimit,
@@ -137,11 +145,15 @@ export function publicProduct(row: MallAdminProductDTO): MallProductDTO {
       .filter(s => s.isActive)
       .reduce<string | null>(
         (lowest, s) =>
-          lowest === null || twdToCents(s.warehousePrice) < twdToCents(lowest)
-            ? s.warehousePrice
+          lowest === null || twdToCents(s.warehousePricing?.effectivePrice ?? s.warehousePrice) < twdToCents(lowest)
+            ? s.warehousePricing?.effectivePrice ?? s.warehousePrice
             : lowest,
         null
       ),
+    fromDirectPrice: row.skus.filter(s => s.isActive).reduce<string | null>((lowest, s) => {
+      const price = s.directPricing?.effectivePrice ?? s.directPrice;
+      return lowest === null || twdToCents(price) < twdToCents(lowest) ? price : lowest;
+    }, null),
     skus: row.skus.map(
       ({
         stockOnHand: _a,
@@ -196,12 +208,9 @@ export async function listProducts(
         )
       : undefined
   );
-  // warehousePrice is PostgreSQL numeric(14,2); no float/string sorting and no
-  // client prices. Correlation avoids duplicate products and works before LIMIT.
-  const fromWarehousePrice = sql<string | null>`(
-    select min(${skus.warehousePrice}) from ${skus}
-    where ${skus.productId} = ${products.id} and ${skus.isActive} = true
-  )`;
+  const pricedAt = now();
+  const fromWarehousePrice = productStartingPriceSql("WAREHOUSE", pricedAt);
+  const fromDirectPrice = productStartingPriceSql("DIRECT_TW", pricedAt);
   let ordering: SQL[] = [asc(products.sortOrder), desc(products.id)];
   if (!admin) {
     switch (sort) {
@@ -213,6 +222,12 @@ export async function listProducts(
         break;
       case "WAREHOUSE_PRICE_DESC":
         ordering = [sql`${fromWarehousePrice} desc nulls last`, desc(products.id)];
+        break;
+      case "DIRECT_PRICE_ASC":
+        ordering = [sql`${fromDirectPrice} asc nulls last`, desc(products.id)];
+        break;
+      case "DIRECT_PRICE_DESC":
+        ordering = [sql`${fromDirectPrice} desc nulls last`, desc(products.id)];
         break;
     }
   }
@@ -228,7 +243,7 @@ export async function listProducts(
     .from(products)
     .where(filter);
   return {
-    items: await Promise.all(rows.map(row => productDTO(db, row, admin))),
+    items: await Promise.all(rows.map(row => productDTO(db, row, admin, pricedAt))),
     total: total.count,
     page,
     limit,
@@ -255,14 +270,21 @@ export async function product(id: number, admin = false) {
 }
 export async function readCart(
   db: Reader,
-  userId: number
+  userId: number,
+  input?: MallInputs["cart"]
 ): Promise<MallCartDTO> {
+  const scope = mallInputs.cart.parse(input);
   const rows = await db
     .select()
     .from(cart)
-    .where(eq(cart.userId, userId))
+    .where(and(eq(cart.userId, userId), scope ? inArray(cart.id, scope.cartItemIds) : undefined))
     .orderBy(asc(cart.id));
+  // No partial quote, foreign-owner disclosure, cart mutation or client-side token slicing.
+  if (scope && (rows.length !== scope.cartItemIds.length || rows.some(r => r.userId !== userId || !scope.cartItemIds.includes(r.id))))
+    fail("找不到購物車項目", "NOT_FOUND");
   const enabled = (await settings(db)).enabled;
+  const pricedAt = now();
+  const promotions = await readPromotions(db, rows.map(r => r.skuId));
   const result = await Promise.all(
     rows.map(async row => {
       const [p] = await db
@@ -271,7 +293,7 @@ export async function readCart(
         .where(eq(products.id, row.productId));
       const [s] = await db.select().from(skus).where(eq(skus.id, row.skuId));
       if (!p || !s) fail("購物車商品資料無法使用");
-      const dto = publicProduct(await productDTO(db, p, true));
+      const dto = publicProduct(await productDTO(db, p, true, pricedAt));
       const [w] = await db
         .select()
         .from(warehouses)
@@ -282,8 +304,8 @@ export async function readCart(
         s.isActive &&
         !!w?.isActive &&
         row.quantity <= availableSkuQuantity(s);
-      const price =
-        row.deliveryMode === "WAREHOUSE" ? s.warehousePrice : s.directPrice;
+      const sku = skuDTO(s, promotions, pricedAt);
+      const price = row.deliveryMode === "WAREHOUSE" ? sku.warehousePricing.effectivePrice : sku.directPricing.effectivePrice;
       return {
         id: row.id,
         productId: row.productId,
@@ -292,7 +314,7 @@ export async function readCart(
         deliveryMode: row.deliveryMode,
         selected: row.selected,
         product: dto,
-        sku: skuDTO(s),
+        sku,
         warehouse: dto.warehouse,
         currentPrice: price,
         lineTotal: multiplyTwd(price, row.quantity),
@@ -302,12 +324,17 @@ export async function readCart(
       };
     })
   );
+  const selected = result.filter(r => r.selected && r.available);
+  const quoteable = selected.length > 0 && (!scope || selected.length === scope.cartItemIds.length);
   return {
     items: result,
     subtotal: sumTwd(
-      result.filter(r => r.selected && r.available).map(r => r.lineTotal)
+      selected.map(r => r.lineTotal)
     ),
     currency: "TWD",
+    ...(quoteable ? mintPriceConfirmation(userId, selected.map(r => ({ cartItemId: r.id, skuId: r.skuId,
+      quantity: r.quantity, deliveryMode: r.deliveryMode, warehousePricing: r.sku.warehousePricing,
+      directPricing: r.sku.directPricing })), pricedAt) : { priceConfirmationToken: null, priceConfirmationExpiresAt: null }),
   };
 }
 export function summary(o: MallOrder): MallOrderSummaryDTO {
@@ -347,6 +374,8 @@ export function itemDTO(i: MallOrderItem): MallOrderItemDTO {
     packageId: i.packageId,
     trackingNumber: i.trackingNumber ?? null,
     carrier: i.carrier ?? null,
+    revision: i.revision,
+    progress: i.progressStatus ? mallItemProgressDTO(i) : null,
   };
 }
 export function paymentDTO(p: MallPayment): MallPaymentDTO {
@@ -401,6 +430,8 @@ export async function groupDTO(
   db: Reader,
   g: MallFulfillmentGroup
 ): Promise<MallFulfillmentGroupDTO> {
+  const rows = await db.select().from(items).where(eq(items.groupId, g.id)).orderBy(asc(items.id));
+  const itemRows = rows.map(itemDTO);
   return {
     id: g.id,
     orderId: g.orderId,
@@ -413,17 +444,13 @@ export async function groupDTO(
     status: g.status,
     extraChargeStatus: g.extraChargeStatus,
     quoteRevision: g.quoteRevision,
+    revision: g.revision,
+    progress: mallGroupProgressDTO(rows),
     trackingNumber: g.trackingNumber,
     carrier: g.carrier,
     fulfilledAt: iso(g.fulfilledAt),
     completedAt: iso(g.completedAt),
-    items: (
-      await db
-        .select()
-        .from(items)
-        .where(eq(items.groupId, g.id))
-        .orderBy(asc(items.id))
-    ).map(itemDTO),
+    items: itemRows,
     quotes: (
       await db
         .select()
@@ -441,6 +468,7 @@ export async function orderDTO(
     ...summary(o),
     userId: o.userId,
     revision: o.revision,
+    memberSnapshot: o.memberSnapshot,
     recipientSnapshot: o.recipientSnapshot,
     invoiceSnapshot: o.invoiceSnapshot,
     customerNote: o.customerNote,

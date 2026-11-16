@@ -80,7 +80,7 @@ const menuItems = [
   { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
   { icon: ShoppingBag, label: "商城商品與開關", path: "/admin/mall/products", perm: "mall_products" },
   { icon: ClipboardList, label: "商城訂單與核款", path: "/admin/mall/orders", perm: "mall_orders" },
-  { icon: Warehouse, label: "倉庫管理", path: "/admin/warehouses", perm: "warehouses" },
+  { icon: Warehouse, label: "倉庫管理／新增倉庫", path: "/admin/warehouses", perm: "warehouses" },
   { icon: DollarSign, label: "費率管理", path: "/admin/rates", perm: "rates" },
   { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed", perm: "unclaimed" },
   { icon: ClipboardList, label: "活動日誌", path: "/admin/logs", perm: "logs" },

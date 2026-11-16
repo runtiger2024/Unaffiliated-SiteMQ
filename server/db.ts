@@ -526,6 +526,11 @@ export async function listAllShipments(opts: { page: number; limit: number; stat
       shipmentNo: shipments.shipmentNo,
       userId: shipments.userId,
       status: shipments.status,
+      revision: shipments.revision,
+      deliveredAt: shipments.deliveredAt,
+      completedAt: shipments.completedAt,
+      completedBy: shipments.completedBy,
+      completedByRole: shipments.completedByRole,
       totalCost: shipments.totalCost,
       paymentMethod: shipments.paymentMethod,
       paymentProof: shipments.paymentProof,
@@ -602,9 +607,9 @@ export async function exportAllShipments(opts: { status?: string; search?: strin
   }).from(shipments).where(where).orderBy(desc(shipments.createdAt)).limit(5000);
 }
 
-export async function updateShipment(id: number, data: Partial<InsertShipment>) {
-  const db = await getDb(); if (!db) return;
-  await db.update(shipments).set({ ...data, updatedAt: new Date() }).where(eq(shipments.id, id));
+export async function updateShipment(id: number, data: Partial<InsertShipment>, options?: import("./services/shipmentLifecycle").ShipmentWriteOptions) {
+  const { updateShipmentLocked } = await import("./services/shipmentLifecycle");
+  return withTransaction(async (tx: import("./services/shipmentCompletion").ShipmentTx) => updateShipmentLocked(tx, id, data, options));
 }
 export async function deleteShipment(id: number) {
   const db = await getDb(); if (!db) return;
@@ -2304,37 +2309,16 @@ export async function getUserBadgeCounts(userId: number) {
 
 // ─── User Deletion ───
 /**
- * Delete a user and all their associated data.
- * Order matters: delete child records before parent (users).
+ * Erase the account while retaining its anonymized historical identity token.
+ * Root and split callers intentionally share one transaction implementation;
+ * an explicit adapter permits isolated tests without bypassing getDb's guard.
  */
-export async function deleteUserById(userId: number): Promise<void> {
-  const db = await getDb();
+export async function deleteUserById(userId: number, database?: import("./services/shipmentAnonymization").AccountDeletionDb): Promise<void> {
+  if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error("ACCOUNT_DELETION_USER_INVALID");
+  const db = database ?? await getDb();
   if (!db) throw new Error("資料庫連線失敗");
-
-  // Delete in dependency order (children first)
-  await db.delete(commentLikes).where(eq(commentLikes.userId, userId));
-  await db.delete(noteLikes).where(eq(noteLikes.userId, userId));
-  await db.delete(comments).where(eq(comments.userId, userId));
-  await db.delete(userNotes).where(eq(userNotes.userId, userId));
-  await db.delete(notifications).where(eq(notifications.userId, userId));
-  await db.delete(recipients).where(eq(recipients.userId, userId));
-  await db.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
-  await db.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
-  await db.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
-  await db.delete(userExternalIdentities).where(eq(userExternalIdentities.userId, userId));
-  // emailOtps doesn't have userId; skip (OTPs are keyed by email and expire naturally)
-  // await db.delete(emailOtps).where(eq(emailOtps.email, ...))  // would need email lookup first
-  // Nullify userId on packages/shipments (keep records for audit, set to 0)
-  await db.update(packages).set({ userId: 0 }).where(eq(packages.userId, userId));
-  await db.update(shipments).set({ userId: 0 }).where(eq(shipments.userId, userId));
-  // Delete wallet + transactions
-  const wallet = await db.select({ id: wallets.id }).from(wallets).where(eq(wallets.userId, userId)).limit(1);
-  if (wallet.length > 0) {
-    await db.delete(transactions).where(eq(transactions.walletId, wallet[0].id));
-    await db.delete(wallets).where(eq(wallets.id, wallet[0].id));
-  }
-  // Finally delete the user
-  await db.delete(users).where(eq(users.id, userId));
+  const { anonymizeAccountForDeletion } = await import("./services/shipmentAnonymization");
+  return anonymizeAccountForDeletion(db, userId);
 }
 
 /**

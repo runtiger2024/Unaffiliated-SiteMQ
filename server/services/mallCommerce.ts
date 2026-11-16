@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
   mallProducts as products,
@@ -10,6 +10,7 @@ import {
   mallPayments as payments,
   warehouses,
   activityLogs,
+  users,
 } from "../../drizzle/schema";
 import type {
   MallInputs,
@@ -43,6 +44,9 @@ import {
   type Tx,
 } from "./mallCore";
 import { settings, requireEnabled, productDTO, readCart } from "./mallQueries";
+import { readPromotions, skuPricing, assertPriceConfirmation, assertSkuPromotionPrices } from "./mallPricing";
+import { insertOrderWithFsNumber } from "./mallOrderNumbers";
+import { mallRecipientForDelivery, mallInvoiceBuyerSnapshot, type MallMemberSnapshot } from "../../shared/mallV397Checkout";
 async function lockWarehouses(tx: Tx, ids: number[]) {
   const rows = await tx
     .select()
@@ -118,6 +122,7 @@ export async function saveProduct(
           .orderBy(asc(skus.id))
           .for("update")
       : [];
+    const promotionRows = await readPromotions(tx, old.map(s => s.id), tx);
     for (const sku of data.skus) {
       if (sku.id === undefined) continue;
       const row = old.find(s => s.id === sku.id);
@@ -127,6 +132,7 @@ export async function saveProduct(
         row.revision !== sku.expectedRevision
       )
         fail("商品規格或庫存已更新，請重新讀取後再儲存", "CONFLICT");
+      assertSkuPromotionPrices({ id: row.id, warehousePrice: sku.warehousePrice, directPrice: sku.directPrice }, promotionRows);
     }
     for (const row of old) {
       const changed = data.skus.find(s => s.id === row.id);
@@ -142,6 +148,7 @@ export async function saveProduct(
     const fields = {
       name: data.name,
       description: data.description,
+      ...(data.youtubeUrl !== undefined ? { youtubeUrl: data.youtubeUrl } : {}),
       imageUrls: data.imageUrls,
       warehouseId: data.warehouseId,
       isActive: data.isActive,
@@ -356,8 +363,9 @@ export async function checkout(
   input: MallInputs["checkout"]
 ): Promise<MallCheckoutDTO> {
   const data = mallInputs.checkout.parse(input);
-  const invoice = guard(() => normalizeMallInvoice(data.invoice));
-  const hash = checkoutHash({ ...data, invoice });
+  const normalizedInvoice = guard(() => normalizeMallInvoice(data.invoice));
+  const legacyHash = checkoutHash({ ...data, recipient: data.recipient ?? null, invoice: normalizedInvoice });
+  const hash = data.priceConfirmation ? createHash("sha256").update(JSON.stringify([legacyHash, data.priceConfirmation])).digest("hex") : legacyHash;
   return withTransaction(async (tx: Tx) => {
     await cartLock(tx, userId);
     await tx.execute(
@@ -437,23 +445,41 @@ export async function checkout(
       )
       .orderBy(asc(skus.id))
       .for("update");
+    const promotions = await readPromotions(tx, lockedSkus.map(s => s.id), tx);
+    const created = now();
+    const [member] = await tx.select({ id: users.id, memberNo: users.memberNo, name: users.name, isActive: users.isActive })
+      .from(users).where(eq(users.id, userId)).for("share");
+    if (!member?.isActive) fail("帳號目前無法購買", "FORBIDDEN");
+    const memberSnapshot: MallMemberSnapshot = { userId: member.id, memberNo: member.memberNo,
+      name: member.name?.trim() || null, capturedAt: created.toISOString() };
+    const invoice = guard(() => mallInvoiceBuyerSnapshot(normalizedInvoice, memberSnapshot, data.invoice.buyerName));
+    const orderRecipient = lines.some(l => l.deliveryMode === "DIRECT_TW")
+      ? guard(() => mallRecipientForDelivery("DIRECT_TW", data.recipient)) : null;
     const prepared = lines.map(line => {
       const p = lockedProducts.find(p => p.id === line.productId),
         s = lockedSkus.find(s => s.id === line.skuId);
       if (!p?.isActive || !s?.isActive || s.productId !== p.id)
         fail("商品目前無法購買");
       const warehouse = lockedWarehouses.find(w => w.id === p.warehouseId)!;
-      const price =
-        line.deliveryMode === "WAREHOUSE" ? s.warehousePrice : s.directPrice;
+      const pricing = skuPricing(s, promotions, created);
+      const chosenPricing = line.deliveryMode === "WAREHOUSE" ? pricing.warehousePricing : pricing.directPricing;
+      const price = chosenPricing.effectivePrice;
       return {
         line,
         p,
         s,
         warehouse,
         price,
+        ...pricing,
+        chosenPricing,
+        recipient: guard(() => mallRecipientForDelivery(line.deliveryMode, orderRecipient)),
         lineTotal: multiplyTwd(price, line.quantity),
       };
     });
+    // Verify the signed member/cart/quantity/delivery/dual-price/revision digest BEFORE any reservation/order/counter write.
+    const pricingTokenHash = assertPriceConfirmation(userId, prepared.map(r => ({ cartItemId: r.line.id,
+      skuId: r.s.id, quantity: r.line.quantity, deliveryMode: r.line.deliveryMode,
+      warehousePricing: r.warehousePricing, directPricing: r.directPricing })), data.priceConfirmation?.token, created);
     // Aggregate both delivery lines before saving a SKU once, preventing under-reservation.
     for (const sku of lockedSkus) {
       let inventory = {
@@ -472,16 +498,18 @@ export async function checkout(
         .where(eq(skus.id, sku.id));
     }
     const amount = sumTwd(prepared.map(r => r.lineTotal));
-    const created = now();
-    const [order] = await tx
+    const [order] = await insertOrderWithFsNumber(tx, created, async orderNo => tx
       .insert(orders)
       .values({
         userId,
         idempotencyKey: data.idempotencyKey,
         requestHash: hash,
-        orderNo: `MALL-${randomUUID()}`,
+        orderNo,
         amount,
-        recipientSnapshot: data.recipient,
+        recipientSnapshot: orderRecipient,
+        memberSnapshot,
+        pricingConfirmedAt: pricingTokenHash ? created : null,
+        pricingTokenHash,
         invoiceSnapshot: invoice,
         customerNote: data.customerNote ?? null,
         paymentWindowHours: config.paymentWindowHours,
@@ -489,7 +517,7 @@ export async function checkout(
         createdAt: created,
         updatedAt: created,
       })
-      .returning();
+      .returning());
     const grouped = new Map<string, number>();
     for (const r of prepared) {
       const key = fulfillmentGroupKey({
@@ -511,7 +539,7 @@ export async function checkout(
             batchKey: r.s.batchKey,
             leadTimeDays: r.s.leadTimeDays,
             warehouseSnapshot: publicWarehouse(r.warehouse),
-            recipientSnapshot: data.recipient,
+            recipientSnapshot: r.recipient,
             extraChargeStatus:
               r.line.deliveryMode === "DIRECT_TW"
                 ? "UNCONFIRMED"
@@ -533,7 +561,11 @@ export async function checkout(
         unitPrice: r.price,
         currency: "TWD",
         warehouse: publicWarehouse(r.warehouse),
-        recipient: data.recipient,
+        recipient: r.recipient,
+        member: memberSnapshot,
+        warehousePricing: r.warehousePricing,
+        directPricing: r.directPricing,
+        pricing: r.chosenPricing,
         invoice,
       };
       await tx.insert(items).values({
@@ -550,6 +582,8 @@ export async function checkout(
         unitPrice: r.price,
         lineTotal: r.lineTotal,
         snapshot,
+        progressStatus: "ORDERED",
+        orderedAt: created,
       });
     }
     await tx

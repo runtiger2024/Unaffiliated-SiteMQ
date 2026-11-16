@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import type { TrpcContext } from "./_core/context";
+import type { Tx } from "./services/mallCore";
+import type { MallInvoiceIntentPayload } from "../shared/mallV397Invoice";
+import type { MallOrder, MallPayment, MallFulfillmentGroup, MallOrderItem, Invoice, MallInvoiceIntent } from "../drizzle/schema";
+import type { MallAllowanceBody } from "./services/mallInvoiceAllowance";
+import { invoicePayloadHash } from "./services/mallInvoiceSnapshot";
 const m = vi.hoisted(() => {
   const forbidden = () => { throw new Error("UNMATCHED_DB_OR_PROVIDER_MOCK_FORBIDDEN"); };
-  return { forbidden, getDb: vi.fn(forbidden), withTransaction: vi.fn(forbidden), getUserPermissions: vi.fn(forbidden), getInvoiceById: vi.fn(forbidden), updateInvoice: vi.fn(forbidden), createInvoice: vi.fn(forbidden), audit: vi.fn(forbidden), issue: vi.fn(forbidden), lookup: vi.fn(forbidden), void: vi.fn(forbidden), allowance: vi.fn(forbidden), createAllowance: vi.fn(forbidden) };
+  return { forbidden, getDb: vi.fn<() => Promise<unknown>>(forbidden), withTransaction: vi.fn<(fn: (tx: import("./services/mallCore").Tx) => Promise<unknown>) => Promise<unknown>>(forbidden), getUserPermissions: vi.fn<(id: number) => Promise<string[]>>(forbidden), getInvoiceById: vi.fn<(id: number) => Promise<Record<string, unknown> | undefined>>(forbidden), updateInvoice: vi.fn<(...args: unknown[]) => Promise<void>>(forbidden), createInvoice: vi.fn<(...args: unknown[]) => Promise<number>>(forbidden), audit: vi.fn<(...args: unknown[]) => Promise<void>>(forbidden), issue: vi.fn<(payload: unknown) => Promise<unknown>>(forbidden), lookup: vi.fn<(key: string, merchant: string) => Promise<unknown>>(forbidden), void: vi.fn<(numbers: string[], merchant?: string) => Promise<unknown>>(forbidden), allowance: vi.fn<(body: import("./services/mallInvoiceAllowance").MallAllowanceBody) => Promise<unknown>>(forbidden), createAllowance: vi.fn<(...args: unknown[]) => Promise<number>>(forbidden) };
 });
 // Full absolute .ts identity is mandatory. No importActual or real DB fallback.
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => new Proxy({
@@ -21,7 +27,7 @@ vi.mock("/home/ubuntu/piggy-code-review/server/_core/env.ts", () => ({ ENV: { ad
 
 vi.mock("/home/ubuntu/piggy-code-review/server/linePush.ts", () => ({ sendLinePush: m.forbidden }));
 vi.mock("/home/ubuntu/piggy-code-review/server/services/autoInvoice.ts", () => ({ autoIssueTopupInvoice: m.forbidden, autoIssueShipmentInvoice: m.forbidden }));
-vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ testAmegoConnection: m.forbidden, getAmegoServerTime: m.forbidden, listAmegoInvoices: m.forbidden, issueInvoice: m.issue, queryInvoice: m.lookup, isAmegoSuccess: (r: any) => r?.code === 0 && !!r.invoice_number, voidInvoice: m.void, issueAllowance: m.allowance, isAmegoAllowanceSuccess: (r: any) => r?.code === 0 && !!r.data?.[0]?.allowance_number, getAllowanceNumber: (r: any) => r?.data?.[0]?.allowance_number ?? null }));
+vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issueMallInvoiceExact: m.issue, queryMallInvoiceExact: m.lookup, voidMallInvoiceExact: m.void, allowanceMallInvoiceExact: m.allowance, testAmegoConnection: m.forbidden, getAmegoServerTime: m.forbidden, listAmegoInvoices: m.forbidden, issueInvoice: m.issue, queryInvoice: m.lookup, isAmegoSuccess: (r: { code?: number; invoice_number?: string }) => r?.code === 0 && !!r.invoice_number, voidInvoice: m.void, issueAllowance: m.allowance, isAmegoAllowanceSuccess: (r: { code?: number; data?: Array<{ allowance_number?: string }> }) => r?.code === 0 && !!r.data?.[0]?.allowance_number, getAllowanceNumber: (r: { data?: Array<{ allowance_number?: string }> }) => r?.data?.[0]?.allowance_number ?? null }));
 vi.mock("/home/ubuntu/piggy-code-review/server/utils/logger.ts", () => ({ logger: { error: m.forbidden } }));
 import { getDb } from "/home/ubuntu/piggy-code-review/server/db.ts";
 import { appRouter } from "/home/ubuntu/piggy-code-review/server/routers.ts";
@@ -34,10 +40,10 @@ import { issueMallInvoice } from "/home/ubuntu/piggy-code-review/server/services
 import { voidMallInvoice, allowanceMallInvoice, reconcileMallInvoiceInTransaction, mallInvoiceAllowanceEvidenceInTransaction } from "/home/ubuntu/piggy-code-review/server/services/mallInvoiceAdjustments.ts";
 import { orderLock } from "/home/ubuntu/piggy-code-review/server/services/mallCore.ts";
 const dialect = new PgDialect();
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
 class MemoryDb {
-  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_payments", "mall_returns", "mall_fulfillment_groups", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "notification_outbox"].map(t => [t, []]));
+  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_payments", "mall_returns", "mall_fulfillment_groups", "mall_invoice_intents", "mall_order_items", "mall_extra_charge_quotes", "system_settings", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "notification_outbox"].map(t => [t, []]));
   calls: string[] = [];
   failNextTable: string | null = null;
   private tail = Promise.resolve();
@@ -45,26 +51,26 @@ class MemoryDb {
   matches(row: Row, condition?: SQL) {
     if (!condition) return true;
     const q = dialect.sqlToQuery(condition);
-    const expression = q.sql.replace(/"[^"]+"\."([^"]+)"/g, (_, field) => `r[${JSON.stringify(field)}]`).replace(/\$(\d+)/g, (_, n) => `p[${Number(n)-1}]`).replace(/\bAND\b/gi, "&&").replace(/\bOR\b/gi, "||").replace(/<>/g, "!==").replace(/(?<![<>!=])=(?!=)/g, "===");
+    const expression = q.sql.replace(/"[^"]+"\."([^"]+)"/g, (_, field) => `r[${JSON.stringify(field === "settingKey" ? "key" : field)}]`).replace(/\$(\d+)/g, (_, n) => `p[${Number(n)-1}]`).replace(/\bAND\b/gi, "&&").replace(/\bOR\b/gi, "||").replace(/<>/g, "!==").replace(/(?<![<>!=])=(?!=)/g, "===");
     try { return !!Function("r", "p", `return (${expression})`)(row, q.params); } catch { throw new Error(`UNSUPPORTED_SQL:${q.sql}`); }
   }
   select(projection?: Row) {
     let table = "", condition: SQL | undefined;
     const chain = { from: (t: Table) => { table = this.table(t); return chain; }, where: (c: SQL) => { condition = c; return chain; }, for: (mode: string) => { this.calls.push(`lock:${table}:${mode}`); return chain; },
-      then: (resolve: any, reject: any) => Promise.resolve().then(() => { this.calls.push(`select:${table}`); return this.rows[table].filter(row => this.matches(row, condition)).map(row => projection ? Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])) : structuredClone(row)); }).then(resolve, reject) };
+      then: <T = Row[], R = never>(resolve?: ((rows: Row[]) => T | PromiseLike<T>) | null, reject?: ((error: unknown) => R | PromiseLike<R>) | null) => Promise.resolve().then(() => { this.calls.push(`select:${table}`); return this.rows[table].filter(row => this.matches(row, condition)).map(row => projection ? Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])) : structuredClone(row)); }).then(resolve, reject) };
     return chain;
   }
   mutation(table: string, apply: () => Row[]) {
     let result: Row[] | undefined;
     const run = () => { if (result) return structuredClone(result); if (this.failNextTable === table) { this.failNextTable = null; throw new Error("FAKE_CRASH_BEFORE_LOCAL_COMMIT"); } result = apply(); return structuredClone(result); };
-    const chain = { returning: () => Promise.resolve().then(run), onConflictDoNothing: () => chain, then: (r: any, e: any) => Promise.resolve().then(run).then(r, e) }; return chain;
+    const chain = { returning: () => Promise.resolve().then(run), onConflictDoNothing: () => chain, then: <T = Row[], R = never>(r?: ((rows: Row[]) => T | PromiseLike<T>) | null, e?: ((error: unknown) => R | PromiseLike<R>) | null) => Promise.resolve().then(run).then(r, e) }; return chain;
   }
   insert(t: Table) {
     const table = this.table(t);
     return { values: (value: Row) => this.mutation(table, () => {
       if (table === "mall_order_events" && this.rows[table].some(r => r.dedupeKey === value.dedupeKey && r.orderId === value.orderId)) return [];
       if (table === "invoices" && this.rows[table].some(r => r.orderId === value.orderId)) throw new Error("MOCK_UNIQUE_INVOICE_KEY");
-      const row = { id: Math.max(0, ...this.rows[table].map(r => r.id)) + 1, invoiceNumber: null, invoiceDate: null, allowanceNumber: null, ...structuredClone(value) };
+      const row = { id: Math.max(0, ...this.rows[table].map(r => Number(r.id))) + 1, invoiceNumber: null, invoiceDate: null, allowanceNumber: null, revision: 1, attemptedAt: null, confirmedAt: null, lastError: null, createdAt: fixtureDate, updatedAt: fixtureDate, ...structuredClone(value) };
       this.rows[table].push(row); return [row];
     }) };
   }
@@ -75,28 +81,53 @@ class MemoryDb {
       return row;
     })) }) };
   }
-  async transaction<T>(fn: (tx: MemoryDb) => Promise<T>) {
+  async transaction<T>(fn: (tx: Tx) => Promise<T>) {
     let release!: () => void; const previous = this.tail; this.tail = new Promise<void>(r => { release = r; }); await previous;
     const before = structuredClone(this.rows);
-    try { return await fn(this); } catch (error) { this.rows = before; throw error; } finally { release(); }
+    try { return await fn(this as unknown as Tx); } catch (error) { this.rows = before; throw error; } finally { release(); }
   }
 }
 let db: MemoryDb;
-const rootCaller = () => appRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as any);
-const revision = () => db.rows.mall_orders[0].revision;
-const inv = () => db.rows.invoices[0];
-const adapter = { issue: m.issue, lookup: (key: string) => m.lookup("order", key) };
+const rootCaller = () => appRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as unknown as TrpcContext);
+const order = () => db.rows.mall_orders[0] as unknown as MallOrder;
+const revision = () => order().revision;
+const inv = () => db.rows.invoices[0] as unknown as Invoice;
+const adapter = { issue: m.issue, lookup: m.lookup };
+const fixtureDate = new Date("2026-01-01T00:00:00Z");
+function frozenPayload(): MallInvoiceIntentPayload {
+  return { version: 397, orderId: 1, orderKey: "MALL-1", merchantIdentity: "AMEGO:12345678:f0401-v397", buyerIdentifier: "0000000000", buyerName: "測試", buyerEmail: null, currency: "TWD", totalAmount: "400.00", salesAmount: "400.00", taxAmount: "0.00", items: [{ sourceItemId: 1, sourceGroupId: 1, description: "測試商品", quantity: 4, unitPrice: "100.00", amount: "400.00" }] };
+}
+function officialQuery(changes: Row = {}): Row {
+  const p = frozenPayload();
+  return { code: 0, data: { invoice_number: "AB12345678", invoice_date: "20260101", order_id: p.orderKey, buyer_identifier: p.buyerIdentifier, buyer_name: p.buyerName, sales_amount: 400, tax_amount: 0, total_amount: 400, invoice_type: "C0401", invoice_status: 99, wait: [], ...changes } };
+}
+function officialVoid(): Row { return officialQuery({ invoice_type: "C0501" }); }
+function officialAllowance(): Row {
+  const body = m.allowance.mock.calls[0]?.[0] as MallAllowanceBody | undefined;
+  if (!body) throw new Error("UNPREPARED_ALLOWANCE_FIXTURE");
+  return officialQuery({ allowance: [{ allowance_number: body.AllowanceNumber, allowance_date: body.AllowanceDate, invoice_type: "D0401", invoice_status: 99, total_amount: body.TotalAmount, tax_amount: body.TaxAmount }] });
+}
 function seed(issued = false) {
-  db.rows.mall_orders.push({ id: 1, userId: null, status: "OPEN", paymentStatus: "APPROVED", invoiceStatus: issued ? "ISSUED" : "NONE", invoiceId: issued ? 9 : null, invoiceNumber: issued ? "FAKE1234" : null, invoiceRequestKey: issued ? "MALL-1" : null, revision: 1, invoiceSnapshot: { taxId: "", invoiceTitle: "", email: "", type: "PERSONAL" }, recipientSnapshot: { name: "測試" } });
-  db.rows.mall_payments.push({ id: 1, orderId: 1, purpose: "BASE", status: "APPROVED", amount: "400.00" });
-  if (issued) db.rows.invoices.push({ id: 9, userId: null, shipmentId: null, orderId: "MALL-1", invoiceNumber: "FAKE1234", status: "issued", totalAmount: "400.00", invoiceDate: new Date("2026-01-01T00:00:00Z"), buyerIdentifier: "0000000000", buyerName: "測試", amegoResponse: null });
+  const warehouse = { id: 1, code: "TEST", name: "測試倉", recipient: "測試", phone: "測試", postalCode: "", address: "測試", isDefault: false };
+  const o: MallOrder = { id: 1, userId: 7, orderNo: "TEST-1", idempotencyKey: "fixture-checkout", requestHash: "a".repeat(64), status: "OPEN", paymentStatus: "APPROVED", amount: "400.00", currency: "TWD", revision: 1, invoiceStatus: issued ? "ISSUED" : "NONE", invoiceRequestKey: issued ? "MALL-1" : null, invoiceId: issued ? 9 : null, invoiceNumber: issued ? "AB12345678" : null, expiresAt: null, paymentWindowHours: 48, customerNote: null, memberSnapshot: null, recipientSnapshot: null, invoiceSnapshot: { type: "PERSONAL", taxId: "", invoiceTitle: "", email: "", buyerName: "測試", buyerNameSource: "MEMBER_SNAPSHOT" }, pricingConfirmedAt: fixtureDate, pricingTokenHash: "b".repeat(64), cancelledAt: null, completedAt: null, createdAt: fixtureDate, updatedAt: fixtureDate };
+  const p: MallPayment = { id: 1, orderId: 1, userId: 7, purpose: "BASE", groupId: null, quoteId: null, status: "APPROVED", amount: "400.00", currency: "TWD", reviewedAt: fixtureDate, reviewedBy: 99, proofUrl: null, bankLastFive: null, note: null, submittedAt: fixtureDate, reviewReason: null, createdAt: fixtureDate, updatedAt: fixtureDate };
+  const g: MallFulfillmentGroup = { id: 1, orderId: 1, deliveryMode: "WAREHOUSE", warehouseId: 1, warehouseSnapshot: warehouse, recipientSnapshot: null, saleMode: "IN_STOCK", batchKey: "", leadTimeDays: null, status: "PENDING", extraChargeStatus: "NOT_REQUIRED", quoteRevision: 0, revision: 1, trackingNumber: null, carrier: null, fulfilledAt: null, completedAt: null, createdAt: fixtureDate, updatedAt: fixtureDate };
+  const i: MallOrderItem = { id: 1, orderId: 1, groupId: 1, productId: 1, skuId: 1, quantity: 4, deliveryMode: "WAREHOUSE", saleMode: "IN_STOCK", warehouseId: 1, leadTimeDays: null, batchKey: "", unitPrice: "100.00", lineTotal: "400.00", snapshot: { productName: "測試商品", skuCode: "TEST-SKU", color: "", size: "", style: "", imageUrl: null, warehousePrice: "100.00", directPrice: "100.00", unitPrice: "100.00", currency: "TWD", warehouse, recipient: null, invoice: o.invoiceSnapshot }, reservationReleasedAt: null, fulfilledAt: null, receivedBackAt: null, restockedAt: null, revision: 1, progressStatus: "ORDERED", orderedAt: fixtureDate, makingAt: null, chinaInTransitAt: null, warehouseArrivedAt: null, directTwInTransitAt: null, deliveredTwAt: null, warehouseScannedAt: null, packageId: null, trackingNumber: null, carrier: null, createdAt: fixtureDate, updatedAt: fixtureDate };
+  db.rows.mall_orders.push(o); db.rows.mall_payments.push(p); db.rows.mall_fulfillment_groups.push(g); db.rows.mall_order_items.push(i); db.rows.users.push({ id: 7, lineUserId: null }); db.rows.system_settings.push({ key: "amego_company_ban", value: "12345678" });
+  if (issued) {
+    const payload = frozenPayload();
+    const invoice: Invoice = { id: 9, orderId: "MALL-1", userId: 7, shipmentId: null, invoiceNumber: "AB12345678", invoiceDate: fixtureDate, randomNumber: null, buyerIdentifier: payload.buyerIdentifier, buyerName: payload.buyerName, buyerEmail: null, carrierType: null, carrierId: null, npoban: null, salesAmount: "400.00", taxAmount: "0.00", totalAmount: "400.00", items: [{ description: "測試商品", quantity: 4, unitPrice: 100, amount: 400 }], status: "issued", amegoResponse: null, errorMessage: null, createdAt: fixtureDate, updatedAt: fixtureDate };
+    const intent: MallInvoiceIntent = { id: 1, orderId: 1, invoiceId: 9, orderKey: payload.orderKey, merchantIdentity: payload.merchantIdentity, payload, payloadHash: invoicePayloadHash(payload), state: "CONFIRMED", revision: 1, preparedBy: 99, preparedAt: fixtureDate, attemptedAt: fixtureDate, confirmedAt: fixtureDate, lastError: null, createdAt: fixtureDate, updatedAt: fixtureDate };
+    db.rows.invoices.push(invoice); db.rows.mall_invoice_intents.push(intent);
+  }
 }
 const voidInput = () => ({ id: 9, orderId: 1, expectedRevision: revision(), reason: "測試退款作廢" });
-const allowanceInput = (amount = 100) => ({ invoiceId: 9, orderId: 1, expectedRevision: revision(), reason: "測試部分折讓", items: [{ description: "測試部分折讓", quantity: 1, unitPrice: amount, amount }] });
+const allowanceInput = (amount = 100) => ({ invoiceId: 9, orderId: 1, expectedRevision: revision(), reason: "測試部分折讓", items: [{ sourceLineIndex: 0, description: "測試商品", quantity: amount / 100, unitPrice: 100, amount }] });
 beforeEach(() => {
   vi.clearAllMocks();
   for (const fn of [m.issue, m.lookup, m.void, m.allowance, m.getDb, m.updateInvoice, m.createInvoice, m.createAllowance, m.audit]) fn.mockImplementation(m.forbidden);
   db = new MemoryDb();
+  m.getUserPermissions.mockResolvedValue(["invoices"]);
   m.withTransaction.mockImplementation(fn => db.transaction(fn));
   m.getInvoiceById.mockImplementation(async id => structuredClone(db.rows.invoices.find(row => row.id === id)));
 });
@@ -113,7 +144,7 @@ describe("V394 safety: actual typed root finance integration", () => {
     expect(appRouter.admin.transactions.approve).toBeDefined();
   });
   it("root legacy mall return/refund RPCs deny before DB or provider calls", async () => {
-    const member = appRouter.createCaller({ user: { id: 10, role: "user", email: null }, req: {}, res: {} } as any);
+    const member = appRouter.createCaller({ user: { id: 10, role: "user", email: null }, req: {}, res: {} } as unknown as TrpcContext);
     await expect(member.mall.requestReturn({ orderId: 1, reason: "legacy request" }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(rootCaller().mallAdmin.reviewReturn({ returnId: 1, approved: true, reason: "legacy review" }))
@@ -132,7 +163,7 @@ describe("V394 safety: actual typed root finance integration", () => {
     expect(m.allowance).not.toHaveBeenCalled();
   });
   it("root mallState reaches the real service and preserves provider query procedures", async () => {
-    seed(true); m.getDb.mockReturnValue(db);
+    seed(true); m.getDb.mockResolvedValue(db);
     const result = await caller().invoices.mallState({ orderId: 1 });
     expect(result.orderId).toBe(1); expect(result.invoiceId).toBe(9);
     expect(appRouter.admin.invoices.amegoServerTime).toBeDefined(); expect(appRouter.admin.invoices.amegoList).toBeDefined();
@@ -146,14 +177,14 @@ describe("V394 safety: actual typed root finance integration", () => {
     seed(); m.issue.mockRejectedValue(new Error("FAKE_TIMEOUT")); m.lookup.mockRejectedValue(new Error("FAKE_TIMEOUT"));
     await rootCaller().mallAdmin.issueInvoice({ orderId: 1 });
     await caller().invoices.retry({ id: inv().id }); await caller().invoices.retry({ id: inv().id });
-    expect(m.issue).toHaveBeenCalledTimes(1); expect(m.lookup).toHaveBeenCalledTimes(2); expect(m.lookup).toHaveBeenLastCalledWith("order", "MALL-1");
-    m.lookup.mockResolvedValue({ code: 0, invoice_number: "FAKE1234", order_id: "MALL-1" });
+    expect(m.issue).toHaveBeenCalledTimes(1); expect(m.lookup).toHaveBeenCalledTimes(2); expect(m.lookup).toHaveBeenLastCalledWith("MALL-1", "AMEGO:12345678:f0401-v397");
+    m.lookup.mockResolvedValue(officialQuery());
     expect((await caller().invoices.retry({ id: inv().id })).success).toBe(true);
     expect(db.rows.mall_orders[0].invoiceStatus).toBe("ISSUED"); expect(m.issue).toHaveBeenCalledTimes(1);
     expect(m.updateInvoice).not.toHaveBeenCalled();
   });
   it("root controlled void updates both ledgers and replay never calls supplier twice", async () => {
-    seed(true); m.void.mockResolvedValue({ code: 0 });
+    seed(true); m.void.mockResolvedValue({ code: 0 }); m.lookup.mockResolvedValue(officialVoid());
     expect((await caller().invoices.void(voidInput())).success).toBe(true);
     expect(inv().status).toBe("voided"); expect(db.rows.mall_orders[0].invoiceStatus).toBe("VOIDED");
     await caller().invoices.void({ id: 9, reason: "重播" }); expect(m.void).toHaveBeenCalledTimes(1);
@@ -164,9 +195,9 @@ describe("V394 safety: actual typed root finance integration", () => {
     m.lookup.mockResolvedValue({ code: 0, invoice_number: "WRONG", status: "voided" });
     expect((await caller().invoices.void(voidInput())).success).toBe(false);
     expect(db.rows.mall_orders[0].invoiceStatus).toBe("ISSUED");
-    m.lookup.mockResolvedValue({ code: 0, invoice_number: "FAKE1234", order_id: "MALL-1", status: "voided" });
+    m.lookup.mockResolvedValue(officialVoid());
     expect((await caller().invoices.void(voidInput())).success).toBe(true);
-    expect(m.void).toHaveBeenCalledTimes(1); expect(m.lookup).toHaveBeenLastCalledWith("order", "MALL-1");
+    expect(m.void).toHaveBeenCalledTimes(1); expect(m.lookup).toHaveBeenLastCalledWith("MALL-1", "AMEGO:12345678:f0401-v397");
   });
   it("root stale or missing revision and foreign invoice identity prevent provider calls", async () => {
     seed(true);
@@ -193,9 +224,9 @@ describe("V394 safety: actual typed root finance integration", () => {
   });
   it("root finance namespace retains invoices permission, rejects ordinary account", async () => {
     m.getUserPermissions.mockResolvedValue([]);
-    const userCaller = appRouter.createCaller({ user: { id: 10, role: "user", email: null }, req: {}, res: {} } as any);
+    const userCaller = appRouter.createCaller({ user: { id: 10, role: "user", email: null }, req: {}, res: {} } as unknown as TrpcContext);
     await expect(userCaller.admin.invoices.mallState({ orderId: 1 })).rejects.toMatchObject({ code: "FORBIDDEN" });
-    m.getUserPermissions.mockResolvedValue(["invoices"]); seed(true); m.getDb.mockReturnValue(db);
+    m.getUserPermissions.mockResolvedValue(["invoices"]); seed(true); m.getDb.mockResolvedValue(db);
     expect((await userCaller.admin.invoices.mallState({ orderId: 1 })).orderId).toBe(1);
   });
 });

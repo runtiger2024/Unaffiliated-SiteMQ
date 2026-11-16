@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
-import { Link, useLocation } from "wouter";
-import { useSearch } from "wouter";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useSearch } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -8,7 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import type { MallInputs } from "@shared/mall";
+import {
+  recipientSchema,
+  invoiceSchema,
+  type MallInputs,
+  type MallCartDTO,
+} from "@shared/mall";
 import {
   Empty,
   ErrorState,
@@ -20,6 +24,7 @@ import {
   ShopUnavailable,
   panelClass,
 } from "./components";
+import { Price, skuPricing } from "./v397";
 import {
   cartGroups,
   cartReviewSignature,
@@ -32,12 +37,28 @@ import {
   deliveryLabel,
   errorMessage,
   money,
+  priceChangeReason,
+  priceConfirmationIsCurrent,
+  routeId,
   saleText,
   skuText,
   type RetryStorage,
 } from "./helpers";
 
 type Attempt = { payload: MallInputs["checkout"]; storageKey: string };
+type Review = {
+  signature: string;
+  token: string | null;
+  expiresAt: string | null;
+};
+type Field =
+  | "name"
+  | "phone"
+  | "address"
+  | "taxId"
+  | "invoiceTitle"
+  | "buyerName"
+  | "email";
 function sessionStore(): RetryStorage | null {
   try {
     return window.sessionStorage;
@@ -45,19 +66,32 @@ function sessionStore(): RetryStorage | null {
     return null;
   }
 }
+function hasPromotions(cart: MallCartDTO) {
+  return chosenItems(cart).some(
+    i => i.sku.warehousePricing?.promotion || i.sku.directPricing?.promotion
+  );
+}
 function CheckoutContent() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
-  const utils = trpc.useUtils();
   const search = useSearch();
+  const utils = trpc.useUtils();
   const config = trpc.mall.config.useQuery();
-  const cart = trpc.mall.cart.useQuery(undefined, {
+  const quoteScope = useMemo(() => {
+    const values = new URLSearchParams(search).getAll("item");
+    if (!values.length) return undefined;
+    const id = values.length === 1 ? routeId(values[0]) : null;
+    return id === null ? null : { cartItemIds: [id] };
+  }, [search]);
+  const cart = trpc.mall.cart.useQuery(quoteScope ?? undefined, {
+    enabled: quoteScope !== null,
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
+  const [buyerName, setBuyerName] = useState("");
   const [invoiceType, setInvoiceType] = useState<"PERSONAL" | "COMPANY">(
     "PERSONAL"
   );
@@ -65,14 +99,111 @@ function CheckoutContent() {
   const [invoiceTitle, setInvoiceTitle] = useState("");
   const [email, setEmail] = useState("");
   const [note, setNote] = useState("");
-  const [reviewedSignature, setReviewedSignature] = useState<string | null>(
-    null
-  );
+  const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
+  const [review, setReview] = useState<Review | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const lock = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const checkout = trpc.mall.checkout.useMutation();
+  const data = cart.data ? checkoutView(cart.data, search) : undefined;
+  const selected = data ? chosenItems(data) : [];
+  const signature = data ? cartReviewSignature(data) : null;
+  useEffect(() => {
+    if (review && !attempt && review.signature !== signature) {
+      setReview(null);
+      setMessage("商品、價格或配送明細已變更，請重新核對並明確確認。");
+    }
+  }, [signature, review, attempt]);
+  const needsRecipient = selected.some(i => i.deliveryMode === "DIRECT_TW");
+  const memberName = user?.name?.trim() || "";
+  const mark = (field: Field) => setTouched(t => ({ ...t, [field]: true }));
+  const errors: Partial<Record<Field, string>> = {};
+  if (needsRecipient) {
+    if (!name.trim()) errors.name = "請填寫直送收件人姓名";
+    if (!phone.trim()) errors.phone = "請填寫直送聯絡電話";
+    if (!address.trim()) errors.address = "請填寫完整台灣收件地址";
+  }
+  if (invoiceType === "COMPANY") {
+    if (!/^[0-9]{8}$/.test(taxId.trim())) errors.taxId = "統編須為 8 碼數字";
+    if (!invoiceTitle.trim()) errors.invoiceTitle = "請填寫公司發票抬頭";
+  } else if (!memberName && !buyerName.trim())
+    errors.buyerName = "請填寫發票買方姓名";
+  if (email.trim() && !invoiceSchema.safeParse({ email: email.trim() }).success)
+    errors.email = "請填寫有效的發票 Email";
+  const fieldError = (field: Field) =>
+    touched[field] && errors[field] ? (
+      <p id={`${field}-error`} role="alert" className="mall-critical">
+        {errors[field]}
+      </p>
+    ) : null;
+  const fieldProps = (field: Field) => ({
+    "aria-invalid": !!(touched[field] && errors[field]),
+    "aria-describedby":
+      touched[field] && errors[field] ? `${field}-error` : undefined,
+    onBlur: () => mark(field),
+    className: `h-12 text-base ${touched[field] && errors[field] ? "mall-critical-input" : ""}`,
+  });
+  useEffect(() => {
+    if (!review?.expiresAt || attempt) return;
+    const expire = () => {
+      setReview(null);
+      setMessage("價格確認已到期，請重新載入明細後再次勾選確認。");
+      void cart.refetch();
+    };
+    const timer = window.setTimeout(
+      expire,
+      Math.max(0, new Date(review.expiresAt).getTime() - Date.now())
+    );
+    return () => window.clearTimeout(timer);
+  }, [review, attempt]);
+  const reviewNow = (checked: boolean) => {
+    if (!checked || !data) {
+      setReview(null);
+      return;
+    }
+    if (
+      cart.data?.priceConfirmationToken &&
+      chosenItems(cart.data).length !== selected.length
+    ) {
+      setMessage(
+        "價格確認範圍與購物車勾選不同：伺服器未回傳本次立即購買範圍的價格確認，請重載；若仍無法取得，請更新後再試。"
+      );
+      setReview(null);
+      return;
+    }
+    if (
+      (quoteScope || data.priceConfirmationToken || hasPromotions(data)) &&
+      !priceConfirmationIsCurrent(data)
+    ) {
+      setMessage("價格確認已到期或尚未取得，請更新購物車後重新確認。");
+      setReview(null);
+      void cart.refetch();
+      return;
+    }
+    const deadlines = [
+      data.priceConfirmationExpiresAt,
+      ...selected.flatMap(i => [
+        i.sku.warehousePricing?.promotion?.endsAt,
+        i.sku.directPricing?.promotion?.endsAt,
+      ]),
+    ]
+      .filter((v): v is string => !!v)
+      .sort((a, b) => new Date(a).getTime() - new Date(b).getTime());
+    setReview({
+      signature: cartReviewSignature(data),
+      token: data.priceConfirmationToken ?? null,
+      expiresAt: deadlines[0] ?? null,
+    });
+    setMessage("");
+  };
   const submit = async () => {
     if (lock.current || !user) return;
     lock.current = true;
@@ -81,65 +212,96 @@ function CheckoutContent() {
     let active = attempt;
     try {
       if (!active) {
+        setTouched({
+          name: true,
+          phone: true,
+          address: true,
+          taxId: true,
+          invoiceTitle: true,
+          buyerName: true,
+          email: true,
+        });
+        if (Object.keys(errors).length) {
+          setMessage("請修正標示的必要欄位後再送出。");
+          return;
+        }
         if (
-          !cart.data ||
-          !reviewedSignature ||
-          reviewedSignature !==
-            cartReviewSignature(checkoutView(cart.data, search))
-        )
-          throw new Error("請確認最新商品明細與費用說明。");
+          !data ||
+          !review ||
+          review.signature !== cartReviewSignature(data)
+        ) {
+          setMessage("請明確勾選確認最新商品明細、價格與費用說明。");
+          return;
+        }
+        if (
+          review.expiresAt &&
+          Date.now() >= new Date(review.expiresAt).getTime()
+        ) {
+          setReview(null);
+          setMessage("價格確認已到期，請重新確認最新價格。");
+          await cart.refetch();
+          return;
+        }
         const fresh = await cart.refetch();
+        if (!mounted.current) return;
         if (fresh.error || !fresh.data) {
           setMessage("無法確認最新購物車，請重新載入後再試。");
           return;
         }
         const freshView = checkoutView(fresh.data, search);
-        if (cartReviewSignature(freshView) !== reviewedSignature) {
-          setReviewedSignature(null);
+        if (
+          cartReviewSignature(freshView) !== review.signature ||
+          (review.token &&
+            chosenItems(fresh.data).length !== chosenItems(freshView).length)
+        ) {
+          setReview(null);
           setMessage(
-            "購物車的價格、數量或配送安排已更新，請重新查看明細並確認。"
+            "購物車的價格、活动版本、數量或配送安排已更新，請重新查看明細並確認。"
           );
           return;
         }
-        const selected = chosenItems(freshView);
+        const lines = chosenItems(freshView);
         if (
-          !selected.length ||
+          !lines.length ||
           freshView.items.some(i => i.selected && !i.available)
         ) {
-          setReviewedSignature(null);
+          setReview(null);
           setMessage("所選商品目前無法結帳，請返回購物車調整。");
           return;
         }
         const freshConfig = await config.refetch();
+        if (!mounted.current) return;
         if (freshConfig.error || !freshConfig.data?.enabled) {
           setMessage("商城目前暫無法建立新訂單，既有訂單仍可處理。");
           return;
         }
+        const recipient = lines.some(i => i.deliveryMode === "DIRECT_TW")
+          ? recipientSchema.parse({ name, phone, address })
+          : null;
         const draft: Omit<MallInputs["checkout"], "idempotencyKey"> = {
-          cartItemIds: selected.map(i => i.id),
-          recipient: { name, phone, address },
+          cartItemIds: lines.map(i => i.id),
+          recipient,
           invoice: {
-            taxId: invoiceType === "COMPANY" ? taxId : undefined,
-            invoiceTitle: invoiceType === "COMPANY" ? invoiceTitle : undefined,
-            email: email || undefined,
+            ...(invoiceType === "COMPANY"
+              ? { taxId, invoiceTitle }
+              : !memberName
+                ? { buyerName: buyerName.trim() }
+                : {}),
+            ...(email.trim() ? { email: email.trim() } : {}),
           },
-          customerNote: note || undefined,
+          ...(review.token
+            ? { priceConfirmation: { token: review.token, confirmed: true } }
+            : {}),
+          ...(note.trim() ? { customerNote: note.trim() } : {}),
         };
-        try {
-          // Validate locally before making any checkout request; no amount is sent.
-          checkoutPayload(draft, "validate_only");
-        } catch {
-          setMessage(
-            "請填寫完整收件資料，企業發票須提供 8 碼統編與抬頭，Email 請使用有效格式。"
-          );
-          return;
-        }
+        checkoutPayload(draft, "validate_only");
         const retry = await checkoutRetryKey(
           user.id,
           draft,
           sessionStore(),
           window.crypto
         );
+        if (!mounted.current) return;
         active = {
           payload: checkoutPayload(draft, retry.key),
           storageKey: retry.storageKey,
@@ -147,40 +309,46 @@ function CheckoutContent() {
         setAttempt(active);
       }
       const result = await checkout.mutateAsync(active.payload);
+      if (!mounted.current) return;
       clearRetryKey(sessionStore(), active.storageKey);
       await Promise.all([
         utils.mall.cart.invalidate(),
         utils.mall.orders.invalidate(),
       ]);
-      toast.success(`訂單已成立，應付 ${money(result.amount)}`);
+      if (!mounted.current) return;
+      toast.success(
+        `訂單 ${result.orderNo} 已成立，應付 ${money(result.amount)}`
+      );
       navigate(`/mall/orders/${result.orderId}`);
-    } catch (e) {
-      if (active && !definitiveCheckoutFailure(e)) {
+    } catch (error) {
+      if (!mounted.current) return;
+      if (active && !definitiveCheckoutFailure(error)) {
         setMessage(
           "尚未確認訂單結果，請按「重試同一筆訂單」查詢並完成此筆下單，勿另開頁面重複結帳。"
         );
-        // Keep the exact payload and random key, even if the cart was cleared server-side.
       } else {
+        if (active) clearRetryKey(sessionStore(), active.storageKey);
         setAttempt(null);
-        setReviewedSignature(null);
+        setReview(null);
         setMessage(
-          errorMessage(e, "結帳未完成，請確認資料與最新購物車後再試。")
+          priceChangeReason(error)
+            ? "活動或價格確認已變更／到期，本次未成立訂單。請核對重載後的價格並再次明確確認。"
+            : errorMessage(error, "結帳未完成，請確認資料與最新購物車後再試。")
         );
         await cart.refetch();
       }
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (mounted.current) setBusy(false);
     }
   };
+  if (quoteScope === null) return <Empty title="立即購買項目無效，請返回購物車重新選取" />;
   if (!attempt && (cart.isLoading || config.isLoading)) return <Loading />;
   if (!attempt && cart.error)
     return <ErrorState retry={() => void cart.refetch()} />;
   if (!attempt && config.error)
     return <ErrorState retry={() => void config.refetch()} />;
   if (!attempt && !config.data?.enabled) return <ShopUnavailable />;
-  const data = cart.data ? checkoutView(cart.data, search) : undefined;
-  const selected = data ? chosenItems(data) : [];
   if (!attempt && selected.length === 0)
     return (
       <Empty title="請先勾選可結帳商品">
@@ -189,7 +357,7 @@ function CheckoutContent() {
         </Button>
       </Empty>
     );
-  const reviewed = data && reviewedSignature === cartReviewSignature(data);
+  const reviewed = !!data && review?.signature === cartReviewSignature(data);
   const frozen = busy || !!attempt;
   return (
     <>
@@ -199,93 +367,116 @@ function CheckoutContent() {
         </Notice>
       )}
       <Notice>
-        一次全額銀行轉帳，訂單成立後顯示付款帳戶。請先核對商品明細；我們會在成立訂單時再次確認售價與可售數量。
+        一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時由伺服器重新驗證售價與可售數量。
       </Notice>
       <FeeNotice />
       {message && (
-        <div role="alert">
-          <Notice warning>{message}</Notice>
-        </div>
+        <p role="alert" className="mall-critical">
+          {message}
+        </p>
       )}
       <form
-        onSubmit={e => {
-          e.preventDefault();
+        noValidate
+        onSubmit={event => {
+          event.preventDefault();
           void submit();
         }}
         className="grid items-start gap-6 lg:grid-cols-[1fr_340px]"
       >
         <div className="space-y-5">
-          <fieldset disabled={frozen} className={`${panelClass} space-y-4`}>
-            <legend className="sr-only">收件資料</legend>
-            <h2 className="text-xl font-semibold">收件資料</h2>
-            <div className="space-y-2">
-              <Label htmlFor="recipient-name">收件人姓名</Label>
-              <Input
-                id="recipient-name"
-                autoComplete="name"
-                value={name}
-                maxLength={128}
-                required
-                onChange={e => setName(e.target.value)}
-                className="h-12 text-base"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="recipient-phone">聯絡電話</Label>
-              <Input
-                id="recipient-phone"
-                type="tel"
-                autoComplete="tel"
-                value={phone}
-                maxLength={32}
-                required
-                onChange={e => setPhone(e.target.value)}
-                className="h-12 text-base"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="recipient-address">完整台灣收件地址</Label>
-              <Textarea
-                id="recipient-address"
-                autoComplete="street-address"
-                value={address}
-                maxLength={2000}
-                required
-                onChange={e => setAddress(e.target.value)}
-                className="min-h-24 text-base"
-              />
-            </div>
-            <p className="text-sm text-muted-foreground">
-              送倉商品後續集運時另行安排收件與運費；本次填寫資料用於訂單聯繫與直送配送。
+          <section className={`${panelClass} space-y-2`}>
+            <h2 className="text-xl font-semibold">會員與指定倉</h2>
+            <p>
+              會員：{memberName || "姓名待確認"} ·{" "}
+              {user?.memberNo || "會員 RP 號待確認"}
             </p>
-          </fieldset>
+            <p className="text-sm text-muted-foreground">
+              商品送達指定倉庫後，將依您的會員編號辦理入庫。
+            </p>
+            {cartGroups(selected)
+              .filter(g => g.items[0].deliveryMode === "WAREHOUSE")
+              .map(g => (
+                <p key={g.key}>
+                  送倉：{g.items[0].warehouse.name}（{g.items[0].warehouse.code}
+                  ）
+                </p>
+              ))}
+          </section>
+          {needsRecipient ? (
+            <fieldset disabled={frozen} className={`${panelClass} space-y-4`}>
+              <legend className="sr-only">直送收件資料</legend>
+              <h2 className="text-xl font-semibold">直送收件資料</h2>
+              <div className="space-y-2">
+                <Label htmlFor="recipient-name">收件人姓名</Label>
+                <Input
+                  id="recipient-name"
+                  autoComplete="name"
+                  value={name}
+                  maxLength={128}
+                  required
+                  onChange={e => setName(e.target.value)}
+                  {...fieldProps("name")}
+                />
+                {fieldError("name")}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recipient-phone">聯絡電話</Label>
+                <Input
+                  id="recipient-phone"
+                  type="tel"
+                  autoComplete="tel"
+                  value={phone}
+                  maxLength={32}
+                  required
+                  onChange={e => setPhone(e.target.value)}
+                  {...fieldProps("phone")}
+                />
+                {fieldError("phone")}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="recipient-address">完整台灣收件地址</Label>
+                <Textarea
+                  id="recipient-address"
+                  autoComplete="street-address"
+                  value={address}
+                  maxLength={2000}
+                  required
+                  onChange={e => setAddress(e.target.value)}
+                  {...fieldProps("address")}
+                />
+                {fieldError("address")}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                同一份台灣收件資料僅供本次直送商品；送倉群組不保存，後續集運另行安排。
+              </p>
+            </fieldset>
+          ) : (
+            <Notice>
+              送倉配送，無台灣收件資料。商品送至各指定倉庫，後續集運另行安排收件及運費。
+            </Notice>
+          )}
           <fieldset disabled={frozen} className={`${panelClass} space-y-4`}>
             <legend className="sr-only">發票資料</legend>
             <h2 className="text-xl font-semibold">發票資料</h2>
             <div className="flex gap-5">
-              <label className="flex min-h-11 items-center gap-2">
-                <input
-                  type="radio"
-                  name="invoice-type"
-                  checked={invoiceType === "PERSONAL"}
-                  onChange={() => setInvoiceType("PERSONAL")}
-                  className="h-4 w-4 accent-primary"
-                />
-                個人發票
-              </label>
-              <label className="flex min-h-11 items-center gap-2">
-                <input
-                  type="radio"
-                  name="invoice-type"
-                  checked={invoiceType === "COMPANY"}
-                  onChange={() => setInvoiceType("COMPANY")}
-                  className="h-4 w-4 accent-primary"
-                />
-                企業發票
-              </label>
+              {(["PERSONAL", "COMPANY"] as const).map(type => (
+                <label key={type} className="flex min-h-11 items-center gap-2">
+                  <input
+                    type="radio"
+                    name="invoice-type"
+                    checked={invoiceType === type}
+                    onChange={() => setInvoiceType(type)}
+                    className="h-4 w-4 accent-primary"
+                  />
+                  {type === "PERSONAL" ? "個人發票" : "企業發票"}
+                </label>
+              ))}
             </div>
-            {invoiceType === "COMPANY" && (
+            {invoiceType === "COMPANY" ? (
               <>
+                <p className="mall-critical">
+                  企業發票必填：8 碼統編＋公司抬頭
+                </p>
                 <div className="space-y-2">
                   <Label htmlFor="tax-id">公司統一編號</Label>
                   <Input
@@ -296,8 +487,9 @@ function CheckoutContent() {
                     required
                     value={taxId}
                     onChange={e => setTaxId(e.target.value)}
-                    className="h-12 text-base"
+                    {...fieldProps("taxId")}
                   />
+                  {fieldError("taxId")}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="invoice-title">公司發票抬頭</Label>
@@ -307,10 +499,29 @@ function CheckoutContent() {
                     required
                     value={invoiceTitle}
                     onChange={e => setInvoiceTitle(e.target.value)}
-                    className="h-12 text-base"
+                    {...fieldProps("invoiceTitle")}
                   />
+                  {fieldError("invoiceTitle")}
                 </div>
               </>
+            ) : memberName ? (
+              <p>個人發票買方姓名：{memberName}</p>
+            ) : (
+              <div className="space-y-2">
+                <Label htmlFor="invoice-buyer-name">發票買方姓名</Label>
+                <Input
+                  id="invoice-buyer-name"
+                  maxLength={128}
+                  required
+                  value={buyerName}
+                  onChange={e => setBuyerName(e.target.value)}
+                  {...fieldProps("buyerName")}
+                />
+                {fieldError("buyerName")}
+                <p className="text-sm text-muted-foreground">
+                  僅供個人發票，不是配送地址。
+                </p>
+              </div>
             )}
             <div className="space-y-2">
               <Label htmlFor="invoice-email">發票 Email（選填）</Label>
@@ -321,14 +532,15 @@ function CheckoutContent() {
                 maxLength={320}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                className="h-12 text-base"
+                {...fieldProps("email")}
               />
+              {fieldError("email")}
             </div>
             <p className="text-sm text-muted-foreground">
-              成立訂單後保留此次發票資料，開立進度可在訂單查看。
+              成立訂單後保留此次發票資料，核款及費用確認後的開立進度可在訂單查看。
             </p>
           </fieldset>
-          <div className={`${panelClass} space-y-2`}>
+          <div className={`${panelClass} mall-customer-note space-y-2`}>
             <Label htmlFor="customer-note">訂單備註（選填）</Label>
             <Textarea
               id="customer-note"
@@ -338,6 +550,9 @@ function CheckoutContent() {
               onChange={e => setNote(e.target.value)}
               className="min-h-24 text-base"
             />
+            <p className="text-sm text-muted-foreground">
+              最多 2000 字，成立後不可編輯；客服可查看此備註。
+            </p>
           </div>
         </div>
         <aside className={`${panelClass} space-y-4 lg:sticky lg:top-28`}>
@@ -355,7 +570,11 @@ function CheckoutContent() {
                     {skuText(item.sku)}・{saleText(item.sku)}
                   </p>
                   <p>
-                    {item.quantity} 件 × {money(item.currentPrice)}
+                    {item.quantity} 件 ×{" "}
+                    <Price
+                      amount={item.currentPrice}
+                      pricing={skuPricing(item.sku, item.deliveryMode)}
+                    />
                   </p>
                   <p className="mall-price text-right font-medium">
                     {money(item.lineTotal)}
@@ -377,26 +596,35 @@ function CheckoutContent() {
               正在確認同一筆訂單結果，請勿重複建立其他訂單。
             </Notice>
           )}
-          <p className="text-sm leading-relaxed text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             直送另計費用尚待客服確認，不視為零元；後續報價需您同意，非零費用須全額補款核准。
           </p>
           {!attempt && (
-            <label className="flex items-start gap-3 text-sm leading-relaxed">
-              <input
-                type="checkbox"
-                checked={!!reviewed}
+            <>
+              <Button
+                type="button"
+                variant="outline"
                 disabled={busy || cart.isFetching}
-                onChange={e =>
-                  setReviewedSignature(
-                    e.target.checked && data ? cartReviewSignature(data) : null
-                  )
-                }
-                className="mt-1 h-5 w-5 shrink-0 accent-primary"
-              />
-              <span>
-                我已核對最新商品、規格、數量、配送方式與費用包含範圍，並確認收件及發票資料。
-              </span>
-            </label>
+                onClick={() => {
+                  setReview(null);
+                  void cart.refetch();
+                }}
+              >
+                重新載入最新明細
+              </Button>
+              <label className="flex items-start gap-3 text-sm leading-relaxed">
+                <input
+                  type="checkbox"
+                  checked={reviewed}
+                  disabled={busy || cart.isFetching}
+                  onChange={e => reviewNow(e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0 accent-primary"
+                />
+                <span>
+                  我已核對最新商品、規格、數量、配送方式、原價／活動有效價與費用包含範圍，並確認收件及發票資料。
+                </span>
+              </label>
+            </>
           )}
           <Button
             type="submit"

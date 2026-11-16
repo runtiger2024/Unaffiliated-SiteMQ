@@ -10,6 +10,8 @@ import {
 } from "../../shared/warehouse";
 import { getDb, withTransaction } from "../db";
 import { assertLockedPackageSource, assertSourcePackagePatch, hasPackageSource, lockPackageSourceParents } from "./packageSourceSafety";
+import { recordMallWarehouseScan } from "./mallProcurementProgress";
+import { sortedSkus } from "./mallCore";
 
 export type WarehouseDb = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update" | "execute">;
 export interface WarehouseActor { id: number; email?: string | null }
@@ -185,6 +187,8 @@ export async function updatePackageAtWarehouse(id: number, requested: number | u
     const tx: WarehouseDb = rawTx;
     const discovered = await tx.select().from(packages).where(eq(packages.id, id)).limit(1);
     const source = await lockPackageSourceParents(rawTx, discovered);
+    const progressItems = Array.from(source.items.values()).filter(item => item.progressStatus != null);
+    if (data.status === "RECEIVED" && progressItems.length) await sortedSkus(rawTx, progressItems.map(item => item.skuId));
     await lockWarehouseConfiguration(tx);
     const warehouseRows = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
     // Lock warehouse before package, same order as deactivation/legacy assignment.
@@ -198,6 +202,8 @@ export async function updatePackageAtWarehouse(id: number, requested: number | u
     if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已有集運關聯或無法入庫" });
     validate?.(pkg);
     const { warehouseId: ignoredWarehouseId, ...safeData } = data;
+    if (source.items.get(pkg.sourceOrderItemId ?? -1)?.progressStatus != null && safeData.status !== undefined && safeData.status !== pkg.status && safeData.status !== "RECEIVED") throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹不得任意跳轉狀態，請使用實際掃碼入庫流程" });
+    if (safeData.status === "RECEIVED") await recordMallWarehouseScan(rawTx, source, pkg, actor?.id, warehouseId, validate !== undefined);
     await tx.update(packages).set({ ...safeData, updatedAt: new Date() }).where(eq(packages.id, id));
     if (actor) await audit(tx, actor, "RECEIVE_PACKAGE_WAREHOUSE", id, { warehouseId, previousStatus: pkg.status });
     return { pkg, warehouseId };
@@ -228,6 +234,8 @@ export async function updatePackagesAtWarehouse(ids: number[], requested: number
     const tx: WarehouseDb = rawTx;
     const discovered = await tx.select().from(packages).where(inArray(packages.id, ids));
     const source = await lockPackageSourceParents(rawTx, discovered);
+    const progressItems = Array.from(source.items.values()).filter(item => item.progressStatus != null);
+    if (data.status === "RECEIVED" && progressItems.length) await sortedSkus(rawTx, progressItems.map(item => item.skuId));
     await lockWarehouseConfiguration(tx);
     const warehouseRows = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
     const selected = requested ?? (warehouseRows.filter(row => row.isActive).length === 1 ? warehouseRows.find(row => row.isActive)!.id : undefined);
@@ -241,6 +249,8 @@ export async function updatePackagesAtWarehouse(ids: number[], requested: number
       if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹已有集運關聯或無法入庫" });
     }
     const { warehouseId: ignoredWarehouseId, ...safeData } = data;
+    if (rows.some(pkg => source.items.get(pkg.sourceOrderItemId ?? -1)?.progressStatus != null && safeData.status !== undefined && safeData.status !== pkg.status && safeData.status !== "RECEIVED")) throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹不得批次任意跳轉狀態" });
+    if (safeData.status === "RECEIVED") for (const pkg of rows) await recordMallWarehouseScan(rawTx, source, pkg, actor.id, pkg.warehouseId, false);
     await tx.update(packages).set({ ...safeData, updatedAt: new Date() }).where(inArray(packages.id, ids));
     await audit(tx, actor, "BATCH_RECEIVE_PACKAGE_WAREHOUSE", ids[0], { ids, packageWarehouses: rows.map(row => ({ packageId: row.id, warehouseId: row.warehouseId })), status: data.status });
   });

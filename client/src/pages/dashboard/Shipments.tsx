@@ -1,6 +1,7 @@
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { MemberShipmentCompletion } from "@/components/completionUI";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -1543,6 +1544,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
   return (
     <div className="space-y-5">
       <Timeline currentStatus={detail.status} />
+      <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
 
       {/* Return reason */}
       {detail.status === "RETURNED" && detail.returnReason && (

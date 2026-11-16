@@ -88,22 +88,60 @@ export function cancellationBlockReason(input: CancellationGuardInput): string |
   return null;
 }
 
-export function buildShipmentTimeline(status: string, createdAt?: Date | null, events: Array<{ previousStatus?: string | null; status: string; createdAt: Date; reason?: string | null }> = []) {
+export function buildShipmentTimeline(status: string, createdAt?: Date | null, events: Array<{ previousStatus?: string | null; status: string; createdAt: Date; reason?: string | null; action?: string | null }> = []) {
   const byStatus = new Map<string, { createdAt: Date; reason?: string | null }>();
   for (const event of events) {
+    if (event.action === "CONFIRM_COMPLETE") continue;
+    if (event.status === "DELIVERED" && byStatus.has("DELIVERED")) continue;
     if (isShipmentLifecycleStatus(event.status)) byStatus.set(event.status, { createdAt: event.createdAt, reason: event.reason });
   }
-  if (createdAt && !byStatus.has(status)) byStatus.set(status, { createdAt });
+  if (createdAt && status === "PENDING_PAYMENT" && !byStatus.has(status)) byStatus.set(status, { createdAt });
   return SHIPMENT_STATUS_ORDER.map((key) => {
     const event = byStatus.get(key);
     return {
       key,
       label: SHIPMENT_STATUS_LABELS[key],
       message: SHIPMENT_STATUS_MESSAGES[key],
-      completed: Boolean(event) || SHIPMENT_STATUS_ORDER.indexOf(key) < SHIPMENT_STATUS_ORDER.indexOf(status as any),
+      completed: Boolean(event) || SHIPMENT_STATUS_ORDER.indexOf(key) < SHIPMENT_STATUS_ORDER.findIndex(value => value === status),
       active: key === status,
       occurredAt: event?.createdAt ?? null,
       reason: event?.reason ?? null,
     };
   });
+}
+
+// All legacy shipment writers converge here; updatedAt is never a version.
+import { TRPCError } from "@trpc/server";
+import { and, eq, isNull } from "drizzle-orm";
+import { shipments, shipmentStatusEvents, type InsertShipment, type Shipment } from "../../drizzle/schema";
+import type { ShipmentTx } from "./shipmentCompletion";
+import { validateShipmentStatusSources, persistShipmentNotification } from "./shipmentCompletion";
+export interface ShipmentWriteOptions { expectedRevision?: number; expectedStatus?: string; actorUserId?: number; source?: string; reason?: string | null }
+export function assertShipmentPatchAllowed(before: Shipment, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): void {
+  if (options.expectedRevision !== undefined && before.revision !== options.expectedRevision || options.expectedStatus !== undefined && before.status !== options.expectedStatus) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
+  const protectedKeys = ["revision", "deliveredAt", "completedAt", "completedBy", "completedByRole", "completionRequestKey"] as const;
+  if (protectedKeys.some(k => data[k] !== undefined)) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_COMPLETION_FIELDS_IMMUTABLE" });
+  if (before.completedAt && Object.keys(data).some(k => ["status", "totalCost", "paymentProof", "paymentMethod", "paymentSurcharge", "warehouseId", "sourceOrderId", "sourceOrderItemId", "userId", "trackingNumberTW", "containerDate", "loadingDate"].includes(k))) throw new TRPCError({ code: "CONFLICT", message: "SHIPMENT_ALREADY_COMPLETED" });
+  const verifiedPaymentFlow = before.status === "PENDING_PAYMENT" && data.status === "PENDING" && typeof data.paymentProof === "string" && /^(MANUAL:|ECPAY:|NEWEBPAY:|SINOPAC:)/.test(data.paymentProof);
+  if (data.status !== undefined && !canTransitionShipmentStatus(before.status, data.status) && !verifiedPaymentFlow) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_STATUS_TRANSITION_INVALID" });
+}
+export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): Promise<{ before: Shipment; after: Shipment; statusChanged: boolean }> {
+  const [before] = await tx.select().from(shipments).where(eq(shipments.id, id)).for("update");
+  if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+  assertShipmentPatchAllowed(before, data, options);
+  if (!Number.isSafeInteger(before.revision) || before.revision < 1) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
+  const statusChanged = data.status !== undefined && data.status !== before.status;
+  const entries = Object.entries(data).filter(([, v]) => v !== undefined);
+  if (!entries.length || entries.every(([k, v]) => v === before[k as keyof Shipment])) return { before, after: before, statusChanged: false };
+  if (statusChanged && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(data.status!)) await validateShipmentStatusSources(tx, before);
+  const now = new Date();
+  // Only a real SHIPPED→DELIVERED transition records now. No historical backfill and no timestamp overwrite.
+  const deliveredAt = statusChanged && data.status === "DELIVERED" && before.deliveredAt === null ? now : before.deliveredAt;
+  const [after] = await tx.update(shipments).set({ ...data, revision: before.revision + 1, deliveredAt, updatedAt: now }).where(and(eq(shipments.id, id), eq(shipments.revision, before.revision), ...(before.completedAt === null ? [isNull(shipments.completedAt)] : []))).returning();
+  if (!after) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
+  if (statusChanged) {
+    await tx.insert(shipmentStatusEvents).values({ shipmentId: id, userId: before.userId, previousStatus: before.status, status: after.status, source: options.source ?? "legacy_status_writer", actorUserId: options.actorUserId ?? null, reason: options.reason ?? null, action: "STATUS_CHANGE", shipmentRevision: after.revision, dedupeKey: `status_revision_${after.revision}`, createdAt: now });
+    await persistShipmentNotification(tx, after, "集運單狀態更新", `${SHIPMENT_STATUS_MESSAGES[after.status as ShipmentLifecycleStatus] ?? after.status}（${after.shipmentNo ?? after.id}）`, `status_${after.status.toLowerCase()}`);
+  }
+  return { before, after, statusChanged };
 }

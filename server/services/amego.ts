@@ -16,6 +16,9 @@ import { createHash } from "crypto";
 import { getSettingByKey } from "../db";
 import { assertExternalEffectAllowed } from "../_core/staging";
 import { ENV } from "../_core/env";
+import type { MallInvoiceIntentPayload } from "../../shared/mallV397Invoice";
+import { mallInvoiceBody, merchantBan } from "./mallInvoiceSnapshot";
+import type { MallAllowanceBody } from "./mallInvoiceAllowance";
 
 const AMEGO_API_BASE = "https://invoice-api.amego.tw";
 const AMEGO_TIME_CACHE_MS = 5 * 60 * 1000;
@@ -91,9 +94,10 @@ async function getAmegoConfig() {
  * 發送 Amego API 請求
  * 使用 form-urlencoded + MD5 簽名認證（官方規格）
  */
-async function amegoRequest(endpoint: string, body: any) {
+async function amegoRequest(endpoint: string, body: any, expectedCompanyBan?: string) {
   assertExternalEffectAllowed("電子發票 API");
   const { companyBan, appKey } = await getAmegoConfig();
+  if (expectedCompanyBan !== undefined && companyBan !== expectedCompanyBan) throw new Error("MALL_MERCHANT_CHANGED: 必須使用原商城發票商家，禁止切換");
   const url = `${AMEGO_API_BASE}${endpoint}`;
 
   // 1. 將 body 轉為 JSON 字串
@@ -277,6 +281,21 @@ export async function queryInvoice(type: "order" | "invoice", id: string) {
     body.invoice_number = id;
   }
   return amegoRequest("/json/invoice_query", body);
+}
+
+/** Mall only: frozen merchant and exact totals, never the legacy logistics tax calculator. */
+export async function issueMallInvoiceExact(payload: MallInvoiceIntentPayload): Promise<unknown> {
+  return amegoRequest("/json/f0401", mallInvoiceBody(payload), merchantBan(payload.merchantIdentity));
+}
+export async function queryMallInvoiceExact(orderKey: string, merchantIdentity: string): Promise<unknown> {
+  if (!/^MALL-[1-9]\d*$/.test(orderKey)) throw new Error("MALL_IDENTITY_INVALID");
+  return amegoRequest("/json/invoice_query", { type: "order", order_id: orderKey }, merchantBan(merchantIdentity));
+}
+export async function voidMallInvoiceExact(numbers: string[], merchantIdentity: string): Promise<unknown> {
+  return amegoRequest("/json/f0501", numbers.map(CancelInvoiceNumber => ({ CancelInvoiceNumber })), merchantBan(merchantIdentity));
+}
+export async function allowanceMallInvoiceExact(body: MallAllowanceBody, merchantIdentity: string): Promise<unknown> {
+  return amegoRequest("/json/g0401", [body], merchantBan(merchantIdentity));
 }
 
 // ─── 發票列表查詢 ───

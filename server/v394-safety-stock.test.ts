@@ -44,7 +44,7 @@ import {
 import { withTransaction as commerceTransaction } from "./services/mallCore";
 import { checkout, saveProduct } from "./services/mallCommerce";
 import { submitPaymentProof, reviewPayment } from "./services/mallPayments";
-import { fulfill } from "./services/mallFulfillment";
+import { updateItemProgress } from "./services/mallProcurementProgress";
 import {
   cancel,
   requestReturn,
@@ -134,6 +134,11 @@ class MemoryDb {
       "warehouses",
       "mall_products",
       "mall_skus",
+      "mall_promotions",
+      "mall_invoice_intents",
+      "mall_order_number_counters",
+      "admin_role_assignments",
+      "admin_roles",
       "mall_cart_items",
       "mall_orders",
       "mall_order_items",
@@ -159,6 +164,7 @@ class MemoryDb {
   commits = 0;
   rollbacks = 0;
   private tail = Promise.resolve();
+  private fsSavepoint: Record<string, Row[]> | null = null;
   table(name: string) {
     if (!this.rows[name]) throw new Error(`STOCK_UNSUPPORTED_TABLE:${name}`);
     return this.rows[name];
@@ -212,7 +218,7 @@ class MemoryDb {
         return chain;
       },
       for: (lock: string) => {
-        if (lock !== "update") throw new Error("STOCK_UNSUPPORTED_LOCK");
+        if (lock !== "update" && !(lock === "share" && state.table === "users")) throw new Error("STOCK_UNSUPPORTED_LOCK");
         state.lock = lock;
         return chain;
       },
@@ -283,11 +289,25 @@ class MemoryDb {
   }
   insert(table: Table) {
     const name = getTableName(table);
+    this.table(name);
     return {
-      values: (fields: Row) =>
-        this.mutation(name, () => {
+      values: (fields: Row) => {
+        let ignore = false;
+        let upsert: Row | null = null;
+        const mutation = this.mutation(name, () => {
           if ("expectedRevision" in fields)
             throw new Error("STOCK_INPUT_REVISION_PERSISTED");
+          if (name === "mall_order_number_counters") {
+            if (!upsert || typeof fields.lastSequence !== "bigint") throw new Error("STOCK_UNSUPPORTED_FS_UPSERT");
+            const existing = this.table(name).find(row => row.taipeiMinute === fields.taipeiMinute);
+            if (existing) {
+              const increment = upsert.lastSequence;
+              if (!(increment instanceof SQL) || dialect.sqlToQuery(increment).sql !== '"mall_order_number_counters"."lastSequence" + 1' || typeof existing.lastSequence !== "bigint") throw new Error("STOCK_UNSUPPORTED_FS_INCREMENT");
+              existing.lastSequence += BigInt(1);
+              existing.updatedAt = structuredClone(upsert.updatedAt);
+              return [existing];
+            }
+          } else if (upsert) throw new Error(`STOCK_UNSUPPORTED_UPSERT:${name}`);
           const row: Row = {
             id: Math.max(0, ...this.table(name).map(row => Number(row.id))) + 1,
             ...defaults(name),
@@ -300,11 +320,25 @@ class MemoryDb {
                 event.orderId === row.orderId &&
                 event.dedupeKey === row.dedupeKey
             )
-          )
-            return [];
+          ) {
+            if (ignore) return [];
+            throw new Error("STOCK_DUPLICATE_EVENT");
+          }
+          if (name === "mall_orders" && this.table(name).some(existing => existing.orderNo === row.orderNo)) throw Object.assign(new Error("STOCK_ORDER_NO_CONFLICT"), { code: "23505", constraint: "mallOrders_orderNo_unique" });
           this.rows[name].push(row);
           return [row];
-        }),
+        });
+        const chain = {
+          ...mutation,
+          onConflictDoNothing: () => { ignore = true; return chain; },
+          onConflictDoUpdate: (config: { target: { name: string }; set: Row }) => {
+            if (name !== "mall_order_number_counters" || config.target.name !== "taipeiMinute") throw new Error("STOCK_UNSUPPORTED_UPSERT_TARGET");
+            upsert = config.set;
+            return chain;
+          },
+        };
+        return chain;
+      },
     };
   }
   update(table: Table) {
@@ -351,9 +385,19 @@ class MemoryDb {
     };
   }
   async execute(statement: SQL) {
-    if (!dialect.sqlToQuery(statement).sql.includes("pg_advisory_xact_lock"))
-      throw new Error("STOCK_UNSUPPORTED_EXECUTE");
-    this.calls.push("advisory");
+    const query = dialect.sqlToQuery(statement).sql;
+    if (query === "SAVEPOINT mall_fs_insert") {
+      if (this.fsSavepoint) throw new Error("STOCK_NESTED_FS_SAVEPOINT");
+      this.fsSavepoint = structuredClone(this.rows);
+    } else if (query === "ROLLBACK TO SAVEPOINT mall_fs_insert") {
+      if (!this.fsSavepoint) throw new Error("STOCK_MISSING_FS_SAVEPOINT");
+      this.rows = structuredClone(this.fsSavepoint);
+    } else if (query === "RELEASE SAVEPOINT mall_fs_insert") {
+      if (!this.fsSavepoint) throw new Error("STOCK_MISSING_FS_SAVEPOINT");
+      this.fsSavepoint = null;
+    } else if (query.includes("pg_advisory_xact_lock")) this.calls.push("advisory");
+    else throw new Error(`STOCK_UNSUPPORTED_EXECUTE:${query}`);
+    this.calls.push(`execute:${query}`);
     return [];
   }
   async transaction<T>(fn: (tx: MemoryDb) => Promise<T>): Promise<T> {
@@ -373,13 +417,14 @@ class MemoryDb {
       this.rollbacks++;
       throw error;
     } finally {
+      this.fsSavepoint = null;
       release();
     }
   }
 }
 let db: MemoryDb;
 function seed() {
-  db.rows.users = [{ id: 10, lineUserId: null }];
+  db.rows.users = [{ id: 10, lineUserId: null, name: "測試會員姓名", memberNo: "RP000010", isActive: true, permissions: [] }, { id: 99, isActive: true, permissions: ["mall_orders", "warehouse_scan", "shipments", "warehouse_scope:1"] }];
   db.rows.system_settings = [
     {
       id: 1,
@@ -489,7 +534,14 @@ async function paidAndShipped() {
   await buy();
   await submitPaymentProof(10, { orderId: 1, proofUrl: proof });
   await reviewPayment(99, { paymentId: 1, approved: true });
-  await fulfill(99, { groupId: 1, trackingNumber: "TEST_STOCK_SHIP" });
+  const input = (target: "MAKING" | "CHINA_IN_TRANSIT"): MallAdminInputs["updateItemProgress"] => ({
+    orderId: 1, groupId: 1, target, requestKey: `stock_progress_${target}`,
+    expectedOrderRevision: Number(db.rows.mall_orders[0].revision), expectedGroupRevision: Number(db.rows.mall_fulfillment_groups[0].revision),
+    items: [{ itemId: 1, expectedRevision: Number(db.rows.mall_order_items[0].revision) }], reason: "隔離庫存測試貨態",
+    ...(target === "CHINA_IN_TRANSIT" ? { evidence: { reference: "TEST_STOCK_SHIP" } } : {}),
+  });
+  await updateItemProgress(99, input("MAKING"));
+  await updateItemProgress(99, input("CHINA_IN_TRANSIT"));
 }
 async function rejectWithoutChanges(
   input: MallAdminInputs["saveProduct"],

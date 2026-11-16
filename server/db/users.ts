@@ -410,41 +410,12 @@ export async function getReferredByUser(referrerId: number, limit = 100) {
 
 // ─── Delete ───
 export async function deleteUserById(userId: number): Promise<void> {
+  // Validate before DB discovery; auth/confirmation remains the caller's job.
+  if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error("ACCOUNT_DELETION_USER_INVALID");
   const db = await getDb();
   if (!db) throw new Error("資料庫連線失敗");
-
-  await db.transaction(async (tx) => {
-    // 原生 App 的 refresh token、推播裝置與 OAuth handoff 都不能在會員刪除後
-    // 繼續指向已不存在的 user，否則可能造成 token refresh 或重新綁定異常。
-    await tx.delete(appRefreshTokens).where(eq(appRefreshTokens.userId, userId));
-    await tx.delete(appPushDevices).where(eq(appPushDevices.userId, userId));
-    await tx.delete(appOAuthHandoffs).where(or(
-      eq(appOAuthHandoffs.userId, userId),
-      eq(appOAuthHandoffs.initiatorUserId, userId),
-    ));
-    await tx.delete(userExternalIdentities).where(eq(userExternalIdentities.userId, userId));
-    await tx.delete(commentLikes).where(eq(commentLikes.userId, userId));
-    await tx.delete(noteLikes).where(eq(noteLikes.userId, userId));
-    await tx.delete(comments).where(eq(comments.userId, userId));
-    await tx.delete(userNotes).where(eq(userNotes.userId, userId));
-    await tx.delete(notifications).where(eq(notifications.userId, userId));
-    await tx.delete(recipients).where(eq(recipients.userId, userId));
-    await tx.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
-    await tx.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
-    await tx.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
-    await tx.update(packages).set({ userId: 0 }).where(eq(packages.userId, userId));
-    await tx.update(shipments).set({ userId: 0 }).where(eq(shipments.userId, userId));
-    const wallet = await tx
-      .select({ id: wallets.id })
-      .from(wallets)
-      .where(eq(wallets.userId, userId))
-      .limit(1);
-    if (wallet.length > 0) {
-      await tx.delete(transactions).where(eq(transactions.walletId, wallet[0].id));
-      await tx.delete(wallets).where(eq(wallets.id, wallet[0].id));
-    }
-    await tx.delete(users).where(eq(users.id, userId));
-  });
+  const { anonymizeAccountForDeletion } = await import("../services/shipmentAnonymization");
+  return anonymizeAccountForDeletion(db, userId);
 }
 
 // ─── Export ───

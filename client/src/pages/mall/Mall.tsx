@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Search, ShoppingBag } from "lucide-react";
-import type { SaleMode } from "@shared/mall";
+import type { SaleMode, CatalogSort } from "@shared/mall";
+import { StartingPrice } from "./v397";
 import {
   Empty,
   ErrorState,
@@ -17,18 +18,13 @@ import {
   Photo,
   ShopUnavailable,
 } from "./components";
-import { minimumPrice, money } from "./helpers";
-
-type CatalogSort =
-  | "RECOMMENDED"
-  | "NEWEST"
-  | "WAREHOUSE_PRICE_ASC"
-  | "WAREHOUSE_PRICE_DESC";
 const sortOptions: { value: CatalogSort; label: string }[] = [
   { value: "RECOMMENDED", label: "推薦順序" },
   { value: "NEWEST", label: "最新上架" },
   { value: "WAREHOUSE_PRICE_ASC", label: "送倉價：低到高" },
   { value: "WAREHOUSE_PRICE_DESC", label: "送倉價：高到低" },
+  { value: "DIRECT_PRICE_ASC", label: "直送台灣價：低到高" },
+  { value: "DIRECT_PRICE_DESC", label: "直送台灣價：高到低" },
 ];
 export default function Mall() {
   const [draft, setDraft] = useState("");
@@ -137,7 +133,7 @@ export default function Mall() {
             </select>
           </div>
           <p className="text-xs text-muted-foreground">
-            起價與價格排序以商品全部有效規格的最低送倉價為準；現貨／預購篩選不變更各規格價格。
+            起價以商品全部有效規格的最低送倉價／直送價為準；價格排序由伺服器按所選配送的活動有效價在分頁前計算，現貨／預購篩選不變更各規格價格。
           </p>
           {search && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -192,11 +188,6 @@ export default function Mall() {
               </div>
               <div className="mall-product-grid" aria-busy={catalog.isFetching}>
                 {catalog.data.items.map(product => {
-                  const warehousePrice =
-                    product.fromWarehousePrice === undefined
-                      ? minimumPrice(product, "WAREHOUSE")
-                      : product.fromWarehousePrice;
-                  const directPrice = minimumPrice(product, "DIRECT_TW");
                   return (
                     <Link
                       key={product.id}
@@ -221,22 +212,14 @@ export default function Mall() {
                         <p className="text-xs text-muted-foreground">
                           指定倉：{product.warehouse.name}
                         </p>
-                        <p className="mall-product-price mall-price">
+                        <div className="mall-product-price mall-price">
                           <small className="block">送倉價</small>
-                          {warehousePrice ? (
-                            <>
-                              {money(warehousePrice)} <small>起</small>
-                            </>
-                          ) : (
-                            "暫無可售規格"
-                          )}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
+                          <StartingPrice product={product} mode="WAREHOUSE" />
+                        </div>
+                        <div className="text-xs text-muted-foreground">
                           直送台灣{" "}
-                          {directPrice
-                            ? `${money(directPrice)} 起`
-                            : "暫無可售規格"}
-                        </p>
+                          <StartingPrice product={product} mode="DIRECT_TW" />
+                        </div>
                         <p className="text-xs font-medium text-primary">
                           選規格 · 查看詳情 →
                         </p>

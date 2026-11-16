@@ -57,6 +57,14 @@ export function assertLockedPackageSource(context: PackageSourceContext, pkg: Pa
       item.trackingNumber !== pkg.trackingNumber || item.quantity !== pkg.quantity ||
       item.snapshot?.productName !== pkg.productName || item.snapshot?.skuCode !== pkg.modelNumber ||
       [item.snapshot?.color, item.snapshot?.size, item.snapshot?.style].filter(Boolean).join("／") !== (pkg.spec ?? "")) throw invalidSource();
+  if (item.progressStatus !== null && item.progressStatus !== undefined) {
+    if (!["CHINA_IN_TRANSIT", "WAREHOUSE_ARRIVED"].includes(item.progressStatus) || !item.orderedAt || !item.makingAt || !item.chinaInTransitAt ||
+        item.makingAt < item.orderedAt || item.chinaInTransitAt < item.makingAt ||
+        item.progressStatus === "WAREHOUSE_ARRIVED" && (!item.warehouseArrivedAt || item.warehouseArrivedAt < item.chinaInTransitAt) ||
+        item.directTwInTransitAt || item.deliveredTwAt) throw invalidSource();
+    if (pkg.status !== "PENDING" && (!item.warehouseScannedAt || item.progressStatus !== "WAREHOUSE_ARRIVED" || !item.warehouseArrivedAt || item.warehouseScannedAt < item.warehouseArrivedAt)) throw invalidSource();
+    if (!["PENDING", "RECEIVED", "IN_SHIPMENT", "SHIPPED", "DELIVERED"].includes(pkg.status)) throw invalidSource();
+  }
 }
 export function assertSourcePackagePatch(pkg: Package, data: Partial<InsertPackage>, member = false): void {
   if (!hasPackageSource(pkg)) return;
@@ -98,6 +106,7 @@ export async function updateAdminPackageSourceSafe(id: number, data: Partial<Ins
   await withTransaction(async (tx: SourceTx) => {
     const pkg = await lockForUpdate(tx, id);
     assertSourcePackagePatch(pkg, data);
+    if (hasPackageSource(pkg) && data.status !== undefined && data.status !== pkg.status) throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹狀態須由實際掃碼或集運履約流程更新" });
     await tx.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
   });
 }

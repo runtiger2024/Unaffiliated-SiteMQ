@@ -6,7 +6,9 @@ import {
   shipmentServiceItems,
   calculationQuotes,
 } from "../../drizzle/schema";
-import { getDb } from "./core";
+import { getDb, withTransaction } from "./core";
+import { updateShipmentLocked, type ShipmentWriteOptions } from "../services/shipmentLifecycle";
+import type { ShipmentTx } from "../services/shipmentCompletion";
 
 // ─── Shipments ───
 export async function createShipment(data: InsertShipment) {
@@ -161,13 +163,8 @@ export async function exportAllShipments(opts: {
     .limit(5000);
 }
 
-export async function updateShipment(id: number, data: Partial<InsertShipment>) {
-  const db = await getDb();
-  if (!db) return;
-  await db
-    .update(shipments)
-    .set({ ...data, updatedAt: new Date() })
-    .where(eq(shipments.id, id));
+export async function updateShipment(id: number, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}) {
+  return withTransaction((tx: ShipmentTx) => updateShipmentLocked(tx, id, data, options));
 }
 
 export async function deleteShipment(id: number) {

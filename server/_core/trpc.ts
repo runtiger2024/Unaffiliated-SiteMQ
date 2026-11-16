@@ -47,8 +47,9 @@ const ADMIN_PATH_PERMISSION: Array<[RegExp, string]> = [
   [/^admin\.activityLogs\./, "logs"],
   [/^admin\.lineBroadcast\./, "line_broadcast"],
   [/^adminRoles\./, "roles"],
+  [/^mallAdmin\.(cost|saveCost)$/, "mall_costs"],
   [/^mallAdmin\.issueInvoice$/, "invoices"],
-  [/^mallAdmin\.(products|saveProduct|setProductActive|settings|saveSettings)$/, "mall_products"],
+  [/^mallAdmin\.(products|saveProduct|setProductActive|settings|saveSettings|promotions|savePromotion|previewBulk|bulkUpdate)$/, "mall_products"],
   [/^mallAdmin\./, "mall_orders"],
   [/^warehouses\.(adminList|save|setActive|setDefault|assignLegacyPackage|importLegacy)$/, "warehouses"],
 ];
@@ -65,6 +66,13 @@ export const adminProcedure = t.procedure.use(
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 
+    // Private costs never inherit generic admin/owner bypass. Explicit mall_costs or super_admin only.
+    if (requiredAdminPermission(opts.path) === "mall_costs") {
+      const { getUserPermissions } = await import("../db");
+      const permissions = await getUserPermissions(ctx.user.id);
+      if (!permissions.includes("super_admin") && !permissions.includes("mall_costs")) throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
+      return next({ ctx: { ...ctx, user: ctx.user } });
+    }
     // Owner always has full access (check by email)
     if (ctx.user.email && ENV.adminEmail && ctx.user.email === ENV.adminEmail) {
       return next({ ctx: { ...ctx, user: ctx.user } });

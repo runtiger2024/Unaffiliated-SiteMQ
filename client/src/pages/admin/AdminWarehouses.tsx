@@ -67,7 +67,7 @@ export function AdminWarehousesContent() {
             倉庫管理
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            維護收件資訊、啟用狀態與新作業的預設倉庫。
+            /admin/warehouses · 具倉庫權限可從右側「新增倉庫」建立主檔，維護收件資訊與新作業的預設倉庫。
           </p>
         </div>
         <Button
@@ -84,7 +84,7 @@ export function AdminWarehousesContent() {
       </header>
       <Info title="操作提醒">
         <p>
-          切換預設倉庫不會更改已成立訂單的收件快照。停用前須先移除預設並完成上架商品及未完成作業的處理；保留歷史倉庫，不提供永久刪除。
+          切換預設倉庫不會更改已成立訂單與包裹的歷史收件快照。預設倉、仍有庫存／預留、上架商品或未完成作業者不得強制停用；伺服器會在儲存時重新檢查。停用僅隱藏新選倉目錄，不刪除歷史主檔或快照，不自動替換已選倉。
         </p>
       </Info>
       <Button variant="outline" className={actionClass} onClick={() => setLegacyOpen(value => !value)} aria-expanded={legacyOpen} aria-controls="legacy-assignment">管理員確認並指派 legacy 倉庫</Button>

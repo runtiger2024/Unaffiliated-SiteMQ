@@ -25,7 +25,9 @@ function getSecret(): Uint8Array {
 class SDKServer {
   private parseCookies(cookieHeader: string | undefined): Map<string, string> {
     if (!cookieHeader) return new Map();
-    return new Map(Object.entries(parseCookieHeader(cookieHeader)));
+    return new Map(Object.entries(parseCookieHeader(cookieHeader)).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string"
+    ));
   }
 
   /**

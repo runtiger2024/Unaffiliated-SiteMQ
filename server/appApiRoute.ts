@@ -1,4 +1,7 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
+import { TRPCError } from "@trpc/server";
+import type { User } from "../drizzle/schema";
+import { shipmentCompletionInputSchema } from "../shared/shipmentCompletion";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
 import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByEmail, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
@@ -233,6 +236,31 @@ appApiRouter.get("/api/v1/shipments/:id", async (req, res) => {
     const message = error?.message || "無法載入集運單詳情";
     return fail(res, /不存在/.test(message) ? 404 : 400, /不存在/.test(message) ? "NOT_FOUND" : "BAD_REQUEST", message);
   }
+});
+// Protected by the existing /api/v1 authentication middleware. No client actor/time.
+function completionError(res: import("express").Response, error: unknown) {
+  if (error instanceof TRPCError && error.code !== "INTERNAL_SERVER_ERROR") {
+    const status = error.code === "UNAUTHORIZED" ? 401 : error.code === "FORBIDDEN" ? 403 : error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400;
+    return fail(res, status, error.message || error.code, error.message);
+  }
+  return fail(res, 500, "COMPLETION_UNAVAILABLE", "確認收貨暫時無法驗證，請使用原請求重試");
+}
+appApiRouter.get("/api/v1/shipments/:id/completion", async (req, res) => {
+  const shipmentId = Number(req.params.id);
+  if (!Number.isSafeInteger(shipmentId) || shipmentId < 1) return fail(res, 400, "BAD_REQUEST", "集運單資料無效");
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as unknown as Request & { appUser: User }).appUser, req, res });
+    return ok(res, await caller.completionInfo({ shipmentId }));
+  } catch (error: unknown) { return completionError(res, error); }
+});
+appApiRouter.post("/api/v1/shipments/:id/confirm-complete", async (req, res) => {
+  const shipmentId = Number(req.params.id);
+  const body = shipmentCompletionInputSchema.omit({ shipmentId: true }).safeParse(req.body);
+  if (!Number.isSafeInteger(shipmentId) || shipmentId < 1 || !body.success) return fail(res, 400, "BAD_REQUEST", "確認收貨資料無效");
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as unknown as Request & { appUser: User }).appUser, req, res });
+    return ok(res, await caller.confirmComplete({ shipmentId, ...body.data }));
+  } catch (error: unknown) { return completionError(res, error); }
 });
 appApiRouter.get("/api/v1/payment-info", async (_req, res) => {
   const setting = await getSettingByKey("bank_info");

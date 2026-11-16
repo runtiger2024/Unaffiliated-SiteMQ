@@ -37,6 +37,11 @@ function AdminRolesContent() {
   const utils = trpc.useUtils();
   const { data: roles, isLoading } = trpc.adminRoles.list.useQuery();
 
+  const scopeOptions = trpc.adminRoles.warehouseScopeOptions.useQuery(undefined, { enabled: showDialog });
+  const originalScopes = roles?.find(role => role.id === editItem?.id)?.permissions ?? [];
+  const selectedScopes = editItem?.permissions.filter(p => p.startsWith("warehouse_scope:")) ?? [];
+  const unavailableScopes = selectedScopes.filter(p => !scopeOptions.data?.some(w => p === `warehouse_scope:${w.id}`));
+
   const seedWarehouseRoleMutation = trpc.warehouse.seedWarehouseRole.useMutation({
     onSuccess: (data) => {
       toast.success(data.message);
@@ -103,22 +108,23 @@ function AdminRolesContent() {
     if (!editItem) return;
     const allModules = PERMISSION_GROUPS.flatMap(g => g.modules);
     const allSelected = allModules.every(m => editItem.permissions.includes(m));
-    setEditItem({ ...editItem, permissions: allSelected ? [] : allModules });
+    const otherPermissions = editItem.permissions.filter(p => !allModules.some(module => module === p));
+    setEditItem({ ...editItem, permissions: allSelected ? otherPermissions : [...otherPermissions, ...allModules] });
   };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">角色權限管理</h1>
           <p className="text-muted-foreground">建立管理員角色並分配功能模組存取權限</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={() => seedWarehouseRoleMutation.mutate()}
             disabled={seedWarehouseRoleMutation.isPending}
-            className="gap-2 text-amber-700 border-amber-300 hover:bg-amber-50"
+            className="gap-2 text-primary border-primary/30 hover:bg-primary/10"
           >
             {seedWarehouseRoleMutation.isPending ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -254,9 +260,35 @@ function AdminRolesContent() {
                 </div>
               </div>
 
+              <section aria-label="指定倉庫作業範圍" className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-3">
+                <h4 className="font-medium text-primary flex items-center gap-2"><Warehouse className="h-4 w-4" />指定倉庫作業範圍</h4>
+                <p className="text-sm text-muted-foreground">逐倉授權，不提供所有倉庫或萬用範圍。功能權限全選不會選取或清除倉庫範圍。</p>
+                <p className="text-xs text-muted-foreground">商城貨態需另選「商城訂單管理」；後續入庫／集運作業仍需「掃碼入庫」或「集運單管理」。範圍選擇不會自動增加功能權限。停用倉庫不可新授權，原有範圍可保留或移除。</p>
+                {scopeOptions.isLoading ? <p role="status" className="text-sm text-muted-foreground">正在讀取倉庫範圍…</p> : scopeOptions.error ? (
+                  <div role="alert" className="text-sm text-destructive">倉庫範圍讀取失敗。<Button variant="outline" size="sm" onClick={() => scopeOptions.refetch()}>重試</Button></div>
+                ) : (
+                  <div className="space-y-2">
+                    {!scopeOptions.data?.length && <p className="text-sm text-muted-foreground">目前沒有可設定的倉庫。</p>}
+                    {scopeOptions.data?.map(warehouse => {
+                      const permission = `warehouse_scope:${warehouse.id}`;
+                      const canRetain = originalScopes.includes(permission);
+                      return <label key={warehouse.id} className="flex items-center gap-2 text-sm">
+                        <Checkbox checked={editItem.permissions.includes(permission)} disabled={!warehouse.isActive && !canRetain} onCheckedChange={() => togglePermission(permission)} />
+                        <span>{warehouse.name}（{warehouse.code}／#{warehouse.id}）{!warehouse.isActive && (canRetain ? " — 已停用，原授權可保留" : " — 已停用，不可新授權")}</span>
+                      </label>;
+                    })}
+                    {unavailableScopes.map(permission => <label key={permission} className="flex items-center gap-2 text-sm text-destructive">
+                      <Checkbox checked onCheckedChange={() => togglePermission(permission)} />
+                      <span>{permission} — 倉庫不存在或範圍無效，請移除後儲存</span>
+                    </label>)}
+                  </div>
+                )}
+                {selectedScopes.length === 0 && <p className="text-xs text-muted-foreground">未授予任何指定倉庫作業範圍。</p>}
+              </section>
+
               <DialogFooter>
                 <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                <Button onClick={() => upsertMutation.mutate(editItem)} disabled={upsertMutation.isPending || !editItem.name}>
+                <Button onClick={() => upsertMutation.mutate(editItem)} disabled={upsertMutation.isPending || !editItem.name || (selectedScopes.length > 0 && (scopeOptions.isLoading || !!scopeOptions.error || unavailableScopes.length > 0))}>
                   {upsertMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
                   {editItem.id ? "更新" : "建立"}
                 </Button>

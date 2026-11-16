@@ -7,12 +7,16 @@ import { listProducts, publicProduct } from "./services/mallQueries";
 import type { TrpcContext } from "./_core/context";
 
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as typeof import("node:sqlite");
-const seams = vi.hoisted(() => ({ getDb: vi.fn(), withTransaction: vi.fn() }));
+const seams = vi.hoisted(() => ({
+  getDb: vi.fn<() => Promise<unknown>>(() => { throw new Error("CATALOG_DB_MOCK_NOT_CONFIGURED"); }),
+  withTransaction: vi.fn<() => never>(() => { throw new Error("OFFLINE_MUTATION_FORBIDDEN"); }),
+  mutation: () => { throw new Error("OFFLINE_MUTATION_FORBIDDEN"); },
+}));
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => seams);
 // Catalog queries must never load a production provider or invoke a mutation.
-vi.mock("./services/mallCommerce", () => ({ addCart: vi.fn(), updateCart: vi.fn(), removeCart: vi.fn(), checkout: vi.fn() }));
-vi.mock("./services/mallPayments", () => ({ submitPaymentProof: vi.fn(), acceptExtraCharge: vi.fn() }));
-vi.mock("./services/mallReturns", () => ({ cancel: vi.fn() }));
+vi.mock("./services/mallCommerce", () => ({ addCart: seams.mutation, updateCart: seams.mutation, removeCart: seams.mutation, checkout: seams.mutation }));
+vi.mock("./services/mallPayments", () => ({ submitPaymentProof: seams.mutation, acceptExtraCharge: seams.mutation }));
+vi.mock("./services/mallReturns", () => ({ cancel: seams.mutation }));
 
 type QueryCall = { sql: string; params: unknown[] };
 /** Real Drizzle PG SQL is executed, not interpreted using a hand-built filter or
@@ -30,7 +34,7 @@ class OfflineSqlClient {
         revision INTEGER, createdAt TEXT, updatedAt TEXT
       );
       CREATE TABLE mall_products (
-        id INTEGER PRIMARY KEY, name TEXT, description TEXT, imageUrls TEXT,
+        id INTEGER PRIMARY KEY, name TEXT, description TEXT, youtubeUrl TEXT, imageUrls TEXT,
         warehouseId INTEGER, isActive INTEGER, sortOrder INTEGER, revision INTEGER,
         createdAt TEXT, updatedAt TEXT
       );
@@ -42,6 +46,7 @@ class OfflineSqlClient {
         preorderReserved INTEGER, leadTimeDays INTEGER, batchKey TEXT,
         isActive INTEGER, revision INTEGER, createdAt TEXT, updatedAt TEXT
       );
+      CREATE TABLE mall_promotions (id INTEGER PRIMARY KEY, skuId INTEGER, deliveryMode TEXT, type TEXT, value TEXT, startsAt TEXT, endsAt TEXT, isEnabled INTEGER, revision INTEGER, createdBy INTEGER, updatedBy INTEGER, reason TEXT, createdAt TEXT, updatedAt TEXT);
       CREATE TABLE mall_settings (
         id INTEGER PRIMARY KEY, enabled INTEGER, paymentWindowHours INTEGER,
         notices TEXT, revision INTEGER, updatedAt TEXT, updatedBy INTEGER
@@ -52,7 +57,14 @@ class OfflineSqlClient {
     const text = typeof config === "string" ? config : config.text;
     if (!/^select\b/i.test(text.trim())) throw new Error("OFFLINE_MUTATION_FORBIDDEN");
     this.calls.push({ sql: text, params });
-    const adapted = text.replace(/\bilike\b/gi, "like").replace(/\$(\d+)/g, "?$1");
+    let adapted = text.replace(/\bilike\b/gi, "like").replace(/::timestamptz/g, "");
+    // No promotions are seeded by this legacy catalog suite. Retain actual generated
+    // correlated SQL and exact integer cents; reject unknown CASEs rather than SQLite REAL.
+    if (this.sqlite.prepare("SELECT id FROM mall_promotions LIMIT 1").get()) throw new Error("UNMOCKED_CATALOG_PROMOTION_FIXTURE");
+    if (/float|double|real/i.test(text)) throw new Error("INEXACT_CATALOG_SQL_FORBIDDEN");
+    adapted = adapted.replace(/case\s+when "mall_promotions"\."type" = 'DIRECT_PRICE' then "mall_promotions"\."value"\s+when "mall_promotions"\."type" = 'AMOUNT_OFF' then ("mall_skus"\."(?:warehousePrice|directPrice)") - "mall_promotions"\."value"\s+when "mall_promotions"\."type" = 'PERCENT_OFF' then round\(\1 \* \(100 - "mall_promotions"\."value"\) \/ 100, 2\)\s+end/g, '$1');
+    if (/\bcase\b|\bround\b|::/i.test(adapted)) throw new Error("UNMOCKED_CATALOG_PRICE_SQL");
+    adapted = adapted.replace(/\$(\d+)/g, "?$1");
     const statement = this.sqlite.prepare(adapted);
     const bindings = Object.fromEntries(params.map((p, i) => [String(i + 1), typeof p === "boolean" ? Number(p) : p]));
     const rows = statement.all(bindings as Record<string, string | number | null>);
@@ -191,10 +203,14 @@ describe("V395 catalog real generated SQL, offline execution", () => {
     const data = client.calls.find(c => c.sql.includes('from "mall_products"') && c.sql.includes(" order by "))!;
     const total = client.calls.find(c => c.sql.startsWith("select count(*)"))!;
     expect(data.sql).toMatch(/exists \(select.*"mall_skus"/);
-    expect(data.sql).toContain('min("mall_skus"."warehousePrice")');
+    expect(data.sql).toContain("min(coalesce((select case");
+    expect(data.sql).toContain('"mall_promotions"."deliveryMode"');
+    expect(data.sql).toContain('"mall_skus"."warehousePrice"');
     expect(data.sql).toContain('"mall_skus"."isActive" = true');
     expect(data.sql).toContain("asc nulls last");
-    expect(data.sql).not.toMatch(/float|double|real|coalesce/i);
+    expect(data.sql).not.toMatch(/float|double|real/i);
+    expect(data.sql).toContain('), "mall_skus"."warehousePrice"))');
+    expect(data.sql).not.toMatch(/coalesce\([\s\S]*,\s*0\)/i);
     const dataFilter = data.sql.slice(data.sql.indexOf(" where "), data.sql.indexOf(" order by "));
     expect(total.sql.slice(total.sql.indexOf(" where "))).toBe(dataFilter);
     expect(data.sql.indexOf(" order by ")).toBeLessThan(data.sql.indexOf(" limit "));

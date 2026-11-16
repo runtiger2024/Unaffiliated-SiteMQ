@@ -4027,3 +4027,43 @@
 - [x] 公開production OTA0.1.0群組b2268250-ca1d-437b-bcdc-b25fbc46e357、0.1.1群組b42875bd-77c3-43ec-8342-19cf38b5332c，iOS／Android四更新完成。各遠端runtime／platform／非rollback与實際protocol1 channel manifest ID／SHA256／assetkey對上本次EAS Hermes，正式API／stagingfalse已編譯，來源0.1.1/appVersion精確還原，production channel未暫停且只映射production，原生bundle無QA token／stub。
 - [x] 完整發布紀錄回寫docs/V395_PRODUCTION_RELEASE_2026-11-16.md；保留原商城營運開關，不執行外部維護排程或變更Android管理端。
 - [ ] 正式OTA後iPhone／Android實際裝置驗收。
+
+## V396 公開App會員風格主頁／共用圖示導覽／簡潔頁首（2026-11-16）
+
+- [x] 首頁、包裹、試算、通知中心使用會員同款卡片／選單／收摺與既有字級／間距；只收摺輔助說明，主要操作、待補件、費率警語／結果與未讀保持可見。
+- [x] 商城真正共用PiggyBottomNav，同五分頁順序／Ionicons／22px圖示／14px標籤／64px項目／safeArea及selected與商城關閉／既有訂單gate，僅局部暖色。商城鈴鐺暖黃深棕、紅badge邊色對應當頁背景，完整未讀與登入／導頁不改。
+- [x] 共用品牌列移除top重複title／subtitle，保留品牌／logo／鈴鐺／right與必要返回；各頁內容唯一上下文保留。
+- [x] 首頁常用服務前置、服務進度卡片與公告重開；包裹FlatList分頁／刷新／鎖與去重、V395獨立倉庫降級／重試／同倉與來源補件；通知focus／scope／await及連點guard、成功標讀refresh後才導航均回歸。
+- [x] 試算多分箱草稿收摺保留、手選／自動與版本guard、PDF入口前置；未改費率／API／PDF內容，不新增原本不存在的App結果直接預報能力。
+- [x] 公開App完整53檔647項、tsc --noEmit及diff通過。四個歷史fixture對齊，未刪／skip／排除測試或放寬守衛；新測試型別精確修正。
+- [x] 15項實際Expo web相容UI／99API全攔截，320／390／430px圖示與觸控／無溢出；390×600規格／購物車／結帳固定動作與導覽可見。真導覽點擊、多箱草稿收摺／手選報價、通知503不跳與成功包裹詳情、倉庫503降級過；0正式API／寫入，非實機／原生鍵盤測試。
+- [x] 四組runtime0.1.0／0.1.1 iOS+Android本機Hermes通過，正式API／stagingfalse、無合成token／QA stub；app.json位元組還原0.1.1/appVersion，暫時Metro配置移除、App web服務停止。
+- [x] docs/V396_PUBLIC_APP_MEMBER_STYLE_CHROME_AND_PAGE_POLISH_2026-11-16.md與reports/v396證據／9個核心指紋保存；採refs/manus-checkpoints/v396-local-validated不推送本機快照，避免觸發Render。
+- [x] 使用者21:50另行明確授權V396公開client雙runtime iOS+Android production OTA，21:56兩組發布／四平台manifest核對完成。0.1.0群組546b8178-02b2-47d1-a7ef-9277f31788d1、0.1.1群組95e65f74-5ad5-458c-bca3-4695652642c7；四更新production／正確平台與runtime／非rollback，實際channel ID／SHA256／assetkey與本次EAS Hermes相符，無QA標記。
+- [x] 發布前85來源與驗收快照相同；21:57發布後channel未暫停且僅映射production，app.json原始位元組還原0.1.1/appVersion，核心指紋與diff不變，正式API health200／production。未Render／migration／管理端OTA／APK/AAB／商店提交／付費Cron或資源。
+- [x] docs/V396_PRODUCTION_OTA_RELEASE_2026-11-16.md與todo回寫，發布紀錄另存refs/manus-checkpoints/v396-production-release-record不推送本機checkpoint；不呼叫會觸發Render的WebDev工具。
+- [ ] 正式OTA後iPhone／Android、大字體與原生鍵盤實機驗收。
+
+## V397 商城活動／成本／批量／FS／發票／收貨（2026-11-17，尚未正式發布）
+
+- [x] 已確認FS＋台灣年月日時分＋流水，其他折扣／成本幣別／發票商品品名及收貨門檻依使用者確認；不改LH或舊訂單、不恢復採購退款。
+- [x] 各SKU送倉／直送獨立三種活動折扣、期間、原價與活動價，精確價格確認與成交快照；唯一子集合安全結帳。
+- [x] 側欄新增倉庫明確入口，停用倉客戶新交易隱藏，歷史倉與停用依賴防護。
+- [x] 客戶／授權工作人員收貨完成、真送達＋核款＋來源證據、首次actor/time與DB不可變防護；匿名化不改歸戶。
+- [x] 首頁每次focus重評公告，通常關閉返回再彈、72小時排除、圖片及無障礙按鈕。
+- [x] 五格SKU私有成本／幣別匯率／NULL區別與精確估算，不洩露客戶API或覆蓋售價。
+- [x] 產品列內編輯與多選批量、預覽二次確認、全批CAS／庫存差額／idempotency。
+- [x] 雙端圖片放大縮小還原換圖、安全YouTube連結；純送倉免台灣收件、會員指定倉、直送仍必填。
+- [x] 企業8碼＋抬頭紅粗必要提示、2,000字備註及網站／管理App完整查看。
+- [x] 核款後交易外商品自動開票、原意圖同key恢復查詢、官方作廢與原日期、費用／金額不可靠時財務確認。
+- [x] 商品逐件已下單→製作→中國派送→到倉，直送獨立分支；物流倉到達不同實際掃碼與台灣收貨。
+- [x] V396鵝黃／卡片／五圖示鈴鐺風格保留；清除結帳客戶工程快照文字。
+- [x] 最終網站54檔1224項、商城5檔151項、公開App57檔742項、管理Node33項及三端TS／web production build／diff通過；最後角色手機換行再測35項與標準build，不宣稱所有歷史測試或實機全綠。
+- [x] 真本機PG15項／11個命名checkpoint通過，交易fixture全回滾、合成FS兩連線並發精確清理；不接正式DB/provider。
+- [x] 全API攔截網站10組／89RPC、App8組／86API通過；新增430px角色倉勾選、全選保持範圍及停用不可新授，公告focus／三天Snooze與390×600固定區過。無正式API／寫入，不是原生實機。
+- [x] 獨立複核原P1已解除，明示歷史PII／全服務in-flight撤銷／真provider與實機限制。
+- [x] 指定倉作業範圍角色UI／canonical正整數／既存啟用倉驗證及35項回歸完成，原已授停用倉可保留／移除，無wildcard或自動增加職務，不提升正式帳號。
+- [x] 最終四組公開Hermes與管理端Android本機Hermes、正式API／stagingfalse／來源0.1.1/appVersion精確還原／無QA標記；暫時Metro已移除，三端來源refs/manus-checkpoints/v397-local-validated不推送checkpoint，未呼叫Render自動部署工具。
+- [ ] 另取得V397正式追加migration、Render及公開client雙runtime iOS＋Android production OTA授權。
+- [ ] Android管理端商城唯讀與完成功能production-internal OTA另列授權；不建APK/AAB/商店binary、不新增Cron或付費資源。
+- [ ] 正式既有發票商家／職務與倉範圍配置及iPhone/Android實機smoke；外部維護排程另確認。

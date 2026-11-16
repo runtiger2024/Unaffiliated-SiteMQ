@@ -37,7 +37,7 @@ export const mallRouter = router({
     ),
   cart: protectedProcedure
     .input(mallInputs.cart)
-    .query(async ({ ctx }) => query.readCart(await database(), ctx.user.id)),
+    .query(async ({ ctx, input }) => query.readCart(await database(), ctx.user.id, input)),
   addCart: protectedProcedure
     .input(mallInputs.addCart)
     .mutation(({ ctx, input }) => commerce.addCart(ctx.user.id, input)),

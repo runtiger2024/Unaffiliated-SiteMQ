@@ -58,7 +58,7 @@ import {
   updateShipment,
 } from "../../db";
 import { logger } from "../../utils/logger";
-import { issueMallInvoice } from "../../services/mallInvoice";
+import { issueMallInvoice, retryMallInvoiceSameKey, markMallInvoiceNotSent } from "../../services/mallInvoice";
 import { isMallInvoiceKey, mallOrderIdFromKey, voidMallInvoice, allowanceMallInvoice, mallInvoiceFinanceState } from "../../services/mallInvoiceAdjustments";
 
 export const financeRouter = router({
@@ -379,6 +379,7 @@ export const financeRouter = router({
           items: z.array(
             z.object({
               description: z.string().min(1).max(256),
+              sourceLineIndex: z.number().int().nonnegative().optional(),
               quantity: z.number().finite().positive().max(10_000),
               unitPrice: z.number().finite().positive().max(10_000_000),
               amount: z.number().finite().positive().max(100_000_000),
@@ -437,6 +438,12 @@ export const financeRouter = router({
         return { success: true, allowanceNumber: getAllowanceNumber(result) };
       }),
 
+    retryMallSameKey: adminProcedure
+      .input(z.object({ orderId: z.number().int().positive(), expectedRevision: z.number().int().positive(), expectedIntentRevision: z.number().int().positive(), reason: z.string().trim().min(1).max(1000) }).strict())
+      .mutation(({ ctx, input }) => retryMallInvoiceSameKey(ctx.user.id, input)),
+    markMallNotSent: adminProcedure
+      .input(z.object({ orderId: z.number().int().positive(), expectedIntentRevision: z.number().int().positive(), reason: z.string().trim().min(1).max(1000) }).strict())
+      .mutation(({ ctx, input }) => markMallInvoiceNotSent(ctx.user.id, input)),
     retry: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ input, ctx }) => {

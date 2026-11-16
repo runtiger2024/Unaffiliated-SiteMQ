@@ -34,6 +34,7 @@ import {
   Photo,
   panelClass,
 } from "./components";
+import { ItemProgress, Price } from "./v397";
 import {
   currentQuote,
   dateText,
@@ -298,6 +299,9 @@ export function FulfillmentGroup({
         </h3>
         <Badge variant="outline">{fulfillmentLabel[group.status]}</Badge>
       </div>
+      {group.progress === "MIXED" && (
+        <Notice>各品項進度不同，請以下方逐品項貨態為準。</Notice>
+      )}
       <p className="text-sm">
         指定倉庫：{group.warehouseSnapshot.name}（{group.warehouseSnapshot.code}
         ）
@@ -334,21 +338,21 @@ export function FulfillmentGroup({
                 {skuText(item.snapshot)}
               </p>
               <p className="text-sm">
-                {item.quantity} 件 × {money(item.unitPrice)}
+                {item.quantity} 件 ×{" "}
+                <Price
+                  amount={item.unitPrice}
+                  pricing={item.snapshot.pricing}
+                />
               </p>
               <p className="mall-price font-medium">{money(item.lineTotal)}</p>
-              <p className="text-sm text-muted-foreground">
-                {item.fulfilledAt
-                  ? `已出貨：${dateText(item.fulfilledAt)}`
-                  : "待安排出貨"}
-              </p>
+              <ItemProgress item={item} />
               <p className="break-words text-sm">
                 物流商：{item.carrier || "未提供"}
               </p>
               <p className="break-all text-sm select-text">
                 物流單號：{item.trackingNumber || "未提供"}
               </p>
-              {item.packageId && (
+              {item.deliveryMode === "WAREHOUSE" && item.packageId && (
                 <Link
                   href="/dashboard/packages"
                   className="inline-flex min-h-11 items-center text-sm text-primary underline"
@@ -362,10 +366,19 @@ export function FulfillmentGroup({
       </div>
       {group.deliveryMode === "WAREHOUSE" ? (
         <Notice>
-          商品有物流單號後可在會員包裹查看預報，實際到倉後安排集運。後續集運費另計。
+          送倉配送，無台灣收件資料。中國到倉、實際掃碼入庫與台灣收貨完成是不同事實；後續集運費另計。
         </Notice>
       ) : (
         <>
+          {group.recipientSnapshot ? (
+            <div className="text-sm">
+              <p>直送收件人：{group.recipientSnapshot.name}</p>
+              <p>{group.recipientSnapshot.phone}</p>
+              <p>{group.recipientSnapshot.address}</p>
+            </div>
+          ) : (
+            <Notice warning>直送收件快照未提供，請聯絡客服確認。</Notice>
+          )}
           <Notice warning>{extraLabel[group.extraChargeStatus]}</Notice>
           {quote ? (
             <div className="space-y-3 rounded-xl border p-4">
@@ -695,16 +708,25 @@ function OrderContent({ id }: { id: number }) {
       </section>
       <div className="grid items-start gap-4 md:grid-cols-2">
         <section className={`${panelClass} space-y-3`}>
-          <h2 className="text-xl font-semibold">收件資料</h2>
-          <p>{data.recipientSnapshot.name}</p>
-          <p>{data.recipientSnapshot.phone}</p>
-          <p className="break-words leading-relaxed">
-            {data.recipientSnapshot.address}
-          </p>
-          {data.customerNote && (
-            <p className="whitespace-pre-wrap break-words text-sm">
-              訂單備註：{data.customerNote}
+          <h2 className="text-xl font-semibold">會員與收件資料</h2>
+          {data.memberSnapshot && (
+            <p>
+              會員：{data.memberSnapshot.name || "姓名未提供"} ·{" "}
+              {data.memberSnapshot.memberNo || "RP 號未提供"}（成立時快照）
             </p>
+          )}
+          {data.recipientSnapshot ? (
+            <>
+              <p>{data.recipientSnapshot.name}</p>
+              <p>{data.recipientSnapshot.phone}</p>
+              <p className="break-words leading-relaxed">
+                {data.recipientSnapshot.address}
+              </p>
+            </>
+          ) : data.groups.some(group => group.deliveryMode === "DIRECT_TW") ? (
+            <p>直送收件快照未提供，請聯絡客服確認。</p>
+          ) : (
+            <p>送倉配送，無台灣收件資料；指定倉詳見各配送組。</p>
           )}
         </section>
         <section className={`${panelClass} space-y-3`}>
@@ -719,6 +741,9 @@ function OrderContent({ id }: { id: number }) {
           {data.invoiceSnapshot.invoiceTitle && (
             <p>抬頭：{data.invoiceSnapshot.invoiceTitle}</p>
           )}
+          {data.invoiceSnapshot.buyerName && (
+            <p>發票買方姓名：{data.invoiceSnapshot.buyerName}</p>
+          )}
           {data.invoiceSnapshot.email && (
             <p className="break-all">Email：{data.invoiceSnapshot.email}</p>
           )}
@@ -732,6 +757,15 @@ function OrderContent({ id }: { id: number }) {
           )}
         </section>
       </div>
+      {data.customerNote && (
+        <section className={`${panelClass} mall-customer-note space-y-2`}>
+          <h2 className="text-xl font-semibold">訂單備註</h2>
+          <p className="whitespace-pre-wrap break-words">{data.customerNote}</p>
+          <p className="text-sm text-muted-foreground">
+            成立時備註，無法編輯。
+          </p>
+        </section>
+      )}
       <OrderActions order={data} refresh={refresh} />
       {data.events.length > 0 && (
         <section className={`${panelClass} space-y-4`}>
