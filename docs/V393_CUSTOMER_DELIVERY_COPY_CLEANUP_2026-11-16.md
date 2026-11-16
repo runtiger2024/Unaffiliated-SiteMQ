@@ -1,7 +1,7 @@
 # V393 客戶端偏遠派送文案清理
 
 日期：2026-11-16  
-狀態：程式修正與驗證完成；2026-11-16 13:00取得V393 Render與公開client雙runtime iOS＋Android production OTA授權，待執行及遠端核對；不变更正式設定。
+狀態：已依2026-11-16 13:00本次授權完成V393 Render及公開client雙runtime iOS＋Android production OTA，正式畫面／manifest／Hermes核對通過；正式費率設定未變。
 
 ## 問題與修正原則
 
@@ -53,4 +53,21 @@
 
 13:00授權前未寫入正式偏遠設定、未部署 Render、未發布公開／管理端 OTA、未 migration、未建立 APK/AAB 或提交商店 binary；先保存不推送main的本機checkpoint，避免未授權autoDeploy。
 
-使用者已於2026-11-16 13:00明確確認V393 Render與公開client runtime0.1.0／0.1.1 iOS＋Android production OTA；不變更130郵碼、21規則或其價格，不包含Android管理端OTA、新APK、migration或商店提交。執行後回寫實際部署／OTA識別碼與核對結果。
+使用者已於2026-11-16 13:00明確確認V393 Render與公開client runtime0.1.0／0.1.1 iOS＋Android production OTA，以下均已執行及核對；不變更130郵碼、21規則或其價格，不包含Android管理端OTA、新APK、migration或商店提交。
+
+## 正式發布結果
+
+網站checkpoint `758bd567643684f34d13fce2f8e47b2ea83dcbbb` 由既有main autoDeploy部署為 `dep-dbt8tpm7bikc73fsvlh0`，`2026-11-16T05:06:11.616331Z` 完成live。
+
+正式網站430px實際資料驗收三項通過：三芝2,000起／地區與全文免責保留且內部來源不顯示；陽明山手選保留客服確認、不顯示原備註；獨立Quote手選金山4,500價格與正常文案。沒有建立報價或提交設定，沒有pageerror。正式首頁、dashboard、API health均200／production，部署後error等級應用日誌無記錄。
+
+| Runtime | 平台 | OTA群組 | Update ID |
+|---|---|---|---|
+| 0.1.0 | iOS | `41a3e450-2aed-4532-8932-7823e3d6c735` | `01a1e2c2-0afc-73b8-b52f-08e6f9135e37` |
+| 0.1.0 | Android | `41a3e450-2aed-4532-8932-7823e3d6c735` | `01a1e2c2-0afc-7c1b-8bda-ade0cd6f3c4f` |
+| 0.1.1 | iOS | `2a6d2926-b32b-4c89-a8ba-13a4c157fb3d` | `01a1e2c3-9790-71ad-85fb-b6d36e4356a3` |
+| 0.1.1 | Android | `2a6d2926-b32b-4c89-a8ba-13a4c157fb3d` | `01a1e2c3-9790-73e7-8a5c-ae36cf6bdd26` |
+
+四個更新遠端核對均為production、正確runtime／平台、非rollback。production channel Active且只映射production分支；各runtime／平台實際protocol1 manifest的update ID、SHA-256及asset key均對上本次EAS匯出Hermes。正式API與staging=false環境變數已編譯；來源app.json version0.1.1／appVersion已還原，發布後TypeScript與diff check通過。
+
+發布前後完整公開calculator.config相等，revision仍為 `7c5905833551af28d60bb5af09749397e34cebbde3bd73b63fb1204df63bfe7f`，本次沒有設定寫入；保留後台原label／來源資料。本機驗證與正式畫面證據、精簡發布摘要保存於 `/home/ubuntu/reports/v393-customer-copy/`，不包含憑證或臨時簽名下載網址。

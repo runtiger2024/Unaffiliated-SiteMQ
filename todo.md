@@ -3978,4 +3978,6 @@
 - [x] 本機430px隔離fixture四流程通過且無設定／報價寫入；完成客戶費率預覽、`docs/V393_CUSTOMER_DELIVERY_COPY_CLEANUP_2026-11-16.md`與不推送main的本機checkpoint。
 - [x] 正式只讀仍8群組／130碼／21規則及原價格，revision `7c5905833551af28d60bb5af09749397e34cebbde3bd73b63fb1204df63bfe7f`；V393未部署Render、OTA、正式設定寫入、migration或商店binary。
 - [x] 2026-11-16 13:00使用者另確認V393 Render及公開client雙runtime iOS＋Android production OTA；不含正式費率設定寫入、管理端OTA、新APK/AAB、migration或商店提交。
-- [ ] 完成已授權Render live／健康／文案資產驗證，依序發布兩組公開OTA並核對production channel manifest／Hermes hash後回寫最終紀錄。
+- [x] V393 checkpoint `758bd567643684f34d13fce2f8e47b2ea83dcbbb` autoDeploy為 `dep-dbt8tpm7bikc73fsvlh0` 已live；正式430px三芝／待確認手選／Quote三流程通過，首頁／dashboard／API health200 production，error應用日誌無。完整公開config發布前後相等，無正式設定寫入。
+- [x] 公開production OTA0.1.0 group `41a3e450-2aed-4532-8932-7823e3d6c735`（iOS `01a1e2c2-0afc-73b8-b52f-08e6f9135e37`、Android `01a1e2c2-0afc-7c1b-8bda-ade0cd6f3c4f`）；0.1.1 group `2a6d2926-b32b-4c89-a8ba-13a4c157fb3d`（iOS `01a1e2c3-9790-71ad-85fb-b6d36e4356a3`、Android `01a1e2c3-9790-73e7-8a5c-ae36cf6bdd26`）均已發布。
+- [x] 四個遠端production更新非rollback、正確runtime/platform；實際protocol1 channel manifest ID／SHA256／assetkey與EAS Hermes匹配、正式API／stagingfalse已編譯，channelActive只映射production；來源0.1.1還原後TS／diff通過。發布文件與精簡證據已回寫，不含新商店binary、管理端OTA或migration。
