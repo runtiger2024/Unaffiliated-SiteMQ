@@ -4058,12 +4058,14 @@
 - [x] 核款後交易外商品自動開票、原意圖同key恢復查詢、官方作廢與原日期、費用／金額不可靠時財務確認。
 - [x] 商品逐件已下單→製作→中國派送→到倉，直送獨立分支；物流倉到達不同實際掃碼與台灣收貨。
 - [x] V396鵝黃／卡片／五圖示鈴鐺風格保留；清除結帳客戶工程快照文字。
-- [x] 最終網站54檔1224項、商城5檔151項、公開App57檔742項、管理Node33項及三端TS／web production build／diff通過；最後角色手機換行再測35項與標準build，不宣稱所有歷史測試或實機全綠。
+- [x] 每日588最終網站55檔1246項＋文案2項、商城5檔151項、公開App57檔742項、管理Node33項及三端TS／web production build／diff通過；最後角色手機換行再測35項與標準build，不宣稱所有歷史測試或實機全綠。
 - [x] 真本機PG15項／11個命名checkpoint通過，交易fixture全回滾、合成FS兩連線並發精確清理；不接正式DB/provider。
 - [x] 全API攔截網站10組／89RPC、App8組／86API通過；新增430px角色倉勾選、全選保持範圍及停用不可新授，公告focus／三天Snooze與390×600固定區過。無正式API／寫入，不是原生實機。
 - [x] 獨立複核原P1已解除，明示歷史PII／全服務in-flight撤銷／真provider與實機限制。
 - [x] 指定倉作業範圍角色UI／canonical正整數／既存啟用倉驗證及35項回歸完成，原已授停用倉可保留／移除，無wildcard或自動增加職務，不提升正式帳號。
-- [x] 最終四組公開Hermes與管理端Android本機Hermes、正式API／stagingfalse／來源0.1.1/appVersion精確還原／無QA標記；暫時Metro已移除，三端來源refs/manus-checkpoints/v397-local-validated不推送checkpoint，未呼叫Render自動部署工具。
-- [ ] 另取得V397正式追加migration、Render及公開client雙runtime iOS＋Android production OTA授權。
+- [x] 最終四組公開Hermes與管理端Android本機Hermes、正式API／stagingfalse／來源0.1.1/appVersion精確還原／無QA標記；暫時Metro已移除，發布前保存三端refs/manus-checkpoints/v397-local-validated不推送checkpoint；01:39另獲正式授權後才觸發Render。
+- [x] 使用者01:39指定FS台灣每日588起號並明確授權發布；01:59正式追加migration與舊值／編號／設定保全過。首版e18295e6與客戶文案修正版c4bab8ab已Render live，後者02:10:34；正式GET資源SHA256／設定不變、真商品430／1440px UI與無工程文案過。
+- [x] 公開production OTA0.1.0群組585956c4-b5a9-4a68-a6f2-2baf6baa5a60、0.1.1群組548ade79-f043-4682-9b17-94c94360537f，iOS+Android四更新遠端runtime／平台／非rollback及實際manifest ID／SHA256／assetkey對EAS Hermes均過。02:30channel未暫停、唯一production，正式API／stagingfalse、來源0.1.1/appVersion精確還原／99指紋不漂移、無QA配置；未管理端OTA／binary。
+- [x] docs/V397_PRODUCTION_RELEASE_DAILY_FS_588_2026-11-17.md與todo回寫；只發布紀錄保存最終checkpoint，不新增費率／商品／角色／發票操作或migration。
 - [ ] Android管理端商城唯讀與完成功能production-internal OTA另列授權；不建APK/AAB/商店binary、不新增Cron或付費資源。
 - [ ] 正式既有發票商家／職務與倉範圍配置及iPhone/Android實機smoke；外部維護排程另確認。
