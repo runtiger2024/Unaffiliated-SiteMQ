@@ -1,5 +1,6 @@
 import { MapPin, AlertTriangle, Ship, Mountain, CheckCircle2 } from "lucide-react";
 import { isRemoteResultUsable } from "@shared/remoteDeliveryConfig";
+import { customerDeliveryArea, customerDeliveryConfirmation } from "@shared/remoteDeliveryCustomerCopy";
 import { RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
 
 interface RemoteAreaBadgeProps {
@@ -25,7 +26,7 @@ const LEVEL_CONFIG = {
 };
 
 export function RemoteAreaBadge(props: RemoteAreaBadgeProps) {
-  const { level, label, fee, matchedCity, matchedDistrict, confidence, compact = false } = props;
+  const { level, fee, matchedCity, matchedDistrict, confidence, compact = false } = props;
   // Existing consumers may omit matchMethod; confidence remains a necessary legacy guard.
   const usable = isRemoteResultUsable({ ...props, matchMethod: props.matchMethod ?? (confidence === "low" ? "none" : "address_parse") })
     && Number.isFinite(fee) && fee >= 0;
@@ -37,11 +38,10 @@ export function RemoteAreaBadge(props: RemoteAreaBadgeProps) {
         <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
         <div className="min-w-0 flex-1">
           <p className={compact ? "text-sm font-medium leading-6" : "text-base font-semibold leading-6"}>
-            {usable ? label : "派送費尚未確認，請補充地址或手動選擇地區"}
-            {usable && <span className="ml-2 font-mono text-sm">參考 NT${fee.toLocaleString()}/CBM</span>}
+            {usable ? fee > 0 ? `偏遠地區派送費 NT$${fee.toLocaleString()}／方起` : "一般地區，無偏遠加收" : "派送費尚未確認"}
           </p>
-          {(matchedCity || matchedDistrict) && <p className="mt-1 text-sm">辨識地區：{matchedCity || ""}{matchedDistrict || ""}{!usable && "（費率需確認）"}</p>}
-          {!usable && props.reason && <p className="mt-1 text-sm leading-6">{props.reason}</p>}
+          {(matchedCity || matchedDistrict) && <p className="mt-1 text-sm">派送地區：{customerDeliveryArea({ matchedCity, matchedDistrict })}</p>}
+          {!usable && <p className="mt-1 text-sm leading-6">{customerDeliveryConfirmation()}</p>}
         </div>
       </div>
       <RemoteDeliveryNotice />

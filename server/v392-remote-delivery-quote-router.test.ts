@@ -101,7 +101,7 @@ for (const mode of modes) {
     it.each(["auto", "manual"] as const)("stale %s revision prevents both quote and usage writes", async source => {
       const selection = source === "manual" ? manual() : auto();
       selection.expectedRevision = "0".repeat(64);
-      await expect(caller()[mode]({ items: [item], remoteSelection: selection })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("重新載入") });
+      await expect(caller()[mode]({ items: [item], remoteSelection: selection })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("重新確認派送地區") });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
       expect(state.selects).toBe(1);

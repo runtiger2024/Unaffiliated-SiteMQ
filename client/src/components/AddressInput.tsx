@@ -57,7 +57,7 @@ export function AddressInput({ defaultAddress = "", onAddressChange, onRemoteDet
   const selectedZipCode = districts?.find(d => d.district === selectedDistrict)?.zipCode || "";
   const remoteStatus = showRemoteBadge && (
     <div id={`${id}-status`} className="space-y-2" aria-live="polite" role="status">
-      {detection.detecting ? <p className="text-sm leading-6">正在判別地址，派送費尚未確認。</p> : detection.error ? <p className="text-sm leading-6 text-amber-800">地址判別失敗，請重新輸入或由客服確認派送費；不是確認免收。</p> : !remoteResult && address ? <p className="text-sm leading-6">派送費尚未確認，請補充縣市區域或郵遞區號。</p> : null}
+      {detection.detecting ? <p className="text-sm leading-6">正在判別地址，派送費尚未確認。</p> : detection.error ? <p className="text-sm leading-6 text-amber-800">暫時無法確認派送費，請重新輸入地址或聯絡客服。</p> : !remoteResult && address ? <p className="text-sm leading-6">派送費尚未確認，請補充縣市區域或郵遞區號。</p> : null}
       {remoteResult ? <RemoteAreaBadge {...remoteResult} /> : <RemoteDeliveryNotice />}
     </div>
   );

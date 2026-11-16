@@ -5,6 +5,7 @@ import {
   type RemoteDeliveryConfig,
   type RemoteDeliveryOption,
 } from "@shared/remoteDeliveryConfig";
+import { CUSTOMER_DELIVERY_RELOAD_MESSAGE, customerDeliveryArea, customerDeliveryConfirmation, customerDeliveryLabel } from "@shared/remoteDeliveryCustomerCopy";
 
 /** Only the canonical config is a valid source; loading/missing data is not free delivery. */
 export function readPublicRemoteConfig(value: unknown): RemoteDeliveryConfig | null {
@@ -45,18 +46,18 @@ export function resolveDeliveryDecision(
   if (manualId !== null) {
     const option = options.find(option => option.id === manualId);
     if (option?.requiresConfirmation) {
-      return { status: "unknown", source: null, fee: null, label: `${option.areaName}：${option.note || "此細地址範圍須由客服確認，請勿視為免費或已確認派送費。"}` };
+      return { status: "unknown", source: null, fee: null, label: customerDeliveryConfirmation(option.areaName) };
     }
     if (option && Number.isFinite(option.fee) && option.fee >= 0) {
-      return { status: "ready", source: "manual", fee: option.fee, label: option.areaName, optionId: option.id };
+      return { status: "ready", source: "manual", fee: option.fee, label: customerDeliveryLabel(option.areaName), optionId: option.id };
     }
-    return { status: "unknown", source: null, fee: null, label: "所選地區設定已變更，請重新選擇" };
+    return { status: "unknown", source: null, fee: null, label: CUSTOMER_DELIVERY_RELOAD_MESSAGE };
   }
-  const result = automatic as { fee?: number; label?: string } | null;
+  const result = automatic as { fee?: number; label?: string; areaName?: string; matchedCity?: string | null; matchedDistrict?: string | null } | null;
   if (options.length > 0 && isRemoteResultUsable(result) && typeof result?.fee === "number" && Number.isFinite(result.fee) && result.fee >= 0) {
-    return { status: "ready", source: "automatic", fee: result.fee, label: result.label || "自動判別地區" };
+    return { status: "ready", source: "automatic", fee: result.fee, label: customerDeliveryArea(result) };
   }
-  return { status: "unknown", source: null, fee: null, label: "派送費尚未確認，請補充地址或手動選擇地區" };
+  return { status: "unknown", source: null, fee: null, label: customerDeliveryConfirmation() };
 }
 
 /** A server-validated selection binds reference quotes to the exact current settings. */

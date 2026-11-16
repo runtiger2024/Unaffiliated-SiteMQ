@@ -1,4 +1,5 @@
 import { REMOTE_DELIVERY_DISCLAIMER, type RemoteDeliveryOption } from "@shared/remoteDeliveryConfig";
+import { customerDeliveryConfirmation, customerDeliveryLabel } from "@shared/remoteDeliveryCustomerCopy";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,23 +18,21 @@ export function RemoteDeliveryControls({ id, options, manualId, onManualChange, 
   decision: DeliveryDecision;
   loading?: boolean;
 }) {
-  const selected = options.find(option => option.id === manualId);
   return (
     <div className="space-y-3">
       <Label htmlFor={id} className="block text-base font-semibold">手動選擇派送地區</Label>
       <Select value={options.some(option => option.id === manualId) ? manualId! : ""} onValueChange={onManualChange} disabled={loading || options.length === 0}>
         <SelectTrigger id={id} aria-describedby={`${id}-status`} className="min-h-11 text-base"><SelectValue placeholder={loading ? "地區設定載入中…" : options.length ? "請選擇地區（含自行確認的一般地區）" : "地區設定無法載入"} /></SelectTrigger>
         <SelectContent>
-          {options.map(option => <SelectItem key={option.id} value={option.id} className="text-base">{option.areaName}（NT${option.fee.toLocaleString()}/方起{option.requiresConfirmation ? "，需客服確認" : ""}）</SelectItem>)}
+          {options.map(option => <SelectItem key={option.id} value={option.id} className="text-base">{customerDeliveryLabel(option.areaName)}（NT${option.fee.toLocaleString()}/方起{option.requiresConfirmation ? "，需客服確認" : ""}）</SelectItem>)}
         </SelectContent>
       </Select>
       {onRestoreAuto && <Button type="button" variant="outline" className="min-h-11 text-base" onClick={onRestoreAuto} disabled={manualId === null}>恢復自動判別</Button>}
-      {selected?.note && <p className="text-sm leading-6 text-amber-800 dark:text-amber-200">範圍說明：{selected.note}</p>}
       <p id={`${id}-status`} role="status" aria-live="polite" className="text-sm leading-6">
         {decision.status === "ready"
-          ? `${decision.source === "manual" ? "採用手動選擇" : "採用自動判別"}：${decision.label}，參考派送費率 NT$${decision.fee.toLocaleString()}/方起`
-          : loading ? "地區設定載入中，尚未確認派送費。" : decision.label}
-        {manualId !== null && onRestoreAuto ? "。手動選擇優先，修改地址不會覆蓋；可按「恢復自動判別」。" : ""}
+          ? `${decision.source === "manual" ? "採用手動選擇" : "採用自動判別"}：${customerDeliveryLabel(decision.label)}，參考派送費率 NT$${decision.fee.toLocaleString()}/方起`
+          : loading ? "地區設定載入中，尚未確認派送費。" : customerDeliveryLabel(decision.label, customerDeliveryConfirmation())}
+        {manualId !== null && onRestoreAuto ? " 手動選擇優先；修改地址後仍保留，可按「恢復自動判別」重新確認。" : ""}
       </p>
       <RemoteDeliveryNotice />
     </div>

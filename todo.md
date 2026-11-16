@@ -3970,3 +3970,12 @@
 - [x] 公開client production雙runtime OTA已依序發布並遠端核對：0.1.0 group `b1db3ce3-771c-46ab-8a01-7fb31f46421a`（Android `01a1e057-219b-792d-8e7e-65d5c742ec42`、iOS `01a1e057-219b-7c25-a24f-d6f31448e9b8`）；0.1.1 group `e9351723-428f-456b-aa86-d4af7bf2409f`（Android `01a1e058-8818-7bb7-ae79-0b631b43d9ee`、iOS `01a1e058-8818-7bbd-8bb0-a3e6e53e0aea`）。四個production、非rollback、正確runtime/platform，實際channel manifest ID/hash/assetkey對上Hermes，API正式／stagingfalse、channelActive僅production，來源0.1.1還原後TS／diff通過；紀錄已回寫。
 - [x] 正式完整JSON匯入時發現文字框自動增高遮住按鈕，尚未正式保存；安全關閉並只限制匯入框／視窗尺寸，追加防回歸後網站14檔507項、TypeScript／build／diff通過，草稿及手機來源未變。
 - [x] 完整151列UTF-8 BOM郵碼細地址CSV、實作／發布文件及安全更新摘要已保存；15條局部／歧義規則明確待客服，不把粗郵碼展開整區，不承諾釣魚臺派送。最終checkpoint不包含憑證或臨時簽名URL。
+
+## V393 客戶端偏遠派送文案清理（2026-11-16）
+- [x] 三芝徽章原label直接帶出「依四張圖表」；改簡潔價格＋地區。網站／App手選、自動提示、清單、a11y及PDF移除原note／reason／來源或工程說明；保留全文客服免責、每方起價、地理限定與待確認義務。
+- [x] 共用純文案helper位元組一致；原設定／核心／DTO／ID／價格／revision不變，後端只改正常錯誤提示，版本CONFLICT／BAD_REQUEST與拒絕報價／寫入防護保留，不宣稱公開API已不傳metadata。
+- [x] 網站V389/V392/V393全相依16檔559項、TS／production build／diff通過，V393新增47＋5項。App完整28檔239項（新增41）、TS／diff、雙runtime雙平台四組正式Hermes通過；來源0.1.1還原。網站歷史全量未重跑。
+- [x] 本機430px隔離fixture四流程通過且無設定／報價寫入；完成客戶費率預覽、`docs/V393_CUSTOMER_DELIVERY_COPY_CLEANUP_2026-11-16.md`與不推送main的本機checkpoint。
+- [x] 正式只讀仍8群組／130碼／21規則及原價格，revision `7c5905833551af28d60bb5af09749397e34cebbde3bd73b63fb1204df63bfe7f`；V393未部署Render、OTA、正式設定寫入、migration或商店binary。
+- [x] 2026-11-16 13:00使用者另確認V393 Render及公開client雙runtime iOS＋Android production OTA；不含正式費率設定寫入、管理端OTA、新APK/AAB、migration或商店提交。
+- [ ] 完成已授權Render live／健康／文案資產驗證，依序發布兩組公開OTA並核對production channel manifest／Hermes hash後回寫最終紀錄。

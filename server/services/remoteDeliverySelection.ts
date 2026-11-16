@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { detectRemoteArea } from "../../shared/remoteAreaDetector";
 import { getRemoteDeliveryOptions } from "../../shared/remoteDeliveryConfig";
+import { CUSTOMER_DELIVERY_RELOAD_MESSAGE, CUSTOMER_DELIVERY_UNAVAILABLE_MESSAGE } from "../../shared/remoteDeliveryCustomerCopy";
 import { loadRemoteDeliverySettings } from "./remoteDeliverySettings";
 
 /** Reference quotes only; actual shipment/order settlement keeps its existing contract. */
@@ -9,7 +10,7 @@ export const remoteDeliverySelectionSchema = z.object({
   source: z.enum(["auto", "manual"]),
   optionId: z.string().min(1).max(2048).optional(),
   address: z.string().max(2000).optional(),
-  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/, "偏遠派送設定版本無效，請重新確認派送地區後再試算。"),
+  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/, CUSTOMER_DELIVERY_RELOAD_MESSAGE),
 }).strict().superRefine((selection, ctx) => {
   if (selection.source === "manual" && !selection.optionId) {
     ctx.addIssue({ code: "custom", path: ["optionId"], message: "請重新手動選擇派送地區後再試算。" });
@@ -33,28 +34,28 @@ export async function resolveRemoteDeliverySelectionRate(
   try {
     config = await loadRemoteDeliverySettings(defaultLegacy);
   } catch (cause) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: "偏遠派送設定暫時無法確認，請更新至最新版並重新確認派送地區後再試算。", cause });
+    throw new TRPCError({ code: "BAD_REQUEST", message: CUSTOMER_DELIVERY_UNAVAILABLE_MESSAGE, cause });
   }
 
   const selection = input.remoteSelection;
   if (!selection) {
     if (config.coveragePolicy === "confirmed_only" || config.zones.some(zone => zone.addressRules?.length)) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "派送設定已啟用詳細地址確認，請更新至最新版並重新確認派送地區後再試算。" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "請將 App 更新至最新版，並重新確認派送地區後再試算。" });
     }
     return input.deliveryLocationRate;
   }
 
   if (selection.expectedRevision !== config.revision) {
-    throw new TRPCError({ code: "CONFLICT", message: "偏遠派送設定已更新，請重新載入並確認派送地區後再試算。" });
+    throw new TRPCError({ code: "CONFLICT", message: CUSTOMER_DELIVERY_RELOAD_MESSAGE });
   }
 
   if (selection.source === "manual") {
     const option = getRemoteDeliveryOptions(config).find(item => item.id === selection.optionId);
     if (!option) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "所選派送地區已失效，請重新選擇並確認派送地區後再試算。" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "請重新選擇派送地區後再試算。" });
     }
     if (option.requiresConfirmation) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "所選派送範圍需客服確認，請聯絡客服或重新確認派送地區後再試算。" });
+      throw new TRPCError({ code: "BAD_REQUEST", message: "此地區的派送費需客服確認，請聯絡客服後再試算。" });
     }
     // The canonical explicit manual 'normal' option is deliberately zero.
     return option.fee;

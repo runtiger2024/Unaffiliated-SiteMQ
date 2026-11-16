@@ -116,7 +116,7 @@ describe("V392 reference remote-delivery selection resolver", () => {
   });
   it("config load errors fail closed with a client-readable reconfirm message", async () => {
     vi.mocked(loadRemoteDeliverySettings).mockRejectedValueOnce(new Error("broken config"));
-    await expect(resolve(undefined, 0)).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("重新確認") });
+    await expect(resolve(undefined, 0)).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("聯絡客服") });
   });
 });
 
