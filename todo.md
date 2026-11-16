@@ -3997,13 +3997,17 @@
 - [x] 17:20使用者授權本次V394正式migration／既有倉庫承接、Render及公開client雙runtime iOS+Android production OTA；Android管理端OTA需另取確認，不建APK/AAB／商店提交／付費Cron。
 - [x] 網站／App商城退貨退款按鈕與後台退款紀錄移除；舊requestReturn／reviewReturn／recordRefund RPC即時拒絕，不讀DB或執行退款；僅保留未付款無憑證／發票／出貨的安全取消。歷史資料及內部財務防護不刪除。
 - [x] 正式唯讀預檢確認warehouse_info無DB紀錄，原倉來自calculator.config有效預設；新增明確snapshot+SHA256承接fallback及5項離線守衛，原地址／電話／郵碼不猜填，不改原設定與歷史包裹。
-- [ ] 完成本次正式migration與倉庫承接、Render live／健康／新資源及雙runtime OTA遠端manifest驗證；外部Cron未發現，不自行新增或假稱可靠自動維護已啟用。
+- [x] 17:50正式追加migration與CN_MAIN原倉承接完成；功能checkpoint1eaf26a1經Render dep-dbtd5368bjmc73fgu1fg於17:54:41 live，新商城／原倉與健康200，原費率／偏遠／銀行／公告／客服設定完全相同，error日誌空。
+- [x] 本次最終網站33檔588項、商城2檔86項、公開App43檔498項、管理端33項及三端TS/diff/build過；隔離PG商城與多倉各15項清理核對，5項snapshot guard、11本機隔離UI及正式430px無寫入UI過。不宣稱所有歷史網站suite或全部實機全綠。
+- [x] 公開client production OTA0.1.0群組e604937f-3288-46a9-93bd-0fbc0a3d144b、0.1.1群組4d152d4e-8485-48fa-8993-b4a35bb3824e，四平台遠端runtime/platform/非rollback與實際channel manifest更新ID/SHA256/assetkey全核對；正式API/stagingfalse編譯，production只映射production且未暫停，来源0.1.1/appVersion精確還原。未管理端OTA或binary。
+- [x] 發布紀錄與未開放商城／沒有外部排程／管理端待授權的營運限制回寫docs/V394_NO_REFUND_PRODUCTION_RELEASE_2026-11-16.md；沒有自動新增排程或執行maintenance，無Bearer請求確實403。
+- [ ] Android管理端多倉與來源包裹更新OTA需使用者另確認，僅可production-internal，不建新APK／AAB。
 
 ### V394-D 通知與會員卡片追加（2026-11-16 14:04）
 - [x] 使用者指定通知改App右上小鈴鐺、底部第四格通知改商城，底部首頁／包裹／試算／商城／會員；保留原通知中心、未讀提醒與導頁。
 - [x] 會員卡片接本人實際等級中文名稱；未分配預設一般會員，不重置已分配等級，讀取失敗／未知代碼不假顯示為一般。
 - [x] 只讀確認現行REST有level但AppProfile／卡片未接名稱；後台已有等級／運費折扣設定，保留既有操作，不把物流折扣套商城售價。LINE查詢失敗與會員讀取應隔離。
 - [x] 記入V394規格第八節；現行紅點僅第一頁及入通知頁假清零需統一真實未讀狀態；改帳／通知與商城深連結驗收納入，管理後台手機窄螢幕操作不擠壓。
-- [x] 共用右上鈴鐺、完整未讀摘要、商城底部導覽、真會員等級解析、收費與會員分類收摺均實作，已納入最終公開App496項、TypeScript與四組Hermes；未更動正式會員／折扣設定或發布。
+- [x] 共用右上鈴鐺、完整未讀摘要、商城底部導覽、真會員等級解析、收費與會員分類收摺均實作，最新公開App498項、TypeScript與四組Hermes通過且本次已發布雙runtime production OTA；不更動正式會員／折扣設定。
 - [x] 17:27再次唯讀核對既有Render工作區，未發現Cron；不自行新增／付費或觸發maintenance。採購商城退貨退款已按最新規格移除，未付款取消保留。
 - [ ] 後續另確認是否有Render之外的既有外部排程可攜帶授權header呼叫maintenance；沒有可用排程時不宣稱定時釋放／outbox背景派送已啟用。

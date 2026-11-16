@@ -2,11 +2,13 @@
 
 更新日期：2026-11-16。此版依使用者 17:20:51 的明確授權執行。此文件不包含帳密、token、銀行帳戶或個人訂單資料。
 
+**本次授權範圍已正式完成：migration／原倉庫承接、Render及公開雙 runtime 的 iOS＋Android production OTA。商城維持安全預設尚未開放銷售；Android 管理端 OTA 與新增排程未執行。**
+
 ## 最新採購規格
 
 採購商城的網站與公開 iOS／Android App 已移除退貨／退款申請按鈕與退款紀錄；網站商城後台也不再顯示退款審核、退款登記及相關紀錄。舊版客戶端直接呼叫退款 API 同樣會被拒絕，不會執行退款、修改庫存或呼叫金流服務。
 
-僅保留**尚未付款、未提交付款憑證、沒有發票或出貨**的安全取消，取消時釋放預留庫存。完成核款後安排採購，客戶需在付款前確認規格與配送方式；供貨或訂單問題由客服協助。本次不刪除歷史財務稽核資料，也不影響既有物流的合法财務紀錄。
+僅保留**尚未付款、未提交付款憑證、沒有發票或出貨**的安全取消，取消時釋放預留庫存。完成核款後安排採購，客戶需在付款前確認規格與配送方式；供貨或訂單問題由客服協助。本次不刪除歷史財務稽核資料，也不影響既有物流的合法財務紀錄。
 
 銀行轉帳、人工核款、現貨／預購、各規格雙價格、完整購物車、配送與分批追蹤、通知鈴鐺、會員等級及多倉庫功能保留。
 
@@ -38,13 +40,22 @@
 ## Render 與公開 App 發布狀態
 
 - 正式 migration 與原倉庫承接：已完成並後置核對。
-- Render：待本次 checkpoint 部署與 live／健康／正式資源核對。
-- 公開 client runtime 0.1.0、0.1.1 的 iOS＋Android production OTA：待 Render 驗證通過後發布與逐平台 manifest 核對。
-- 公開來源設定：維持 version 0.1.1、runtimeVersion policy `appVersion`；發布會固定正式 API 與 `staging=false`。
-- Android 管理端 OTA：**本次未授權，不發布**。如需讓管理端取得多倉庫選擇及來源包裹限制更新，須另行确认。
+- Render：功能 checkpoint `1eaf26a1549ad5a8a417371506b76cc82f8c0e25` 部署為 `dep-dbtd5368bjmc73fgu1fg`，17:54:41 正式 live。正式首頁、商城、會員入口與 API 健康均 200；新商城 API 可讀取承接倉庫。17:54:41～18:02 的 application error 日誌為空。
+- 原公開設定：費率、偏遠規則、倉庫資訊、銀行資訊、公告與客服連結逐欄與發布前相同。未更動原費率、會員折扣或銀行帳戶。
+- 公開 client runtime 0.1.0、0.1.1 的 iOS＋Android production OTA：四個更新均已發布，遠端 runtime／platform／production 分支／非 rollback 狀態逐一核對，實際 production channel protocol1 manifest 的更新 ID、SHA-256 與資產 key 均匹配發布 Hermes 產物。
+- production channel：未暫停，只映射 production 分支，不映射 staging。
+- 公開來源設定：已逐次精確還原 version 0.1.1、runtimeVersion policy `appVersion`；四個產物均編譯正式 API 與 `staging=false`。
+- Android 管理端 OTA：**本次未授權，不發布**。如需讓管理端取得多倉庫選擇及來源包裹限制更新，須另行確認。
 - 沒有建立 APK／AAB／iOS binary，也沒有提交商店版本。
 
-本節將以實際完成結果回寫，不把「開始部署」寫成「已上線」。
+| Runtime | 平台 | Production 更新 ID | 更新群組 |
+| --- | --- | --- | --- |
+| 0.1.0 | Android | `01a1e3cc-aa77-7438-bef2-eff99d9e331b` | `e604937f-3288-46a9-93bd-0fbc0a3d144b` |
+| 0.1.0 | iOS | `01a1e3cc-aa77-7053-8afd-431bda0f589b` | `e604937f-3288-46a9-93bd-0fbc0a3d144b` |
+| 0.1.1 | Android | `01a1e3cd-9127-71a4-855c-239a665882c2` | `4d152d4e-8485-48fa-8993-b4a35bb3824e` |
+| 0.1.1 | iOS | `01a1e3cd-9127-7990-9026-fa33561d244a` | `4d152d4e-8485-48fa-8993-b4a35bb3824e` |
+
+正式商城 430px 亦以全新未登入瀏覽器檢查：未開放狀態正確、無退貨退款按鈕、無水平溢出，所有非 GET 請求攔截。沒有在正式環境成立測試訂單或觸發發票／退款／通知派送。
 
 ## 營運與外部維護排程
 
