@@ -3981,3 +3981,29 @@
 - [x] V393 checkpoint `758bd567643684f34d13fce2f8e47b2ea83dcbbb` autoDeploy為 `dep-dbt8tpm7bikc73fsvlh0` 已live；正式430px三芝／待確認手選／Quote三流程通過，首頁／dashboard／API health200 production，error應用日誌無。完整公開config發布前後相等，無正式設定寫入。
 - [x] 公開production OTA0.1.0 group `41a3e450-2aed-4532-8932-7823e3d6c735`（iOS `01a1e2c2-0afc-73b8-b52f-08e6f9135e37`、Android `01a1e2c2-0afc-7c1b-8bda-ade0cd6f3c4f`）；0.1.1 group `2a6d2926-b32b-4c89-a8ba-13a4c157fb3d`（iOS `01a1e2c3-9790-71ad-85fb-b6d36e4356a3`、Android `01a1e2c3-9790-73e7-8a5c-ae36cf6bdd26`）均已發布。
 - [x] 四個遠端production更新非rollback、正確runtime/platform；實際protocol1 channel manifest ID／SHA256／assetkey與EAS Hermes匹配、正式API／stagingfalse已編譯，channelActive只映射production；來源0.1.1還原後TS／diff通過。發布文件與精簡證據已回寫，不含新商店binary、管理端OTA或migration。
+
+## V394 採購商城／多倉庫／手機美術統一需求確認（2026-11-16）
+- [x] 確認商城台幣兩種配送售價、現貨／預購全額銀行轉帳、完整購物車、規格獨立價格及商品指定倉庫；多倉庫須真正新增／編輯／停用與預報／入庫／集運銜接。
+- [x] 13:56追加V394-D：App共用樣式對齊、收費標準分組收摺、會員中心分類收摺，與商城共用設計及V393客戶文案規則。
+- [x] 完成首頁收費／會員中心只讀檢閱與共用token盤點：收費全展開、會員選單大卡加前往按鈕造成長頁。靜態盤點非全App實機美術驗收。
+- [x] 更新 `/home/ubuntu/reports/V394_PROCUREMENT_MALL_AND_MULTI_WAREHOUSE_SPEC_2026-11-16.md`，保留原開關／安全流程、常用入口、全部有效動態類別、正式費率／重要提醒及大字級／a11y驗收要求。
+- [x] 已實作商城核心、網站／App／管理端多倉與手機通知／會員／美術；網站商城84項、公開App452項、管理端28項及隔離PostgreSQL商城15／多倉15項曾通過，四組公開Hermes通過；不是最後安全驗收。
+- [x] 15:27安全稽核問題已完成九單元修補與主路由／跨端整合；17:04獨立複核新6＋精選65共71項通過，在有界碼核對與mock驗證範圍未重現殘存P0/P1。真root財務分流、庫存SKU版本、分批實收、退款全來源包裹取消、補款／outbox及扣款tx原子性保留。
+- [x] 已向使用者披露早期稽核mock錯配導致預設非本機DB通知租約復原條件UPDATE；環境身份與筆數未知，不宣稱零非本機作用，不擅自補寫／回滾。安全紀錄與證據指紋保存。
+- [x] 最終網站32檔581項V394／相依＋商城2檔84項、公開App42檔496項、管理端33項、三端check/diff及網站production build通過。指定本機PG商城15項含12業務檢查106提交26回滾51事件／通知／未送outbox，多倉15項，全部fixture清理核對；不宣稱所有歷史網站suite全綠。
+- [x] 最終11項隔離UI390／430／1440px全過，73RPC全攔截，0正式API／寫入；公開0.1.0/0.1.1 iOS+Android四組Hermes與管理端Android一組本機export過，正式API/stagingfalse，公開來源0.1.1/appVersion精確還原，未發OTA。
+- [x] 三端本機可還原Git快照保存在refs/manus-checkpoints/v394-local-validated，使用獨立index及commit-tree，未改main HEAD／index、未推送；排除APK/AAB／憑證檔，避免WebDev checkpoint工具無no-push選項誤觸Render autoDeploy。manifest在reports/v394-implementation/local-checkpoint-manifest.json。
+- [ ] 逐頁實際版面檢閱與iOS／Android驗收，不以縮小文字／隱藏關鍵提醒或放假路由換取短頁面。
+- [x] 17:20使用者授權本次V394正式migration／既有倉庫承接、Render及公開client雙runtime iOS+Android production OTA；Android管理端OTA需另取確認，不建APK/AAB／商店提交／付費Cron。
+- [x] 網站／App商城退貨退款按鈕與後台退款紀錄移除；舊requestReturn／reviewReturn／recordRefund RPC即時拒絕，不讀DB或執行退款；僅保留未付款無憑證／發票／出貨的安全取消。歷史資料及內部財務防護不刪除。
+- [x] 正式唯讀預檢確認warehouse_info無DB紀錄，原倉來自calculator.config有效預設；新增明確snapshot+SHA256承接fallback及5項離線守衛，原地址／電話／郵碼不猜填，不改原設定與歷史包裹。
+- [ ] 完成本次正式migration與倉庫承接、Render live／健康／新資源及雙runtime OTA遠端manifest驗證；外部Cron未發現，不自行新增或假稱可靠自動維護已啟用。
+
+### V394-D 通知與會員卡片追加（2026-11-16 14:04）
+- [x] 使用者指定通知改App右上小鈴鐺、底部第四格通知改商城，底部首頁／包裹／試算／商城／會員；保留原通知中心、未讀提醒與導頁。
+- [x] 會員卡片接本人實際等級中文名稱；未分配預設一般會員，不重置已分配等級，讀取失敗／未知代碼不假顯示為一般。
+- [x] 只讀確認現行REST有level但AppProfile／卡片未接名稱；後台已有等級／運費折扣設定，保留既有操作，不把物流折扣套商城售價。LINE查詢失敗與會員讀取應隔離。
+- [x] 記入V394規格第八節；現行紅點僅第一頁及入通知頁假清零需統一真實未讀狀態；改帳／通知與商城深連結驗收納入，管理後台手機窄螢幕操作不擠壓。
+- [x] 共用右上鈴鐺、完整未讀摘要、商城底部導覽、真會員等級解析、收費與會員分類收摺均實作，已納入最終公開App496項、TypeScript與四組Hermes；未更動正式會員／折扣設定或發布。
+- [x] 17:27再次唯讀核對既有Render工作區，未發現Cron；不自行新增／付費或觸發maintenance。採購商城退貨退款已按最新規格移除，未付款取消保留。
+- [ ] 後續另確認是否有Render之外的既有外部排程可攜帶授權header呼叫maintenance；沒有可用排程時不宣稱定時釋放／outbox背景派送已啟用。

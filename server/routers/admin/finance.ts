@@ -58,6 +58,8 @@ import {
   updateShipment,
 } from "../../db";
 import { logger } from "../../utils/logger";
+import { issueMallInvoice } from "../../services/mallInvoice";
+import { isMallInvoiceKey, mallOrderIdFromKey, voidMallInvoice, allowanceMallInvoice, mallInvoiceFinanceState } from "../../services/mallInvoiceAdjustments";
 
 export const financeRouter = router({
   // ─── Transactions ───
@@ -236,6 +238,10 @@ export const financeRouter = router({
       .input(z.object({ id: z.number() }))
       .query(({ input }) => getInvoiceById(input.id)),
 
+    mallState: adminProcedure
+      .input(z.object({ orderId: z.number().int().positive() }))
+      .query(({ input }) => mallInvoiceFinanceState(input.orderId)),
+
     stats: adminProcedure.query(() => getInvoiceStats()),
 
     allowances: adminProcedure
@@ -271,16 +277,18 @@ export const financeRouter = router({
           taxType: z.number().optional(),
           items: z.array(
             z.object({
-              description: z.string(),
-              quantity: z.number(),
-              unitPrice: z.number(),
-              amount: z.number(),
+              description: z.string().min(1).max(256),
+              quantity: z.number().finite().positive().max(10_000),
+              unitPrice: z.number().finite().positive().max(10_000_000),
+              amount: z.number().finite().positive().max(100_000_000),
             })
-          ),
-          mainRemark: z.string().optional(),
+          ).min(1).max(100),
+          mainRemark: z.string().max(1000).optional(),
         })
       )
       .mutation(async ({ input, ctx }) => {
+        if (isMallInvoiceKey(input.orderId))
+          throw new TRPCError({ code: "BAD_REQUEST", message: "商城發票須從商城訂單受控入口開立／查詢，不接受手動金額" });
         const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
         const hasTaxId = !!input.buyerIdentifier && input.buyerIdentifier !== "0000000000";
         const taxAmount = hasTaxId ? totalAmount - Math.round(totalAmount / 1.05) : 0;
@@ -336,10 +344,12 @@ export const financeRouter = router({
       }),
 
     void: adminProcedure
-      .input(z.object({ id: z.number(), reason: z.string() }))
+      .input(z.object({ id: z.number(), reason: z.string().min(1).max(1000), orderId: z.number().int().positive().optional(), expectedRevision: z.number().int().positive().optional() }))
       .mutation(async ({ input, ctx }) => {
         const invoice = await getInvoiceById(input.id);
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+        if (isMallInvoiceKey(invoice.orderId) || input.orderId !== undefined)
+          return voidMallInvoice(ctx.user.id, { invoiceId: input.id, orderId: input.orderId, expectedRevision: input.expectedRevision, reason: input.reason });
         if (invoice.status === "voided")
           throw new TRPCError({ code: "BAD_REQUEST", message: "發票已經作廢" });
         if (!invoice.invoiceNumber)
@@ -368,18 +378,22 @@ export const financeRouter = router({
           invoiceId: z.number(),
           items: z.array(
             z.object({
-              description: z.string(),
-              quantity: z.number(),
-              unitPrice: z.number(),
-              amount: z.number(),
+              description: z.string().min(1).max(256),
+              quantity: z.number().finite().positive().max(10_000),
+              unitPrice: z.number().finite().positive().max(10_000_000),
+              amount: z.number().finite().positive().max(100_000_000),
             })
-          ),
-          reason: z.string(),
+          ).min(1).max(100),
+          reason: z.string().min(1).max(1000),
+          orderId: z.number().int().positive().optional(),
+          expectedRevision: z.number().int().positive().optional(),
         })
       )
       .mutation(async ({ input, ctx }) => {
         const invoice = await getInvoiceById(input.invoiceId);
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+        if (isMallInvoiceKey(invoice.orderId) || input.orderId !== undefined)
+          return allowanceMallInvoice(ctx.user.id, { invoiceId: input.invoiceId, orderId: input.orderId, expectedRevision: input.expectedRevision, items: input.items, reason: input.reason });
         if (invoice.status === "voided")
           throw new TRPCError({ code: "BAD_REQUEST", message: "已作廢發票無法開立折讓" });
         if (!invoice.invoiceNumber)
@@ -428,6 +442,10 @@ export const financeRouter = router({
       .mutation(async ({ input, ctx }) => {
         const invoice = await getInvoiceById(input.id);
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+        if (isMallInvoiceKey(invoice.orderId)) {
+          const result = await issueMallInvoice(ctx.user.id, { orderId: mallOrderIdFromKey(invoice.orderId) }, undefined, input.id);
+          return { success: result.status === "ISSUED", invoiceNumber: result.invoiceNumber, status: result.status };
+        }
         if (invoice.status !== "error")
           throw new TRPCError({ code: "BAD_REQUEST", message: "只能重試狀態為 error 的發票" });
         const items = (invoice.items as any[]) || [

@@ -1,4 +1,5 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import { PackageWarehouseInfo, WarehouseOperationPicker, isReceiveStatus, warehouseOperationPayload, type WarehouseBinding } from "@/components/WarehouseOperationPicker";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,7 +32,7 @@ export default function AdminPackages() {
   return <AdminDashboardLayout><AdminPackagesContent /></AdminDashboardLayout>;
 }
 
-function AdminPackagesContent() {
+export function AdminPackagesContent() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -59,6 +60,7 @@ function AdminPackagesContent() {
   // 預報配對相關狀態
   type ForecastedMatch = {
     id: number;
+    warehouseId: number | null;
     trackingNumber: string;
     productName: string | null;
     quantity: number | null;
@@ -121,6 +123,18 @@ function AdminPackagesContent() {
   const assignDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const utils = trpc.useUtils();
+  const warehouseQuery = trpc.warehouse.selectableWarehouses.useQuery();
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<number | null>(null);
+  const [batchWarehouseChecking, setBatchWarehouseChecking] = useState(false);
+  const warehouseRows = warehouseQuery.data ?? [];
+  const warehouseReady = !!warehouseQuery.data && !warehouseQuery.isLoading && !warehouseQuery.error;
+  const warehousePayload = <T extends object>(payload: T, bindings?: readonly WarehouseBinding[]) =>
+    warehouseOperationPayload(payload, warehouseRows, selectedWarehouseId, bindings, warehouseReady);
+  const warehouseBlock = (bindings?: readonly WarehouseBinding[]): string | null => {
+    try { warehousePayload({}, bindings); return null; }
+    catch (failure) { return failure instanceof Error ? failure.message : "請確認實際作業倉庫"; }
+  };
+  const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={warehouseQuery.isLoading} error={!!warehouseQuery.error} disabled={createMutation.isPending || updateMutation.isPending || batchUpdateMutation.isPending || batchWarehouseChecking} />;
 
   // Search user by memberNo or name
   const searchUserByMemberNo = async (keyword: string) => {
@@ -407,9 +421,9 @@ function AdminPackagesContent() {
 
       {/* Batch Actions Bar */}
       {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg">
+        <div className="flex flex-wrap items-center gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg">
           <span className="text-sm font-medium">已選取 {selectedIds.size} 個包裹</span>
-          <div className="flex gap-2 ml-auto">
+          <div className="flex flex-wrap gap-2 sm:ml-auto">
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setBatchStatusOpen(true)}>
               <ArrowUpDown className="h-3.5 w-3.5" /> 批量更新狀態
             </Button>
@@ -464,7 +478,7 @@ function AdminPackagesContent() {
                       aria-label={`選取 ${pkg.trackingNumber}`}
                     />
                   </td>
-                  <td className="py-3 font-mono text-xs">{pkg.trackingNumber || "-"}</td>
+                  <td className="py-3 font-mono text-xs">{pkg.trackingNumber || "-"}<p className="mt-1 text-muted-foreground">#{pkg.id} · {pkg.warehouseId === null ? "legacy 未確認倉庫" : warehouseRows.find(row => row.id === pkg.warehouseId)?.name ?? `倉庫 ${pkg.warehouseId ?? "資料未確認"}`}</p></td>
                   <td className="py-3 max-w-[150px] truncate">{pkg.productName || "-"}</td>
                   <td className="py-3 text-muted-foreground text-xs">{pkg.userName ?? pkg.userId}</td>
                   <td className="py-3">
@@ -547,6 +561,9 @@ function AdminPackagesContent() {
             </DialogTitle>
           </DialogHeader>
 
+          {warehouseControls("package-create-warehouse")}
+          {forecastedMatch && matchForecastedId === forecastedMatch.id && <PackageWarehouseInfo pkg={forecastedMatch} warehouses={warehouseRows} />}
+          {warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined) && <p role="alert" className="text-sm text-destructive">{warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}</p>}
           {/* ─── 識別資訊 ─── */}
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -844,7 +861,7 @@ function AdminPackagesContent() {
                   toast.error("請填寫必填欄位");
                   return;
                 }
-                createMutation.mutate({
+                try { createMutation.mutate(warehousePayload({
                   userId: parseInt(createForm.userId),
                   trackingNumber: createForm.trackingNumber,
                   productName: createForm.productName,
@@ -865,9 +882,10 @@ function AdminPackagesContent() {
                         type: b.type || "general",
                       }));
                     }),
-                });
+                }, forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)); }
+                catch (failure) { toast.error(failure instanceof Error ? failure.message : "請確認實際作業倉庫"); }
               }}
-              disabled={createMutation.isPending}
+              disabled={createMutation.isPending || !!warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}
             >
               {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
               <Package className="h-4 w-4 mr-1" />
@@ -883,7 +901,8 @@ function AdminPackagesContent() {
           <DialogHeader><DialogTitle>包裹詳情</DialogTitle></DialogHeader>
           {viewItem && (
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-sm">
+              <PackageWarehouseInfo pkg={viewItem} warehouses={warehouseRows} />
+              <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <p className="text-muted-foreground text-xs">物流編號</p>
                   <p className="font-mono font-medium">{viewItem.trackingNumber || "-"}</p>
@@ -1031,6 +1050,8 @@ function AdminPackagesContent() {
         <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
           <DialogHeader><DialogTitle>編輯包裹 - {editItem?.trackingNumber}</DialogTitle></DialogHeader>
           <div className="space-y-4">
+            {editItem && <PackageWarehouseInfo pkg={editItem} warehouses={warehouseRows} />}
+            {editItem && editForm.status !== editItem.status && isReceiveStatus(editForm.status) && <>{warehouseControls("package-edit-receive-warehouse")}{warehouseBlock([editItem]) && <p role="alert" className="text-sm text-destructive">{warehouseBlock([editItem])}</p>}</>}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>物流編號</Label>
@@ -1178,8 +1199,9 @@ function AdminPackagesContent() {
                   // Always send warehouse images if changed
                   const origImages = editItem.warehouseImages ?? [];
                   if (JSON.stringify(editWarehouseImages) !== JSON.stringify(origImages)) data.warehouseImages = editWarehouseImages;
-                  updateMutation.mutate({ id: editItem.id, ...data });
-                }} disabled={updateMutation.isPending}>
+                  try { updateMutation.mutate(isReceiveStatus(data.status) ? warehousePayload({ id: editItem.id, ...data }, [editItem]) : { id: editItem.id, ...data }); }
+                  catch (failure) { toast.error(failure instanceof Error ? failure.message : "請確認實際作業倉庫"); }
+                }} disabled={updateMutation.isPending || (editForm.status !== editItem?.status && isReceiveStatus(editForm.status) && !!warehouseBlock(editItem ? [editItem] : []))}>
                   {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
                 </Button>
               </div>
@@ -1190,7 +1212,7 @@ function AdminPackagesContent() {
 
       {/* ─── Batch Update Status Dialog ─── */}
       <Dialog open={batchStatusOpen} onOpenChange={setBatchStatusOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>批量更新狀態</DialogTitle></DialogHeader>
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">將選取的 {selectedIds.size} 個包裹狀態更新為：</p>
@@ -1202,12 +1224,24 @@ function AdminPackagesContent() {
                 ))}
               </SelectContent>
             </Select>
+            {isReceiveStatus(batchStatus) && <>{warehouseControls("package-batch-receive-warehouse")}<p className="text-sm leading-6 text-muted-foreground">批次入庫會重新讀取每個 packageId 的所屬倉庫；跨倉、legacy 混合或多倉 legacy 必須先分開處理。<a href="/admin/warehouses" className="text-primary underline">管理員確認並指派 legacy 倉庫</a></p></>}
           </div>
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-            <Button onClick={() => batchUpdateMutation.mutate({ ids: Array.from(selectedIds), status: batchStatus })} disabled={batchUpdateMutation.isPending}>
+            <Button onClick={async () => {
+              const payload = { ids: Array.from(selectedIds), status: batchStatus };
+              if (!isReceiveStatus(batchStatus)) { batchUpdateMutation.mutate(payload); return; }
+              setBatchWarehouseChecking(true);
+              try {
+                // Selection may span pages: never infer hidden package bindings from the current list.
+                const bindings: WarehouseBinding[] = [];
+                for (const id of payload.ids) bindings.push(await utils.admin.packages.getById.fetch({ id }));
+                batchUpdateMutation.mutate(warehousePayload(payload, bindings));
+              } catch (failure) { toast.error(failure instanceof Error ? failure.message : "包裹倉庫資料讀取失敗，請重試"); }
+              finally { setBatchWarehouseChecking(false); }
+            }} disabled={batchUpdateMutation.isPending || batchWarehouseChecking || (isReceiveStatus(batchStatus) && !warehouseReady)}>
               {batchUpdateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-              確認更新
+              {batchWarehouseChecking ? "核對包裹倉庫中…" : "確認更新"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,0 +1,211 @@
+import { useState } from "react";
+import { Link } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import type { MallInputs } from "@shared/mall";
+import {
+  CartLine,
+  Empty,
+  ErrorState,
+  FeeNotice,
+  Loading,
+  MallAccountGate,
+  MallShell,
+  Notice,
+  ShopUnavailable,
+  panelClass,
+} from "./components";
+import {
+  cartGroups,
+  chosenItems,
+  deliveryLabel,
+  errorMessage,
+  money,
+  saleText,
+} from "./helpers";
+
+function CartContent() {
+  const utils = trpc.useUtils();
+  const config = trpc.mall.config.useQuery();
+  const cart = trpc.mall.cart.useQuery(undefined, {
+    refetchOnWindowFocus: true,
+    staleTime: 0,
+  });
+  const [batchBusy, setBatchBusy] = useState(false);
+  const update = trpc.mall.updateCart.useMutation({
+    onSuccess: data => utils.mall.cart.setData(undefined, data),
+  });
+  const remove = trpc.mall.removeCart.useMutation({
+    onSuccess: data => utils.mall.cart.setData(undefined, data),
+  });
+  const busy = batchBusy || update.isPending || remove.isPending;
+  const mutate = async (input: MallInputs["updateCart"]) => {
+    try {
+      await update.mutateAsync(input);
+    } catch (e) {
+      toast.error(errorMessage(e, "購物車未能更新，請重新載入後再試。"));
+      await cart.refetch();
+    }
+  };
+  const deleteLines = async (ids: number[]) => {
+    if (
+      !window.confirm(
+        ids.length > 1 ? "要移除所有已勾選商品嗎？" : "要移除此商品嗎？"
+      )
+    )
+      return;
+    setBatchBusy(true);
+    try {
+      for (let offset = 0; offset < ids.length; offset += 100)
+        await remove.mutateAsync({ ids: ids.slice(offset, offset + 100) });
+      toast.success("已移除商品");
+    } catch (e) {
+      toast.error(errorMessage(e, "移除未全部完成，請確認最新購物車。"));
+    } finally {
+      setBatchBusy(false);
+      await cart.refetch();
+    }
+  };
+  const selectAll = async (selected: boolean) => {
+    setBatchBusy(true);
+    try {
+      for (const item of cart.data?.items ?? [])
+        if (item.available && item.selected !== selected)
+          await update.mutateAsync({ id: item.id, selected });
+    } catch (e) {
+      toast.error(errorMessage(e, "部分商品未能更新，請確認最新購物車。"));
+    } finally {
+      setBatchBusy(false);
+      await cart.refetch();
+    }
+  };
+  if (cart.isLoading || config.isLoading) return <Loading />;
+  if (cart.error) return <ErrorState retry={() => void cart.refetch()} />;
+  if (config.error) return <ErrorState retry={() => void config.refetch()} />;
+  const data = cart.data;
+  if (!data?.items.length)
+    return (
+      <Empty title="購物車還沒有商品">
+        <Button asChild className="min-h-12">
+          <Link href="/mall">開始選購</Link>
+        </Button>
+      </Empty>
+    );
+  const chosen = chosenItems(data);
+  const selectedIds = data.items.filter(i => i.selected).map(i => i.id);
+  return (
+    <>
+      {!config.data?.enabled && <ShopUnavailable />}
+      <Notice>
+        購物車與您的會員帳號同步；登入網站或 App
+        都可接續選購。結帳時會再次確認價格與可售數量。
+      </Notice>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          variant="outline"
+          className="min-h-11"
+          disabled={busy}
+          onClick={() => void selectAll(true)}
+        >
+          全選可售商品
+        </Button>
+        <Button
+          variant="outline"
+          className="min-h-11"
+          disabled={busy}
+          onClick={() => void selectAll(false)}
+        >
+          取消全選
+        </Button>
+        <Button
+          variant="ghost"
+          className="min-h-11 text-destructive"
+          disabled={busy || selectedIds.length === 0}
+          onClick={() => void deleteLines(selectedIds)}
+        >
+          移除勾選商品
+        </Button>
+        <Button
+          variant="ghost"
+          className="min-h-11"
+          disabled={busy || cart.isFetching}
+          onClick={() => void cart.refetch()}
+        >
+          更新購物車
+        </Button>
+      </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_300px]">
+        <div className="space-y-4">
+          {data.items.map(item => (
+            <CartLine
+              key={item.id}
+              item={item}
+              disabled={busy}
+              update={mutate}
+              remove={id => void deleteLines([id])}
+            />
+          ))}
+        </div>
+        <aside className={`${panelClass} space-y-4 lg:sticky lg:top-28`}>
+          <h2 className="text-lg font-semibold">已勾選商品</h2>
+          <p>{chosen.length} 個可結帳品項</p>
+          <p className="text-2xl font-bold text-primary">
+            {money(data.subtotal)}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            送倉後續集運另計；直送另計費用待客服確認，不計入此次商品款。
+          </p>
+          <Button
+            asChild
+            className="h-12 w-full"
+            disabled={
+              busy ||
+              cart.isFetching ||
+              chosen.length === 0 ||
+              !config.data?.enabled
+            }
+          >
+            {busy ||
+            cart.isFetching ||
+            chosen.length === 0 ||
+            !config.data?.enabled ? (
+              <span>目前無法結帳</span>
+            ) : (
+              <Link href="/mall/checkout">前往結帳</Link>
+            )}
+          </Button>
+        </aside>
+      </div>
+      <section className={`${panelClass} space-y-4`}>
+        <h2 className="text-xl font-semibold">配送安排</h2>
+        {cartGroups(chosen).map(group => {
+          const first = group.items[0];
+          return (
+            <div key={group.key} className="border-t pt-3">
+              <p className="font-medium">
+                {deliveryLabel[first.deliveryMode]}・{first.warehouse.name}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {saleText(first.sku)}・{group.items.length} 個品項
+              </p>
+            </div>
+          );
+        })}
+        {chosen.length === 0 && (
+          <p className="text-muted-foreground">請勾選可結帳商品。</p>
+        )}
+      </section>
+      <FeeNotice />
+    </>
+  );
+}
+export default function Cart() {
+  return (
+    <MallShell title="購物車">
+      <MallAccountGate>
+        <CartContent />
+      </MallAccountGate>
+    </MallShell>
+  );
+}

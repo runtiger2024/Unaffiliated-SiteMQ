@@ -47,6 +47,10 @@ const ADMIN_PATH_PERMISSION: Array<[RegExp, string]> = [
   [/^admin\.activityLogs\./, "logs"],
   [/^admin\.lineBroadcast\./, "line_broadcast"],
   [/^adminRoles\./, "roles"],
+  [/^mallAdmin\.issueInvoice$/, "invoices"],
+  [/^mallAdmin\.(products|saveProduct|setProductActive|settings|saveSettings)$/, "mall_products"],
+  [/^mallAdmin\./, "mall_orders"],
+  [/^warehouses\.(adminList|save|setActive|setDefault|assignLegacyPackage|importLegacy)$/, "warehouses"],
 ];
 
 function requiredAdminPermission(path: string | undefined) {

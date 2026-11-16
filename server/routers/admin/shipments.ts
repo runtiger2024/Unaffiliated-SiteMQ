@@ -46,6 +46,8 @@ import {
   SHIPMENT_STATUS_LABELS,
 } from "./shared";
 import { canTransitionShipmentStatus, cancellationBlockReason, isShipmentLifecycleStatus } from "../../services/shipmentLifecycle";
+import { assertShipmentWarehouseBinding, enrichShipmentWarehouseIds } from "../../services/warehouses";
+import { warehouseIdSchema } from "../../../shared/warehouse";
 
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
@@ -65,7 +67,10 @@ export const shipmentsRouter = router({
         onlinePayment: z.boolean().optional(),
       })
     )
-    .query(({ input }) => listAllShipments(input)),
+    .query(async ({ input }) => {
+      const result = await listAllShipments(input);
+      return { ...result, data: await enrichShipmentWarehouseIds(result.data) };
+    }),
 
   getById: adminProcedure
     .input(z.object({ id: z.number() }))
@@ -129,6 +134,7 @@ export const shipmentsRouter = router({
     .input(
       z.object({
         id: z.number(),
+        warehouseId: warehouseIdSchema.optional(),
         status: z.string().optional(),
         adminNote: z.string().optional(),
         totalCost: z.number().optional(),
@@ -142,7 +148,7 @@ export const shipmentsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, loadingDate, containerDate, ...data } = input;
+      const { id, warehouseId, loadingDate, containerDate, ...data } = input;
       const updateData: any = { ...data };
       if (loadingDate) updateData.loadingDate = new Date(loadingDate);
       // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
@@ -152,6 +158,7 @@ export const shipmentsRouter = router({
 
       const shipmentBefore = await getShipmentById(id);
       if (!shipmentBefore) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+      if ((input.status && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(input.status)) || warehouseId !== undefined) await assertShipmentWarehouseBinding(shipmentBefore, warehouseId);
       if (input.status && input.status !== shipmentBefore.status) {
         if (!isShipmentLifecycleStatus(input.status) || !canTransitionShipmentStatus(shipmentBefore.status, input.status)) {
           throw new TRPCError({
@@ -763,6 +770,7 @@ export const shipmentsRouter = router({
           skipped++;
           continue;
         }
+        await assertShipmentWarehouseBinding(shipment);
         await updateShipment(id, { status: "PENDING" } as any);
         await createShipmentStatusEvent({
           shipmentId: id,
@@ -811,6 +819,7 @@ export const shipmentsRouter = router({
       z.object({
         ids: z.array(z.number()).min(1).max(200),
         status: z.enum(["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"]),
+        warehouseId: warehouseIdSchema.optional(),
         containerDate: z.string().optional(),
       })
     )
@@ -829,6 +838,7 @@ export const shipmentsRouter = router({
           skipped.push(id);
           return;
         }
+        await assertShipmentWarehouseBinding(shipment, input.warehouseId);
         const batchUpdateData: any = { status: input.status };
         // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
         if (input.status === "PROCESSING") {

@@ -173,6 +173,7 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
       productName,
       quantity,
       remark: typeof input.remark === "string" ? input.remark.slice(0, 500) : undefined,
+      warehouseId: input.warehouseId,
       productUrl: typeof input.productUrl === "string" ? input.productUrl.slice(0, 512) : undefined,
       productImages: Array.isArray(input.productImages) ? input.productImages : [],
     });
@@ -274,7 +275,7 @@ appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   if (input.deliveryLocationName !== undefined && (typeof input.deliveryLocationName !== "string" || input.deliveryLocationName.trim().length > 64)) return fail(res, 400, "BAD_REQUEST", "偏遠地區名稱無效");
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    const preview = await caller.preview({ packageIds, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds });
+    const preview = await caller.preview({ packageIds, warehouseId: input.warehouseId, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds });
     ok(res, preview);
   } catch (error: any) {
     return fail(res, 400, "BAD_REQUEST", error?.message || "費用預覽失敗");
@@ -341,7 +342,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
     const created = await caller.create({
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
       taxId: companyInvoice.taxId || undefined, invoiceTitle: companyInvoice.invoiceTitle || undefined, note: input.note?.trim(), carrierType: input.carrierType?.trim(),
-      deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, usePoints,
+      deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, warehouseId: input.warehouseId, usePoints,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
     const appPaymentHandoff = created.ecpayResult ? paymentHandoff(user.id, "ecpay", created.ecpayResult) : created.newebpayResult ? paymentHandoff(user.id, "newebpay", created.newebpayResult) : null;

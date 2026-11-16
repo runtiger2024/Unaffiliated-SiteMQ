@@ -12,18 +12,18 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
 }));
 
-vi.mock("./db", () => ({
+vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => ({
   claimNextNotificationOutbox: mocks.claim,
   recoverExpiredNotificationOutboxLeases: mocks.recover,
   markNotificationOutboxSent: mocks.sent,
   markNotificationOutboxRetry: mocks.retry,
   markNotificationOutboxSkipped: mocks.skipped,
 }));
-vi.mock("./linePush", () => ({
+vi.mock("/home/ubuntu/piggy-code-review/server/linePush.ts", () => ({
   isLinePushEnabled: mocks.enabled,
   sendLinePush: mocks.push,
 }));
-vi.mock("./utils/logger", () => ({ logger: { error: vi.fn() } }));
+vi.mock("/home/ubuntu/piggy-code-review/server/utils/logger.ts", () => ({ logger: { error: vi.fn() } }));
 
 import { dispatchNotificationOutbox } from "./services/notificationOutbox";
 

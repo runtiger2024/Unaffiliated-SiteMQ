@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { protectedProcedure, router } from "../_core/trpc";
 import { listNotifications, markNotificationRead, markAllNotificationsRead, getUserBadgeCounts } from "../db";
+import { getUnreadNotificationSummary } from "../services/notificationSummary";
 
 export const notificationsRouter = router({
+  unreadCount: protectedProcedure.query(({ ctx }) => getUnreadNotificationSummary(ctx.user.id)),
+
   list: protectedProcedure
     .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) }))
     .query(({ ctx, input }) => listNotifications(ctx.user.id, input)),

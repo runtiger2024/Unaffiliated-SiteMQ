@@ -42,6 +42,8 @@ import {
   ExternalLink,
   MessageCircle,
   Gift,
+  ShoppingBag,
+  ShoppingCart,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { CSSProperties, useEffect, useRef, useState } from "react";
@@ -144,6 +146,9 @@ const ALL_MENU_ITEMS = [
   { icon: Package, label: "我的包裹", path: "/dashboard/packages", requiresWallet: false, badgeKey: null },
   { icon: PackageSearch, label: "包裹認領", path: "/dashboard/claim-package", requiresWallet: false, badgeKey: null },
   { icon: Truck, label: "集運單", path: "/dashboard/shipments", requiresWallet: false, badgeKey: "shipments" },
+  { icon: ShoppingBag, label: "採購商城", path: "/mall", requiresWallet: false, badgeKey: null },
+  { icon: ShoppingCart, label: "購物車", path: "/mall/cart", requiresWallet: false, badgeKey: null },
+  { icon: Package, label: "商城訂單", path: "/mall/orders", requiresWallet: false, badgeKey: null },
   { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true, badgeKey: null },
   { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false, badgeKey: null },
   { icon: Sofa, label: "傢俱代購", path: "/dashboard/furniture", requiresWallet: false, badgeKey: null },

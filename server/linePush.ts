@@ -7,6 +7,7 @@ import { getSettingByKey, getDb, getLinePushTemplateByEvent } from "./db";
 import { linePushLogs } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 import { externalEffectBlockedMessage } from "./_core/staging";
+import { requestLinePush } from "./linePushTransport";
 
 /** Known stale/invalid domains that should be ignored */
 const STALE_DOMAINS = ["onrender.com", "localhost", "127.0.0.1", "0.0.0.0"];
@@ -48,6 +49,7 @@ export type LinePushEvent =
   | "deposit_rejected"       // 儲值審核拒絕
   | "overdue_reminder"       // 逐期付款提醒
   | "furniture_status"       // 家具訂單狀態更新
+  | "mall_order"             // 商城訂單通知
   | "package_received"       // 包裹已入庫通知
   | "package_received_admin"  // 包裹已入庫通知（推播給管理員）
   | "new_shipment_admin"      // 新集運單通知（推播給管理員）
@@ -75,6 +77,7 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   deposit_rejected: true,
   overdue_reminder: true,
   furniture_status: true,
+  mall_order: true,
   package_received: true,
   package_received_admin: true,
   new_shipment_admin: true,
@@ -103,6 +106,7 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   deposit_rejected: "儲值審核拒絕通知",
   overdue_reminder: "逐期付款提醒",
   furniture_status: "家具訂單狀態更新",
+  mall_order: "商城訂單通知",
   package_received: "包裹已入庫通知",
   package_received_admin: "包裹入庫通知（管理員）",
   new_shipment_admin: "新集運單通知（管理員）",
@@ -131,6 +135,7 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
   deposit_rejected:       "#F44336",  // 紅
   overdue_reminder:       "#FF5722",  // 紅橙
   furniture_status:       "#795548",  // 棕
+  mall_order:             "#1E88E5",  // 品牌藍
   package_received:       "#009688",  // 青
   package_received_admin: "#1565C0",  // 深藍（管理員用）
   new_shipment_admin:     "#1565C0",  // 深藍（管理員用）
@@ -159,6 +164,7 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
   deposit_rejected:       "❌",
   overdue_reminder:       "⏰",
   furniture_status:       "🛋️",
+  mall_order:             "🛒",
   package_received:       "📬",
   package_received_admin: "📦",
   new_shipment_admin:     "🆕",
@@ -462,7 +468,15 @@ export async function sendLinePush(opts: {
     let resolvedActionUrl = opts.actionUrl;
     if (resolvedActionUrl && !resolvedActionUrl.startsWith("http")) {
       const base = await getSiteUrl();
-      resolvedActionUrl = base ? `${base}${resolvedActionUrl}` : resolvedActionUrl;
+      if (opts.event === "mall_order") {
+        const site = new URL(base);
+        if (site.protocol !== "https:" || site.username || site.password) {
+          throw new Error("Mall order notifications require a safe HTTPS site URL");
+        }
+        resolvedActionUrl = new URL(resolvedActionUrl, site.origin).href;
+      } else {
+        resolvedActionUrl = base ? `${base}${resolvedActionUrl}` : resolvedActionUrl;
+      }
     }
     // Build Flex Message
     const flexMsg = buildFlexMessage({
@@ -473,7 +487,7 @@ export async function sendLinePush(opts: {
     });
 
     // Send push message
-    const res = await fetch("https://api.line.me/v2/bot/message/push", {
+    const res = await requestLinePush({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -489,7 +503,7 @@ export async function sendLinePush(opts: {
       const body = await res.text();
       console.error(`[LINE Push] Failed (${res.status}): ${body}`);
       // Fallback to plain text if Flex Message fails
-      const fallbackRes = await fetch("https://api.line.me/v2/bot/message/push", {
+      const fallbackRes = await requestLinePush({
         method: "POST",
         headers: {
           "Content-Type": "application/json",

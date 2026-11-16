@@ -407,6 +407,7 @@ function Navbar() {
         </a>
         <div className="hidden md:flex items-center gap-5 text-sm">
           <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">{t("運費試算")}</button>
+          <button onClick={() => setLocation("/mall")} className="text-muted-foreground hover:text-foreground transition-colors">採購商城</button>
           <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">{t("會員中心")}</button>
           {furnitureEnabled && <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">{t("傢俱代採")}</button>}
         </div>
@@ -430,6 +431,7 @@ function Navbar() {
       {mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("運費試算")}</button>
+          <button onClick={() => { setLocation("/mall"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">採購商城</button>
           <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("會員中心")}</button>
           {furnitureEnabled && <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>}
           <button onClick={() => { setMobileOpen(false); setShowDownloadDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">下載 App</button>

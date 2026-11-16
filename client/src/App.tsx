@@ -16,6 +16,12 @@ const Home = lazy(() => import("./pages/Home"));
 const Quote = lazy(() => import("./pages/Quote"));
 const About = lazy(() => import("./pages/About"));
 const NewsPage = lazy(() => import("./pages/News"));
+const Mall = lazy(() => import("./pages/mall/Mall"));
+const MallProduct = lazy(() => import("./pages/mall/Product"));
+const MallCart = lazy(() => import("./pages/mall/Cart"));
+const MallCheckout = lazy(() => import("./pages/mall/Checkout"));
+const MallOrders = lazy(() => import("./pages/mall/Orders"));
+const MallOrderDetail = lazy(() => import("./pages/mall/OrderDetail"));
 // User dashboard pages
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Packages = lazy(() => import("./pages/dashboard/Packages"));
@@ -39,6 +45,9 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminPackages = lazy(() => import("./pages/admin/AdminPackages"));
 const AdminShipments = lazy(() => import("./pages/admin/AdminShipments"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminMallProducts = lazy(() => import("./pages/admin/AdminMallProducts"));
+const AdminMallOrders = lazy(() => import("./pages/admin/AdminMallOrders"));
+const AdminWarehouses = lazy(() => import("./pages/admin/AdminWarehouses"));
 const AdminWallet = lazy(() => import("./pages/admin/AdminWallet"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
 const AdminNews = lazy(() => import("./pages/admin/AdminNews"));
@@ -85,6 +94,12 @@ function Router() {
         <Route path="/news" component={NewsPage} />
         <Route path="/privacy" component={Privacy} />
         <Route path="/account-deletion" component={AccountDeletion} />
+        <Route path="/mall" component={Mall} />
+        <Route path="/mall/product/:id" component={MallProduct} />
+        <Route path="/mall/cart" component={MallCart} />
+        <Route path="/mall/checkout" component={MallCheckout} />
+        <Route path="/mall/orders" component={MallOrders} />
+        <Route path="/mall/orders/:id" component={MallOrderDetail} />
 
         {/* User dashboard */}
         <Route path="/dashboard" component={Dashboard} />
@@ -110,6 +125,9 @@ function Router() {
         <Route path="/admin/packages" component={AdminPackages} />
         <Route path="/admin/shipments" component={AdminShipments} />
         <Route path="/admin/users" component={AdminUsers} />
+        <Route path="/admin/mall/products" component={AdminMallProducts} />
+        <Route path="/admin/mall/orders" component={AdminMallOrders} />
+        <Route path="/admin/warehouses" component={AdminWarehouses} />
         <Route path="/admin/wallet" component={AdminWallet} />
         <Route path="/admin/settings" component={AdminSettings} />
         <Route path="/admin/news" component={AdminNews} />

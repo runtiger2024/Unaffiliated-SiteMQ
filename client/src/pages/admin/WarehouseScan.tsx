@@ -13,6 +13,7 @@
  * 4. 僅解碼 code_128 / code_39 / ean_13 / ean_8（物流條碼）
  */
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import { PackageWarehouseInfo, WarehouseOperationPicker, warehouseOperationPayload } from "@/components/WarehouseOperationPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -168,11 +169,15 @@ interface ConfirmDialogProps {
     userName: string;
     userMemberNo: string;
     warehouseRemark: string;
+    warehouseId: number | null;
+    warehouse?: import("@shared/warehouse").PublicWarehouse | null;
   } | null;
   message: string;
   onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => void;
   onCancel: () => void;
   isLoading: boolean;
+  warehouseControls: React.ReactNode;
+  warehouseBlock: string | null;
 }
 
 function ConfirmDialog({
@@ -182,6 +187,8 @@ function ConfirmDialog({
   onConfirm,
   onCancel,
   isLoading,
+  warehouseControls,
+  warehouseBlock,
 }: ConfirmDialogProps) {
   const [remark, setRemark] = useState("");
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -357,6 +364,9 @@ function ConfirmDialog({
               </div>
             </div>
 
+            <PackageWarehouseInfo pkg={pkg} />
+            {warehouseControls}
+            {warehouseBlock && <p role="alert" className="text-sm text-destructive">{warehouseBlock}</p>}
             {canConfirm && (
               <>
                 {/* 更改包裹主人 */}
@@ -648,7 +658,7 @@ function ConfirmDialog({
           {canConfirm && (
             <Button
               onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined, selectedUser?.id, billingCategory || undefined)}
-              disabled={isLoading || uploadingPhoto}
+              disabled={isLoading || uploadingPhoto || !!warehouseBlock}
               className="gap-2"
             >
               {isLoading ? (
@@ -680,6 +690,8 @@ interface UnregisteredDialogProps {
   }) => void;
   onCancel: () => void;
   isLoading: boolean;
+  warehouseControls: React.ReactNode;
+  warehouseBlock: string | null;
 }
 
 function UnregisteredDialog({
@@ -688,6 +700,8 @@ function UnregisteredDialog({
   onConfirm,
   onCancel,
   isLoading,
+  warehouseControls,
+  warehouseBlock,
 }: UnregisteredDialogProps) {
   const [productName, setProductName] = useState("");
   const [quantity, setQuantity] = useState(1);
@@ -797,6 +811,8 @@ function UnregisteredDialog({
             </div>
           </div>
 
+          {warehouseControls}
+          {warehouseBlock && <p role="alert" className="text-sm text-destructive">{warehouseBlock}</p>}
           {/* 選擇包裹主人 */}
           <div className="space-y-1.5">
             <Label className="text-sm font-medium">包裹主人（選填）</Label>
@@ -1055,7 +1071,7 @@ function UnregisteredDialog({
               userId: selectedUser?.id ?? undefined,
               billingCategory: billingCategory || undefined,
             })}
-            disabled={isLoading || uploadingPhoto}
+            disabled={isLoading || uploadingPhoto || !!warehouseBlock}
             className="gap-2 bg-amber-500 hover:bg-amber-600 text-white"
           >
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
@@ -1090,7 +1106,7 @@ function BulkResultFlash({ result }: BulkResultFlashProps) {
 }
 
 // ─── 主頁面 ───
-function WarehouseScanContent() {
+export function WarehouseScanContent() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
@@ -1127,6 +1143,17 @@ function WarehouseScanContent() {
   );
 
   const utils = trpc.useUtils();
+  const warehouseQuery = trpc.warehouse.selectableWarehouses.useQuery();
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<number | null>(null);
+  const warehouseRows = warehouseQuery.data ?? [];
+  const warehouseReady = !!warehouseQuery.data && !warehouseQuery.isLoading && !warehouseQuery.error;
+  const warehousePayload = <T extends object>(payload: T, pkg?: { warehouseId: number | null }) =>
+    warehouseOperationPayload(payload, warehouseRows, selectedWarehouseId, pkg ? [pkg] : undefined, warehouseReady);
+  const warehouseBlock = (pkg?: { warehouseId: number | null }): string | null => {
+    try { warehousePayload({}, pkg); return null; }
+    catch (error) { return error instanceof Error ? error.message : "請確認實際作業倉庫"; }
+  };
+  const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={warehouseQuery.isLoading} error={!!warehouseQuery.error} disabled={scanInMutation.isPending || createAndScanInMutation.isPending} />;
 
   // ─── 批量模式閃爍 ───
   const showBulkResult = useCallback((success: boolean, message: string) => {
@@ -1219,7 +1246,7 @@ function WarehouseScanContent() {
         return;
       }
       // 自動入庫
-      scanInMutation.mutate({ packageId: result.pkg.id });
+      scanInMutation.mutate(warehouseOperationPayload({ packageId: result.pkg.id }, warehouseRows, selectedWarehouseId, [result.pkg], warehouseReady));
     } catch (err: any) {
       playBeep("error");
       triggerFlash("error");
@@ -1227,7 +1254,7 @@ function WarehouseScanContent() {
       cooldownRef.current = true;
       setTimeout(() => { cooldownRef.current = false; }, 2000);
     }
-  }, [utils, scanInMutation, showBulkResult, triggerFlash]);
+  }, [utils, scanInMutation, showBulkResult, triggerFlash, warehouseRows, selectedWarehouseId, warehouseReady]);
 
   // ─── 處理掃碼結果（使用 ref 讀取最新狀態，避免 stale closure）───
   const handleScanResult = useCallback((trackingNo: string) => {
@@ -1431,14 +1458,15 @@ function WarehouseScanContent() {
   // ─── 確認入庫（一般模式）───
   const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => {
     if (!lookupResult?.pkg) return;
-    scanInMutation.mutate({
+    try { scanInMutation.mutate(warehousePayload({
       packageId: lookupResult.pkg.id,
       warehouseRemark: remark || undefined,
       photoUrl: photoUrl || undefined,
       boxes: expandBoxes(boxes),
       userId: userId || undefined,
       billingCategory: billingCategory || undefined,
-    });
+    }, lookupResult.pkg)); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "請確認實際作業倉庫"); }
   };
 
   // ─── 取消確認 ───
@@ -1461,7 +1489,7 @@ function WarehouseScanContent() {
     billingCategory?: string;
   }) => {
     if (!lookupTrackingNo) return;
-    createAndScanInMutation.mutate({
+    try { createAndScanInMutation.mutate(warehousePayload({
       trackingNumber: lookupTrackingNo,
       productName: data.productName,
       quantity: data.quantity,
@@ -1470,7 +1498,8 @@ function WarehouseScanContent() {
       userId: data.userId ?? undefined,
       boxes: expandBoxes(data.boxes),
       billingCategory: data.billingCategory || undefined,
-    });
+    })); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "請確認實際作業倉庫"); }
   };
 
   // ─── 未預報包裹取消 ───
@@ -1512,7 +1541,7 @@ function WarehouseScanContent() {
       <BulkResultFlash result={bulkResult} />
 
       {/* 頁面標題 */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="p-2 rounded-lg bg-primary/10">
             <ScanLine className="h-6 w-6 text-primary" />
@@ -1538,6 +1567,9 @@ function WarehouseScanContent() {
         </div>
       </div>
 
+      {warehouseControls("scan-operation-warehouse")}
+      {warehouseQuery.error && <Button variant="outline" onClick={() => void warehouseQuery.refetch()}>重新讀取倉庫</Button>}
+      <p className="text-sm leading-6 text-muted-foreground">legacy 包裹多倉入庫前須先確認倉庫。<a href="/admin/warehouses" className="text-primary underline">前往管理員 legacy 指派入口</a></p>
       {/* 批量模式說明 */}
       {bulkMode && (
         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
@@ -1590,7 +1622,7 @@ function WarehouseScanContent() {
           <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 pt-safe-top pb-3 bg-gradient-to-b from-black/70 to-transparent">
             <div className="flex items-center gap-2">
               <ScanLine className="h-5 w-5 text-white" />
-              <span className="text-white font-medium text-sm">掃碼入庫</span>
+              <span className="text-white font-medium text-sm">掃碼入庫 · {warehouseRows.find(row => row.id === (selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : null)))?.name ?? "未選倉"}</span>
               {bulkMode && (
                 <span className="bg-amber-500 text-white text-xs px-2 py-0.5 rounded-full flex items-center gap-1">
                   <Zap className="h-3 w-3" />
@@ -1842,6 +1874,8 @@ function WarehouseScanContent() {
           onConfirm={handleConfirm}
           onCancel={handleCancel}
           isLoading={scanInMutation.isPending || lookupLoading}
+          warehouseControls={warehouseControls("scan-confirm-warehouse")}
+          warehouseBlock={lookupResult?.pkg ? warehouseBlock(lookupResult.pkg) : "請先完成包裹查詢"}
         />
       )}
 
@@ -1853,6 +1887,8 @@ function WarehouseScanContent() {
           onConfirm={handleUnregisteredConfirm}
           onCancel={handleUnregisteredCancel}
           isLoading={createAndScanInMutation.isPending}
+          warehouseControls={warehouseControls("scan-create-warehouse")}
+          warehouseBlock={warehouseBlock()}
         />
       )}
 

@@ -46,7 +46,7 @@ describe("V381 台北日流水集運編號", () => {
     const router = readFileSync(new URL("./routers/shipments.ts", import.meta.url), "utf8");
     expect(router).toContain("reserveNextShipmentNumber()");
     expect(router).toContain("buildShipmentBoxManifest(shipmentNo, validPkgs)");
-    expect(router).toContain("createShipmentBoxes(shipmentBoxManifest");
+    expect(router).toContain("await _tx.insert(shipmentBoxTable).values(shipmentBoxManifest.map((box) => ({ ...box, shipmentId: newId })))");
     expect(router).toContain("shipmentBoxNo: snapshot.shipmentBoxNo");
   });
 
@@ -56,7 +56,9 @@ describe("V381 台北日流水集運編號", () => {
     const mobile = readFileSync(new URL("../../piggy-mobile-full/app/shipment-detail.tsx", import.meta.url), "utf8");
     expect(website).toContain("shipmentBoxNoFor");
     expect(admin).toContain("shipmentBoxNoFor(pkg.id");
-    expect(mobile).toContain("shipmentBoxNoBySource");
-    expect(mobile).toContain("row.shipmentBoxNo");
+    expect(mobile).toContain("new Map((item?.shipmentBoxes || []).map((box) => [`${box.packageId}:${box.sourceBoxNumber}`, box]))");
+    expect(mobile).toContain("shipmentBoxesBySource.get(`${pkg.id}:${sourceBoxNumber}`)");
+    expect(mobile).toContain("const shipmentBoxNo = shipmentBox?.shipmentBoxNo");
+    expect(mobile).toContain("{shipmentBoxNo || boxLabel(box, index)}");
   });
 });

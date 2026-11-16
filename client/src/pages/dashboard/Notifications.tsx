@@ -8,11 +8,7 @@ import { useState } from "react";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { useLocation } from "wouter";
-
-function notificationDestination(link?: string | null) {
-  const safeLink = link?.trim() ?? "";
-  return safeLink.startsWith("/dashboard/") && !safeLink.startsWith("//") ? safeLink : null;
-}
+import { notificationDestination } from "@/lib/notificationDestination";
 
 export default function Notifications() {
   return <UserDashboardLayout><NotificationsContent /></UserDashboardLayout>;
@@ -23,10 +19,15 @@ function NotificationsContent() {
   const [page, setPage] = useState(1);
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
+  const [interactionError, setInteractionError] = useState<string | null>(null);
   const { data, isLoading, isError, error, refetch } = trpc.notifications.list.useQuery({ page, limit: 20 });
 
   const markReadMutation = trpc.notifications.markRead.useMutation({
-    onSuccess: () => utils.notifications.list.invalidate(),
+    onSuccess: async () => {
+      await utils.notifications.list.invalidate();
+      await utils.notifications.badgeCounts.invalidate();
+      await utils.notifications.unreadCount.invalidate();
+    },
   });
 
   const markAllReadMutation = trpc.notifications.markAllRead.useMutation({
@@ -34,15 +35,22 @@ function NotificationsContent() {
       // Invalidate both list and badge counts so sidebar red dot clears
       utils.notifications.list.invalidate();
       utils.notifications.badgeCounts.invalidate();
+      utils.notifications.unreadCount.invalidate();
     },
   });
 
   const items = (data)?.data ?? [];
   const total = (data)?.total ?? 0;
-  const openNotification = (notification: { id: number; isRead: boolean; link?: string | null }) => {
-    if (!notification.isRead) markReadMutation.mutate({ id: notification.id });
-    const destination = notificationDestination(notification.link);
-    if (destination) navigate(destination);
+  const openNotification = async (notification: { id: number; isRead: boolean; link?: string | null }) => {
+    if (markReadMutation.isPending || markAllReadMutation.isPending) return;
+    setInteractionError(null);
+    try {
+      if (!notification.isRead) await markReadMutation.mutateAsync({ id: notification.id });
+      const destination = notificationDestination(notification.link);
+      if (destination) navigate(destination);
+    } catch {
+      setInteractionError("無法更新通知狀態，請稍後再試。");
+    }
   };
 
   return (
@@ -65,6 +73,7 @@ function NotificationsContent() {
           全部已讀
         </Button>
       </div>
+      {interactionError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{interactionError}</p>}
 
       {isLoading ? (
         <div className="flex justify-center py-20">

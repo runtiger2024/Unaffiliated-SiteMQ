@@ -1,0 +1,759 @@
+import { useRef, useState } from "react";
+import { Link, useRoute } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { ImageUpload } from "@/components/ImageUpload";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Copy } from "lucide-react";
+import { toast } from "sonner";
+import {
+  mallInputs,
+  type BankInfoDTO,
+  type MallFulfillmentGroupDTO,
+  type MallOrderDTO,
+  type MallPaymentDTO,
+} from "@shared/mall";
+import {
+  ErrorState,
+  FeeNotice,
+  Loading,
+  MallAccountGate,
+  MallShell,
+  Notice,
+  Photo,
+  panelClass,
+} from "./components";
+import {
+  currentQuote,
+  dateText,
+  deliveryLabel,
+  directCancel,
+  errorMessage,
+  extraLabel,
+  fulfillmentLabel,
+  imageUrl,
+  invoiceLabel,
+  money,
+  orderLabel,
+  paymentLabel,
+  proofAllowed,
+  routeId,
+  saleText,
+  skuText,
+} from "./helpers";
+
+function BankDetails({ bank }: { bank: BankInfoDTO }) {
+  const copy = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success("已複製至剪貼簿");
+    } catch {
+      toast.error("無法複製，請手動選取帳號文字。");
+    }
+  };
+  const fields = [
+    ["銀行", bank.bankName],
+    ["分行", bank.branchName],
+    ...(bank.bankCode ? [["銀行代碼", bank.bankCode]] : []),
+    ["帳號", bank.accountNumber],
+    ["戶名", bank.accountName],
+  ];
+  return (
+    <section className={`${panelClass} space-y-4`}>
+      <h2 className="text-xl font-semibold">銀行轉帳資訊</h2>
+      <dl className="space-y-3">
+        {fields.map(([label, value]) => (
+          <div
+            key={label}
+            className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"
+          >
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="flex min-w-0 items-center gap-2">
+              <span className="break-all font-medium select-text">
+                {value || "請洽客服確認"}
+              </span>
+              {value && (
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="h-11 w-11 shrink-0"
+                  aria-label={`複製${label}`}
+                  onClick={() => void copy(value)}
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-sm leading-relaxed text-muted-foreground">
+        請依本頁款項金額全額轉帳，並將憑證提供於對應款項。上傳不代表已核款，核款結果以訂單狀態為準。
+      </p>
+    </section>
+  );
+}
+function PaymentProof({
+  order,
+  payment,
+  refresh,
+}: {
+  order: MallOrderDTO;
+  payment: MallPaymentDTO;
+  refresh: () => Promise<void>;
+}) {
+  const [urls, setUrls] = useState<string[]>([]);
+  const [lastFive, setLastFive] = useState("");
+  const [note, setNote] = useState("");
+  const [message, setMessage] = useState("");
+  const lock = useRef(false);
+  const submit = trpc.mall.submitPaymentProof.useMutation();
+  const permitted = proofAllowed(order, payment);
+  const handleSubmit = async () => {
+    if (lock.current || !permitted) return;
+    const parsed = mallInputs.submitPaymentProof.safeParse({
+      orderId: order.id,
+      paymentId: payment.id,
+      proofUrl: urls[0],
+      bankLastFive: lastFive || undefined,
+      note: note || undefined,
+    });
+    if (!parsed.success) {
+      setMessage("請先上傳有效憑證，轉出帳號末五碼須為五位數字。");
+      return;
+    }
+    lock.current = true;
+    setMessage("");
+    try {
+      await submit.mutateAsync(parsed.data);
+      setUrls([]);
+      setLastFive("");
+      setNote("");
+      toast.success("憑證已送出，請等待人工核款");
+      await refresh();
+    } catch (e) {
+      setMessage(
+        errorMessage(e, "尚未確認憑證送出結果，請更新訂單狀態後再試。")
+      );
+      await refresh();
+    } finally {
+      lock.current = false;
+    }
+  };
+  return (
+    <section className={`${panelClass} space-y-4`}>
+      <div className="flex flex-wrap justify-between gap-2">
+        <h3 className="font-semibold">
+          {payment.purpose === "BASE" ? "商品全額轉帳" : "客服另計費用補款"}
+        </h3>
+        <Badge
+          variant={payment.status === "APPROVED" ? "secondary" : "outline"}
+        >
+          {paymentLabel[payment.status]}
+        </Badge>
+      </div>
+      <p className="text-2xl font-bold text-primary">{money(payment.amount)}</p>
+      {payment.purpose === "EXTRA" && (
+        <p className="text-sm text-muted-foreground">
+          配送組 {payment.groupId}・請全額補款，不分訂金／尾款。
+          補款不適用商品款付款期限，請依此筆款項狀態提供憑證。
+        </p>
+      )}
+      {payment.reviewReason && (
+        <Notice warning>核款說明：{payment.reviewReason}</Notice>
+      )}
+      {payment.proofUrl && imageUrl(payment.proofUrl) && (
+        <a
+          href={imageUrl(payment.proofUrl)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline"
+        >
+          查看已提交憑證
+        </a>
+      )}
+      {payment.status === "REVIEWING" && (
+        <Notice>
+          付款憑證已送出，目前等待客服核對款項，請勿重複上傳或重複轉帳。
+        </Notice>
+      )}
+      {payment.status === "APPROVED" && (
+        <p className="text-sm text-muted-foreground">
+          核款時間：{dateText(payment.reviewedAt)}
+        </p>
+      )}
+      {permitted && (
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            void handleSubmit();
+          }}
+          className="space-y-4"
+        >
+          <fieldset disabled={submit.isPending} className="space-y-4">
+            <ImageUpload
+              value={urls}
+              onChange={setUrls}
+              maxFiles={1}
+              label="轉帳憑證"
+            />
+            <div className="space-y-2">
+              <Label htmlFor={`last-five-${payment.id}`}>
+                轉出帳號末五碼（選填）
+              </Label>
+              <Input
+                id={`last-five-${payment.id}`}
+                inputMode="numeric"
+                maxLength={5}
+                pattern="[0-9]{5}"
+                value={lastFive}
+                onChange={e => setLastFive(e.target.value)}
+                className="h-12 text-base"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor={`proof-note-${payment.id}`}>
+                轉帳說明（選填）
+              </Label>
+              <Textarea
+                id={`proof-note-${payment.id}`}
+                maxLength={2000}
+                value={note}
+                onChange={e => setNote(e.target.value)}
+                className="text-base"
+              />
+            </div>
+          </fieldset>
+          {message && (
+            <p role="alert" className="text-sm text-destructive">
+              {message}
+            </p>
+          )}
+          <Button
+            type="submit"
+            className="min-h-12 w-full"
+            disabled={submit.isPending || !urls.length}
+          >
+            {submit.isPending ? "送出中…" : "送出憑證・等待核款"}
+          </Button>
+        </form>
+      )}
+      {!permitted && ["PENDING", "REJECTED"].includes(payment.status) && (
+        <Notice warning>
+          此訂單目前無法提交付款憑證，如需協助請聯絡客服。
+        </Notice>
+      )}
+    </section>
+  );
+}
+export function FulfillmentGroup({
+  group,
+  orderOpen,
+  refresh,
+}: {
+  group: MallFulfillmentGroupDTO;
+  orderOpen: boolean;
+  refresh: () => Promise<void>;
+}) {
+  const quote = currentQuote(group);
+  const [confirm, setConfirm] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [message, setMessage] = useState("");
+  const accept = trpc.mall.acceptExtraCharge.useMutation();
+  const acceptQuote = async () => {
+    if (!quote || !agreed || accept.isPending) return;
+    try {
+      await accept.mutateAsync({
+        groupId: group.id,
+        quoteRevision: quote.revision,
+      });
+      setConfirm(false);
+      setAgreed(false);
+      toast.success("已確認客服報價");
+      await refresh();
+    } catch (e) {
+      setMessage(errorMessage(e, "報價確認未完成，請更新訂單重新查看。"));
+      setConfirm(false);
+      setAgreed(false);
+      await refresh();
+    }
+  };
+  return (
+    <section className={`${panelClass} space-y-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold">
+          配送組 {group.id}・{deliveryLabel[group.deliveryMode]}
+        </h3>
+        <Badge variant="outline">{fulfillmentLabel[group.status]}</Badge>
+      </div>
+      <p className="text-sm">
+        指定倉庫：{group.warehouseSnapshot.name}（{group.warehouseSnapshot.code}
+        ）
+      </p>
+      <p className="text-sm text-muted-foreground">
+        {saleText({
+          saleMode: group.saleMode,
+          leadTimeDays: group.items[0]?.leadTimeDays ?? null,
+        })}
+      </p>
+      {group.trackingNumber && (
+        <div className="rounded-xl bg-primary/5 p-4">
+          <p className="font-medium">{group.carrier || "配送物流"}</p>
+          <p className="mt-1 break-all select-text">
+            物流單號：{group.trackingNumber}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground">
+            出貨時間：{dateText(group.fulfilledAt)}
+          </p>
+        </div>
+      )}
+      <div className="space-y-4">
+        {group.items.map(item => (
+          <div key={item.id} className="flex items-start gap-3 border-t pt-4">
+            <div className="w-20 shrink-0">
+              <Photo
+                url={item.snapshot.imageUrl}
+                alt={item.snapshot.productName}
+              />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="font-medium">{item.snapshot.productName}</p>
+              <p className="text-sm text-muted-foreground">
+                {skuText(item.snapshot)}
+              </p>
+              <p className="text-sm">
+                {item.quantity} 件 × {money(item.unitPrice)}
+              </p>
+              <p className="font-medium">{money(item.lineTotal)}</p>
+              <p className="text-sm text-muted-foreground">
+                {item.fulfilledAt
+                  ? `已出貨：${dateText(item.fulfilledAt)}`
+                  : "待安排出貨"}
+              </p>
+              <p className="break-words text-sm">
+                物流商：{item.carrier || "未提供"}
+              </p>
+              <p className="break-all text-sm select-text">
+                物流單號：{item.trackingNumber || "未提供"}
+              </p>
+              {item.packageId && (
+                <Link
+                  href="/dashboard/packages"
+                  className="inline-flex min-h-11 items-center text-sm text-primary underline"
+                >
+                  查看會員包裹（預報 {item.packageId}）
+                </Link>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      {group.deliveryMode === "WAREHOUSE" ? (
+        <Notice>
+          商品有物流單號後可在會員包裹查看預報，實際到倉後安排集運。後續集運費另計。
+        </Notice>
+      ) : (
+        <>
+          <Notice warning>{extraLabel[group.extraChargeStatus]}</Notice>
+          {quote ? (
+            <div className="space-y-3 rounded-xl border p-4">
+              <p className="font-semibold">
+                客服另計費用報價：{money(quote.amount)}
+              </p>
+              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                {quote.description}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                報價時間：{dateText(quote.createdAt)}
+                {quote.acceptedAt
+                  ? `・同意時間：${dateText(quote.acceptedAt)}`
+                  : ""}
+              </p>
+              {quote.status === "QUOTED" && orderOpen && (
+                <Button
+                  className="min-h-12"
+                  disabled={accept.isPending}
+                  onClick={() => {
+                    setConfirm(true);
+                    setMessage("");
+                  }}
+                >
+                  查看並同意報價
+                </Button>
+              )}
+              {quote.status === "ACCEPTED" &&
+                quote.amount !== "0.00" &&
+                quote.amount !== "0" && (
+                  <p className="text-sm text-muted-foreground">
+                    請於付款區查看此配送組的補款金額並上傳全額轉帳憑證。
+                  </p>
+                )}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              偏遠、上樓、組裝需求由客服確認，目前未確認的費用不視為零元。
+            </p>
+          )}
+          <Notice>
+            直送台灣物流已包含於商品直送價，不需另建集運單支付相同運費。
+          </Notice>
+        </>
+      )}
+      {message && (
+        <p role="alert" className="text-sm text-destructive">
+          {message}
+        </p>
+      )}
+      <Dialog
+        open={confirm}
+        onOpenChange={open => {
+          if (!accept.isPending) {
+            setConfirm(open);
+            if (!open) setAgreed(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>確認另計費用報價</DialogTitle>
+            <DialogDescription>
+              請完整查看客服說明。非零報價同意後仍需全額補款並核准，才會安排配送。
+            </DialogDescription>
+          </DialogHeader>
+          {quote && (
+            <>
+              <p className="text-2xl font-bold text-primary">
+                {money(quote.amount)}
+              </p>
+              <p className="whitespace-pre-wrap break-words leading-relaxed">
+                {quote.description}
+              </p>
+            </>
+          )}
+          <label className="flex items-start gap-3 text-sm leading-relaxed">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={e => setAgreed(e.target.checked)}
+              disabled={accept.isPending}
+              className="mt-1 h-5 w-5 shrink-0 accent-primary"
+            />
+            我已閱讀並同意這份客服報價與另計服務內容。
+          </label>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={accept.isPending}
+              onClick={() => {
+                setConfirm(false);
+                setAgreed(false);
+              }}
+            >
+              再考慮
+            </Button>
+            <Button
+              disabled={!agreed || accept.isPending}
+              onClick={() => void acceptQuote()}
+            >
+              {accept.isPending ? "確認中…" : "同意這份報價"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
+}
+export function assertCanCancelDirectly(order: MallOrderDTO): void {
+  if (!directCancel(order)) {
+    throw new Error("此訂單僅能在未付款且未提交憑證時取消");
+  }
+}
+
+function OrderActions({
+  order,
+  refresh,
+}: {
+  order: MallOrderDTO;
+  refresh: () => Promise<void>;
+}) {
+  const [action, setAction] = useState<"cancel" | null>(null);
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
+  const lock = useRef(false);
+  const cancel = trpc.mall.cancel.useMutation();
+  const busy = cancel.isPending;
+  const automatic = directCancel(order);
+  const submit = async () => {
+    if (!reason.trim() || lock.current || action !== "cancel") return;
+    lock.current = true;
+    try {
+      assertCanCancelDirectly(order);
+      await cancel.mutateAsync({ orderId: order.id, reason: reason.trim() });
+      toast.success("未付款訂單已取消");
+      setAction(null);
+      setReason("");
+      await refresh();
+    } catch (e) {
+      setMessage(errorMessage(e, "取消未完成，請更新訂單後再試。"));
+      await refresh();
+    } finally {
+      lock.current = false;
+    }
+  };
+  return (
+    <>
+      <section className={`${panelClass} space-y-4`}>
+        <h2 className="text-xl font-semibold">{automatic ? "取消未付款訂單" : "採購說明"}</h2>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          完成核款後安排採購，請付款前確認規格及配送方式；供貨或訂單問題請聯絡客服。
+        </p>
+        {automatic && (
+          <Button
+            variant="outline"
+            className="min-h-12"
+            onClick={() => {
+              setAction("cancel");
+              setMessage("");
+            }}
+          >
+            取消未付款訂單
+          </Button>
+        )}
+      </section>
+      <Dialog
+        open={!!action}
+        onOpenChange={open => {
+          if (!open && !busy) {
+            setAction(null);
+            setMessage("");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>確認取消未付款訂單</DialogTitle>
+            <DialogDescription>
+              取消後不再保留商品數量，若要購買請重新下單。
+            </DialogDescription>
+          </DialogHeader>
+          <Label htmlFor="action-reason">原因</Label>
+          <Textarea
+            id="action-reason"
+            value={reason}
+            maxLength={2000}
+            disabled={busy}
+            onChange={e => setReason(e.target.value)}
+            className="min-h-28 text-base"
+          />
+          {message && (
+            <p role="alert" className="text-sm text-destructive">
+              {message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={busy} onClick={() => setAction(null)}>
+              返回
+            </Button>
+            <Button disabled={busy || !reason.trim()} onClick={() => void submit()}>
+              {busy ? "處理中…" : "確認取消"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+function OrderContent({ id }: { id: number }) {
+  const utils = trpc.useUtils();
+  const order = trpc.mall.order.useQuery(
+    { id },
+    { refetchOnWindowFocus: true, staleTime: 0 }
+  );
+  const paymentInfo = trpc.mall.paymentInfo.useQuery(
+    { orderId: id },
+    { enabled: !!order.data, staleTime: 0, refetchOnWindowFocus: true }
+  );
+  const refresh = async () => {
+    await Promise.all([
+      order.refetch(),
+      paymentInfo.refetch(),
+      utils.mall.orders.invalidate(),
+    ]);
+  };
+  if (order.isLoading) return <Loading />;
+  if (order.error)
+    return (
+      <ErrorState
+        text="此訂單目前無法查看，請確認登入帳號或重新載入。"
+        retry={() => void order.refetch()}
+      />
+    );
+  if (!order.data) return <Notice>找不到此訂單。</Notice>;
+  const data = order.data;
+  return (
+    <>
+      <section className={`${panelClass} space-y-4`}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-2">
+            <h2 className="break-all text-xl font-semibold">{data.orderNo}</h2>
+            <p className="text-sm text-muted-foreground">
+              成立時間：{dateText(data.createdAt)}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="outline">{orderLabel[data.status]}</Badge>
+              <Badge variant="outline">
+                {paymentLabel[data.paymentStatus]}
+              </Badge>
+            </div>
+          </div>
+          <div className="space-y-2 sm:text-right">
+            <p className="text-sm">商品訂單金額</p>
+            <p className="text-2xl font-bold text-primary">
+              {money(data.amount)}
+            </p>
+            <Button
+              variant="outline"
+              className="min-h-11"
+              disabled={order.isFetching || paymentInfo.isFetching}
+              onClick={() => void refresh()}
+            >
+              更新訂單狀態
+            </Button>
+          </div>
+        </div>
+        {data.expiresAt && (
+          <Notice>商品款付款期限（不適用客服補款）：{dateText(data.expiresAt)}</Notice>
+        )}
+      </section>
+      <FeeNotice />
+      <section className="space-y-4">
+        <h2 className="text-xl font-semibold">付款與憑證</h2>
+        {paymentInfo.isLoading ? (
+          <Loading text="取得轉帳資訊中…" />
+        ) : paymentInfo.error ? (
+          <ErrorState
+            text="目前無法取得轉帳資訊，請勿使用未確認帳號付款。"
+            retry={() => void paymentInfo.refetch()}
+          />
+        ) : (
+          paymentInfo.data && (
+            <>
+              <BankDetails bank={paymentInfo.data.bankInfo} />
+              <div className="grid items-start gap-4 md:grid-cols-2">
+                {paymentInfo.data.payments.map(payment => (
+                  <PaymentProof
+                    key={`${payment.id}-${payment.status}`}
+                    order={data}
+                    payment={payment}
+                    refresh={refresh}
+                  />
+                ))}
+              </div>
+              {paymentInfo.data.payments.length === 0 && (
+                <Notice warning>目前尚無可處理款項，請聯絡客服確認。</Notice>
+              )}
+            </>
+          )
+        )}
+      </section>
+      <section className="space-y-4">
+        <h2 className="text-xl font-semibold">配送與另計費用</h2>
+        {data.groups.map(group => (
+          <FulfillmentGroup
+            key={`${group.id}-${group.quoteRevision}`}
+            group={group}
+            orderOpen={data.status === "OPEN"}
+            refresh={refresh}
+          />
+        ))}
+        {data.groups.length === 0 && (
+          <Notice>目前尚無配送安排，請稍後更新訂單或聯絡客服。</Notice>
+        )}
+      </section>
+      <div className="grid items-start gap-4 md:grid-cols-2">
+        <section className={`${panelClass} space-y-3`}>
+          <h2 className="text-xl font-semibold">收件資料</h2>
+          <p>{data.recipientSnapshot.name}</p>
+          <p>{data.recipientSnapshot.phone}</p>
+          <p className="break-words leading-relaxed">
+            {data.recipientSnapshot.address}
+          </p>
+          {data.customerNote && (
+            <p className="whitespace-pre-wrap break-words text-sm">
+              訂單備註：{data.customerNote}
+            </p>
+          )}
+        </section>
+        <section className={`${panelClass} space-y-3`}>
+          <h2 className="text-xl font-semibold">發票資料</h2>
+          <p>
+            {data.invoiceSnapshot.type === "COMPANY" ? "企業發票" : "個人發票"}
+            ・{invoiceLabel[data.invoiceStatus]}
+          </p>
+          {data.invoiceSnapshot.taxId && (
+            <p>統編：{data.invoiceSnapshot.taxId}</p>
+          )}
+          {data.invoiceSnapshot.invoiceTitle && (
+            <p>抬頭：{data.invoiceSnapshot.invoiceTitle}</p>
+          )}
+          {data.invoiceSnapshot.email && (
+            <p className="break-all">Email：{data.invoiceSnapshot.email}</p>
+          )}
+          {data.invoiceStatus === "ISSUED" && data.invoiceNumber && (
+            <>
+              <p className="font-medium">發票號碼：{data.invoiceNumber}</p>
+              <Button asChild variant="outline" className="min-h-11">
+                <Link href="/dashboard/invoices">查看發票紀錄</Link>
+              </Button>
+            </>
+          )}
+        </section>
+      </div>
+      <OrderActions order={data} refresh={refresh} />
+      {data.events.length > 0 && (
+        <section className={`${panelClass} space-y-4`}>
+          <h2 className="text-xl font-semibold">訂單動態</h2>
+          <ol className="space-y-4">
+            {data.events.map(event => (
+              <li key={event.id} className="border-l-2 border-primary/20 pl-4">
+                <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                  {event.message}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {dateText(event.createdAt)}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </>
+  );
+}
+export default function OrderDetail() {
+  const [, params] = useRoute<{ id: string }>("/mall/orders/:id");
+  const id = routeId(params?.id);
+  return (
+    <MallShell title="採購訂單詳情" back="/mall/orders">
+      <MallAccountGate>
+        {id === null ? (
+          <Notice warning>找不到此訂單，請返回訂單列表。</Notice>
+        ) : (
+          <OrderContent key={id} id={id} />
+        )}
+      </MallAccountGate>
+    </MallShell>
+  );
+}

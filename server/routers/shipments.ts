@@ -20,6 +20,10 @@ import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { buildShipmentBoxManifest } from "../services/shipmentNumber";
 import { buildShipmentTimeline, cancellationBlockReason } from "../services/shipmentLifecycle";
+import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse } from "../services/warehouses";
+import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
+import { packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
+import { eq } from "drizzle-orm";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -303,6 +307,7 @@ export const shipmentsRouter = router({
   preview: protectedProcedure
     .input(z.object({
       packageIds: z.array(z.number()).min(1),
+      warehouseId: warehouseIdSchema.optional(),
       deliveryLocationRate: z.number().min(0).default(0),
       deliveryLocationName: z.string().optional(),
       selectedServiceIds: z.array(z.string()).optional(),
@@ -312,6 +317,10 @@ export const shipmentsRouter = router({
       // Verify ownership and status
       const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "找不到可集運的包裹" });
+      if (new Set(input.packageIds).size !== input.packageIds.length || validPkgs.length !== input.packageIds.length) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹無法集運，請重新選擇" });
+      const warehouseId = sameShipmentWarehouse(validPkgs, input.warehouseId);
+      const warehouse = warehouseId === null ? null : await getWarehouseById(warehouseId);
+      if (warehouseId !== null && !warehouse?.isActive) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹倉庫已停用，請聯絡客服" });
       assertPackagesHaveCustomsEvidence(validPkgs);
 
       // Get rates from DB
@@ -359,6 +368,8 @@ export const shipmentsRouter = router({
 
       return {
         ...result,
+        warehouseId,
+        warehouse: warehouse ? publicWarehouse(warehouse) : null,
         userLevel: userLevelCode,
         userLevelName,
         discountRate,
@@ -392,6 +403,7 @@ export const shipmentsRouter = router({
         deliveryLocationName: z.string().max(64).optional(),
         paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS", "SINOPAC_CREDIT", "SINOPAC_VACC"]),
         packageIds: z.array(z.number()).min(1),
+        warehouseId: warehouseIdSchema.optional(),
         usePoints: z.number().min(0).default(0),
         disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
         appRequestKey: z.string().min(8).max(128).optional(),
@@ -399,7 +411,7 @@ export const shipmentsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, ...shipmentData } = input;
+      const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, ...shipmentData } = input;
       let companyInvoice: { taxId: string; invoiceTitle: string };
       try {
         companyInvoice = normalizeCompanyInvoiceDetails({ taxId, invoiceTitle });
@@ -426,6 +438,8 @@ export const shipmentsRouter = router({
       const pkgs = await getPackagesByIds(packageIds);
       const validPkgs = pkgs.filter(p => p.userId === userId && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無可集運包裹" });
+      if (new Set(packageIds).size !== packageIds.length || validPkgs.length !== packageIds.length) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹無法集運，請重新選擇" });
+      const warehouseId = sameShipmentWarehouse(validPkgs, requestedWarehouseId);
       assertPackagesHaveCustomsEvidence(validPkgs);
 
       // 2. Calculate cost
@@ -509,11 +523,15 @@ export const shipmentsRouter = router({
       // Steps 4-7: Atomic transaction — deduct points, deduct balance, create shipment, update packages
       // If any step fails, the entire operation rolls back to prevent partial state
       const { id, transactionId } = await withTransaction(async (_tx) => {
+        const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
+        assertPackagesHaveCustomsEvidence(lockedPackages);
+        const boundWarehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
+        const warehouseSnapshot = boundWarehouse ? publicWarehouse(boundWarehouse) : null;
         let txTransactionId: number | null = null;
         // 4. Deduct points if applicable
         if (pointsToDeduct > 0) {
-          const wallet = await getOrCreateWallet(userId);
-          const deducted = await atomicDeductPoints(wallet.id, String(pointsToDeduct));
+          const wallet = await getOrCreateWallet(userId, _tx);
+          const deducted = await atomicDeductPoints(wallet.id, String(pointsToDeduct), _tx);
           if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "積分餘額不足" });
           await createTransaction({
             walletId: wallet.id,
@@ -524,12 +542,12 @@ export const shipmentsRouter = router({
             balanceAfter: String(Number(wallet.points) - pointsToDeduct),
             description: `集運單 ${shipmentNo} 積分折抵 $${pointsDiscount}`,
             status: "COMPLETED",
-          });
+          }, _tx);
         }
         // 5. Wallet payment if applicable
         if (isWalletPay) {
-          const wallet = await getOrCreateWallet(userId);
-          const deducted = await atomicDeductBalance(wallet.id, String(finalPayable));
+          const wallet = await getOrCreateWallet(userId, _tx);
+          const deducted = await atomicDeductBalance(wallet.id, String(finalPayable), _tx);
           if (!deducted) throw new TRPCError({ code: "BAD_REQUEST", message: "錢包餘額不足，支付失敗" });
           txTransactionId = await createTransaction({
             walletId: wallet.id,
@@ -539,11 +557,12 @@ export const shipmentsRouter = router({
             balanceAfter: String(Number(wallet.balance) - finalPayable),
             description: `支付集運單: ${shipmentNo}`,
             status: "COMPLETED",
-          });
+          }, _tx);
         }
         // 6. Create shipment
-        const newId = await createShipment({
+        const [createdShipment] = await _tx.insert(shipmentTable).values({
           ...shipmentData,
+          warehouseId,
           taxId: companyInvoice.taxId || undefined,
           invoiceTitle: companyInvoice.invoiceTitle || undefined,
           shipmentNo,
@@ -566,23 +585,24 @@ export const shipmentsRouter = router({
           pointsUsed: String(pointsToDeduct),
           pointsDiscount: String(pointsDiscount),
           paymentSurcharge: String(paymentSurcharge),
-          breakdownJson: calcResult.breakdown,
+          breakdownJson: { ...calcResult.breakdown, warehouseSnapshot },
           transactionId: txTransactionId,
           disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
-        });
-        await createShipmentBoxes(shipmentBoxManifest.map((box) => ({ ...box, shipmentId: newId })));
-        await createShipmentStatusEvent({
+        }).returning({ id: shipmentTable.id });
+        const newId: number = createdShipment.id;
+        await _tx.insert(shipmentBoxTable).values(shipmentBoxManifest.map((box) => ({ ...box, shipmentId: newId })));
+        await _tx.insert(shipmentEventTable).values({
           shipmentId: newId,
           userId,
           previousStatus: null,
           status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
           source: "shipment_create",
           actorUserId: userId,
-          metadata: { paymentMethod },
+          metadata: { paymentMethod, warehouseId, warehouseSnapshot },
         });
         // 7. Update packages to IN_SHIPMENT
         for (const pkg of validPkgs) {
-          await updatePackage(pkg.id, { shipmentId: newId, status: "SHIPPED" } as any);
+          await _tx.update(packageTable).set({ shipmentId: newId, status: "SHIPPED", updatedAt: new Date() }).where(eq(packageTable.id, pkg.id));
         }
         return { id: newId, transactionId: txTransactionId };
       });

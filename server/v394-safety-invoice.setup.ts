@@ -1,0 +1,16 @@
+import { vi } from "vitest";
+import net from "node:net";
+import http from "node:http";
+import https from "node:https";
+import tls from "node:tls";
+delete process.env.DATABASE_URL;
+delete process.env.V394_TEST_DATABASE_URL;
+for (const key of Object.keys(process.env)) if (/^PG/i.test(key) || /DATABASE_URL|POSTGRES|DB_CONNECTION|DB_HOST|DB_PORT|DB_USER|DB_PASS|DB_NAME/i.test(key)) delete process.env[key];
+const forbidden = () => { throw new Error("V394_INVOICE_NETWORK_OR_DB_FORBIDDEN"); };
+globalThis.fetch = forbidden;
+vi.spyOn(net.Socket.prototype, "connect").mockImplementation(forbidden);
+vi.spyOn(http, "request").mockImplementation(forbidden);
+vi.spyOn(http, "get").mockImplementation(forbidden);
+vi.spyOn(https, "request").mockImplementation(forbidden);
+vi.spyOn(https, "get").mockImplementation(forbidden);
+vi.spyOn(tls, "connect").mockImplementation(forbidden);

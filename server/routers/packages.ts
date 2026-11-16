@@ -9,11 +9,14 @@ function normalizeUrl(url: string | null | undefined): string | undefined {
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
-  createPackage, getPackageById, listPackagesByUser, updatePackage, deletePackage,
+  getPackageById, listPackagesByUser,
   searchUnclaimedPackages, claimPackage, getAdminUsersWithLine,
 } from "../db";
 import { nanoid } from "nanoid";
 import { sendLinePush, getSiteUrl } from "../linePush";
+import { createPackagesWithWarehouse } from "../services/warehouses";
+import { warehouseIdSchema } from "../../shared/warehouse";
+import { deletePackageSourceSafe, hasPackageSource, updateMemberClaimInfoSourceSafe, updateMemberPackageSourceSafe } from "../services/packageSourceSafety";
 
 export const packagesRouter = router({
   list: protectedProcedure
@@ -32,6 +35,7 @@ export const packagesRouter = router({
     .input(
       z.object({
         trackingNumber: z.string().max(128).default(""),
+        warehouseId: warehouseIdSchema.optional(),
         productName: z.string().max(256).optional(),
         productUrl: z.string().max(512).optional(),
         quantity: z.number().int().min(1).default(1),
@@ -43,8 +47,9 @@ export const packagesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const trackingNo = input.trackingNumber?.trim() || `PRE-${nanoid(10)}`;
-      const id = await createPackage({
+      const [id] = await createPackagesWithWarehouse([{
         trackingNumber: trackingNo,
+        warehouseId: input.warehouseId,
         productName: input.productName ?? "未命名商品",
         quantity: input.quantity,
         note: input.remark,
@@ -54,7 +59,7 @@ export const packagesRouter = router({
         productImages: input.productImages,
         userId: ctx.user.id,
         status: "PENDING",
-      });
+      }]);
 
       // 推播通知管理員：客戶預報包裹
       try {
@@ -97,38 +102,19 @@ export const packagesRouter = router({
         spec: z.string().max(256).optional(),
         productImages: z.array(z.string().url("商品照片網址格式無效")).min(1, "至少需要 1 張商品照片").max(5, "商品照片最多 5 張").optional(),
         note: z.string().max(500).optional(),
-      })
+      }).strict()
     )
     .mutation(async ({ ctx, input }) => {
-      const pkg = await getPackageById(input.id);
-      if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
       const { id, ...data } = input;
-      if (pkg.status !== "PENDING" && pkg.status !== "RECEIVED") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹目前無法由會員修改" });
-      }
-      if (pkg.status === "RECEIVED") {
-        const receivedAllowedFields = new Set(["productUrl", "productImages"]);
-        if (Object.keys(data).some((key) => !receivedAllowedFields.has(key))) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹僅可補交商品照片與商品連結" });
-        }
-        if (!data.productImages?.length) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹補交時至少需要保留 1 張商品照片" });
-        }
-      }
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
-      await updatePackage(id, data as any);
+      await updateMemberPackageSourceSafe(id, ctx.user.id, data);
       return { success: true };
     }),
 
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
     .mutation(async ({ ctx, input }) => {
-      const pkg = await getPackageById(input.id);
-      if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法刪除" });
-      if (pkg.status !== "PENDING") throw new TRPCError({ code: "FORBIDDEN", message: "僅待入庫狀態的包裹可由客戶刪除，其他狀態請聯繫管理員處理" });
-      await deletePackage(input.id);
+      await deletePackageSourceSafe(input.id, ctx.user.id);
       return { success: true };
     }),
 
@@ -142,6 +128,7 @@ export const packagesRouter = router({
         packages: z.array(
           z.object({
             trackingNumber: z.string().max(128).default(""),
+            warehouseId: warehouseIdSchema.optional(),
             productName: z.string().max(256).optional(),
             productUrl: z.string().max(512).optional(),
             quantity: z.number().int().min(1).default(1),
@@ -154,11 +141,11 @@ export const packagesRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const ids: number[] = [];
-      for (const pkg of input.packages) {
+      const ids = await createPackagesWithWarehouse(input.packages.map((pkg) => {
         const trackingNo = pkg.trackingNumber?.trim() || `PRE-${nanoid(10)}`;
-        const id = await createPackage({
+        return {
           trackingNumber: trackingNo,
+          warehouseId: pkg.warehouseId,
           productName: pkg.productName ?? "未命名商品",
           quantity: pkg.quantity,
           note: pkg.remark,
@@ -168,9 +155,8 @@ export const packagesRouter = router({
           productImages: pkg.productImages,
           userId: ctx.user.id,
           status: "PENDING",
-        });
-        ids.push(id);
-      }
+        };
+      }));
       return { ids, count: ids.length };
     }),
 
@@ -180,6 +166,7 @@ export const packagesRouter = router({
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.userId !== 0) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹已被認領" });
+      if (hasPackageSource(pkg)) throw new TRPCError({ code: "BAD_REQUEST", message: "採購包裹不可重新認領，請聯絡客服" });
       // 條件式更新同時取得所有權；避免兩位客戶併發認領時，後到請求被誤報為成功。
       const claimed = await claimPackage(input.packageId, ctx.user.id);
       if (!claimed) {
@@ -231,11 +218,12 @@ export const packagesRouter = router({
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此包裹" });
       if (pkg.status !== "PENDING_INFO") throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹無需補充資訊" });
+      if (hasPackageSource(pkg)) throw new TRPCError({ code: "BAD_REQUEST", message: "採購包裹商品資料請聯絡客服確認" });
       const productUrl = normalizeUrl(input.productUrl);
       if (!input.productImages?.length && !productUrl) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "請至少提供 1 張商品照片或商品連結，供報關與計價確認" });
       }
-      await updatePackage(input.packageId, {
+      await updateMemberClaimInfoSourceSafe(input.packageId, ctx.user.id, {
         productName: input.productName,
         quantity: input.quantity,
         productUrl,

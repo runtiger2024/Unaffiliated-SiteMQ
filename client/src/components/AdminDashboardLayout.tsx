@@ -58,6 +58,8 @@ import {
   ScanLine,
   Search,
   Link2,
+  ShoppingBag,
+  Warehouse,
 } from "lucide-react";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -73,6 +75,9 @@ const menuItems = [
   { icon: Wallet, label: "錢包管理", path: "/admin/wallet", perm: "wallet" },
   { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
   { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
+  { icon: ShoppingBag, label: "商城商品", path: "/admin/mall/products", perm: "mall_products" },
+  { icon: ClipboardList, label: "商城訂單", path: "/admin/mall/orders", perm: "mall_orders" },
+  { icon: Warehouse, label: "倉庫管理", path: "/admin/warehouses", perm: "warehouses" },
   { icon: DollarSign, label: "費率管理", path: "/admin/rates", perm: "rates" },
   { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed", perm: "unclaimed" },
   { icon: ClipboardList, label: "活動日誌", path: "/admin/logs", perm: "logs" },

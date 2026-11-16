@@ -2,6 +2,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { ensureHttps } from "@/lib/utils";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { WarehousePicker } from "@/components/WarehousePicker";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,7 @@ import {
   Package, Plus, Loader2, Trash2, Edit, AlertTriangle, Weight, Ruler, Eye, ExternalLink, Boxes,
   Search, CheckCircle2, PackageSearch, Image as ImageIcon, Truck,
 } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
 
@@ -65,12 +66,21 @@ function PackagesContent() {
 
   const utils = trpc.useUtils();
   const { data, isLoading } = trpc.packages.list.useQuery({ page, limit: 20, status: statusFilter });
+  const warehouseQuery = trpc.warehouses.list.useQuery(undefined, { enabled: showCreate, retry: false });
+  const memberQuery = trpc.auth.me.useQuery(undefined, { enabled: showCreate });
+  const [warehouseId, setWarehouseId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!showCreate || warehouseId !== null || !warehouseQuery.data) return;
+    const selected = warehouseQuery.data.find(row => row.isDefault);
+    if (selected) setWarehouseId(selected.id);
+  }, [showCreate, warehouseId, warehouseQuery.data]);
 
   const createMutation = trpc.packages.create.useMutation({
     onSuccess: () => {
       toast.success("包裹已登記");
       setShowCreate(false);
       setProductImages([]);
+      setWarehouseId(null);
       utils.packages.list.invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -94,12 +104,17 @@ function PackagesContent() {
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (warehouseQuery.isError || !warehouseId || !warehouseQuery.data?.some(row => row.id === warehouseId)) {
+      toast.error("請選擇可使用的收貨倉庫，或聯絡客服確認");
+      return;
+    }
     if (productImages.length < 1) {
       toast.error("請至少上傳 1 張商品照片，供報關與客服確認計價類別");
       return;
     }
     const fd = new FormData(e.currentTarget);
     createMutation.mutate({
+      warehouseId,
       trackingNumber: (fd.get("trackingNumber") as string) || "",
       productName: (fd.get("productName") as string) || undefined,
       productUrl: (fd.get("productUrl") as string) || undefined,
@@ -117,7 +132,7 @@ function PackagesContent() {
     const updateData: any = { id: editPkg.id };
 
     // For PENDING packages, allow full edit
-    if (editPkg.status === "PENDING") {
+    if (editPkg.status === "PENDING" && editPkg.sourceOrderId == null && editPkg.sourceOrderItemId == null) {
       updateData.trackingNumber = (fd.get("trackingNumber") as string) || undefined;
       updateData.productName = (fd.get("productName") as string) || undefined;
       updateData.quantity = parseInt(fd.get("quantity") as string) || undefined;
@@ -186,13 +201,14 @@ function PackagesContent() {
           <Button variant="outline" onClick={() => setShowClaim(true)} className="gap-1">
             <PackageSearch className="h-4 w-4" />認領包裹
           </Button>
-          <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) setProductImages([]); }}>
+          <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) { setProductImages([]); setWarehouseId(null); } }}>
             <DialogTrigger asChild>
               <Button><Plus className="h-4 w-4 mr-1" />{t("預報包裹")}</Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[85vh] overflow-y-auto">
               <DialogHeader><DialogTitle>預報新包裹</DialogTitle></DialogHeader>
               <form onSubmit={handleCreate} className="space-y-4">
+                <WarehousePicker warehouses={warehouseQuery.data ?? []} value={warehouseId} onChange={setWarehouseId} loading={warehouseQuery.isLoading} error={warehouseQuery.isError} disabled={createMutation.isPending} memberNo={memberQuery.data?.memberNo} />
                 <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
                   <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
                   <span><strong>重要：</strong>請務必在購物平台收件人後方加上您的會員姓名或 ID，以免包裹無法識別。</span>
@@ -239,7 +255,7 @@ function PackagesContent() {
                 </div>
                 <DialogFooter>
                   <DialogClose asChild><Button variant="outline">{t("取消")}</Button></DialogClose>
-                  <Button type="submit" disabled={createMutation.isPending}>
+                  <Button type="submit" disabled={createMutation.isPending || warehouseQuery.isLoading || warehouseQuery.isError || !warehouseId}>
                     {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
                     預報
                   </Button>
@@ -397,11 +413,13 @@ function PackagesContent() {
                           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(pkg)}>
                             <Edit className="h-4 w-4" />
                           </Button>
+                          {pkg.sourceOrderId == null && pkg.sourceOrderItemId == null && (
                           <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => {
                             if (confirm("確定要刪除此包裹？")) deleteMutation.mutate({ id: pkg.id });
                           }}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
+                          )}
                         </>
                       )}
                       {/* RECEIVED: allow editing product URL and images only */}
@@ -697,12 +715,12 @@ function PackagesContent() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {editPkg?.status === "PENDING" ? "編輯包裹" : "編輯商品資訊"}
+              {editPkg?.status === "PENDING" && editPkg.sourceOrderId == null && editPkg.sourceOrderItemId == null ? "編輯包裹" : "編輯商品資訊"}
             </DialogTitle>
           </DialogHeader>
           {editPkg && (
             <form onSubmit={handleUpdate} className="space-y-4">
-              {editPkg.status === "PENDING" ? (
+              {editPkg.status === "PENDING" && editPkg.sourceOrderId == null && editPkg.sourceOrderItemId == null ? (
                 <>
                   <div><Label>{t("商品名稱")}</Label><Input name="productName" defaultValue={editPkg.productName} /></div>
                   <div><Label>物流編號</Label><Input name="trackingNumber" defaultValue={editPkg.trackingNumber} /></div>
@@ -721,7 +739,8 @@ function PackagesContent() {
                   <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
                     <p><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{editPkg.trackingNumber}</span></p>
                     <p><span className="text-muted-foreground">商品名稱：</span>{editPkg.productName}</p>
-                    <p className="text-xs text-muted-foreground">已入庫的包裹僅可修改商品連結和商品照片</p>
+                    <p><span className="text-muted-foreground">數量：</span>{editPkg.quantity} {editPkg.spec && `／${editPkg.spec}`}</p>
+                    <p className="text-xs text-muted-foreground">{editPkg.sourceOrderId != null || editPkg.sourceOrderItemId != null ? "採購包裹僅可補交商品連結與照片；商品或物流資料如需確認，請聯絡客服。" : "已入庫的包裹僅可修改商品連結和商品照片"}</p>
                   </div>
                   <div>
                     <Label>商品連結</Label>

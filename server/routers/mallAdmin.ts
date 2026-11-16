@@ -1,0 +1,72 @@
+import { router, adminProcedure } from "../_core/trpc";
+import { mallAdminInputs, type MallReturnDTO } from "../../shared/mall";
+import { database } from "../services/mallCore";
+import * as query from "../services/mallQueries";
+import * as commerce from "../services/mallCommerce";
+import * as payment from "../services/mallPayments";
+import * as fulfillment from "../services/mallFulfillment";
+import * as returns from "../services/mallReturns";
+import { denyMallRefundWorkflowAsReturn } from "../services/mallProcurementPolicy";
+import { saveSettings, issueMallInvoice } from "../services/mallInvoice";
+export const mallAdminRouter = router({
+  products: adminProcedure
+    .input(mallAdminInputs.products)
+    .query(({ input }) => query.listProducts(input, true)),
+  saveProduct: adminProcedure
+    .input(mallAdminInputs.saveProduct)
+    .mutation(({ ctx, input }) => commerce.saveProduct(ctx.user.id, input)),
+  setProductActive: adminProcedure
+    .input(mallAdminInputs.setProductActive)
+    .mutation(({ ctx, input }) =>
+      commerce.setProductActive(ctx.user.id, input)
+    ),
+  orders: adminProcedure
+    .input(mallAdminInputs.orders)
+    .query(async ({ input }) => {
+      const db = await database();
+      const result = await query.listOrders(input);
+      return {
+        ...result,
+        items: await Promise.all(result.items.map(o => query.orderDTO(db, o))),
+      };
+    }),
+  order: adminProcedure
+    .input(mallAdminInputs.order)
+    .query(({ input }) => query.order(input.id)),
+  pendingPaymentCount: adminProcedure
+    .input(mallAdminInputs.pendingPaymentCount)
+    .query(() => payment.pendingPaymentCount()),
+  reviewPayment: adminProcedure
+    .input(mallAdminInputs.reviewPayment)
+    .mutation(({ ctx, input }) => payment.reviewPayment(ctx.user.id, input)),
+  quoteExtraCharge: adminProcedure
+    .input(mallAdminInputs.quoteExtraCharge)
+    .mutation(({ ctx, input }) => payment.quoteExtraCharge(ctx.user.id, input)),
+  fulfill: adminProcedure
+    .input(mallAdminInputs.fulfill)
+    .mutation(({ ctx, input }) => fulfillment.fulfill(ctx.user.id, input)),
+  completeGroup: adminProcedure
+    .input(mallAdminInputs.completeGroup)
+    .mutation(({ ctx, input }) =>
+      fulfillment.completeGroup(ctx.user.id, input)
+    ),
+  reviewReturn: adminProcedure
+    .input(mallAdminInputs.reviewReturn)
+    .mutation(({}): Promise<MallReturnDTO> =>
+      Promise.resolve(denyMallRefundWorkflowAsReturn())
+    ),
+  recordRefund: adminProcedure
+    .input(mallAdminInputs.recordRefund)
+    .mutation(({}): Promise<MallReturnDTO> =>
+      Promise.resolve(denyMallRefundWorkflowAsReturn())
+    ),
+  settings: adminProcedure
+    .input(mallAdminInputs.settings)
+    .query(async () => query.settings(await database())),
+  saveSettings: adminProcedure
+    .input(mallAdminInputs.saveSettings)
+    .mutation(({ ctx, input }) => saveSettings(ctx.user.id, input)),
+  issueInvoice: adminProcedure
+    .input(mallAdminInputs.issueInvoice)
+    .mutation(({ ctx, input }) => issueMallInvoice(ctx.user.id, input)),
+});

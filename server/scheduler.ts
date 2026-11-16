@@ -6,6 +6,7 @@
  */
 import { getSettingByKey, upsertSetting, listAllShipments, getUserById, createActivityLog } from "./db";
 import { sendLinePush } from "./linePush";
+import { expireMallOrders } from "./services/mallReturns";
 
 /** Get today's date string in Asia/Taipei timezone. */
 function getTodayTaipei(now = new Date()): string {
@@ -73,7 +74,11 @@ export async function runOverdueReminders(now = new Date()): Promise<{ ran: bool
 /** Invoked by the external scheduled endpoint. */
 export async function runScheduledMaintenance(now = new Date()) {
   try {
-    return { overdueReminders: await runOverdueReminders(now) };
+    const [overdueReminders, mallExpiry] = await Promise.all([
+      runOverdueReminders(now),
+      expireMallOrders(100),
+    ]);
+    return { overdueReminders, mallExpiry };
   } catch (error) {
     console.error("[Scheduler] Scheduled maintenance failed", error);
     throw error;

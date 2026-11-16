@@ -20,9 +20,6 @@ import { sendLinePush, getSiteUrl } from "../../linePush";
 import {
   listAllPackages,
   getPackageById,
-  updatePackage,
-  deletePackage,
-  createPackage,
   getPackagesByIds,
   createPackageBox,
   listPackageBoxes,
@@ -38,6 +35,9 @@ import {
 import { findForecastedByTrackingNumber } from "../../db/packages";
 import { logger } from "../../utils/logger";
 import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../../services/billingCategories";
+import { createPackagesWithWarehouse, enrichPackageWarehouseIds, updatePackageAtWarehouse, updatePackagesAtWarehouse } from "../../services/warehouses";
+import { warehouseIdSchema } from "../../../shared/warehouse";
+import { assertSourcePackagePatch, deletePackageSourceSafe, hasPackageSource, updateAdminPackageSourceSafe } from "../../services/packageSourceSafety";
 
 async function assertConfiguredBillingCategory(category: string) {
   const setting = await getSettingByKey("rates_config");
@@ -71,7 +71,10 @@ export const packagesRouter = router({
         search: z.string().optional(),
       })
     )
-    .query(({ input }) => listAllPackages(input)),
+    .query(async ({ input }) => {
+      const result = await listAllPackages(input);
+      return { ...result, data: await enrichPackageWarehouseIds(result.data) };
+    }),
 
   /** 提供網站與原生管理端共用的單筆包裹完整作業資料。 */
   getById: adminProcedure
@@ -91,8 +94,10 @@ export const packagesRouter = router({
     .query(async ({ input }) => {
       const forecasted = await findForecastedByTrackingNumber(input.trackingNumber.trim());
       if (!forecasted) return null;
+      const binding = await getPackageById(forecasted.id);
       return {
         id: forecasted.id,
+        warehouseId: binding?.warehouseId ?? null,
         trackingNumber: forecasted.trackingNumber,
         productName: forecasted.productName,
         quantity: forecasted.quantity,
@@ -113,6 +118,7 @@ export const packagesRouter = router({
     .input(
       z.object({
         userId: z.number(),
+        warehouseId: warehouseIdSchema.optional(),
         trackingNumber: z.string().min(1),
         productName: z.string().min(1),
         quantity: z.number().min(1).default(1),
@@ -171,27 +177,31 @@ export const packagesRouter = router({
           });
         }
         // 更新現有預報包裹：補充倉庫資訊、設為 RECEIVED，保留客戶填寫的商品資訊
-        await updatePackage(matchForecastedId, {
+        await updatePackageAtWarehouse(matchForecastedId, input.warehouseId, {
           status: "RECEIVED",
           warehouseImages: packageData.warehouseImages ?? [],
           warehouseRemark: packageData.note,
           // 若管理員有填寫商品名稱且與預報不同，以管理員為準（管理員確認過實物）
-          ...(packageData.productName && packageData.productName !== forecasted.productName
+          ...(!hasPackageSource(forecasted) && packageData.productName && packageData.productName !== forecasted.productName
             ? { productName: packageData.productName }
             : {}),
-        } as any);
+        }, ctx.user, locked => {
+          if (locked.status !== "PENDING" || locked.trackingNumber !== input.trackingNumber.trim()) throw new TRPCError({ code: "CONFLICT", message: "預報資料已更新，請重新配對" });
+          assertSourcePackagePatch(locked, { userId: input.userId });
+        });
         id = matchForecastedId;
         isMatchedForecast = true;
         logger.info("AdminPackages", `配對預報包裹成功：packageId=${id}, trackingNumber=${input.trackingNumber}`);
       } else {
         // ─── 一般入庫：建立新包裹（捕捉 unique constraint 錯誤，回傳友善訊息）───
         try {
-          id = await createPackage({
+          [id] = await createPackagesWithWarehouse([{
             ...packageData,
             productUrl: normalizeUrl(packageData.productUrl),
             warehouseImages: packageData.warehouseImages ?? [],
-          } as any);
+          }]);
         } catch (err: any) {
+          if (err instanceof TRPCError) throw err;
           const msg: string = err?.message ?? "";
           const code: string = String(err?.code ?? "");
           // PostgreSQL/TiDB unique violation: error code 23505 或訊息含 duplicate/unique
@@ -285,6 +295,7 @@ export const packagesRouter = router({
     .input(
       z.object({
         id: z.number(),
+        warehouseId: warehouseIdSchema.optional(),
         userId: z.number().optional(),
         trackingNumber: z.string().optional(),
         productName: z.string().optional(),
@@ -306,10 +317,11 @@ export const packagesRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, ownerChangeReason, ...data } = input;
+      const { id, warehouseId, ownerChangeReason, ...data } = input;
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
       const pkgBefore = await getPackageById(id);
       if (!pkgBefore) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
+      assertSourcePackagePatch(pkgBefore, { ...data, ...(warehouseId !== undefined ? { warehouseId } : {}) });
       const isOwnerCorrection = data.userId !== undefined && data.userId !== pkgBefore.userId;
       if (isOwnerCorrection) {
         if (!ownerChangeReason?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "更正歸戶時必須填寫原因，並以會員編號或姓名搜尋確認會員" });
@@ -318,7 +330,11 @@ export const packagesRouter = router({
       }
       if (data.billingCategory) await assertConfiguredBillingCategory(data.billingCategory);
       const wasNotReceived = pkgBefore?.status !== "RECEIVED";
-      await updatePackage(id, data as any);
+      if (data.status === "RECEIVED" || data.status === "ARRIVED" || warehouseId !== undefined) {
+        await updatePackageAtWarehouse(id, warehouseId, data, ctx.user);
+      } else {
+        await updateAdminPackageSourceSafe(id, data);
+      }
       // 若更新了 billingCategory，同步更新所有分箱的 type
       if (data.billingCategory) {
         const boxes = await listPackageBoxes(id);
@@ -366,7 +382,7 @@ export const packagesRouter = router({
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.shipmentId)
         throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹請先從集運單中移除" });
-      await deletePackage(input.id);
+      await deletePackageSourceSafe(input.id);
       await createActivityLog({
         action: "DELETE_PACKAGE",
         targetId: String(input.id),
@@ -386,14 +402,17 @@ export const packagesRouter = router({
       z.object({
         ids: z.array(z.number()).min(1).max(500),
         status: z.string(),
+        warehouseId: warehouseIdSchema.optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.ids);
       let updated = 0;
+      const isWarehouseReceive = ["RECEIVED", "ARRIVED"].includes(input.status) || input.warehouseId !== undefined;
+      if (isWarehouseReceive) await updatePackagesAtWarehouse(input.ids, input.warehouseId, { status: input.status }, ctx.user);
       for (const pkg of pkgs) {
         const wasNotReceived = pkg.status !== "RECEIVED";
-        await updatePackage(pkg.id, { status: input.status } as any);
+        if (!isWarehouseReceive) await updateAdminPackageSourceSafe(pkg.id, { status: input.status });
         updated++;
         if (input.status === "RECEIVED" && wasNotReceived && pkg.userId) {
           try {
@@ -432,11 +451,11 @@ export const packagesRouter = router({
       let deleted = 0;
       const skipped: number[] = [];
       for (const pkg of pkgs) {
-        if (pkg.shipmentId) {
+        if (pkg.shipmentId || hasPackageSource(pkg)) {
           skipped.push(pkg.id);
           continue;
         }
-        await deletePackage(pkg.id);
+        await deletePackageSourceSafe(pkg.id);
         deleted++;
       }
       await createActivityLog({
@@ -548,7 +567,7 @@ export const packagesRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹不在待審核狀態" });
       if (input.action === "approve") {
         await assertConfiguredBillingCategory(input.billingCategory);
-        await updatePackage(input.packageId, {
+        await updateAdminPackageSourceSafe(input.packageId, {
           billingCategory: input.billingCategory,
           status: "ARRIVED",
           claimReviewStatus: "approved",
@@ -581,7 +600,7 @@ export const packagesRouter = router({
           }
         } catch {}
       } else {
-        await updatePackage(input.packageId, {
+        await updateAdminPackageSourceSafe(input.packageId, {
           status: "PENDING_INFO",
           claimReviewStatus: "rejected",
           exceptionNote: input.rejectReason?.trim(),
@@ -638,19 +657,21 @@ export const packagesRouter = router({
     .input(z.object({
       packageId: z.number(),
       userId: z.number(),
+      warehouseId: warehouseIdSchema.optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已加入集運單，無法直接重新歸戶" });
+      assertSourcePackagePatch(pkg, { userId: input.userId });
       const targetUser = await getUserById(input.userId);
       if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
 
       // 更新包裹的 userId 和 status
-      await updatePackage(input.packageId, {
+      await updatePackageAtWarehouse(input.packageId, input.warehouseId, {
         userId: input.userId,
         status: "RECEIVED",
-      } as any);
+      }, ctx.user);
 
       await createActivityLog({
         action: "ASSIGN_PACKAGE_USER",
@@ -713,5 +734,5 @@ async function syncArrivedBoxesJson(packageId: number) {
     cbm: b.cbm,
     type: (b as any).type || "general",
   }));
-  await updatePackage(packageId, { arrivedBoxesJson } as any);
+  await updateAdminPackageSourceSafe(packageId, { arrivedBoxesJson });
 }

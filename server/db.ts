@@ -47,6 +47,9 @@ let _pool: Pool | null = null;
 let _db: ReturnType<typeof drizzle<any>> | null = null;
 
 export async function getDb() {
+  // Test runners must inject a transaction/DB mock, never use a generic URL.
+  // Check before accessing DATABASE_URL (including any already cached pool).
+  if (process.env.NODE_ENV === "test") throw new Error("TEST_DATABASE_CONNECTION_FORBIDDEN");
   if (!_db && process.env.DATABASE_URL) {
     try {
       const dbUrl = process.env.DATABASE_URL;
@@ -625,12 +628,18 @@ export async function getWalletById(walletId: number) {
   const [wallet] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
   return wallet;
 }
-export async function getOrCreateWallet(userId: number) {
-  const db = await getDb(); if (!db) throw new Error("DB not available");
-  const existing = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+type WalletTransactionDb = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update">;
+
+/** A supplied tx keeps the wallet snapshot and all following writes in its transaction. */
+export async function getOrCreateWallet(userId: number, tx?: WalletTransactionDb) {
+  const db = tx ?? await getDb(); if (!db) throw new Error("DB not available");
+  const lookup = () => db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+  const existing = await (tx ? lookup().for("update") : lookup());
   if (existing[0]) return existing[0];
-  await db.insert(wallets).values({ userId, balance: "0", points: "0" });
-  const created = await db.select().from(wallets).where(eq(wallets.userId, userId)).limit(1);
+  const insert = db.insert(wallets).values({ userId, balance: "0", points: "0" });
+  if (tx) await insert.onConflictDoNothing({ target: wallets.userId });
+  else await insert;
+  const created = await (tx ? lookup().for("update") : lookup());
   return created[0]!;
 }
 
@@ -662,15 +671,13 @@ export async function atomicAddBalance(walletId: number, amount: string) {
  * Includes a WHERE guard to prevent negative balance.
  * @returns The updated wallet row, or null if insufficient balance
  */
-export async function atomicDeductBalance(walletId: number, amount: string) {
-  const db = await getDb(); if (!db) throw new Error("DB not available");
-  const result = await db.update(wallets)
+export async function atomicDeductBalance(walletId: number, amount: string, tx?: WalletTransactionDb) {
+  const db = tx ?? await getDb(); if (!db) throw new Error("DB not available");
+  const [updated] = await db.update(wallets)
     .set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() } as any)
-    .where(and(eq(wallets.id, walletId), gte(wallets.balance, amount)));
-  // MySQL returns affectedRows=0 if the WHERE condition (balance >= amount) was not met
-  if ((result as any)[0]?.affectedRows === 0) return null;
-  const [updated] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
-  return updated;
+    .where(and(eq(wallets.id, walletId), gte(wallets.balance, amount)))
+    .returning();
+  return updated ?? null;
 }
 
 /**
@@ -686,14 +693,13 @@ export async function atomicAddPoints(walletId: number, points: string) {
 /**
  * Atomically deduct points from wallet. Returns null if insufficient.
  */
-export async function atomicDeductPoints(walletId: number, points: string) {
-  const db = await getDb(); if (!db) throw new Error("DB not available");
-  const result = await db.update(wallets)
+export async function atomicDeductPoints(walletId: number, points: string, tx?: WalletTransactionDb) {
+  const db = tx ?? await getDb(); if (!db) throw new Error("DB not available");
+  const [updated] = await db.update(wallets)
     .set({ points: sql`${wallets.points} - ${points}`, updatedAt: new Date() } as any)
-    .where(and(eq(wallets.id, walletId), gte(wallets.points, points)));
-  if ((result as any)[0]?.affectedRows === 0) return null;
-  const [updated] = await db.select().from(wallets).where(eq(wallets.id, walletId)).limit(1);
-  return updated;
+    .where(and(eq(wallets.id, walletId), gte(wallets.points, points)))
+    .returning();
+  return updated ?? null;
 }
 
 /**
@@ -705,8 +711,8 @@ export async function getPackagesByIds(ids: number[]) {
   return db.select().from(packages).where(inArray(packages.id, ids));
 }
 
-export async function createTransaction(data: any) {
-  const db = await getDb(); if (!db) throw new Error("DB not available");
+export async function createTransaction(data: any, tx?: WalletTransactionDb) {
+  const db = tx ?? await getDb(); if (!db) throw new Error("DB not available");
   const [row] = await db.insert(transactions).values(data).returning({ id: transactions.id });
   return row.id;
 }

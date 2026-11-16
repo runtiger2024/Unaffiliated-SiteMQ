@@ -1,5 +1,7 @@
 import {
   claimNextNotificationOutbox,
+  getLinePushTemplateByEvent,
+  getUserById,
   markNotificationOutboxRetry,
   markNotificationOutboxSent,
   markNotificationOutboxSkipped,
@@ -15,8 +17,23 @@ export type NotificationOutboxDispatchResult = {
   skipped: number;
 };
 
+const SUPPORTED_LINE_EVENTS = new Set<LinePushEvent>([
+  "status_pending", "status_ocean_express", "status_processing",
+  "status_customs_inspection", "status_shipped", "status_delivered",
+  "status_cancelled", "status_returned", "status_pending_payment",
+  "status_awaiting_review", "fee_adjusted", "mall_order",
+]);
+
 function isSupportedLineEvent(value: string): value is LinePushEvent {
-  return value.startsWith("status_") || value === "fee_adjusted";
+  return SUPPORTED_LINE_EVENTS.has(value as LinePushEvent);
+}
+
+/** mallCore emits a relative member-owned order route, never an external URL. */
+function isSafeMallOrderLink(value: string | null): boolean {
+  if (!value) return false;
+  const match = /^\/mall\/orders\/([1-9]\d*)(?:\?orderId=([1-9]\d*))?$/.exec(value);
+  return !!match && Number.isSafeInteger(Number(match[1])) &&
+    (match[2] === undefined || match[2] === match[1]);
 }
 
 /**
@@ -43,6 +60,34 @@ export async function dispatchNotificationOutbox(limit = 25): Promise<Notificati
     }
 
     try {
+      if (job.event === "mall_order") {
+        // Outbox snapshots may predate opt-out, unlink, or an account rebind.
+        // Recheck the existing member channel preference before any provider call.
+        const recipient = await getUserById(job.userId);
+        const skipReason = !recipient || recipient.isActive === false
+          ? "LINE recipient unavailable"
+          : !recipient.lineUserId || recipient.lineUserId !== job.lineUserId
+            ? "LINE account unlinked or changed"
+            : recipient.notificationPrefs?.line === false
+              ? "LINE member notifications disabled"
+              : !isSafeMallOrderLink(job.actionUrl)
+                ? "Invalid mall order action URL"
+                : !job.message.trim()
+                  ? "Empty mall order notification"
+                  : null;
+        if (skipReason) {
+          await markNotificationOutboxSkipped(job.id, skipReason);
+          result.skipped += 1;
+          continue;
+        }
+        const template = await getLinePushTemplateByEvent(job.event);
+        if (template?.isEnabled === false) {
+          await markNotificationOutboxSkipped(job.id, "LINE template disabled: mall_order");
+          result.skipped += 1;
+          continue;
+        }
+      }
+
       const enabled = await isLinePushEnabled(job.event);
       if (!enabled) {
         await markNotificationOutboxSkipped(job.id, `LINE event disabled: ${job.event}`);

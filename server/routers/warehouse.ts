@@ -30,6 +30,8 @@ import { packages, users } from "../../drizzle/schema";
 import { eq, like, and, desc, gte, or } from "drizzle-orm";
 import { logger } from "../utils/logger";
 import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../services/billingCategories";
+import { createPackagesWithWarehouse, getSelectableWarehouses, getWarehouseById, updatePackageAtWarehouse } from "../services/warehouses";
+import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 
 async function assertConfiguredBillingCategory(category: string) {
   const setting = await getSettingByKey("rates_config");
@@ -51,6 +53,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
   const exact = await db
     .select({
       id: packages.id,
+      warehouseId: packages.warehouseId,
       trackingNumber: packages.trackingNumber,
       productName: packages.productName,
       quantity: packages.quantity,
@@ -78,6 +81,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
   const fuzzy = await db
     .select({
       id: packages.id,
+      warehouseId: packages.warehouseId,
       trackingNumber: packages.trackingNumber,
       productName: packages.productName,
       quantity: packages.quantity,
@@ -104,6 +108,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
 }
 
 export const warehouseRouter = router({
+  selectableWarehouses: warehouseFindProcedure.query(() => getSelectableWarehouses()),
   /**
    * 根據物流單號查找包裹（掃碼後的確認步驟）
    * 回傳包裹基本資訊 + 會員資訊 + 目前狀態
@@ -150,6 +155,8 @@ export const warehouseRouter = router({
           userMemberNo: pkg.userMemberNo ?? "",
           billingCategory: pkg.billingCategory ?? "",
           shipmentId: pkg.shipmentId,
+          warehouseId: pkg.warehouseId,
+          warehouse: pkg.warehouseId === null ? null : await getWarehouseById(pkg.warehouseId).then(row => row ? publicWarehouse(row) : null),
           warehouseRemark: pkg.warehouseRemark ?? "",
           arrivedBoxesJson: pkg.arrivedBoxesJson ?? [],
           createdAt: pkg.createdAt,
@@ -174,6 +181,7 @@ export const warehouseRouter = router({
     .input(
       z.object({
         packageId: z.number().int().positive(),
+        warehouseId: warehouseIdSchema.optional(),
         warehouseRemark: z.string().max(500).optional(),
         forceIn: z.boolean().default(false), // 強制入庫（即使已入庫也重新標記）
         photoUrl: z.string().url().optional(), // 入庫照片 S3 URL
@@ -195,6 +203,7 @@ export const warehouseRouter = router({
     .mutation(async ({ ctx, input }) => {
       const permissions = await getUserPermissions(ctx.user.id);
       const isFullAdmin = ctx.user.role === "admin" || permissions.includes("super_admin");
+      if (!isFullAdmin && !permissions.includes("warehouse_scan") && !permissions.includes("packages")) throw new TRPCError({ code: "FORBIDDEN", message: "此帳號僅能查找包裹，沒有入庫權限" });
       if (!isFullAdmin && (input.forceIn || input.userId !== undefined || input.billingCategory !== undefined)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "倉庫帳號僅能執行一般掃碼入庫，不能強制入庫、變更會員或調整計價類別" });
       }
@@ -257,7 +266,10 @@ export const warehouseRouter = router({
         updateData.warehouseImages = [...existingImages, input.photoUrl];
       }
 
-       await updatePackage(pkg.id, updateData);
+      const binding = await updatePackageAtWarehouse(pkg.id, input.warehouseId, updateData, ctx.user, locked => {
+        if (locked.status === "RECEIVED" && !input.forceIn) throw new TRPCError({ code: "CONFLICT", message: "此包裹已入庫，請重新讀取" });
+        if (locked.userId !== pkg.userId || locked.updatedAt.getTime() !== pkg.updatedAt.getTime()) throw new TRPCError({ code: "CONFLICT", message: "包裹資料已更新，請重新讀取後再入庫" });
+      });
 
       // 分箱資訊：同步寫入 package_boxes 表（供管理端分箱管理頁面使用）
       if (input.boxes && input.boxes.length > 0) {
@@ -297,6 +309,7 @@ export const warehouseRouter = router({
           correctedUserId: isOwnerCorrection ? input.userId : undefined,
           ownerChangeReason: isOwnerCorrection ? input.ownerChangeReason?.trim() : undefined,
           previousStatus: pkg.status,
+          warehouseId: binding.warehouseId,
           warehouseRemark: input.warehouseRemark ?? "",
           operator: ctx.user.email,
         }),
@@ -356,6 +369,7 @@ export const warehouseRouter = router({
       return {
         success: true,
         packageId: pkg.id,
+        warehouseId: binding.warehouseId,
         trackingNumber: pkg.trackingNumber,
         productName: pkg.productName,
         message: `✅ 包裹「${pkg.trackingNumber}」已成功入庫`,
@@ -370,6 +384,7 @@ export const warehouseRouter = router({
       z.object({
         page: z.number().min(1).default(1),
         limit: z.number().min(1).max(100).default(50),
+        warehouseId: warehouseIdSchema.optional(),
       })
     )
     .query(async ({ input }) => {
@@ -390,6 +405,7 @@ export const warehouseRouter = router({
             quantity: packages.quantity,
             status: packages.status,
             userId: packages.userId,
+            warehouseId: packages.warehouseId,
             updatedAt: packages.updatedAt,
             userName: users.name,
             userMemberNo: users.memberNo,
@@ -399,6 +415,7 @@ export const warehouseRouter = router({
           .where(
             and(
               eq(packages.status, "RECEIVED"),
+              input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
               gte(packages.updatedAt, todayStart)
             )
           )
@@ -411,6 +428,7 @@ export const warehouseRouter = router({
           .where(
             and(
               eq(packages.status, "RECEIVED"),
+              input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
               gte(packages.updatedAt, todayStart)
             )
           ),
@@ -423,6 +441,7 @@ export const warehouseRouter = router({
         .where(
           and(
             eq(packages.status, "RECEIVED"),
+            input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
             gte(packages.updatedAt, todayStart)
           )
         );
@@ -470,6 +489,7 @@ export const warehouseRouter = router({
     .input(
       z.object({
         trackingNumber: z.string().min(1).max(200),
+        warehouseId: warehouseIdSchema.optional(),
         productName: z.string().max(256).default("未知商品"),
         quantity: z.number().int().min(1).default(1),
         warehouseRemark: z.string().max(500).optional(),
@@ -489,6 +509,8 @@ export const warehouseRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      const permissions = await getUserPermissions(ctx.user.id);
+      if (ctx.user.role !== "admin" && !permissions.some(permission => ["super_admin", "warehouse_scan", "packages"].includes(permission))) throw new TRPCError({ code: "FORBIDDEN", message: "此帳號僅能查找包裹，沒有入庫權限" });
       if (input.userId !== undefined || input.billingCategory !== undefined) {
         throw new TRPCError({ code: "FORBIDDEN", message: "未預報包裹一律先建立待會員認領紀錄，不可直接指定會員或計價類別" });
       }
@@ -502,8 +524,9 @@ export const warehouseRouter = router({
       }
 
       // 未預報包裹只能在認領審核後設定會員與計價類別。
-      const newPkgId = await createPackage({
+      const [newPkgId] = await createPackagesWithWarehouse([{
         trackingNumber: input.trackingNumber.trim(),
+        warehouseId: input.warehouseId,
         productName: input.productName || "未知商品",
         quantity: input.quantity,
         status: "UNCLAIMED",
@@ -513,7 +536,7 @@ export const warehouseRouter = router({
         arrivedBoxesJson: null, // 由 syncArrivedBoxesJson 在 createPackageBox 後統一寫入（含 CBM 計算）
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
         updatedAt: new Date(),
-      });
+      }]);
 
       // 記錄活動日誌
       await createActivityLog({
@@ -629,6 +652,7 @@ export const warehouseRouter = router({
 
       const selectFields = {
         id: packages.id,
+        warehouseId: packages.warehouseId,
         trackingNumber: packages.trackingNumber,
         productName: packages.productName,
         quantity: packages.quantity,
@@ -711,6 +735,8 @@ export const warehouseRouter = router({
           statusLabel: STATUS_LABELS[row.status] ?? row.status,
           userId: row.userId,
           shipmentId: row.shipmentId,
+          warehouseId: row.warehouseId,
+          warehouse: row.warehouseId === null ? null : await getWarehouseById(row.warehouseId).then(warehouse => warehouse ? publicWarehouse(warehouse) : null),
           warehouseRemark: row.warehouseRemark ?? "",
           warehouseImages: (row.warehouseImages as string[] | null) ?? [],
           warehouseThumbnails: (row.warehouseThumbnails as string[] | null) ?? [],

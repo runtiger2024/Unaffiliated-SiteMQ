@@ -20,6 +20,10 @@ import { adminRolesRouter } from "./routers/adminRoles";
 import { impersonateRouter } from "./routers/impersonate";
 import { packageBoxesRouter } from "./routers/packageBoxes";
 import { warehouseRouter } from "./routers/warehouse";
+import { memberSummaryRouter } from "./routers/memberSummary";
+import { warehousesRouter } from "./routers/warehouses";
+import { mallRouter } from "./routers/mall";
+import { mallAdminRouter } from "./routers/mallAdmin";
 
 export const appRouter = router({
   system: systemRouter,
@@ -39,10 +43,14 @@ export const appRouter = router({
   payment: paymentRouter,
   referral: referralRouter,
   memberLevels: memberLevelsRouter,
+  memberSummary: memberSummaryRouter,
   adminRoles: adminRolesRouter,
   impersonate: impersonateRouter,
   packageBoxes: packageBoxesRouter,
   warehouse: warehouseRouter,
+  warehouses: warehousesRouter,
+  mall: mallRouter,
+  mallAdmin: mallAdminRouter,
 });
 
 export type AppRouter = typeof appRouter;
