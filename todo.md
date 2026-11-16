@@ -4022,6 +4022,8 @@
 - [x] 最終網站指定35檔615項、商城獨立3檔113項、公開App完整48檔558項全過；兩端TS／diff、網站production build過（僅既有chunk提醒）。不宣稱全部歷史網站或實機全綠。
 - [x] 網站13個390／430／1440px流程／99RPC全攔截，4張商品照片實載；App Expo web相容5流程／17API全攔截，含規格確認按鈕、600px短視窗、倉庫503包裹顯示與重試。0正式API／寫入，範例會員商品不上架，web不替代實機鍵盤。
 - [x] 0.1.0／0.1.1 iOS+Android四組本機Hermes固定正式API／stagingfalse全過，無QA stub／合成token。來源0.1.1/appVersion精確還原，暫時Metro配置移除、App驗收服務已停。
-- [x] docs/V395_MALL_YELLOW_SHOPPING_LAYOUT_SIDEBAR_AND_APP_PACKAGE_FIX_2026-11-16.md與reports/v395記錄最後證據；12個核心來源指紋保存。採refs/manus-checkpoints/v395-local-validated不推送快照，保留main HEAD/index，避免WebDev工具autoDeploy。
-- [ ] 另取V395 Render部署＋公開client雙runtime iOS/Android production OTA授權，不繼承V394；無新migration、APK/AAB／商店binary、Android管理端OTA或付費Cron。
+- [x] docs/V395_MALL_YELLOW_SHOPPING_LAYOUT_SIDEBAR_AND_APP_PACKAGE_FIX_2026-11-16.md與reports/v395記錄最後證據；12個核心來源指紋保存。發布前採refs/manus-checkpoints/v395-local-validated不推送快照，保留main HEAD/index；19:36另獲正式授權才使用WebDev checkpoint觸發autoDeploy。
+- [x] 使用者19:36明確授權V395 Render＋公開client雙runtime production OTA；功能checkpoint156b1126經Render dep-dbten8dbedkc73d7ak7g於19:41:55 live。正式API production、新排序schema、主入口及側欄asset SHA256與本機相符，430／1440px鵝黃色商城過；原費率／偏遠／倉庫／銀行／公告／客服與商城開關全部不變，未擅自開啟或上架，19:41:55–19:50:19 application error日誌空。無新migration／APK/AAB／商店binary／管理端OTA／付費Cron。
+- [x] 公開production OTA0.1.0群組b2268250-ca1d-437b-bcdc-b25fbc46e357、0.1.1群組b42875bd-77c3-43ec-8342-19cf38b5332c，iOS／Android四更新完成。各遠端runtime／platform／非rollback与實際protocol1 channel manifest ID／SHA256／assetkey對上本次EAS Hermes，正式API／stagingfalse已編譯，來源0.1.1/appVersion精確還原，production channel未暫停且只映射production，原生bundle無QA token／stub。
+- [x] 完整發布紀錄回寫docs/V395_PRODUCTION_RELEASE_2026-11-16.md；保留原商城營運開關，不執行外部維護排程或變更Android管理端。
 - [ ] 正式OTA後iPhone／Android實際裝置驗收。
