@@ -4120,3 +4120,26 @@
 - [x] 正式功能結果與本批待辦已回寫，保存本次正式發布文件checkpoint；doc-only部署結果另以外部收據記錄。
 - [ ] 營運iOS／Android實機驗收仍待使用者完成，不以本機或遠端manifest測試代替。
 本次沒有管理端OTA、migration、binary／商店提交、正式費率／公告設定寫入、Cron或新付費資源；實際訂單／照片上傳／付款／發票沒有作測試。
+
+## V400 包裹燈箱與首頁狀態背景更新（2026-11-17）
+
+使用者21:24要求兩項展示／互動優化。本批僅實作與本機驗收，正式Render與OTA待另行確認；不新增Cron／服務、schema、native套件或binary，不改費率、訂單或照片歸類。
+
+- [x] 網站／App列表商品與入庫照片點擊燈箱，完整contain、關閉、載入失敗備援與焦點／返回。
+- [x] 首頁待補件／可集運／未讀通知卡微動畫；鍵盤焦點可辨識、低動態偏好停用位移。
+- [x] 首頁前景60秒背景資料刷新、恢復前景立即讀；離頁／隱藏／網站離線暫停、timer清理；同頁同會員計數不重疊，原生離線限制明示。
+- [x] 重新整理不反覆彈公告、不重抓整份首頁／錢包，保留最後成功數字且明示待更新，帳號／離頁遲回拒絕。
+- [x] 離線Vitest回歸、TypeScript、網站build／App雙runtimeHermes、可點擊UI與核心來源保全證據。
+- [x] 文件與本批todo回寫、不推送本機checkpoint與source一致性。
+
+V400最後驗收：網站89檔2,253過／既有PG1 skip；App75檔942過；Web/App TS及website build通過，雙runtime四Hermes來源105指紋一致；1440/390px六真UI過、正式寫入0。修後真tRPC帳號隔離及App同focus讀取互斥通過；原生離線沒有NetInfo，不誇稱離線暫停。保存refs/manus-checkpoints/v400-validated本機ref；未Render／OTA／schema／binary／Cron，Android管理端本批完全未改。
+
+### V400 正式發布（2026-11-17 22:02:54授權）
+- [ ] 保存V400功能checkpoint並確認既有Render確切commit已live／health production
+- [ ] 正式GET-only核對新首頁及包裹燈箱assets、公告／海快／偏遠／商城／倉庫非volatile設定hash保全
+- [ ] 公開runtime0.1.0 iOS＋Android production OTA發布及遠端manifest／Hermes逐位驗證
+- [ ] 公開runtime0.1.1 iOS＋Android production OTA發布及遠端manifest／Hermes逐位驗證
+- [ ] 最後production唯一active通道、105／106來源、app.json精確還原及API應用error查核
+- [ ] 回寫正式發布文件與本批todo、保存最後文件checkpoint，doc-only Render若觸發則確認live／health
+- [ ] iOS／Android營運實機驗收由使用者完成，不以本機／manifest驗證代替
+本次不含管理端OTA、設定寫入、migration、binary／商店提交、Cron或付費資源。

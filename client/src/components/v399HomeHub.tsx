@@ -3,6 +3,7 @@ import { Calculator, ClipboardPlus, Package, Truck, ShoppingBag, MessageCircle }
 import { BRAND_PALETTE } from "@shared/brandVisuals";
 import { trpc } from "@/lib/trpc";
 import { loadHomeMemberMetrics } from "@/lib/homeMemberMetrics";
+import { startWebHomeMetricsRefresh } from "@/lib/homeMetricsRefresh";
 
 export type HomeMetric = { value: number | null; status: string };
 export type HomeMetrics = { pendingInfo: HomeMetric; readyToShip: HomeMetric };
@@ -27,19 +28,37 @@ export function HomeServiceHub({ mallEnabled, onMemberAction, onCalculate, onMal
 export function HomeMemberPanel({ accountId, onNavigate }: { accountId: number | null; onNavigate: (route: string) => void }) {
   const utils = trpc.useUtils();
   const currentScope = useRef(accountId); currentScope.current = accountId;
-  const [retry, setRetry] = useState(0);
+  const refresh = useRef<(() => Promise<void>) | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [data, setData] = useState<{ scope: number; metrics: HomeMetrics; unread: HomeMetric } | null>(null);
   useEffect(() => {
     if (accountId === null) return;
     let active = true;
     setData(null);
+    setRefreshFailed(false);
     const stale: HomeMetric = { value: null, status: "error" };
-    void Promise.all([
-      loadHomeMemberMetrics((input) => utils.packages.list.fetch(input, { staleTime: 0 })).catch((): HomeMetrics => ({ pendingInfo: stale, readyToShip: stale })),
-      utils.client.notifications.unreadCount.query().then((value): HomeMetric => ({ value: value.unreadCount, status: "ready" })).catch(() => stale),
-    ]).then(([metrics, unread]) => { if (active && currentScope.current === accountId) setData({ scope: accountId, metrics, unread }); });
-    return () => { active = false; };
-  }, [accountId, retry, utils]);
+    const controller = startWebHomeMetricsRefresh(async () => {
+      if (!active || currentScope.current !== accountId) return;
+      setRefreshing(true);
+      const [metrics, unread] = await Promise.all([
+        // Direct authenticated reads do not share another account's query-cache promise.
+        loadHomeMemberMetrics((input) => utils.client.packages.list.query(input)).catch((): HomeMetrics => ({ pendingInfo: stale, readyToShip: stale })),
+        utils.client.notifications.unreadCount.query().then((value): HomeMetric => Number.isSafeInteger(value.unreadCount) && value.unreadCount >= 0 ? { value: value.unreadCount, status: "ready" } : stale).catch(() => stale),
+      ]);
+      if (!active || currentScope.current !== accountId) return;
+      const failed = [metrics.pendingInfo, metrics.readyToShip, unread].some(metric => metric.status !== "ready");
+      setData(previous => {
+        const prior = previous?.scope === accountId ? previous : null;
+        const retain = (next: HomeMetric, old?: HomeMetric) => next.status === "ready" ? next : old?.status === "ready" ? old : next;
+        return { scope: accountId, metrics: { pendingInfo: retain(metrics.pendingInfo, prior?.metrics.pendingInfo), readyToShip: retain(metrics.readyToShip, prior?.metrics.readyToShip) }, unread: retain(unread, prior?.unread) };
+      });
+      setRefreshFailed(failed);
+      setRefreshing(false);
+    });
+    refresh.current = controller.refresh;
+    return () => { active = false; refresh.current = null; controller.stop(); };
+  }, [accountId, utils]);
   if (accountId === null) return null;
   const current = data?.scope === accountId ? data : null;
   const fallback: HomeMetric = { value: null, status: "loading" };
@@ -49,7 +68,7 @@ export function HomeMemberPanel({ accountId, onNavigate }: { accountId: number |
     { label: "未讀通知", metric: current?.unread ?? fallback, route: "/dashboard/notifications" },
   ];
   return <section aria-label="會員待辦" className="rounded-2xl border bg-white p-4" style={{ borderColor: BRAND_PALETTE.border }}>
-    <div className="grid grid-cols-3 gap-2">{cards.map(card => <button type="button" key={card.label} onClick={() => onNavigate(card.route)} className="min-h-24 rounded-xl px-2 py-3 text-center hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-500"><span className="block text-sm text-muted-foreground">{card.label}</span><span className="mt-2 block text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.blue }}>{homeMetricText(card.metric)}</span></button>)}</div>
-    {cards.some(card => card.metric.status !== "ready") ? <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span>資料待更新，請稍後重試。</span><button type="button" className="min-h-12 px-3 font-bold text-primary" onClick={() => setRetry(value => value + 1)}>更新待辦</button></div> : <p className="mt-2 text-xs text-muted-foreground">集運前仍須核對包裹狀態與倉庫。</p>}
+    <div className="grid grid-cols-3 gap-2">{cards.map(card => <button type="button" key={card.label} aria-label={card.label} onClick={() => onNavigate(card.route)} className="group min-h-24 rounded-xl px-2 py-3 text-center hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:scale-[0.98]"><span className="block text-sm text-muted-foreground">{card.label}</span><span className="mt-2 block text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.blue }}>{homeMetricText(card.metric)}</span></button>)}</div>
+    {refreshFailed || cards.some(card => card.metric.status !== "ready") ? <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground"><span role="status">{current && refreshFailed ? "資料待更新；有數字的項目顯示上次已確認數量。" : "資料待更新，請稍後重試。"}</span><button type="button" disabled={refreshing} className="min-h-12 px-3 font-bold text-primary disabled:opacity-60" onClick={() => { void refresh.current?.(); }}>{refreshing ? "更新中…" : "更新待辦"}</button></div> : <p className="mt-2 text-xs text-muted-foreground" role="status">{refreshing ? "正在更新數字，您可繼續操作。" : "集運前仍須核對包裹狀態與倉庫。"}</p>}
   </section>;
 }

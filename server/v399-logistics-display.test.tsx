@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
 import { packagePhotoCandidates, warehousePhotoCandidates, nextPhotoCandidate, httpProductUrl } from "../client/src/lib/packagePhotoDisplay";
 import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon } from "../client/src/lib/shipmentTimelineDisplay";
 import { PackagePhotoGroups } from "../client/src/components/PackagePhoto";
+vi.mock("../client/src/lib/trpc", () => ({ trpc: { auth: { me: { useQuery: () => ({ data: { id: 1 } }) } } } }));
 const uri = (name: string) => `https://example.invalid/${name}.jpg`;
 const at = "2026-01-01T08:00:00Z";
 const event = (status: string, action: string | null = "STATUS_CHANGE", createdAt = at) => ({ status, action, createdAt, source: "SECRET_RAW", reason: "ENGINEERING_RAW" });
@@ -25,7 +26,7 @@ describe("V399 logistics photos and link", () => {
   it("HTTP(S) URL opens and groups never mix product/warehouse captions", () => {
     expect(httpProductUrl("http://example.invalid/product")).toBe("http://example.invalid/product");
     const html = renderToStaticMarkup(<PackagePhotoGroups item={{ productImages: [uri("p")], warehouseImages: [], warehouseThumbnails: [uri("t")] }} />);
-    expect(html).toContain("商品照片"); expect(html).toContain("倉庫入庫縮圖"); expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain("商品照片"); expect(html).toContain("倉庫入庫縮圖"); expect(html).toContain('aria-haspopup="dialog"'); expect(html).not.toContain('target="_blank"');
     expect(html).not.toContain('href="javascript:');
   });
 });

@@ -15,7 +15,7 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
   const metrics = vi.fn(async (): Promise<{ pendingInfo: { value: number | null; status: string }; readyToShip: { value: number | null; status: string } }> => ({ pendingInfo: { value: 37, status: "ready" }, readyToShip: { value: 98, status: "ready" } }));
   const unread = vi.fn(async () => ({ unreadCount: 1234 }));
   const packages = vi.fn(async () => ({ packages: [], total: 0 }));
-  const utils = { packages: { list: { fetch: packages } }, client: { notifications: { unreadCount: { query: unread } } } };
+  const utils = { packages: { list: { fetch: packages } }, client: { packages: { list: { query: packages } }, notifications: { unreadCount: { query: unread } } } };
   const navigate = vi.fn(); const calculate = vi.fn(); const scroll = vi.fn(); const info = vi.fn();
   const recordMap = new Map<string, { slots: any[]; cursor: number }>();
   let record: { slots: any[]; cursor: number }; let changed = false; let tree: any; const effects: Array<() => void> = [];
@@ -31,7 +31,7 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
     runInNewContext(code, { module, exports: module.exports, React, console, URL, URLSearchParams, window: { location: { origin: "https://example.test", search: "", href: "https://example.test/", pathname: "/" }, history: { replaceState: vi.fn() } }, localStorage: { getItem: () => null }, document: { getElementById: () => ({ scrollIntoView: scroll }) }, fetch: () => { throw new Error("V399_HOME_NETWORK_FORBIDDEN"); }, require: (key: string) => { if (Object.hasOwn(imports, key)) return imports[key]; throw new Error(`V399_HOME_UNMOCKED_IMPORT:${key}`); } });
     return module.exports;
   }
-  const hub = load("client/src/components/v399HomeHub.tsx", { react: hooks, "lucide-react": icons, "@shared/brandVisuals": brand, "@/lib/trpc": { trpc: trpcNode() }, "@/lib/homeMemberMetrics": { loadHomeMemberMetrics: metrics } });
+  const hub = load("client/src/components/v399HomeHub.tsx", { react: hooks, "lucide-react": icons, "@shared/brandVisuals": brand, "@/lib/trpc": { trpc: trpcNode() }, "@/lib/homeMemberMetrics": { loadHomeMemberMetrics: metrics }, "@/lib/homeMetricsRefresh": { startWebHomeMetricsRefresh: (refresh: any) => { void refresh("initial"); return { refresh: () => refresh("manual"), stop: () => undefined }; } } });
   const home = load("client/src/pages/Home.tsx", {
     react: hooks, "@/_core/hooks/useAuth": { useAuth: () => auth }, "@/lib/trpc": { trpc: trpcNode() }, "@/components/SEOHead": { default: () => null },
     "@/components/ui/button": ui, "@/components/ui/card": ui, "@/components/ui/input": ui, "@/components/ui/label": ui, "@/components/ui/select": ui,

@@ -45,7 +45,14 @@ describe("V398 actual controlled native packing form, no providers", () => {
 });
 function publicCard(breakdown: unknown, totalCost: number | null) {
   const native = { View: "View", Text: "Text", Image: "Image", Modal: "Modal", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", FlatList: "FlatList", ScrollView: "ScrollView", RefreshControl: "RefreshControl", StyleSheet: { create: (value: unknown) => value } };
-  const photos = load("/home/ubuntu/piggy-mobile-full/src/ui/PackagePhoto.tsx", { react: {}, "react/jsx-runtime": jsx, "react-native": native, "@/src/branding/brandVisuals": brandVisuals, "@/src/shipping/packagePhotoDisplay": photoDisplay });
+  // This fixture exercises only ShipmentCard payment controls, not child photo actions.
+  // No member auth is mounted here: preserve unauthenticated truth and host the lightbox.
+  const photos = load("/home/ubuntu/piggy-mobile-full/src/ui/PackagePhoto.tsx", {
+    react: {}, "react/jsx-runtime": jsx, "react-native": native,
+    "@/src/branding/brandVisuals": brandVisuals, "@/src/shipping/packagePhotoDisplay": photoDisplay,
+    "@/src/notifications/NotificationProvider": { useNotifications: () => ({ scope: 0, authenticated: false }) },
+    "@/src/ui/PackageImageLightbox": { PackageImageLightbox: "PackageImageLightbox" },
+  });
   const mod = load("/home/ubuntu/piggy-mobile-full/app/shipments.tsx", { react: {}, "react/jsx-runtime": jsx, "react-native": native, "expo-router": {}, "expo-clipboard": {}, "expo-image-picker": {}, "@/src/api/client": {}, "@/src/calculator/seaExpressShipment": shipmentReader, "@/src/lib/shipmentStatus": shipmentStatus, "@expo/vector-icons": { Ionicons: "Ionicons" }, "@/src/lib/shipmentTimelineDisplay": shipmentDisplay, "@/src/ui/PackagePhoto": photos, "@/src/ui/PiggyScreen": Object.fromEntries(["PiggyBackLink", "PiggyBrandHeader", "PiggyButton", "PiggyCard", "PiggyNotice", "PiggyPageTitle", "PiggySafeArea"].map(key => [key, key])), "@/src/ui/piggy": { piggy: { color: {}, radius: {}, space: {} } } }, "\nmodule.exports.Card = ShipmentCard;");
   return (mod.Card as (props: unknown) => unknown)({ item: { id: 398, shipmentNo: "S398", status: "PENDING_PAYMENT", paymentMethod: "TRANSFER", totalCost, breakdownJson: breakdown }, bankInfo: { bankName: "OFFLINEBANK", account: "LOCALACCOUNT" }, copied: false, selectable: true });
 }

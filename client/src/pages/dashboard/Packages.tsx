@@ -337,7 +337,7 @@ function PackagesContent() {
                         />
                       </div>
                     )}
-                    <PackagePhoto candidates={packagePhotoCandidates(pkg)} />
+                    <PackagePhoto candidates={packagePhotoCandidates(pkg)} expandable />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <Package className="h-4 w-4 text-muted-foreground shrink-0" />
