@@ -4108,7 +4108,15 @@
 - [x] Dashboard快速／批量補有效選倉、20筆上限、逐列結果、成功不重送與失敗資料保留；33項定向通過。
 - [x] 獨立發現自選單倉A→B靜默切換P1並修復，四項新回歸及六組closure通過，最後P0／P1為0。
 - [x] 最終網站86檔2223通過／1專PG無DB跳過、App73檔919通過、24本機UI；三端TS／diff與網站build／公開四Hermes通過。
-- [ ] 2026-11-17 18:52使用者已確認授權V399 Render與公開client雙runtime iOS＋Android production OTA，正在發布，待正式驗收後勾選。
+- [x] 2026-11-17 18:52使用者已授權V399 Render與公開client雙runtime iOS＋Android production OTA；功能364cf7c7／Render19:02:31live與四更新遠端manifest／下載HBC／source還原全部核對通過。
 - [ ] 正式發布後由營運以iOS／Android實機確認圖片、文字縮放、公告三天暫停、照片補交與各原付款守門。
 
 版本保存使用不推送本機refs/manus-checkpoints/v399-validated；Android管理端本批產品零變更，不需管理端OTA。無migration、binary、商店提交、Cron或新增付費資源。真UI為fixture全API攔截；不宣稱真金流、開票、照片上傳或實機全部驗證。
+
+### V399 正式發布驗收（2026-11-17）
+- [x] 正式GET-only：4HTML路由、12assets SHA256、5CDN圖位元、8非volatile設定／商城開關／有效倉hash、公告精確投影與原海快數字保全。
+- [x] 公開production runtime0.1.0／0.1.1各iOS＋Android四更新發布，實際channel manifest ID／hash／MD5key、遠端HBC原檔逐位、非rollback與單一active分支驗證。
+- [x] source102指紋／103建置檔與app.json0.1.1精確還原；無QA／staging，正式API固定，沒有重新打包舊來源。
+- [x] 正式功能結果與本批待辦已回寫，保存本次正式發布文件checkpoint；doc-only部署結果另以外部收據記錄。
+- [ ] 營運iOS／Android實機驗收仍待使用者完成，不以本機或遠端manifest測試代替。
+本次沒有管理端OTA、migration、binary／商店提交、正式費率／公告設定寫入、Cron或新付費資源；實際訂單／照片上傳／付款／發票沒有作測試。

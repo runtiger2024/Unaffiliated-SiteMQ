@@ -4,7 +4,7 @@
 
 使用者於2026-11-17 18:52（台灣時間）明確確認發布：V399 Render，以及公開客戶端runtime0.1.0／0.1.1的iOS＋Android production OTA。
 
-**目前狀態：發布中。尚未以此文件宣稱Render或OTA已完成。**
+**目前狀態：V399正式功能網站與公開客戶端四組OTA已發布，遠端驗證通過。實機營運驗收仍待確認。**
 
 本次不含Android管理端OTA、APK／AAB、iOS binary、商店提交、資料庫schema／migration、正式費率或公告設定寫入、新增Cron或付費資源。既有正式海快55元/kg、低消375、除數9000、實重低於10kg派送100、實重上限30kg、轉板門檻10材及自訂一材9000保持營運值，不擅自調整。
 
@@ -32,7 +32,23 @@
 
 ## 正式結果
 
-待Render與四個公開OTA全部遠端驗證通過後填入。不得以本機測試取代正式部署證據。
+Render功能版本`364cf7c7`／commit`364cf7c769b9f0332333f81d14ff812672611fb3`，部署`dep-dbu37s3rjlhs73ba04t0`於2026-11-17 19:02:31（台灣時間）live。正式首頁、商城、會員與公告管理共四HTML路由200，HTML／入口與12個資產SHA256逐位一致，五張品牌CDN圖位元與manifest一致。
+
+部署前後8個非usageCount設定hash保持相同，包含rates；商城開關及有效倉清單hash不變。公告內容未寫入，calculator.config公告hash不變；public.setting僅依精確allowlist投影移除既有row metadata，key/value及顯示內容與部署前資料經本機已驗收算法投影一致。正常usageCount不作不可變營運設定；未知差異不豁免。
+
+| runtime | 平台 | update ID |
+|---|---|---|
+| 0.1.0 | iOS | `01a1e92d-e03d-79aa-9222-265e013ad13e` |
+| 0.1.0 | Android | `01a1e92d-e03d-7dae-9659-4f638d00f1e8` |
+| 0.1.1 | iOS | `01a1e92f-22f6-7e07-a518-093d714bf3b6` |
+| 0.1.1 | Android | `01a1e92f-22f6-7c4c-8a4d-8f729dfa20b9` |
+
+runtime0.1.0群組`12e55a1e-8835-48ad-86c9-92cf629c7829`；runtime0.1.1群組`f5ab2974-68d1-4711-835d-2242fe858194`。全部production、正確平台／runtime、非rollback，實際protocol1 manifest ID／SHA256／MD5 asset key與已驗收Hermes相同；另按extensions單一asset授權標頭下載遠端HBC，四份逐位元組一致，不只比發布回報。
+
+最後production通道未暫停，只映射原production單一分支；102原生指紋及103建置檔一致，每次app.json精確還原0.1.1／appVersion，正式API與staging=false編譯、無QA。最新正式GET驗收時間`2026-11-17T11:06:29Z`，OTA全組核對時間`2026-11-17T11:07:42Z`。應用error日誌最後範圍與文件checkpoint後doc-only部署收據另保存repo外，避免循環文件部署。
+
+本次不包含管理端OTA、schema／migration、正式費率或公告寫入、binary、商店提交、外部Cron或新增付費資源。沒有用正式會員／訂單、照片上傳、金流、核款或發票作測試。
+
 
 ## 仍需營運實機確認
 

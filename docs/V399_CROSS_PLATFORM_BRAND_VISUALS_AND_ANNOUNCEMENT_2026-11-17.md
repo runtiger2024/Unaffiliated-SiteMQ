@@ -1,6 +1,6 @@
 # V399 跨端品牌圖文與公告編輯器
 
-日期：2026-11-17。**狀態：本機實作與整合驗收完成；尚未部署 Render、尚未發布 V399 OTA。**
+日期：2026-11-17。**狀態：本機實作與整合驗收完成，並於2026-11-17依18:52授權正式發布Render與公開客戶端雙runtime四組production OTA。實機營運驗收待確認。**
 
 本批依使用者16:42提供的品牌Logo與圖文優化方向實作，目標是「電腦不被長提醒擠版、手機保有完整可讀內容」。既有V398正式海快設定與付款防護不重新實作；本次不寫正式設定、不改單價、低消、偏遠費或歷史訂單，也不新增schema、APK／AAB、商店提交或Cron。
 
@@ -86,4 +86,8 @@
 - [手機包裹頁最後版](/home/ubuntu/reports/v399/ui-campaign/screenshots/mobile_parcels_final.png)
 - [430px批量預報](/home/ubuntu/reports/v399/ui-campaign/screenshots/web_dashboard_batch_prealert.png)
 
-本文件只確認本機完成。正式網站與已安裝App目前仍是前一版；正式發布需另確認Render與公開client雙runtime iOS＋Android production OTA。本批無新原生依賴與權限，預期可採OTA，不需因這些圖文與公告功能新建APK／AAB或提交商店版本，但仍須正式發佈後以實機確認。
+本文件保留本機驗收階段的歷史過程；2026-11-17 18:52另取得正式發布授權後，Render與公開client雙runtime四組production OTA已完成遠端核對。完整部署與更新ID見同資料夾V399_PRODUCTION_WEB_AND_PUBLIC_OTA_RELEASE_2026-11-17.md。裝置仍須下載並重啟套用OTA，不代表每台裝置已更新。本批無新原生依賴與權限，預期可採OTA，不需因這些圖文與公告功能新建APK／AAB或提交商店版本，但仍須正式發佈後以實機確認。
+
+## 正式發布補記
+
+Render功能版364cf7c7與四個公開production OTA已完成；原正式費率／商城開關／倉庫／公告內容保全，沒有正式設定寫入。上文「本批不部署」為最初實作授權範圍，已在18:52明確發布授權後續行；不抹除歷史限制。最終docs／todo checkpoint若觸發doc-only Render，另以repo外收據核對live及健康。
