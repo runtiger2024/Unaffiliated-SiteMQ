@@ -4160,11 +4160,13 @@ V400正式發布完成：功能69c86919／Render live、5路由56assets／5品�
 - [x] 更新文件與本批todo、保存不推送本機checkpoint，證明管理端／schema／核心費率沒有漂移
 
 ### V401 正式發布（2026-11-17 23:53:25授權）
-- [ ] 保存V401功能checkpoint、確認既有Render確切commit live與production健康
-- [ ] 正式GET-only核對新快篩／首頁回饋／原燈箱資產及海快／偏遠／公告／商城／有效倉hash保全
-- [ ] 公開runtime0.1.0 iOS＋Android production OTA發布並遠端manifest／Hermes逐位核對
-- [ ] 公開runtime0.1.1 iOS＋Android production OTA發布並遠端manifest／Hermes逐位核對
-- [ ] 最後唯一active production分支、106／107來源及app.json精確還原、API應用error核對
-- [ ] 回寫正式結果文件與本批todo、保存最後文件checkpoint並確認doc-only Render若觸發的live／metadata／健康
+- [x] 保存V401功能checkpoint、確認既有Render確切commit live與production健康
+- [x] 正式GET-only核對新快篩／首頁回饋／原燈箱資產及海快／偏遠／公告／商城／有效倉hash保全
+- [x] 公開runtime0.1.0 iOS＋Android production OTA發布並遠端manifest／Hermes逐位核對
+- [x] 公開runtime0.1.1 iOS＋Android production OTA發布並遠端manifest／Hermes逐位核對
+- [x] 最後唯一active production分支、106／107來源及app.json精確還原、API應用error核對
+- [x] 回寫正式結果文件與本批todo、保存最後文件checkpoint並確認doc-only Render若觸發的live／metadata／健康
 - [ ] iOS／Android營運實機下拉手勢與極慢網路驗收由使用者確認
 本次不含管理端OTA、設定寫入、migration、binary／商店提交、Cron或付費資源。
+
+V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品牌圖／8非usage設定hash保全；公開0.1.0／0.1.1各iOS＋Android四production OTA已實際protocol1 manifest及遠端HBC逐位核對，106／107來源與app.json精確還原。最後應用error與文件checkpoint的doc-only部署收據保存repo外；原生實機及真金流未作驗收。

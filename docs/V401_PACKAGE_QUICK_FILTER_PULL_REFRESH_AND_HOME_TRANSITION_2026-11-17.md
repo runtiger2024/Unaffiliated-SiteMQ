@@ -1,8 +1,8 @@
 # V401 包裹快速篩選、列表下拉更新與首頁轉場
 
-日期：2026-11-17。狀態：**本機實作與驗收完成；尚未部署Render或發布V401 OTA。**
+日期：2026-11-17。狀態：**V401已依2026-11-17 23:53:25另獲授權正式發布Render與公開雙runtime四項production OTA；遠端核對完成，營運實機仍待確認。**
 
-本次按22:36的要求修改公開網站與iOS／Android客戶端。V400既有照片燈箱與首頁背景刷新保留；Android管理端未修改。這是JavaScript／UI及既有包裹讀取API的向後相容擴充，未新增原生套件、權限或schema。正式發布需另確認，不能沿用前版已執行完的授權。
+本次按22:36的要求修改公開網站與iOS／Android客戶端。V400既有照片燈箱與首頁背景刷新保留；Android管理端未修改。這是JavaScript／UI及既有包裹讀取API的向後相容擴充，未新增原生套件、權限或schema。本次已於23:53:25另獲發布授權，不沿用前版已執行完的授權。
 
 ## 1. 包裹列表快速標籤
 
@@ -69,4 +69,8 @@ UI已驗4/9；其餘為受控時鐘的lazy路由與虛擬列表捲動、非同�
 
 首次全量／UI工具失敗、原P1重現與每輪校準收據均保留，沒有覆寫歷史或刪安全assert。舊V394／V398 VM只遷移精確新依賴與真caller，所有原case／expect保留。
 
-最後使用本機`refs/manus-checkpoints/v401-validated`保存三端可還原來源，branch／index不變，不推送。**正式Render／OTA尚未發布**；若確認發布，範圍應為既有Render＋公開client雙runtime iOS／Android production OTA，仍不含管理端OTA、設定寫入、migration、APK／AAB／iOS binary、商店或Cron。
+最後使用本機`refs/manus-checkpoints/v401-validated`保存三端可還原來源，branch／index不變，不推送。其後23:53:25使用者另確認本次發布，既有Render及公開雙runtime四項production OTA已遠端核對；仍不含管理端OTA、設定寫入、migration、APK／AAB／iOS binary、商店或Cron。
+
+## 8. 正式發布補記
+
+上方保留本機實作、首輪失敗與修後驗收歷史。本版正式部署與四個update ID見同目錄V401_PRODUCTION_WEB_AND_PUBLIC_OTA_RELEASE_2026-11-17.md。原海快／家具／偏遠費率、公告schema／內容、商城與有效倉保全，沒有正式設定寫入。裝置需下載後重新啟動套用OTA，手機下拉手勢、極慢網路與原生可見回饋仍待使用者驗收。最後文件版本及doc-only Render若觸發的結果保存repo外收據，不再循環更新發布文件。
