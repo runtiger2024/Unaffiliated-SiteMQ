@@ -23,10 +23,15 @@ import {
 import { autoIssueShipmentInvoice, autoIssueTopupInvoice } from "./services/autoInvoice";
 import { logger } from "./utils/logger";
 
+import type { Payment } from "../drizzle/schema";
+import { findSinopacCallbackPayment, issueSeaCallbackInvoice, readSeaCallbackReference, seaSinopacAmount, updateSeaCallback } from "./services/seaExpressProviderCallbacks";
+import { querySinopacPayment } from "./services/sinopac";
+import { approveSeaExpressPayment } from "./services/seaExpressFinancialGuard";
+
 /**
  * 共用：豐收款付款成功後的業務邏輯（含冪等性保護）
  */
-async function handleSinopacSuccess(payment: any, amount: number, payToken: string, tradeNo?: string) {
+async function handleSinopacSuccess(payment: Payment, amount: number, payToken: string, tradeNo?: string) {
   logger.info("Sinopac Success", "handleSinopacSuccess 開始執行", {
     paymentId: payment.id,
     paymentStatus: payment.status,
@@ -115,11 +120,34 @@ async function handleSinopacSuccess(payment: any, amount: number, payToken: stri
 
 export const sinopacCallbackRouter = Router();
 
+/** Query only after the persisted token and safe intent are checked. Query is never under a transaction lock. */
+async function handleSeaSinopac(payment: Payment, payToken: string, shopNo?: string, notify = false): Promise<boolean> {
+  const sea = await readSeaCallbackReference(payment, "sinopac", payment.merchantTradeNo);
+  if (!sea.handled) return false;
+  if (!payToken || payment.sinopacPayToken !== payToken) throw new Error("SEA_CALLBACK_TOKEN_MISMATCH");
+  const result = notify ? await handleSinopacCallback({ ShopNo: shopNo, PayToken: payToken }) : { isValid: true, payToken, paymentStatus: await querySinopacPayment(payToken) };
+  if (!result.isValid || !result.paymentStatus || result.payToken !== payToken || result.paymentStatus.orderNo !== sea.value.merchantTradeNo) throw new Error("SEA_CALLBACK_QUERY_IDENTITY");
+  const amount = seaSinopacAmount(result.paymentStatus.amountRaw);
+  if (result.paymentStatus.payFlag === "Y") {
+    const approved = await approveSeaExpressPayment(sea.value, { role: "VERIFIED_PROVIDER", userId: payment.userId }, { kind: "verified_provider", providerTradeNo: payToken, amount });
+    if (!approved.handled) throw new Error("SEA_CALLBACK_MARKER_CHANGED");
+    if (!approved.value.replayed) await issueSeaCallbackInvoice(sea.value).catch(err => logger.error("AutoInvoice", "SEA SINOPAC 安全開票失敗", err));
+  } else {
+    await updateSeaCallback(payment, "sinopac", result.paymentStatus.orderNo, { kind: "failure", amount }, sea.value);
+    if (!notify) throw new Error("SEA_CALLBACK_NOT_PAID");
+  }
+  return true;
+}
+
 // ─── BackendURL：豐收款伺服器端 POST 通知 ───
 sinopacCallbackRouter.post("/api/sinopac/notify", async (req, res) => {
   try {
     const body = req.body as Record<string, string>;
     logger.info("Sinopac Notify", "BackendURL body", { ShopNo: body.ShopNo, PayToken: body.PayToken });
+
+    const routedPayment = await findSinopacCallbackPayment(body.PayToken);
+    if (!routedPayment) return res.send("FAIL"); // no trusted local order: do not query an arbitrary token
+    if (routedPayment && await handleSeaSinopac(routedPayment, body.PayToken, body.ShopNo, true)) return res.send("OK");
 
     const result = await handleSinopacCallback(body);
 
@@ -136,6 +164,9 @@ sinopacCallbackRouter.post("/api/sinopac/notify", async (req, res) => {
       logger.error("Sinopac Notify", `找不到付款記錄: ${paymentStatus.orderNo}`);
       return res.send("FAIL");
     }
+
+    // A queried order lacking a local token mapping may never mutate V398.
+    if ((await readSeaCallbackReference(payment, "sinopac", paymentStatus.orderNo)).handled) return res.send("FAIL");
 
     if (paymentStatus.payFlag === "Y") {
       await handleSinopacSuccess(payment, paymentStatus.amount, payToken, paymentStatus.tradeNo);
@@ -170,13 +201,19 @@ sinopacCallbackRouter.get("/api/sinopac/return", async (req, res) => {
 
     // 若有 PayToken，嘗試查詢付款狀態並更新（ReturnURL 同步處理，防止 BackendURL 延遲）
     if (PayToken && payment) {
+      const seaReturn = await readSeaCallbackReference(payment, "sinopac", payment.merchantTradeNo);
       try {
+        if (await handleSeaSinopac(payment, PayToken)) {
+          const shipment = payment.relatedId ? await getShipmentById(payment.relatedId) : null;
+          return res.redirect(buildUrl(`/payment/result?status=success&gateway=sinopac&type=shipment&shipmentNo=${encodeURIComponent(shipment?.shipmentNo ?? "")}&tradeNo=${encodeURIComponent(OrderNo ?? "")}`));
+        }
         const result = await handleSinopacCallback({ ShopNo: undefined, PayToken });
         if (result.paymentStatus?.payFlag === "Y") {
           await handleSinopacSuccess(payment, result.paymentStatus.amount, PayToken, result.paymentStatus.tradeNo);
         }
       } catch (e) {
         logger.error("Sinopac Return", "ReturnURL 查詢付款狀態失敗", e);
+        if (seaReturn.handled) return res.redirect(buildUrl("/payment/result?status=error&gateway=sinopac"));
       }
     }
 

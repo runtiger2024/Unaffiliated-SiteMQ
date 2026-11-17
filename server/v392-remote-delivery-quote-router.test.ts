@@ -3,7 +3,7 @@ import { detectRemoteArea, detectByZipCode } from "../shared/remoteAreaDetector"
 import { getRemoteDeliveryOptions } from "../shared/remoteDeliveryConfig";
 
 const state = vi.hoisted(() => ({ rows: [] as any[], selects: 0, hasDb: true }));
-vi.mock("./db", () => ({
+const dbMocks = vi.hoisted(() => ({
   getDb: vi.fn(async () => state.hasDb ? {
     select: () => ({ from: () => ({ where: async () => { state.selects += 1; return structuredClone(state.rows); } }) }),
   } : undefined),
@@ -14,6 +14,9 @@ vi.mock("./db", () => ({
   getUserPermissions: vi.fn(async () => []),
   withTransaction: vi.fn(),
 }));
+vi.mock("./db", () => dbMocks);
+vi.mock("./db.ts", () => dbMocks);
+vi.mock("./_core/sdk", () => ({ sdk: {} }));
 import { createQuote, upsertSetting } from "./db";
 import { router } from "./_core/trpc";
 import { calculatorRouter } from "./routers/calculator";
@@ -45,12 +48,14 @@ const item = { name: "測試包裹", weight: 20, length: 50, width: 40, height: 
 const modes = ["calculateSea", "calculateSeaExpress"] as const;
 beforeEach(() => { vi.clearAllMocks(); state.selects = 0; state.hasDb = true; setConfig(); });
 
+const measuredFinal = { packingUnit: "final_packed_unit" as const, measurementStatus: "estimated" as const, length: 50, width: 40, height: 30, weight: 20 };
 for (const mode of modes) {
+  const finalPacking = mode === "calculateSeaExpress" ? { packedUnits: [measuredFinal] } : {};
   describe(`V392 ${mode} reference remoteSelection`, () => {
     it("canonical manual fee overrides the submitted fee in result and persisted quote", async () => {
       setConfig(true);
       const option = getRemoteDeliveryOptions(remoteConfigFromRows(state.rows)).find(option => option.ruleId === road.id)!;
-      const result = await caller()[mode]({ items: [item], deliveryLocationRate: 0, remoteSelection: manual(option.id) });
+      const result = await caller()[mode]({ items: [item], ...finalPacking, deliveryLocationRate: 0, remoteSelection: manual(option.id) });
       expect(result).toMatchObject({ success: true, quoteId: 392, calculationResult: { remoteAreaRate: 2000 } });
       expect(result.calculationResult.remoteFee).toBeGreaterThan(0);
       expect(createQuote).toHaveBeenCalledTimes(1);
@@ -59,55 +64,55 @@ for (const mode of modes) {
     });
     it("auto fee is re-detected without trusting client zero or a supplied normal ID", async () => {
       setConfig(true);
-      const result = await caller()[mode]({ items: [item], deliveryLocationRate: 0, remoteSelection: { ...auto(), optionId: "normal" } });
+      const result = await caller()[mode]({ items: [item], ...finalPacking, deliveryLocationRate: 0, remoteSelection: { ...auto(), optionId: "normal" } });
       expect(result.calculationResult.remoteAreaRate).toBe(2000);
       expect(result.calculationResult.remoteFee).toBeGreaterThan(0);
       expect(state.selects).toBe(1);
     });
     it("explicit manual normal remains zero even with client overcharge and confirmed-only policy", async () => {
       setConfig(true, false, "confirmed_only");
-      const result = await caller()[mode]({ items: [item], deliveryLocationRate: 999999, remoteSelection: manual() });
+      const result = await caller()[mode]({ items: [item], ...finalPacking, deliveryLocationRate: 999999, remoteSelection: manual() });
       expect(result.calculationResult).toMatchObject({ remoteAreaRate: 0, remoteFee: 0 });
     });
     it("selection can omit the now-untrusted deliveryLocationRate field", async () => {
       setConfig(true);
-      const result = await caller()[mode]({ items: [item], remoteSelection: auto() });
+      const result = await caller()[mode]({ items: [item], ...finalPacking, remoteSelection: auto() });
       expect(result.calculationResult.remoteAreaRate).toBe(2000);
     });
     it.each([0, 3210])("legacy naked rate %i is retained when no fine rules exist", async deliveryLocationRate => {
-      const result = await caller()[mode]({ items: [item], deliveryLocationRate });
+      const result = await caller()[mode]({ items: [item], ...finalPacking, deliveryLocationRate });
       expect(result.calculationResult.remoteAreaRate).toBe(deliveryLocationRate);
       expect(createQuote).toHaveBeenCalledTimes(1);
       expect(state.selects).toBe(1);
     });
     it("no-selection old mock DB with no config continues reference-pricing compatibility", async () => {
       state.hasDb = false;
-      const result = await caller()[mode]({ items: [item], deliveryLocationRate: 1800 });
+      const result = await caller()[mode]({ items: [item], ...finalPacking, deliveryLocationRate: 1800 });
       expect(result).toMatchObject({ success: true, calculationResult: { remoteAreaRate: 1800 } });
       expect(createQuote).toHaveBeenCalledTimes(1);
     });
     it.each(["legacy", "confirmed_only"] as const)("fine rules reject naked requests before any writes with policy %s", async policy => {
       setConfig(true, false, policy);
-      await expect(caller()[mode]({ items: [item], deliveryLocationRate: 0 })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("更新至最新版") });
+      await expect(caller()[mode]({ items: [item], ...finalPacking, deliveryLocationRate: 0 })).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining("更新至最新版") });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
     });
     it("confirmed-only policy without fine rules also prevents naked writes", async () => {
       setConfig(false, false, "confirmed_only");
-      await expect(caller()[mode]({ items: [item] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(caller()[mode]({ items: [item], ...finalPacking })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
     });
     it.each(["auto", "manual"] as const)("stale %s revision prevents both quote and usage writes", async source => {
       const selection = source === "manual" ? manual() : auto();
       selection.expectedRevision = "0".repeat(64);
-      await expect(caller()[mode]({ items: [item], remoteSelection: selection })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("重新確認派送地區") });
+      await expect(caller()[mode]({ items: [item], ...finalPacking, remoteSelection: selection })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining("重新確認派送地區") });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
       expect(state.selects).toBe(1);
     });
     it("forged manual identity cannot be persisted", async () => {
-      await expect(caller()[mode]({ items: [item], remoteSelection: manual("2000") })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(caller()[mode]({ items: [item], ...finalPacking, remoteSelection: manual("2000") })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
     });
@@ -115,12 +120,12 @@ for (const mode of modes) {
       setConfig(true, true);
       const option = getRemoteDeliveryOptions(remoteConfigFromRows(state.rows)).find(option => option.ruleId === road.id)!;
       const selection = source === "manual" ? manual(option.id) : auto();
-      await expect(caller()[mode]({ items: [item], remoteSelection: selection })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(caller()[mode]({ items: [item], ...finalPacking, remoteSelection: selection })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
     });
     it.each(["unknown text", "中正區", "350台北市中正區"])("unusable auto address %s cannot persist a quote", async address => {
-      await expect(caller()[mode]({ items: [item], remoteSelection: auto(address) })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(caller()[mode]({ items: [item], ...finalPacking, remoteSelection: auto(address) })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();
     });
@@ -130,7 +135,7 @@ for (const mode of modes) {
       { source: "manual", expectedRevision: "a".repeat(64) },
       { source: "auto", address: " ", expectedRevision: "a".repeat(64) },
     ])("malformed selection %# is rejected at the schema before DB reads or writes", async remoteSelection => {
-      await expect(caller()[mode]({ items: [item], remoteSelection: remoteSelection as any })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      await expect(caller()[mode]({ items: [item], ...finalPacking, remoteSelection: remoteSelection as any })).rejects.toMatchObject({ code: "BAD_REQUEST" });
       expect(state.selects).toBe(0);
       expect(createQuote).not.toHaveBeenCalled();
       expect(upsertSetting).not.toHaveBeenCalled();

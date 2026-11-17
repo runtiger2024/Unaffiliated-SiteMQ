@@ -60,6 +60,83 @@ import {
 import { logger } from "../../utils/logger";
 import { issueMallInvoice, retryMallInvoiceSameKey, markMallInvoiceNotSent } from "../../services/mallInvoice";
 import { isMallInvoiceKey, mallOrderIdFromKey, voidMallInvoice, allowanceMallInvoice, mallInvoiceFinanceState } from "../../services/mallInvoiceAdjustments";
+import { issueV398SeaInvoice, resolveV398InvoiceShipment, assertLegacyInvoiceAdjustmentAllowed } from "../../services/v398Invoice";
+import { eq } from "drizzle-orm";
+import { payments as paymentTable, type Payment, type BankTransfer } from "../../../drizzle/schema";
+import {
+  approveSeaExpressPayment,
+  withSeaExpressFinancialTransaction,
+  type SeaFinancialActor,
+  type SeaPaymentReference,
+} from "../../services/seaExpressFinancialGuard";
+
+/** Preliminary unlocked records are routing hints only. Every V398 writer takes
+ * the shared shipment mutex and rechecks the exact locked payment/transfer.
+ * approveSeaExpressPayment reacquires that mutex and commits paid, review,
+ * lifecycle, audit and PAID intent together; there is no provider under a lock. */
+export async function updateSeaFinancePayment(
+  routing: Payment,
+  actor: SeaFinancialActor,
+  status: Payment["status"],
+  routingTransfer?: BankTransfer,
+) {
+  const guarded = await withSeaExpressFinancialTransaction(
+    { relatedType: routing.relatedType, relatedId: routing.relatedId }, actor,
+    async context => {
+      const payment = context.payments.find(row => row.id === routing.id);
+      if (context.payments.length !== 1 || !payment ||
+          payment.userId !== routing.userId || payment.relatedId !== routing.relatedId ||
+          payment.merchantTradeNo !== routing.merchantTradeNo ||
+          payment.paymentMethod !== routing.paymentMethod || payment.paymentGateway !== routing.paymentGateway)
+        throw new TRPCError({ code: "CONFLICT", message: "SEA_FINANCE_PAYMENT_IDENTITY_MISMATCH" });
+      const transfer = context.transfers[0];
+      if (context.transfers.length > 1 || routingTransfer && (!transfer ||
+          transfer.id !== routingTransfer.id || transfer.paymentId !== routingTransfer.paymentId ||
+          transfer.userId !== routingTransfer.userId || transfer.amount !== routingTransfer.amount))
+        throw new TRPCError({ code: "CONFLICT", message: "SEA_FINANCE_TRANSFER_IDENTITY_MISMATCH" });
+      if (status !== "paid") {
+        // No raw status reversal of a financial intent/invoice. Refunds and
+        // failed remote dispatch require a separately verified controlled flow.
+        if (payment.status !== "pending" || status !== "pending")
+          throw new TRPCError({ code: "CONFLICT", message: "SEA_FINANCE_CONTROLLED_STATUS_REQUIRED" });
+        await context.tx.update(paymentTable).set({ status: "pending", updatedAt: new Date() }).where(eq(paymentTable.id, payment.id));
+        return { reference: null, transferId: undefined, payment };
+      }
+      const gateway = payment.paymentMethod === "transfer" ? "transfer" : payment.paymentGateway;
+      if (gateway !== "transfer")
+        throw new TRPCError({ code: "FORBIDDEN", message: "SEA_FINANCE_VERIFIED_PROVIDER_REQUIRED" });
+      const reference: SeaPaymentReference = {
+        ...context.identity, paymentId: payment.id,
+        merchantTradeNo: payment.merchantTradeNo, gateway,
+      };
+      return { reference, transferId: transfer?.id, payment };
+    },
+  );
+  if (!guarded.handled) return guarded;
+  if (!guarded.value.reference) return { handled: true as const, value: { replayed: false, payment: guarded.value.payment } };
+  const approved = await approveSeaExpressPayment(guarded.value.reference, actor, {
+    kind: "manual_review", reason: routingTransfer ? "財務確認銀行轉帳入帳" : "財務人工確認全額入帳",
+    transferId: guarded.value.transferId,
+  });
+  if (!approved.handled)
+    throw new TRPCError({ code: "CONFLICT", message: "SEA_FINANCE_SNAPSHOT_CHANGED" });
+  return approved;
+}
+
+/** Called only after a successful guarded paid commit, never on replay. The
+ * invoice owner's auto helper preserves config/buyer/carrier behavior and uses
+ * issueV398SeaInvoice to commit its own intent before transaction-external IO. */
+export async function autoInvoiceSeaFinancePayment(payment: Payment, paymentMethod: "MANUAL" | "BANK_TRANSFER") {
+  if (payment.relatedId === null) return;
+  const shipment = await getShipmentById(payment.relatedId);
+  if (!shipment) return;
+  const { taxId, invoiceTitle } = shipment;
+  await autoIssueShipmentInvoice({
+    userId: payment.userId, shipmentId: shipment.id, shipmentNo: shipment.shipmentNo ?? "",
+    amount: Number(payment.amount), paymentMethod,
+    overrideTaxId: taxId ?? undefined, overrideInvoiceTitle: invoiceTitle ?? undefined,
+  });
+}
 
 export const financeRouter = router({
   // ─── Transactions ───
@@ -290,6 +367,23 @@ export const financeRouter = router({
         if (isMallInvoiceKey(input.orderId))
           throw new TRPCError({ code: "BAD_REQUEST", message: "商城發票須從商城訂單受控入口開立／查詢，不接受手動金額" });
         const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
+        const seaShipmentId = await resolveV398InvoiceShipment(input);
+        if (seaShipmentId !== undefined) {
+          const routingShipment = await getShipmentById(seaShipmentId);
+          if (!routingShipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+          // STAFF is from the authenticated admin procedure, not client data.
+          // The supplied userId is only an identity assertion, never new ownership.
+          const sea = await issueV398SeaInvoice({
+            relatedType: "shipment", relatedId: seaShipmentId, amount: totalAmount,
+            orderId: input.orderId, buyerIdentifier: input.buyerIdentifier,
+            buyerName: input.buyerName, buyerEmail: input.buyerEmail,
+            carrierType: input.carrierType, carrierId: input.carrierId, npoban: input.npoban,
+          }, { role: "STAFF", id: ctx.user.id, userId: input.userId ?? routingShipment.userId });
+          if (sea.handled) {
+            if (!sea.value.success) throw new TRPCError({ code: "CONFLICT", message: sea.value.message });
+            return { success: true, invoiceId: sea.value.invoice.id, invoiceNumber: sea.value.invoice.invoiceNumber };
+          }
+        }
         const hasTaxId = !!input.buyerIdentifier && input.buyerIdentifier !== "0000000000";
         const taxAmount = hasTaxId ? totalAmount - Math.round(totalAmount / 1.05) : 0;
         const salesAmount = totalAmount - taxAmount;
@@ -350,6 +444,7 @@ export const financeRouter = router({
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
         if (isMallInvoiceKey(invoice.orderId) || input.orderId !== undefined)
           return voidMallInvoice(ctx.user.id, { invoiceId: input.id, orderId: input.orderId, expectedRevision: input.expectedRevision, reason: input.reason });
+        await assertLegacyInvoiceAdjustmentAllowed(invoice, { role: "STAFF", id: ctx.user.id, userId: invoice.userId ?? 0 });
         if (invoice.status === "voided")
           throw new TRPCError({ code: "BAD_REQUEST", message: "發票已經作廢" });
         if (!invoice.invoiceNumber)
@@ -395,6 +490,7 @@ export const financeRouter = router({
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
         if (isMallInvoiceKey(invoice.orderId) || input.orderId !== undefined)
           return allowanceMallInvoice(ctx.user.id, { invoiceId: input.invoiceId, orderId: input.orderId, expectedRevision: input.expectedRevision, items: input.items, reason: input.reason });
+        await assertLegacyInvoiceAdjustmentAllowed(invoice, { role: "STAFF", id: ctx.user.id, userId: invoice.userId ?? 0 });
         if (invoice.status === "voided")
           throw new TRPCError({ code: "BAD_REQUEST", message: "已作廢發票無法開立折讓" });
         if (!invoice.invoiceNumber)
@@ -452,6 +548,19 @@ export const financeRouter = router({
         if (isMallInvoiceKey(invoice.orderId)) {
           const result = await issueMallInvoice(ctx.user.id, { orderId: mallOrderIdFromKey(invoice.orderId) }, undefined, input.id);
           return { success: result.status === "ISSUED", invoiceNumber: result.invoiceNumber, status: result.status };
+        }
+        const seaShipmentId = await resolveV398InvoiceShipment({
+          shipmentId: invoice.shipmentId ?? undefined, orderId: invoice.orderId,
+        });
+        if (seaShipmentId !== undefined) {
+          const sea = await issueV398SeaInvoice({
+            relatedType: "shipment", relatedId: seaShipmentId,
+            amount: invoice.totalAmount, orderId: invoice.orderId, existingInvoiceId: invoice.id,
+          }, { role: "STAFF", id: ctx.user.id, userId: invoice.userId ?? 0 });
+          if (sea.handled) {
+            if (!sea.value.success) throw new TRPCError({ code: "CONFLICT", message: sea.value.message });
+            return { success: true, invoiceNumber: sea.value.invoice.invoiceNumber };
+          }
         }
         if (invoice.status !== "error")
           throw new TRPCError({ code: "BAD_REQUEST", message: "只能重試狀態為 error 的發票" });
@@ -528,6 +637,14 @@ export const financeRouter = router({
         // 取得付款記錄以便後續處理
         const payment = await getPaymentById(input.id);
         if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "找不到付款記錄" });
+
+        const sea = await updateSeaFinancePayment(payment,
+          { role: "STAFF", id: ctx.user.id, userId: payment.userId }, input.status);
+        if (sea.handled) {
+          if (input.status === "paid" && !sea.value.replayed)
+            autoInvoiceSeaFinancePayment(sea.value.payment, "MANUAL").catch(err => logger.error("AutoInvoice", "海快財務核款開立失敗", err));
+          return { success: true, ...(sea.value.replayed ? { skipped: true } : {}) };
+        }
 
         // 冪等性檢查：已是 paid 且要改為 paid，跳過
         if (payment.status === "paid" && input.status === "paid") {
@@ -621,6 +738,18 @@ export const financeRouter = router({
       .mutation(async ({ input, ctx }) => {
         const transfer = await getBankTransferById(input.id);
         if (!transfer) throw new TRPCError({ code: "NOT_FOUND" });
+        if (transfer.paymentId) {
+          const routingPayment = await getPaymentById(transfer.paymentId);
+          if (routingPayment) {
+            const sea = await updateSeaFinancePayment(routingPayment,
+              { role: "STAFF", id: ctx.user.id, userId: transfer.userId }, "paid", transfer);
+            if (sea.handled) {
+              if (!sea.value.replayed)
+                autoInvoiceSeaFinancePayment(sea.value.payment, "BANK_TRANSFER").catch(err => logger.error("AutoInvoice", "海快轉帳核款開立失敗", err));
+              return { success: true, ...(sea.value.replayed ? { message: "該轉帳已經核准過" } : {}) };
+            }
+          }
+        }
         if (transfer.status === "approved") {
           return { success: true, message: "該轉帳已經核准過" };
         }
@@ -675,6 +804,15 @@ export const financeRouter = router({
     reject: adminProcedure
       .input(z.object({ id: z.number(), reason: z.string() }))
       .mutation(async ({ input, ctx }) => {
+        const routingTransfer = await getBankTransferById(input.id);
+        if (routingTransfer?.paymentId) {
+          const routingPayment = await getPaymentById(routingTransfer.paymentId);
+          if (routingPayment) await withSeaExpressFinancialTransaction(
+            { relatedType: routingPayment.relatedType, relatedId: routingPayment.relatedId },
+            { role: "STAFF", id: ctx.user.id, userId: routingTransfer.userId },
+            async () => { throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SEA_FINANCE_CONTROLLED_TRANSFER_REQUIRED" }); },
+          );
+        }
         await updateBankTransfer(input.id, { status: "rejected" as any, rejectReason: input.reason });
         await createActivityLog({
           action: "REJECT_TRANSFER",

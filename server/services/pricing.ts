@@ -1,3 +1,17 @@
+import {
+  DEFAULT_SEA_EXPRESS_RULES,
+  resolveSeaExpressRules,
+  type SeaCategoryRate,
+  type SeaExpressRules,
+} from "../../shared/seaExpress";
+export {
+  calculateSeaExpressPackedUnit,
+  isSeaExpressCategory,
+  resolveSeaExpressRules,
+  SeaExpressPackingError,
+} from "../../shared/seaExpress";
+export type { SeaExpressPackedUnit, SeaExpressRules, SeaCategoryRate } from "../../shared/seaExpress";
+
 /**
  * 共用運費計價引擎。
  *
@@ -23,7 +37,7 @@ export type ShippingConstants = {
   OVERSIZED_STEP_FEE: number;
 };
 
-export type SeaExpressRates = {
+export type SeaExpressRates = SeaExpressRules & {
   enabled: boolean;
   ratePerKg: number;
   volumeDivisor: number;
@@ -60,11 +74,9 @@ export const DEFAULT_RATE_CONFIG = {
   seaExpress: {
     enabled: true,
     ratePerKg: 45,
-    volumeDivisor: 9000,
-    // 海快計費重 = 體積重 + 實重 × 0.5
+    ...DEFAULT_SEA_EXPRESS_RULES,
+    // 僅保留歷史 DTO／舊快照欄位；V398 終包計價不使用實重係數。
     actualWeightFactor: 0.5,
-    minWeightForFreeDelivery: 11,
-    underweightDeliveryFee: 100,
     minimumCharge: 200,
   } satisfies SeaExpressRates,
 };
@@ -74,18 +86,46 @@ function finiteNumber(value: unknown, fallback: number) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
-/** 將歷史 rates_config 補齊為新版結構，保留既有管理端自訂值。 */
-export function normalizeRateConfig(raw: unknown): any {
-  const config = raw && typeof raw === "object" ? raw as Record<string, any> : {};
-  const rawCategories = config.categories && typeof config.categories === "object" ? config.categories : {};
-  const categories = { ...DEFAULT_RATE_CONFIG.categories, ...rawCategories };
+export interface NormalizedRateConfig {
+  categories: Record<string, SeaCategoryRate>;
+  categoryOrder: string[];
+  constants: ShippingConstants;
+  seaExpress: SeaExpressRates;
+  procurement?: { exchangeRate: number; serviceFeeRate: number; minServiceFee: number };
+  [key: string]: unknown;
+}
+
+function objectRecord(value: unknown): Record<string, unknown> {
+  if (typeof value === "string") {
+    try { return objectRecord(JSON.parse(value)); } catch { return {}; }
+  }
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+/** 補齊設定但不猜分類模式、不變更單價；新門檻不存在時才使用預設值。 */
+export function normalizeRateConfig(raw: unknown): NormalizedRateConfig {
+  const config = objectRecord(raw);
+  const rawCategories = objectRecord(config.categories);
+  const categories: Record<string, SeaCategoryRate> = { ...DEFAULT_RATE_CONFIG.categories };
+  for (const [key, value] of Object.entries(rawCategories)) {
+    const category = objectRecord(value);
+    const fallback = categories[key];
+    categories[key] = {
+      ...category,
+      name: typeof category.name === "string" ? category.name : fallback?.name ?? key,
+      description: typeof category.description === "string" ? category.description : fallback?.description ?? "",
+      weightRate: finiteNumber(category.weightRate, fallback?.weightRate ?? 0),
+      volumeRate: finiteNumber(category.volumeRate, fallback?.volumeRate ?? 0),
+      ...(typeof category.color === "string" ? { color: category.color } : {}),
+      ...(category.pricingMode === "sea_express" || category.pricingMode === "sea_furniture" ? { pricingMode: category.pricingMode } : {}),
+      ...(category.seaExpress !== undefined ? { seaExpress: normalizeRuleOverrides(category.seaExpress) } : {}),
+    };
+  }
   const suppliedOrder = Array.isArray(config.categoryOrder) ? config.categoryOrder.filter((key): key is string => typeof key === "string" && key in categories) : [];
   const categoryOrder = [...suppliedOrder, ...Object.keys(categories).filter((key) => !suppliedOrder.includes(key))];
-  const rawConstants = config.constants && typeof config.constants === "object" ? config.constants : {};
-  const rawSeaExpress = config.seaExpress && typeof config.seaExpress === "object" ? config.seaExpress : {};
-
+  const rawConstants = objectRecord(config.constants);
+  const rawSeaExpress = objectRecord(config.seaExpress);
   const suppliedTiers = normalizeOversizedTiers(rawConstants.OVERSIZED_TIERS);
-
   return {
     ...config,
     categories,
@@ -93,29 +133,48 @@ export function normalizeRateConfig(raw: unknown): any {
     constants: {
       ...DEFAULT_RATE_CONFIG.constants,
       ...rawConstants,
-      // 舊資料只有單一超長欄位時，直接升級為已核准的新級距標準。
-      OVERSIZED_TIERS: suppliedTiers.length > 0
-        ? suppliedTiers
-        : DEFAULT_RATE_CONFIG.constants.OVERSIZED_TIERS,
+      VOLUME_DIVISOR: finiteNumber(rawConstants.VOLUME_DIVISOR, DEFAULT_RATE_CONFIG.constants.VOLUME_DIVISOR),
+      CBM_TO_CAI_FACTOR: finiteNumber(rawConstants.CBM_TO_CAI_FACTOR, DEFAULT_RATE_CONFIG.constants.CBM_TO_CAI_FACTOR),
+      MINIMUM_CHARGE: finiteNumber(rawConstants.MINIMUM_CHARGE, DEFAULT_RATE_CONFIG.constants.MINIMUM_CHARGE),
+      OVERSIZED_TIERS: suppliedTiers.length > 0 ? suppliedTiers : DEFAULT_RATE_CONFIG.constants.OVERSIZED_TIERS,
       OVERWEIGHT_LIMIT: finiteNumber(rawConstants.OVERWEIGHT_LIMIT, DEFAULT_RATE_CONFIG.constants.OVERWEIGHT_LIMIT),
       OVERWEIGHT_FEE: finiteNumber(rawConstants.OVERWEIGHT_FEE, DEFAULT_RATE_CONFIG.constants.OVERWEIGHT_FEE),
       OVERSIZED_STEP_CM: finiteNumber(rawConstants.OVERSIZED_STEP_CM, DEFAULT_RATE_CONFIG.constants.OVERSIZED_STEP_CM),
       OVERSIZED_STEP_FEE: finiteNumber(rawConstants.OVERSIZED_STEP_FEE, DEFAULT_RATE_CONFIG.constants.OVERSIZED_STEP_FEE),
-    } satisfies ShippingConstants,
+    },
     seaExpress: {
       ...DEFAULT_RATE_CONFIG.seaExpress,
       ...rawSeaExpress,
+      ...resolveSeaExpressRules(normalizeRuleOverrides(rawSeaExpress)),
+      enabled: typeof rawSeaExpress.enabled === "boolean" ? rawSeaExpress.enabled : DEFAULT_RATE_CONFIG.seaExpress.enabled,
+      ratePerKg: finiteNumber(rawSeaExpress.ratePerKg, DEFAULT_RATE_CONFIG.seaExpress.ratePerKg),
+      minimumCharge: finiteNumber(rawSeaExpress.minimumCharge, DEFAULT_RATE_CONFIG.seaExpress.minimumCharge),
       actualWeightFactor: finiteNumber(rawSeaExpress.actualWeightFactor, DEFAULT_RATE_CONFIG.seaExpress.actualWeightFactor),
-    } satisfies SeaExpressRates,
+    },
   };
+}
+
+function normalizeRuleOverrides(raw: unknown): Partial<SeaExpressRules> {
+  const values = objectRecord(raw);
+  const rules: Partial<SeaExpressRules> = {};
+  for (const key of Object.keys(DEFAULT_SEA_EXPRESS_RULES) as Array<keyof SeaExpressRules>) {
+    if (values[key] !== undefined && values[key] !== null) {
+      const parsed = Number(values[key]);
+      // 無效明確設定交由共用 resolver 拒絕，避免偷偷回退成另一組費率。
+      rules[key] = parsed;
+    }
+  }
+  resolveSeaExpressRules(rules);
+  return rules;
 }
 
 export function normalizeOversizedTiers(value: unknown): OversizedTier[] {
   if (!Array.isArray(value)) return [];
   const unique = new Map<number, OversizedTier>();
   for (const item of value) {
-    const threshold = finiteNumber(item?.threshold, NaN);
-    const fee = finiteNumber(item?.fee, NaN);
+    const record = objectRecord(item);
+    const threshold = finiteNumber(record.threshold, NaN);
+    const fee = finiteNumber(record.fee, NaN);
     if (Number.isFinite(threshold) && threshold > 0 && Number.isFinite(fee) && fee >= 0) {
       unique.set(threshold, { threshold, fee });
     }
@@ -210,7 +269,7 @@ export type SeaExpressItemInput = {
   underweightDeliveryFee: number;
 };
 
-/** 海快單件計價：體積重 + 實重係數，費用金額四捨五入至整元。 */
+/** @deprecated 僅限 V67–V397 歷史公式相容。V398 現行路徑必須用 calculateSeaExpressPackedUnit。 */
 export function calculateSeaExpressItem(input: SeaExpressItemInput) {
   const volumetricWeight = (input.length * input.width * input.height) / input.volumeDivisor;
   const actualWeightComponent = input.weight * input.actualWeightFactor;

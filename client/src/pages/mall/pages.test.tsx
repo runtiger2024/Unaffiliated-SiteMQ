@@ -635,7 +635,8 @@ describe("V395最低送倉價回傳契約", () => {
     state.catalog.items = [{ ...product, fromWarehousePrice: "100.00" }];
     const html = render(Mall);
     expect(html).toContain("NT$ 100");
-    expect(html).toContain("全部有效規格的最低送倉價");
+    expect(html).toContain("起價為商品可售規格的最低價格");
+    expect(html).not.toContain("伺服器分頁");
   });
   it("null代表無有效起價，不以舊SKU起價覆蓋", () => {
     state.catalog.items = [{ ...product, fromWarehousePrice: null }];

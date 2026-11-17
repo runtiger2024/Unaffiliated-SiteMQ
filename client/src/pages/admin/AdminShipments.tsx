@@ -2,6 +2,8 @@ import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
 import { StaffShipmentCompletion } from "@/components/completionUI";
+import { readPackingSnapshot } from "@shared/seaExpressPacking";
+import { SeaExpressPackingEditor } from "@/components/SeaExpressShipmentPacking";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -595,9 +597,9 @@ function AdminShipmentsContent() {
             </div>
             {/* Cost & Weight */}
             <div className="grid grid-cols-3 gap-3">
-              <div><Label>費用 (NT$)</Label><Input value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
-              <div><Label>總重 (kg)</Label><Input value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
-              <div><Label>總材積 (CBM)</Label><Input value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>費用 (NT$)</Label><Input disabled={!!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>總重 (kg)</Label><Input disabled={!!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>總材積 (CBM)</Label><Input disabled={!!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
             </div>
             {/* Tracking & Loading Date */}
             <div className="grid grid-cols-2 gap-3">
@@ -680,9 +682,9 @@ function AdminShipmentsContent() {
                   expectedRevision: editItem.revision,
                   status: editForm.status,
                   adminNote: editForm.adminNote || undefined,
-                  totalCost: editForm.totalCost ? parseFloat(editForm.totalCost) : undefined,
-                  totalWeight: editForm.totalWeight ? parseFloat(editForm.totalWeight) : undefined,
-                  totalCbm: editForm.totalCbm ? parseFloat(editForm.totalCbm) : undefined,
+                  totalCost: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalCost ? parseFloat(editForm.totalCost) : undefined,
+                  totalWeight: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalWeight ? parseFloat(editForm.totalWeight) : undefined,
+                  totalCbm: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalCbm ? parseFloat(editForm.totalCbm) : undefined,
                   trackingNumberTW: editForm.trackingNumberTW || undefined,
                   loadingDate: editForm.loadingDate || undefined,
                   containerDate: editForm.status === "PROCESSING" && editForm.containerDate ? editForm.containerDate : undefined,
@@ -705,6 +707,7 @@ function AdminShipmentsContent() {
           ) : detail ? (
             <div className="space-y-4">
               <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
+              <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void utils.admin.shipments.getById.invalidate(); void utils.admin.shipments.list.invalidate(); }} />
               {/* Basic Info */}
               <div className="border rounded-lg p-3 bg-muted/20">
                 <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Info className="h-3.5 w-3.5 text-primary" />集運單基本資訊</h4>

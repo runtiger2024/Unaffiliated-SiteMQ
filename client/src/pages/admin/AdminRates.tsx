@@ -6,6 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { importRemoteDeliveryDraft } from "./remoteDeliveryImport";
+import {
+  applySeaExpressPreset, buildAdminCategoryUpdate, buildAdminSeaExpressUpdate,
+  initializeAdminSeaExpressRates, SEA_EXPRESS_CONFIRMED_PRESET,
+  type AdminCategoryForm, type AdminSeaExpressRates,
+} from "./seaExpressAdmin";
+import type { SeaCategoryRate } from "@shared/seaExpress";
+import { SeaExpressAdminSettings, SeaExpressRuleEditor } from "./SeaExpressAdminSettings";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { DollarSign, Save, Loader2, Info, Plus, Trash2, MapPin, Ship, Settings2, Weight, Ruler, Pencil, GripVertical, ArrowUp, ArrowDown, Package, Search, Mountain, CheckCircle2, Zap } from "lucide-react";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
@@ -28,13 +35,7 @@ export default function AdminRates() {
   return <AdminDashboardLayout><AdminRatesContent /></AdminDashboardLayout>;
 }
 
-interface CategoryRate {
-  name: string;
-  description: string;
-  weightRate: number;
-  volumeRate: number;
-  color?: string; // color key from PRESET_COLORS, e.g. "blue", "amber", "purple"
-}
+type CategoryRate = SeaCategoryRate;
 
 interface OversizedTier {
   threshold: number;
@@ -120,7 +121,7 @@ function AdminRatesContent() {
   // ─── Category Dialog State ───
   const [showCategoryDialog, setShowCategoryDialog] = useState(false);
   const [editingCategoryKey, setEditingCategoryKey] = useState<string | null>(null);
-  const [categoryForm, setCategoryForm] = useState({
+  const [categoryForm, setCategoryForm] = useState<AdminCategoryForm>({
     key: "",
     name: "",
     description: "",
@@ -151,18 +152,12 @@ function AdminRatesContent() {
   const [addressRulesChanged, setAddressRulesChanged] = useState(false);
 
   // ─── Sea Express Rates State ───
-  const [seaExpressRates, setSeaExpressRates] = useState({
-    ratePerKg: 45,
-    volumeDivisor: 9000,
-    actualWeightFactor: 0.5,
-    minWeightForFreeDelivery: 11,
-    underweightDeliveryFee: 100,
-    minimumCharge: 200,
-  });
+  const [seaExpressRates, setSeaExpressRates] = useState<AdminSeaExpressRates | null>(null);
+  const [seaExpressLoadError, setSeaExpressLoadError] = useState<string | null>(null);
   const hasLoadedSeaExpress = useRef(false);
   const updateSeaExpressMutation = trpc.calculator.updateSeaExpressRates.useMutation({
     onSuccess: () => { toast.success("海快費率已儲存"); utils.calculator.config.invalidate(); },
-    onError: (e: any) => toast.error(e.message),
+    onError: e => toast.error(e.message),
   });
 
   // ─── Test Address Detection ───
@@ -282,12 +277,12 @@ function AdminRatesContent() {
   useEffect(() => {
     if (!hasLoadedSeaExpress.current && configData?.rates) {
       const r = configData.rates;
-      if (r.seaExpress) {
+      try {
+        setSeaExpressRates(initializeAdminSeaExpressRates(r.seaExpress));
+        setSeaExpressLoadError(null);
         hasLoadedSeaExpress.current = true;
-        setSeaExpressRates(prev => ({
-          ...prev,
-          ...r.seaExpress,
-        }));
+      } catch (error) {
+        setSeaExpressLoadError(error instanceof Error ? error.message : "海快設定載入失敗，禁止保存。");
       }
     }
   }, [configData]);
@@ -321,7 +316,16 @@ function AdminRatesContent() {
 
   // ─── Save Handlers ───
   const handleSaveRates = () => {
+    if (!hasLoadedRates.current) {
+      toast.error("完整費率尚未載入，禁止以預設家具或海快草稿覆蓋現有設定，請重新載入。");
+      return;
+    }
     updateSeaFreightMutation.mutate(rates);
+  };
+
+  const handleSaveSeaExpress = () => {
+    try { updateSeaExpressMutation.mutate(buildAdminSeaExpressUpdate(seaExpressRates)); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "海快草稿驗證失敗"); }
   };
 
   const handleImportRemoteDraft = () => {
@@ -432,27 +436,20 @@ function AdminRatesContent() {
       weightRate: cat.weightRate,
       volumeRate: cat.volumeRate,
       color: cat.color || LEGACY_COLOR_MAP[key] || "gray",
+      pricingMode: cat.pricingMode,
+      seaExpress: cat.seaExpress ? { ...cat.seaExpress } : undefined,
     });
     setShowCategoryDialog(true);
   };
 
   const handleSaveCategory = () => {
-    if (!categoryForm.name.trim()) {
-      toast.error("請輸入品類名稱");
+    let catData: CategoryRate;
+    try {
+      catData = buildAdminCategoryUpdate(categoryForm, editingCategoryKey ? rates.categories[editingCategoryKey] : undefined);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "品類草稿驗證失敗");
       return;
     }
-    if (categoryForm.weightRate <= 0 || categoryForm.volumeRate <= 0) {
-      toast.error("費率必須大於 0");
-      return;
-    }
-
-    const catData: CategoryRate = {
-      name: categoryForm.name.trim(),
-      description: categoryForm.description.trim(),
-      weightRate: categoryForm.weightRate,
-      volumeRate: categoryForm.volumeRate,
-      color: categoryForm.color || "gray",
-    };
 
     if (editingCategoryKey) {
       // Edit existing
@@ -592,16 +589,16 @@ function AdminRatesContent() {
       {/* ─── 貨物品類管理 + 海運運費費率 ─── */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
               <CardTitle className="text-base flex items-center gap-2"><Ship className="h-4 w-4" /> 貨物品類與運費費率</CardTitle>
               <CardDescription className="text-xs mt-1">管理貨物品類，每個品類分別設定「公斤重」和「材積重」費率，計費時取兩者較高者</CardDescription>
             </div>
-            <div className="flex gap-2">
+            <div className="flex shrink-0 flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={openAddCategory} className="gap-1.5">
                 <Plus className="h-3.5 w-3.5" /> 新增品類
               </Button>
-              <Button onClick={handleSaveRates} disabled={updateSeaFreightMutation.isPending} size="sm" className="gap-1.5">
+              <Button onClick={handleSaveRates} disabled={!hasLoadedRates.current || updateSeaFreightMutation.isPending} size="sm" className="gap-1.5">
                 {updateSeaFreightMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存費率
               </Button>
             </div>
@@ -653,6 +650,7 @@ function AdminRatesContent() {
                           />
                           <span className="font-semibold text-sm">{cat.name}</span>
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-mono">{key}</span>
+                          {cat.pricingMode === "sea_express" && <span className="text-xs text-amber-700">海快（最後打包出貨包）</span>}
                         </div>
                         <p className="text-xs text-muted-foreground line-clamp-2">{cat.description || "無說明"}</p>
 
@@ -669,6 +667,7 @@ function AdminRatesContent() {
                             <span className="font-mono font-semibold text-emerald-600">${cat.volumeRate}/材</span>
                           </div>
                         </div>
+                        {cat.pricingMode === "sea_express" && <p className="text-xs text-amber-700 mt-2">海快使用 max(最後外箱材積重，整包總實重) × 此品類現有公斤單價；上方材費欄位僅保留原設定，不參與海快計價。</p>}
                       </div>
 
                       {/* Actions */}
@@ -692,7 +691,7 @@ function AdminRatesContent() {
           )}
           <div className="mt-3 p-2.5 rounded bg-blue-50 text-blue-700 text-xs flex items-start gap-1.5">
             <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span>計費方式：每件商品分別計算「總重量 × 公斤單價」和「總材積 × 材積單價」，取兩者較高者為該件運費。品類順序即為前台顯示順序。</span>
+            <span>家具計費方式：每件商品分別計算「總重量 × 公斤單價」和「總材積 × 材積單價」，取兩者較高者為該件運費。只有在編輯品類中明確選擇海快模式，才採最後出貨包的海快規則；不依名称或 ID 猜測。品類順序即為前台顯示順序。</span>
           </div>
         </CardContent>
       </Card>
@@ -705,7 +704,7 @@ function AdminRatesContent() {
               <CardTitle className="text-base flex items-center gap-2"><Settings2 className="h-4 w-4" /> 計費常數</CardTitle>
               <CardDescription className="text-xs mt-1">單筆低消、超長費、超重費和材積換算常數</CardDescription>
             </div>
-            <Button onClick={handleSaveRates} disabled={updateSeaFreightMutation.isPending} size="sm" className="gap-1.5">
+            <Button onClick={handleSaveRates} disabled={!hasLoadedRates.current || updateSeaFreightMutation.isPending} size="sm" className="gap-1.5">
               {updateSeaFreightMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存常數
             </Button>
           </div>
@@ -995,162 +994,16 @@ function AdminRatesContent() {
         </CardContent>
       </Card>
 
-      {/* ─── 海快包裹費率設定 ─── */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <Zap className="h-4 w-4 text-amber-500" />
-                海快包裹費率
-              </CardTitle>
-              <CardDescription className="text-xs mt-1">
-                海運快遞（海快）包裹的計費標準：實重計費或拋貨計費（取較高者），未滿門滝重量加收台灣端派送費
-              </CardDescription>
-            </div>
-            <Button
-              onClick={() => updateSeaExpressMutation.mutate(seaExpressRates)}
-              disabled={updateSeaExpressMutation.isPending}
-              size="sm"
-              className="gap-1.5"
-            >
-              {updateSeaExpressMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存海快費率
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {/* 基本費率 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 rounded-lg border bg-amber-50/50 border-amber-200/50">
-              <div className="flex items-center gap-2 mb-3">
-                <Weight className="h-4 w-4 text-amber-600" />
-                <span className="font-semibold text-sm text-amber-800">基本費率</span>
-              </div>
-              <div className="space-y-3">
-                <div>
-                  <Label className="text-xs text-muted-foreground">每公斤費率 (TWD/kg)</Label>
-                  <div className="relative mt-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
-                    <Input
-                      type="number"
-                      value={seaExpressRates.ratePerKg}
-                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, ratePerKg: Number(e.target.value) }))}
-                      className="pl-10"
-                    />
-                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/kg</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">實重或拋貨重量 × 此費率 = 運費</p>
-                </div>
-                <div>
-                  <Label className="text-xs text-muted-foreground">單筆低消 (TWD)</Label>
-                  <div className="relative mt-1">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
-                    <Input
-                      type="number"
-                      value={seaExpressRates.minimumCharge}
-                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, minimumCharge: Number(e.target.value) }))}
-                      className="pl-10"
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">每筆訂單的最低運費金額</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-lg border bg-blue-50/50 border-blue-200/50">
-              <div className="flex items-center gap-2 mb-3">
-                <Ruler className="h-4 w-4 text-blue-600" />
-                <span className="font-semibold text-sm text-blue-800">拋貨計算</span>
-              </div>
-              <div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label className="text-xs text-muted-foreground">體積重除數</Label>
-                    <Input
-                      type="number"
-                      min={1}
-                      value={seaExpressRates.volumeDivisor}
-                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, volumeDivisor: Number(e.target.value) }))}
-                      className="mt-1"
-                    />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-muted-foreground">實重計入係數</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      value={seaExpressRates.actualWeightFactor}
-                      onChange={(e) => setSeaExpressRates(prev => ({ ...prev, actualWeightFactor: Number(e.target.value) }))}
-                      className="mt-1"
-                    />
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground mt-2">
-                  計費重 = 長(cm) × 寬(cm) × 高(cm) ÷ {seaExpressRates.volumeDivisor} + 實重 × {seaExpressRates.actualWeightFactor}
-                </p>
-                <div className="mt-3 p-2.5 rounded bg-blue-100/50 text-blue-700 text-xs">
-                  <p className="font-medium mb-1">計費規則</p>
-                  <p>每件包裹皆以「體積重 + 實重係數」直接計費，不再採實重與體積重取較高者。</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 台灣端派送費 */}
-          <div className="p-4 rounded-lg border bg-orange-50/50 border-orange-200/50">
-            <div className="flex items-center gap-2 mb-3">
-              <MapPin className="h-4 w-4 text-orange-600" />
-              <span className="font-semibold text-sm text-orange-800">台灣端派送費（未滿門滝加收）</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <Label className="text-xs text-muted-foreground">免收派送費門滝 (kg)</Label>
-                <div className="relative mt-1">
-                  <Input
-                    type="number"
-                    step="0.5"
-                    value={seaExpressRates.minWeightForFreeDelivery}
-                    onChange={(e) => setSeaExpressRates(prev => ({ ...prev, minWeightForFreeDelivery: Number(e.target.value) }))}
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">實重未滿此值時加收派送費</p>
-              </div>
-              <div>
-                <Label className="text-xs text-muted-foreground">加收派送費金額 (TWD/件)</Label>
-                <div className="relative mt-1">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">NT$</span>
-                  <Input
-                    type="number"
-                    value={seaExpressRates.underweightDeliveryFee}
-                    onChange={(e) => setSeaExpressRates(prev => ({ ...prev, underweightDeliveryFee: Number(e.target.value) }))}
-                    className="pl-10"
-                  />
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">/件</span>
-                </div>
-                <p className="text-xs text-muted-foreground mt-1">每件未滿門滝包裹加收此金額</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-2 p-3 rounded bg-amber-50 text-amber-700 text-xs flex items-start gap-1.5">
-            <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-medium">海快計費邏輯</p>
-              <p className="mt-0.5">1. 計費重 = 長×寬×高 ÷ {seaExpressRates.volumeDivisor} + 實重 × {seaExpressRates.actualWeightFactor}</p>
-              <p className="mt-0.5">2. 運費 = 計費重量 × NT${seaExpressRates.ratePerKg}/kg，最低 NT${seaExpressRates.minimumCharge}</p>
-              <p className="mt-0.5">3. 計費重量 &lt; {seaExpressRates.minWeightForFreeDelivery}kg 時，每件加收 NT${seaExpressRates.underweightDeliveryFee} 台灣端派送費</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {/* ─── 海快包裹費率設定：終包模式，與家具規則分開 ─── */}
+      <SeaExpressAdminSettings rates={seaExpressRates} loadError={seaExpressLoadError}
+        busy={updateSeaExpressMutation.isPending} onChange={setSeaExpressRates}
+        onSave={handleSaveSeaExpress} onReload={() => { void utils.calculator.config.invalidate(); }} />
 
       {/* ─── 費率說明 ─── */}
       <div className="flex items-start gap-2 p-4 rounded-lg bg-blue-50 text-blue-700 text-sm">
         <Info className="h-4 w-4 shrink-0 mt-0.5" />
         <div>
-          <p className="font-medium">費率計算說明</p>
+          <p className="font-medium">原家具模式費率計算說明（海快依上方獨立規則）</p>
           <div className="text-xs mt-1 space-y-1">
             <p>1. 每件商品分別計算「重量費 = 總重(kg) × 公斤單價」和「材積費 = 總材積(材) × 材積單價」，取兩者較高者。</p>
             <p>2. 整筆訂單所有商品運費加總後，若低於單筆低消 NT${rates.constants.MINIMUM_CHARGE.toLocaleString()}，則以低消金額計費。</p>
@@ -1163,7 +1016,7 @@ function AdminRatesContent() {
 
       {/* ─── Add/Edit Category Dialog ─── */}
       <Dialog open={showCategoryDialog} onOpenChange={setShowCategoryDialog}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Package className="h-5 w-5" />
@@ -1190,6 +1043,31 @@ function AdminRatesContent() {
                 className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
+            <div>
+              <Label htmlFor="sea-category-pricing-mode">計價模式（須明確選擇海快）</Label>
+              <select id="sea-category-pricing-mode" value={categoryForm.pricingMode ?? "legacy"}
+                onChange={event => {
+                  const mode = event.target.value;
+                  setCategoryForm(prev => ({ ...prev, pricingMode: mode === "sea_express" ? "sea_express" : mode === "sea_furniture" ? "sea_furniture" : undefined }));
+                }} className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <option value="legacy" disabled={!!editingCategoryKey && rates.categories[editingCategoryKey]?.pricingMode !== undefined}>沿用原家具（未指定模式）</option>
+                <option value="sea_furniture">原家具模式</option>
+                <option value="sea_express">海快：最後打包出貨包</option>
+              </select>
+              <p className="text-xs text-muted-foreground mt-1">變更模式不更動此品類單價、材費、名稱或家具常數。更新品類後仍需按「儲存費率」。</p>
+            </div>
+            {categoryForm.pricingMode === "sea_express" && <div className="rounded border border-amber-200 p-3 space-y-3">
+              <p className="text-sm font-medium">此海快品類的規則覆寫</p>
+              <p className="text-xs text-muted-foreground">未覆寫欄位沿用已載入的共用海快設定；只改此品類規則，不修改家具。若此處已有覆寫，保存共用規則不會自動蓋掉它。</p>
+              <SeaExpressRuleEditor idPrefix="sea-express-category" values={categoryForm.seaExpress ?? {}}
+                inherited={configData?.rates?.seaExpress}
+                onChange={rules => setCategoryForm(prev => ({ ...prev, seaExpress: rules }))} />
+              <Button type="button" size="sm" variant="outline" onClick={() => {
+                const preset = SEA_EXPRESS_CONFIRMED_PRESET;
+                if (!window.confirm(`確認將此品類套入 ${preset.volumeDivisor}／${preset.minWeightForFreeDelivery}／${preset.underweightDeliveryFee}／${preset.maxPackedWeight}／${preset.transferBoardThresholdCai} 五項海快規則草稿？不更動單價、低消、材數換算或家具設定；更新品類後仍須儲存費率。`)) return;
+                setCategoryForm(prev => ({ ...prev, seaExpress: applySeaExpressPreset(prev.seaExpress ?? {}) }));
+              }}>確認套用此品類五項海快草稿</Button>
+            </div>}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label className="flex items-center gap-1.5">

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_RATE_CONFIG,
-  calculateSeaExpressItem,
+  calculateSeaExpressPackedUnit,
+  DEFAULT_SEA_EXPRESS_RULES,
   calculateSeaOrderSurcharges,
   normalizeRateConfig,
 } from "./services/pricing";
@@ -58,45 +59,20 @@ describe("V67 可設定海運附加費規則", () => {
   });
 });
 
-describe("V67 海快新計費重公式", () => {
-  it("計費重應為體積重加上實重乘以係數，而非兩者取大值", () => {
-    const result = calculateSeaExpressItem({
-      length: 30,
-      width: 30,
-      height: 30,
-      weight: 10,
-      ratePerKg: 45,
-      volumeDivisor: 9000,
-      actualWeightFactor: 0.5,
-      minWeightForFreeDelivery: 11,
-      underweightDeliveryFee: 100,
-    });
-
-    // 體積重 3kg + 實重 10kg × 0.5 = 計費重 8kg。
+describe("V67 海快現行終包規則（V398）", () => {
+  it("計費重為最後外箱材積重與含包材整包總實重取大值", () => {
+    const result = calculateSeaExpressPackedUnit({ packingUnit: "final_packed_unit", measurementStatus: "measured", length: 30, width: 30, height: 30, weight: 8 }, DEFAULT_SEA_EXPRESS_RULES, 45);
     expect(result.volumetricWeight).toBe(3);
-    expect(result.actualWeightComponent).toBe(5);
     expect(result.chargeableWeight).toBe(8);
     expect(result.freight).toBe(360);
     expect(result.deliveryFee).toBe(100);
     expect(result.total).toBe(460);
   });
-
-  it("海快實重剛好 11kg 時不加收未滿門檻派送費", () => {
-    const result = calculateSeaExpressItem({
-      length: 30,
-      width: 30,
-      height: 30,
-      weight: 11,
-      ratePerKg: 45,
-      volumeDivisor: 9000,
-      actualWeightFactor: 0.5,
-      minWeightForFreeDelivery: 11,
-      underweightDeliveryFee: 100,
-    });
+  it("海快整包實重剛好10kg時不加收未滿門檻派送費", () => {
+    const result = calculateSeaExpressPackedUnit({ packingUnit: "final_packed_unit", measurementStatus: "measured", length: 30, width: 30, height: 30, weight: 10 }, DEFAULT_SEA_EXPRESS_RULES, 45);
     expect(result.deliveryFee).toBe(0);
   });
 });
-
 describe("V67 舊 rates_config 相容性", () => {
   it("舊單一超長費設定載入後，應升級為新標準級距而非沿用舊 NT$800", () => {
     const normalized = normalizeRateConfig({

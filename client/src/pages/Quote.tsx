@@ -17,6 +17,11 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
 import { readPublicRemoteConfig, publicRemoteOptions, resolveDeliveryDecision, remoteSelectionForQuote } from "@/lib/remoteDeliveryUi";
 import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
+import { isSeaExpressCategory } from "@shared/seaExpress";
+import type { SeaExpressPackedUnit } from "@shared/seaExpress";
+import { SeaExpressPackingFields } from "@/components/SeaExpressPackingFields";
+import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
+import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
 
 interface ItemData {
   id: number;
@@ -31,11 +36,7 @@ interface ItemData {
   quantity: number;
 }
 
-interface CategoryRate {
-  name: string;
-  volumeRate: number;
-  weightRate: number;
-}
+type CategoryRate = QuoteCategory;
 
 function createEmptyItem(id: number): ItemData {
   return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 };
@@ -49,17 +50,21 @@ export default function Quote() {
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
   const [nextId, setNextId] = useState(2);
+  const [packedUnits, setPackedUnits] = useState<PackedUnitDraft[]>([emptyPackedUnit(1)]);
   const [manualSelectionId, setManualSelectionId] = useState<string | null>(null);
   const remoteConfig = useMemo(() => readPublicRemoteConfig(config), [config]);
   const deliveryOptions = useMemo(() => publicRemoteOptions(remoteConfig), [remoteConfig]);
   const deliveryDecision = resolveDeliveryDecision(deliveryOptions, manualSelectionId, null);
-  const quote = useQuoteSnapshot<any>(JSON.stringify([items, manualSelectionId, deliveryDecision, config]));
+  type QuoteSnapshot = CalculatorOutputs["calculateSea"] & { deliverySnapshot: { label: string; fee: number } };
+  const quote = useQuoteSnapshot<QuoteSnapshot>(JSON.stringify([items, packedUnits, manualSelectionId, deliveryDecision, config]));
   const calcResult = quote.result;
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
     return config.rates.categories as Record<string, CategoryRate>;
   }, [config]);
+
+  const usesFinalPacking = items.some(item => isSeaExpressCategory(categories[item.type]));
 
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
     quote.invalidate();
@@ -87,10 +92,22 @@ export default function Quote() {
       toast.error("請填寫每件商品的重量（必須大於 0）");
       return;
     }
+    if (usesFinalPacking && !items.every(item => isSeaExpressCategory(categories[item.type]))) {
+      toast.error("海快與其他海運類別請分開試算，避免混用低消與附加費。");
+      return;
+    }
+    let finalPackedUnits: SeaExpressPackedUnit[] | undefined;
+    try {
+      finalPackedUnits = usesFinalPacking ? buildEstimatedPackedUnits(packedUnits, items, categories, config?.rates.seaExpress ?? {}, true) : undefined;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "請核對最後出貨包量測與來源分配");
+      return;
+    }
     const token = quote.begin();
     const deliverySnapshot = { ...deliveryDecision };
     try {
       const res = await calculateMutation.mutateAsync({
+        ...(usesFinalPacking ? { packedUnits: finalPackedUnits } : {}),
         items: items.map((it) => ({
           name: it.name || `商品 ${it.id}`,
           type: it.type,
@@ -174,8 +191,8 @@ export default function Quote() {
                       <tbody>
                         {Object.entries(categories).map(([key, cat]) => (
                           <tr key={key} className="border-b border-border/70 last:border-0">
-                            <td className="py-2">{cat.name}</td>
-                            <td className="py-2 text-right font-mono">${cat.volumeRate}</td>
+                            <td className="py-2">{cat.name}{isSeaExpressCategory(cat) ? "（海快）" : ""}</td>
+                            <td className="py-2 text-right font-mono">{isSeaExpressCategory(cat) ? "最後外箱材積重／實重取高" : `$${cat.volumeRate}`}</td>
                             <td className="py-2 text-right font-mono">${cat.weightRate}</td>
                           </tr>
                         ))}
@@ -197,6 +214,7 @@ export default function Quote() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
+                {usesFinalPacking && <p className="text-sm leading-6">包內來源商品不是配送計價單位。海快需另填最後外箱與整包總實重；來源尺寸不會加總冒充終包。</p>}
                 {/* Item List */}
                 <div className="space-y-3">
                   {items.map((item, i) => (
@@ -213,6 +231,7 @@ export default function Quote() {
                   <Plus className="h-4 w-4" /> 加入下一件商品
                 </Button>
 
+                {usesFinalPacking && <SeaExpressPackingFields id="quote-final-packing" drafts={packedUnits} sources={items} categories={categories} globalRules={config?.rates.seaExpress ?? {}} ratePerKg={config?.rates.seaExpress.ratePerKg ?? null} categoryRoute onChange={value => { quote.invalidate(); setPackedUnits(value); }} />}
                 {/* Delivery Location */}
                 <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">
                   <Label className="text-sm flex items-center gap-1.5 mb-2">
@@ -229,7 +248,7 @@ export default function Quote() {
             {calcResult?.calculationResult && (
               <div id="quote-results">
                 <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（手動確認），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
-                <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />
+                {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? <SeaExpressQuoteResults result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} /> : <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />}
               </div>
             )}
           </>
@@ -242,7 +261,7 @@ export default function Quote() {
           <div className="text-sm">
             <span className="block text-[11px] font-semibold text-muted-foreground">預估總運費</span>
             <span className="text-2xl font-black tracking-tight text-primary">
-              {calcResult ? `NT$${calcResult.calculationResult?.finalTotal?.toLocaleString()}` : "待重新試算"}
+              {formatQuoteTotal(calcResult?.calculationResult.finalTotal, !!calcResult)}
             </span>
           </div>
           <Button onClick={handleCalculate} disabled={quote.pending || configLoading || deliveryDecision.status !== "ready"} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">

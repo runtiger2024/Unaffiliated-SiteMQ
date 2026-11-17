@@ -336,6 +336,8 @@ export interface SinopacPaymentStatus {
   payFlag: "Y" | "N" | string;   // Y=已付款
   payType: string;
   amount: number;
+  /** Untouched cents evidence for strict V398 financial adapters; legacy amount remains unchanged. */
+  amountRaw?: unknown;
   payTime?: string;
   tradeNo?: string;
   virtualAccount?: string;
@@ -358,6 +360,7 @@ export async function querySinopacPayment(payToken: string): Promise<SinopacPaym
     payFlag: result.PayFlag || "N",
     payType: result.PayType || "",
     amount: parseInt(result.Amount || "0", 10),
+    amountRaw: result.Amount,
     payTime: result.PayTime,
     tradeNo: result.TradeNo,
     virtualAccount: result.VirtualAccount,

@@ -17,12 +17,43 @@ import {
 import { autoIssueShipmentInvoice, autoIssueTopupInvoice } from "./services/autoInvoice";
 import { logger } from "./utils/logger";
 
+import type { InsertPayment, Payment } from "../drizzle/schema";
+import { approveSeaCallback, issueSeaCallbackInvoice, readSeaCallbackReference, updateSeaCallback } from "./services/seaExpressProviderCallbacks";
+type NewebpayParsed = Awaited<ReturnType<typeof parseNewebpayCallback>>;
+function rawNewebpayAmount(parsed: NewebpayParsed): unknown {
+  const raw: unknown = parsed.raw;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const result = record.Result ?? record;
+  return result && typeof result === "object" && !Array.isArray(result) ? (result as Record<string, unknown>).Amt : undefined;
+}
+
 /**
  * 共用：付款成功後的業務邏輯（更新訂單狀態、開立發票等）
  * 由 NotifyURL 和 ReturnURL 共同呼叫，內建冪等性保護。
  */
-async function handleNewebpaySuccess(payment: any, parsed: any) {
+async function handleNewebpaySuccess(payment: Payment, parsed: NewebpayParsed) {
   const { merchantOrderNo, tradeNo, amt, paymentType } = parsed;
+
+  const reference = await readSeaCallbackReference(payment, "newebpay", merchantOrderNo);
+  if (reference.handled) {
+    if (!parsed.isValid) throw new Error("SEA_CALLBACK_SIGNATURE_REQUIRED");
+    const raw: unknown = parsed.raw;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || (raw as Record<string, unknown>).Status !== "SUCCESS") throw new Error("SEA_CALLBACK_SIGNED_STATUS_REQUIRED");
+    if (parsed.vAccount || parsed.cvsPaymentNo) {
+      const fields: Pick<Partial<InsertPayment>, "bankCode" | "vAccount" | "paymentNo" | "expireDate"> = {};
+      if (parsed.bankCode) fields.bankCode = parsed.bankCode;
+      if (parsed.vAccount) fields.vAccount = parsed.vAccount;
+      if (parsed.cvsPaymentNo) fields.paymentNo = parsed.cvsPaymentNo;
+      if (parsed.cvsExpireDate) fields.expireDate = new Date(`${parsed.cvsExpireDate.slice(0,4)}-${parsed.cvsExpireDate.slice(4,6)}-${parsed.cvsExpireDate.slice(6,8)}`);
+      await updateSeaCallback(payment, "newebpay", merchantOrderNo, { kind: "information", amount: rawNewebpayAmount(parsed), fields });
+    } else {
+      const sea = await approveSeaCallback(payment, "newebpay", merchantOrderNo, tradeNo, rawNewebpayAmount(parsed));
+      if (!sea.handled) throw new Error("SEA_CALLBACK_MARKER_CHANGED");
+      if (!sea.replayed) await issueSeaCallbackInvoice(sea.reference).catch(err => logger.error("AutoInvoice", "SEA NEWEBPAY 安全開票失敗", err));
+    }
+    return;
+  }
 
   logger.info("NewebPay Success", `handleNewebpaySuccess 開始執行`, {
     paymentId: payment.id,
@@ -167,8 +198,11 @@ newebpayCallbackRouter.post("/api/newebpay/notify", async (req, res) => {
     if (status === "SUCCESS") {
       // 使用共用函式處理付款成功業務邏輯（含冪等性保護）
       await handleNewebpaySuccess(payment, parsed);
+      // The shared helper already handles every V398 information/success write.
+      if ((await readSeaCallbackReference(payment, "newebpay", merchantOrderNo)).handled) return res.send("OK");
     } else {
       // 付款失敗或取消
+      if (await updateSeaCallback(payment, "newebpay", merchantOrderNo, { kind: "failure", amount: rawNewebpayAmount(parsed) })) return res.send("OK");
       if (payment.status === "paid" || payment.status === "failed") {
         return res.send("OK");
       }

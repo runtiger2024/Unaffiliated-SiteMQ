@@ -11,6 +11,9 @@ import {
   getShipmentById, updateShipment, createNotification,
 } from "./db";
 
+import { approveSeaCallback, readSeaCallbackReference, updateSeaCallback } from "./services/seaExpressProviderCallbacks";
+import type { InsertPayment } from "../drizzle/schema";
+
 export const ecpayCallbackRouter = Router();
 
 // ─── 付款結果通知（ReturnURL）───
@@ -37,6 +40,13 @@ ecpayCallbackRouter.post("/api/ecpay/return", async (req, res) => {
     if (!payment) {
       console.error("[ECPay Return] 找不到付款記錄:", merchantTradeNo);
       return res.send("0|Order Not Found");
+    }
+
+    if (rtnCode === "1") {
+      const sea = await approveSeaCallback(payment, "ecpay", merchantTradeNo, tradeNo, tradeAmt);
+      if (sea.handled) return res.send("1|OK");
+    } else if (await updateSeaCallback(payment, "ecpay", merchantTradeNo, { kind: "failure", amount: tradeAmt })) {
+      return res.send("1|OK");
     }
 
     if (rtnCode === "1") {
@@ -123,6 +133,20 @@ ecpayCallbackRouter.post("/api/ecpay/payment-info", async (req, res) => {
     const payment = await getPaymentByMerchantTradeNo(merchantTradeNo);
     if (!payment) {
       return res.send("0|Order Not Found");
+    }
+
+    // V398 account information is financial metadata and must be authenticated too.
+    if (payment.relatedType === "shipment") {
+      const sea = await readSeaCallbackReference(payment, "ecpay", merchantTradeNo);
+      if (sea.handled) {
+        if (!await verifyCallback(body)) return res.send("0|CheckMacValue Error");
+        const fields: Pick<Partial<InsertPayment>, "bankCode" | "vAccount" | "paymentNo" | "expireDate"> = {};
+        if (body.BankCode) { fields.bankCode = body.BankCode; fields.vAccount = body.vAccount; }
+        else if (body.PaymentNo) fields.paymentNo = body.PaymentNo;
+        if (body.ExpireDate) fields.expireDate = new Date(body.ExpireDate);
+        await updateSeaCallback(payment, "ecpay", merchantTradeNo, { kind: "information", amount: body.TradeAmt, fields });
+        return res.send("1|OK");
+      }
     }
 
     // 更新付款資訊（ATM 虛擬帳號或超商代碼）

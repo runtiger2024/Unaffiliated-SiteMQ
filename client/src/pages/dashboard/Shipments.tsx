@@ -2,6 +2,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { MemberShipmentCompletion } from "@/components/completionUI";
+import { SeaExpressPendingCreate, SeaExpressShipmentSummary } from "@/components/SeaExpressShipmentPacking";
+import { readPackingSnapshot, packingSnapshotHtml } from "@shared/seaExpressPacking";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -503,8 +505,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
       additionalServices: Object.keys(services).length > 0 ? services : undefined,
       deliveryLocationRate: deliveryRate || undefined,
       deliveryLocationName: deliveryLocationName || undefined,
-      paymentMethod: paymentMethod,
-      usePoints,
+      paymentMethod: packingPending ? "TRANSFER" : paymentMethod,
+      usePoints: packingPending ? 0 : usePoints,
       origin: window.location.origin,
       disclaimerAgreed: disclaimerAgreedByUser,
     }, {
@@ -552,10 +554,11 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   };
 
   const preview = previewMutation.data;
-  const finalPayable = preview ? Math.max(0, preview.totalCost - Math.floor(usePoints * (preview.pointsToCashRate || 1))) : 0;
-  const maxRedeemablePoints = preview ? Math.min(
+  const packingPending = readPackingSnapshot(preview?.breakdown)?.pending === true;
+  const finalPayable = preview?.totalCost != null ? Math.max(0, preview.totalCost - Math.floor(usePoints * (preview.pointsToCashRate ?? 1))) : 0;
+  const maxRedeemablePoints = preview?.totalCost != null ? Math.min(
     preview.availablePoints,
-    Math.floor((preview.totalCost * (preview.maxRedeemPercent || 0.5)) / (preview.pointsToCashRate || 1))
+    Math.floor((preview.totalCost * (preview.maxRedeemPercent ?? 0.5)) / (preview.pointsToCashRate ?? 1))
   ) : 0;
 
   // 計算線上支付手續費（從 preview API 取得手續費率）
@@ -846,7 +849,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         )}
 
         {/* Step 3: Cost Preview */}
-        {step === "preview" && preview && (
+        {step === "preview" && preview && packingPending && <SeaExpressPendingCreate busy={createMutation.isPending} onBack={() => setStep("recipient")} onCreate={handleSubmit} />}
+        {step === "preview" && preview && !packingPending && (
           <div className="space-y-4">
             <h3 className="font-semibold flex items-center gap-2">
               <Calculator className="h-4 w-4 text-primary" />
@@ -924,7 +928,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <div className="p-4 bg-primary/5">
                 <div className="flex justify-between items-center">
                   <span className="font-semibold">{t("應付金額")}</span>
-                  <span className="text-xl font-bold text-primary">NT$ {preview.totalCost.toLocaleString()}</span>
+                  <span className="text-xl font-bold text-primary">{preview.totalCost == null ? "待打包核對（尚無報價）" : `NT$ ${preview.totalCost.toLocaleString()}`}</span>
                 </div>
               </div>
             </div>
@@ -1011,7 +1015,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         )}
 
         {/* Step 4: Confirm & Pay */}
-        {step === "confirm" && preview && (
+        {step === "confirm" && preview && !packingPending && (
           <div className="space-y-4">
             <h3 className="font-semibold flex items-center gap-2">
               <Wallet className="h-4 w-4 text-primary" />
@@ -1230,7 +1234,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <h4 className="text-sm font-medium">訂單摘要</h4>
               <div className="flex justify-between text-sm">
                 <span>運費</span>
-                <span className="font-mono">NT$ {preview.totalCost.toLocaleString()}</span>
+                <span className="font-mono">{preview.totalCost == null ? "待打包核對（尚無報價）" : `NT$ ${preview.totalCost.toLocaleString()}`}</span>
               </div>
               {usePoints > 0 && (
                 <div className="flex justify-between text-sm text-green-600">
@@ -1416,6 +1420,12 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
   };
 
   const handlePrintPdf = () => {
+    const seaHtml = packingSnapshotHtml(detail.breakdownJson, detail.shipmentNo ?? `集運單 #${detail.id}`);
+    if (seaHtml) {
+      const seaWindow = window.open("", "_blank", "width=800,height=700");
+      if (!seaWindow) { toast.error("無法開啟列印視窗"); return; }
+      seaWindow.document.write(seaHtml); seaWindow.document.close(); seaWindow.focus(); setTimeout(() => seaWindow.print(), 300); return;
+    }
     const bd = detail.breakdownJson;
     const pkgs = detail.packages ?? [];
     const win = window.open("", "_blank", "width=800,height=700");
@@ -1545,6 +1555,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
     <div className="space-y-5">
       <Timeline currentStatus={detail.status} />
       <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
+      <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
 
       {/* Return reason */}
       {detail.status === "RETURNED" && detail.returnReason && (
@@ -1711,7 +1722,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       {/* Packages */}
       {(detail.packages?.length ?? 0) > 0 && (
         <div className="border rounded-lg p-4">
-          <h4 className="font-medium text-sm mb-2">包含包裹 ({detail.packages?.length ?? 0} 件)</h4>
+          <h4 className="font-medium text-sm mb-2">{readPackingSnapshot(detail.breakdownJson) ? "來源包裹（非最後外箱）" : "包含包裹"} ({detail.packages?.length ?? 0} 件)</h4>
           <div className="space-y-3">
             {detail.packages?.map((pkg: any) => (
               <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
@@ -1751,7 +1762,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* ECPay ATM/CVS Payment Info */}
-      {detail.ecpayInfo && (detail.ecpayInfo.vAccount || detail.ecpayInfo.paymentNo) && (
+      {!readPackingSnapshot(detail.breakdownJson)?.pending && detail.ecpayInfo && (detail.ecpayInfo.vAccount || detail.ecpayInfo.paymentNo) && (
         <div className="border-2 border-green-400 rounded-lg p-4 bg-green-50">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse" />
@@ -1806,7 +1817,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* 豐收款 ATM 虛擬帳號顯示 */}
-      {(detail as any).sinopacInfo && (detail as any).sinopacInfo.vAccount && (detail as any).sinopacInfo.paymentMethod === 'sinopac_vacc' && (
+      {!readPackingSnapshot(detail.breakdownJson)?.pending && (detail as any).sinopacInfo && (detail as any).sinopacInfo.vAccount && (detail as any).sinopacInfo.paymentMethod === 'sinopac_vacc' && (
         <div className="border-2 border-purple-400 rounded-lg p-4 bg-purple-50 dark:bg-purple-950/30">
           <div className="flex items-center gap-2 mb-3">
             <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse" />
@@ -1877,7 +1888,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       )}
 
       {/* Payment Proof */}
-      {detail.paymentProof ? (
+      {readPackingSnapshot(detail.breakdownJson)?.pending ? null : detail.paymentProof ? (
         <div className="border rounded-lg p-4">
           <h4 className="font-medium text-sm mb-2">付款憑證</h4>
           {detail.paymentProof === "WALLET_PAY" ? (
@@ -1983,6 +1994,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
           </div>
         </div>
 
+        {readPackingSnapshot(detail.breakdownJson) ? <SeaExpressShipmentSummary breakdown={detail.breakdownJson} /> : <>
         <section className="mt-5">
           <h3 className="border-l-4 border-primary pl-2 text-lg font-bold">包裹明細</h3>
           <table className="mt-2 w-full border-collapse text-xs">
@@ -2010,6 +2022,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
             <div className="mt-2 flex justify-between border-t pt-2 text-base font-bold"><span>實付金額</span><span>NT$ {(Number(detail.totalCost ?? 0) + Number((detail as any).paymentSurcharge ?? 0)).toLocaleString()}</span></div>
           </div>
         </section>
+        </>}
         <p className="mt-6 text-center text-xs text-slate-500">本費用明細由系統自動產生，如有疑問請聯繫客服。</p>
       </div>
 
@@ -2079,7 +2092,8 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
           </div>
         </div>
         {/* Pending Payment / Proof Upload Warning */}
-        {s.status === "PENDING_PAYMENT" && (
+        {readPackingSnapshot(s.breakdownJson)?.pending && <SeaExpressShipmentSummary breakdown={s.breakdownJson} />}
+        {s.status === "PENDING_PAYMENT" && !readPackingSnapshot(s.breakdownJson)?.pending && (
           <div className="mt-3 bg-amber-50 border border-amber-300 rounded-lg p-3">
             <div className="flex items-start gap-2">
               <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />

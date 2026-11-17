@@ -1,4 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
+import { useLocation } from "wouter";
+import { clampFloatingLinePosition, floatingLinePosition } from "@/lib/floatingLinePosition";
 
 const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
 
@@ -11,6 +13,8 @@ const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
  */
 export default function LineFloatingButton() {
   const lineUrl = LINE_OFFICIAL_URL;
+  const [location] = useLocation();
+  const isQuotePage = location.split("?")[0] === "/quote";
 
   const btnRef = useRef<HTMLAnchorElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -18,22 +22,19 @@ export default function LineFloatingButton() {
   const startOffset = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
 
-  // Initialize position to bottom-right on mount
-  useEffect(() => {
-    const margin = 24;
-    setPos({
-      x: window.innerWidth - 72 - margin,
-      y: window.innerHeight - 72 - margin,
-    });
-  }, []);
-
   const clamp = useCallback((x: number, y: number) => {
-    const size = 64;
-    return {
-      x: Math.max(0, Math.min(window.innerWidth - size, x)),
-      y: Math.max(0, Math.min(window.innerHeight - size, y)),
+    return clampFloatingLinePosition(x, y, window.innerWidth, window.innerHeight, isQuotePage);
+  }, [isQuotePage]);
+
+  useEffect(() => {
+    const reposition = () => {
+      const bounds = floatingLinePosition(window.innerWidth, window.innerHeight, isQuotePage);
+      setPos(current => current ? clamp(current.x, current.y) : { x: bounds.initialX, y: bounds.initialY });
     };
-  }, []);
+    reposition();
+    window.addEventListener("resize", reposition);
+    return () => window.removeEventListener("resize", reposition);
+  }, [clamp, isQuotePage]);
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (!btnRef.current || !pos) return;

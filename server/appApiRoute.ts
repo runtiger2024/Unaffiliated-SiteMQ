@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
 import { shipmentCompletionInputSchema } from "../shared/shipmentCompletion";
+import { seaPackingReplayFields } from "../shared/seaExpressPacking";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
 import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByEmail, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
@@ -361,7 +362,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
     return fail(res, 403, "FEATURE_DISABLED", "線上信用卡與虛擬帳號付款功能目前尚未開放，請改用銀行轉帳");
   }
   const existing = await getShipmentByAppRequestKey(user.id, requestKey);
-  if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, replayed: true });
+  if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, ...seaPackingReplayFields(existing.breakdownJson), replayed: true });
   try {
     const siteUrl = await getSettingByKey("site_url");
     const configuredOrigin = typeof siteUrl?.value === "string" ? siteUrl.value.trim().replace(/\/$/, "") : "";
@@ -377,7 +378,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
     ok(res, { ...created, appPaymentHandoff, replayed: false }, { idempotencyKey: requestKey });
   } catch (error: any) {
     const replay = await getShipmentByAppRequestKey(user.id, requestKey);
-    if (replay) return ok(res, { id: replay.id, shipmentNo: replay.shipmentNo, status: replay.status, totalCost: replay.totalCost, replayed: true });
+    if (replay) return ok(res, { id: replay.id, shipmentNo: replay.shipmentNo, status: replay.status, totalCost: replay.totalCost, ...seaPackingReplayFields(replay.breakdownJson), replayed: true });
     return fail(res, 400, "BAD_REQUEST", error?.message || "建立集運單失敗");
   }
 });

@@ -1003,7 +1003,9 @@ describe("V397 customer actual React storefront", () => {
     state.submit.mockRejectedValueOnce(new Error("OFFLINE_AMBIGUOUS"));
     await h.review();
     await h.submit();
-    expect(h.text()).toContain("重試同一筆訂單");
+    await React.act(async () => {
+      await vi.waitFor(() => expect(h.text()).toContain("重試同一筆訂單"));
+    });
     const first = state.submit.mock.calls[0][0];
     expect(storage.size).toBe(1);
     state.cart = { ...state.cart!, items: [], subtotal: "0.00" };

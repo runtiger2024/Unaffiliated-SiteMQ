@@ -54,6 +54,10 @@ import { updateShipmentLocked } from "../../services/shipmentLifecycle";
 import { withTransaction } from "../../db";
 import type { InsertShipment } from "../../../drizzle/schema";
 
+import { confirmSeaExpressPacking } from "../../services/confirmSeaExpressPacking";
+import { confirmSeaExpressPackingSchema, assertSeaSettlementReady, readSeaSettlementContext } from "../../services/seaExpressSettlement";
+import { approveSeaExpressShipment } from "../../services/seaExpressShipmentFinancial";
+
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
 function rejectPermanentShipmentDeletion(): void {
@@ -61,6 +65,8 @@ function rejectPermanentShipmentDeletion(): void {
 }
 
 export const shipmentsRouter = router({
+  confirmSeaExpressPacking: adminProcedure.input(confirmSeaExpressPackingSchema)
+    .mutation(({ ctx, input }) => confirmSeaExpressPacking(input, { id: ctx.user.id, email: ctx.user.email })),
   confirmComplete: adminProcedure.input(shipmentCompletionInputSchema)
     .mutation(({ ctx, input }) => confirmShipmentComplete(input, { id: ctx.user.id, role: "STAFF" })),
   completionInfo: adminProcedure.input(z.object({ shipmentId: z.number().int().positive() }).strict())
@@ -168,6 +174,26 @@ export const shipmentsRouter = router({
 
       const shipmentBefore = await getShipmentById(id);
       if (!shipmentBefore) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+      if (readSeaSettlementContext(shipmentBefore.breakdownJson)) {
+        if (input.totalCost !== undefined || input.totalWeight !== undefined || input.totalCbm !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "V398 海快費用與量測不可手動覆寫，請使用終包覆核；已付款快照不回算。" });
+        if (input.status && !["PENDING_PAYMENT", "CANCELLED", "RETURNED"].includes(input.status)) assertSeaSettlementReady(shipmentBefore);
+        if (input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipmentBefore.status)) {
+          // This status is a financial approval, not a generic field edit.
+          // Combined logistics edits must be sent separately, never silently lost.
+          if (Object.entries(input).some(([key, value]) => value !== undefined && !["id", "status", "expectedRevision"].includes(key)))
+            throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_APPROVAL_SEPARATE_LOGISTICS_EDIT_REQUIRED" });
+          if (expectedRevision !== undefined && expectedRevision !== shipmentBefore.revision)
+            throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
+          const sea = await approveSeaExpressShipment(id, { role: "STAFF", id: ctx.user.id, userId: shipmentBefore.userId }, expectedRevision);
+          if (!sea.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_APPROVAL_SNAPSHOT_CHANGED" });
+          if (!sea.value.replayed) autoIssueShipmentInvoice({
+            userId: sea.value.payment.userId, shipmentId: id, shipmentNo: shipmentBefore.shipmentNo ?? "",
+            amount: Number(sea.value.payment.amount), paymentMethod: "BANK_TRANSFER",
+            overrideTaxId: shipmentBefore.taxId ?? undefined, overrideInvoiceTitle: shipmentBefore.invoiceTitle ?? undefined,
+          }).catch(err => logger.error("AutoInvoice", "海快單筆核款開立失敗", err));
+          return { success: true };
+        }
+      }
       if ((input.status && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(input.status)) || warehouseId !== undefined) await assertShipmentWarehouseBinding(shipmentBefore, warehouseId);
       if (input.status && input.status !== shipmentBefore.status) {
         if (!isShipmentLifecycleStatus(input.status) || !canTransitionShipmentStatus(shipmentBefore.status, input.status)) {
@@ -726,6 +752,17 @@ export const shipmentsRouter = router({
           skipped++;
           continue;
         }
+        const sea = await approveSeaExpressShipment(id, { role: "STAFF", id: ctx.user.id, userId: shipment.userId });
+        if (sea.handled) {
+          if (!sea.value.replayed) autoIssueShipmentInvoice({
+            userId: sea.value.payment.userId, shipmentId: id, shipmentNo: shipment.shipmentNo ?? "",
+            amount: Number(sea.value.payment.amount), paymentMethod: "BANK_TRANSFER",
+            overrideTaxId: shipment.taxId ?? undefined, overrideInvoiceTitle: shipment.invoiceTitle ?? undefined,
+          }).catch(err => logger.error("AutoInvoice", "海快批量核款開立失敗", err));
+          approved++;
+          continue;
+        }
+        assertSeaSettlementReady(shipment);
         await assertShipmentWarehouseBinding(shipment);
         await updateShipment(id, { status: "PENDING" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_approve" });
         const payMethod = (shipment as any).paymentMethod || "";
@@ -776,6 +813,7 @@ export const shipmentsRouter = router({
           skipped.push(id);
           return;
         }
+        assertSeaSettlementReady(shipment);
         await assertShipmentWarehouseBinding(shipment, input.warehouseId);
         const batchUpdateData: Partial<InsertShipment> = { status: input.status };
         // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）

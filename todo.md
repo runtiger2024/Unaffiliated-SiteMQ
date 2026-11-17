@@ -4069,3 +4069,20 @@
 - [x] docs/V397_PRODUCTION_RELEASE_DAILY_FS_588_2026-11-17.md與todo回寫；只發布紀錄保存最終checkpoint，不新增費率／商品／角色／發票操作或migration。
 - [ ] Android管理端商城唯讀與完成功能production-internal OTA另列授權；不建APK/AAB/商店binary、不新增Cron或付費資源。
 - [ ] 正式既有發票商家／職務與倉範圍配置及iPhone/Android實機smoke；外部維護排程另確認。
+
+## V398 海快整包動態計費與倉庫核對（2026-11-17）
+
+- [x] 僅明確海快模式套用新公式；其他海運／家具、歷史價格快照維持原路徑。
+- [x] 材積除數9000、整包實重低於10kg加一次NT$100、單包實重上限30kg、超過10材轉板費實報實銷提醒，皆改為可調設定並填入本次設定草稿。
+- [x] 保留各類別原即時公斤單價、海快原低消；海快試算與真正結算使用同一海快低消，不誤套家具低消。
+- [x] 網站、公開App與Android管理App具終包外箱／實重輸入、來源箱分配與倉庫可信量測；缺量測為待核對而非0元，付款／核款／發票／callback共同父行鎖及金額守衛。
+- [x] 最後金融兩入口補強：V398舊退款API拒絕、舊receipt API導向正常集運proof；其他海運與儲值原行為不變。
+- [x] 真本機PG原22項、精度suite82項與獨立93項通過；金額不放寬、QA資料零殘留、無正式DB測試。
+- [x] 最後網站75檔2046通過／1專用PG預設skip（另跑通過）、商城5檔151通過；公開App59檔772通過；管理Node66通過；三端TS／diff與網站build通過。
+- [x] 網站5／公開App6真UI流程通過，0正式API／寫入；修試算LINE遮擋與管理頁手機溢出，清除顧客工程文案。
+- [x] 最終App依賴對齊後四組本機Hermes通過，正式API／staging=false，0.1.1來源設定精確還原；管理App本機Hermes亦通過，未發布。
+- [x] 保存三端不推送本機checkpoint，主分支HEAD／原index不變，未觸發Render。
+- [ ] 另行取得本次Render、精確海快設定更新及公開client雙runtime iOS＋Android production OTA授權；Android管理端production-internal OTA另列確認（含原未發布V397管理功能）。
+- [ ] 正式發布後核對其他海運設定不變、新海快有效設定與四平台manifest；實機量測／付款操作留待核准後驗收。
+
+本次不包含整體圖文改版／公告編輯器、不新增schema或migration；尚未部署／正式保存費率／OTA／binary或新增付費資源。

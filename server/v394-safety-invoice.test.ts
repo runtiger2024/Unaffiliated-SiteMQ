@@ -236,7 +236,7 @@ describe("invoice safety: real service + finance router + serialized rollback tr
     expect((await caller().invoices.allowance(allowanceInput())).success).toBe(true); expect(m.allowance).toHaveBeenCalledTimes(1);
   });
   it("legacy non-MALL retry, void and allowance retain their existing DB helpers", async () => {
-    db.rows.invoices.push({ id: 9, orderId: "TOPUP-9", status: "error", invoiceNumber: "LEGACY123", totalAmount: "400.00", items: [{ description: "測試", quantity: 1, unitPrice: 400, amount: 400 }] });
+    db.rows.invoices.push({ id: 9, orderId: "TOPUP-9", shipmentId: null, status: "error", invoiceNumber: "LEGACY123", totalAmount: "400.00", items: [{ description: "測試", quantity: 1, unitPrice: 400, amount: 400 }] });
     m.issue.mockResolvedValue({ code: 0, invoice_number: "LEGACY123" }); m.updateInvoice.mockResolvedValue(undefined); m.audit.mockResolvedValue(undefined);
     expect((await caller().invoices.retry({ id: 9 })).success).toBe(true);
     inv().status = "issued"; m.void.mockResolvedValue({ code: 0 }); expect((await caller().invoices.void({ id: 9, reason: "測試" })).success).toBe(true);

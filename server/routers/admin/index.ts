@@ -24,7 +24,8 @@ import { packagesRouter } from "./packages";
 import { shipmentsRouter } from "./shipments";
 import { lineBroadcastRouter } from "./line";
 import { dataOpsRouter } from "./dataOps";
-import { financeRouter } from "./finance";
+import { financeRouter, updateSeaFinancePayment, autoInvoiceSeaFinancePayment } from "./finance";
+import { withSeaExpressFinancialTransaction } from "../../services/seaExpressFinancialGuard";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 // ─── Finance procedures (inline to avoid router property access issues) ───
@@ -289,6 +290,18 @@ export const adminRouter = router({
     updateStatus: adminProcedure
       .input(z.object({ id: z.number(), status: z.enum(["pending", "paid", "failed", "refunded", "expired"]) }))
       .mutation(async ({ input, ctx }) => {
+        // Routing only. The shared helper locks and revalidates the V398 row
+        // before any write, including paid replays; legacy remains below.
+        const routingPayment = await getPaymentById(input.id);
+        if (routingPayment) {
+          const sea = await updateSeaFinancePayment(routingPayment,
+            { role: "STAFF", id: ctx.user.id, userId: routingPayment.userId }, input.status);
+          if (sea.handled) {
+            if (input.status === "paid" && !sea.value.replayed)
+              autoInvoiceSeaFinancePayment(sea.value.payment, "MANUAL").catch(err => logger.error("AutoInvoice", "海快核款開立失敗", err));
+            return { success: true, ...(sea.value.replayed ? { skipped: true } : {}) };
+          }
+        }
         await updatePayment(input.id, { status: input.status as any });
         await createActivityLog({ action: "UPDATE_PAYMENT_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
@@ -304,6 +317,18 @@ export const adminRouter = router({
       .mutation(async ({ input, ctx }) => {
         const transfer = await getBankTransferById(input.id);
         if (!transfer) throw new TRPCError({ code: "NOT_FOUND" });
+        if (transfer.paymentId) {
+          const routingPayment = await getPaymentById(transfer.paymentId);
+          if (routingPayment) {
+            const sea = await updateSeaFinancePayment(routingPayment,
+              { role: "STAFF", id: ctx.user.id, userId: transfer.userId }, "paid", transfer);
+            if (sea.handled) {
+              if (!sea.value.replayed)
+                autoInvoiceSeaFinancePayment(sea.value.payment, "BANK_TRANSFER").catch(err => logger.error("AutoInvoice", "海快轉帳核款開立失敗", err));
+              return { success: true, ...(sea.value.replayed ? { message: "該轉帳已經核准過" } : {}) };
+            }
+          }
+        }
         if (transfer.status === "approved") return { success: true, message: "該轉帳已經核准過" };
         if (transfer.status === "rejected") throw new TRPCError({ code: "BAD_REQUEST", message: "該轉帳已被拒絕，無法核准" });
         await updateBankTransfer(input.id, { status: "approved" });
@@ -327,6 +352,15 @@ export const adminRouter = router({
     reject: adminProcedure
       .input(z.object({ id: z.number(), reason: z.string() }))
       .mutation(async ({ input, ctx }) => {
+        const routingTransfer = await getBankTransferById(input.id);
+        if (routingTransfer?.paymentId) {
+          const routingPayment = await getPaymentById(routingTransfer.paymentId);
+          if (routingPayment) await withSeaExpressFinancialTransaction(
+            { relatedType: routingPayment.relatedType, relatedId: routingPayment.relatedId },
+            { role: "STAFF", id: ctx.user.id, userId: routingTransfer.userId },
+            async () => { throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SEA_FINANCE_CONTROLLED_TRANSFER_REQUIRED" }); },
+          );
+        }
         await updateBankTransfer(input.id, { status: "rejected" as any, rejectReason: input.reason });
         await createActivityLog({ action: "REJECT_TRANSFER", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };

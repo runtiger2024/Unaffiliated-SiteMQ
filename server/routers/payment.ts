@@ -13,7 +13,116 @@ import { createNewebpayFormHtml } from "../services/newebpay";
 import { createSinopacOrder, querySinopacPayment, getSinopacConfig } from "../services/sinopac";
 import { storagePut } from "../storage";
 import crypto from "crypto";
+import { assertLegacySeaReceiptUploadAllowed, assertLegacySeaRefundAllowed } from "../services/seaExpressPaymentLegacyGuards";
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
+import { and, eq } from "drizzle-orm";
+import { payments, shipmentStatusEvents } from "../../drizzle/schema";
+import {
+  approveSeaExpressPayment, assertSeaFinancialAmount, finishSeaExpressPaymentIntent,
+  readSeaExpressPaymentReference, reserveSeaExpressPayment, withSeaExpressFinancialTransaction,
+  type ReserveSeaPaymentInput, type SeaFinancialActor, type SeaFinancialContext,
+  type SeaPaymentGateway, type SeaPaymentProviderResult, type SeaPaymentReference,
+  type SeaPaymentReservation,
+} from "../services/seaExpressFinancialGuard";
+
+const ecpayMethods = {
+  credit_card: "Credit", atm: "ATM", cvs_code: "CVS", barcode: "BARCODE",
+} as const;
+
+function seaPaymentReference(r: SeaPaymentReservation, gateway: SeaPaymentGateway): SeaPaymentReference {
+  return { ...r.identity, paymentId: r.payment.id, merchantTradeNo: r.payment.merchantTradeNo, gateway };
+}
+
+function seaSinopacExpiry(value: string | undefined): Date | undefined {
+  if (value === undefined) return undefined;
+  if (!/^\d{8}$/.test(value)) throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_PROVIDER_EXPIRY_INVALID" });
+  const year = Number(value.slice(0, 4)), month = Number(value.slice(4, 6)), day = Number(value.slice(6, 8));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_PROVIDER_EXPIRY_INVALID" });
+  }
+  return date;
+}
+
+/** Recheck every identity under the shared shipment mutex before a local write/query.
+ * An earlier lookup only routes the request; it is never mutation authorization. */
+function seaReferenceRow(c: SeaFinancialContext, ref: SeaPaymentReference) {
+  const i = c.identity, p = c.payments[0];
+  if (i.shipmentId !== ref.shipmentId || i.userId !== ref.userId ||
+      i.confirmedRevision !== ref.confirmedRevision || i.snapshotHash !== ref.snapshotHash ||
+      i.amount !== ref.amount || c.payments.length !== 1 || !p ||
+      p.id !== ref.paymentId || p.merchantTradeNo !== ref.merchantTradeNo ||
+      p.paymentGateway !== ref.gateway || p.userId !== ref.userId ||
+      p.relatedType !== "shipment" || p.relatedId !== ref.shipmentId) {
+    throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_MISMATCH" });
+  }
+  assertSeaFinancialAmount(p.amount, i.amount);
+  return p;
+}
+
+/** Existing gateway adapters round to whole TWD. Reject unsupported canonical cents
+ * without rounding/repricing. The later reservation ALSO rechecks under the mutex. */
+async function reserveSeaGatewayPayment(input: ReserveSeaPaymentInput, actor: SeaFinancialActor) {
+  if (input.relatedType === "shipment" && input.relatedId == null) return { handled: false } as const;
+  const checked = await withSeaExpressFinancialTransaction(input, actor, async c => {
+    if (!Number.isSafeInteger(Number(c.identity.amount))) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_GATEWAY_WHOLE_TWD_REQUIRED" });
+    }
+  });
+  if (!checked.handled) return { handled: false } as const;
+  return reserveSeaExpressPayment(input, actor);
+}
+
+/** Intent is committed BEFORE provider IO. No remote call runs in a DB transaction.
+ * Any ambiguous response/local completion failure stays UNKNOWN (or DISPATCHING if
+ * that guarded persistence also fails); a repeated create cannot dispatch again. */
+async function dispatchSeaPayment<T>(
+  r: SeaPaymentReservation, actor: SeaFinancialActor, gateway: SeaPaymentGateway,
+  origin: string | undefined,
+  dispatch: (amount: number, key: string) => Promise<{ response: T; fields?: Extract<SeaPaymentProviderResult, { outcome: "ready" }>["fields"] }>,
+): Promise<T> {
+  if (!r.mayDispatch) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_ALREADY_RESERVED" });
+  const ref = seaPaymentReference(r, gateway);
+  const checked = await withSeaExpressFinancialTransaction({ relatedType: "shipment", relatedId: ref.shipmentId }, actor, async c => {
+    const p = seaReferenceRow(c, ref);
+    const events = await c.tx.select().from(shipmentStatusEvents).where(and(
+      eq(shipmentStatusEvents.shipmentId, ref.shipmentId),
+      eq(shipmentStatusEvents.dedupeKey, `sea_fin_payment_${ref.paymentId}`),
+    )).for("update");
+    const metadata: unknown = events[0]?.metadata;
+    const intent = metadata !== null && typeof metadata === "object" && !Array.isArray(metadata)
+      ? metadata as Record<string, unknown> : {};
+    if (events.length !== 1 || events[0].action !== "SEA_FINANCIAL_INTENT" || events[0].userId !== ref.userId ||
+        intent.version !== 398 || intent.kind !== "payment" || intent.state !== "DISPATCHING" ||
+        intent.recordId !== ref.paymentId || intent.key !== ref.merchantTradeNo || intent.gateway !== gateway ||
+        intent.shipmentId !== ref.shipmentId || intent.userId !== ref.userId || intent.amount !== ref.amount ||
+        intent.confirmedRevision !== ref.confirmedRevision || intent.snapshotHash !== ref.snapshotHash) {
+      throw new TRPCError({ code: "CONFLICT", message: "SEA_SAFE_PROVIDER_INTENT_REQUIRED" });
+    }
+    if (p.status !== "pending" || p.paymentDate || p.refundAmount || !Number.isSafeInteger(Number(ref.amount))) {
+      throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_DISPATCH_STATE_CONFLICT" });
+    }
+    if (origin !== undefined) {
+      const rows = await c.tx.update(payments).set({ frontendOrigin: origin }).where(eq(payments.id, p.id)).returning();
+      if (rows.length !== 1) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_WRITE_FAILED" });
+    }
+  });
+  if (!checked.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
+  try {
+    const result = await dispatch(Number(ref.amount), ref.merchantTradeNo);
+    const finished = await finishSeaExpressPaymentIntent(ref, actor, { outcome: "ready", fields: result.fields });
+    if (!finished.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
+    return result.response;
+  } catch {
+    try {
+      await finishSeaExpressPaymentIntent(ref, actor, { outcome: "unknown" });
+    } catch {
+      // A failed/stale guard leaves the durable DISPATCHING intent closed to retry.
+    }
+    // Never expose provider errors, payment tokens or credentials to logs/client.
+    throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "SEA_PAYMENT_RECONCILIATION_REQUIRED" });
+  }
+}
 
 function generateTradeNo() {
   const now = new Date();
@@ -55,6 +164,21 @@ export const paymentRouter = router({
       }
 
       const merchantTradeNo = generateTradeNo();
+
+      const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
+      const reserved = await reserveSeaGatewayPayment({ ...input, merchantTradeNo, gateway: "ecpay" }, actor);
+      if (reserved.handled) {
+        const r = reserved.value;
+        const order = await dispatchSeaPayment(r, actor, "ecpay", undefined, async (amount, key) => ({
+          response: await createPaymentOrder({
+            merchantTradeNo: key, totalAmount: amount, tradeDesc: "小跑豬物流 - shipment",
+            itemName: "海快理貨費", returnUrl: input.returnUrl, clientBackUrl: input.clientBackUrl,
+            choosePayment: ecpayMethods[input.paymentMethod],
+            expireDate: input.paymentMethod === "atm" ? 3 : undefined,
+          }),
+        }));
+        return { paymentId: r.payment.id, merchantTradeNo: r.payment.merchantTradeNo, ...order };
+      }
 
       // 儲存付款記錄
       const paymentId = await createPayment({
@@ -121,6 +245,7 @@ export const paymentRouter = router({
       if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "付款記錄不存在" });
       // 所有權檢查：只允許退款自己的付款記錄
       if (payment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此付款記錄" });
+      await assertLegacySeaRefundAllowed(payment, { role: "MEMBER", id: ctx.user.id });
       if (payment.paymentMethod !== "credit_card") throw new TRPCError({ code: "BAD_REQUEST", message: "僅支援信用卡退款" });
       if (!payment.ecpayTradeNo) throw new TRPCError({ code: "BAD_REQUEST", message: "無綠界交易編號" });
 
@@ -165,6 +290,21 @@ export const paymentRouter = router({
 
       // 儲存付款記錄（儲存 frontendOrigin 以供 ReturnURL redirect 使用）
       const origin = input.origin.replace(/\/$/, "");
+      const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
+      const reserved = await reserveSeaGatewayPayment({
+        ...input, merchantTradeNo: merchantOrderNo, gateway: "newebpay", paymentMethod: methodMap[input.paymentType],
+      }, actor);
+      if (reserved.handled) {
+        const r = reserved.value;
+        const result = await dispatchSeaPayment(r, actor, "newebpay", origin, async (amount, key) => ({
+          response: await createNewebpayFormHtml({
+            merchantOrderNo: key, amt: amount, itemDesc: "海快理貨費", email: ctx.user.email || "",
+            paymentType: input.paymentType, returnUrl: `${origin}/api/newebpay/return`,
+            notifyUrl: `${origin}/api/newebpay/notify`, clientBackUrl: `${origin}/dashboard/wallet`,
+          }),
+        }));
+        return { paymentId: r.payment.id, ...result };
+      }
       const paymentId = await createPayment({
         merchantTradeNo: merchantOrderNo,
         userId: ctx.user.id,
@@ -206,6 +346,20 @@ export const paymentRouter = router({
     .mutation(async ({ ctx, input }) => {
       const merchantTradeNo = generateTradeNo();
 
+      const reserved = input.relatedType === "shipment" && input.relatedId == null
+        ? { handled: false } as const : await reserveSeaExpressPayment({
+        ...input, merchantTradeNo, paymentMethod: "transfer", gateway: "transfer",
+        transfer: {
+          bankName: input.bankName, accountLast5: input.accountLast5,
+          transferDate: input.transferDate ? new Date(input.transferDate) : undefined, note: input.note,
+        },
+      }, { role: "MEMBER", id: ctx.user.id });
+      if (reserved.handled) {
+        const r = reserved.value;
+        if (!r.transfer) throw new TRPCError({ code: "CONFLICT", message: "SEA_TRANSFER_RESERVATION_REQUIRED" });
+        return { paymentId: r.payment.id, transferId: r.transfer.id, merchantTradeNo: r.payment.merchantTradeNo };
+      }
+
       // 建立付款記錄
       const paymentId = await createPayment({
         merchantTradeNo,
@@ -243,6 +397,11 @@ export const paymentRouter = router({
       const transfer = await getBankTransferById(input.transferId);
       if (!transfer) throw new TRPCError({ code: "NOT_FOUND", message: "轉帳記錄不存在" });
       if (transfer.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此轉帳記錄" });
+
+      // Resolve payment -> shipment for routing only; V398 rechecks both locked rows
+      // and refuses this old upload entry before storage. Use shipments.submitProof.
+      const payment = transfer.paymentId == null ? null : await getPaymentById(transfer.paymentId);
+      if (payment) await assertLegacySeaReceiptUploadAllowed(payment, transfer, { role: "MEMBER", id: ctx.user.id });
 
       const buffer = Buffer.from(input.imageBase64, "base64");
       const ext = input.fileName.split(".").pop() || "jpg";
@@ -292,6 +451,29 @@ export const paymentRouter = router({
         A: "sinopac_vacc",
       };
 
+      const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
+      const reserved = await reserveSeaGatewayPayment({
+        ...input, merchantTradeNo, gateway: "sinopac", paymentMethod: methodMap[input.payType],
+      }, actor);
+      if (reserved.handled) {
+        const r = reserved.value;
+        const result = await dispatchSeaPayment<Awaited<ReturnType<typeof createSinopacOrder>>>(r, actor, "sinopac", origin, async (amount, key) => {
+          const response = await createSinopacOrder({
+            orderNo: key, amount, prdtName: "海快理貨費", payType: input.payType,
+            returnUrl: `${origin}/api/sinopac/return`, backendUrl: `${origin}/api/sinopac/notify`, param1: key,
+          });
+          if (response.orderNo !== key || !response.payToken ||
+              input.payType === "C" && !response.payUrl || input.payType === "A" && !response.virtualAccount) {
+            throw new TRPCError({ code: "CONFLICT", message: "SEA_PROVIDER_ORDER_IDENTITY_MISMATCH" });
+          }
+          return { response, fields: { sinopacPayToken: response.payToken, vAccount: response.virtualAccount, expireDate: seaSinopacExpiry(response.expireDate) } };
+        });
+        return {
+          paymentId: r.payment.id, merchantTradeNo: r.payment.merchantTradeNo,
+          payUrl: result.payUrl, payToken: result.payToken, virtualAccount: result.virtualAccount, expireDate: result.expireDate,
+        };
+      }
+
       // 儲存付款記錄
       const paymentId = await createPayment({
         merchantTradeNo,
@@ -336,10 +518,69 @@ export const paymentRouter = router({
     .input(z.object({
       merchantTradeNo: z.string().min(1),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const payment = await getPaymentByMerchantTradeNo(input.merchantTradeNo);
       if (!payment) {
         return { success: false, alreadyPaid: false, message: "找不到付款記錄" };
+      }
+
+      // Unlocked payment lookup routes ONLY. For V398, anonymous users cannot query
+      // or approve a member's payment; unmarked historical public behavior stays below.
+      const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user?.id ?? 0 };
+      const target = { relatedType: payment.relatedType, relatedId: payment.relatedId };
+      const routed = target.relatedType === "shipment" && target.relatedId == null
+        ? { handled: false } as const : await withSeaExpressFinancialTransaction(target, actor, async c => {
+        const p = c.payments[0];
+        if (c.payments.length !== 1 || !p || p.id !== payment.id || p.merchantTradeNo !== input.merchantTradeNo ||
+            p.paymentGateway !== "sinopac" || !["sinopac_credit", "sinopac_vacc"].includes(p.paymentMethod)) {
+          throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_MISMATCH" });
+        }
+      });
+      if (routed.handled) {
+        const reference = await readSeaExpressPaymentReference(target, actor, {
+          paymentId: payment.id, merchantTradeNo: input.merchantTradeNo, gateway: "sinopac",
+        });
+        if (!reference.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
+        const ref = reference.value;
+        const lookup = await withSeaExpressFinancialTransaction(target, actor, async c => {
+          const p = seaReferenceRow(c, ref);
+          if (!["pending", "paid"].includes(p.status) || p.refundAmount ||
+              p.status === "paid" && !p.paymentDate) {
+            throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_QUERY_STATE_CONFLICT" });
+          }
+          return { token: p.sinopacPayToken, method: p.paymentMethod, alreadyPaid: p.status === "paid" };
+        });
+        if (!lookup.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
+        const { token, method, alreadyPaid } = lookup.value;
+        if (!token) return { success: false, alreadyPaid: false, message: "付款結果需人工核對" };
+        let status: Awaited<ReturnType<typeof querySinopacPayment>>;
+        try {
+          status = await querySinopacPayment(token);
+        } catch {
+          return { success: false, alreadyPaid: false, message: "付款結果確認中，請稍後重新整理" };
+        }
+        if (status.orderNo !== ref.merchantTradeNo || status.payType !== (method === "sinopac_credit" ? "C" : "A") ||
+            !Number.isSafeInteger(status.amount) || status.amount < 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_PROVIDER_PAYMENT_IDENTITY_MISMATCH" });
+        }
+        // OrderPayQuery Amount is integer cents; never heuristically accept either
+        // cents or dollars and never trust a client amount/payFlag as paid evidence.
+        const cents = BigInt(status.amount);
+        const hundred = BigInt(100);
+        const amount = `${cents / hundred}.${String(cents % hundred).padStart(2, "0")}`;
+        assertSeaFinancialAmount(amount, ref.amount);
+        if (status.payFlag !== "Y") {
+          if (alreadyPaid) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAID_PROVIDER_EVIDENCE_MISMATCH" });
+          return { success: false, alreadyPaid: false, message: "付款尚未完成" };
+        }
+        const approved = await approveSeaExpressPayment(ref, { role: "VERIFIED_PROVIDER", userId: ref.userId }, {
+          kind: "verified_provider", providerTradeNo: token, amount,
+        });
+        if (!approved.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
+        return {
+          success: true, alreadyPaid: approved.value.replayed,
+          message: approved.value.replayed ? "付款已確認" : "付款狀態已更新（備援機制）",
+        };
       }
       if (payment.paymentGateway !== "sinopac") {
         return { success: false, alreadyPaid: false, message: "非豐收款付款記錄" };

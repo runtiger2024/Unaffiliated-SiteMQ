@@ -26,6 +26,11 @@ import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/Remot
 import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDeliveryDecision, remoteSelectionForQuote } from "@/lib/remoteDeliveryUi";
 import { useRemoteDeliveryDetection } from "@/hooks/useRemoteDeliveryDetection";
 import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
+import { isSeaExpressCategory, resolveSeaExpressRules } from "@shared/seaExpress";
+import type { SeaExpressPackedUnit } from "@shared/seaExpress";
+import { SeaExpressPackingFields } from "@/components/SeaExpressPackingFields";
+import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
+import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 const IOS_APP_DOWNLOAD_URL = "https://reurl.cc/yWOykl";
@@ -83,13 +88,7 @@ interface ItemData {
   quantity: number;
 }
 
-interface CategoryRate {
-  name: string;
-  description?: string;
-  weightRate: number;
-  volumeRate: number;
-  color?: string;
-}
+type CategoryRate = QuoteCategory;
 
 function createEmptyItem(id: number): ItemData {
   return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 };
@@ -526,7 +525,7 @@ function getCatColor(key: string, cat: CategoryRate) {
   return DYNAMIC_COLORS[colorKey] || DEFAULT_COLOR;
 }
 
-function RateTable({ categories, categoryOrder }: { categories: Record<string, CategoryRate>; categoryOrder: string[] }) {
+function RateTable({ categories, categoryOrder, seaRules }: { categories: Record<string, CategoryRate>; categoryOrder: string[]; seaRules: Partial<import("@shared/seaExpress").SeaExpressRules> }) {
   const { t } = useLanguage();
   const [expanded, setExpanded] = useState(true);
   const orderedKeys = categoryOrder.length > 0 ? categoryOrder.filter(k => k in categories) : Object.keys(categories);
@@ -573,10 +572,11 @@ function RateTable({ categories, categoryOrder }: { categories: Record<string, C
                       <div className={`text-sm font-bold font-mono ${colors.text}`}>${cat.weightRate}<span className="text-[9px] font-normal">/kg</span></div>
                     </div>
                     <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
-                      <div className="text-[9px] text-muted-foreground">材積</div>
-                      <div className={`text-sm font-bold font-mono ${colors.text}`}>${cat.volumeRate}<span className="text-[9px] font-normal">/材</span></div>
+                      <div className="text-[9px] text-muted-foreground">{isSeaExpressCategory(cat) ? "海快計費" : "材積"}</div>
+                      <div className={`text-sm font-bold font-mono ${colors.text}`}>{isSeaExpressCategory(cat) ? "取較高重量" : <>{`$${cat.volumeRate}`}<span className="text-[9px] font-normal">/材</span></>}</div>
                     </div>
                   </div>
+                  {isSeaExpressCategory(cat) && <div className="mt-2 space-y-1 text-xs leading-5">{seaExpressRuleLines(resolveSeaExpressRules(seaRules, cat), cat.weightRate).map(line => <p key={line}>{line}</p>)}</div>}
                 </div>
               );
             })}
@@ -586,7 +586,7 @@ function RateTable({ categories, categoryOrder }: { categories: Record<string, C
             <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>運費以「重量費」和「材積費」兩者取較高者計費。</span></div>
             <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>材積計算：長(cm) x 寬(cm) x 高(cm) / 28,317 = 材數。</span></div>
             <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>1 CBM (立方米) ≈ 35.3 材。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>整筆訂單設有單筆低消，超長費及超重費各僅收取一次。</span></div>
+            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>家具海運整筆訂單設有單筆低消，超長費及超重費各僅收取一次；海快依明確海快規則，不套家具附加費。</span></div>
           </div>
         </div>
       )}
@@ -705,193 +705,6 @@ function ItemInput({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-// ─── Sea Express Results Display ───
-function SeaExpressResultsDisplay({ result, quoteId }: { result: any; quoteId?: number }) {
-  const { t } = useLanguage();
-  const [showShareDialog, setShowShareDialog] = useState(false);
-
-  const generateShareText = () => {
-    const items = result.allItemsData || [];
-    let text = `《小跡豬海快包裹運費試算》\n`;
-    text += `報僷編號：#${quoteId || "-"}\n`;
-    text += `報僷日期：${new Date().toLocaleDateString("zh-TW")}\n\n`;
-    items.forEach((item: any, i: number) => {
-      text += `${i + 1}. ${item.name || `包裹 #${i + 1}`}\n`;
-      text += `   尺寸：${item.length}x${item.width}x${item.height}cm | 實重：${item.singleWeight}kg\n`;
-      text += `   體積重：${item.volumetricWeight}kg + 實重計入：${item.actualWeightComponent}kg = 計費重：${item.chargeableWeight}kg\n`;
-      text += `   運費：NT$${item.freight?.toLocaleString()}${item.deliveryFee > 0 ? ` + 派送費 NT$${item.deliveryFee}` : ""}\n\n`;
-    });
-    text += `─────────────\n`;
-    text += `總運費：NT$ ${result.finalTotal?.toLocaleString()}\n`;
-    if (result.isDiscounted) text += `會員折扣：${result.userLevelName} (${Math.round((1 - result.discountRate) * 100)}% off)\n`;
-    text += `${REMOTE_DELIVERY_DISCLAIMER}\n`;
-    text += `\n線上試算：${window.location.origin}\n`;
-    return text;
-  };
-
-  const items = result.allItemsData || [];
-  const deliveryFeeCount = items.filter((it: any) => it.deliveryFee > 0).length;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-lg font-bold flex items-center gap-2">
-          <CheckCircle2 className="h-5 w-5 text-green-500" /> 海快包裹試算結果
-        </h3>
-        <Button variant="outline" size="sm" onClick={() => setShowShareDialog(true)} className="gap-1.5 text-xs">
-          <Share2 className="h-3.5 w-3.5" /> 分享
-        </Button>
-      </div>
-      <RemoteDeliveryNotice />
-
-      {/* Share Dialog */}
-      <Dialog open={showShareDialog} onOpenChange={setShowShareDialog}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>分享試算結果</DialogTitle>
-            <DialogDescription>選擇分享方式，將試算結果傳送給朋友或客戶</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div className="bg-muted/50 rounded-lg p-3 text-xs font-mono max-h-48 overflow-y-auto whitespace-pre-wrap">
-              {generateShareText()}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="outline" onClick={() => { navigator.clipboard.writeText(generateShareText()); toast.success("試算結果已複製！"); setShowShareDialog(false); }} className="gap-2">
-                <ClipboardCopy className="h-4 w-4" /> 複製文字
-              </Button>
-              <Button variant="outline" onClick={() => { const t = generateShareText(); window.open(`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(window.location.origin)}&text=${encodeURIComponent(t)}`, "_blank"); }} className="gap-2">
-                <ExternalLink className="h-4 w-4" /> LINE 分享
-              </Button>
-            </div>
-          </div>
-          <DialogFooter><Button variant="ghost" onClick={() => setShowShareDialog(false)}>{t("關閉")}</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Summary badges */}
-      <div className="flex flex-wrap gap-2 text-xs">
-        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 border border-orange-200 dark:border-orange-700">
-          <Package className="h-3 w-3" /> 計費重＝體積重＋實重 × {result.actualWeightFactor ?? 0.5}
-        </span>
-        {deliveryFeeCount > 0 && (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700">
-            <Package className="h-3 w-3" /> {deliveryFeeCount} 件未滿 11kg 加收 NT$100 派送費
-          </span>
-        )}
-        {result.isDiscounted && (
-          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-700">
-            會員折扣 {Math.round((1 - result.discountRate) * 100)}% off
-          </span>
-        )}
-      </div>
-
-      {/* Per-item cards */}
-      {items.map((item: any, i: number) => (
-        <Card key={i} className="overflow-hidden">
-          <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between text-sm">
-            <span className="font-semibold flex items-center gap-1.5">
-              <Package className="h-4 w-4 text-primary" />
-              {item.name || `包裹 #${i + 1}`}
-            </span>
-            <div className="flex items-center gap-1.5">
-              {item.deliveryFee > 0 && (
-                <span className="text-xs px-1.5 py-0.5 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-700">未滿 11kg</span>
-              )}
-            </div>
-          </div>
-          <CardContent className="p-4 space-y-3 text-sm">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-              <div className="bg-muted/30 rounded-lg p-2">
-                <div className="text-xs text-muted-foreground">實重</div>
-                <div className="font-semibold">{item.singleWeight} kg</div>
-              </div>
-              <div className="rounded-lg p-2 bg-orange-50 dark:bg-orange-950/30">
-                <div className="text-xs text-muted-foreground">體積重</div>
-                <div className="font-semibold text-orange-600 dark:text-orange-400">{item.volumetricWeight} kg</div>
-              </div>
-              <div className="rounded-lg p-2 bg-blue-50 dark:bg-blue-950/30">
-                <div className="text-xs text-muted-foreground">實重計入</div>
-                <div className="font-semibold text-blue-600 dark:text-blue-400">{item.actualWeightComponent} kg</div>
-              </div>
-              <div className="bg-primary/10 rounded-lg p-2">
-                <div className="text-xs text-muted-foreground">計費重</div>
-                <div className="font-semibold text-primary">{item.chargeableWeight} kg</div>
-              </div>
-            </div>
-            <div className="text-xs text-muted-foreground font-mono">
-              {item.length}cm × {item.width}cm × {item.height}cm
-              <span className="ml-2 text-orange-500">→ {item.volumetricWeight}kg +（實重 {item.singleWeight}kg × {item.actualWeightFactor ?? result.actualWeightFactor ?? 0.5}）= {item.chargeableWeight}kg</span>
-            </div>
-            <div className="flex justify-between items-center border-t pt-2">
-              <div className="text-muted-foreground">運費</div>
-              <div className="font-semibold">NT$ {item.freight?.toLocaleString()}</div>
-            </div>
-            {item.deliveryFee > 0 && (
-              <div className="flex justify-between items-center text-blue-600 dark:text-blue-400">
-                <div>未滿 11kg 台灣端派送費</div>
-                <div className="font-semibold">+NT$ {item.deliveryFee?.toLocaleString()}</div>
-              </div>
-            )}
-            <div className="flex justify-between items-center bg-primary/5 rounded-lg px-3 py-2">
-              <div className="font-medium">本件小計</div>
-              <div className="font-bold text-primary">NT$ {item.total?.toLocaleString()}</div>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-
-      {/* Summary Card */}
-      <Card className="border-primary/20">
-        <CardContent className="p-4 space-y-2 text-sm">
-          <div className="flex justify-between">
-            <span className="text-muted-foreground">總運費（計費重 {result.totalChargeableWeight?.toFixed(2)} kg × NT${result.ratePerKg}/kg）</span>
-            <span>NT$ {result.totalFreight?.toLocaleString()}</span>
-          </div>
-          {result.totalDeliveryFee > 0 && (
-            <div className="flex justify-between text-blue-600 dark:text-blue-400">
-              <span>台灣端派送費（{items.filter((it: any) => it.deliveryFee > 0).length} 件 × NT$100）</span>
-              <span>+NT$ {result.totalDeliveryFee?.toLocaleString()}</span>
-            </div>
-          )}
-          {result.remoteFee > 0 && (
-            <div className="flex justify-between text-amber-600 dark:text-amber-400">
-              <div className="flex flex-col">
-                <span>偏遠地區派送費（NT${result.remoteAreaRate?.toLocaleString()}/方 × {result.totalVolumeCbm?.toFixed(4)} CBM）</span>
-                <span className="text-xs text-amber-500 flex items-center gap-1 mt-0.5">
-                  <AlertTriangle className="h-3 w-3" /> 僅供參考，實際費用依客服提供為準
-                </span>
-              </div>
-              <span>+NT$ {result.remoteFee?.toLocaleString()}</span>
-            </div>
-          )}
-          {result.remoteFee === 0 && (
-            <div className="flex justify-between text-muted-foreground">
-              <span>派送費</span>
-              <span>NT$0（本次參考費用）</span>
-            </div>
-          )}
-          {result.applyMinimum && (
-            <div className="flex justify-between text-amber-600 dark:text-amber-400 text-xs">
-              <span>低消門滿（NT${result.minimumCharge?.toLocaleString()}）</span>
-              <span>已適用</span>
-            </div>
-          )}
-          {result.isDiscounted && (
-            <div className="flex justify-between text-green-600 dark:text-green-400">
-              <span>會員折扣（{result.userLevelName}，{Math.round((1 - result.discountRate) * 100)}% off）</span>
-              <span>-NT$ {Math.round(result.totalFreight * (1 - result.discountRate))?.toLocaleString()}</span>
-            </div>
-          )}
-          <div className="border-t pt-3 mt-1 text-center">
-            <div className="text-xs text-muted-foreground mb-1">預估總運費 (台幣)</div>
-            <div className="text-3xl font-bold text-primary">NT$ {result.finalTotal?.toLocaleString()}</div>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }
@@ -1319,6 +1132,7 @@ export default function Home() {
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
   const [nextId, setNextId] = useState(2);
+  const [packedUnits, setPackedUnits] = useState<PackedUnitDraft[]>([emptyPackedUnit(1)]);
   const [manualSelectionId, setManualSelectionId] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const remoteConfig = useMemo(() => readPublicRemoteConfig(config), [config]);
@@ -1326,13 +1140,17 @@ export default function Home() {
   const detection = useRemoteDeliveryDetection(deliveryAddress, remoteConfigKey(remoteConfig));
   const { result: remoteDetectResult, detecting: addressDetecting } = detection;
   const deliveryDecision = resolveDeliveryDecision(deliveryOptions, manualSelectionId, remoteDetectResult);
-  const quote = useQuoteSnapshot<any>(JSON.stringify([items, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config]));
+  type QuoteSnapshot = (CalculatorOutputs["calculateSea"] | CalculatorOutputs["calculateSeaExpress"]) & { deliverySnapshot: { label: string; source: string; fee: number; address: string } };
+  const quote = useQuoteSnapshot<QuoteSnapshot>(JSON.stringify([items, packedUnits, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config]));
   const calcResult = quote.result;
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
     return config.rates.categories as Record<string, CategoryRate>;
   }, [config]);
+
+  const categoryExpress = items.some(item => isSeaExpressCategory(categories[item.type]));
+  const usesFinalPacking = calcMode === "sea_express" || categoryExpress;
 
   const categoryOrder = useMemo(() => {
     const rates = config?.rates;
@@ -1375,18 +1193,23 @@ export default function Home() {
       toast.error("請填寫每件商品的重量（必須大於 0）");
       return;
     }
-    if (calcMode === "sea_express") {
-      const missingDims = items.some((it) => it.length <= 0 || it.width <= 0 || it.height <= 0);
-      if (missingDims) {
-        toast.error("海快包裹計費需要填寫每件商品的長、寬、高（用於拋貨判斷）");
-        return;
-      }
+    if (calcMode === "sea" && categoryExpress && !items.every(item => isSeaExpressCategory(categories[item.type]))) {
+      toast.error("海快與其他海運類別請分開試算，避免混用低消與附加費。");
+      return;
+    }
+    let finalPackedUnits: SeaExpressPackedUnit[] | undefined;
+    try {
+      finalPackedUnits = usesFinalPacking ? buildEstimatedPackedUnits(packedUnits, items, categories, config?.rates.seaExpress ?? {}, calcMode === "sea") : undefined;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "請核對最後出貨包量測與來源分配");
+      return;
     }
     const token = quote.begin();
     const deliverySnapshot = { ...deliveryDecision, address: deliveryAddress };
     try {
       if (calcMode === "sea_express") {
         const res = await calculateSeaExpressMutation.mutateAsync({
+          packedUnits: finalPackedUnits,
           items: items.map((it) => ({
             name: it.name || `包裹 ${it.id}`,
             length: it.length,
@@ -1404,6 +1227,7 @@ export default function Home() {
         }
       } else {
         const res = await calculateMutation.mutateAsync({
+          ...(usesFinalPacking ? { packedUnits: finalPackedUnits } : {}),
           items: items.map((it) => ({
             name: it.name || `商品 ${it.id}`,
             type: it.type,
@@ -1488,7 +1312,7 @@ export default function Home() {
         )}
 
         {/* Rate Table */}
-        {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} />}
+        {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} seaRules={config?.rates.seaExpress ?? {}} />}
 
         <section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
           <div className="pointer-events-none absolute -right-8 top-1/2 h-36 w-36 -translate-y-1/2 rounded-full border border-white/15" />
@@ -1546,12 +1370,13 @@ export default function Home() {
             {calcMode === "sea_express" && (
               <div className="mt-3 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
                 <Info className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
-                <span>海快計費重＝長×寬×高÷9000＋實重×0.5。未滿 11 kg 的包裹加收 NT$100 台灣端派送費。</span>
+                <div className="space-y-1">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress.ratePerKg ?? null).map(line => <p key={line}>{line}</p>)}</div>
               </div>
             )}
           </CardHeader>
           <CardContent className="space-y-4">
             {/* Item List */}
+            {usesFinalPacking && <p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">下方為包內來源商品資料，不是配送計價單位；完成合包後請另外填寫「最後打包出貨包」。來源商品尺寸可留待核對，不會加總冒充最後外箱。</p>}
             <div className="space-y-3">
               {items.map((item, i) => (
                 <ItemInput
@@ -1567,6 +1392,8 @@ export default function Home() {
             <Button variant="outline" className="w-full gap-2 border-dashed border-primary/35 bg-primary/[0.02] py-5 font-bold text-primary hover:bg-primary/[0.07]" onClick={addItem}>
               <Plus className="h-4 w-4" /> 加入下一件商品
             </Button>
+
+            {usesFinalPacking && <SeaExpressPackingFields id="home-final-packing" drafts={packedUnits} sources={items} categories={categories} globalRules={config?.rates.seaExpress ?? {}} ratePerKg={config?.rates.seaExpress.ratePerKg ?? null} categoryRoute={calcMode === "sea"} onChange={value => { quote.invalidate(); setPackedUnits(value); }} />}
 
             {/* Delivery Location - Auto Detect */}
             <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">
@@ -1615,7 +1442,7 @@ export default function Home() {
                 <div className="text-sm">
                   <span className="block text-[11px] font-semibold text-muted-foreground">預估總運費</span>
                   <span className="text-2xl font-black tracking-tight text-primary">
-                    {calcResult ? `NT$${calcResult.calculationResult?.finalTotal?.toLocaleString()}` : "待重新試算"}
+                    {formatQuoteTotal(calcResult?.calculationResult.finalTotal, !!calcResult)}
                   </span>
                 </div>
                 {(() => {
@@ -1636,8 +1463,8 @@ export default function Home() {
         {calcResult?.calculationResult && (
           <div id="results-section">
             <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（{calcResult.deliverySnapshot.source === "manual" ? "手動確認" : "自動判別"}），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
-            {calcResult.calculationResult.mode === "sea_express" ? (
-              <SeaExpressResultsDisplay result={calcResult.calculationResult} quoteId={calcResult.quoteId} />
+            {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? (
+              <SeaExpressQuoteResults result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
             ) : (
               <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
             )}

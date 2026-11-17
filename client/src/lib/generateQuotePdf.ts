@@ -1,6 +1,7 @@
 import jsPDF from "jspdf";
 import QRCode from "qrcode";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
+import { isFinalPackedSeaExpressResult, seaExpressResultLines } from "@/lib/seaExpressQuoteUi";
 
 // Load Noto Sans TC font for Chinese support
 let fontLoaded = false;
@@ -125,11 +126,11 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
 
   setFont(18);
   doc.setTextColor("#0f172a");
-  doc.text("小跑豬家具專線", textStartX, y + 10);
+  doc.text(isFinalPackedSeaExpressResult(result) ? "小跑豬海快包裹" : "小跑豬家具專線", textStartX, y + 10);
 
   setFont(10);
   doc.setTextColor("#64748b");
-  doc.text("海運運費報價單", textStartX, y + 18);
+  doc.text(isFinalPackedSeaExpressResult(result) ? "海快預估報價單（待客服覆核）" : "海運運費報價單", textStartX, y + 18);
 
   // Quote info on the right
   setFont(9);
@@ -147,6 +148,28 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
   }
 
   y = 52;
+
+  // V398 final-pack snapshots only. Legacy furniture/historical PDF path below is unchanged.
+  if (isFinalPackedSeaExpressResult(result)) {
+    setFont(10);
+    doc.setTextColor("#374151");
+    for (const paragraph of [...seaExpressResultLines(result), REMOTE_DELIVERY_DISCLAIMER, "本報價僅供預估，不是正式付款依據；實際費用須由倉庫與客服核對最後打包外箱、整包重量及適用費率。", `報價產生時間：${dateStr}`]) {
+      const lines: string[] = doc.splitTextToSize(paragraph, contentWidth - 6);
+      for (const line of lines) {
+        checkPageBreak(6);
+        doc.text(line, margin + 3, y);
+        y += 5;
+      }
+      y += 3;
+    }
+    checkPageBreak(38);
+    if (qrDataUrl) {
+      try { doc.addImage(qrDataUrl, "PNG", margin, y, 28, 28); } catch { /* Existing optional QR fallback. */ }
+    }
+    const filename = quoteId ? `小跑豬海快預估報價單_${quoteId}.pdf` : `小跑豬海快預估報價單_${Date.now()}.pdf`;
+    if (isCurrent()) doc.save(filename);
+    return;
+  }
 
   // ─── Items Table ───
   const items = result.allItemsData || [];

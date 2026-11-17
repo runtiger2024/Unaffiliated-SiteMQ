@@ -10,6 +10,7 @@ import type * as AdminApiModule from "../../piggy-admin-mobile/src/admin/adminAp
 import type { AdminMallOrder, AdminShipmentCompletionView } from "../../piggy-admin-mobile/src/admin/adminApi";
 import type { MallOrderItemDTO, MallAdminOutputs } from "../shared/mall";
 import type { ShipmentCompletionResultDTO } from "../shared/shipmentCompletion";
+import * as seaPacking from "../shared/seaExpressPacking";
 
 type AdminAPI = typeof AdminApiModule.adminApi;
 const root = "/home/ubuntu/piggy-admin-mobile";
@@ -91,7 +92,8 @@ function harness(screen: "mall" | "shipments" | "shell", options: { grants?: str
   else {
     const lifecycle = load("src/admin/shipmentLifecycle.ts", {}); const owner = load("src/admin/shipmentOwner.ts", {});
     const labels = load("src/admin/labels.ts", { "./shipmentLifecycle": lifecycle });
-    Screen = load<{ default: React.ComponentType }>("app/admin/shipments.tsx", { ...fullImports, "@/src/admin/labels": labels, "@/src/admin/shipmentLifecycle": lifecycle, "@/src/admin/shipmentOwner": owner, "expo-file-system/legacy": { writeAsStringAsync: forbidden }, "expo-print": { printToFileAsync: forbidden }, "expo-sharing": { isAvailableAsync: forbidden, shareAsync: forbidden } }).default;
+    const packingForm = load("src/admin/SeaExpressPackingForm.tsx", { ...fullImports, "../shared/seaExpressPacking": seaPacking, "./adminApi": apiModule, "./AdminShell": shell });
+    Screen = load<{ default: React.ComponentType }>("app/admin/shipments.tsx", { ...fullImports, "@/src/admin/SeaExpressPackingForm": packingForm, "@/src/shared/seaExpressPacking": seaPacking, "@/src/admin/labels": labels, "@/src/admin/shipmentLifecycle": lifecycle, "@/src/admin/shipmentOwner": owner, "expo-file-system/legacy": { writeAsStringAsync: forbidden }, "expo-print": { printToFileAsync: forbidden }, "expo-sharing": { isAvailableAsync: forbidden, shareAsync: forbidden } }).default;
   }
   function visit(node: ReactNode, path: string): ReactNode {
     if (node == null || typeof node === "boolean") return null;

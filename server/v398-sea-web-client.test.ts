@@ -1,0 +1,236 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
+import type { TrpcContext } from "./_core/context";
+import { DEFAULT_SEA_EXPRESS_RULES, resolveSeaExpressRules } from "../shared/seaExpress";
+import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, seaExpressResultLines, type PackedUnitDraft, type QuoteCategory } from "../client/src/lib/seaExpressQuoteUi";
+import { SeaExpressPackingFields } from "../client/src/components/SeaExpressPackingFields";
+import { SeaExpressQuoteResults } from "../client/src/components/SeaExpressQuoteResults";
+import { REMOTE_DELIVERY_DISCLAIMER } from "../shared/remoteDeliveryConfig";
+const state = vi.hoisted(() => ({ config: {} as Record<string, unknown>, quotes: [] as unknown[], pdfText: vi.fn(), pdfSave: vi.fn(), qr: vi.fn(), calculate: vi.fn() }));
+const dbMocks = vi.hoisted(() => ({
+  getDb: vi.fn(async () => undefined),
+  getSettingByKey: vi.fn(async (key: string) => key === "rates_config" ? { value: state.config } : null),
+  upsertSetting: vi.fn(async () => undefined),
+  createQuote: vi.fn(async (input: unknown) => { state.quotes.push(structuredClone(input)); return 398; }),
+  getQuoteById: vi.fn(async () => null),
+  getUserPermissions: vi.fn(async () => [] as string[]),
+  withTransaction: vi.fn(() => { throw new Error("UNEXPECTED_DB_TRANSACTION"); }),
+}));
+vi.mock("./db", () => dbMocks);
+vi.mock("./db.ts", () => dbMocks);
+vi.mock("./_core/sdk", () => ({ sdk: {} }));
+vi.mock("@/lib/trpc", () => ({ trpc: { calculator: {
+  config: { useQuery: () => ({ data: state.config, isLoading: false }) },
+  calculateSea: { useMutation: () => ({ mutateAsync: state.calculate }) },
+} } }));
+vi.mock("@/contexts/LanguageContext", () => ({ useLanguage: () => ({ t: (value: string) => value }) }));
+vi.mock("wouter", () => ({ useLocation: () => ["/quote", vi.fn()] }));
+vi.mock("@/components/SEOHead", () => ({ default: () => null }));
+vi.mock("qrcode", () => ({ default: { toDataURL: state.qr } }));
+vi.mock("jspdf", () => ({ default: class {
+  constructor() {
+    return new Proxy({}, { get(_target, property) {
+      if (property === "text") return state.pdfText;
+      if (property === "save") return state.pdfSave;
+      if (property === "splitTextToSize") return (value: string) => [value];
+      return () => undefined;
+    } });
+  }
+} }));
+import { calculatorRouter } from "./routers/calculator";
+import { generateQuotePdf } from "../client/src/lib/generateQuotePdf";
+import Quote from "../client/src/pages/Quote";
+const categories: Record<string, QuoteCategory> = {
+  general: { name: "海快中文類別", description: "", color: "amber", pricingMode: "sea_express", weightRate: 52, volumeRate: 375 },
+  furniture: { name: "家具", description: "", weightRate: 20, volumeRate: 130 },
+};
+const sources = [
+  { id: 7, name: "包內衣物", type: "general", weight: 4, quantity: 1, length: 200, width: 200, height: 200 },
+  { id: 9, name: "包內書籍", type: "general", weight: 4, quantity: 1, length: 200, width: 200, height: 200 },
+];
+const measuredDraft = (overrides: Partial<PackedUnitDraft> = {}): PackedUnitDraft => ({ ...emptyPackedUnit(1), length: 30, width: 30, height: 30, weight: 8, ...overrides });
+let ip = 0;
+function caller() {
+  return calculatorRouter.createCaller({ user: null, req: { headers: {}, ip: `v398-web-${++ip}` } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext);
+}
+function units(drafts = [measuredDraft()], categoryRoute = true) {
+  return buildEstimatedPackedUnits(drafts, sources, categories, DEFAULT_SEA_EXPRESS_RULES, categoryRoute);
+}
+const texts = () => state.pdfText.mock.calls.flatMap(call => Array.isArray(call[0]) ? call[0] : [call[0]]).join("\n");
+beforeEach(() => {
+  vi.clearAllMocks();
+  state.quotes = [];
+  state.config = { categories, seaExpress: { enabled: true, ratePerKg: 55, minimumCharge: 375, ...DEFAULT_SEA_EXPRESS_RULES } };
+  state.qr.mockResolvedValue(null);
+  vi.stubGlobal("window", { location: { origin: "https://example.test" } });
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (String(url).includes("noto-sans")) return { arrayBuffer: async () => new ArrayBuffer(0) };
+    throw new Error("MOCK_ASSET_NO_NETWORK");
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("V398 website final packing payload", () => {
+  it("never constructs final dimensions from huge source outer boxes", () => {
+    expect(units([emptyPackedUnit(1)])).toBeUndefined();
+    const packed = units()!;
+    expect(packed[0]).toMatchObject({ length: 30, width: 30, height: 30, weight: 8, measurementStatus: "estimated", packingUnit: "final_packed_unit" });
+    expect(packed[0].sources).toEqual([{ itemIndex: 0, quantity: 1 }, { itemIndex: 1, quantity: 1 }]);
+  });
+  it("single final pack containing two source products charges delivery once", async () => {
+    state.config.seaExpress = { ...(state.config.seaExpress as Record<string, unknown>), minimumCharge: 2000 };
+    const quote = await caller().calculateSea({ items: sources, packedUnits: units() });
+    expect(quote.calculationResult).toMatchObject({ mode: "sea_express", totalDeliveryFee: 100, totalFreight: 416, finalTotal: 2100, minimumCharge: 2000, measurementStatus: "estimated" });
+    expect(quote.calculationResult.allItemsData).toHaveLength(1);
+  });
+  it("dedicated existing 55 path stays distinct from category 52 path", async () => {
+    const quote = await caller().calculateSeaExpress({ items: sources, packedUnits: units([measuredDraft()], false) });
+    expect(quote.calculationResult.totalFreight).toBe(440);
+    expect(quote.calculationResult.allItemsData[0].ratePerKg).toBe(55);
+  });
+  it("two true independent final packs each charge once even if total weight exceeds threshold", async () => {
+    const packed = units([measuredDraft({ id: 1, weight: 6, allocations: { 7: 1 } }), measuredDraft({ id: 2, weight: 6, allocations: { 9: 1 } })]);
+    const quote = await caller().calculateSea({ items: sources, packedUnits: packed });
+    expect(quote.calculationResult).toMatchObject({ totalActualWeight: 12, totalDeliveryFee: 200 });
+    expect(quote.calculationResult.allItemsData).toHaveLength(2);
+  });
+  it.each([10, 30])("at boundary %s uses packed actual weight without source delivery fees", async weight => {
+    const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ weight })]) });
+    expect(quote.calculationResult).toMatchObject({ totalActualWeight: weight, totalDeliveryFee: 0 });
+  });
+  it("rejects > configured max rather than applying furniture surcharge", () => {
+    expect(() => units([measuredDraft({ weight: 30.001 })])).toThrow("拆包");
+    expect(() => buildEstimatedPackedUnits([measuredDraft({ weight: 13 })], sources, categories, { maxPackedWeight: 12 }, true)).toThrow("12kg");
+  });
+  it("keeps incomplete outer dimensions unpriced, never zero final quotation", async () => {
+    const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ height: 0 })]) });
+    expect(quote.calculationResult).toMatchObject({ mode: "sea_express", finalTotal: null, totalVolumeCbm: null, measurementStatus: "packing_required" });
+    expect(formatQuoteTotal(quote.calculationResult.finalTotal, true)).toBe("待最後打包量測／客服覆核");
+  });
+  it("requires valid source coverage for multi-pack drafts", () => {
+    expect(() => units([measuredDraft({ id: 1, allocations: { 7: 1 } }), measuredDraft({ id: 2, allocations: { 7: 1 } })])).toThrow("不可重複或遺漏");
+    expect(() => units([measuredDraft({ id: 1, allocations: { 7: 1 } }), measuredDraft({ id: 2 })])).toThrow("都須分配");
+  });
+  it("rejects fractional source allocations and packed weight below contained source weight", () => {
+    expect(() => units([measuredDraft({ allocations: { 7: 0.5 } }), measuredDraft({ id: 2, allocations: { 9: 1 } })])).toThrow("非負整數");
+    expect(() => units([measuredDraft({ weight: 7.9 })])).toThrow("不得低於");
+  });
+  it("blocks cross-category true final packs", () => {
+    expect(() => buildEstimatedPackedUnits([measuredDraft()], [{ ...sources[0], type: "general" }, { ...sources[1], type: "furniture" }], categories, {}, true)).toThrow("一致海快類別");
+  });
+  it("preserves explicit zero dynamic configuration", async () => {
+    state.config = { categories, seaExpress: { enabled: true, ratePerKg: 0, minimumCharge: 0, ...DEFAULT_SEA_EXPRESS_RULES, underweightDeliveryFee: 0, minWeightForFreeDelivery: 0 } };
+    const quote = await caller().calculateSeaExpress({ items: sources, packedUnits: units([measuredDraft()], false), deliveryLocationRate: 0 });
+    expect(quote.calculationResult).toMatchObject({ totalFreight: 0, totalDeliveryFee: 0, finalTotal: 0 });
+    expect(formatQuoteTotal(0, true)).toBe("NT$0");
+  });
+});
+
+describe("V398 real UI and dynamic Chinese text", () => {
+  it("renders final outer box fields separate from source allocation", () => {
+    const html = renderToStaticMarkup(createElement(SeaExpressPackingFields, { id: "test", drafts: [measuredDraft(), measuredDraft({ id: 2 })], sources, categories, globalRules: DEFAULT_SEA_EXPRESS_RULES, ratePerKg: 55, categoryRoute: true, onChange: vi.fn() }));
+    expect(html).toContain("最後外箱長 (cm)");
+    expect(html).toContain("整包總實重 (kg)");
+    expect(html).toContain("包內來源商品分配");
+    expect(html).toContain('for="test-1-weight"');
+    expect(html).toContain('max="1"');
+  });
+  it("renders exact category mode in actual Quote entry without guessing names", () => {
+    state.config = { rates: { categories, seaExpress: DEFAULT_SEA_EXPRESS_RULES }, remoteAreas: { "0": ["一般地區"] } };
+    const html = renderToStaticMarkup(createElement(Quote));
+    expect(html).toContain("最後打包出貨包（海快專用）");
+    expect(html).toContain("海快中文類別");
+    expect(html).toContain(REMOTE_DELIVERY_DISCLAIMER);
+    expect(html).toContain("待重新試算");
+    expect(state.calculate).not.toHaveBeenCalled();
+  });
+  it("does not show sea fields for legacy furniture category even when its name says 海快", () => {
+    state.config = { rates: { categories: { general: { name: "海快歷史家具", weightRate: 20, volumeRate: 130 } } }, remoteAreas: { "0": ["一般地區"] } };
+    const html = renderToStaticMarkup(createElement(Quote));
+    expect(html).not.toContain("最後打包出貨包（海快專用）");
+  });
+  it("all new rule numbers are dynamic and materials are separate from kg", () => {
+    const text = seaExpressRuleLines(resolveSeaExpressRules({ volumeDivisor: 8000, minWeightForFreeDelivery: 12, underweightDeliveryFee: 80, maxPackedWeight: 25, transferBoardThresholdCai: 9, caiVolumeDivisor: 25000 }), 52).join("\n");
+    for (const token of ["8000", "12kg", "NT$80", "25kg", "9 材", "25000", "NT$52/kg", "等於 12kg 不加收", "非必收"]) expect(text).toContain(token);
+    expect(text).not.toContain("9000");
+    expect(text).not.toContain("11 kg");
+  });
+  it("UI includes max selection, raw actual delivery basis, transfer notice and low minimum", async () => {
+    const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ length: 90, width: 60, height: 60 })]) });
+    expect(isFinalPackedSeaExpressResult(quote.calculationResult)).toBe(true);
+    if (!isFinalPackedSeaExpressResult(quote.calculationResult)) throw new Error("expected final packed result");
+    const html = renderToStaticMarkup(createElement(SeaExpressQuoteResults, { result: quote.calculationResult, rules: quote.rulesApplied, quoteId: 398, isQuoteCurrent: () => true }));
+    expect(html).toContain("採材積重");
+    expect(html).toContain("整包實重 &lt; 10kg");
+    expect(html).toContain("新竹貨運如收取轉板費");
+    expect(html).toContain("整筆低消");
+    expect(html).toContain(REMOTE_DELIVERY_DISCLAIMER);
+    expect(html).not.toContain("實重計入");
+  });
+  it("requires final-unit version guard and leaves old snapshots outside new PDF", () => {
+    expect(isFinalPackedSeaExpressResult({ mode: "sea_express", allItemsData: [] })).toBe(false);
+    expect(isFinalPackedSeaExpressResult({ mode: "sea_furniture", packingUnit: "final_packed_unit" })).toBe(false);
+  });
+  it("Home keeps manual remote controls, invalidation, colors and actual final payload", () => {
+    const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
+    for (const token of ["packedUnits: finalPackedUnits", "[items, packedUnits, calcMode", "SeaExpressPackingFields", "SeaExpressQuoteResults", "isQuoteCurrent={quote.isResultCurrent}", "DYNAMIC_COLORS", "getCatColor", "RemoteDeliveryControls", "remoteSelectionForQuote", "直接預報包裹"]) expect(home).toContain(token);
+    expect(home).not.toContain("海快計費重＝長×寬×高÷9000＋實重×0.5");
+    expect(home).not.toContain("未滿 11kg");
+  });
+});
+
+describe("V398 actual PDF branch and snapshot guards", () => {
+  it("exports accurate terminal box max formula and quoted snapshot rules", async () => {
+    const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ length: 90, width: 60, height: 60 })]) });
+    await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: quote.quoteId });
+    expect(state.pdfSave).toHaveBeenCalledWith("小跑豬海快預估報價單_398.pdf");
+    expect(texts()).toContain("max(36.0000, 8)");
+    expect(texts()).toContain("NT$52/kg");
+    expect(texts()).toContain("等於 10kg 不加收");
+    expect(texts()).toContain("新竹貨運如收取轉板費");
+    expect(texts()).toContain(REMOTE_DELIVERY_DISCLAIMER);
+    expect(texts()).not.toContain("實重×0.5");
+  });
+  it("missing outer box PDF is explicitly unpriced rather than fabricated 0", async () => {
+    const quote = await caller().calculateSea({ items: sources });
+    await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: 399 });
+    expect(texts()).toContain("待最後打包量測／客服覆核");
+    expect(texts()).toContain("不是 NT$0 報價");
+    expect(texts()).not.toContain("預估總運費：NT$0");
+    expect(texts()).toContain("待客服確認類別公斤單價");
+  });
+  it("does not enter new branch for furniture PDF", async () => {
+    await generateQuotePdf({ result: { allItemsData: [], finalTotal: 1234, initialSeaFreightCost: 1234, finalSeaFreightCost: 1234, remoteFee: 0 }, rules: {}, quoteId: 389 });
+    expect(state.pdfSave).toHaveBeenCalledWith("小跑豬報價單_389.pdf");
+    expect(texts()).toContain("小跑豬家具專線");
+    expect(texts()).toContain("預估總運費：NT$ 1,234");
+    expect(texts()).not.toContain("最後打包外箱");
+  });
+  it("does not download assets or save for an already stale PDF", async () => {
+    await generateQuotePdf({ result: {}, rules: {}, isCurrent: () => false });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(state.pdfSave).not.toHaveBeenCalled();
+  });
+  it("abandons sea PDF if edited during async assets, including final packing edits", async () => {
+    let resolve!: (value: null) => void;
+    state.qr.mockReturnValueOnce(new Promise<null>(res => { resolve = res; }));
+    const quote = await caller().calculateSea({ items: sources, packedUnits: units() });
+    let current = true;
+    const pending = generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, isCurrent: () => current });
+    await vi.waitFor(() => expect(state.qr).toHaveBeenCalled());
+    current = false;
+    resolve(null);
+    await pending;
+    expect(state.pdfSave).not.toHaveBeenCalled();
+  });
+  it("result text preserves actual charged total without recalculating historical rates", async () => {
+    const quote = await caller().calculateSeaExpress({ items: sources, packedUnits: units([measuredDraft()], false) });
+    state.config = { categories: {}, seaExpress: { ratePerKg: 999 } };
+    const text = seaExpressResultLines(quote.calculationResult).join("\n");
+    expect(text).toContain("NT$55/kg");
+    expect(text).toContain("預估總運費：NT$540");
+    expect(text).not.toContain("999");
+  });
+});

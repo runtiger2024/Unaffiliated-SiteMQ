@@ -20,9 +20,11 @@
 import { getSettingByKey, getUserById, getShipmentById, createInvoice, getInvoiceByOrderId } from "../db";
 import { issueInvoice, isAmegoSuccess } from "./amego";
 import { logger } from "../utils/logger";
+import { isV398SeaExpressSnapshot } from "./seaExpressSettlement";
+import { issueV398SeaInvoice } from "./v398Invoice";
 
 // ─── 解析布林設定值（處理 PostgreSQL JSON 欄位返回 boolean 或 string 的情況）───
-function parseBool(val: any): boolean {
+function parseBool(val: unknown): boolean {
   return val === true || val === "true";
 }
 
@@ -180,6 +182,7 @@ export async function autoIssueShipmentInvoice(opts: {
   /** 覆寫發票抬頭（集運單上填寫的），優先於會員預設 */
   overrideInvoiceTitle?: string;
 }) {
+  let legacyFailureRecordingAllowed = false;
   try {
     // 錢包付款不開立集運單發票（充值時已開立，避免重複）
     if (opts.paymentMethod === "WALLET") {
@@ -187,6 +190,11 @@ export async function autoIssueShipmentInvoice(opts: {
       return null;
     }
 
+    // Unlocked read routes only. Every V398 reservation/finish independently
+    // re-locks the parent and validates the complete frozen measurement.
+    const shipment = await getShipmentById(opts.shipmentId);
+    const seaExpress = isV398SeaExpressSnapshot(shipment?.breakdownJson);
+    legacyFailureRecordingAllowed = !seaExpress;
     const config = await getAutoInvoiceConfig();
     if (!config.enabled || !config.onShipment) {
       logger.info("AutoInvoice", `集運單自動開立已停用，跳過 shipmentNo=${opts.shipmentNo}`);
@@ -194,6 +202,27 @@ export async function autoIssueShipmentInvoice(opts: {
     }
 
     const orderId = `SH-${opts.shipmentNo}`;
+
+    if (seaExpress) {
+      const user = await getUserById(opts.userId);
+      if (!user || user.id !== opts.userId) throw new Error("SEA_AUTO_INVOICE_USER_REQUIRED");
+      const existing = await getInvoiceByOrderId(orderId);
+      const taxId = opts.overrideTaxId || shipment?.taxId?.trim() || user.defaultTaxId || "";
+      const invoiceTitle = opts.overrideInvoiceTitle || shipment?.invoiceTitle?.trim() || user.defaultInvoiceTitle || user.name || "消費者";
+      const hasTaxId = !!taxId && taxId !== "0000000000";
+      const sea = await issueV398SeaInvoice({
+        relatedType: "shipment", relatedId: opts.shipmentId, orderId,
+        amount: opts.amount, existingInvoiceId: existing?.id,
+        // Replay/retry keeps the original persisted buyer/carrier payload.
+        ...(existing ? {} : {
+          buyerIdentifier: taxId || "0000000000", buyerName: invoiceTitle,
+          buyerEmail: user.email || undefined,
+          carrierType: hasTaxId || config.carrierType === "0" ? undefined : config.carrierType,
+        }),
+      }, { role: "MEMBER", id: opts.userId });
+      if (!sea.handled) throw new Error("SEA_AUTO_INVOICE_MARKER_CHANGED");
+      return sea.value.invoice;
+    }
 
     // 冪等性檢查：避免重複開立
     const existing = await getInvoiceByOrderId(orderId);
@@ -207,7 +236,6 @@ export async function autoIssueShipmentInvoice(opts: {
 
     // 優先使用明確覆寫，再讀取本次集運單資料；舊訂單才回落會員預設值。
     // 因此企業可於單筆結帳指定統編，不會被日後修改的會員預設資料覆蓋。
-    const shipment = await getShipmentById(opts.shipmentId);
     const shipmentTaxId = typeof shipment?.taxId === "string" ? shipment.taxId.trim() : "";
     const shipmentInvoiceTitle = typeof shipment?.invoiceTitle === "string" ? shipment.invoiceTitle.trim() : "";
     const taxId = opts.overrideTaxId || shipmentTaxId || user.defaultTaxId || "";
@@ -271,6 +299,9 @@ export async function autoIssueShipmentInvoice(opts: {
   } catch (err) {
     // 不拋出錯誤，避免影響主流程
     logger.error("AutoInvoice", `集運單發票開立異常 shipmentNo=${opts.shipmentNo}`, err);
+    // V398 intent failures (or an unreadable routing row) may not write a
+    // legacy zero/error invoice. Its persistent reservation owns recovery.
+    if (!legacyFailureRecordingAllowed) return null;
     // 嘗試記錄錯誤到資料庫（best-effort）
     try {
       const orderId = `SH-${opts.shipmentNo}`;

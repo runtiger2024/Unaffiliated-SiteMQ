@@ -9,6 +9,7 @@ import {
   issueInvoice, voidInvoice, queryInvoice, getInvoiceStatus,
   issueAllowance, voidAllowance, queryBarcode,
 } from "../services/amego";
+import { issueV398SeaInvoice, resolveV398InvoiceShipment, assertLegacyInvoiceAdjustmentAllowed } from "../services/v398Invoice";
 
 export const invoiceRouter = router({
   // ─── 開立發票 ───
@@ -31,6 +32,20 @@ export const invoiceRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       const totalAmount = input.items.reduce((sum, item) => sum + item.amount, 0);
+      // An SH key without shipmentId is routing only, not a way around ownership.
+      const shipmentId = await resolveV398InvoiceShipment(input);
+      if (shipmentId !== undefined) {
+        const sea = await issueV398SeaInvoice({
+          relatedType: "shipment", relatedId: shipmentId, amount: totalAmount,
+          orderId: input.orderId, buyerIdentifier: input.buyerIdentifier,
+          buyerName: input.buyerName, buyerEmail: input.buyerEmail,
+          carrierType: input.carrierType, carrierId: input.carrierId, npoban: input.npoban,
+        }, { role: "MEMBER", id: ctx.user.id });
+        if (sea.handled) return {
+          id: sea.value.invoice.id, success: sea.value.success,
+          invoiceNumber: sea.value.invoice.invoiceNumber, message: sea.value.message,
+        };
+      }
       const taxAmount = input.buyerIdentifier && input.buyerIdentifier !== "0000000000"
         ? Math.round(totalAmount / 1.05 * 0.05) : 0;
       const salesAmount = totalAmount - taxAmount;
@@ -84,6 +99,7 @@ export const invoiceRouter = router({
       if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限作廢此發票" });
       if (!invoice.invoiceNumber) throw new TRPCError({ code: "BAD_REQUEST", message: "發票編號不存在，無法作廢" });
 
+      await assertLegacyInvoiceAdjustmentAllowed(invoice, { role: "MEMBER", id: ctx.user.id });
       const result = await voidInvoice([invoice.invoiceNumber]);
       if (result.code === 0) {
         await updateInvoice(input.invoiceId, { status: "voided" });
@@ -140,6 +156,7 @@ export const invoiceRouter = router({
       if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此發票" });
       if (!invoice.invoiceNumber) throw new TRPCError({ code: "BAD_REQUEST", message: "發票編號不存在，無法開立折讓" });
 
+      await assertLegacyInvoiceAdjustmentAllowed(invoice, { role: "MEMBER", id: ctx.user.id });
       const invoiceDateNum = invoice.invoiceDate
         ? parseInt(invoice.invoiceDate.toISOString().slice(0, 10).replace(/-/g, ''))
         : parseInt(new Date().toISOString().slice(0, 10).replace(/-/g, ''));

@@ -20,13 +20,19 @@ import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { buildShipmentBoxManifest } from "../services/shipmentNumber";
 import { buildShipmentTimeline, cancellationBlockReason } from "../services/shipmentLifecycle";
-import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse } from "../services/warehouses";
+import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse, type WarehouseDb } from "../services/warehouses";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 import { packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 
 import { confirmShipmentComplete, getShipmentCompletion } from "../services/shipmentCompletion";
 import { shipmentCompletionInputSchema } from "../../shared/shipmentCompletion";
+
+import {
+  createSeaSettlementContext, pendingSeaSettlement, assertSeaSettlementReady,
+  assertSeaSourcesUnchanged, SEA_PACKING_REQUIRED_NOTICE,
+} from "../services/seaExpressSettlement";
+import { submitSeaExpressProof, assertLegacyShipmentRetryAllowed } from "../services/seaExpressShipmentFinancial";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -79,6 +85,8 @@ function calculateShipmentCost(
   additionalServiceItems?: Array<{ id: string; name: string; price: number }>,
 ) {
   const normalizedRates = normalizeRateConfig(rates || DEFAULT_RATES);
+  const seaContext = createSeaSettlementContext(pkgs, normalizedRates, deliveryRate, discountRate, deliveryLocationName, additionalServiceItems);
+  if (seaContext) return pendingSeaSettlement(seaContext);
   const CONSTANTS = normalizedRates.constants;
   let totalRawBaseCost = 0;
   let totalActualWeight = 0;
@@ -474,6 +482,38 @@ export const shipmentsRouter = router({
       const calcResult = calculateShipmentCost(
         validPkgs, rates, input.deliveryLocationRate || 0, discountRate, input.deliveryLocationName, additionalServiceItems,
       );
+
+      // Sea express source manifests never constitute trusted final packing.
+      // Keep a payable-null draft; no wallet/points debit, provider or payment/invoice record.
+      if (calcResult.totalCost === null) {
+        if (paymentMethod !== "TRANSFER" || usePoints > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${SEA_PACKING_REQUIRED_NOTICE} 請選擇銀行轉帳建立待核對單，核對前不可使用錢包、積分或線上付款。` });
+        const seaContext = createSeaSettlementContext(validPkgs, rates, input.deliveryLocationRate ?? 0, discountRate, input.deliveryLocationName, additionalServiceItems);
+        if (!seaContext) throw new TRPCError({ code: "CONFLICT", message: "海快分類已變動，請重新選擇。" });
+        const reservation = await reserveNextShipmentNumber();
+        const draftId = await withTransaction(async (_tx: WarehouseDb) => {
+          const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
+          assertPackagesHaveCustomsEvidence(lockedPackages);
+          assertSeaSourcesUnchanged(seaContext, lockedPackages);
+          const warehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
+          const warehouseSnapshot = warehouse ? publicWarehouse(warehouse) : null;
+          const [draft] = await _tx.insert(shipmentTable).values({
+            ...shipmentData, userId, warehouseId, shipmentNo: reservation.shipmentNo,
+            numberScheme: reservation.numberScheme, taipeiBusinessDate: reservation.businessDate, dailySequence: reservation.dailySequence,
+            taxId: companyInvoice.taxId || undefined, invoiceTitle: companyInvoice.invoiceTitle || undefined,
+            status: "PENDING_PAYMENT", paymentMethod: "TRANSFER", paymentProof: null,
+            totalCost: null, totalWeight: null, totalCbm: null, totalCai: null, packageCount: lockedPackages.length,
+            pointsUsed: "0", pointsDiscount: "0", paymentSurcharge: "0",
+            breakdownJson: { ...calcResult.breakdown, warehouseSnapshot }, disclaimerAgreedAt: new Date(),
+          }).returning({ id: shipmentTable.id });
+          const manifest = buildShipmentBoxManifest(reservation.shipmentNo, lockedPackages);
+          await _tx.insert(shipmentBoxTable).values(manifest.map(box => ({ ...box, shipmentId: draft.id })));
+          await _tx.insert(shipmentEventTable).values({ shipmentId: draft.id, userId, previousStatus: null, status: "PENDING_PAYMENT", source: "sea_packing_required", actorUserId: userId, metadata: { measurementStatus: "packing_required", warehouseSnapshot } });
+          for (const pkg of lockedPackages) await _tx.update(packageTable).set({ shipmentId: draft.id, status: "SHIPPED", updatedAt: new Date() }).where(eq(packageTable.id, pkg.id));
+          return draft.id;
+        });
+        await createNotification({ userId, title: "海快待打包核對", message: SEA_PACKING_REQUIRED_NOTICE, type: "SHIPMENT", link: `/dashboard/shipments?shipmentId=${draftId}` });
+        return { id: draftId, shipmentNo: reservation.shipmentNo, totalCost: null, pointsDiscount: 0, paymentSurcharge: 0, ecpayResult: null, newebpayResult: null, sinopacResult: null, mode: "sea_express" as const, measurementStatus: "packing_required" as const, requiresFinalPackingMeasurement: true, packingNotice: SEA_PACKING_REQUIRED_NOTICE };
+      }
 
       // 3. Points redemption
       let pointsDiscount = 0;
@@ -900,7 +940,11 @@ export const shipmentsRouter = router({
       if ((shipment as any).paymentMethod !== "TRANSFER") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "僅銀行轉帳集運單需要上傳付款憑證" });
       }
-      await updateShipment(input.id, { paymentProof: input.proofUrl, paymentProofUploadedAt: new Date(), status: "AWAITING_REVIEW" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "payment_proof" });
+      const seaProof = await submitSeaExpressProof({ shipmentId: input.id, proofUrl: input.proofUrl }, { role: "MEMBER", id: ctx.user.id });
+      if (!seaProof.handled) {
+        assertSeaSettlementReady(shipment);
+        await updateShipment(input.id, { paymentProof: input.proofUrl, paymentProofUploadedAt: new Date(), status: "AWAITING_REVIEW" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "payment_proof" });
+      }
       // Notify admins via LINE push
       try {
         const adminUsers = await getAdminUsersWithLine();
@@ -1006,6 +1050,8 @@ export const shipmentsRouter = router({
       if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
       if (shipment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限" });
       if (shipment.status !== "PENDING_PAYMENT") throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單不需要付款或已完成付款" });
+      await assertLegacyShipmentRetryAllowed(input.shipmentId, { role: "MEMBER", id: ctx.user.id });
+      assertSeaSettlementReady(shipment);
 
       const paymentMethodRaw = (shipment as any).paymentMethod as string;
       const ecpayChoosePayment: Record<string, "Credit" | "ATM" | "CVS"> = {
@@ -1072,6 +1118,8 @@ export const shipmentsRouter = router({
       if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
       if (shipment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限" });
       if (shipment.status !== "PENDING_PAYMENT") throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單不需要付款或已完成付款" });
+      await assertLegacyShipmentRetryAllowed(input.shipmentId, { role: "MEMBER", id: ctx.user.id });
+      assertSeaSettlementReady(shipment);
 
       const paymentMethodRaw = (shipment as any).paymentMethod as string;
       const newebpayMethodMap: Record<string, "CREDIT" | "VACC" | "CVS"> = {

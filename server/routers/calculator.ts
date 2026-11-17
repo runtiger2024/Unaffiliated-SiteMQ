@@ -8,9 +8,17 @@ import { loadRemoteDeliverySettings, saveRemoteDeliverySettings, remoteDeliveryU
 import {
   DEFAULT_RATE_CONFIG,
   calculateSeaExpressItem as calculateConfiguredSeaExpressItem,
+  calculateSeaExpressPackedUnit,
+  isSeaExpressCategory,
+  resolveSeaExpressRules,
+  SeaExpressPackingError,
+  type SeaExpressPackedUnit,
+  type NormalizedRateConfig,
+  type SeaExpressRates,
   calculateSeaOrderSurcharges,
   normalizeRateConfig,
 } from "../services/pricing";
+import type { SeaExpressPackedUnitResult } from "../../shared/seaExpress";
 import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
 import { remoteDeliverySelectionSchema, resolveRemoteDeliverySelectionRate } from "../services/remoteDeliverySelection";
 
@@ -59,7 +67,7 @@ function parseSetting(val: any, fallback: any) {
   return val;
 }
 
-// ─── 海快計費邏輯（保留 export，實作委派給共用計費引擎） ───
+// ─── @deprecated V67–V397 歷史公式 export；V398 現行路徑使用終包引擎。 ───
 export function calcSeaExpressItem(opts: {
   weight: number;
   length: number;
@@ -75,6 +83,142 @@ export function calcSeaExpressItem(opts: {
     ...opts,
     actualWeightFactor: opts.actualWeightFactor ?? DEFAULT_RATE_CONFIG.seaExpress.actualWeightFactor,
   });
+}
+
+// V398: schemas keep source items separate from final packed shipment units.
+const seaExpressRuleSchema = z.object({
+  volumeDivisor: z.number().positive().optional(),
+  minWeightForFreeDelivery: z.number().min(0).optional(),
+  underweightDeliveryFee: z.number().min(0).optional(),
+  maxPackedWeight: z.number().positive().optional(),
+  transferBoardThresholdCai: z.number().min(0).optional(),
+  caiVolumeDivisor: z.number().positive().optional(),
+});
+const packedUnitSchema = z.object({
+  packingUnit: z.literal("final_packed_unit"),
+  measurementStatus: z.enum(["estimated", "measured"]),
+  id: z.string().min(1).optional(),
+  name: z.string().optional(),
+  type: z.string().optional(),
+  weight: z.number().positive(),
+  length: z.number().positive(),
+  width: z.number().positive(),
+  height: z.number().positive(),
+  sources: z.array(z.object({ itemIndex: z.number().int().min(0), quantity: z.number().int().min(1) })).min(1).optional(),
+});
+const packingFields = {
+  packedUnit: packedUnitSchema.optional(),
+  packedUnits: z.array(packedUnitSchema).min(1).optional(),
+};
+type SourceQuoteItem = {
+  name: string; weight: number; quantity: number; type?: string;
+  length: number; width: number; height: number;
+};
+
+function getPackedUnits(input: { packedUnit?: SeaExpressPackedUnit; packedUnits?: SeaExpressPackedUnit[] }): SeaExpressPackedUnit[] {
+  if (input.packedUnit && input.packedUnits) throw new TRPCError({ code: "BAD_REQUEST", message: "packedUnit 與 packedUnits 不可同時提供。" });
+  const units = input.packedUnit ? [input.packedUnit] : input.packedUnits ?? [];
+  const ids = units.flatMap(unit => unit.id ? [unit.id] : []);
+  if (new Set(ids).size !== ids.length) throw new TRPCError({ code: "BAD_REQUEST", message: "終包識別不可重複。" });
+  return units;
+}
+
+/** 多包須明確分配來源，且同一來源件不能在不同終包重複計費。 */
+function validatePackingSources(items: SourceQuoteItem[], units: SeaExpressPackedUnit[], requireCategory: boolean): SeaExpressPackedUnit[] {
+  if (items.length === 0 || units.length === 0) return units;
+  const allocated = items.map(() => 0);
+  const resolved = units.map(unit => {
+    const sources = unit.sources ?? (units.length === 1 ? items.map((item, itemIndex) => ({ itemIndex, quantity: item.quantity })) : []);
+    if (sources.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "多個獨立出貨包須提供各包來源分配 sources，不可任意合併整筆重量免派送費。" });
+    const types = new Set<string>();
+    let sourceWeight = 0;
+    for (const source of sources) {
+      const item = items[source.itemIndex];
+      if (!item) throw new TRPCError({ code: "BAD_REQUEST", message: "終包來源索引不存在。" });
+      allocated[source.itemIndex] += source.quantity;
+      sourceWeight += item.weight * source.quantity;
+      if (item.type) types.add(item.type);
+    }
+    if (sourceWeight > unit.weight + 1e-9) throw new TRPCError({ code: "BAD_REQUEST", message: "整包總實重不得低於已分配來源商品總實重，請重新核對含包材重量。" });
+    if (requireCategory && (types.size !== 1 || (unit.type && !types.has(unit.type)))) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "同一終包須使用明確且一致的海快分類，請拆包或確認分類。" });
+    }
+    return { ...unit, sources, ...(requireCategory ? { type: Array.from(types)[0] } : {}) };
+  });
+  if (allocated.some((count, index) => count !== items[index].quantity)) throw new TRPCError({ code: "BAD_REQUEST", message: "終包來源分配必須恰好涵蓋所有來源件，不可重複或遺漏。" });
+  return resolved;
+}
+
+function buildSeaExpressCalculation(items: SourceQuoteItem[], submittedUnits: SeaExpressPackedUnit[], rates: NormalizedRateConfig, deliveryLocationRate: number, categoryRoute: boolean) {
+  if (!rates.seaExpress.enabled) throw new TRPCError({ code: "BAD_REQUEST", message: "海快目前未開放，請聯絡客服。" });
+  if (items.some(item => !Number.isFinite(item.weight) || item.weight <= 0)) throw new TRPCError({ code: "BAD_REQUEST", message: "來源商品重量必須大於零。" });
+  const units = validatePackingSources(items, submittedUnits, categoryRoute);
+  const results = units.map(unit => {
+    const category = categoryRoute ? rates.categories[unit.type ?? ""] : undefined;
+    if (categoryRoute && !isSeaExpressCategory(category)) throw new TRPCError({ code: "BAD_REQUEST", message: "終包分類未明確設定為海快。" });
+    const rules = resolveSeaExpressRules(rates.seaExpress, category);
+    try {
+      return calculateSeaExpressPackedUnit(unit, rules, category?.weightRate ?? rates.seaExpress.ratePerKg);
+    } catch (error) {
+      if (error instanceof SeaExpressPackingError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+      throw error;
+    }
+  });
+  const sum = (select: (result: SeaExpressPackedUnitResult) => number) => results.reduce((total, result) => total + select(result), 0);
+  const totalFreight = sum(result => result.freight);
+  const totalDeliveryFee = sum(result => result.deliveryFee);
+  const totalVolumeCbm = sum(result => result.volumeCbm);
+  const hasPackedMeasurements = results.length > 0;
+  const minimumCharge = rates.seaExpress.minimumCharge;
+  const finalFreight = hasPackedMeasurements ? Math.max(totalFreight, minimumCharge) : null;
+  const remoteFee = hasPackedMeasurements ? Math.round(totalVolumeCbm * deliveryLocationRate) : null;
+  const rules = resolveSeaExpressRules(rates.seaExpress);
+  return {
+    mode: "sea_express" as const,
+    packingUnit: "final_packed_unit" as const,
+    measurementStatus: !hasPackedMeasurements ? "packing_required" as const : results.every(result => result.isFinalMeasurement) ? "measured" as const : "estimated" as const,
+    isFinalMeasurement: hasPackedMeasurements && results.every(result => result.isFinalMeasurement),
+    requiresFinalPackingMeasurement: !hasPackedMeasurements || results.some(result => !result.isFinalMeasurement),
+    packingNotice: !hasPackedMeasurements ? "目前僅有來源商品；須填寫最後打包外箱及整包總實重後，才能試算材積重、派送費及轉板提醒。不得以來源外箱加總冒充終包。" : results.some(result => !result.isFinalMeasurement) ? "客戶估填最後外箱與整包重量，僅供預估；正式結算須倉庫核對最後打包出貨包。" : "已提供最後打包外箱與整包總實重量測。",
+    sourceItems: items,
+    sourceTotalActualWeight: items.reduce((total, item) => total + item.weight * item.quantity, 0),
+    allItemsData: results.map((result, index) => ({ ...result, id: index + 1, packedUnitId: result.id ?? String(index + 1), name: result.name ?? `最後出貨包 ${index + 1}` })),
+    totalActualWeight: hasPackedMeasurements ? sum(result => result.weight) : null,
+    totalVolumetricWeight: hasPackedMeasurements ? sum(result => result.volumetricWeight) : null,
+    totalChargeableWeight: hasPackedMeasurements ? sum(result => result.chargeableWeight) : null,
+    totalVolumeCbm: hasPackedMeasurements ? totalVolumeCbm : null,
+    totalVolumeCai: hasPackedMeasurements ? sum(result => result.volumeCai) : null,
+    ratePerKg: categoryRoute ? (results[0]?.ratePerKg ?? null) : rates.seaExpress.ratePerKg,
+    ...rules,
+    chargeableFormula: "max(final_outer_box_LWH / volumeDivisor, packed_unit_actual_weight) * ratePerKg" as const,
+    deliveryFeeBasis: "packed_unit_actual_weight" as const,
+    totalFreight: hasPackedMeasurements ? totalFreight : null,
+    totalDeliveryFee: hasPackedMeasurements ? totalDeliveryFee : null,
+    minimumCharge,
+    applyMinimum: finalFreight !== null && finalFreight > totalFreight,
+    finalFreight,
+    // 新海快預估與正式結算共用海快低消，不套家具低消／超重／超長費。
+    totalOverweightFee: 0,
+    totalOversizedFee: 0,
+    remoteAreaRate: deliveryLocationRate,
+    remoteFee,
+    userLevel: "NORMAL", userLevelName: "一般會員", discountRate: 1, isDiscounted: false,
+    finalTotal: finalFreight !== null && remoteFee !== null ? Math.round(finalFreight + totalDeliveryFee + remoteFee) : null,
+    transferBoardWarning: hasPackedMeasurements ? results.some(result => result.transferBoardWarning) : null,
+    transferBoardNotices: results.flatMap(result => result.transferBoardNotice ? [result.transferBoardNotice] : []),
+    transferBoardFee: null,
+  };
+}
+
+async function saveSeaExpressQuote(calculationResult: ReturnType<typeof buildSeaExpressCalculation>, rulesApplied: SeaExpressRates) {
+  try {
+    const usageSetting = await getSettingByKey("total_usage");
+    const currentUsage = parseInt(String(usageSetting?.value ?? "0")) || 0;
+    await upsertSetting("total_usage", currentUsage + 1, { category: "system" });
+  } catch {}
+  const snapshot = { ...rulesApplied, minimumCharge: calculationResult.minimumCharge, packingUnit: "final_packed_unit" as const, categoryRules: calculationResult.allItemsData.map(result => ({ type: result.type, ratePerKg: result.ratePerKg, ...result.rulesApplied })) };
+  const quoteId = await createQuote({ calculationResult, rulesApplied: snapshot });
+  return { success: true, calculationResult, rulesApplied: snapshot, quoteId };
 }
 
 export const calculatorRouter = router({
@@ -95,7 +239,7 @@ export const calculatorRouter = router({
 
     const currentUsage = parseInt(String(parseSetting(usageSetting?.value, "0"))) || 0;
     const furnitureConfig = parseSetting(furnitureConfigSetting?.value, DEFAULT_FURNITURE_CONFIG);
-    (rates as any).procurement = furnitureConfig;
+    rates.procurement = furnitureConfig;
 
     const companyInfo = parseSetting(companyInfoSetting?.value, { lineOfficialUrl: "" }) as any;
     return {
@@ -128,6 +272,7 @@ export const calculatorRouter = router({
             quantity: z.number().int().min(1).default(1),
           })
         ).min(1),
+        ...packingFields,
         deliveryLocationRate: z.number().min(0).default(0),
         remoteSelection: remoteDeliverySelectionSchema.optional(),
       })
@@ -136,6 +281,14 @@ export const calculatorRouter = router({
       const deliveryLocationRate = await resolveRemoteDeliverySelectionRate(input, DEFAULT_REMOTE_AREAS);
       const ratesSetting = await getSettingByKey("rates_config");
       const ratesData = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
+      const units = getPackedUnits(input);
+      const categoryModes = input.items.map(item => isSeaExpressCategory(ratesData.categories[item.type]));
+      if (categoryModes.some(Boolean) || units.some(unit => isSeaExpressCategory(ratesData.categories[unit.type ?? ""]))) {
+        if (!categoryModes.every(Boolean)) throw new TRPCError({ code: "BAD_REQUEST", message: "海快與其他海運分類請分開試算，避免混用低消與附加費。" });
+        const calculationResult = buildSeaExpressCalculation(input.items, units, ratesData, deliveryLocationRate, true);
+        return saveSeaExpressQuote(calculationResult, ratesData.seaExpress);
+      }
+      if (units.length > 0) throw new TRPCError({ code: "BAD_REQUEST", message: "終包海快試算須先明確設定分類 pricingMode。" });
       const RATES = ratesData.categories;
       const CONSTANTS = ratesData.constants;
 
@@ -156,7 +309,7 @@ export const calculatorRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `項目 "${name}" 的重量必須是大於 0 的數字。` });
         }
 
-        const rateInfo = (RATES as any)[type] || (RATES as any)["general"];
+        const rateInfo = RATES[type] ?? RATES.general;
         let singleVolume = 0;
         let isItemOversized = false;
 
@@ -259,140 +412,29 @@ export const calculatorRouter = router({
       return { success: true, calculationResult, rulesApplied: CONSTANTS, quoteId };
     }),
 
-  // ─── POST seaExpress: calculate sea express (海快包裹) ───
+  // ─── POST seaExpress: source items are not final packed shipment units. ───
   calculateSeaExpress: publicQuoteProcedure
-    .input(
-      z.object({
-        items: z.array(
-          z.object({
-            name: z.string().default("包裹"),
-            length: z.number().min(0).default(0),
-            width: z.number().min(0).default(0),
-            height: z.number().min(0).default(0),
-            weight: z.number().min(0),
-            quantity: z.number().int().min(1).default(1),
-          })
-        ).min(1),
-        deliveryLocationRate: z.number().min(0).default(0), // 偏遠地區費（元/CBM）
-        remoteSelection: remoteDeliverySelectionSchema.optional(),
-      })
-    )
+    .input(z.object({
+      items: z.array(z.object({
+        name: z.string().default("來源商品"),
+        length: z.number().min(0).default(0),
+        width: z.number().min(0).default(0),
+        height: z.number().min(0).default(0),
+        weight: z.number().positive(),
+        quantity: z.number().int().min(1).default(1),
+      })).default([]),
+      ...packingFields,
+      deliveryLocationRate: z.number().min(0).default(0),
+      remoteSelection: remoteDeliverySelectionSchema.optional(),
+    }).superRefine((value, ctx) => {
+      if (value.items.length === 0 && !value.packedUnit && !value.packedUnits) ctx.addIssue({ code: "custom", message: "須提供來源商品或最後打包出貨包。" });
+    }))
     .mutation(async ({ input }) => {
       const deliveryLocationRate = await resolveRemoteDeliverySelectionRate(input, DEFAULT_REMOTE_AREAS);
       const ratesSetting = await getSettingByKey("rates_config");
-      const ratesData = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
-      const SEA_EXPRESS = ratesData.seaExpress;
-
-      // 會員折扣
-      const userLevelCode = "NORMAL";
-      const discountRate = 1.0;
-      const userLevelName = "一般會員";
-
-      const allItemsData: any[] = [];
-      let totalFreight = 0;
-      let totalDeliveryFee = 0;
-      let totalChargeableWeight = 0;
-      let totalActualWeight = 0;
-      let totalVolumetricWeight = 0;
-
-      for (let index = 0; index < input.items.length; index++) {
-        const item = input.items[index];
-        const { name, length, width, height, weight: singleWeight, quantity } = item;
-
-        if (singleWeight <= 0) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `項目 "${name}" 的重量必須是大於 0 的數字。` });
-        }
-        if (length <= 0 || width <= 0 || height <= 0) {
-          throw new TRPCError({ code: "BAD_REQUEST", message: `海快計費需要填寫長、寬、高以判斷是否拋貨。` });
-        }
-
-        // 每件分開計算（拋貨以單件判斷）
-        for (let q = 0; q < quantity; q++) {
-          const result = calcSeaExpressItem({
-            weight: singleWeight,
-            length, width, height,
-            ratePerKg: SEA_EXPRESS.ratePerKg,
-            volumeDivisor: SEA_EXPRESS.volumeDivisor,
-            actualWeightFactor: SEA_EXPRESS.actualWeightFactor,
-            minWeightForFreeDelivery: SEA_EXPRESS.minWeightForFreeDelivery,
-            underweightDeliveryFee: SEA_EXPRESS.underweightDeliveryFee,
-          });
-
-          const discountedFreight = Math.round(result.freight * discountRate);
-          totalFreight += discountedFreight;
-          totalDeliveryFee += result.deliveryFee;
-          totalChargeableWeight += result.chargeableWeight;
-          totalActualWeight += singleWeight;
-          totalVolumetricWeight += result.volumetricWeight;
-
-          allItemsData.push({
-            id: allItemsData.length + 1,
-            name: quantity > 1 ? `${name} (第${q + 1}件)` : name,
-            singleWeight,
-            length, width, height,
-            volumetricWeight: result.volumetricWeight,
-            actualWeightComponent: result.actualWeightComponent,
-            actualWeightFactor: result.actualWeightFactor,
-            chargeableWeight: result.chargeableWeight,
-            freight: discountedFreight,
-            deliveryFee: result.deliveryFee,
-            total: discountedFreight + result.deliveryFee,
-          });
-        }
-      }
-
-      // 偏遠地區費（以總體積CBM計算）
-      // 海快包裹體積 = sum(長*寬*高) / 1,000,000 CBM
-      const totalVolumeCbm = allItemsData.reduce((acc, it) => {
-        // 從 volumetricWeight 反推 CBM：volumetricWeight = L*W*H/9000，CBM = L*W*H/1000000
-        // 但我們沒有直接存 CBM，改用 volumetricWeight * 9000 / 1000000 = volumetricWeight / 111.11
-        return acc + (it.volumetricWeight * SEA_EXPRESS.volumeDivisor) / 1_000_000;
-      }, 0);
-      const remoteFee = Math.round(totalVolumeCbm * deliveryLocationRate);
-
-      // 低消
-      const minimumCharge = SEA_EXPRESS.minimumCharge || 200;
-      const freightBeforeMin = totalFreight;
-      const finalFreight = Math.max(totalFreight, minimumCharge);
-      const applyMinimum = finalFreight > freightBeforeMin;
-
-      const finalTotal = finalFreight + totalDeliveryFee + remoteFee;
-
-      const calculationResult = {
-        mode: "sea_express" as const,
-        allItemsData,
-        totalActualWeight: parseFloat(totalActualWeight.toFixed(3)),
-        totalVolumetricWeight: parseFloat(totalVolumetricWeight.toFixed(3)),
-        totalChargeableWeight: parseFloat(totalChargeableWeight.toFixed(3)),
-        totalVolumeCbm: parseFloat(totalVolumeCbm.toFixed(4)),
-        ratePerKg: SEA_EXPRESS.ratePerKg,
-        volumeDivisor: SEA_EXPRESS.volumeDivisor,
-        actualWeightFactor: SEA_EXPRESS.actualWeightFactor,
-        minWeightForFreeDelivery: SEA_EXPRESS.minWeightForFreeDelivery,
-        underweightDeliveryFee: SEA_EXPRESS.underweightDeliveryFee,
-        totalFreight: Math.round(totalFreight),
-        totalDeliveryFee,
-        minimumCharge,
-        applyMinimum,
-        finalFreight: Math.round(finalFreight),
-        remoteAreaRate: deliveryLocationRate,
-        remoteFee,
-        userLevel: userLevelCode,
-        userLevelName,
-        discountRate,
-        isDiscounted: discountRate < 1,
-        finalTotal: Math.round(finalTotal),
-      };
-
-      // 增加使用次數
-      try {
-        const usageSetting = await getSettingByKey("total_usage");
-        const currentUsage = parseInt(String(usageSetting?.value ?? "0")) || 0;
-        await upsertSetting("total_usage", currentUsage + 1, { category: "system" });
-      } catch {}
-
-      const quoteId = await createQuote({ calculationResult, rulesApplied: SEA_EXPRESS });
-      return { success: true, calculationResult, rulesApplied: SEA_EXPRESS, quoteId };
+      const rates = normalizeRateConfig(parseSetting(ratesSetting?.value, DEFAULT_RATES));
+      const calculationResult = buildSeaExpressCalculation(input.items, getPackedUnits(input), rates, deliveryLocationRate, false);
+      return saveSeaExpressQuote(calculationResult, rates.seaExpress);
     }),
 
   // ─── GET quote by ID ───
@@ -443,10 +485,13 @@ export const calculatorRouter = router({
     .input(z.object({
       ratePerKg:                z.number().min(1),
       volumeDivisor:            z.number().min(1),
-      actualWeightFactor:       z.number().min(0),
+      actualWeightFactor:       z.number().min(0).optional(),
       minWeightForFreeDelivery: z.number().min(0),
       underweightDeliveryFee:   z.number().min(0),
       minimumCharge:            z.number().min(0),
+      maxPackedWeight:          z.number().positive().optional(),
+      transferBoardThresholdCai: z.number().min(0).optional(),
+      caiVolumeDivisor:         z.number().positive().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== "admin") throw new TRPCError({ code: "FORBIDDEN", message: "權限不足" });
@@ -473,6 +518,8 @@ export const calculatorRouter = router({
         weightRate: z.number().min(0),
         volumeRate: z.number().min(0),
         color: z.string().optional(),
+        pricingMode: z.enum(["sea_furniture", "sea_express"]).optional(),
+        seaExpress: seaExpressRuleSchema.optional(),
       })),
       categoryOrder: z.array(z.string()).optional(),
       constants: z.object({
@@ -499,7 +546,13 @@ export const calculatorRouter = router({
       const current = normalizeRateConfig(setting?.value);
       const updated = normalizeRateConfig({
         ...current,
-        categories: input.categories,
+        categories: Object.fromEntries(Object.entries(input.categories).map(([key, category]) => [key, {
+          ...current.categories[key],
+          ...category,
+          // 舊管理端省略 mode／rules 時，不得抹掉已確認的海快規則。
+          pricingMode: category.pricingMode ?? current.categories[key]?.pricingMode,
+          seaExpress: category.seaExpress ? { ...current.categories[key]?.seaExpress, ...category.seaExpress } : current.categories[key]?.seaExpress,
+        }])),
         categoryOrder: input.categoryOrder || Object.keys(input.categories),
         constants: {
           ...input.constants,
