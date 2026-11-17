@@ -150,8 +150,20 @@ appApiRouter.delete("/api/v1/me", async (req, res) => {
 appApiRouter.get("/api/v1/packages", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-  const rows = await listPackagesByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
-  ok(res, rows, { page, limit });
+  const noShipment = req.query.noShipment;
+  if (noShipment !== undefined && noShipment !== "true" && noShipment !== "false") {
+    return fail(res, 400, "BAD_REQUEST", "noShipment 須為 true 或 false");
+  }
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const rows = await caller.list({ page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined,
+      quickFilter: req.query.quickFilter as "pending_info" | "ready_to_ship" | undefined,
+      noShipment: noShipment === undefined ? undefined : noShipment === "true" });
+    ok(res, rows, { page, limit });
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "BAD_REQUEST") return fail(res, 400, "BAD_REQUEST", "包裹篩選條件無效");
+    throw error;
+  }
 });
 appApiRouter.get("/api/v1/packages/:id", async (req, res) => {
   const id = Number(req.params.id);

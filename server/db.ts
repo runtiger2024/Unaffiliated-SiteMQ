@@ -256,17 +256,41 @@ export async function getPackageById(id: number) {
   return r[0] ?? null;
 }
 
-export async function listPackagesByUser(userId: number, opts?: { status?: string; page?: number; limit?: number; noShipment?: boolean }) {
-  const db = await getDb(); if (!db) return { data: [], total: 0 };
-  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+export type PackagesByUserListOptions = {
+  status?: string; page?: number; limit?: number; noShipment?: boolean;
+  quickFilter?: "pending_info" | "ready_to_ship";
+};
+
+function packagesByUserWhere(userId: number, opts?: PackagesByUserListOptions) {
   const conds = [eq(packages.userId, userId)];
   if (opts?.status) conds.push(eq(packages.status, opts.status));
   if (opts?.noShipment) conds.push(isNull(packages.shipmentId));
+  if (opts?.quickFilter === "pending_info") {
+    conds.push(eq(packages.status, "PENDING_INFO"), isNull(packages.shipmentId),
+      isNull(packages.sourceOrderId), isNull(packages.sourceOrderItemId));
+  } else if (opts?.quickFilter === "ready_to_ship") {
+    conds.push(inArray(packages.status, ["RECEIVED", "RETURNED"]), isNull(packages.shipmentId));
+  }
+  return and(...conds);
+}
+
+async function queryPackagesByUser(db: NonNullable<Awaited<ReturnType<typeof getDb>>>, userId: number, opts?: PackagesByUserListOptions) {
+  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
+  // The same complete WHERE drives rows and total, before LIMIT/OFFSET.
+  const where = packagesByUserWhere(userId, opts);
   const [data, tot] = await Promise.all([
-    db.select().from(packages).where(and(...conds)).orderBy(desc(packages.createdAt)).limit(limit).offset((page - 1) * limit),
-    db.select({ count: count() }).from(packages).where(and(...conds)),
+    db.select().from(packages).where(where).orderBy(desc(packages.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select({ count: count() }).from(packages).where(where),
   ]);
   return { data, total: tot[0]?.count ?? 0 };
+}
+
+// Injection-only offline seam: never obtains a pool or reads a connection URL.
+export const packageListTestHelpers = { where: packagesByUserWhere, query: queryPackagesByUser };
+
+export async function listPackagesByUser(userId: number, opts?: PackagesByUserListOptions) {
+  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  return queryPackagesByUser(db, userId, opts);
 }
 
 export async function listAllPackages(opts: { page: number; limit: number; status?: string; search?: string }) {

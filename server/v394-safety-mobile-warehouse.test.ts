@@ -9,7 +9,7 @@ const m = vi.hoisted(() => {
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => m);
 vi.mock("/home/ubuntu/piggy-code-review/server/_core/sdk.ts", () => ({ sdk: { authenticateRequest: () => { throw new Error("AUTH_PROVIDER_FORBIDDEN"); } } }));
 vi.mock("/home/ubuntu/piggy-code-review/server/_core/appJwt.ts", () => ({ verifyAppAccessToken: () => { throw new Error("AUTH_PROVIDER_FORBIDDEN"); } }));
-vi.mock("/home/ubuntu/piggy-code-review/server/routers/packages.ts", () => ({ packagesRouter: {} }));
+// Execute real packages.list caller/schema; the exact db.ts mock above remains fail-closed.
 vi.mock("/home/ubuntu/piggy-code-review/server/routers/recipients.ts", () => ({ recipientsRouter: {} }));
 vi.mock("/home/ubuntu/piggy-code-review/server/routers/wallet.ts", () => ({ walletRouter: {} }));
 vi.mock("/home/ubuntu/piggy-code-review/server/linePush.ts", () => ({ sendLinePush: () => { throw new Error("LINE_FORBIDDEN"); }, writePushLog: () => { throw new Error("LINE_FORBIDDEN"); }, getSiteUrl: () => { throw new Error("LINE_FORBIDDEN"); } }));

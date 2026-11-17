@@ -1,5 +1,6 @@
 import { useLanguage } from "@/contexts/LanguageContext";
 import { packagePhotoCandidates, httpProductUrl } from "@/lib/packagePhotoDisplay";
+import { PACKAGE_QUICK_FILTERS, applyPackageQuickFilter, isPackageReadyToShip, visiblePackageSelection, toggleVisiblePackageSelection, invalidShipmentSelection, snapshotPackageShipmentSelection, type PackageShipmentSelectionSnapshot, type PackageQuickFilter } from "@/lib/packageQuickFilter";
 import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
 import { useSearch } from "wouter";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
@@ -18,7 +19,7 @@ import {
   Package, Plus, Loader2, Trash2, Edit, AlertTriangle, Weight, Ruler, Eye, ExternalLink, Boxes,
   Search, CheckCircle2, PackageSearch, Image as ImageIcon, Truck,
 } from "lucide-react";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { PrealertSteps } from "@/components/PrealertSteps";
 import { MeasurementGuide } from "@/components/MeasurementGuide";
@@ -41,11 +42,16 @@ export default function Packages() {
 function PackagesContent() {
   const { t } = useLanguage();
   const billingCategoryLabel = useBillingCategoryLabel();
-  const [page, setPage] = useState(1);
+  const [listInput, setListInput] = useState<{ page: number; limit: number; status?: string; quickFilter?: PackageQuickFilter }>({ page: 1, limit: 20 });
+  const { page, status: statusFilter, quickFilter } = listInput;
+  const setPage = (page: number) => setListInput(prev => ({ ...prev, page }));
+  const switchQuickFilter = (value: PackageQuickFilter | undefined) => setListInput(prev => applyPackageQuickFilter(prev, value));
+  const switchStatus = (status: string | undefined) => setListInput(prev => ({ ...prev, status, quickFilter: undefined, page: 1 }));
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
   const [showShipmentWizard, setShowShipmentWizard] = useState(false);
   const [pendingShipmentPkgIds, setPendingShipmentPkgIds] = useState<number[]>([]);
+  const [pendingShipmentSnapshots, setPendingShipmentSnapshots] = useState<PackageShipmentSelectionSnapshot[]>([]);
   // Fetch disclaimer clauses from backend
   const { data: disclaimerData, isLoading: disclaimerLoading } = trpc.public.getDisclaimer.useQuery();
   const disclaimerClauses = disclaimerData?.clauses ?? [
@@ -56,7 +62,6 @@ function PackagesContent() {
     { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
     { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
   ];
-  const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [showCreate, setShowCreate] = useState(false);
   const search = useSearch();
   useEffect(() => {
@@ -70,14 +75,19 @@ function PackagesContent() {
   const [viewPkg, setViewPkg] = useState<any>(null);
   const [productImages, setProductImages] = useState<string[]>([]);
   const [showClaim, setShowClaim] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedSnapshots, setSelectedSnapshots] = useState<Map<number, PackageShipmentSelectionSnapshot>>(new Map());
+  const selectedIds = useMemo(() => new Set(selectedSnapshots.keys()), [selectedSnapshots]);
   const [claimInfoPkg, setClaimInfoPkg] = useState<any>(null);
   const [claimInfoForm, setClaimInfoForm] = useState<{ productName: string; quantity: string; productUrl: string; productImages: string[]; modelNumber: string; spec: string; billingCategory: "general" | "special_a" | "special_b" | "special_c" | "special_equipment"; note: string }>({ productName: "", quantity: "1", productUrl: "", productImages: [], modelNumber: "", spec: "", billingCategory: "general", note: "" });
   // Edit product images for RECEIVED packages
   const [editProductImages, setEditProductImages] = useState<string[]>([]);
 
   const utils = trpc.useUtils();
-  const { data, isLoading, isError, refetch } = trpc.packages.list.useQuery({ page, limit: 20, status: statusFilter });
+  // Each filter/page has its own query key. Never show a previous key's placeholder rows/total.
+  const { data, isLoading, isError, refetch } = trpc.packages.list.useQuery(listInput, { placeholderData: () => undefined, trpc: { abortOnUnmount: true } });
+  const [validatingSelection, setValidatingSelection] = useState(false);
+  const validationSequence = useRef(0);
+  const validationBusy = useRef(false);
   const warehouseQuery = trpc.warehouses.list.useQuery(undefined, { enabled: showCreate, retry: false });
   const memberQuery = trpc.auth.me.useQuery(undefined, { enabled: showCreate });
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
@@ -166,34 +176,82 @@ function PackagesContent() {
 
   // Selectable items: RECEIVED or RETURNED packages without shipmentId
   const selectableItems = useMemo(() =>
-    items.filter((pkg: any) => (pkg.status === "RECEIVED" || pkg.status === "RETURNED") && !pkg.shipmentId),
+    items.filter(isPackageReadyToShip),
     [items]
   );
+  const selectableIds = selectableItems.map(pkg => pkg.id);
+  const pageSelection = visiblePackageSelection(selectedIds, selectableIds);
 
   const toggleSelect = (id: number) => {
-    setSelectedIds(prev => {
-      const next = new Set(prev);
+    if (validationBusy.current) return;
+    setSelectedSnapshots(prev => {
+      const next = new Map(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else {
+        const pkg = selectableItems.find(pkg => pkg.id === id);
+        if (pkg) next.set(id, snapshotPackageShipmentSelection(pkg));
+      }
       return next;
     });
   };
 
   const toggleSelectAll = () => {
-    if (selectedIds.size === selectableItems.length && selectableItems.length > 0) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(selectableItems.map((p: any) => p.id)));
+    if (validationBusy.current) return;
+    setSelectedSnapshots(prev => {
+      const ids = toggleVisiblePackageSelection(new Set(prev.keys()), selectableIds);
+      const next = new Map(prev);
+      for (const id of Array.from(prev.keys())) if (!ids.has(id)) next.delete(id);
+      for (const pkg of selectableItems) if (ids.has(pkg.id) && !next.has(pkg.id)) next.set(pkg.id, snapshotPackageShipmentSelection(pkg));
+      return next;
+    });
+  };
+
+  const cancelSelectionValidation = () => {
+    validationSequence.current += 1;
+    validationBusy.current = false;
+    setValidatingSelection(false);
+  };
+  useEffect(() => () => { validationSequence.current += 1; }, []);
+
+  const validateSelection = async (ids: number[], snapshots: readonly PackageShipmentSelectionSnapshot[]) => {
+    if (validationBusy.current) return false;
+    const sequence = ++validationSequence.current;
+    validationBusy.current = true;
+    setValidatingSelection(true);
+    try {
+      // getById enforces ctx.user.id; fetch with staleTime 0 rechecks hidden pages too.
+      const rows: Awaited<ReturnType<typeof utils.packages.getById.fetch>>[] = [];
+      for (let start = 0; start < ids.length; start += 5) {
+        rows.push(...await Promise.all(ids.slice(start, start + 5).map(id => utils.packages.getById.fetch({ id }, { staleTime: 0 }))));
+        if (sequence !== validationSequence.current) return false;
+      }
+      const invalidIds = invalidShipmentSelection(ids, rows, snapshots);
+      if (invalidIds.length) {
+        toast.error(`包裹 ${invalidIds.join("、")} 已不可集運或所屬倉庫已更新，請取消這些勾選並重新確認後再試。其餘勾選已保留。`);
+        return false;
+      }
+      return true;
+    } catch {
+      if (sequence === validationSequence.current) toast.error("無法確認所選包裹的最新狀態，請重試。勾選已保留，尚未提交。 ");
+      return false;
+    } finally {
+      if (sequence === validationSequence.current) {
+        validationBusy.current = false;
+        setValidatingSelection(false);
+      }
     }
   };
 
-  const handleApplyShipment = () => {
+  const handleApplyShipment = async () => {
     if (selectedIds.size === 0) {
       toast.error("請先勾選要集運的包裹");
       return;
     }
-    // Open disclaimer dialog in this page directly
-    setPendingShipmentPkgIds(Array.from(selectedIds));
+    const ids = Array.from(selectedIds);
+    const snapshots = Array.from(selectedSnapshots.values());
+    if (!await validateSelection(ids, snapshots)) return;
+    setPendingShipmentPkgIds(ids);
+    setPendingShipmentSnapshots(snapshots);
     setShowDisclaimer(true);
   };
 
@@ -281,36 +339,56 @@ function PackagesContent() {
       </div>
 
       {/* Filters */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>
-          全部{!statusFilter && !isError && !isLoading ? ` (${total})` : ""}
-        </Button>
-        {Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => (
-          <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
-        ))}
-      </div>
+      <section aria-label="包裹快速篩選" className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-3">
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="全部包裹、待補件或可集運">
+          {PACKAGE_QUICK_FILTERS.map(filter => (
+            <Button key={filter.label} variant={!statusFilter && quickFilter === filter.value ? "default" : "outline"} aria-pressed={!statusFilter && quickFilter === filter.value} className="min-h-12 font-semibold" onClick={() => switchQuickFilter(filter.value)}>
+              {filter.label}
+            </Button>
+          ))}
+        </div>
+        <p className="text-sm text-muted-foreground" aria-live="polite">
+          {statusFilter ? PACKAGE_STATUS_MAP[statusFilter]?.label : PACKAGE_QUICK_FILTERS.find(filter => filter.value === quickFilter)?.description}
+          {!isError && !isLoading ? `・共 ${total} 個包裹` : ""}
+        </p>
+      </section>
+      <details className="space-y-2">
+        <summary className="cursor-pointer text-sm text-muted-foreground min-h-10 flex items-center">依狀態篩選{statusFilter ? `：${PACKAGE_STATUS_MAP[statusFilter]?.label ?? statusFilter}` : ""}</summary>
+        <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="包裹狀態篩選">
+          {Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => (
+            <Button key={key} variant={statusFilter === key ? "default" : "outline"} aria-pressed={statusFilter === key} size="sm" onClick={() => switchStatus(key)}>{label}</Button>
+          ))}
+        </div>
+      </details>
 
       {/* Batch Action Bar */}
-      {selectableItems.length > 0 && (
-        <div className="flex items-center gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg">
+      {(selectableItems.length > 0 || selectedIds.size > 0) && (
+        <div className="flex items-center gap-3 flex-wrap p-3 bg-primary/5 border border-primary/20 rounded-lg">
           <Checkbox
-            checked={selectedIds.size === selectableItems.length && selectableItems.length > 0}
+            aria-label="勾選或取消本頁可集運包裹"
+            checked={pageSelection.checked}
+            disabled={!selectableItems.length || validatingSelection}
             onCheckedChange={toggleSelectAll}
           />
           <span className="text-sm text-muted-foreground">
             {selectedIds.size > 0
-              ? `已選 ${selectedIds.size} 個已入庫包裹`
-              : `${selectableItems.length} 個已入庫包裹可集運`}
+              ? `已選 ${selectedIds.size} 個包裹（含其他頁／篩選；本頁 ${pageSelection.count} 個）`
+              : `本頁 ${selectableItems.length} 個包裹可集運`}
           </span>
+          {selectedIds.size > 0 && <Button variant="ghost" size="sm" disabled={validatingSelection} onClick={() => setSelectedSnapshots(new Map())}>取消所有勾選</Button>}
           <Button
             size="sm"
             onClick={handleApplyShipment}
-            disabled={selectedIds.size === 0}
+            disabled={selectedIds.size === 0 || validatingSelection}
             className="gap-1 ml-auto"
           >
-            <Truck className="h-4 w-4" />
+            {validatingSelection ? <Loader2 className="h-4 w-4 animate-spin" /> : <Truck className="h-4 w-4" />}
             申請集運 ({selectedIds.size})
           </Button>
+          {selectedIds.size > pageSelection.count && <div className="w-full flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
+            <span>其他頁／篩選的勾選：</span>
+            {Array.from(selectedIds).filter(id => !selectableIds.includes(id)).map(id => <Button key={id} variant="outline" size="sm" disabled={validatingSelection} aria-label={`取消勾選包裹 ${id}`} onClick={() => toggleSelect(id)}>#{id} ×</Button>)}
+          </div>}
         </div>
       )}
 
@@ -322,7 +400,7 @@ function PackagesContent() {
       ) : items.length > 0 ? (
         <div className="space-y-3">
           {items.map((pkg: any) => {
-            const isSelectable = (pkg.status === "RECEIVED" || pkg.status === "RETURNED") && !pkg.shipmentId;
+            const isSelectable = isPackageReadyToShip(pkg);
             const isSelected = selectedIds.has(pkg.id);
             return (
               <Card key={pkg.id} className={`hover:shadow-sm transition-all ${isSelected ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}>
@@ -333,6 +411,8 @@ function PackagesContent() {
                       <div className="pt-1 shrink-0">
                         <Checkbox
                           checked={isSelected}
+                          aria-label={`勾選包裹 ${pkg.trackingNumber || pkg.id}`}
+                          disabled={validatingSelection}
                           onCheckedChange={() => toggleSelect(pkg.id)}
                         />
                       </div>
@@ -440,14 +520,14 @@ function PackagesContent() {
       ) : (
         <div className="text-center py-12 space-y-3">
           <PackagePhoto candidates={[]} className="w-48 mx-auto" />
-          <p>{statusFilter ? "目前篩選沒有符合的包裹" : "目前沒有包裹紀錄"}</p>
-          <p className="text-sm text-muted-foreground">{statusFilter ? "可切換全部包裹，查看其他紀錄。" : "預報後，包裹到倉時會通知您。"}</p>
-          <div className="flex gap-3 justify-center">{statusFilter ? <Button variant="outline" onClick={() => { setStatusFilter(undefined); setPage(1); }}>顯示全部包裹</Button> : <><Button onClick={() => setShowCreate(true)}>預報新包裹</Button><Button variant="outline" onClick={() => setShowClaim(true)}>認領包裹</Button></>}</div>
+          <p>{statusFilter || quickFilter ? "目前篩選沒有符合的包裹" : "目前沒有包裹紀錄"}</p>
+          <p className="text-sm text-muted-foreground">{statusFilter || quickFilter ? "可切換全部包裹，查看其他紀錄。" : "預報後，包裹到倉時會通知您。"}</p>
+          <div className="flex gap-3 justify-center">{statusFilter || quickFilter ? <Button variant="outline" onClick={() => switchQuickFilter(undefined)}>顯示全部包裹</Button> : <><Button onClick={() => setShowCreate(true)}>預報新包裹</Button><Button variant="outline" onClick={() => setShowClaim(true)}>認領包裹</Button></>}</div>
         </div>
       )}
 
       {/* Disclaimer Dialog for Shipment */}
-      <Dialog open={showDisclaimer} onOpenChange={(o) => { setShowDisclaimer(o); if (!o) setDisclaimerAgreed(false); }}>
+      <Dialog open={showDisclaimer} onOpenChange={(o) => { setShowDisclaimer(o); if (!o) { setDisclaimerAgreed(false); cancelSelectionValidation(); } }}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-amber-600">
@@ -478,12 +558,15 @@ function PackagesContent() {
             </label>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); }}>{t("取消")}</Button>
+            <Button variant="outline" onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); cancelSelectionValidation(); }}>{t("取消")}</Button>
             <Button
-              disabled={!disclaimerAgreed}
-              onClick={() => { setShowDisclaimer(false); setDisclaimerAgreed(false); setShowShipmentWizard(true); }}
+              disabled={!disclaimerAgreed || validatingSelection}
+              onClick={async () => {
+                if (!await validateSelection(pendingShipmentPkgIds, pendingShipmentSnapshots)) return;
+                setShowDisclaimer(false); setDisclaimerAgreed(false); setShowShipmentWizard(true);
+              }}
             >
-              同意並繼續
+              {validatingSelection ? "正在確認包裹…" : "同意並繼續"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -499,7 +582,7 @@ function PackagesContent() {
           <DialogTitle className="sr-only">建立集運單</DialogTitle>
           <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
           <CreateShipmentWizard
-            onClose={() => { setShowShipmentWizard(false); setPendingShipmentPkgIds([]); setSelectedIds(new Set()); }}
+            onClose={() => { setShowShipmentWizard(false); setPendingShipmentPkgIds([]); }}
             initialPackageIds={pendingShipmentPkgIds}
             disclaimerAgreedByUser={true}
           />

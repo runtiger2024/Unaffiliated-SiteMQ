@@ -12,6 +12,7 @@ import * as packagePhotos from "../client/src/components/PackagePhoto";
 import * as photoDisplay from "../client/src/lib/packagePhotoDisplay";
 import * as statusMaps from "../client/src/lib/statusMaps";
 import * as format from "../client/src/lib/format";
+import * as packageQuickFilter from "../client/src/lib/packageQuickFilter";
 import type { TrpcContext } from "./_core/context";
 import { DEFAULT_SEA_EXPRESS_RULES, resolveSeaExpressRules } from "../shared/seaExpress";
 import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, seaExpressResultLines, type PackedUnitDraft, type QuoteCategory } from "../client/src/lib/seaExpressQuoteUi";
@@ -71,6 +72,15 @@ function units(drafts = [measuredDraft()], categoryRoute = true) {
 }
 const texts = () => state.pdfText.mock.calls.flatMap(call => Array.isArray(call[0]) ? call[0] : [call[0]]).join("\n");
 const jsxRuntime = { jsx: (type: unknown, props: any) => ({ type, props }), jsxs: (type: unknown, props: any) => ({ type, props }) };
+// Keep the real hub and its event closures, but execute its hooks under React's SSR dispatcher.
+// Initial render/navigation is this legacy scope; feedback lifecycle has dedicated V401 coverage.
+function renderHomeServiceHub(props: Parameters<typeof HomeServiceHub>[0]) {
+  let hub: ReturnType<typeof HomeServiceHub> | undefined;
+  function Harness() { hub = HomeServiceHub(props); return hub; }
+  renderToStaticMarkup(createElement(Harness));
+  if (!hub) throw new Error("LEGACY_HOME_HUB_NOT_RENDERED");
+  return hub;
+}
 // Real destination TSX and event closures; only external RPC/upload and host UI are exact mocks.
 function prealertDialogHarness() {
   let cursor = 0;
@@ -78,6 +88,7 @@ function prealertDialogHarness() {
   const effects: Array<() => void> = [];
   const hooks = {
     useState(initial: any) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === "function" ? initial() : initial; return [values[i], (next: any) => { values[i] = typeof next === "function" ? next(values[i]) : next; }]; },
+    useRef(initial: any) { const i = cursor++; if (!(i in values)) values[i] = { current: initial }; return values[i]; },
     useMemo: (fn: () => unknown) => fn(), useEffect: (fn: () => void) => effects.push(fn),
   };
   const create = vi.fn(); const error = vi.fn();
@@ -88,6 +99,7 @@ function prealertDialogHarness() {
   const imports: Record<string, unknown> = {
     react: hooks, "react/jsx-runtime": jsxRuntime, wouter: { useSearch: () => "?prealert=1&keep=fixture" }, "lucide-react": icons,
     "@/contexts/LanguageContext": { useLanguage: () => ({ t: (value: string) => value }) },
+    "@/lib/packageQuickFilter": packageQuickFilter,
     "@/lib/packagePhotoDisplay": photoDisplay, "@/components/PackagePhoto": packagePhotos,
     "@/components/UserDashboardLayout": { default: "main" }, "@/components/WarehousePicker": { WarehousePicker },
     "@/components/ui/card": hostUi, "@/components/ui/button": hostUi, "@/components/ui/input": hostUi, "@/components/ui/label": hostUi, "@/components/ui/dialog": hostUi, "@/components/ui/textarea": hostUi, "@/components/ui/checkbox": hostUi, "@/components/ui/select": hostUi,
@@ -241,7 +253,7 @@ describe("V398 real UI and dynamic Chinese text", () => {
     expect(home).not.toContain("未滿 11kg");
     // Real Home hub now opens the existing destination dialog, never source-incomplete writes.
     const navigate = vi.fn();
-    const hub = HomeServiceHub({ mallEnabled: false, onMemberAction: navigate, onCalculate: vi.fn(), onMall: vi.fn() });
+    const hub = renderHomeServiceHub({ mallEnabled: false, onMemberAction: navigate, onCalculate: vi.fn(), onMall: vi.fn() });
     const reactNodes = (node: any): any[] => node == null ? [] : Array.isArray(node) ? node.flatMap(reactNodes) : node.props ? [node, ...reactNodes(node.props.children)] : [];
     const prealert = reactNodes(hub).find(node => node.type === "button" && node.props["aria-label"] === "包裹預報");
     expect(prealert).toBeTruthy(); prealert.props.onClick();

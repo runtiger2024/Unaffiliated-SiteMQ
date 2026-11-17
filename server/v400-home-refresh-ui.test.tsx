@@ -40,9 +40,9 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
     return module.exports;
   }
   const refreshAdapter = load("client/src/lib/homeMetricsRefresh.ts", { "@shared/homeMetricsRefresh": refreshCore });
-  const hub = load("client/src/components/v399HomeHub.tsx", { react: hooks, "lucide-react": icons, "@shared/brandVisuals": brand, "@/lib/trpc": { trpc: trpcNode() }, "@/lib/homeMemberMetrics": { loadHomeMemberMetrics: metrics }, "@/lib/homeMetricsRefresh": refreshAdapter });
+  const hub = load("client/src/components/v399HomeHub.tsx", { react: hooks, "react-dom": { flushSync: (fn: () => void) => fn() }, "lucide-react": icons, "@shared/brandVisuals": brand, "@/lib/trpc": { trpc: trpcNode() }, "@/lib/homeMemberMetrics": { loadHomeMemberMetrics: metrics }, "@/lib/homeMetricsRefresh": refreshAdapter });
   const home = load("client/src/pages/Home.tsx", {
-    react: hooks, "@/_core/hooks/useAuth": { useAuth: () => auth }, "@/lib/trpc": { trpc: trpcNode() }, "@/components/SEOHead": { default: () => null },
+    react: hooks, "react-dom": { flushSync: (fn: () => void) => fn() }, "@/_core/hooks/useAuth": { useAuth: () => auth }, "@/lib/trpc": { trpc: trpcNode() }, "@/components/SEOHead": { default: () => null },
     "@/components/ui/button": ui, "@/components/ui/card": ui, "@/components/ui/input": ui, "@/components/ui/label": ui, "@/components/ui/select": ui,
     "@/const": { getLoginUrl: () => "/?showLogin=1" }, wouter: { useLocation: () => ["/", navigate] }, sonner: { toast: { info, error: vi.fn() } }, "lucide-react": icons,
     "@/components/RemoteAreaBadge": { RemoteAreaBadge: "div" }, "@/components/LanguageSwitcher": { LanguageSwitcher: "div" }, "@/contexts/LanguageContext": { useLanguage: () => ({ t: (value: string) => value }) },

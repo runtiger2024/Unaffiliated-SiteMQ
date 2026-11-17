@@ -4145,3 +4145,26 @@ V400最後驗收：網站89檔2,253過／既有PG1 skip；App75檔942過；Web/A
 本次不含管理端OTA、設定寫入、migration、binary／商店提交、Cron或付費資源。
 
 V400正式發布完成：功能69c86919／Render live、5路由56assets／5品牌圖／8非usage設定及原公告schema完整保全；公開0.1.0與0.1.1各iOS＋Android四production OTA實際channel manifest及遠端HBC逐位一致、105／106來源還原通過。最新應用error及最後文件checkpoint的doc-only部署收據保存repo外；真照片上傳／訂單／付款／發票／native實機未作驗收。
+
+## V401 快速篩選、列表下拉更新與首頁轉場（2026-11-17）
+
+使用者22:36要求開始實作三項操作優化；本批先本機驗收，不沿用V400授權發布、不寫正式設定、不做migration、binary、管理端OTA或Cron。篩選／刷新／轉場是讀取與展示，不產生新的預報／集運操作或管理端通知；原勾選同倉合併及新操作通知流程保留。
+
+- [x] 網站包裹列表上方明確全部／待補件／可集運標籤，條件在SQL分頁／總數前套用且限本人
+- [x] App快速標籤與後端語意一致，切換重設頁碼但保留可再次核對的合併打包選取
+- [x] 兩手機列表下拉更新保留當前篩選／畫面、核對有效選取、成功或失敗皆停止指示
+- [x] 拒絕刷新／分頁重疊，帳號／篩選／卸載遲回不得覆蓋新資料；空短列表可下拉
+- [x] 首頁六入口輕量點擊載入回饋，即時導真頁、不新增延遲／假進度／重複導頁；減少動態模式相容
+- [x] 保留V400燈箱、V399公告與V398海快／金流／倉庫／商城來源及既有合併打包守衛
+- [x] 網站／App離線Vitest、TypeScript、production build與雙runtime四Hermes、API全攔截真UI驗收
+- [x] 更新文件與本批todo、保存不推送本機checkpoint，證明管理端／schema／核心費率沒有漂移
+
+### V401 正式發布（2026-11-17 23:53:25授權）
+- [ ] 保存V401功能checkpoint、確認既有Render確切commit live與production健康
+- [ ] 正式GET-only核對新快篩／首頁回饋／原燈箱資產及海快／偏遠／公告／商城／有效倉hash保全
+- [ ] 公開runtime0.1.0 iOS＋Android production OTA發布並遠端manifest／Hermes逐位核對
+- [ ] 公開runtime0.1.1 iOS＋Android production OTA發布並遠端manifest／Hermes逐位核對
+- [ ] 最後唯一active production分支、106／107來源及app.json精確還原、API應用error核對
+- [ ] 回寫正式結果文件與本批todo、保存最後文件checkpoint並確認doc-only Render若觸發的live／metadata／健康
+- [ ] iOS／Android營運實機下拉手勢與極慢網路驗收由使用者確認
+本次不含管理端OTA、設定寫入、migration、binary／商店提交、Cron或付費資源。
