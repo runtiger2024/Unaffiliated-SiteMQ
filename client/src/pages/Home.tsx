@@ -32,6 +32,12 @@ import { SeaExpressPackingFields } from "@/components/SeaExpressPackingFields";
 import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
 import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
 
+import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
+import { HomeServiceHub, HomeMemberPanel } from "@/components/v399HomeHub";
+import { HomeAnnouncement } from "@/components/HomeAnnouncement";
+import { MeasurementGuide } from "@/components/MeasurementGuide";
+import { seaRateDisplay } from "@/lib/seaRateDisplay";
+
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 const IOS_APP_DOWNLOAD_URL = "https://reurl.cc/yWOykl";
 const ANDROID_APP_DOWNLOAD_URL = "https://reurl.cc/DYx1mN";
@@ -373,6 +379,8 @@ function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [showDownloadDialog, setShowDownloadDialog] = useState(false);
   const { t } = useLanguage();
+  const { data: mallConfig } = trpc.mall.config.useQuery();
+  const openMall = () => mallConfig?.enabled === true ? setLocation("/mall") : toast.info("商城暫未開放，您仍可於會員中心查看既有採購訂單。");
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const furnitureEnabled = (() => {
     try {
@@ -406,9 +414,9 @@ function Navbar() {
         </a>
         <div className="hidden md:flex items-center gap-5 text-sm">
           <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">{t("運費試算")}</button>
-          <button onClick={() => setLocation("/mall")} className="text-muted-foreground hover:text-foreground transition-colors">採購商城</button>
-          <button onClick={() => setLocation("/dashboard")} className="text-muted-foreground hover:text-foreground transition-colors">{t("會員中心")}</button>
-          {furnitureEnabled && <button onClick={() => setLocation("/dashboard/furniture")} className="text-muted-foreground hover:text-foreground transition-colors">{t("傢俱代採")}</button>}
+          <button onClick={openMall} className="text-muted-foreground hover:text-foreground transition-colors">採購商城</button>
+          <button onClick={() => isAuthenticated ? setLocation("/dashboard") : setShowLoginDialog(true)} className="text-muted-foreground hover:text-foreground transition-colors">{t("會員中心")}</button>
+          {furnitureEnabled && <button onClick={() => isAuthenticated ? setLocation("/dashboard/furniture") : setShowLoginDialog(true)} className="text-muted-foreground hover:text-foreground transition-colors">{t("傢俱代採")}</button>}
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitcher variant="compact" />
@@ -430,9 +438,9 @@ function Navbar() {
       {mobileOpen && (
         <div className="md:hidden border-t bg-background px-4 py-3 space-y-2">
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("運費試算")}</button>
-          <button onClick={() => { setLocation("/mall"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">採購商城</button>
-          <button onClick={() => { setLocation("/dashboard"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("會員中心")}</button>
-          {furnitureEnabled && <button onClick={() => { setLocation("/dashboard/furniture"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>}
+          <button onClick={() => { openMall(); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">採購商城</button>
+          <button onClick={() => { if (isAuthenticated) setLocation("/dashboard"); else setShowLoginDialog(true); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("會員中心")}</button>
+          {furnitureEnabled && <button onClick={() => { if (isAuthenticated) setLocation("/dashboard/furniture"); else setShowLoginDialog(true); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>}
           <button onClick={() => { setMobileOpen(false); setShowDownloadDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">下載 App</button>
           {!isAuthenticated && (
             <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">{t("會員登入")}</button>
@@ -525,73 +533,26 @@ function getCatColor(key: string, cat: CategoryRate) {
   return DYNAMIC_COLORS[colorKey] || DEFAULT_COLOR;
 }
 
-function RateTable({ categories, categoryOrder, seaRules }: { categories: Record<string, CategoryRate>; categoryOrder: string[]; seaRules: Partial<import("@shared/seaExpress").SeaExpressRules> }) {
-  const { t } = useLanguage();
-  const [expanded, setExpanded] = useState(true);
-  const orderedKeys = categoryOrder.length > 0 ? categoryOrder.filter(k => k in categories) : Object.keys(categories);
-  return (
-    <div className="rounded-xl border border-border/60 bg-card shadow-sm overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30">
-        <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Tags className="h-4 w-4 text-primary" />
-          </div>
-          <div>
-            <h3 className="font-bold text-sm">收費標準</h3>
-            <p className="text-[10px] text-muted-foreground">重量費 vs 材積費，取較高者</p>
-          </div>
-        </div>
-        <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} className="gap-1 text-xs h-7">
-          {expanded ? "收起" : "展開"} {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-        </Button>
-      </div>
-      {expanded && (
-        <div className="p-4 space-y-3">
-          {/* Category cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {orderedKeys.map((key, idx) => {
-              const cat = categories[key];
-              if (!cat) return null;
-              const colors = getCatColor(key, cat);
-              return (
-                <div key={key} className={`rounded-lg border p-3 ${colors.bg} ${colors.border}`}>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-1.5">
-                      <div className={`w-2 h-2 rounded-full ${colors.dot}`} />
-                      <span className={`text-xs font-bold ${colors.text}`}>{cat.name}</span>
-                    </div>
-                    <span className="text-[10px] text-muted-foreground bg-background/60 px-1.5 py-0.5 rounded">類別 {idx + 1}</span>
-                  </div>
-                  {cat.description && (
-                    <p className="text-[10px] text-muted-foreground mb-2 leading-relaxed line-clamp-2">{cat.description}</p>
-                  )}
-                  <div className="flex gap-2">
-                    <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
-                      <div className="text-[9px] text-muted-foreground">{t("重量")}</div>
-                      <div className={`text-sm font-bold font-mono ${colors.text}`}>${cat.weightRate}<span className="text-[9px] font-normal">/kg</span></div>
-                    </div>
-                    <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
-                      <div className="text-[9px] text-muted-foreground">{isSeaExpressCategory(cat) ? "海快計費" : "材積"}</div>
-                      <div className={`text-sm font-bold font-mono ${colors.text}`}>{isSeaExpressCategory(cat) ? "取較高重量" : <>{`$${cat.volumeRate}`}<span className="text-[9px] font-normal">/材</span></>}</div>
-                    </div>
-                  </div>
-                  {isSeaExpressCategory(cat) && <div className="mt-2 space-y-1 text-xs leading-5">{seaExpressRuleLines(resolveSeaExpressRules(seaRules, cat), cat.weightRate).map(line => <p key={line}>{line}</p>)}</div>}
-                </div>
-              );
-            })}
-          </div>
-          {/* Notes */}
-          <div className="bg-muted/40 rounded-lg p-3 text-xs text-muted-foreground space-y-1.5">
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>運費以「重量費」和「材積費」兩者取較高者計費。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>材積計算：長(cm) x 寬(cm) x 高(cm) / 28,317 = 材數。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>1 CBM (立方米) ≈ 35.3 材。</span></div>
-            <div className="flex items-start gap-1.5"><Info className="h-3.5 w-3.5 flex-shrink-0 mt-0.5 text-primary" /><span>家具海運整筆訂單設有單筆低消，超長費及超重費各僅收取一次；海快依明確海快規則，不套家具附加費。</span></div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, constants }: { categories: Record<string, CategoryRate>; categoryOrder: string[]; seaRules: Partial<import("@shared/seaExpress").SeaExpressRules> & { enabled?: boolean }; minimumCharge?: number; constants?: Record<string, unknown> }) {
+  const [expanded, setExpanded] = useState(false);
+  const orderedKeys = Array.from(new Set([...categoryOrder, ...Object.keys(categories)])).filter(k => k in categories);
+  const display = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value.toLocaleString("zh-TW") : "待確認";
+  return <section className="overflow-hidden rounded-2xl border bg-white shadow-sm" aria-label="收費標準">
+    <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left"><span className="flex items-center gap-2 font-bold"><Tags className="h-5 w-5 text-primary" />收費標準</span><span className="text-sm text-muted-foreground">{expanded ? "收起" : "查看分類費率"}</span></button>
+    {expanded && <div className="space-y-3 border-t p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{orderedKeys.map(key => {
+      const cat = categories[key]; const colors = getCatColor(key, cat); const express = isSeaExpressCategory(cat);
+      let rules: import("@shared/seaExpress").SeaExpressRules | null = null;
+      try { if (express && seaRules.enabled === true) rules = resolveSeaExpressRules(seaRules, cat); } catch { /* Invalid settings are not replaced by invented values. */ }
+      return <article key={key} className={`rounded-xl border p-4 ${colors.bg} ${colors.border}`}>
+        <h3 className={`font-bold ${colors.text}`}>{cat.name}</h3>
+        {!express && cat.description ? <p className="mt-1 text-sm leading-6 text-muted-foreground">{cat.description}</p> : null}
+        {express ? rules ? <>
+          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱 cm ÷ {display(rules.volumeDivisor)} 換算 kg；每個終包實重上限 {display(rules.maxPackedWeight)} kg。</p><p>實重低於 {display(rules.minWeightForFreeDelivery)} kg 加 NT$ {display(rules.underweightDeliveryFee)}；海快整筆低消 NT$ {display(minimumCharge)}。</p></div>
+          <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => <p key={line}>{line}</p>)}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge }).summary}</p><p>海快整筆最低運費：NT$ {display(minimumCharge)}，不套家具低消。</p></div></details>
+        </> : <p className="mt-3 text-sm text-muted-foreground">{seaRules.enabled !== true ? "海快方案暫未開放，請聯絡客服確認。" : "費率規則待確認，請聯絡客服。"}</p> : <div className="mt-3 grid grid-cols-2 gap-2 text-sm"><p>重量 NT$ {display(cat.weightRate)}/kg</p><p>材積 NT$ {display(cat.volumeRate)}/材</p></div>}
+      </article>;
+    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具每個分箱的重量費與材積費取較高者；不與海快終包規則混用。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p>家具整筆最低運費 NT$ {display(constants?.MINIMUM_CHARGE)}；超長費及超重費各僅收取一次，詳細級距以試算明細為準。</p></div></details></div>}
+  </section>;
 }
 
 // ─── Item Input Card ───
@@ -710,14 +671,12 @@ function ItemInput({
 }
 
 // ─── Results Display ───
-function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = () => true }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean }) {
+export function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = () => true }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean }) {
   const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [isExporting, setIsExporting] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
-  const [isForecastLoading, setIsForecastLoading] = useState(false);
-  const batchCreateMutation = trpc.packages.batchCreate.useMutation();
 
   const handleExportPdf = async () => {
     if (!isQuoteCurrent()) return;
@@ -735,34 +694,14 @@ function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = (
     }
   };
 
-  const handleForecast = async () => {
+  const handleForecast = () => {
+    if (!isQuoteCurrent()) return;
     if (!isAuthenticated) {
-      toast.error("請先登入會員才能預報包裹");
       window.location.href = getLoginUrl("/", localStorage.getItem("pendingRefCode") || undefined);
       return;
     }
-    setIsForecastLoading(true);
-    try {
-      const items = result.allItemsData || [];
-      const pkgs = items.map((item: any) => ({
-        trackingNumber: "",
-        productName: item.name || "試算商品",
-        quantity: item.quantity || 1,
-        spec: [
-          item.calcMethod === "dimensions" ? `${item.length}x${item.width}x${item.height}cm` : `${item.cbm}CBM`,
-          `${item.singleWeight}kg`,
-          item.rateInfo?.name || "",
-        ].filter(Boolean).join(" / "),
-        remark: `試算預估運費 NT$${item.itemFinalCost?.toLocaleString()}（報價編號 #${quoteId || "-"}）`,
-      }));
-      const res = await batchCreateMutation.mutateAsync({ packages: pkgs });
-      toast.success(`已成功預報 ${res.count} 件包裹！即將跳轉至包裹管理頁面...`);
-      setTimeout(() => setLocation("/dashboard/packages"), 1500);
-    } catch (err: any) {
-      toast.error(err.message || "預報失敗，請稍後再試");
-    } finally {
-      setIsForecastLoading(false);
-    }
+    // Photos and warehouse selection are completed in the existing prealert dialog.
+    setLocation("/dashboard/packages?prealert=1");
   };
 
   const generateShareText = () => {
@@ -1071,11 +1010,10 @@ function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = (
           <div className="border-t pt-4 mt-2 flex flex-col sm:flex-row gap-2">
             <Button
               onClick={handleForecast}
-              disabled={isForecastLoading}
               className="flex-1 gap-2"
             >
-              {isForecastLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              {isForecastLoading ? "預報中..." : "直接預報包裹"}
+              <Send className="h-4 w-4" />
+              前往包裹預報
             </Button>
             <Button
               variant="outline"
@@ -1086,7 +1024,7 @@ function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = (
             </Button>
           </div>
           <p className="text-[11px] text-muted-foreground text-center">
-            點擊「直接預報」將自動把試算商品建立為預報包裹{!isAuthenticated && "（需先登入會員）"}
+            點擊「前往包裹預報」，選擇倉庫並補上商品照片後再送出{!isAuthenticated && "（需先登入會員）"}
           </p>
         </CardContent>
       </Card>
@@ -1125,6 +1063,10 @@ export default function Home() {
   }, []);
 
   const { data: config, isLoading: configLoading } = trpc.calculator.config.useQuery();
+  const { data: mallConfig } = trpc.mall.config.useQuery();
+  const [showHomeLogin, setShowHomeLogin] = useState(false);
+  const memberAction = (route: string) => { if (!isAuthenticated) { setShowHomeLogin(true); return; } setLocation(route); };
+  const openHomeMall = () => { if (mallConfig?.enabled === true) setLocation("/mall"); else toast.info("商城暫未開放，您仍可於會員中心查看既有採購訂單。"); };
   const calculateMutation = trpc.calculator.calculateSea.useMutation();
   const calculateSeaExpressMutation = trpc.calculator.calculateSeaExpress.useMutation();
   // 計費模式： sea = 傢俱海運, sea_express = 海快包裹
@@ -1263,82 +1205,23 @@ export default function Home() {
       />
       <Navbar />
 
-      {/* Announcement */}
-      {config?.announcement?.enabled && (() => {
-        const ANNOUNCEMENT_COLORS: Record<string, { bg: string; text: string; border: string; icon: string }> = {
-          info:    { bg: "bg-blue-50 dark:bg-blue-950/40",       text: "text-blue-800 dark:text-blue-200",    border: "border-blue-200 dark:border-blue-700",    icon: "ℹ️" },
-          warning: { bg: "bg-amber-50 dark:bg-amber-950/40",     text: "text-amber-800 dark:text-amber-200",  border: "border-amber-200 dark:border-amber-700",  icon: "⚠️" },
-          success: { bg: "bg-emerald-50 dark:bg-emerald-950/40", text: "text-emerald-800 dark:text-emerald-200", border: "border-emerald-200 dark:border-emerald-700", icon: "✅" },
-          error:   { bg: "bg-red-50 dark:bg-red-950/40",         text: "text-red-800 dark:text-red-200",      border: "border-red-200 dark:border-red-700",      icon: "🚨" },
-        };
-        const colorKey = (config.announcement.color as string) || "info";
-        const c = ANNOUNCEMENT_COLORS[colorKey] ?? ANNOUNCEMENT_COLORS.info;
-        const text = typeof config.announcement.text === "string" ? config.announcement.text.trim() : "";
-        const imageUrl = typeof config.announcement.imageUrl === "string" ? config.announcement.imageUrl : "";
-        if (!text && !imageUrl) return null;
-        return (
-          <div className={`border-b ${c.bg} ${c.border}`}>
-            <div className={`mx-auto flex max-w-3xl flex-col items-center gap-3 px-4 py-3 text-center text-sm font-medium ${c.text}`}>
-              <div className="flex items-center justify-center gap-2">
-                <span className="shrink-0 text-base leading-none">{c.icon}</span>
-                <span>小跑豬重要公告</span>
-              </div>
-              {imageUrl ? <img src={imageUrl} alt="首頁公告圖片" className="max-h-80 w-full rounded-xl border border-black/10 bg-white/70 object-contain shadow-sm" /> : null}
-              {text ? <span className="max-w-2xl whitespace-pre-wrap">{text}</span> : null}
-            </div>
-          </div>
-        );
-      })()}
-
-      <div className="container max-w-3xl py-6 space-y-5 pb-24">
-        <section className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-5 py-6 text-white shadow-[0_18px_42px_rgba(49,86,211,0.25)] sm:px-7 sm:py-7">
-          <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-16 right-20 h-32 w-32 rounded-full border border-white/15" />
-          <div className="relative flex items-start gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border border-white/20 bg-white/15 shadow-sm"><Calculator className="h-7 w-7" /></div>
-            <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold tracking-[0.18em] text-blue-100">RUN PIGGY · SMART QUOTE</p>
-              <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">傢俱海運與海快試算</h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">運費規則、偏遠地區與費用明細都透明呈現；完成輸入後即可取得即時預估。</p>
-            </div>
-            <div className="hidden rounded-2xl border border-white/15 bg-white/10 px-3 py-2 text-right sm:block"><div className="text-xl font-black">{items.length}</div><div className="text-[10px] text-blue-100">件商品</div></div>
-          </div>
+      <HomeAnnouncement value={config?.announcement} />
+      <LoginDialog open={showHomeLogin} onClose={() => setShowHomeLogin(false)} />
+      <div className="container max-w-5xl py-5 space-y-4 pb-24">
+        <section className="flex items-center justify-between gap-4 overflow-hidden rounded-2xl border p-4 sm:px-6" style={{ background: BRAND_PALETTE.creamSoft, borderColor: BRAND_PALETTE.border }}>
+          <div className="min-w-0"><p className="text-xs font-bold tracking-widest" style={{ color: BRAND_PALETTE.blue }}>RUN PIGGY</p><h1 className="mt-1 text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.ink }}>從包裹到集運，輕鬆安排</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{isAuthenticated && user?.name ? `${user.name}，您好。` : "歡迎來到小跑豬。"}預報、查件與運費試算，一站掌握。</p></div>
+          <img src={BRAND_ASSETS.homeHero} alt="" className="h-24 w-28 shrink-0 rounded-xl object-cover sm:h-28 sm:w-44" onError={event => { event.currentTarget.style.display = "none"; }} />
         </section>
-        {/* Warehouse Card */}
-        {configLoading ? (
-          <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground">正在同步倉庫與費率資訊…</p></CardContent></Card>
-        ) : (
-          <WarehouseCard info={warehouseInfo} />
-        )}
-
-        {/* Rate Table */}
-        {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} seaRules={config?.rates.seaExpress ?? {}} />}
-
-        <section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
-          <div className="pointer-events-none absolute -right-8 top-1/2 h-36 w-36 -translate-y-1/2 rounded-full border border-white/15" />
-          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="max-w-lg">
-              <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[0.16em] text-blue-100"><Download className="h-4 w-4" />RUN PIGGY APP</div>
-              <h2 id="app-download-title" className="text-xl font-black tracking-tight">下載小跑豬 App，隨時掌握包裹進度</h2>
-              <p className="mt-2 text-sm leading-6 text-blue-100">使用 App 可管理預報包裹、集運單與物流通知；網頁與 App 使用同一個帳號與正式資料。</p>
-            </div>
-            <AppDownloadLinks />
-          </div>
-        </section>
-
+        <HomeServiceHub mallEnabled={mallConfig?.enabled === true} onMemberAction={memberAction} onCalculate={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth", block: "start" })} onMall={openHomeMall} />
+        <HomeMemberPanel accountId={isAuthenticated && typeof user?.id === "number" ? user.id : null} onNavigate={memberAction} />
         {/* Calculator Section */}
-        <Card className="overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
+        <Card id="home-calculator" className="scroll-mt-20 overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
           <CardHeader className="border-b border-primary/10 bg-gradient-to-r from-primary/[0.07] to-transparent pb-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calculator className="h-5 w-5 text-primary" />
                 <CardTitle className="text-base">{t("運費試算")}</CardTitle>
               </div>
-              {config?.usageCount && (
-                <span className="text-xs text-muted-foreground">
-                  已有 <span className="text-primary font-semibold">{config.usageCount.toLocaleString()}+</span> 人使用
-                </span>
-              )}
             </div>
             {/* 計費模式切換 */}
             <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-primary/[0.05] p-1.5">
@@ -1355,8 +1238,8 @@ export default function Home() {
                 {t("傢俱海運")}
               </button>
               <button
-                type="button" aria-pressed={calcMode === "sea_express"}
-                onClick={() => { quote.invalidate(); setCalcMode("sea_express"); }}
+                type="button" aria-pressed={calcMode === "sea_express"} disabled={config?.rates.seaExpress?.enabled !== true}
+                onClick={() => { if (config?.rates.seaExpress?.enabled === true) { quote.invalidate(); setCalcMode("sea_express"); } }}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
                   calcMode === "sea_express"
                     ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
@@ -1367,14 +1250,10 @@ export default function Home() {
                 {t("海快包裹")}
               </button>
             </div>
-            {calcMode === "sea_express" && (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-800 dark:bg-blue-950/30 dark:text-blue-300">
-                <Info className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
-                <div className="space-y-1">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress.ratePerKg ?? null).map(line => <p key={line}>{line}</p>)}</div>
-              </div>
-            )}
+            {calcMode === "sea_express" && <details className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-800"><summary className="flex min-h-12 cursor-pointer items-center font-bold">查看海快完整規則</summary><div className="space-y-2">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress?.ratePerKg ?? null).map(line => <p key={line}>{line}</p>)}<p>海快最低運費 NT$ {config?.rates.seaExpress?.minimumCharge ?? "待確認"}。</p></div></details>}
           </CardHeader>
           <CardContent className="space-y-4">
+            <details className="rounded-xl border p-3"><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看尺寸與重量量測圖解</summary><MeasurementGuide kind={usesFinalPacking ? "sea" : "furniture"} /></details>
             {/* Item List */}
             {usesFinalPacking && <p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">下方為包內來源商品資料，不是配送計價單位；完成合包後請另外填寫「最後打包出貨包」。來源商品尺寸可留待核對，不會加總冒充最後外箱。</p>}
             <div className="space-y-3">
@@ -1448,7 +1327,7 @@ export default function Home() {
                 {(() => {
                   const isPending = quote.pending;
                   return (
-                    <Button onClick={handleCalculate} disabled={isPending || configLoading || deliveryDecision.status !== "ready"} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
+                    <Button onClick={handleCalculate} disabled={isPending || configLoading || deliveryDecision.status !== "ready" || (usesFinalPacking && config?.rates.seaExpress?.enabled !== true)} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
                       {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
                       {isPending ? "計算中..." : "開始計算"}
                     </Button>
@@ -1470,6 +1349,29 @@ export default function Home() {
             )}
           </div>
         )}
+        {/* Warehouse Card */}
+        {configLoading ? (
+          <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground">正在同步倉庫與費率資訊…</p></CardContent></Card>
+        ) : (
+          <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center gap-2 font-bold"><Warehouse className="h-5 w-5 text-primary" />倉庫收件資訊</summary><WarehouseCard info={warehouseInfo} /></details>
+        )}
+
+        {/* Rate Table */}
+        {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} seaRules={config?.rates.seaExpress ?? {}} minimumCharge={config?.rates.seaExpress?.minimumCharge} constants={config?.rates.constants} />}
+
+        <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold">下載 App 與服務說明</summary><section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
+          <div className="pointer-events-none absolute -right-8 top-1/2 h-36 w-36 -translate-y-1/2 rounded-full border border-white/15" />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-lg">
+              <div className="mb-2 flex items-center gap-2 text-xs font-bold tracking-[0.16em] text-blue-100"><Download className="h-4 w-4" />RUN PIGGY APP</div>
+              <h2 id="app-download-title" className="text-xl font-black tracking-tight">下載小跑豬 App，隨時掌握包裹進度</h2>
+              <p className="mt-2 text-sm leading-6 text-blue-100">使用 App 可管理預報包裹、集運單與物流通知；網頁與 App 使用同一個帳號管理包裹。</p>
+            </div>
+            <AppDownloadLinks />
+          </div>
+        </section></details>
+
+        <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold">服務說明與條文</summary><p className="mt-2 text-sm leading-6 text-muted-foreground">運費試算為預估，實際費用以倉庫量測與打包後核對為準。特殊派送、上樓與組裝請先聯絡客服確認。</p><button type="button" className="min-h-12 text-sm font-bold text-primary" onClick={() => setLocation("/about")}>查看關於我們與服務資訊</button></details>
       </div>
 
       {/* Footer */}
@@ -1480,7 +1382,7 @@ export default function Home() {
             <AppDownloadLinks compact />
           </div>
           <div className="flex items-center gap-4 text-xs text-muted-foreground">
-            <a href="https://lin.ee/ZHj6bL7" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LINE 客服</a>
+            <a href="https://lin.ee/Z7Tv87f" target="_blank" rel="noopener noreferrer" className="hover:text-foreground transition-colors">LINE 客服</a>
             <a href="mailto:2runtigers@gmail.com" className="hover:text-foreground transition-colors">{t("Email")}</a>
             <button onClick={() => setLocation("/about")} className="hover:text-foreground transition-colors">{t("關於我們")}</button>
           </div>

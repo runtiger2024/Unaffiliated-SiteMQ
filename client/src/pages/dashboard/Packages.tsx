@@ -1,5 +1,7 @@
 import { useLanguage } from "@/contexts/LanguageContext";
-import { ensureHttps } from "@/lib/utils";
+import { packagePhotoCandidates, httpProductUrl } from "@/lib/packagePhotoDisplay";
+import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
+import { useSearch } from "wouter";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { WarehousePicker } from "@/components/WarehousePicker";
@@ -18,6 +20,8 @@ import {
 } from "lucide-react";
 import { useState, useMemo, useEffect } from "react";
 import { toast } from "sonner";
+import { PrealertSteps } from "@/components/PrealertSteps";
+import { MeasurementGuide } from "@/components/MeasurementGuide";
 import { ImageUpload } from "@/components/ImageUpload";
 
 import { StatusBadge , PaginationBar} from "@/components/StatusBadge";
@@ -54,6 +58,14 @@ function PackagesContent() {
   ];
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [showCreate, setShowCreate] = useState(false);
+  const search = useSearch();
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("prealert") !== "1") return;
+    setShowCreate(true);
+    url.searchParams.delete("prealert");
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  }, [search]);
   const [editPkg, setEditPkg] = useState<any>(null);
   const [viewPkg, setViewPkg] = useState<any>(null);
   const [productImages, setProductImages] = useState<string[]>([]);
@@ -65,7 +77,7 @@ function PackagesContent() {
   const [editProductImages, setEditProductImages] = useState<string[]>([]);
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.packages.list.useQuery({ page, limit: 20, status: statusFilter });
+  const { data, isLoading, isError, refetch } = trpc.packages.list.useQuery({ page, limit: 20, status: statusFilter });
   const warehouseQuery = trpc.warehouses.list.useQuery(undefined, { enabled: showCreate, retry: false });
   const memberQuery = trpc.auth.me.useQuery(undefined, { enabled: showCreate });
   const [warehouseId, setWarehouseId] = useState<number | null>(null);
@@ -207,6 +219,7 @@ function PackagesContent() {
             </DialogTrigger>
             <DialogContent className="max-h-[85vh] overflow-y-auto">
               <DialogHeader><DialogTitle>預報新包裹</DialogTitle></DialogHeader>
+              <PrealertSteps />
               <form onSubmit={handleCreate} className="space-y-4">
                 <WarehousePicker warehouses={warehouseQuery.data ?? []} value={warehouseId} onChange={setWarehouseId} loading={warehouseQuery.isLoading} error={warehouseQuery.isError} disabled={createMutation.isPending} memberNo={memberQuery.data?.memberNo} />
                 <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
@@ -246,6 +259,7 @@ function PackagesContent() {
                   </div>
                 </div>
                 <div>
+                  <details className="text-sm"><summary className="cursor-pointer min-h-12 flex items-center text-primary">查看外箱長寬高量測說明</summary><MeasurementGuide /></details>
                   <Label>商品照片 <span className="text-destructive">*</span></Label>
                   <ImageUpload value={productImages} onChange={setProductImages} maxFiles={3} />
                 </div>
@@ -269,7 +283,7 @@ function PackagesContent() {
       {/* Filters */}
       <div className="flex items-center gap-2 flex-wrap">
         <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>
-          全部 ({total})
+          全部{!statusFilter && !isError && !isLoading ? ` (${total})` : ""}
         </Button>
         {Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => (
           <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
@@ -303,6 +317,8 @@ function PackagesContent() {
       {/* Package List */}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : isError ? (
+        <div role="alert" className="text-center py-12 space-y-3"><p>暫時無法載入包裹，請稍後重試。</p><Button onClick={() => { void refetch(); }}>重新載入包裹</Button></div>
       ) : items.length > 0 ? (
         <div className="space-y-3">
           {items.map((pkg: any) => {
@@ -321,12 +337,13 @@ function PackagesContent() {
                         />
                       </div>
                     )}
+                    <PackagePhoto candidates={packagePhotoCandidates(pkg)} />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <Package className="h-4 w-4 text-muted-foreground shrink-0" />
                         <span className="font-medium">{pkg.productName || "未命名商品"}</span>
                         <span className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${PACKAGE_STATUS_MAP[pkg.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
-                          {PACKAGE_STATUS_MAP[pkg.status]?.label ?? pkg.status}
+                          {PACKAGE_STATUS_MAP[pkg.status]?.label ?? "狀態更新中"}
                         </span>
                         {pkg.isOverweight && (
                           <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-700 flex items-center gap-0.5">
@@ -339,7 +356,7 @@ function PackagesContent() {
                           </span>
                         )}
                       </div>
-                      <p className="text-sm text-muted-foreground font-mono">{pkg.trackingNumber}</p>
+                      <p className="text-sm text-muted-foreground font-mono">{pkg.trackingNumber || "物流編號待補"}</p>
                       <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1.5 flex-wrap">
                         <span>數量：{pkg.quantity}</span>
                         {pkg.weight && (
@@ -354,67 +371,26 @@ function PackagesContent() {
                         )}
                         <span>{formatDateShort(pkg.createdAt)}</span>
                       </div>
-                      {pkg.note && <p className="text-xs text-muted-foreground mt-1">備註：{pkg.note}</p>}
-                      {pkg.productUrl && (
-                        <a href={ensureHttps(pkg.productUrl)} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline mt-1 inline-flex items-center gap-0.5">
+
+                      {httpProductUrl(pkg.productUrl) && (
+                        <a href={httpProductUrl(pkg.productUrl)!} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline mt-1 inline-flex items-center gap-0.5">
                           <ExternalLink className="h-3 w-3" />商品連結
                         </a>
                       )}
-                      {/* 入庫照片 */}
-                      {pkg.warehouseImages && Array.isArray(pkg.warehouseImages) && pkg.warehouseImages.length > 0 && (
-                        <div className="mt-2">
-                          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground mb-1">
-                            <ImageIcon className="h-3.5 w-3.5 text-primary" />
-                            入庫照片（{pkg.warehouseImages.length} 張）
-                          </div>
-                          <div className="flex gap-2 flex-wrap">
-                            {pkg.warehouseImages.map((img: string, i: number) => (
-                              <a key={i} href={img} target="_blank" rel="noopener noreferrer">
-                                <img src={img} alt={`入庫照片 ${i + 1}`} className="w-16 h-16 object-cover rounded border" />
-                              </a>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                      {/* 已入庫包裹顯示分箱資訊 */}
-                      {(pkg.status === "RECEIVED" || pkg.status === "SHIPPED") && pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
-                        <div className="mt-2 bg-muted/50 rounded-lg p-2.5 space-y-1.5">
-                          <div className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-                            <Boxes className="h-3.5 w-3.5 text-primary" />
-                            分箱明細（{pkg.arrivedBoxesJson.length} 箱）
-                          </div>
-                          {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
-                            <div key={idx} className="flex items-center gap-3 text-xs text-muted-foreground pl-5">
-                              <span className="font-medium text-foreground">第 {box.boxNumber || idx + 1} 箱</span>
-                              {(box.length || box.width || box.height) && (
-                                <span className="flex items-center gap-0.5">
-                                  <Ruler className="h-3 w-3" />{box.length}×{box.width}×{box.height} cm
-                                </span>
-                              )}
-                              {box.weight && (
-                                <span className="flex items-center gap-0.5">
-                                  <Weight className="h-3 w-3" />{box.weight} kg
-                                </span>
-                              )}
-                              {box.cbm && <span>{box.cbm} CBM</span>}
-                              {box.type && <span className="text-primary/70">{billingCategoryLabel(box.type)}</span>}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      {pkg.arrivedBoxesJson?.length > 0 ? <p className="text-xs text-muted-foreground mt-2">已入庫 {pkg.arrivedBoxesJson.length} 箱・照片與分箱請查看詳情</p> : null}
                     </div>
                     <div className="flex gap-1 shrink-0">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewPkg(pkg)}>
-                        <Eye className="h-4 w-4" />
+                      <Button variant="ghost" size="icon" className="min-h-12 px-3 gap-1" aria-label="查看包裹詳情" onClick={() => setViewPkg(pkg)}>
+                        <Eye className="h-4 w-4" />詳情
                       </Button>
                       {/* PENDING: full edit + delete */}
                       {!pkg.shipmentId && pkg.status === "PENDING" && (
                         <>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(pkg)}>
+                          <Button variant="ghost" size="icon" className="h-12 w-12" aria-label="編輯預報或補交商品照片與連結" onClick={() => openEditDialog(pkg)}>
                             <Edit className="h-4 w-4" />
                           </Button>
                           {pkg.sourceOrderId == null && pkg.sourceOrderItemId == null && (
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => {
+                          <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="刪除預報包裹" onClick={() => {
                             if (confirm("確定要刪除此包裹？")) deleteMutation.mutate({ id: pkg.id });
                           }}>
                             <Trash2 className="h-4 w-4" />
@@ -424,7 +400,7 @@ function PackagesContent() {
                       )}
                       {/* RECEIVED: allow editing product URL and images only */}
                       {!pkg.shipmentId && pkg.status === "RECEIVED" && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(pkg)} title="編輯商品連結和照片">
+                        <Button variant="ghost" size="icon" className="h-12 w-12" aria-label="補交商品照片與連結" onClick={() => openEditDialog(pkg)} title="編輯商品連結和照片">
                           <Edit className="h-4 w-4" />
                         </Button>
                       )}
@@ -436,7 +412,7 @@ function PackagesContent() {
                         </div>
                       )}
                       {/* PENDING_INFO: show fill-in info button */}
-                      {pkg.status === "PENDING_INFO" && (
+                      {pkg.status === "PENDING_INFO" && !pkg.shipmentId && pkg.sourceOrderId == null && pkg.sourceOrderItemId == null && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -462,16 +438,11 @@ function PackagesContent() {
           <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
         </div>
       ) : (
-        <div className="text-center py-20">
-          <Package className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
-          <p className="text-muted-foreground mb-2">暫無包裹記錄</p>
-          <p className="text-sm text-muted-foreground mb-4">預報包裹後，我們會在到倉時通知您</p>
-          <div className="flex gap-3 justify-center">
-            <Button onClick={() => setShowCreate(true)}><Plus className="h-4 w-4 mr-1" />預報第一個包裹</Button>
-            <Button variant="outline" onClick={() => setShowClaim(true)} className="gap-1">
-              <PackageSearch className="h-4 w-4" />認領包裹
-            </Button>
-          </div>
+        <div className="text-center py-12 space-y-3">
+          <PackagePhoto candidates={[]} className="w-48 mx-auto" />
+          <p>{statusFilter ? "目前篩選沒有符合的包裹" : "目前沒有包裹紀錄"}</p>
+          <p className="text-sm text-muted-foreground">{statusFilter ? "可切換全部包裹，查看其他紀錄。" : "預報後，包裹到倉時會通知您。"}</p>
+          <div className="flex gap-3 justify-center">{statusFilter ? <Button variant="outline" onClick={() => { setStatusFilter(undefined); setPage(1); }}>顯示全部包裹</Button> : <><Button onClick={() => setShowCreate(true)}>預報新包裹</Button><Button variant="outline" onClick={() => setShowClaim(true)}>認領包裹</Button></>}</div>
         </div>
       )}
 
@@ -636,7 +607,7 @@ function PackagesContent() {
                 <div><span className="text-muted-foreground">物流編號：</span><span className="font-mono">{viewPkg.trackingNumber}</span></div>
                 <div><span className="text-muted-foreground">狀態：</span>
                   <span className={`text-xs px-2 py-0.5 rounded-full ${PACKAGE_STATUS_MAP[viewPkg.status]?.color ?? ""}`}>
-                    {PACKAGE_STATUS_MAP[viewPkg.status]?.label ?? viewPkg.status}
+                    {PACKAGE_STATUS_MAP[viewPkg.status]?.label ?? "狀態更新中"}
                   </span>
                 </div>
                 <div><span className="text-muted-foreground">商品名稱：</span>{viewPkg.productName || "未命名"}</div>
@@ -646,21 +617,8 @@ function PackagesContent() {
                 {viewPkg.cbm && <div><span className="text-muted-foreground">材積：</span>{viewPkg.cbm} CBM</div>}
                 {viewPkg.warehouseRemark && <div className="col-span-2"><span className="text-muted-foreground">倉庫備註：</span>{viewPkg.warehouseRemark}</div>}
               </div>
-              {/* 入庫照片 */}
-              {viewPkg.warehouseImages && Array.isArray(viewPkg.warehouseImages) && viewPkg.warehouseImages.length > 0 && (
-                <div>
-                  <p className="text-sm font-medium mb-2 flex items-center gap-1.5">
-                    <ImageIcon className="h-4 w-4 text-primary" />入庫照片
-                  </p>
-                  <div className="flex gap-2 flex-wrap">
-                    {viewPkg.warehouseImages.map((img: string, i: number) => (
-                      <a key={i} href={img} target="_blank" rel="noopener noreferrer">
-                        <img src={img} alt={`入庫照片 ${i + 1}`} className="w-20 h-20 object-cover rounded-lg border" />
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              )}
+              {httpProductUrl(viewPkg.productUrl) ? <a href={httpProductUrl(viewPkg.productUrl)!} target="_blank" rel="noopener noreferrer" className="text-primary underline inline-flex min-h-12 items-center gap-1"><ExternalLink className="h-4 w-4" />開啟商品連結</a> : <p className="text-sm text-muted-foreground">尚未提供有效的商品連結</p>}
+              <PackagePhotoGroups item={viewPkg} />
               {/* 分箱明細 */}
               {viewPkg.arrivedBoxesJson && Array.isArray(viewPkg.arrivedBoxesJson) && viewPkg.arrivedBoxesJson.length > 0 && (
                 <div className="bg-muted/50 rounded-lg p-3 space-y-2">
@@ -685,18 +643,6 @@ function PackagesContent() {
                         {box.cbm && <span>{box.cbm} CBM</span>}
                         {box.type && <span className="text-primary/70">{billingCategoryLabel(box.type)}</span>}
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              {viewPkg.productImages?.length > 0 && (
-                <div>
-                  <p className="text-sm text-muted-foreground mb-2">商品照片</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {viewPkg.productImages.map((img: string, i: number) => (
-                      <a key={i} href={img} target="_blank" rel="noopener noreferrer">
-                        <img src={img} alt={`商品照片 ${i + 1}`} className="w-20 h-20 object-cover rounded-lg border" />
-                      </a>
                     ))}
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 import type { inferRouterOutputs } from "@trpc/server";
 import type { AppRouter } from "../../../server/routers";
 import { resolveSeaExpressRules, seaExpressTransferBoardNotice, type SeaCategoryRate, type SeaExpressPackedUnit, type SeaExpressRules } from "@shared/seaExpress";
+import { seaFreightComparison } from "./seaRateDisplay";
 
 export type CalculatorOutputs = inferRouterOutputs<AppRouter>["calculator"];
 export type SeaExpressQuoteResult = CalculatorOutputs["calculateSeaExpress"]["calculationResult"];
@@ -96,9 +97,10 @@ export function seaExpressPackedUnitLines(unit: SeaExpressQuoteResult["allItemsD
   const lines: string[] = [];
     lines.push(`${index + 1}. ${unit.name}｜最後外箱 ${unit.length}×${unit.width}×${unit.height} cm｜整包實重 ${unit.weight} kg`);
     lines.push(`材積重＝${unit.length}×${unit.width}×${unit.height} ÷ ${unit.rulesApplied.volumeDivisor}＝${unit.volumetricWeight.toFixed(4)} kg`);
-    lines.push(`max(${unit.volumetricWeight.toFixed(4)}, ${unit.weight})＝${unit.chargeableWeight.toFixed(4)} kg；採${unit.chargeableBasis === "volumetric_weight" ? "材積重" : "整包實重"}，× NT$${unit.ratePerKg}/kg，運費 NT$${unit.freight.toLocaleString()}（沿用既有進位）。`);
+    lines.push(...seaFreightComparison(unit).lines);
     lines.push(`本包派送費 NT$${unit.deliveryFee.toLocaleString()}；最後外箱 ${unit.volumeCai.toFixed(4)} 材，本包小計 NT$${unit.total.toLocaleString()}。`);
-    lines.push(...seaExpressRuleLines(unit.rulesApplied, unit.ratePerKg));
+    lines.push(`本包派送門檻看整包未進位實重：< ${unit.rulesApplied.minWeightForFreeDelivery}kg 加 NT$${unit.rulesApplied.underweightDeliveryFee} 一次，等於門檻不加；每包實重上限 ${unit.rulesApplied.maxPackedWeight}kg。`);
+    lines.push(`外箱材數＝L×W×H÷${unit.rulesApplied.caiVolumeDivisor}；材不是 kg。${seaExpressTransferBoardNotice(unit.rulesApplied)}`);
     if (unit.transferBoardNotice) lines.push(`本包提醒：${unit.transferBoardNotice}`);
   return lines;
 }

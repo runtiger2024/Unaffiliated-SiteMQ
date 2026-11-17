@@ -26,6 +26,7 @@ import { verifyAppleIdentityToken } from "../services/appleAppAuth";
 import { verifyGoogleIdentityToken } from "../services/googleAppAuth";
 import { resolveGoogleIdentityUser } from "../services/googleIdentityLogin";
 import { getClientFeatureFlags } from "../services/clientFeatureFlags";
+import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -129,6 +130,10 @@ export const publicRouter = router({
     .input(z.object({ key: z.string() }))
     .query(async ({ input }) => {
       if (!PUBLIC_SETTINGS_WHITELIST.includes(input.key)) return null;
+      if (input.key === "announcement") {
+        const setting = await getSettingByKey(input.key);
+        return { key: "announcement", value: toPublicHomeAnnouncement(setting?.value) };
+      }
       return getSettingByKey(input.key);
     }),
   clientFeatures: publicProcedure.query(() => getClientFeatureFlags()),

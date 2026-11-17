@@ -28,6 +28,7 @@ import { financeRouter, updateSeaFinancePayment, autoInvoiceSeaFinancePayment } 
 import { withSeaExpressFinancialTransaction } from "../../services/seaExpressFinancialGuard";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
+import { validateHomeAnnouncementSetting } from "../../services/homeAnnouncement";
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
   listAllTransactions, getTransactionById, updateTransaction, approveWalletTransaction,
@@ -161,7 +162,9 @@ export const adminRouter = router({
         assertUnifiedRemoteSettingsWrite(key);
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
-          : value;
+          : key === "announcement"
+            ? (() => { try { return validateHomeAnnouncementSetting(value); } catch (cause) { throw new TRPCError({ code: "BAD_REQUEST", message: cause instanceof Error ? cause.message : "公告格式不支援" }); } })()
+            : value;
         await upsertSetting(key, storedValue, opts);
         await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: JSON.stringify(storedValue), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };

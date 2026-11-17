@@ -3,17 +3,16 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { shipmentCompletionInputSchema, shipmentCompletionReasons, type ShipmentCompletionInput } from "@shared/shipmentCompletion";
+import { shipmentCompletionInputSchema, type ShipmentCompletionInput } from "@shared/shipmentCompletion";
 import type { ShipmentCompletionDTO, ShipmentCompletionResultDTO } from "@shared/mallV397Lifecycle";
+import { customerCompletionError, customerCompletionReason } from "@shared/customerCompletionCopy";
 
 function displayTime(value: string | null | undefined) {
-  if (!value || !Number.isFinite(new Date(value).getTime())) return "未提供時間證據";
+  if (!value || !Number.isFinite(new Date(value).getTime())) return "時間尚未提供";
   return new Date(value).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 }
 function reasonLabel(value: string | null | undefined) {
-  return value && Object.prototype.hasOwnProperty.call(shipmentCompletionReasons, value)
-    ? shipmentCompletionReasons[value as keyof typeof shipmentCompletionReasons]
-    : "尚未取得可確認資格；請重新載入或聯絡客服。";
+  return customerCompletionReason(value);
 }
 export function CompletionUI({ shipmentId, shipmentNo, status, completion, loading = false, loadError, pending = false, confirm, refresh, staff = false }: {
   shipmentId: number; shipmentNo: string | null; status: string; completion?: ShipmentCompletionDTO | null;
@@ -36,39 +35,39 @@ export function CompletionUI({ shipmentId, shipmentNo, status, completion, loadi
     if (!open || !eligible || busy) return;
     setError(""); setMessage(""); setSending(true);
     try {
-      if (previewRevision.current !== revision) { setOpen(false); throw new Error("REVISION_CONFLICT：確認期間資料已更新，請重新載入並再次核對。"); }
+      if (previewRevision.current !== revision) { setOpen(false); throw new Error("確認期間資料已更新，請重新載入並再次核對。"); }
       if (!attempt.current || attempt.current.shipmentId !== shipmentId || attempt.current.expectedRevision !== revision) {
-        if (!globalThis.crypto?.randomUUID) throw new Error("無法建立安全請求識別，請更新瀏覽器後重試。");
+        if (!globalThis.crypto?.randomUUID) throw new Error("目前無法送出確認，請更新瀏覽器後重試。");
         attempt.current = shipmentCompletionInputSchema.parse({ shipmentId, expectedRevision: revision, requestKey: crypto.randomUUID() });
       }
       const result = await confirm(attempt.current);
       if (result.shipmentId !== shipmentId || result.status !== "DELIVERED" || !result.completion.completedAt || !Number.isFinite(new Date(result.completion.completedAt).getTime()) || !result.completion.completedBy || !["MEMBER", "STAFF"].includes(result.completion.completedByRole ?? "")) {
-        throw new Error("伺服器尚未回傳完整完成證據，請重新載入確認結果。");
+        throw new Error("尚未確認收貨成功，請重新載入確認結果。");
       }
       setOpen(false);
       await refresh();
-      setMessage(result.replayed ? "已保留首次確認結果；請核對下方紀錄。" : "已確認收貨；請核對更新後的首次確認紀錄。");
+      setMessage(result.replayed ? "已確認收貨，請查看下方首次確認紀錄。" : "已確認收貨，請查看更新後的紀錄。");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "確認未成功，請重新載入核對；不會在此假設完成。");
+      setError(customerCompletionError(cause));
       try { await refresh(); } catch { /* Preserve the original failure and request key for safe retry. */ }
     } finally { setSending(false); }
   };
   return <section className="space-y-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm" aria-label="集運確認收貨">
-    <h4 className="font-semibold">台灣收貨確認 · {shipmentNo || "未提供歷史單號"}</h4>
-    <p className="text-muted-foreground">僅真正送達且全額人工核款、同倉來源證據齊備可確認。確認不更改原送達時間、不重複付款或開票，無退款流程。</p>
-    {completion?.deliveredAt && <p>原送達時間：<time>{displayTime(completion.deliveredAt)}</time></p>}
+    <h4 className="font-semibold">台灣收貨確認 · {shipmentNo || "單號尚未提供"}</h4>
+    <p className="text-muted-foreground">收到貨物後，您或工作人員都可確認收貨。付款與包裹資料須已核對，送出後保留首次確認紀錄。</p>
+    {completion?.deliveredAt && <p>送達時間：<time>{displayTime(completion.deliveredAt)}</time></p>}
     {completion?.completedAt ? <div role="status" className="space-y-1">
       <p className="font-semibold">已確認收貨完成</p>
-      <p>首次確認：{completion.completedByRole === "MEMBER" ? "會員" : completion.completedByRole === "STAFF" ? "工作人員" : "角色未提供"} · 識別 {completion.completedBy ?? "未提供"} · <time>{displayTime(completion.completedAt)}</time></p>
+      <p>首次確認：{completion.completedByRole === "MEMBER" ? "會員" : completion.completedByRole === "STAFF" ? "工作人員" : "確認者尚未提供"} · <time>{displayTime(completion.completedAt)}</time></p>
     </div> : <>
-      {loading ? <p role="status">正在驗證確認資格…</p> : !eligible && <p>{loadError || reasonLabel(completion?.ineligibleReason)}</p>}
+      {loading ? <p role="status">正在確認是否可收貨…</p> : !eligible && <p>{loadError ? customerCompletionError(new Error(loadError)) : reasonLabel(completion?.ineligibleReason)}</p>}
       <Button className="min-h-11" disabled={!eligible || busy} onClick={() => { if (eligible && !busy) { previewRevision.current = revision ?? null; setMessage(""); setOpen(true); } }}>{staff ? "工作人員確認收貨完成" : "確認已收到貨物"}</Button>
     </>}
     <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => { setMessage(""); void refresh().catch(() => setError("重新載入失敗，請稍後再試。")); }}>重新載入收貨紀錄</Button>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 font-bold text-red-900">{error}</p>}
     {message && <p role="status">{message}</p>}
     <Dialog open={open && !completion?.completedAt} onOpenChange={value => { if (!busy) setOpen(value); }}>
-      <DialogContent><DialogHeader><DialogTitle>再次確認已收到貨物</DialogTitle><DialogDescription>集運單 {shipmentNo}。{staff ? "請確認已核實本單收貨事實與職務授權。" : "請確認您已實際收到本單貨物。"}送出後保留第一次確認者與時間，本版不提供撤銷或退款。</DialogDescription></DialogHeader>
+      <DialogContent><DialogHeader><DialogTitle>再次確認已收到貨物</DialogTitle><DialogDescription>集運單 {shipmentNo}。{staff ? "請確認已核實本單貨物送達。" : "請確認您已實際收到本單貨物。"}送出後保留第一次確認者與時間，無法撤銷。</DialogDescription></DialogHeader>
         <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>返回核對</Button><Button disabled={!eligible || busy} onClick={() => void submit()}>{busy ? "確認中…" : "確認收貨並結案"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>

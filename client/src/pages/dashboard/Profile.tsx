@@ -17,6 +17,8 @@ import {
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
+import { notificationDateLabel } from "@/lib/notificationDisplay";
 
 export default function Profile() {
   return <UserDashboardLayout><ProfileContent /></UserDashboardLayout>;
@@ -25,7 +27,7 @@ export default function Profile() {
 function ProfileContent() {
   const { t } = useLanguage();
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [&_button]:min-h-12 [&_button]:text-base sm:[&_button]:min-h-9 sm:[&_button]:text-sm [&_input]:text-base [&_p]:text-base sm:[&_p]:text-sm [&_span]:text-base sm:[&_span]:text-sm">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">個人設定</h1>
         <p className="text-muted-foreground">管理您的帳號資訊和偏好設定</p>
@@ -35,15 +37,15 @@ function ProfileContent() {
         <TabsList className="grid w-full grid-cols-3 max-w-md">
           <TabsTrigger value="profile" className="gap-1.5">
             <User className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">基本資料</span>
+            <span>基本資料</span>
           </TabsTrigger>
           <TabsTrigger value="notifications" className="gap-1.5">
             <Bell className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">通知設定</span>
+            <span>通知設定</span>
           </TabsTrigger>
           <TabsTrigger value="security" className="gap-1.5">
             <Shield className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">安全設定</span>
+            <span>安全設定</span>
           </TabsTrigger>
         </TabsList>
 
@@ -60,6 +62,14 @@ function BasicProfileTab() {
   const { t } = useLanguage();
   const { user } = useAuth();
   const utils = trpc.useUtils();
+  const [copying, setCopying] = useState(false);
+  const copyText = async (value: string | null | undefined, success: string) => {
+    if (!value || copying) return;
+    setCopying(true);
+    try { await navigator.clipboard.writeText(value); toast.success(success); }
+    catch { toast.error("無法複製，請長按或選取內容複製。"); }
+    finally { setCopying(false); }
+  };
   // Email 直接更新（兩次確認）
   const [showEmailEdit, setShowEmailEdit] = useState(false);
   const [newEmail, setNewEmail] = useState("");
@@ -239,23 +249,20 @@ function BasicProfileTab() {
       </Card>
 
       {/* Account Info */}
-      <Card>
+      <Card style={{ borderColor: BRAND_PALETTE.border, backgroundColor: BRAND_PALETTE.creamSoft }}>
         <CardHeader>
-          <CardTitle className="text-lg">帳號資訊</CardTitle>
+          <CardTitle className="text-lg flex items-center gap-3"><img src={BRAND_ASSETS.logo} alt="小跑豬" className="h-12 w-12 object-contain" onError={(event) => { event.currentTarget.hidden = true; }} />我的會員卡</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-3 text-sm max-w-md">
+          <div className="grid gap-3 text-base sm:text-sm max-w-lg">
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">{t("會員編號")}</span>
               <div className="flex items-center gap-2">
-                <span className="font-mono font-bold text-primary text-base">{(user)?.memberNo ?? "生成中..."}</span>
+                <span className="font-mono font-bold text-primary text-base">{user?.memberNo || "待更新"}</span>
                 {(user)?.memberNo && (
                   <Button
-                    variant="ghost" size="icon" className="h-6 w-6"
-                    onClick={() => {
-                      navigator.clipboard.writeText((user).memberNo ?? "");
-                      toast.success("會員編號已複製");
-                    }}
+                    variant="ghost" size="icon" className="min-w-12 sm:min-w-9" aria-label="複製會員編號" disabled={copying}
+                    onClick={() => copyText(user.memberNo, "會員編號已複製")}
                   >
                     <Copy className="h-3 w-3" />
                   </Button>
@@ -264,37 +271,31 @@ function BasicProfileTab() {
             </div>
             <div className="flex justify-between py-2 border-b">
               <span className="text-muted-foreground">{t("會員等級")}</span>
-              <MemberLevelBadge level={(user)?.level} />
+              <MemberLevelBadge />
             </div>
-            <div className="flex justify-between py-2 border-b">
+            <div className="flex flex-wrap justify-between gap-2 py-2 border-b">
               <span className="text-muted-foreground">{t("推薦碼")}</span>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono">{(user)?.memberNo || (user)?.referralCode || "-"}</span>
                 <span className="text-xs text-muted-foreground">(即會員編號)</span>
                 {((user)?.memberNo || (user)?.referralCode) && (
                   <>
                     <Button
-                      variant="ghost" size="icon" className="h-6 w-6"
-                      title="複製推薦碼"
-                      onClick={() => {
-                        const code = (user).memberNo || (user).referralCode || "";
-                        navigator.clipboard.writeText(code);
-                        toast.success("推薦碼已複製");
-                      }}
+                      variant="ghost" size="icon" className="min-w-12 sm:min-w-9"
+                      title="複製推薦碼" aria-label="複製推薦碼" disabled={copying}
+                      onClick={() => copyText(user.memberNo || user.referralCode, "推薦碼已複製")}
                     >
                       <Copy className="h-3 w-3" />
                     </Button>
                     <Button
-                      variant="outline" size="sm" className="h-6 text-xs px-2"
-                      title="複製邀請連結"
+                      variant="outline" size="sm" className="px-3"
+                      title="複製邀請連結" disabled={copying}
                       onClick={() => {
                         const code = (user).memberNo || (user).referralCode;
-                        const link = `${window.location.origin}/?ref=${code}`;
-                        navigator.clipboard.writeText(link);
-                        toast.success("邀請連結已複製！分享給好友即可自動綁定推薦關係");
+                        if (code) void copyText(`${window.location.origin}/?ref=${encodeURIComponent(code)}`, "邀請連結已複製，可分享給好友");
                       }}
                     >
-                      🔗 複製邀請連結
+                      複製邀請連結
                     </Button>
                   </>
                 )}
@@ -302,7 +303,7 @@ function BasicProfileTab() {
             </div>
             <div className="flex justify-between py-2">
               <span className="text-muted-foreground">註冊時間</span>
-              <span>{user?.createdAt ? formatDateShort(user.createdAt) : "-"}</span>
+              <span>{notificationDateLabel(user?.createdAt)}</span>
             </div>
           </div>
         </CardContent>
@@ -541,10 +542,7 @@ function SecurityTab() {
             <div>
               <p className="text-sm font-medium">最後登入</p>
               <p className="text-xs text-muted-foreground">
-                {(user)?.lastSignedIn
-                  ? new Date((user).lastSignedIn).toLocaleString("zh-TW")
-                  : "-"
-                }
+                {notificationDateLabel(user?.lastSignedIn)}
               </p>
             </div>
           </div>
@@ -709,7 +707,7 @@ function LineBindingCard() {
     if (lineSuccess === "1") {
       // Server-side binding completed successfully
       window.history.replaceState({}, "", window.location.pathname);
-      toast.success("LINE 帳號綁定成功！將可接收即時推播通知");
+      toast.success("LINE 帳號綁定成功，通知可於通知中心查看");
       lineStatus.refetch();
       utils.auth.me.invalidate();
     } else if (lineError) {
@@ -719,9 +717,9 @@ function LineBindingCard() {
         invalid_state: "綁定誊息無效，請重新進行綁定",
         token_failed: "LINE 授權失敗，請重試",
         profile_failed: "無法取得 LINE 個人資料，請重試",
-        not_configured: "LINE Login 尚未設定，請聯繫管理員",
+        not_configured: "LINE 綁定暫時無法使用，請聯絡小跑豬客服",
       };
-      toast.error(errorMessages[lineError] || `LINE 綁定失敗：${lineError}`);
+      toast.error(errorMessages[lineError] || "LINE 綁定未完成，請重試或聯絡小跑豬客服");
     } else if (lineCode) {
       // Legacy fallback: server passed code back to frontend
       window.history.replaceState({}, "", window.location.pathname);
@@ -742,7 +740,7 @@ function LineBindingCard() {
           <MessageCircle className="h-5 w-5 text-[#06C755]" />
           LINE 帳號綁定
         </CardTitle>
-        <CardDescription>綁定 LINE 帳號以接收即時推播通知</CardDescription>
+        <CardDescription>管理 LINE 通知；重要進度請以通知中心與訂單紀錄為準</CardDescription>
       </CardHeader>
       <CardContent>
         {(lineStatus.isLoading || autoLinking) ? (
@@ -750,6 +748,8 @@ function LineBindingCard() {
             <Loader2 className="h-4 w-4 animate-spin" />
             {autoLinking ? "LINE 綁定中，請稍候..." : "載入中..."}
           </div>
+        ) : lineStatus.isError ? (
+          <div className="space-y-3"><p role="status" className="text-muted-foreground">暫時無法確認 LINE 綁定狀態，請重新確認。</p><Button variant="outline" onClick={() => lineStatus.refetch()}>重新確認 LINE 綁定</Button></div>
         ) : linked ? (
           <div className="space-y-4 max-w-md">
             <div className="flex items-center gap-3 p-3 rounded-lg bg-[#06C755]/10 border border-[#06C755]/20">
@@ -759,7 +759,7 @@ function LineBindingCard() {
               <div className="flex-1">
                 <p className="font-medium text-sm">{lineStatus.data?.displayName}</p>
                 <p className="text-xs text-muted-foreground">
-                  已綁定 {lineStatus.data?.linkedAt ? formatDateShort(lineStatus.data.linkedAt) : ""}
+                  已綁定 · {notificationDateLabel(lineStatus.data?.linkedAt)}
                 </p>
               </div>
               <Button
@@ -777,13 +777,13 @@ function LineBindingCard() {
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-              綁定 LINE 後，系統會透過 LINE 推播通知您包裹狀態更新、集運單進度等重要訊息。
+              已綁定 LINE。訊息接收仍受 LINE 與通知設定影響，請在通知中心查看完整進度。
             </p>
           </div>
         ) : (
           <div className="space-y-4 max-w-md">
             <p className="text-sm text-muted-foreground">
-              綁定 LINE 帳號後，可接收包裹到貨通知、集運單狀態更新、付款提醒等即時推播訊息。
+              尚未綁定 LINE。綁定後可接收物流提醒；包裹、集運與付款資訊仍可在通知中心查看。
             </p>
             {lineLoginUrl.data?.configured ? (
               <Button
@@ -797,7 +797,7 @@ function LineBindingCard() {
               </Button>
             ) : (
               <div className="p-3 rounded-lg bg-muted text-sm text-muted-foreground">
-                LINE Login 功能尚未設定。請聯繫管理員在後台設定 LINE Channel ID 和 Channel Secret。
+                LINE 綁定暫時無法使用，請聯絡小跑豬客服。
               </div>
             )}
           </div>
@@ -808,21 +808,21 @@ function LineBindingCard() {
 }
 
 // ─── Member Level Badge ───
-function MemberLevelBadge({ level }: { level?: string }) {
-  const { data: levels } = trpc.memberLevels.list.useQuery();
-  const currentLevel = levels?.find((l: any) => l.code === level) || levels?.find((l: any) => l.isDefault);
-
-  if (!currentLevel) {
-    return <span className="font-medium">{level || "一般會員"}</span>;
-  }
+function MemberLevelBadge() {
+  const { user } = useAuth();
+  const { data: summary, isLoading, isError } = trpc.memberSummary.current.useQuery(undefined, { enabled: !!user });
+  const label = isLoading || isError || !summary || summary.levelState === "unknown"
+    ? "會員等級待更新"
+    : summary.levelState === "default" ? "一般會員" : summary.levelName?.trim() || "會員等級待更新";
+  const color = summary?.color && /^#[0-9a-f]{6}$/i.test(summary.color) ? summary.color : BRAND_PALETTE.blue;
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-sm font-medium"
-      style={{ backgroundColor: `${currentLevel.color}15`, color: currentLevel.color }}
+      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-base sm:text-sm font-medium"
+      style={{ backgroundColor: BRAND_PALETTE.blueTint, color }}
     >
-      <span>{currentLevel.icon}</span>
-      {currentLevel.name}
+      <Crown className="h-4 w-4" aria-hidden="true" />
+      {label}
     </span>
   );
 }

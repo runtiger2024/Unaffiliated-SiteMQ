@@ -7,10 +7,10 @@ import { buildConfirmPackingInput, emptyPackingDraft, packingLineText, packingSo
 export function SeaExpressShipmentSummary({ breakdown }: { breakdown: unknown }) {
   const snapshot = readPackingSnapshot(breakdown);
   if (!snapshot) return null;
-  return <section className="space-y-3 rounded-lg border p-4" aria-label="海快終包快照"><h4 className="font-semibold">{snapshot.pending ? "海快待打包核對（尚無報價）" : "海快最後打包出貨包"}</h4>{snapshot.pending ? <p>{snapshot.notice}</p> : <><p className="font-bold">正式核對金額 NT$ {snapshot.finalTotal?.toLocaleString()}</p>{snapshot.lines.map((line, index) => <div key={`${line.id}-${index}`} className="border-t pt-2 text-sm"><h5>最後出貨包 {index + 1}</h5>{packingLineText(line).map(text => <p key={text}>{text}</p>)}</div>)}</>}<p className="text-xs">來源商品／入庫分箱不等於終包；歷史快照不依新設定回算。</p></section>;
+  return <section className="space-y-3 rounded-lg border p-4" aria-label="海快打包與費用明細"><h4 className="font-semibold">{snapshot.pending ? "海快待打包核對（尚無報價）" : "海快最後打包出貨包"}</h4>{snapshot.pending ? <p>倉庫打包後會核對最後外箱尺寸與整包重量，確認費用後才需付款。</p> : <><p className="font-bold">核對金額 NT$ {snapshot.finalTotal?.toLocaleString()}</p>{snapshot.lines.map((line, index) => <div key={`${line.id}-${index}`} className="border-t pt-2 text-sm"><h5>最後出貨包 {index + 1}</h5>{packingLineText(line).map(text => <p key={text}>{text}</p>)}</div>)}</>}<p className="text-xs">依最後打包的出貨包計費，商品與入庫箱尺寸僅供辨識；已確認費用不因新費率重新計算。</p></section>;
 }
 export function SeaExpressPendingCreate({ busy, onBack, onCreate }: { busy: boolean; onBack: () => void; onCreate: () => void }) {
-  return <section className="space-y-3 rounded-lg border p-4" aria-label="海快待核對草稿"><h4 className="font-semibold">海快待打包核對（尚無報價）</h4><p>{SEA_PACKING_NOTICE}</p><p>只建立未付款待核對草稿；不扣錢包／積分、不產生付款或開票，現階段不需匯款。</p><div className="flex gap-2"><Button variant="outline" onClick={onBack}>上一步</Button><Button disabled={busy} onClick={onCreate}>{busy ? "建立中…" : "建立海快待核對草稿"}</Button></div></section>;
+  return <section className="space-y-3 rounded-lg border p-4" aria-label="海快待打包核對"><h4 className="font-semibold">海快待打包核對（尚無報價）</h4><p>送出後由倉庫核對最後外箱尺寸與整包重量，確認費用後再通知付款。</p><p>目前不需匯款，也不會收取費用。</p><div className="flex gap-2"><Button variant="outline" onClick={onBack}>上一步</Button><Button disabled={busy} onClick={onCreate}>{busy ? "建立中…" : "送出海快待核對申請"}</Button></div></section>;
 }
 export function SeaExpressPackingEditor({ shipmentId, revision, warehouseId, breakdown, onConfirmed }: { shipmentId: number; revision: number; warehouseId: number | null; breakdown: unknown; onConfirmed: () => void }) {
   const snapshot = readPackingSnapshot(breakdown);

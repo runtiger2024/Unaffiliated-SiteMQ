@@ -2,6 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { HomeServiceHub } from "../client/src/components/v399HomeHub";
+import { WarehousePicker } from "../client/src/components/WarehousePicker";
+import { PrealertSteps } from "../client/src/components/PrealertSteps";
+import { MeasurementGuide } from "../client/src/components/MeasurementGuide";
+import * as packagePhotos from "../client/src/components/PackagePhoto";
+import * as photoDisplay from "../client/src/lib/packagePhotoDisplay";
+import * as statusMaps from "../client/src/lib/statusMaps";
+import * as format from "../client/src/lib/format";
 import type { TrpcContext } from "./_core/context";
 import { DEFAULT_SEA_EXPRESS_RULES, resolveSeaExpressRules } from "../shared/seaExpress";
 import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, seaExpressResultLines, type PackedUnitDraft, type QuoteCategory } from "../client/src/lib/seaExpressQuoteUi";
@@ -52,6 +62,7 @@ const sources = [
 ];
 const measuredDraft = (overrides: Partial<PackedUnitDraft> = {}): PackedUnitDraft => ({ ...emptyPackedUnit(1), length: 30, width: 30, height: 30, weight: 8, ...overrides });
 let ip = 0;
+const unexpectedAssetUrls: string[] = [];
 function caller() {
   return calculatorRouter.createCaller({ user: null, req: { headers: {}, ip: `v398-web-${++ip}` } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext);
 }
@@ -59,18 +70,64 @@ function units(drafts = [measuredDraft()], categoryRoute = true) {
   return buildEstimatedPackedUnits(drafts, sources, categories, DEFAULT_SEA_EXPRESS_RULES, categoryRoute);
 }
 const texts = () => state.pdfText.mock.calls.flatMap(call => Array.isArray(call[0]) ? call[0] : [call[0]]).join("\n");
+const jsxRuntime = { jsx: (type: unknown, props: any) => ({ type, props }), jsxs: (type: unknown, props: any) => ({ type, props }) };
+// Real destination TSX and event closures; only external RPC/upload and host UI are exact mocks.
+function prealertDialogHarness() {
+  let cursor = 0;
+  const values: any[] = [];
+  const effects: Array<() => void> = [];
+  const hooks = {
+    useState(initial: any) { const i = cursor++; if (!(i in values)) values[i] = typeof initial === "function" ? initial() : initial; return [values[i], (next: any) => { values[i] = typeof next === "function" ? next(values[i]) : next; }]; },
+    useMemo: (fn: () => unknown) => fn(), useEffect: (fn: () => void) => effects.push(fn),
+  };
+  const create = vi.fn(); const error = vi.fn();
+  const warehouses = [{ id: 3, name: "QA有效倉", recipient: "QA收件人", phone: "QA電話", postalCode: "QA", address: "QA倉庫地址", isDefault: false }];
+  const windowHost = { location: { href: "https://example.test/dashboard/packages?prealert=1&keep=fixture#draft" }, history: { state: { fixture: true }, replaceState: vi.fn() } };
+  const hostUi = { Card: "section", CardContent: "div", Button: "button", Input: "input", Label: "label", Textarea: "textarea", Checkbox: "checkbox", Select: "select", SelectContent: "div", SelectItem: "option", SelectTrigger: "div", SelectValue: "span", Dialog: "dialog", DialogContent: "div", DialogHeader: "header", DialogTitle: "h2", DialogTrigger: "span", DialogFooter: "footer", DialogClose: "span", DialogDescription: "p" };
+  const icons = Object.fromEntries(["Package", "Plus", "Loader2", "Trash2", "Edit", "AlertTriangle", "Weight", "Ruler", "Eye", "ExternalLink", "Boxes", "Search", "CheckCircle2", "PackageSearch", "Image", "Truck", "ShieldAlert"].map(name => [name, "i"]));
+  const imports: Record<string, unknown> = {
+    react: hooks, "react/jsx-runtime": jsxRuntime, wouter: { useSearch: () => "?prealert=1&keep=fixture" }, "lucide-react": icons,
+    "@/contexts/LanguageContext": { useLanguage: () => ({ t: (value: string) => value }) },
+    "@/lib/packagePhotoDisplay": photoDisplay, "@/components/PackagePhoto": packagePhotos,
+    "@/components/UserDashboardLayout": { default: "main" }, "@/components/WarehousePicker": { WarehousePicker },
+    "@/components/ui/card": hostUi, "@/components/ui/button": hostUi, "@/components/ui/input": hostUi, "@/components/ui/label": hostUi, "@/components/ui/dialog": hostUi, "@/components/ui/textarea": hostUi, "@/components/ui/checkbox": hostUi, "@/components/ui/select": hostUi,
+    "./Shipments": { CreateShipmentWizard: "div" }, sonner: { toast: { error, success: vi.fn() } },
+    "@/components/PrealertSteps": { PrealertSteps }, "@/components/MeasurementGuide": { MeasurementGuide },
+    "@/components/ImageUpload": { ImageUpload: "offline-image-upload" },
+    "@/components/StatusBadge": { StatusBadge: "span", PaginationBar: "nav" }, "@/lib/statusMaps": statusMaps,
+    "@/hooks/useBillingCategoryLabel": { useBillingCategoryLabel: () => (value: string) => value }, "@/lib/format": format,
+    "@/lib/trpc": { trpc: {
+      public: { getDisclaimer: { useQuery: () => ({ data: { clauses: [] }, isLoading: false }) } },
+      useUtils: () => ({ packages: { list: { invalidate: vi.fn() } } }),
+      packages: { list: { useQuery: () => ({ data: { data: [], total: 0 }, isLoading: false, isError: false, refetch: vi.fn() }) }, create: { useMutation: () => ({ mutate: create, isPending: false }) }, update: { useMutation: () => ({ mutate: vi.fn() }) }, submitClaimInfo: { useMutation: () => ({ mutate: vi.fn() }) }, delete: { useMutation: () => ({ mutate: vi.fn() }) } },
+      warehouses: { list: { useQuery: () => ({ data: warehouses, isLoading: false, isError: false }) } }, auth: { me: { useQuery: () => ({ data: { memberNo: "QA001" } }) } },
+    } },
+  };
+  const module = { exports: {} as { Content: () => any } };
+  const code = ts.transpileModule(readFileSync(new URL("../client/src/pages/dashboard/Packages.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  runInNewContext(code + "\nmodule.exports.Content = PackagesContent;", { module, exports: module.exports, URL, window: windowHost, FormData: class { constructor(private fixture: Record<string, string>) {} get(key: string) { return this.fixture[key] ?? null; } }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; throw new Error(`LEGACY_PREALERT_UNEXPECTED_IMPORT:${id}`); } });
+  const nodes = (value: any): any[] => value == null ? [] : Array.isArray(value) ? value.flatMap(nodes) : value.props ? [value, ...nodes(value.props.children)] : [];
+  const render = () => { cursor = 0; effects.length = 0; return module.exports.Content(); };
+  const find = (type: any) => { const node = nodes(render()).find(node => node.type === type); if (!node) throw new Error(`LEGACY_PREALERT_NODE:${String(type)}`); return node; };
+  render(); effects[0]();
+  return { create, error, windowHost, render, nodes, find };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   state.quotes = [];
+  unexpectedAssetUrls.length = 0;
   state.config = { categories, seaExpress: { enabled: true, ratePerKg: 55, minimumCharge: 375, ...DEFAULT_SEA_EXPRESS_RULES } };
   state.qr.mockResolvedValue(null);
   vi.stubGlobal("window", { location: { origin: "https://example.test" } });
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-    if (String(url).includes("noto-sans")) return { arrayBuffer: async () => new ArrayBuffer(0) };
-    throw new Error("MOCK_ASSET_NO_NETWORK");
+    if (url === "https://cdn.jsdelivr.net/fontsource/fonts/noto-sans-tc@latest/chinese-traditional-400-normal.ttf") return { arrayBuffer: async () => new ArrayBuffer(0) };
+    if (url === "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png") throw new Error("MOCK_LOGO_UNAVAILABLE_NO_NETWORK");
+    unexpectedAssetUrls.push(String(url));
+    throw new Error(`UNEXPECTED_ASSET_IO:${url}`);
   }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); expect(unexpectedAssetUrls).toEqual([]); });
 
 describe("V398 website final packing payload", () => {
   it("never constructs final dimensions from huge source outer boxes", () => {
@@ -163,7 +220,11 @@ describe("V398 real UI and dynamic Chinese text", () => {
     if (!isFinalPackedSeaExpressResult(quote.calculationResult)) throw new Error("expected final packed result");
     const html = renderToStaticMarkup(createElement(SeaExpressQuoteResults, { result: quote.calculationResult, rules: quote.rulesApplied, quoteId: 398, isQuoteCurrent: () => true }));
     expect(html).toContain("採材積重");
-    expect(html).toContain("整包實重 &lt; 10kg");
+    expect(quote.calculationResult.allItemsData[0]).toMatchObject({ weight: 8, volumetricWeight: 36, chargeableWeight: 36, chargeableBasis: "volumetric_weight", ratePerKg: 52, freight: 1872, deliveryFee: 100 });
+    expect(html).toContain("整包實重參考費：8 kg × NT$52/kg＝NT$416");
+    expect(html).toContain("材積重參考費：36 kg × NT$52/kg＝NT$1,872");
+    expect(html).toContain("採用材積重 36 kg；本包運費 NT$1,872。兩項參考費不是相加，也不是新增費用。");
+    expect(html).toContain("本包派送門檻看整包未進位實重：&lt; 10kg 加 NT$100 一次，等於門檻不加；每包實重上限 30kg。");
     expect(html).toContain("新竹貨運如收取轉板費");
     expect(html).toContain("整筆低消");
     expect(html).toContain(REMOTE_DELIVERY_DISCLAIMER);
@@ -175,9 +236,45 @@ describe("V398 real UI and dynamic Chinese text", () => {
   });
   it("Home keeps manual remote controls, invalidation, colors and actual final payload", () => {
     const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
-    for (const token of ["packedUnits: finalPackedUnits", "[items, packedUnits, calcMode", "SeaExpressPackingFields", "SeaExpressQuoteResults", "isQuoteCurrent={quote.isResultCurrent}", "DYNAMIC_COLORS", "getCatColor", "RemoteDeliveryControls", "remoteSelectionForQuote", "直接預報包裹"]) expect(home).toContain(token);
+    for (const token of ["packedUnits: finalPackedUnits", "[items, packedUnits, calcMode", "SeaExpressPackingFields", "SeaExpressQuoteResults", "isQuoteCurrent={quote.isResultCurrent}", "DYNAMIC_COLORS", "getCatColor", "RemoteDeliveryControls", "remoteSelectionForQuote", "前往包裹預報"]) expect(home).toContain(token);
     expect(home).not.toContain("海快計費重＝長×寬×高÷9000＋實重×0.5");
     expect(home).not.toContain("未滿 11kg");
+    // Real Home hub now opens the existing destination dialog, never source-incomplete writes.
+    const navigate = vi.fn();
+    const hub = HomeServiceHub({ mallEnabled: false, onMemberAction: navigate, onCalculate: vi.fn(), onMall: vi.fn() });
+    const reactNodes = (node: any): any[] => node == null ? [] : Array.isArray(node) ? node.flatMap(reactNodes) : node.props ? [node, ...reactNodes(node.props.children)] : [];
+    const prealert = reactNodes(hub).find(node => node.type === "button" && node.props["aria-label"] === "包裹預報");
+    expect(prealert).toBeTruthy(); prealert.props.onClick();
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith("/dashboard/packages?prealert=1");
+    expect(home).toContain('setLocation("/dashboard/packages?prealert=1")');
+    expect(home).not.toContain("batchCreateMutation");
+    const h = prealertDialogHarness();
+    expect(h.find("dialog").props.open).toBe(true);
+    expect(h.windowHost.history.replaceState).toHaveBeenCalledWith({ fixture: true }, "", "/dashboard/packages?keep=fixture#draft");
+    expect(h.find(PrealertSteps)).toBeTruthy();
+    expect(renderToStaticMarkup(createElement(PrealertSteps))).toContain("商品照片必填");
+    expect(h.find(MeasurementGuide)).toBeTruthy();
+    const productName = h.nodes(h.render()).find(node => node.type === "input" && node.props.name === "productName");
+    expect(productName.props.required).toBe(true);
+    const formValues = { productName: "QA包內衣物 <&>", quantity: "2", trackingNumber: "QA物流", productUrl: "https://example.test/product", remark: "QA草稿" };
+    const event = { preventDefault: vi.fn(), currentTarget: formValues };
+    h.find("form").props.onSubmit(event);
+    expect(h.error).toHaveBeenLastCalledWith("請選擇可使用的收貨倉庫，或聯絡客服確認");
+    expect(h.create).not.toHaveBeenCalled();
+    h.find(WarehousePicker).props.onChange(3);
+    h.find("form").props.onSubmit(event);
+    expect(h.error).toHaveBeenLastCalledWith("請至少上傳 1 張商品照片，供報關與客服確認計價類別");
+    expect(h.create).not.toHaveBeenCalled();
+    h.find("offline-image-upload").props.onChange(["https://example.test/actual-product.jpg"]);
+    h.find(WarehousePicker).props.onChange(999);
+    h.find("form").props.onSubmit(event);
+    expect(h.error).toHaveBeenLastCalledWith("請選擇可使用的收貨倉庫，或聯絡客服確認");
+    expect(h.create).not.toHaveBeenCalled();
+    h.find(WarehousePicker).props.onChange(3);
+    h.find("form").props.onSubmit(event);
+    expect(h.create).toHaveBeenCalledOnce();
+    expect(h.create).toHaveBeenCalledWith({ warehouseId: 3, trackingNumber: "QA物流", productName: "QA包內衣物 <&>", productUrl: "https://example.test/product", quantity: 2, modelNumber: undefined, spec: undefined, productImages: ["https://example.test/actual-product.jpg"], remark: "QA草稿" });
   });
 });
 
@@ -186,9 +283,13 @@ describe("V398 actual PDF branch and snapshot guards", () => {
     const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ length: 90, width: 60, height: 60 })]) });
     await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: quote.quoteId });
     expect(state.pdfSave).toHaveBeenCalledWith("小跑豬海快預估報價單_398.pdf");
-    expect(texts()).toContain("max(36.0000, 8)");
+    expect(quote.calculationResult.allItemsData[0]).toMatchObject({ weight: 8, volumetricWeight: 36, chargeableWeight: 36, chargeableBasis: "volumetric_weight", ratePerKg: 52, freight: 1872, deliveryFee: 100 });
+    expect(texts()).toContain("材積重＝90×60×60 ÷ 9000＝36.0000 kg");
+    expect(texts()).toContain("整包實重參考費：8 kg × NT$52/kg＝NT$416");
+    expect(texts()).toContain("材積重參考費：36 kg × NT$52/kg＝NT$1,872");
+    expect(texts()).toContain("採用材積重 36 kg；本包運費 NT$1,872。兩項參考費不是相加，也不是新增費用。");
     expect(texts()).toContain("NT$52/kg");
-    expect(texts()).toContain("等於 10kg 不加收");
+    expect(texts()).toContain("本包派送門檻看整包未進位實重：< 10kg 加 NT$100 一次，等於門檻不加；每包實重上限 30kg。");
     expect(texts()).toContain("新竹貨運如收取轉板費");
     expect(texts()).toContain(REMOTE_DELIVERY_DISCLAIMER);
     expect(texts()).not.toContain("實重×0.5");

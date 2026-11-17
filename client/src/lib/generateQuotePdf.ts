@@ -2,6 +2,7 @@ import jsPDF from "jspdf";
 import QRCode from "qrcode";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
 import { isFinalPackedSeaExpressResult, seaExpressResultLines } from "@/lib/seaExpressQuoteUi";
+import { furnitureCostBasis, furnitureVolumeLine } from "@/lib/seaRateDisplay";
 
 // Load Noto Sans TC font for Chinese support
 let fontLoaded = false;
@@ -215,13 +216,10 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
     setFont(8);
     doc.setTextColor("#6b7280");
 
-    if (item.calcMethod === "dimensions") {
-      doc.text(`材積計算：${item.length} x ${item.width} x ${item.height} / 28,317 = ${item.singleVolume} 材/件`, margin + 3, y);
-      y += 4.5;
-    } else {
-      doc.text(`材積計算：${item.cbm} CBM x 35.3 = ${item.singleVolume} 材/件`, margin + 3, y);
-      y += 4.5;
-    }
+    const volumeLines = doc.splitTextToSize(furnitureVolumeLine(item, rules), contentWidth - 6);
+    checkPageBreak(volumeLines.length * 4.5 + 32);
+    doc.text(volumeLines, margin + 3, y);
+    y += volumeLines.length * 4.5;
 
     if (item.quantity > 1) {
       doc.text(`總材積：${item.singleVolume} x ${item.quantity} = ${item.totalVolume} 材  |  總重量：${item.singleWeight} x ${item.quantity} = ${item.totalWeight} kg`, margin + 3, y);
@@ -234,7 +232,7 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
 
     if (isVolWin) {
       doc.setTextColor("#059669");
-      doc.text(`▶ ${volText}  ← 採用（較高）`, margin + 3, y);
+      doc.text(`▶ ${volText}  ← ${item.itemVolumeCost === item.itemWeightCost ? "兩費同額" : "採用（較高）"}`, margin + 3, y);
       y += 4.5;
       doc.setTextColor("#9ca3af");
       doc.text(`  ${wgtText}`, margin + 3, y);
@@ -250,7 +248,7 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
     // Item total
     setFont(9);
     doc.setTextColor("#1e293b");
-    doc.text(`本項運費（${isVolWin ? "以材積計費" : "以重量計費"}）：`, margin + 3, y);
+    doc.text(`本項運費（${furnitureCostBasis(item.itemWeightCost, item.itemVolumeCost)}）：`, margin + 3, y);
     doc.setTextColor("#2563eb");
     doc.text(`NT$ ${item.itemFinalCost?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
     y += 4;
@@ -289,7 +287,7 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
   // Itemized
   for (const item of items) {
     const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
-    doc.text(`${item.name || "商品"} (${isVolWin ? "材積計費" : "重量計費"})`, margin + 3, y);
+    doc.text(`${item.name || "商品"} (${furnitureCostBasis(item.itemWeightCost, item.itemVolumeCost)})`, margin + 3, y);
     doc.text(`NT$ ${item.itemFinalCost?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
     y += 5;
   }

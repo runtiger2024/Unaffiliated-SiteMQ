@@ -13,10 +13,15 @@ import {
   Plus, Trash2, CheckCircle2, Crown, TrendingUp,
 } from "lucide-react";
 import { useLocation } from "wouter";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
+import { BatchPrealertForm, PrealertWarehouseField, usePrealertWarehouses, prealertDraftError, prealertPayload, prealertCustomerError } from "@/components/BatchPrealertForm";
+import { PrealertSteps } from "@/components/PrealertSteps";
+import { MeasurementGuide } from "@/components/MeasurementGuide";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
+import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
+import { Copy } from "lucide-react";
 
 export default function Dashboard() {
   return (
@@ -48,29 +53,41 @@ function DashboardContent() {
   const [showForecast, setShowForecast] = useState(false);
   const [showBatchForecast, setShowBatchForecast] = useState(false);
   const [showClaim, setShowClaim] = useState(false);
+  const [copyingMemberNo, setCopyingMemberNo] = useState(false);
+  const copyMemberNo = async () => {
+    if (!user?.memberNo || copyingMemberNo) return;
+    setCopyingMemberNo(true);
+    try {
+      await navigator.clipboard.writeText(user.memberNo);
+      toast.success("會員編號已複製");
+    } catch { toast.error("無法複製會員編號，請長按或選取編號複製。"); }
+    finally { setCopyingMemberNo(false); }
+  };
 
   return (
     <div className="space-y-5">
       {/* ─── Hero Welcome + Wallet ─── */}
-      <div className="rounded-xl bg-gradient-to-r from-primary to-primary/80 text-primary-foreground p-5 sm:p-6">
+      <div className="rounded-xl text-white p-5 sm:p-6" style={{ backgroundColor: BRAND_PALETTE.blue }}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
+            <img src={BRAND_ASSETS.logo} alt="小跑豬" className="h-14 w-14 object-contain rounded-xl bg-white mb-3" onError={(event) => { event.currentTarget.hidden = true; }} />
             <h1 className="text-xl sm:text-2xl font-bold">
-              您好，{user?.name || "用戶"} 👋
+              您好，{user?.name || "會員"}
             </h1>
-            <div className="flex items-center gap-3 mt-2 text-sm opacity-90 flex-wrap">
-              <span className="bg-white/15 border border-white/25 px-2 py-0.5 rounded text-xs font-mono">
-                {(user)?.memberNo || `ID: ${user?.openId?.slice(0, 8) || "---"}`}
+            <div className="flex items-center gap-3 mt-2 text-base sm:text-sm flex-wrap">
+              <span className="bg-white/15 border border-white/25 px-3 py-1 rounded font-mono">
+                {user?.memberNo || "會員編號待更新"}
               </span>
-              <DashboardLevelBadge level={(user)?.level} />
-              <span className="text-xs">
+              {user?.memberNo && <Button variant="ghost" className="min-h-12 text-base sm:min-h-9 sm:text-sm text-white hover:bg-white/10" aria-label="複製會員編號" disabled={copyingMemberNo} onClick={copyMemberNo}><Copy className="h-4 w-4 mr-1" />{copyingMemberNo ? "複製中…" : "複製編號"}</Button>}
+              <DashboardLevelBadge />
+              <span className="text-base sm:text-sm">
                 {user?.email || ""}
               </span>
             </div>
             <Button
               variant="ghost"
               size="sm"
-              className="mt-3 text-primary-foreground/90 hover:text-primary-foreground hover:bg-white/10 border border-white/20 h-8 text-xs"
+              className="mt-3 text-white hover:text-white hover:bg-white/10 border border-white/20 min-h-12 text-base sm:min-h-9 sm:text-sm"
               onClick={() => setLocation("/dashboard/profile")}
             >
               <User className="h-3.5 w-3.5 mr-1" /> 帳號設定
@@ -119,10 +136,10 @@ function DashboardContent() {
       </div>
 
       {/* ─── Forecast Form (Collapsible) ─── */}
-      {showForecast && <ForecastForm onClose={() => setShowForecast(false)} onBatch={() => { setShowForecast(false); setShowBatchForecast(true); }} />}
+      <ForecastForm open={showForecast} onClose={() => setShowForecast(false)} onBatch={() => { setShowForecast(false); setShowBatchForecast(true); }} />
 
       {/* ─── Batch Forecast Dialog ─── */}
-      <BatchForecastDialog open={showBatchForecast} onOpenChange={setShowBatchForecast} />
+      <BatchPrealertForm open={showBatchForecast} onOpenChange={setShowBatchForecast} />
 
       {/* ─── Claim Package Dialog ─── */}
       <ClaimPackageDialog open={showClaim} onOpenChange={setShowClaim} />
@@ -262,8 +279,12 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 // ─── Forecast Form ───
-function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () => void }) {
+function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () => void; onBatch: () => void }) {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const selection = usePrealertWarehouses(open);
+  const busy = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
   const [form, setForm] = useState({
     trackingNumber: "",
     productName: "",
@@ -279,34 +300,37 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.productName.trim()) {
-      toast.error("請填寫商品名稱");
+    if (busy.current || createPackage.isPending) return;
+    const draft = { ...form, productImages: imageUrls };
+    const message = prealertDraftError(draft);
+    if (message) {
+      toast.error(message);
       return;
     }
-    if (imageUrls.length < 1) {
-      toast.error("請至少上傳 1 張商品照片，供報關與客服確認計價類別");
+    if (!selection.selected || selection.loading || selection.error) {
+      toast.error("請先確認可用的收貨倉庫；可重新讀取倉庫或聯絡客服");
       return;
     }
+    busy.current = true;
+    setSubmitting(true);
     try {
-      await createPackage.mutateAsync({
-        trackingNumber: form.trackingNumber || "",
-        productName: form.productName,
-        quantity: form.quantity,
-        modelNumber: form.modelNumber || undefined,
-        spec: form.spec || undefined,
-        productUrl: form.productUrl || undefined,
-        productImages: imageUrls,
-        remark: form.note || undefined,
-      });
+      await createPackage.mutateAsync(prealertPayload(draft, selection.selected.id));
       toast.success("包裹預報成功！");
-      utils.packages.list.invalidate();
+      try { await utils.packages.list.invalidate(); }
+      catch { toast.error("預報已完成，包裹列表暫時未更新，請稍後重新查看。"); }
       setForm({ trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" });
       setImageUrls([]);
       onClose();
-    } catch (err: any) {
-      toast.error(err.message || "預報失敗");
+    } catch (err: unknown) {
+      toast.error(prealertCustomerError(err));
+    } finally {
+      busy.current = false;
+      setSubmitting(false);
     }
   };
+
+  // Keep the draft and busy guard mounted when the quick action collapses the card.
+  if (!open) return null;
 
   return (
     <Card className="border-primary/20">
@@ -316,15 +340,18 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
             <FileText className="h-4 w-4 text-primary" /> 快速預報包裹
           </CardTitle>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={onBatch} className="text-xs gap-1">
+            <Button variant="outline" size="sm" disabled={submitting} onClick={() => { if (!busy.current) onBatch(); }} className="text-xs gap-1">
               <Plus className="h-3 w-3" /> 批量預報
             </Button>
-            <Button variant="ghost" size="sm" onClick={onClose} className="text-xs">收起</Button>
+            <Button variant="ghost" size="sm" disabled={submitting} onClick={() => { if (!busy.current) onClose(); }} className="text-xs">收起</Button>
           </div>
         </div>
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-3">
+        <form aria-label="單筆預報表單" onSubmit={handleSubmit} className="space-y-3">
+          <PrealertSteps />
+          <PrealertWarehouseField selection={selection} disabled={submitting} memberNo={user?.memberNo} />
+          <fieldset disabled={submitting} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">物流編號 (選填)</Label>
@@ -355,7 +382,7 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
           </div>
           <ImageUpload
             value={imageUrls}
-            onChange={setImageUrls}
+            onChange={urls => { if (!busy.current) setImageUrls(urls); }}
             maxFiles={3}
             label="商品照片（必填，供報關與計價確認）"
           />
@@ -363,9 +390,11 @@ function ForecastForm({ onClose, onBatch }: { onClose: () => void; onBatch: () =
             <Label className="text-xs">{t("備註")}</Label>
             <Input placeholder="如有特殊包裝需求請在此備註" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} className="h-9 mt-1" />
           </div>
+          </fieldset>
+          <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">查看外箱量測說明（預報不用填尺寸）</summary><div className="mt-3"><MeasurementGuide kind="furniture" /></div></details>
           <div className="flex justify-end pt-1">
-            <Button type="submit" disabled={createPackage.isPending} className="gap-2">
-              {createPackage.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+            <Button type="submit" disabled={submitting || createPackage.isPending || selection.loading || selection.error || !selection.selected} className="gap-2">
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               提交預報
             </Button>
           </div>
@@ -487,238 +516,18 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
   );
 }
 
-// ─── Batch Forecast Dialog ───
-interface BatchItem {
-  id: string;
-  trackingNumber: string;
-  productName: string;
-  quantity: number;
-  modelNumber: string;
-  spec: string;
-  productUrl: string;
-  productImages: string[];
-  note: string;
-}
-
-function BatchForecastDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const { t } = useLanguage();
-  const emptyItem = (): BatchItem => ({ id: String(Date.now() + Math.random()), trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", productImages: [], note: "" });
-  const [items, setItems] = useState<BatchItem[]>([
-    { ...emptyItem(), id: "1" },
-    { ...emptyItem(), id: "2" },
-    { ...emptyItem(), id: "3" },
-  ]);
-  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const toggleExpand = (id: string) => {
-    setExpandedRows(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-  const [submitting, setSubmitting] = useState(false);
-  const createPackage = trpc.packages.create.useMutation();
-  const utils = trpc.useUtils();
-
-  const addRow = () => {
-    setItems(prev => [...prev, emptyItem()]);
-  };
-
-  const removeRow = (id: string) => {
-    if (items.length <= 1) return;
-    setItems(prev => prev.filter(item => item.id !== id));
-  };
-
-  const updateRow = (id: string, field: keyof BatchItem, value: string | number) => {
-    setItems(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
-  };
-  const updateRowImages = (id: string, productImages: string[]) => {
-    setItems(prev => prev.map(item => item.id === id ? { ...item, productImages } : item));
-  };
-
-  const handleSubmit = async () => {
-    const validItems = items.filter(item => item.productName.trim());
-    if (validItems.length === 0) {
-      toast.error("請至少填寫一個商品名稱");
-      return;
-    }
-    if (validItems.some((item) => item.productImages.length < 1)) {
-      toast.error("每筆預報包裹都必須至少上傳 1 張商品照片；請點選「展開」補上照片後再提交");
-      return;
-    }
-    setSubmitting(true);
-    let successCount = 0;
-    let failCount = 0;
-    for (const item of validItems) {
-      try {
-        await createPackage.mutateAsync({
-          trackingNumber: item.trackingNumber || "",
-          productName: item.productName,
-          quantity: item.quantity,
-          modelNumber: item.modelNumber || undefined,
-          spec: item.spec || undefined,
-          productUrl: item.productUrl || undefined,
-          productImages: item.productImages,
-          remark: item.note || undefined,
-        });
-        successCount++;
-      } catch {
-        failCount++;
-      }
-    }
-    setSubmitting(false);
-    utils.packages.list.invalidate();
-    if (successCount > 0) {
-      toast.success(`成功預報 ${successCount} 個包裹${failCount > 0 ? `，${failCount} 個失敗` : ""}`);
-      onOpenChange(false);
-      setExpandedRows(new Set());
-      setItems([
-        { ...emptyItem(), id: "1" },
-        { ...emptyItem(), id: "2" },
-        { ...emptyItem(), id: "3" },
-      ]);
-    } else {
-      toast.error("所有預報均失敗，請稍後再試");
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); }}>
-      <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
-            批量預報包裹
-          </DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            一次預報多個包裹。每筆皆須填寫商品名稱與至少 1 張商品照片；點擊「展開」可上傳照片、補充型號、規格與商品連結，讓客服完成報關與計價確認。
-          </p>
-
-          {/* Rows */}
-          {items.map((item, idx) => {
-            const isExpanded = expandedRows.has(item.id);
-            return (
-              <div key={item.id} className="border rounded-lg p-3 space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium text-muted-foreground w-6">#{idx + 1}</span>
-                  <Input
-                    placeholder="商品名稱 *"
-                    value={item.productName}
-                    onChange={(e) => updateRow(item.id, "productName", e.target.value)}
-                    className="h-9 text-sm flex-1"
-                  />
-                  <Input
-                    placeholder="物流編號 (選填)"
-                    value={item.trackingNumber}
-                    onChange={(e) => updateRow(item.id, "trackingNumber", e.target.value)}
-                    className="h-9 text-sm flex-1"
-                  />
-                  <Input
-                    type="number"
-                    min={1}
-                    value={item.quantity}
-                    onChange={(e) => updateRow(item.id, "quantity", parseInt(e.target.value) || 1)}
-                    className="h-9 text-sm w-20"
-                    placeholder="數量"
-                  />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs text-primary h-9 px-2 shrink-0"
-                    onClick={() => toggleExpand(item.id)}
-                  >
-                    {isExpanded ? "收起" : "展開"}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-9 w-9 text-muted-foreground hover:text-destructive shrink-0"
-                    onClick={() => removeRow(item.id)}
-                    disabled={items.length <= 1}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-                {isExpanded && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pl-8">
-                    <div>
-                      <Label className="text-xs">商品型號 (電器類必填)</Label>
-                      <Input
-                        placeholder="例：V10 / BPL01DM"
-                        value={item.modelNumber}
-                        onChange={(e) => updateRow(item.id, "modelNumber", e.target.value)}
-                        className="h-9 text-sm mt-1"
-                      />
-                    </div>
-                    <div>
-                      <Label className="text-xs">商品規格 (電器類必填)</Label>
-                      <Input
-                        placeholder="例：220V/500W"
-                        value={item.spec}
-                        onChange={(e) => updateRow(item.id, "spec", e.target.value)}
-                        className="h-9 text-sm mt-1"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Label className="text-xs">商品購買連結 (電器類報關必填)</Label>
-                      <Input
-                        type="url"
-                        placeholder="請貼上商品網址 https://..."
-                        value={item.productUrl}
-                        onChange={(e) => updateRow(item.id, "productUrl", e.target.value)}
-                        className="h-9 text-sm mt-1"
-                      />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <ImageUpload value={item.productImages} onChange={(productImages) => updateRowImages(item.id, productImages)} maxFiles={3} label="商品照片（必填）" />
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Label className="text-xs">{t("備註")}</Label>
-                      <Input
-                        placeholder="如有特殊包裝需求請在此備註"
-                        value={item.note}
-                        onChange={(e) => updateRow(item.id, "note", e.target.value)}
-                        className="h-9 text-sm mt-1"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          <Button variant="outline" size="sm" onClick={addRow} className="gap-1 w-full">
-            <Plus className="h-3.5 w-3.5" /> 新增一行
-          </Button>
-        </div>
-        <DialogFooter className="gap-2">
-          <DialogClose asChild>
-            <Button variant="outline">{t("取消")}</Button>
-          </DialogClose>
-          <Button onClick={handleSubmit} disabled={submitting} className="gap-2">
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-            提交 ({items.filter(i => i.productName.trim()).length} 個)
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-
 // ─── Dashboard Level Badge ───
-function DashboardLevelBadge({ level }: { level?: string }) {
-  const { data: levels } = trpc.memberLevels.list.useQuery();
-  const currentLevel = levels?.find((l: any) => l.code === level) || levels?.find((l: any) => l.isDefault);
-
-  if (!currentLevel) return null;
+function DashboardLevelBadge() {
+  const { user } = useAuth();
+  const { data: summary, isLoading, isError } = trpc.memberSummary.current.useQuery(undefined, { enabled: !!user });
+  const label = isLoading || isError || !summary || summary.levelState === "unknown"
+    ? "會員等級待更新"
+    : summary.levelState === "default" ? "一般會員" : summary.levelName?.trim() || "會員等級待更新";
 
   return (
-    <span className="bg-white/15 border border-white/25 px-2 py-0.5 rounded text-xs flex items-center gap-1">
-      <span>{currentLevel.icon}</span>
-      {currentLevel.name}
+    <span className="px-3 py-1 rounded-full text-base sm:text-sm flex items-center gap-1" style={{ backgroundColor: BRAND_PALETTE.cream, color: BRAND_PALETTE.ink }}>
+      <Crown className="h-4 w-4" aria-hidden="true" />
+      {label}
     </span>
   );
 }

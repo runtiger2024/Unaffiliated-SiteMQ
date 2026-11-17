@@ -13,13 +13,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer, Landmark } from "lucide-react";
+import { Warehouse, Container, Ship, Search, Home, Clock, ExternalLink, Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer, Landmark } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
 import { useSearch, useLocation } from "wouter";
-import { SHIPMENT_STATUS_MAP as STATUS_MAP, SHIPMENT_TIMELINE_STEPS as TIMELINE_STEPS } from "@/lib/statusMaps";
+import { SHIPMENT_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { useBillingCategoryLabel } from "@/hooks/useBillingCategoryLabel";
 import type { ShipmentDetail, PaginatedResponse, Recipient } from "@/types/shipment";
 import { PaginationBar } from "@/components/StatusBadge";
@@ -27,6 +27,11 @@ import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { jsPDF } from "jspdf";
 import html2canvas from "html2canvas";
 
+import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon, type TimelineDisplayInput } from "@/lib/shipmentTimelineDisplay";
+import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
+import { httpProductUrl } from "@/lib/packagePhotoDisplay";
+const shipmentIcons = { warehouse: Warehouse, container: Container, ship: Ship, inspection: Search, truck: Truck, delivery: Home, clock: Clock };
+function ShipmentIcon({ status, pending = false }: { status: string; pending?: boolean }) { const Icon = shipmentIcons[shipmentDisplayIcon(status, pending)]; return <Icon className="h-5 w-5 text-primary shrink-0" aria-label={shipmentDisplayLabel(status, pending)} />; }
 // ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
 
 export default function Shipments() {
@@ -37,49 +42,15 @@ export default function Shipments() {
   );
 }
 
-function Timeline({ currentStatus }: { currentStatus: string }) {
-  const currentStep = STATUS_MAP[currentStatus]?.step ?? 0;
-  if (currentStatus === "CANCELLED") {
-    return (
-      <div className="flex items-center gap-2 text-sm text-red-500 py-2">
-        <XCircle className="h-4 w-4" />
-        <span>此集運單已取消</span>
-      </div>
-    );
-  }
-  if (currentStatus === "RETURNED") {
-    return (
-      <div className="flex items-center gap-2 text-sm text-red-500 py-2">
-        <XCircle className="h-4 w-4" />
-        <span>此集運單已退回，包裹已釋放回包裹清單</span>
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center gap-1 overflow-x-auto py-2">
-      {TIMELINE_STEPS.map((step, i) => {
-        const stepNum = STATUS_MAP[step.key]?.step ?? i;
-        const isActive = stepNum <= currentStep;
-        const isCurrent = stepNum === currentStep;
-        return (
-          <div key={step.key} className="flex items-center">
-            <div className="flex flex-col items-center">
-              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold
-                ${isCurrent ? "bg-primary text-primary-foreground ring-2 ring-primary/30" : isActive ? "bg-green-500 text-white" : "bg-muted text-muted-foreground"}`}>
-                {isActive && !isCurrent ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
-              </div>
-              <span className={`text-[10px] mt-1 whitespace-nowrap ${isCurrent ? "text-primary font-semibold" : isActive ? "text-green-600" : "text-muted-foreground"}`}>
-                {step.label}
-              </span>
-            </div>
-            {i < TIMELINE_STEPS.length - 1 && (
-              <div className={`w-4 sm:w-6 h-0.5 mx-0.5 ${stepNum < currentStep ? "bg-green-500" : "bg-muted"}`} />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
+function Timeline({ shipment, pending = false }: { shipment: TimelineDisplayInput; pending?: boolean }) {
+  const display = shipmentTimelineDisplay(shipment);
+  return <section aria-label="物流進度" className="space-y-3 py-2">
+    <p className="text-sm">目前狀態：{shipmentDisplayLabel(shipment.status, pending)}</p>
+    <div className="flex gap-3 overflow-x-auto">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return <div key={stage.status} className={`shrink-0 rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>; })}</div>
+    <h4 className="text-sm font-medium">物流歷程</h4>
+    {display.events.length ? <ol className="space-y-2">{display.events.map(event => <li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{new Date(event.occurredAt).toLocaleString("zh-TW")}</time></li>)}</ol> : <p className="text-sm text-muted-foreground">尚無可顯示的物流歷程，請依目前狀態查看進度。</p>}
+    {["RETURNED", "CANCELLED"].includes(shipment.status) ? <p className="text-sm">此集運單已退回或取消，請到包裹清單確認後續安排。</p> : null}
+  </section>;
 }
 
 function ShipmentsContent() {
@@ -143,7 +114,7 @@ function ShipmentsContent() {
       navigate("/dashboard/shipments", { replace: true });
     }
   }, [searchString]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const { data, isLoading } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
+  const { data, isLoading, isError, refetch } = trpc.shipments.list.useQuery({ page, limit: 20, status: statusFilter });
   const { data: detail, isLoading: detailLoading } = trpc.shipments.getById.useQuery(
     { id: viewId! },
     { enabled: viewId !== null }
@@ -329,7 +300,7 @@ function ShipmentsContent() {
       {/* Shipment List */}
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-      ) : items.length > 0 ? (
+      ) : isError ? (<div role="alert" className="text-center py-12 space-y-3"><p>暫時無法載入集運單</p><Button onClick={() => { void refetch(); }}>重新載入集運單</Button></div>) : items.length > 0 ? (
         <div className="space-y-3">
           {items.map((s: any) => (
             <ShipmentCard
@@ -349,9 +320,9 @@ function ShipmentsContent() {
         </div>
       ) : (
         <div className="text-center py-20">
-          <Truck className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
-          <p className="text-muted-foreground mb-4">暫無集運單</p>
-          <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />建立第一個集運單</Button>
+          <PackagePhoto candidates={[]} className="w-48 mx-auto mb-4" />
+          <p className="text-muted-foreground mb-4">{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p>
+          {statusFilter ? <Button variant="outline" onClick={() => { setStatusFilter(undefined); setPage(1); }}>顯示全部集運單</Button> : <Button onClick={() => navigate("/dashboard/packages")}>前往包裹選取集運</Button>}
         </div>
       )}
 
@@ -681,7 +652,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                         <span className="text-sm font-medium">{pkg.productName || "未命名"}</span>
                         <span className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</span>
                       </div>
-                      {pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
+                      {httpProductUrl(pkg.productUrl) ? <a href={httpProductUrl(pkg.productUrl)!} target="_blank" rel="noopener noreferrer" className="text-primary text-sm min-h-12 inline-flex items-center gap-1"><ExternalLink className="h-4 w-4" />開啟商品連結</a> : <p className="text-xs text-muted-foreground mt-2">尚未提供有效的商品連結</p>}
+                <div className="mt-3"><PackagePhotoGroups item={pkg} /></div>
+                {pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
                         <div className="text-xs text-muted-foreground mt-1">
                           {pkg.arrivedBoxesJson.length} 箱 | {pkg.arrivedBoxesJson.map((b: any) => `${b.weight || 0}kg`).join(" + ")}
                         </div>
@@ -1424,7 +1397,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
     if (seaHtml) {
       const seaWindow = window.open("", "_blank", "width=800,height=700");
       if (!seaWindow) { toast.error("無法開啟列印視窗"); return; }
-      seaWindow.document.write(seaHtml); seaWindow.document.close(); seaWindow.focus(); setTimeout(() => seaWindow.print(), 300); return;
+      seaWindow.document.write(seaHtml.replaceAll("來源商品／入庫分箱不是最後出貨包，不逐來源商品加派送費；依歷史快照顯示，不依新設定回算。", "依最後打包的出貨包計費；已確認的費用不因新費率重新計算。").replaceAll("正式核對金額", "核對金額")); seaWindow.document.close(); seaWindow.focus(); setTimeout(() => seaWindow.print(), 300); return;
     }
     const bd = detail.breakdownJson;
     const pkgs = detail.packages ?? [];
@@ -1553,7 +1526,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
 
   return (
     <div className="space-y-5">
-      <Timeline currentStatus={detail.status} />
+      <Timeline pending={readPackingSnapshot(detail.breakdownJson)?.pending} shipment={{ ...detail, statusEvents: (detail as ShipmentDetail & { statusEvents?: unknown }).statusEvents }} />
       <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
       <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
 
@@ -1597,7 +1570,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
         <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono">{detail.shipmentNo}</span></div>
         <div><span className="text-muted-foreground">狀態：</span>
           <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
-            {STATUS_MAP[detail.status]?.label ?? detail.status}
+            {shipmentDisplayLabel(detail.status, readPackingSnapshot(detail.breakdownJson)?.pending)}
           </span>
           {detail.status === "PROCESSING" && (detail as any).containerDate && (
             <span className="ml-1.5 text-xs text-muted-foreground">
@@ -1722,7 +1695,7 @@ function ShipmentDetail({ detail, proofInputRef, proofUploading, onUploadProof }
       {/* Packages */}
       {(detail.packages?.length ?? 0) > 0 && (
         <div className="border rounded-lg p-4">
-          <h4 className="font-medium text-sm mb-2">{readPackingSnapshot(detail.breakdownJson) ? "來源包裹（非最後外箱）" : "包含包裹"} ({detail.packages?.length ?? 0} 件)</h4>
+          <h4 className="font-medium text-sm mb-2">{readPackingSnapshot(detail.breakdownJson) ? "入庫包裹（非最後外箱）" : "包含包裹"} ({detail.packages?.length ?? 0} 件)</h4>
           <div className="space-y-3">
             {detail.packages?.map((pkg: any) => (
               <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
@@ -2051,10 +2024,10 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
           )}
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <Truck className="h-4 w-4 text-muted-foreground" />
+              <ShipmentIcon status={s.status} pending={readPackingSnapshot(s.breakdownJson)?.pending} />
               <span className="font-medium font-mono text-sm">{s.shipmentNo}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
-                {STATUS_MAP[s.status]?.label ?? s.status}
+                {shipmentDisplayLabel(s.status, readPackingSnapshot(s.breakdownJson)?.pending)}
               </span>
             </div>
             <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
@@ -2078,15 +2051,15 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             </div>
           </div>
           <div className="flex gap-1 shrink-0">
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onView}>
+            <Button variant="ghost" size="icon" className="h-12 w-12" aria-label="查看集運單詳情" onClick={onView}>
               <Eye className="h-4 w-4" />
             </Button>
             {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT"].includes(s.status) && (
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={onCancel}>
+              <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="取消集運單" onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
               </Button>
             )}
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setExpanded(!expanded)}>
+            <Button variant="ghost" size="icon" className="h-12 w-12" aria-label={expanded ? "收起物流進度" : "展開物流進度"} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
               {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </Button>
           </div>
@@ -2174,7 +2147,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
         )}
         {expanded && (
           <div className="mt-3 pt-3 border-t">
-            <Timeline currentStatus={s.status} />
+            <Timeline pending={readPackingSnapshot(s.breakdownJson)?.pending} shipment={s} />
           </div>
         )}
       </CardContent>

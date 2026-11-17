@@ -13,6 +13,8 @@ import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { announcementPlainText, normalizeHomeAnnouncement, parseAnnouncementDocument, validateHomeAnnouncementSetting, type HomeAnnouncementSetting, type AnnouncementBlock, type AnnouncementRun } from "@shared/homeAnnouncement";
+import { HomeAnnouncementContent } from "@/components/HomeAnnouncement";
 
 export default function AdminSettings() {
   return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
@@ -65,12 +67,7 @@ function AdminSettingsContent() {
     swiftCode: "",
   });
 
-  const [announcement, setAnnouncement] = useState({
-    enabled: false,
-    text: "",
-    color: "info" as string,
-    imageUrl: "",
-  });
+  const [announcement, setAnnouncement] = useState<HomeAnnouncementSetting>(emptyAnnouncementEditor());
 
   const [procurementConfig, setProcurementConfig] = useState({
     exchangeRate: 4.65,
@@ -124,12 +121,7 @@ function AdminSettingsContent() {
     if (settingsMap.announcement) {
       try {
         const raw = typeof settingsMap.announcement === "string" ? JSON.parse(settingsMap.announcement) : settingsMap.announcement;
-        setAnnouncement({
-          enabled: raw?.enabled === true,
-          text: typeof raw?.text === "string" ? raw.text : "",
-          color: typeof raw?.color === "string" ? raw.color : "info",
-          imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : "",
-        });
+        setAnnouncement(toAnnouncementEditor(raw));
       } catch {}
     }
     if (settingsMap.furniture_config) {
@@ -325,53 +317,9 @@ function AdminSettingsContent() {
                 <Switch checked={announcement.enabled} onCheckedChange={(v) => setAnnouncement(a => ({ ...a, enabled: v }))} />
                 <Label>{announcement.enabled ? "公告已啟用" : "公告已停用"}</Label>
               </div>
-              {announcement.enabled && (
-                <>
-                  <SettingField label="公告內容" description="可單獨使用圖片；若同時填寫文字，會顯示在圖片下方">
-                    <Textarea value={announcement.text} onChange={(e) => setAnnouncement(a => ({ ...a, text: e.target.value }))} placeholder="輸入公告文字（選填）..." rows={3} />
-                  </SettingField>
-                  <SettingField label="公告圖片（選填）" description="上傳一張公告圖，網站、iOS 與 Android App 會同步顯示；建議使用 JPG、PNG 或 WebP，單檔不超過 10MB">
-                    <ImageUpload
-                      value={announcement.imageUrl ? [announcement.imageUrl] : []}
-                      onChange={(urls) => setAnnouncement(a => ({ ...a, imageUrl: urls[0] ?? "" }))}
-                      maxFiles={1}
-                      label="公告圖片"
-                    />
-                  </SettingField>
-                  <SettingField label="公告樣式" description="公告的顏色風格">
-                    <div className="flex gap-2">
-                      {[
-                        { value: "info", label: "藍色（資訊）", bg: "bg-blue-100 text-blue-700" },
-                        { value: "warning", label: "黃色（警告）", bg: "bg-amber-100 text-amber-700" },
-                        { value: "success", label: "綠色（成功）", bg: "bg-emerald-100 text-emerald-700" },
-                        { value: "error", label: "紅色（緊急）", bg: "bg-red-100 text-red-700" },
-                      ].map(opt => (
-                        <button
-                          key={opt.value}
-                          onClick={() => setAnnouncement(a => ({ ...a, color: opt.value }))}
-                          className={`px-3 py-1.5 rounded-md text-xs font-medium border-2 transition-all ${opt.bg} ${announcement.color === opt.value ? "border-primary ring-2 ring-primary/20" : "border-transparent"}`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </SettingField>
-                  {(announcement.text || announcement.imageUrl) && (
-                    <div className={`p-3 rounded-lg text-sm ${
-                      announcement.color === "warning" ? "bg-amber-50 text-amber-700" :
-                      announcement.color === "success" ? "bg-emerald-50 text-emerald-700" :
-                      announcement.color === "error" ? "bg-red-50 text-red-700" :
-                      "bg-blue-50 text-blue-700"
-                    }`}>
-                      <p className="font-medium text-xs mb-1">預覽效果：</p>
-                      {announcement.imageUrl ? <img src={announcement.imageUrl} alt="公告圖片預覽" className="mb-3 max-h-64 w-full rounded-md border border-black/10 bg-white/70 object-contain" /> : null}
-                      {announcement.text ? <p className="whitespace-pre-wrap">{announcement.text}</p> : null}
-                    </div>
-                  )}
-                </>
-              )}
+              <AnnouncementEditor value={announcement} onChange={setAnnouncement} />
               <div className="flex justify-end">
-                <Button onClick={() => saveSection("announcement", announcement, "display")} disabled={upsertMutation.isPending} className="gap-2">
+                <Button onClick={() => { try { saveSection("announcement", validateHomeAnnouncementSetting(announcement), "display"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "公告格式不支援"); } }} disabled={upsertMutation.isPending} className="gap-2">
                   {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存公告設定
                 </Button>
               </div>
@@ -2093,4 +2041,69 @@ function PaymentApiSettingsTab() {
       </div>
     </div>
   );
+}
+
+
+function emptyAnnouncementEditor(): HomeAnnouncementSetting {
+  return { enabled: false, text: "", color: "info", imageUrl: "", schemaVersion: 2, title: "", summary: "", body: [], imageAlt: "", imageCaption: "", imageFallbackText: "" };
+}
+function toAnnouncementEditor(raw: any): HomeAnnouncementSetting {
+  if (raw?.schemaVersion === 2) { try { return validateHomeAnnouncementSetting(raw); } catch { toast.error("公告格式無法編輯，請確認原內容後重新輸入。"); } }
+  return { ...emptyAnnouncementEditor(), enabled: raw?.enabled === true, text: typeof raw?.text === "string" ? raw.text : "", color: ["info", "warning", "success", "error"].includes(raw?.color) ? raw.color : "info", imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : "", body: raw?.text ? [{ type: "paragraph", runs: [{ text: raw.text, size: 18, bold: false, color: "neutral" }] }] : [], imageAlt: raw?.imageUrl ? "服務公告圖片" : "", imageFallbackText: raw?.imageUrl ? "圖片暫時無法顯示，請聯絡客服取得完整公告資訊。" : "" };
+}
+const blankRun = (): AnnouncementRun => ({ text: "", size: 18, bold: false, color: "neutral" });
+function AnnouncementEditor({ value, onChange }: { value: HomeAnnouncementSetting; onChange: (value: HomeAnnouncementSetting) => void }) {
+  const [selected, setSelected] = useState({ block: 0, item: 0, run: 0 });
+  const update = (patch: Partial<HomeAnnouncementSetting>) => {
+    const next = { ...value, ...patch };
+    // Preserve all entered content while editing, including over-limit content; saving validates explicitly.
+    const doc = { schemaVersion: 2 as const, title: next.title ?? "", summary: next.summary ?? "", body: next.body ?? [], imageAlt: next.imageAlt ?? "", imageCaption: next.imageCaption ?? "", imageFallbackText: next.imageFallbackText ?? "" };
+    onChange({ ...next, text: announcementPlainText(doc) });
+  };
+  const block = value.body?.[selected.block];
+  const activeRun = block?.type === "bullet" ? block.items[selected.item]?.[selected.run] : block?.runs[selected.run];
+  const changeRun = (patch: Partial<AnnouncementRun>) => update({ body: (value.body ?? []).map((current, bi) => {
+    if (bi !== selected.block) return current;
+    if (current.type === "bullet") return { ...current, items: current.items.map((item, ii) => ii === selected.item ? item.map((run, ri) => ri === selected.run ? { ...run, ...patch } : run) : item) };
+    return { ...current, runs: current.runs.map((run, ri) => ri === selected.run ? { ...run, ...patch } : run) };
+  }) });
+  const addBlock = (type: "paragraph" | "bullet" | "important") => {
+    const body = [...(value.body ?? []), type === "bullet" ? { type, items: [[blankRun()]] } : { type, runs: [blankRun()] }];
+    update({ body }); setSelected({ block: body.length - 1, item: 0, run: 0 });
+  };
+  const template = (important: boolean) => update({ color: important ? "warning" : "info", body: (value.body ?? []).map(current => current.type === "bullet" ? { ...current, items: current.items.map(item => item.map(run => ({ ...run, size: 18, bold: important, color: important ? "blue" : "neutral" }))) } : { type: important ? "important" : "paragraph", runs: current.runs.map(run => ({ ...run, size: 18, bold: important, color: important ? "blue" : "neutral" })) }) as AnnouncementBlock[] });
+  let preview = null;
+  let validation = "";
+  try {
+    const valid = validateHomeAnnouncementSetting({ ...value, enabled: false });
+    const doc = parseAnnouncementDocument(valid);
+    preview = { text: valid.text, tone: valid.color, imageUrl: valid.imageUrl || undefined, version: "admin-preview", rich: doc };
+  } catch (cause) { validation = cause instanceof Error ? cause.message : "請檢查公告內容"; }
+  return <div className="space-y-4 rounded-xl border p-4">
+    <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="公告文字工具列">
+      <Button type="button" variant="outline" onClick={() => template(false)}>一般樣式</Button><Button type="button" variant="outline" onClick={() => template(true)}>重要樣式</Button>
+      <label className="text-sm">字級 <select aria-label="公告文字字級" disabled={!activeRun} value={activeRun?.size ?? 18} onChange={event => changeRun({ size: Number(event.target.value) as 16 | 18 | 20 })} className="rounded border p-2">{[16, 18, 20].map(size => <option key={size} value={size}>{size}</option>)}</select></label>
+      <Button type="button" variant="outline" disabled={!activeRun} aria-pressed={activeRun?.bold ?? false} onClick={() => changeRun({ bold: !activeRun?.bold })}>粗體</Button>
+      <label className="text-sm">文字顏色 <select aria-label="公告文字顏色" disabled={!activeRun} value={activeRun?.color ?? "neutral"} onChange={event => changeRun({ color: event.target.value as AnnouncementRun["color"] })} className="rounded border p-2"><option value="neutral">中性深色</option><option value="blue">品牌藍</option><option value="red">提醒紅</option></select></label>
+    </div>
+    <p className="text-xs text-muted-foreground">先選取下方文字區塊，再調整字級、粗體或顏色。樣式模板只調整外觀，不會新增或改寫營運內容。全文與圖片說明合計最多 2,500 字。</p>
+    <SettingField label="公告標題"><Input value={value.title ?? ""} onChange={event => update({ title: event.target.value })} maxLength={120} /></SettingField>
+    <SettingField label="短摘要" description="首頁與彈窗先顯示摘要；完整正文仍可閱讀。"><Textarea value={value.summary ?? ""} onChange={event => update({ summary: event.target.value })} maxLength={300} rows={2} /></SettingField>
+    <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => addBlock("paragraph")}>新增段落</Button><Button type="button" variant="outline" onClick={() => addBlock("bullet")}>新增條列</Button><Button type="button" variant="outline" onClick={() => addBlock("important")}>新增重點</Button></div>
+    {(value.body ?? []).map((current, bi) => <div key={bi} className={`space-y-2 rounded-lg border p-3 ${selected.block === bi ? "border-blue-300 bg-blue-50/30" : ""}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{current.type === "bullet" ? "條列" : current.type === "important" ? "重點" : "段落"} {bi + 1}</strong><div className="flex gap-2"><Button type="button" variant="ghost" disabled={bi === 0} onClick={() => { const body = [...(value.body ?? [])]; [body[bi - 1], body[bi]] = [body[bi], body[bi - 1]]; update({ body }); setSelected({ block: bi - 1, item: 0, run: 0 }); }}>上移</Button><Button type="button" variant="ghost" onClick={() => update({ body: value.body?.filter((_, index) => index !== bi) })}>移除區塊</Button></div></div>
+      {(current.type === "bullet" ? current.items : [current.runs]).map((item, ii) => <div key={ii} className="space-y-2">{item.map((run, ri) => <div key={ri} className="flex gap-2"><Textarea aria-label={`公告區塊${bi + 1}項目${ii + 1}文字${ri + 1}`} value={run.text} rows={2} onFocus={() => setSelected({ block: bi, item: ii, run: ri })} onChange={event => {
+        update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex !== ii ? i : i.map((r, runIndex) => runIndex === ri ? { ...r, text: event.target.value } : r)) } : { ...b, runs: b.runs.map((r, runIndex) => runIndex === ri ? { ...r, text: event.target.value } : r) }) });
+      }} style={{ fontSize: run.size, fontWeight: run.bold ? 700 : 400, color: run.color === "blue" ? "#2B6490" : run.color === "red" ? "#B42318" : "#25354A" }} /><Button type="button" variant="ghost" disabled={item.length <= 1} onClick={() => update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex !== ii ? i : i.filter((_, runIndex) => runIndex !== ri)) } : { ...b, runs: b.runs.filter((_, runIndex) => runIndex !== ri) }) })}>移除文字</Button></div>)}<Button type="button" variant="outline" onClick={() => update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex === ii ? [...i, blankRun()] : i) } : { ...b, runs: [...b.runs, blankRun()] }) })}>新增可獨立樣式文字</Button>{current.type === "bullet" ? <Button type="button" variant="ghost" disabled={current.items.length <= 1} onClick={() => update({ body: (value.body ?? []).map((b, index) => index === bi && b.type === "bullet" ? { ...b, items: b.items.filter((_, itemIndex) => itemIndex !== ii) } : b) })}>移除條列項目</Button> : null}</div>)}
+      {current.type === "bullet" ? <Button type="button" variant="outline" onClick={() => update({ body: (value.body ?? []).map((b, index) => index === bi && b.type === "bullet" ? { ...b, items: [...b.items, [blankRun()]] } : b) })}>新增條列項目</Button> : null}
+    </div>)}
+    <SettingField label="公告圖片（選填）" description="保留單張 JPG、PNG 或 WebP 上傳，單檔不超過 10MB。"><ImageUpload value={value.imageUrl ? [value.imageUrl] : []} onChange={urls => update({ imageUrl: urls[0] ?? "" })} maxFiles={1} label="公告圖片" /></SettingField>
+    <SettingField label="圖片替代描述 alt"><Input value={value.imageAlt ?? ""} onChange={event => update({ imageAlt: event.target.value })} maxLength={200} /></SettingField>
+    <SettingField label="圖片說明 caption"><Textarea value={value.imageCaption ?? ""} onChange={event => update({ imageCaption: event.target.value })} maxLength={300} rows={2} /></SettingField>
+    <SettingField label="圖片無法載入時的完整文字備援" description="有圖片時必填，請確保必要訊息可用文字閱讀。"><Textarea value={value.imageFallbackText ?? ""} onChange={event => update({ imageFallbackText: event.target.value })} maxLength={500} rows={2} /></SettingField>
+    <SettingField label="公告色調"><select aria-label="公告色調" value={value.color} onChange={event => update({ color: event.target.value as HomeAnnouncementSetting["color"] })} className="rounded border p-2"><option value="info">資訊</option><option value="warning">重要提醒</option><option value="success">成功</option><option value="error">緊急</option></select></SettingField>
+    <p className="text-sm">文字長度：{value.text.length + (value.summary?.length ?? 0) + (value.imageAlt?.length ?? 0)} / 2,500</p>
+    {validation ? <p role="alert" className="text-sm text-red-700">{validation}</p> : null}
+    <div><p className="mb-2 font-semibold">App 大小即時預覽</p><div className="max-w-[390px] rounded-2xl border bg-[#FFFDF3] p-4">{preview ? <HomeAnnouncementContent announcement={preview} /> : <p className="text-sm">請完善內容後查看預覽。</p>}</div></div>
+  </div>;
 }

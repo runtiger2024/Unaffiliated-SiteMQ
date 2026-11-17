@@ -5,6 +5,10 @@ import ts from "typescript";
 import * as packing from "../shared/seaExpressPacking";
 import * as express from "../shared/seaExpress";
 import * as shipmentReader from "../../piggy-mobile-full/src/calculator/seaExpressShipment";
+import * as shipmentDisplay from "../../piggy-mobile-full/src/lib/shipmentTimelineDisplay";
+import * as shipmentStatus from "../../piggy-mobile-full/src/lib/shipmentStatus";
+import * as photoDisplay from "../../piggy-mobile-full/src/shipping/packagePhotoDisplay";
+import * as brandVisuals from "../../piggy-mobile-full/src/branding/brandVisuals";
 const noDb = vi.hoisted(() => ({ getDb: () => { throw new Error("NO_DB"); } })); vi.mock("./db", () => noDb); vi.mock("./db.ts", () => noDb);
 type Props = { children?: unknown; onPress?: () => unknown; onChangeText?: (value: string) => void; accessibilityLabel?: string; label?: string; disabled?: boolean; [key: string]: unknown };
 type Node = { type: unknown; props: Props };
@@ -40,8 +44,9 @@ describe("V398 actual controlled native packing form, no providers", () => {
   it("account switch during confirmation blocks mutation", async () => { const h = await adminHarness(); h.fill(); h.button("核對並確認倉庫海快終包")(); await vi.waitFor(() => expect(h.alerts, text(h.render())).toHaveLength(1)); h.changeAccount(); await h.alerts[0].choices.find(choice => choice.text === "確認量測")?.onPress?.(); expect(h.api).not.toHaveBeenCalled(); expect(text(h.render())).toContain("帳號已變更"); });
 });
 function publicCard(breakdown: unknown, totalCost: number | null) {
-  const native = { View: "View", Text: "Text", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", FlatList: "FlatList", ScrollView: "ScrollView", RefreshControl: "RefreshControl", StyleSheet: { create: (value: unknown) => value } };
-  const mod = load("/home/ubuntu/piggy-mobile-full/app/shipments.tsx", { react: {}, "react/jsx-runtime": jsx, "react-native": native, "expo-router": {}, "expo-clipboard": {}, "expo-image-picker": {}, "@/src/api/client": {}, "@/src/calculator/seaExpressShipment": shipmentReader, "@/src/lib/shipmentStatus": { SHIPMENT_STATUS_LABELS: {}, shipmentStatusLabel: () => "待付款" }, "@/src/ui/PiggyScreen": Object.fromEntries(["PiggyBackLink", "PiggyBrandHeader", "PiggyButton", "PiggyCard", "PiggyNotice", "PiggyPageTitle", "PiggySafeArea"].map(key => [key, key])), "@/src/ui/piggy": { piggy: { color: {}, radius: {}, space: {} } } }, "\nmodule.exports.Card = ShipmentCard;");
+  const native = { View: "View", Text: "Text", Image: "Image", Modal: "Modal", Pressable: "Pressable", ActivityIndicator: "ActivityIndicator", FlatList: "FlatList", ScrollView: "ScrollView", RefreshControl: "RefreshControl", StyleSheet: { create: (value: unknown) => value } };
+  const photos = load("/home/ubuntu/piggy-mobile-full/src/ui/PackagePhoto.tsx", { react: {}, "react/jsx-runtime": jsx, "react-native": native, "@/src/branding/brandVisuals": brandVisuals, "@/src/shipping/packagePhotoDisplay": photoDisplay });
+  const mod = load("/home/ubuntu/piggy-mobile-full/app/shipments.tsx", { react: {}, "react/jsx-runtime": jsx, "react-native": native, "expo-router": {}, "expo-clipboard": {}, "expo-image-picker": {}, "@/src/api/client": {}, "@/src/calculator/seaExpressShipment": shipmentReader, "@/src/lib/shipmentStatus": shipmentStatus, "@expo/vector-icons": { Ionicons: "Ionicons" }, "@/src/lib/shipmentTimelineDisplay": shipmentDisplay, "@/src/ui/PackagePhoto": photos, "@/src/ui/PiggyScreen": Object.fromEntries(["PiggyBackLink", "PiggyBrandHeader", "PiggyButton", "PiggyCard", "PiggyNotice", "PiggyPageTitle", "PiggySafeArea"].map(key => [key, key])), "@/src/ui/piggy": { piggy: { color: {}, radius: {}, space: {} } } }, "\nmodule.exports.Card = ShipmentCard;");
   return (mod.Card as (props: unknown) => unknown)({ item: { id: 398, shipmentNo: "S398", status: "PENDING_PAYMENT", paymentMethod: "TRANSFER", totalCost, breakdownJson: breakdown }, bankInfo: { bankName: "OFFLINEBANK", account: "LOCALACCOUNT" }, copied: false, selectable: true });
 }
 describe("V398 actual native public shipment card", () => {

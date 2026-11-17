@@ -22,6 +22,9 @@ import type { SeaExpressPackedUnit } from "@shared/seaExpress";
 import { SeaExpressPackingFields } from "@/components/SeaExpressPackingFields";
 import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
 import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
+import { MeasurementGuide } from "@/components/MeasurementGuide";
+import { furnitureCostBasis, furnitureVolumeLine } from "@/lib/seaRateDisplay";
+import { BRAND_PALETTE as brand } from "@shared/brandVisuals";
 
 interface ItemData {
   id: number;
@@ -153,7 +156,7 @@ export default function Quote() {
       </nav>
 
       <div className="container py-8 max-w-3xl space-y-5 pb-28">
-        <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] px-6 py-7 text-white shadow-[0_18px_42px_rgba(49,86,211,0.25)] sm:px-8">
+        <div className="relative overflow-hidden rounded-[28px] px-6 py-7 text-white shadow-sm sm:px-8" style={{ background: brand.blue }}>
           <div className="absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/10" />
           <div className="absolute -bottom-14 right-20 h-28 w-28 rounded-full border border-white/15" />
           <div className="relative flex items-start gap-4">
@@ -163,10 +166,11 @@ export default function Quote() {
             <div>
               <p className="text-xs font-bold tracking-[0.18em] text-blue-100">RUN PIGGY · QUOTE</p>
               <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{t("運費試算")}</h1>
-              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">輸入包裹資訊後，即時取得透明的海運費用預估；材積與重量將自動比較，採較高者計費。</p>
+              <p className="mt-2 max-w-xl text-sm leading-6 text-blue-100">家具逐箱比較材積費與重量費；海快以最後出貨包的材積重與整包實重比較，取得運費預估。</p>
             </div>
           </div>
         </div>
+        <MeasurementGuide kind={usesFinalPacking ? "sea" : "furniture"} />
 
         {configLoading ? (
           <Card><CardContent className="p-8 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" /></CardContent></Card>
@@ -411,14 +415,16 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
                 </div>
               </div>
               <div className="space-y-1.5">
-                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
-                  <span>材積費 ({item.rateInfo?.volumeRate}/材)</span>
+                <p className="text-xs leading-6">{furnitureVolumeLine(item, rules)}</p>
+                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${isVolWin ? "bg-primary/10 font-semibold" : "bg-muted/30"}`}>
+                  <span>材積費 ({item.totalVolume} 材 × NT${item.rateInfo?.volumeRate}/材)</span>
                   <span>${item.itemVolumeCost?.toLocaleString()} {isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
                 </div>
-                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${!isVolWin ? "bg-primary/10 font-semibold" : "opacity-50"}`}>
-                  <span>重量費 ({item.rateInfo?.weightRate}/kg)</span>
+                <div className={`flex justify-between items-center rounded px-2.5 py-1.5 text-xs ${!isVolWin ? "bg-primary/10 font-semibold" : "bg-muted/30"}`}>
+                  <span>重量費 ({item.totalWeight} kg × NT${item.rateInfo?.weightRate}/kg)</span>
                   <span>${item.itemWeightCost?.toLocaleString()} {!isVolWin && <CheckCircle2 className="inline h-3.5 w-3.5 ml-1 text-primary" />}</span>
                 </div>
+                <p className="rounded-lg p-2 text-xs font-semibold" style={{ background: brand.cream, color: brand.blue }}>採用：{furnitureCostBasis(item.itemWeightCost, item.itemVolumeCost)}；本項運費 NT${item.itemFinalCost?.toLocaleString()}，兩費不相加。</p>
               </div>
               {item.hasOversizedItem && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
