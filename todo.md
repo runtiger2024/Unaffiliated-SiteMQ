@@ -4082,7 +4082,7 @@
 - [x] 網站5／公開App6真UI流程通過，0正式API／寫入；修試算LINE遮擋與管理頁手機溢出，清除顧客工程文案。
 - [x] 最終App依賴對齊後四組本機Hermes通過，正式API／staging=false，0.1.1來源設定精確還原；管理App本機Hermes亦通過，未發布。
 - [x] 保存三端不推送本機checkpoint，主分支HEAD／原index不變，未觸發Render。
-- [ ] 另行取得本次Render、精確海快設定更新及公開client雙runtime iOS＋Android production OTA授權；Android管理端production-internal OTA另列確認（含原未發布V397管理功能）。
-- [ ] 正式發布後核對其他海運設定不變、新海快有效設定與四平台manifest；實機量測／付款操作留待核准後驗收。
+- [x] 15:53已授權Render、海快設定、公開雙runtime production OTA與管理production-internal OTA（含V397）；16:11另確認保留55元/kg及自訂一材9000。Render功能7f391907／dep-dbu0it0ae00c73a3pbbg live，16:13 CAS＋稽核保存並立即保全回讀通過。
+- [x] 正式發布後五組更新manifest／Hermes／來源／唯一active通道核對通過，公開group7e29028f-79fe-493d-8616-322cbde6e88b與7e05c871-9448-4df5-a134-55c30b1aadf0，管理groupb5f8f24c-7cc1-4bcc-9154-174e15204a45。最終海快六參數55元／低消375、其他海運及商城／倉庫保全；另行description與營運使用計數更新精確區分，不覆蓋。管理工具補protocol1 asset headers後核對同一遠端原檔，沒有重發。實機量測／付款操作留待營運驗收，不宣稱已執行。
 
-本次不包含整體圖文改版／公告編輯器、不新增schema或migration；尚未部署／正式保存費率／OTA／binary或新增付費資源。
+本批V398正式功能、海快CAS設定與五組OTA已發布並遠端驗證，docs/todo回寫。實機仍待營運測試；整體圖文／公告編輯器不在本次範圍。無新schema/migration、binary、商店提交、外部Cron或付費資源。最後文件checkpoint觸發的doc-only Render部署另以外部收據核對live與健康，不增加產品改動。
