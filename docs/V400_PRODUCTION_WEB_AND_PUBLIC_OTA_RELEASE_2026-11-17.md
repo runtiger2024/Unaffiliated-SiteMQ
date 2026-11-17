@@ -1,6 +1,6 @@
 # V400 正式網站及公開客戶端 OTA 發布紀錄
 
-使用者於2026-11-17 22:02:54（台灣時間）明確確認「發布V400 Render＋公開客戶端雙runtime iOS／Android production OTA」。目前發布流程進行中；正式Render live與四項OTA遠端核對全部完成後才標記完成。
+使用者於2026-11-17 22:02:54（台灣時間）明確確認「發布V400 Render＋公開客戶端雙runtime iOS／Android production OTA」。**目前狀態：V400網站與公開客戶端雙runtime四項production OTA已發布，正式遠端驗證通過；營運實機驗收仍待使用者確認。**
 
 ## 本次範圍
 
@@ -16,9 +16,26 @@
 
 本次OTA使用四組已驗收Hermes原檔，skip-bundler，不重新打包過期來源。發布前105個原生指紋及106個快照建置檔核對；固定正式API與staging=false、無QA／stub／暫時Metro。production通道已唯讀確認未暫停且只有正確單一production分支；每組發布後核對實際protocol1 channel manifest的runtime／platform／updateID／非rollback、SHA256／MD5key及下載遠端HBC位元，finally精確還原app.json0.1.1／appVersion。
 
-## 正式結果（發布中）
+## 正式結果（已完成遠端驗證）
 
-待依順序填入：功能checkpoint及Render確切live、正式GET設定與資產保全、兩runtime四更新ID、最後production通道與來源還原、應用error日誌及最後文件checkpoint收據。
+Render功能checkpoint `69c86919`／commit `69c8691942c978022845e0f6703f9f91d8207900`，部署 `dep-dbu6192jnfac73e44ggg`於2026-11-17 22:13:15（台灣時間）live。正式API health為production；5條HTML路由/root/入口及56個資產SHA256逐位與已驗收本機build一致，涵蓋首頁60秒生命週期、包裹列表與共享燈箱chunk、既有公告及海快守衛，五張品牌CDN圖檔位元相同。
+
+部署前後8個非usageCount設定hash保持相同，海快與偏遠費率、公告內容／schema、商城開關與有效倉清單均未寫入或覆蓋。本次公告純投影差異為0；唯一排除正常usageCount，未知營運變更不豁免。驗收GET-only、無憑證、未讀本人清單／訂單、未執行真上傳／下單／付款／核款／開票。
+
+| runtime | 平台 | update ID |
+|---|---|---|
+| 0.1.0 | iOS | `01a1e9dd-8a7f-79d9-8b3c-65ebabfd51fc` |
+| 0.1.0 | Android | `01a1e9dd-8a7f-721a-adba-3644b24cf823` |
+| 0.1.1 | iOS | `01a1e9de-bf3f-7417-88b5-52e7b42e856e` |
+| 0.1.1 | Android | `01a1e9de-bf3f-75fe-9b5a-a7742157e409` |
+
+runtime0.1.0群組`548a6bd9-5bd4-4828-b44c-47effead0afb`；runtime0.1.1群組`0bfa7c1a-df6f-412b-9f26-cc086ccc880c`。四項以本次已驗收Hermes原檔skip-bundler發布，production／正確runtime及平台／非rollback；實際protocol1 channel manifest ID／SHA256／MD5 asset key相符，並使用extensions的單一asset授權標頭下載遠端HBC，四份逐位元組相同，不只依賴發布回報。私有URL／asset headers未放文件或版控。
+
+最後production通道未暫停，只映射原production單一分支。105個原生指紋及106個快照建置檔一致；app.json每組finally逐位精確還原0.1.1／appVersion。正式API、staging=false已編譯、無QA／stub／Metro。正式GET核對時間`2026-11-17T14:19:09Z`，四更新統一核對`2026-11-17T14:19:34Z`。
+
+原本機網站89檔2,253／既有PG1 skip、App75檔942、兩端TS／build／6個UI／四原生Hermes證據保留，不宣稱所有native實機或正式金流皆已測試。最新應用error範圍與最後文件checkpoint若觸發doc-only Render的live／health／metadata及設定保全另保存repo外收據，避免循環文件部署。
+
+本次未管理端OTA、schema／migration、正式設定寫入、APK／AAB／IPA／iOSbinary或商店提交、外部Cron／常駐服務／付費資源；裝置須下載並重啟套用OTA，不代表每台裝置已更新。
 
 ## 不執行範圍
 

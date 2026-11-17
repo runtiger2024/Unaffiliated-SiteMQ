@@ -4135,11 +4135,13 @@
 V400最後驗收：網站89檔2,253過／既有PG1 skip；App75檔942過；Web/App TS及website build通過，雙runtime四Hermes來源105指紋一致；1440/390px六真UI過、正式寫入0。修後真tRPC帳號隔離及App同focus讀取互斥通過；原生離線沒有NetInfo，不誇稱離線暫停。保存refs/manus-checkpoints/v400-validated本機ref；未Render／OTA／schema／binary／Cron，Android管理端本批完全未改。
 
 ### V400 正式發布（2026-11-17 22:02:54授權）
-- [ ] 保存V400功能checkpoint並確認既有Render確切commit已live／health production
-- [ ] 正式GET-only核對新首頁及包裹燈箱assets、公告／海快／偏遠／商城／倉庫非volatile設定hash保全
-- [ ] 公開runtime0.1.0 iOS＋Android production OTA發布及遠端manifest／Hermes逐位驗證
-- [ ] 公開runtime0.1.1 iOS＋Android production OTA發布及遠端manifest／Hermes逐位驗證
-- [ ] 最後production唯一active通道、105／106來源、app.json精確還原及API應用error查核
-- [ ] 回寫正式發布文件與本批todo、保存最後文件checkpoint，doc-only Render若觸發則確認live／health
+- [x] 保存V400功能checkpoint並確認既有Render確切commit已live／health production
+- [x] 正式GET-only核對新首頁及包裹燈箱assets、公告／海快／偏遠／商城／倉庫非volatile設定hash保全
+- [x] 公開runtime0.1.0 iOS＋Android production OTA發布及遠端manifest／Hermes逐位驗證
+- [x] 公開runtime0.1.1 iOS＋Android production OTA發布及遠端manifest／Hermes逐位驗證
+- [x] 最後production唯一active通道、105／106來源、app.json精確還原及API應用error查核
+- [x] 回寫正式發布文件與本批todo、保存最後文件checkpoint，doc-only Render若觸發則確認live／health
 - [ ] iOS／Android營運實機驗收由使用者完成，不以本機／manifest驗證代替
 本次不含管理端OTA、設定寫入、migration、binary／商店提交、Cron或付費資源。
+
+V400正式發布完成：功能69c86919／Render live、5路由56assets／5品牌圖／8非usage設定及原公告schema完整保全；公開0.1.0與0.1.1各iOS＋Android四production OTA實際channel manifest及遠端HBC逐位一致、105／106來源還原通過。最新應用error及最後文件checkpoint的doc-only部署收據保存repo外；真照片上傳／訂單／付款／發票／native實機未作驗收。
