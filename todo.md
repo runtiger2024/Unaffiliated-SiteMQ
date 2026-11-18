@@ -4218,11 +4218,11 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 39項契約完整、每檔唯一owner、資料保存／API與原生能力核對
 - [x] 全部新舊Vitest、三端TypeScript、網站production build、真隔離PG、API全攔截UI與五組Hermes
 - [x] 帳號隔離、付款／開票／海快／費率／權限／歷史快照核心保全與QA標記排除
-- [ ] 更新實作文件與todo、保存不推送本機validated checkpoint
-- [ ] 一次性正式追加migration（如有）／Render live與GET設定保全
-- [ ] 公開0.1.0／0.1.1 iOS＋Android production OTA及逐組遠端manifest／Hermes驗證
-- [ ] 管理0.1.0 Android-only production-internal OTA及远端manifest／Hermes驗證
-- [ ] 最終通道／來源還原／正式健康／應用error／文件checkpoint查核
+- [x] 更新實作文件與todo、保存不推送本機validated checkpoint
+- [x] 一次性正式追加migration（如有）／Render live與GET設定保全
+- [x] 公開0.1.0／0.1.1 iOS＋Android production OTA及逐組遠端manifest／Hermes驗證
+- [x] 管理0.1.0 Android-only production-internal OTA及遠端manifest／Hermes驗證
+- [x] 最終通道／來源還原／正式健康／應用error／文件checkpoint查核
 - [ ] 使用者原生實機驗收（不以web或manifest代替）
 
-本機最終證據（2026-11-18 16:33）：integrated-fix1607-final 八項全過且來源未變；網站3518過／0失敗／1既有PG skip、公開App1450過、管理291過；UI單一campaign 20261118T082045Z-e1cccb53為85／85、39項全覆蓋、未知請求／頁面錯誤／來源漂移0且全部清理通過。隔離PG8＋3及五個Hermes與匯出來源指紋已核對，核心16檔守衛通過。以上勾選為實作及本機驗收，不代表正式發布或真付款／開票／原生實機已驗收。正式migration、Render與OTA尚未執行。
+本機最終證據（2026-11-18 16:33）：integrated-fix1607-final 八項全過且來源未變；網站3518過／0失敗／1既有PG skip、公開App1450過、管理291過；UI單一campaign 20261118T082045Z-e1cccb53為85／85、39項全覆蓋、未知請求／頁面錯誤／來源漂移0且全部清理通過。隔離PG8＋3及五個Hermes與匯出來源指紋已核對，核心16檔守衛通過。以上為原完整本機證據；本次正式migration、Render與五個OTA亦已完成。真付款／開票／原生實機未宣稱驗收，使用者實機項仍未勾選。詳見docs/V402_RELEASE_2026-11-19.md；文件checkpoint後的doc-only部署結果保存repo外。
