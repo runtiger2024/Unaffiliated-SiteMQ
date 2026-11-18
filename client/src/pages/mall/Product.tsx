@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useRoute } from "wouter";
+import { useSyncExternalStore } from "react";
+import { Link, useLocation, useRoute, useSearch } from "wouter";
+import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { SkuVisual, DeliveryCostComparison } from "./WMFeatures";
+import { useWMRead } from "./useWMRead";
+import { loadShoppingContext, saveShoppingContext } from "./WMContinuity";
+import { readWishlistEntry } from "./Wishlist";
+import { expectedCartLine } from "./useCartChanges";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
@@ -16,7 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { ShoppingCart, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
-import type { DeliveryMode, MallProductDTO } from "@shared/mall";
+import type { DeliveryMode, MallProductDTO, MallSkuDTO } from "@shared/mall";
 import { canonicalYouTubeUrl } from "@shared/mallV397Media";
 import { ImageLightbox, SkuPrice, StartingPrice } from "./v397";
 import {
@@ -40,16 +47,50 @@ import {
 } from "./helpers";
 
 type PurchaseIntent = "cart" | "buy";
-function ProductOptions({ product }: { product: MallProductDTO }) {
+export function ProductOptions({ product }: { product: MallProductDTO }) {
   const { user, loading, error } = useAuth();
+  const scope = getWebSession();
+  const search = useSearch();
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
   const skus = product.skus.filter(s => s.isActive);
-  const [skuId, setSkuId] = useState<number | null>(null);
-  const [mode, setMode] = useState<DeliveryMode>("WAREHOUSE");
-  const [quantity, setQuantity] = useState("1");
+  const [initial] = useState(() => loadShoppingContext(product.id));
+  const [skuId, setSkuId] = useState<number | null>(initial?.skuId ?? null);
+  const [previousSku, setPreviousSku] = useState<MallSkuDTO | null>(null);
+  const [mode, setMode] = useState<DeliveryMode>(initial?.deliveryMode ?? "WAREHOUSE");
+  const [quantity, setQuantity] = useState(initial?.quantity ?? "1");
+  const [selectedModeExplicit, setSelectedModeExplicit] = useState(false);
+  const [selectedSkuExplicit, setSelectedSkuExplicit] = useState(false);
+  const [savePreferences, setSavePreferences] = useState(false);
+  const [writeUnknown, setWriteUnknown] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const queryParams = new URLSearchParams(search);
+  const rawCartItems = queryParams.getAll("cartItem");
+  const cartItemId = rawCartItems.length === 1 ? routeId(rawCartItems[0]) : null;
+  const invalidCartContext = rawCartItems.length > 0 && cartItemId === null;
+  const contextRead = useWMRead(JSON.stringify(["cart-context", product.id, cartItemId]), () => utils.client.mall.cart.query({cartItemIds:[cartItemId!]}), cartItemId !== null && !!user);
+  const wishlistRead = useWMRead(JSON.stringify(["wishlist-entry", product.id]), () => readWishlistEntry(utils.client, product.id), !!user);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    const line = contextRead.data?.items.find(i => i.id === cartItemId && i.productId === product.id);
+    if (cartItemId) {
+      if (!line) return;
+      setSkuId(line.skuId); setMode(line.deliveryMode); setQuantity(String(line.quantity)); restored.current = true;
+    } else if (queryParams.get("origin") === "wishlist" && wishlistRead.data !== undefined) {
+      const item = wishlistRead.data;
+      if (item?.preferredSkuId && skus.some(s=>s.id===item.preferredSkuId)) setSkuId(item.preferredSkuId);
+      else if (item?.preferredSkuId || item?.savedSkuCode) setFeedback("原收藏規格已失效，請重新選擇。");
+      if (item?.preferredDeliveryMode) setMode(item.preferredDeliveryMode);
+      else setFeedback(old=>old || "收藏尚未選擇配送，請明確選擇配送方式。");
+      restored.current = true;
+    }
+  }, [contextRead.data, wishlistRead.data, product.id, cartItemId]);
+  const saveWishlist = trpc.mall.saveWishlist.useMutation();
+  const updateWishlist = trpc.mall.updateWishlist.useMutation();
   const [galleryIndex, setGalleryIndex] = useState(0);
   const [lightbox, setLightbox] = useState(false);
+  const [photoRetry, setPhotoRetry] = useState(0);
   const [added, setAdded] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [intent, setIntent] = useState<PurchaseIntent>("cart");
@@ -86,6 +127,9 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
     busy ||
     add.isPending ||
     select.isPending ||
+    writeUnknown || !!wishlistRead.error || wishlistRead.pending || invalidCartContext ||
+    (queryParams.get("origin") === "wishlist" && (!restored.current || (wishlistRead.data?.preferredDeliveryMode === null && !selectedModeExplicit))) ||
+    (!!cartItemId && (!contextRead.data?.items.some(i=>i.id===cartItemId && i.productId===product.id) || !!contextRead.error)) ||
     !sku ||
     qty === null ||
     !product.isActive;
@@ -100,14 +144,17 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
     const actingOwner = user.id;
     let cartAdded = false;
     try {
-      const cart = await add.mutateAsync({
+      if (!isCurrentWebSession(scope)) return;
+      const contextLine = contextRead.data?.items.find(i=>i.id===cartItemId && i.productId===product.id);
+      const cart = contextLine ? await select.mutateAsync({id:contextLine.id,skuId:sku.id,quantity:qty,deliveryMode:mode,expectedLine:expectedCartLine(contextLine)}) : await add.mutateAsync({
         skuId: sku.id,
         quantity: qty,
         deliveryMode: mode,
       });
       cartAdded = true;
-      if (owner.current !== actingOwner) return;
+      if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
       utils.mall.cart.setData(undefined, cart);
+      saveShoppingContext({productId:product.id,skuId:sku.id,deliveryMode:mode,quantity:String(qty),cartItemId:contextLine?.id,returnTarget:"cart"});
       setAdded(true);
       if (action === "buy") {
         const line = cart.items.find(
@@ -121,18 +168,20 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
           const selected = await select.mutateAsync({
             id: line.id,
             selected: true,
+            expectedLine: expectedCartLine(line),
           });
-          if (owner.current !== actingOwner) return;
+          if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
           utils.mall.cart.setData(undefined, selected);
         }
         setSheet(false);
         navigate(`/mall/checkout?item=${line.id}`);
       } else {
         setSheet(false);
-        toast.success("已加入購物車");
+        toast.success(contextLine ? "此購物車品項已更新" : "已加入購物車");
       }
     } catch (e) {
-      if (owner.current !== actingOwner) return;
+      if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
+      setWriteUnknown(true);
       toast.error(
         errorMessage(
           e,
@@ -144,10 +193,27 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
       await utils.mall.cart.invalidate();
     } finally {
       lock.current = false;
-      setBusy(false);
+      if (isCurrentWebSession(scope)) setBusy(false);
     }
   };
+  const saveFavorite = async () => {
+    if (!user) { navigate(getLoginUrl(`/mall/product/${product.id}`)); return; }
+    if (lock.current || writeUnknown || wishlistRead.pending || !!wishlistRead.error || wishlistRead.data === undefined || !isCurrentWebSession(scope)) return;
+    lock.current = true; setBusy(true);
+    const preferences = {preferredSkuId:savePreferences && selectedSkuExplicit ? skuId : null, preferredDeliveryMode:savePreferences && selectedModeExplicit ? mode : null};
+    try {
+      const item = wishlistRead.data;
+      const result = item && savePreferences ? await updateWishlist.mutateAsync({id:item.id,...preferences}) : await saveWishlist.mutateAsync({productId:product.id,...(item ? {} : preferences)});
+      if (!isCurrentWebSession(scope)) return;
+      if (result.productId !== product.id || !result.id) throw new Error("未確認收藏");
+      setFeedback(item && savePreferences ? "收藏偏好已更新" : "已加入願望清單");
+      const fresh = await wishlistRead.reload();
+      if (isCurrentWebSession(scope) && fresh === null && wishlistRead.error) setFeedback("收藏已確認；資料暫時無法更新，請只重新讀取。");
+    } catch { if (isCurrentWebSession(scope)) { setWriteUnknown(true); setFeedback("尚未確認收藏結果，請先查看願望清單，勿重複送出。"); } }
+    finally { lock.current=false; if(isCurrentWebSession(scope))setBusy(false); }
+  };
   const openOptions = (action: PurchaseIntent, target: HTMLButtonElement) => {
+    if(!isCurrentWebSession(scope))return;
     opener.current = target;
     setIntent(action);
     setSheet(true);
@@ -167,19 +233,22 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
                 key={option.id}
                 aria-pressed={skuId === option.id}
                 disabled={
-                  option.availableQuantity <= 0 ||
                   busy ||
                   add.isPending ||
                   select.isPending
                 }
                 onClick={() => {
+                  setPreviousSku(sku);
                   setSkuId(option.id);
+                  setSelectedSkuExplicit(true);
                   setQuantity("1");
                   setGalleryIndex(0);
                   setAdded(false);
                 }}
                 className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-ring ${skuId === option.id ? "border-ring bg-secondary" : "border-border hover:border-ring"}`}
               >
+                {option.imageUrl ? <Photo interactive={false} tier="thumb" url={option.imageUrl} alt={`${skuText(option)} 專屬圖片`} className="h-16 w-16 rounded"/> : <p className="text-xs">此規格圖片未提供</p>}
+                {option.swatchHex && /^#[0-9A-F]{6}$/i.test(option.swatchHex) && option.color.trim() && <span role="img" aria-label={`${option.color} 核實色票`} className="inline-block h-5 w-5 rounded border border-gray-400" style={{backgroundColor:option.swatchHex}}/>}
                 <p className="font-medium">{skuText(option)}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {saleText(option)}・
@@ -200,12 +269,14 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
       </fieldset>
       {sku && (
         <>
+          <SkuVisual sku={sku} previous={previousSku}/>
           <Badge variant="secondary">{saleText(sku)}</Badge>
           <DeliveryPicker
             id={`${prefix}-delivery`}
             value={mode}
             onChange={value => {
               setMode(value);
+              setSelectedModeExplicit(true);
               setAdded(false);
             }}
             disabled={busy || add.isPending || select.isPending}
@@ -244,6 +315,8 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
           </div>
         </>
       )}
+      {skuId !== null && !sku && <Notice warning>此規格目前無法選購，請重新選擇；不會自動替換其他規格。</Notice>}
+      <DeliveryCostComparison sku={sku} quantity={qty} selectedMode={mode}/>
       <FeeNotice />
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -274,12 +347,14 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
             aria-label="放大查看商品圖片"
             onClick={() => setLightbox(true)}
           >
-            <Photo
+            <Photo interactive={false}
+              retryToken={photoRetry}
               url={gallery[galleryIndex] ?? gallery[0]}
               alt={product.name}
               className="aspect-square rounded-2xl border bg-card"
             />
           </button>
+          {!!gallery.length && <Button type="button" variant="outline" onClick={()=>{if(isCurrentWebSession(scope))setPhotoRetry(value=>value+1);}}>重新載入商品圖片</Button>}
           {!!gallery.length && (
             <p className="text-xs text-muted-foreground">
               點圖放大，可用按鈕縮放 1–4 倍。
@@ -296,7 +371,7 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
                   onClick={() => setGalleryIndex(index)}
                   className={`overflow-hidden rounded-xl border-2 focus-visible:ring-2 focus-visible:ring-ring ${galleryIndex === index ? "border-ring" : "border-transparent"}`}
                 >
-                  <Photo url={url} alt={`${product.name} 圖片 ${index + 1}`} />
+                  <Photo interactive={false} url={url} alt={`${product.name} 圖片 ${index + 1}`} />
                 </button>
               ))}
             </div>
@@ -354,6 +429,13 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
           <p className="text-sm text-muted-foreground">
             全額銀行轉帳 · 訂單成立後由客服人工核款。
           </p>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/>明確保存本次選擇的規格／配送偏好（未明選者不保存）</label>
+          <Button variant="outline" disabled={busy||writeUnknown||wishlistRead.pending||!!wishlistRead.error||saveWishlist.isPending||updateWishlist.isPending} onClick={()=>void saveFavorite()}>{wishlistRead.data && savePreferences ? "更新收藏偏好" : "加入願望清單"}</Button>
+          {!!wishlistRead.error && <><Notice warning>收藏資料暫時無法取得，不會自動替換偏好。</Notice><Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void wishlistRead.reload();}}>重新讀取收藏偏好</Button></>}
+          {feedback && <p role="status">{feedback}</p>}
+          {invalidCartContext && <Notice warning>原購物車品項無效，請返回購物車。</Notice>}
+          {cartItemId && !!contextRead.error && <Notice warning>無法確認本人原品項，請返回購物車重新讀取。</Notice>}
+          {writeUnknown && <Notice warning>尚未確認操作結果；<Link href="/mall/cart">查看購物車</Link>／<Link href="/mall/wishlist">查看願望清單</Link>，請勿重複加入。</Notice>}
           {added && (
             <Button asChild variant="outline" className="h-12 w-full">
               <Link href="/mall/cart">已加入・前往購物車</Link>
@@ -475,6 +557,7 @@ function ProductOptions({ product }: { product: MallProductDTO }) {
   );
 }
 export default function Product() {
+  const scope = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
   const [, params] = useRoute<{ id: string }>("/mall/product/:id");
   const id = routeId(params?.id);
   const config = trpc.mall.config.useQuery();
@@ -500,7 +583,7 @@ export default function Product() {
           retry={() => void product.refetch()}
         />
       ) : product.data ? (
-        <ProductOptions key={product.data.id} product={product.data} />
+        <ProductOptions key={`${product.data.id}:${scope.epoch}`} product={product.data} />
       ) : (
         <Notice>找不到此商品。</Notice>
       )}

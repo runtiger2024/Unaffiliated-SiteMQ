@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { createOperationController, saveOperationIndex, loadOperationIndex, removeOperationIndex } from "@/lib/operationFeedback";
+import { OperationFeedback } from "@/components/OperationFeedback";
+import { CartChangeSummary, UnavailableItems } from "./WMFeatures";
+import { useCartChanges } from "./useCartChanges";
 import { Link, useLocation, useSearch } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -71,8 +76,14 @@ function hasPromotions(cart: MallCartDTO) {
     i => i.sku.warehousePricing?.promotion || i.sku.directPricing?.promotion
   );
 }
-function CheckoutContent() {
+export function CheckoutContent() {
+  const scope = getWebSession();
+  const operation = useRef<ReturnType<typeof createOperationController> | null>(null);
+  const [operationState,setOperationState] = useState<"not_sent"|"submitting"|"succeeded"|"rejected"|"unknown"|"checking">("not_sent");
   const { user } = useAuth();
+  const [recovered] = useState(() => {const saved=scope.accountId ? loadOperationIndex(scope.accountId) : null; return saved?.kind === "mall_checkout" ? saved : null;});
+  const [recoverMessage,setRecoverMessage] = useState("先確認先前訂單結果；查無不代表未成立，請勿重複下單。");
+  const confirmRecovered = async () => {if(lock.current || !recovered || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await utils.client.operationResults.get.query(recovered);if(!isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("尚未確認原訂單，查無不代表未成立；請查看紀錄，勿重複下單。");}catch{if(isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(isCurrentWebSession(scope))setBusy(false);}};
   const [, navigate] = useLocation();
   const search = useSearch();
   const utils = trpc.useUtils();
@@ -114,6 +125,7 @@ function CheckoutContent() {
   }, []);
   const checkout = trpc.mall.checkout.useMutation();
   const data = cart.data ? checkoutView(cart.data, search) : undefined;
+  const changes = useCartChanges(JSON.stringify([scope.accountId,scope.epoch,quoteScope]), data);
   const selected = data ? chosenItems(data) : [];
   const signature = data ? cartReviewSignature(data) : null;
   useEffect(() => {
@@ -174,7 +186,7 @@ function CheckoutContent() {
       chosenItems(cart.data).length !== selected.length
     ) {
       setMessage(
-        "價格確認範圍與購物車勾選不同：伺服器未回傳本次立即購買範圍的價格確認，請重載；若仍無法取得，請更新後再試。"
+        "價格確認範圍與購物車勾選不同：尚未取得本次立即購買範圍的價格確認，請重載；若仍無法取得，請更新後再試。"
       );
       setReview(null);
       return;
@@ -211,6 +223,19 @@ function CheckoutContent() {
     setMessage("");
     let active = attempt;
     try {
+      if (!isCurrentWebSession(scope)) return;
+      if (active) {
+        setOperationState("checking");
+        const result = await operation.current?.confirm(input=>utils.client.operationResults.get.query(input));
+        if (!mounted.current || !isCurrentWebSession(scope)) return;
+        setOperationState(operation.current?.state ?? "unknown");
+        if (result?.state === "confirmed" && result.resourceType === "mall_order" && result.resourceIds?.length === 1) {
+          clearRetryKey(sessionStore(), active.storageKey);
+          if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。"); return; }
+          navigate(`/mall/orders/${result.resourceIds[0]}`);
+        } else { setMessage("尚未確認此筆訂單結果，請先查看紀錄，勿重複下單。查無不代表未成立。"); }
+        return;
+      }
       if (!active) {
         setTouched({
           name: true,
@@ -243,7 +268,7 @@ function CheckoutContent() {
           return;
         }
         const fresh = await cart.refetch();
-        if (!mounted.current) return;
+        if (!mounted.current || !isCurrentWebSession(scope)) return;
         if (fresh.error || !fresh.data) {
           setMessage("無法確認最新購物車，請重新載入後再試。");
           return;
@@ -256,7 +281,7 @@ function CheckoutContent() {
         ) {
           setReview(null);
           setMessage(
-            "購物車的價格、活动版本、數量或配送安排已更新，請重新查看明細並確認。"
+            "購物車的價格、規格、可售數量或配送安排已更新，請重新查看明細並確認。"
           );
           return;
         }
@@ -270,7 +295,7 @@ function CheckoutContent() {
           return;
         }
         const freshConfig = await config.refetch();
-        if (!mounted.current) return;
+        if (!mounted.current || !isCurrentWebSession(scope)) return;
         if (freshConfig.error || !freshConfig.data?.enabled) {
           setMessage("商城目前暫無法建立新訂單，既有訂單仍可處理。");
           return;
@@ -301,33 +326,46 @@ function CheckoutContent() {
           sessionStore(),
           window.crypto
         );
-        if (!mounted.current) return;
+        if (!mounted.current || !isCurrentWebSession(scope)) return;
         active = {
           payload: checkoutPayload(draft, retry.key),
           storageKey: retry.storageKey,
         };
         setAttempt(active);
+        operation.current = createOperationController({kind:"mall_checkout",key:active.payload.idempotencyKey},scope);
+        if(!saveOperationIndex(user.id,{kind:"mall_checkout",key:active.payload.idempotencyKey})) {
+          operation.current.dispatch();operation.current.fail();setOperationState("unknown");
+          setMessage("原訂單查詢識別未能安全保存，已阻擋送出；請保留本頁，只查詢原識別，不要另開頁面重複下單。");
+          return;
+        }
       }
+      if (!operation.current?.dispatch()) return;
+      setOperationState("submitting");
       const result = await checkout.mutateAsync(active.payload);
-      if (!mounted.current) return;
+      if (!mounted.current || !isCurrentWebSession(scope)) return;
+      if (!Number.isSafeInteger(result.orderId) || result.orderId < 1 || !result.orderNo) throw new Error("未確認訂單");
+      operation.current?.success(true);
+      setOperationState("succeeded");
       clearRetryKey(sessionStore(), active.storageKey);
-      await Promise.all([
+      if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。"); return; }
+      await Promise.allSettled([
         utils.mall.cart.invalidate(),
         utils.mall.orders.invalidate(),
       ]);
-      if (!mounted.current) return;
+      if (!mounted.current || !isCurrentWebSession(scope)) return;
       toast.success(
         `訂單 ${result.orderNo} 已成立，應付 ${money(result.amount)}`
       );
       navigate(`/mall/orders/${result.orderId}`);
     } catch (error) {
-      if (!mounted.current) return;
-      if (active && !definitiveCheckoutFailure(error)) {
+      if (!mounted.current || !isCurrentWebSession(scope)) return;
+      operation.current?.fail();
+      setOperationState(operation.current?.state ?? "not_sent");
+      if (active) {
         setMessage(
-          "尚未確認訂單結果，請按「重試同一筆訂單」查詢並完成此筆下單，勿另開頁面重複結帳。"
+          "尚未確認訂單結果，請按「確認送出結果」唯讀查詢原訂單，勿另開頁面重複結帳。"
         );
       } else {
-        if (active) clearRetryKey(sessionStore(), active.storageKey);
         setAttempt(null);
         setReview(null);
         setMessage(
@@ -339,9 +377,10 @@ function CheckoutContent() {
       }
     } finally {
       lock.current = false;
-      if (mounted.current) setBusy(false);
+      if (mounted.current && isCurrentWebSession(scope)) setBusy(false);
     }
   };
+  if (recovered) return <section className={panelClass}><h2>確認先前訂單</h2><p role="status">{recoverMessage}</p><Button disabled={busy} onClick={()=>void confirmRecovered()}>確認送出結果</Button><Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄</Link></Button></section>;
   if (quoteScope === null) return <Empty title="立即購買項目無效，請返回購物車重新選取" />;
   if (!attempt && (cart.isLoading || config.isLoading)) return <Loading />;
   if (!attempt && cart.error)
@@ -349,7 +388,7 @@ function CheckoutContent() {
   if (!attempt && config.error)
     return <ErrorState retry={() => void config.refetch()} />;
   if (!attempt && !config.data?.enabled) return <ShopUnavailable />;
-  if (!attempt && selected.length === 0)
+  if (!attempt && selected.length === 0 && !data?.items.some(i=>i.selected&&!i.available))
     return (
       <Empty title="請先勾選可結帳商品">
         <Button asChild className="min-h-12">
@@ -367,9 +406,12 @@ function CheckoutContent() {
         </Notice>
       )}
       <Notice>
-        一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時由伺服器重新驗證售價與可售數量。
+        一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時會再次確認售價與可售數量。
       </Notice>
       <FeeNotice />
+      <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
+      <UnavailableItems items={data?.items ?? []} disabled={busy || !!attempt} onUpdated={async()=>{setReview(null);return cart.refetch();}}/>
+      {attempt && <OperationFeedback state={operationState} pending={busy} onConfirmResult={()=>void submit()} onViewRecord={()=>navigate("/mall/orders")}/>}
       {message && (
         <p role="alert" className="mall-critical">
           {message}
@@ -629,12 +671,12 @@ function CheckoutContent() {
           <Button
             type="submit"
             className="h-12 w-full text-base"
-            disabled={busy || (!attempt && (!reviewed || cart.isFetching))}
+            disabled={busy || !!attempt || (!reviewed || cart.isFetching) || !!data?.items.some(i=>i.selected&&!i.available)}
           >
             {busy
               ? "確認訂單中…"
               : attempt
-                ? "重試同一筆訂單"
+                ? "請確認送出結果"
                 : "確認訂單・銀行轉帳"}
           </Button>
         </aside>

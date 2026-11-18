@@ -8,6 +8,10 @@ const noDb = vi.hoisted(() => ({ getDb: () => { throw new Error("INTEGRATION_DB_
 vi.mock("./db", () => noDb); vi.mock("./db.ts", () => noDb);
 vi.mock("@/lib/trpc", () => ({ trpc: { admin: { shipments: { confirmSeaExpressPacking: { useMutation: () => ({ isPending: false, mutate: () => { throw new Error("NO_PROVIDER_OR_MUTATION_FROM_SSR"); } }) } } } } }));
 import { SeaExpressPackingEditor, SeaExpressPendingCreate, SeaExpressShipmentSummary } from "../client/src/components/SeaExpressShipmentPacking";
+import { shipmentCreateReplayResult } from "./services/v402ShipmentCreateReceipt";
+import { feeSummaryForShipment, FeeSummary } from "../client/src/lib/v402WS/components";
+import { usableProofConditions, createProofAttempt } from "../client/src/lib/v402WS/state";
+import { quoteDocumentLines } from "../client/src/lib/v402WH/quoteDocument";
 const sources: PackingSource[] = [1, 2].map(packageId => ({ packageId, sourceBoxNumber: 1, category: "sea", weight: 4, productName: "來源", trackingNumber: `SOURCE-${packageId}` }));
 const pending = { mode: "sea_express", settlementVersion: 398, measurementStatus: "packing_required", requiresFinalPackingMeasurement: true, finalTotal: null, seaSettlementContext: { sources }, packages: sources };
 const draft = () => ({ ...emptyPackingDraft("final-1"), length: "30", width: "30", height: "30", weight: "8", sourceKeys: ["1:1", "2:1"] });
@@ -30,11 +34,39 @@ describe("V398 independent integration final packed shipment", () => {
   it("dynamic snapshot textual formula one fee and conditional transfer, no factor", () => { const line = readPackingSnapshot(measured())?.lines[0]; expect(line).toBeDefined(); if (!line) throw new Error("NO_LINE"); const text = packingLineText(line).join("\n"); expect(text).toContain("÷9000"); expect(text).toContain("NT$ 52/kg"); expect(text).toContain("本終包派送費 NT$ 100"); expect(text).toContain("等於門檻不加"); expect(text).toContain("非固定費、非必收"); expect(text).not.toContain("0.5"); });
   it("admin SSR leaves external measurement blank and no automatic mutation", () => { const html = renderToStaticMarkup(createElement(SeaExpressPackingEditor, { shipmentId: 398, revision: 7, warehouseId: 3, breakdown: pending, onConfirmed: () => undefined })); expect(html).toContain("最後出貨包"); expect(html).toContain('value=""'); expect(html).toContain("確認倉庫海快終包量測"); expect(html).toContain("disabled"); });
   it("pending create SSR has no wallet/points/bank controls or 0 amount", () => { const html = renderToStaticMarkup(createElement(SeaExpressPendingCreate, { busy: false, onBack: () => undefined, onCreate: () => undefined })); expect(html).toContain("送出海快待核對申請"); expect(html).toContain("不需匯款"); expect(html).toContain("也不會收取費用"); expect(html).not.toContain("NT$ 0"); expect(html).not.toContain('type="range"'); expect(html).not.toMatch(/錢包|積分|銀行帳號/); });
-  it("REST both replay branches preserve explicit stored sea marker", () => { const text = web("server/appApiRoute.ts"); expect(text).toContain("...seaPackingReplayFields(existing.breakdownJson)"); expect(text).toContain("...seaPackingReplayFields(replay.breakdownJson)"); expect(seaPackingReplayFields(pending)).toMatchObject({ mode: "sea_express", measurementStatus: "packing_required", requiresFinalPackingMeasurement: true }); });
-  it("web create/detail/list have explicit pending guard; no null assertions", () => { const text = web("client/src/pages/dashboard/Shipments.tsx"); expect(text).toContain('paymentMethod: packingPending ? "TRANSFER" : paymentMethod'); expect(text).toContain("usePoints: packingPending ? 0 : usePoints"); expect(text).toContain('readPackingSnapshot(detail.breakdownJson)?.pending ? null : detail.paymentProof'); expect(text).toContain('s.status === "PENDING_PAYMENT" && !readPackingSnapshot(s.breakdownJson)?.pending'); expect(text).not.toContain("preview.totalCost!"); });
+  it("REST both replay branches preserve explicit stored sea marker", () => {
+    const route = web("server/appApiRoute.ts"), router = web("server/routers/shipments.ts");
+    expect(route).toContain("const created = await caller.create({"); expect(route).toContain("ok(res, { ...created, appPaymentHandoff");
+    expect(router).toContain("readShipmentCreateReplay"); expect(router).toContain("lockShipmentCreateReplay");
+    expect(router.match(/return shipmentCreateReplayResult\(/g)?.length).toBeGreaterThanOrEqual(2);
+    for (const breakdown of [pending, measured()]) {
+      const result = shipmentCreateReplayResult({ id: 398, shipmentNo: "LH398", status: "PENDING_PAYMENT", totalCost: null, breakdownJson: breakdown } as any);
+      expect(result).toMatchObject({ id: 398, replayed: true, ...seaPackingReplayFields(breakdown) });
+      expect(result).toMatchObject({ mode: "sea_express", measurementStatus: breakdown.measurementStatus, requiresFinalPackingMeasurement: breakdown.requiresFinalPackingMeasurement });
+    }
+  });
+  it("web create/detail/list have explicit pending guard; no null assertions", () => {
+    const text = web("client/src/pages/dashboard/Shipments.tsx");
+    expect(text).toContain('paymentMethod: "TRANSFER", usePoints: 0');
+    expect(text).toContain('packingPending && <SeaExpressPendingCreate'); expect(text).toContain('preview && !packingPending && (');
+    expect(text).toContain('packingPending={pending}'); expect(text).toContain('readPackingSnapshot(s.breakdownJson)?.pending && <SeaExpressShipmentSummary'); expect(text).not.toContain("preview.totalCost!");
+    const conditions = { id: 398, expectedRevision: 7, expectedProofEventId: null, canSubmitProof: true, paymentMethod: "TRANSFER", packingPending: true };
+    expect(usableProofConditions(conditions)).toBe(false);
+    expect(() => createProofAttempt(conditions, "RBB_PENDING_PROOF", { accountId: 10, epoch: 1 })).toThrow("請重新讀取本單付款資格");
+    const summary = feeSummaryForShipment({ breakdownJson: pending, totalCost: 0 }, true);
+    expect(summary.total).toBeNull();
+    const html = renderToStaticMarkup(createElement(FeeSummary, { summary })); expect(html).toContain("費用待確認"); expect(html).not.toContain("NT$ 0");
+  });
   it("public list has no pending payment hint or fake-zero amount", () => { const text = readFileSync("/home/ubuntu/piggy-mobile-full/app/shipments.tsx", "utf8"); expect(text).toContain("readSeaExpressShipmentBreakdown(item.breakdownJson)?.requiresFinalPackingMeasurement ||"); expect(text).toContain('packingPending ? "待打包核對（尚無報價）" : money(total)'); });
   it("admin app actual form and typed permission-guarded API wired", () => { const screen = readFileSync("/home/ubuntu/piggy-admin-mobile/app/admin/shipments.tsx", "utf8"); const api = readFileSync("/home/ubuntu/piggy-admin-mobile/src/admin/adminApi.ts", "utf8"); expect(screen).toContain("<SeaExpressPackingForm"); expect(api).toContain('"shipments", "admin.shipments.confirmSeaExpressPacking", input, "POST"'); });
-  it("quote PDF export/share remains wired and original prealert is retained, no imaginary new entry", () => { expect(web("client/src/pages/Quote.tsx")).toContain("<SeaExpressQuoteResults"); expect(web("client/src/components/SeaExpressQuoteResults.tsx")).toContain("generateQuotePdf"); expect(web("client/src/pages/Home.tsx")).toContain("generateQuotePdf"); const calc = readFileSync("/home/ubuntu/piggy-mobile-full/app/calculator.tsx", "utf8"); expect(calc).toContain("Sharing.shareAsync"); expect(calc).toContain("Print.printToFileAsync"); expect(readFileSync("/home/ubuntu/piggy-mobile-full/app/package-prealert.tsx", "utf8")).toContain("export default"); });
+  it("quote PDF export/share remains wired and original prealert is retained, no imaginary new entry", () => {
+    expect(web("client/src/pages/Quote.tsx")).toContain("<SeaExpressQuoteResults"); expect(web("client/src/components/SeaExpressQuoteResults.tsx")).toContain("generateQuotePdf");
+    const home = web("client/src/pages/Home.tsx"); expect(home).toContain('import { exportWHQuotePdf, quoteDocumentLines }'); expect(home).toContain('await exportWHQuotePdf({');
+    const document = web("client/src/lib/v402WH/quoteDocument.ts"); expect(document).toContain('doc.save('); expect(document.match(/if \(!input.isCurrent\(\)\) return false/g)?.length).toBeGreaterThanOrEqual(3);
+    const lines = quoteDocumentLines({ finalTotal: 100.25 }, { kind: "estimate", quoteNo: "Q398", shipmentNo: null, quotedAt: "2026-11-01T00:00:00Z", checkedAt: null, checkStatus: "estimated" }, undefined, new Date("2026-11-18T00:00:00Z")).join("\n");
+    expect(lines).toContain("Q398"); expect(lines).toContain("不是付款保證"); expect(lines).toContain("文件產生日期"); expect(lines).not.toContain("伺服器");
+    const calc = readFileSync("/home/ubuntu/piggy-mobile-full/app/calculator.tsx", "utf8"); expect(calc).toContain("Sharing.shareAsync"); expect(calc).toContain("Print.printToFileAsync"); expect(readFileSync("/home/ubuntu/piggy-mobile-full/app/package-prealert.tsx", "utf8")).toContain("export default");
+  });
 });
 
 describe("V398 shipment printed PDF snapshot", () => {

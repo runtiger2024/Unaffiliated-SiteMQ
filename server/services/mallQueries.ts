@@ -1,3 +1,6 @@
+import { assertCanSubmitProof } from "../../shared/mall";
+import { readProofHistory, projectProofReview } from "./paymentProofHistory";
+import { mallOrderWaitingSince } from "./adminPaymentWaiting";
 import { and, asc, count, desc, eq, exists, ilike, inArray, sql, SQL } from "drizzle-orm";
 import {
   mallProducts as products,
@@ -53,6 +56,7 @@ import { database, fail, iso, now, settingValue, type Reader } from "./mallCore"
 import { readPromotions, skuPricing, productStartingPriceSql, mintPriceConfirmation } from "./mallPricing";
 import type { MallPromotionDTO } from "../../shared/mallV397Pricing";
 import { mallItemProgressDTO, mallGroupProgressDTO } from "./mallProcurementProgress";
+import { cartUnavailableReasons, cartUnavailableCopy } from "../../shared/mallCartGuidance";
 export async function settings(db: Reader): Promise<MallSettingsDTO> {
   const [row] = await db
     .select()
@@ -80,6 +84,8 @@ export function skuDTO(s: MallSku, promotions: readonly MallPromotionDTO[] = [],
     size: s.size,
     style: s.style,
     imageUrl: s.imageUrl,
+    swatchHex: s.swatchHex ?? null,
+    appearanceSummary: s.appearanceSummary ?? null,
     warehousePrice: s.warehousePrice,
     directPrice: s.directPrice,
     saleMode: s.saleMode,
@@ -90,50 +96,39 @@ export function skuDTO(s: MallSku, promotions: readonly MallPromotionDTO[] = [],
     ...skuPricing(s, promotions, at),
   };
 }
+/** Batch the already-authorized catalog/cart product set; never widen the source page. */
+async function productDTOs(db: Reader, rows: readonly MallProduct[], admin: boolean, at: Date): Promise<MallAdminProductDTO[]> {
+  if (!rows.length) return [];
+  const warehouseIds = Array.from(new Set(rows.map(row => row.warehouseId)));
+  const warehouseRows = await db.select().from(warehouses).where(inArray(warehouses.id, warehouseIds));
+  const warehouseById = new Map(warehouseRows.map(w => [w.id, w]));
+  for (const row of rows) {
+    const w = warehouseById.get(row.warehouseId);
+    if (!w || (!admin && (!w.isActive || !row.isActive))) fail("商品倉庫資料無法使用");
+  }
+  const variants = await db.select().from(skus).where(and(inArray(skus.productId, rows.map(row => row.id)), admin ? undefined : eq(skus.isActive, true))).orderBy(asc(skus.id));
+  const promotions = await readPromotions(db, variants.map(s => s.id));
+  const variantsByProduct = new Map<number, MallSku[]>();
+  for (const s of variants) {
+    const group = variantsByProduct.get(s.productId) ?? [];
+    group.push(s); variantsByProduct.set(s.productId, group);
+  }
+  return rows.map(row => ({
+    id: row.id, name: row.name, description: row.description, youtubeUrl: row.youtubeUrl,
+    imageUrls: row.imageUrls, warehouseId: row.warehouseId, warehouse: publicWarehouse(warehouseById.get(row.warehouseId)!),
+    isActive: row.isActive, sortOrder: row.sortOrder, revision: row.revision,
+    createdAt: toUtcIso(row.createdAt), updatedAt: toUtcIso(row.updatedAt),
+    skus: (variantsByProduct.get(row.id) ?? []).map(s => ({ ...skuDTO(s, promotions, at), stockOnHand: s.stockOnHand,
+      stockReserved: s.stockReserved, preorderLimit: s.preorderLimit, preorderReserved: s.preorderReserved, revision: s.revision })),
+  }));
+}
 export async function productDTO(
   db: Reader,
   row: MallProduct,
   admin = false,
   at: Date = now()
 ): Promise<MallAdminProductDTO> {
-  const [warehouse] = await db
-    .select()
-    .from(warehouses)
-    .where(eq(warehouses.id, row.warehouseId));
-  if (!warehouse || (!admin && (!warehouse.isActive || !row.isActive)))
-    fail("商品倉庫資料無法使用");
-  const variants = await db
-    .select()
-    .from(skus)
-    .where(
-      admin
-        ? eq(skus.productId, row.id)
-        : and(eq(skus.productId, row.id), eq(skus.isActive, true))
-    )
-    .orderBy(asc(skus.id));
-  const promotions = await readPromotions(db, variants.map(s => s.id));
-  return {
-    id: row.id,
-    name: row.name,
-    description: row.description,
-    youtubeUrl: row.youtubeUrl,
-    imageUrls: row.imageUrls,
-    warehouseId: row.warehouseId,
-    warehouse: publicWarehouse(warehouse),
-    isActive: row.isActive,
-    sortOrder: row.sortOrder,
-    revision: row.revision,
-    createdAt: toUtcIso(row.createdAt),
-    updatedAt: toUtcIso(row.updatedAt),
-    skus: variants.map(s => ({
-      ...skuDTO(s, promotions, at),
-      stockOnHand: s.stockOnHand,
-      stockReserved: s.stockReserved,
-      preorderLimit: s.preorderLimit,
-      preorderReserved: s.preorderReserved,
-      revision: s.revision,
-    })),
-  };
+  return (await productDTOs(db, [row], admin, at))[0];
 }
 export function publicProduct(row: MallAdminProductDTO): MallProductDTO {
   const { revision: _revision, ...product } = row;
@@ -243,7 +238,7 @@ export async function listProducts(
     .from(products)
     .where(filter);
   return {
-    items: await Promise.all(rows.map(row => productDTO(db, row, admin, pricedAt))),
+    items: await productDTOs(db, rows, admin, pricedAt),
     total: total.count,
     page,
     limit,
@@ -284,28 +279,21 @@ export async function readCart(
     fail("找不到購物車項目", "NOT_FOUND");
   const enabled = (await settings(db)).enabled;
   const pricedAt = now();
-  const promotions = await readPromotions(db, rows.map(r => r.skuId));
-  const result = await Promise.all(
-    rows.map(async row => {
-      const [p] = await db
-        .select()
-        .from(products)
-        .where(eq(products.id, row.productId));
-      const [s] = await db.select().from(skus).where(eq(skus.id, row.skuId));
-      if (!p || !s) fail("購物車商品資料無法使用");
-      const dto = publicProduct(await productDTO(db, p, true, pricedAt));
-      const [w] = await db
-        .select()
-        .from(warehouses)
-        .where(eq(warehouses.id, p.warehouseId));
-      const available =
-        enabled &&
-        p.isActive &&
-        s.isActive &&
-        !!w?.isActive &&
-        row.quantity <= availableSkuQuantity(s);
-      const sku = skuDTO(s, promotions, pricedAt);
-      const price = row.deliveryMode === "WAREHOUSE" ? sku.warehousePricing.effectivePrice : sku.directPricing.effectivePrice;
+  const productRows = rows.length ? await db.select().from(products).where(inArray(products.id, Array.from(new Set(rows.map(r => r.productId))))) : [];
+  const warehouseRows = productRows.length ? await db.select().from(warehouses).where(inArray(warehouses.id, Array.from(new Set(productRows.map(p => p.warehouseId))))) : [];
+  const warehouseById = new Map(warehouseRows.map(w => [w.id, w]));
+  const dtos = await productDTOs(db, productRows, true, pricedAt);
+  const byProduct = new Map(dtos.map(p => [p.id, p]));
+  const result = rows.map(row => {
+      const fullProduct = byProduct.get(row.productId);
+      const sku = fullProduct?.skus.find(s => s.id === row.skuId && s.productId === row.productId);
+      if (!fullProduct || !sku) fail("購物車商品資料無法使用");
+      const dto = publicProduct(fullProduct);
+      const s = dto.skus.find(s => s.id === row.skuId)!;
+      const unavailableCodes = cartUnavailableReasons({ enabled, productActive: fullProduct.isActive, skuActive: s.isActive,
+        warehouseActive: !!warehouseById.get(fullProduct.warehouseId)?.isActive, quantity: row.quantity, availableQuantity: sku.availableQuantity });
+      const available = unavailableCodes.length === 0;
+      const price = row.deliveryMode === "WAREHOUSE" ? sku.warehousePricing!.effectivePrice : sku.directPricing!.effectivePrice;
       return {
         id: row.id,
         productId: row.productId,
@@ -314,16 +302,16 @@ export async function readCart(
         deliveryMode: row.deliveryMode,
         selected: row.selected,
         product: dto,
-        sku,
+        sku: s,
         warehouse: dto.warehouse,
         currentPrice: price,
         lineTotal: multiplyTwd(price, row.quantity),
         available,
-        unavailableReason: available ? null : "商品目前無法購買或可售數量不足",
+        unavailableCodes,
+        unavailableReason: available ? null : unavailableCodes.map(code => cartUnavailableCopy[code]).join(" "),
         updatedAt: toUtcIso(row.updatedAt),
       };
-    })
-  );
+    });
   const selected = result.filter(r => r.selected && r.available);
   const quoteable = selected.length > 0 && (!scope || selected.length === scope.cartItemIds.length);
   return {
@@ -333,8 +321,8 @@ export async function readCart(
     ),
     currency: "TWD",
     ...(quoteable ? mintPriceConfirmation(userId, selected.map(r => ({ cartItemId: r.id, skuId: r.skuId,
-      quantity: r.quantity, deliveryMode: r.deliveryMode, warehousePricing: r.sku.warehousePricing,
-      directPricing: r.sku.directPricing })), pricedAt) : { priceConfirmationToken: null, priceConfirmationExpiresAt: null }),
+      quantity: r.quantity, deliveryMode: r.deliveryMode, warehousePricing: r.sku.warehousePricing!,
+      directPricing: r.sku.directPricing! })), pricedAt) : { priceConfirmationToken: null, priceConfirmationExpiresAt: null }),
   };
 }
 export function summary(o: MallOrder): MallOrderSummaryDTO {
@@ -393,7 +381,7 @@ export function paymentDTO(p: MallPayment): MallPaymentDTO {
     note: p.note,
     submittedAt: iso(p.submittedAt),
     reviewedAt: iso(p.reviewedAt),
-    reviewReason: p.reviewReason,
+    reviewReason: null,
     createdAt: toUtcIso(p.createdAt),
     updatedAt: toUtcIso(p.updatedAt),
   };
@@ -486,9 +474,18 @@ export async function orderDTO(
     items: (await db.select().from(items).where(eq(items.orderId, o.id))).map(
       itemDTO
     ),
-    payments: (
-      await db.select().from(payments).where(eq(payments.orderId, o.id))
-    ).map(paymentDTO),
+    payments: await Promise.all((await db.select().from(payments).where(eq(payments.orderId,o.id))).map(async p => {
+      const history = await readProofHistory(db,{kind:"MALL_PAYMENT",id:p.id});
+      let canSubmit = false;
+      try { assertCanSubmitProof({status:o.status,expiresAt:iso(p.purpose === "BASE" ? o.expiresAt : null)},p,new Date()); canSubmit = true; } catch {}
+      if(p.purpose === "EXTRA") {
+        const [q] = await db.select().from(quotes).where(eq(quotes.id,p.quoteId!));
+        const [g] = await db.select().from(groups).where(eq(groups.id,p.groupId!));
+        canSubmit = canSubmit && !!q && !!g && q.status === "ACCEPTED" && !!q.acceptedAt && q.revision === g.quoteRevision && q.amount === p.amount;
+      }
+      const proofReview=projectProofReview(history,{status:p.status === "APPROVED" ? "approved" : p.status === "REVIEWING" ? "waiting_review" : ["PENDING","REJECTED"].includes(p.status) ? "awaiting_proof" : "unknown",canSubmit,submittedAt:p.submittedAt,reviewedAt:p.reviewedAt});
+      return {...paymentDTO(p),proofEventId:proofReview.proofEventId,proofReview,reviewProgress:proofReview,orderRevision:o.revision};
+    })),
     // V394 no-refund policy: retain historical return rows in storage, but do
     // not expose them through the mall order API.
     returns: [],
@@ -528,7 +525,7 @@ export async function listOrders(
   userId?: number
 ) {
   const db = await database();
-  const { page = 1, limit = 20, search, status, paymentStatus } = input ?? {};
+  const { page = 1, limit = 20, search, status, paymentStatus, sort } = input ?? {};
   const filter = and(
     userId === undefined ? undefined : eq(orders.userId, userId),
     search ? ilike(orders.orderNo, `%${search}%`) : undefined,
@@ -556,7 +553,9 @@ export async function listOrders(
     .select()
     .from(orders)
     .where(filter)
-    .orderBy(desc(orders.id))
+    .orderBy(...(sort === "waiting_oldest"
+      ? [sql`${mallOrderWaitingSince(new Date())} ASC NULLS LAST`, asc(orders.id)]
+      : [desc(orders.id)]))
     .limit(limit)
     .offset((page - 1) * limit);
   const [total] = await db

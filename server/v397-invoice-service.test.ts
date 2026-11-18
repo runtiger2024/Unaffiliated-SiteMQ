@@ -1,3 +1,4 @@
+import { rbfMallCallerFixtures } from "./RBF-recovery-helper";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -13,7 +14,7 @@ const m = vi.hoisted(() => {
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => ({ getDb: m.getDb, withTransaction: m.tx, getUserPermissions: m.permissions }));
 vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issueMallInvoiceExact: m.issue, queryMallInvoiceExact: m.lookup, voidMallInvoiceExact: m.void, allowanceMallInvoiceExact: m.allowance }));
 vi.mock("/home/ubuntu/piggy-code-review/server/linePush.ts", () => ({ sendLinePush: m.forbidden }));
-import { reviewPayment, acceptExtraCharge, quoteExtraCharge } from "./services/mallPayments";
+import { reviewPayment as actualReviewPayment, acceptExtraCharge, quoteExtraCharge } from "./services/mallPayments";
 import { issueMallInvoice, prepareMallInvoiceInTransaction, dispatchPreparedMallInvoice, retryMallInvoiceSameKey, markMallInvoiceNotSent } from "./services/mallInvoice";
 import { voidMallInvoice, allowanceMallInvoice, mallInvoiceAllowanceEvidenceInTransaction, reconcileMallInvoiceInTransaction } from "./services/mallInvoiceAdjustments";
 import { orderLock } from "./services/mallCore";
@@ -25,7 +26,7 @@ type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
 const dialect = new PgDialect();
 class MemoryDb {
-  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_payments", "mall_returns", "mall_fulfillment_groups", "mall_order_items", "mall_extra_charge_quotes", "mall_invoice_intents", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "notification_outbox", "system_settings"].map(name => [name, []]));
+  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_payments", "mall_returns", "mall_fulfillment_groups", "mall_order_items", "mall_extra_charge_quotes", "mall_invoice_intents", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "activity_logs", "payment_proof_events", "notification_outbox", "system_settings"].map(name => [name, []]));
   calls: string[] = []; inTx = false; failNext: string | null = null; private tail = Promise.resolve();
   name(t: Table) { const name = getTableName(t); if (!this.rows[name]) throw new Error(`UNSUPPORTED_MOCK_TABLE:${name}`); return name; }
   matches(row: Row, condition?: SQL): boolean {
@@ -64,6 +65,8 @@ class MemoryDb {
 const at = new Date("2026-11-16T14:44:00Z");
 const warehouse = { id: 1, code: "CN-A", name: "測試倉", address: "測試倉地址", recipient: "測試倉收件", phone: "0200000000", postalCode: "", isDefault: false };
 let db: MemoryDb;
+const enrichProof = rbfMallCallerFixtures();
+const reviewPayment: typeof actualReviewPayment = (actor, input, adapter) => actualReviewPayment(actor, enrichProof(db.rows, input), adapter);
 const adapter: MallInvoiceAdapter = { issue: m.issue, lookup: m.lookup };
 const financeAdapter = { void: m.void, allowance: async () => m.forbidden(), exactAllowance: m.allowance, lookup: (key: string, identity?: string) => { if (!identity) return m.forbidden(); return m.lookup(key, identity); } };
 const order = () => db.rows.mall_orders[0];
@@ -168,7 +171,7 @@ describe("V397 actual invoice/payment services with serialized rollback and all 
   it("snapshot sum mismatch never silently reads current SKU or rolls approved funds back", async () => { seed(); db.rows.mall_order_items[0].lineTotal = "401.00"; await approve(); expect(db.rows.mall_payments[0].status).toBe("APPROVED"); expect(db.rows.mall_invoice_intents).toHaveLength(0); expect(m.issue).not.toHaveBeenCalled(); });
   it("BASE waits for zero quote acceptance then auto issues complete order", async () => { seed(true); await approve(); expect(db.rows.mall_invoice_intents).toHaveLength(0); m.issue.mockResolvedValue({ code: 0, invoice_number: "AB12345678" }); await acceptExtraCharge(7, { groupId: 1, quoteRevision: 1 }, adapter); expect(intent().state).toBe("CONFIRMED"); expect(db.rows.mall_payments).toHaveLength(1); await acceptExtraCharge(7, { groupId: 1, quoteRevision: 1 }, adapter); expect(m.issue).toHaveBeenCalledTimes(1); });
   it("last EXTRA approval triggers exact complete invoice and freezes quote changes", async () => { seed(true); await approve(); Object.assign(db.rows.mall_extra_charge_quotes[0], { amount: "100.00", status: "ACCEPTED", acceptedAt: at }); db.rows.mall_fulfillment_groups[0].extraChargeStatus = "ACCEPTED"; db.rows.mall_payments.push({ ...structuredClone(db.rows.mall_payments[0]), id: 2, purpose: "EXTRA", groupId: 1, quoteId: 1, amount: "100.00", status: "REVIEWING", reviewedBy: null, reviewedAt: null }); m.issue.mockResolvedValue({ code: 0, invoice_number: "AB12345678" }); await reviewPayment(99, { paymentId: 2, approved: true }, adapter); expect(payload().totalAmount).toBe("500.00"); expect(payload().items[1].sourceGroupId).toBe(1); await expect(quoteExtraCharge(99, { groupId: 1, amount: "101.00", description: "改價" })).rejects.toThrow("發票"); });
-  it("rejected approval no invoice intent or provider", async () => { seed(); await reviewPayment(99, { paymentId: 1, approved: false, reason: "核款不符" }, adapter); expect(order().paymentStatus).toBe("REJECTED"); expect(db.rows.mall_invoice_intents).toHaveLength(0); expect(m.issue).not.toHaveBeenCalled(); });
+  it("rejected approval no invoice intent or provider", async () => { seed(); await reviewPayment(99, { paymentId: 1, approved: false, reason: "核款不符", reasonCode: "DETAIL_MISMATCH", customerReason: "匯款資料與本筆應收不符，請核對後補傳。" }, adapter); expect(order().paymentStatus).toBe("REJECTED"); expect(db.rows.mall_invoice_intents).toHaveLength(0); expect(m.issue).not.toHaveBeenCalled(); });
   it("manual invoice grant does not inherit mall_orders only", async () => { seed(); m.permissions.mockResolvedValue(["mall_orders"]); await expect(issueMallInvoice(7, { orderId: 1 }, adapter)).rejects.toThrow("財務"); expect(m.issue).not.toHaveBeenCalled(); });
   it("PREPARED crash before send may be proven NOT_SENT and finance retries SAME immutable payload/key", async () => { seed(); const p = await prepareOnly(); expect(p).not.toBeNull(); await markMallInvoiceNotSent(99, { orderId: 1, expectedIntentRevision: Number(intent().revision), reason: "確認尚無dispatch claim" }); const hash = intent().payloadHash; m.issue.mockResolvedValue({ code: 0, invoice_number: "AB12345678" }); await retryMallInvoiceSameKey(99, { orderId: 1, expectedRevision: Number(order().revision), expectedIntentRevision: Number(intent().revision), reason: "受控原key" }, adapter); expect(intent().payloadHash).toBe(hash); expect(m.issue.mock.calls[0][0].orderKey).toBe("MALL-1"); });
   it("UNKNOWN and issued always reject controlled reissue", async () => { seed(); m.issue.mockResolvedValue(null); await approve(); const retry = () => retryMallInvoiceSameKey(99, { orderId: 1, expectedRevision: Number(order().revision), expectedIntentRevision: Number(intent().revision), reason: "財務確認" }, adapter); await expect(retry()).rejects.toThrow("不可重送"); m.lookup.mockResolvedValue(queryResponse()); await issueMallInvoice(99, { orderId: 1 }, adapter); await expect(retry()).rejects.toThrow("不可重送"); expect(m.issue).toHaveBeenCalledTimes(1); });

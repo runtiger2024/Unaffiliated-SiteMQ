@@ -1,3 +1,10 @@
+import { ActiveClaimEditPanel } from "./v402WA/ActiveClaimEditPanel";
+import { useWACurrent } from "./v402WA/core";
+import { ClaimActionPanel } from "./v402WA/ClaimActionPanel";
+import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
+import { PackagePhotoGroups } from "@/components/PackagePhoto";
+import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
+import { RecoverableSection } from "@/components/RecoverableSection";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { PackageWarehouseInfo, WarehouseOperationPicker, isReceiveStatus, warehouseOperationPayload, type WarehouseBinding } from "@/components/WarehouseOperationPicker";
 import { trpc } from "@/lib/trpc";
@@ -29,10 +36,12 @@ import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminPackages() {
-  return <AdminDashboardLayout><AdminPackagesContent /></AdminDashboardLayout>;
+  return <AdminDashboardLayout><AdminPackagesSession /></AdminDashboardLayout>;
 }
 
+function AdminPackagesSession(){ const scope=useWASession(); return <AdminPackagesContent key={scope.epoch}/>; }
 export function AdminPackagesContent() {
+  const waCurrent = useWACurrent();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -149,6 +158,7 @@ export function AdminPackagesContent() {
     setMemberNoError("");
     try {
       const results = await utils.admin.users.searchByKeyword.fetch({ keyword: keyword.trim() });
+      if (!waCurrent()) return;
       if (results.length === 1) {
         // Exact match: auto-select
         const found = results[0];
@@ -189,10 +199,10 @@ export function AdminPackagesContent() {
     setMemberNoError("");
   };
 
-  const { data, isLoading, isError, error, refetch } = trpc.admin.packages.list.useQuery({
-    page, limit: 20, status: statusFilter, search: search || undefined,
-  });
-
+  const listRead = useWARead(`admin-packages:${page}:${statusFilter ?? ''}:${search.trim()}`,()=>utils.admin.packages.list.fetch({page,limit:20,status:statusFilter,search:search.trim()||undefined}));
+  const data = listRead.value; const isLoading=listRead.pending&&!listRead.hasConfirmedData; const isError=!!listRead.failureKind&&!listRead.hasConfirmedData; const error=listRead.failureKind; const refetch=listRead.reload;
+  useEffect(()=>{setSelectedIds(new Set());},[search,statusFilter]);
+  useEffect(()=>{ if(data && page > Math.max(1,Math.ceil(data.total/20))) setPage(Math.max(1,Math.ceil(data.total/20))); },[data,page]);
   // Dynamic category map from DB (synced with AdminRates)
   const { data: calcConfig } = trpc.calculator.config.useQuery();
   const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
@@ -214,6 +224,7 @@ export function AdminPackagesContent() {
     setForecastedLoading(true);
     try {
       const result = await utils.admin.packages.lookupForecasted.fetch({ trackingNumber: trimmed });
+      if (!waCurrent()) return;
       setForecastedMatch(result ?? null);
       // 若找到配對且尚未選擇，重置選擇狀態（讓管理員重新選擇）
       if (result) setMatchForecastedId(null);
@@ -226,7 +237,7 @@ export function AdminPackagesContent() {
   };
 
   const createMutation = trpc.admin.packages.create.useMutation({
-    onSuccess: (_, variables) => {
+    onSuccess: (_, variables) => { if (!waCurrent()) return;
       const isMatched = !!(variables as any).matchForecastedId;
       toast.success(isMatched
         ? `包裹已配對入庫！已直接歸屬至客戶【${forecastedMatch?.userName ?? "未知客戶"}】`
@@ -240,7 +251,7 @@ export function AdminPackagesContent() {
       setForecastedMatch(null); setMatchForecastedId(null);
       utils.admin.packages.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   // 指派歸戶搜尋函式
@@ -289,54 +300,42 @@ export function AdminPackagesContent() {
     setAssignError("");
   };
 
-  const assignUserMutation = trpc.admin.packages.assignUser.useMutation({
-    onSuccess: (res) => {
-      toast.success(res.lineNotified ? "包裹已指派歸戶，已透過 LINE 通知用戶" : "包裹已指派歸戶（用戶未綁定 LINE）");
-      setEditItem(null);
-      setAssignSearch("");
-      setAssignResult(null);
-      setAssignError("");
-      utils.admin.packages.list.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
   const updateMutation = trpc.admin.packages.update.useMutation({
-    onSuccess: () => { toast.success("包裹已更新"); setEditItem(null); utils.admin.packages.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { if (!waCurrent()) return; toast.success("包裹已更新"); setEditItem(null); utils.admin.packages.list.invalidate(); },
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const deletePackageMutation = trpc.admin.packages.delete.useMutation({
-    onSuccess: () => { toast.success("包裹已刪除"); setEditItem(null); utils.admin.packages.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { if (!waCurrent()) return; toast.success("包裹已刪除"); setEditItem(null); utils.admin.packages.list.invalidate(); },
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const batchUpdateMutation = trpc.admin.packages.batchUpdateStatus.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res) => { if (!waCurrent()) return;
       toast.success(`已批量更新 ${res.updated} 個包裹狀態`);
       setBatchStatusOpen(false);
       setSelectedIds(new Set());
       utils.admin.packages.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const batchDeleteMutation = trpc.admin.packages.batchDelete.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res) => { if (!waCurrent()) return;
       toast.success(`已刪除 ${res.deleted} 個包裹${res.skipped > 0 ? `，${res.skipped} 個因已加入集運單而跳過` : ""}`);
       setBatchDeleteOpen(false);
       setSelectedIds(new Set());
       utils.admin.packages.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const impersonateMutation = trpc.impersonate.start.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data) => { if (!waCurrent()) return;
       toast.success(`已切換為用戶 ${data.targetUser.name || data.targetUser.email}`);
       window.location.href = "/dashboard";
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
 
@@ -419,8 +418,9 @@ export function AdminPackagesContent() {
         </div>
       </div>
 
+      <WarehouseExceptionPanel/>
       {/* Batch Actions Bar */}
-      {selectedIds.size > 0 && (
+      {selectedIds.size > 0 && !listRead.failureKind && !listRead.pending && (
         <div className="flex flex-wrap items-center gap-3 p-3 bg-primary/5 border border-primary/20 rounded-lg">
           <span className="text-sm font-medium">已選取 {selectedIds.size} 個包裹</span>
           <div className="flex flex-wrap gap-2 sm:ml-auto">
@@ -438,12 +438,14 @@ export function AdminPackagesContent() {
       )}
 
       {/* Table */}
+      <RecoverableSection phase={listRead.hasConfirmedData?"refresh":"initial"} hasConfirmedData={listRead.hasConfirmedData} pending={listRead.pending} failureKind={listRead.failureKind} onRetryRead={refetch} resourceLabel="管理包裹"><span/></RecoverableSection>
+      <PaginationBar page={page} total={total} limit={20} onPageChange={p=>{if(!listRead.pending)setPage(p);}}/>
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : isError ? (
         <div className="text-center py-20 space-y-3">
           <Package className="h-12 w-12 text-destructive/40 mx-auto" />
-          <p className="text-sm text-muted-foreground">包裹列表載入失敗：{error.message}</p>
+          <p className="text-sm text-muted-foreground">包裹列表載入失敗：{safeOperationError({code:error})}</p>
           <Button variant="outline" size="sm" onClick={() => refetch()}>重新載入</Button>
         </div>
       ) : items.length > 0 ? (
@@ -480,7 +482,7 @@ export function AdminPackagesContent() {
                   </td>
                   <td className="py-3 font-mono text-xs">{pkg.trackingNumber || "-"}<p className="mt-1 text-muted-foreground">#{pkg.id} · {pkg.warehouseId === null ? "legacy 未確認倉庫" : warehouseRows.find(row => row.id === pkg.warehouseId)?.name ?? `倉庫 ${pkg.warehouseId ?? "資料未確認"}`}</p></td>
                   <td className="py-3 max-w-[150px] truncate">{pkg.productName || "-"}</td>
-                  <td className="py-3 text-muted-foreground text-xs">{pkg.userName ?? pkg.userId}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{pkg.userId===0?"未歸戶":<>會員編號：{pkg.memberNo||"未提供"} · 姓名：{pkg.userName||"未提供"}</>}</td>
                   <td className="py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[pkg.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
                       {STATUS_MAP[pkg.status]?.label ?? pkg.status}
@@ -534,7 +536,7 @@ export function AdminPackagesContent() {
             </tbody>
           </table>
           {/* Pagination */}
-          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
+
         </div>
       ) : (
         <div className="text-center py-20">
@@ -1019,19 +1021,8 @@ export function AdminPackagesContent() {
                   </div>
                 </div>
               )}
-              {(viewItem.productImages?.length > 0 || viewItem.warehouseImages?.length > 0) && (
-                <div>
-                  <p className="text-muted-foreground text-xs mb-2">照片</p>
-                  <div className="flex gap-2 flex-wrap">
-                    {(viewItem.productImages ?? []).map((url: string, i: number) => (
-                      <img key={`p-${i}`} src={url} alt="商品照片" className="w-20 h-20 object-cover rounded border" />
-                    ))}
-                    {(viewItem.warehouseImages ?? []).map((url: string, i: number) => (
-                      <img key={`w-${i}`} src={url} alt="倉庫照片" className="w-20 h-20 object-cover rounded border" />
-                    ))}
-                  </div>
-                </div>
-              )}
+              <PackagePhotoGroups item={viewItem}/>
+              <WarehouseExceptionPanel packageId={viewItem.id} observedWarehouseId={selectedWarehouseId}/>
               <DialogFooter>
                 <Button variant="outline" onClick={() => { setViewItem(null); openEdit(viewItem); }}>
                   <Edit className="h-4 w-4 mr-1" /> 編輯
@@ -1112,65 +1103,9 @@ export function AdminPackagesContent() {
               <p className="text-xs text-muted-foreground mb-2">拍照上傳包裹入庫照片，客戶可在「我的包裹」中查看</p>
               <ImageUpload value={editWarehouseImages} onChange={setEditWarehouseImages} maxFiles={5} />
             </div>
-            {/* ─── 指派歸戶區塊 ─── */}
-            <div className="border border-dashed border-primary/40 rounded-lg p-4 bg-primary/5 space-y-3">
-              <Label className="flex items-center gap-1.5 text-primary font-semibold">
-                <UserCog className="h-4 w-4" />指派歸戶
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                目前歸屬：<span className="font-medium text-foreground">{editItem?.userName ?? (editItem?.userId === 0 ? "無人認領" : `用戶 #${editItem?.userId}`)}</span>
-              </p>
-              <div className="relative">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Input
-                      placeholder="輸入會員編號或姓名搜尋..."
-                      value={assignSearch}
-                      onChange={(e) => {
-                        setAssignSearch(e.target.value);
-                        setAssignResult(null);
-                        setAssignError("");
-                        if (assignDebounce.current) clearTimeout(assignDebounce.current);
-                        assignDebounce.current = setTimeout(() => searchUserForAssign(e.target.value), 400);
-                      }}
-                    />
-                    {assignSearching && <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-muted-foreground" />}
-                  </div>
-                  <Button
-                    size="sm"
-                    disabled={!assignResult || assignUserMutation.isPending}
-                    onClick={() => {
-                      if (!assignResult || !editItem) return;
-                      if (!confirm(`確定要將此包裹指派給 ${assignResult.name}（${assignResult.memberNo}）嗎？\n\n指派後包裹狀態將更新為「已入庫」${assignResult.hasLine ? "，並透過 LINE 通知用戶" : "（用戶未綁定 LINE）"}。`)) return;
-                      assignUserMutation.mutate({ packageId: editItem.id, userId: assignResult.id });
-                    }}
-                  >
-                    {assignUserMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "確認指派"}
-                  </Button>
-                </div>
-                {showAssignSuggestions && assignSuggestions.length > 0 && (
-                  <div className="absolute z-50 w-full bg-popover border border-border rounded-md shadow-md mt-1 max-h-48 overflow-y-auto">
-                    {assignSuggestions.map((u) => (
-                      <button
-                        key={u.id}
-                        type="button"
-                        className="w-full text-left px-3 py-2 hover:bg-accent text-sm flex items-center justify-between"
-                        onClick={() => selectAssignSuggestion(u)}
-                      >
-                        <span className="font-medium">{u.name || u.email}</span>
-                        <span className="text-xs text-muted-foreground">{u.memberNo || "無編號"}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              {assignResult && (
-                <p className="text-xs text-green-600 flex items-center gap-1">
-                  ✓ {assignResult.name}（{assignResult.memberNo}）{assignResult.hasLine ? "・已綁定 LINE" : "・未綁定 LINE"}
-                </p>
-              )}
-              {assignError && <p className="text-xs text-destructive">{assignError}</p>}
-            </div>
+            {editItem && ["UNCLAIMED","PENDING_INFO","PENDING_REVIEW"].includes(editItem.status) && <ActiveClaimEditPanel key={editItem.id} packageId={editItem.id} onCompleted={()=>void listRead.reload()}/>}
+            {editItem && <ClaimActionPanel key={editItem.id} packageId={editItem.id} mode="assign" onCompleted={()=>void listRead.reload()}/>}
+            {editItem && <WarehouseExceptionPanel packageId={editItem.id} observedWarehouseId={selectedWarehouseId}/>}
 
             <DialogFooter className="flex justify-between sm:justify-between">
               <Button variant="destructive" onClick={() => {
@@ -1199,7 +1134,7 @@ export function AdminPackagesContent() {
                   // Always send warehouse images if changed
                   const origImages = editItem.warehouseImages ?? [];
                   if (JSON.stringify(editWarehouseImages) !== JSON.stringify(origImages)) data.warehouseImages = editWarehouseImages;
-                  try { updateMutation.mutate(isReceiveStatus(data.status) ? warehousePayload({ id: editItem.id, ...data }, [editItem]) : { id: editItem.id, ...data }); }
+                  try { if (["UNCLAIMED","PENDING_INFO","PENDING_REVIEW"].includes(editItem.status)) { toast.error("活動認領案件請使用專用指派／審核入口，避免過時內容覆寫。"); return; } updateMutation.mutate(isReceiveStatus(data.status) ? warehousePayload({ id: editItem.id, ...data }, [editItem]) : { id: editItem.id, ...data }); }
                   catch (failure) { toast.error(failure instanceof Error ? failure.message : "請確認實際作業倉庫"); }
                 }} disabled={updateMutation.isPending || (editForm.status !== editItem?.status && isReceiveStatus(editForm.status) && !!warehouseBlock(editItem ? [editItem] : []))}>
                   {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
@@ -1297,6 +1232,7 @@ function BoxManagement({
   billingCategory?: string;
   onUpdate: () => void;
 }) {
+  const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
   const { data: boxes, isLoading } = trpc.packageBoxes.list.useQuery({ packageId });
   const { data: summary } = trpc.packageBoxes.summary.useQuery({ packageId });
@@ -1328,31 +1264,31 @@ function BoxManagement({
   };
 
   const createMutation = trpc.packageBoxes.create.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("分箱已新增");
       setShowAddBox(false);
       setNewBox(emptyBoxForm);
       setNewBoxImages([]);
       invalidateAll();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const updateMutation = trpc.packageBoxes.update.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("分箱已更新");
       setEditingBoxId(null);
       invalidateAll();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const deleteMutation = trpc.packageBoxes.delete.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("分箱已刪除");
       invalidateAll();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const handleAddBox = () => {

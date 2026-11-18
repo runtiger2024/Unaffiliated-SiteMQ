@@ -31,6 +31,8 @@ import {
 } from "./mallCore";
 import { paymentDTO, quoteDTO, groupDTO } from "./mallQueries";
 import { prepareMallInvoiceInTransaction, dispatchPreparedMallInvoice, type PreparedMallInvoice, type MallInvoiceAdapter } from "./mallInvoice";
+import { paymentOperation } from "../../shared/paymentProof";
+import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, currentProofEvent, projectProofReview } from "./paymentProofHistory";
 export async function pendingPaymentCount() {
   const db = await database();
   const [row] = await db
@@ -60,14 +62,12 @@ export async function submitPaymentProof(
       )
       .for("update");
     if (!payment) fail("找不到付款記錄", "NOT_FOUND");
-    // Exact retries do not overwrite or duplicate a proof, even after review. Different proof is rejected.
-    if (
-      payment.proofUrl === data.proofUrl &&
-      payment.bankLastFive === (data.bankLastFive ?? null) &&
-      payment.note === (data.note ?? null) &&
-      ["REVIEWING", "APPROVED"].includes(payment.status)
-    )
-      return paymentDTO(payment);
+    const scope = { kind: "MALL_PAYMENT" as const, id: payment.id };
+    const history = await readProofHistory(tx, scope);
+    const payload = { type: "SUBMITTED", orderId: order.id, paymentId: payment.id, proofUrl: data.proofUrl, bankLastFive: data.bankLastFive ?? null, note: data.note ?? null, expectedOrderRevision: data.expectedOrderRevision, expectedProofEventId: data.expectedProofEventId };
+    const attempt = checkProofAttempt(history, data.submissionKey ?? "", payload, userId, order.revision, data.expectedOrderRevision, data.expectedProofEventId);
+    if (attempt.prior) return { ...paymentDTO(payment), proofEventId: currentProofEvent(history)?.id ?? null, orderRevision: order.revision, operation: paymentOperation("REPLAYED") };
+    if(order.invoiceStatus !== "NONE" || order.invoiceId || order.invoiceRequestKey) fail("發票已送交處理，不能更改付款憑證","CONFLICT");
     guard(() =>
       assertCanSubmitProof(
         {
@@ -97,6 +97,7 @@ export async function submitPaymentProof(
         fail("附加費報價已更新，請重新確認");
     }
     await assertUploadUrls(tx, [data.proofUrl]);
+    await captureLegacyProof(tx, scope, history, payment.proofUrl, payment.submittedAt);
     const [updated] = await tx
       .update(payments)
       .set({
@@ -126,7 +127,8 @@ export async function submitPaymentProof(
       `proof:${payment.id}:${updated.submittedAt!.getTime()}`,
       payment.groupId
     );
-    return paymentDTO(updated);
+    const proof = await appendProofEvent(tx, scope, { eventType: "SUBMITTED", proofUrl: updated.proofUrl, originalSubmittedAt: updated.submittedAt, actorUserId: userId, operationKey: data.submissionKey!, requestHash: attempt.hash });
+    return { ...paymentDTO(updated), proofEventId: proof.id, orderRevision: order.revision + 1, operation: paymentOperation("APPLIED") };
   });
 }
 export async function reviewPayment(
@@ -149,12 +151,12 @@ export async function reviewPayment(
       .where(eq(payments.id, data.paymentId))
       .for("update");
     const desired = data.approved ? "APPROVED" : "REJECTED";
-    if (
-      payment.status === desired &&
-      payment.reviewedAt &&
-      (payment.reviewReason ?? "") === (data.reason ?? "")
-    )
-      return paymentDTO(payment);
+    const scope = { kind: "MALL_PAYMENT" as const, id: payment.id };
+    const history = await readProofHistory(tx, scope);
+    const payload = { type: desired, paymentId: payment.id, reason: data.reason ?? null, reasonCode: data.reasonCode ?? null, customerReason: data.customerReason ?? null, expectedOrderRevision: data.expectedOrderRevision, expectedProofEventId: data.expectedProofEventId };
+    const attempt = checkProofAttempt(history, data.operationKey ?? "", payload, actor, order.revision, data.expectedOrderRevision, data.expectedProofEventId);
+    if (attempt.prior) return { ...paymentDTO(payment), proofEventId: currentProofEvent(history)?.id ?? null, orderRevision: order.revision, operation: paymentOperation("REPLAYED") };
+    await captureLegacyProof(tx, scope, history, payment.proofUrl, payment.submittedAt);
     guard(() => assertPaymentReviewable(payment));
     if (!["OPEN", "RETURN_REQUESTED"].includes(order.status))
       fail("訂單已結束，無法核款");
@@ -214,8 +216,10 @@ export async function reviewPayment(
       payment.groupId,
       { reason: data.reason ?? null }
     );
-    if (data.approved) invoiceIntent = await prepareMallInvoiceInTransaction(tx, await orderLock(tx, order.id), actor);
-    return paymentDTO(updated);
+    await appendProofEvent(tx, scope, { eventType: desired, proofUrl: payment.proofUrl, originalSubmittedAt: payment.submittedAt, actorUserId: actor, operationKey: data.operationKey!, requestHash: attempt.hash, reasonCode: data.approved ? null : data.reasonCode!, customerReason: data.approved ? null : data.customerReason! });
+    if (data.approved && !order.invoiceId && !order.invoiceRequestKey && order.invoiceStatus === "NONE") invoiceIntent = await prepareMallInvoiceInTransaction(tx, await orderLock(tx, order.id), actor);
+    const latest = await orderLock(tx, order.id);
+    return { ...paymentDTO(updated), proofEventId: currentProofEvent(history)?.id ?? null, orderRevision: latest.revision, operation: paymentOperation("APPLIED") };
   });
   // COMMIT precedes external effect. External/recording failure never changes approved payment.
   if (invoiceIntent) { try { await dispatchPreparedMallInvoice(actor, invoiceIntent, invoiceAdapter); } catch { /* Durable intent remains for financial original-key recovery. */ } }

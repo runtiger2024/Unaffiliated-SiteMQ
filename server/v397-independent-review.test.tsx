@@ -57,25 +57,13 @@ const shipmentFixture: Shipment = { id: 71, shipmentNo: "LH20261116001", numberS
 type Row = Record<string, unknown>;
 class InvoiceMemory {
   order = structuredClone(orderFixture); intent = structuredClone(intentFixture); invoice = structuredClone(invoiceFixture); writes: string[] = []; inside = false;
-  select = (_projection?: Row) => {
-    let table = "";
-    const result = (): unknown[] => { switch (table) { case "mall_orders": return [this.order]; case "mall_invoice_intents": return [this.intent]; case "invoices": return [this.invoice]; case "users": return [{ lineUserId: null }]; default: throw new Error(`INDEPENDENT_UNMOCKED_SELECT:${table}`); } };
-    const q = { from: (t: PgTable) => { table = getTableName(t); return q; }, where: (_condition: SQL) => q, for: (mode: string) => { if (mode !== "update") throw new Error("UNMOCKED_LOCK"); return q; }, then: (resolve: (rows: unknown[]) => unknown, reject?: (cause: unknown) => unknown) => Promise.resolve().then(result).then(resolve, reject) };
-    return q;
-  };
-  update = (t: PgTable) => ({ set: (data: Row) => ({ where: (_condition: SQL) => {
-    const table = getTableName(t);
-    if (table === "mall_orders") { for (const [key, value] of Object.entries(data)) { if (key === "revision") this.order.revision++; else Reflect.set(this.order, key, value); } }
-    else if (table === "mall_invoice_intents") Object.assign(this.intent, data);
-    else if (table === "invoices") Object.assign(this.invoice, data);
-    else throw new Error(`INDEPENDENT_UNMOCKED_UPDATE:${table}`);
-    this.writes.push(table); return Promise.resolve();
-  } }) });
-  insert = (t: PgTable) => ({ values: (_data: Row) => {
-    const table = getTableName(t); if (!["mall_order_events", "notifications"].includes(table)) throw new Error(`INDEPENDENT_UNMOCKED_INSERT:${table}`);
-    this.writes.push(table); const q = { onConflictDoNothing: () => q, returning: async (_projection: Row) => [{ id: 50 }] }; return q;
-  } });
-  async transact(fn: (tx: Tx) => Promise<unknown>) { if (this.inside) throw new Error("NESTED_TX_FORBIDDEN"); this.inside = true; try { return await fn({ select: this.select, update: this.update, insert: this.insert } as unknown as Tx); } finally { this.inside = false; } }
+  records: Record<string, Row[]> = { activity_logs: [], mall_order_events: [], notifications: [] };
+  table(name: string): Row[] { if (name === "mall_orders") return [this.order]; if (name === "mall_invoice_intents") return [this.intent]; if (name === "invoices") return [this.invoice]; if (name === "users") return [{id:9,lineUserId:null}]; if (this.records[name]) return this.records[name]; throw new Error(`INDEPENDENT_UNMOCKED_TABLE:${name}`); }
+  predicate(table: string, condition?: SQL) { if (!condition) return () => true; const q=new PgDialect().sqlToQuery(condition); const match=new RegExp(`^"${table}"\\."([^"]+)" = \\$(\\d+)$`).exec(q.sql); if (!match) throw new Error(`INDEPENDENT_UNMOCKED_SQL:${q.sql}`); return (row: Row) => row[match[1]] === q.params[Number(match[2])-1]; }
+  select = (_projection?: Row) => { let table="", condition: SQL | undefined; const q={from:(t:PgTable)=>{table=getTableName(t);return q;},where:(c:SQL)=>{condition=c;return q;},for:(mode:string)=>{if(!this.inside || mode!=="update")throw new Error("UNMOCKED_LOCK");return q;},then:(resolve:(rows:Row[])=>unknown,reject?:(e:unknown)=>unknown)=>Promise.resolve().then(()=>structuredClone(this.table(table).filter(this.predicate(table,condition)))).then(resolve,reject)};return q; };
+  update = (t: PgTable) => ({set:(data:Row)=>({where:(condition:SQL)=>{if(!this.inside)throw new Error("INDEPENDENT_WRITE_OUTSIDE_TX");const table=getTableName(t);const rows=this.table(table).filter(this.predicate(table,condition));for(const row of rows)for(const [key,value] of Object.entries(data)){if(key==="revision" && typeof value === "object")row.revision=Number(row.revision)+1;else row[key]=structuredClone(value);}this.writes.push(table);return Promise.resolve();}})});
+  insert = (t: PgTable) => ({values:(data:Row)=>{let done:Row[]|undefined;const table=getTableName(t);const run=()=>{if(!this.inside)throw new Error("INDEPENDENT_WRITE_OUTSIDE_TX");if(!done){const rows=this.table(table);if(table==="mall_order_events"&&rows.some(r=>r.orderId===data.orderId&&r.dedupeKey===data.dedupeKey))done=[];else{done=[{id:rows.length+1,...structuredClone(data)}];rows.push(...done);}this.writes.push(table);}return structuredClone(done);};const q={onConflictDoNothing:()=>q,returning:async()=>run(),then:(resolve:(rows:Row[])=>unknown,reject?:(e:unknown)=>unknown)=>Promise.resolve().then(run).then(resolve,reject)};return q;}});
+  async transact(fn:(tx:Tx)=>Promise<unknown>){if(this.inside)throw new Error("NESTED_TX_FORBIDDEN");const before=structuredClone({order:this.order,intent:this.intent,invoice:this.invoice,records:this.records,writes:this.writes});this.inside=true;try{return await fn(this as unknown as Tx);}catch(error){Object.assign(this,before);throw error;}finally{this.inside=false;}}
 }
 const accountFixture: User = {
   id: 9, openId: "independent:owner-9", piggyId: "private-piggy-9", email: "owner9@example.test",
@@ -88,7 +76,7 @@ const accountFixture: User = {
   passwordResetToken: "private-reset", passwordResetExpiry: at, notificationPrefs: { email: true, line: true },
   createdAt: at, updatedAt: at, lastSignedIn: at,
 };
-const deletionChildren = ["app_refresh_tokens", "app_push_devices", "app_oauth_handoffs", "user_external_identities", "email_otps", "comment_likes", "note_likes", "comments", "user_notes", "notification_outbox", "notifications", "recipients", "referral_rewards", "admin_role_assignments", "line_push_logs", "mall_cart_items", "wallets", "transactions"];
+const deletionChildren = ["app_refresh_tokens", "app_push_devices", "app_oauth_handoffs", "user_external_identities", "email_otps", "comment_likes", "note_likes", "comments", "user_notes", "notification_outbox", "notifications", "recipients", "referral_rewards", "admin_role_assignments", "line_push_logs", "mall_wishlist_items", "member_onboarding_progress", "mall_cart_items", "wallets", "transactions"];
 const sqlDialect = new PgDialect();
 /** Independently whitelist complete generated predicates, not a mock's expected results. */
 function deletionPredicate(table: string, condition: SQL): (row: Row) => boolean {
@@ -332,6 +320,6 @@ describe("independent review: actual isolated service boundaries", () => {
   it("unconfigured transaction/provider/network mocks fail closed without live IO", async () => { expect(process.env.DATABASE_URL).toBeUndefined(); expect(process.env.V394_TEST_DATABASE_URL).toBeUndefined(); await expect(dispatchPreparedMallInvoice(99, { orderId: 1, intentId: 20, invoiceId: 10, state: "UNKNOWN" })).rejects.toThrow("INDEPENDENT_UNCONFIGURED_IO"); expect(() => fetch("https://example.test/forbidden")).toThrow("INDEPENDENT_UNCONFIGURED_IO"); expect(() => new Socket().connect(5432, "127.0.0.1")).toThrow("INDEPENDENT_UNCONFIGURED_IO"); expect(() => http.request("http://127.0.0.1")).toThrow("INDEPENDENT_UNCONFIGURED_IO"); expect(() => https.request("https://example.test")).toThrow("INDEPENDENT_UNCONFIGURED_IO"); });
 });
 describe("independent real ReactDOM/hook completion operations at 600px host", () => {
-  it("revision changed after opening second confirmation does not silently adopt the new revision", async () => { await mount(ui()); expect(window.innerWidth).toBe(600); await click("確認已收到貨物"); await mount(ui({ ...view, revision: 9 })); await click("確認收貨並結案"); expect(confirm).not.toHaveBeenCalled(); expect(container.textContent).toContain("確認期間資料已更新"); });
-  it("ambiguous completion failure uses the same request key and original revision on actual retry", async () => { confirm.mockRejectedValueOnce(new Error("ISOLATED_AMBIGUOUS_RESULT")); confirm.mockResolvedValue({ shipmentId: 71, status: "DELIVERED", replayed: true, completion: { ...view, completedAt: at.toISOString(), completedBy: 9, completedByRole: "MEMBER", revision: 9, canComplete: false } }); await mount(ui()); await click("確認已收到貨物"); await click("確認收貨並結案"); expect(container.textContent).toContain("ISOLATED_AMBIGUOUS_RESULT"); await click("確認收貨並結案"); expect(confirm).toHaveBeenCalledTimes(2); expect(confirm.mock.calls[1][0]).toEqual(confirm.mock.calls[0][0]); expect(container.textContent).toContain("已確認收貨，請查看下方首次確認紀錄。"); });
+  it("revision changed after opening second confirmation does not silently adopt the new revision", async () => { await mount(ui()); expect(window.innerWidth).toBe(600); await click("確認已收到貨物"); await mount(ui({ ...view, revision: 9 })); await click("確認收貨並結案"); expect(confirm).not.toHaveBeenCalled(); expect(container.textContent).toContain("收貨確認尚未完成，請重新載入確認結果或聯絡客服。"); });
+  it("ambiguous completion failure preserves the original attempt and only reloads first receipt, never resubmits", async () => { confirm.mockRejectedValueOnce(new Error("ISOLATED_AMBIGUOUS_RESULT")); confirm.mockResolvedValue({ shipmentId: 71, status: "DELIVERED", replayed: true, completion: { ...view, completedAt: at.toISOString(), completedBy: 9, completedByRole: "MEMBER", revision: 9, canComplete: false } }); await mount(ui()); await click("確認已收到貨物"); await click("確認收貨並結案"); expect(container.textContent).toContain("尚未確認收貨結果，請先重新載入收貨紀錄，勿重複送出。"); expect(container.textContent).not.toContain("ISOLATED_AMBIGUOUS_RESULT"); expect(confirm).toHaveBeenCalledTimes(1); const original = confirm.mock.calls[0][0]; expect(original).toMatchObject({shipmentId:71,expectedRevision:8,requestKey:expect.any(String)}); expect(elements().find(n => n.tagName === "BUTTON" && n.textContent === "確認已收到貨物")?.disabled).toBe(true); await click("重新載入收貨紀錄"); expect(confirm).toHaveBeenCalledTimes(1); await mount(ui({ ...view, completedAt:at.toISOString(),completedBy:9,completedByRole:"MEMBER",revision:9,canComplete:false })); expect(container.textContent).toContain("已確認收貨完成"); expect(confirm.mock.calls[0][0]).toEqual(original); });
 });

@@ -30,7 +30,7 @@ const dialect = new PgDialect();
 type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
 class MemoryDb {
-  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_payments", "mall_returns", "mall_fulfillment_groups", "mall_invoice_intents", "mall_order_items", "mall_extra_charge_quotes", "system_settings", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "notification_outbox"].map(t => [t, []]));
+  rows: Record<string, Row[]> = Object.fromEntries(["mall_orders", "mall_payments", "mall_returns", "mall_fulfillment_groups", "mall_invoice_intents", "mall_order_items", "mall_extra_charge_quotes", "system_settings", "invoices", "invoice_allowances", "mall_order_events", "notifications", "users", "activity_logs", "payment_proof_events", "notification_outbox"].map(t => [t, []]));
   calls: string[] = [];
   failNextTable: string | null = null;
   private tail = Promise.resolve();
@@ -43,7 +43,7 @@ class MemoryDb {
   }
   select(projection?: Row) {
     let table = "", condition: SQL | undefined;
-    const chain = { from: (t: Table) => { table = this.table(t); return chain; }, where: (c: SQL) => { condition = c; return chain; }, for: (mode: string) => { this.calls.push(`lock:${table}:${mode}`); return chain; },
+    const chain = { from: (t: Table) => { table = this.table(t); return chain; }, where: (c: SQL) => { condition = c; return chain; }, orderBy: (..._args: unknown[]) => chain, for: (mode: string) => { this.calls.push(`lock:${table}:${mode}`); return chain; },
       then: <T = Row[], R = never>(resolve?: ((rows: Row[]) => T | PromiseLike<T>) | null, reject?: ((error: unknown) => R | PromiseLike<R>) | null) => Promise.resolve().then(() => { this.calls.push(`select:${table}`); return this.rows[table].filter(row => this.matches(row, condition)).map(row => projection ? Object.fromEntries(Object.keys(projection).map(key => [key, row[key]])) : structuredClone(row)); }).then(resolve, reject) };
     return chain;
   }

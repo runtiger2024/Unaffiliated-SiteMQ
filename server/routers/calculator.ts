@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, createRateLimitedProcedure, publicProcedure, router } from "../_core/trpc";
-import { getSettingByKey, upsertSetting, createQuote, getQuoteById } from "../db";
+import { getSettingByKey, upsertSetting, createQuoteWithDate, getQuoteById } from "../db";
 import { detectRemoteArea, detectByZipCode, getAllCities, getDistrictsByCity } from "@shared/remoteAreaDetector";
 import { REMOTE_DELIVERY_DISCLAIMER, toLegacyRemoteAreas } from "@shared/remoteDeliveryConfig";
 import { loadRemoteDeliverySettings, saveRemoteDeliverySettings, remoteDeliveryUpdateSchema } from "../services/remoteDeliverySettings";
@@ -21,6 +21,9 @@ import {
 import type { SeaExpressPackedUnitResult } from "../../shared/seaExpress";
 import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
 import { remoteDeliverySelectionSchema, resolveRemoteDeliverySelectionRate } from "../services/remoteDeliverySelection";
+import { estimateFeeSummary } from "../../shared/customerFeeSummary";
+import { estimateFeeDocument } from "../../shared/customerFeeDocument";
+import { customerPricingRules } from "../services/customerPricingRules";
 
 // ─── Default Config (fallback when DB is empty) ───
 export const DEFAULT_RATES = DEFAULT_RATE_CONFIG;
@@ -217,8 +220,8 @@ async function saveSeaExpressQuote(calculationResult: ReturnType<typeof buildSea
     await upsertSetting("total_usage", currentUsage + 1, { category: "system" });
   } catch {}
   const snapshot = { ...rulesApplied, minimumCharge: calculationResult.minimumCharge, packingUnit: "final_packed_unit" as const, categoryRules: calculationResult.allItemsData.map(result => ({ type: result.type, ratePerKg: result.ratePerKg, ...result.rulesApplied })) };
-  const quoteId = await createQuote({ calculationResult, rulesApplied: snapshot });
-  return { success: true, calculationResult, rulesApplied: snapshot, quoteId };
+  const quote = await createQuoteWithDate({ calculationResult, rulesApplied: snapshot });
+  return { success: true, calculationResult, rulesApplied: snapshot, quoteId: quote.id, customerFeeSummary: estimateFeeSummary(calculationResult), feeDocument: estimateFeeDocument(quote.id, quote.createdAt) };
 }
 
 export const calculatorRouter = router({
@@ -245,6 +248,7 @@ export const calculatorRouter = router({
     return {
       usageCount: BASELINE_USAGE + currentUsage,
       rates,
+      customerPricingRules: customerPricingRules(rates),
       remoteAreas: toLegacyRemoteAreas(remoteDeliveryConfig),
       remoteDeliveryConfig,
       remoteDeliveryDisclaimer: REMOTE_DELIVERY_DISCLAIMER,
@@ -408,8 +412,8 @@ export const calculatorRouter = router({
         await upsertSetting("total_usage", currentUsage + increment, { category: "system" });
       } catch {}
 
-      const quoteId = await createQuote({ calculationResult, rulesApplied: CONSTANTS });
-      return { success: true, calculationResult, rulesApplied: CONSTANTS, quoteId };
+      const quote = await createQuoteWithDate({ calculationResult, rulesApplied: CONSTANTS });
+      return { success: true, calculationResult, rulesApplied: CONSTANTS, quoteId: quote.id, customerFeeSummary: estimateFeeSummary(calculationResult), feeDocument: estimateFeeDocument(quote.id, quote.createdAt) };
     }),
 
   // ─── POST seaExpress: source items are not final packed shipment units. ───

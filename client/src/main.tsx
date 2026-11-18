@@ -7,17 +7,31 @@ import superjson from "superjson";
 import App from "./App";
 import { getLoginUrl } from "./const";
 import "./index.css";
+import { feedbackFetch } from "./lib/operationFeedback";
+import { isPrivateWebQuery, listenWebSessionReset, registerWebSessionCleaner, resetWebSession } from "./lib/v402W0/session";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+registerWebSessionCleaner(() => {
+  const cancellation = queryClient.cancelQueries({ predicate: isPrivateWebQuery });
+  queryClient.removeQueries({ predicate: isPrivateWebQuery });
+  queryClient.getMutationCache().clear();
+  return cancellation;
+});
+listenWebSessionReset(() => {
+  void resetWebSession();
+  queryClient.setQueryData([["auth", "me"], { type: "query" }], null);
+  void queryClient.invalidateQueries({ queryKey: [["auth", "me"]] });
+});
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;
   if (typeof window === "undefined") return;
 
-  const isUnauthorized = error.message === UNAUTHED_ERR_MSG;
+  const isUnauthorized = error.data?.code === "UNAUTHORIZED" || error.message === UNAUTHED_ERR_MSG;
 
   if (!isUnauthorized) return;
 
+  void resetWebSession();
   window.location.href = getLoginUrl();
 };
 
@@ -49,10 +63,7 @@ const trpcClient = trpc.createClient({
       url: API_BASE_URL,
       transformer: superjson,
       fetch(input, init) {
-        return globalThis.fetch(input, {
-          ...(init ?? {}),
-          credentials: "include",
-        });
+        return feedbackFetch(input, init);
       },
     }),
   ],

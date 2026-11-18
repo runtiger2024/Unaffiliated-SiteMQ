@@ -24,7 +24,7 @@ type QueryCall = { text: string; params: unknown[] };
 const tables = [schema.users, schema.warehouses, schema.mallSettings, schema.mallProducts, schema.mallSkus,
   schema.mallCartItems, schema.mallOrders, schema.mallOrderItems, schema.mallFulfillmentGroups,
   schema.mallPayments, schema.mallOrderNumberCounters, schema.mallPromotions, schema.mallOrderEvents,
-  schema.notifications, schema.notificationOutbox, schema.activityLogs, schema.systemSettings, schema.mallExtraChargeQuotes];
+  schema.paymentProofEvents, schema.notifications, schema.notificationOutbox, schema.activityLogs, schema.systemSettings, schema.mallExtraChargeQuotes];
 /** In-memory offline adapter executes actual generated Drizzle SQL. PostgreSQL syntax is explicitly
  * adapted (locks/timestamptz, boolean params), and the price CASE is a BigInt function, never SQLite REAL.
  * This verifies service flow/SQL pagination but does not claim PG row locks/exclusion/trigger semantics. */

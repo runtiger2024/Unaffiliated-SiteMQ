@@ -25,7 +25,12 @@ import { warehousesRouter } from "./routers/warehouses";
 import { mallRouter } from "./routers/mall";
 import { mallAdminRouter } from "./routers/mallAdmin";
 
+import { onboardingRouter } from "./routers/onboarding";
+import { operationResultsRouter } from "./routers/operationResults";
+
 export const appRouter = router({
+  onboarding: onboardingRouter,
+  operationResults: operationResultsRouter,
   system: systemRouter,
   auth: authRouter,
   packages: packagesRouter,

@@ -1,158 +1,28 @@
-import { useLanguage } from "@/contexts/LanguageContext";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FileText, Search, Receipt, ShieldAlert } from "lucide-react";
-import { useAuth } from "@/_core/hooks/useAuth";
-import { Link } from "wouter";
-import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
-import { INVOICE_STATUS_MAP } from "@/lib/statusMaps";
-
-
-
+import { RecoverableSection } from "@/components/RecoverableSection";
+import { SupportSummary } from "@/components/SupportSummary";
+import { useWSRead, useWSSession, moneyText, formatShipmentInstant } from "@/lib/v402WS/state";
+const labels: Record<string, string> = { issued: "已開立", voided: "已作廢", allowance: "已有折讓紀錄", error: "結果待財務核對", pending: "處理中", issuing: "結果待確認" };
 export default function Invoices() {
-  const [search, setSearch] = useState("");
-  const { user } = useAuth();
-  const { data: result, isLoading } = trpc.invoice.list.useQuery({});
-  const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
-    enabled: !!user,
-    staleTime: 60_000,
-  });
-  const invoices = result?.data || [];
-
-  const filtered = invoices.filter((inv: any) =>
-    !search || inv.invoiceNumber?.includes(search) || inv.buyerName?.includes(search)
-  );
-
-  return (
-    <UserDashboardLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">我的發票</h1>
-            <p className="text-muted-foreground mt-1">查看電子發票開立紀錄</p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Receipt className="w-8 h-8 text-primary" />
-          </div>
-        </div>
-
-        {/* Email Verification Warning */}
-        {user?.email && emailVerifyStatus && !emailVerifyStatus.emailVerified && (
-          <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-4 py-3">
-            <ShieldAlert className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-amber-800 dark:text-amber-300">Email 尚未驗證</p>
-              <p className="text-sm text-amber-700 dark:text-amber-400 mt-0.5">
-                電子發票將無法寄送至您的信箱（{user.email}），請先完成 Email 驗證，確保發票正常送達。
-              </p>
-            </div>
-            <Link href="/dashboard/profile">
-              <Button size="sm" variant="outline" className="shrink-0 border-amber-400 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:border-amber-700 dark:hover:bg-amber-900/30">
-                前往驗證
-              </Button>
-            </Link>
-          </div>
-        )}
-
-        {/* 搜尋 */}
-        <div className="relative max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input
-            placeholder="搜尋發票號碼或買受人..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-
-        {/* 統計 */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-primary">{invoices.length}</p>
-              <p className="text-sm text-muted-foreground">總發票數</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-green-600">
-                {invoices.filter((i: any) => i.status === "issued").length}
-              </p>
-              <p className="text-sm text-muted-foreground">已開立</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-red-600">
-                {invoices.filter((i: any) => i.status === "voided").length}
-              </p>
-              <p className="text-sm text-muted-foreground">已作廢</p>
-            </CardContent>
-          </Card>
-          <Card>
-            <CardContent className="p-4 text-center">
-              <p className="text-2xl font-bold text-amber-600">
-                {invoices.filter((i: any) => i.status === "allowance").length}
-              </p>
-              <p className="text-sm text-muted-foreground">已折讓</p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 發票列表 */}
-        {isLoading ? (
-          <div className="text-center py-12 text-muted-foreground">載入中...</div>
-        ) : filtered.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center text-muted-foreground">
-              <FileText className="w-12 h-12 mx-auto mb-3 opacity-50" />
-              <p>尚無發票紀錄</p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {filtered.map((inv: any) => (
-              <Card key={inv.id} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-primary" />
-                        <span className="font-mono font-semibold">
-                          {inv.invoiceNumber || "待開立"}
-                        </span>
-                        <Badge variant={INVOICE_STATUS_MAP[inv.status]?.variant || "outline"}>
-                          {INVOICE_STATUS_MAP[inv.status]?.label || inv.status}
-                        </Badge>
-                      </div>
-                      <div className="text-sm text-muted-foreground">
-                        <span>買受人：{inv.buyerName || "個人"}</span>
-                        {inv.buyerTaxId && <span className="ml-3">統編：{inv.buyerTaxId}</span>}
-                      </div>
-                      <div className="text-sm text-muted-foreground">
-                        開立日期：{inv.invoiceDate ? formatDateShort(inv.invoiceDate) : "-"}
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-lg font-bold text-primary">
-                        NT$ {Number(inv.totalAmount).toLocaleString()}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        稅額 NT$ {Number(inv.taxAmount).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
-    </UserDashboardLayout>
-  );
+  const session = useWSSession();
+  return <UserDashboardLayout>{session.accountId === null ? <p>請登入後查看本人發票。</p> : <InvoicesContent key={`${session.accountId}:${session.epoch}`} />}</UserDashboardLayout>;
+}
+export function InvoicesContent() {
+  const session = useWSSession(); const utils = trpc.useUtils(); const [search, setSearch] = useState(""); const [page, setPage] = useState(1);
+  const read = useWSRead(`invoices:${page}:20`, () => utils.invoice.list.fetch({ page, limit: 20 }));
+  const invoices = read.value?.data ?? [];
+  const filtered = invoices.filter(inv => !search || inv.invoiceNumber?.includes(search) || inv.buyerName?.includes(search));
+  return <div className="space-y-5"><h1 className="text-2xl font-bold">我的發票</h1><p>只顯示本人已記錄的票面；開立結果未確認時請聯絡客服。</p>
+    <Button variant="outline" disabled={read.pending} onClick={() => { void read.reload(); }}>重新讀取發票</Button>
+    <label className="block">搜尋本頁發票號碼或買受人<Input value={search} onChange={event => setSearch(event.target.value)} placeholder="發票號碼或買受人" /></label>
+    <RecoverableSection phase={read.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="發票" resetKey={`${session.epoch}:${page}`}>
+      {filtered.length ? filtered.map(inv => <Card key={inv.id}><CardContent className="p-4 space-y-2"><h2 className="font-semibold">{inv.invoiceNumber ?? "尚未確認配號"}</h2><p>狀態：{inv.status === "issued" && !inv.invoiceNumber ? "結果待確認" : labels[inv.status] ?? "結果待確認"}</p><p>買受人：{inv.buyerName ?? "未提供"}</p>{inv.buyerIdentifier && !/^0+$/.test(inv.buyerIdentifier) && <p>統編：{inv.buyerIdentifier}</p>}<p>含稅金額：{moneyText(inv.totalAmount)}</p><p>未稅金額：{moneyText(inv.salesAmount)}</p><p>稅額：{moneyText(inv.taxAmount)}</p><p>開立日期：{formatShipmentInstant(inv.invoiceDate) ?? "未提供"}</p><p>{inv.status === "error" ? "發票結果待財務核對，請聯絡客服。款項狀態不因本次讀取改變。" : inv.status === "issued" && inv.invoiceNumber ? "電子發票已開立。" : "請以目前已記錄的票面與狀態為準。"}</p>{inv.status === "error" && <SupportSummary screenLabel="我的發票" resetKey={`${session.epoch}:${inv.id}`} />}</CardContent></Card>) : <p>{search ? "本頁沒有符合搜尋的發票" : "目前沒有發票紀錄"}</p>}
+    </RecoverableSection>
+    {read.value && <div className="flex items-center gap-3"><Button variant="outline" disabled={page <= 1 || read.pending} onClick={() => setPage(n => n - 1)}>上一頁</Button><span>第 {page} 頁，共 {read.value.total} 筆</span><Button variant="outline" disabled={page * 20 >= read.value.total || read.pending} onClick={() => setPage(n => n + 1)}>下一頁</Button></div>}
+  </div>;
 }

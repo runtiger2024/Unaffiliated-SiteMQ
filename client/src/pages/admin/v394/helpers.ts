@@ -98,6 +98,8 @@ export interface SkuDraft {
   size: string;
   style: string;
   imageUrl: string | null;
+  swatchHex?: string | null;
+  appearanceSummary?: string | null;
   warehousePrice: string;
   directPrice: string;
   saleMode: "IN_STOCK" | "PREORDER";
@@ -166,6 +168,8 @@ export function productDraft(product?: MallAdminProductDTO): ProductDraft {
       size: sku.size,
       style: sku.style,
       imageUrl: sku.imageUrl,
+      swatchHex: sku.swatchHex,
+      appearanceSummary: sku.appearanceSummary,
       warehousePrice: sku.warehousePrice,
       directPrice: sku.directPrice,
       saleMode: sku.saleMode,
@@ -193,6 +197,8 @@ export function buildProduct(
     sortOrder: integer(draft.sortOrder, "排序"),
     skus: draft.skus.map(sku => ({
       ...sku,
+      ...(sku.swatchHex !== undefined ? {swatchHex: sku.swatchHex?.trim() || null} : {}),
+      ...(sku.appearanceSummary !== undefined ? {appearanceSummary: sku.appearanceSummary?.trim() || null} : {}),
       stockOnHand: integer(sku.stockOnHand, "實體庫存"),
       preorderLimit: integer(sku.preorderLimit, "預購上限", true),
       leadTimeDays: integer(sku.leadTimeDays, "交期", true),

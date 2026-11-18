@@ -66,7 +66,7 @@ function matches(condition: SQL, row: Row): boolean {
   const expression = (): boolean => { let value = conjunction(); while (tokens[index] === "or") { consume("or"); const next = conjunction(); value = value || next; } return value; };
   const result = expression(); if (index !== tokens.length) throw new Error("UNCONSUMED_SQL"); return result;
 }
-const cleanupTables = ["app_refresh_tokens", "app_push_devices", "app_oauth_handoffs", "user_external_identities", "email_otps", "comment_likes", "note_likes", "comments", "user_notes", "notification_outbox", "notifications", "recipients", "referral_rewards", "admin_role_assignments", "line_push_logs", "mall_cart_items", "transactions", "wallets"];
+const cleanupTables = ["app_refresh_tokens", "app_push_devices", "app_oauth_handoffs", "user_external_identities", "email_otps", "comment_likes", "note_likes", "comments", "user_notes", "notification_outbox", "notifications", "recipients", "referral_rewards", "admin_role_assignments", "line_push_logs", "mall_wishlist_items", "member_onboarding_progress", "mall_cart_items", "transactions", "wallets"];
 class Memory {
   rows = new Map<string, Row[]>(); trace: string[] = []; inside = false; failure = ""; loseCas = false;
   constructor() {

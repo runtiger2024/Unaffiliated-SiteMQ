@@ -33,7 +33,7 @@ describe("V378：網站與 App 傢俱多分箱試算契約", () => {
 
     expect(calculator).toContain("const [boxes, setBoxes]");
     expect(calculator).toContain("items: boxes.map(toSeaQuoteItem)");
-    expect(calculator).toContain("每個分箱的重量費與材積費取較高者");
+    expect(calculator).toContain("每箱重量費與材積費取較高者");
     expect(client).toContain("items: SeaQuoteItemInput[]");
   });
 });

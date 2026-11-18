@@ -61,7 +61,13 @@ async function resolveBoxType(packageId: number, requestedType?: string) {
   return resolved;
 }
 
+import { notifyClaimResult } from '../../services/claimNotifications';
+import { claimQueueInput, assignClaimInput, reviewClaimInput } from '../../../shared/claimQueue';
+import { claimRequestIdSchema, revisionSchema } from '../../../shared/packageSupplement';
+import { assignClaim, reviewClaim as reviewClaimAtomic, getClaimQueue, getClaimHistory, editActiveClaim } from '../../services/claimQueue';
 export const packagesRouter = router({
+  claimQueue: adminProcedure.input(claimQueueInput).query(({input})=>getClaimQueue(input)),
+  claimHistory: adminProcedure.input(z.object({packageId:z.number().int().positive()}).strict()).query(({ctx,input})=>getClaimHistory(input.packageId,ctx.user.id)),
   list: adminProcedure
     .input(
       z.object({
@@ -314,16 +320,25 @@ export const packagesRouter = router({
         exceptionNote: z.string().optional(),
         billingCategory: z.string().min(1).max(64).optional(),
         ownerChangeReason: z.string().trim().min(1).max(500).optional(),
+        requestId: claimRequestIdSchema.optional(), expectedRevision: revisionSchema.optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, warehouseId, ownerChangeReason, ...data } = input;
+      const { id, warehouseId, ownerChangeReason, requestId, expectedRevision, ...data } = input;
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
       const pkgBefore = await getPackageById(id);
       if (!pkgBefore) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       assertSourcePackagePatch(pkgBefore, { ...data, ...(warehouseId !== undefined ? { warehouseId } : {}) });
+      if (['UNCLAIMED','PENDING_INFO','PENDING_REVIEW'].includes(pkgBefore.status)) {
+        if (!requestId || expectedRevision===undefined) throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'請更新管理應用程式後重新操作'});
+        return editActiveClaim(ctx.user.id,id,{...data,...(warehouseId!==undefined?{warehouseId}:{})},{requestId,expectedRevision});
+      }
       const isOwnerCorrection = data.userId !== undefined && data.userId !== pkgBefore.userId;
       if (isOwnerCorrection) {
+        const { requireFullActor }=await import('../../services/adminPermissionMatrix');
+        const { getDb }=await import('../../db'); const db=await getDb();
+        if(!db)throw new TRPCError({code:'SERVICE_UNAVAILABLE',message:'暫時無法確認歸戶權限'});
+        await requireFullActor(db,ctx.user.id);
         if (!ownerChangeReason?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "更正歸戶時必須填寫原因，並以會員編號或姓名搜尋確認會員" });
         const targetUser = await getUserById(data.userId!);
         if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "找不到指定會員，請以會員編號或姓名重新搜尋" });
@@ -407,6 +422,7 @@ export const packagesRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.ids);
+      if(pkgs.some(p=>['UNCLAIMED','PENDING_INFO','PENDING_REVIEW'].includes(p.status)))throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'活動認領案件請使用專用指派或審核流程'});
       let updated = 0;
       const isWarehouseReceive = ["RECEIVED", "ARRIVED"].includes(input.status) || input.warehouseId !== undefined;
       if (isWarehouseReceive) await updatePackagesAtWarehouse(input.ids, input.warehouseId, { status: input.status }, ctx.user);
@@ -547,87 +563,7 @@ export const packagesRouter = router({
       }),
   }),
 
-  reviewClaim: adminProcedure
-    .input(
-      z.object({
-        packageId: z.number(),
-        billingCategory: z.string().min(1).max(64),
-        action: z.enum(["approve", "reject"]),
-        rejectReason: z.string().max(500).optional(),
-      }).superRefine((value, refinementCtx) => {
-        if (value.action === "reject" && !value.rejectReason?.trim()) {
-          refinementCtx.addIssue({ code: z.ZodIssueCode.custom, path: ["rejectReason"], message: "駁回時必須填寫要求客戶補充的原因" });
-        }
-      })
-    )
-    .mutation(async ({ ctx, input }) => {
-      const pkg = await getPackageById(input.packageId);
-      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      if (pkg.status !== "PENDING_REVIEW")
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹不在待審核狀態" });
-      if (input.action === "approve") {
-        await assertConfiguredBillingCategory(input.billingCategory);
-        await updateAdminPackageSourceSafe(input.packageId, {
-          billingCategory: input.billingCategory,
-          status: "ARRIVED",
-          claimReviewStatus: "approved",
-        });
-        // 同步更新所有分箱的 type，確保計費邏輯使用正確費率
-        const existingBoxes = await listPackageBoxes(input.packageId);
-        for (const box of existingBoxes) {
-          await updatePackageBox(box.id, { type: input.billingCategory } as any);
-        }
-        if (existingBoxes.length > 0) {
-          await syncArrivedBoxesJson(input.packageId);
-        }
-        await createActivityLog({
-          action: "APPROVE_CLAIM_REVIEW",
-          targetId: String(input.packageId),
-          details: JSON.stringify({ billingCategory: input.billingCategory }),
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
-        try {
-          const user = await getUserById(pkg.userId);
-          if (user?.lineUserId) {
-            await sendLinePush({
-              lineUserId: user.lineUserId,
-              event: "claim_review_approved",
-              userId: pkg.userId,
-              message: `✅ 包裹認領審核通過\n\n物流單號：${pkg.trackingNumber}\n計費類型已確認，包裹已到倉，可安排集運單`,
-              actionUrl: "/dashboard/packages",
-            });
-          }
-        } catch {}
-      } else {
-        await updateAdminPackageSourceSafe(input.packageId, {
-          status: "PENDING_INFO",
-          claimReviewStatus: "rejected",
-          exceptionNote: input.rejectReason?.trim(),
-        });
-        await createActivityLog({
-          action: "REJECT_CLAIM_REVIEW",
-          targetId: String(input.packageId),
-          details: JSON.stringify({ reason: input.rejectReason }),
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
-        try {
-          const user = await getUserById(pkg.userId);
-          if (user?.lineUserId) {
-            await sendLinePush({
-              lineUserId: user.lineUserId,
-              event: "claim_review_rejected",
-              userId: pkg.userId,
-              message: `⚠️ 包裹認領審核需修正\n\n物流單號：${pkg.trackingNumber}\n${input.rejectReason ? `原因：${input.rejectReason}\n` : ""}請重新補充商品資訊`,
-              actionUrl: "/dashboard/packages",
-            });
-          }
-        } catch {}
-      }
-      return { success: true };
-    }),
-
+  reviewClaim: adminProcedure.input(reviewClaimInput).mutation(async ({ctx,input})=>notifyClaimResult(await reviewClaimAtomic(ctx.user.id,input),input.action)),
     listPendingReview: adminProcedure.query(() => listPendingReviewPackages()),
 
   /**
@@ -648,66 +584,12 @@ export const packagesRouter = router({
     }),
 
   /**
-   * 指派包裹歸戶到指定用戶，並透過 LINE 通知用戶包裹已入庫
-   * - 允許對任何狀態的包裹指派（包含 UNCLAIMED、RECEIVED 等）
-   * - 指派後 status 自動設為 RECEIVED
-   * - 若目標用戶有綁定 LINE，自動推播「包裹已入庫」通知
+   * 同一受控 kernel：既有完整管理員只指派仍未歸戶、無來源／集運且原倉已確認的包裹。
+   * 必填原因、requestId、revision；提交後才通知，replay 不重寄，LINE 精確日誌才代表 accepted。
+   * assignUser 舊路徑保留但不再提供無原因或任意狀態繞過口。
    */
-  assignUser: adminProcedure
-    .input(z.object({
-      packageId: z.number(),
-      userId: z.number(),
-      warehouseId: warehouseIdSchema.optional(),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const pkg = await getPackageById(input.packageId);
-      if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已加入集運單，無法直接重新歸戶" });
-      assertSourcePackagePatch(pkg, { userId: input.userId });
-      const targetUser = await getUserById(input.userId);
-      if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
-
-      // 更新包裹的 userId 和 status
-      await updatePackageAtWarehouse(input.packageId, input.warehouseId, {
-        userId: input.userId,
-        status: "RECEIVED",
-      }, ctx.user);
-
-      await createActivityLog({
-        action: "ASSIGN_PACKAGE_USER",
-        targetId: String(input.packageId),
-        details: JSON.stringify({
-          trackingNumber: pkg.trackingNumber,
-          fromUserId: pkg.userId,
-          toUserId: input.userId,
-          toUserName: targetUser.name,
-          toUserMemberNo: targetUser.memberNo,
-        }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
-
-      // LINE 通知目標用戶
-      if (targetUser.lineUserId) {
-        try {
-          const trackingNo = pkg.trackingNumber || `#${input.packageId}`;
-          const productName = pkg.productName || "";
-          const siteUrl = await getSiteUrl();
-          await sendLinePush({
-            lineUserId: targetUser.lineUserId,
-            event: "package_received",
-            userId: input.userId,
-            message: `📦 包裹已入庫\n\n物流單號：${trackingNo}${productName ? `\n商品：${productName}` : ""}\n狀態：已入庫，等待您安排集運`,
-            actionUrl: siteUrl ? `${siteUrl}/dashboard/packages` : "https://run-piggy.com/dashboard/packages",
-          });
-        } catch (err) {
-          logger.error("LINE Push", "Failed to send package_received push on assignUser", err);
-        }
-      }
-
-      return { success: true, lineNotified: !!targetUser.lineUserId };
-    }),
-
+  assignUser: adminProcedure.input(assignClaimInput).mutation(async ({ctx,input})=>notifyClaimResult(await assignClaim(ctx.user.id,input),'assign')),
+  assignUnclaimed: adminProcedure.input(assignClaimInput).mutation(async ({ctx,input})=>notifyClaimResult(await assignClaim(ctx.user.id,input),'assign')),
   // 商品連結一覽：列出所有有填寫 productUrl 的包裹
   listWithUrl: adminProcedure
     .input(z.object({

@@ -1,3 +1,10 @@
+import { useWACurrent } from "./v402WA/core";
+import { ClaimActionPanel } from "./v402WA/ClaimActionPanel";
+import { ClaimHistoryPanel } from "./v402WA/ClaimHistoryPanel";
+import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
+import { PaginationBar } from "@/components/StatusBadge";
+import { RecoverableSection } from "@/components/RecoverableSection";
+import { PackagePhotoGroups } from "@/components/PackagePhoto";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps, getSafeHttpUrl } from "@/lib/utils";
@@ -10,7 +17,7 @@ import {
   PackageSearch, Loader2, Search, UserPlus, Package, AlertCircle, Plus, Trash2, Eye,
   CheckCircle2, XCircle, ClipboardList, ExternalLink,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { toast } from "sonner";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogClose,
@@ -51,33 +58,7 @@ function EvidencePhotoGroup({
   compact?: boolean;
 }) {
   const safeImages = getSafeEvidenceUrls(images);
-  const imageSize = compact ? "w-14 h-14" : "w-20 h-20";
-
-  return (
-    <section className="space-y-1.5">
-      <p className="text-xs font-medium text-muted-foreground">
-        {title} <span className="font-normal">（{safeImages.length} 張）</span>
-      </p>
-      {safeImages.length > 0 ? (
-        <div className="flex gap-2 flex-wrap">
-          {safeImages.map((imageUrl, index) => (
-            <a
-              key={imageUrl}
-              href={ensureHttps(imageUrl)}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`在新分頁開啟${title}`}
-              className="block"
-            >
-              <img src={imageUrl} alt={`${altPrefix} ${index + 1}`} className={`${imageSize} object-cover rounded border`} />
-            </a>
-          ))}
-        </div>
-      ) : (
-        <p className="text-xs text-muted-foreground rounded border border-dashed px-2 py-2">尚無{title}</p>
-      )}
-    </section>
-  );
+  return <section className="space-y-2"><p>{title}（{safeImages.length} 張）</p><PackagePhotoGroups item={title.includes("客戶")?{productImages:safeImages}:{warehouseImages:safeImages}}/></section>;
 }
 
 function ProductUrlLink({ productUrl, label = "商品連結" }: { productUrl: unknown; label?: string }) {
@@ -92,13 +73,19 @@ function ProductUrlLink({ productUrl, label = "商品連結" }: { productUrl: un
 }
 
 export default function AdminUnclaimed() {
-  return <AdminDashboardLayout><AdminUnclaimedContent /></AdminDashboardLayout>;
+  return <AdminDashboardLayout><AdminUnclaimedSession /></AdminDashboardLayout>;
 }
 
+function AdminUnclaimedSession() { const scope = useWASession(); return <AdminUnclaimedContent key={scope.epoch}/>; }
+
 function AdminUnclaimedContent() {
+  const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
-  const [activeTab, setActiveTab] = useState<"unclaimed" | "review">("unclaimed");
+  const [activeTab, setActiveTab] = useState<"unclaimed" | "pending_info" | "review" | "notification_failed" | "notification_unnotified">("unclaimed");
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [warehouseId, setWarehouseId] = useState<string>("");
+  const warehouseList = trpc.warehouse.selectableWarehouses.useQuery();
   const [showCreate, setShowCreate] = useState(false);
   const [viewPkg, setViewPkg] = useState<any>(null);
   const [warehouseImages, setWarehouseImages] = useState<string[]>([]);
@@ -109,14 +96,11 @@ function AdminUnclaimedContent() {
   const [reviewBillingCategory, setReviewBillingCategory] = useState("");
   const [reviewNote, setReviewNote] = useState("");
 
-  const { data, isLoading } = trpc.admin.packages.list.useQuery({
-    page: 1,
-    limit: 100,
-    status: "UNCLAIMED",
-  });
-
-  // listPendingReview 同時包含 PENDING_INFO（客戶已認領但尚未補充資訊）和 PENDING_REVIEW（客戶已補充，等待管理員審核）
-  const { data: reviewData, isLoading: reviewLoading } = trpc.admin.packages.listPendingReview.useQuery();
+  const queue = useWARead(`claim-queue:${activeTab}:${search.trim()}:${warehouseId}:${page}`, () => utils.admin.packages.claimQueue.fetch({page,limit:30,stage:activeTab === "review" ? "pending_review" : activeTab, search:search.trim()||undefined, warehouseId:warehouseId?Number(warehouseId):undefined}));
+  const data = queue.value;
+  const isLoading = queue.pending && !queue.hasConfirmedData;
+  const reviewData = queue.value?.data;
+  const reviewLoading = isLoading;
   // 與費率管理共用正式設定，品類可隨 rates.categories 動態增減及排序。
   const {
     data: calculatorConfig,
@@ -148,43 +132,22 @@ function AdminUnclaimedContent() {
     Boolean(billingCategories[reviewBillingCategory]);
 
   const createPkg = trpc.admin.packages.create.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("無人認領包裹已新增");
       setShowCreate(false);
       setWarehouseImages([]);
       setCreateBoxes([{ length: "", width: "", height: "", weight: "" }]);
       utils.admin.packages.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const updatePkg = trpc.admin.packages.update.useMutation({
-    onSuccess: () => {
-      toast.success("操作成功");
-      utils.admin.packages.list.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const deletePkg = trpc.admin.packages.delete.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("包裹已刪除");
       utils.admin.packages.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
-  });
-
-  // 使用 useRef 保存 reviewAction，避免重新渲染後被重置為 "approve"
-  const reviewActionRef = useRef<"approve" | "reject">("approve");
-
-  const reviewClaimMutation = trpc.admin.packages.reviewClaim.useMutation({
-    onSuccess: () => {
-      toast.success(reviewActionRef.current === "approve" ? "已核准，包裹已設為入庫" : "已拒絕，客戶需重新補充資訊");
-      setReviewPkg(null);
-      utils.admin.packages.list.invalidate();
-      utils.admin.packages.listPendingReview.invalidate();
-    },
-    onError: (e: any) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const [assignDialog, setAssignDialog] = useState<{ open: boolean; packageId: number | null }>({ open: false, packageId: null });
@@ -201,20 +164,10 @@ function AdminUnclaimedContent() {
   // listPendingReview 直接返回陣列（不是 { data, total } 物件）
   const reviewItems = (reviewData ?? []);
 
-  const filtered = search
-    ? items.filter((p: any) =>
-        (p.trackingNumber || "").toLowerCase().includes(search.toLowerCase()) ||
-        (p.productName || "").toLowerCase().includes(search.toLowerCase())
-      )
-    : items;
-
-  const filteredReview = search
-    ? reviewItems.filter((p: any) =>
-        (p.trackingNumber || "").toLowerCase().includes(search.toLowerCase()) ||
-        (p.productName || "").toLowerCase().includes(search.toLowerCase())
-      )
-    : reviewItems;
-
+  const filtered = items;
+  const queueTotal = data?.total;
+  useEffect(()=>{if(queueTotal!==undefined && page>Math.max(1,Math.ceil(queueTotal/30)))setPage(Math.max(1,Math.ceil(queueTotal/30)));},[queueTotal,page]);
+  const filteredReview = reviewItems;
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
@@ -238,22 +191,6 @@ function AdminUnclaimedContent() {
           weight: b.weight ? parseFloat(b.weight) : undefined,
         })),
     });
-  };
-
-  const handleAssign = () => {
-    if (!assignDialog.packageId || !selectedUser) {
-      toast.error("請選擇要指派的用戶");
-      return;
-    }
-    updatePkg.mutate({
-      id: assignDialog.packageId,
-      userId: selectedUser.id,
-      status: "RECEIVED",
-      warehouseRemark: `由管理員指派給用戶 ${selectedUser.name || selectedUser.email}`,
-    });
-    setAssignDialog({ open: false, packageId: null });
-    setSelectedUser(null);
-    setAssignSearch("");
   };
 
   const openReview = (pkg: any) => {
@@ -284,7 +221,7 @@ function AdminUnclaimedContent() {
       <div className="flex gap-1 border-b">
         <button
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "unclaimed" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setActiveTab("unclaimed")}
+          onClick={() => {setActiveTab("unclaimed");setPage(1);}}
         >
           無人認領包裹
           {items.length > 0 && (
@@ -293,7 +230,7 @@ function AdminUnclaimedContent() {
         </button>
         <button
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === "review" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-          onClick={() => setActiveTab("review")}
+          onClick={() => {setActiveTab("review");setPage(1);}}
         >
           待審核認領
           {reviewItems.length > 0 && (
@@ -302,13 +239,22 @@ function AdminUnclaimedContent() {
         </button>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={()=>{setActiveTab("pending_info");setPage(1);}}>待補充（{data?.counts.pending_info ?? "待確認"}）</Button>
+        <Button variant="outline" onClick={()=>{setActiveTab("notification_failed");setPage(1);}}>LINE 待處理（{data?.notificationCounts.notification_failed ?? "待確認"}）</Button>
+        <Button variant="outline" onClick={()=>{setActiveTab("notification_unnotified");setPage(1);}}>通知結果待確認（{data?.notificationCounts.notification_unnotified ?? "待確認"}）</Button>
+        <label>原倉篩選<select aria-label="認領原倉篩選" value={warehouseId} onChange={e=>{setWarehouseId(e.target.value);setPage(1);}}><option value="">全部原倉</option>{warehouseList.data?.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+      </div>
+      <RecoverableSection phase={queue.hasConfirmedData?'refresh':'initial'} hasConfirmedData={queue.hasConfirmedData} failureKind={queue.failureKind} pending={queue.pending} onRetryRead={queue.reload} resourceLabel="認領佇列"><span /></RecoverableSection>
+      <p>等待最久優先；未知等待時間如實留空，未設定處理時限。</p>
+      {queue.hasConfirmedData && !queue.failureKind && !['unclaimed','review'].includes(activeTab) && <div className="space-y-3">{items.map((pkg:any)=><article key={pkg.id} className="border rounded p-3"><p>{pkg.trackingNumber} · {pkg.productName}</p><p>會員編號：{pkg.memberNo||'未提供'} · 姓名：{pkg.userName||'未提供'} · 原倉：{pkg.warehouseName||'未提供'}</p><p>提出認領：{pkg.claimRequestedAt ? new Date(pkg.claimRequestedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'未提供'} · 最近補件：{pkg.claimInfoSubmittedAt ? new Date(pkg.claimInfoSubmittedAt).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'未提供'}</p><p>{pkg.claimPublicRejectReason}</p><ClaimHistoryPanel packageId={pkg.id}/></article>)}</div>}
       {/* Search */}
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
-          placeholder="搜尋物流編號或商品名..."
+          placeholder="搜尋物流編號、商品名、會員編號或姓名..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {setSearch(e.target.value);setPage(1);}}
           className="pl-9"
         />
       </div>
@@ -320,7 +266,7 @@ function AdminUnclaimedContent() {
             <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             <p>以下包裹已到達倉庫但尚未被任何用戶認領。客戶可在「我的包裹」頁面透過完整物流單號搜尋認領，或由管理員手動指派。</p>
           </div>
-          <div className="text-sm text-muted-foreground">共 {filtered.length} 個無人認領包裹</div>
+          <div className="text-sm text-muted-foreground">共 {data?.total ?? "待確認"} 個無人認領包裹</div>
           <Card>
             <CardContent className="p-0">
               {isLoading ? (
@@ -333,7 +279,7 @@ function AdminUnclaimedContent() {
                         <tr className="border-b bg-muted/30">
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">物流編號</th>
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">商品名稱</th>
-                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">到倉日期</th>
+                          <th className="text-left px-4 py-3 font-medium text-muted-foreground">建檔日期</th>
                           <th className="text-left px-4 py-3 font-medium text-muted-foreground">重量</th>
                           <th className="text-right px-4 py-3 font-medium text-muted-foreground">操作</th>
                         </tr>
@@ -356,6 +302,7 @@ function AdminUnclaimedContent() {
                                   variant="outline"
                                   size="sm"
                                   className="gap-1 text-xs"
+                                  disabled={!!queue.failureKind || queue.pending}
                                   onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
                                 >
                                   <UserPlus className="h-3 w-3" /> 指派
@@ -379,7 +326,7 @@ function AdminUnclaimedContent() {
                     {filtered.map((pkg: any) => (
                       <div key={pkg.id} className="border rounded-lg p-3 space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs">{pkg.trackingNumber || "-"}</span>
+                          <span className="font-mono text-xs">{maskTrackingNumber(pkg.trackingNumber)}</span>
                           <div className="flex gap-1">
                             <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setViewPkg(pkg)}>
                               <Eye className="h-3 w-3" />
@@ -388,7 +335,8 @@ function AdminUnclaimedContent() {
                               variant="outline"
                               size="sm"
                               className="gap-1 text-xs h-7"
-                              onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
+                              disabled={!!queue.failureKind || queue.pending}
+                                  onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
                             >
                               <UserPlus className="h-3 w-3" /> 指派
                             </Button>
@@ -435,7 +383,7 @@ function AdminUnclaimedContent() {
               <p className="mt-0.5">《待審核計費》 — 客戶已補充商品資訊，請審核計費類型後核准入庫或拒絕。</p>
             </div>
           </div>
-          <div className="text-sm text-muted-foreground">共 {filteredReview.length} 筆待處理</div>
+          <div className="text-sm text-muted-foreground">共 {data?.total ?? "待確認"} 筆待審核</div>
           <Card>
             <CardContent className="p-0">
               {reviewLoading ? (
@@ -461,6 +409,7 @@ function AdminUnclaimedContent() {
                             {pkg.modelNumber && <div><span className="text-muted-foreground">型號：</span>{pkg.modelNumber}</div>}
                             {pkg.spec && <div><span className="text-muted-foreground">規格：</span>{pkg.spec}</div>}
                           </div>
+                          <p>會員編號：{pkg.memberNo || "未提供"} · 姓名：{pkg.userName || "未提供"} · 原倉：{pkg.warehouseName || "未提供"}</p>
                           <div className="flex items-center gap-3 text-sm flex-wrap">
                             <div>
                               <span className="text-muted-foreground">客戶建議計費類型：</span>
@@ -476,12 +425,12 @@ function AdminUnclaimedContent() {
                             <EvidencePhotoGroup title="倉庫入庫照片" images={pkg.warehouseImages} altPrefix="倉庫入庫照片" compact />
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            認領時間：{pkg.updatedAt ? new Date(pkg.updatedAt).toLocaleString("zh-TW") : "-"}
+                            認領提出：{pkg.claimRequestedAt ? new Date(pkg.claimRequestedAt).toLocaleString("zh-TW", {timeZone:"Asia/Taipei"}) : "未提供"}
                           </p>
                         </div>
                         <div className="flex gap-2 shrink-0">
                           {pkg.status === "PENDING_REVIEW" ? (
-                            <Button size="sm" className="gap-1 bg-green-600 hover:bg-green-700 text-white" onClick={() => openReview(pkg)}>
+                            <Button size="sm" className="gap-1 bg-green-600 hover:bg-green-700 text-white" disabled={!!queue.failureKind || queue.pending} onClick={() => openReview(pkg)}>
                               <CheckCircle2 className="h-3.5 w-3.5" />審核
                             </Button>
                           ) : (
@@ -507,96 +456,9 @@ function AdminUnclaimedContent() {
         </>
       )}
 
+      <PaginationBar page={page} total={data?.total ?? 0} limit={30} onPageChange={p=>{if(!queue.pending)setPage(p);}}/>
       {/* ── Review Dialog ── */}
-      <Dialog open={!!reviewPkg} onOpenChange={(o) => !o && setReviewPkg(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle>審核認領包裹計費類型</DialogTitle>
-          </DialogHeader>
-          {reviewPkg && (
-            <div className="flex-1 min-h-0 space-y-4 overflow-y-auto pr-1">
-              <div className="bg-muted/50 rounded-lg p-3 text-sm space-y-1">
-                <p><span className="text-muted-foreground">商品名稱：</span><span className="font-medium">{reviewPkg.productName}</span></p>
-                <p><span className="text-muted-foreground">物流編號：</span><span className="font-mono text-xs">{reviewPkg.trackingNumber}</span></p>
-                {reviewPkg.modelNumber && <p><span className="text-muted-foreground">型號：</span>{reviewPkg.modelNumber}</p>}
-                {reviewPkg.spec && <p><span className="text-muted-foreground">規格：</span>{reviewPkg.spec}</p>}
-                <ProductUrlLink productUrl={reviewPkg.productUrl} label="查看商品連結" />
-                <p><span className="text-muted-foreground">客戶建議類型：</span>
-                  <span className="font-medium text-primary">{billingCategoryLabel(reviewPkg.billingCategory)}</span>
-                </p>
-              </div>
-              <div className="rounded-lg border p-3 space-y-3">
-                <p className="text-sm font-medium">審核證據照片</p>
-                <EvidencePhotoGroup title="客戶商品照片" images={reviewPkg.productImages} altPrefix="客戶商品照片" />
-                <EvidencePhotoGroup title="倉庫入庫照片" images={reviewPkg.warehouseImages} altPrefix="倉庫入庫照片" />
-              </div>
-              <div>
-                <Label>確認計費類型 <span className="text-destructive">*</span></Label>
-                <Select value={reviewBillingCategory} onValueChange={setReviewBillingCategory} disabled={calculatorConfigLoading || calculatorConfigError || billingCategoryKeys.length === 0}>
-                  <SelectTrigger className="mt-1"><SelectValue placeholder={calculatorConfigLoading ? "正在載入正式費率類別…" : "請選擇計費類型"} /></SelectTrigger>
-                  <SelectContent>
-                    {billingCategoryKeys.map((categoryKey) => (
-                      <SelectItem key={categoryKey} value={categoryKey}>
-                        {billingCategories[categoryKey]?.name || categoryKey}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {calculatorConfigLoading && <p className="mt-1 text-xs text-muted-foreground">正在載入正式費率類別；載入完成前不可核准。</p>}
-                {calculatorConfigError && <p className="mt-1 text-xs text-destructive">無法載入正式費率類別，請重新整理後再核准。</p>}
-                {!calculatorConfigLoading && !calculatorConfigError && billingCategoryKeys.length === 0 && <p className="mt-1 text-xs text-destructive">正式費率未設定任何計費類別，無法核准。</p>}
-              </div>
-              <div>
-                <Label>審核備註（駁回時必填）</Label>
-                <Textarea
-                  value={reviewNote}
-                  onChange={(e) => setReviewNote(e.target.value)}
-                  placeholder="如有調整計費類型，可說明原因"
-                  className="h-20 mt-1"
-                />
-              </div>
-            </div>
-          )}
-          <DialogFooter className="gap-2">
-            <Button
-              variant="outline"
-              className="gap-1 text-destructive border-destructive/30 hover:bg-destructive/5"
-              onClick={() => {
-                reviewActionRef.current = "reject";
-                reviewClaimMutation.mutate({
-                  packageId: reviewPkg.id,
-                  action: "reject",
-                  billingCategory: reviewBillingCategory,
-                  rejectReason: reviewNote || undefined,
-                });
-              }}
-              disabled={reviewClaimMutation.isPending || !reviewNote.trim()}
-            >
-              <XCircle className="h-4 w-4" />拒絕，要求重新補充
-            </Button>
-            <Button
-              className="gap-1 bg-green-600 hover:bg-green-700 text-white"
-              onClick={() => {
-                if (!canApproveClaim) {
-                  toast.error("正式費率類別尚未載入或無效，無法核准");
-                  return;
-                }
-                reviewActionRef.current = "approve";
-                reviewClaimMutation.mutate({
-                  packageId: reviewPkg.id,
-                  action: "approve",
-                  billingCategory: reviewBillingCategory,
-                  rejectReason: reviewNote || undefined,
-                });
-              }}
-              disabled={reviewClaimMutation.isPending || !canApproveClaim}
-            >
-              {reviewClaimMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              核准入庫
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Dialog open={!!reviewPkg} onOpenChange={o=>!o&&setReviewPkg(null)}><DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>審核認領包裹</DialogTitle></DialogHeader>{reviewPkg&&<><ClaimActionPanel key={reviewPkg.id} packageId={reviewPkg.id} mode="review" onCompleted={()=>void queue.reload()}/><ClaimHistoryPanel packageId={reviewPkg.id}/></>}</DialogContent></Dialog>
 
       {/* Create Unclaimed Package Dialog */}
       <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); if (!o) setWarehouseImages([]); }}>
@@ -714,7 +576,7 @@ function AdminUnclaimedContent() {
               )}
               {viewPkg.note && <p><span className="text-muted-foreground">備註：</span>{viewPkg.note}</p>}
               <p className="text-xs text-muted-foreground">
-                到倉時間：{viewPkg.createdAt ? new Date(viewPkg.createdAt).toLocaleString("zh-TW") : "-"}
+                建檔時間：{viewPkg.createdAt ? new Date(viewPkg.createdAt).toLocaleString("zh-TW") : "-"}
               </p>
             </div>
           )}
@@ -722,64 +584,7 @@ function AdminUnclaimedContent() {
       </Dialog>
 
       {/* Assign Dialog */}
-      <Dialog open={assignDialog.open} onOpenChange={(open) => { setAssignDialog({ ...assignDialog, open }); if (!open) { setSelectedUser(null); setAssignSearch(""); } }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>指派包裹給用戶</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
-            <div>
-              <Label>搜尋用戶（輸入姓名或 Email）</Label>
-              <Input
-                placeholder="輸入至少 2 個字元搜尋..."
-                value={assignSearch}
-                onChange={(e) => { setAssignSearch(e.target.value); setSelectedUser(null); }}
-                className="mt-1"
-              />
-            </div>
-            {assignSearch.length >= 2 && (
-              <div className="border rounded-lg max-h-40 overflow-y-auto">
-                {searchingUsers ? (
-                  <div className="flex justify-center py-4">
-                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                  </div>
-                ) : userResults.length > 0 ? (
-                  <div className="divide-y">
-                    {userResults.map((u: any) => (
-                      <button
-                        key={u.id}
-                        type="button"
-                        className={`w-full text-left px-3 py-2 hover:bg-muted/50 text-sm ${selectedUser?.id === u.id ? "bg-primary/10 border-l-2 border-primary" : ""}`}
-                        onClick={() => setSelectedUser(u)}
-                      >
-                        <p className="font-medium">{u.name || "未命名"}</p>
-                        <p className="text-xs text-muted-foreground">{u.email} · ID: {u.id}</p>
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-center py-4 text-sm text-muted-foreground">沒有找到符合的用戶</p>
-                )}
-              </div>
-            )}
-            {selectedUser && (
-              <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 text-sm">
-                <p className="font-medium">已選擇：{selectedUser.name || "未命名"}</p>
-                <p className="text-xs text-muted-foreground">{selectedUser.email} · ID: {selectedUser.id}</p>
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setAssignDialog({ open: false, packageId: null })}>
-              取消
-            </Button>
-            <Button onClick={handleAssign} disabled={updatePkg.isPending || !selectedUser} className="gap-2">
-              {updatePkg.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              確認指派
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Dialog open={assignDialog.open} onOpenChange={open=>setAssignDialog({...assignDialog,open})}><DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>指派包裹給會員</DialogTitle></DialogHeader>{assignDialog.open&&assignDialog.packageId&&<ClaimActionPanel key={assignDialog.packageId} packageId={assignDialog.packageId} mode="assign" onCompleted={()=>void queue.reload()}/>}</DialogContent></Dialog>
     </div>
   );
 }

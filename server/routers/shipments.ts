@@ -19,11 +19,19 @@ import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig }
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { buildShipmentBoxManifest } from "../services/shipmentNumber";
-import { buildShipmentTimeline, cancellationBlockReason } from "../services/shipmentLifecycle";
+import { buildShipmentTimeline, cancellationBlockReason, SHIPMENT_STATUS_LABELS, SHIPMENT_STATUS_MESSAGES } from "../services/shipmentLifecycle";
 import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse, type WarehouseDb } from "../services/warehouses";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 import { packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { eq, and, count } from "drizzle-orm";
+import { database } from "../services/mallCore";
+import { shipmentListQuerySchema, shipmentListOrderBy } from "../services/shipmentListQuery";
+import { readShipmentFreshness } from "../services/shipmentFreshness";
+import { customerShipmentEvent, shipmentCustomerGuidance } from "../../shared/shipmentCustomerGuidance";
+import { paymentProofReceipt } from "../services/paymentProofReceipt";
+import { publicShipmentRow } from "../services/publicShipmentProjection";
+import { v402CentralAddressFields, resolveV402CentralDelivery, readV402CentralDeliveryOptions } from "../services/v402CentralDelivery";
+import { shipmentCreateRequestHash, readShipmentCreateReplay, lockShipmentCreateReplay, shipmentCreateReplayResult } from "../services/v402ShipmentCreateReceipt";
 
 import { confirmShipmentComplete, getShipmentCompletion } from "../services/shipmentCompletion";
 import { shipmentCompletionInputSchema } from "../../shared/shipmentCompletion";
@@ -33,6 +41,9 @@ import {
   assertSeaSourcesUnchanged, SEA_PACKING_REQUIRED_NOTICE,
 } from "../services/seaExpressSettlement";
 import { submitSeaExpressProof, assertLegacyShipmentRetryAllowed } from "../services/seaExpressShipmentFinancial";
+
+import { proofKeySchema, proofConditions } from "../../shared/paymentProof";
+import { writeShipmentProof, shipmentProofReview } from "../services/shipmentPaymentProof";
 
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -257,8 +268,15 @@ export const shipmentsRouter = router({
     .query(() => listServiceItems()),
 
   list: protectedProcedure
-    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20) }))
-    .query(({ ctx, input }) => listShipmentsByUser(ctx.user.id, input)),
+    .input(shipmentListQuerySchema)
+    .query(async ({ ctx, input }) => {
+      const db = await database();
+      const filter = and(eq(shipmentTable.userId,ctx.user.id),input.status ? eq(shipmentTable.status,input.status) : undefined);
+      const rows = await db.select().from(shipmentTable).where(filter).orderBy(...shipmentListOrderBy(input.sort)).limit(input.limit).offset((input.page-1)*input.limit);
+      const [total] = await db.select({count:count()}).from(shipmentTable).where(filter);
+      const fresh = await readShipmentFreshness(db, rows);
+      return {data:fresh.data.map(publicShipmentRow),total:total.count,page:input.page,limit:input.limit,hasMore:input.page*input.limit < total.count,dataReadAt:fresh.dataReadAt};
+    }),
 
   getById: protectedProcedure
     .input(z.object({ id: z.number() }))
@@ -304,15 +322,26 @@ export const shipmentsRouter = router({
           };
         }
       }
+      const proofReview = await shipmentProofReview(input.id, ctx.user.id);
+      const completion = await getShipmentCompletion({ shipmentId:input.id }, { id:ctx.user.id,role:"MEMBER" });
+      const fresh = await readShipmentFreshness(await database(),[shipment]);
+      const safeEvents = statusEvents.map(customerShipmentEvent);
+      const publicShipment = publicShipmentRow(fresh.data[0]);
       return {
-        ...shipment,
-        packages,
-        shipmentBoxes,
-        ecpayInfo,
-        sinopacInfo,
-        statusEvents,
-        completion: await getShipmentCompletion({ shipmentId: input.id }, { id: ctx.user.id, role: "MEMBER" }),
-        shipmentTimeline: buildShipmentTimeline(shipment.status, shipment.createdAt, statusEvents),
+        ...publicShipment,
+        feeDocument: publicShipment.customerFeeDocument,
+        proofReview, packages:packages.map(p => { const { note, warehouseRemark, exceptionNote, claimProof, adminNote, sourceOrderId, sourceOrderItemId, ...safe } = p as any; return {...safe,sourceOrderId:null,sourceOrderItemId:null}; }),
+        shipmentBoxes:shipmentBoxes.map(box=>({...box,remark:null})),ecpayInfo,sinopacInfo,statusEvents:safeEvents,completion:{...completion,completedBy:null,completedByRole:null},
+        customerGuidance:shipmentCustomerGuidance({status:shipment.status,packingRequired:proofReview.displayState === "NOT_PAYABLE",proofSubmitted:["WAITING_REVIEW","REVIEWING"].includes(proofReview.displayState),trackingNumber:shipment.trackingNumberTW,completedAt:shipment.completedAt}),
+        // Legacy timeline exposes no inferred completion or raw reason.
+        shipmentTimeline:[...buildShipmentTimeline(shipment.status,null,safeEvents.filter(e => e.action === "STATUS_CHANGE").map(e => ({...e,createdAt:new Date(e.createdAt)}))),
+          ...(["CANCELLED", "RETURNED"] as const).flatMap(key => {
+            const event = safeEvents.findLast(e => e.action === "STATUS_CHANGE" && e.status === key);
+            return event ? [{key,label:SHIPMENT_STATUS_LABELS[key],message:SHIPMENT_STATUS_MESSAGES[key],completed:true,active:shipment.status === key,occurredAt:new Date(event.createdAt),reason:null}] : [];
+          })].map(row => {
+          const event = safeEvents.findLast(e => e.action === "STATUS_CHANGE" && e.status === row.key && row.occurredAt?.getTime() === new Date(e.createdAt).getTime());
+          return {...row,completed:!!row.occurredAt,reason:null,publicReasonCode:event?.publicReasonCode ?? null,publicReason:event?.publicReason ?? null};
+        }),
       };
     }),
 
@@ -320,10 +349,12 @@ export const shipmentsRouter = router({
    * Preview shipment cost based on selected package IDs.
    * Calculates from each package's arrivedBoxesJson.
    */
+  deliveryOptions: protectedProcedure.query(() => readV402CentralDeliveryOptions()),
   preview: protectedProcedure
     .input(z.object({
       packageIds: z.array(z.number()).min(1),
       warehouseId: warehouseIdSchema.optional(),
+      ...v402CentralAddressFields,
       deliveryLocationRate: z.number().min(0).default(0),
       deliveryLocationName: z.string().optional(),
       selectedServiceIds: z.array(z.string()).optional(),
@@ -338,6 +369,7 @@ export const shipmentsRouter = router({
       const warehouse = warehouseId === null ? null : await getWarehouseById(warehouseId);
       if (warehouseId !== null && !warehouse?.isActive) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹倉庫已停用，請聯絡客服" });
       assertPackagesHaveCustomsEvidence(validPkgs);
+      const remoteDelivery = await resolveV402CentralDelivery(input);
 
       // Get rates from DB
       const ratesSetting = await getSettingByKey("rates_config");
@@ -373,7 +405,7 @@ export const shipmentsRouter = router({
           .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
       }
 
-      const result = calculateShipmentCost(validPkgs, rates, input.deliveryLocationRate, discountRate, input.deliveryLocationName, additionalServiceItems);
+      const result = calculateShipmentCost(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
 
       // 讀取線上支付手續費設定
       const featureConfigSettingPreview = await getSettingByKey("feature_config");
@@ -384,6 +416,7 @@ export const shipmentsRouter = router({
 
       return {
         ...result,
+        remoteDelivery,
         warehouseId,
         warehouse: warehouse ? publicWarehouse(warehouse) : null,
         userLevel: userLevelCode,
@@ -408,7 +441,8 @@ export const shipmentsRouter = router({
       z.object({
         recipientName: z.string().min(1).max(128),
         phone: z.string().min(1).max(32),
-        shippingAddress: z.string().min(1),
+        ...v402CentralAddressFields,
+        shippingAddress: z.string().trim().min(1).max(500),
         idNumber: z.string().min(1).max(32),
         taxId: z.string().max(32).optional(),
         invoiceTitle: z.string().max(128).optional(),
@@ -427,7 +461,7 @@ export const shipmentsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, ...shipmentData } = input;
+      const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, expectedRemoteRevision, remoteSelection, ...shipmentData } = input;
       let companyInvoice: { taxId: string; invoiceTitle: string };
       try {
         companyInvoice = normalizeCompanyInvoiceDetails({ taxId, invoiceTitle });
@@ -449,6 +483,11 @@ export const shipmentsRouter = router({
       if ((isEcpay && !paymentFeatures.ecpayEnabled) || (isNewebpay && !paymentFeatures.newebpayEnabled) || (isSinopac && !paymentFeatures.sinopacEnabled)) {
         throw new TRPCError({ code: "FORBIDDEN", message: "線上信用卡與虛擬帳號付款功能目前尚未開放，請改用銀行轉帳" });
       }
+      const createRequestHash = shipmentCreateRequestHash(input);
+      if (input.appRequestKey) {
+        const replay = await readShipmentCreateReplay(await database(), userId, input.appRequestKey, createRequestHash);
+        if (replay) return shipmentCreateReplayResult(replay);
+      }
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
@@ -457,6 +496,9 @@ export const shipmentsRouter = router({
       if (new Set(packageIds).size !== packageIds.length || validPkgs.length !== packageIds.length) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹無法集運，請重新選擇" });
       const warehouseId = sameShipmentWarehouse(validPkgs, requestedWarehouseId);
       assertPackagesHaveCustomsEvidence(validPkgs);
+      const remoteDelivery = await resolveV402CentralDelivery(input);
+      shipmentData.deliveryLocationRate = remoteDelivery.deliveryLocationRate;
+      shipmentData.deliveryLocationName = remoteDelivery.deliveryLocationName;
 
       // 2. Calculate cost
       const ratesSetting = await getSettingByKey("rates_config");
@@ -480,17 +522,20 @@ export const shipmentsRouter = router({
       }
 
       const calcResult = calculateShipmentCost(
-        validPkgs, rates, input.deliveryLocationRate || 0, discountRate, input.deliveryLocationName, additionalServiceItems,
+        validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems,
       );
 
       // Sea express source manifests never constitute trusted final packing.
       // Keep a payable-null draft; no wallet/points debit, provider or payment/invoice record.
       if (calcResult.totalCost === null) {
         if (paymentMethod !== "TRANSFER" || usePoints > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${SEA_PACKING_REQUIRED_NOTICE} 請選擇銀行轉帳建立待核對單，核對前不可使用錢包、積分或線上付款。` });
-        const seaContext = createSeaSettlementContext(validPkgs, rates, input.deliveryLocationRate ?? 0, discountRate, input.deliveryLocationName, additionalServiceItems);
+        const seaContext = createSeaSettlementContext(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
         if (!seaContext) throw new TRPCError({ code: "CONFLICT", message: "海快分類已變動，請重新選擇。" });
         const reservation = await reserveNextShipmentNumber();
-        const draftId = await withTransaction(async (_tx: WarehouseDb) => {
+        const draftResult = await withTransaction(async (_tx: WarehouseDb) => {
+          const replay = await lockShipmentCreateReplay(_tx, userId, input.appRequestKey, createRequestHash);
+          if (replay) return { replay };
+          await resolveV402CentralDelivery({ ...input, expectedRemoteRevision: remoteDelivery.configRevision }, _tx);
           const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
           assertPackagesHaveCustomsEvidence(lockedPackages);
           assertSeaSourcesUnchanged(seaContext, lockedPackages);
@@ -507,11 +552,13 @@ export const shipmentsRouter = router({
           }).returning({ id: shipmentTable.id });
           const manifest = buildShipmentBoxManifest(reservation.shipmentNo, lockedPackages);
           await _tx.insert(shipmentBoxTable).values(manifest.map(box => ({ ...box, shipmentId: draft.id })));
-          await _tx.insert(shipmentEventTable).values({ shipmentId: draft.id, userId, previousStatus: null, status: "PENDING_PAYMENT", source: "sea_packing_required", actorUserId: userId, metadata: { measurementStatus: "packing_required", warehouseSnapshot } });
+          await _tx.insert(shipmentEventTable).values({ shipmentId: draft.id, userId, previousStatus: null, status: "PENDING_PAYMENT", source: "sea_packing_required", actorUserId: userId, metadata: { measurementStatus: "packing_required", warehouseSnapshot, ...(input.appRequestKey ? {createRequestHash} : {}) } });
           for (const pkg of lockedPackages) await _tx.update(packageTable).set({ shipmentId: draft.id, status: "SHIPPED", updatedAt: new Date() }).where(eq(packageTable.id, pkg.id));
-          return draft.id;
+          return {id:draft.id};
         });
-        await createNotification({ userId, title: "海快待打包核對", message: SEA_PACKING_REQUIRED_NOTICE, type: "SHIPMENT", link: `/dashboard/shipments?shipmentId=${draftId}` });
+        if (draftResult.replay) return shipmentCreateReplayResult(draftResult.replay);
+        const draftId = draftResult.id;
+        await createNotification({ userId, title: "海快待打包核對", message: SEA_PACKING_REQUIRED_NOTICE, type: "SHIPMENT", link: `/dashboard/shipments?shipmentId=${draftId}` }).catch(() => logger.error("Shipment", "建立成功但通知未更新"));
         return { id: draftId, shipmentNo: reservation.shipmentNo, totalCost: null, pointsDiscount: 0, paymentSurcharge: 0, ecpayResult: null, newebpayResult: null, sinopacResult: null, mode: "sea_express" as const, measurementStatus: "packing_required" as const, requiresFinalPackingMeasurement: true, packingNotice: SEA_PACKING_REQUIRED_NOTICE };
       }
 
@@ -570,7 +617,10 @@ export const shipmentsRouter = router({
 
       // Steps 4-7: Atomic transaction — deduct points, deduct balance, create shipment, update packages
       // If any step fails, the entire operation rolls back to prevent partial state
-      const { id, transactionId } = await withTransaction(async (_tx) => {
+      const createResult = await withTransaction(async (_tx) => {
+        const replay = await lockShipmentCreateReplay(_tx, userId, input.appRequestKey, createRequestHash);
+        if (replay) return {replay};
+        await resolveV402CentralDelivery({ ...input, expectedRemoteRevision: remoteDelivery.configRevision }, _tx);
         const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
         assertPackagesHaveCustomsEvidence(lockedPackages);
         const boundWarehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
@@ -621,8 +671,8 @@ export const shipmentsRouter = router({
           status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
           carrierType: input.carrierType ?? "專車派送",
           additionalServices: input.additionalServices,
-          deliveryLocationRate: input.deliveryLocationRate,
-          deliveryLocationName: input.deliveryLocationName,
+          deliveryLocationRate: remoteDelivery.deliveryLocationRate,
+          deliveryLocationName: remoteDelivery.deliveryLocationName,
           packageCount: validPkgs.length,
           totalCost: finalPayable,
           totalWeight: calcResult.totalActualWeight,
@@ -646,7 +696,7 @@ export const shipmentsRouter = router({
           status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
           source: "shipment_create",
           actorUserId: userId,
-          metadata: { paymentMethod, warehouseId, warehouseSnapshot },
+          metadata: { paymentMethod, warehouseId, warehouseSnapshot, ...(input.appRequestKey ? {createRequestHash} : {}) },
         });
         // 7. Update packages to IN_SHIPMENT
         for (const pkg of validPkgs) {
@@ -654,6 +704,8 @@ export const shipmentsRouter = router({
         }
         return { id: newId, transactionId: txTransactionId };
       });
+      if (createResult.replay) return shipmentCreateReplayResult(createResult.replay);
+      const { id, transactionId } = createResult;
 
       // 8. Notify
       await createNotification({
@@ -662,7 +714,7 @@ export const shipmentsRouter = router({
         message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付完成付款" : isNewebpay ? "請透過藍新金流完成付款" : "請完成付款"}`,
         type: "SHIPMENT",
         link: `/dashboard/shipments?shipmentId=${id}`,
-      });
+      }).catch(() => logger.error("Shipment", "建立成功但通知未更新"));
 
       // 9. If TRANSFER payment, create payment record for invoice auto-issuance
       if (paymentMethod === "TRANSFER" && finalPayable > 0) {
@@ -869,7 +921,7 @@ export const shipmentsRouter = router({
       return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, paymentSurcharge, ecpayResult, newebpayResult, sinopacResult };
     }),
   cancel: protectedProcedure
-    .input(z.object({ id: z.number() }))
+    .input(z.object({ id: z.number(), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
     .mutation(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
@@ -917,7 +969,7 @@ export const shipmentsRouter = router({
         });
       }
 
-      await updateShipment(input.id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_cancel" });
+      await updateShipment(input.id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_cancel", publicReasonCode: input.publicReasonCode });
       // Release packages
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
@@ -927,24 +979,18 @@ export const shipmentsRouter = router({
       return { success: true };
     }),
 
+  proofReceipt: protectedProcedure.input(z.object({id:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input}) => paymentProofReceipt(ctx.user.id,{kind:"SHIPMENT",id:input.id},input.key)),
+  paymentProgress: protectedProcedure.input(z.object({ id: z.number().int().positive() }).strict()).query(({ctx,input}) => shipmentProofReview(input.id, ctx.user.id)),
+
   submitProof: protectedProcedure
-    .input(z.object({ id: z.number(), proofUrl: z.string().url(), origin: z.string().optional() }))
+    .input(z.object({ id: z.number().int().positive(), proofUrl: z.string().url(), origin: z.string().optional(), submissionKey: proofKeySchema.optional(), expectedRevision: proofConditions.expectedRevision.optional(), expectedProofEventId: proofConditions.expectedProofEventId.optional() }))
     .mutation(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment || shipment.userId !== ctx.user.id) {
         throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
       }
-      if (shipment.status !== "PENDING_PAYMENT") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此集運單狀態不允許上傳付款憑證" });
-      }
-      if ((shipment as any).paymentMethod !== "TRANSFER") {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "僅銀行轉帳集運單需要上傳付款憑證" });
-      }
-      const seaProof = await submitSeaExpressProof({ shipmentId: input.id, proofUrl: input.proofUrl }, { role: "MEMBER", id: ctx.user.id });
-      if (!seaProof.handled) {
-        assertSeaSettlementReady(shipment);
-        await updateShipment(input.id, { paymentProof: input.proofUrl, paymentProofUploadedAt: new Date(), status: "AWAITING_REVIEW" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "payment_proof" });
-      }
+      const result = await writeShipmentProof(input, { role: "MEMBER", id: ctx.user.id }, "SUBMITTED");
+      if (!result.operation.applied) return result;
       // Notify admins via LINE push
       try {
         const adminUsers = await getAdminUsersWithLine();
@@ -971,11 +1017,11 @@ export const shipmentsRouter = router({
       } catch (err) {
         console.error("[LINE Push] Admin payment proof notify error:", err);
       }
-      return { success: true };
+      return result;
     }),
 
   batchCancel: protectedProcedure
-    .input(z.object({ ids: z.array(z.number()).min(1).max(50) }))
+    .input(z.object({ ids: z.array(z.number()).min(1).max(50), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
     .mutation(async ({ ctx, input }) => {
       const cancelled: number[] = [];
       const skipped: Array<{ id: number; code: string; reason: string }> = [];
@@ -1029,7 +1075,7 @@ export const shipmentsRouter = router({
           });
         }
 
-        await updateShipment(id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_batch_cancel" });
+        await updateShipment(id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_batch_cancel", publicReasonCode: input.publicReasonCode });
         const pkgs = await getShipmentPackages(id);
         for (const pkg of pkgs) {
           await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);

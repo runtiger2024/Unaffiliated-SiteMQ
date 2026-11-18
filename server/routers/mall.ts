@@ -9,7 +9,17 @@ import * as commerce from "../services/mallCommerce";
 import * as payment from "../services/mallPayments";
 import * as returns from "../services/mallReturns";
 import { denyMallRefundWorkflowAsReturn } from "../services/mallProcurementPolicy";
+import * as wishlist from "../services/mallWishlist";
+import { z } from "zod";
+import { proofKeySchema } from "../../shared/paymentProof";
+import { paymentProofReceipt } from "../services/paymentProofReceipt";
 export const mallRouter = router({
+  wishlist: protectedProcedure.input(wishlist.wishlistInputs.list).query(({ctx,input}) => wishlist.listWishlist(ctx.user.id,input)),
+  wishlistEntry: protectedProcedure.input(wishlist.wishlistInputs.entry).query(({ctx,input}) => wishlist.getWishlistEntry(ctx.user.id,input)),
+  proofReceipt: protectedProcedure.input(z.object({paymentId:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input})=>paymentProofReceipt(ctx.user.id,{kind:"MALL_PAYMENT",id:input.paymentId},input.key)),
+  saveWishlist: protectedProcedure.input(wishlist.wishlistInputs.save).mutation(({ctx,input}) => wishlist.saveWishlist(ctx.user.id,input)),
+  updateWishlist: protectedProcedure.input(wishlist.wishlistInputs.update).mutation(({ctx,input}) => wishlist.updateWishlist(ctx.user.id,input)),
+  removeWishlist: protectedProcedure.input(wishlist.wishlistInputs.remove).mutation(({ctx,input}) => wishlist.removeWishlist(ctx.user.id,input.id)),
   config: publicProcedure.input(mallInputs.config).query(async () => {
     const db = await database();
     const { revision: _revision, ...settings } = await query.settings(db);

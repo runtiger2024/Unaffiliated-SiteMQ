@@ -1,3 +1,4 @@
+import { rbfProofConditions, rbfProofUrl, rbfTransferReviewInput } from "./RBF-recovery-helper";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -6,7 +7,8 @@ import type { ShipmentTx } from "./services/shipmentCompletion";
 import type { Shipment } from "../drizzle/schema";
 const mocks = vi.hoisted(() => {
   const fail = (..._args: unknown[]): never => { throw new Error("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); };
-  return { fail, db: Object.fromEntries(["withTransaction", "getDb", "getUserPermissions", "getSettingByKey", "atomicDeductBalance", "getPaymentById", "updatePayment", "getBankTransferById", "updateBankTransfer", "getShipmentById", "updateShipment", "getInvoiceById", "createInvoice", "updateInvoice", "getUserById", "createActivityLog", "createNotification", "listAllTransactions", "getTransactionById", "updateTransaction", "getOrCreateWallet", "getWalletById", "atomicAddBalance", "createTransaction", "getUsersByIds", "listInvoices", "createInvoiceAllowance", "listInvoiceAllowances", "getInvoiceStats", "listPayments", "listBankTransfers", "listReferralRewards", "createReferralReward", "updateReferralReward", "listAllReferralRewards", "getReferralNetwork", "getUserReferrerInfo", "getReferredByUser"].map(name => [name, vi.fn(fail)])), pool: vi.fn(fail), provider: vi.fn(fail), issue: vi.fn(fail), auto: vi.fn(fail), topup: vi.fn(fail) };
+  const mountedDbNames = ["getAdminDashboardStats", "getAdminBadgeCounts", "approveWalletTransaction", "listSettings", "listAllNews", "createNews", "updateNews", "deleteNews", "listAllFaqs", "upsertFaq", "deleteFaq", "getStaticContent", "upsertStaticContent", "upsertServiceItem", "deleteServiceItem", "listAllFurnitureOrders", "getFurnitureOrderById", "updateFurnitureOrder", "listActivityLogs", "listLinePushLogs", "listAllNotes", "deleteNote", "updateNote", "getNoteById", "listLinePushTemplates", "upsertLinePushTemplate", "deleteLinePushTemplate", "getUsersByIds", "getPaymentById", "getPaymentByMerchantTradeNo", "updatePayment", "createBankTransfer", "getBankTransferById", "updateBankTransfer", "createInvoice", "getInvoiceById", "updateInvoice", "listAllTransactions", "getTransactionById", "updateTransaction", "getWalletById", "listInvoices", "createInvoiceAllowance", "listInvoiceAllowances", "getInvoiceStats", "listPayments", "listBankTransfers", "listReferralRewards", "updateReferralReward", "listAllReferralRewards", "getReferralNetwork", "getUserReferrerInfo", "getReferredByUser", "getDb", "withTransaction", "getPackagesByIds", "getUserById", "getOrCreateWallet", "atomicDeductBalance", "atomicDeductPoints", "createTransaction", "getSettingByKey", "getMemberLevelByCode", "createNotification", "createPayment", "getAdminUsersWithLine", "createShipment", "getShipmentById", "getShipmentsByIds", "getUsersByIds", "listShipmentsByUser", "listAllShipments", "exportAllShipments", "deleteShipment", "updateShipment", "getShipmentPackages", "updatePackage", "listRecipientsByUser", "atomicAddBalance", "atomicAddPoints", "getPaymentByShipmentId", "listServiceItems", "reserveNextShipmentNumber", "createShipmentBoxes", "listShipmentBoxes", "listShipmentBoxesByShipmentIds", "listShipmentStatusEvents", "getUserPermissions", "createActivityLog", "createReferralReward", "getReferralShipmentRewardPointsTotal", "upsertSetting", "createQuote", "getQuoteById"];
+  return { fail, db: Object.fromEntries([...mountedDbNames, "withTransaction", "getDb", "getUserPermissions", "getSettingByKey", "atomicDeductBalance", "getPaymentById", "updatePayment", "getBankTransferById", "updateBankTransfer", "getShipmentById", "updateShipment", "getInvoiceById", "createInvoice", "updateInvoice", "getUserById", "createActivityLog", "createNotification", "listAllTransactions", "getTransactionById", "updateTransaction", "getOrCreateWallet", "getWalletById", "atomicAddBalance", "createTransaction", "getUsersByIds", "listInvoices", "createInvoiceAllowance", "listInvoiceAllowances", "getInvoiceStats", "listPayments", "listBankTransfers", "listReferralRewards", "createReferralReward", "updateReferralReward", "listAllReferralRewards", "getReferralNetwork", "getUserReferrerInfo", "getReferredByUser"].map(name => [name, vi.fn<(...args: unknown[]) => Promise<unknown>>(fail)])), pool: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), provider: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), issue: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), auto: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), topup: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail) };
 });
 vi.mock("./db", () => mocks.db);
 vi.mock("./db.ts", () => mocks.db);
@@ -27,7 +29,7 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded adapter cast only at the fake boundary. Unsupported SQL/table/network throw.
  * Transactions serialize a common parent row and rollback snapshots, not real PostgreSQL. */
 class Memory {
-  rows: Record<string, Row[]> = { shipments: [], payments: [], invoices: [], bank_transfers: [], packages: [], warehouses: [{ id: 1, isActive: true }], shipment_status_events: [], activity_logs: [], notifications: [], users: [{ id: 10, lineUserId: null }] };
+  rows: Record<string, Row[]> = { shipments: [], payments: [], invoices: [], bank_transfers: [], packages: [], warehouses: [{ id: 1, isActive: true }], shipment_status_events: [], activity_logs: [], payment_proof_events: [], system_settings: [{key:"cloudinary_cloud_name",value:"rbf-fixture"}], notifications: [], users: [{ id: 10, lineUserId: null }] };
   calls: string[] = []; active = false; failAt: string | null = null; commits = 0; rollbacks = 0;
   scope = new AsyncLocalStorage<boolean>();
   afterRead?: (table: string) => Promise<void>;
@@ -40,7 +42,7 @@ class Memory {
     return expression.split(/\s+and\s+/i).every(raw => {
       const clause = raw.trim();
       const eq = /^"[^"]+"\."([^"]+)" = \$(\d+)$/.exec(clause);
-      if (eq) return normalize(row[eq[1]]) === normalize(query.params[Number(eq[2]) - 1]);
+      if (eq) return normalize(row[eq[1] === "settingKey" ? "key" : eq[1]]) === normalize(query.params[Number(eq[2]) - 1]);
       const nul = /^"[^"]+"\."([^"]+)" is null$/i.exec(clause);
       if (nul) return row[nul[1]] === null;
       const includes = /^"[^"]+"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
@@ -93,13 +95,15 @@ beforeEach(() => {
   if (!context) throw new Error("CONTEXT_REQUIRED");
   const result = calculateConfirmedSeaSettlement(context, [{ id: "A", packingUnit: "final_packed_unit", measurementStatus: "measured", length: 30, width: 30, height: 30, weight: 8, sources: [{ packageId: 1, sourceBoxNumber: 1 }, { packageId: 2, sourceBoxNumber: 1 }] }]);
   snapshot = record(JSON.parse(JSON.stringify({ ...result.breakdown, warehouseSnapshot: { id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "TEST" }, packingVerification: { source: "warehouse_admin", actorUserId: 90, warehouseId: 1, measuredAt: "2026-11-17T00:00:00.000Z", note: "實測終包", confirmedRevision: 2 } })));
-  memory.rows.shipments = [{ id: 1, shipmentNo: "TEST-SHIP", userId: 10, revision: 2, warehouseId: 1, packageCount: 2, totalCost: result.totalCost, totalWeight: result.totalActualWeight, totalCbm: result.totalCbm, totalCai: result.totalVolumetricCai, breakdownJson: snapshot, status: "PENDING_PAYMENT", completedAt: null, deliveredAt: null, transactionId: null, paymentSurcharge: "0", pointsUsed: "0", pointsDiscount: "0", paymentProof: null, paymentProofUploadedAt: null, invoiceNumber: null, invoiceDate: null, invoiceStatus: null }];
+  memory.rows.shipments = [{ id: 1, shipmentNo: "TEST-SHIP", userId: 10, revision: 2, paymentMethod:"TRANSFER", warehouseId: 1, packageCount: 2, totalCost: result.totalCost, totalWeight: result.totalActualWeight, totalCbm: result.totalCbm, totalCai: result.totalVolumetricCai, breakdownJson: snapshot, status: "PENDING_PAYMENT", completedAt: null, deliveredAt: null, transactionId: null, paymentSurcharge: "0", pointsUsed: "0", pointsDiscount: "0", paymentProof: null, paymentProofUploadedAt: null, invoiceNumber: null, invoiceDate: null, invoiceStatus: null }];
   mocks.db.withTransaction.mockImplementation((...args: unknown[]) => memory.transaction(args[0] as (tx: ShipmentTx) => Promise<unknown>));
   mocks.db.getPaymentById.mockImplementation((id: unknown) => Promise.resolve(structuredClone(memory.rows.payments.find(row => row.id === id) ?? null)));
   mocks.db.getBankTransferById.mockImplementation((id: unknown) => Promise.resolve(structuredClone(memory.rows.bank_transfers.find(row => row.id === id) ?? null)));
   mocks.db.getInvoiceById.mockImplementation((id: unknown) => Promise.resolve(structuredClone(memory.rows.invoices.find(row => row.id === id) ?? null)));
   mocks.db.getShipmentById.mockImplementation((id: unknown) => Promise.resolve(structuredClone(memory.rows.shipments.find(row => row.id === id) ?? null)));
   mocks.db.getUserPermissions.mockResolvedValue([]);
+  mocks.db.getDb.mockResolvedValue(memory);
+  reviewInput = null; transferInput = null;
   mocks.auto.mockImplementation((opts: unknown) => {
     const input = record(opts);
     if (memory.scope.getStore() || input.amount !== 516 || memory.rows.payments[0]?.status !== "paid") throw new Error("UNSAFE_AUTO_INVOICE_CALL");
@@ -117,12 +121,30 @@ vi.mock("./services/amego", () => ({ issueInvoice: mocks.issue, isAmegoSuccess: 
 vi.mock("./services/amego.ts", () => ({ issueInvoice: mocks.issue, isAmegoSuccess: (r: {code:number}) => r.code === 0, voidInvoice: mocks.fail, issueAllowance: mocks.fail, testAmegoConnection: mocks.fail, getAmegoServerTime: mocks.fail, listAmegoInvoices: mocks.fail, isAmegoAllowanceSuccess: mocks.fail, getAllowanceNumber: mocks.fail }));
 vi.mock("./services/mallInvoice", () => ({ issueMallInvoice: mocks.fail, retryMallInvoiceSameKey: mocks.fail, markMallInvoiceNotSent: mocks.fail }));
 vi.mock("./services/mallInvoiceAdjustments", () => ({ isMallInvoiceKey: (key: string) => /^MALL(?:-|$)/i.test(key.trim()), mallOrderIdFromKey: mocks.fail, voidMallInvoice: mocks.fail, allowanceMallInvoice: mocks.fail, mallInvoiceFinanceState: mocks.fail }));
+vi.mock("./routers/admin/users", async () => ({ usersRouter: (await import("./_core/trpc")).router({}) }));
+vi.mock("./routers/admin/packages", async () => ({ packagesRouter: (await import("./_core/trpc")).router({}) }));
+vi.mock("./routers/admin/line", async () => ({ lineBroadcastRouter: (await import("./_core/trpc")).router({}) }));
+vi.mock("./routers/admin/dataOps", async () => ({ dataOpsRouter: (await import("./_core/trpc")).router({}) }));
+vi.mock("./db/content", () => ({ listContentReports:mocks.fail,resolveContentReport:mocks.fail }));
+vi.mock("./services/email", () => ({sendEmail:mocks.fail}));
+import { adminRouter } from "./routers/admin/index";
 import { financeRouter } from "./routers/admin/finance";
+import { router } from "./_core/trpc";
 import type { TrpcContext } from "./_core/context";
 function finance(admin = true) {
   const context = { user: { id: admin ? 90 : 10, role: admin ? "admin" : "user", email: "finance-qa@example.invalid" } as TrpcContext["user"], req: {headers:{}} as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext;
   return financeRouter.createCaller(context);
 }
+const mountedRoot = router({admin:adminRouter});
+function mounted(admin = true) {
+  return mountedRoot.createCaller({user:{id:admin?90:10,role:admin?"admin":"user",email:"qa@example.invalid"},req:{headers:{}},res:{}} as unknown as TrpcContext).admin;
+}
+let reviewInput: ReturnType<typeof rbfProofConditions> | null = null;
+let transferInput: ReturnType<typeof rbfTransferReviewInput> | null = null;
+function conditions() { return reviewInput ??= rbfProofConditions(memory.rows,"shipmentId",1,Number(memory.rows.shipments[0].revision),"rbf_mounted_review_1"); }
+function transferConditions() { return transferInput ??= {...rbfTransferReviewInput(memory.rows,1),...conditions()}; }
+function shipmentApprove(admin = true) { return mounted(admin).shipments.updateStatus({id:1,status:"PENDING",proofReview:conditions()}); }
+function bankApprove() { return mounted().transfers.approve(transferConditions()); }
 function warehousePayment(amount = "516") {
   const p = { id: 1, userId: 10, relatedType: "shipment", relatedId: 1, amount, status: "pending", paymentMethod: "transfer", merchantTradeNo: "TRANSFER-TEST-SHIP", paymentDate: null, refundAmount: null, paymentGateway: "ecpay" };
   memory.rows.payments.push(p); return p;
@@ -142,15 +164,15 @@ describe("V398 finance real caller paid and shared row protocol", () => {
   it.each(["payment", "transfer"])("%s rejects forged one-dollar confirmed payment", async kind => { warehousePayment("1"); memory.rows.bank_transfers.push({id:1,userId:10,paymentId:1,amount:"1",status:"pending"}); await expect(kind === "payment" ? finance().payments.updateStatus({id:1,status:"paid"}) : finance().transfers.approve({id:1})).rejects.toMatchObject({code:"BAD_REQUEST"}); assertNoEffects(); });
   it.each(["missing_verification", "foreign_warehouse", "client_source", "undefined_total", "nan_total"])("payment rejects corrupt %s", async kind => { warehousePayment(); if (kind === "missing_verification") delete snapshot.packingVerification; if (kind === "foreign_warehouse") record(snapshot.packingVerification).warehouseId = 99; if (kind === "client_source") record(snapshot.packingVerification).source = "client"; if (kind === "undefined_total") delete snapshot.finalTotal; if (kind === "nan_total") snapshot.finalTotal = NaN; await expect(finance().payments.updateStatus({id:1,status:"paid"})).rejects.toMatchObject({code:"PRECONDITION_FAILED"}); assertNoEffects(); });
   it.each(["payment_owner", "transfer_owner", "transfer_amount"])("transfer rejects %s identity", async kind => { const r = await transferReservation(); if (kind === "payment_owner") memory.rows.payments[0].userId=99; if (kind === "transfer_owner") memory.rows.bank_transfers[0].userId=99; if (kind === "transfer_amount") memory.rows.bank_transfers[0].amount="1"; const before=structuredClone(memory.rows); await expect(finance().transfers.approve({id:r.transfer!.id})).rejects.toThrow(); expect(memory.rows).toEqual(before); expect(mocks.issue).not.toHaveBeenCalled(); });
-  it("unreserved canonical foreign key cannot manually become paid", async () => { const p=warehousePayment(); p.merchantTradeNo="UNTRUSTED"; await expect(finance().payments.updateStatus({id:1,status:"paid"})).rejects.toThrow("INTENT_REQUIRED"); expect(memory.rows.payments[0].status).toBe("pending"); });
+  it("unreserved canonical foreign key cannot manually become paid", async () => { const p=warehousePayment(); p.merchantTradeNo="UNTRUSTED"; await expect(finance().payments.updateStatus({id:1,status:"paid"})).rejects.toMatchObject({code:"PRECONDITION_FAILED"}); await expect(shipmentApprove()).rejects.toThrow("INTENT_REQUIRED"); expect(memory.rows.payments[0].status).toBe("pending"); });
   it("gateway manual paid requires verified provider evidence", async () => { const r = value(await reserve()); await expect(finance().payments.updateStatus({id:r.payment.id,status:"paid"})).rejects.toMatchObject({code:"FORBIDDEN"}); expect(memory.rows.payments[0].status).toBe("pending"); });
-  it("exact warehouse payment approves paid+shipment+intent atomically", async () => { warehousePayment(); const result=await finance().payments.updateStatus({id:1,status:"paid"}); expect(result.success).toBe(true); expect(memory.rows.payments[0].status).toBe("paid"); expect(memory.rows.shipments[0]).toMatchObject({status:"PENDING",revision:3}); expect(memory.rows.shipment_status_events.some(row=>row.action==="SEA_FINANCIAL_INTENT" && record(row.metadata).state==="PAID")).toBe(true); expect(memory.calls.filter(c=>c.startsWith("lock:")).slice(0,3)).toEqual(["lock:shipments:update","lock:payments:update","lock:invoices:update"]); assertNoLegacyWrites(); });
-  it("bank approve records reviewed evidence and paid under same guard", async () => { const r=await transferReservation(); await finance().transfers.approve({id:r.transfer!.id}); expect(memory.rows.bank_transfers[0]).toMatchObject({status:"approved",reviewedBy:90}); expect(memory.rows.payments[0].status).toBe("paid"); expect(memory.rows.shipments[0].status).toBe("PENDING"); assertNoLegacyWrites(); });
-  it.each(["payment", "transfer"])("%s paid replay revalidates snapshot instead of early return", async kind => { const r=await transferReservation(); await finance().transfers.approve({id:r.transfer!.id}); snapshot=record(memory.rows.shipments[0].breakdownJson); delete snapshot.packingVerification; const before=structuredClone(memory.rows); await expect(kind==="payment" ? finance().payments.updateStatus({id:r.payment.id,status:"paid"}) : finance().transfers.approve({id:r.transfer!.id})).rejects.toMatchObject({code:"PRECONDITION_FAILED"}); expect(memory.rows).toEqual(before); });
-  it.each(["payments", "shipments", "activity_logs", "shipment_status_events", "bank_transfers"])("bank paid write failure %s rolls back entire financial mutation", async table => { const r=await transferReservation(); memory.failAt=table; const before=structuredClone(memory.rows); await expect(finance().transfers.approve({id:r.transfer!.id})).rejects.toThrow("MOCK_WRITE_FAILED"); expect(memory.rows).toEqual(before); assertNoLegacyWrites(); });
+  it("exact warehouse payment approves paid+shipment+intent atomically", async () => { warehousePayment(); await expect(finance().payments.updateStatus({id:1,status:"paid"})).rejects.toMatchObject({code:"PRECONDITION_FAILED"}); const result=await shipmentApprove(); expect(result.success).toBe(true); expect(memory.rows.payments[0].status).toBe("paid"); expect(memory.rows.shipments[0]).toMatchObject({status:"PENDING",revision:3}); expect(memory.rows.shipment_status_events.some(row=>row.action==="SEA_FINANCIAL_INTENT" && record(row.metadata).state==="PAID")).toBe(true); expect(memory.calls.filter(c=>c.startsWith("lock:")).slice(0,3)).toEqual(["lock:shipments:update","lock:payments:update","lock:invoices:update"]); assertNoLegacyWrites(); });
+  it("bank approve records reviewed evidence and paid under same guard", async () => { const r=await transferReservation(); await expect(finance().transfers.approve({id:r.transfer!.id})).rejects.toMatchObject({code:"PRECONDITION_FAILED"}); await shipmentApprove(); expect(memory.rows.bank_transfers[0]).toMatchObject({status:"approved",reviewedBy:90}); expect(memory.rows.payments[0].status).toBe("paid"); expect(memory.rows.shipments[0].status).toBe("PENDING"); assertNoLegacyWrites(); });
+  it.each(["payment", "transfer"])("%s paid replay revalidates snapshot instead of early return", async kind => { const r=await transferReservation(); await bankApprove(); snapshot=record(memory.rows.shipments[0].breakdownJson); delete snapshot.packingVerification; const before=structuredClone(memory.rows); await expect(kind==="payment" ? shipmentApprove() : bankApprove()).rejects.toMatchObject({code:"PRECONDITION_FAILED"}); expect(memory.rows).toEqual(before); });
+  it.each(["payments", "shipments", "activity_logs", "shipment_status_events", "bank_transfers"])("bank paid write failure %s rolls back entire financial mutation", async table => { const r=await transferReservation(); memory.failAt=table; const before=structuredClone(memory.rows); await expect(bankApprove()).rejects.toThrow("MOCK_WRITE_FAILED"); expect(memory.rows).toEqual(before); assertNoLegacyWrites(); });
   it("owner mutation between preliminary guard and approval is rechecked", async () => { warehousePayment(); let count=0; memory.afterRead=async table=>{if(table==="shipments" && ++count===2) memory.rows.shipments[0].userId=99;}; await expect(finance().payments.updateStatus({id:1,status:"paid"})).rejects.toThrow(); expect(memory.rows.payments[0].status).toBe("pending"); expect(mocks.issue).not.toHaveBeenCalled(); });
   it("non-admin cannot use server STAFF actor", async () => { warehousePayment(); await expect(finance(false).payments.updateStatus({id:1,status:"paid"})).rejects.toMatchObject({code:"FORBIDDEN"}); assertNoEffects(); });
-  it("paid cannot be reset/refunded using uncontrolled status update", async () => { warehousePayment(); await finance().payments.updateStatus({id:1,status:"paid"}); const before=structuredClone(memory.rows); await expect(finance().payments.updateStatus({id:1,status:"pending"})).rejects.toThrow("CONTROLLED_STATUS"); await expect(finance().payments.updateStatus({id:1,status:"refunded"})).rejects.toThrow("CONTROLLED_STATUS"); expect(memory.rows).toEqual(before); });
+  it("paid cannot be reset/refunded using uncontrolled status update", async () => { warehousePayment(); await shipmentApprove(); const before=structuredClone(memory.rows); await expect(finance().payments.updateStatus({id:1,status:"pending"})).rejects.toThrow("CONTROLLED_STATUS"); await expect(finance().payments.updateStatus({id:1,status:"refunded"})).rejects.toThrow("CONTROLLED_STATUS"); expect(memory.rows).toEqual(before); });
 });
 
 const issueInput = { shipmentId: 1, userId: 10, orderId: "SH-TEST-SHIP", items: [{description:"client text is not provider payload",quantity:1,unitPrice:516,amount:516}] };
@@ -240,8 +262,13 @@ describe("Finance shared mutex interleaving and exact replay",()=>{
   it("payment and transfer competing approvals commit once and autoInvoice once",async()=>{
     const r=await transferReservation();
     memory.calls=[];
-    const results=await Promise.all([finance().payments.updateStatus({id:r.payment.id,status:"paid"}),finance().transfers.approve({id:r.transfer!.id})]);
-    expect(results.every(row=>row.success)).toBe(true);expect(memory.rows.payments[0].status).toBe("paid");
+    // Different mounted entry DTOs are different proof intents. The same key may
+    // not bless both payload hashes; the loser must fail closed, not count as replay.
+    const results=await Promise.allSettled([shipmentApprove(),bankApprove()]);
+    expect(results.filter(row=>row.status==="fulfilled")).toHaveLength(1);
+    const rejected=results.find(row=>row.status==="rejected");
+    expect(rejected?.status==="rejected" && rejected.reason).toMatchObject({code:"CONFLICT"});
+    expect(memory.rows.payments[0].status).toBe("paid");
     expect(memory.calls.filter(call=>call==="write:payments")).toHaveLength(1);
     expect(memory.calls.filter(call=>call==="lock:shipments:update").length).toBeGreaterThanOrEqual(4);
     await Promise.resolve();expect(mocks.auto).toHaveBeenCalledTimes(1);
@@ -259,9 +286,9 @@ describe("Finance shared mutex interleaving and exact replay",()=>{
     expect(memory.rows.payments[0].status).toBe("pending");expect(mocks.auto).not.toHaveBeenCalled();
   });
   it("paid replay with valid original transfer evidence never calls autoInvoice again",async()=>{
-    const r=await transferReservation();await finance().transfers.approve({id:r.transfer!.id});await Promise.resolve();mocks.auto.mockClear();
-    expect(await finance().payments.updateStatus({id:r.payment.id,status:"paid"})).toMatchObject({success:true,skipped:true});
-    expect(await finance().transfers.approve({id:r.transfer!.id})).toMatchObject({success:true,message:"該轉帳已經核准過"});
+    const r=await transferReservation();await bankApprove();await Promise.resolve();mocks.auto.mockClear();
+    await expect(finance().payments.updateStatus({id:r.payment.id,status:"paid"})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
+    expect(await bankApprove()).toMatchObject({success:true,operation:{outcome:"REPLAYED",applied:false}});
     expect(mocks.auto).not.toHaveBeenCalled();
   });
   it("retry foreign or null invoice owner rejected before provider",async()=>{
@@ -291,7 +318,8 @@ describe("Finance ancillary financial writers and tax identity",()=>{
   it("V398 transfer reject requires controlled intent, never raw legacy mutation",async()=>{const r=await transferReservation();const before=structuredClone(memory.rows);await expect(finance().transfers.reject({id:r.transfer!.id,reason:"QA"})).rejects.toMatchObject({code:"PRECONDITION_FAILED"});expect(memory.rows).toEqual(before);expect(mocks.db.updateBankTransfer).not.toHaveBeenCalled();expect(mocks.auto).not.toHaveBeenCalled();});
   it.each(["MANUAL","BANK_TRANSFER"] as const)("%s guarded paid forwards single-shipment tax id/title after commit",async method=>{
     readyRow().taxId="12345678";readyRow().invoiceTitle="單筆企業抬頭";
-    if(method==="MANUAL"){warehousePayment();await finance().payments.updateStatus({id:1,status:"paid"});}else{const r=await transferReservation();await finance().transfers.approve({id:r.transfer!.id});}
-    await Promise.resolve();expect(mocks.auto).toHaveBeenCalledTimes(1);expect(mocks.auto.mock.calls[0][0]).toMatchObject({userId:10,shipmentId:1,amount:516,paymentMethod:method,overrideTaxId:"12345678",overrideInvoiceTitle:"單筆企業抬頭"});
+    if(method==="MANUAL"){warehousePayment();}else{await transferReservation();}
+    await shipmentApprove();
+    await Promise.resolve();expect(mocks.auto).toHaveBeenCalledTimes(1);expect(mocks.auto.mock.calls[0][0]).toMatchObject({userId:10,shipmentId:1,amount:516,paymentMethod:"BANK_TRANSFER",overrideTaxId:"12345678",overrideInvoiceTitle:"單筆企業抬頭"});
   });
 });

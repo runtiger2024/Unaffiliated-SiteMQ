@@ -1,3 +1,4 @@
+import { rbfMallCallerFixtures } from "./RBF-recovery-helper";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -35,7 +36,7 @@ vi.mock("/home/ubuntu/piggy-code-review/server/services/amego.ts", () => ({ issu
   isAmegoSuccess: (r: { code?: number; invoice_number?: string }) => r?.code === 0 && !!r.invoice_number,
 }));
 import {
-  submitPaymentProof, reviewPayment, quoteExtraCharge, acceptExtraCharge, pendingPaymentCount,
+  submitPaymentProof as actualSubmitPaymentProof, reviewPayment as actualReviewPayment, quoteExtraCharge, acceptExtraCharge, pendingPaymentCount,
 } from "/home/ubuntu/piggy-code-review/server/services/mallPayments.ts";
 import { itemDTO, listOrders, orderDTO } from "/home/ubuntu/piggy-code-review/server/services/mallQueries.ts";
 import { issueMallInvoice } from "/home/ubuntu/piggy-code-review/server/services/mallInvoice.ts";
@@ -52,7 +53,7 @@ class MemoryDb {
   rows: Record<string, Row[]> = Object.fromEntries([
     "mall_orders", "mall_fulfillment_groups", "mall_extra_charge_quotes", "mall_payments",
     "mall_order_items", "mall_returns", "mall_order_events", "users", "system_settings",
-    "notifications", "notification_outbox", "mall_invoice_intents", "invoices",
+    "activity_logs", "payment_proof_events", "notifications", "notification_outbox", "mall_invoice_intents", "invoices",
   ].map(name => [name, []]));
   calls: string[] = [];
   predicates: string[] = [];
@@ -174,6 +175,9 @@ function defaults(name: string): Row {
   return common;
 }
 let db: MemoryDb;
+const enrichProof = rbfMallCallerFixtures();
+const submitPaymentProof: typeof actualSubmitPaymentProof = (userId, input) => actualSubmitPaymentProof(userId, enrichProof(db.rows, input));
+const reviewPayment: typeof actualReviewPayment = (actor, input, adapter) => actualReviewPayment(actor, enrichProof(db.rows, input), adapter);
 function seed() {
   db.rows.mall_orders = [{ id: 1, userId: 10, orderNo: "TEST-PAYMENT-1", status: "OPEN", paymentStatus: "PENDING", amount: "400.00", currency: "TWD", revision: 1, invoiceStatus: "NONE", invoiceRequestKey: null, invoiceId: null, invoiceNumber: null, expiresAt: null, paymentWindowHours: null, customerNote: null, recipientSnapshot: { name: "測試收件人", phone: "TEST_PHONE", address: "測試專用地址" }, invoiceSnapshot: { type: "PERSONAL", taxId: "", invoiceTitle: "", email: "test@example.invalid", buyerName: "測試會員", buyerNameSource: "MEMBER_SNAPSHOT" }, createdAt: created, updatedAt: created }];
   db.rows.mall_fulfillment_groups = [{ id: 1, orderId: 1, deliveryMode: "DIRECT_TW", warehouseId: 1, saleMode: "IN_STOCK", batchKey: "", warehouseSnapshot: { id: 1, code: "TEST", name: "測試倉" }, recipientSnapshot: db.rows.mall_orders[0].recipientSnapshot, status: "PENDING", extraChargeStatus: "UNCONFIRMED", quoteRevision: 0, trackingNumber: null, carrier: null, fulfilledAt: null, completedAt: null, createdAt: created, updatedAt: created }];
@@ -210,7 +214,7 @@ async function approveZero() {
   return quote;
 }
 const adapter = () => ({ issue: mocks.issue, lookup: mocks.lookup });
-const caller = () => mallAdminRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as unknown as TrpcContext);
+const caller = () => { const api = mallAdminRouter.createCaller({ user: { id: 99, role: "admin", email: null }, req: {}, res: {} } as unknown as TrpcContext); return new Proxy(api, { get(target, key) { return key === "reviewPayment" ? (input: Parameters<typeof api.reviewPayment>[0]) => api.reviewPayment(enrichProof(db.rows, input)) : Reflect.get(target, key); } }); };
 const writes = () => db.calls.filter(c => c.startsWith("write:"));
 
 describe("V394 payment 安全正向回歸", () => {

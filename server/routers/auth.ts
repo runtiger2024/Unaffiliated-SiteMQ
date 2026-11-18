@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import { sendEmail, buildVerifyEmailHtml, buildForgotPasswordHtml } from "../services/email";
 import bcrypt from "bcryptjs";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
+import { updateNotificationChannels } from "../services/notificationChannels";
 
 // Rate-limited procedures for sensitive auth operations
 // 5 requests per minute per user
@@ -217,10 +218,15 @@ export const authRouter = router({
           });
         }
       }
+      if (notificationPrefs !== undefined) {
+        await updateNotificationChannels(ctx.user.id, {
+          ...(notificationPrefs.email !== undefined ? { email: notificationPrefs.email } : {}),
+          ...(notificationPrefs.line !== undefined ? { line: notificationPrefs.line } : {}),
+        });
+      }
       await updateUserProfile(ctx.user.id, {
         ...rest,
         ...(companyInvoice ? { defaultTaxId: companyInvoice.taxId, defaultInvoiceTitle: companyInvoice.invoiceTitle } : {}),
-        ...(notificationPrefs !== undefined ? { notificationPrefs: notificationPrefs as Record<string, boolean> } : {}),
       });
       return { success: true };
     }),

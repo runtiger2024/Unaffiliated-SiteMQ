@@ -40,7 +40,7 @@ class OfflineSqlClient {
       );
       CREATE TABLE mall_skus (
         id INTEGER PRIMARY KEY, productId INTEGER, skuCode TEXT, combinationKey TEXT,
-        color TEXT, size TEXT, style TEXT, imageUrl TEXT,
+        color TEXT, size TEXT, style TEXT, imageUrl TEXT, swatchHex TEXT, appearanceSummary TEXT,
         warehousePrice INTEGER, directPrice INTEGER, saleMode TEXT,
         stockOnHand INTEGER, stockReserved INTEGER, preorderLimit INTEGER,
         preorderReserved INTEGER, leadTimeDays INTEGER, batchKey TEXT,

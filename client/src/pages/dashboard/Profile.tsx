@@ -18,6 +18,11 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
+import { MemberWarehouseShareCard } from "@/components/MemberWarehouseShareCard";
+import { MemberOnboardingEntry } from "@/components/MemberOnboarding";
+import { NotificationChannels } from "@/components/v402WH/NotificationChannels";
+import { useWHSession } from "@/lib/v402WH/useWHRead";
+import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { notificationDateLabel } from "@/lib/notificationDisplay";
 
 export default function Profile() {
@@ -61,13 +66,14 @@ function ProfileContent() {
 function BasicProfileTab() {
   const { t } = useLanguage();
   const { user } = useAuth();
+  const shareScope = useWHSession();
   const utils = trpc.useUtils();
   const [copying, setCopying] = useState(false);
   const copyText = async (value: string | null | undefined, success: string) => {
-    if (!value || copying) return;
+    if (!value || copying || !isCurrentWebSession(shareScope)) return;
     setCopying(true);
-    try { await navigator.clipboard.writeText(value); toast.success(success); }
-    catch { toast.error("無法複製，請長按或選取內容複製。"); }
+    try { await navigator.clipboard.writeText(value); if (isCurrentWebSession(shareScope)) toast.success(success); }
+    catch { if (isCurrentWebSession(shareScope)) toast.error("無法複製，請長按或選取內容複製。"); }
     finally { setCopying(false); }
   };
   // Email 直接更新（兩次確認）
@@ -332,154 +338,15 @@ function BasicProfileTab() {
       </Card>
 
       {/* LINE Binding */}
+      <MemberWarehouseShareCard memberNo={user?.memberNo} memberReady={user?.id === shareScope.accountId} />
+      <MemberOnboardingEntry />
       <LineBindingCard />
     </div>
   );
 }
 
 // ─── Notifications Tab ───
-const DEFAULT_PREFS = {
-  emailPackageArrival: true,
-  emailShipmentUpdate: true,
-  emailPaymentReminder: true,
-  emailPromotion: false,
-  linePackageArrival: true,
-  lineShipmentUpdate: true,
-  linePaymentReminder: true,
-  linePromotion: false,
-};
-
-function NotificationsTab() {
-  const { user } = useAuth();
-  const utils = trpc.useUtils();
-  const [prefs, setPrefs] = useState(DEFAULT_PREFS);
-  const [isDirty, setIsDirty] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  // Load prefs from user data on mount
-  useEffect(() => {
-    if (user?.notificationPrefs) {
-      const savedPrefs = user.notificationPrefs as unknown as Record<string, boolean>;
-      setPrefs({ ...DEFAULT_PREFS, ...savedPrefs });
-    }
-  }, [user?.id]);
-
-  const updateProfileMutation = trpc.auth.updateProfile.useMutation({
-    onSuccess: () => {
-      utils.auth.me.invalidate();
-      toast.success("通知偏好已儲存");
-      setIsDirty(false);
-    },
-    onError: (e) => toast.error(e.message),
-    onSettled: () => setSaving(false),
-  });
-
-  const toggle = (key: keyof typeof prefs) => {
-    setPrefs(p => ({ ...p, [key]: !p[key] }));
-    setIsDirty(true);
-  };
-
-  const handleSave = () => {
-    setSaving(true);
-    updateProfileMutation.mutate({ notificationPrefs: prefs });
-  };
-
-  return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="h-5 w-5" />
-            Email 通知
-          </CardTitle>
-          <CardDescription>選擇您想透過 Email 接收的通知類型</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <NotifRow
-            label="包裹到貨通知"
-            desc="當您的包裹到達倉庫時通知"
-            checked={prefs.emailPackageArrival}
-            onChange={() => toggle("emailPackageArrival")}
-          />
-          <NotifRow
-            label="集運單狀態更新"
-            desc="集運單出貨、到港、配送中等狀態變更"
-            checked={prefs.emailShipmentUpdate}
-            onChange={() => toggle("emailShipmentUpdate")}
-          />
-          <NotifRow
-            label="付款提醒"
-            desc="集運單待付款、轉帳確認等提醒"
-            checked={prefs.emailPaymentReminder}
-            onChange={() => toggle("emailPaymentReminder")}
-          />
-          <NotifRow
-            label="優惠活動"
-            desc="最新優惠、折扣碼和活動通知"
-            checked={prefs.emailPromotion}
-            onChange={() => toggle("emailPromotion")}
-          />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MessageCircle className="h-5 w-5 text-[#06C755]" />
-            LINE 推播通知
-          </CardTitle>
-          <CardDescription>選擇您想透過 LINE 接收的通知類型（需先綁定 LINE 帳號）</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <NotifRow
-            label="包裹到貨通知"
-            desc="當您的包裹到達倉庫時透過 LINE 通知"
-            checked={prefs.linePackageArrival}
-            onChange={() => toggle("linePackageArrival")}
-          />
-          <NotifRow
-            label="集運單狀態更新"
-            desc="集運單出貨、到港、配送中等狀態變更"
-            checked={prefs.lineShipmentUpdate}
-            onChange={() => toggle("lineShipmentUpdate")}
-          />
-          <NotifRow
-            label="付款提醒"
-            desc="集運單待付款、轉帳確認等提醒"
-            checked={prefs.linePaymentReminder}
-            onChange={() => toggle("linePaymentReminder")}
-          />
-          <NotifRow
-            label="優惠活動"
-            desc="最新優惠、折扣碼和活動通知"
-            checked={prefs.linePromotion}
-            onChange={() => toggle("linePromotion")}
-          />
-        </CardContent>
-      </Card>
-
-      {isDirty && (
-        <div className="flex justify-end">
-          <Button onClick={handleSave} disabled={saving}>
-            {saving ? <><Loader2 className="h-4 w-4 mr-2 animate-spin" />儲存中...</> : <><Save className="h-4 w-4 mr-2" />儲存通知設定</>}
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function NotifRow({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: () => void }) {
-  return (
-    <div className="flex items-center justify-between py-2">
-      <div>
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs text-muted-foreground">{desc}</p>
-      </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
-    </div>
-  );
-}
+function NotificationsTab() { return <NotificationChannels />; }
 
 // ─── Security Tab ───
 function SecurityTab() {

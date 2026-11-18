@@ -21,6 +21,10 @@ import { PrealertSteps } from "@/components/PrealertSteps";
 import { MeasurementGuide } from "@/components/MeasurementGuide";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
+import { MemberWarehouseShareCard } from "@/components/MemberWarehouseShareCard";
+import { MemberOnboardingEntry } from "@/components/MemberOnboarding";
+import { useWHSession } from "@/lib/v402WH/useWHRead";
+import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { Copy } from "lucide-react";
 
 export default function Dashboard() {
@@ -34,6 +38,7 @@ export default function Dashboard() {
 function DashboardContent() {
   const { t } = useLanguage();
   const { user } = useAuth();
+  const shareScope = useWHSession();
   const [, setLocation] = useLocation();
   const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
   const { walletEnabled, furnitureEnabled } = (() => {
@@ -55,12 +60,12 @@ function DashboardContent() {
   const [showClaim, setShowClaim] = useState(false);
   const [copyingMemberNo, setCopyingMemberNo] = useState(false);
   const copyMemberNo = async () => {
-    if (!user?.memberNo || copyingMemberNo) return;
+    if (!user?.memberNo || copyingMemberNo || !isCurrentWebSession(shareScope)) return;
     setCopyingMemberNo(true);
     try {
       await navigator.clipboard.writeText(user.memberNo);
-      toast.success("會員編號已複製");
-    } catch { toast.error("無法複製會員編號，請長按或選取編號複製。"); }
+      if (isCurrentWebSession(shareScope)) toast.success("會員編號已複製");
+    } catch { if (isCurrentWebSession(shareScope)) toast.error("無法複製會員編號，請長按或選取編號複製。"); }
     finally { setCopyingMemberNo(false); }
   };
 
@@ -114,6 +119,8 @@ function DashboardContent() {
         </div>
       </div>
 
+      <details className="rounded-xl border p-4"><summary className="min-h-12 cursor-pointer">倉庫收件分享卡</summary><MemberWarehouseShareCard memberNo={user?.memberNo} memberReady={user?.id === shareScope.accountId} /></details>
+      <MemberOnboardingEntry />
       {/* ─── Quick Actions ─── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[

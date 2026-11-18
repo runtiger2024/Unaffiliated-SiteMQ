@@ -1,3 +1,7 @@
+import { randomUUID } from "node:crypto";
+import { appendInvoiceAudit } from "./invoiceAudit";
+import { proofPayloadHash } from "./paymentProofHistory";
+import type { Tx } from "./mallCore";
 import { TRPCError } from "@trpc/server";
 import { eq } from "drizzle-orm";
 import { shipments, type Invoice } from "../../drizzle/schema";
@@ -85,6 +89,9 @@ export async function issueV398SeaInvoice(
     return { handled: true, value: { invoice: r.invoice, success: r.state === "ISSUED", replayed: true, message: "海快發票已開立" } };
   }
 
+  const operationKey=randomUUID(),requestHash=proofPayloadHash({invoiceId:r.invoice.id,originalKey:r.invoice.orderId,identity:r.identity,payload:r.payload});
+  const audit=(result:"STARTED"|"ISSUED"|"UNKNOWN")=>withSeaExpressFinancialTransaction({relatedType:"shipment",relatedId:r.identity.shipmentId},actor,async c=>{const original=c.invoices.find(i=>i.id === r.invoice.id);if(!original || original.orderId !== r.invoice.orderId)conflict("SEA_INVOICE_AUDIT_IDENTITY_MISMATCH");await appendInvoiceAudit(c.tx as Tx,actor.role === "VERIFIED_PROVIDER" ? 0 : actor.id,{version:402,operationKey,invoiceId:r.invoice.id,business:"SHIPMENT",originalKey:r.invoice.orderId,action:"ISSUE",result,requestHash});});
+  await audit("STARTED");
   let evidence: SeaInvoiceProviderResult;
   try {
     const response: unknown = await issueInvoice(r.payload);
@@ -97,6 +104,7 @@ export async function issueV398SeaInvoice(
   const finished = await finishSeaExpressInvoiceIntent(reference(r), actor, evidence);
   if (!finished.handled) return conflict("SEA_INVOICE_MARKER_CHANGED_AFTER_DISPATCH");
   const success = evidence.outcome === "issued";
+  await audit(success ? "ISSUED" : "UNKNOWN");
   return { handled: true, value: {
     invoice: finished.value, success, replayed: false,
     message: success ? "海快發票開立成功" : "海快發票結果待原訂單查核，禁止自動重開",

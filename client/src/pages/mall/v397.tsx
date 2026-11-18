@@ -160,11 +160,12 @@ export function ImageLightbox({
   onClose: () => void;
 }) {
   const [zoom, setZoom] = useState(1);
+  const [original, setOriginal] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
-  useEffect(() => setZoom(1), [index, images]);
+  useEffect(() => {setZoom(1);setOriginal(false);}, [index, images]);
   useEffect(() => {
     const opener =
       document.activeElement instanceof HTMLElement
@@ -249,12 +250,14 @@ export function ImageLightbox({
         >
           <Photo
             url={source}
+            tier={original ? "original" : "large"}
             alt={`${alt} 圖片 ${index + 1}`}
             className="mall-lightbox-image"
           />
         </div>
       </div>
       <div className="mall-lightbox-actions">
+        <Button onClick={()=>setOriginal(true)} disabled={original}>查看原始照片</Button>
         <Button
           onClick={() => onIndex((index + images.length - 1) % images.length)}
           disabled={images.length < 2}

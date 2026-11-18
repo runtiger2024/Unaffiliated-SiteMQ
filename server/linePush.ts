@@ -387,6 +387,8 @@ export async function writePushLog(opts: {
   message?: string | null;
   status: "sent" | "failed" | "disabled";
   errorMessage?: string | null;
+  packageId?: number;
+  claimActivityId?: number;
 }): Promise<void> {
   try {
     const db = await getDb();
@@ -398,6 +400,8 @@ export async function writePushLog(opts: {
       message: opts.message ?? null,
       status: opts.status,
       errorMessage: opts.errorMessage ?? null,
+      ...(opts.packageId !== undefined ? { packageId: opts.packageId } : {}),
+      ...(opts.claimActivityId !== undefined ? { claimActivityId: opts.claimActivityId } : {}),
     });
   } catch (err) {
     console.error("[LINE Push] Failed to write push log:", err);
@@ -419,19 +423,26 @@ export async function sendLinePush(opts: {
   userId?: number;
   /** Optional deep link URL shown in the "查看詳情" button */
   actionUrl?: string;
+  packageId?: number;
+  claimActivityId?: number;
 }): Promise<boolean> {
+  const writeLog = (entry: Parameters<typeof writePushLog>[0]) => writePushLog({
+    ...entry,
+    ...(opts.packageId !== undefined ? { packageId: opts.packageId } : {}),
+    ...(opts.claimActivityId !== undefined ? { claimActivityId: opts.claimActivityId } : {}),
+  });
   try {
     if (ENV.isStaging) {
       const reason = externalEffectBlockedMessage("LINE 推播");
       console.log(`[LINE Push] ${reason}`);
-      await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled", errorMessage: reason });
+      await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled", errorMessage: reason });
       return false;
     }
     // Check if this event is enabled
     const enabled = await isLinePushEnabled(opts.event);
     if (!enabled) {
       console.log(`[LINE Push] Event "${opts.event}" is disabled, skipping`);
-      await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled" });
+      await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled" });
       return false;
     }
 
@@ -439,7 +450,7 @@ export async function sendLinePush(opts: {
     const channelToken = await getSettingByKey("line_channel_access_token");
     if (!channelToken?.value) {
       console.log("[LINE Push] No channel access token configured, skipping");
-      await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: "Channel access token not configured" });
+      await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: "Channel access token not configured" });
       return false;
     }
 
@@ -449,7 +460,7 @@ export async function sendLinePush(opts: {
     try {
       const tmpl = await getLinePushTemplateByEvent(opts.event);
       if (tmpl && tmpl.isEnabled === false) {
-        await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled" });
+        await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "disabled" });
         return false;
       }
       if (tmpl && tmpl.isEnabled) {
@@ -516,17 +527,17 @@ export async function sendLinePush(opts: {
       });
       if (!fallbackRes.ok) {
         const fallbackBody = await fallbackRes.text();
-        await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: `HTTP ${res.status}: ${body} | Fallback: ${fallbackBody}` });
+        await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: `HTTP ${res.status}: ${body} | Fallback: ${fallbackBody}` });
         return false;
       }
     }
 
     console.log(`[LINE Push] Sent "${opts.event}" (Flex) to ${opts.lineUserId}`);
-    await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "sent" });
+    await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "sent" });
     return true;
   } catch (err: any) {
     console.error(`[LINE Push] Error sending "${opts.event}":`, err);
-    await writePushLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: err?.message ?? String(err) });
+    await writeLog({ event: opts.event, lineUserId: opts.lineUserId, userId: opts.userId, message: opts.message, status: "failed", errorMessage: err?.message ?? String(err) });
     return false;
   }
 }

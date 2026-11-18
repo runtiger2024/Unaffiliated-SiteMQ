@@ -1,3 +1,6 @@
+import { useWACurrent } from "./v402WA/core";
+import { PermissionMatrixPanel } from "./v402WA/PermissionMatrixPanel";
+import { useWASession, safeOperationError } from "./v402WA/core";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -14,9 +17,10 @@ import { toast } from "sonner";
 import { PERMISSION_GROUPS, PERMISSION_LABELS, type PermissionModule } from "../../../../shared/permissions";
 
 export default function AdminRoles() {
-  return <AdminDashboardLayout><AdminRolesContent /></AdminDashboardLayout>;
+  return <AdminDashboardLayout><RolesSession /></AdminDashboardLayout>;
 }
 
+function RolesSession(){const scope=useWASession();return <AdminRolesContent key={scope.epoch}/>;}
 interface RoleForm {
   id?: number;
   name: string;
@@ -30,6 +34,7 @@ const emptyForm: RoleForm = {
 };
 
 function AdminRolesContent() {
+  const waCurrent = useWACurrent();
   const [editItem, setEditItem] = useState<RoleForm | null>(null);
   const [showDialog, setShowDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
@@ -43,30 +48,30 @@ function AdminRolesContent() {
   const unavailableScopes = selectedScopes.filter(p => !scopeOptions.data?.some(w => p === `warehouse_scope:${w.id}`));
 
   const seedWarehouseRoleMutation = trpc.warehouse.seedWarehouseRole.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data) => { if (!waCurrent()) return;
       toast.success(data.message);
       utils.adminRoles.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const upsertMutation = trpc.adminRoles.upsert.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success(editItem?.id ? "角色已更新" : "角色已建立");
       setShowDialog(false);
       setEditItem(null);
       utils.adminRoles.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const deleteMutation = trpc.adminRoles.delete.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("角色已刪除");
       setDeleteConfirm(null);
       utils.adminRoles.list.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const openCreate = () => {
@@ -137,6 +142,7 @@ function AdminRolesContent() {
         </div>
       </div>
 
+      <PermissionMatrixPanel/>
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : !roles || roles.length === 0 ? (

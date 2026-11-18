@@ -1,3 +1,4 @@
+import { rbbPaymentConditions } from "./RBB-payment-fixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -41,8 +42,8 @@ import {
 } from "./services/mallCommerce";
 import { checkoutHash, event } from "./services/mallCore";
 import {
-  submitPaymentProof,
-  reviewPayment,
+  submitPaymentProof as actualSubmitPaymentProof,
+  reviewPayment as actualReviewPayment,
   quoteExtraCharge,
   acceptExtraCharge,
   pendingPaymentCount,
@@ -69,6 +70,13 @@ import {
 import { mallRouter } from "./routers/mall";
 import { mallAdminRouter } from "./routers/mallAdmin";
 import type { MallInputs, MallAdminInputs } from "../shared/mall";
+function submitPaymentProof(userId: number, input: Parameters<typeof actualSubmitPaymentProof>[1]) {
+  const { operationKey, ...conditions } = rbbPaymentConditions(db.rows, input, "SUBMITTED");
+  return actualSubmitPaymentProof(userId, { ...conditions, submissionKey: operationKey, ...input });
+}
+function reviewPayment(actor: number, input: Parameters<typeof actualReviewPayment>[1]) {
+  return actualReviewPayment(actor, { ...rbbPaymentConditions(db.rows, input, input.approved ? "APPROVED" : "REJECTED"), ...(!input.approved ? { reasonCode: "OTHER" as const, customerReason: input.reason } : {}), ...input });
+}
 const dialect = new PgDialect();
 type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
@@ -99,6 +107,7 @@ class MemoryDb {
       "mall_fulfillment_groups",
       "mall_extra_charge_quotes",
       "mall_payments",
+      "payment_proof_events",
       "mall_returns",
       "mall_order_events",
       "mall_settings",
@@ -748,8 +757,10 @@ describe("憑證／核款／取消互斥", () => {
   });
   it("proof retry immutable, pending count read does not clear", async () => {
     await first();
-    await submitPaymentProof(10, { orderId: 1, proofUrl: proof });
-    await submitPaymentProof(10, { orderId: 1, proofUrl: proof });
+    const originalAttempt = { ...rbbPaymentConditions(db.rows, { orderId: 1, proofUrl: proof }, "SUBMITTED"), orderId: 1, proofUrl: proof };
+    const { operationKey, ...payload } = originalAttempt;
+    await actualSubmitPaymentProof(10, { ...payload, submissionKey: operationKey });
+    await actualSubmitPaymentProof(10, { ...payload, submissionKey: operationKey });
     expect(await pendingPaymentCount()).toEqual({ count: 1 });
     expect(await pendingPaymentCount()).toEqual({ count: 1 });
     await expect(

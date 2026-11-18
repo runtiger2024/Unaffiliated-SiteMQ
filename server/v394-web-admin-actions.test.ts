@@ -8,11 +8,15 @@ const state = vi.hoisted(() => ({
   mutations: {} as Record<string, ReturnType<typeof vi.fn>>,
   toastError: vi.fn(),
   count: 4,
+  refs: [] as { current: unknown }[], refCursor: 0,
+  receipt: vi.fn(() => { throw new Error("RBB_UNCONFIGURED_PROOF_RECEIPT"); }),
 }));
 vi.mock("react", async original => {
   const actual = await original<typeof import("react")>();
   return {
     ...actual,
+    useRef: (initial: unknown) => { const i = state.refCursor++; return state.refs[i] ??= { current: initial }; },
+    useEffect: () => {},
     useState: (initial: unknown) => {
       const index = state.cursor++;
       if (index >= state.values.length)
@@ -34,11 +38,13 @@ vi.mock("@/lib/trpc", () => {
   const mutation = (name: string) => ({
     useMutation: () => ({
       mutate: (state.mutations[name] ??= vi.fn()),
+      mutateAsync: (...args: unknown[]) => (state.mutations[name] ??= vi.fn())(...args),
       isPending: false,
     }),
   });
   return {
     trpc: {
+      useUtils: () => ({ client: { mallAdmin: { reviewReceipt: { query: state.receipt } } } }),
       mallAdmin: {
         reviewPayment: mutation("reviewPayment"),
         quoteExtraCharge: mutation("quoteExtraCharge"),
@@ -56,6 +62,8 @@ import { FulfillmentGroup } from "../client/src/pages/admin/v394/FulfillmentGrou
 import { ReturnReview } from "../client/src/pages/admin/v394/ReturnReview";
 import { Field, Check } from "../client/src/pages/admin/v394/ui";
 import { ImageUpload } from "../client/src/components/ImageUpload";
+import { resetWebSession } from "../client/src/lib/v402W0/session";
+import { createProofAttempt } from "../client/src/pages/mall/WMProof";
 
 const iso = "2026-11-01T01:00:00.000Z";
 const warehouse: WarehouseDTO = {
@@ -72,7 +80,7 @@ const warehouse: WarehouseDTO = {
   createdAt: iso,
   updatedAt: iso,
 };
-const payment: MallPaymentDTO = {
+const payment: MallPaymentDTO = { orderRevision: 1, proofEventId: null,
   id: 12,
   orderId: 10,
   groupId: null,
@@ -207,6 +215,7 @@ function text(node: ReactNode): string {
 }
 function draw(fn: () => ReactElement): ReactElement {
   state.cursor = 0;
+  state.refCursor = 0;
   return fn();
 }
 function field(tree: ReactElement, label: string, value: string | boolean) {
@@ -229,12 +238,17 @@ function submit(tree: ReactElement) {
   if (!form?.props.onSubmit) throw new Error("Missing form");
   form.props.onSubmit({ preventDefault: vi.fn() });
 }
-beforeEach(() => {
+beforeEach(async () => {
   state.values = [];
   state.cursor = 0;
+  state.refs = []; state.refCursor = 0;
   state.mutations = {};
   vi.clearAllMocks();
   vi.stubGlobal("React", React);
+  const storage = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) });
+  await resetWebSession(99);
+  state.mutations.reviewPayment = vi.fn(async (input: any) => ({ ...payment, status: input.approved ? "APPROVED" : "REJECTED", orderRevision: 2, operation: { outcome: "APPLIED", applied: true, nextAction: "VIEW" } }));
 });
 
 describe("V394 管理端實際表單提交與 guard", () => {
@@ -299,7 +313,7 @@ describe("V394 管理端實際表單提交與 guard", () => {
     expect(onSave).not.toHaveBeenCalled();
     expect(state.toastError).toHaveBeenCalled();
   });
-  it("拒絕核款必須有理由，提交只帶 paymentId/決定/理由", () => {
+  it("拒絕核款必須有理由，提交只帶 paymentId/決定/公開理由與真revision/key", async () => {
     const view = () =>
       PaymentReview({ payment, refresh: vi.fn(async () => {}) });
     let tree = draw(view);
@@ -307,16 +321,20 @@ describe("V394 管理端實際表單提交與 guard", () => {
     tree = draw(view);
     submit(tree);
     expect(state.mutations.reviewPayment).not.toHaveBeenCalled();
-    field(tree, "拒絕原因", "測試理由");
+    field(tree, "公開拒絕說明", "測試理由");
     tree = draw(view);
     submit(tree);
+    await Promise.resolve(); await Promise.resolve();
     expect(state.mutations.reviewPayment).toHaveBeenCalledWith({
       paymentId: 12,
       approved: false,
       reason: "測試理由",
+      customerReason: "測試理由", reasonCode: "UNREADABLE",
+      expectedOrderRevision: 1, expectedProofEventId: null,
+      operationKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/),
     });
   });
-  it("核准付款經確認才提交，不在開頁核准", () => {
+  it("核准付款經確認才提交，不在開頁核准", async () => {
     const view = () =>
       PaymentReview({ payment, refresh: vi.fn(async () => {}) });
     let tree = draw(view);
@@ -324,10 +342,13 @@ describe("V394 管理端實際表單提交與 guard", () => {
     click(tree, "核准款項");
     tree = draw(view);
     submit(tree);
+    await Promise.resolve(); await Promise.resolve();
     expect(state.mutations.reviewPayment).toHaveBeenCalledWith({
       paymentId: 12,
       approved: true,
       reason: undefined,
+      expectedOrderRevision: 1, expectedProofEventId: null,
+      operationKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/),
     });
   });
   it("零元附加費必須手動明確輸入說明才提出報價", () => {
@@ -415,6 +436,16 @@ describe("V394 管理端實際表單提交與 guard", () => {
       receivedItemIds: undefined,
     });
     expect(state.mutations.recordRefund).not.toHaveBeenCalled();
+  });
+  it("真proof attempt未知結果保留原key且只讀回執，不盲重送", async () => {
+    const attempt = createProofAttempt(payment, undefined, "RBB_PROOF_UNKNOWN_1", "APPROVED");
+    const write = vi.fn(async () => { throw new Error("QA_RAW_REVIEW_ERROR"); });
+    expect(await attempt.dispatch(write)).toBeNull(); expect(attempt.state).toBe("unknown");
+    expect(await attempt.dispatch(write)).toBeNull(); expect(write).toHaveBeenCalledOnce();
+    const read = vi.fn(async () => ({ state: "confirmed" as const, proofEventId: 77, eventType: "APPROVED", confirmedAt: iso }));
+    await attempt.confirm(read);
+    expect(read).toHaveBeenCalledWith({ paymentId: 12, key: "RBB_PROOF_UNKNOWN_1" });
+    expect(attempt.state).toBe("succeeded");
   });
   it("人工退款超額拒絕，正確金額與時間保存並選擇安全回庫", () => {
     const o = order();

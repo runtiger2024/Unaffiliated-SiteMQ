@@ -1,6 +1,8 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { clampFloatingLinePosition, floatingLinePosition } from "@/lib/floatingLinePosition";
+import { SupportSummary } from "./SupportSummary";
+import { supportScreenLabel } from "@/lib/supportSummary";
 
 const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
 
@@ -59,16 +61,15 @@ export default function LineFloatingButton() {
 
   const onPointerUp = useCallback((e: React.PointerEvent) => {
     dragging.current = false;
-    // If barely moved, treat as click — let the <a> href handle it
-    if (!moved.current && lineUrl) {
-      window.open(lineUrl, "_blank", "noopener,noreferrer");
-    }
-    e.preventDefault();
+    if (btnRef.current?.hasPointerCapture(e.pointerId)) btnRef.current.releasePointerCapture(e.pointerId);
+    // Exactly one native anchor activation; keyboard and modifier behavior remain intact.
   }, [lineUrl]);
 
   if (!pos) return null;
 
   return (
+    <>
+    <div style={{ position: 'fixed', left: Math.max(8, Math.min(pos.x - 104, window.innerWidth - 152)), top: Math.max(8, pos.y - 52), zIndex: 9998 }}><SupportSummary resetKey={location} screenLabel={supportScreenLabel(location)} triggerClassName="bg-background shadow-lg" /></div>
     <a
       ref={btnRef}
       href={lineUrl}
@@ -83,6 +84,7 @@ export default function LineFloatingButton() {
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={() => { dragging.current = false; moved.current = true; }}
       style={{
         position: "fixed",
         left: pos.x,
@@ -114,5 +116,6 @@ export default function LineFloatingButton() {
         />
       </svg>
     </a>
+    </>
   );
 }

@@ -8,6 +8,7 @@ import type { SQL } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { rbnPackageRouterImports, rbnRestImports } from "./RBN-testImports";
 const forbid = vi.hoisted(() => vi.fn(() => { throw new Error("V401_WEB_P1_DATABASE_OR_SIDE_EFFECT_FORBIDDEN"); }));
 vi.mock("pg", () => ({ Pool: forbid, default: { Pool: forbid } }));
 vi.mock("./_core/env", () => ({ ENV: {} }));
@@ -56,13 +57,14 @@ function fixture(rows: Row[] = [], authenticated: { id: number; openId: string; 
   const list = vi.fn((userId: number, options?: PackagesByUserListOptions) => packageListTestHelpers.query(f.db, userId, options));
   // Execute the existing requireUser middleware rather than replace protectedProcedure.
   const core = sourceModule("/server/_core/trpc.ts", { "@shared/const": { NOT_ADMIN_ERR_MSG: "NOT_ADMIN", UNAUTHED_ERR_MSG: "UNAUTHORIZED" }, "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": { checkRateLimit: forbid, getClientIp: forbid } });
-  const packages = sourceModule("/server/routers/packages.ts", { zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": core, "../db": { listPackagesByUser: list }, nanoid: { nanoid: forbid }, "../linePush": {}, "../services/warehouses": {}, "../../shared/warehouse": { warehouseIdSchema: z.number() }, "../services/packageSourceSafety": {} }).packagesRouter;
+  const packages = sourceModule("/server/routers/packages.ts", { ...rbnPackageRouterImports(forbid), zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": core, "../db": { listPackagesByUser: list }, nanoid: { nanoid: forbid }, "../linePush": {}, "../services/warehouses": {}, "../../shared/warehouse": { warehouseIdSchema: z.number() }, "../services/packageSourceSafety": {} }).packagesRouter;
   const createCaller = vi.fn((ctx: any) => packages.createCaller(ctx));
   const auth = vi.fn(async () => authenticated);
   const verify = vi.fn(async () => null as null | { openId: string; userId: number });
   const db = new Proxy({ listPackagesByUser: list, getUserByOpenId: vi.fn(async () => authenticated) }, { get: (target, key) => Object.hasOwn(target, key) ? target[key as keyof typeof target] : forbid });
   // Full true Express route module; unrelated dependencies are fail-closed allowlist boundaries.
   const router = sourceModule("/server/appApiRoute.ts", {
+    ...rbnRestImports(forbid),
     express: { Router }, "@trpc/server": { TRPCError }, "../shared/shipmentCompletion": { shipmentCompletionInputSchema: z.object({ shipmentId: z.number() }) }, "../shared/seaExpressPacking": { seaPackingReplayFields: forbid },
     "./_core/sdk": { sdk: { authenticateRequest: auth } }, "./_core/appJwt": { verifyAppAccessToken: verify }, "./db": db, nanoid: { nanoid: forbid }, "./linePush": { sendLinePush: forbid },
     "./routers/shipments": {}, "./routers/recipients": {}, "./routers/wallet": {}, "./routers/packages": { packagesRouter: { createCaller } }, "./services/appPaymentHandoff": {}, "./storage": {}, "./services/clientFeatureFlags": {}, "./services/companyInvoice": {}, "./services/appPackageUpdateInput": {},

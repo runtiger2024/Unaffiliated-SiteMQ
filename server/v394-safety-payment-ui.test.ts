@@ -85,7 +85,7 @@ describe("V394 payment 管理列表 React workflow", () => {
     expect(state.inputs.at(-1)).toMatchObject({ search: "TEST-OLD", status: "COMPLETED" });
     click(tree, "待核款");
     tree = draw();
-    expect(state.inputs.at(-1)).toEqual({ page: 1, limit: 20, search: undefined, status: undefined, paymentStatus: "REVIEWING" });
+    expect(state.inputs.at(-1)).toEqual({ page: 1, limit: 20, search: undefined, status: undefined, paymentStatus: "REVIEWING", sort: "waiting_oldest" });
     expect(text(tree)).toContain("共 1 筆訂單");
     expect(text(tree)).toContain("紅色數字為待核款筆數");
     const badge = nodes(tree).find(n => (n.props as Record<string, unknown>)["aria-label"] === "2 筆待核款");

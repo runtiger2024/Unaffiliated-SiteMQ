@@ -8,6 +8,9 @@ import {
   varchar,
   boolean,
   json,
+  jsonb,
+  uuid,
+  primaryKey,
   real,
   numeric,
   uniqueIndex,
@@ -197,6 +200,12 @@ export const packages = pgTable(
     exceptionNote: text("exceptionNote"),
     billingCategory: varchar("billingCategory", { length: 64 }),
     claimReviewStatus: varchar("claimReviewStatus", { length: 32 }),
+    claimInfoRevision: integer("claimInfoRevision").default(0).notNull(),
+    claimRequestedAt: timestamp("claimRequestedAt", { withTimezone: true }),
+    claimInfoSubmittedAt: timestamp("claimInfoSubmittedAt", { withTimezone: true }),
+    claimInfoReviewedAt: timestamp("claimInfoReviewedAt", { withTimezone: true }),
+    claimReviewedBy: integer("claimReviewedBy").references(() => users.id, { onDelete: "set null" }),
+    claimPublicRejectReason: text("claimPublicRejectReason"),
     userId: integer("userId").notNull(),
     shipmentId: integer("shipmentId"),
     warehouseId: integer("warehouseId").references((): AnyPgColumn => warehouses.id, { onDelete: "restrict" }),
@@ -206,6 +215,7 @@ export const packages = pgTable(
     updatedAt: timestamp("updatedAt").defaultNow().notNull(),
   },
   (t) => [
+    check("v402_packages_claim_revision_check", sql`${t.claimInfoRevision} >= 0`),
     index("packages_userId_idx").on(t.userId),
     index("packages_shipmentId_idx").on(t.shipmentId),
     index("packages_status_idx").on(t.status, t.createdAt),
@@ -422,6 +432,7 @@ export const activityLogs = pgTable(
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
+    index("v402_activity_target_action_idx").on(t.targetId, t.action, t.createdAt, t.id),
     index("activityLogs_userId_idx").on(t.userId),
     index("activityLogs_action_idx").on(t.action),
     index("activityLogs_createdAt_idx").on(t.createdAt),
@@ -480,9 +491,15 @@ export const notifications = pgTable(
     type: varchar("type", { length: 32 }).notNull(),
     isRead: boolean("isRead").default(false).notNull(),
     link: text("link"),
+    memberHiddenAt: timestamp("memberHiddenAt", { withTimezone: true }),
+    memberHideOperationId: uuid("memberHideOperationId"),
+    memberUndoUntil: timestamp("memberUndoUntil", { withTimezone: true }),
+    memberVisibilityRevision: integer("memberVisibilityRevision").default(0).notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
+    check("v402_notifications_visibility_check", sql`${t.memberVisibilityRevision} >= 0 AND ((${t.memberHiddenAt} IS NULL AND ${t.memberHideOperationId} IS NULL AND ${t.memberUndoUntil} IS NULL) OR (${t.memberHiddenAt} IS NOT NULL AND ${t.memberHideOperationId} IS NOT NULL AND ${t.memberUndoUntil} IS NOT NULL))`),
+    index("v402_notifications_visible_idx").on(t.userId, t.createdAt.desc(), t.id.desc()).where(sql`${t.memberHiddenAt} IS NULL`),
     index("notifications_userId_idx").on(t.userId),
     index("notifications_isRead_idx").on(t.isRead),
   ]
@@ -1041,12 +1058,16 @@ export const linePushLogs = pgTable(
     event: varchar("event", { length: 64 }).notNull(),
     lineUserId: varchar("lineUserId", { length: 128 }),
     userId: integer("userId"),
+    packageId: integer("packageId").references(() => packages.id, { onDelete: "restrict" }),
+    claimActivityId: integer("claimActivityId").references(() => activityLogs.id, { onDelete: "set null" }),
     message: text("message"),
     status: linePushLogStatusEnum("status").notNull(),
     errorMessage: text("errorMessage"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   (t) => [
+    index("v402_line_package_created_idx").on(t.packageId, t.createdAt),
+    index("v402_line_claim_activity_idx").on(t.claimActivityId, t.userId, t.createdAt),
     index("linePushLogs_event_idx").on(t.event),
     index("linePushLogs_status_idx").on(t.status),
     index("linePushLogs_createdAt_idx").on(t.createdAt),
@@ -1128,10 +1149,13 @@ export const mallSkus = pgTable("mall_skus", {
   id: serial("id").primaryKey(), productId: integer("productId").notNull().references(() => mallProducts.id, { onDelete: "restrict" }),
   skuCode: varchar("skuCode", { length: 64 }).notNull(), combinationKey: text("combinationKey").notNull(),
   color: varchar("color", { length: 64 }).default("").notNull(), size: varchar("size", { length: 64 }).default("").notNull(), style: varchar("style", { length: 64 }).default("").notNull(), imageUrl: text("imageUrl"),
+  swatchHex: varchar("swatchHex", { length: 7 }), appearanceSummary: varchar("appearanceSummary", { length: 500 }),
   warehousePrice: mallMoney("warehousePrice").notNull(), directPrice: mallMoney("directPrice").notNull(), saleMode: varchar("saleMode", { length: 16 }).$type<SaleMode>().notNull(),
   stockOnHand: integer("stockOnHand").default(0).notNull(), stockReserved: integer("stockReserved").default(0).notNull(), preorderLimit: integer("preorderLimit"), preorderReserved: integer("preorderReserved").default(0).notNull(),
   leadTimeDays: integer("leadTimeDays"), batchKey: varchar("batchKey", { length: 64 }).default("").notNull(), isActive: boolean("isActive").default(true).notNull(), revision: integer("revision").default(1).notNull(), ...mallDates(),
 }, t => [
+  check("v402_sku_swatch_check", sql`${t.swatchHex} IS NULL OR (${t.swatchHex} ~ '^#[0-9A-F]{6}$' AND length(trim(${t.color})) > 0)`),
+  check("v402_sku_appearance_check", sql`${t.appearanceSummary} IS NULL OR length(trim(${t.appearanceSummary})) BETWEEN 1 AND 500`),
   uniqueIndex("mallSkus_skuCode_unique").on(t.skuCode), uniqueIndex("mallSkus_combination_unique").on(t.productId, t.combinationKey), uniqueIndex("mallSkus_id_product_unique").on(t.id, t.productId),
   index("mallSkus_product_active_idx").on(t.productId, t.isActive),
   mallStateCheck("mallSkus_saleMode_check", t.saleMode, ["IN_STOCK", "PREORDER"]), mallMoneyCheck("mallSkus_warehousePrice_check", t.warehousePrice, true), mallMoneyCheck("mallSkus_directPrice_check", t.directPrice, true),
@@ -1354,3 +1378,59 @@ export const mallInvoiceIntents = pgTable("mall_invoice_intents", {
 }, t => [uniqueIndex("mallInvoiceIntents_order_unique").on(t.orderId), uniqueIndex("mallInvoiceIntents_invoice_unique").on(t.invoiceId), uniqueIndex("mallInvoiceIntents_merchant_key_unique").on(t.merchantIdentity, t.orderKey), check("mallInvoiceIntents_identity_check", sql`${t.orderKey} = 'MALL-' || ${t.orderId}::text AND length(trim(${t.merchantIdentity})) > 0 AND ${t.payloadHash} ~ '^[a-f0-9]{64}$' AND ${t.revision} > 0`), mallStateCheck("mallInvoiceIntents_state_check", t.state, ["PREPARED", "SENDING", "UNKNOWN", "CONFIRMED", "REJECTED", "NOT_SENT", "FINANCE_REQUIRED"])]);
 export type MallInvoiceIntent = typeof mallInvoiceIntents.$inferSelect;
 export type InsertMallInvoiceIntent = typeof mallInvoiceIntents.$inferInsert;
+
+// V402 additive models; migration is explicit and never run at application startup.
+export const packageClaimSubmissionReceipts = pgTable("package_claim_submission_receipts", {
+  packageId: integer("packageId").notNull().references(() => packages.id, { onDelete: "restrict" }),
+  userId: integer("userId").notNull().references(() => users.id, { onDelete: "restrict" }),
+  requestId: varchar("requestId", { length: 64 }).notNull(), payloadHash: varchar("payloadHash", { length: 64 }).notNull(),
+  resultRevision: integer("resultRevision").notNull(), submittedAt: timestamp("submittedAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => [primaryKey({ columns: [t.packageId, t.userId, t.requestId] }), check("v402_claim_receipt_check", sql`${t.resultRevision} >= 0 AND ${t.payloadHash} ~ '^[a-f0-9]{64}$' AND ${t.requestId} ~ '^[A-Za-z0-9_-]{8,64}$'`)]);
+
+export const mallWishlistItems = pgTable("mall_wishlist_items", {
+  id: serial("id").primaryKey(), userId: integer("userId").notNull().references(() => users.id, { onDelete: "cascade" }),
+  productId: integer("productId").notNull().references(() => mallProducts.id, { onDelete: "restrict" }),
+  preferredSkuId: integer("preferredSkuId").references(() => mallSkus.id, { onDelete: "set null" }),
+  preferredDeliveryMode: varchar("preferredDeliveryMode", { length: 16 }).$type<DeliveryMode>(),
+  savedProductName: varchar("savedProductName", { length: 256 }).notNull(), savedSkuLabel: varchar("savedSkuLabel", { length: 256 }), savedSkuCode: varchar("savedSkuCode", { length: 64 }),
+  savedWarehousePrice: mallMoney("savedWarehousePrice"), savedDirectPrice: mallMoney("savedDirectPrice"), savedPriceAt: timestamp("savedPriceAt", { withTimezone: true }), ...mallDates(),
+}, t => [uniqueIndex("v402_wishlist_user_product_unique").on(t.userId, t.productId), index("v402_wishlist_user_id_idx").on(t.userId, t.id.desc()),
+  check("v402_wishlist_identity_check", sql`${t.userId} > 0 AND ${t.productId} > 0 AND length(trim(${t.savedProductName})) > 0 AND (${t.preferredSkuId} IS NULL OR ${t.preferredSkuId} > 0) AND (${t.preferredDeliveryMode} IS NULL OR ${t.preferredDeliveryMode} IN ('WAREHOUSE','DIRECT_TW'))`),
+  check("v402_wishlist_price_check", sql`(${t.savedWarehousePrice} IS NULL OR ${t.savedWarehousePrice} BETWEEN 0 AND 999999999999.99) AND (${t.savedDirectPrice} IS NULL OR ${t.savedDirectPrice} BETWEEN 0 AND 999999999999.99) AND ((${t.savedWarehousePrice} IS NULL AND ${t.savedDirectPrice} IS NULL AND ${t.savedPriceAt} IS NULL) OR (${t.savedPriceAt} IS NOT NULL AND ${t.savedSkuCode} IS NOT NULL AND ${t.savedSkuLabel} IS NOT NULL))`),
+]);
+
+export const memberOnboardingProgress = pgTable("member_onboarding_progress", {
+  userId: integer("userId").primaryKey().references(() => users.id, { onDelete: "cascade" }), tutorialRevision: varchar("tutorialRevision", { length: 32 }).default("v402-1").notNull(),
+  status: varchar("status", { length: 16 }).default("not_started").notNull(), doneMask: integer("doneMask").default(0).notNull(), deferredMask: integer("deferredMask").default(0).notNull(),
+  firstPrealertRecordedAt: timestamp("firstPrealertRecordedAt", { withTimezone: true }), revision: integer("revision").default(1).notNull(), ...mallDates(),
+}, t => [check("v402_onboarding_check", sql`${t.revision} > 0 AND ${t.status} IN ('not_started','in_progress','paused','skipped','completed') AND ${t.doneMask} BETWEEN 0 AND 15 AND ${t.deferredMask} IN (0,4) AND (${t.doneMask} & ${t.deferredMask}) = 0 AND (${t.status} <> 'completed' OR (${t.doneMask} | ${t.deferredMask}) = 15) AND ((${t.doneMask} & 4) = 0 OR ${t.firstPrealertRecordedAt} IS NOT NULL)`)]);
+
+export const warehouseExceptionCases = pgTable("warehouse_exception_cases", {
+  id: serial("id").primaryKey(), packageId: integer("packageId").references(() => packages.id, { onDelete: "restrict" }), trackingNumber: varchar("trackingNumber", { length: 128 }), normalizedTracking: varchar("normalizedTracking", { length: 128 }).notNull(),
+  originalWarehouseId: integer("originalWarehouseId").references(() => warehouses.id, { onDelete: "restrict" }), observedWarehouseId: integer("observedWarehouseId").references(() => warehouses.id, { onDelete: "restrict" }), responsibleWarehouseId: integer("responsibleWarehouseId").references(() => warehouses.id, { onDelete: "restrict" }),
+  openedBy: integer("openedBy").notNull().references(() => users.id, { onDelete: "restrict" }), assigneeId: integer("assigneeId").references(() => users.id, { onDelete: "restrict" }),
+  category: varchar("category", { length: 32 }).notNull(), reason: text("reason").notNull(), status: varchar("status", { length: 16 }).default("OPEN").notNull(), revision: integer("revision").default(0).notNull(),
+  conclusion: text("conclusion"), resolvedAt: timestamp("resolvedAt", { withTimezone: true }), clientRequestId: varchar("clientRequestId", { length: 128 }).notNull(), requestHash: varchar("requestHash", { length: 64 }).notNull(), ...mallDates(),
+}, t => [uniqueIndex("v402_exception_request_unique").on(t.openedBy, t.clientRequestId), uniqueIndex("v402_exception_open_tracking_unique").on(t.normalizedTracking).where(sql`${t.status} <> 'RESOLVED'`), index("v402_exception_queue_idx").on(t.status, t.responsibleWarehouseId, t.createdAt, t.id),
+  check("v402_exception_case_check", sql`(${t.packageId} IS NOT NULL OR (${t.trackingNumber} IS NOT NULL AND length(trim(${t.trackingNumber})) > 0)) AND length(${t.normalizedTracking}) > 0 AND ${t.revision} >= 0 AND ${t.category} IN ('WRONG_WAREHOUSE','LABEL_MISMATCH','DAMAGED','MISSING','OTHER') AND length(trim(${t.reason})) > 0 AND ${t.status} IN ('OPEN','IN_PROGRESS','RESOLVED') AND ((${t.status} = 'RESOLVED' AND ${t.resolvedAt} IS NOT NULL AND ${t.conclusion} IS NOT NULL AND length(trim(${t.conclusion})) > 0) OR (${t.status} <> 'RESOLVED' AND ${t.resolvedAt} IS NULL AND ${t.conclusion} IS NULL)) AND ${t.requestHash} ~ '^[a-f0-9]{64}$'`),
+]);
+export const warehouseExceptionEvents = pgTable("warehouse_exception_events", {
+  id: serial("id").primaryKey(), caseId: integer("caseId").notNull().references(() => warehouseExceptionCases.id, { onDelete: "restrict" }), actorUserId: integer("actorUserId").notNull().references(() => users.id, { onDelete: "restrict" }),
+  eventType: varchar("eventType", { length: 32 }).notNull(), caseRevision: integer("caseRevision").notNull(), reason: text("reason").notNull(), details: text("details"), attachments: jsonb("attachments").$type<string[]>().default([]).notNull(),
+  clientRequestId: varchar("clientRequestId", { length: 128 }).notNull(), requestHash: varchar("requestHash", { length: 64 }).notNull(), createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => [uniqueIndex("v402_exception_event_request_unique").on(t.actorUserId, t.clientRequestId), uniqueIndex("v402_exception_event_revision_unique").on(t.caseId, t.caseRevision), index("v402_exception_event_case_idx").on(t.caseId, t.createdAt, t.id), check("v402_exception_event_check", sql`${t.caseRevision} >= 0 AND ${t.eventType} IN ('OPENED','COMMENT','EVIDENCE','HANDOFF','ACCEPT','RESOLVE') AND length(trim(${t.reason})) > 0 AND jsonb_typeof(${t.attachments}) = 'array' AND jsonb_array_length(${t.attachments}) <= 5 AND ${t.requestHash} ~ '^[a-f0-9]{64}$'`)]);
+
+export const paymentProofEvents = pgTable("payment_proof_events", {
+  id: serial("id").primaryKey(), shipmentId: integer("shipmentId").references(() => shipments.id, { onDelete: "restrict" }), mallPaymentId: integer("mallPaymentId").references(() => mallPayments.id, { onDelete: "restrict" }), bankTransferId: integer("bankTransferId").references(() => bankTransfers.id, { onDelete: "restrict" }),
+  eventType: varchar("eventType", { length: 24 }).notNull(), proofUrl: text("proofUrl"), originalSubmittedAt: timestamp("originalSubmittedAt", { withTimezone: true }), reasonCode: varchar("reasonCode", { length: 32 }), customerReason: varchar("customerReason", { length: 500 }),
+  actorUserId: integer("actorUserId").references(() => users.id, { onDelete: "set null" }), operationKey: varchar("operationKey", { length: 128 }).notNull(), requestHash: varchar("requestHash", { length: 64 }).notNull(), createdAt: timestamp("createdAt", { withTimezone: true }).defaultNow().notNull(),
+}, t => [uniqueIndex("v402_proof_shipment_key_unique").on(t.shipmentId, t.operationKey).where(sql`${t.shipmentId} IS NOT NULL`), uniqueIndex("v402_proof_mall_key_unique").on(t.mallPaymentId, t.operationKey).where(sql`${t.mallPaymentId} IS NOT NULL`), uniqueIndex("v402_proof_transfer_key_unique").on(t.bankTransferId, t.operationKey).where(sql`${t.bankTransferId} IS NOT NULL`),
+  index("v402_proof_shipment_history_idx").on(t.shipmentId, t.createdAt, t.id), index("v402_proof_mall_history_idx").on(t.mallPaymentId, t.createdAt, t.id), index("v402_proof_transfer_history_idx").on(t.bankTransferId, t.createdAt, t.id),
+  check("v402_proof_target_check", sql`num_nonnulls(${t.shipmentId}, ${t.mallPaymentId}, ${t.bankTransferId}) = 1 AND ${t.requestHash} ~ '^[a-f0-9]{64}$' AND ${t.eventType} IN ('SUBMITTED','REVIEW_STARTED','REJECTED','APPROVED','LEGACY_CAPTURE')`),
+  check("v402_proof_type_check", sql`(${t.eventType} <> 'SUBMITTED' OR (${t.proofUrl} IS NOT NULL AND ${t.proofUrl} ~ '^https://' AND ${t.originalSubmittedAt} IS NOT NULL)) AND (${t.eventType} <> 'REJECTED' OR (${t.reasonCode} IS NOT NULL AND ${t.customerReason} IS NOT NULL AND ${t.reasonCode} IN ('UNREADABLE','DETAIL_MISMATCH','AMOUNT_MISMATCH','ACCOUNT_MISMATCH','OTHER') AND length(trim(${t.customerReason})) BETWEEN 1 AND 500))`),
+]);
+
+export const operationReceipts = pgTable("operation_receipts", {
+  id: serial("id").primaryKey(), actorId: integer("actor_id").notNull().references(() => users.id, { onDelete: "restrict" }), operationKind: varchar("operation_kind", { length: 40 }).notNull(), operationKey: varchar("operation_key", { length: 128 }).notNull(),
+  requestHash: varchar("request_hash", { length: 64 }).notNull(), resourceIds: jsonb("resource_ids").$type<number[]>().notNull(), committedAt: timestamp("committed_at", { withTimezone: true }).defaultNow().notNull(),
+}, t => [uniqueIndex("v402_operation_actor_kind_key_unique").on(t.actorId, t.operationKind, t.operationKey), check("v402_operation_receipt_check", sql`${t.actorId} > 0 AND ${t.operationKind} IN ('package_create','package_batch_create','package_update') AND ${t.operationKey} ~ '^[A-Za-z0-9_-]{8,128}$' AND ${t.requestHash} ~ '^[a-f0-9]{64}$' AND jsonb_typeof(${t.resourceIds}) = 'array' AND jsonb_array_length(${t.resourceIds}) > 0 AND NOT jsonb_path_exists(${t.resourceIds}, '$[*] ? (@.type() != "number" || @ <= 0 || @ > 2147483647 || @.floor() != @)')`)]);

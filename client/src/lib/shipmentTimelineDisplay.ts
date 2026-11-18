@@ -1,3 +1,5 @@
+import { reliableInstant } from "@shared/shipmentFreshness";
+import { shipmentPublicReasonCopy, validateShipmentPublicReason } from "@shared/shipmentCustomerGuidance";
 export const LOGISTICS_STAGES = [
   { status: "PENDING", label: "倉庫待安排", icon: "warehouse" },
   { status: "OCEAN_EXPRESS", label: "海快待裝櫃", icon: "container" },
@@ -11,27 +13,24 @@ const labels: Record<string, string> = { PENDING_PAYMENT: "待付款", AWAITING_
 export function shipmentDisplayLabel(status: string, packingPending = false) { return packingPending ? "海快待打包核對" : labels[status] ?? "狀態更新中"; }
 export function shipmentDisplayIcon(status: string, packingPending = false): ShipmentDisplayIcon { return packingPending ? "warehouse" : LOGISTICS_STAGES.find(stage => stage.status === status)?.icon ?? "clock"; }
 export type TimelineDisplayInput = { status: string; statusEvents?: unknown; deliveredAt?: unknown; completedAt?: unknown; completion?: { deliveredAt?: unknown; completedAt?: unknown } | null };
-function timestamp(value: unknown): string | null {
-  if (!(typeof value === "string" || value instanceof Date)) return null;
-  const date = new Date(value); return Number.isFinite(date.getTime()) ? date.toISOString() : null;
-}
-export type CustomerShipmentEvent = { key: string; status: string; label: string; occurredAt: string; action: "STATUS_CHANGE" | "CONFIRM_COMPLETE" };
-/** Only explicit logistics actions count. Missing action, financial events and sort-derived completed flags are not evidence. */
+export type CustomerShipmentEvent = { key: string; status: string; label: string; occurredAt: string; action: "STATUS_CHANGE" | "CONFIRM_COMPLETE"; publicReason: string | null };
+const publicReason = (row: Record<string, unknown>) => { try { const code = validateShipmentPublicReason(row.publicReasonCode, String(row.status)); return code ? shipmentPublicReasonCopy[code] : null; } catch { return null; } };
+/** Only explicit logistics actions count. Financial events, missing action and sort-derived completion are never evidence. */
 export function shipmentTimelineDisplay(input: TimelineDisplayInput) {
   const events: CustomerShipmentEvent[] = [];
-  const deliveredAt = timestamp(input.deliveredAt) ?? timestamp(input.completion?.deliveredAt);
-  const completedAt = timestamp(input.completedAt) ?? timestamp(input.completion?.completedAt);
+  const deliveredAt = reliableInstant(input.deliveredAt) ?? reliableInstant(input.completion?.deliveredAt);
+  const completedAt = reliableInstant(input.completedAt) ?? reliableInstant(input.completion?.completedAt);
   const allowed = new Set<string>([...LOGISTICS_STAGES.map(stage => stage.status), "CANCELLED", "RETURNED"]);
-  if (Array.isArray(input.statusEvents)) for (const row of input.statusEvents) {
-    if (!row || typeof row !== "object") continue;
-    const at = timestamp(row.createdAt);
+  const rows: Record<string, unknown>[] = Array.isArray(input.statusEvents) ? input.statusEvents.filter(row => row && typeof row === "object") : [];
+  for (const row of rows) {
+    const at = reliableInstant(row.createdAt);
     if (!at || typeof row.status !== "string") continue;
-    if (row.action === "CONFIRM_COMPLETE" && row.status === "DELIVERED" && !completedAt) events.push({ key: `confirm-${at}`, status: row.status, label: "已確認收貨", occurredAt: at, action: row.action });
-    else if (row.action === "STATUS_CHANGE" && allowed.has(row.status) && !(row.status === "DELIVERED" && deliveredAt)) events.push({ key: `${row.status}-${at}`, status: row.status, label: labels[row.status], occurredAt: at, action: row.action });
+    if (row.action === "CONFIRM_COMPLETE" && row.status === "DELIVERED" && !completedAt) events.push({ key: `confirm-${row.id ?? at}`, status: row.status, label: "已確認收貨", occurredAt: at, action: row.action, publicReason: null });
+    else if (row.action === "STATUS_CHANGE" && allowed.has(row.status) && !(row.status === "DELIVERED" && deliveredAt)) events.push({ key: `${row.status}-${row.id ?? at}`, status: row.status, label: labels[row.status], occurredAt: at, action: row.action, publicReason: publicReason(row) });
   }
-  if (deliveredAt) events.push({ key: `delivered-${deliveredAt}`, status: "DELIVERED", label: "已送達", occurredAt: deliveredAt, action: "STATUS_CHANGE" });
-  if (completedAt) events.push({ key: `confirm-${completedAt}`, status: "DELIVERED", label: "已確認收貨", occurredAt: completedAt, action: "CONFIRM_COMPLETE" });
-  events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+  if (deliveredAt) { const actual = rows.find(row => row.status === "DELIVERED" && row.action === "STATUS_CHANGE" && reliableInstant(row.createdAt) === deliveredAt); events.push({ key: `delivered-${deliveredAt}`, status: "DELIVERED", label: "已送達", occurredAt: deliveredAt, action: "STATUS_CHANGE", publicReason: actual ? publicReason(actual) : null }); }
+  if (completedAt) events.push({ key: `confirm-${completedAt}`, status: "DELIVERED", label: "已確認收貨", occurredAt: completedAt, action: "CONFIRM_COMPLETE", publicReason: null });
+  events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.key.localeCompare(b.key));
   const unique = events.filter((event, index) => events.findIndex(other => other.action === event.action && other.status === event.status && (event.status === "DELIVERED" || other.occurredAt === event.occurredAt)) === index);
   return { events: unique, stages: LOGISTICS_STAGES.map(stage => ({ ...stage, current: stage.status === input.status, recorded: unique.some(event => event.action === "STATUS_CHANGE" && event.status === stage.status) })) };
 }

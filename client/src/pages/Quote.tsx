@@ -10,7 +10,7 @@ import {
   Calculator, ArrowLeft, Plus, Trash2, Package, CheckCircle2,
   AlertTriangle, MapPin, Info, Loader2,
 } from "lucide-react";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useRef } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -24,7 +24,11 @@ import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
 import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
 import { MeasurementGuide } from "@/components/MeasurementGuide";
 import { furnitureCostBasis, furnitureVolumeLine } from "@/lib/seaRateDisplay";
+import { FeeSummary, FeeDocumentMeta, estimateFeeDocument, estimateFeeSummary } from "@/lib/v402WS/components";
+import { generateQuotePdf } from "@/lib/generateQuotePdf";
+import { safeOperationError } from "@/lib/v402WS/state";
 import { BRAND_PALETTE as brand } from "@shared/brandVisuals";
+import type { CustomerFeeSummary } from "@shared/customerFeeSummary";
 
 interface ItemData {
   id: number;
@@ -61,6 +65,8 @@ export default function Quote() {
   type QuoteSnapshot = CalculatorOutputs["calculateSea"] & { deliverySnapshot: { label: string; fee: number } };
   const quote = useQuoteSnapshot<QuoteSnapshot>(JSON.stringify([items, packedUnits, manualSelectionId, deliveryDecision, config]));
   const calcResult = quote.result;
+  const pdfLock = useRef(false); const [exporting, setExporting] = useState(false);
+  const exportFurniture = async () => { if (pdfLock.current || !calcResult || !quote.isResultCurrent()) return; pdfLock.current = true; setExporting(true); try { await generateQuotePdf({ result: calcResult.calculationResult, rules: calcResult.rulesApplied, quoteId: calcResult.quoteId, feeDocument: calcResult.feeDocument, customerFeeSummary: calcResult.customerFeeSummary, isCurrent: quote.isResultCurrent }); } catch { if (quote.isResultCurrent()) toast.error("PDF 產生失敗，請稍後再試。"); } finally { pdfLock.current = false; setExporting(false); } };
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
@@ -132,7 +138,7 @@ export default function Quote() {
         }, 100);
       }
     } catch (err: any) {
-      if (quote.isCurrent(token)) toast.error(err.message || "計算失敗，請檢查輸入");
+      if (quote.isCurrent(token)) toast.error(safeOperationError(err));
     } finally {
       quote.finish(token);
     }
@@ -252,7 +258,7 @@ export default function Quote() {
             {calcResult?.calculationResult && (
               <div id="quote-results">
                 <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（手動確認），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
-                {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? <SeaExpressQuoteResults result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} /> : <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} />}
+                {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? <SeaExpressQuoteResults result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} /> : <><FeeDocumentMeta meta={calcResult.feeDocument ?? estimateFeeDocument(calcResult.quoteId, null)} /><Button variant="outline" disabled={exporting} onClick={() => { void exportFurniture(); }}>匯出家具預估 PDF</Button><ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} summary={calcResult.customerFeeSummary} /></>}
               </div>
             )}
           </>
@@ -372,7 +378,7 @@ function ItemInput({ item, index, categories, onUpdate, onRemove, canRemove }: {
 }
 
 // ─── Results Display ───
-function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
+export function ResultsDisplay({ result, rules, summary }: { result: any; rules: any; summary?: CustomerFeeSummary }) {
   const { t } = useLanguage();
   if (!result) return null;
   const items = result.allItemsData || [];
@@ -445,39 +451,7 @@ function ResultsDisplay({ result, rules }: { result: any; rules: any }) {
       <Card className="border-primary/30 bg-gradient-to-br from-primary/5 to-background">
         <CardContent className="p-5 space-y-3">
           <h4 className="font-bold text-base flex items-center gap-2">費用總結</h4>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between"><span>基本運費加總</span><span className="font-semibold">${result.initialSeaFreightCost?.toLocaleString()}</span></div>
-            {result.finalSeaFreightCost > result.initialSeaFreightCost && (
-              <div className="flex justify-between text-green-600 bg-green-50 dark:bg-green-900/20 rounded px-2 py-1">
-                <span>未達低消，以低消計</span><span className="font-semibold">${rules?.MINIMUM_CHARGE?.toLocaleString()}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span>偏遠地區費 (${result.remoteAreaRate}/方)</span>
-              <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
-            </div>
-            {result.totalOverweightFee > 0 && (
-              <div className="flex justify-between text-amber-600">
-                <span>超重附加費</span><span className="font-semibold">+${result.totalOverweightFee?.toLocaleString()}</span>
-              </div>
-            )}
-            {result.totalOversizedFee > 0 && (
-              <div className="flex justify-between text-amber-600">
-                <span>超長附加費{result.oversizedTier ? `（最長邊 ≥ ${result.oversizedTier.threshold}cm）` : ""}</span><span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
-              </div>
-            )}
-            {result.isDiscounted && (
-              <div className="flex justify-between text-green-600">
-                <span>會員折扣 ({result.userLevel})</span><span className="font-semibold">-${result.totalSaved?.toLocaleString()}</span>
-              </div>
-            )}
-          </div>
-          <div className="border-t pt-3 mt-3">
-            <div className="text-center">
-              <div className="text-xs text-muted-foreground mb-1">預估總運費 (台幣)</div>
-              <div className="text-3xl font-bold text-primary">NT$ {result.finalTotal?.toLocaleString()}</div>
-            </div>
-          </div>
+          <FeeSummary summary={summary ?? estimateFeeSummary(result)} />
           {result.hasAnyOverweightItem && (
             <div className="bg-destructive/10 border border-destructive/30 text-destructive text-xs rounded-md p-3 text-center font-semibold">
               該貨物超重(單件&gt;={rules?.OVERWEIGHT_LIMIT}kg)，請客戶於台灣端自行安排堆高機。

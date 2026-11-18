@@ -11,9 +11,11 @@ import { Settings, Loader2, Save, Building2, Warehouse, Landmark, Megaphone, Sho
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ImageUpload } from "@/components/ImageUpload";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { announcementPlainText, normalizeHomeAnnouncement, parseAnnouncementDocument, validateHomeAnnouncementSetting, type HomeAnnouncementSetting, type AnnouncementBlock, type AnnouncementRun } from "@shared/homeAnnouncement";
+import { useWHSession } from "@/lib/v402WH/useWHRead";
+import { createWHAnnouncementSaveController } from "@/lib/v402WH/announcementSave";
 import { HomeAnnouncementContent } from "@/components/HomeAnnouncement";
 
 export default function AdminSettings() {
@@ -68,6 +70,24 @@ function AdminSettingsContent() {
   });
 
   const [announcement, setAnnouncement] = useState<HomeAnnouncementSetting>(emptyAnnouncementEditor());
+  const announcementScope = useWHSession();
+  const announcementController = useMemo(() => createWHAnnouncementSaveController(), [announcementScope.epoch]);
+  const [announcementMessage, setAnnouncementMessage] = useState("");
+  const [checkedAnnouncement, setCheckedAnnouncement] = useState<ReturnType<typeof normalizeHomeAnnouncement>>(null);
+  const [, redrawAnnouncement] = useState(0);
+  useEffect(() => { setAnnouncementMessage(""); setCheckedAnnouncement(null); return () => announcementController.invalidate(); }, [announcementController]);
+  const saveAnnouncement = async () => {
+    const promise = announcementController.save(announcement, value => utils.client.admin.settings.upsert.mutate({ key: "announcement", value, category: "display" }));
+    redrawAnnouncement(n => n + 1);
+    const result = await promise;
+    if (result === "ignored") return;
+    setAnnouncementMessage(result === "saved" ? "公告已保存。" : result === "invalid" ? "公告內容或日期無效，請核對後再試。" : "尚未確認公告保存結果，請先讀取目前公告核對，勿重複送出。");
+    redrawAnnouncement(n => n + 1);
+  };
+  const confirmAnnouncement = async () => {
+    const ok = await announcementController.confirm(async () => { const stored = await utils.client.admin.settings.get.query({ key: "announcement" }); if (announcementController.isCurrent()) setCheckedAnnouncement(normalizeHomeAnnouncement(stored?.value)); });
+    if (ok) { setAnnouncementMessage("已取得目前公告，可保留草稿核對後再明確保存；不代表先前操作已確認成功。"); redrawAnnouncement(n => n + 1); }
+  };
 
   const [procurementConfig, setProcurementConfig] = useState({
     exchangeRate: 4.65,
@@ -318,8 +338,11 @@ function AdminSettingsContent() {
                 <Label>{announcement.enabled ? "公告已啟用" : "公告已停用"}</Label>
               </div>
               <AnnouncementEditor value={announcement} onChange={setAnnouncement} />
+              <p role="status" aria-live="polite">{announcementMessage}</p>
+              {checkedAnnouncement && <aside aria-label="目前公告核對預覽" className="rounded-xl border p-3"><h3>目前已讀取公告（草稿保留在上方）</h3><HomeAnnouncementContent announcement={checkedAnnouncement} /></aside>}
+              {announcementController.state === "unknown" && <Button variant="outline" onClick={() => void confirmAnnouncement()}>核對目前公告</Button>}
               <div className="flex justify-end">
-                <Button onClick={() => { try { saveSection("announcement", validateHomeAnnouncementSetting(announcement), "display"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "公告格式不支援"); } }} disabled={upsertMutation.isPending} className="gap-2">
+                <Button onClick={() => void saveAnnouncement()} disabled={announcementController.state !== "idle"} className="gap-2">
                   {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存公告設定
                 </Button>
               </div>
@@ -2047,12 +2070,16 @@ function PaymentApiSettingsTab() {
 function emptyAnnouncementEditor(): HomeAnnouncementSetting {
   return { enabled: false, text: "", color: "info", imageUrl: "", schemaVersion: 2, title: "", summary: "", body: [], imageAlt: "", imageCaption: "", imageFallbackText: "" };
 }
-function toAnnouncementEditor(raw: any): HomeAnnouncementSetting {
-  if (raw?.schemaVersion === 2) { try { return validateHomeAnnouncementSetting(raw); } catch { toast.error("公告格式無法編輯，請確認原內容後重新輸入。"); } }
+export function toAnnouncementEditor(raw: any): HomeAnnouncementSetting {
+  try {
+    const valid = validateHomeAnnouncementSetting(raw);
+    if (valid.schemaVersion === 2) return valid;
+    return { ...emptyAnnouncementEditor(), ...valid, body: valid.text ? [{ type: "paragraph", runs: [{ text: valid.text, size: 18, bold: false, color: "neutral" }] }] : [], imageAlt: valid.imageUrl ? "服務公告圖片" : "", imageFallbackText: valid.imageUrl ? "圖片暫時無法顯示，請聯絡客服取得完整公告資訊。" : "" };
+  } catch { toast.error("公告格式無法編輯，請確認原內容後重新輸入。"); }
   return { ...emptyAnnouncementEditor(), enabled: raw?.enabled === true, text: typeof raw?.text === "string" ? raw.text : "", color: ["info", "warning", "success", "error"].includes(raw?.color) ? raw.color : "info", imageUrl: typeof raw?.imageUrl === "string" ? raw.imageUrl : "", body: raw?.text ? [{ type: "paragraph", runs: [{ text: raw.text, size: 18, bold: false, color: "neutral" }] }] : [], imageAlt: raw?.imageUrl ? "服務公告圖片" : "", imageFallbackText: raw?.imageUrl ? "圖片暫時無法顯示，請聯絡客服取得完整公告資訊。" : "" };
 }
 const blankRun = (): AnnouncementRun => ({ text: "", size: 18, bold: false, color: "neutral" });
-function AnnouncementEditor({ value, onChange }: { value: HomeAnnouncementSetting; onChange: (value: HomeAnnouncementSetting) => void }) {
+export function AnnouncementEditor({ value, onChange }: { value: HomeAnnouncementSetting; onChange: (value: HomeAnnouncementSetting) => void }) {
   const [selected, setSelected] = useState({ block: 0, item: 0, run: 0 });
   const update = (patch: Partial<HomeAnnouncementSetting>) => {
     const next = { ...value, ...patch };
@@ -2077,7 +2104,7 @@ function AnnouncementEditor({ value, onChange }: { value: HomeAnnouncementSettin
   try {
     const valid = validateHomeAnnouncementSetting({ ...value, enabled: false });
     const doc = parseAnnouncementDocument(valid);
-    preview = { text: valid.text, tone: valid.color, imageUrl: valid.imageUrl || undefined, version: "admin-preview", rich: doc };
+    preview = { importance: valid.importance, actionKind: valid.actionKind, startsAt: valid.startsAt, endsAt: valid.endsAt, text: valid.text, tone: valid.color, imageUrl: valid.imageUrl || undefined, version: "admin-preview", rich: doc };
   } catch (cause) { validation = cause instanceof Error ? cause.message : "請檢查公告內容"; }
   return <div className="space-y-4 rounded-xl border p-4">
     <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="公告文字工具列">
@@ -2087,6 +2114,11 @@ function AnnouncementEditor({ value, onChange }: { value: HomeAnnouncementSettin
       <label className="text-sm">文字顏色 <select aria-label="公告文字顏色" disabled={!activeRun} value={activeRun?.color ?? "neutral"} onChange={event => changeRun({ color: event.target.value as AnnouncementRun["color"] })} className="rounded border p-2"><option value="neutral">中性深色</option><option value="blue">品牌藍</option><option value="red">提醒紅</option></select></label>
     </div>
     <p className="text-xs text-muted-foreground">先選取下方文字區塊，再調整字級、粗體或顏色。樣式模板只調整外觀，不會新增或改寫營運內容。全文與圖片說明合計最多 2,500 字。</p>
+    <SettingField label="公告重要性"><select aria-label="公告重要性" className="min-h-12 rounded border p-2" value={value.importance ?? "general"} onChange={event => { const importance = event.target.value as "general" | "important" | "action"; update({ importance, actionKind: importance === "action" ? value.actionKind === "support" ? "support" : "service_info" : "none" }); }}><option value="general">一般公告</option><option value="important">重要公告</option><option value="action">需採取行動</option></select></SettingField>
+    {value.importance === "action" && <SettingField label="公告操作"><select aria-label="公告操作" className="min-h-12 rounded border p-2" value={value.actionKind ?? "service_info"} onChange={event => update({ actionKind: event.target.value as "service_info" | "support" })}><option value="service_info">查看服務說明</option><option value="support">聯絡客服</option></select></SettingField>}
+    <p className="text-sm">關閉僅表示本次不顯示，不建立會員確認紀錄、不阻擋其他功能。</p>
+    <SettingField label="開始時間（台北時間，選填）"><input aria-label="公告開始時間" type="datetime-local" className="min-h-12 rounded border p-2" value={value.startsAt ? new Date(Date.parse(value.startsAt) + 8 * 60 * 60 * 1000).toISOString().slice(0, 16) : ""} onChange={event => update({ startsAt: event.target.value ? `${event.target.value}:00+08:00` : null })} /></SettingField>
+    <SettingField label="結束時間（台北時間，選填）"><input aria-label="公告結束時間" type="datetime-local" className="min-h-12 rounded border p-2" value={value.endsAt ? new Date(Date.parse(value.endsAt) + 8 * 60 * 60 * 1000).toISOString().slice(0, 16) : ""} onChange={event => update({ endsAt: event.target.value ? `${event.target.value}:00+08:00` : null })} /></SettingField>
     <SettingField label="公告標題"><Input value={value.title ?? ""} onChange={event => update({ title: event.target.value })} maxLength={120} /></SettingField>
     <SettingField label="短摘要" description="首頁與彈窗先顯示摘要；完整正文仍可閱讀。"><Textarea value={value.summary ?? ""} onChange={event => update({ summary: event.target.value })} maxLength={300} rows={2} /></SettingField>
     <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => addBlock("paragraph")}>新增段落</Button><Button type="button" variant="outline" onClick={() => addBlock("bullet")}>新增條列</Button><Button type="button" variant="outline" onClick={() => addBlock("important")}>新增重點</Button></div>

@@ -7,6 +7,10 @@ import { z } from "zod";
 import * as rules from "../shared/homeAnnouncement";
 import * as service from "./services/homeAnnouncement";
 import * as pricing from "./services/pricing";
+import * as fees from "../shared/customerFeeSummary";
+import * as doc from "../shared/customerFeeDocument";
+import * as customerRules from "./services/customerPricingRules";
+import * as proof from "../shared/paymentProof";
 import * as remote from "../shared/remoteDeliveryConfig";
 const io = vi.hoisted(() => ({ getSettingByKey: vi.fn(), upsertSetting: vi.fn(), createActivityLog: vi.fn(), getUserPermissions: vi.fn() }));
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => new Proxy(io, { get(target, key) { if (key in target) return Reflect.get(target, key); if (key === "then") return undefined; return () => { throw new Error(`ANN_DB_UNMOCKED:${String(key)}`); }; } }));
@@ -26,6 +30,8 @@ function actualRouter() {
   const empty = trpc.router({});
   const db = new Proxy(io, { get: (target, key) => key === "then" ? undefined : Reflect.get(target, key) ?? forbidden });
   const admin = load("server/routers/admin/index.ts", {
+    "../adminReconciliation": { adminReconciliationRouter: empty }, "../warehouses": { warehouseExceptionsRouter: empty }, "../../../shared/paymentProof": proof,
+    "../../services/transferProofOperations": inert, "../../services/lineDiagnostics": { lineLogInput: z.any(), lineOutboxInput: z.any(), listSafeLinePushLogs: forbidden, listSafeLineOutbox: forbidden }, "../../services/shipmentFreshness": inert, "../../services/mallCore": inert, "../../services/v402CFReads": { transferReceiptInput: z.any(), claimUpdateReceiptInput: z.any(), enrichTransferReviews: forbidden, readTransferReceipt: forbidden, claimUpdateReceipt: forbidden },
     zod: { z }, "@trpc/server": require("@trpc/server"), "../../_core/trpc": trpc, "../../db": db,
     "./users": { usersRouter: empty }, "./packages": { packagesRouter: empty }, "./shipments": { shipmentsRouter: empty }, "./line": { lineBroadcastRouter: empty }, "./dataOps": { dataOpsRouter: empty }, "./finance": { financeRouter: { invoices: empty }, updateSeaFinancePayment: forbidden, autoInvoiceSeaFinancePayment: forbidden },
     "../../services/seaExpressFinancialGuard": inert, "../../services/clientFeatureFlags": { mergeClientFeatureConfig: forbidden }, "../../services/remoteDeliverySettings": { assertUnifiedRemoteSettingsWrite: (key: string) => { if (key !== "announcement" && key !== "unrelated") forbidden(); } }, "../../services/homeAnnouncement": service,
@@ -37,6 +43,7 @@ function actualRouter() {
   const calculator = load("server/routers/calculator.ts", {
     zod: { z }, "@trpc/server": require("@trpc/server"), "../_core/trpc": trpc, "../db": db, "@shared/remoteAreaDetector": inert, "@shared/remoteDeliveryConfig": remote,
     "../services/remoteDeliverySettings": { loadRemoteDeliverySettings: vi.fn(async () => remote.normalizeRemoteDeliveryConfig({ zones: [] })), saveRemoteDeliverySettings: forbidden, remoteDeliveryUpdateSchema: z.any() }, "../services/pricing": pricing,
+    "../../shared/customerFeeSummary": fees, "../../shared/customerFeeDocument": doc, "../services/customerPricingRules": customerRules,
     "../services/homeAnnouncement": service, "../services/remoteDeliverySelection": { remoteDeliverySelectionSchema: z.any(), resolveRemoteDeliverySelectionRate: forbidden },
   }).calculatorRouter;
   const imports: Record<string, unknown> = { "./_core/trpc": trpc, "./routers/admin": { adminRouter: admin }, "./routers/public": { publicRouter }, "./routers/calculator": { calculatorRouter: calculator } };

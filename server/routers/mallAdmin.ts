@@ -11,14 +11,21 @@ import { saveSettings, issueMallInvoice } from "../services/mallInvoice";
 import { mallProductAdminProcedures } from "./mallProductAdmin";
 import * as pricing from "../services/mallPricing";
 import { updateItemProgress } from "../services/mallProcurementProgress";
+import { itemProgressResult } from "../services/mallItemProgressResult";
+import { z } from "zod";
+import { proofKeySchema } from "../../shared/paymentProof";
+import { paymentProofReceipt } from "../services/paymentProofReceipt";
 export const mallAdminRouter = router({
   ...mallProductAdminProcedures,
+  reviewReceipt: adminProcedure.input(z.object({paymentId:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input})=>paymentProofReceipt(ctx.user.id,{kind:"MALL_PAYMENT",id:input.paymentId},input.key,true)),
   promotions: adminProcedure.input(mallAdminInputs.promotions)
     .query(({ ctx, input }) => pricing.promotions(ctx.user.id, input)),
   savePromotion: adminProcedure.input(mallAdminInputs.savePromotion)
     .mutation(({ ctx, input }) => pricing.savePromotion(ctx.user.id, input)),
   updateItemProgress: adminProcedure.input(mallAdminInputs.updateItemProgress)
     .mutation(({ ctx, input }) => updateItemProgress(ctx.user.id, input)),
+  itemProgressResult: adminProcedure.input(mallAdminInputs.updateItemProgress)
+    .query(({ ctx, input }) => itemProgressResult(ctx.user.id, input)),
   products: adminProcedure
     .input(mallAdminInputs.products)
     .query(({ input }) => query.listProducts(input, true)),

@@ -1,3 +1,4 @@
+import * as RWFHelper from "./RWFH-test-helper";
 import React, { act } from "react";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -14,6 +15,7 @@ const module = { exports: {} as any };
 const bridgeRequire = (id: string): any => {
   if (id === "../client/src/lib/packageQuickFilter") return filter;
   if (id === "../client/src/lib/statusMaps") return { PACKAGE_STATUS_MAP };
+  if (id === "./RWFH-test-helper") return RWFHelper;
   if (id === "vitest") return vitest;
   if (["react", "node:module", "node:fs", "node:vm", "typescript", "react-dom/client", "@tanstack/react-query"].includes(id)) return require(id);
   throw new Error(`V401_P1_HARNESS_IMPORT_FORBIDDEN:${id}`);

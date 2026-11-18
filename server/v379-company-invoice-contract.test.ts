@@ -36,7 +36,11 @@ describe("V379：企業發票資料跨平台契約", () => {
     expect(shipmentCreate).toContain("自然人請維持未勾選，會以個人電子發票開立。");
     expect(shipmentCreate).toContain("taxId: normalizedTaxId || undefined, invoiceTitle: normalizedInvoiceTitle || undefined");
     expect(shipmentCreate).toContain("儲存為預設企業發票資料");
-    expect(recipients).toContain("recipientTaxId: item.taxId || \"\"");
+    expect(recipients).toContain('params: {recipientId: String(item.id)}');
+    expect(shipmentCreate).toContain('recipients.find(row => row.id === Number(params.recipientId))');
+    expect(shipmentCreate).toContain('setTaxId(recipient.taxId ?? "")');
+    expect(shipmentCreate).toContain('setInvoiceTitle(recipient.invoiceTitle ?? "")');
+    expect(shipmentCreate).toContain(String.raw`setCompanyInvoice(/^\d{8}$/.test(recipient.taxId ?? "") && !!recipient.invoiceTitle)`);
     expect(profile).toContain("企業發票預設資料（自然人免填）");
   });
 

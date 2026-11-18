@@ -2,6 +2,10 @@ import jsPDF from "jspdf";
 import QRCode from "qrcode";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
 import { isFinalPackedSeaExpressResult, seaExpressResultLines } from "@/lib/seaExpressQuoteUi";
+import type { CustomerFeeDocumentMeta } from "@shared/customerFeeDocument";
+import type { CustomerFeeSummary } from "@shared/customerFeeSummary";
+import { estimateFeeDocument, estimateFeeSummary, feeDocumentLines } from "@/lib/v402WS/components";
+import { moneyText } from "@/lib/v402WS/state";
 import { furnitureCostBasis, furnitureVolumeLine } from "@/lib/seaRateDisplay";
 
 // Load Noto Sans TC font for Chinese support
@@ -68,12 +72,18 @@ interface QuotePdfOptions {
   result: any;
   rules: any;
   quoteId?: number;
+  feeDocument?: CustomerFeeDocumentMeta;
+  customerFeeSummary?: CustomerFeeSummary;
   /** Form edits or unmount during font/assets loading invalidate this export. */
   isCurrent?: () => boolean;
 }
 
-export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () => true }: QuotePdfOptions) {
+export async function generateQuotePdf({ result, rules, quoteId, feeDocument, customerFeeSummary, isCurrent = () => true }: QuotePdfOptions) {
   if (!isCurrent()) return;
+  const exportedAt = new Date();
+  const meta = feeDocument ?? estimateFeeDocument(quoteId ?? 0, null);
+  const summary = customerFeeSummary ?? estimateFeeSummary(result);
+  const documentLines = feeDocumentLines(meta, exportedAt);
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   await loadChineseFont(doc);
   if (!isCurrent()) return;
@@ -92,7 +102,7 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
   let y = margin;
 
   const setFont = (size: number, style: "normal" | "bold" = "normal") => {
-    doc.setFont("NotoSansTC", style === "bold" ? "normal" : "normal");
+    doc.setFont(fontLoaded ? "NotoSansTC" : "helvetica", "normal");
     doc.setFontSize(size);
   };
 
@@ -136,25 +146,14 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
   // Quote info on the right
   setFont(9);
   doc.setTextColor("#64748b");
-  const dateStr = new Date().toLocaleDateString("zh-TW", {
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit",
-  });
-  doc.text(`報價日期：${dateStr}`, pageWidth - margin, y + 10, { align: "right" });
-  if (quoteId) {
-    doc.text(`報價編號：#${quoteId}`, pageWidth - margin, y + 16, { align: "right" });
-  }
-  if (result.userLevelName) {
-    doc.text(`會員等級：${result.userLevelName}`, pageWidth - margin, y + 22, { align: "right" });
-  }
-
-  y = 52;
+  for (let i = 0; i < documentLines.length; i++) { doc.text(documentLines[i], pageWidth - margin, y + 7 + i * 5, { align: "right" }); }
+  y = 64;
 
   // V398 final-pack snapshots only. Legacy furniture/historical PDF path below is unchanged.
   if (isFinalPackedSeaExpressResult(result)) {
     setFont(10);
     doc.setTextColor("#374151");
-    for (const paragraph of [...seaExpressResultLines(result), REMOTE_DELIVERY_DISCLAIMER, "本報價僅供預估，不是正式付款依據；實際費用須由倉庫與客服核對最後打包外箱、整包重量及適用費率。", `報價產生時間：${dateStr}`]) {
+    for (const paragraph of [...seaExpressResultLines(result).filter(line => !line.startsWith("基本運費加總") && !line.startsWith("預估總運費")), ...summary.rows.map(row => `${row.label}：${moneyText(row.amount)}`), `預估合計：${moneyText(summary.total)}`, summary.notice, REMOTE_DELIVERY_DISCLAIMER, "本報價僅供預估，不是正式付款依據；實際費用須由倉庫與客服核對最後打包外箱、整包重量及適用費率。", `文件產生日期：${documentLines[documentLines.length - 1].replace("文件產生日期：", "")}`]) {
       const lines: string[] = doc.splitTextToSize(paragraph, contentWidth - 6);
       for (const line of lines) {
         checkPageBreak(6);
@@ -295,71 +294,9 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
   drawLine(y);
   y += 4;
 
-  doc.text("基本運費加總", margin + 3, y);
-  doc.text(`NT$ ${result.initialSeaFreightCost?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
-  y += 5;
-
-  if (result.finalSeaFreightCost > result.initialSeaFreightCost) {
-    doc.setTextColor("#d97706");
-    doc.text(`未達單筆低消 (NT$${result.minimumCharge?.toLocaleString()})，以低消計`, margin + 3, y);
-    doc.text(`NT$ ${result.minimumCharge?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
-    y += 5;
-    doc.setTextColor("#374151");
-  }
-
-  if (result.remoteFee > 0) {
-    doc.text(`偏遠地區派送費 ($${result.remoteAreaRate}/CBM x ${result.totalCbm?.toFixed(2)} CBM)`, margin + 3, y);
-    doc.text(`+NT$ ${result.remoteFee?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
-    y += 5;
-  }
-
-  if (result.totalOverweightFee > 0) {
-    doc.setTextColor("#ea580c");
-    doc.text(`超重費（單件 ≥ ${result.overweightLimit}kg，整單收一次）`, margin + 3, y);
-    doc.text(`+NT$ ${result.totalOverweightFee?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
-    y += 5;
-    doc.setTextColor("#374151");
-  }
-
-  if (result.totalOversizedFee > 0) {
-    doc.setTextColor("#dc2626");
-    doc.text(`超長費（任一邊 ≥ ${result.oversizedLimit}cm，整單收一次）`, margin + 3, y);
-    doc.text(`+NT$ ${result.totalOversizedFee?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
-    y += 5;
-    doc.setTextColor("#374151");
-  }
-
-  if (result.isDiscounted) {
-    doc.setTextColor("#059669");
-    doc.text(`會員折扣 (${result.userLevelName}，${Math.round((1 - result.discountRate) * 100)}% off)`, margin + 3, y);
-    doc.text(`-NT$ ${result.totalSaved?.toLocaleString()}`, pageWidth - margin - 3, y, { align: "right" });
-    y += 5;
-    doc.setTextColor("#374151");
-  }
-
-  // Final total
-  drawLine(y, "#2563eb");
-  y += 6;
-
-  // Formula line
-  setFont(8);
-  doc.setTextColor("#6b7280");
-  const formulaParts = [];
-  if (result.finalSeaFreightCost > result.initialSeaFreightCost) {
-    formulaParts.push(`低消 $${result.minimumCharge?.toLocaleString()}`);
-  } else {
-    formulaParts.push(`運費 $${result.initialSeaFreightCost?.toLocaleString()}`);
-  }
-  if (result.remoteFee > 0) formulaParts.push(`派送費 $${result.remoteFee?.toLocaleString()}`);
-  if (result.totalOverweightFee > 0) formulaParts.push(`超重費 $${result.totalOverweightFee?.toLocaleString()}`);
-  if (result.totalOversizedFee > 0) formulaParts.push(`超長費 $${result.totalOversizedFee?.toLocaleString()}`);
-  doc.text(formulaParts.join(" + ") + ` = NT$ ${result.finalTotal?.toLocaleString()}`, pageWidth / 2, y, { align: "center" });
-  y += 6;
-
-  setFont(14);
-  doc.setTextColor("#2563eb");
-  doc.text(`預估總運費：NT$ ${result.finalTotal?.toLocaleString()}`, pageWidth / 2, y, { align: "center" });
-  y += 8;
+  for (const row of summary.rows) { checkPageBreak(8); doc.text(row.label, margin + 3, y); doc.text(moneyText(row.amount), pageWidth - margin - 3, y, { align: "right" }); y += 6; }
+  checkPageBreak(20); drawLine(y); y += 7; setFont(13); doc.text(`預估合計：${moneyText(summary.total)}`, pageWidth / 2, y, { align: "center" }); y += 8;
+  setFont(9); const noticeLines = doc.splitTextToSize(summary.notice, contentWidth - 6); doc.text(noticeLines, margin + 3, y); y += noticeLines.length * 5;
 
   if (result.hasAnyOverweightItem) {
     setFont(9);
@@ -398,11 +335,11 @@ export async function generateQuotePdf({ result, rules, quoteId, isCurrent = () 
   // Footer text (left side, next to QR)
   setFont(8);
   doc.setTextColor("#64748b");
-  doc.text("此報價單僅供參考，實際費用以出貨時的費率為準。", footerTextX, y);
+  doc.text("僅供預估，不是付款保證；正式費用依實際核對結果。", footerTextX, y);
   y += 4;
   doc.text("小跑豬家具專線 — 專業海運傢俱集運服務", footerTextX, y);
   y += 4;
-  doc.text(`報價產生時間：${dateStr}`, footerTextX, y);
+  doc.text(`文件產生日期：${documentLines[documentLines.length - 1].replace("文件產生日期：", "")}`, footerTextX, y);
   y += 6;
 
   // QR code label

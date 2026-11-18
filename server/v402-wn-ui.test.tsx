@@ -1,0 +1,70 @@
+import React from 'react';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { createW0Fixture } from '/home/ubuntu/reports/v402/tests/W0/source-fixture';
+const h = vi.hoisted(() => ({ fixture: null as any, account: { id: 11 } as any, api: null as any, counts: null as any, navigate: vi.fn() }));
+vi.mock('react', async original => ({ ...await original<typeof import('react')>(), useState: (v: unknown) => h.fixture.useState(v), useRef: (v: unknown) => h.fixture.useRef(v), useEffect: (effect: any, deps: any) => h.fixture.useEffect(effect, deps), useSyncExternalStore: (_s: any, get: any) => get() }));
+vi.mock('../client/src/_core/hooks/useAuth', () => ({ useAuth: () => ({ user: h.account, sessionScope: getWebSession() }) }));
+vi.mock('../client/src/components/UserDashboardLayout', () => ({ default: (props: any) => <div {...props} /> }));
+vi.mock('../client/src/components/ui/button', () => ({ Button: (props: any) => <button {...props} disabled={props.disabled || props.busy} /> }));
+vi.mock('../client/src/components/ui/card', () => ({ Card: (props: any) => <article {...props} />, CardContent: (props: any) => <div {...props} /> }));
+vi.mock('lucide-react', () => Object.fromEntries(['Bell', 'CheckCheck', 'Package', 'Truck', 'ShoppingBag', 'Receipt', 'ChevronDown', 'Trash2'].map(key => [key, (props: any) => <svg {...props} />])));
+vi.mock('wouter', () => ({ useLocation: () => ['/dashboard/notifications', h.navigate] }));
+vi.mock('../client/src/lib/trpc', () => ({ trpc: { useUtils: () => ({ client: { notifications: { list: { query: h.api.list }, markRead: { mutate: h.api.markRead }, markAllRead: { mutate: h.api.markAllRead }, hide: { mutate: h.api.hide }, restore: { mutate: h.api.restore }, visibilityStatus: { query: h.api.visibilityStatus } } }, notifications: { badgeCounts: { invalidate: h.counts.badge }, unreadCount: { invalidate: h.counts.unread } } }) } }));
+import Notifications from '../client/src/pages/dashboard/Notifications';
+import { getWebSession, resetWebSession } from '../client/src/lib/v402W0/session';
+const uuid = '12345678-1234-4234-8234-123456789abc';
+const row = (id = 1, isRead = false, type = 'PACKAGE') => ({ id, title: `通知${id}`, message: '完整第一行\n完整第二行', type, isRead, link: '/dashboard/packages', createdAt: new Date('2026-11-18T00:00:00Z'), visibilityRevision: 0 });
+const page = (data = [row()], extra = {}) => ({ data, items: data, total: 57, unread: 57, page: 1, limit: 20, hasMore: false, nextCursor: null, ...extra });
+const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>(res => { resolve = res; }); return { promise, resolve }; };
+const render = () => h.fixture.render(<Notifications />);
+const flatten = (value: any): string => Array.isArray(value) ? value.map(flatten).join(' ') : typeof value === 'string' || typeof value === 'number' ? String(value) : value?.props ? flatten(value.props.children) : '';
+const text = () => render().map((n: any) => flatten(n.props.children)).join('\n');
+const button = (name: string) => { const node = render().find((n: any) => n.type === 'button' && (n.props['aria-label'] === name || flatten(n.props.children).trim() === name)); if (!node) throw new Error(`Missing actual visible button: ${name}`); return node; };
+const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); render(); };
+beforeEach(async () => {
+  vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-18T00:00:00Z'));
+  vi.stubGlobal('crypto', { randomUUID: vi.fn(() => uuid) });
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn(), setInterval, clearInterval });
+  vi.stubGlobal('document', { visibilityState: 'visible', addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  await resetWebSession(11); h.fixture = createW0Fixture(); h.account = { id: 11 }; h.navigate.mockClear();
+  const hiddenIds = new Set<number>();
+  h.api = { list: vi.fn().mockImplementation(async () => page([row()].filter(n => !hiddenIds.has(n.id)))), markRead: vi.fn().mockResolvedValue({ success: true }), markAllRead: vi.fn().mockResolvedValue({ success: true, updatedCount: 57 }), hide: vi.fn().mockImplementation(async (input: any) => { hiddenIds.add(input.id); return { success: true, hidden: true, operationId: input.operationId, undoUntil: new Date(Date.now() + 5000), revision: 1 }; }), restore: vi.fn().mockImplementation(async (input: any) => { hiddenIds.delete(input.id); return { success: true, restored: true, revision: 2 }; }), visibilityStatus: vi.fn().mockImplementation(async (input: any) => { hiddenIds.add(input.id); return { hidden: true, keyMatches: true, canRestore: true, undoUntil: new Date(Date.now() + 3000), revision: 1, state: 'confirmed', confirmedAction: 'hide', restoreProofAvailable: false, operationKind: 'notification_visibility', status: 'hidden' }; }) };
+  h.counts = { badge: vi.fn().mockResolvedValue(undefined), unread: vi.fn().mockResolvedValue(undefined) };
+});
+afterEach(() => { h.fixture.render(null); vi.useRealTimers(); vi.unstubAllGlobals(); });
+describe('WN real Notifications TSX with actual common components', () => {
+  it('initial pending is not fake empty and true full unread success preserves body/date', async () => { render(); expect(text()).toContain('正在載入通知'); expect(text()).not.toContain('暫無通知'); await settle(); expect(text()).toContain('您有 57 則未讀通知'); expect(text()).toContain('完整第二行'); expect(text()).toContain('2026/11/18 08:00:00'); expect(button('刪除通知 通知1')).toBeDefined(); });
+  it('delete and view are sibling native buttons, deleting never marks read or navigates', async () => { render(); await settle(); const cards = render().filter((n: any) => n.type === 'article'); expect(cards[0].props.role).not.toBe('button'); const d = deferred<any>(); h.api.hide.mockReturnValueOnce(d.promise); button('刪除通知 通知1').props.onClick(); expect(text()).toContain('完整第二行'); h.api.list.mockResolvedValueOnce(page([])); d.resolve({ success: true, hidden: true, operationId: uuid, undoUntil: new Date(Date.now() + 5000), revision: 1 }); await settle(); expect(button('撤銷隱藏 通知1')).toBeDefined(); expect(render().some((n: any) => n.type === 'article')).toBe(false); expect(h.api.markRead).not.toHaveBeenCalled(); expect(h.navigate).not.toHaveBeenCalled(); });
+  it('undo uses original key/revision and rereads true read state, countdown cannot restart', async () => { render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle(); expect(h.api.hide).toHaveBeenCalledWith({ id: 1, operationId: uuid, expectedVisibilityRevision: 0 }); expect(text()).toContain('5 秒內撤銷'); h.api.list.mockResolvedValueOnce(page([row(1, true)], { unread: 0 })); button('撤銷隱藏 通知1').props.onClick(); await settle(); expect(h.api.restore).toHaveBeenCalledWith({ id: 1, operationId: uuid, hiddenRevision: 1 }); expect(button('查看通知 通知1，已讀')).toBeDefined(); expect(text()).not.toContain('秒內撤銷'); });
+  it('DB deadline expiry disables undo without auto restoring', async () => { render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle(); vi.advanceTimersByTime(5000); expect(text()).toContain('撤銷期限已過'); expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false); expect(h.api.restore).not.toHaveBeenCalled(); });
+  it('unknown hide offers only original-key check; error text is safe and row remains', async () => { render(); await settle(); h.api.hide.mockRejectedValueOnce(new Error('SQL secret provider revision')); button('刪除通知 通知1').props.onClick(); await settle(); expect(button('確認操作結果 通知1')).toBeDefined(); expect(text()).toContain('完整第二行'); expect(text()).not.toContain('SQL secret'); button('確認操作結果 通知1').props.onClick(); await settle(); expect(h.api.visibilityStatus).toHaveBeenCalledWith({ id: 1, operationId: uuid }); expect(h.api.hide).toHaveBeenCalledOnce(); expect(button('撤銷隱藏 通知1')).toBeDefined(); });
+  it('server unread first query changes complete mode; all read shows real count and new unread', async () => { render(); await settle(); button('未讀').props.onClick(); await settle(); expect(h.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ readState: 'unread', page: 1 })); h.api.list.mockResolvedValueOnce(page([row(2)], { unread: 1 })); button('全部已讀').props.onClick(); await settle(); expect(text()).toContain('已將 57 則通知標示為已讀'); expect(button('查看通知 通知2，未讀')).toBeDefined(); expect(text()).toContain('您有 1 則未讀通知'); });
+  it('same query refresh failure preserves actual rows; common retry is read only', async () => { render(); await settle(); h.api.list.mockRejectedValueOnce(new Error('raw secret')); button('重新整理通知').props.onClick(); await settle(); expect(text()).toContain('完整第二行'); expect(text()).toContain('已保留目前內容'); button('重新整理').props.onClick(); await settle(); expect(h.api.markAllRead).not.toHaveBeenCalled(); expect(h.api.markRead).not.toHaveBeenCalled(); expect(text()).not.toContain('raw secret'); });
+  it('page failure retains prior page and common retry repeats cursor not first page', async () => { h.api.list.mockResolvedValueOnce(page([row()], { hasMore: true, nextCursor: 'opaque-next' })); render(); await settle(); h.api.list.mockRejectedValueOnce(new Error()); button('下一頁').props.onClick(); await settle(); expect(button('查看通知 通知1，未讀')).toBeDefined(); h.api.list.mockResolvedValueOnce(page([row(2)])); button('重試載入更多').props.onClick(); await settle(); expect(h.api.list).toHaveBeenLastCalledWith(expect.objectContaining({ cursor: 'opaque-next' })); expect(button('查看通知 通知2，未讀')).toBeDefined(); expect(button('上一頁').props.disabled).toBeFalsy(); });
+  it('single mark success refreshes before safe navigation; failure does not navigate', async () => { render(); await settle(); const d = deferred<any>(); h.api.markRead.mockReturnValueOnce(d.promise); button('查看通知 通知1，未讀').props.onClick(); expect(h.navigate).not.toHaveBeenCalled(); d.resolve({ success: true }); await settle(); expect(h.navigate).toHaveBeenCalledWith('/dashboard/packages'); h.navigate.mockClear(); h.api.markRead.mockRejectedValueOnce({ data: { code: 'CONFLICT' } }); button('查看通知 通知1，未讀').props.onClick(); await settle(); expect(h.navigate).not.toHaveBeenCalled(); });
+  it('service read accordion preserves order and does not become unread filter', async () => { h.api.list.mockResolvedValueOnce(page([row(1, true, 'SYSTEM'), row(2)])); render(); await settle(); expect(text()).not.toContain('查看通知 通知1'); button('展開已讀服務通知').props.onClick(); expect(button('查看通知 通知1，已讀')).toBeDefined(); expect(render().filter((n: any) => n.type === 'article')).toHaveLength(2); });
+  it('A pending success after account reset cannot publish B undo, rows or navigation', async () => { render(); await settle(); const d = deferred<any>(); h.api.hide.mockReturnValueOnce(d.promise); const old = button('刪除通知 通知1'); old.props.onClick(); await resetWebSession(22); h.account = { id: 22 }; h.api.list.mockResolvedValueOnce(page([row(22)])); render(); await settle(); d.resolve({ success: true, hidden: true, operationId: uuid, undoUntil: new Date(Date.now() + 5000), revision: 1 }); await settle(); expect(button('查看通知 通知22，未讀')).toBeDefined(); expect(text()).not.toContain('通知1'); const before = h.api.hide.mock.calls.length; old.props.onClick(); expect(h.api.hide).toHaveBeenCalledTimes(before); expect(h.navigate).not.toHaveBeenCalled(); });
+  it('unauthenticated cannot dispatch own notification reads and logout hides memory', async () => { h.account = null; render(); expect(h.api.list).not.toHaveBeenCalled(); h.account = { id: 11 }; render(); await settle(); await resetWebSession(); h.account = null; render(); expect(text()).not.toContain('完整第二行'); });
+});
+
+describe('WN closure real notification page unknown controls', () => {
+  it('visible after timed-out restore retains unknown banner and disables row actions through refresh', async () => {
+    render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle();
+    h.api.restore.mockRejectedValueOnce(new Error('timeout')); button('撤銷隱藏 通知1').props.onClick(); await settle();
+    h.api.list.mockResolvedValue(page([{ ...row(1, true), visibilityRevision: 2 }], { unread: 0 }));
+    h.api.visibilityStatus.mockResolvedValue({ hidden: false, keyMatches: false, canRestore: false, undoUntil: null, revision: 2, state: 'unknown', confirmedAction: null, restoreProofAvailable: false, operationKind: 'notification_visibility', status: 'unknown' });
+    button('確認操作結果 通知1').props.onClick(); await settle();
+    expect(button('確認操作結果 通知1')).toBeDefined(); expect(button('查看通知 通知1，已讀').props.disabled).toBe(true);
+    expect(button('刪除通知 通知1').props.disabled).toBe(true); expect(text()).toContain('本次操作結果仍未確認'); expect(text()).not.toContain('已撤銷隱藏');
+    button('重新整理通知').props.onClick(); await settle(); expect(button('確認操作結果 通知1')).toBeDefined();
+    expect(h.api.restore).toHaveBeenCalledOnce(); expect(h.api.hide).toHaveBeenCalledOnce(); expect(h.api.visibilityStatus).toHaveBeenCalledWith({ id: 1, operationId: uuid });
+  });
+  it('different current key with canRestore true never offers undo for this hide attempt', async () => {
+    render(); await settle(); h.api.hide.mockRejectedValueOnce(new Error('timeout')); button('刪除通知 通知1').props.onClick(); await settle();
+    h.api.visibilityStatus.mockResolvedValue({ hidden: true, keyMatches: false, canRestore: true, undoUntil: new Date(Date.now() + 3000), revision: 3, state: 'unknown', confirmedAction: null, restoreProofAvailable: false, operationKind: 'notification_visibility', status: 'unknown' });
+    button('確認操作結果 通知1').props.onClick(); await settle();
+    expect(button('確認操作結果 通知1')).toBeDefined(); expect(button('刪除通知 通知1').props.disabled).toBe(true);
+    expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false);
+    expect(h.api.hide).toHaveBeenCalledOnce(); expect(h.api.restore).not.toHaveBeenCalled();
+  });
+});

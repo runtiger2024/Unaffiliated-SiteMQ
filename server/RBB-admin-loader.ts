@@ -1,0 +1,38 @@
+import ts from "typescript";
+import { readFileSync } from "node:fs";
+import { dirname, posix } from "node:path";
+import { runInNewContext } from "node:vm";
+const root = "/home/ubuntu/piggy-admin-mobile";
+const allowed = new Set([
+  "src/admin/adminApi.ts", "src/admin/v402TokenLifecycle.ts", "src/admin/v402Transport.ts", "src/admin/v402Session.ts", "src/admin/v402ReceiptLookup.ts", "src/admin/v402OperationState.ts",
+  "src/admin/AdminFullScreenForm.tsx", "src/admin/AdminShell.tsx", "src/admin/SeaExpressPackingForm.tsx", "src/admin/shipmentLifecycle.ts", "src/admin/shipmentOwner.ts", "src/admin/labels.ts", "src/admin/pagedListState.ts", "src/admin/urlSafety.ts",
+  "src/admin/ao/state.ts", "src/admin/ao/api.ts", "src/admin/ao/components.tsx", "src/admin/ao/ShipmentProofReview.tsx", "src/admin/ao/receipts.ts",
+  "src/admin/af/ProofTimeline.tsx", "src/admin/af/Reconciliation.tsx", "src/admin/af/financeModel.ts", "src/admin/af/useAfFocus.ts",
+  "src/ui/PiggyScreen.tsx", "src/ui/RecoverableSection.tsx", "src/ui/OperationFeedback.tsx", "src/ui/piggy.ts", "src/support/SupportSummary.tsx", "src/support/supportSummary.ts", "src/shared/shipmentFreshness.ts",
+  "app/admin/mall-orders.tsx", "app/admin/shipments.tsx",
+]);
+/** Only enumerated source files execute. Native IO is explicitly injected and unknown modules fail closed. */
+export function rbbAdminLoader(ports: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  const cache = new Map<string, { exports: any }>();
+  const resolve = (id: string, file: string) => {
+    const path = id.startsWith("@/") ? id.slice(2) : id.startsWith(".") ? posix.normalize(posix.join(dirname(file), id)) : id;
+    return [path, `${path}.ts`, `${path}.tsx`].find(p => allowed.has(p));
+  };
+  const load = <T,>(file: string): T => {
+    if (!allowed.has(file)) throw new Error(`RBB_ADMIN_SOURCE_NOT_ALLOWED:${file}`);
+    if (cache.has(file)) return cache.get(file)!.exports;
+    const module = { exports: {} as any }; cache.set(file, module);
+    const code = ts.transpileModule(readFileSync(`${root}/${file}`, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+    runInNewContext(code, { module, exports: module.exports, console, Error, Date, Math, URL, URLSearchParams, encodeURIComponent, setTimeout, clearTimeout, process: { env: {} }, fetch: () => { throw new Error("RBB_ADMIN_NETWORK_FORBIDDEN"); },
+      require(id: string) {
+        if (Object.hasOwn(ports, id)) return ports[id];
+        const resolved = resolve(id, file);
+        if (resolved && Object.hasOwn(ports, resolved)) return ports[resolved];
+        if (resolved) return load(resolved);
+        throw new Error(`RBB_ADMIN_UNMOCKED_IMPORT:${file}:${id}`);
+      }, ...extra,
+    }, { filename: `${root}/${file}` });
+    return module.exports;
+  };
+  return { load, provide(file: string, value: unknown) { ports[file] = value; cache.set(file, { exports: value }); } };
+}

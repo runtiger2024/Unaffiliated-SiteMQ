@@ -21,7 +21,7 @@ export function warehouseOperationFields(rows: readonly PublicWarehouse[], selec
     if (!bindings.length || bindings.some(pkg => pkg.warehouseId === undefined)) throw new Error("包裹倉庫資料尚未確認，請重新讀取");
     const legacy = bindings.some(pkg => pkg.warehouseId === null);
     if (legacy) {
-      if (rows.length > 1 || bindings.some(pkg => pkg.warehouseId !== null)) throw new Error("包裹尚未確認倉庫，請由管理員先指派 legacy 倉庫；批次入庫僅能選取同倉包裹");
+      if (rows.length > 1 || bindings.some(pkg => pkg.warehouseId !== null)) throw new Error("包裹尚未確認倉庫，請由管理員先確認並指派倉庫；批次入庫僅能選取同倉包裹");
       return {}; // Do not send an explicit warehouseId for legacy compatibility.
     }
     if (id === null) throw new Error("多倉作業必須先選擇實際作業倉庫");
@@ -36,7 +36,7 @@ export function warehouseOperationPayload<T extends object>(payload: T, rows: re
 }
 
 export function legacyAssignmentPayload(packageId: string, target: WarehouseDTO | undefined, reason: string): WarehouseInputs["assignLegacyPackage"] {
-  if (!/^\d+$/.test(packageId.trim()) || !Number.isSafeInteger(Number(packageId)) || Number(packageId) <= 0) throw new Error("請輸入有效的 packageId（包裹 ID）");
+  if (!/^\d+$/.test(packageId.trim()) || !Number.isSafeInteger(Number(packageId)) || Number(packageId) <= 0) throw new Error("請輸入有效的包裹編號");
   if (!target?.isActive) throw new Error("請選擇已啟用的目標倉庫");
   return warehouseInputs.assignLegacyPackage.parse({ packageId: Number(packageId), warehouseId: target.id, expectedRevision: target.revision, reason: reason.trim() });
 }
@@ -66,14 +66,14 @@ export function WarehouseOperationPicker({ warehouses, value, onChange, loading 
     {error && <p role="alert" className="text-sm text-destructive">倉庫資訊讀取失敗，請重新讀取後再操作。</p>}
     {!loading && !error && !warehouses.length && <p role="alert" className="text-sm text-destructive">目前沒有可用的實際作業倉庫。</p>}
     {value !== null && selected === null && <p role="alert" className="text-sm text-destructive">所選倉庫已停用或不存在，請重新選擇。</p>}
-    <p className="break-words text-xs leading-5 text-muted-foreground">{row ? `作業地點：${row.name} · ${row.address}` : "多倉不會自動使用預設倉庫，請依包裹實際位置選倉。"} 選倉不會變更既有包裹所屬倉庫。</p>
+    <p className="break-words text-sm leading-6 text-muted-foreground">{row ? `作業地點：${row.name} · ${row.address}` : "多倉不會自動使用預設倉庫，請依包裹實際位置選倉。"} 選倉不會變更既有包裹所屬倉庫。</p>
   </div>;
 }
 
 export function PackageWarehouseInfo({ pkg, warehouses = [] }: { pkg: WarehouseBinding & { id: number; warehouse?: PublicWarehouse | null }; warehouses?: readonly PublicWarehouse[] }) {
   const row = pkg.warehouse ?? warehouses.find(row => row.id === pkg.warehouseId);
   return <div className="min-w-0 space-y-1 rounded-lg border bg-muted/20 p-3 text-sm">
-    <p className="break-words">包裹 #{pkg.id} 所屬倉庫：{pkg.warehouseId === null ? "legacy（尚未確認倉庫）" : pkg.warehouseId === undefined ? "資料尚未確認" : row ? `${row.name}（${row.code}）` : `倉庫 ID ${pkg.warehouseId}（不在啟用清單；請確認歷史倉庫）`}</p>
-    {pkg.warehouseId === null && <><p className="text-xs leading-5 text-muted-foreground">單倉相容入庫不會將歷史 null 綁定至新倉；多倉須先由管理員確認實物位置並指派。</p><a className="inline-block min-h-11 py-2 text-primary underline" href={legacyWarehouseAssignmentUrl(pkg.id)}>管理員確認並指派 legacy 倉庫</a></>}
+    <p className="break-words">包裹 #{pkg.id} 所屬倉庫：{pkg.warehouseId === null ? "尚未確認倉庫" : pkg.warehouseId === undefined ? "資料尚未確認" : row ? `${row.name}（${row.code}）` : "倉庫資料暫無法取得，請重新確認"}</p>
+    {pkg.warehouseId === null && <><p className="text-sm leading-6 text-muted-foreground">舊件不會自動綁定新倉；多倉須先由管理員確認實物位置並指派。</p><a className="inline-block min-h-11 py-2 text-primary underline" href={legacyWarehouseAssignmentUrl(pkg.id)}>管理員確認並指派倉庫</a></>}
   </div>;
 }

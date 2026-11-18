@@ -170,15 +170,19 @@ export function sameShipmentWarehouse(rows: readonly Pick<Package, "warehouseId"
   if (requested !== undefined && requested !== id!) throw new TRPCError({ code: "BAD_REQUEST", message: "選擇的倉庫與包裹不一致，請重新選擇同倉包裹" });
   return id!;
 }
-export async function createPackagesWithWarehouse(rows: Array<InsertPackage & { warehouseId?: number | null }>): Promise<number[]> {
+export async function createPackagesWithWarehouse(rows: Array<InsertPackage & { warehouseId?: number | null }>, operation?: {actorId:number;kind:import('./operationReceipts').ReceiptKind;key:string;hash:string;replayed?:boolean}): Promise<number[]> {
   return withTransaction(async (rawTx) => {
     const tx: WarehouseDb = rawTx;
+    const receipt=await import('./operationReceipts');
+    if(operation){const previous=await receipt.lockOperationReceipt(rawTx,operation.actorId,operation.kind,operation.key,operation.hash);if(previous){operation.replayed=true;return previous;}}
     await lockWarehouseConfiguration(tx);
     const warehouseRows = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
     const resolved = rows.map(row => ({ ...row, warehouseId: resolveNewWarehouseSelection(warehouseRows, row.warehouseId ?? undefined) }));
     for (const id of Array.from(new Set(resolved.map(row => row.warehouseId)))) if (id !== null) await lockActiveWarehouse(tx, id);
     const inserted = await tx.insert(packages).values(resolved).returning({ id: packages.id });
-    return inserted.map(row => row.id);
+    const ids=inserted.map(row=>row.id);
+    if(operation)await receipt.saveOperationReceipt(rawTx,operation.actorId,operation.kind,operation.key,operation.hash,ids);
+    return ids;
   });
 }
 /** Warehouse binding plus receive update is atomic; callbacks must use tx, not global getDb helpers. */

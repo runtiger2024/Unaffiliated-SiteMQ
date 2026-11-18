@@ -38,7 +38,7 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded adapter cast only at the fake boundary. Unsupported SQL/table/network throw.
  * Transactions serialize a common parent row and rollback snapshots, not real PostgreSQL. */
 class Memory {
-  rows: Record<string, Row[]> = { shipments: [], payments: [], invoices: [], bank_transfers: [], packages: [], warehouses: [{ id: 1, isActive: true }], shipment_status_events: [], activity_logs: [], notifications: [], users: [{ id: 10, lineUserId: null }] };
+  rows: Record<string, Row[]> = { payment_proof_events: [], shipments: [], payments: [], invoices: [], bank_transfers: [], packages: [], warehouses: [{ id: 1, isActive: true }], shipment_status_events: [], activity_logs: [], notifications: [], users: [{ id: 10, lineUserId: null }] };
   calls: string[] = []; active = false; failAt: string | null = null; commits = 0; rollbacks = 0;
   readonly execution = new AsyncLocalStorage<boolean>();
   afterRead?: (table: string) => Promise<void>;
@@ -74,7 +74,7 @@ class Memory {
   }
   insert(t: Table) { const name = this.table(t); return { values: (value: Row | Row[]) => this.mutation(name, () => {
     let id = Math.max(0, ...this.rows[name].map(row => Number(row.id))) + 1;
-    const result = (Array.isArray(value) ? value : [value]).map(row => ({ id: id++, createdAt: new Date(), updatedAt: new Date(), paymentDate: null, refundAmount: null, invoiceNumber: null, invoiceDate: null, ecpayTradeNo: null, newebpayTradeNo: null, sinopacPayToken: null, ecpayResponse: null, newebpayResponse: null, sinopacResponse: null, ...structuredClone(row) }));
+    const result = (Array.isArray(value) ? value : [value]).map(row => ({ shipmentId: null, mallPaymentId: null, bankTransferId: null, id: id++, createdAt: new Date(), updatedAt: new Date(), paymentDate: null, refundAmount: null, invoiceNumber: null, invoiceDate: null, ecpayTradeNo: null, newebpayTradeNo: null, sinopacPayToken: null, ecpayResponse: null, newebpayResponse: null, sinopacResponse: null, ...structuredClone(row) }));
     this.rows[name].push(...result); return result;
   }) }; }
   update(t: Table) { const name = this.table(t); return { set: (value: Row) => ({ where: (sql: SQL) => this.mutation(name, () => { const rows = this.rows[name].filter(row => this.matches(row, sql)); for (const row of rows) Object.assign(row, structuredClone(value)); return rows; }) }) }; }

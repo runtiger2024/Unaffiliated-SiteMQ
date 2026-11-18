@@ -1,3 +1,4 @@
+import { createRWFRequire, RWFSourceHooks } from "./RWF-test-helper";
 import React from "react";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -18,7 +19,9 @@ function fixture(native: boolean, options: { mall?: boolean; reduce?: boolean } 
  const icons=Object.fromEntries(["Calculator","ClipboardPlus","Package","Truck","ShoppingBag","MessageCircle","Loader2"].map(k=>[k,k]));
  const nativeHost={Image:"Image",Pressable:"Pressable",Text:"Text",View:"View",ActivityIndicator:"ActivityIndicator",StyleSheet:{create:(v:any)=>v},AccessibilityInfo:{isReduceMotionEnabled:async()=>options.reduce===true,addEventListener:(_name:string,fn:(v:boolean)=>void)=>{reduceListener=fn;return {remove};}}};
  const imports:any={react:hooks,"react-dom":{flushSync:(fn:()=>void)=>fn()},"lucide-react":icons,"@shared/brandVisuals":brandModule.exports,"@/src/branding/brandVisuals":brandModule.exports,"react-native":nativeHost,"@expo/vector-icons":{Ionicons:"Ionicons"},"@/lib/trpc":{trpc:{}},"@/lib/homeMemberMetrics":{},"@/lib/homeMetricsRefresh":{}};
- vm.runInNewContext(code(base+"/"+path),{module,exports:module.exports,React,console,setTimeout:later,clearTimeout:clear,window:{setTimeout:later,clearTimeout:clear},fetch:()=>{throw Error("V401_TRANSITION_NETWORK_FORBIDDEN");},require:(id:string)=>{if(Object.hasOwn(imports,id))return imports[id];throw Error("V401_TRANSITION_UNEXPECTED_IMPORT:"+id);}});
+ imports["@/components/ui/button"] = { Button: "button" };
+ const rwfRequire = createRWFRequire(imports);
+ vm.runInNewContext(code(base+"/"+path),{module,exports:module.exports,React,console,setTimeout:later,clearTimeout:clear,window:{setTimeout:later,clearTimeout:clear},fetch:()=>{throw Error("V401_TRANSITION_NETWORK_FORBIDDEN");},require:(id:string)=>{if(Object.hasOwn(imports,id))return imports[id];return rwfRequire(id);}});
  const navigate=vi.fn(),calculate=vi.fn(),mall=vi.fn(),support=vi.fn();const props={mallEnabled:options.mall!==false,onMemberAction:navigate,onCalculate:calculate,onMall:mall,onSupport:support};
  const Component=native?module.exports.HomeServiceGrid:module.exports.HomeServiceHub;
  const render=()=>{cursor=0;tree=Component(props);effects.splice(0).forEach(fn=>fn());};

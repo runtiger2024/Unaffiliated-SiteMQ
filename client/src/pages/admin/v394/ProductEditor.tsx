@@ -273,6 +273,8 @@ export function ProductEditor({
                           </>
                         )}
                       </div>
+                      <Field label="核實色票 HEX（可選）" value={sku.swatchHex ?? ""} onChange={swatchHex=>patchSku(index,{swatchHex})} hint="僅填核實 #RRGGBB，須有文字顏色；不從名稱或圖片推測。清空將移除色票。"/>
+                      <Field label="對客外觀差異說明（可選）" multiline value={sku.appearanceSummary ?? ""} onChange={appearanceSummary=>patchSku(index,{appearanceSummary})} hint="公開純文字描述，最多500字；不能填內部備註，未知請留空。"/>
                       <ImageUpload
                         label="此規格圖片（可選）"
                         maxFiles={1}

@@ -1,3 +1,9 @@
+import { useWACurrent } from "./v402WA/core";
+import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
+import { ShipmentFreshness, PublicReasonSelect } from "./v402WA/ShipmentDisplay";
+import { ShipmentReasonDialog, type ShipmentReasonAction, type ShipmentCancelResult } from "./v402WA/ShipmentReasonDialog";
+import type { ShipmentPublicReasonCode } from "@shared/shipmentCustomerGuidance";
+import { RecoverableSection } from "@/components/RecoverableSection";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
@@ -14,7 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Truck, Loader2, Search, Edit, Eye, Package, Printer, FileSpreadsheet, XCircle, CheckCircle2, AlertTriangle, Trash2, ImageIcon, ZoomIn, Pencil, Save, X, Ruler, Weight, Tag, Calculator, Camera, ChevronDown, ChevronUp, DollarSign, Info, Boxes, Copy, Check, Wrench, UserRound } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useReactToPrint } from "react-to-print";
 import { toast } from "sonner";
 
@@ -23,10 +29,12 @@ import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
 export default function AdminShipments() {
-  return <AdminDashboardLayout><AdminShipmentsContent /></AdminDashboardLayout>;
+  return <AdminDashboardLayout><ShipmentsSession /></AdminDashboardLayout>;
 }
 
+function ShipmentsSession(){const scope=useWASession();return <AdminShipmentsContent key={scope.epoch}/>;}
 function AdminShipmentsContent() {
+  const waCurrent = useWACurrent();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
@@ -40,19 +48,22 @@ function AdminShipmentsContent() {
   });
 
   const utils = trpc.useUtils();
-  const { data, isLoading, isError, error: listError, refetch: refetchShipments } = trpc.admin.shipments.list.useQuery({ page, limit: 20, status: statusFilter, search: search || undefined, hasProof: hasProofFilter || undefined });
+  const listRead=useWARead(`admin-shipments:${page}:${statusFilter??''}:${search.trim()}:${hasProofFilter}`,()=>utils.admin.shipments.list.fetch({page,limit:20,status:statusFilter,search:search.trim()||undefined,hasProof:hasProofFilter||undefined}));
+  const data=listRead.value; const isLoading=listRead.pending&&!listRead.hasConfirmedData; const isError=!!listRead.failureKind&&!listRead.hasConfirmedData; const refetchShipments=listRead.reload;
+  useEffect(()=>{if(data&&page>Math.max(1,Math.ceil(data.total/20)))setPage(Math.max(1,Math.ceil(data.total/20)));},[data,page]);
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, { refetchInterval: 30000 });
   const proofPendingCount = (badgeCounts as Record<string, number> | undefined)?.shipmentsWithProof ?? 0;
-  const { data: detail, isLoading: detailLoading } = trpc.admin.shipments.getById.useQuery(
-    { id: viewId! }, { enabled: viewId !== null }
-  );
+  const detailRead=useWARead(`admin-shipment:${viewId}`,()=>utils.admin.shipments.getById.fetch({id:viewId!}),viewId!==null);
+  const detail=detailRead.value; const detailLoading=detailRead.pending&&!detailRead.hasConfirmedData;
+  const [publicReason,setPublicReason]=useState<ShipmentPublicReasonCode|''>('');
+  const [batchPublicReason,setBatchPublicReason]=useState<ShipmentPublicReasonCode|''>('');
+  useEffect(()=>{setPublicReason('');},[editItem?.id,editForm.status]);
   const { data: printDetail, isLoading: printLoading } = trpc.admin.shipments.getById.useQuery(
     { id: printId! }, { enabled: printId !== null }
   );
 
-  const [rejectItem, setRejectItem] = useState<any>(null);
+  const [reasonAction, setReasonAction] = useState<ShipmentReasonAction | null>(null);
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
-  const [rejectReason, setRejectReason] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
   const [batchPrintIds, setBatchPrintIds] = useState<number[]>([]);
@@ -64,49 +75,32 @@ function AdminShipmentsContent() {
   const [noteValue, setNoteValue] = useState("");
 
   const updateMutation = trpc.admin.shipments.updateStatus.useMutation({
-    onSuccess: () => { toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); utils.admin.shipments.getById.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { if (!waCurrent()) return; toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); utils.admin.shipments.getById.invalidate(); },
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const saveNoteMutation = trpc.admin.shipments.updateStatus.useMutation({
-    onSuccess: () => {
+    onSuccess: () => { if (!waCurrent()) return;
       toast.success("備註已儲存");
       setEditingNote(false);
       utils.admin.shipments.list.invalidate();
       utils.admin.shipments.getById.invalidate();
     },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const rejectMutation = trpc.admin.shipments.reject.useMutation({
-    onSuccess: () => { toast.success("集運單已退回，費用已退還"); setRejectItem(null); setRejectReason(""); utils.admin.shipments.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const batchCancelMutation = trpc.admin.shipments.batchCancel.useMutation({
-    onSuccess: (result) => {
-      const skippedSummary = result.skipped.length > 0
-        ? `；${result.skipped.length} 筆略過：${result.skipped.slice(0, 2).map((item) => item.reason).join("；")}`
-        : "";
-      toast.success(`已取消並釋放包裹 ${result.cancelled.length} 筆${skippedSummary}`);
-      setSelectedIds([]); setSelectMode(false);
-      utils.admin.shipments.list.invalidate();
-      utils.admin.badgeCounts.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const batchApproveMutation = trpc.admin.shipments.batchApprove.useMutation({
-    onSuccess: (result) => {
+    onSuccess: (result) => { if (!waCurrent()) return;
       toast.success(`已審核通過 ${result.approved} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆非待審核狀態已跳過` : ""}`);
       setSelectedIds([]); setSelectMode(false);
       utils.admin.shipments.list.invalidate();
       utils.admin.badgeCounts.invalidate();
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const [batchStatusTarget, setBatchStatusTarget] = useState<string>("");
+  useEffect(()=>{setBatchPublicReason('');},[batchStatusTarget]);
   const [batchContainerDate, setBatchContainerDate] = useState<string>("");
   const [batchProgress, setBatchProgress] = useState<{
     total: number;
@@ -128,6 +122,7 @@ function AdminShipmentsContent() {
   const batchSingleStatusMutation = trpc.admin.shipments.updateStatus.useMutation();
 
   const runBatchStatusUpdate = async (status: "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED") => {
+    if (listRead.failureKind || listRead.pending) return;
     const ids = [...selectedIds];
     const total = ids.length;
     if (total === 0) return;
@@ -150,11 +145,12 @@ function AdminShipmentsContent() {
           id,
           expectedRevision: revision,
           status,
+          publicReasonCode:batchPublicReason||undefined,
           containerDate: status === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
         });
         succeeded++;
       } catch (error) {
-        failed.push({ id, message: error instanceof Error ? error.message : "狀態更新失敗" });
+        failed.push({ id, message: safeOperationError(error) });
       } finally {
         completed++;
         updateProgress();
@@ -188,25 +184,15 @@ function AdminShipmentsContent() {
   const [overdueDays, setOverdueDays] = useState(3);
   const [showOverduePanel, setShowOverduePanel] = useState(false);
   const sendOverdueRemindersMutation = trpc.admin.shipments.sendOverdueReminders.useMutation({
-    onSuccess: (result) => {
+    onSuccess: (result) => { if (!waCurrent()) return;
       toast.success(`已發送 ${result.sent} 封提醒（共 ${result.total} 筆逾期）${result.failed > 0 ? `，${result.failed} 封發送失敗` : ""}`);
       setShowOverduePanel(false);
     },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const cancelShipmentMutation = trpc.admin.shipments.batchCancel.useMutation({
-    onSuccess: (result) => {
-      if (result.cancelled.length > 0) toast.success("集運單已取消，包裹已退回入倉清單");
-      if (result.skipped.length > 0) toast.error(result.skipped[0].reason);
-      utils.admin.shipments.list.invalidate();
-      utils.admin.badgeCounts.invalidate();
-    },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
   const exportMutation = trpc.admin.shipments.export.useMutation({
-    onSuccess: (result) => {
+    onSuccess: (result) => { if (!waCurrent()) return;
       // Convert base64 to blob and download
       const byteChars = atob(result.base64);
       const byteNums = new Array(byteChars.length);
@@ -223,9 +209,10 @@ function AdminShipmentsContent() {
       URL.revokeObjectURL(url);
       toast.success(`已匯出 ${result.count} 筆集運單`);
     },
-    onError: (e) => toast.error(`匯出失敗: ${e.message}`),
+    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
+  useEffect(()=>{setSelectedIds([]);},[search,statusFilter,hasProofFilter]);
   const items = (data as { data: { id: number; status: string; [key: string]: unknown }[]; total: number } | undefined)?.data ?? [];
   const total = (data as { data: unknown[]; total: number } | undefined)?.total ?? 0;
 
@@ -296,7 +283,7 @@ function AdminShipmentsContent() {
       </div>
 
       {/* Batch Actions */}
-      {items.length > 0 && (
+      {items.length > 0 && !listRead.failureKind && !listRead.pending && (
         <div className="flex items-center gap-2 flex-wrap">
           <Button variant="outline" size="sm" disabled={isBatchUpdateRunning} onClick={() => { setSelectMode(!selectMode); setSelectedIds([]); setBatchProgress(null); }}>
             {selectMode ? "取消選取" : "批量操作"}
@@ -345,6 +332,7 @@ function AdminShipmentsContent() {
                     <SelectItem value="DELIVERED">已送達</SelectItem>
                   </SelectContent>
                 </Select>
+                <PublicReasonSelect status={batchStatusTarget} value={batchPublicReason} onChange={setBatchPublicReason}/>
                 {batchStatusTarget === "PROCESSING" && (
                   <div className="flex items-center gap-1">
                     <Label className="text-xs text-violet-700 whitespace-nowrap">裝櫃日期</Label>
@@ -359,7 +347,7 @@ function AdminShipmentsContent() {
                 <Button
                   size="sm"
                   className="bg-violet-600 hover:bg-violet-700 text-white h-8 text-xs"
-                  disabled={selectedIds.length === 0 || !batchStatusTarget || isBatchUpdateRunning}
+                  disabled={!!listRead.failureKind || listRead.pending || selectedIds.length === 0 || !batchStatusTarget || isBatchUpdateRunning}
                   onClick={() => {
                     const statusLabels: Record<string, string> = { PENDING: "待處理", PROCESSING: "已裝櫃", CUSTOMS_INSPECTION: "海關查驗", OCEAN_EXPRESS: "轉海快包裹", SHIPPED: "已出貨", DELIVERED: "已送達" };
                     const count = selectedIds.length;
@@ -376,13 +364,12 @@ function AdminShipmentsContent() {
               </div>
               <Button
                 variant="destructive" size="sm"
-                disabled={selectedIds.length === 0 || batchCancelMutation.isPending || isBatchUpdateRunning}
+                disabled={selectedIds.length === 0 || isBatchUpdateRunning}
                 onClick={() => {
-                  const reason = window.prompt(`請輸入取消 ${selectedIds.length} 筆集運單的原因（將保留記錄並釋放可退回包裹）：`);
-                  if (reason?.trim()) batchCancelMutation.mutate({ ids: selectedIds, reason: reason.trim() });
+                  setReasonAction({ kind: "cancel", ids: [...selectedIds], label: `${selectedIds.length} 筆集運單`, batch: true });
                 }}
               >
-                {batchCancelMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                <Trash2 className="h-3 w-3 mr-1" />
                 批量取消 ({selectedIds.length})
               </Button>
               <Button
@@ -467,12 +454,15 @@ function AdminShipmentsContent() {
         </div>
       )}
 
+      <RecoverableSection phase={listRead.hasConfirmedData?"refresh":"initial"} hasConfirmedData={listRead.hasConfirmedData} pending={listRead.pending} failureKind={listRead.failureKind} onRetryRead={refetchShipments} resourceLabel="管理集運"><span/></RecoverableSection>
+      {listRead.hasConfirmedData && <ShipmentFreshness row={{dataReadAt:data?.dataReadAt}} showLogistics={false}/>}
+      <PaginationBar page={page} total={total} limit={20} onPageChange={p=>{if(!listRead.pending)setPage(p);}}/>
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : isError ? (
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
           <p className="font-medium text-destructive">無法載入集運單列表</p>
-          <p className="mt-1 text-sm text-muted-foreground">{listError?.message || "請確認網路連線後再試一次。"}</p>
+          <p className="mt-1 text-sm text-muted-foreground">暫時無法更新，請重試。</p>
           <Button variant="outline" className="mt-4" onClick={() => refetchShipments()}>
             重新載入
           </Button>
@@ -517,10 +507,10 @@ function AdminShipmentsContent() {
                     {s.completedAt && <p className="mt-1 text-xs font-semibold text-primary">已確認收貨 · 首次{ s.completedByRole === "MEMBER" ? "會員" : "工作人員" } {s.completedBy ?? "未提供"} · {formatDate(s.completedAt)}</p>}
                   </td>
                   <td className="py-3">{s.totalCost ? `NT$ ${s.totalCost}` : "-"}</td>
-                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(s.createdAt)}</td>
+                  <td className="py-3 text-muted-foreground text-xs">{formatDateShort(s.createdAt)}<ShipmentFreshness row={s}/></td>
                   <td className="py-3 flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewId(s.id)} title="查看詳情"><Eye className="h-4 w-4" /></Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!!s.completedAt} onClick={() => {
+                    <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => {
                       setEditItem(s);
                       setEditForm({
                         status: s.status, adminNote: s.adminNote ?? "",
@@ -543,8 +533,7 @@ function AdminShipmentsContent() {
                           }
                         }} title="審核通過"><CheckCircle2 className="h-4 w-4" /></Button>
                         <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => {
-                          setRejectItem(s);
-                          setRejectReason("");
+                          setReasonAction({ kind: "reject", id: s.id, label: s.shipmentNo });
                         }} title="退回"><XCircle className="h-4 w-4" /></Button>
                       </>
                     )}
@@ -552,10 +541,8 @@ function AdminShipmentsContent() {
                       <Button
                         variant="ghost" size="icon"
                         className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
-                        disabled={cancelShipmentMutation.isPending}
                         onClick={() => {
-                          const reason = window.prompt(`請輸入取消集運單 ${s.shipmentNo} 的原因（記錄會保留，符合條件的包裹會退回入倉）：`);
-                          if (reason?.trim()) cancelShipmentMutation.mutate({ ids: [s.id], reason: reason.trim() });
+                          setReasonAction({ kind: "cancel", ids: [s.id], label: s.shipmentNo, batch: false });
                         }}
                         title="取消並釋放包裹"
                       >
@@ -567,7 +554,7 @@ function AdminShipmentsContent() {
               ))}
             </tbody>
           </table>
-          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
+
         </div>
       ) : (
         <div className="text-center py-20">
@@ -576,6 +563,7 @@ function AdminShipmentsContent() {
         </div>
       )}
 
+      <p className="text-xs">物流時間缺少可靠資料時顯未提供；資料讀取不代表物流異動。</p>
       {/* Edit Dialog */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
         <DialogContent className="max-w-lg">
@@ -589,11 +577,12 @@ function AdminShipmentsContent() {
               <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+                  {Object.entries(STATUS_MAP).filter(([key])=>!['RETURNED','CANCELLED'].includes(key)).map(([key, { label }]) => (
                     <SelectItem key={key} value={key}>{label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs">退回與取消請使用原專用入口明選公開原因；不從內部備註推定，也不經此通用入口繞過核驗。</p>
             </div>
             {/* Cost & Weight */}
             <div className="grid grid-cols-3 gap-3">
@@ -664,6 +653,7 @@ function AdminShipmentsContent() {
                 </div>
               </div>
             )}
+            <PublicReasonSelect status={editForm.status} value={publicReason} onChange={setPublicReason}/>
             {/* Admin Note */}
             <div><Label>管理員備註</Label><Textarea value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
             <DialogFooter>
@@ -676,11 +666,13 @@ function AdminShipmentsContent() {
                   toast.error("調整價格時必須填寫調整原因");
                   return;
                 }
+                if (['RETURNED','CANCELLED'].includes(editForm.status)) { toast.error("請使用原專用退回或取消入口明選公開原因。"); return; }
                 if (editItem.completedAt || !Number.isSafeInteger(editItem.revision) || editItem.revision < 1) { toast.error("缺少實際版本或已確認完成，請重新載入。"); return; }
                 updateMutation.mutate({
                   id: editItem.id,
                   expectedRevision: editItem.revision,
                   status: editForm.status,
+                  publicReasonCode:publicReason||undefined,
                   adminNote: editForm.adminNote || undefined,
                   totalCost: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalCost ? parseFloat(editForm.totalCost) : undefined,
                   totalWeight: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalWeight ? parseFloat(editForm.totalWeight) : undefined,
@@ -702,10 +694,12 @@ function AdminShipmentsContent() {
       <Dialog open={viewId !== null} onOpenChange={(o) => { if (!o) { setViewId(null); setEditingNote(false); } }}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
+          <RecoverableSection phase={detailRead.hasConfirmedData?"refresh":"initial"} hasConfirmedData={detailRead.hasConfirmedData} failureKind={detailRead.failureKind} pending={detailRead.pending} onRetryRead={detailRead.reload} resourceLabel="集運詳情"><span/></RecoverableSection>
           {detailLoading ? (
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
-          ) : detail ? (
+          ) : detail && !["unauthenticated","forbidden","not_found"].includes(detailRead.failureKind??"") ? (
             <div className="space-y-4">
+              <ShipmentFreshness row={detail}/>
               <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
               <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void utils.admin.shipments.getById.invalidate(); void utils.admin.shipments.list.invalidate(); }} />
               {/* Basic Info */}
@@ -946,8 +940,7 @@ function AdminShipmentsContent() {
                     variant="destructive"
                     className="flex-1"
                     onClick={() => {
-                      setRejectItem(detail);
-                      setRejectReason("");
+                      setReasonAction({ kind: "reject", id: detail.id, label: detail.shipmentNo });
                       setViewId(null);
                     }}
                   >
@@ -1240,45 +1233,18 @@ function AdminShipmentsContent() {
         loading={batchPrintLoading}
       />
 
-      {/* Reject Dialog */}
-      <Dialog open={!!rejectItem} onOpenChange={(o) => !o && setRejectItem(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertTriangle className="h-5 w-5" />
-              退回集運單 - {rejectItem?.shipmentNo}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              退回後，包裹將釋放回客戶的包裹清單（狀態恢復為已入庫），已收取的費用將退回客戶錢包餘額和積分。
-            </p>
-            <div>
-              <Label>退回原因 *</Label>
-              <Textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="請說明退回原因..."
-                rows={3}
-              />
-            </div>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  if (!rejectReason.trim()) { toast.error("請填寫退回原因"); return; }
-                  rejectMutation.mutate({ id: rejectItem.id, returnReason: rejectReason });
-                }}
-                disabled={rejectMutation.isPending}
-              >
-                {rejectMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
-                確認退回
-              </Button>
-            </DialogFooter>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ShipmentReasonDialog action={reasonAction} onClose={() => setReasonAction(null)} onConfirmed={(action, result) => {
+        if (!waCurrent()) return;
+        if (action.kind === "reject") toast.success("集運單已退回，請查看實際紀錄");
+        else {
+          const cancelled = result as ShipmentCancelResult;
+          if (cancelled.cancelled.length > 0) toast.success(`已取消並釋放包裹 ${cancelled.cancelled.length} 筆`);
+          if (cancelled.skipped.length > 0) toast.error(`略過 ${cancelled.skipped.length} 筆：${cancelled.skipped.slice(0, 2).map(row => row.reason).join("；")}`);
+          if (action.batch) { setSelectedIds([]); setSelectMode(false); }
+          utils.admin.badgeCounts.invalidate();
+        }
+        utils.admin.shipments.list.invalidate();
+      }} />
     </div>
   );
 }

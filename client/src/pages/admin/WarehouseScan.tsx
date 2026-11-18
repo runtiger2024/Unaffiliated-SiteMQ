@@ -1,3 +1,6 @@
+import { useWACurrent } from "./v402WA/core";
+import { WAPageScope } from "./v402WA/PageScope";
+import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
 /*
  * WarehouseScan.tsx
  * ─────────────────────────────────────────────────────────────────────────────
@@ -190,6 +193,7 @@ function ConfirmDialog({
   warehouseControls,
   warehouseBlock,
 }: ConfirmDialogProps) {
+  const waCurrent = useWACurrent();
   const [remark, setRemark] = useState("");
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -219,11 +223,11 @@ function ConfirmDialog({
   const canConfirm = !isAlreadyReceived && !isInShipment;
 
   const uploadPhotoMutation = trpc.warehouse.uploadPhoto.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data) => { if (!waCurrent()) return;
       setPhotoUrl(data.url);
       setUploadingPhoto(false);
     },
-    onError: (err) => {
+    onError: (err) => { if (!waCurrent()) return;
       toast.error(`照片上傳失敗：${err.message}`);
       setUploadingPhoto(false);
     },
@@ -703,6 +707,7 @@ function UnregisteredDialog({
   warehouseControls,
   warehouseBlock,
 }: UnregisteredDialogProps) {
+  const waCurrent = useWACurrent();
   const [productName, setProductName] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [remark, setRemark] = useState("");
@@ -732,8 +737,8 @@ function UnregisteredDialog({
   );
 
   const uploadPhotoMutation = trpc.warehouse.uploadPhoto.useMutation({
-    onSuccess: (data) => { setPhotoUrl(data.url); setUploadingPhoto(false); },
-    onError: (err) => { toast.error(`照片上傳失敗：${err.message}`); setUploadingPhoto(false); },
+    onSuccess: (data) => { if (!waCurrent()) return; setPhotoUrl(data.url); setUploadingPhoto(false); },
+    onError: (err) => { if (!waCurrent()) return; toast.error(`照片上傳失敗：${err.message}`); setUploadingPhoto(false); },
   });
 
   useEffect(() => {
@@ -1107,6 +1112,7 @@ function BulkResultFlash({ result }: BulkResultFlashProps) {
 
 // ─── 主頁面 ───
 export function WarehouseScanContent() {
+  const waCurrent = useWACurrent();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const controlsRef = useRef<{ stop: () => void } | null>(null);
@@ -1170,7 +1176,7 @@ export function WarehouseScanContent() {
 
   // ─── scanIn mutation ───
   const scanInMutation = trpc.warehouse.scanIn.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data) => { if (!waCurrent()) return;
       playBeep("success");
       triggerFlash("success");
       if (bulkModeRef.current) {
@@ -1186,7 +1192,7 @@ export function WarehouseScanContent() {
       cooldownRef.current = true;
       setTimeout(() => { cooldownRef.current = false; }, 1500);
     },
-    onError: (err) => {
+    onError: (err) => { if (!waCurrent()) return;
       playBeep("error");
       triggerFlash("error");
       if (bulkModeRef.current) {
@@ -1201,7 +1207,7 @@ export function WarehouseScanContent() {
 
   // ─── createAndScanIn mutation（未預報包裹）───
   const createAndScanInMutation = trpc.warehouse.createAndScanIn.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data) => { if (!waCurrent()) return;
       playBeep("success");
       triggerFlash("success");
       toast.success(data.message);
@@ -1213,7 +1219,7 @@ export function WarehouseScanContent() {
       cooldownRef.current = true;
       setTimeout(() => { cooldownRef.current = false; }, 1500);
     },
-    onError: (err) => {
+    onError: (err) => { if (!waCurrent()) return;
       playBeep("error");
       triggerFlash("error");
       toast.error(err.message);
@@ -1540,6 +1546,7 @@ export function WarehouseScanContent() {
       {/* 批量模式閃爍提示 */}
       <BulkResultFlash result={bulkResult} />
 
+      {lookupResult?.found && lookupResult.pkg && warehouseBlock(lookupResult.pkg) && <WarehouseExceptionPanel packageId={lookupResult.pkg.id} observedWarehouseId={selectedWarehouseId}/>}
       {/* 頁面標題 */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -1901,7 +1908,8 @@ export function WarehouseScanContent() {
 export default function WarehouseScan() {
   return (
     <AdminDashboardLayout>
-      <WarehouseScanContent />
+      <WarehouseExceptionPanel/>
+      <WAPageScope><WarehouseScanContent /></WAPageScope>
     </AdminDashboardLayout>
   );
 }

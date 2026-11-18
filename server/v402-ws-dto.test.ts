@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { publicShipmentRow } from './services/publicShipmentProjection';
+import { feeSummaryForShipment, wsFeeHtml } from '../client/src/lib/v402WS/components';
+import type { Shipment } from '../drizzle/schema';
+const row=()=>({id:5,userId:1,shipmentNo:'WS-LOCAL-5',status:'PENDING_PAYMENT',revision:2,totalCost:450,paymentSurcharge:'20.00',pointsDiscount:'0.00',breakdownJson:{subtotal:100,minChargeDiff:350,surcharges:[{name:'手續費',amount:20}]},note:'PRIVATE',adminNote:'PRIVATE',feeAdjustNote:'PRIVATE',returnReason:'PRIVATE'} as unknown as Shipment);
+describe('WS consumes current true CS publicShipmentProjection rather than hand invented DTO',()=>{
+ it('saved total plus surcharge is 470 exactly once, one handling row and document shares DTO',()=>{const dto=publicShipmentRow(row());expect(dto.totalCost).toBe(450);expect(dto.customerFeeSummary.total).toBe(470);expect(dto.customerFeeSummary.rows.filter(r=>r.kind==='handling')).toHaveLength(1);const actual=feeSummaryForShipment(dto,false);expect(actual).toBe(dto.customerFeeSummary);const html=wsFeeHtml(actual,dto.customerFeeDocument,'2026-11-18T00:00:00Z');expect(html).toContain('本單費用：NT$ 470');expect(html.match(/已收取手續費/g)).toHaveLength(1);expect(html).not.toContain('PRIVATE');expect(html).toContain('報價日期：未提供');});
+ it('true CS explicit null surcharge remains unknown and old DTO fallback does not turn it into zero',()=>{const input={...row(),paymentSurcharge:null} as unknown as Shipment;expect(publicShipmentRow(input).customerFeeSummary.total).toBeNull();expect(feeSummaryForShipment({totalCost:450,paymentSurcharge:null},false).total).toBeNull();});
+ it('authoritative blocked fee DTO keeps pending total null independent of local saved amount',()=>{const dto=publicShipmentRow(row());const blocked={...dto,customerFeeSummary:{...dto.customerFeeSummary,phase:'packing_required' as const,total:null}};expect(feeSummaryForShipment(blocked,false).total).toBeNull();expect(feeSummaryForShipment(dto,true).total).toBeNull();});
+});

@@ -1,4 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useSyncExternalStore } from "react";
+import { RecoverableSection } from "@/components/RecoverableSection";
+import { imageDelivery, imageDeliveryFallback, type ImageDeliveryTier } from "@/lib/imageDelivery";
+import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { expectedCartLine } from "./useCartChanges";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -85,6 +90,7 @@ export function MallShell({
               <ClipboardList className="h-4 w-4" />
               我的訂單
             </Link>
+            <Link href="/mall/wishlist" className="mall-nav-link" aria-current={location === "/mall/wishlist" ? "page" : undefined}>願望清單</Link>
             {!loading && (
               <Link
                 href={user ? "/dashboard" : getLoginUrl(location)}
@@ -165,12 +171,7 @@ export function ErrorState({
   text?: string;
 }) {
   return (
-    <div role="alert" className={panelClass}>
-      <p className="mb-3">{text}</p>
-      <Button variant="outline" className="min-h-11" onClick={retry}>
-        重新載入
-      </Button>
-    </div>
+    <RecoverableSection phase="initial" hasConfirmedData={false} failureKind="unavailable" onRetryRead={retry} resourceLabel="商城資料"><p>{text}</p></RecoverableSection>
   );
 }
 export function Empty({
@@ -193,8 +194,9 @@ export function Empty({
 /** Protected queries mount only after old mall account caches are removed. */
 export function MallAccountGate({ children }: { children: ReactNode }) {
   const { user, loading, error, refresh } = useAuth();
+  const session = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
   const client = useQueryClient();
-  const [readyOwner, setReadyOwner] = useState<number | null>(null);
+  const [readyOwner, setReadyOwner] = useState<string | null>(null);
   const [location] = useLocation();
   useEffect(() => {
     let current = true;
@@ -203,18 +205,18 @@ export function MallAccountGate({ children }: { children: ReactNode }) {
     const isPrivate = (key: readonly unknown[]) =>
       Array.isArray(key[0]) &&
       key[0][0] === "mall" &&
-      ["cart", "orders", "order", "paymentInfo"].includes(String(key[0][1]));
+      ["cart", "orders", "order", "paymentInfo", "wishlist"].includes(String(key[0][1]));
     void client
       .cancelQueries({ predicate: q => isPrivate(q.queryKey) })
       .then(() => {
         if (!current) return;
         client.removeQueries({ predicate: q => isPrivate(q.queryKey) });
-        if (owner) setReadyOwner(owner);
+        if (owner && session.accountId === owner) setReadyOwner(`${owner}:${session.epoch}`);
       });
     return () => {
       current = false;
     };
-  }, [user?.id, client]);
+  }, [user?.id, session.epoch, client]);
   if (loading) return <Loading text="確認會員資料中…" />;
   if (error)
     return (
@@ -231,8 +233,8 @@ export function MallAccountGate({ children }: { children: ReactNode }) {
         </Button>
       </Empty>
     );
-  if (readyOwner !== user.id) return <Loading />;
-  return <div key={user.id}>{children}</div>;
+  if (session.accountId !== user.id || readyOwner !== `${user.id}:${session.epoch}`) return <Loading />;
+  return <div key={`${user.id}:${session.epoch}`}>{children}</div>;
 }
 export function ShopUnavailable() {
   return (
@@ -270,22 +272,35 @@ export function Photo({
   url,
   alt,
   className = "aspect-square rounded-xl",
+  tier = "preview",
+  allowedClouds = [],
+  interactive = true,
+  retryToken = 0,
 }: {
   url?: string | null;
   alt: string;
   className?: string;
+  tier?: ImageDeliveryTier;
+  allowedClouds?: readonly string[];
+  interactive?: boolean;
+  retryToken?: number;
 }) {
+  const session = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
   const src = imageUrl(url);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  return src && !failed ? (
+  const delivery = imageDelivery(src ?? "", tier, allowedClouds);
+  const key = `${session.epoch}:${src}:${tier}:${retryToken}`;
+  const [state, setState] = useState({key, fallback:false, failed:false, retry:0});
+  const current = state.key === key ? state : {key, fallback:false, failed:false, retry:0};
+  const visible = current.fallback ? imageDeliveryFallback(delivery, delivery.deliveryUrl) ?? delivery.sourceUrl : delivery.deliveryUrl;
+  return src && !current.failed ? (
     <img
-      src={src}
+      key={`${key}:${current.retry}:${current.fallback}`}
+      src={visible}
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
       className={`mall-photo w-full object-contain ${className}`}
-      onError={() => setFailed(true)}
+      onError={() => {if(getWebSession().epoch!==session.epoch)return;setState(old=>old.key===key&&old.fallback!==current.fallback?old:{...current,fallback:delivery.derived&&!current.fallback,failed:!delivery.derived||current.fallback});}}
     />
   ) : (
     <div
@@ -294,6 +309,7 @@ export function Photo({
       aria-label={`${alt}：暫無圖片`}
     >
       <ImageIcon className="h-10 w-10" />
+      {src && interactive && <Button type="button" variant="ghost" onClick={e=>{e.stopPropagation();if(isCurrentWebSession(session))setState({...current,fallback:false,failed:false,retry:current.retry+1});}}>重新載入照片</Button>}
     </div>
   );
 }
@@ -350,7 +366,7 @@ export function CartLine({
           checked={item.selected}
           disabled={disabled || (!item.available && !item.selected)}
           onChange={e =>
-            void update({ id: item.id, selected: e.target.checked })
+            void update({ id: item.id, selected: e.target.checked, expectedLine: expectedCartLine(item) })
           }
         />
         <div className="w-20 shrink-0 sm:w-28">
@@ -361,7 +377,7 @@ export function CartLine({
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           <Link
-            href={`/mall/product/${item.productId}`}
+            href={`/mall/product/${item.productId}?cartItem=${item.id}`}
             className="font-semibold hover:text-primary"
           >
             {item.product.name}
@@ -388,7 +404,7 @@ export function CartLine({
           id={`mode-${item.id}`}
           value={item.deliveryMode}
           disabled={disabled}
-          onChange={deliveryMode => void update({ id: item.id, deliveryMode })}
+          onChange={deliveryMode => void update({ id: item.id, deliveryMode, expectedLine: expectedCartLine(item) })}
         />
         <div className="space-y-2">
           <Label htmlFor={`qty-${item.id}`}>數量</Label>
@@ -409,7 +425,7 @@ export function CartLine({
               className="h-12"
               disabled={disabled || next === null || next === item.quantity}
               onClick={() => {
-                if (next !== null) void update({ id: item.id, quantity: next });
+                if (next !== null) void update({ id: item.id, quantity: next, expectedLine: expectedCartLine(item) });
               }}
             >
               更新

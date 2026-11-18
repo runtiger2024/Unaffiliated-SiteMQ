@@ -1,7 +1,8 @@
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
 import { TRPCClientError } from "@trpc/client";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { broadcastWebSessionReset, getWebSession, isCurrentWebSession, observeWebSessionAccount, resetWebSession, subscribeWebSession } from "@/lib/v402W0/session";
 
 type UseAuthOptions = {
   redirectOnUnauthenticated?: boolean;
@@ -19,13 +20,17 @@ export function useAuth(options?: UseAuthOptions) {
   });
 
   const logoutMutation = trpc.auth.logout.useMutation({
-    onSuccess: () => {
-      utils.auth.me.setData(undefined, null);
-    },
+    retry: false,
   });
 
   const logout = useCallback(async () => {
+    const clearing = resetWebSession();
+    const expected = getWebSession();
+    broadcastWebSessionReset();
+    utils.auth.me.setData(undefined, null);
     try {
+      await utils.auth.me.cancel();
+      await clearing;
       await logoutMutation.mutateAsync();
     } catch (error: unknown) {
       if (
@@ -36,17 +41,25 @@ export function useAuth(options?: UseAuthOptions) {
       }
       throw error;
     } finally {
-      utils.auth.me.setData(undefined, null);
-      await utils.auth.me.invalidate();
+      if (isCurrentWebSession(expected)) {
+        utils.auth.me.setData(undefined, null);
+        await utils.auth.me.invalidate();
+      }
     }
   }, [logoutMutation, utils]);
 
+  const sessionScope = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
+  useEffect(() => {
+    if (!meQuery.isLoading && !logoutMutation.isPending) observeWebSessionAccount(meQuery.error ? null : meQuery.data?.id);
+  }, [meQuery.data?.id, meQuery.error, meQuery.isLoading, logoutMutation.isPending]);
+
   const state = useMemo(() => {
+    const confirmedAccount = !!meQuery.data && sessionScope.accountId === meQuery.data.id;
     return {
-      user: meQuery.data ?? null,
-      loading: meQuery.isLoading || logoutMutation.isPending,
+      user: meQuery.error || logoutMutation.isPending || !confirmedAccount ? null : meQuery.data ?? null,
+      loading: meQuery.isLoading || logoutMutation.isPending || (!meQuery.error && !!meQuery.data && !confirmedAccount),
       error: meQuery.error ?? logoutMutation.error ?? null,
-      isAuthenticated: Boolean(meQuery.data),
+      isAuthenticated: !meQuery.error && !logoutMutation.isPending && confirmedAccount,
     };
   }, [
     meQuery.data,
@@ -54,11 +67,12 @@ export function useAuth(options?: UseAuthOptions) {
     meQuery.isLoading,
     logoutMutation.error,
     logoutMutation.isPending,
+    sessionScope,
   ]);
 
   useEffect(() => {
     if (!redirectOnUnauthenticated) return;
-    if (meQuery.isLoading || logoutMutation.isPending) return;
+    if (state.loading) return;
     if (state.user) return;
     if (typeof window === "undefined") return;
     if (window.location.pathname === redirectPath) return;
@@ -70,10 +84,13 @@ export function useAuth(options?: UseAuthOptions) {
     logoutMutation.isPending,
     meQuery.isLoading,
     state.user,
+    state.loading,
   ]);
 
   return {
     ...state,
+    sessionScope,
+    isCurrentSession: isCurrentWebSession,
     refresh: () => meQuery.refetch(),
     logout,
   };

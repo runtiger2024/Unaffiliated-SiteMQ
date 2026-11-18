@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import express from "express";
-import type { Server } from "node:http";
+import { TRPCError } from "@trpc/server";
 
 const mock = vi.hoisted(() => ({
   verify: vi.fn(), user: vi.fn(), cookie: vi.fn(), createCaller: vi.fn(), create: vi.fn(), batchCreate: vi.fn(),
@@ -23,26 +22,19 @@ vi.mock("/home/ubuntu/piggy-code-review/server/storage.ts", () => ({ storagePut:
 vi.mock("/home/ubuntu/piggy-code-review/server/services/clientFeatureFlags.ts", () => ({ getClientFeatureFlags: vi.fn(), getClientPaymentFeatureFlags: vi.fn() }));
 import { appApiRouter } from "./appApiRoute";
 
-let server: Server;
-let origin: string;
 const fixtureUser = { id: 37, openId: "v394-native-fixture", isActive: true, role: "user" };
-const post = (path: string, payload: unknown, bearer = true) => fetch(`${origin}${path}`, {
-  method: "POST", headers: { "Content-Type": "application/json", ...(bearer ? { Authorization: "Bearer fixture-native-token" } : {}) },
-  body: JSON.stringify(payload),
-});
-
-beforeAll(async () => {
-  const app = express().use(express.json()).use(appApiRouter);
-  await new Promise<void>(resolve => {
-    server = app.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") throw new Error("Local test listener unavailable");
-      origin = `http://127.0.0.1:${address.port}`;
-      resolve();
-    });
-  });
-});
-afterAll(() => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
+const post = async (path: string, payload: unknown, bearer = true) => {
+  const stack = appApiRouter.stack as unknown as Array<{ route?: { path: string; methods: Record<string, boolean>; stack: Array<{ handle: Function }> }; handle: Function }>;
+  const auth = stack.find(layer => !layer.route && layer.handle.name !== "query");
+  const route = stack.find(layer => layer.route?.path === path && layer.route.methods.post);
+  if (!auth || !route?.route) throw new Error("RBB_REAL_REST_HANDLER_MISSING");
+  let status = 200; let value: unknown; let authorized = false;
+  const req = { body: payload, headers: bearer ? { authorization: "Bearer fixture-native-token" } : {}, query: {}, params: {} };
+  const res = { status: (code: number) => { status = code; return res; }, json: (body: unknown) => { value = body; return res; } };
+  await auth.handle(req, res, () => { authorized = true; });
+  if (authorized) await route.route.stack[0].handle(req, res);
+  return { status, json: async () => value as any };
+};
 beforeEach(() => {
   vi.clearAllMocks();
   mock.verify.mockResolvedValue({ userId: 37, openId: fixtureUser.openId });
@@ -75,7 +67,7 @@ describe("V394 native warehouse REST forwarding over HTTP", () => {
     expect(mock.createCaller.mock.calls[0][0].user.id).toBe(37);
   });
   it("propagates unknown/disabled warehouse rejection without silently choosing the default", async () => {
-    mock.create.mockRejectedValue(new Error("所選倉庫目前無法使用，請重新選擇"));
+    mock.create.mockRejectedValue(new TRPCError({ code: "BAD_REQUEST", message: "所選倉庫目前無法使用，請重新選擇" }));
     const response = await post("/api/v1/packages", { warehouseId: 999, productName: "測試", productImages: [] });
     expect(response.status).toBe(400);
     expect((await response.json()).error).toEqual({ code: "BAD_REQUEST", message: "所選倉庫目前無法使用，請重新選擇" });

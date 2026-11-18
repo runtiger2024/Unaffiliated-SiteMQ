@@ -221,7 +221,7 @@ const product: MallAdminProductDTO = {
   ],
 };
 function payment(overrides: Partial<MallPaymentDTO> = {}): MallPaymentDTO {
-  return {
+  return { orderRevision: 1, proofEventId: null,
     id: 12,
     orderId: 10,
     groupId: null,

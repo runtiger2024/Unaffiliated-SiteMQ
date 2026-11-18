@@ -6,7 +6,10 @@ import { seaPackingReplayFields } from "../shared/seaExpressPacking";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
 import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByEmail, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
-import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./db";
+import { notificationsRouter } from "./routers/notifications";
+import { onboardingRouter } from "./routers/onboarding";
+import { operationResultsRouter } from "./routers/operationResults";
+import { updateNotificationChannels } from "./services/notificationChannels";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
 import { shipmentsRouter } from "./routers/shipments";
@@ -18,10 +21,20 @@ import { storagePut } from "./storage";
 import { getClientFeatureFlags, getClientPaymentFeatureFlags } from "./services/clientFeatureFlags";
 import { normalizeCompanyInvoiceDetails } from "./services/companyInvoice";
 import { selectAppPackageUpdateInput } from "./services/appPackageUpdateInput";
+import { publicInvoice } from "../shared/invoiceReview";
+import { v402CentralProofBodySchema, submitV402CentralProof } from "./services/v402CentralProof";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
 const fail = (res: any, status: number, code: string, message: string) => res.status(status).json({ data: null, error: { code, message }, meta: {} });
+function callerError(res: any, error: unknown, fallback: string) {
+  if (error instanceof TRPCError) {
+    const statuses: Partial<Record<TRPCError['code'], number>> = { BAD_REQUEST: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, PRECONDITION_FAILED: 412, PRECONDITION_REQUIRED: 428, TOO_MANY_REQUESTS: 429, SERVICE_UNAVAILABLE: 503 };
+    const status = statuses[error.code];
+    if (status) return fail(res, status, error.code, error.message);
+  }
+  return fail(res, 500, "INTERNAL_SERVER_ERROR", fallback);
+}
 const appDiagnosticStages = new Set([
   "email_setup_profile",
   "home_me",
@@ -125,10 +138,12 @@ appApiRouter.patch("/api/v1/me", async (req, res) => {
     if (!notificationPrefs || typeof notificationPrefs !== "object" || Array.isArray(notificationPrefs)) return fail(res, 400, "BAD_REQUEST", "通知偏好格式無效");
     const entries = Object.entries(notificationPrefs as Record<string, unknown>);
     if (entries.some(([key, value]) => !allowedPreferenceKeys.includes(key as typeof allowedPreferenceKeys[number]) || typeof value !== "boolean")) return fail(res, 400, "BAD_REQUEST", "通知偏好格式無效");
-    update.notificationPrefs = Object.fromEntries(entries) as Record<string, boolean>;
+    try {
+      await updateNotificationChannels((req as any).appUser.id, Object.fromEntries(entries) as { email?: boolean; line?: boolean });
+    } catch (error) { return callerError(res, error, "提醒設定暫時無法儲存，請稍後重試"); }
   }
-  if (!Object.keys(update).length) return fail(res, 400, "BAD_REQUEST", "沒有可更新的欄位");
-  await updateUserProfile((req as any).appUser.id, update);
+  if (!Object.keys(update).length && notificationPrefs === undefined) return fail(res, 400, "BAD_REQUEST", "沒有可更新的欄位");
+  if (Object.keys(update).length) await updateUserProfile((req as any).appUser.id, update);
   ok(res, { success: true });
 });
 appApiRouter.delete("/api/v1/me", async (req, res) => {
@@ -158,11 +173,12 @@ appApiRouter.get("/api/v1/packages", async (req, res) => {
     const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     const rows = await caller.list({ page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined,
       quickFilter: req.query.quickFilter as "pending_info" | "ready_to_ship" | undefined,
+      search: req.query.search as string | undefined, dateFrom: req.query.dateFrom as string | undefined, dateTo: req.query.dateTo as string | undefined,
       noShipment: noShipment === undefined ? undefined : noShipment === "true" });
     ok(res, rows, { page, limit });
   } catch (error) {
     if (error instanceof TRPCError && error.code === "BAD_REQUEST") return fail(res, 400, "BAD_REQUEST", "包裹篩選條件無效");
-    throw error;
+    return callerError(res, error, "包裹暫時無法讀取，請稍後重試");
   }
 });
 appApiRouter.get("/api/v1/packages/:id", async (req, res) => {
@@ -185,6 +201,7 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
   try {
     const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     const result = await caller.create({
+      operationKey: input.operationKey,
       trackingNumber,
       productName,
       quantity,
@@ -193,9 +210,9 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
       productUrl: typeof input.productUrl === "string" ? input.productUrl.slice(0, 512) : undefined,
       productImages: Array.isArray(input.productImages) ? input.productImages : [],
     });
-    ok(res, result, { idempotency: "client-generated tracking number recommended" });
+    ok(res, result);
   } catch (error: any) {
-    return fail(res, 400, "BAD_REQUEST", error?.message || "預報包裹需要完整商品照片資料");
+    return callerError(res, error, "預報結果暫時無法確認，請先查看送出結果");
   }
 });
 appApiRouter.post("/api/v1/packages/batch", async (req, res) => {
@@ -203,7 +220,7 @@ appApiRouter.post("/api/v1/packages/batch", async (req, res) => {
     const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     ok(res, await caller.batchCreate(req.body ?? {}));
   } catch (error: any) {
-    return fail(res, 400, "BAD_REQUEST", error?.message || "批量預報包裹失敗");
+    return callerError(res, error, "批量預報結果暫時無法確認，請先查看送出結果");
   }
 });
 appApiRouter.patch("/api/v1/packages/:id", async (req, res) => {
@@ -214,7 +231,7 @@ appApiRouter.patch("/api/v1/packages/:id", async (req, res) => {
     const update = selectAppPackageUpdateInput(req.body);
     ok(res, await caller.update({ id, ...update }));
   } catch (error: any) {
-    return fail(res, 400, "BAD_REQUEST", error?.message || "更新預報包裹失敗");
+    return callerError(res, error, "資料更新結果暫時無法確認，請先查看送出結果");
   }
 });
 appApiRouter.delete("/api/v1/packages/:id", async (req, res) => {
@@ -230,14 +247,17 @@ appApiRouter.delete("/api/v1/packages/:id", async (req, res) => {
 appApiRouter.get("/api/v1/shipments", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-  const rows = await listShipmentsByUser((req as any).appUser.id, { page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined });
-  ok(res, {
-    items: rows.data,
-    total: rows.total,
-    page,
-    limit,
-    hasMore: page * limit < rows.total,
-  });
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    const rows = await caller.list({ page, limit, status: typeof req.query.status === "string" ? req.query.status : undefined, sort: req.query.sort as "created_desc" | "created_asc" | "updated_desc" | "progress_asc" | undefined });
+    ok(res, { ...rows, items: rows.data }, { page, limit });
+  } catch (error) { return callerError(res, error, "集運單暫時無法讀取，請稍後重試"); }
+});
+appApiRouter.get("/api/v1/shipments/delivery-options", async (req, res) => {
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.deliveryOptions());
+  } catch (error) { return callerError(res, error, "派送地區暫時無法讀取，請稍後重試"); }
 });
 appApiRouter.get("/api/v1/shipments/:id", async (req, res) => {
   const id = Number(req.params.id);
@@ -303,7 +323,7 @@ appApiRouter.get("/api/v1/invoices", async (req, res) => {
   const status = typeof req.query.status === "string" ? req.query.status.slice(0, 64) : undefined;
   const search = typeof req.query.search === "string" ? req.query.search.slice(0, 128) : undefined;
   const rows = await listInvoices({ page, limit, status, search, userId: (req as any).appUser.id });
-  ok(res, rows, { page, limit });
+  ok(res, { ...rows, data: rows.data.map(publicInvoice) }, { page, limit });
 });
 appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   const input = req.body ?? {};
@@ -316,10 +336,12 @@ appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   if (input.deliveryLocationName !== undefined && (typeof input.deliveryLocationName !== "string" || input.deliveryLocationName.trim().length > 64)) return fail(res, 400, "BAD_REQUEST", "偏遠地區名稱無效");
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    const preview = await caller.preview({ packageIds, warehouseId: input.warehouseId, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds });
+    const preview = await caller.preview({ packageIds, warehouseId: input.warehouseId, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds,
+      shippingAddress: input.shippingAddress, expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection });
     ok(res, preview);
   } catch (error: any) {
-    return fail(res, 400, "BAD_REQUEST", error?.message || "費用預覽失敗");
+    if (error instanceof TRPCError && error.code === "BAD_REQUEST" && error.cause) return fail(res, 400, "BAD_REQUEST", "費用預覽資料無效，請重新確認收件地址與派送地區");
+    return callerError(res, error, "費用預覽暫時無法確認，請稍後重試");
   }
 });
 appApiRouter.get("/api/v1/service-items", async (req, res) => {
@@ -373,8 +395,6 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   if ((isEcpay && !paymentFeatures.ecpayEnabled) || (isNewebpay && !paymentFeatures.newebpayEnabled) || (isSinopac && !paymentFeatures.sinopacEnabled)) {
     return fail(res, 403, "FEATURE_DISABLED", "線上信用卡與虛擬帳號付款功能目前尚未開放，請改用銀行轉帳");
   }
-  const existing = await getShipmentByAppRequestKey(user.id, requestKey);
-  if (existing) return ok(res, { id: existing.id, shipmentNo: existing.shipmentNo, status: existing.status, totalCost: existing.totalCost, ...seaPackingReplayFields(existing.breakdownJson), replayed: true });
   try {
     const siteUrl = await getSettingByKey("site_url");
     const configuredOrigin = typeof siteUrl?.value === "string" ? siteUrl.value.trim().replace(/\/$/, "") : "";
@@ -384,14 +404,14 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
       taxId: companyInvoice.taxId || undefined, invoiceTitle: companyInvoice.invoiceTitle || undefined, note: input.note?.trim(), carrierType: input.carrierType?.trim(),
       deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, warehouseId: input.warehouseId, usePoints,
+      expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
     const appPaymentHandoff = created.ecpayResult ? paymentHandoff(user.id, "ecpay", created.ecpayResult) : created.newebpayResult ? paymentHandoff(user.id, "newebpay", created.newebpayResult) : null;
-    ok(res, { ...created, appPaymentHandoff, replayed: false }, { idempotencyKey: requestKey });
+    ok(res, { ...created, appPaymentHandoff, replayed: "replayed" in created && created.replayed === true }, { idempotencyKey: requestKey });
   } catch (error: any) {
-    const replay = await getShipmentByAppRequestKey(user.id, requestKey);
-    if (replay) return ok(res, { id: replay.id, shipmentNo: replay.shipmentNo, status: replay.status, totalCost: replay.totalCost, ...seaPackingReplayFields(replay.breakdownJson), replayed: true });
-    return fail(res, 400, "BAD_REQUEST", error?.message || "建立集運單失敗");
+    if (error instanceof TRPCError && error.code === "BAD_REQUEST" && error.cause) return fail(res, 400, "BAD_REQUEST", "建立資料無效，請重新確認收件地址與派送地區");
+    return callerError(res, error, "建立結果暫時無法確認，請先查看送出結果");
   }
 });
 appApiRouter.delete("/api/v1/shipments/:id", async (req, res) => {
@@ -399,7 +419,7 @@ appApiRouter.delete("/api/v1/shipments/:id", async (req, res) => {
   if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "集運單資料無效");
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    await caller.cancel({ id });
+    await caller.cancel({ id, publicReasonCode: req.body?.publicReasonCode });
     ok(res, { success: true });
   } catch (error: any) {
     const message = error?.message || "取消集運單失敗";
@@ -415,32 +435,35 @@ appApiRouter.post("/api/v1/shipments/batch-cancel", async (req, res) => {
   const ids = Array.from(new Set(rawIds as number[]));
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    ok(res, await caller.batchCancel({ ids }));
+    ok(res, await caller.batchCancel({ ids, publicReasonCode: req.body?.publicReasonCode }));
   } catch (error: any) {
     return fail(res, 400, "BAD_REQUEST", error?.message || "批量取消集運單失敗");
   }
 });
 appApiRouter.post("/api/v1/shipments/:id/proof", async (req, res) => {
   const id = Number(req.params.id);
-  const input = req.body ?? {};
-  const mimeType = input.mimeType;
-  const base64 = input.base64;
-  const allowedMimeTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/heic": "heic" };
+  const input = v402CentralProofBodySchema.safeParse(req.body);
   if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "集運單資料無效");
-  if (typeof mimeType !== "string" || !allowedMimeTypes[mimeType]) return fail(res, 400, "BAD_REQUEST", "僅支援 JPEG、PNG 或 HEIC 付款憑證");
-  if (typeof base64 !== "string" || !/^[A-Za-z0-9+/]+={0,2}$/.test(base64) || base64.length > 7_000_000) return fail(res, 400, "BAD_REQUEST", "付款憑證檔案格式或大小無效");
-  const buffer = Buffer.from(base64, "base64");
-  if (!buffer.length || buffer.length > 5 * 1024 * 1024) return fail(res, 400, "BAD_REQUEST", "付款憑證不得超過 5 MB");
+  if (!input.success) return fail(res, 400, "BAD_REQUEST", "付款憑證資料不完整或檔案無效，請重新讀取本單後操作");
   try {
     const user = (req as any).appUser;
-    const ext = allowedMimeTypes[mimeType];
-    const { url } = await storagePut(`shipment-proofs/${user.id}/${nanoid()}.${ext}`, buffer, mimeType);
     const caller = shipmentsRouter.createCaller({ user, req, res } as any);
-    await caller.submitProof({ id, proofUrl: url });
-    ok(res, { success: true, status: "AWAITING_REVIEW" });
+    ok(res, await submitV402CentralProof(id, user.id, input.data, proof => caller.submitProof(proof as Parameters<typeof caller.submitProof>[0])));
   } catch (error: any) {
-    return fail(res, 400, "BAD_REQUEST", error?.message || "上傳付款憑證失敗");
+    return callerError(res, error, "送出結果尚未確認，請先查詢原送出紀錄");
   }
+});
+appApiRouter.get("/api/v1/shipments/:id/proof/receipt", async (req, res) => {
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.proofReceipt({ id: Number(req.params.id), key: req.query.key as string }));
+  } catch (error) { return callerError(res, error, "送出結果暫時無法確認，請稍後重試"); }
+});
+appApiRouter.get("/api/v1/shipments/:id/payment-progress", async (req, res) => {
+  try {
+    const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.paymentProgress({ id: Number(req.params.id) }));
+  } catch (error) { return callerError(res, error, "核款進度暫時無法讀取，請稍後重試"); }
 });
 appApiRouter.post("/api/v1/shipments/:id/payment-retry", async (req, res) => {
   const id = Number(req.params.id);
@@ -518,17 +541,92 @@ appApiRouter.delete("/api/v1/recipients/:id", async (req, res) => {
 appApiRouter.get("/api/v1/notifications", async (req, res) => {
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 20));
-  ok(res, await listNotifications((req as any).appUser.id, { page, limit }), { page, limit });
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.list({ page, limit, readState: req.query.readState as 'all' | 'unread' | 'read' | undefined, cursor: req.query.cursor as string | undefined, scope: req.query.scope as string | undefined }), { page, limit });
+  } catch (error) { return callerError(res, error, "通知暫時無法讀取，請稍後重試"); }
 });
 appApiRouter.post("/api/v1/notifications/:id/read", async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id < 1) return fail(res, 400, "BAD_REQUEST", "通知 ID 無效");
-  await markNotificationRead(id, (req as any).appUser.id);
-  ok(res, { success: true });
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.markRead({ id }));
+  } catch (error) { return callerError(res, error, "通知暫時無法更新，請稍後重試"); }
 });
 appApiRouter.post("/api/v1/notifications/read-all", async (req, res) => {
-  await markAllNotificationsRead((req as any).appUser.id);
-  ok(res, { success: true });
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.markAllRead());
+  } catch (error) { return callerError(res, error, "通知暫時無法更新，請稍後重試"); }
+});
+
+appApiRouter.get("/api/v1/notifications/channels", async (req, res) => {
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.channels());
+  } catch (error) { return callerError(res, error, "提醒設定暫時無法讀取，請稍後重試"); }
+});
+appApiRouter.patch("/api/v1/notifications/channels", async (req, res) => {
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.updateChannels(req.body ?? {}));
+  } catch (error) { return callerError(res, error, "提醒設定暫時無法儲存，請稍後重試"); }
+});
+appApiRouter.post("/api/v1/notifications/:id/hide", async (req, res) => {
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.hide({ id: Number(req.params.id), operationId: req.body?.operationId, expectedVisibilityRevision: req.body?.expectedVisibilityRevision }));
+  } catch (error) { return callerError(res, error, "通知刪除結果暫時無法確認，請重新查看通知列表"); }
+});
+appApiRouter.post("/api/v1/notifications/:id/restore", async (req, res) => {
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.restore({ id: Number(req.params.id), operationId: req.body?.operationId, hiddenRevision: req.body?.hiddenRevision }));
+  } catch (error) { return callerError(res, error, "撤銷結果暫時無法確認，請重新查看通知列表"); }
+});
+appApiRouter.get("/api/v1/notifications/:id/visibility", async (req, res) => {
+  try {
+    const caller = notificationsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.visibilityStatus({ id: Number(req.params.id), operationId: req.query.operationId as string }));
+  } catch (error) { return callerError(res, error, "通知狀態暫時無法確認，請重新查看通知列表"); }
+});
+appApiRouter.get("/api/v1/onboarding", async (req, res) => {
+  try {
+    const caller = onboardingRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.get());
+  } catch (error) { return callerError(res, error, "教學進度暫時無法讀取，請稍後重試"); }
+});
+appApiRouter.patch("/api/v1/onboarding", async (req, res) => {
+  try {
+    const caller = onboardingRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.update(req.body ?? {}));
+  } catch (error) { return callerError(res, error, "教學進度暫時無法儲存，請稍後重試"); }
+});
+appApiRouter.get("/api/v1/operation-results", async (req, res) => {
+  try {
+    const caller = operationResultsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.get({ kind: req.query.kind as 'package_create' | 'package_batch_create' | 'package_update' | 'package_claim_info' | 'mall_checkout' | 'shipment_create', key: req.query.key as string, packageId: req.query.packageId === undefined ? undefined : Number(req.query.packageId) }));
+  } catch (error) { return callerError(res, error, "送出結果暫時無法確認，請稍後重試"); }
+});
+appApiRouter.post("/api/v1/packages/:id/claim-info", async (req, res) => {
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.submitClaimInfo({ ...(req.body ?? {}), packageId: Number(req.params.id) }));
+  } catch (error) { return callerError(res, error, "補件結果暫時無法確認，請先查看送出結果"); }
+});
+appApiRouter.get("/api/v1/packages/:id/claim-info/receipt", async (req, res) => {
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.claimInfoReceipt({ packageId: Number(req.params.id), requestId: req.query.requestId as string }));
+  } catch (error) { return callerError(res, error, "補件結果暫時無法確認，請稍後重試"); }
+});
+
+appApiRouter.post("/api/v1/packages/:id/claim", async (req, res) => {
+  try {
+    const caller = packagesRouter.createCaller({ user: (req as any).appUser, req, res } as any);
+    ok(res, await caller.claim({ packageId: Number(req.params.id), requestId: req.body?.requestId, expectedRevision: req.body?.expectedRevision }));
+  } catch (error) { return callerError(res, error, "認領結果暫時無法確認，請先重新查看包裹"); }
 });
 
 export { appApiRouter };

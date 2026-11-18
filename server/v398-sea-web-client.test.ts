@@ -1,3 +1,4 @@
+import { createRWFRequire, RWFSourceHooks } from "./RWF-test-helper";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -24,6 +25,7 @@ const dbMocks = vi.hoisted(() => ({
   getDb: vi.fn(async () => undefined),
   getSettingByKey: vi.fn(async (key: string) => key === "rates_config" ? { value: state.config } : null),
   upsertSetting: vi.fn(async () => undefined),
+  createQuoteWithDate: vi.fn(async (input: unknown) => { state.quotes.push(structuredClone(input)); return { id: 398, createdAt: new Date("2026-11-17T00:00:00Z") }; }),
   createQuote: vi.fn(async (input: unknown) => { state.quotes.push(structuredClone(input)); return 398; }),
   getQuoteById: vi.fn(async () => null),
   getUserPermissions: vi.fn(async () => [] as string[]),
@@ -91,7 +93,7 @@ function prealertDialogHarness() {
     useRef(initial: any) { const i = cursor++; if (!(i in values)) values[i] = { current: initial }; return values[i]; },
     useMemo: (fn: () => unknown) => fn(), useEffect: (fn: () => void) => effects.push(fn),
   };
-  const create = vi.fn(); const error = vi.fn();
+  const create = vi.fn(async () => ({id:398})); const error = vi.fn();
   const warehouses = [{ id: 3, name: "QA有效倉", recipient: "QA收件人", phone: "QA電話", postalCode: "QA", address: "QA倉庫地址", isDefault: false }];
   const windowHost = { location: { href: "https://example.test/dashboard/packages?prealert=1&keep=fixture#draft" }, history: { state: { fixture: true }, replaceState: vi.fn() } };
   const hostUi = { Card: "section", CardContent: "div", Button: "button", Input: "input", Label: "label", Textarea: "textarea", Checkbox: "checkbox", Select: "select", SelectContent: "div", SelectItem: "option", SelectTrigger: "div", SelectValue: "span", Dialog: "dialog", DialogContent: "div", DialogHeader: "header", DialogTitle: "h2", DialogTrigger: "span", DialogFooter: "footer", DialogClose: "span", DialogDescription: "p" };
@@ -111,17 +113,22 @@ function prealertDialogHarness() {
     "@/lib/trpc": { trpc: {
       public: { getDisclaimer: { useQuery: () => ({ data: { clauses: [] }, isLoading: false }) } },
       useUtils: () => ({ packages: { list: { invalidate: vi.fn() } } }),
-      packages: { list: { useQuery: () => ({ data: { data: [], total: 0 }, isLoading: false, isError: false, refetch: vi.fn() }) }, create: { useMutation: () => ({ mutate: create, isPending: false }) }, update: { useMutation: () => ({ mutate: vi.fn() }) }, submitClaimInfo: { useMutation: () => ({ mutate: vi.fn() }) }, delete: { useMutation: () => ({ mutate: vi.fn() }) } },
+      packages: { list: { useQuery: () => ({ data: { data: [], total: 0 }, isLoading: false, isError: false, refetch: vi.fn() }) }, create: { useMutation: () => ({ mutateAsync: create, isPending: false }) }, update: { useMutation: () => ({ mutate: vi.fn() }) }, submitClaimInfo: { useMutation: () => ({ mutate: vi.fn() }) }, delete: { useMutation: () => ({ mutate: vi.fn() }) } },
       warehouses: { list: { useQuery: () => ({ data: warehouses, isLoading: false, isError: false }) } }, auth: { me: { useQuery: () => ({ data: { memberNo: "QA001" } }) } },
     } },
   };
   const module = { exports: {} as { Content: () => any } };
   const code = ts.transpileModule(readFileSync(new URL("../client/src/pages/dashboard/Packages.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  runInNewContext(code + "\nmodule.exports.Content = PackagesContent;", { module, exports: module.exports, URL, window: windowHost, FormData: class { constructor(private fixture: Record<string, string>) {} get(key: string) { return this.fixture[key] ?? null; } }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; throw new Error(`LEGACY_PREALERT_UNEXPECTED_IMPORT:${id}`); } });
+  Object.assign(hooks, RWFSourceHooks(hooks));
+  const rwfRequire = createRWFRequire(imports, { window: windowHost });
+  const session = rwfRequire("@/lib/v402W0/session"); session.observeWebSessionAccount(1);
+  imports["@/_core/hooks/useAuth"] = { useAuth: () => ({ user: { id: 1, memberNo: "QA001" }, sessionScope: session.getWebSession() }) };
+  (imports["@/lib/trpc"] as any).trpc.packages.getById = { useQuery: () => ({ data: undefined, isLoading: false }) };
+  runInNewContext(code + "\nmodule.exports.Content = PackagesContent;", { module, exports: module.exports, URL, window: windowHost, FormData: class { constructor(private fixture: Record<string, string>) {} get(key: string) { return this.fixture[key] ?? null; } }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; return rwfRequire(id); } });
   const nodes = (value: any): any[] => value == null ? [] : Array.isArray(value) ? value.flatMap(nodes) : value.props ? [value, ...nodes(value.props.children)] : [];
   const render = () => { cursor = 0; effects.length = 0; return module.exports.Content(); };
   const find = (type: any) => { const node = nodes(render()).find(node => node.type === type); if (!node) throw new Error(`LEGACY_PREALERT_NODE:${String(type)}`); return node; };
-  render(); effects[0]();
+  render(); effects.splice(0).forEach(effect => effect());
   return { create, error, windowHost, render, nodes, find };
 }
 
@@ -227,6 +234,7 @@ describe("V398 real UI and dynamic Chinese text", () => {
     expect(text).not.toContain("11 kg");
   });
   it("UI includes max selection, raw actual delivery basis, transfer notice and low minimum", async () => {
+    state.config.seaExpress = {...state.config.seaExpress as object, minimumCharge:2000};
     const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ length: 90, width: 60, height: 60 })]) });
     expect(isFinalPackedSeaExpressResult(quote.calculationResult)).toBe(true);
     if (!isFinalPackedSeaExpressResult(quote.calculationResult)) throw new Error("expected final packed result");
@@ -238,7 +246,7 @@ describe("V398 real UI and dynamic Chinese text", () => {
     expect(html).toContain("採用材積重 36 kg；本包運費 NT$1,872。兩項參考費不是相加，也不是新增費用。");
     expect(html).toContain("本包派送門檻看整包未進位實重：&lt; 10kg 加 NT$100 一次，等於門檻不加；每包實重上限 30kg。");
     expect(html).toContain("新竹貨運如收取轉板費");
-    expect(html).toContain("整筆低消");
+    expect(html).toContain("低消補差"); expect(quote.calculationResult).toMatchObject({minimumCharge:2000,totalFreight:1872,finalFreight:2000,finalTotal:2100}); expect(html).toContain("128"); expect(html).toContain("2,100");
     expect(html).toContain(REMOTE_DELIVERY_DISCLAIMER);
     expect(html).not.toContain("實重計入");
   });
@@ -246,7 +254,7 @@ describe("V398 real UI and dynamic Chinese text", () => {
     expect(isFinalPackedSeaExpressResult({ mode: "sea_express", allItemsData: [] })).toBe(false);
     expect(isFinalPackedSeaExpressResult({ mode: "sea_furniture", packingUnit: "final_packed_unit" })).toBe(false);
   });
-  it("Home keeps manual remote controls, invalidation, colors and actual final payload", () => {
+  it("Home keeps manual remote controls, invalidation, colors and actual final payload", async () => {
     const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
     for (const token of ["packedUnits: finalPackedUnits", "[items, packedUnits, calcMode", "SeaExpressPackingFields", "SeaExpressQuoteResults", "isQuoteCurrent={quote.isResultCurrent}", "DYNAMIC_COLORS", "getCatColor", "RemoteDeliveryControls", "remoteSelectionForQuote", "前往包裹預報"]) expect(home).toContain(token);
     expect(home).not.toContain("海快計費重＝長×寬×高÷9000＋實重×0.5");
@@ -271,22 +279,22 @@ describe("V398 real UI and dynamic Chinese text", () => {
     expect(productName.props.required).toBe(true);
     const formValues = { productName: "QA包內衣物 <&>", quantity: "2", trackingNumber: "QA物流", productUrl: "https://example.test/product", remark: "QA草稿" };
     const event = { preventDefault: vi.fn(), currentTarget: formValues };
-    h.find("form").props.onSubmit(event);
+    await h.find("form").props.onSubmit(event);
     expect(h.error).toHaveBeenLastCalledWith("請選擇可使用的收貨倉庫，或聯絡客服確認");
     expect(h.create).not.toHaveBeenCalled();
     h.find(WarehousePicker).props.onChange(3);
-    h.find("form").props.onSubmit(event);
+    await h.find("form").props.onSubmit(event);
     expect(h.error).toHaveBeenLastCalledWith("請至少上傳 1 張商品照片，供報關與客服確認計價類別");
     expect(h.create).not.toHaveBeenCalled();
     h.find("offline-image-upload").props.onChange(["https://example.test/actual-product.jpg"]);
     h.find(WarehousePicker).props.onChange(999);
-    h.find("form").props.onSubmit(event);
+    await h.find("form").props.onSubmit(event);
     expect(h.error).toHaveBeenLastCalledWith("請選擇可使用的收貨倉庫，或聯絡客服確認");
     expect(h.create).not.toHaveBeenCalled();
     h.find(WarehousePicker).props.onChange(3);
-    h.find("form").props.onSubmit(event);
+    await h.find("form").props.onSubmit(event);
     expect(h.create).toHaveBeenCalledOnce();
-    expect(h.create).toHaveBeenCalledWith({ warehouseId: 3, trackingNumber: "QA物流", productName: "QA包內衣物 <&>", productUrl: "https://example.test/product", quantity: 2, modelNumber: undefined, spec: undefined, productImages: ["https://example.test/actual-product.jpg"], remark: "QA草稿" });
+    expect(h.create).toHaveBeenCalledWith({ operationKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/), warehouseId: 3, trackingNumber: "QA物流", productName: "QA包內衣物 <&>", productUrl: "https://example.test/product", quantity: 2, modelNumber: undefined, spec: undefined, productImages: ["https://example.test/actual-product.jpg"], remark: "QA草稿" });
   });
 });
 
@@ -309,8 +317,8 @@ describe("V398 actual PDF branch and snapshot guards", () => {
   it("missing outer box PDF is explicitly unpriced rather than fabricated 0", async () => {
     const quote = await caller().calculateSea({ items: sources });
     await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: 399 });
-    expect(texts()).toContain("待最後打包量測／客服覆核");
-    expect(texts()).toContain("不是 NT$0 報價");
+    expect(texts()).toContain("尚缺最後打包外箱長寬高及整包總實重，無法提供精確金額");
+    expect(texts()).toContain("預估合計：待確認"); expect(texts()).toContain("待打包核對，尚無已確認應付金額。"); expect(quote.calculationResult.finalTotal).toBeNull();
     expect(texts()).not.toContain("預估總運費：NT$0");
     expect(texts()).toContain("待客服確認類別公斤單價");
   });
@@ -318,7 +326,7 @@ describe("V398 actual PDF branch and snapshot guards", () => {
     await generateQuotePdf({ result: { allItemsData: [], finalTotal: 1234, initialSeaFreightCost: 1234, finalSeaFreightCost: 1234, remoteFee: 0 }, rules: {}, quoteId: 389 });
     expect(state.pdfSave).toHaveBeenCalledWith("小跑豬報價單_389.pdf");
     expect(texts()).toContain("小跑豬家具專線");
-    expect(texts()).toContain("預估總運費：NT$ 1,234");
+    expect(texts()).toContain("預估合計：NT$ 1,234");
     expect(texts()).not.toContain("最後打包外箱");
   });
   it("does not download assets or save for an already stale PDF", async () => {

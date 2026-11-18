@@ -1,3 +1,5 @@
+import jsPDF from "jspdf";
+import { createRWFRequire, RWFSourceHooks } from "./RWFH-test-helper";
 import React from "react";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -15,7 +17,7 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
   const metrics = vi.fn(async (): Promise<{ pendingInfo: { value: number | null; status: string }; readyToShip: { value: number | null; status: string } }> => ({ pendingInfo: { value: 37, status: "ready" }, readyToShip: { value: 98, status: "ready" } }));
   const unread = vi.fn(async () => ({ unreadCount: 1234 }));
   const packages = vi.fn(async () => ({ packages: [], total: 0 }));
-  const utils = { packages: { list: { fetch: packages } }, client: { packages: { list: { query: packages } }, notifications: { unreadCount: { query: unread } } } };
+  const utils = { packages: { list: { fetch: packages } }, client: { onboarding: {get:{query:async()=>({status:"not_started",revision:0})}},warehouses:{list:{query:async()=>[]}},auth:{me:{query:async()=>auth.user}}, packages: { list: { query: packages } }, notifications: { unreadCount: { query: unread } } } };
   const navigate = vi.fn(); const calculate = vi.fn(); const scroll = vi.fn(); const info = vi.fn();
   const recordMap = new Map<string, { slots: any[]; cursor: number }>();
   let record: { slots: any[]; cursor: number }; let changed = false; let tree: any; const effects: Array<() => void> = [];
@@ -25,15 +27,21 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
   const trpcNode = (path = ""): any => new Proxy({}, { get: (_, key) => key === "useQuery" ? () => query(path) : key === "useMutation" ? () => ({ mutateAsync: calculate, isPending: false }) : key === "useUtils" ? () => utils : trpcNode(path ? `${path}.${String(key)}` : String(key)) });
   const ui = { Button: "button", Card: "section", CardContent: "div", CardHeader: "header", CardTitle: "h2", Input: "input", Label: "label", Select: "div", SelectContent: "div", SelectItem: "option", SelectTrigger: "div", SelectValue: "span" };
   const icons = Object.fromEntries(["Warehouse", "Copy", "Tags", "Calculator", "Plus", "Trash2", "MapPin", "ArrowRight", "Loader2", "ChevronDown", "ChevronUp", "Info", "Download", "AlertTriangle", "CheckCircle2", "Package", "Sofa", "Menu", "X", "Send", "Share2", "ClipboardCopy", "ExternalLink", "Search", "Mail", "ClipboardPlus", "Truck", "ShoppingBag", "MessageCircle"].map(key => [key, "i"]));
+  Object.assign(hooks, RWFSourceHooks(hooks));
+  const sharedImports: Record<string, any> = { "@/components/UserDashboardLayout": { default: ({children}: any) => React.createElement("main", null, children) }, jspdf: { default: jsPDF }, react: hooks, "@/lib/trpc": { trpc: trpcNode() }, "@/_core/hooks/useAuth": { useAuth: () => ({ ...auth, sessionScope: session.getWebSession() }) }, "@/components/ui/button": ui, "lucide-react": icons, wouter: { useLocation: () => ["/", navigate] } };
+  const rwfRequire = createRWFRequire(sharedImports, { window: { addEventListener() {}, removeEventListener() {} }, localStorage: {getItem:()=>null,setItem(){},removeItem(){}} });
+  const session = rwfRequire("@/lib/v402W0/session"); session.observeWebSessionAccount(auth.user?.id);
   function load(path: string, imports: Record<string, unknown>) {
+    Object.assign(sharedImports, imports);
     const module = { exports: {} as any };
     const code = ts.transpileModule(readFileSync(`${root}/${path}`, "utf8").replaceAll("import.meta.env", "({})"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
-    runInNewContext(code, { module, exports: module.exports, React, console, URL, URLSearchParams, window: { location: { origin: "https://example.test", search: "", href: "https://example.test/", pathname: "/" }, history: { replaceState: vi.fn() } }, localStorage: { getItem: () => null }, document: { getElementById: () => ({ scrollIntoView: scroll }) }, fetch: () => { throw new Error("V399_HOME_NETWORK_FORBIDDEN"); }, require: (key: string) => { if (Object.hasOwn(imports, key)) return imports[key]; throw new Error(`V399_HOME_UNMOCKED_IMPORT:${key}`); } });
+    runInNewContext(code, { module, exports: module.exports, React, console, URL, URLSearchParams, window: { location: { origin: "https://example.test", search: "", href: "https://example.test/", pathname: "/" }, history: { replaceState: vi.fn() } }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }, document: { getElementById: () => ({ scrollIntoView: scroll }) }, fetch: () => { throw new Error("V399_HOME_NETWORK_FORBIDDEN"); }, require: (key: string) => { if (Object.hasOwn(imports, key)) return imports[key]; return rwfRequire(key); } });
     return module.exports;
   }
+  sharedImports["@shared/homeMemberMetrics"] = { loadHomeMemberMetrics: metrics };
   const hub = load("client/src/components/v399HomeHub.tsx", { react: hooks, "react-dom": { flushSync: (fn: () => void) => fn() }, "lucide-react": icons, "@shared/brandVisuals": brand, "@/lib/trpc": { trpc: trpcNode() }, "@/lib/homeMemberMetrics": { loadHomeMemberMetrics: metrics }, "@/lib/homeMetricsRefresh": { startWebHomeMetricsRefresh: (refresh: any) => { void refresh("initial"); return { refresh: () => refresh("manual"), stop: () => undefined }; } } });
   const home = load("client/src/pages/Home.tsx", {
-    react: hooks, "react-dom": { flushSync: (fn: () => void) => fn() }, "@/_core/hooks/useAuth": { useAuth: () => auth }, "@/lib/trpc": { trpc: trpcNode() }, "@/components/SEOHead": { default: () => null },
+    react: hooks, "react-dom": { flushSync: (fn: () => void) => fn() }, "@/_core/hooks/useAuth": { useAuth: () => ({ ...auth, sessionScope: session.getWebSession() }) }, "@/lib/trpc": { trpc: trpcNode() }, "@/components/SEOHead": { default: () => null },
     "@/components/ui/button": ui, "@/components/ui/card": ui, "@/components/ui/input": ui, "@/components/ui/label": ui, "@/components/ui/select": ui,
     "@/const": { getLoginUrl: () => "/?showLogin=1" }, wouter: { useLocation: () => ["/", navigate] }, sonner: { toast: { info, error: vi.fn() } }, "lucide-react": icons,
     "@/components/RemoteAreaBadge": { RemoteAreaBadge: "div" }, "@/components/LanguageSwitcher": { LanguageSwitcher: "div" }, "@/contexts/LanguageContext": { useLanguage: () => ({ t: (value: string) => value }) },
@@ -54,7 +62,7 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
   const find = (label: string) => { const value = nodes().find(value => value?.type === "button" && value.props["aria-label"] === label) ?? nodes().find(value => value?.type === "button" && nodes(value.props.children).includes(label)); if (!value) throw new Error(`V399_HOME_BUTTON:${label}`); return value; };
   const press = async (label: string) => { find(label).props.onClick(); await flush(); };
   render();
-  return { config, metrics, unread, packages, utils, navigate, calculate, scroll, info, text, nodes, find, press, flush, hub, result: (isQuoteCurrent = () => true) => { recordMap.clear(); element = React.createElement(home.ResultsDisplay, { result: { allItemsData: [], finalTotal: 100, initialSeaFreightCost: 100, finalSeaFreightCost: 100, totalCbm: 0, totalShipmentVolume: 0 }, rules: {}, isQuoteCurrent }); render(); }, rate: (props: any) => { recordMap.clear(); element = React.createElement(home.RateTable, props); render(); }, panel: (accountId: number | null) => { if (element.type !== hub.HomeMemberPanel) recordMap.clear(); auth = { isAuthenticated: accountId !== null, user: accountId === null ? null : { id: accountId, name: "QA會員", memberNo: "QA" } }; element = React.createElement(hub.HomeMemberPanel, { accountId, onNavigate: navigate }); render(); }, rerender: render };
+  return { config, metrics, unread, packages, utils, navigate, calculate, scroll, info, text, nodes, find, press, flush, hub, result: (isQuoteCurrent = () => true) => { recordMap.clear(); element = React.createElement(home.ResultsDisplay, { result: { allItemsData: [], finalTotal: 100, initialSeaFreightCost: 100, finalSeaFreightCost: 100, totalCbm: 0, totalShipmentVolume: 0 }, rules: {}, isQuoteCurrent }); render(); }, rate: (props: any) => { recordMap.clear(); element = React.createElement(home.RateTable, props); render(); }, panel: (accountId: number | null) => { if (element.type !== hub.HomeMemberPanel) recordMap.clear(); session.observeWebSessionAccount(accountId); auth = { isAuthenticated: accountId !== null, user: accountId === null ? null : { id: accountId, name: "QA會員", memberNo: "QA" } }; element = React.createElement(hub.HomeMemberPanel, { accountId, onNavigate: navigate }); render(); }, rerender: render };
 }
 
 describe("V399 H 網站首頁真TSX離線互動", () => {
@@ -89,7 +97,7 @@ describe("V399 H 網站首頁真TSX離線互動", () => {
     const h = fixture({ guest: true }); const hero = h.nodes().find(value => value?.type === "img" && value.props.src === brand.BRAND_ASSETS.homeHero); expect(hero.props.className).toContain("h-24"); const style = { display: "" }; hero.props.onError({ currentTarget: { style } }); expect(style.display).toBe("none"); expect(h.find("包裹預報").props.className).toContain("min-h-24"); expect(h.nodes().some(value => value?.props?.className?.includes("grid-cols-3") && value.props.className.includes("sm:grid-cols-6"))).toBe(true);
   });
   it("首頁仍保留原海快/家具結果與PDF guarded入口及公告單一掛載", () => {
-    const source = readFileSync(`${root}/client/src/pages/Home.tsx`, "utf8"); for (const token of ["SeaExpressQuoteResults", "ResultsDisplay", "isQuoteCurrent={quote.isResultCurrent}", "generateQuotePdf", "HomeAnnouncement value={config?.announcement}", "MeasurementGuide kind={usesFinalPacking", "RemoteDeliveryControls", "packedUnits: finalPackedUnits", "download-ios-app", "服務說明與條文"]) expect(source).toContain(token); expect((source.match(/HomeAnnouncement value=/g) ?? []).length).toBe(1); expect(source).not.toContain("ANNOUNCEMENT_COLORS");
+    const source = readFileSync(`${root}/client/src/pages/Home.tsx`, "utf8"); for (const token of ["SeaExpressQuoteResults", "ResultsDisplay", "isQuoteCurrent={quote.isResultCurrent}", "exportWHQuotePdf", "HomeAnnouncement value={config?.announcement}", "MeasurementGuide kind={usesFinalPacking", "RemoteDeliveryControls", "packedUnits: finalPackedUnits", "download-ios-app", "服務說明與條文"]) expect(source).toContain(token); expect((source.match(/HomeAnnouncement value=/g) ?? []).length).toBe(1); expect(source).not.toContain("ANNOUNCEMENT_COLORS");
   });
   it("數字格式拒絕未知/錯誤值，只確認ready0顯零", () => {
     const h = fixture({ guest: true }); expect(h.hub.homeMetricText({ status: "ready", value: 0 })).toBe("0"); for (const value of [null, -1, NaN, Infinity, 1.2]) expect(h.hub.homeMetricText({ status: "ready", value })).toBe("待更新"); expect(h.hub.homeMetricText({ status: "stale", value: 2 })).toBe("待更新");

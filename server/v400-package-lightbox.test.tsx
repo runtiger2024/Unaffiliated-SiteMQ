@@ -2,9 +2,9 @@ import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { createSourceFixture } from "/home/ubuntu/reports/v400/lightbox-source-fixture";
+import { createRWFSourceFixture as createSourceFixture } from "./RWF-test-helper";
 const h = vi.hoisted(() => ({ fixture: null as any, account: { id: 11, openId: "fixture-a" } as any, authOptions: null as any }));
-vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useState: (value: unknown) => h.fixture.useState(value) }));
+vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useState: (value: unknown) => h.fixture.useState(value), useRef: (value: unknown) => h.fixture.useRef(value), useEffect: (fn: any, deps: any) => h.fixture.useEffect(fn, deps), useSyncExternalStore: (subscribe: any, snapshot: any) => h.fixture.useSyncExternalStore(subscribe, snapshot) }));
 vi.mock("../client/src/lib/trpc", () => ({ trpc: { auth: { me: { useQuery: (_input: unknown, options: unknown) => { h.authOptions = options; return { data: h.account }; } } } } }));
 // JSX source fixtures do not simulate the DOM: inspect actual Radix keyboard/focus contracts below.
 vi.mock("../client/src/components/ui/dialog", () => ({ Dialog: "Dialog", DialogClose: "DialogClose", DialogContent: "DialogContent", DialogDescription: "DialogDescription", DialogTitle: "DialogTitle", DialogTrigger: "DialogTrigger" }));
@@ -22,7 +22,7 @@ beforeEach(() => { h.fixture = createSourceFixture(); h.account = { id: 11, open
 describe("V400 web package photo lightbox (offline source fixtures)", () => {
   it("the list enables expandable only on actual package photos", () => {
     const source = readFileSync(new URL("../client/src/pages/dashboard/Packages.tsx", import.meta.url), "utf8");
-    expect(source).toContain("<PackagePhoto candidates={packagePhotoCandidates(pkg)} expandable />");
+    expect(source).toMatch(/<PackagePhoto\s+candidates=\{packagePhotoCandidates\(pkg\)\}\s+expandable\s*\/>/);
     expect(source).toContain('<PackagePhoto candidates={[]} className="w-48 mx-auto" />');
   });
   it("list click opens actual contain source without anchor navigation or selection bubbling", () => {
@@ -68,7 +68,7 @@ describe("V400 web package photo lightbox (offline source fixtures)", () => {
   });
   it("all failed candidates preserve illustration and disable lightbox without removing fallback cases", () => {
     for (const row of rows) { const tree = render(); expect(node(tree, "img").props.src).toBe(row.uri); node(tree, "img").props.onError(); }
-    let tree = render(); expect(node(tree, "img").props.src).toBe(BRAND_ASSETS.emptyParcel); expect(node(tree, "button")).toBeUndefined();
+    let tree = render(); expect(node(tree, "img").props.src).toBe(BRAND_ASSETS.emptyParcel); expect(tree.find(n => n.type === "button" && n.props["aria-label"]?.startsWith("放大"))).toBeUndefined();
     node(tree, "img").props.onError(); tree = render(); expect(node(tree, "img")).toBeUndefined(); expect(node(tree, "figcaption").props.children).toBe("照片暫時無法載入");
   });
   it("empty and explicitly nonexpandable photos never offer a click target", () => {

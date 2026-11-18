@@ -1,122 +1,27 @@
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { trpc } from "@/lib/trpc";
-import { ArrowLeft, Loader2, Newspaper, AlertCircle } from "lucide-react";
-import { useState } from "react";
-import { useLocation } from "wouter";
-import { Streamdown } from "streamdown";
-import SEOHead from "@/components/SEOHead";
-import { useLanguage } from "@/contexts/LanguageContext";
-
+import { useState } from 'react';
+import { useLocation } from 'wouter';
+import { Streamdown } from 'streamdown';
+import { trpc } from '@/lib/trpc';
+import { Button } from '@/components/ui/button';
+import { RecoverableSection } from '@/components/RecoverableSection';
+import { HomeAnnouncementContent, useActiveWHAnnouncement } from '@/components/HomeAnnouncement';
+import { useWHRead } from '@/lib/v402WH/useWHRead';
+import SEOHead from '@/components/SEOHead';
+function CurrentAnnouncement() {
+  const utils = trpc.useUtils();
+  const read = useWHRead('public.setting:announcement', () => utils.client.public.setting.query({ key: 'announcement' }));
+  const announcement = useActiveWHAnnouncement(read.value?.value);
+  return <section aria-label="目前服務公告" className="rounded-xl border bg-white p-4 mb-8"><h2 className="text-xl font-bold mb-3">目前服務公告</h2><RecoverableSection phase={read.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="服务公告" resetKey={read.key}>{announcement ? <HomeAnnouncementContent announcement={announcement} /> : read.hasConfirmedData && <p>目前沒有有效服務公告。</p>}</RecoverableSection><p className="mt-3 text-sm">三天暫停僅影響首頁自動顯示；此處仍可查閱有效公告，關閉不代表規則同意。</p></section>;
+}
+function NewsList({ page, select }: { page: number; select: (id: number) => void }) {
+  const utils = trpc.useUtils(); const read = useWHRead(`public.news.list:${page}:10`, () => utils.client.public.news.list.query({ page, limit: 10 }));
+  return <RecoverableSection phase={read.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="最新消息" resetKey={read.key}>{read.value?.data.map(item => <article key={item.id} className="rounded-xl border p-4 space-y-2"><h2 className="font-bold">{item.isImportant && '重要消息：'}{item.title}</h2><p className="text-sm">{new Date(item.createdAt).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })}</p><p>{item.content.replace(/<[^>]*>/g, '').slice(0, 120)}</p><Button variant="outline" onClick={() => select(item.id)}>閱讀：{item.title}</Button></article>)}{read.hasConfirmedData && read.value?.data.length === 0 && <p>暫無最新消息。</p>}</RecoverableSection>;
+}
+function NewsDetail({ id }: { id: number }) {
+  const utils = trpc.useUtils(); const read = useWHRead(`public.news.detail:${id}`, () => utils.client.public.news.getById.query({ id }));
+  return <RecoverableSection phase={read.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={read.hasConfirmedData} pending={read.pending} failureKind={read.failureKind} onRetryRead={read.reload} resourceLabel="消息內容" resetKey={read.key}>{read.value && <><h1 className="text-3xl font-bold mb-4">{read.value.title}</h1><p className="text-sm text-muted-foreground mb-6">{new Date(read.value.createdAt).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })}</p><div className="prose max-w-none"><Streamdown>{read.value.content}</Streamdown></div></>}</RecoverableSection>;
+}
 export default function News() {
-  const { t } = useLanguage();
-  const [, setLocation] = useLocation();
-  const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
-
-  const { data, isLoading } = trpc.public.news.list.useQuery({ page, limit: 10 });
-  const { data: detail, isLoading: detailLoading } = trpc.public.news.getById.useQuery(
-    { id: selectedId! },
-    { enabled: selectedId !== null }
-  );
-
-  if (selectedId !== null) {
-    return (
-      <div className="min-h-screen bg-background">
-        <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
-          <div className="container flex h-16 items-center gap-4">
-            <Button variant="ghost" size="sm" onClick={() => setSelectedId(null)}>
-              <ArrowLeft className="h-4 w-4 mr-1" />
-              返回列表
-            </Button>
-          </div>
-        </nav>
-        <div className="container py-12 max-w-3xl">
-          {detailLoading ? (
-            <div className="flex justify-center py-20">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : detail ? (
-            <>
-              <h1 className="text-3xl font-bold mb-4">{detail.title}</h1>
-              <p className="text-sm text-muted-foreground mb-8">
-                {new Date(detail.createdAt).toLocaleDateString("zh-TW")}
-              </p>
-              <div className="prose prose-neutral dark:prose-invert max-w-none">
-                <Streamdown>{detail.content}</Streamdown>
-              </div>
-            </>
-          ) : (
-            <p className="text-muted-foreground">找不到此新聞</p>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-background">
-      <SEOHead
-        title="最新消息 | 小跑豬海運"
-        description="小跑豬海運最新公告、優惠活動和服務更新。"
-        keywords="集運新聞,最新消息,小跑豬公告"
-      />
-      <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur">
-        <div className="container flex h-16 items-center gap-4">
-          <Button variant="ghost" size="sm" onClick={() => setLocation("/")}>
-            <ArrowLeft className="h-4 w-4 mr-1" />
-            返回首頁
-          </Button>
-          <span className="font-semibold">{t("最新消息")}</span>
-        </div>
-      </nav>
-
-      <div className="container py-12 max-w-3xl">
-        <div className="flex items-center gap-3 mb-8">
-          <Newspaper className="h-7 w-7 text-primary" />
-          <h1 className="text-3xl font-bold">{t("最新消息")}</h1>
-        </div>
-
-        {isLoading ? (
-          <div className="flex justify-center py-20">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          </div>
-        ) : data && data.data?.length > 0 ? (
-          <div className="space-y-4">
-            {data.data.map((item: any) => (
-              <Card
-                key={item.id}
-                className="cursor-pointer hover:shadow-md transition-shadow"
-                onClick={() => setSelectedId(item.id)}
-              >
-                <CardContent className="p-5">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        {item.isImportant && (
-                          <AlertCircle className="h-4 w-4 text-destructive" />
-                        )}
-                        <h3 className="font-semibold">{item.title}</h3>
-                      </div>
-                      <p className="text-sm text-muted-foreground line-clamp-2">
-                        {item.content?.replace(/<[^>]*>/g, "").slice(0, 120)}
-                      </p>
-                    </div>
-                    <span className="text-xs text-muted-foreground whitespace-nowrap">
-                      {new Date(item.createdAt).toLocaleDateString("zh-TW")}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : (
-          <div className="text-center py-20">
-            <Newspaper className="h-12 w-12 text-muted-foreground/30 mx-auto mb-4" />
-            <p className="text-muted-foreground">暫無最新消息</p>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  const [, navigate] = useLocation(); const [page, setPage] = useState(1); const [selectedId, setSelectedId] = useState<number | null>(null);
+  return <div className="min-h-screen bg-background"><SEOHead title="最新消息 | 小跑豬海運" description="小跑豬海運服務公告與消息" /><nav className="sticky top-0 border-b bg-background"><div className="container flex min-h-16 items-center gap-4"><Button variant="ghost" onClick={() => selectedId === null ? navigate('/') : setSelectedId(null)}>{selectedId === null ? '返回首頁' : '返回列表'}</Button><span className="font-bold">最新消息</span></div></nav><main className="container max-w-3xl py-8 space-y-4"><CurrentAnnouncement />{selectedId === null ? <><h1 className="text-3xl font-bold">最新消息</h1><NewsList key={page} page={page} select={setSelectedId} /><div className="flex gap-3"><Button variant="outline" disabled={page === 1} onClick={() => setPage(p => p - 1)}>上一頁</Button><span>第 {page} 頁</span><Button variant="outline" onClick={() => setPage(p => p + 1)}>下一頁</Button></div></> : <NewsDetail key={selectedId} id={selectedId} />}</main></div>;
 }

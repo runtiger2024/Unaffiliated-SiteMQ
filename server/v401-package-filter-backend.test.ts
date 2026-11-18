@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
 import { initTRPC } from "@trpc/server";
+import { rbnPackageRouterImports } from "./RBN-testImports";
 const fail = vi.hoisted(() => vi.fn(() => { throw new Error("V401_DATABASE_OR_NETWORK_FORBIDDEN"); }));
 vi.mock("pg", () => ({ Pool: fail, default: { Pool: fail } }));
 vi.mock("../server/_core/env", () => ({ ENV: {} }));
@@ -93,6 +94,7 @@ function routerCaller(user: { id: number; role?: string } | null) {
   const module = { exports: {} as any };
   const code = ts.transpileModule(readFileSync(new URL("./routers/packages.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const imports: Record<string, unknown> = { zod: { z }, "@trpc/server": { TRPCError: class extends Error {} }, "../_core/trpc": { protectedProcedure, router: t.router }, "../db": { listPackagesByUser: list }, nanoid: { nanoid: fail }, "../linePush": {}, "../services/warehouses": {}, "../../shared/warehouse": { warehouseIdSchema: z.number() }, "../services/packageSourceSafety": {} };
+  Object.assign(imports, rbnPackageRouterImports(fail));
   runInNewContext(code, { module, exports: module.exports, require: (id: string) => { if (!(id in imports)) throw new Error(`UNMOCKED_IMPORT:${id}`); return imports[id]; } });
   return { caller: module.exports.packagesRouter.createCaller({ user }), list };
 }

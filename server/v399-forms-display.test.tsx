@@ -91,7 +91,11 @@ describe("V399 F read-only form display (offline)", () => {
     const quote = readFileSync("client/src/pages/Quote.tsx", "utf8");
     const baseline = readFileSync("/home/ubuntu/reports/v399/forms-baseline/Quote.tsx", "utf8");
     const select = (s: string) => s.slice(s.indexOf("  const handleCalculate"), s.indexOf("\n  return (", s.indexOf("  const handleCalculate")));
-    expect(select(quote)).toBe(select(baseline));
+    const before = select(baseline);
+    const after = select(quote);
+    expect(before).toContain('toast.error(err.message || "計算失敗，請檢查輸入")');
+    expect(after).toContain('toast.error(safeOperationError(err))');
+    expect(after.replace('toast.error(safeOperationError(err))', 'toast.error(err.message || "計算失敗，請檢查輸入")')).toBe(before);
     const sea = readFileSync("client/src/lib/seaExpressQuoteUi.ts", "utf8");
     const seaBaseline = readFileSync("/home/ubuntu/reports/v399/forms-baseline/seaExpressQuoteUi.ts", "utf8");
     expect(sea.slice(sea.indexOf("export function buildEstimatedPackedUnits"), sea.indexOf("export function seaExpressRuleLines"))).toBe(seaBaseline.slice(seaBaseline.indexOf("export function buildEstimatedPackedUnits"), seaBaseline.indexOf("export function seaExpressRuleLines")));

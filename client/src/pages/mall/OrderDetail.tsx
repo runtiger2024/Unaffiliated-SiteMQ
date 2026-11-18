@@ -1,4 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { PaymentProofHistory, createProofAttempt, recoverProofAttempt, proofConditions } from "./WMProof";
+import { RecoverableSection } from "@/components/RecoverableSection";
+import { failureKind } from "@/lib/operationFeedback";
 import { Link, useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { ImageUpload } from "@/components/ImageUpload";
@@ -106,7 +110,7 @@ function BankDetails({ bank }: { bank: BankInfoDTO }) {
     </section>
   );
 }
-function PaymentProof({
+export function PaymentProof({
   order,
   payment,
   refresh,
@@ -119,17 +123,29 @@ function PaymentProof({
   const [lastFive, setLastFive] = useState("");
   const [note, setNote] = useState("");
   const [message, setMessage] = useState("");
+  const scope = getWebSession();
+  const [recovered] = useState(()=>recoverProofAttempt(payment,"mall_proof",scope));
+  const attempt = useRef<ReturnType<typeof createProofAttempt> | null>(recovered.attempt);
+  const [unknown,setUnknown] = useState(!!recovered.attempt || recovered.blocked);
+  const [succeeded,setSucceeded] = useState(false);
+  useEffect(()=>()=>attempt.current?.invalidate(),[]);
   const lock = useRef(false);
+  const client = trpc.useUtils().client;
   const submit = trpc.mall.submitPaymentProof.useMutation();
-  const permitted = proofAllowed(order, payment);
+  const [checking,setChecking] = useState(false);
+  const confirmOriginal = async () => {if(lock.current||!attempt.current||!isCurrentWebSession(scope))return;lock.current=true;setChecking(true);try{await attempt.current.confirm(input=>client.mall.proofReceipt.query(input));if(!isCurrentWebSession(scope))return;if(attempt.current.state==="succeeded"){setUnknown(false);setSucceeded(true);setUrls([]);setLastFive("");setNote("");setMessage("原憑證收件已確認，不代表已核款。");try{await refresh();}catch{setMessage("原憑證收件已確認；付款資料暫時無法更新，請只重讀。");}}else setMessage("尚未確認原憑證結果，查無不代表未送出；勿重複提交。");}finally{lock.current=false;if(isCurrentWebSession(scope))setChecking(false);}};
+  let conditionsReady = false;
+  try { proofConditions(payment); conditionsReady=true; } catch {}
+  const permitted = proofAllowed(order, payment) && conditionsReady && (payment.proofReview?.canSubmitProof ?? false);
   const handleSubmit = async () => {
-    if (lock.current || !permitted) return;
+    if (lock.current || !permitted || unknown || succeeded || !isCurrentWebSession(scope)) return;
     const parsed = mallInputs.submitPaymentProof.safeParse({
       orderId: order.id,
       paymentId: payment.id,
       proofUrl: urls[0],
       bankLastFive: lastFive || undefined,
       note: note || undefined,
+      ...proofConditions(payment),
     });
     if (!parsed.success) {
       setMessage("請先上傳有效憑證，轉出帳號末五碼須為五位數字。");
@@ -138,17 +154,23 @@ function PaymentProof({
     lock.current = true;
     setMessage("");
     try {
-      await submit.mutateAsync(parsed.data);
+      attempt.current = createProofAttempt(payment,scope);
+      const result=await attempt.current.dispatch((submissionKey,expected)=>submit.mutateAsync({...parsed.data,...expected,submissionKey}));
+      if(!isCurrentWebSession(scope)) return;
+      if(!result){setUnknown(true);setMessage("尚未確認憑證送出結果，請查看原付款紀錄，勿重複上傳或轉帳。");return;}
+      setSucceeded(true);
       setUrls([]);
       setLastFive("");
       setNote("");
       toast.success("憑證已送出，請等待人工核款");
-      await refresh();
+      try { await refresh(); } catch { setMessage("憑證已收件；付款資料暫時無法更新，核款結果仍待確認。"); }
     } catch (e) {
+      if(!isCurrentWebSession(scope)) return;
+      setUnknown(true);
       setMessage(
         errorMessage(e, "尚未確認憑證送出結果，請更新訂單狀態後再試。")
       );
-      await refresh();
+      try{await refresh();}catch{}
     } finally {
       lock.current = false;
     }
@@ -172,9 +194,13 @@ function PaymentProof({
           補款不適用商品款付款期限，請依此筆款項狀態提供憑證。
         </p>
       )}
-      {payment.reviewReason && (
-        <Notice warning>核款說明：{payment.reviewReason}</Notice>
-      )}
+      <PaymentProofHistory payment={payment}/>
+      {!conditionsReady && <Notice warning>請重新取得付款資料後再提交憑證。</Notice>}
+      {succeeded && <p role="status">憑證已收件，不代表已核款。</p>}
+      {recovered.blocked && <Notice warning>原操作查詢紀錄無法讀取，已保留鎖定；請只查看原付款紀錄，不重新送出。</Notice>}
+      {unknown && <Button variant="outline" disabled={checking} onClick={()=>void confirmOriginal()}>確認原憑證結果</Button>}
+      <Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{if(isCurrentWebSession(scope))setMessage("付款紀錄暫時無法更新，請稍後只重新讀取。");});}}>查看原付款紀錄</Button>
+      {message && <p role="status">{message}</p>}
       {payment.proofUrl && imageUrl(payment.proofUrl) && (
         <a
           href={imageUrl(payment.proofUrl)}
@@ -203,7 +229,7 @@ function PaymentProof({
           }}
           className="space-y-4"
         >
-          <fieldset disabled={submit.isPending} className="space-y-4">
+          <fieldset disabled={submit.isPending || unknown || succeeded} className="space-y-4">
             <ImageUpload
               value={urls}
               onChange={setUrls}
@@ -245,7 +271,7 @@ function PaymentProof({
           <Button
             type="submit"
             className="min-h-12 w-full"
-            disabled={submit.isPending || !urls.length}
+            disabled={submit.isPending || unknown || succeeded || !urls.length}
           >
             {submit.isPending ? "送出中…" : "送出憑證・等待核款"}
           </Button>
@@ -272,23 +298,25 @@ export function FulfillmentGroup({
   const [confirm, setConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [message, setMessage] = useState("");
+  const scope=getWebSession();const quoteLock=useRef(false);const [quoteUnknown,setQuoteUnknown]=useState(false);
   const accept = trpc.mall.acceptExtraCharge.useMutation();
   const acceptQuote = async () => {
-    if (!quote || !agreed || accept.isPending) return;
+    if (!quote || !agreed || accept.isPending || quoteLock.current || quoteUnknown || !isCurrentWebSession(scope)) return;
+    quoteLock.current=true;
     try {
-      await accept.mutateAsync({
+      const result=await accept.mutateAsync({
         groupId: group.id,
         quoteRevision: quote.revision,
       });
-      setConfirm(false);
-      setAgreed(false);
+      if(result.id!==group.id||result.quoteRevision!==quote.revision||!result.quotes.some(q=>q.id===quote.id&&q.status==="ACCEPTED"&&!!q.acceptedAt))throw new Error("報價結果未確認");
+      if(!isCurrentWebSession(scope))return;
+      setConfirm(false);setAgreed(false);
       toast.success("已確認客服報價");
-      await refresh();
+      try{await refresh();}catch{if(isCurrentWebSession(scope))setMessage("報價確認已記錄；訂單資料暫時無法更新，請只重讀。");}
     } catch (e) {
-      setMessage(errorMessage(e, "報價確認未完成，請更新訂單重新查看。"));
-      setConfirm(false);
-      setAgreed(false);
-      await refresh();
+      if(!isCurrentWebSession(scope))return;setQuoteUnknown(true);
+      setMessage("尚未確認報價同意結果，請只重新讀取原訂單，勿重複送出。");
+    } finally {quoteLock.current=false;
     }
   };
   return (
@@ -377,7 +405,7 @@ export function FulfillmentGroup({
               <p>{group.recipientSnapshot.address}</p>
             </div>
           ) : (
-            <Notice warning>直送收件快照未提供，請聯絡客服確認。</Notice>
+            <Notice warning>直送收件資料未提供，請聯絡客服確認。</Notice>
           )}
           <Notice warning>{extraLabel[group.extraChargeStatus]}</Notice>
           {quote ? (
@@ -477,7 +505,7 @@ export function FulfillmentGroup({
               再考慮
             </Button>
             <Button
-              disabled={!agreed || accept.isPending}
+              disabled={!agreed || accept.isPending || quoteUnknown}
               onClick={() => void acceptQuote()}
             >
               {accept.isPending ? "確認中…" : "同意這份報價"}
@@ -494,7 +522,7 @@ export function assertCanCancelDirectly(order: MallOrderDTO): void {
   }
 }
 
-function OrderActions({
+export function OrderActions({
   order,
   refresh,
 }: {
@@ -505,22 +533,24 @@ function OrderActions({
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState("");
   const lock = useRef(false);
+  const scope=getWebSession();const [unknown,setUnknown]=useState(false);const [complete,setComplete]=useState(false);
   const cancel = trpc.mall.cancel.useMutation();
-  const busy = cancel.isPending;
+  const busy = cancel.isPending || unknown || complete;
   const automatic = directCancel(order);
   const submit = async () => {
-    if (!reason.trim() || lock.current || action !== "cancel") return;
+    if (!reason.trim() || lock.current || busy || action !== "cancel" || !isCurrentWebSession(scope)) return;
     lock.current = true;
     try {
       assertCanCancelDirectly(order);
-      await cancel.mutateAsync({ orderId: order.id, reason: reason.trim() });
+      const result=await cancel.mutateAsync({ orderId: order.id, reason: reason.trim() });
+      if(!result.success||result.orderId!==order.id||result.outcome!=="CANCELLED")throw new Error("取消結果未確認");
+      if(!isCurrentWebSession(scope))return;setComplete(true);
       toast.success("未付款訂單已取消");
       setAction(null);
       setReason("");
-      await refresh();
+      try{await refresh();}catch{if(isCurrentWebSession(scope))setMessage("取消已確認；訂單資料暫時無法更新，請只重讀。");}
     } catch (e) {
-      setMessage(errorMessage(e, "取消未完成，請更新訂單後再試。"));
-      await refresh();
+      if(isCurrentWebSession(scope)){setUnknown(true);setMessage("尚未確認取消結果，請只重讀原訂單，勿重複取消。");}
     } finally {
       lock.current = false;
     }
@@ -534,7 +564,9 @@ function OrderActions({
         <p className="text-sm leading-relaxed text-muted-foreground">
           完成核款後安排採購，請付款前確認規格及配送方式；供貨或訂單問題請聯絡客服。
         </p>
-        {automatic && (
+        {message&&<p role="status">{message}</p>}
+        {(unknown||complete)&&<Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{});}}>查看原訂單</Button>}
+        {automatic && !unknown && !complete && (
           <Button
             variant="outline"
             className="min-h-12"
@@ -678,7 +710,7 @@ function OrderContent({ id }: { id: number }) {
               <div className="grid items-start gap-4 md:grid-cols-2">
                 {paymentInfo.data.payments.map(payment => (
                   <PaymentProof
-                    key={`${payment.id}-${payment.status}`}
+                    key={payment.id}
                     order={data}
                     payment={payment}
                     refresh={refresh}
@@ -696,7 +728,7 @@ function OrderContent({ id }: { id: number }) {
         <h2 className="text-xl font-semibold">配送與另計費用</h2>
         {data.groups.map(group => (
           <FulfillmentGroup
-            key={`${group.id}-${group.quoteRevision}`}
+            key={group.id}
             group={group}
             orderOpen={data.status === "OPEN"}
             refresh={refresh}
@@ -712,7 +744,7 @@ function OrderContent({ id }: { id: number }) {
           {data.memberSnapshot && (
             <p>
               會員：{data.memberSnapshot.name || "姓名未提供"} ·{" "}
-              {data.memberSnapshot.memberNo || "RP 號未提供"}（成立時快照）
+              {data.memberSnapshot.memberNo || "RP 號未提供"}（成立時資料）
             </p>
           )}
           {data.recipientSnapshot ? (
@@ -724,7 +756,7 @@ function OrderContent({ id }: { id: number }) {
               </p>
             </>
           ) : data.groups.some(group => group.deliveryMode === "DIRECT_TW") ? (
-            <p>直送收件快照未提供，請聯絡客服確認。</p>
+            <p>直送收件資料未提供，請聯絡客服確認。</p>
           ) : (
             <p>送倉配送，無台灣收件資料；指定倉詳見各配送組。</p>
           )}

@@ -50,10 +50,19 @@ const expiry = "2026-11-02T00:00:00.000Z";
 const now = new Date("2026-11-16T00:00:00.000Z");
 function payment(purpose: MallPaymentDTO["purpose"], status: MallPaymentDTO["status"]): MallPaymentDTO {
   return {
+    orderRevision: 1, proofEventId: null,
     id: purpose === "BASE" ? 1 : 2, orderId: 1, groupId: purpose === "EXTRA" ? 3 : null,
     quoteId: purpose === "EXTRA" ? 4 : null, purpose, status, amount: purpose === "BASE" ? "100.00" : "20.00", currency: "TWD",
     proofUrl: null, bankLastFive: null, note: null, submittedAt: null, reviewedAt: status === "APPROVED" ? before : null,
     reviewReason: status === "REJECTED" ? "測試退回說明" : null, createdAt: before, updatedAt: before,
+    proofReview: {
+      displayState: status === "APPROVED" ? "APPROVED" : status === "REVIEWING" ? "WAITING_REVIEW" : status === "REJECTED" ? "UNREADABLE" : "AWAITING_PROOF",
+      proofEventId: null, reasonCode: status === "REJECTED" ? "UNREADABLE" : null,
+      customerReason: status === "REJECTED" ? "測試退回說明" : null,
+      canSubmitProof: status === "PENDING" || status === "REJECTED", nextAction: status === "PENDING" || status === "REJECTED" ? "UPLOAD_EXISTING_FLOW" : "WAIT",
+      submittedAt: null, reviewedAt: status === "APPROVED" ? before : null, waitingSince: null,
+      waitingAgeSeconds: null, lastUpdatedAt: before, asOf: now.toISOString(), history: [],
+    },
   };
 }
 function order(payments: MallPaymentDTO[], status: MallOrderDTO["status"] = "OPEN", expiresAt: string | null = expiry): MallOrderDTO {

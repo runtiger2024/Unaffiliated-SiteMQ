@@ -1,3 +1,4 @@
+import { createRWFRequire, RWFSourceHooks } from "./RWFH-test-helper";
 import React, { act, createElement } from "react";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -46,9 +47,10 @@ vi.stubGlobal("window", window); vi.stubGlobal("document", document); vi.stubGlo
 
 
 function load(path: string, imports: Record<string, unknown>) {
+  const sourceRequire = createRWFRequire(imports, { window, document });
   const module = { exports: {} as any };
   const output = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
-  runInNewContext(output, { module, exports: module.exports, React, Date, URL, console, window, document, process: { env: {} }, fetch: () => { throw new Error("V399_ANN_NETWORK_FORBIDDEN"); }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; throw new Error(`V399_ANN_UNMOCKED_IMPORT:${id}`); } });
+  runInNewContext(output, { module, exports: module.exports, React, Date, URL, console, window, document, process: { env: {} }, fetch: () => { throw new Error("V399_ANN_NETWORK_FORBIDDEN"); }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; return sourceRequire(id); } });
   return module.exports;
 }
 const mounted: any[] = [];
@@ -100,14 +102,14 @@ describe("V399 網站公告真 React UI（Dialog host邊界mock，零網路）",
   });
   it("storage read/write failure closes only this dialog and never blocks reading", async () => {
     const f = web({ readFailure: true, writeFailure: true }); const h = await mount(f.HomeAnnouncement, { value: fixture() });
-    expect(h.text()).toContain("知道了"); await h.press("三天內不再顯示"); expect(h.text()).not.toContain("知道了");
+    expect(h.text()).toContain("知道了"); await h.press("三天內不再顯示"); expect(h.text()).toContain("知道了"); expect(h.text()).toContain("暫時"); await h.press("知道了"); expect(h.text()).not.toContain("知道了");
     await h.press("查看公告"); expect(h.text()).toContain("知道了");
   });
   it("caption/alt/zoom and independent image errors retain text and return affordance", async () => {
     const f = web(); const h = await mount(f.HomeAnnouncementContent, { announcement: rules.normalizeHomeAnnouncement(fixture()), summary: false });
     expect(h.text()).toContain("照片說明"); expect(h.text()).toContain("完整長文正文");
     await h.press("放大公告圖片：公告照片"); const images = h.nodes().filter(node => node.nodeName === "IMG");
-    await h.flush(() => h.props(images.at(-1)!).onError()); expect(h.text()).toContain("圖片失敗仍可閱讀必要事項");
+    await h.flush(() => h.props(images.at(-1)!).onError()); expect(h.text()).toContain("較大照片暫時無法載入，請閱讀公告文字。"); expect(h.text()).toContain("完整長文正文");
     await h.press("返回公告"); await h.flush(() => h.props(h.nodes().find(node => node.nodeName === "IMG")!).onError()); expect(h.text()).toContain("完整長文正文"); expect(h.text()).toContain("圖片失敗仍可閱讀必要事項");
   });
   it("uses real accessible Radix dialog wrapper preserving IME/Escape and explicit focus return", () => {
@@ -131,12 +133,12 @@ describe("V399 網站公告真 React UI（Dialog host邊界mock，零網路）",
     await announcement.flush(() => announcement.props(content).onCloseAutoFocus({ preventDefault })); expect(document.activeElement?.textContent).toBe("查看公告");
   });
   it("actual AdminSettings announcement toolbar edits selected block and style templates never rewrite entered operations", async () => {
-    const f = web(); const stored = fixture(); const mutate = vi.fn(); const toast = { success: vi.fn(), error: vi.fn() };
+    const f = web(); const stored = fixture(); const mutate = vi.fn(async (_input: { key: "announcement"; value: rules.HomeAnnouncementSetting; category: "display" }) => ({success:true})); const toast = { success: vi.fn(), error: vi.fn() };
     const settingsData = [{ key: "announcement", value: stored }];
     const passthrough = ({ children }: any) => createElement("div", null, children);
     const control = (tag: string) => ({ children, ...props }: any) => createElement(tag, props, children);
     const imports: Record<string, unknown> = {
-      "@/components/AdminDashboardLayout": { default: passthrough }, "@/lib/trpc": { trpc: { useUtils: () => ({ admin: { settings: { list: { invalidate: vi.fn() } } } }), admin: { settings: { list: { useQuery: () => ({ data: settingsData, isLoading: false }) }, upsert: { useMutation: () => ({ mutate, isPending: false }) } } } } },
+      "@/components/AdminDashboardLayout": { default: passthrough }, "@/lib/trpc": { trpc: { useUtils: () => ({ client: { admin: { settings: { upsert: { mutate }, get: { query: async () => ({value:stored}) } } } }, admin: { settings: { list: { invalidate: vi.fn() } } } }), admin: { settings: { list: { useQuery: () => ({ data: settingsData, isLoading: false }) }, upsert: { useMutation: () => ({ mutate, isPending: false }) } } } } },
       "@/components/ui/card": Object.fromEntries(["Card", "CardContent", "CardHeader", "CardTitle", "CardDescription"].map(name => [name, passthrough])),
       "@/components/ui/button": { Button: control("button") }, "@/components/ui/input": { Input: control("input") }, "@/components/ui/label": { Label: passthrough }, "@/components/ui/textarea": { Textarea: control("textarea") }, "@/components/ui/switch": { Switch: () => null },
       "@/components/ui/tabs": { Tabs: passthrough, TabsContent: ({ value, children }: any) => value === "announcement" ? createElement("div", null, children) : null, TabsList: () => null, TabsTrigger: () => null },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, type SQL } from "drizzle-orm";
+import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { TrpcContext } from "/home/ubuntu/piggy-code-review/server/_core/context.ts";
 const m = vi.hoisted(() => {
@@ -31,13 +31,13 @@ const now = new Date("2026-01-01T00:00:00Z");
 const image = "https://example.invalid/source.jpg";
 const warehouse = { id: 1, code: "QA_ONLY", name: "測試倉", isActive: true, isDefault: true, revision: 1, createdAt: now, updatedAt: now };
 function sourcePackage(extra: Row = {}): Row {
-  return { id: 1, userId: 10, warehouseId: 1, sourceOrderId: 20, sourceOrderItemId: 30, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", quantity: 2, modelNumber: "QA_SKU", spec: "藍／大", note: "商城送倉預報", productImages: [image], status: "PENDING", shipmentId: null, createdAt: now, updatedAt: now, ...extra };
+  return { id: 1, userId: 10, warehouseId: 1, sourceOrderId: 20, sourceOrderItemId: 30, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", quantity: 2, modelNumber: "QA_SKU", spec: "藍／大", note: "商城送倉預報", productImages: [image], status: "PENDING", claimInfoRevision: 0, shipmentId: null, createdAt: now, updatedAt: now, ...extra };
 }
 function legacyPackage(extra: Row = {}): Row { return sourcePackage({ sourceOrderId: null, sourceOrderItemId: null, ...extra }); }
 /** Bounded state-backed transaction mock. Unknown tables / SQL / methods fail closed. State commits once or fully restores on any exception. */
 class MemoryDb {
   rows: Record<string, Row[]> = {
-    packages: [sourcePackage()], warehouses: [{ ...warehouse }], shipments: [], activity_logs: [],
+    operation_receipts: [], package_claim_submission_receipts: [], admin_role_assignments: [], admin_roles: [], users: [{ id: 99, role: "admin", isActive: true, permissions: [] }, { id: 10, role: "user", isActive: true, permissions: [] }], packages: [sourcePackage()], warehouses: [{ ...warehouse }], shipments: [], activity_logs: [],
     mall_orders: [{ id: 20, userId: 10, status: "OPEN", paymentStatus: "APPROVED" }],
     mall_fulfillment_groups: [{ id: 40, orderId: 20, deliveryMode: "WAREHOUSE", warehouseId: 1, warehouseSnapshot: { id: 1 }, status: "FULFILLED" }],
     mall_order_items: [{ id: 30, orderId: 20, groupId: 40, packageId: 1, warehouseId: 1, deliveryMode: "WAREHOUSE", quantity: 2, fulfilledAt: now, receivedBackAt: null, restockedAt: null, reservationReleasedAt: null, trackingNumber: "QA_SOURCE_TRACK", snapshot: { productName: "測試商品", skuCode: "QA_SKU", color: "藍", size: "大", style: "", warehouse: { id: 1 } } }],
@@ -51,15 +51,15 @@ class MemoryDb {
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
     const q = dialect.sqlToQuery(condition);
-    if (/"id" in \(/.test(q.sql)) return q.params.includes(row.id);
-    if (/"id" = \$1$/.test(q.sql)) return row.id === q.params[0];
-    throw new Error(`UNSCRIPTED_SQL:${q.sql}`);
+    const expression = q.sql.replace(/"[^"]+"\."([^"]+)"/g, (_,field)=>`r[${JSON.stringify(field)}]`).replace(/\$(\d+)/g,(_,n)=>`p[${Number(n)-1}]`).replace(/\band\b/gi,"&&").replace(/(?<![<>!=])=(?!=)/g,"===").replace(/(r\["[^"]+"\])\s+in\s*\(([^)]+)\)/gi,"[$2].includes($1)");
+    try { return !!Function("r","p",`return (${expression})`)(row,q.params); } catch { throw new Error(`UNSCRIPTED_SQL:${q.sql}`); }
   }
   select(projection?: Row) {
     let table = ""; let condition: SQL | undefined; let cap: number | undefined; let lock: string | undefined;
     const chain = {
       from: (t: Parameters<typeof getTableName>[0]) => { table = getTableName(t); this.table(table); return chain; },
       where: (q: SQL) => { condition = q; return chain; },
+      innerJoin: (t: Parameters<typeof getTableName>[0], _on: SQL) => { if (table !== "admin_role_assignments" || getTableName(t) !== "admin_roles" || this.rows.admin_role_assignments.length) throw new Error("UNSCRIPTED_ROLE_JOIN"); return chain; },
       orderBy: (..._args: unknown[]) => chain,
       limit: (n: number) => { cap = n; return chain; },
       for: (mode: string) => { if (mode !== "update") throw new Error("UNSCRIPTED_LOCK"); lock = mode; return chain; },
@@ -77,9 +77,10 @@ class MemoryDb {
   }
   update(t: Parameters<typeof getTableName>[0]) {
     const table = getTableName(t); this.table(table);
-    return { set: (data: Row) => ({ where: async (condition: SQL) => {
-      this.calls.push(`update:${table}`);
-      for (const row of this.table(table).filter(r => this.matches(r, condition))) Object.assign(row, data);
+    return { set: (data: Row) => ({ where: (condition: SQL) => {
+      const apply=()=>{this.calls.push(`update:${table}`); const found=this.table(table).filter(r=>this.matches(r,condition)); for(const row of found)for(const [key,value]of Object.entries(data)){
+        if(value instanceof SQL){const text=dialect.sqlToQuery(value).sql;if(key==="claimInfoRevision"&&text==='"packages"."claimInfoRevision"+1')row[key]=Number(row[key])+1;else if(key==="updatedAt"&&text.startsWith("GREATEST(clock_timestamp()"))row[key]=new Date(Math.max(Date.now(),new Date(row[key]).getTime()+1));else throw new Error(`UNSCRIPTED_UPDATE:${text}`);}else row[key]=value;
+      }return found;};return {returning:async()=>apply().map(row=>({id:row.id})),then:(resolve:any,reject:any)=>Promise.resolve().then(apply).then(resolve,reject)};
     } }) };
   }
   delete(t: Parameters<typeof getTableName>[0]) {
@@ -115,15 +116,16 @@ const admin = { user: { id: 99, role: "admin", name: "測試管理員" }, req: {
 const actor = { id: 99 };
 beforeEach(() => {
   vi.clearAllMocks(); db = new MemoryDb();
+  m.getDb.mockResolvedValue(db);
   m.withTransaction.mockImplementation((fn) => db.transaction(fn));
   m.getPackageById.mockImplementation(async (id) => { const row = db.rows.packages.find(p => p.id === id); return row ? { ...row } : null; });
   m.getPackagesByIds.mockImplementation(async (ids) => db.rows.packages.filter(p => ids.includes(p.id)).map(p => ({ ...p })));
-  m.getUserById.mockImplementation(async (id) => ({ id, lineUserId: null }));
+  m.getUserById.mockImplementation(async (id) => ({ id, isActive: true, lineUserId: null }));
   m.createActivityLog.mockImplementation(async () => undefined);
   m.listPackageBoxes.mockResolvedValue([]);
 });
 afterEach(() => {
-  expect(m.getDb).not.toHaveBeenCalled();
+  expect(m.getDb.mock.results.every(result => result.type === "return")).toBe(true);
   expect(m.updatePackage).not.toHaveBeenCalled();
   expect(m.deletePackage).not.toHaveBeenCalled();
   expect(m.sendLinePush).not.toHaveBeenCalled();
@@ -135,37 +137,37 @@ describe("V394 source member router actual transaction", () => {
     ["trackingNumber", "QA_REWRITTEN"], ["quantity", 100], ["productName", "非訂單品名"], ["modelNumber", "OTHER"], ["spec", "錯誤規格"], ["note", "改寫備註"],
   ])("PENDING source rejects %s without mutating snapshot", async (key, value) => {
     const before = structuredClone(db.rows.packages);
-    await expect(memberRouter.createCaller(member).update({ id: 1, [key]: value })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), [key]: value })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(db.rows.packages).toEqual(before); expect(db.rollbacks).toBe(1); expect(m.updatePackage).not.toHaveBeenCalled();
   });
   it.each(["userId", "warehouseId", "sourceOrderId", "sourceOrderItemId"])("strict member input rejects undeclared %s", async key => {
-    await expect(memberRouter.createCaller(member).update({ id: 1, [key]: 200 } as any)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), [key]: 200 } as any)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(m.withTransaction).not.toHaveBeenCalled();
   });
   it.each(["PENDING", "RECEIVED"])("valid %s source allows only URL/image supplement and retains purchase fields", async status => {
     db.rows.packages[0].status = status;
     const before = { ...db.rows.packages[0] };
-    await expect(memberRouter.createCaller(member).update({ id: 1, productUrl: "example.invalid/product", productImages: [image] })).resolves.toEqual({ success: true });
-    expect(db.rows.packages[0]).toMatchObject({ ...before, productUrl: "https://example.invalid/product", updatedAt: expect.any(Date) });
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productUrl: "example.invalid/product", productImages: [image] })).resolves.toEqual({ success: true, replayed: false });
+    expect(db.rows.packages[0]).toMatchObject({ ...before, productUrl: "https://example.invalid/product", claimInfoRevision: 1, updatedAt: expect.any(Date) });
     expect(db.commits).toBe(1); expect(m.updatePackage).not.toHaveBeenCalled();
     expect(db.calls.indexOf("lock:mall_orders")).toBeLessThan(db.calls.indexOf("lock:packages"));
   });
   it("RECEIVED source URL-only keeps existing photo instead of requiring replacement", async () => {
     db.rows.packages[0].status = "RECEIVED";
-    await memberRouter.createCaller(member).update({ id: 1, productUrl: "https://example.invalid/product" });
+    await memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productUrl: "https://example.invalid/product" });
     expect(db.rows.packages[0].productImages).toEqual([image]);
   });
   it("legacy PENDING still fully editable; old received photo guard remains", async () => {
     db.rows.packages = [legacyPackage()];
-    await memberRouter.createCaller(member).update({ id: 1, trackingNumber: "QA_NEW", quantity: 8, productName: "新名稱", modelNumber: "NEW", spec: "新規格", note: "備註" });
+    await memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), trackingNumber: "QA_NEW", quantity: 8, productName: "新名稱", modelNumber: "NEW", spec: "新規格", note: "備註" });
     expect(db.rows.packages[0]).toMatchObject({ trackingNumber: "QA_NEW", quantity: 8, productName: "新名稱", warehouseId: 1 });
     expect(db.calls).not.toContain("select:mall_orders");
     db.rows.packages[0].status = "RECEIVED";
-    await expect(memberRouter.createCaller(member).update({ id: 1, productUrl: "https://example.invalid/p" })).rejects.toThrow("至少需要保留");
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productUrl: "https://example.invalid/p" })).rejects.toThrow("至少需要保留");
   });
   it("membership or shipment attachment changing before row lock rejects stale update", async () => {
     db.beforePackageLock = () => { db.rows.packages[0].shipmentId = 77; };
-    await expect(memberRouter.createCaller(member).update({ id: 1, productImages: [image] })).rejects.toThrow("集運單");
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productImages: [image] })).rejects.toThrow("集運單");
     expect(db.calls).not.toContain("update:packages");
   });
   it("source prealert deletion is forbidden; legacy deletion still works", async () => {
@@ -177,12 +179,12 @@ describe("V394 source member router actual transaction", () => {
   });
   it("another member receives NOT_FOUND before any mall order lock", async () => {
     db.rows.packages[0].userId = 11;
-    await expect(memberRouter.createCaller(member).update({ id: 1, productImages: [image] })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productImages: [image] })).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(db.calls).not.toContain("select:mall_orders");
   });
   it("multiwarehouse member batch prealert still inserts independent PENDING legacy parcels", async () => {
     db.rows.warehouses.push({ ...warehouse, id: 2, code: "QA_TWO", isDefault: false });
-    const result = await memberRouter.createCaller(member).batchCreate({ packages: [
+    const result = await memberRouter.createCaller(member).batchCreate({ operationKey: "RBB_BATCH_CREATE", packages: [
       { trackingNumber: "QA_PRE_ONE", warehouseId: 1, productName: "測試一", productImages: [image] },
       { trackingNumber: "QA_PRE_TWO", warehouseId: 2, productName: "測試二", productImages: [image] },
     ] });
@@ -225,7 +227,7 @@ const corruptions: Array<[string, (db: MemoryDb) => void]> = [
 describe("V394 source failclosed on actual source transaction", () => {
   it.each(corruptions)("%s cannot be supplemented or admitted to new shipment", async (_name, corrupt) => {
     corrupt(db);
-    await expect(memberRouter.createCaller(member).update({ id: 1, productImages: [image] })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productImages: [image] })).rejects.toMatchObject({ code: "CONFLICT" });
     db.rows.packages[0].status = "RECEIVED";
     await expect(db.transaction(async tx => {
       await lockShipmentWarehousePackages(tx, [1], 10, 1, 1);
@@ -237,7 +239,7 @@ describe("V394 source failclosed on actual source transaction", () => {
     db.rows.mall_orders[0].status = status;
     db.rows.packages[0].status = "RECEIVED";
     await expect(db.transaction(tx => lockShipmentWarehousePackages(tx, [1], 10, 1, 1))).rejects.toMatchObject({ code: "CONFLICT" });
-    await expect(memberRouter.createCaller(member).update({ id: 1, productImages: [image] })).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productImages: [image] })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(db.rows.packages[0].status).toBe("RECEIVED"); expect(db.rows.shipments).toEqual([]);
   });
   it("refund completed between preflight and transaction cannot create shipment", async () => {
@@ -356,7 +358,7 @@ describe("V394 source admin actual router and warehouse transaction", () => {
   it("member claim-info cannot bypass source snapshot restriction", async () => {
     db.rows.packages[0].status = "PENDING_INFO";
     m.getPackageById.mockResolvedValue(legacyPackage({ status: "PENDING_INFO" }));
-    await expect(memberRouter.createCaller(member).submitClaimInfo({ packageId: 1, productName: "改寫", quantity: 100, productImages: [image], billingCategory: "general" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(memberRouter.createCaller(member).submitClaimInfo({ requestId: "RBB_CLAIM_REQUEST_1", expectedRevision: 0, packageId: 1, productName: "改寫", quantity: 100, productImages: [image], billingCategory: "general" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(db.rows.packages[0].quantity).toBe(2);
   });
 });

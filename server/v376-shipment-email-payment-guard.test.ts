@@ -47,7 +47,10 @@ describe("V376：集運可完成性與未開放付款功能保護", () => {
   });
 
   it("網站同樣以總開關控制付款入口，且管理端可明確管理此狀態", () => {
-    expect(websiteShipments).toContain("const onlinePaymentsEnabled = cfg?.onlinePaymentsEnabled === true");
+    // V402 is more restrictive than the historical total switch: none of these payment entries can open.
+    expect(websiteShipments).toContain("const ecpayEnabled = false, walletEnabled = false, newebpayEnabled = false, sinopacEnabled = false");
+    expect(websiteShipments).toContain('paymentMethod: "TRANSFER", usePoints: 0');
+    for (const flag of ["ecpayEnabled", "newebpayEnabled", "sinopacEnabled", "walletEnabled"]) expect(websiteShipments).toContain(`${flag} &&`);
     expect(websiteWallet).toContain("const onlinePaymentsEnabled: boolean = featureConfig.onlinePaymentsEnabled === true");
     expect(adminSettings).toContain("線上付款總開關");
     expect(adminSettings).toContain("onlinePaymentsEnabled");

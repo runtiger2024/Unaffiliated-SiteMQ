@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { WMInvoiceReview } from "./WMInvoiceReview";
+import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,10 +21,11 @@ export function OrderDetail({ id, back }: { id: number; back: () => void }) {
   };
   return <div className="space-y-5">
     <Button variant="outline" className={actionClass} onClick={back}>返回訂單列表</Button>
-    {query.isLoading ? <Loading label="載入訂單詳情" /> : query.error ? <Failure message={query.error.message} retry={() => void query.refetch()} /> : query.data ? <OrderDetailView key={id} order={query.data} refresh={refresh} /> : null}
+    {query.isLoading ? <Loading label="載入訂單詳情" /> : query.error ? <Failure message="資料暫時無法取得，請只重新讀取。" retry={() => void query.refetch()} /> : query.data ? <OrderDetailView key={id} order={query.data} refresh={refresh} /> : null}
   </div>;
 }
 export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; refresh: () => Promise<void> }) {
+  const scope=getWebSession();const invoiceLock=useRef(false);const [invoiceUnknown,setInvoiceUnknown]=useState(false);
   const [invoiceConfirm, setInvoiceConfirm] = useState(false);
   const [invoiceError, setInvoiceError] = useState("");
   const permissions = trpc.adminRoles.myPermissions.useQuery(undefined, { retry: false });
@@ -30,16 +33,17 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
   const unresolved = ["ISSUING", "ERROR"].includes(order.invoiceStatus);
   const invoiceMutation = trpc.mallAdmin.issueInvoice.useMutation({
     onSuccess: async result => {
+      invoiceLock.current=false;if(!isCurrentWebSession(scope))return;
       if (result.status === "ISSUED" && result.invoiceNumber) toast.success(`發票已配號：${result.invoiceNumber}`);
       else toast.info("已同步處理狀態；尚未確認配號時，不代表開票成功，也不可盲目重開。");
       setInvoiceConfirm(false);
       setInvoiceError("");
-      await refresh();
+      try{await refresh();}catch{if(isCurrentWebSession(scope))setInvoiceError("發票狀態已取得；訂單暫時無法更新，請只重新讀取。");}
     },
-    onError: async error => { setInvoiceError(error.message); toast.error(error.message); await refresh(); },
+    onError: async () => {invoiceLock.current=false;if(!isCurrentWebSession(scope))return;setInvoiceUnknown(true);setInvoiceConfirm(false);setInvoiceError("尚未確認原發票結果，請只重讀原發票核對資料，勿重複申請。");},
   });
   const invoiceReason = invoiceBlock(order);
-  const canSync = financeAllowed && !order.invoiceNumber && !["ISSUED", "VOIDED"].includes(order.invoiceStatus) && (unresolved || !invoiceReason);
+  const canSync = !invoiceUnknown && financeAllowed && !order.invoiceNumber && !["ISSUED", "VOIDED"].includes(order.invoiceStatus) && (unresolved || !invoiceReason);
   return <div className="space-y-6">
     <header className="space-y-3">
       <h2 className="break-all text-xl font-bold">{order.orderNo}</h2>
@@ -57,7 +61,7 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
     {order.customerNote && <Info title="客戶訂單備註（成立時快照，不可編輯）"><p className="whitespace-pre-wrap break-words">{order.customerNote}</p></Info>}
     <section className="space-y-4"><h3 className="text-lg font-semibold">全額款項與附加費補款</h3>
       <p className="text-sm text-muted-foreground">BASE 全額核准與所有附加費確定、補款核准後，伺服器自動保留完整訂單開票意圖。外部未確認不撤銷已核款結果；請核對下方發票與操作紀錄。</p>
-      <div className="grid items-start gap-4 lg:grid-cols-2">{order.payments.map(payment => <PaymentReview key={`${payment.id}-${payment.status}`} payment={payment} refresh={refresh} />)}</div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">{order.payments.map(payment => <PaymentReview key={payment.id} payment={payment} refresh={refresh} />)}</div>
     </section>
     <section className="space-y-4"><h3 className="text-lg font-semibold">配送分組與逐品項進度</h3>{order.groups.map(group => <FulfillmentGroup key={`${group.id}-${group.revision}-${order.revision}`} order={order} group={group} refresh={refresh} />)}</section>
     <Card className="rounded-2xl"><CardHeader><CardTitle className="text-lg">商城自動發票</CardTitle></CardHeader><CardContent className="space-y-4">
@@ -75,7 +79,7 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
       {invoiceError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 font-bold text-red-900">{invoiceError}</p>}
       {invoiceConfirm && canSync && <div role="group" aria-label="確認發票同步" className="space-y-3 rounded-xl border p-4">
         <p className="text-sm">{unresolved ? "交由後端同步同一不可變意圖；已嘗試送出或未知結果僅查原單，不重送。若仍為首次 PREPARED，後端只允許該意圖的一次初送。" : "僅財務補辦；後端仍驗完整核款、費用與原意圖，不會建立第二張發票。"}</p>
-        <div className="flex gap-3"><Button className={actionClass} disabled={invoiceMutation.isPending} onClick={() => invoiceMutation.mutate({ orderId: order.id })}>確認同步原意圖</Button><Button variant="outline" className={actionClass} disabled={invoiceMutation.isPending} onClick={() => setInvoiceConfirm(false)}>取消</Button></div>
+        <div className="flex gap-3"><Button className={actionClass} disabled={invoiceMutation.isPending} onClick={() => {if(invoiceLock.current||invoiceUnknown||!isCurrentWebSession(scope))return;invoiceLock.current=true;invoiceMutation.mutate({ orderId: order.id });}}>確認同步原意圖</Button><Button variant="outline" className={actionClass} disabled={invoiceMutation.isPending} onClick={() => setInvoiceConfirm(false)}>取消</Button></div>
       </div>}
       {financeAllowed && <MallInvoiceFinance order={order} refresh={refresh} />}
     </CardContent></Card>
@@ -85,20 +89,23 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
 export function MallInvoiceFinance({ order, refresh }: { order: MallAdminOrderDTO; refresh: () => Promise<void> }) {
   const query = trpc.admin.invoices.mallState.useQuery({ orderId: order.id });
   const [voidOpen, setVoidOpen] = useState(false);
+  const scope = getWebSession();
   const [reason, setReason] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState("");const [voidUnknown,setVoidUnknown]=useState(false);const voidLock=useRef(false);
   const mutation = trpc.admin.invoices.void.useMutation({
-    onSuccess: async result => { result.success ? toast.success("發票已確認作廢") : toast.info("作廢未確認；保留原狀態，只查詢原申請。"); setVoidOpen(false); await Promise.all([refresh(), query.refetch()]); },
-    onError: async cause => { setError(cause.message); toast.error(cause.message); await query.refetch(); },
+    onSuccess: async result => {voidLock.current=false;if(!isCurrentWebSession(scope))return;result.success ? toast.success("發票已確認作廢") : toast.info("作廢未確認；保留原狀態，只查詢原申請。");if(!result.success)setVoidUnknown(true);setVoidOpen(false);try{const values=await Promise.all([refresh(),query.refetch()]);if(values[1].error)throw values[1].error;}catch{if(isCurrentWebSession(scope))setError("已取得處理回覆；發票資料暫时無法更新，請只重讀。");}},
+    onError: async () => {voidLock.current=false;if(isCurrentWebSession(scope)){setVoidUnknown(true);setVoidOpen(false);setError("尚未確認作廢結果，請只查看原發票狀態，勿重複申請。");}},
   });
   const data = query.data;
   const submit = () => {
+    if(!isCurrentWebSession(scope)||voidLock.current||voidUnknown)return;
     if (!voidOpen || mutation.isPending || !data?.invoiceId || !reason.trim()) { setError("請填寫財務原因並重新載入發票。"); return; }
     if (data.revision !== order.revision) { setError("訂單已更新，請重新載入後再處理。"); void refresh(); return; }
+    voidLock.current=true;
     mutation.mutate({ id: data.invoiceId, orderId: order.id, expectedRevision: data.revision, reason: reason.trim() });
   };
   return <section className="space-y-3 rounded-xl border p-4" aria-label="商城發票受控財務處理"><h4 className="font-semibold">財務狀態</h4>
-    {query.isLoading ? <p role="status">載入財務狀態…</p> : query.error ? <Failure message={query.error.message} retry={() => void query.refetch()} /> : data && <>
+    {query.isLoading ? <p role="status">載入財務狀態…</p> : query.error ? <Failure message="資料暫時無法取得，請只重新讀取。" retry={() => void query.refetch()} /> : data && <>
       <p className="text-sm">原意圖：{data.intentState || "歷史無意圖／尚未準備"}{data.intentRevision ? ` · 版本 ${data.intentRevision}` : ""}</p>
       {data.lastError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 font-bold text-red-900">{data.lastError}</p>}
       {["UNKNOWN", "SENDING"].includes(data.intentState ?? "") && <p>結果不明，只同步原單；查無或超期不代表未開票。</p>}
@@ -106,9 +113,11 @@ export function MallInvoiceFinance({ order, refresh }: { order: MallAdminOrderDT
       {data.intentState === "FINANCE_REQUIRED" && <p>需財務處理；不修改應收款湊整數、不盲目開票。</p>}
       <p className="text-sm">已確認折讓：{money(data.confirmedAllowanceAmount)}。本頁不提供退款；逐项折讓需完整原品項來源及商城專用接口，不能自由填品名。</p>
       {data.voidState && <p>作廢處理狀態：{data.voidState}</p>}
-      {data.invoiceId && data.invoiceStatus === "ISSUED" && <Button className={actionClass} variant="outline" disabled={mutation.isPending} onClick={() => setVoidOpen(true)}>{["PENDING", "UNKNOWN"].includes(data.voidState ?? "") ? "查詢原作廢結果" : "財務申請整張作廢"}</Button>}
+      {data.invoiceId && data.invoiceStatus === "ISSUED" && !voidUnknown && <Button className={actionClass} variant="outline" disabled={mutation.isPending} onClick={() => setVoidOpen(true)}>{["PENDING", "UNKNOWN"].includes(data.voidState ?? "") ? "查詢原作廢結果" : "財務申請整張作廢"}</Button>}
       {voidOpen && <div className="space-y-3"><label className="block text-sm">作廢原因<Textarea value={reason} onChange={event => setReason(event.target.value)} disabled={mutation.isPending} maxLength={1000} /></label><p className="text-sm">二次確認原發票及原因；結果不明保留原申請，不重開、不退款。</p><div className="flex gap-3"><Button className={actionClass} disabled={mutation.isPending || !reason.trim()} onClick={submit}>確認財務處理</Button><Button className={actionClass} variant="outline" disabled={mutation.isPending} onClick={() => setVoidOpen(false)}>返回核對</Button></div></div>}
     </>}
+    {data?.invoiceId && <WMInvoiceReview key={data.invoiceId} invoiceId={data.invoiceId} orderId={order.id} onUpdated={async()=>{await Promise.all([refresh(),query.refetch()]);}}/>}
+    {voidUnknown&&<Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void query.refetch();}}>查看原作廢狀態</Button>}
     {error && <p role="alert" className="font-bold text-red-900">{error}</p>}
   </section>;
 }

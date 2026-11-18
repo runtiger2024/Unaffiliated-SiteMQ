@@ -40,7 +40,10 @@ import {
   emailOtps,
   userExternalIdentities,
 } from "../drizzle/schema";
+import { escapeLiteralLike } from "../shared/packageSupplement";
+import { visibleNotification, listVisibleNotifications, markAllVisibleRead } from "./services/v402Notifications";
 import { ENV } from "./_core/env";
+import { bankTransferWaitingSince } from "./services/adminPaymentWaiting";
 import { FIRST_DAILY_SEQUENCE, MAX_DAILY_SEQUENCE, formatShipmentNo, taipeiBusinessDate } from "./services/shipmentNumber";
 
 let _pool: Pool | null = null;
@@ -259,6 +262,7 @@ export async function getPackageById(id: number) {
 export type PackagesByUserListOptions = {
   status?: string; page?: number; limit?: number; noShipment?: boolean;
   quickFilter?: "pending_info" | "ready_to_ship";
+  search?: string; dateFrom?: string; dateTo?: string;
 };
 
 function packagesByUserWhere(userId: number, opts?: PackagesByUserListOptions) {
@@ -271,6 +275,10 @@ function packagesByUserWhere(userId: number, opts?: PackagesByUserListOptions) {
   } else if (opts?.quickFilter === "ready_to_ship") {
     conds.push(inArray(packages.status, ["RECEIVED", "RETURNED"]), isNull(packages.shipmentId));
   }
+  if(opts?.search) { const pattern=`%${escapeLiteralLike(opts.search.trim())}%`; conds.push(or(sql`${packages.trackingNumber} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.productName} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.modelNumber} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.spec} ILIKE ${pattern} ESCAPE '\\'`)!); }
+  // Existing PostgreSQL timestamp is written as UTC by the established server convention; compare explicitly to Taiwan calendar boundaries.
+  if(opts?.dateFrom) conds.push(sql`${packages.createdAt} >= ((${opts.dateFrom}::date::timestamp AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'UTC')`);
+  if(opts?.dateTo) conds.push(sql`${packages.createdAt} < (((${opts.dateTo}::date + 1)::timestamp AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'UTC')`);
   return and(...conds);
 }
 
@@ -279,17 +287,17 @@ async function queryPackagesByUser(db: NonNullable<Awaited<ReturnType<typeof get
   // The same complete WHERE drives rows and total, before LIMIT/OFFSET.
   const where = packagesByUserWhere(userId, opts);
   const [data, tot] = await Promise.all([
-    db.select().from(packages).where(where).orderBy(desc(packages.createdAt)).limit(limit).offset((page - 1) * limit),
+    db.select().from(packages).where(where).orderBy(desc(packages.createdAt), desc(packages.id)).limit(limit).offset((page - 1) * limit),
     db.select({ count: count() }).from(packages).where(where),
   ]);
-  return { data, total: tot[0]?.count ?? 0 };
+  const total=tot[0]?.count ?? 0; return { data, total, page, limit, hasMore:page*limit<total };
 }
 
 // Injection-only offline seam: never obtains a pool or reads a connection URL.
 export const packageListTestHelpers = { where: packagesByUserWhere, query: queryPackagesByUser };
 
 export async function listPackagesByUser(userId: number, opts?: PackagesByUserListOptions) {
-  const db = await getDb(); if (!db) return { data: [], total: 0 };
+  const db = await getDb(); if (!db) throw new Error("包裹暫時無法讀取");
   return queryPackagesByUser(db, userId, opts);
 }
 
@@ -298,7 +306,7 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
   const conds: any[] = [];
   if (opts.status) conds.push(eq(packages.status, opts.status));
   if (opts.search) {
-    const s = opts.search.trim();
+    const s = escapeLiteralLike(opts.search.trim());
     // Search by tracking number, product name, user name, or member number (case-insensitive)
     conds.push(or(
       like(packages.trackingNumber, `%${s}%`),
@@ -332,11 +340,12 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
       shipmentId: packages.shipmentId,
       createdAt: packages.createdAt,
       updatedAt: packages.updatedAt,
-      userName: users.name,
-    }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where).orderBy(desc(packages.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
-    db.select({ count: count() }).from(packages).where(where),
+      userName: users.name, memberNo: users.memberNo,
+      claimInfoRevision: packages.claimInfoRevision, claimReviewStatus: packages.claimReviewStatus, claimRequestedAt: packages.claimRequestedAt, claimInfoSubmittedAt:packages.claimInfoSubmittedAt, claimInfoReviewedAt:packages.claimInfoReviewedAt,
+    }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where).orderBy(desc(packages.createdAt), desc(packages.id)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    db.select({ count: count() }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where),
   ]);
-  return { data, total: tot[0]?.count ?? 0 };
+  const total=tot[0]?.count ?? 0; return { data, total, page:opts.page, limit:opts.limit, hasMore:opts.page*opts.limit<total };
 }
 
 export async function listPackagesWithUrl(opts: { page: number; limit: number; search?: string }) {
@@ -345,7 +354,7 @@ export async function listPackagesWithUrl(opts: { page: number; limit: number; s
     sql`${packages.productUrl} IS NOT NULL AND ${packages.productUrl} != ''`,
   ];
   if (opts.search) {
-    const s = opts.search.trim();
+    const s = escapeLiteralLike(opts.search.trim());
     conds.push(or(
       like(packages.trackingNumber, `%${s}%`),
       like(packages.productName, `%${s}%`),
@@ -365,7 +374,7 @@ export async function listPackagesWithUrl(opts: { page: number; limit: number; s
       userId: packages.userId,
       userName: users.name,
       memberNo: users.memberNo,
-    }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where).orderBy(desc(packages.createdAt)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
+    }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where).orderBy(desc(packages.createdAt), desc(packages.id)).limit(opts.limit).offset((opts.page - 1) * opts.limit),
     db.select({ count: count() }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where),
   ]);
   return { data, total: tot[0]?.count ?? 0 };
@@ -395,7 +404,7 @@ export async function searchUnclaimedPackages(trackingNumber: string) {
       like(packages.trackingNumber, `%${trackingNumber}%`),
       or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED'))
     ))
-    .orderBy(desc(packages.createdAt))
+    .orderBy(desc(packages.createdAt), desc(packages.id))
     .limit(20);
   return results;
 }
@@ -406,8 +415,8 @@ export async function claimPackage(packageId: number, userId: number) {
   // submitClaimInfo 要求 status === "PENDING_INFO" 才能提交
   // WHERE 條件：userId=0 OR status='UNCLAIMED'，允許認領由管理端建立的 UNCLAIMED 包裹
   const claimed = await db.update(packages)
-    .set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", updatedAt: new Date() })
-    .where(and(eq(packages.id, packageId), or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED'))))
+    .set({ userId, status: "PENDING_INFO", claimReviewStatus: "pending_info", claimInfoRevision:sql`${packages.claimInfoRevision}+1`,claimRequestedAt:new Date(),updatedAt: new Date() })
+    .where(and(eq(packages.id, packageId), or(eq(packages.userId, 0), eq(packages.status, 'UNCLAIMED')),isNull(packages.sourceOrderId),isNull(packages.sourceOrderItemId),sql`${packages.claimInfoRevision}<2147483647`))
     .returning({ id: packages.id });
   return claimed.length === 1;
 }
@@ -641,14 +650,14 @@ export async function deleteShipment(id: number) {
 }
 export async function getShipmentPackages(shipmentId: number) {
   const db = await getDb(); if (!db) return [];
-  return db.select().from(packages).where(eq(packages.shipmentId, shipmentId)).orderBy(desc(packages.createdAt));
+  return db.select().from(packages).where(eq(packages.shipmentId, shipmentId)).orderBy(desc(packages.createdAt), desc(packages.id));
 }
 
 export async function getShipmentPackagesByShipmentIds(shipmentIds: number[]) {
   const uniqueIds = Array.from(new Set(shipmentIds.filter((id) => Number.isSafeInteger(id) && id > 0)));
   const db = await getDb();
   if (!db || uniqueIds.length === 0) return [];
-  return db.select().from(packages).where(inArray(packages.shipmentId, uniqueIds)).orderBy(desc(packages.createdAt));
+  return db.select().from(packages).where(inArray(packages.shipmentId, uniqueIds)).orderBy(desc(packages.createdAt), desc(packages.id));
 }
 
 // ─── Wallet ───
@@ -870,15 +879,8 @@ export async function deleteRecipient(id: number, userId: number) {
 }
 
 // ─── Notifications ───
-export async function listNotifications(userId: number, opts?: { page?: number; limit?: number }) {
-  const db = await getDb(); if (!db) return { data: [], total: 0, unread: 0 };
-  const page = opts?.page ?? 1, limit = opts?.limit ?? 20;
-  const [data, tot, unr] = await Promise.all([
-    db.select().from(notifications).where(eq(notifications.userId, userId)).orderBy(desc(notifications.createdAt)).limit(limit).offset((page - 1) * limit),
-    db.select({ count: count() }).from(notifications).where(eq(notifications.userId, userId)),
-    db.select({ count: count() }).from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.isRead, false))),
-  ]);
-  return { data, total: tot[0]?.count ?? 0, unread: unr[0]?.count ?? 0 };
+export async function listNotifications(userId: number, opts?: { page?: number; limit?: number;readState?:"all"|"unread"|"read";cursor?:string;scope?:string }) {
+  return listVisibleNotifications(userId,opts??{});
 }
 
 export type CreateNotificationInput = {
@@ -998,13 +1000,12 @@ export async function markNotificationOutboxSkipped(id: number, reason: string) 
 }
 
 export async function markNotificationRead(id: number, userId: number) {
-  const db = await getDb(); if (!db) return;
-  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, id), eq(notifications.userId, userId)));
+  const db = await getDb(); if (!db) throw new Error("通知暫時無法讀取");
+  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.id, id), visibleNotification(userId)));
 }
 
 export async function markAllNotificationsRead(userId: number) {
-  const db = await getDb(); if (!db) return;
-  await db.update(notifications).set({ isRead: true }).where(and(eq(notifications.userId, userId), eq(notifications.isRead, false)));
+  return markAllVisibleRead(userId);
 }
 
 // ─── System Settings ───
@@ -1051,6 +1052,17 @@ export async function createQuote(calculationResult: any) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
   const [row] = await db.insert(calculationQuotes).values({ calculationResult }).returning({ id: calculationQuotes.id });
   return row.id;
+}
+
+/** V402 PDF dates come from the committed quote row, never a client guess. */
+export async function createQuoteWithDate(calculationResult: any): Promise<{ id: number; createdAt: Date }> {
+  const db = await getDb(); if (!db) throw new Error("報價資料暫時無法儲存");
+  const [row] = await db.insert(calculationQuotes).values({ calculationResult })
+    .returning({ id: calculationQuotes.id, createdAt: calculationQuotes.createdAt });
+  if (!row || !(row.createdAt instanceof Date) || !Number.isFinite(row.createdAt.getTime())) {
+    throw new Error("報價資料暫時無法確認，請重新讀取");
+  }
+  return row;
 }
 
 export async function getQuoteById(id: number) {
@@ -1745,7 +1757,7 @@ export async function listPayments(opts: { page: number; limit: number; status?:
   if (opts.startDate) conds.push(gte(payments.createdAt, new Date(`${opts.startDate}T00:00:00.000`)));
   if (opts.endDate) conds.push(lte(payments.createdAt, new Date(`${opts.endDate}T23:59:59.999`)));
   if (opts.search) {
-    const s = opts.search.trim();
+    const s = escapeLiteralLike(opts.search.trim());
     conds.push(or(
       like(payments.merchantTradeNo, `%${s}%`),
       sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
@@ -1810,13 +1822,13 @@ export async function updateBankTransfer(id: number, data: Partial<InsertBankTra
   await db.update(bankTransfers).set({ ...data, updatedAt: new Date() }).where(eq(bankTransfers.id, id));
 }
 
-export async function listBankTransfers(opts: { page: number; limit: number; status?: string; userId?: number; search?: string }) {
+export async function listBankTransfers(opts: { page: number; limit: number; status?: string; userId?: number; search?: string; sort?: "created_desc" | "waiting_oldest" }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
   if (opts.status) conds.push(eq(bankTransfers.status, opts.status as any));
   if (opts.userId) conds.push(eq(bankTransfers.userId, opts.userId));
   if (opts.search) {
-    const s = opts.search.trim();
+    const s = escapeLiteralLike(opts.search.trim());
     conds.push(or(
       sql`UPPER(${users.name}) LIKE UPPER(${`%${s}%`})`,
       sql`UPPER(${users.memberNo}) LIKE UPPER(${`%${s}%`})`,
@@ -1848,7 +1860,9 @@ export async function listBankTransfers(opts: { page: number; limit: number; sta
     }).from(bankTransfers)
       .leftJoin(users, eq(bankTransfers.userId, users.id))
       .where(where)
-      .orderBy(desc(bankTransfers.createdAt))
+      .orderBy(...(opts.sort === "waiting_oldest"
+        ? [sql`${bankTransferWaitingSince(new Date())} ASC NULLS LAST`, asc(bankTransfers.id)]
+        : [desc(bankTransfers.createdAt)]))
       .limit(opts.limit)
       .offset((opts.page - 1) * opts.limit),
     db.select({ count: count() }).from(bankTransfers).leftJoin(users, eq(bankTransfers.userId, users.id)).where(where),
@@ -2298,7 +2312,7 @@ export async function getReferredByUser(referrerId: number, limit = MAX_REFERRAL
 // ─── 客戶端紅點提醒計數 ───
 export async function getUserBadgeCounts(userId: number) {
   const db = await getDb();
-  if (!db) return { notifications: 0, pendingPayment: 0, pendingReview: 0, referralRewards: 0 };
+  if (!db) throw new Error("提醒資料暫時無法讀取");
   const [
     unreadNotifications,
     pendingPaymentShipments,
@@ -2307,7 +2321,7 @@ export async function getUserBadgeCounts(userId: number) {
   ] = await Promise.all([
     // 未讀通知數
     db.select({ count: count() }).from(notifications)
-      .where(and(eq(notifications.userId, userId), eq(notifications.isRead, false))),
+      .where(and(visibleNotification(userId), eq(notifications.isRead, false))),
     // 待付款集運單（PENDING_PAYMENT 狀態）
     db.select({ count: count() }).from(shipments)
       .where(and(eq(shipments.userId, userId), eq(shipments.status, "PENDING_PAYMENT"))),

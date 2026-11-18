@@ -1,0 +1,22 @@
+{
+  "extends": "/home/ubuntu/piggy-code-review/tsconfig.json",
+  "include": [],
+  "exclude": [],
+  "files": [
+    "/home/ubuntu/piggy-code-review/server/RBF-recovery-helper.ts",
+    "/home/ubuntu/piggy-code-review/server/v376-shipment-email-payment-guard.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v379-company-invoice-contract.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v394-safety-invoice-ui.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v394-safety-invoice.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v394-safety-payment.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v397-independent-review.test.tsx",
+    "/home/ubuntu/piggy-code-review/server/v397-invoice-service.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v397-pricing-checkout.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v397-shipment-anonymization.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v398-finance.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v398-financial-independent.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v398-payment-final-guards.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v398-payment-safety.test.ts",
+    "/home/ubuntu/piggy-code-review/server/v398-sea-settlement.test.ts"
+  ]
+}

@@ -1,187 +1,20 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { mallAdminInputs, type MallPaymentDTO } from "@shared/mall";
-import {
-  paymentLabels,
-  paymentReviewBlock,
-  dateTime,
-  money,
-  errorMessage,
-} from "./helpers";
+import type { ProofReason } from "@shared/paymentProof";
+import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { createProofAttempt, recoverProofAttempt, proofConditions, PaymentProofHistory } from "../../mall/WMProof";
+import { Photo } from "../../mall/components";
+import { paymentLabels, paymentReviewBlock, dateTime, money } from "./helpers";
 import { Field, actionClass } from "./ui";
-
-export function PaymentReview({
-  payment,
-  refresh,
-}: {
-  payment: MallPaymentDTO;
-  refresh: () => Promise<void>;
-}) {
-  const [reason, setReason] = useState("");
-  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
-  const mutation = trpc.mallAdmin.reviewPayment.useMutation({
-    onSuccess: async () => {
-      toast.success("核款結果已記錄");
-      setDecision(null);
-      setReason("");
-      await refresh();
-    },
-    onError: error => toast.error(error.message),
-  });
-  const block = paymentReviewBlock(payment);
-  return (
-    <Card className="min-w-0 rounded-2xl">
-      <CardHeader>
-        <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-base">
-            {payment.purpose === "BASE" ? "訂單全額款項" : "附加費補款"} ·{" "}
-            {money(payment.amount)}
-          </CardTitle>
-          <Badge
-            variant={
-              payment.status === "REVIEWING" ? "destructive" : "secondary"
-            }
-          >
-            {paymentLabels[payment.status]}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {payment.proofUrl ? (
-          <a
-            href={payment.proofUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block rounded-xl border p-2 focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <img
-              src={payment.proofUrl}
-              alt="轉帳憑證，點選查看原圖"
-              loading="lazy"
-              className="h-40 max-w-full rounded-lg object-contain"
-            />
-            <span className="mt-2 block text-sm text-primary">
-              查看原始憑證
-            </span>
-          </a>
-        ) : (
-          <p className="text-sm text-muted-foreground">尚未上傳付款憑證</p>
-        )}
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-muted-foreground">帳號末五碼</dt>
-            <dd>{payment.bankLastFive || "未提供"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">憑證提交時間</dt>
-            <dd>{dateTime(payment.submittedAt)}</dd>
-          </div>
-          {payment.note && (
-            <div className="sm:col-span-2">
-              <dt className="text-muted-foreground">客戶付款備註</dt>
-              <dd className="whitespace-pre-wrap break-words">
-                {payment.note}
-              </dd>
-            </div>
-          )}
-          {payment.reviewedAt && (
-            <div>
-              <dt className="text-muted-foreground">核款時間</dt>
-              <dd>{dateTime(payment.reviewedAt)}</dd>
-            </div>
-          )}
-          {payment.reviewReason && (
-            <div>
-              <dt className="text-muted-foreground">審核理由</dt>
-              <dd className="whitespace-pre-wrap break-words">
-                {payment.reviewReason}
-              </dd>
-            </div>
-          )}
-        </dl>
-        {!block && (
-          <>
-            <div className="flex flex-wrap gap-3">
-              <Button
-                className={actionClass}
-                disabled={mutation.isPending}
-                onClick={() => setDecision("approve")}
-              >
-                核准款項
-              </Button>
-              <Button
-                variant="outline"
-                className={actionClass}
-                disabled={mutation.isPending}
-                onClick={() => setDecision("reject")}
-              >
-                拒絕／退回憑證
-              </Button>
-            </div>
-            {decision && (
-              <form
-                className="space-y-4 rounded-xl border border-primary/20 p-4"
-                onSubmit={event => {
-                  event.preventDefault();
-                  try {
-                    mutation.mutate(
-                      mallAdminInputs.reviewPayment.parse({
-                        paymentId: payment.id,
-                        approved: decision === "approve",
-                        reason: reason.trim() || undefined,
-                      })
-                    );
-                  } catch (error) {
-                    toast.error(errorMessage(error));
-                  }
-                }}
-              >
-                <p className="font-medium">
-                  {decision === "approve"
-                    ? "確認已核對銀行實收與訂單金額"
-                    : "請說明拒絕原因，供客戶重新提交"}
-                </p>
-                <Field
-                  label={
-                    decision === "approve" ? "核款說明（可選）" : "拒絕原因"
-                  }
-                  value={reason}
-                  onChange={setReason}
-                  multiline
-                  required={decision === "reject"}
-                  disabled={mutation.isPending}
-                />
-                <div className="flex flex-wrap gap-3">
-                  <Button
-                    type="submit"
-                    className={actionClass}
-                    disabled={mutation.isPending}
-                  >
-                    {mutation.isPending
-                      ? "處理中…"
-                      : decision === "approve"
-                        ? "確認核准"
-                        : "確認拒絕"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className={actionClass}
-                    disabled={mutation.isPending}
-                    onClick={() => setDecision(null)}
-                  >
-                    取消
-                  </Button>
-                </div>
-              </form>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
+export function PaymentReview({payment,refresh}:{payment:MallPaymentDTO;refresh:()=>Promise<void>}){
+ const scope=getWebSession();const [recovered]=useState(()=>recoverProofAttempt(payment,"mall_review",scope));const client=trpc.useUtils().client;const [checking,setChecking]=useState(false);const [reason,setReason]=useState("");const [reasonCode,setReasonCode]=useState<ProofReason>("UNREADABLE");const [decision,setDecision]=useState<"approve"|"reject"|null>(null);const [message,setMessage]=useState(recovered.blocked?"原操作查詢紀錄無法讀取，已保留鎖定；請只查看原付款紀錄。":"");const [unknown,setUnknown]=useState(!!recovered.attempt||recovered.blocked);const [complete,setComplete]=useState(false);const lock=useRef(false);const attempt=useRef<ReturnType<typeof createProofAttempt>|null>(recovered.attempt);useEffect(()=>()=>attempt.current?.invalidate(),[]);
+ const mutation=trpc.mallAdmin.reviewPayment.useMutation();let block=paymentReviewBlock(payment);try{proofConditions(payment);}catch{block="請重新取得付款資料後再核對";}
+ const submit=async()=>{if(lock.current||mutation.isPending||unknown||complete||!decision||block||!isCurrentWebSession(scope))return;if(decision==="reject"&&!reason.trim()){setMessage("請填寫公開拒絕原因與說明");return;}lock.current=true;try{const controller=createProofAttempt(payment,scope,crypto.randomUUID(),decision==="approve"?"APPROVED":"REJECTED");attempt.current=controller;const result=await controller.dispatch((operationKey,expected)=>mutation.mutateAsync(mallAdminInputs.reviewPayment.parse({paymentId:payment.id,approved:decision==="approve",...expected,operationKey,...(decision==="reject"?{reasonCode,customerReason:reason.trim(),reason:reason.trim()}:{reason:reason.trim()||undefined})})));if(!isCurrentWebSession(scope))return;if(!result){setUnknown(true);setMessage("尚未確認本次核款結果，只查看原付款紀錄，勿重複處理。");return;}setComplete(true);setDecision(null);setReason("");setMessage(result.status==="APPROVED"?"核款結果已記錄":"憑證退回已記錄");toast.success("核款處理已記錄");try{await refresh();}catch{setMessage("核款處理已記錄，訂單資料暫時無法更新；請只重讀紀錄。");}}catch{if(isCurrentWebSession(scope)){setUnknown(true);setMessage("尚未確認處理結果，請只查看原紀錄。");}}finally{lock.current=false;}};
+ const confirmOriginal=async()=>{if(lock.current||!attempt.current||!isCurrentWebSession(scope))return;lock.current=true;setChecking(true);try{await attempt.current.confirm(input=>client.mallAdmin.reviewReceipt.query(input));if(!isCurrentWebSession(scope))return;if(attempt.current.state==="succeeded"){setUnknown(false);setComplete(true);setDecision(null);setReason("");setMessage(attempt.current.action==="APPROVED"?"本次原核款紀錄已確認，不代表發票已完成。":"本次原退回紀錄已確認。");try{await refresh();}catch{setMessage(old=>old+" 訂單資料暫時無法更新，請只重讀。");}}else setMessage("尚未確認本次核款結果；查無不代表未送出，勿重複處理。");}finally{lock.current=false;if(isCurrentWebSession(scope))setChecking(false);}};
+ return <Card className="min-w-0 rounded-2xl"><CardHeader><CardTitle className="text-base">{payment.purpose==="BASE"?"訂單全額款項":"附加費補款"}・{money(payment.amount)}</CardTitle><Badge variant={payment.status==="REVIEWING"?"destructive":"secondary"}>{paymentLabels[payment.status]}</Badge></CardHeader><CardContent className="space-y-4">{payment.proofUrl?<a href={payment.proofUrl} target="_blank" rel="noopener noreferrer"><Photo interactive={false} tier="preview" url={payment.proofUrl} alt="轉帳憑證" className="h-40 rounded"/>查看原始憑證</a>:<p>尚未上傳付款憑證</p>}<dl className="space-y-2 text-sm"><div>帳號末五碼：{payment.bankLastFive||"未提供"}</div><div>憑證提交时间：{dateTime(payment.submittedAt)}</div><div>核款時間：{dateTime(payment.reviewedAt)}</div>{payment.note&&<div>客戶付款備註：{payment.note}</div>}</dl><PaymentProofHistory payment={payment}/>{block&&<p>{block}</p>}{!block&&!unknown&&!complete&&<><div className="flex flex-wrap gap-3"><Button className={actionClass} disabled={mutation.isPending} onClick={()=>setDecision("approve")}>核准款項</Button><Button variant="outline" className={actionClass} disabled={mutation.isPending} onClick={()=>setDecision("reject")}>拒絕／退回憑證</Button></div>{decision&&<form className="space-y-3 rounded border p-4" onSubmit={e=>{e.preventDefault();void submit();}}><p>{decision==="approve"?"二次確認：已核對銀行實收、付款識別與金額":"公開退回原因；不取消已付款業務或新增退款"}</p>{decision==="reject"&&<label>拒絕原因分類<select aria-label="拒絕原因分類" value={reasonCode} onChange={e=>setReasonCode(e.target.value as ProofReason)} disabled={mutation.isPending}><option value="UNREADABLE">憑證無法辨識</option><option value="DETAIL_MISMATCH">轉帳資料不符</option><option value="OTHER">其他需補充事項</option></select></label>}<Field label={decision==="reject"?"公開拒絕說明":"核款說明（可選）"} value={reason} onChange={setReason} multiline required={decision==="reject"} disabled={mutation.isPending}/><Button type="submit" disabled={mutation.isPending} className={actionClass}>{decision==="approve"?"確認核准":"確認拒絕"}</Button><Button type="button" variant="outline" disabled={mutation.isPending} onClick={()=>setDecision(null)}>取消</Button></form>}</>}{message&&<p role="status">{message}</p>}{unknown&&<Button variant="outline" disabled={checking} onClick={()=>void confirmOriginal()}>確認原核款結果</Button>}<Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{if(isCurrentWebSession(scope))setMessage("付款紀錄暫時無法更新，請只重新讀取。");});}}>查看原付款紀錄</Button></CardContent></Card>;
 }

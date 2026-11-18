@@ -3,7 +3,7 @@ import { and, asc, eq, or, sql } from "drizzle-orm";
 import {
   activityLogs, adminRoleAssignments, appOAuthHandoffs, appPushDevices,
   appRefreshTokens, commentLikes, comments, emailOtps, linePushLogs,
-  mallCartItems, noteLikes, notificationOutbox, notifications, recipients,
+  mallWishlistItems, memberOnboardingProgress, mallCartItems, noteLikes, notificationOutbox, notifications, recipients,
   referralRewards, shipments, transactions,
   userExternalIdentities, userNotes, users, wallets, type InsertUser,
 } from "../../drizzle/schema";
@@ -73,6 +73,8 @@ export async function anonymizeAccountForDeletion(db: AccountDeletionDb, userId:
     await tx.delete(referralRewards).where(eq(referralRewards.referrerId, userId));
     await tx.delete(adminRoleAssignments).where(eq(adminRoleAssignments.userId, userId));
     await tx.delete(linePushLogs).where(eq(linePushLogs.userId, userId));
+    await tx.delete(mallWishlistItems).where(eq(mallWishlistItems.userId, userId));
+    await tx.delete(memberOnboardingProgress).where(eq(memberOnboardingProgress.userId, userId));
     await tx.delete(mallCartItems).where(eq(mallCartItems.userId, userId));
     const accountWallets = await tx.select({ id: wallets.id }).from(wallets)
       .where(eq(wallets.userId, userId)).orderBy(asc(wallets.id)).for("update");

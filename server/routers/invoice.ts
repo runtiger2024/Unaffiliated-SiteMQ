@@ -11,6 +11,7 @@ import {
 } from "../services/amego";
 import { issueV398SeaInvoice, resolveV398InvoiceShipment, assertLegacyInvoiceAdjustmentAllowed } from "../services/v398Invoice";
 
+import { publicInvoice } from "../../shared/invoiceReview";
 export const invoiceRouter = router({
   // ─── 開立發票 ───
   issue: protectedProcedure
@@ -112,8 +113,8 @@ export const invoiceRouter = router({
     .input(z.object({ invoiceId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const invoice = await getInvoiceById(input.invoiceId);
-      if (!invoice || invoice.userId !== ctx.user.id || !invoice.invoiceNumber) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
-      return getInvoiceStatus([invoice.invoiceNumber]);
+      if (!invoice || invoice.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      return publicInvoice(invoice);
     }),
 
   // ─── 查詢發票詳情 ───
@@ -121,8 +122,8 @@ export const invoiceRouter = router({
     .input(z.object({ invoiceId: z.number().int().positive() }))
     .query(async ({ ctx, input }) => {
       const invoice = await getInvoiceById(input.invoiceId);
-      if (!invoice || invoice.userId !== ctx.user.id || !invoice.invoiceNumber) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
-      return queryInvoice("invoice", invoice.invoiceNumber);
+      if (!invoice || invoice.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
+      return publicInvoice(invoice);
     }),
 
   // ─── 列出發票 ───
@@ -134,7 +135,8 @@ export const invoiceRouter = router({
       search: z.string().optional(),
     }))
     .query(async ({ ctx, input }) => {
-      return listInvoices({ ...input, userId: ctx.user.id });
+      const result=await listInvoices({ ...input, userId: ctx.user.id });
+      return {...result,data:result.data.map(publicInvoice)};
     }),
 
   // ─── 開立折讓 ───

@@ -11,7 +11,7 @@ import {
   type MallItemProgressDTO, type MallItemProgressResultDTO, type MallItemProgressStatus,
 } from "../../shared/mallV397Lifecycle";
 import type { MallAdminInputs } from "../../shared/mall";
-import { groupLock, withTransaction, bumpOrder, event, fail, guard, now, iso, type Tx } from "./mallCore";
+import { groupLock, withTransaction, bumpOrder, event, fail, guard, now, iso, type Tx, type Reader } from "./mallCore";
 import { assertMallFulfillmentPayment, dispatchMallItemsLocked } from "./mallFulfillment";
 import { assertLockedPackageSource, type PackageSourceContext } from "./packageSourceSafety";
 
@@ -34,7 +34,7 @@ export function mallGroupProgressDTO(rows: readonly MallItemProgressProjection[]
 /** Explicit persisted grants only. role=admin and caller-supplied warehouse IDs are not authority.
  * Non-super-admin actors require warehouse_scope:<id> in effective direct/active-role grants.
  */
-export async function assertMallProgressActor(tx: Tx, actor: number, warehouseId: number, required: readonly string[]): Promise<void> {
+export async function assertMallProgressActor(tx: Reader, actor: number, warehouseId: number, required: readonly string[]): Promise<void> {
   if (!Number.isSafeInteger(actor) || actor < 1) fail("履約職務權限不足", "FORBIDDEN");
   const [user] = await tx.select().from(users).where(eq(users.id, actor));
   if (!user?.isActive) fail("履約職務權限不足", "FORBIDDEN");
@@ -45,7 +45,7 @@ export async function assertMallProgressActor(tx: Tx, actor: number, warehouseId
   if (permissions.has("super_admin")) return;
   if (!required.every(p => permissions.has(p)) || !permissions.has(`warehouse_scope:${warehouseId}`)) fail("履約職務或倉庫範圍權限不足", "FORBIDDEN");
 }
-const grants: Record<MallItemProgressStatus, readonly string[]> = {
+export const mallProgressGrants: Record<MallItemProgressStatus, readonly string[]> = {
   ORDERED: [], MAKING: ["mall_orders"],
   CHINA_IN_TRANSIT: ["mall_orders", "warehouse_scan"], WAREHOUSE_ARRIVED: ["mall_orders", "warehouse_scan"],
   DIRECT_TW_IN_TRANSIT: ["mall_orders", "shipments"], DELIVERED_TW: ["mall_orders", "shipments"],
@@ -73,7 +73,7 @@ function result(order: MallOrder, group: MallFulfillmentGroup, rows: MallOrderIt
 }
 const positiveRevision = z.number().int().positive();
 const recordedDate = z.string().datetime({ offset: true }).nullable();
-const recordedResultSchema = z.object({
+export const recordedItemProgressResultSchema = z.object({
   orderId: positiveRevision, groupId: positiveRevision, orderRevision: positiveRevision, groupRevision: positiveRevision,
   items: z.array(z.object({ itemId: positiveRevision, progress: z.object({
     status: mallItemProgressSchema.nullable(), revision: positiveRevision.nullable(),
@@ -82,16 +82,23 @@ const recordedResultSchema = z.object({
     deliveredTwAt: recordedDate, warehouseScannedAt: recordedDate,
   }).strict() }).strict()).min(1), replayed: z.literal(false),
 }).strict();
+/** Keep the original mutation's canonical bytes stable for historical event verification. */
+export function mallItemProgressFingerprint(data: MallAdminInputs["updateItemProgress"]) {
+  const selectedInputs = [...data.items].sort((a, b) => a.itemId - b.itemId);
+  return {
+    selectedInputs,
+    hash: createHash("sha256").update(JSON.stringify({ ...data, items: selectedInputs })).digest("hex"),
+    key: `item-progress:${createHash("sha256").update(data.requestKey).digest("hex")}`,
+  };
+}
 /** One all-or-nothing adjacent transition, never a generic status writer or a nested transaction. */
 export async function updateItemProgress(actor: number, input: MallAdminInputs["updateItemProgress"]): Promise<MallItemProgressResultDTO> {
   const data = itemProgressInputSchema.parse(input);
-  const selectedInputs = [...data.items].sort((a, b) => a.itemId - b.itemId);
-  const hash = createHash("sha256").update(JSON.stringify({ ...data, items: selectedInputs })).digest("hex");
-  const key = `item-progress:${createHash("sha256").update(data.requestKey).digest("hex")}`;
+  const { selectedInputs, hash, key } = mallItemProgressFingerprint(data);
   return withTransaction(async (tx: Tx) => {
     const { order, group } = await groupLock(tx, data.groupId);
     if (order.id !== data.orderId) fail("配送批次不屬於此訂單", "FORBIDDEN");
-    await assertMallProgressActor(tx, actor, group.warehouseId, grants[data.target]);
+    await assertMallProgressActor(tx, actor, group.warehouseId, mallProgressGrants[data.target]);
     const all = await tx.select().from(mallOrderItems).where(eq(mallOrderItems.groupId, group.id)).orderBy(asc(mallOrderItems.id)).for("update");
     const selected = selectedInputs.map(p => {
       const item = all.find(i => i.id === p.itemId);
@@ -101,7 +108,7 @@ export async function updateItemProgress(actor: number, input: MallAdminInputs["
     const [prior] = await tx.select().from(mallOrderEvents).where(and(eq(mallOrderEvents.orderId, order.id), eq(mallOrderEvents.dedupeKey, key)));
     if (prior) {
       if (prior.type !== "ITEM_PROGRESS" || prior.groupId !== group.id || prior.metadata?.requestHash !== hash) fail("IDEMPOTENCY_KEY_REUSED", "CONFLICT");
-      const recorded = recordedResultSchema.safeParse(prior.metadata?.result);
+      const recorded = recordedItemProgressResultSchema.safeParse(prior.metadata?.result);
       if (!recorded.success || recorded.data.orderId !== order.id || recorded.data.groupId !== group.id || recorded.data.items.length !== selectedInputs.length || recorded.data.items.some((i, index) => i.itemId !== selectedInputs[index].itemId || i.progress.status !== data.target)) fail("IDEMPOTENCY_RESULT_INVALID", "CONFLICT");
       return { ...recorded.data, replayed: true };
     }

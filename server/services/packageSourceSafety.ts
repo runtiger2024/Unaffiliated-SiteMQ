@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
-import { asc, eq, inArray } from "drizzle-orm";
-import { mallOrders, mallOrderItems, mallFulfillmentGroups, packages, type Package, type InsertPackage, type MallOrder, type MallOrderItem, type MallFulfillmentGroup } from "../../drizzle/schema";
+import { asc, eq, inArray, and, sql } from "drizzle-orm";
+import { packageClaimSubmissionReceipts, mallOrders, mallOrderItems, mallFulfillmentGroups, packages, type Package, type InsertPackage, type MallOrder, type MallOrderItem, type MallFulfillmentGroup } from "../../drizzle/schema";
 import { withTransaction, type getDb } from "../db";
 
 type SourceTx = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "update" | "delete">;
@@ -77,7 +77,7 @@ export function assertSourcePackagePatch(pkg: Package, data: Partial<InsertPacka
     throw new TRPCError({ code: "BAD_REQUEST", message: "採購包裹不可更改歸戶、倉庫或訂單商品與物流資料，請由採購訂單流程處理" });
   }
 }
-async function lockForUpdate(tx: SourceTx, id: number, userId?: number): Promise<Package> {
+export async function lockForUpdate(tx: SourceTx, id: number, userId?: number): Promise<Package> {
   const found = await tx.select().from(packages).where(eq(packages.id, id)).limit(1);
   if (!found.length || userId !== undefined && found[0].userId !== userId) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
   const context = await lockPackageSourceParents(tx, found);
@@ -86,9 +86,13 @@ async function lockForUpdate(tx: SourceTx, id: number, userId?: number): Promise
   assertLockedPackageSource(context, pkg);
   return pkg;
 }
-export async function updateMemberPackageSourceSafe(id: number, userId: number, data: Partial<InsertPackage>): Promise<void> {
-  await withTransaction(async (tx: SourceTx) => {
+export async function updateMemberPackageSourceSafe(id: number, userId: number, data: Partial<InsertPackage>, operation?: {key:string;hash:string;expectedUpdatedAt:string}): Promise<{replayed:boolean}> {
+  return withTransaction(async (rawTx) => {
+    const tx:SourceTx=rawTx;
+    const receipts=await import('./operationReceipts');
+    if(operation){const previous=await receipts.lockOperationReceipt(rawTx,userId,'package_update',operation.key,operation.hash);if(previous){if(previous.length!==1||previous[0]!==id)throw invalidSource();return {replayed:true};}}
     const pkg = await lockForUpdate(tx, id, userId);
+    if(operation && pkg.updatedAt.toISOString()!==new Date(operation.expectedUpdatedAt).toISOString())throw new TRPCError({code:'CONFLICT',message:'包裹資料已更新，請重新讀取後再送出'});
     if (pkg.userId !== userId) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
     if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
     if (!["PENDING", "RECEIVED"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹目前無法由會員修改" });
@@ -98,7 +102,13 @@ export async function updateMemberPackageSourceSafe(id: number, userId: number, 
       const retainedImages = hasPackageSource(pkg) ? data.productImages ?? pkg.productImages : data.productImages;
       if (!retainedImages?.length) throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹補交時至少需要保留 1 張商品照片" });
     }
-    await tx.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
+    if (pkg.claimInfoRevision >= 2147483647) throw new TRPCError({ code: 'CONFLICT', message: '包裹資料已更新，請聯絡客服確認' });
+    const [updated] = await rawTx.update(packages).set({ ...data, claimInfoRevision: sql`${packages.claimInfoRevision}+1`,
+      updatedAt: sql`GREATEST(clock_timestamp() AT TIME ZONE 'UTC', ${packages.updatedAt}+interval '1 millisecond')`,
+    }).where(and(eq(packages.id, id), eq(packages.userId, userId), eq(packages.claimInfoRevision, pkg.claimInfoRevision))).returning({ id: packages.id });
+    if (!updated) throw new TRPCError({ code: 'CONFLICT', message: '包裹資料已更新，請重新讀取後再送出' });
+    if(operation)await receipts.saveOperationReceipt(rawTx,userId,'package_update',operation.key,operation.hash,[id]);
+    return {replayed:false};
   });
 }
 /** Non-receive admin edits retain legacy behavior, but mall parcels get transaction-time validation as well. */
@@ -110,14 +120,19 @@ export async function updateAdminPackageSourceSafe(id: number, data: Partial<Ins
     await tx.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
   });
 }
-export async function updateMemberClaimInfoSourceSafe(id: number, userId: number, data: Partial<InsertPackage>): Promise<void> {
-  await withTransaction(async (tx: SourceTx) => {
-    const pkg = await lockForUpdate(tx, id, userId);
-    if (pkg.userId !== userId) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此包裹" });
-    if (pkg.status !== "PENDING_INFO") throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹無需補充資訊" });
-    assertSourcePackagePatch(pkg, data, true);
-    await tx.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
-  });
+export async function updateMemberClaimInfoSourceSafe(id:number,userId:number,data:Partial<InsertPackage>,operation:{requestId:string;hash:string;expectedRevision:number}) {
+ return withTransaction(async rawTx=>{
+  const pkg=await lockForUpdate(rawTx,id,userId);
+  const [receipt]=await rawTx.select().from(packageClaimSubmissionReceipts).where(and(eq(packageClaimSubmissionReceipts.packageId,id),eq(packageClaimSubmissionReceipts.userId,userId),eq(packageClaimSubmissionReceipts.requestId,operation.requestId)));
+  if(receipt){if(receipt.payloadHash!==operation.hash)throw new TRPCError({code:'CONFLICT',message:'同一送審內容已不同，請查看原結果'});return {success:true,replayed:true,revision:receipt.resultRevision,submittedAt:receipt.submittedAt};}
+  if(pkg.status!=='PENDING_INFO')throw new TRPCError({code:'BAD_REQUEST',message:'此包裹無需補充資訊'});
+  if(hasPackageSource(pkg))throw new TRPCError({code:'BAD_REQUEST',message:'採購包裹商品資料請聯絡客服確認'});
+  if(pkg.claimInfoRevision!==operation.expectedRevision||pkg.claimInfoRevision>=2147483647)throw new TRPCError({code:'CONFLICT',message:'補件資料已更新，請重新讀取後再送出'});
+  const at=new Date(),revision=pkg.claimInfoRevision+1;
+  await rawTx.update(packages).set({...data,claimInfoRevision:revision,claimInfoSubmittedAt:at,claimPublicRejectReason:null,updatedAt:at}).where(eq(packages.id,id));
+  await rawTx.insert(packageClaimSubmissionReceipts).values({packageId:id,userId,requestId:operation.requestId,payloadHash:operation.hash,resultRevision:revision,submittedAt:at});
+  return {success:true,replayed:false,revision,submittedAt:at};
+ });
 }
 export async function deletePackageSourceSafe(id: number, memberId?: number): Promise<void> {
   await withTransaction(async (tx: SourceTx) => {

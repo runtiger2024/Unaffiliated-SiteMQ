@@ -1,4 +1,6 @@
 const APP_PACKAGE_UPDATE_FIELDS = [
+  "operationKey",
+  "expectedUpdatedAt",
   "trackingNumber",
   "productName",
   "productUrl",
@@ -10,6 +12,7 @@ const APP_PACKAGE_UPDATE_FIELDS = [
 ] as const;
 
 export type AppPackageUpdateInput = Partial<{
+  operationKey:string; expectedUpdatedAt:string;
   trackingNumber: string;
   productName: string;
   productUrl: string;

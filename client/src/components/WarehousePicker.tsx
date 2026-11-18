@@ -1,4 +1,5 @@
 import React from "react";
+import { warehouseRecipientForMember } from "@shared/memberWarehouseShare";
 import type { PublicWarehouse } from "@shared/warehouse";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,7 +25,7 @@ export function WarehousePicker({ warehouses, value, onChange, loading = false, 
     {!loading && !error && warehouses.length === 0 && <p className="text-sm text-muted-foreground">目前沒有可使用的收貨倉庫，請聯絡客服。</p>}
     {selected && <div className="rounded-2xl border border-primary/15 bg-primary/[0.04] p-4 text-sm leading-6">
       <p className="mb-1 flex items-center gap-2 font-semibold text-primary"><MapPin className="h-4 w-4" />{selected.name}</p>
-      <p>收件人：{selected.recipient}{memberNo ? `（${memberNo}）` : ""}</p>
+      <p>收件人：{warehouseRecipientForMember(selected.recipient, memberNo) || selected.recipient}</p>
       <p>電話：{selected.phone}</p>
       <p>地址：{selected.postalCode} {selected.address}</p>
       <p className="mt-2 text-muted-foreground">請使用所選倉庫的地址寄送，並在收件人註明您的會員編號。</p>

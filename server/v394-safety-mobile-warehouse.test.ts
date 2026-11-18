@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName } from "drizzle-orm";
+import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 const m = vi.hoisted(() => {
   const names = ["getDb", "withTransaction", "getUserPermissions", "getPackagesByIds", "getUserById", "getOrCreateWallet", "getSettingByKey", "getMemberLevelByCode", "createNotification", "createPayment", "listServiceItems", "getAdminUsersWithLine", "reserveNextShipmentNumber", "createShipment", "getShipmentById", "listShipmentsByUser", "updateShipment", "getShipmentPackages", "updatePackage", "listRecipientsByUser", "atomicDeductBalance", "atomicDeductPoints", "atomicAddBalance", "atomicAddPoints", "createTransaction", "getPaymentByShipmentId", "createShipmentBoxes", "listShipmentBoxes", "createShipmentStatusEvent", "listShipmentStatusEvents", "createPackage", "deleteUserById", "getShipmentByAppRequestKey", "getUserByEmail", "getUserByOpenId", "listInvoices", "listPackagesByUser", "listPayments", "listTransactions", "updateUserProfile", "listNotifications", "markAllNotificationsRead", "markNotificationRead"];
@@ -26,9 +26,10 @@ const now = new Date("2026-01-01T00:00:00Z");
 const warehouse = (id: number) => ({ id, code: `QA_${id}`, name: `測試倉${id}`, recipient: "TEST", phone: "TEST", address: "測試專用地址", postalCode: "", isActive: true, isDefault: id === 22, revision: 1, createdAt: now, updatedAt: now });
 const pkg = (id: number, warehouseId: number | null): Row => ({ id, warehouseId, userId: 10, trackingNumber: `QA_${id}`, productName: "測試品", status: "RECEIVED", shipmentId: null, sourceOrderId: null, sourceOrderItemId: null, productImages: ["https://example.invalid/fixture.jpg"], arrivedBoxesJson: [{ length: 10, width: 10, height: 10, weight: 1, type: "general" }], totalCalculatedFee: 0 });
 class MemoryDb {
-  rows: Record<string, Row[]> = { packages: [pkg(1, 11), pkg(2, 11), pkg(3, 22), pkg(4, null)], warehouses: [warehouse(11), warehouse(22)], shipments: [], shipment_boxes: [], shipment_status_events: [] };
+  rows: Record<string, Row[]> = { system_settings: [], packages: [pkg(1, 11), pkg(2, 11), pkg(3, 22), pkg(4, null)], warehouses: [warehouse(11), warehouse(22)], shipments: [], shipment_boxes: [], shipment_status_events: [] };
   commits = 0; rollbacks = 0; locks: string[] = [];
   beforeTransaction: (() => void) | null = null;
+  async execute(q: SQL) { if (!dialect.sqlToQuery(q).sql.includes("pg_advisory_xact_lock")) throw new Error("UNSCRIPTED_EXECUTE"); this.locks.push("remote-config-lock"); }
   select() { return { from: (table: Parameters<typeof getTableName>[0]) => {
     const name = getTableName(table); if (!(name in this.rows)) throw new Error(`UNEXPECTED_TABLE:${name}`);
     let predicate: any = null;
@@ -36,8 +37,16 @@ class MemoryDb {
       let rows = this.rows[name];
       if (predicate) {
         const q = dialect.sqlToQuery(predicate);
-        if (!/(?:"id" =|"id" in)/.test(q.sql)) throw new Error(`UNSUPPORTED_PREDICATE:${q.sql}`);
-        rows = rows.filter(row => q.params.includes(row.id));
+        if (name === "shipments" && /"userId" =/.test(q.sql) && /"appRequestKey" =/.test(q.sql)) {
+          if (q.params.length !== 2) throw new Error(`UNSUPPORTED_RECEIPT_PREDICATE:${q.sql}`);
+          rows = rows.filter(row => row.userId === q.params[0] && row.appRequestKey === q.params[1]);
+        } else if (name === "shipment_status_events" && /"shipmentId" =/.test(q.sql) && /"userId" =/.test(q.sql)) {
+          if (q.params.length !== 2) throw new Error(`UNSUPPORTED_RECEIPT_EVENT_PREDICATE:${q.sql}`);
+          rows = rows.filter(row => row.shipmentId === q.params[0] && row.userId === q.params[1]);
+        } else {
+          if (!/"id" (?:=|in)/.test(q.sql) && !(name === "system_settings" && /"settingKey" in/.test(q.sql))) throw new Error(`UNSUPPORTED_PREDICATE:${q.sql}`);
+          rows = rows.filter(row => q.params.includes(name === "system_settings" ? row.key : row.id));
+        }
       }
       return rows.map(row => ({ ...row }));
     };
@@ -60,7 +69,7 @@ class MemoryDb {
 }
 let db: MemoryDb;
 const user = { id: 10, role: "user", loginMethod: "email", email: "fixture@example.invalid" };
-const create = { recipientName: "TEST", phone: "TEST", shippingAddress: "TEST", idNumber: "TEST", packageIds: [1, 2], paymentMethod: "TRANSFER", disclaimerAgreed: true, warehouseId: 11 };
+const create = { recipientName: "TEST", phone: "TEST", shippingAddress: "台北市中正區重慶南路1號", idNumber: "TEST", packageIds: [1, 2], paymentMethod: "TRANSFER", disclaimerAgreed: true, warehouseId: 11 };
 const context = { user, req: {}, res: {} } as Parameters<typeof shipmentsRouter.createCaller>[0];
 async function rest(path: string, body: Row, method = "post") {
   // Execute actual Express route handler in memory; no listener, socket, HTTP or browser.

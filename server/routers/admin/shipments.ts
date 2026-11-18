@@ -58,6 +58,13 @@ import { confirmSeaExpressPacking } from "../../services/confirmSeaExpressPackin
 import { confirmSeaExpressPackingSchema, assertSeaSettlementReady, readSeaSettlementContext } from "../../services/seaExpressSettlement";
 import { approveSeaExpressShipment } from "../../services/seaExpressShipmentFinancial";
 
+import { proofReviewSchema, proofKeySchema, paymentOperation } from "../../../shared/paymentProof";
+import { writeShipmentProof, shipmentProofReview } from "../../services/shipmentPaymentProof";
+import { paymentProofReceipt } from "../../services/paymentProofReceipt";
+import { approveShipmentProof } from "../../services/shipmentProofApproval";
+import { listAdminShipments } from "../../services/adminShipmentWaiting";
+import { shipmentPublicReasonCodes } from "../../../shared/shipmentCustomerGuidance";
+
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
 function rejectPermanentShipmentDeletion(): void {
@@ -71,6 +78,9 @@ export const shipmentsRouter = router({
     .mutation(({ ctx, input }) => confirmShipmentComplete(input, { id: ctx.user.id, role: "STAFF" })),
   completionInfo: adminProcedure.input(z.object({ shipmentId: z.number().int().positive() }).strict())
     .query(({ ctx, input }) => getShipmentCompletion(input, { id: ctx.user.id, role: "STAFF" })),
+  proofReceipt: adminProcedure.input(z.object({id:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input}) => paymentProofReceipt(ctx.user.id,{kind:"SHIPMENT",id:input.id},input.key,true)),
+  paymentProgress: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).query(({input}) => shipmentProofReview(input.id)),
+  startProofReview: adminProcedure.input(proofReviewSchema.extend({ id: z.number().int().positive() })).mutation(async ({ctx,input}) => { const shipment = await getShipmentById(input.id); if (!shipment) throw new TRPCError({code:"NOT_FOUND"}); return writeShipmentProof(input, {role:"STAFF",id:ctx.user.id,userId:shipment.userId}, "REVIEW_STARTED"); }),
   list: adminProcedure
     .input(
       z.object({
@@ -80,10 +90,11 @@ export const shipmentsRouter = router({
         search: z.string().optional(),
         hasProof: z.boolean().optional(),
         onlinePayment: z.boolean().optional(),
+        sort:z.enum(["created_desc","waiting_oldest"]).default("created_desc"),
       })
     )
     .query(async ({ input }) => {
-      const result = await listAllShipments(input);
+      const result = input.sort === "waiting_oldest" ? await listAdminShipments(input) : await listAllShipments(input);
       return { ...result, data: await enrichShipmentWarehouseIds(result.data) };
     }),
 
@@ -100,6 +111,7 @@ export const shipmentsRouter = router({
       ]);
       return {
         ...shipment,
+        proofReview: await shipmentProofReview(input.id),
         ...toAdminShipmentOwner({
           userId: shipment.userId,
           memberNo: owner?.memberNo,
@@ -161,10 +173,12 @@ export const shipmentsRouter = router({
         containerDate: z.string().optional(),
         returnReason: z.string().optional(),
         feeAdjustNote: z.string().optional(),
+        proofReview: proofReviewSchema.optional(),
+        publicReasonCode:z.enum(shipmentPublicReasonCodes).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, warehouseId, expectedRevision, loadingDate, containerDate, ...data } = input;
+      const { id, warehouseId, expectedRevision, loadingDate, containerDate, proofReview, publicReasonCode, ...data } = input;
       const updateData: Partial<InsertShipment> = { ...data };
       if (loadingDate) updateData.loadingDate = new Date(loadingDate);
       // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
@@ -174,25 +188,18 @@ export const shipmentsRouter = router({
 
       const shipmentBefore = await getShipmentById(id);
       if (!shipmentBefore) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+      if (input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipmentBefore.status) || input.status === "PENDING_PAYMENT" && shipmentBefore.status === "AWAITING_REVIEW") {
+        if (!proofReview || Object.entries(input).some(([key,value]) => value !== undefined && !["id","status","expectedRevision","proofReview"].includes(key))) throw new TRPCError({code:"PRECONDITION_FAILED",message:"核款與物流編輯請分開操作，並重新讀取憑證輪次"});
+        if (expectedRevision !== undefined && expectedRevision !== proofReview.expectedRevision) throw new TRPCError({code:"CONFLICT",message:"資料已更新，請重新確認"});
+        if (input.status === "PENDING_PAYMENT") return writeShipmentProof({id,...proofReview}, {role:"STAFF",id:ctx.user.id,userId:shipmentBefore.userId}, "REJECTED");
+        const result = await approveShipmentProof({id,...proofReview}, {role:"STAFF",id:ctx.user.id,userId:shipmentBefore.userId});
+        if (result.operation.applied) autoIssueShipmentInvoice({userId:shipmentBefore.userId,shipmentId:id,shipmentNo:shipmentBefore.shipmentNo ?? "",amount:Number(shipmentBefore.totalCost),paymentMethod:"BANK_TRANSFER",overrideTaxId:shipmentBefore.taxId ?? undefined,overrideInvoiceTitle:shipmentBefore.invoiceTitle ?? undefined}).catch(err => logger.error("AutoInvoice","核款成功後發票結果待確認",err));
+        return result;
+      }
       if (readSeaSettlementContext(shipmentBefore.breakdownJson)) {
         if (input.totalCost !== undefined || input.totalWeight !== undefined || input.totalCbm !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "V398 海快費用與量測不可手動覆寫，請使用終包覆核；已付款快照不回算。" });
         if (input.status && !["PENDING_PAYMENT", "CANCELLED", "RETURNED"].includes(input.status)) assertSeaSettlementReady(shipmentBefore);
-        if (input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipmentBefore.status)) {
-          // This status is a financial approval, not a generic field edit.
-          // Combined logistics edits must be sent separately, never silently lost.
-          if (Object.entries(input).some(([key, value]) => value !== undefined && !["id", "status", "expectedRevision"].includes(key)))
-            throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_APPROVAL_SEPARATE_LOGISTICS_EDIT_REQUIRED" });
-          if (expectedRevision !== undefined && expectedRevision !== shipmentBefore.revision)
-            throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
-          const sea = await approveSeaExpressShipment(id, { role: "STAFF", id: ctx.user.id, userId: shipmentBefore.userId }, expectedRevision);
-          if (!sea.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_APPROVAL_SNAPSHOT_CHANGED" });
-          if (!sea.value.replayed) autoIssueShipmentInvoice({
-            userId: sea.value.payment.userId, shipmentId: id, shipmentNo: shipmentBefore.shipmentNo ?? "",
-            amount: Number(sea.value.payment.amount), paymentMethod: "BANK_TRANSFER",
-            overrideTaxId: shipmentBefore.taxId ?? undefined, overrideInvoiceTitle: shipmentBefore.invoiceTitle ?? undefined,
-          }).catch(err => logger.error("AutoInvoice", "海快單筆核款開立失敗", err));
-          return { success: true };
-        }
+
       }
       if ((input.status && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(input.status)) || warehouseId !== undefined) await assertShipmentWarehouseBinding(shipmentBefore, warehouseId);
       if (input.status && input.status !== shipmentBefore.status) {
@@ -234,7 +241,7 @@ export const shipmentsRouter = router({
           expectedRevision: expectedRevision ?? shipmentBefore.revision,
           expectedStatus: shipmentBefore.status,
           actorUserId: ctx.user.id, source: "admin_update",
-          reason: input.returnReason || input.adminNote || null,
+          reason: input.returnReason || input.adminNote || null, publicReasonCode,
         });
         return result;
       });
@@ -411,7 +418,7 @@ export const shipmentsRouter = router({
     }),
 
   batchCancel: adminProcedure
-    .input(z.object({ ids: z.array(z.number()).min(1).max(50), reason: z.string().trim().min(1, "請填寫取消原因").max(500) }))
+    .input(z.object({ ids: z.array(z.number()).min(1).max(50), reason: z.string().trim().min(1, "請填寫取消原因").max(500), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
     .mutation(async ({ ctx, input }) => {
       const cancelled: number[] = [];
       const skipped: Array<{ id: number; code: string; reason: string }> = [];
@@ -444,7 +451,7 @@ export const shipmentsRouter = router({
             status: "COMPLETED",
           });
         }
-        await updateShipment(id, { status: "CANCELLED", adminNote: `取消原因: ${input.reason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_cancel" });
+        await updateShipment(id, { status: "CANCELLED", adminNote: `取消原因: ${input.reason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_cancel", ...(input.publicReasonCode !== undefined ? { publicReasonCode: input.publicReasonCode } : {}) });
         const pkgs = await getShipmentPackages(id);
         for (const pkg of pkgs) await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
 
@@ -461,7 +468,7 @@ export const shipmentsRouter = router({
     }),
 
   reject: adminProcedure
-    .input(z.object({ id: z.number(), returnReason: z.string().min(1, "請填寫退回原因") }))
+    .input(z.object({ id: z.number(), returnReason: z.string().min(1, "請填寫退回原因"), publicReasonCode: z.literal("REVIEW_RETURNED").optional() }))
     .mutation(async ({ ctx, input }) => {
       const shipment = await getShipmentById(input.id);
       if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
@@ -508,7 +515,7 @@ export const shipmentsRouter = router({
           status: "COMPLETED",
         });
       }
-      await updateShipment(input.id, { status: "RETURNED", returnReason: input.returnReason, adminNote: `退回原因: ${input.returnReason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_return" });
+      await updateShipment(input.id, { status: "RETURNED", returnReason: input.returnReason, adminNote: `退回原因: ${input.returnReason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_return", ...(input.publicReasonCode !== undefined ? { publicReasonCode: input.publicReasonCode } : {}) });
       const pkgs = await getShipmentPackages(input.id);
       for (const pkg of pkgs) {
         await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
@@ -740,7 +747,7 @@ export const shipmentsRouter = router({
     }),
 
   batchApprove: adminProcedure
-    .input(z.object({ ids: z.array(z.number()).min(1).max(200) }))
+    .input(z.object({ ids: z.array(z.number()).min(1).max(200), proofs: z.array(proofReviewSchema.extend({ id: z.number().int().positive() })).max(200).optional() }))
     .mutation(async ({ ctx, input }) => {
       let approved = 0,
         skipped = 0;
@@ -752,32 +759,14 @@ export const shipmentsRouter = router({
           skipped++;
           continue;
         }
-        const sea = await approveSeaExpressShipment(id, { role: "STAFF", id: ctx.user.id, userId: shipment.userId });
-        if (sea.handled) {
-          if (!sea.value.replayed) autoIssueShipmentInvoice({
-            userId: sea.value.payment.userId, shipmentId: id, shipmentNo: shipment.shipmentNo ?? "",
-            amount: Number(sea.value.payment.amount), paymentMethod: "BANK_TRANSFER",
-            overrideTaxId: shipment.taxId ?? undefined, overrideInvoiceTitle: shipment.invoiceTitle ?? undefined,
-          }).catch(err => logger.error("AutoInvoice", "海快批量核款開立失敗", err));
+        const proof = input.proofs?.find(p => p.id === id);
+        if (!proof) { skipped++; continue; }
+        const result = await approveShipmentProof(proof, { role: "STAFF", id: ctx.user.id, userId: shipment.userId });
+        if (result.operation.applied) {
+          autoIssueShipmentInvoice({ userId:shipment.userId,shipmentId:id,shipmentNo:shipment.shipmentNo ?? "",amount:Number(shipment.totalCost),paymentMethod:"BANK_TRANSFER",overrideTaxId:shipment.taxId ?? undefined,overrideInvoiceTitle:shipment.invoiceTitle ?? undefined }).catch(err => logger.error("AutoInvoice","核款成功後發票結果待確認",err));
           approved++;
-          continue;
-        }
-        assertSeaSettlementReady(shipment);
-        await assertShipmentWarehouseBinding(shipment);
-        await updateShipment(id, { status: "PENDING" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_approve" });
-        const payMethod = (shipment as any).paymentMethod || "";
-        if (payMethod !== "WALLET") {
-          autoIssueShipmentInvoice({
-            userId: shipment.userId,
-            shipmentId: shipment.id,
-            shipmentNo: (shipment as any).shipmentNo ?? "",
-            amount: Math.abs(Number((shipment as any).totalCost || 0)),
-            paymentMethod: payMethod,
-          }).catch((err) =>
-            logger.error("AutoInvoice", `batchApprove 自動開立失敗 id=${id}`, err)
-          );
-        }
-        approved++;
+        } else skipped++;
+
       }
       await createActivityLog({
         action: "BATCH_APPROVE_SHIPMENTS",
@@ -813,6 +802,7 @@ export const shipmentsRouter = router({
           skipped.push(id);
           return;
         }
+        if (input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipment.status)) { skipped.push(id); return; }
         assertSeaSettlementReady(shipment);
         await assertShipmentWarehouseBinding(shipment, input.warehouseId);
         const batchUpdateData: Partial<InsertShipment> = { status: input.status };

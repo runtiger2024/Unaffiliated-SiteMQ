@@ -1,3 +1,8 @@
+import { useWACurrent } from "./v402WA/core";
+import { WAPageScope } from "./v402WA/PageScope";
+import { LineDiagnosticsPanel } from "./v402WA/LineDiagnosticsPanel";
+import { useWARead, useWASession } from "./v402WA/core";
+import { RecoverableSection } from "@/components/RecoverableSection";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -118,7 +123,7 @@ const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
 };
 
 const LOG_STATUS_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
-  sent: { label: "發送成功", icon: CheckCircle2, color: "text-green-600" },
+  sent: { label: "已送交 LINE（未確認送達／已讀）", icon: CheckCircle2, color: "text-green-600" },
   failed: { label: "發送失敗", icon: XCircle, color: "text-red-500" },
   disabled: { label: "已停用", icon: MinusCircle, color: "text-gray-400" },
 };
@@ -149,10 +154,11 @@ const EVENT_LABEL_MAP: Record<string, string> = {
 };
 
 export default function AdminLineSettings() {
-  return <AdminDashboardLayout><LineSettingsContent /></AdminDashboardLayout>;
+  return <AdminDashboardLayout><WAPageScope><LineSettingsContent /></WAPageScope></AdminDashboardLayout>;
 }
 
 function LineSettingsContent() {
+  const waCurrent = useWACurrent();
   const [activeTab, setActiveTab] = useState("settings");
   const [values, setValues] = useState<Record<string, string>>({});
   const [pushSettings, setPushSettings] = useState<Record<string, boolean>>(DEFAULT_PUSH_SETTINGS);
@@ -162,10 +168,6 @@ function LineSettingsContent() {
   const [overdueAutoEnabled, setOverdueAutoEnabled] = useState(false);
   const [overdueDays, setOverdueDays] = useState("3");
   const [savingScheduler, setSavingScheduler] = useState(false);
-  // Push logs
-  const [logPage, setLogPage] = useState(1);
-  const [logStatusFilter, setLogStatusFilter] = useState<string | undefined>(undefined);
-  const [logEventFilter, setLogEventFilter] = useState<string | undefined>(undefined);
 
   const utils = trpc.useUtils();
 
@@ -175,11 +177,6 @@ function LineSettingsContent() {
   const pushSettingsQuery = trpc.admin.settings.get.useQuery({ key: "line_push_settings" });
   const overdueAutoQuery = trpc.admin.settings.get.useQuery({ key: "overdue_reminder_auto" });
   const overdueDaysQuery = trpc.admin.settings.get.useQuery({ key: "overdue_reminder_days" });
-
-  const { data: logsData, isLoading: logsLoading, refetch: refetchLogs } = trpc.admin.linePushLogs.list.useQuery(
-    { page: logPage, limit: 50, status: logStatusFilter, event: logEventFilter },
-    { enabled: activeTab === "logs" }
-  );
 
   useEffect(() => {
     const allLoaded = settingsQueries.every(q => !q.isLoading)
@@ -211,8 +208,8 @@ function LineSettingsContent() {
   ]);
 
   const upsertMutation = trpc.admin.settings.upsert.useMutation({
-    onSuccess: () => { toast.success("設定已儲存"); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { if (!waCurrent()) return; toast.success("設定已儲存"); },
+    onError: (e) => { if (waCurrent()) toast.error(e.message); },
   });
 
   const handleSave = async (key: string) => {
@@ -287,7 +284,7 @@ function LineSettingsContent() {
   const [testLineUserId, setTestLineUserId] = useState("");
   const [showTestInput, setShowTestInput] = useState(false);
   const sendTestMutation = trpc.admin.lineBroadcast.sendTest.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data) => { if (!waCurrent()) return;
       if (data.success) {
         toast.success("測試推播已發送！請檢查您的 LINE 訊息。");
         setShowTestInput(false);
@@ -296,7 +293,7 @@ function LineSettingsContent() {
         toast.error("發送失敗，請檢查 Channel Access Token 設定。");
       }
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => { if (waCurrent()) toast.error(e.message); },
   });
 
   return (
@@ -661,95 +658,7 @@ function LineSettingsContent() {
 
         {/* ── Tab 4: Push Logs ── */}
         <TabsContent value="logs" className="mt-4">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <History className="h-5 w-5 text-purple-500" />
-                    推播記錄
-                  </CardTitle>
-                  <CardDescription>顯示最近的 LINE 推播發送記錄，包含成功、失敗和被開關停用的記錄。</CardDescription>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => refetchLogs()} disabled={logsLoading}>
-                  <RefreshCw className={`h-4 w-4 mr-1 ${logsLoading ? "animate-spin" : ""}`} /> 重新整理
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent>
-              {/* Filters */}
-              <div className="flex gap-3 mb-4">
-                <div className="flex gap-1.5">
-                  {[undefined, "sent", "failed", "disabled"].map((s) => (
-                    <Button
-                      key={s ?? "all"}
-                      variant={logStatusFilter === s ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => { setLogStatusFilter(s); setLogPage(1); }}
-                    >
-                      {s === undefined ? "全部" : s === "sent" ? "成功" : s === "failed" ? "失敗" : "已停用"}
-                    </Button>
-                  ))}
-                </div>
-                <select
-                  className="text-sm border rounded-md px-2 py-1 bg-background"
-                  value={logEventFilter ?? ""}
-                  onChange={(e) => { setLogEventFilter(e.target.value || undefined); setLogPage(1); }}
-                >
-                  <option value="">全部事件</option>
-                  {Object.entries(EVENT_LABEL_MAP).map(([k, v]) => (
-                    <option key={k} value={k}>{v}</option>
-                  ))}
-                </select>
-              </div>
-
-              {logsLoading ? (
-                <div className="flex items-center justify-center py-8 text-muted-foreground">
-                  <Loader2 className="h-5 w-5 animate-spin mr-2" /> 載入記錄中...
-                </div>
-              ) : !logsData?.data?.length ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  {logStatusFilter || logEventFilter ? "沒有符合條件的記錄" : "尚無推播記錄"}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {logsData.data.map((log: any) => {
-                    const statusCfg = LOG_STATUS_CONFIG[log.status] ?? LOG_STATUS_CONFIG.failed;
-                    const StatusIcon = statusCfg.icon;
-                    return (
-                      <div key={log.id} className="flex items-start gap-3 p-3 border rounded-lg hover:bg-muted/20 transition-colors">
-                        <StatusIcon className={`h-4 w-4 mt-0.5 flex-shrink-0 ${statusCfg.color}`} />
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <Badge variant="outline" className="text-xs">
-                              {EVENT_LABEL_MAP[log.event] ?? log.event}
-                            </Badge>
-                            <span className={`text-xs font-medium ${statusCfg.color}`}>{statusCfg.label}</span>
-                            <span className="text-xs text-muted-foreground ml-auto">
-                              {new Date(log.createdAt).toLocaleString("zh-TW")}
-                            </span>
-                          </div>
-                          {log.message && (
-                            <p className="text-xs text-muted-foreground mt-1 truncate">{log.message}</p>
-                          )}
-                          {log.errorMessage && (
-                            <p className="text-xs text-red-500 mt-1 truncate">{log.errorMessage}</p>
-                          )}
-                          {log.lineUserId && (
-                            <p className="text-xs text-muted-foreground mt-0.5">LINE ID: {log.lineUserId.slice(0, 12)}...</p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {/* Pagination */}
-                  <div className="pt-4 border-t">
-                    <PaginationBar page={logPage} total={logsData.total} limit={50} onPageChange={setLogPage} />
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          <Card><CardContent className="pt-4"><LineDiagnosticsPanel enabled={activeTab === 'logs'} /></CardContent></Card>
         </TabsContent>
         {/* ── Tab 5: Broadcast ── */}
         <TabsContent value="broadcast" className="mt-4">
@@ -761,6 +670,7 @@ function LineSettingsContent() {
 }
 
 function BroadcastTabContent() {
+  const waCurrent = useWACurrent();
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const [showDetail, setShowDetail] = useState<number | null>(null);
@@ -771,17 +681,17 @@ function BroadcastTabContent() {
   const linkedUsers = trpc.admin.lineBroadcast.linkedUsers.useQuery();
 
   const deleteMutation = trpc.admin.lineBroadcast.delete.useMutation({
-    onSuccess: () => { toast.success("已刪除"); utils.admin.lineBroadcast.list.invalidate(); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { if (!waCurrent()) return; toast.success("已刪除"); utils.admin.lineBroadcast.list.invalidate(); },
+    onError: (e) => { if (waCurrent()) toast.error(e.message); },
   });
 
   const sendMutation = trpc.admin.lineBroadcast.send.useMutation({
-    onSuccess: (r) => {
+    onSuccess: (r) => { if (!waCurrent()) return;
       toast.success(`推播完成：成功 ${r.sentCount}，失敗 ${r.failedCount}`);
       utils.admin.lineBroadcast.list.invalidate();
       setConfirmSend(null);
     },
-    onError: (e) => { toast.error(e.message); setConfirmSend(null); },
+    onError: (e) => { if (!waCurrent()) return; toast.error(e.message); setConfirmSend(null); },
   });
 
   const estimatedRecipients = (() => {
@@ -950,6 +860,7 @@ function BroadcastTabContent() {
 }
 
 function BroadcastCreateDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const waCurrent = useWACurrent();
   const [form, setForm] = useState({
     title: "",
     message: "",
@@ -959,8 +870,8 @@ function BroadcastCreateDialog({ onClose, onCreated }: { onClose: () => void; on
   });
 
   const createMutation = trpc.admin.lineBroadcast.create.useMutation({
-    onSuccess: () => { toast.success("推播已建立（草稿）"); onCreated(); },
-    onError: (e) => toast.error(e.message),
+    onSuccess: () => { if (!waCurrent()) return; toast.success("推播已建立（草稿）"); onCreated(); },
+    onError: (e) => { if (waCurrent()) toast.error(e.message); },
   });
 
   return (

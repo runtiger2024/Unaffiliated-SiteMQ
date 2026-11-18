@@ -23,7 +23,9 @@ async function scopeDatabase() {
   return db;
 }
 
+import { getPermissionMatrix } from '../services/adminPermissionMatrix';
 export const adminRolesRouter = router({
+  permissionMatrix: adminProcedure.query(({ctx})=>getPermissionMatrix(ctx.user.id)),
   // List all roles
   list: adminProcedure.query(() => listAdminRoles(true)),
 

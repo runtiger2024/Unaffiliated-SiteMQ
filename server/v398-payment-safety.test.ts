@@ -1,3 +1,4 @@
+import { rbfAdvisoryLock, rbfRemoteSelection, rbfProofConditions } from "./RBF-recovery-helper";
 // V398 payment caller regression: bounded SQL adapter reused from independent QA; root isolation is unchanged.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
@@ -48,7 +49,7 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded SQL fake for these actual helpers only, rollback-copy and serialized row locks.
  * A fluent adapter is cast only at the mock boundary; unsupported SQL/tables fail closed. */
 class MemoryTx {
-  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], bank_transfers: [], notifications: [], users: [{id:10,lineUserId:null}] };
+  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], payment_proof_events: [], system_settings: [], bank_transfers: [], notifications: [], users: [{id:10,lineUserId:null}] };
   calls: string[] = [];
   active = false;
   failAt: string | null = null;
@@ -70,10 +71,11 @@ class MemoryTx {
       const isNull = /^"[^"]+"\."([^"]+)" is null$/i.exec(clause);
       if (isNull) return row[isNull[1]] === null;
       const includes = /^"[^"]+"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
-      if (includes) return includes[2].split(",").some(part => { const parameter = /^\s*\$(\d+)\s*$/.exec(part); if (!parameter) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1]]) === normalize(query.params[Number(parameter[1]) - 1]); });
+      if (includes) return includes[2].split(",").some(part => { const parameter = /^\s*\$(\d+)\s*$/.exec(part); if (!parameter) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1] === "settingKey" ? "key" : includes[1]]) === normalize(query.params[Number(parameter[1]) - 1]); });
       throw new Error(`UNSUPPORTED_SQL:${clause}`);
     });
   }
+  execute(statement: SQL) { return Promise.resolve(rbfAdvisoryLock(dialect.sqlToQuery(statement), this.active, this.calls)); }
   select(projection?: Row) {
     let name = "", condition: SQL | undefined, limit: number | undefined;
     const chain = {
@@ -134,7 +136,7 @@ function caller(admin = false, memberId = 10) {
   const ctx = { user: { id: admin ? 90 : memberId, role: admin ? "admin" : "user", email: "qa@example.invalid" } as TrpcContext["user"], req: { headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext;
   return root.createCaller(ctx);
 }
-const input = { recipientName: "TEST", phone: "TEST", shippingAddress: "TEST", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "TRANSFER" as const, disclaimerAgreed: true };
+const input = { recipientName: "TEST", phone: "TEST", shippingAddress: "臺北市中正區忠孝西路一段1號", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "TRANSFER" as const, disclaimerAgreed: true, remoteSelection: rbfRemoteSelection(0) };
 function unit(weight = 8, references = [{ packageId: 1, sourceBoxNumber: 1 }, { packageId: 2, sourceBoxNumber: 1 }], extra: Partial<FinalShipmentPackedUnit> = {}): FinalShipmentPackedUnit {
   return { id: "A", packingUnit: "final_packed_unit", measurementStatus: "measured", length: 30, width: 30, height: 30, weight, sources: references, ...extra };
 }

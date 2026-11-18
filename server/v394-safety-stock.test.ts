@@ -1,3 +1,4 @@
+import { rbbPaymentConditions } from "./RBB-payment-fixture";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -43,7 +44,7 @@ import {
 } from "/home/ubuntu/piggy-code-review/server/db.ts";
 import { withTransaction as commerceTransaction } from "./services/mallCore";
 import { checkout, saveProduct } from "./services/mallCommerce";
-import { submitPaymentProof, reviewPayment } from "./services/mallPayments";
+import { submitPaymentProof as actualSubmitPaymentProof, reviewPayment as actualReviewPayment } from "./services/mallPayments";
 import { updateItemProgress } from "./services/mallProcurementProgress";
 import {
   cancel,
@@ -53,6 +54,13 @@ import {
 } from "./services/mallReturns";
 import { product as loadProduct } from "./services/mallQueries";
 
+function submitPaymentProof(userId: number, input: Parameters<typeof actualSubmitPaymentProof>[1]) {
+  const { operationKey, ...conditions } = rbbPaymentConditions(db.rows, input, "SUBMITTED");
+  return actualSubmitPaymentProof(userId, { ...conditions, submissionKey: operationKey, ...input });
+}
+function reviewPayment(actor: number, input: Parameters<typeof actualReviewPayment>[1]) {
+  return actualReviewPayment(actor, { ...rbbPaymentConditions(db.rows, input, input.approved ? "APPROVED" : "REJECTED"), ...(!input.approved ? { reasonCode: "OTHER" as const, customerReason: input.reason } : {}), ...input });
+}
 const dialect = new PgDialect();
 type Row = Record<string, unknown>;
 type Table = Parameters<typeof getTableName>[0];
@@ -145,6 +153,7 @@ class MemoryDb {
       "mall_fulfillment_groups",
       "mall_extra_charge_quotes",
       "mall_payments",
+      "payment_proof_events",
       "mall_returns",
       "invoices",
       "invoice_allowances",

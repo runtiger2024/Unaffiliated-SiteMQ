@@ -79,6 +79,7 @@ export async function updateSeaFinancePayment(
   actor: SeaFinancialActor,
   status: Payment["status"],
   routingTransfer?: BankTransfer,
+  proof?: {operationKey?:string;expectedRevision?:number;expectedProofEventId?:number|null},
 ) {
   const guarded = await withSeaExpressFinancialTransaction(
     { relatedType: routing.relatedType, relatedId: routing.relatedId }, actor,
@@ -116,7 +117,7 @@ export async function updateSeaFinancePayment(
   if (!guarded.value.reference) return { handled: true as const, value: { replayed: false, payment: guarded.value.payment } };
   const approved = await approveSeaExpressPayment(guarded.value.reference, actor, {
     kind: "manual_review", reason: routingTransfer ? "財務確認銀行轉帳入帳" : "財務人工確認全額入帳",
-    transferId: guarded.value.transferId,
+    transferId: guarded.value.transferId, ...proof,
   });
   if (!approved.handled)
     throw new TRPCError({ code: "CONFLICT", message: "SEA_FINANCE_SNAPSHOT_CHANGED" });
@@ -138,6 +139,8 @@ export async function autoInvoiceSeaFinancePayment(payment: Payment, paymentMeth
   });
 }
 
+import { readInvoiceReview, recordInvoiceReview } from "../../services/invoiceReview";
+import { invoiceRecordReviewSchema, adminInvoice } from "../../../shared/invoiceReview";
 export const financeRouter = router({
   // ─── Transactions ───
   transactions: router({
@@ -300,6 +303,8 @@ export const financeRouter = router({
 
   // ─── Invoices ───
   invoices: router({
+    recordReview: adminProcedure.input(invoiceRecordReviewSchema).mutation(({ctx,input})=>recordInvoiceReview(ctx.user.id,input)),
+    review: adminProcedure.input(z.object({invoiceId:z.number().int().positive()}).strict()).query(({ctx,input})=>readInvoiceReview(ctx.user.id,input.invoiceId)),
     list: adminProcedure
       .input(
         z.object({
@@ -309,11 +314,11 @@ export const financeRouter = router({
           search: z.string().optional(),
         })
       )
-      .query(({ input }) => listInvoices(input)),
+      .query(async ({ input }) => {const result=await listInvoices(input);return {...result,data:result.data.map(adminInvoice)};}),
 
     getById: adminProcedure
       .input(z.object({ id: z.number() }))
-      .query(({ input }) => getInvoiceById(input.id)),
+      .query(async ({ input }) => {const invoice=await getInvoiceById(input.id);if(!invoice)throw new TRPCError({code:"NOT_FOUND"});return adminInvoice(invoice);}),
 
     mallState: adminProcedure
       .input(z.object({ orderId: z.number().int().positive() }))

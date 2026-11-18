@@ -1,3 +1,4 @@
+import { rbfAdvisoryLock, rbfRemoteSelection, rbfProofConditions, rbfShipmentCaller, rbfProofUrl } from "./RBF-recovery-helper";
 // Dedicated final two-entry caller regression. Bounded fixture adapted from the read-only independent QA; no router/service guard mocked.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
@@ -10,7 +11,7 @@ import type { FinalShipmentPackedUnit } from "/home/ubuntu/piggy-code-review/ser
 const mocks = vi.hoisted(() => {
   const fail = (..._args: unknown[]): never => { throw new Error("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); };
   const names = ['approveWalletTransaction', 'assignAdminRole', 'atomicAddBalance', 'atomicAddPoints', 'atomicDeductBalance', 'atomicDeductPoints', 'claimNextNotificationOutbox', 'claimPackage', 'completeWarehousePasswordChange', 'createActivityLog', 'createBankTransfer', 'createComment', 'createFurnitureOrder', 'createInvoice', 'createInvoiceAllowance', 'createLineBroadcast', 'createNews', 'createNote', 'createNotification', 'createPackage', 'createPackageBox', 'createPayment', 'createQuote', 'createRecipient', 'createReferralReward', 'createShipment', 'createShipmentBoxes', 'createTransaction', 'createUserExternalIdentity', 'deleteAdminRole', 'deleteComment', 'deleteFaq', 'deleteLineBroadcast', 'deleteLinePushTemplate', 'deleteMemberLevel', 'deleteNews', 'deleteNote', 'deletePackageBox', 'deleteRecipient', 'deleteServiceItem', 'deleteShipment', 'deleteUserById', 'ensureWarehousePasswordUser', 'evaluateUserLevel', 'exportAllShipments', 'exportUserDataAsCsv', 'generateMemberNo', 'getAdminBadgeCounts', 'getAdminDashboardStats', 'getAdminRoleById', 'getAdminUsersWithLine', 'getBankTransferById', 'getDb', 'getFurnitureOrderById', 'getInvoiceById', 'getInvoiceByOrderId', 'getInvoiceStats', 'getLineBroadcastById', 'getLineLinkedUsers', 'getLinePushTemplateByEvent', 'getMemberLevelByCode', 'getMemberLevelById', 'getNewsById', 'getNoteById', 'getOrCreateWallet', 'getPackageBoxesSummary', 'getPackageById', 'getPackagesByIds', 'getPaymentById', 'getPaymentByMerchantTradeNo', 'getPaymentByShipmentId', 'getQuoteById', 'getReferralNetwork', 'getReferralRewardSummary', 'getReferralShipmentRewardPointsTotal', 'getReferredByUser', 'getSettingByKey', 'getShipmentByAppRequestKey', 'getShipmentById', 'getShipmentPackages', 'getShipmentsByIds', 'getStaticContent', 'getTransactionById', 'getUserAdminRoles', 'getUserBadgeCounts', 'getUserByEmail', 'getUserByExternalIdentity', 'getUserById', 'getUserByLineId', 'getUserByMemberNo', 'getUserByOpenId', 'getUserByReferralCode', 'getUserLevelStats', 'getUserNoteLikes', 'getUserPermissions', 'getUserReferrerInfo', 'getUsersByIds', 'getWalletById', 'getWarehousePasswordUser', 'isWarehousePasswordUser', 'linkLineAccount', 'listActiveFaqs', 'listActivityLogs', 'listAdminRoleAssignments', 'listAdminRoles', 'listAllFaqs', 'listAllFurnitureOrders', 'listAllNews', 'listAllNotes', 'listAllPackages', 'listAllReferralRewards', 'listAllShipments', 'listAllTransactions', 'listBankTransfers', 'listComments', 'listFurnitureOrdersByUser', 'listInvoiceAllowances', 'listInvoices', 'listLineBroadcasts', 'listLinePushLogs', 'listLinePushTemplates', 'listMemberLevels', 'listNotifications', 'listPackageBoxes', 'listPackagesByUser', 'listPackagesWithUrl', 'listPayments', 'listPendingReviewPackages', 'listPublishedNews', 'listRecipientsByUser', 'listReferralRewards', 'listServiceItems', 'listSettings', 'listShipmentBoxes', 'listShipmentBoxesByShipmentIds', 'listShipmentStatusEvents', 'listShipmentsByUser', 'listTransactions', 'listUsers', 'markAllNotificationsRead', 'markNotificationOutboxRetry', 'markNotificationOutboxSent', 'markNotificationOutboxSkipped', 'markNotificationRead', 'mustChangeWarehousePassword', 'recoverExpiredNotificationOutboxLeases', 'removeAdminRole', 'reserveNextShipmentNumber', 'searchUnclaimedPackages', 'searchUserByKeyword', 'toggleNoteLike', 'touchUserExternalIdentity', 'unlinkLineAccount', 'updateBankTransfer', 'updateFurnitureOrder', 'updateInvoice', 'updateLineBroadcast', 'updateNews', 'updateNote', 'updatePackage', 'updatePackageBox', 'updatePayment', 'updateRecipient', 'updateReferralReward', 'updateShipment', 'updateTransaction', 'updateUserProfile', 'upsertAdminRole', 'upsertFaq', 'upsertLinePushTemplate', 'upsertMemberLevel', 'upsertServiceItem', 'upsertSetting', 'upsertStaticContent', 'upsertUser', 'withTransaction', "getPaymentById", "getPaymentByMerchantTradeNo", "updatePayment", "createBankTransfer", "getBankTransferById", "updateBankTransfer", "createInvoice", "getInvoiceById", "updateInvoice", "listAllTransactions", "getTransactionById", "updateTransaction", "getWalletById", "listInvoices", "createInvoiceAllowance", "listInvoiceAllowances", "getInvoiceStats", "listPayments", "listBankTransfers", "listReferralRewards", "updateReferralReward", "listAllReferralRewards", "getReferralNetwork", "getUserReferrerInfo", "getReferredByUser", "getDb", "withTransaction", "getPackagesByIds", "getUserById", "getOrCreateWallet", "atomicDeductBalance", "atomicDeductPoints", "createTransaction", "getSettingByKey", "getMemberLevelByCode", "createNotification", "createPayment", "getAdminUsersWithLine", "createShipment", "getShipmentById", "getShipmentsByIds", "getUsersByIds", "listShipmentsByUser", "listAllShipments", "exportAllShipments", "deleteShipment", "updateShipment", "getShipmentPackages", "updatePackage", "listRecipientsByUser", "atomicAddBalance", "atomicAddPoints", "getPaymentByShipmentId", "listServiceItems", "reserveNextShipmentNumber", "createShipmentBoxes", "listShipmentBoxes", "listShipmentBoxesByShipmentIds", "listShipmentStatusEvents", "getUserPermissions", "createActivityLog", "createReferralReward", "getReferralShipmentRewardPointsTotal", "upsertSetting", "createQuote", "getQuoteById"];
-  return { fail, db: Object.fromEntries(names.map(name => [name, vi.fn(fail)])), pool: vi.fn(fail), provider: vi.fn(fail), issue: vi.fn(fail), gateway: vi.fn(fail), auto: vi.fn(fail), query: vi.fn(fail), refund: vi.fn(fail), storage: vi.fn(fail) };
+  return { fail, db: Object.fromEntries(names.map(name => [name, vi.fn<(...args: unknown[]) => Promise<unknown>>(fail)])), pool: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), provider: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), issue: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), gateway: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), auto: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), query: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), refund: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail), storage: vi.fn<(...args: unknown[]) => Promise<unknown>>(fail) };
 });
 vi.mock("/home/ubuntu/piggy-code-review/server/db", () => mocks.db);
 vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => mocks.db);
@@ -57,7 +58,7 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded SQL fake for these actual helpers only, rollback-copy and serialized row locks.
  * A fluent adapter is cast only at the mock boundary; unsupported SQL/tables fail closed. */
 class MemoryTx {
-  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], bank_transfers: [], notifications: [], users: [{id:10,lineUserId:null}] };
+  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], payment_proof_events: [], system_settings: [{key: "cloudinary_cloud_name", value: "rbf-fixture"}], bank_transfers: [], notifications: [], users: [{id:10,lineUserId:null}] };
   calls: string[] = [];
   scope = new AsyncLocalStorage<number>();
   nextTxId = 0;
@@ -79,14 +80,15 @@ class MemoryTx {
     return clauses.every(raw => {
       const clause = raw.trim();
       const equal = /^"[^"]+"\."([^"]+)" = \$(\d+)$/.exec(clause);
-      if (equal) return normalize(row[equal[1]]) === normalize(query.params[Number(equal[2]) - 1]);
+      if (equal) return normalize(row[equal[1] === "settingKey" ? "key" : equal[1]]) === normalize(query.params[Number(equal[2]) - 1]);
       const isNull = /^"[^"]+"\."([^"]+)" is null$/i.exec(clause);
       if (isNull) return row[isNull[1]] === null;
       const includes = /^"[^"]+"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
-      if (includes) return includes[2].split(",").some(part => { const parameter = /^\s*\$(\d+)\s*$/.exec(part); if (!parameter) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1]]) === normalize(query.params[Number(parameter[1]) - 1]); });
+      if (includes) return includes[2].split(",").some(part => { const parameter = /^\s*\$(\d+)\s*$/.exec(part); if (!parameter) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1] === "settingKey" ? "key" : includes[1]]) === normalize(query.params[Number(parameter[1]) - 1]); });
       throw new Error(`UNSUPPORTED_SQL:${clause}`);
     });
   }
+  execute(statement: SQL) { return Promise.resolve(rbfAdvisoryLock(dialect.sqlToQuery(statement), this.active, this.calls)); }
   select(projection?: Row) {
     let name = "", condition: SQL | undefined, limit: number | undefined;
     const chain = {
@@ -151,9 +153,9 @@ let settings: Record<string, unknown>;
 const root = router({ shipments: shipmentsRouter, payment: paymentRouter, admin: router({ shipments: adminShipmentsRouter }) });
 function caller(admin = false, memberId = 10) {
   const ctx = { user: { id: admin ? 90 : memberId, role: admin ? "admin" : "user", email: "qa@example.invalid" } as TrpcContext["user"], req: { headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext;
-  return root.createCaller(ctx);
+  return rbfShipmentCaller(root.createCaller(ctx), () => memory.rows);
 }
-const input = { recipientName: "TEST", phone: "TEST", shippingAddress: "TEST", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "TRANSFER" as const, disclaimerAgreed: true };
+const input = { recipientName: "TEST", phone: "TEST", shippingAddress: "臺北市中正區忠孝西路一段1號", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "TRANSFER" as const, disclaimerAgreed: true, remoteSelection: rbfRemoteSelection(0) };
 function unit(weight = 8, references = [{ packageId: 1, sourceBoxNumber: 1 }, { packageId: 2, sourceBoxNumber: 1 }], extra: Partial<FinalShipmentPackedUnit> = {}): FinalShipmentPackedUnit {
   return { id: "A", packingUnit: "final_packed_unit", measurementStatus: "measured", length: 30, width: 30, height: 30, weight, sources: references, ...extra };
 }
@@ -285,21 +287,45 @@ describe("V398 last two writers: real caller provider-before-guard regressions",
   });
   it("reserved canonical transfer rejects old upload but actual shipment proof succeeds", async () => {
     await canonicalTransfer(); await reject("receipt", "PRECONDITION_FAILED", "SEA_RECEIPT_UPLOAD_USE_SHIPMENT_SUBMIT_PROOF"); clearEvidence();
-    await caller().shipments.submitProof({ id: 1, proofUrl: "https://example.invalid/proof" });
-    expect(memory.rows.shipments[0]).toMatchObject({ status: "AWAITING_REVIEW", paymentProof: "https://example.invalid/proof", totalCost: 516 });
+    const before = structuredClone(memory.rows);
+    const rawMember = root.createCaller({user:{id:10,role:"user"},req:{headers:{}},res:{}} as unknown as TrpcContext);
+    for (const url of ["https://example.invalid/proof", "https://res.cloudinary.com/another-cloud/image/upload/v1/proof.jpg"]) {
+      const {operationKey,...conditions} = rbfProofConditions(memory.rows,"shipmentId",1,Number(memory.rows.shipments[0].revision),"rbf_invalid_url_1");
+      await expect(rawMember.shipments.submitProof({id:1,proofUrl:url,submissionKey:operationKey,...conditions})).rejects.toMatchObject({code:"BAD_REQUEST",message:"請使用系統上傳的圖片"});
+      expect(memory.rows).toEqual(before);
+    }
+    await caller().shipments.submitProof({ id: 1, proofUrl: rbfProofUrl });
+    expect(memory.rows.shipments[0]).toMatchObject({ status: "AWAITING_REVIEW", paymentProof: rbfProofUrl, totalCost: 516 });
     expect(memory.rows.payments[0]).toMatchObject({ status: "pending", amount: "516" }); expect(memory.rows.bank_transfers[0]).toMatchObject({ status: "pending", amount: "516.00" });
     expect(mocks.db.updateShipment).not.toHaveBeenCalled(); expect(mocks.storage).not.toHaveBeenCalled(); evidence("legal-reserved-shipment-submitProof");
   });
-  it("warehouse canonical payment without transfer still permits existing shipment proof", async () => { await draft(); await confirm(); setupGeneric(); clearEvidence(); await caller().shipments.submitProof({ id: 1, proofUrl: "https://example.invalid/warehouse-proof" }); expect(memory.rows.shipments[0].status).toBe("AWAITING_REVIEW"); expect(memory.rows.payments[0].status).toBe("pending"); evidence("legal-warehouse-shipment-submitProof"); });
+  it("warehouse canonical payment without transfer still permits existing shipment proof", async () => { await draft(); await confirm(); setupGeneric(); clearEvidence(); await caller().shipments.submitProof({ id: 1, proofUrl: rbfProofUrl }); expect(memory.rows.shipments[0].status).toBe("AWAITING_REVIEW"); expect(memory.rows.payments[0].status).toBe("pending"); evidence("legal-warehouse-shipment-submitProof"); });
   it("confirmation and both last writer guards lock identical shipment SQL/id", async () => {
     await draft(); await confirm(); const confirmLocks = structuredClone(memory.lockEvidence.filter(e => e.table === "shipments" && e.mode === "update"));
     setupGeneric(); seed("refund", "516"); clearEvidence(); await reject("refund", "PRECONDITION_FAILED"); const refundLocks = structuredClone(memory.lockEvidence.filter(e => e.table === "shipments"));
     seed("receipt", "516"); clearEvidence(); await reject("receipt", "PRECONDITION_FAILED");
     for (const lock of [...confirmLocks, ...refundLocks, ...memory.lockEvidence.filter(e => e.table === "shipments")]) expect({ sql: lock.sql, params: lock.params, ids: lock.ids, mode: lock.mode }).toEqual({ sql: '"shipments"."id" = $1', params: [1], ids: [1], mode: "update" });
   });
-  it("App and website proof entries never use refused payment upload", () => {
+  it("App and website proof entries never use refused payment upload", async () => {
     const web = readFileSync("/home/ubuntu/piggy-code-review/client/src/pages/dashboard/Shipments.tsx", "utf8"); const app = readFileSync("/home/ubuntu/piggy-mobile-full/src/api/client.ts", "utf8"); const appScreen = readFileSync("/home/ubuntu/piggy-mobile-full/app/shipments.tsx", "utf8"); const adapter = readFileSync("/home/ubuntu/piggy-code-review/server/appApiRoute.ts", "utf8");
-    expect(web).toContain("trpc.shipments.submitProof.useMutation"); expect(web).toContain("submitProofMutation.mutateAsync({ id: shipmentId, proofUrl: result.url })"); expect(app).toContain("`/api/v1/shipments/${id}/proof`"); expect(appScreen).toContain("appData.submitShipmentProof(id, mimeType, asset.base64)"); expect(adapter).toContain("await caller.submitProof({ id, proofUrl: url })"); for (const source of [web, app, appScreen]) expect(source).not.toContain("uploadTransferReceipt");
+    const panel = readFileSync("/home/ubuntu/piggy-code-review/client/src/lib/v402WS/components.tsx", "utf8");
+    const appPanel = readFileSync("/home/ubuntu/piggy-mobile-full/src/shipping/MLPaymentProof.tsx", "utf8");
+    const rest = readFileSync("/home/ubuntu/piggy-code-review/server/services/v402CentralProof.ts", "utf8");
+    expect(web).toContain("<ShipmentProofPanel"); expect(panel).toContain("trpc.shipments.submitProof.useMutation");
+    expect(panel).toContain("attempt.current.submit(uploaded.url, input => mutation.mutateAsync(input))");
+    expect(app).toContain("`/api/v1/shipments/${id}/proof`"); expect(appScreen).toContain('pathname: "/shipment-detail"');
+    expect(appPanel).toContain("appData.submitShipmentProof"); expect(adapter).toContain("submitV402CentralProof"); expect(adapter).toContain("caller.submitProof(proof");
+    expect(rest).toContain("submissionKey: body.submissionKey, expectedRevision: body.expectedRevision, expectedProofEventId: body.expectedProofEventId");
+    for (const source of [web, panel, appPanel, appScreen]) expect(source).not.toContain("uploadTransferReceipt");
+    await draft(); await confirm(); setupGeneric();
+    const { createProofAttempt } = await import("../client/src/lib/v402WS/state");
+    const conditions = {id:1,expectedRevision:Number(memory.rows.shipments[0].revision),expectedProofEventId:null,canSubmitProof:true,paymentMethod:"TRANSFER",packingPending:false};
+    const attempt = createProofAttempt(conditions,"rbf_web_proof_1",{accountId:10,epoch:1},() => true);
+    const write = vi.fn(input => root.createCaller({user:{id:10,role:"user"},req:{headers:{}},res:{}} as unknown as TrpcContext).shipments.submitProof(input));
+    expect(await attempt.submit(rbfProofUrl,write)).toBe(true); expect(attempt.state).toBe("succeeded");
+    expect(write).toHaveBeenCalledWith({id:1,proofUrl:rbfProofUrl,submissionKey:"rbf_web_proof_1",expectedRevision:2,expectedProofEventId:null});
+    expect(memory.rows.shipments[0].status).toBe("AWAITING_REVIEW"); expect(memory.rows.payments[0].status).toBe("pending");
+    expect(await attempt.submit(rbfProofUrl,write)).toBe(false); expect(write).toHaveBeenCalledTimes(1);
   });
   it("clean environment and unsupported DB/provider fail closed", () => { expect(process.env.DATABASE_URL).toBeUndefined(); expect(process.env.V394_TEST_DATABASE_URL).toBeUndefined(); expect(() => mocks.db.atomicDeductPoints()).toThrow("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); expect(() => mocks.pool()).toThrow("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); expect(() => memory.matches({ id: 1 }, new SQL([]))).toThrow("UNSUPPORTED_SQL"); expect(() => mocks.storage()).toThrow("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); });
 });

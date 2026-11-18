@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { appendInvoiceAudit } from "./invoiceAudit";
+import { proofPayloadHash } from "./paymentProofHistory";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { mallOrders as orders, mallPayments as payments, mallFulfillmentGroups as groups, mallReturns as returns, mallOrderItems as items, mallExtraChargeQuotes as quotes, mallInvoiceIntents as intents, invoices, mallSettings, activityLogs } from "../../drizzle/schema";
 import type { MallOrder, MallInvoiceIntent } from "../../drizzle/schema";
@@ -100,7 +103,9 @@ async function dispatchMallInvoice(actor: number, orderId: number, adapter: Mall
     const invoice = await lockedMallInvoice(tx, order);
     const first = intent.state === "PREPARED" && !intent.attemptedAt && !invoice.invoiceNumber && !order.invoiceNumber;
     if (first) await tx.update(intents).set({ state: "SENDING", attemptedAt: now(), revision: intent.revision + 1, updatedAt: now() }).where(eq(intents.id, intent.id));
-    return { done: null, intent, first };
+    const operationKey=randomUUID(),requestHash=proofPayloadHash({intentId:intent.id,originalKey:intent.orderKey,payloadHash:intent.payloadHash,action:first ? "ISSUE" : "LOOKUP"});
+    await appendInvoiceAudit(tx,actor,{version:402,operationKey,invoiceId:invoice.id,business:"MALL",originalKey:intent.orderKey,action:first ? "ISSUE" : "LOOKUP",result:"STARTED",requestHash});
+    return { done: null, intent, first, operationKey, requestHash };
   });
   if (claim.done) return claim.done;
   const intent = claim.intent!;
@@ -116,7 +121,8 @@ async function dispatchMallInvoice(actor: number, orderId: number, adapter: Mall
     const current = await intentLock(tx, order);
     if (!current || current.id !== intent.id) fail("商城發票意圖不一致", "CONFLICT");
     const invoice = await lockedMallInvoice(tx, order, current.invoiceId);
-    if (["ISSUED", "VOIDED"].includes(order.invoiceStatus) || current.state === "CONFIRMED") return result(order);
+    const finished=(result:"ISSUED"|"VOIDED"|"UNKNOWN"|"REJECTED")=>appendInvoiceAudit(tx,actor,{version:402,operationKey:claim.operationKey!,invoiceId:invoice.id,business:"MALL",originalKey:current.orderKey,action:claim.first ? "ISSUE" : "LOOKUP",result,requestHash:claim.requestHash!});
+    if (["ISSUED", "VOIDED"].includes(order.invoiceStatus) || current.state === "CONFIRMED") {await finished(order.invoiceStatus === "VOIDED" ? "VOIDED" : "ISSUED");return result(order);}
     if (receipt) {
       if (invoice.invoiceNumber && invoice.invoiceNumber !== receipt.number) fail("供應商發票號碼不一致", "CONFLICT");
       if (invoice.invoiceDate && receipt.invoiceDate && invoice.invoiceDate.toISOString().slice(0, 10) !== receipt.invoiceDate.toISOString().slice(0, 10)) fail("供應商原發票日期不一致", "CONFLICT");
@@ -128,6 +134,7 @@ async function dispatchMallInvoice(actor: number, orderId: number, adapter: Mall
       await tx.update(intents).set({ state: "CONFIRMED", confirmedAt: now(), revision: current.revision + 1, lastError: null, updatedAt: now() }).where(eq(intents.id, current.id));
       await bumpOrder(tx, order.id, { invoiceStatus: status, invoiceNumber: receipt.number });
       await event(tx, order, actor, receipt.voided ? "INVOICE_VOIDED" : "INVOICE_ISSUED", receipt.voided ? "原電子發票已配號並確認作廢；不得重新開立。" : "電子發票已配號。", receipt.voided ? `invoice-void:${current.orderKey}` : `invoice-issued:${current.orderKey}`);
+      await finished(receipt.voided ? "VOIDED" : "ISSUED");
       return { orderId, status, invoiceNumber: receipt.number };
     }
     const object = response && typeof response === "object" ? response as Record<string, unknown> : null;
@@ -138,6 +145,7 @@ async function dispatchMallInvoice(actor: number, orderId: number, adapter: Mall
     const message = error ?? (safeRejected ? "已確認安全拒絕；僅財務可同key受控重送" : "UNKNOWN: 查無／超期／結果不明只查原key，禁止盲目重開");
     await tx.update(intents).set({ state, revision: current.revision + 1, lastError: message, updatedAt: now() }).where(eq(intents.id, current.id));
     await tx.update(invoices).set({ errorMessage: message, amegoResponse: { mallIssue: { version: 397, orderKey: current.orderKey, merchantIdentity: current.merchantIdentity, state }, providerResult: response }, updatedAt: now() }).where(eq(invoices.id, invoice.id));
+    await finished(safeRejected ? "REJECTED" : "UNKNOWN");
     return result(order);
   });
 }

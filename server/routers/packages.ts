@@ -18,22 +18,27 @@ import { createPackagesWithWarehouse } from "../services/warehouses";
 import { warehouseIdSchema } from "../../shared/warehouse";
 import { deletePackageSourceSafe, hasPackageSource, updateMemberClaimInfoSourceSafe, updateMemberPackageSourceSafe } from "../services/packageSourceSafety";
 
+import { operationKeySchema,claimRequestIdSchema,revisionSchema,offsetIsoSchema,packageSearchFields,assertDateRange,customerPackage } from '../../shared/packageSupplement';
+import { canonicalRequestHash,getOperationResult } from '../services/operationReceipts';
+import { recordFirstPrealert } from '../services/memberOnboarding';
+import { requestMemberClaim, submitMemberClaim } from '../services/claimQueue';
 export const packagesRouter = router({
   list: protectedProcedure
-    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), noShipment: z.boolean().optional(), quickFilter: z.enum(["pending_info", "ready_to_ship"]).optional() }))
-    .query(({ ctx, input }) => listPackagesByUser(ctx.user.id, input)),
+    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), noShipment: z.boolean().optional(), quickFilter: z.enum(["pending_info", "ready_to_ship"]).optional(),...packageSearchFields }).refine(assertDateRange,"日期範圍無效"))
+    .query(async ({ ctx, input }) => {const result=await listPackagesByUser(ctx.user.id,input);return {...result,data:result.data.map(customerPackage)};}),
 
   getById: protectedProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.id);
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      return pkg;
+      return customerPackage(pkg);
     }),
 
   create: protectedProcedure
     .input(
       z.object({
+        operationKey:operationKeySchema.optional(),
         trackingNumber: z.string().max(128).default(""),
         warehouseId: warehouseIdSchema.optional(),
         productName: z.string().max(256).optional(),
@@ -46,6 +51,9 @@ export const packagesRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if(!input.operationKey)throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'請更新應用程式後重新操作'});
+      const {operationKey,...payload}=input;
+      const operation={actorId:ctx.user.id,kind:'package_create' as const,key:operationKey,hash:canonicalRequestHash(payload),replayed:false};
       const trackingNo = input.trackingNumber?.trim() || `PRE-${nanoid(10)}`;
       const [id] = await createPackagesWithWarehouse([{
         trackingNumber: trackingNo,
@@ -59,8 +67,9 @@ export const packagesRouter = router({
         productImages: input.productImages,
         userId: ctx.user.id,
         status: "PENDING",
-      }]);
-
+      }],operation);
+      if(operation.replayed)return {id,replayed:true};
+      try{await recordFirstPrealert(ctx.user.id);}catch{}
       // 推播通知管理員：客戶預報包裹
       try {
         const admins = await getAdminUsersWithLine();
@@ -87,13 +96,14 @@ export const packagesRouter = router({
         console.error("[packages.create] LINE push failed:", e);
       }
 
-      return { id };
+      return { id,replayed:false };
     }),
 
   update: protectedProcedure
     .input(
       z.object({
         id: z.number(),
+        operationKey:operationKeySchema.optional(), expectedUpdatedAt:offsetIsoSchema.optional(),
         trackingNumber: z.string().max(128).optional(),
         productName: z.string().max(256).optional(),
         productUrl: z.string().max(512).optional(),
@@ -105,10 +115,11 @@ export const packagesRouter = router({
       }).strict()
     )
     .mutation(async ({ ctx, input }) => {
-      const { id, ...data } = input;
+      const { id, operationKey,expectedUpdatedAt,...data } = input;
+      if(!operationKey||!expectedUpdatedAt)throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'請更新應用程式後重新操作'});
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
-      await updateMemberPackageSourceSafe(id, ctx.user.id, data);
-      return { success: true };
+      const result=await updateMemberPackageSourceSafe(id, ctx.user.id, data,{key:operationKey,expectedUpdatedAt,hash:canonicalRequestHash({id,...data,expectedUpdatedAt})});
+      return { success: true,...result };
     }),
 
   delete: protectedProcedure
@@ -125,6 +136,7 @@ export const packagesRouter = router({
   batchCreate: protectedProcedure
     .input(
       z.object({
+        operationKey:operationKeySchema.optional(),
         packages: z.array(
           z.object({
             trackingNumber: z.string().max(128).default(""),
@@ -141,6 +153,8 @@ export const packagesRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if(!input.operationKey)throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'請更新應用程式後重新操作'});
+      const operation={actorId:ctx.user.id,kind:'package_batch_create' as const,key:input.operationKey,hash:canonicalRequestHash(input.packages),replayed:false};
       const ids = await createPackagesWithWarehouse(input.packages.map((pkg) => {
         const trackingNo = pkg.trackingNumber?.trim() || `PRE-${nanoid(10)}`;
         return {
@@ -156,22 +170,19 @@ export const packagesRouter = router({
           userId: ctx.user.id,
           status: "PENDING",
         };
-      }));
-      return { ids, count: ids.length };
+      }),operation);
+      if(!operation.replayed){try{await recordFirstPrealert(ctx.user.id);}catch{}}
+      return { ids, count: ids.length,replayed:operation.replayed };
     }),
 
   claim: protectedProcedure
-    .input(z.object({ packageId: z.number(), origin: z.string().optional() }))
+    .input(z.object({ packageId: z.number().int().positive(), requestId: claimRequestIdSchema.optional(), expectedRevision: revisionSchema.optional(), origin: z.string().optional() }))
     .mutation(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      if (pkg.userId !== 0) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹已被認領" });
-      if (hasPackageSource(pkg)) throw new TRPCError({ code: "BAD_REQUEST", message: "採購包裹不可重新認領，請聯絡客服" });
-      // 條件式更新同時取得所有權；避免兩位客戶併發認領時，後到請求被誤報為成功。
-      const claimed = await claimPackage(input.packageId, ctx.user.id);
-      if (!claimed) {
-        throw new TRPCError({ code: "CONFLICT", message: "此包裹剛被其他會員認領，請重新搜尋" });
-      }
+      if (!input.requestId || input.expectedRevision === undefined) throw new TRPCError({ code: "PRECONDITION_REQUIRED", message: "請更新應用程式後重新操作" });
+      const claimed = await requestMemberClaim(ctx.user.id, { packageId: input.packageId, requestId: input.requestId, expectedRevision: input.expectedRevision });
+      if (claimed.replayed) return claimed;
       // Notify admins via LINE push
       try {
         const adminUsers = await getAdminUsersWithLine();
@@ -189,6 +200,8 @@ export const packagesRouter = router({
               lineUserId: admin.lineUserId,
               event: "claim_request_admin",
               userId: admin.id,
+              packageId: input.packageId,
+              claimActivityId: claimed.activityId,
               message: adminMsg,
               actionUrl: `${siteBaseUrl}/admin/unclaimed`,
             }).catch(err => console.error("[LINE Push] Admin claim notify failed:", err));
@@ -197,12 +210,13 @@ export const packagesRouter = router({
       } catch (err) {
         console.error("[LINE Push] Admin claim notify error:", err);
       }
-      return { success: true };
+      return claimed;
     }),
 
   submitClaimInfo: protectedProcedure
     .input(z.object({
       packageId: z.number(),
+      requestId:claimRequestIdSchema.optional(),expectedRevision:revisionSchema.optional(),
       productName: z.string().min(1).max(256),
       quantity: z.number().int().min(1),
       productUrl: z.string().max(512).optional(),
@@ -217,13 +231,13 @@ export const packagesRouter = router({
       const pkg = await getPackageById(input.packageId);
       if (!pkg) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       if (pkg.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此包裹" });
-      if (pkg.status !== "PENDING_INFO") throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹無需補充資訊" });
+      if(!input.requestId||input.expectedRevision===undefined)throw new TRPCError({code:"PRECONDITION_REQUIRED",message:"請更新應用程式後重新操作"});
       if (hasPackageSource(pkg)) throw new TRPCError({ code: "BAD_REQUEST", message: "採購包裹商品資料請聯絡客服確認" });
       const productUrl = normalizeUrl(input.productUrl);
       if (!input.productImages?.length && !productUrl) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "請至少提供 1 張商品照片或商品連結，供報關與計價確認" });
       }
-      await updateMemberClaimInfoSourceSafe(input.packageId, ctx.user.id, {
+      const result=await submitMemberClaim(input.packageId, ctx.user.id, {
         productName: input.productName,
         quantity: input.quantity,
         productUrl,
@@ -234,8 +248,8 @@ export const packagesRouter = router({
         note: input.note,
         status: "PENDING_REVIEW",
         claimReviewStatus: "pending_review",
-        exceptionNote: null,
-      });
+      },{requestId:input.requestId,expectedRevision:input.expectedRevision,hash:canonicalRequestHash({...input,origin:undefined})});
+      if(result.replayed)return result;
       // Notify admins via LINE push (info submitted, ready for review)
       try {
         const adminUsers = await getAdminUsersWithLine();
@@ -261,6 +275,8 @@ export const packagesRouter = router({
               lineUserId: admin.lineUserId,
               event: "claim_request_admin",
               userId: admin.id,
+              packageId: input.packageId,
+              claimActivityId: "activityId" in result && typeof result.activityId === "number" ? result.activityId : undefined,
               message: adminMsg,
               actionUrl: `${siteBaseForInfo}/admin/unclaimed`,
             }).catch(err => console.error("[LINE Push] Admin claim info notify failed:", err));
@@ -269,6 +285,7 @@ export const packagesRouter = router({
       } catch (err) {
         console.error("[LINE Push] Admin claim info notify error:", err);
       }
-      return { success: true };
+      return result;
     }),
+  claimInfoReceipt:protectedProcedure.input(z.object({packageId:z.number().int().positive(),requestId:claimRequestIdSchema}).strict()).query(({ctx,input})=>getOperationResult(ctx.user.id,{kind:"package_claim_info",key:input.requestId,packageId:input.packageId})),
 });

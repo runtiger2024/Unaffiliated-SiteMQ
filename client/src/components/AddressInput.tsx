@@ -1,122 +1,51 @@
-import { useState, useEffect, useId, useRef } from "react";
-import { trpc } from "@/lib/trpc";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
-import { RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
-import { useRemoteDeliveryDetection } from "@/hooks/useRemoteDeliveryDetection";
-import { usableAddressCallback } from "@/lib/remoteDeliveryUi";
-import { Loader2 } from "lucide-react";
-
-interface AddressInputProps {
-  defaultAddress?: string;
-  onAddressChange?: (fullAddress: string) => void;
-  /** null means unknown/loading/error, never confirmed free delivery. */
-  onRemoteDetected?: (result: {
-    isRemote: boolean;
-    level: string;
-    fee: number;
-    label: string;
-    resolutionStatus?: string;
-    requiresConfirmation?: boolean;
-  } | null) => void;
-  required?: boolean;
-  name?: string;
-  showRemoteBadge?: boolean;
-  compact?: boolean;
-  className?: string;
+import { useState, useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { Label } from './ui/label';
+import { Textarea } from './ui/textarea';
+import { Button } from './ui/button';
+import { RemoteAreaBadge } from './RemoteAreaBadge';
+import { RemoteDeliveryNotice } from './RemoteDeliveryControls';
+import { useRemoteDeliveryDetection } from '@/hooks/useRemoteDeliveryDetection';
+import { usableAddressCallback } from '@/lib/remoteDeliveryUi';
+import { getWebSession, isCurrentWebSession, subscribeWebSession } from '@/lib/v402W0/session';
+export interface AddressInputProps {
+  value?: string; defaultAddress?: string; scopeKey?: string | number; onAddressChange?: (fullAddress: string) => void;
+  /** null always means unconfirmed; never a zero delivery fee. */
+  onRemoteDetected?: (result: { isRemote: boolean; level: string; fee: number; label: string; resolutionStatus?: string; requiresConfirmation?: boolean } | null) => void;
+  required?: boolean; name?: string; showRemoteBadge?: boolean; compact?: boolean; className?: string;
 }
-
-export function AddressInput({ defaultAddress = "", onAddressChange, onRemoteDetected, required = false, name = "address", showRemoteBadge = true, compact = false, className = "" }: AddressInputProps) {
-  const id = useId();
-  const parsedDefault = parseDefaultAddress(defaultAddress);
-  const [selectedCity, setSelectedCity] = useState(parsedDefault.city);
-  const [selectedDistrict, setSelectedDistrict] = useState(parsedDefault.district);
-  const [streetAddress, setStreetAddress] = useState(parsedDefault.street);
-  const [fullAddress, setFullAddress] = useState(defaultAddress);
-  const { data: cities } = trpc.calculator.getCities.useQuery();
-  const { data: districts } = trpc.calculator.getDistricts.useQuery({ city: selectedCity }, { enabled: !!selectedCity });
-  const address = compact ? fullAddress : [selectedCity, selectedDistrict, streetAddress].filter(Boolean).join("");
-  const detection = useRemoteDeliveryDetection(address);
-  const remoteResult = detection.result;
-  const callbackRef = useRef({ onAddressChange, onRemoteDetected });
-  callbackRef.current = { onAddressChange, onRemoteDetected };
-
-  useEffect(() => { callbackRef.current.onAddressChange?.(address); }, [address]);
-  useEffect(() => {
-    callbackRef.current.onRemoteDetected?.(usableAddressCallback(remoteResult));
-  }, [address, remoteResult]);
-
-  const onEdit = () => {
-    detection.invalidate();
-    // Notify legacy consumers synchronously, before any new network response can arrive.
-    callbackRef.current.onRemoteDetected?.(null);
-  };
-  const selectedZipCode = districts?.find(d => d.district === selectedDistrict)?.zipCode || "";
-  const remoteStatus = showRemoteBadge && (
-    <div id={`${id}-status`} className="space-y-2" aria-live="polite" role="status">
-      {detection.detecting ? <p className="text-sm leading-6">正在判別地址，派送費尚未確認。</p> : detection.error ? <p className="text-sm leading-6 text-amber-800">暫時無法確認派送費，請重新輸入地址或聯絡客服。</p> : !remoteResult && address ? <p className="text-sm leading-6">派送費尚未確認，請補充縣市區域或郵遞區號。</p> : null}
-      {remoteResult ? <RemoteAreaBadge {...remoteResult} /> : <RemoteDeliveryNotice />}
-    </div>
-  );
-
-  if (compact) {
-    return (
-      <div className={`space-y-2 ${className}`}>
-        <Label htmlFor={`${id}-address`} className="text-base">派送地址{required && "（必填）"}</Label>
-        <div className="relative">
-          <Textarea id={`${id}-address`} name={name} value={fullAddress} onChange={e => { onEdit(); setFullAddress(e.target.value); }} placeholder="請輸入完整地址（含郵遞區號或縣市區域）" required={required} aria-describedby={showRemoteBadge ? `${id}-status` : undefined} autoComplete="street-address" className="pr-8 text-base" />
-          {detection.detecting && <Loader2 aria-hidden="true" className="absolute right-2 top-2 h-4 w-4 animate-spin text-muted-foreground" />}
-        </div>
-        {remoteStatus}
-      </div>
-    );
-  }
-
-  return (
-    <div className={`space-y-3 ${className}`}>
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <Label htmlFor={`${id}-city`} className="mb-1 block text-sm">縣市</Label>
-          <Select value={selectedCity} onValueChange={value => { onEdit(); setSelectedCity(value); setSelectedDistrict(""); }}>
-            <SelectTrigger id={`${id}-city`} className="min-h-11 text-base" aria-describedby={showRemoteBadge ? `${id}-status` : undefined}><SelectValue placeholder="選擇縣市" /></SelectTrigger>
-            <SelectContent>{(cities || []).map(city => <SelectItem key={city} value={city}>{city}</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-        <div>
-          <Label htmlFor={`${id}-district`} className="mb-1 block text-sm">鄉鎮市區{selectedZipCode && <span className="ml-1 font-mono text-primary">({selectedZipCode})</span>}</Label>
-          <Select value={selectedDistrict} onValueChange={value => { onEdit(); setSelectedDistrict(value); }} disabled={!selectedCity}>
-            <SelectTrigger id={`${id}-district`} className="min-h-11 text-base" aria-describedby={showRemoteBadge ? `${id}-status` : undefined}><SelectValue placeholder={selectedCity ? "選擇鄉鎮市區" : "請先選擇縣市"} /></SelectTrigger>
-            <SelectContent>{(districts || []).map(d => <SelectItem key={`${d.zipCode}-${d.district}`} value={d.district}>{d.district} ({d.zipCode})</SelectItem>)}</SelectContent>
-          </Select>
-        </div>
-      </div>
-      <div>
-        <Label htmlFor={`${id}-street`} className="mb-1 block text-sm">詳細地址{required && "（必填）"}</Label>
-        <div className="relative">
-          <Input id={`${id}-street`} value={streetAddress} onChange={e => { onEdit(); setStreetAddress(e.target.value); }} placeholder="路/街/巷/弄/號/樓" required={required} aria-describedby={showRemoteBadge ? `${id}-status` : undefined} autoComplete="street-address" className="min-h-11 text-base" />
-          {detection.detecting && <Loader2 aria-hidden="true" className="absolute right-2 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
-        </div>
-      </div>
-      <input type="hidden" name={name} value={address} />
-      {remoteStatus}
-    </div>
-  );
+export function applyAddressPostalCode(address: string, postalCode: string): { address: string; error?: string } {
+  const zip = postalCode.trim();
+  if (!/^(?:\d{3}|\d{5}|\d{6})$/.test(zip)) return { address, error: '請輸入三、五或六位郵遞區號。' };
+  const existing = /^\s*(\d{3,6})(?=\s|[^\d]|$)/.exec(address)?.[1];
+  if (existing && existing !== zip) return { address, error: '地址已有不同郵遞區號，請先自行核對並修正。' };
+  return { address: existing ? address : `${zip} ${address}` };
 }
-
-/** Preserve existing edit-mode administrative parsing, without treating it as pricing resolution. */
-function parseDefaultAddress(address: string): { city: string; district: string; street: string } {
-  if (!address) return { city: "", district: "", street: "" };
-  let cleaned = address.replace(/^\s*\d{3,6}\s*/, "").trim().replace(/臺/g, "台");
-  let city = "";
-  let district = "";
-  const cityMatch = cleaned.match(/^(台北市|新北市|桃園市|台中市|台南市|高雄市|基隆市|新竹市|嘉義市|宜蘭縣|新竹縣|苗栗縣|彰化縣|南投縣|雲林縣|嘉義縣|屏東縣|台東縣|花蓮縣|澎湖縣|金門縣|連江縣)/);
-  if (cityMatch) { city = cityMatch[1]; cleaned = cleaned.slice(cityMatch[0].length); }
-  const districtMatch = cleaned.match(/^(.{1,4}(?:區|鄉|鎮|市))/);
-  if (districtMatch) { district = districtMatch[1]; cleaned = cleaned.slice(districtMatch[0].length); }
-  return { city, district, street: cleaned.trim() };
+/** All stored text is the exact full address. Auxiliary parsing must never swallow ZIP, village or floor. */
+export function AddressInput(props: AddressInputProps) {
+  const session = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
+  return <AddressField key={`${session.epoch}:${props.scopeKey ?? ''}`} {...props} />;
 }
-
+function AddressField({ value, defaultAddress = '', onAddressChange, onRemoteDetected, required = false, name = 'address', showRemoteBadge = true, className = '' }: AddressInputProps) {
+  const id = useId(); const [local, setLocal] = useState(defaultAddress); const [postal, setPostal] = useState(''); const [postalError, setPostalError] = useState(''); const [retry, setRetry] = useState(0);
+  const address = value !== undefined ? value : local;
+  const session = getWebSession(); const detection = useRemoteDeliveryDetection(address, JSON.stringify({ scope: session.epoch, retry }));
+  const callbacks = useRef({ onAddressChange, onRemoteDetected }); callbacks.current = { onAddressChange, onRemoteDetected };
+  const alive = useRef(true); const current = () => alive.current && isCurrentWebSession(session);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const previousDefault = useRef(defaultAddress);
+  useEffect(() => { if (current() && value === undefined && previousDefault.current !== defaultAddress) { previousDefault.current = defaultAddress; detection.invalidate(); setLocal(defaultAddress); callbacks.current.onRemoteDetected?.(null); } }, [defaultAddress, value]);
+  useEffect(() => { if (current()) callbacks.current.onRemoteDetected?.(usableAddressCallback(detection.result)); }, [address, detection.result]);
+  const edit = (next: string) => { if (!current()) return; detection.invalidate(); callbacks.current.onRemoteDetected?.(null); setPostalError(''); if (value === undefined) setLocal(next); callbacks.current.onAddressChange?.(next); };
+  return <div className={`space-y-3 text-sm leading-6 ${className}`}>
+    <Label htmlFor={`${id}-address`} className="text-base">派送地址{required && '（必填）'}</Label>
+    <Textarea id={`${id}-address`} name={name} value={address} onChange={event => edit(event.target.value)} placeholder="請輸入完整地址（含縣市、區域、門牌與樓層）" required={required} autoComplete="street-address" aria-describedby={showRemoteBadge ? `${id}-status` : undefined} className="text-base" />
+    <div className="flex flex-wrap items-end gap-2"><label htmlFor={`${id}-postal`} className="space-y-1">郵遞區號輔助（選填）<input id={`${id}-postal`} aria-label="郵遞區號輔助" inputMode="numeric" maxLength={6} value={postal} onChange={event => { setPostal(event.target.value); setPostalError(''); }} className="block min-h-11 rounded-md border px-3 text-base" /></label><Button type="button" variant="outline" onClick={() => { const result = applyAddressPostalCode(address, postal); if (result.error) setPostalError(result.error); else edit(result.address); }}>套用郵遞區號</Button></div>
+    {postalError && <p role="alert">{postalError}</p>}
+    {showRemoteBadge && <div id={`${id}-status`} aria-live="polite" role="status" className="space-y-2">
+      {!address.trim() ? <p>請填寫完整地址。</p> : detection.detecting ? <p>地址已變更，派送費需重新確認。</p> : detection.error ? <p>派送費尚未確認，請重新判別或聯絡客服。</p> : !usableAddressCallback(detection.result) ? <p>派送費尚未確認，請補充完整地址、重新判別或聯絡客服。</p> : null}
+      {detection.result ? <RemoteAreaBadge {...detection.result} /> : <RemoteDeliveryNotice />}
+      {!!address.trim() && <Button type="button" variant="outline" busy={detection.detecting} onClick={() => { detection.invalidate(); callbacks.current.onRemoteDetected?.(null); setRetry(previous => previous + 1); }}>重新判別地址</Button>}
+    </div>}
+  </div>;
+}
 export default AddressInput;

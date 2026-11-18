@@ -19,7 +19,10 @@ import {
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { getWarehouseRecipient } from "@/lib/warehouseRecipient";
+import { exportWHQuotePdf, quoteDocumentLines } from "@/lib/v402WH/quoteDocument";
+import type { CustomerFeeDocumentMeta } from "@shared/customerFeeDocument";
+import type { CustomerFeeSummary } from "@shared/customerFeeSummary";
+import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
 import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
@@ -33,6 +36,10 @@ import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
 import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
 
 import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
+import { MemberWarehouseShareCard } from "@/components/MemberWarehouseShareCard";
+import { MemberOnboardingEntry } from "@/components/MemberOnboarding";
+import { HomeEntryPreferences } from "@/components/v402WH/HomeEntryPreferences";
+import { useWHSession } from "@/lib/v402WH/useWHRead";
 import { HomeServiceHub, HomeMemberPanel } from "@/components/v399HomeHub";
 import { HomeAnnouncement } from "@/components/HomeAnnouncement";
 import { MeasurementGuide } from "@/components/MeasurementGuide";
@@ -451,63 +458,6 @@ function Navbar() {
   );
 }
 
-// ─── Warehouse Card ───
-function WarehouseCard({ info }: { info: any }) {
-  const handleCopy = () => {
-    const txt = `收件：${info.recipient}\n電話：${info.phone}\n郵編：${info.zip}\n地址：${info.address}`;
-    navigator.clipboard.writeText(txt).then(() => toast.success("倉庫地址已複製到剪貼簿！"));
-  };
-  const fields = [
-    { icon: "👤", label: "收件人", value: info.recipient, highlight: true },
-    { icon: "📞", label: "電話", value: info.phone },
-    { icon: "📮", label: "郵編", value: info.zip },
-    { icon: "📍", label: "地址", value: info.address },
-  ];
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-primary/20 bg-gradient-to-br from-primary/8 via-background to-primary/3 shadow-sm">
-      {/* Decorative background circles */}
-      <div className="absolute -top-8 -right-8 w-32 h-32 rounded-full bg-primary/5 pointer-events-none" />
-      <div className="absolute -bottom-4 -left-4 w-20 h-20 rounded-full bg-primary/5 pointer-events-none" />
-      <div className="relative p-4">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-primary/15 flex items-center justify-center shadow-sm">
-              <Warehouse className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-base">傢俱倉地址</h3>
-                <span className="text-[10px] bg-primary text-primary-foreground font-semibold px-1.5 py-0.5 rounded-full">官方認證</span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">廣東東莞虎門倉庫</p>
-            </div>
-          </div>
-          <Button size="sm" onClick={handleCopy} className="gap-1.5 shadow-sm">
-            <Copy className="h-3.5 w-3.5" /> 一鍵複製
-          </Button>
-        </div>
-        {/* Fields */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3">
-          {fields.map((f) => (
-            <div key={f.label} className={`flex items-start gap-2 rounded-lg px-3 py-2 text-sm ${f.highlight ? 'bg-primary/10 border border-primary/20' : 'bg-background/60 border border-border/50'}`}>
-              <span className="text-base leading-none mt-0.5">{f.icon}</span>
-              <div className="min-w-0">
-                <div className="text-[10px] text-muted-foreground font-medium uppercase tracking-wide">{f.label}</div>
-                <div className={`font-semibold text-sm truncate ${f.highlight ? 'text-primary' : ''}`}>{f.value}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-        {/* Warning */}
-        <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
-          <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />
-          <span><strong>重要：</strong>登入後會自動帶入您的會員編號，請勿自行刪除或修改，以免包裹無法識別。</span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ─── Rate Table ───
 // Dynamic color palette — must stay in sync with PRESET_COLORS in AdminRates.tsx
@@ -671,10 +621,12 @@ function ItemInput({
 }
 
 // ─── Results Display ───
-export function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurrent = () => true }: { result: any; rules: any; quoteId?: number; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean }) {
+export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFeeSummary, onForecast, isQuoteCurrent = () => true }: { result: any; rules: any; quoteId?: number; feeDocument?: CustomerFeeDocumentMeta | null; customerFeeSummary?: CustomerFeeSummary | null; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean }) {
   const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
+  const quoteSession = useWHSession();
+  const currentQuote = () => isQuoteCurrent() && isCurrentWebSession(quoteSession);
   const [isExporting, setIsExporting] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
 
@@ -682,10 +634,8 @@ export function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurr
     if (!isQuoteCurrent()) return;
     setIsExporting(true);
     try {
-      const { generateQuotePdf } = await import("@/lib/generateQuotePdf");
-      if (!isQuoteCurrent()) return;
-      await generateQuotePdf({ result, rules, quoteId, isCurrent: isQuoteCurrent });
-      if (isQuoteCurrent()) toast.success("PDF 報價單已下載！");
+      const saved = await exportWHQuotePdf({ result, meta: feeDocument, summary: customerFeeSummary, isCurrent: currentQuote });
+      if (saved && currentQuote()) toast.success("PDF 預估費用單已下載！");
     } catch (err) {
       console.error(err);
       if (isQuoteCurrent()) toast.error("PDF 產生失敗，請稍後再試");
@@ -704,39 +654,15 @@ export function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurr
     setLocation("/dashboard/packages?prealert=1");
   };
 
-  const generateShareText = () => {
-    const items = result.allItemsData || [];
-    let text = `【小跑豬海運運費試算】\n`;
-    text += `報價編號：#${quoteId || "-"}\n`;
-    text += `報價日期：${new Date().toLocaleDateString("zh-TW")}\n\n`;
-    items.forEach((item: any, i: number) => {
-      const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
-      text += `${i + 1}. ${item.name || `商品 #${i + 1}`}\n`;
-      text += `   數量：${item.quantity} 件 | 重量：${item.singleWeight}kg\n`;
-      if (item.calcMethod === "dimensions") {
-        text += `   尺寸：${item.length}x${item.width}x${item.height}cm\n`;
-      }
-      text += `   計費方式：${isVolWin ? "材積計費" : "重量計費"} → NT$${item.itemFinalCost?.toLocaleString()}\n\n`;
-    });
-    text += `─────────────\n`;
-    text += `預估總運費：NT$ ${result.finalTotal?.toLocaleString()}\n`;
-    if (result.isDiscounted) {
-      text += `會員折扣：${result.userLevelName} (${Math.round((1 - result.discountRate) * 100)}% off)\n`;
-    }
-    text += `${REMOTE_DELIVERY_DISCLAIMER}\n`;
-    text += `\n線上試算：${window.location.origin}\n`;
-    return text;
-  };
-
-  const handleCopyShareText = () => {
-    const text = generateShareText();
-    navigator.clipboard.writeText(text).then(() => {
-      toast.success("試算結果已複製到剪貼簿！");
-      setShowShareDialog(false);
-    });
+  const generateShareText = () => quoteDocumentLines(result, feeDocument, customerFeeSummary).join("\n");
+  const handleCopyShareText = async () => {
+    if (!currentQuote()) return;
+    try { await navigator.clipboard.writeText(generateShareText()); if (currentQuote()) { toast.success("試算結果已複製到剪貼簿！"); setShowShareDialog(false); } }
+    catch { if (currentQuote()) toast.error("暫時無法複製，請選取預覽文字後自行複製。"); }
   };
 
   const handleShareLine = () => {
+    if (!currentQuote()) return;
     const text = generateShareText();
     const url = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(window.location.origin)}&text=${encodeURIComponent(text)}`;
     window.open(url, "_blank");
@@ -1035,7 +961,8 @@ export function ResultsDisplay({ result, rules, quoteId, onForecast, isQuoteCurr
 // ─── Main Home Page ───
 export default function Home() {
   const { t } = useLanguage();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, loading: authLoading } = useAuth();
+  const homeScope = useWHSession();
   const [, setLocation] = useLocation();
 
   // Capture referral code from URL ?ref=XXXX and store in localStorage for OAuth flow
@@ -1054,7 +981,7 @@ export default function Home() {
         profile_failed: "LINE 登入失敗：無法取得用戶資料，請再試一次",
         server_error: "LINE 登入失敗：伺服器錯誤，請稍後再試",
       };
-      const msg = errorMessages[lineError] || `LINE 登入失敗：${lineError}`;
+      const msg = errorMessages[lineError] || "LINE 登入暫時未完成，請重新嘗試。";
       toast.error(msg);
       // Clean up URL
       const newUrl = window.location.pathname;
@@ -1102,10 +1029,7 @@ export default function Home() {
     return Object.keys(categories);
   }, [config, categories]);
 
-  const warehouseInfo = useMemo(() => {
-    const base = config?.warehouseInfo || { recipient: "小跑豬+會員", phone: "載入中...", zip: "載入中...", address: "載入中..." };
-    return { ...base, recipient: getWarehouseRecipient(isAuthenticated, user?.memberNo) };
-  }, [config, isAuthenticated, user?.memberNo]);
+
 
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
     quote.invalidate();
@@ -1190,7 +1114,7 @@ export default function Home() {
         }
       }
     } catch (err: any) {
-      if (quote.isCurrent(token)) toast.error(err.message || "計算失敗，請檢查輸入");
+      if (quote.isCurrent(token)) toast.error("計算暫時未完成，請核對輸入後重試。");
     } finally {
       quote.finish(token);
     }
@@ -1212,8 +1136,10 @@ export default function Home() {
           <div className="min-w-0"><p className="text-xs font-bold tracking-widest" style={{ color: BRAND_PALETTE.blue }}>RUN PIGGY</p><h1 className="mt-1 text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.ink }}>從包裹到集運，輕鬆安排</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{isAuthenticated && user?.name ? `${user.name}，您好。` : "歡迎來到小跑豬。"}預報、查件與運費試算，一站掌握。</p></div>
           <img src={BRAND_ASSETS.homeHero} alt="" className="h-24 w-28 shrink-0 rounded-xl object-cover sm:h-28 sm:w-44" onError={event => { event.currentTarget.style.display = "none"; }} />
         </section>
-        <HomeServiceHub mallEnabled={mallConfig?.enabled === true} onMemberAction={memberAction} onCalculate={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth", block: "start" })} onMall={openHomeMall} />
+        <HomeEntryPreferences>{preferredEntry => <HomeServiceHub preferredEntry={preferredEntry} mallEnabled={mallConfig?.enabled === true} onMemberAction={memberAction} onCalculate={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth", block: "start" })} onMall={openHomeMall} />}</HomeEntryPreferences>
         <HomeMemberPanel accountId={isAuthenticated && typeof user?.id === "number" ? user.id : null} onNavigate={memberAction} />
+        {!authLoading && !isAuthenticated && <section aria-label="訪客建議下一步" className="rounded-xl border p-4"><p>先了解收費與服務，再登入管理包裹。</p><Button onClick={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth" })}>查看運費試算</Button></section>}
+        {isAuthenticated && user?.id === homeScope.accountId && <MemberOnboardingEntry />}
         {/* Calculator Section */}
         <Card id="home-calculator" className="scroll-mt-20 overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
           <CardHeader className="border-b border-primary/10 bg-gradient-to-r from-primary/[0.07] to-transparent pb-4">
@@ -1340,12 +1266,12 @@ export default function Home() {
 
         {/* Results */}
         {calcResult?.calculationResult && (
-          <div id="results-section">
+          <div id="results-section" className="mt-8">
             <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（{calcResult.deliverySnapshot.source === "manual" ? "手動確認" : "自動判別"}），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
             {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? (
-              <SeaExpressQuoteResults result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
+              <SeaExpressQuoteResults feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
             ) : (
-              <ResultsDisplay result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
+              <ResultsDisplay feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
             )}
           </div>
         )}
@@ -1353,7 +1279,7 @@ export default function Home() {
         {configLoading ? (
           <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground">正在同步倉庫與費率資訊…</p></CardContent></Card>
         ) : (
-          <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center gap-2 font-bold"><Warehouse className="h-5 w-5 text-primary" />倉庫收件資訊</summary><WarehouseCard info={warehouseInfo} /></details>
+          <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center gap-2 font-bold"><Warehouse className="h-5 w-5 text-primary" />倉庫收件資訊</summary><MemberWarehouseShareCard memberNo={user?.memberNo} memberReady={isAuthenticated && user?.id === homeScope.accountId} /></details>
         )}
 
         {/* Rate Table */}

@@ -172,6 +172,9 @@ export function cartReviewSignature(cart: MallCartDTO): string {
       .filter(i => i.selected)
       .map(i => [
         i.id,
+        i.productId,
+        i.skuId,
+        i.sku.availableQuantity,
         i.quantity,
         i.deliveryMode,
         i.currentPrice,
@@ -368,12 +371,6 @@ export function definitiveCheckoutFailure(error: unknown): boolean {
     "code" in error.data
       ? error.data.code
       : null;
-  return [
-    "BAD_REQUEST",
-    "PRECONDITION_FAILED",
-    "FORBIDDEN",
-    "UNAUTHORIZED",
-    "NOT_FOUND",
-    "CONFLICT",
-  ].includes(String(code));
+  // A generic dispatched HTTP/tRPC error does not prove no commit.
+  return false;
 }

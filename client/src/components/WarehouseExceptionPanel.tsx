@@ -1,0 +1,71 @@
+import { useEffect, useRef, useState } from 'react';
+import { trpc } from '@/lib/trpc';
+import { RecoverableSection } from '@/components/RecoverableSection';
+import { OperationFeedback } from '@/components/OperationFeedback';
+import { Button } from '@/components/ui/button';
+import { PackagePhotoGroups } from '@/components/PackagePhoto';
+import { warehouseExceptionCreateInput, warehouseExceptionAppendInput } from '@shared/warehouseExceptions';
+import { createWAAttempt, requestKey, reliableTime, useWARead, useWASession } from '@/pages/admin/v402WA/core';
+export function WarehouseExceptionPanel({ packageId, observedWarehouseId }: { packageId?: number; observedWarehouseId?: number | null }) {
+  const scope = useWASession();
+  return <WarehouseExceptionContent key={`${scope.epoch}:${packageId ?? ''}:${observedWarehouseId ?? ''}`} packageId={packageId} observedWarehouseId={observedWarehouseId}/>;
+}
+function WarehouseExceptionContent({packageId, observedWarehouseId}: {packageId?:number;observedWarehouseId?:number|null}) {
+  const utils = trpc.useUtils(); const scope = useWASession();
+  const [page, setPage] = useState(1); const [search, setSearch] = useState(''); const [status,setStatus] = useState<''|'OPEN'|'IN_PROGRESS'|'RESOLVED'>(''); const [unassigned,setUnassigned]=useState(false); const [responsibleFilter,setResponsibleFilter]=useState(''); const [sort,setSort]=useState<'updated_desc'|'created_asc'>('updated_desc');
+  const [caseId,setCaseId] = useState<number|null>(null); const [report,setReport]=useState(false);
+  const list = useWARead(`exceptions:${JSON.stringify({page,search,status,unassigned,responsibleFilter,sort,packageId})}`,()=>utils.admin.warehouseExceptions.list.fetch({page,limit:30,search:search.trim()||undefined,status:status||undefined,unassigned:unassigned||undefined,responsibleWarehouseId:responsibleFilter ? Number(responsibleFilter) : undefined,sort,packageId}));
+  const detail = useWARead(`exception:${caseId}`,()=>utils.admin.warehouseExceptions.get.fetch({id:caseId!}),caseId!==null);
+  const warehouses = useWARead('exception-warehouses',()=>utils.warehouses.adminList.fetch());
+  const candidates = useWARead('exception-candidates',()=>utils.admin.warehouseExceptions.candidates.fetch(),caseId!==null);
+  const evidencePackageId = packageId ?? (detail.value?.case.packageId as number|null|undefined);
+  const pkg = useWARead(`exception-package:${evidencePackageId}`,()=>utils.admin.packages.getById.fetch({id:evidencePackageId!}),!!evidencePackageId);
+  const [tracking,setTracking]=useState(''); const [category,setCategory]=useState<'WRONG_WAREHOUSE'|'LABEL_MISMATCH'|'DAMAGED'|'MISSING'|'OTHER'>('WRONG_WAREHOUSE'); const [reason,setReason]=useState(''); const [notes,setNotes]=useState('');
+  const [type,setType]=useState<'COMMENT'|'EVIDENCE'|'HANDOFF'|'ACCEPT'|'RESOLVE'>('COMMENT'); const [warehouseId,setWarehouseId]=useState(''); const [assigneeId,setAssigneeId]=useState(''); const [indexes,setIndexes]=useState<number[]>([]); const [resolution,setResolution]=useState<'CONFIRMED_ORIGINAL_WAREHOUSE'|'DATA_RECONFIRMED'|'LEGACY_ASSIGNMENT_CONFIRMED'>('CONFIRMED_ORIGINAL_WAREHOUSE');
+  const [preview,setPreview]=useState(false); const [error,setError]=useState(''); const [,render]=useState(0);
+  const attempt=useRef<ReturnType<typeof createWAAttempt<{requestId:string}>>|null>(null); const reporting=useRef(false);
+  useEffect(()=>()=>attempt.current?.invalidate(),[]);
+  const locked=attempt.current && !['not_sent','rejected'].includes(attempt.current.state);
+  const row=detail.value?.case;
+  const warehouseName=(id:number|null|undefined)=>id==null?'待指派':warehouses.value?.find(w=>w.id===id)?.name ?? '倉庫資料待確認';
+  const prepare=()=>{
+    try {
+      if(report && evidencePackageId && (!pkg.hasConfirmedData || pkg.failureKind)) throw new Error();
+      if(!report && (!row || detail.failureKind || !detail.hasConfirmedData)) throw new Error();
+      const input=report?warehouseExceptionCreateInput.parse({packageId,trackingNumber:packageId?undefined:tracking,category,reason,observedWarehouseId,requestId:requestKey()}):warehouseExceptionAppendInput.parse({id:caseId,expectedRevision:row!.revision,requestId:requestKey(),type,reason,details:notes||undefined,...(type==='HANDOFF'?{responsibleWarehouseId:Number(warehouseId),assigneeId:Number(assigneeId)}:{}),...(type==='RESOLVE'?{resolutionCode:resolution,confirmedWarehouseId:Number(warehouseId)}:{}),...(type==='EVIDENCE'?{evidencePackagePhotoIndexes:indexes}:{})});
+      if(!report && type==='HANDOFF' && (!candidates.value?.some(c=>c.id===Number(assigneeId)) || candidates.failureKind || !warehouses.value?.some(w=>w.id===Number(warehouseId)&&w.isActive))) throw new Error();
+      reporting.current=report; attempt.current?.invalidate(); attempt.current=createWAAttempt(input,scope,value=>{const r=value as {case?:{id?:number};event?:{id?:number};resultRevision?:number};return Number.isSafeInteger(r?.case?.id)&&Number.isSafeInteger(r?.event?.id)&&Number.isSafeInteger(r?.resultRevision);}); setPreview(true);setError('');
+    } catch {setError('請確認包裹、原因、候選責任人與核對欄位；案件尚未送出。');}
+  };
+  const refresh=async()=>{await list.reload();await detail.reload();};
+  const submit=async()=>{
+    const a=attempt.current;if(!a)return;
+    const p=a.submit(input=>reporting.current?utils.client.admin.warehouseExceptions.create.mutate(warehouseExceptionCreateInput.parse(input)):utils.client.admin.warehouseExceptions.append.mutate(warehouseExceptionAppendInput.parse(input)));render(n=>n+1);
+    const ok=await p;if(a!==attempt.current)return;render(n=>n+1);if(ok)await refresh();
+  };
+  const confirm=async()=>{const a=attempt.current;if(!a)return;const p=a.confirm(async requestId=>(await utils.admin.warehouseExceptions.receipt.fetch({requestId})).state==='confirmed');render(n=>n+1);const ok=await p;render(n=>n+1);if(ok)await refresh();};
+  const reset=()=>{attempt.current?.invalidate();attempt.current=null;setPreview(false);setReason('');setNotes('');setIndexes([]);setError('');};
+  return <section aria-label="多倉例外工作佇列" className="rounded border p-4 space-y-3">
+    <h2 className="font-semibold">多倉例外與責任交接</h2><p className="text-sm">僅記錄與交接，不移件、不改包裹原倉、歸戶或貨態。未指派案件沒有預設值班人員或處理時限。</p>
+    <Button onClick={()=>{reset();setReport(true);setCaseId(null);}}>登記多倉例外</Button>
+    <div className="flex flex-wrap gap-2"><label>物流編號<input aria-label="例外搜尋" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></label><label>案件狀態<select aria-label="例外狀態" value={status} onChange={e=>{setStatus(e.target.value as typeof status);setPage(1);}}><option value="">未結案</option><option value="OPEN">待確認</option><option value="IN_PROGRESS">已承接</option><option value="RESOLVED">已結案</option></select></label><label>責任倉篩選<select value={responsibleFilter} onChange={e=>{setResponsibleFilter(e.target.value);setPage(1);}}><option value="">全部責任倉</option>{warehouses.value?.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label><label><input type="checkbox" checked={unassigned} onChange={e=>{setUnassigned(e.target.checked);setPage(1);}}/>僅未指派</label><label>排序<select value={sort} onChange={e=>{setSort(e.target.value as typeof sort);setPage(1);}}><option value="updated_desc">最近異動</option><option value="created_asc">最早建案</option></select></label></div>
+    <RecoverableSection phase={list.hasConfirmedData?'refresh':'initial'} hasConfirmedData={list.hasConfirmedData} pending={list.pending} failureKind={list.failureKind} onRetryRead={list.reload} resourceLabel="倉例外案件">
+      {list.value?.items.map((c:{id:number;trackingNumber:string;status:string;responsibleWarehouseId:number|null;assigneeId:number|null;createdAt:unknown})=><div key={c.id} className="border p-2"><p>{c.trackingNumber} · {c.status} · 責任倉：{warehouseName(c.responsibleWarehouseId)} · 承接人：{c.assigneeId??'未指派'} · 建案：{reliableTime(c.createdAt)}</p><Button onClick={()=>{reset();setCaseId(c.id);setReport(false);}}>查看例外案件 {c.id}</Button></div>)}
+      {list.hasConfirmedData&&!list.value?.items.length&&<p>目前沒有符合條件的案件</p>}
+    </RecoverableSection>
+    <div className="flex gap-2"><Button disabled={page<=1||list.pending} onClick={()=>setPage(p=>p-1)}>例外上一頁</Button><span>第 {page} 頁／共 {list.value?.total??'待確認'} 件</span><Button disabled={!list.value?.hasMore||list.pending} onClick={()=>setPage(p=>p+1)}>例外下一頁</Button></div>
+    {caseId!==null&&<RecoverableSection phase={detail.hasConfirmedData?'refresh':'initial'} hasConfirmedData={detail.hasConfirmedData} failureKind={detail.failureKind} pending={detail.pending} onRetryRead={detail.reload} resourceLabel="例外詳情">{row&&<><h3>案件 {row.id}：{row.trackingNumber}</h3><p>原倉：{warehouseName(row.originalWarehouseId)} · 觀察倉：{warehouseName(row.observedWarehouseId)} · 責任倉：{warehouseName(row.responsibleWarehouseId)} · 承接人：{row.assigneeId??'未指派'}</p><p>{row.reason}</p>{detail.value?.events.map((e:{id:number;eventType:string;reason:string;createdAt:unknown;attachments?:string[]})=><div key={e.id}><p>{e.eventType} · {reliableTime(e.createdAt)} · {e.reason}</p><PackagePhotoGroups item={{warehouseImages:e.attachments}}/></div>)}</>}</RecoverableSection>}
+    {(report||row)&&!preview&&<fieldset disabled={!!locked||(!report&&!!detail.failureKind)} className="space-y-2">
+      {report?<><h3>登記例外</h3><p>已確認包裹：{packageId??'尚無可靠包裹關聯'} · 觀察倉：{warehouseName(observedWarehouseId)}</p>{!packageId&&<label>實物物流編號<input aria-label="實物物流編號" value={tracking} onChange={e=>setTracking(e.target.value)}/></label>}<label>分類<select value={category} onChange={e=>setCategory(e.target.value as typeof category)}>{[['WRONG_WAREHOUSE','倉庫待確認'],['LABEL_MISMATCH','標籤不符'],['DAMAGED','破損'],['MISSING','缺件'],['OTHER','其他']].map(([v,t])=><option key={v} value={v}>{t}</option>)}</select></label></>:<><label>追加操作<select aria-label="例外追加操作" value={type} onChange={e=>{setType(e.target.value as typeof type);setIndexes([]);setWarehouseId('');setAssigneeId('');}}><option value="COMMENT">追加說明</option><option value="EVIDENCE">引用既有包裹照片</option>{detail.value?.capabilities.handoff&&<option value="HANDOFF">責任交接</option>}{detail.value?.capabilities.accept&&<option value="ACCEPT">本人承接</option>}{detail.value?.capabilities.resolve&&<option value="RESOLVE">人工核對結案</option>}</select></label>
+      {(type==='HANDOFF'||type==='RESOLVE')&&<label>{type==='HANDOFF'?'責任倉':'實際核對原倉'}<select aria-label="例外責任倉" value={warehouseId} onChange={e=>setWarehouseId(e.target.value)}><option value="">請選擇</option>{warehouses.value?.filter(w=>w.isActive).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}
+      {type==='HANDOFF'&&<label>既有可承接者<select aria-label="例外承接人" value={assigneeId} onChange={e=>setAssigneeId(e.target.value)}><option value="">請選擇</option>{candidates.value?.map(c=><option key={c.id} value={c.id}>{c.memberNo||'未提供編號'} · {c.name||'未提供姓名'}</option>)}</select>{candidates.failureKind&&<Button onClick={candidates.reload}>重讀候選人</Button>}</label>}
+      {type==='RESOLVE'&&<label>核對結論<select value={resolution} onChange={e=>setResolution(e.target.value as typeof resolution)}><option value="CONFIRMED_ORIGINAL_WAREHOUSE">實物已核對在原倉</option><option value="DATA_RECONFIRMED">資料恢復並核對一致</option><option value="LEGACY_ASSIGNMENT_CONFIRMED">既有受控舊件指派已另行完成</option></select></label>}
+      {type==='EVIDENCE'&&<><PackagePhotoGroups item={pkg.value??{}}/>{pkg.value?.warehouseImages?.map((_url:string,i:number)=><label key={i}><input type="checkbox" checked={indexes.includes(i)} onChange={e=>setIndexes(v=>e.target.checked?[...v,i]:v.filter(n=>n!==i))}/>引用本案倉庫照片 {i+1}</label>)}</>}
+      <label>補充說明<textarea maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></label></>}
+      <label>原因／核對結論（必填）<textarea aria-label="例外原因" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><Button disabled={!report&&row?.status==='RESOLVED'} onClick={prepare}>預覽例外操作</Button>
+    </fieldset>}
+    {preview&&<div className="border p-3"><h3>二次確認例外操作</h3><p>{report?'登記例外':type} · 物流編號：{packageId?pkg.value?.trackingNumber:report?tracking:row?.trackingNumber}</p><p>原倉與觀察倉保持原值；責任倉：{warehouseName(Number(warehouseId)||null)} · 原因：{reason}</p><p>這不是實物移轉或入庫放行。</p>{attempt.current?.state==='not_sent'&&<><Button onClick={submit}>最後確認例外操作</Button><Button variant="outline" onClick={()=>{attempt.current?.invalidate();attempt.current=null;setPreview(false);}}>返回例外修改</Button></>}<OperationFeedback state={attempt.current?.state??'not_sent'} onConfirmResult={confirm} successLabel="例外操作已有保存紀錄"/>{attempt.current?.state==='rejected'&&<><p role="alert">案件或權限已更新，請重新讀取再確認；目前輸入保留。</p><Button onClick={async()=>{await refresh();attempt.current?.invalidate();attempt.current=null;setPreview(false);}}>重新讀取例外案件</Button></>}</div>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
+}
+export default WarehouseExceptionPanel;

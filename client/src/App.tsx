@@ -8,8 +8,10 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import { LanguageProvider } from "./contexts/LanguageContext";
 import { ImpersonationBanner } from "./components/ImpersonationBanner";
 import { EmailRequiredModal } from "./components/EmailRequiredModal";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
+import { WebConnectivityFeedback } from "./components/OperationFeedback";
+import { getWebSession, subscribeWebSession } from "./lib/v402W0/session";
 
 // Public pages
 const Home = lazy(() => import("./pages/Home"));
@@ -22,6 +24,9 @@ const MallCart = lazy(() => import("./pages/mall/Cart"));
 const MallCheckout = lazy(() => import("./pages/mall/Checkout"));
 const MallOrders = lazy(() => import("./pages/mall/Orders"));
 const MallOrderDetail = lazy(() => import("./pages/mall/OrderDetail"));
+const MallWishlist = lazy(() => import("./pages/mall/Wishlist"));
+const MemberOnboarding = lazy(() => import("./components/MemberOnboarding"));
+const AdminReconciliation = lazy(() => import("./pages/admin/v394/WMReconciliation"));
 // User dashboard pages
 const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Packages = lazy(() => import("./pages/dashboard/Packages"));
@@ -77,8 +82,9 @@ const PaymentResult = lazy(() => import("./pages/PaymentResult"));
 
 function LoadingFallback() {
   return (
-    <div className="flex items-center justify-center min-h-screen">
-      <Loader2 className="h-8 w-8 animate-spin text-primary" />
+    <div role="status" aria-live="polite" className="flex flex-col gap-3 items-center justify-center min-h-screen text-base leading-6">
+      <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-primary" />
+      <p>正在載入頁面，請稍候…</p>
     </div>
   );
 }
@@ -100,9 +106,11 @@ function Router() {
         <Route path="/mall/checkout" component={MallCheckout} />
         <Route path="/mall/orders" component={MallOrders} />
         <Route path="/mall/orders/:id" component={MallOrderDetail} />
+        <Route path="/mall/wishlist" component={MallWishlist} />
 
         {/* User dashboard */}
         <Route path="/dashboard" component={Dashboard} />
+        <Route path="/dashboard/onboarding" component={MemberOnboarding} />
         <Route path="/dashboard/packages" component={Packages} />
         <Route path="/dashboard/shipments" component={Shipments} />
         <Route path="/dashboard/wallet" component={Wallet} />
@@ -127,6 +135,7 @@ function Router() {
         <Route path="/admin/users" component={AdminUsers} />
         <Route path="/admin/mall/products" component={AdminMallProducts} />
         <Route path="/admin/mall/orders" component={AdminMallOrders} />
+        <Route path="/admin/reconciliation" component={AdminReconciliation} />
         <Route path="/admin/warehouses" component={AdminWarehouses} />
         <Route path="/admin/wallet" component={AdminWallet} />
         <Route path="/admin/settings" component={AdminSettings} />
@@ -160,15 +169,17 @@ function Router() {
 }
 
 function App() {
+  const session = useSyncExternalStore(subscribeWebSession, getWebSession, getWebSession);
   return (
-    <ErrorBoundary>
+    <ErrorBoundary resetKey={session.epoch}>
       <LanguageProvider>
         <ThemeProvider defaultTheme="light">
           <TooltipProvider>
             <Toaster richColors />
+            <WebConnectivityFeedback />
             <ImpersonationBanner />
             <EmailRequiredModal />
-            <Router />
+            <ErrorBoundary key={session.epoch} resetKey={session.epoch}><Router /></ErrorBoundary>
             <LineFloatingButton />
           </TooltipProvider>
         </ThemeProvider>

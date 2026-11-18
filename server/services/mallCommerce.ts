@@ -47,6 +47,8 @@ import { settings, requireEnabled, productDTO, readCart } from "./mallQueries";
 import { readPromotions, skuPricing, assertPriceConfirmation, assertSkuPromotionPrices } from "./mallPricing";
 import { insertOrderWithFsNumber } from "./mallOrderNumbers";
 import { mallRecipientForDelivery, mallInvoiceBuyerSnapshot, type MallMemberSnapshot } from "../../shared/mallV397Checkout";
+import { skuVisualWrite } from "../../shared/mallSkuVisuals";
+import { assertExpectedCartLine } from "../../shared/mallCartGuidance";
 async function lockWarehouses(tx: Tx, ids: number[]) {
   const rows = await tx
     .select()
@@ -127,6 +129,7 @@ export async function saveProduct(
       if (sku.id === undefined) continue;
       const row = old.find(s => s.id === sku.id);
       if (!row) fail("規格不屬於此商品", "FORBIDDEN");
+      guard(() => skuVisualWrite(sku, row));
       if (
         sku.expectedRevision === undefined ||
         row.revision !== sku.expectedRevision
@@ -187,6 +190,7 @@ export async function saveProduct(
       const fields = {
         ...values,
         imageUrl: values.imageUrl ?? null,
+        ...guard(() => skuVisualWrite(sku, old.find(s => s.id === id))),
         combinationKey: skuCombinationKey(sku),
         productId: product.id,
         updatedAt: now(),
@@ -304,11 +308,18 @@ export async function updateCart(
       .where(and(eq(cart.id, data.id), eq(cart.userId, userId)))
       .for("update");
     if (!line) fail("找不到購物車項目", "NOT_FOUND");
-    if (data.quantity !== undefined || data.deliveryMode !== undefined) {
+    try { assertExpectedCartLine(line, data.expectedLine); }
+    catch { fail("購物車已更新，請重新讀取並確認後再修改", "CONFLICT"); }
+    if (data.skuId !== undefined || data.quantity !== undefined || data.deliveryMode !== undefined) {
       await requireEnabled(tx);
-      const { sku } = await lockedProductSku(tx, line.skuId);
-      const quantity = data.quantity ?? line.quantity;
-      if (quantity > availableSkuQuantity(sku)) fail("可售數量不足");
+      // Check ownership before locking the target: a replacement cannot cross product/warehouse.
+      const targetId = data.skuId ?? line.skuId;
+      const [target] = await tx.select().from(skus).where(eq(skus.id, targetId));
+      if (!target || target.productId !== line.productId) fail("請選擇此商品的有效規格", "BAD_REQUEST");
+      const { product, sku } = await lockedProductSku(tx, targetId);
+      if (product.id !== line.productId || sku.productId !== line.productId) fail("商品資料已更新，請重新讀取", "CONFLICT");
+      const quantity = guard(() => quantitySchema.parse(data.quantity ?? line.quantity));
+      if (quantity > availableSkuQuantity(sku)) fail("可售數量不足，請確認最新數量後調整");
       const deliveryMode = data.deliveryMode ?? line.deliveryMode;
       const [duplicate] = await tx
         .select()
@@ -316,15 +327,16 @@ export async function updateCart(
         .where(
           and(
             eq(cart.userId, userId),
-            eq(cart.skuId, line.skuId),
+            eq(cart.skuId, sku.id),
             eq(cart.deliveryMode, deliveryMode)
           )
         );
       if (duplicate && duplicate.id !== line.id)
-        fail("此配送方式已有相同規格，請先調整該項目");
+        fail("此配送方式已有相同規格，請先查看並調整既有品項", "CONFLICT");
       await tx
         .update(cart)
         .set({
+          skuId: sku.id,
           quantity,
           deliveryMode,
           selected: data.selected ?? line.selected,

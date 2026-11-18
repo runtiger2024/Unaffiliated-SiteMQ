@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ values: [] as unknown[], cursor: 0, data: { or
 vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useState: (initial: unknown) => {
   const index = state.cursor++; if (index >= state.values.length) state.values.push(typeof initial === "function" ? initial() : initial);
   return [state.values[index], (value: unknown) => { state.values[index] = typeof value === "function" ? value(state.values[index]) : value; }];
-} }));
+}, useRef: (initial: unknown) => { const index = state.cursor++; if (index >= state.values.length) state.values.push({ current: initial }); return state.values[index]; } }));
 vi.mock("sonner", () => ({ toast: state.toast }));
 vi.mock("/home/ubuntu/piggy-code-review/client/src/lib/trpc.ts", () => ({ trpc: {
   adminRoles: { myPermissions: { useQuery: () => ({ data: ["invoices"], isLoading: false, error: null }) } },
@@ -50,7 +50,7 @@ describe("invoice safety actual React financial workflow callbacks", () => {
   });
   it("stale financial revision stops request and permission/query error provides actual refetch callback", async () => {
     state.data.revision = 2; click(draw(), "財務申請整張作廢"); input(draw(), "測試"); click(draw(), "確認財務處理"); expect(state.mutations.void).not.toHaveBeenCalled(); expect(refresh).toHaveBeenCalled();
-    state.error = { message: "FORBIDDEN" }; const failure = elements(draw()).find(node => node.props.message === "FORBIDDEN"); expect(failure).toBeDefined(); if (!failure?.props.retry) throw new Error("MISSING_ERROR_REFETCH_CALLBACK"); failure.props.retry(); expect(state.refetch).toHaveBeenCalled();
+    state.error = { message: "FORBIDDEN" }; const failure = elements(draw()).find(node => node.props.message === "資料暫時無法取得，請只重新讀取。"); expect(failure).toBeDefined(); if (!failure?.props.retry) throw new Error("MISSING_ERROR_REFETCH_CALLBACK"); failure.props.retry(); expect(state.refetch).toHaveBeenCalled();
   });
   it("ISSUING invoice despite return guard exposes actual original-key query confirmation instead of dead issue button", () => {
     const view = () => OrderDetailView({ order: { ...order(), invoiceStatus: "ISSUING", invoiceNumber: null }, refresh });

@@ -4,18 +4,19 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as display from "../client/src/lib/shipmentTimelineDisplay";
+import { formatShipmentInstant } from "../shared/shipmentFreshness";
 function realFunction(path: string, name: string, extras: Record<string, unknown>) {
   const text = readFileSync(path, "utf8"); const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fn = parsed.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === name);
   if (!fn) throw new Error("FUNCTION_NOT_FOUND");
   const code = ts.transpileModule(`${fn.getText(parsed)}\nmodule.exports = ${name};`, { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   const module = { exports: undefined as any };
-  runInNewContext(code, { React, module, ...display, ...extras }); return module.exports;
+  runInNewContext(code, { React, module, exports: {}, ...display, ...extras }); return module.exports;
 }
 function nodes(node: any): any[] { if (Array.isArray(node)) return node.flatMap(nodes); if (!React.isValidElement(node)) return []; const element = node as any; return [element, ...nodes(element.props.children)]; }
 function text(node: any): string { if (Array.isArray(node)) return node.map(text).join(" "); if (!React.isValidElement(node)) return typeof node === "string" || typeof node === "number" ? String(node) : ""; return text((node as any).props.children); }
 const icons = { warehouse: "Warehouse", container: "Container", ship: "Ship", inspection: "Inspection", truck: "Truck", delivery: "Home", clock: "Clock" };
-const web = realFunction("/home/ubuntu/piggy-code-review/client/src/pages/dashboard/Shipments.tsx", "Timeline", { shipmentIcons: icons });
+const web = realFunction("/home/ubuntu/piggy-code-review/client/src/pages/dashboard/Shipments.tsx", "Timeline", { shipmentIcons: icons, formatShipmentInstant });
 const app = realFunction("/home/ubuntu/piggy-mobile-full/app/shipment-detail.tsx", "LogisticsProgress", { stageIcons: icons, styles: new Proxy({}, { get: () => ({}) }), piggy: { color: { muted: "#333" } }, Ionicons: "Icon", View: "View", Text: "Text", PiggyCard: "Card", PiggyNotice: "Notice", Heading: "Heading", shipmentStatusExceptionHint: () => null, formatDate: (value: string) => value });
 const event = (status: string, action = "STATUS_CHANGE", createdAt = "2026-01-01T08:00:00Z") => ({ status, action, createdAt, source: "RAW_SOURCE", reason: "工程內文" });
 describe("V399 logistics real web and native timeline rendering, all IO excluded", () => {

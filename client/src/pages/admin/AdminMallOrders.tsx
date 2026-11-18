@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
+import { getWebSession, subscribeWebSession } from "@/lib/v402W0/session";
+import { ReconciliationContent } from "./v394/WMReconciliation";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -21,13 +23,15 @@ const procurementOrderStatuses = orderStatuses.filter(status => status !== "RETU
 const procurementPaymentStatuses = paymentStatuses.filter(status => status !== "REFUNDED");
 
 export default function AdminMallOrders() {
+  const session=useSyncExternalStore(subscribeWebSession,getWebSession,getWebSession);
   return (
     <AdminDashboardLayout>
-      <AdminMallOrdersContent />
+      <AdminMallOrdersContent key={session.epoch} />
     </AdminDashboardLayout>
   );
 }
 export function AdminMallOrdersContent() {
+  const [reconciliation,setReconciliation]=useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [submitted, setSubmitted] = useState("");
@@ -36,6 +40,7 @@ export function AdminMallOrdersContent() {
     MallPaymentStatus | undefined
   >();
   const [detailId, setDetailId] = useState<number | null>(null);
+  const [sort, setSort] = useState<"created_desc" | "waiting_oldest">("created_desc");
   const input = useMemo(
     () => ({
       page,
@@ -43,8 +48,9 @@ export function AdminMallOrdersContent() {
       search: submitted || undefined,
       status,
       paymentStatus,
+      sort,
     }),
-    [page, submitted, status, paymentStatus]
+    [page, submitted, status, paymentStatus, sort]
   );
   const query = trpc.mallAdmin.orders.useQuery(input, {
     enabled: detailId === null,
@@ -56,8 +62,10 @@ export function AdminMallOrdersContent() {
     { id: detailId ?? 1 },
     { enabled: detailId !== null }
   );
+  if(reconciliation)return <><Button variant="outline" onClick={()=>setReconciliation(false)}>返回商城處理</Button><ReconciliationContent/></>;
   return (
     <div className="mx-auto max-w-6xl space-y-6">
+      <Button variant="outline" onClick={()=>setReconciliation(true)}>唯讀對帳</Button>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
@@ -75,6 +83,7 @@ export function AdminMallOrdersContent() {
             onClick={() => {
               setPaymentStatus("REVIEWING");
               setStatus(undefined);
+              setSort("waiting_oldest");
               setSearch("");
               setSubmitted("");
               setPage(1);
@@ -163,6 +172,10 @@ export function AdminMallOrdersContent() {
                 </option>
               ))}
             </Choice>
+            <Choice label="排序" value={sort} onChange={value => { setSort(value === "waiting_oldest" ? "waiting_oldest" : "created_desc"); setPage(1); }}>
+              <option value="created_desc">原建立順序（新到舊）</option>
+              <option value="waiting_oldest">等待最久優先（未知時間最後）</option>
+            </Choice>
             <Button variant="outline" className={actionClass} type="submit">
               搜尋
             </Button>
@@ -176,7 +189,7 @@ export function AdminMallOrdersContent() {
             <Loading />
           ) : query.error ? (
             <Failure
-              message={query.error.message}
+              message="訂單資料暫時無法取得，請重新讀取。"
               retry={() => void query.refetch()}
             />
           ) : !query.data?.items.length ? (

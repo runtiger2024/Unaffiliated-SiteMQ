@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { proofKeySchema, proofReasonSchema, type PaymentProofReview, type PaymentOperation } from "./paymentProof";
 import { promotionSaveSchema, priceConfirmationSchema } from "./mallV397Pricing";
 import type { MallPriceDTO, MallPromotionDTO } from "./mallV397Pricing";
 import { bulkUpdateSchema } from "./mallV397Bulk";
@@ -8,6 +9,8 @@ import { itemProgressInputSchema } from "./mallV397Lifecycle";
 import type { MallItemProgressDTO, MallItemProgressResultDTO } from "./mallV397Lifecycle";
 import type { MallMemberSnapshot } from "./mallV397Checkout";
 import type { PublicWarehouse, WarehouseSnapshot } from "./warehouse";
+import { swatchHexSchema, appearanceSummarySchema } from "./mallSkuVisuals";
+export { skuVisualSummary } from "./mallSkuVisuals";
 export const MALL_CURRENCY = "TWD" as const;
 export const deliveryModes = ["WAREHOUSE", "DIRECT_TW"] as const;
 export const saleModes = ["IN_STOCK", "PREORDER"] as const;
@@ -57,6 +60,37 @@ export const idSchema = z.number().int().positive();
 export const quantitySchema = z.number().int().min(1).max(10000);
 export const deliveryModeSchema = z.enum(deliveryModes);
 export const saleModeSchema = z.enum(saleModes);
+export const wishlistPreference = {
+  preferredSkuId: idSchema.nullable().optional(),
+  preferredDeliveryMode: deliveryModeSchema.nullable().optional(),
+};
+/** Owner is always supplied by the authenticated procedure, never by these inputs. */
+export const wishlistInputs = {
+  list: z.object({ limit: z.number().int().min(1).max(100).default(20), cursor: idSchema.optional() }).strict().optional(),
+  entry: z.object({ productId: idSchema }).strict(),
+  save: z.object({ productId: idSchema, ...wishlistPreference }).strict(),
+  update: z.object({ id: idSchema, ...wishlistPreference }).strict(),
+  remove: z.object({ id: idSchema }).strict(),
+};
+export type WishlistInputs = { [K in keyof typeof wishlistInputs]: z.input<(typeof wishlistInputs)[K]> };
+export interface WishlistPriceDTO { originalPrice: TWDAmount; salePrice: TWDAmount | null; effectivePrice: TWDAmount }
+export interface WishlistSkuDTO {
+  id: number; productId: number; skuCode: string; color: string; size: string; style: string;
+  imageUrl: string | null; swatchHex: string | null; appearanceSummary: string | null;
+  warehousePrice: TWDAmount; directPrice: TWDAmount; warehousePricing: WishlistPriceDTO; directPricing: WishlistPriceDTO;
+  saleMode: SaleMode; availableQuantity: number; leadTimeDays: number | null; isActive: boolean;
+}
+export type WishlistUnavailableReason = "MALL_DISABLED" | "PRODUCT_UNAVAILABLE" | "WAREHOUSE_UNAVAILABLE" | "SKU_UNAVAILABLE" | "INSUFFICIENT_QUANTITY";
+export interface WishlistItem {
+  id: number; productId: number; preferredSkuId: number | null; preferredDeliveryMode: DeliveryMode | null;
+  savedProductName: string; savedSkuLabel: string | null; savedSkuCode: string | null;
+  savedWarehousePrice: TWDAmount | null; savedDirectPrice: TWDAmount | null; savedPriceAt: string | null;
+  createdAt: string; updatedAt: string;
+  product: { id: number; name: string; imageUrls: string[]; isActive: boolean } | null;
+  sku: WishlistSkuDTO | null; available: boolean; unavailableReasons: WishlistUnavailableReason[];
+}
+export interface WishlistListDTO { items: WishlistItem[]; total: number; hasMore: boolean; nextCursor: number | null }
+export interface WishlistRemoveDTO { success: true; removed: boolean }
 export const catalogSortSchema = z.enum(catalogSorts);
 export const twdAmountSchema = z.string().refine(v => { try { return twdToCents(v) <= 99999999999999; } catch { return false; } }, "金額格式無效或超過可處理範圍").transform(v => centsToTwd(twdToCents(v)));
 export const positiveTwdSchema = twdAmountSchema.refine(v => twdToCents(v) > 0, "售價須大於零");
@@ -92,9 +126,11 @@ export const invoiceSchema = z.object({ taxId: optionalText(32), invoiceTitle: o
 export const skuSaveSchema = z.object({
   id: idSchema.optional(), expectedRevision: idSchema.optional(), skuCode: z.string().trim().min(1).max(64), color: z.string().trim().max(64).default(""), size: z.string().trim().max(64).default(""), style: z.string().trim().max(64).default(""),
   imageUrl: httpsUrlSchema.nullable().optional(), warehousePrice: positiveTwdSchema, directPrice: positiveTwdSchema, saleMode: saleModeSchema,
+  swatchHex: swatchHexSchema.nullable().optional(), appearanceSummary: appearanceSummarySchema.nullable().optional(),
   stockOnHand: z.number().int().min(0).max(2147483647), preorderLimit: z.number().int().min(0).max(2147483647).nullable(), leadTimeDays: z.number().int().min(1).max(3650).nullable(),
   batchKey: z.string().trim().max(64).default(""), isActive: z.boolean().default(true),
 }).strict().superRefine((v, ctx) => {
+  if (v.swatchHex && !v.color.trim()) ctx.addIssue({ code: "custom", path: ["swatchHex"], message: "保存色票時須提供文字顏色" });
   if (v.id !== undefined && v.expectedRevision === undefined) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: "請重新讀取商品規格後再儲存" });
   if (v.saleMode === "PREORDER" && (v.preorderLimit === null || v.leadTimeDays === null)) ctx.addIssue({ code: "custom", message: "預購須設定可售上限與交期" });
 });
@@ -108,13 +144,21 @@ export const productSaveSchema = z.object({ id: idSchema.optional(), expectedRev
 export const paginationSchema = z.object({ page: z.number().int().min(1).max(1000000).default(1), limit: z.number().int().min(1).max(100).default(20) });
 const idsSchema = z.array(idSchema).min(1).max(100).refine(v => new Set(v).size === v.length, "項目不可重複");
 const reasonSchema = z.string().trim().min(1).max(2000);
+export const expectedCartLineSchema = z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema, selected: z.boolean(), updatedAt: z.string().datetime({ offset: true }) }).strict();
+export const cartUnavailableCodes = ["MALL_DISABLED", "PRODUCT_INACTIVE", "SKU_INACTIVE", "WAREHOUSE_UNAVAILABLE", "INSUFFICIENT_QUANTITY"] as const;
+export type MallCartUnavailableCode = typeof cartUnavailableCodes[number];
 export const mallInputs = {
+  wishlist: wishlistInputs.list, wishlistEntry: wishlistInputs.entry,
+  saveWishlist: wishlistInputs.save, updateWishlist: wishlistInputs.update, removeWishlist: wishlistInputs.remove,
   config: z.void(), listProducts: paginationSchema.extend({ search: optionalText(100), saleMode: saleModeSchema.optional(), sort: catalogSortSchema.optional() }).optional(), product: z.object({ id: idSchema }).strict(), cart: z.object({ cartItemIds: idsSchema }).strict().optional(),
   addCart: z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema }).strict(),
-  updateCart: z.object({ id: idSchema, quantity: quantitySchema.optional(), deliveryMode: deliveryModeSchema.optional(), selected: z.boolean().optional() }).strict().refine(v => v.quantity !== undefined || v.deliveryMode !== undefined || v.selected !== undefined, "請提供要更新的項目"), removeCart: z.object({ ids: idsSchema }).strict(),
+  updateCart: z.object({ id: idSchema, skuId: idSchema.optional(), quantity: quantitySchema.optional(), deliveryMode: deliveryModeSchema.optional(), selected: z.boolean().optional(), expectedLine: expectedCartLineSchema.optional() }).strict().superRefine((v, ctx) => {
+    if (v.skuId !== undefined && !v.expectedLine) ctx.addIssue({ code: "custom", path: ["expectedLine"], message: "請重新讀取購物車後再更換規格" });
+    if (v.skuId === undefined && v.quantity === undefined && v.deliveryMode === undefined && v.selected === undefined) ctx.addIssue({ code: "custom", message: "請提供要更新的項目" });
+  }), removeCart: z.object({ ids: idsSchema }).strict(),
   checkout: z.object({ cartItemIds: idsSchema, idempotencyKey: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/), recipient: recipientSchema.nullable().optional(), priceConfirmation: priceConfirmationSchema.optional(), invoice: invoiceSchema, customerNote: optionalText(2000) }).strict(),
   orders: paginationSchema.optional(), order: z.object({ id: idSchema }).strict(), paymentInfo: z.object({ orderId: idSchema }).strict(),
-  submitPaymentProof: z.object({ orderId: idSchema, paymentId: idSchema.optional(), proofUrl: httpsUrlSchema, bankLastFive: z.string().regex(/^\d{5}$/).optional(), note: optionalText(2000) }).strict(),
+  submitPaymentProof: z.object({ orderId: idSchema, paymentId: idSchema.optional(), proofUrl: httpsUrlSchema, bankLastFive: z.string().regex(/^\d{5}$/).optional(), note: optionalText(2000), submissionKey: proofKeySchema.optional(), expectedOrderRevision: idSchema.optional(), expectedProofEventId: idSchema.nullable().optional() }).strict(),
   cancel: z.object({ orderId: idSchema, reason: reasonSchema }).strict(), acceptExtraCharge: z.object({ groupId: idSchema, quoteRevision: idSchema }).strict(), requestReturn: z.object({ orderId: idSchema, reason: reasonSchema }).strict(),
 } as const;
 export const mallAdminInputs = {
@@ -122,8 +166,8 @@ export const mallAdminInputs = {
   previewBulk: bulkUpdateSchema, bulkUpdate: bulkUpdateSchema, updateItemProgress: itemProgressInputSchema,
   products: paginationSchema.extend({ search: optionalText(100), isActive: z.boolean().optional() }).optional(), saveProduct: productSaveSchema,
   setProductActive: z.object({ id: idSchema, isActive: z.boolean(), expectedRevision: idSchema }).strict(),
-  orders: paginationSchema.extend({ search: optionalText(100), status: z.enum(orderStatuses).optional(), paymentStatus: z.enum(paymentStatuses).optional() }).optional(), order: z.object({ id: idSchema }).strict(), pendingPaymentCount: z.void(),
-  reviewPayment: z.object({ paymentId: idSchema, approved: z.boolean(), reason: optionalText(2000) }).strict().refine(v => v.approved || !!v.reason, "拒絕核款須填寫原因"), quoteExtraCharge: z.object({ groupId: idSchema, amount: twdAmountSchema, description: reasonSchema }).strict(),
+  orders: paginationSchema.extend({ search: optionalText(100), status: z.enum(orderStatuses).optional(), paymentStatus: z.enum(paymentStatuses).optional(), sort: z.enum(["created_desc", "waiting_oldest"]).optional() }).optional(), order: z.object({ id: idSchema }).strict(), pendingPaymentCount: z.void(),
+  reviewPayment: z.object({ paymentId: idSchema, approved: z.boolean(), reason: optionalText(2000), operationKey: proofKeySchema.optional(), expectedOrderRevision: idSchema.optional(), expectedProofEventId: idSchema.nullable().optional(), reasonCode: proofReasonSchema.optional(), customerReason: z.string().trim().min(1).max(500).optional() }).strict().refine(v => v.approved || (!!v.reasonCode && !!v.customerReason), "拒絕核款須填寫公開原因分類與說明"), quoteExtraCharge: z.object({ groupId: idSchema, amount: twdAmountSchema, description: reasonSchema }).strict(),
   fulfill: z.object({ groupId: idSchema, trackingNumber: z.string().trim().min(1).max(128), carrier: optionalText(128), itemIds: idsSchema.optional() }).strict(), completeGroup: z.object({ groupId: idSchema }).strict(),
   reviewReturn: z.object({ returnId: idSchema, approved: z.boolean(), reason: reasonSchema, receivedItemIds: idsSchema.optional() }).strict(),
   recordRefund: z.object({ returnId: idSchema, amount: positiveTwdSchema, bankReference: z.string().trim().min(1).max(128), refundedAt: z.string().datetime({ offset: true }), note: optionalText(2000), restockItemIds: idsSchema.optional() }).strict(),
@@ -132,18 +176,18 @@ export const mallAdminInputs = {
 export interface MallSettingsDTO { enabled: boolean; paymentWindowHours: number | null; notices: string[]; revision: number }
 export interface MallConfigDTO extends Omit<MallSettingsDTO, "revision"> { warehouses: PublicWarehouse[] }
 export interface BankInfoDTO { bankName: string; branchName: string; bankCode?: string; accountNumber: string; accountName: string }
-export interface MallSkuDTO { id: number; productId: number; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; saleMode: SaleMode; availableQuantity: number; leadTimeDays: number | null; batchKey: string; isActive: boolean; warehousePricing?: MallPriceDTO | null; directPricing?: MallPriceDTO | null }
+export interface MallSkuDTO { id: number; productId: number; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; swatchHex?: string | null; appearanceSummary?: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; saleMode: SaleMode; availableQuantity: number; leadTimeDays: number | null; batchKey: string; isActive: boolean; warehousePricing?: MallPriceDTO | null; directPricing?: MallPriceDTO | null }
 export interface MallAdminSkuDTO extends MallSkuDTO { stockOnHand: number; stockReserved: number; preorderLimit: number | null; preorderReserved: number; revision: number }
 /** Public responses always include fromWarehousePrice: the minimum across all active SKUs, or null. Optional for older stored/client DTOs. */
 export interface MallProductDTO { id: number; name: string; description: string; imageUrls: string[]; warehouseId: number; warehouse: PublicWarehouse; isActive: boolean; sortOrder: number; skus: MallSkuDTO[]; fromWarehousePrice?: TWDAmount | null; fromDirectPrice?: TWDAmount | null; youtubeUrl?: string | null; createdAt: string; updatedAt: string }
 export interface MallAdminProductDTO extends Omit<MallProductDTO, "skus"> { skus: MallAdminSkuDTO[]; revision: number }
 export interface Paginated<T> { items: T[]; total: number; page: number; limit: number; hasMore: boolean }
-export interface MallCartItemDTO { id: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; selected: boolean; product: MallProductDTO; sku: MallSkuDTO; warehouse: PublicWarehouse; currentPrice: TWDAmount; lineTotal: TWDAmount; available: boolean; unavailableReason: string | null; updatedAt: string }
+export interface MallCartItemDTO { id: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; selected: boolean; product: MallProductDTO; sku: MallSkuDTO; warehouse: PublicWarehouse; currentPrice: TWDAmount; lineTotal: TWDAmount; available: boolean; unavailableReason: string | null; unavailableCodes?: MallCartUnavailableCode[]; updatedAt: string }
 export interface MallCartDTO { items: MallCartItemDTO[]; subtotal: TWDAmount; currency: "TWD"; priceConfirmationToken?: string | null; priceConfirmationExpiresAt?: string | null }
 export interface MallCheckoutDTO { orderId: number; orderNo: string; amount: TWDAmount; currency: "TWD" }
 export interface MallOrderItemSnapshot { productName: string; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; unitPrice: TWDAmount; currency: "TWD"; warehouse: WarehouseSnapshot; recipient: RecipientSnapshot | null; member?: MallMemberSnapshot | null; warehousePricing?: MallPriceDTO | null; directPricing?: MallPriceDTO | null; pricing?: MallPriceDTO | null; invoice: InvoiceSnapshot }
 export interface MallOrderItemDTO { id: number; orderId: number; groupId: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; saleMode: SaleMode; warehouseId: number; leadTimeDays: number | null; batchKey: string; unitPrice: TWDAmount; lineTotal: TWDAmount; snapshot: MallOrderItemSnapshot; reservationReleasedAt: string | null; fulfilledAt: string | null; receivedBackAt: string | null; restockedAt: string | null; packageId: number | null; trackingNumber?: string | null; carrier?: string | null; progress?: MallItemProgressDTO | null; revision?: number | null }
-export interface MallPaymentDTO { id: number; orderId: number; groupId: number | null; quoteId: number | null; purpose: "BASE" | "EXTRA"; amount: TWDAmount; currency: "TWD"; status: MallPaymentStatus; proofUrl: string | null; bankLastFive: string | null; note: string | null; submittedAt: string | null; reviewedAt: string | null; reviewReason: string | null; createdAt: string; updatedAt: string }
+export interface MallPaymentDTO { id: number; orderId: number; groupId: number | null; quoteId: number | null; purpose: "BASE" | "EXTRA"; amount: TWDAmount; currency: "TWD"; status: MallPaymentStatus; proofUrl: string | null; bankLastFive: string | null; note: string | null; submittedAt: string | null; reviewedAt: string | null; reviewReason: string | null; createdAt: string; updatedAt: string; proofEventId?: number | null; proofReview?: PaymentProofReview; reviewProgress?: PaymentProofReview; operation?: PaymentOperation; orderRevision?: number }
 export interface MallExtraChargeQuoteDTO { id: number; orderId: number; groupId: number; revision: number; amount: TWDAmount; description: string; status: MallQuoteStatus; acceptedAt: string | null; createdAt: string }
 export interface MallFulfillmentGroupDTO { id: number; orderId: number; deliveryMode: DeliveryMode; warehouseId: number; saleMode: SaleMode; batchKey: string; warehouseSnapshot: WarehouseSnapshot; recipientSnapshot: RecipientSnapshot | null; status: MallFulfillmentStatus; extraChargeStatus: MallExtraChargeStatus; quoteRevision: number; revision?: number | null; progress?: MallItemProgressDTO["status"] | "MIXED" | null; trackingNumber: string | null; carrier: string | null; fulfilledAt: string | null; completedAt: string | null; items: MallOrderItemDTO[]; quotes: MallExtraChargeQuoteDTO[] }
 export interface MallReturnDTO { id: number; orderId: number; status: MallReturnStatus; reason: string; reviewReason: string | null; refundedAmount: TWDAmount | null; bankReference: string | null; refundedAt: string | null; requestedAt: string; reviewedAt: string | null; receivedAt: string | null }
@@ -156,7 +200,7 @@ export interface MallCancelDTO { success: true; orderId: number; outcome: "CANCE
 export interface MallInvoiceResultDTO { orderId: number; status: MallInvoiceStatus; invoiceNumber: string | null }
 export type MallInputs = { [K in keyof typeof mallInputs]: z.input<(typeof mallInputs)[K]> };
 export type MallAdminInputs = { [K in keyof typeof mallAdminInputs]: z.input<(typeof mallAdminInputs)[K]> };
-export interface MallOutputs { config: MallConfigDTO; listProducts: Paginated<MallProductDTO>; product: MallProductDTO; cart: MallCartDTO; addCart: MallCartDTO; updateCart: MallCartDTO; removeCart: MallCartDTO; checkout: MallCheckoutDTO; orders: Paginated<MallOrderSummaryDTO>; order: MallOrderDTO; paymentInfo: MallPaymentInfoDTO; submitPaymentProof: MallPaymentDTO; cancel: MallCancelDTO; acceptExtraCharge: MallFulfillmentGroupDTO; requestReturn: MallReturnDTO }
+export interface MallOutputs { wishlist: WishlistListDTO; wishlistEntry: WishlistItem | null; saveWishlist: WishlistItem; updateWishlist: WishlistItem; removeWishlist: WishlistRemoveDTO; config: MallConfigDTO; listProducts: Paginated<MallProductDTO>; product: MallProductDTO; cart: MallCartDTO; addCart: MallCartDTO; updateCart: MallCartDTO; removeCart: MallCartDTO; checkout: MallCheckoutDTO; orders: Paginated<MallOrderSummaryDTO>; order: MallOrderDTO; paymentInfo: MallPaymentInfoDTO; submitPaymentProof: MallPaymentDTO; cancel: MallCancelDTO; acceptExtraCharge: MallFulfillmentGroupDTO; requestReturn: MallReturnDTO }
 export interface MallAdminOutputs { promotions: MallPromotionDTO[]; savePromotion: MallPromotionDTO; previewBulk: MallBulkPreviewDTO; bulkUpdate: MallBulkResult; updateItemProgress: MallItemProgressResultDTO; products: Paginated<MallAdminProductDTO>; saveProduct: MallAdminProductDTO; setProductActive: MallAdminProductDTO; orders: Paginated<MallAdminOrderDTO>; order: MallAdminOrderDTO; pendingPaymentCount: { count: number }; reviewPayment: MallPaymentDTO; quoteExtraCharge: MallExtraChargeQuoteDTO; fulfill: MallFulfillmentGroupDTO; completeGroup: MallFulfillmentGroupDTO; reviewReturn: MallReturnDTO; recordRefund: MallReturnDTO; settings: MallSettingsDTO; saveSettings: MallSettingsDTO; issueInvoice: MallInvoiceResultDTO }
 export type MallAPI = { [K in keyof MallInputs]: (input: MallInputs[K]) => Promise<MallOutputs[K]> };
 export type MallAdminAPI = { [K in keyof MallAdminInputs]: (input: MallAdminInputs[K]) => Promise<MallAdminOutputs[K]> };

@@ -106,7 +106,7 @@ export function statusLabel(
   map: Record<string, { label: string }>,
   status: string
 ): string {
-  return map[status]?.label ?? status;
+  return map[status]?.label ?? "狀態待確認";
 }
 // ─── LINE Broadcast Status ───
 export const BROADCAST_STATUS_MAP: Record<string, { label: string; color: string }> = {

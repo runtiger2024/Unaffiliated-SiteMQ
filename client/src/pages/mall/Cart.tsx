@@ -1,4 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { RecoverableSection } from "@/components/RecoverableSection";
+import { ReadFreshness } from "@/components/OperationFeedback";
+import { failureKind } from "@/lib/operationFeedback";
+import { useCartChanges, expectedCartLine } from "./useCartChanges";
+import { CartChangeSummary, UnavailableItems } from "./WMFeatures";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -25,63 +31,79 @@ import {
   saleText,
 } from "./helpers";
 
-function CartContent() {
+export function CartContent() {
+  const scope = getWebSession();
+  const lock = useRef(false);
+  const [unknown, setUnknown] = useState(false);
   const utils = trpc.useUtils();
   const config = trpc.mall.config.useQuery();
   const cart = trpc.mall.cart.useQuery(undefined, {
     refetchOnWindowFocus: true,
     staleTime: 0,
   });
+  const changes = useCartChanges(JSON.stringify([scope.accountId,scope.epoch,"full-cart"]), cart.data);
   const [batchBusy, setBatchBusy] = useState(false);
   const update = trpc.mall.updateCart.useMutation({
-    onSuccess: data => utils.mall.cart.setData(undefined, data),
+    onSuccess: data => { if(isCurrentWebSession(scope)) utils.mall.cart.setData(undefined, data); },
   });
   const remove = trpc.mall.removeCart.useMutation({
-    onSuccess: data => utils.mall.cart.setData(undefined, data),
+    onSuccess: data => { if(isCurrentWebSession(scope)) utils.mall.cart.setData(undefined, data); },
   });
-  const busy = batchBusy || update.isPending || remove.isPending;
+  const busy = unknown || batchBusy || update.isPending || remove.isPending;
   const mutate = async (input: MallInputs["updateCart"]) => {
+    if(lock.current || busy || !isCurrentWebSession(scope)) return;
+    lock.current=true;
     try {
       await update.mutateAsync(input);
     } catch (e) {
-      toast.error(errorMessage(e, "購物車未能更新，請重新載入後再試。"));
+      if(!isCurrentWebSession(scope)) return;
+      setUnknown(true);
+      toast.error(errorMessage(e, "尚未確認修改結果，請先讀取購物車，勿重複送出。"));
       await cart.refetch();
-    }
+    } finally {lock.current=false;}
   };
   const deleteLines = async (ids: number[]) => {
+    if(lock.current||busy||!isCurrentWebSession(scope))return;
+    lock.current=true;
     if (
       !window.confirm(
         ids.length > 1 ? "要移除所有已勾選商品嗎？" : "要移除此商品嗎？"
       )
-    )
-      return;
+    ) {lock.current=false;return;}
     setBatchBusy(true);
     try {
-      for (let offset = 0; offset < ids.length; offset += 100)
+      for (let offset = 0; offset < ids.length; offset += 100) {
+        if(!isCurrentWebSession(scope))return;
         await remove.mutateAsync({ ids: ids.slice(offset, offset + 100) });
+      }
+      if(!isCurrentWebSession(scope))return;
       toast.success("已移除商品");
     } catch (e) {
-      toast.error(errorMessage(e, "移除未全部完成，請確認最新購物車。"));
+      if(isCurrentWebSession(scope)){setUnknown(true);toast.error(errorMessage(e, "移除未全部完成，請確認最新購物車。"));}
     } finally {
-      setBatchBusy(false);
-      await cart.refetch();
+      lock.current=false;
+      if(isCurrentWebSession(scope)){setBatchBusy(false);await cart.refetch();}
     }
   };
   const selectAll = async (selected: boolean) => {
+    if(lock.current||busy||!isCurrentWebSession(scope))return;
+    lock.current=true;
     setBatchBusy(true);
     try {
-      for (const item of cart.data?.items ?? [])
-        if (item.available && item.selected !== selected)
-          await update.mutateAsync({ id: item.id, selected });
+      for (const item of cart.data?.items ?? []) {
+        if(!isCurrentWebSession(scope))return;
+        if ((item.available || !selected) && item.selected !== selected)
+          await update.mutateAsync({ id: item.id, selected, expectedLine:expectedCartLine(item) });
+      }
     } catch (e) {
-      toast.error(errorMessage(e, "部分商品未能更新，請確認最新購物車。"));
+      if(isCurrentWebSession(scope)){setUnknown(true);toast.error(errorMessage(e, "部分商品未能更新，請確認最新購物車。"));}
     } finally {
-      setBatchBusy(false);
-      await cart.refetch();
+      lock.current=false;
+      if(isCurrentWebSession(scope)){setBatchBusy(false);await cart.refetch();}
     }
   };
   if (cart.isLoading || config.isLoading) return <Loading />;
-  if (cart.error) return <ErrorState retry={() => void cart.refetch()} />;
+  if (cart.error && !cart.data) return <ErrorState retry={() => void cart.refetch()} />;
   if (config.error) return <ErrorState retry={() => void config.refetch()} />;
   const data = cart.data;
   if (!data?.items.length)
@@ -101,6 +123,11 @@ function CartContent() {
         購物車與您的會員帳號同步；登入網站或 App
         都可接續選購。結帳時會再次確認價格與可售數量。
       </Notice>
+      <ReadFreshness lastFetchedAt={cart.dataUpdatedAt ? new Date(cart.dataUpdatedAt) : null} pending={cart.isFetching} failed={!!cart.error}/>
+      {cart.error && <RecoverableSection phase="refresh" hasConfirmedData={!!cart.data} failureKind={failureKind(cart.error)} onRetryRead={()=>cart.refetch()}><span/></RecoverableSection>}
+      {unknown && <Notice warning>尚未確認修改結果，請查看最新購物車，勿重複修改；其他品項保留。</Notice>}
+      <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
+      <UnavailableItems items={data.items} disabled={busy} onUpdated={()=>cart.refetch()}/>
       <div className="flex items-center justify-between gap-3">
         <p className="font-semibold">共 {data.items.length} 個品項</p>
         <Link
@@ -168,7 +195,7 @@ function CartContent() {
           <div className="mall-cart-desktop-cta">
             {busy ||
             cart.isFetching ||
-            chosen.length === 0 ||
+            chosen.length === 0 || data.items.some(i=>i.selected&&!i.available) ||
             !config.data?.enabled ? (
               <Button className="h-12 w-full" disabled>
                 目前無法結帳
@@ -215,7 +242,7 @@ function CartContent() {
         </div>
         {busy ||
         cart.isFetching ||
-        chosen.length === 0 ||
+        chosen.length === 0 || data.items.some(i=>i.selected&&!i.available) ||
         !config.data?.enabled ? (
           <Button className="h-12 px-5" disabled>
             無法結帳

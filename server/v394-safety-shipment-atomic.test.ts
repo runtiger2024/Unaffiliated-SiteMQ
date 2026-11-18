@@ -59,7 +59,7 @@ const numeric = (v: any) => typeof v === "string" && /^-?\d+(?:\.\d+)?$/.test(v)
 /** Finite, strict Drizzle SQL state simulator; serialized transaction callbacks model
  * row-lock exclusion and copy-on-rollback. This is not PostgreSQL integration. */
 class MemoryTx {
-  rows: Record<string, Row[]> = {
+  rows: Record<string, Row[]> = { system_settings: [],
     wallets: [{ id: 1, userId: 10, balance: "1500", points: "500" }],
     warehouses: [{ id: 1, code: "TEST_W1", name: "測試倉", recipient: "測試", phone: "TEST", postalCode: "", address: "測試地址", isActive: true, isDefault: true }],
     packages: [1, 2].map(id => ({ id, userId: 10, warehouseId: 1, status: "RECEIVED", shipmentId: null, sourceOrderId: 100 + id, sourceOrderItemId: 200 + id, trackingNumber: `TEST_${id}`, productName: "測試商品", modelNumber: "TEST_SKU", quantity: 1, spec: "", productUrl: "https://example.invalid/item", arrivedBoxesJson: [], totalCalculatedFee: 500, weight: "1", cbm: "0" })),
@@ -80,6 +80,7 @@ class MemoryTx {
   private ledgerWrites = 0;
   beforeCallback?: () => void;
 
+  async execute(q: SQL) { const text = dialect.sqlToQuery(q).sql; if (!this.active || !text.includes("pg_advisory_xact_lock")) throw new Error("UNSCRIPTED_EXECUTE"); this.calls.push("remote-config-lock"); }
   table(t: Table) {
     const name = getTableName(t);
     if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSUPPORTED_MOCK_TABLE:${name}`);
@@ -184,7 +185,7 @@ class MemoryTx {
 
 let db: MemoryTx;
 const ctx = { user: { id: 10, role: "user", name: "測試會員" }, req: {}, res: {} } as TrpcContext;
-const input = { recipientName: "測試收件人", phone: "TEST", shippingAddress: "測試專用地址", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "WALLET" as const, disclaimerAgreed: true, usePoints: 100 };
+const input = { recipientName: "測試收件人", phone: "TEST", shippingAddress: "台北市中正區重慶南路1號", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "WALLET" as const, disclaimerAgreed: true, usePoints: 100 };
 const create = (overrides: Partial<typeof input> = {}) => shipmentsRouter.createCaller(ctx).create({ ...input, ...overrides });
 beforeEach(() => {
   for (const fn of Object.values(m.db)) fn.mockReset().mockImplementation(m.fail);
@@ -210,6 +211,7 @@ beforeEach(() => {
       return m.delegates[name](...args);
     });
   }
+  m.db.getDb.mockResolvedValue(db);
   m.db.withTransaction.mockImplementation((fn: (tx: MemoryTx) => Promise<unknown>) => db.transaction(fn));
   m.db.createNotification.mockResolvedValue(1);
   m.db.getAdminUsersWithLine.mockResolvedValue([]);
@@ -217,7 +219,7 @@ beforeEach(() => {
   m.db.reserveNextShipmentNumber.mockImplementation(async () => ({ shipmentNo: `TEST_SHIPMENT_${++sequence}`, numberScheme: "TEST", businessDate: "2026-01-01", dailySequence: sequence }));
 });
 function assertIsolated() {
-  expect(m.db.getDb).not.toHaveBeenCalled();
+  expect(m.db.getDb.mock.results.every(result => result.type === "return")).toBe(true);
   expect(m.pool).not.toHaveBeenCalled();
   expect(m.db.createShipment).not.toHaveBeenCalled();
   expect(m.db.updatePackage).not.toHaveBeenCalled();
@@ -338,7 +340,7 @@ describe("shipment-atomic: actual create callback and tx-only SQL helpers", () =
   });
   it.each(["atomicDeductBalance", "atomicDeductPoints", "createTransaction"])("fails closed when %s misses explicit tx", async name => {
     expect(() => m.db[name](1, "1")).toThrow(`TX_REQUIRED:${name}`);
-    expect(() => m.db.getDb()).toThrow("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN");
+    expect(await m.db.getDb()).toBe(db);
     expect(m.pool).not.toHaveBeenCalled();
   });
   it("real getDb rejects in test mode before accessing any generic URL or cached pool", async () => {

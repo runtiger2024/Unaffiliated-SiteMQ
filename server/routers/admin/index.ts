@@ -24,11 +24,19 @@ import { packagesRouter } from "./packages";
 import { shipmentsRouter } from "./shipments";
 import { lineBroadcastRouter } from "./line";
 import { dataOpsRouter } from "./dataOps";
-import { financeRouter, updateSeaFinancePayment, autoInvoiceSeaFinancePayment } from "./finance";
-import { withSeaExpressFinancialTransaction } from "../../services/seaExpressFinancialGuard";
+import { financeRouter } from "./finance";
+import { adminReconciliationRouter } from "../adminReconciliation";
+import { warehouseExceptionsRouter } from "../warehouses";
+import { proofKeySchema } from "../../../shared/paymentProof";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 import { validateHomeAnnouncementSetting } from "../../services/homeAnnouncement";
+import { transferProofOperationSchema } from "../../../shared/paymentProof";
+import { transferProofOperation } from "../../services/transferProofOperations";
+import { lineLogInput, lineOutboxInput, listSafeLinePushLogs, listSafeLineOutbox } from "../../services/lineDiagnostics";
+import { readShipmentFreshness } from "../../services/shipmentFreshness";
+import { database } from "../../services/mallCore";
+import { enrichTransferReviews, readTransferReceipt, transferReceiptInput, claimUpdateReceipt, claimUpdateReceiptInput } from "../../services/v402CFReads";
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
   listAllTransactions, getTransactionById, updateTransaction, approveWalletTransaction,
@@ -36,8 +44,8 @@ import {
   getUserById, getUsersByIds, createNotification, createActivityLog,
   listInvoices, getInvoiceById, updateInvoice, createInvoice,
   createInvoiceAllowance, listInvoiceAllowances, getInvoiceStats,
-  listPayments, getPaymentById, updatePayment,
-  listBankTransfers, getBankTransferById, updateBankTransfer,
+  listPayments, getPaymentById,
+  listBankTransfers, getBankTransferById,
   listAllReferralRewards, updateReferralReward,
   getReferralNetwork, getUserReferrerInfo, getReferredByUser,
   getShipmentById,
@@ -48,7 +56,6 @@ import {
   listServiceItems, upsertServiceItem, deleteServiceItem,
   listAllFurnitureOrders, getFurnitureOrderById, updateFurnitureOrder,
   listActivityLogs,
-  listLinePushLogs,
   listAllNotes, deleteNote, updateNote, getNoteById,
   listLinePushTemplates, upsertLinePushTemplate, deleteLinePushTemplate,
 } from "../../db";
@@ -69,6 +76,27 @@ import {
 
 export { SHIPMENT_STATUS_MESSAGES, SHIPMENT_STATUS_LABELS, FURNITURE_STATUS_LABELS, DEFAULT_DISCLAIMER_CLAUSES };
 
+// Preserve the exact original permission path when delegating to frozen procedures.
+const originalShipmentCaller = router({ admin: router({ shipments: shipmentsRouter }) });
+const cfShipmentsRouter = router({
+  ...shipmentsRouter._def.record,
+  list: adminProcedure.input(z.object({ page:z.number().min(1).default(1), limit:z.number().min(1).max(100).default(20), status:z.string().optional(), search:z.string().optional(), hasProof:z.boolean().optional(), onlinePayment:z.boolean().optional(), sort:z.enum(["created_desc","waiting_oldest"]).default("created_desc") }).strict())
+    .query(async ({ctx,input}) => {
+      const result = await originalShipmentCaller.createCaller(ctx).admin.shipments.list(input);
+      const fresh = await readShipmentFreshness(await database(), result.data);
+      return { ...result, data:fresh.data, dataReadAt:fresh.dataReadAt };
+    }),
+  getById: adminProcedure.input(z.object({id:z.number().int().positive()}).strict())
+    .query(async ({ctx,input}) => {
+      const row = await originalShipmentCaller.createCaller(ctx).admin.shipments.getById(input);
+      return (await readShipmentFreshness(await database(), [row])).data[0];
+    }),
+  reject: adminProcedure.input(z.object({id:z.number().int().positive(),returnReason:z.string().min(1),publicReasonCode:z.literal("REVIEW_RETURNED").optional()}).strict())
+    .mutation(({ctx,input}) => originalShipmentCaller.createCaller(ctx).admin.shipments.reject(input)),
+  batchCancel: adminProcedure.input(z.object({ids:z.array(z.number()).min(1).max(50),reason:z.string().trim().min(1).max(500),publicReasonCode:z.literal("CUSTOMER_REQUEST_CANCEL").optional()}).strict())
+    .mutation(({ctx,input}) => originalShipmentCaller.createCaller(ctx).admin.shipments.batchCancel(input)),
+});
+
 export const adminRouter = router({
   // ─── Dashboard ───
   dashboard: adminProcedure.query(() => getAdminDashboardStats()),
@@ -76,9 +104,11 @@ export const adminRouter = router({
 
   // ─── User / Package / Shipment sub-routers ───
   users: usersRouter,
-  packages: packagesRouter,
-  shipments: shipmentsRouter,
+  packages: router({ ...packagesRouter._def.record, updateReceipt:adminProcedure.input(claimUpdateReceiptInput).query(({ctx,input})=>claimUpdateReceipt(ctx.user.id,input)) }),
+  shipments: cfShipmentsRouter,
   dataOps: dataOpsRouter,
+  reconciliation: adminReconciliationRouter,
+  warehouseExceptions: warehouseExceptionsRouter,
 
   // ─── Transactions ───
   transactions: router({
@@ -291,90 +321,33 @@ export const adminRouter = router({
     list: adminProcedure.input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })).query(({ input }) => listPayments(input)),
     getById: adminProcedure.input(z.object({ id: z.number() })).query(({ input }) => getPaymentById(input.id)),
     updateStatus: adminProcedure
-      .input(z.object({ id: z.number(), status: z.enum(["pending", "paid", "failed", "refunded", "expired"]) }))
+      .input(z.object({ id: z.number(), status: z.enum(["pending", "paid", "failed", "refunded", "expired"]), operationKey: proofKeySchema.optional(), expectedRevision: z.number().int().positive().optional(), expectedProofEventId: z.number().int().positive().nullable().optional() }))
       .mutation(async ({ input, ctx }) => {
-        // Routing only. The shared helper locks and revalidates the V398 row
-        // before any write, including paid replays; legacy remains below.
-        const routingPayment = await getPaymentById(input.id);
-        if (routingPayment) {
-          const sea = await updateSeaFinancePayment(routingPayment,
-            { role: "STAFF", id: ctx.user.id, userId: routingPayment.userId }, input.status);
-          if (sea.handled) {
-            if (input.status === "paid" && !sea.value.replayed)
-              autoInvoiceSeaFinancePayment(sea.value.payment, "MANUAL").catch(err => logger.error("AutoInvoice", "海快核款開立失敗", err));
-            return { success: true, ...(sea.value.replayed ? { skipped: true } : {}) };
-          }
-        }
-        await updatePayment(input.id, { status: input.status as any });
-        await createActivityLog({ action: "UPDATE_PAYMENT_STATUS", targetId: String(input.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
-        return { success: true };
+        // This legacy generic status endpoint has no immutable subject/proof CAS contract.
+        // No write, automatic invoice, provider or wallet fallback is allowed here.
+        throw new TRPCError({code:"PRECONDITION_FAILED",message:"付款狀態不可由此入口修改；集運請使用集運憑證核對入口，銀行轉帳請使用轉帳核對入口"});
       }),
   }),
 
   // ─── Bank Transfers ───
   transfers: router({
-    list: adminProcedure.input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), search: z.string().optional() })).query(({ input }) => listBankTransfers(input)),
-    getById: adminProcedure.input(z.object({ id: z.number() })).query(({ input }) => getBankTransferById(input.id)),
+    list: adminProcedure.input(z.object({ page: z.number().int().min(1).default(1), limit: z.number().int().min(1).max(100).default(20), status: z.string().optional(), search: z.string().optional(), sort: z.enum(["created_desc", "waiting_oldest"]).optional() }).strict()).query(async ({ input }) => { const result=await listBankTransfers(input); return {...result,data:await enrichTransferReviews(result.data)}; }),
+    getById: adminProcedure.input(z.object({ id: z.number().int().positive() }).strict()).query(async ({ input }) => { const row=await getBankTransferById(input.id);if(!row)throw new TRPCError({code:"NOT_FOUND"});return (await enrichTransferReviews([row]))[0]; }),
+    transferReceipt: adminProcedure.input(transferReceiptInput).query(({ctx,input})=>readTransferReceipt(ctx.user.id,input)),
     approve: adminProcedure
-      .input(z.object({ id: z.number() }))
-      .mutation(async ({ input, ctx }) => {
-        const transfer = await getBankTransferById(input.id);
-        if (!transfer) throw new TRPCError({ code: "NOT_FOUND" });
-        if (transfer.paymentId) {
-          const routingPayment = await getPaymentById(transfer.paymentId);
-          if (routingPayment) {
-            const sea = await updateSeaFinancePayment(routingPayment,
-              { role: "STAFF", id: ctx.user.id, userId: transfer.userId }, "paid", transfer);
-            if (sea.handled) {
-              if (!sea.value.replayed)
-                autoInvoiceSeaFinancePayment(sea.value.payment, "BANK_TRANSFER").catch(err => logger.error("AutoInvoice", "海快轉帳核款開立失敗", err));
-              return { success: true, ...(sea.value.replayed ? { message: "該轉帳已經核准過" } : {}) };
-            }
-          }
-        }
-        if (transfer.status === "approved") return { success: true, message: "該轉帳已經核准過" };
-        if (transfer.status === "rejected") throw new TRPCError({ code: "BAD_REQUEST", message: "該轉帳已被拒絕，無法核准" });
-        await updateBankTransfer(input.id, { status: "approved" });
-        if (transfer.paymentId) {
-          await updatePayment(transfer.paymentId, { status: "paid" as any, paymentDate: new Date() });
-          const payment = await getPaymentById(transfer.paymentId);
-          if (payment?.relatedType === "wallet_topup" && payment.userId) {
-            const wallet = await getOrCreateWallet(payment.userId);
-            await atomicAddBalance(wallet.id, String(payment.amount));
-            autoIssueTopupInvoice({ userId: payment.userId, amount: Math.abs(Number(payment.amount)), orderId: `TOPUP-TRANSFER-${input.id}` }).catch(err => logger.error("AutoInvoice", "TOPUP TRANSFER 自動開立失敗", err));
-          } else if (payment?.relatedType === "shipment" && payment.userId && payment.relatedId) {
-            const shipment = await getShipmentById(payment.relatedId);
-            if (shipment) {
-              autoIssueShipmentInvoice({ userId: payment.userId, shipmentId: shipment.id, shipmentNo: shipment.shipmentNo ?? "", amount: Math.abs(Number(payment.amount)), paymentMethod: "BANK_TRANSFER" }).catch(err => logger.error("AutoInvoice", "SHIPMENT TRANSFER 自動開立失敗", err));
-            }
-          }
-        }
-        await createActivityLog({ action: "APPROVE_TRANSFER", targetId: String(input.id), details: `amount:${transfer.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
-        return { success: true };
-      }),
+      .input(transferProofOperationSchema.omit({proofUrl:true,reasonCode:true,customerReason:true}))
+      .mutation(({ input, ctx }) => transferProofOperation(input,{id:ctx.user.id,role:"STAFF"},"APPROVED")),
     reject: adminProcedure
-      .input(z.object({ id: z.number(), reason: z.string() }))
-      .mutation(async ({ input, ctx }) => {
-        const routingTransfer = await getBankTransferById(input.id);
-        if (routingTransfer?.paymentId) {
-          const routingPayment = await getPaymentById(routingTransfer.paymentId);
-          if (routingPayment) await withSeaExpressFinancialTransaction(
-            { relatedType: routingPayment.relatedType, relatedId: routingPayment.relatedId },
-            { role: "STAFF", id: ctx.user.id, userId: routingTransfer.userId },
-            async () => { throw new TRPCError({ code: "PRECONDITION_FAILED", message: "SEA_FINANCE_CONTROLLED_TRANSFER_REQUIRED" }); },
-          );
-        }
-        await updateBankTransfer(input.id, { status: "rejected" as any, rejectReason: input.reason });
-        await createActivityLog({ action: "REJECT_TRANSFER", targetId: String(input.id), details: input.reason, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
-        return { success: true };
-      }),
+      .input(transferProofOperationSchema.omit({proofUrl:true}).required({reasonCode:true,customerReason:true}))
+      .mutation(({ input, ctx }) => transferProofOperation(input,{id:ctx.user.id,role:"STAFF"},"REJECTED")),
   }),
 
   // ─── LINE Push Logs ───
   linePushLogs: router({
     list: adminProcedure
-      .input(z.object({ page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(50), status: z.string().optional(), event: z.string().optional() }))
-      .query(({ input }) => listLinePushLogs(input)),
+      .input(lineLogInput)
+      .query(({ input }) => listSafeLinePushLogs(input)),
+    outbox: adminProcedure.input(lineOutboxInput).query(({input})=>listSafeLineOutbox(input)),
   }),
 
   // ─── Referrals ───

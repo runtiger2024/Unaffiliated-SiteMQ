@@ -98,6 +98,8 @@
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    font-size: 1rem;
+    line-height: 1.5;
   }
   ::selection { background: oklch(0.88 0.07 268); color: oklch(0.25 0.04 268); }
   button:not(:disabled),
@@ -156,6 +158,23 @@
     transform: translateY(-1px);
     border-color: oklch(0.485 0.195 269 / 0.35);
     box-shadow: 0 14px 30px oklch(0.3 0.06 263 / 0.12);
+  }
+
+  [data-slot="button"] {
+    min-width: 44px;
+    min-height: 44px;
+    height: auto;
+    font-size: max(0.875rem, 14px);
+    line-height: 1.5;
+  }
+
+  @media (pointer: coarse) {
+    [data-slot="button"] { min-width: 48px; min-height: 48px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-slot="button"], .piggy-interactive { transition: none; }
+    .piggy-interactive:hover { transform: none; }
   }
 
   @media (min-width: 640px) {

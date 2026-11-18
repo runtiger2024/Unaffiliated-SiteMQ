@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { TrpcContext } from "./_core/context";
 const m = vi.hoisted(() => ({
-  getPackagesByIds: vi.fn(), getPackageById: vi.fn(), getSettingByKey: vi.fn(),
+  getDb: vi.fn(), getPackagesByIds: vi.fn(), getPackageById: vi.fn(), getSettingByKey: vi.fn(),
   getUserById: vi.fn(), getMemberLevelByCode: vi.fn(), getOrCreateWallet: vi.fn(),
   createPackagesWithWarehouse: vi.fn(), getWarehouseById: vi.fn(),
   lockShipmentWarehousePackages: vi.fn(), withTransaction: vi.fn(),
@@ -24,12 +24,13 @@ import { packagesRouter } from "./routers/packages";
 import { shipmentsRouter } from "./routers/shipments";
 import { warehouseRouter } from "./routers/warehouse";
 import { getTableName } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { DEFAULT_RATE_CONFIG } from "./services/pricing";
 const now = new Date("2026-01-01T00:00:00.000Z");
 const warehouse = { id: 1, code: "TEST_ONE", name: "測試倉", recipient: "測試", phone: "TEST", postalCode: "", address: "測試專用地址", isActive: true, isDefault: true, revision: 1, createdAt: now, updatedAt: now };
-const packageRow = { id: 1, userId: 10, warehouseId: 1, trackingNumber: "TEST_1", productName: "測試品", status: "RECEIVED", shipmentId: null, sourceOrderId: null, sourceOrderItemId: null, productImages: ["https://example.invalid/test.jpg"], arrivedBoxesJson: [{ length: 10, width: 10, height: 10, weight: 1, type: "general" }], totalCalculatedFee: 0 };
+const packageRow = { updatedAt: now, claimInfoRevision: 0, id: 1, userId: 10, warehouseId: 1, trackingNumber: "TEST_1", productName: "測試品", status: "RECEIVED", shipmentId: null, sourceOrderId: null, sourceOrderItemId: null, productImages: ["https://example.invalid/test.jpg"], arrivedBoxesJson: [{ length: 10, width: 10, height: 10, weight: 1, type: "general" }], totalCalculatedFee: 0 };
 const context = { user: { id: 10, role: "user", name: "測試會員" }, req: {}, res: {} } as TrpcContext;
-const createInput = { recipientName: "測試收件人", phone: "TEST", shippingAddress: "測試專用地址", idNumber: "TEST", packageIds: [1], paymentMethod: "TRANSFER" as const, disclaimerAgreed: true };
+const createInput = { recipientName: "測試收件人", phone: "TEST", shippingAddress: "台北市中正區重慶南路1號", idNumber: "TEST", packageIds: [1], paymentMethod: "TRANSFER" as const, disclaimerAgreed: true };
 let txCalls: Array<{ table: string; data: Record<string, unknown> | Record<string, unknown>[] }>;
 beforeEach(() => {
   vi.clearAllMocks();
@@ -45,37 +46,41 @@ beforeEach(() => {
   m.getAdminUsersWithLine.mockResolvedValue([]);
   m.listServiceItems.mockResolvedValue([]);
   m.getUserPermissions.mockResolvedValue(["warehouse_scan"]);
+  m.createNotification.mockResolvedValue(undefined);
+  m.createPayment.mockResolvedValue(undefined);
   m.updatePackageAtWarehouse.mockResolvedValue({ pkg: packageRow, warehouseId: 1 });
   m.createPackagesWithWarehouse.mockResolvedValue([100, 101]);
   m.reserveNextShipmentNumber.mockResolvedValue({ shipmentNo: "TEST_SHIPMENT", numberScheme: "TEST", businessDate: "2026-01-01", dailySequence: 1 });
   const tx = {
+    execute: async (q: import("drizzle-orm").SQL) => { if (!new PgDialect().sqlToQuery(q).sql.includes("pg_advisory_xact_lock")) throw new Error("UNSCRIPTED_EXECUTE"); },
     select: () => {
       let tableName = "";
-      const chain = { from: (table: Parameters<typeof getTableName>[0]) => { tableName = getTableName(table); if (tableName !== "packages") throw new Error("UNCONFIGURED_SOURCE_TABLE:" + tableName); return chain; }, where: () => chain, limit: () => chain, for: () => chain, then: (resolve: (rows: unknown[]) => unknown, reject: (error: unknown) => unknown) => m.getPackageById(1).then((row: unknown) => resolve([row]), reject) };
+      const chain = { from: (table: Parameters<typeof getTableName>[0]) => { tableName = getTableName(table); if (!["packages", "system_settings", "operation_receipts"].includes(tableName)) throw new Error("UNCONFIGURED_SOURCE_TABLE:" + tableName); return chain; }, where: () => chain, limit: () => chain, for: () => chain, then: (resolve: (rows: unknown[]) => unknown, reject: (error: unknown) => unknown) => tableName === "packages" ? m.getPackageById(1).then((row: unknown) => resolve([row]), reject) : Promise.resolve([]).then(resolve,reject) };
       return chain;
     },
     insert: (table: Parameters<typeof getTableName>[0]) => ({ values: (data: Record<string, unknown>) => {
       txCalls.push({ table: getTableName(table), data });
       return { returning: async () => [{ id: 77 }], then: (resolve: (value: unknown) => unknown) => Promise.resolve(undefined).then(resolve) };
     } }),
-    update: (table: Parameters<typeof getTableName>[0]) => ({ set: (data: Record<string, unknown>) => ({ where: async () => { txCalls.push({ table: getTableName(table), data }); } }) }),
+    update: (table: Parameters<typeof getTableName>[0]) => ({ set: (data: Record<string, unknown>) => ({ where: () => { const apply=()=>{txCalls.push({table:getTableName(table),data});return [{id:1}];}; return { returning: async()=>apply(),then:(resolve:any,reject:any)=>Promise.resolve().then(apply).then(resolve,reject) }; } }) }),
   };
+  m.getDb.mockResolvedValue(tx);
   m.withTransaction.mockImplementation((fn) => fn(tx));
 });
 
 describe("member package router warehouse request fields", () => {
   it("passes explicit warehouseId to DB-backed prealert service while retaining PENDING", async () => {
-    const result = await packagesRouter.createCaller(context).create({ trackingNumber: "TEST", warehouseId: 2, productImages: ["https://example.invalid/test.jpg"] });
+    const result = await packagesRouter.createCaller(context).create({ operationKey: "RBB_CREATE_1", trackingNumber: "TEST", warehouseId: 2, productImages: ["https://example.invalid/test.jpg"] });
     expect(result.id).toBe(100);
     expect(m.createPackagesWithWarehouse.mock.calls[0][0][0]).toMatchObject({ warehouseId: 2, userId: 10, status: "PENDING" });
   });
   it("passes batch per-package warehouse selection, not an inferred common default", async () => {
-    await packagesRouter.createCaller(context).batchCreate({ packages: [{ warehouseId: 1, productImages: ["https://example.invalid/one.jpg"] }, { warehouseId: 2, productImages: ["https://example.invalid/two.jpg"] }] });
+    await packagesRouter.createCaller(context).batchCreate({ operationKey: "RBB_BATCH_1", packages: [{ warehouseId: 1, productImages: ["https://example.invalid/one.jpg"] }, { warehouseId: 2, productImages: ["https://example.invalid/two.jpg"] }] });
     expect(m.createPackagesWithWarehouse.mock.calls[0][0].map((row: { warehouseId: number }) => row.warehouseId)).toEqual([1, 2]);
   });
   it("does not swallow actionable warehouse selection errors", async () => {
     m.createPackagesWithWarehouse.mockRejectedValue(new Error("請先選擇實際作業倉庫"));
-    await expect(packagesRouter.createCaller(context).create({ productImages: ["https://example.invalid/test.jpg"] })).rejects.toThrow("選擇實際作業倉庫");
+    await expect(packagesRouter.createCaller(context).create({ operationKey: "RBB_CREATE_1", productImages: ["https://example.invalid/test.jpg"] })).rejects.toThrow("選擇實際作業倉庫");
   });
   it("validation rejects non-positive warehouse IDs before service", async () => {
     await expect(packagesRouter.createCaller(context).create({ warehouseId: 0, productImages: ["https://example.invalid/test.jpg"] })).rejects.toMatchObject({ code: "BAD_REQUEST" });
@@ -83,7 +88,7 @@ describe("member package router warehouse request fields", () => {
   });
   it("existing member package modifications do not silently rebind warehouse", async () => {
     m.getPackageById.mockResolvedValue({ ...packageRow, status: "PENDING" });
-    await packagesRouter.createCaller(context).update({ id: 1, productName: "修改商品" });
+    await packagesRouter.createCaller(context).update({ operationKey: "RBB_UPDATE_1", expectedUpdatedAt: now.toISOString(), id: 1, productName: "修改商品" });
     const update = txCalls.find(call => call.table === "packages")!.data;
     expect(update).toMatchObject({ productName: "修改商品" });
     expect(update).not.toHaveProperty("warehouseId");

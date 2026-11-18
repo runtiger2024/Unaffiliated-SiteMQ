@@ -1,62 +1,28 @@
-import { cn } from "@/lib/utils";
-import { AlertTriangle, RotateCcw } from "lucide-react";
-import { Component, ReactNode } from "react";
-
-interface Props {
-  children: ReactNode;
-}
-
-interface State {
-  hasError: boolean;
-  error: Error | null;
-}
-
-class ErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false, error: null };
-  }
-
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
-  }
-
+import { Component, type ReactNode } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { Button } from './ui/button';
+import { SupportSummary } from './SupportSummary';
+export interface ErrorBoundaryProps { children: ReactNode; resetKey?: unknown; onReset?: () => void; fallbackMode?: 'global' | 'section'; onContact?: () => void }
+interface State { hasError: boolean }
+class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
+  state: State = { hasError: false };
+  static getDerivedStateFromError(): State { return { hasError: true }; }
+  componentDidUpdate(previous: ErrorBoundaryProps) { if (this.state.hasError && previous.resetKey !== this.props.resetKey) this.setState({ hasError: false }); }
+  reset = () => { this.props.onReset?.(); this.setState({ hasError: false }); };
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="flex items-center justify-center min-h-screen p-8 bg-background">
-          <div className="flex flex-col items-center w-full max-w-2xl p-8">
-            <AlertTriangle
-              size={48}
-              className="text-destructive mb-6 flex-shrink-0"
-            />
-
-            <h2 className="text-xl mb-4">An unexpected error occurred.</h2>
-
-            <div className="p-4 w-full rounded bg-muted overflow-auto mb-6">
-              <pre className="text-sm text-muted-foreground whitespace-break-spaces">
-                {this.state.error?.stack}
-              </pre>
-            </div>
-
-            <button
-              onClick={() => window.location.reload()}
-              className={cn(
-                "flex items-center gap-2 px-4 py-2 rounded-lg",
-                "bg-primary text-primary-foreground",
-                "hover:opacity-90 cursor-pointer"
-              )}
-            >
-              <RotateCcw size={16} />
-              Reload Page
-            </button>
-          </div>
+    if (!this.state.hasError) return this.props.children;
+    const section = this.props.fallbackMode === 'section';
+    return <section role="alert" className={`${section ? '' : 'min-h-screen'} flex items-center justify-center bg-background p-6 text-sm leading-6`}>
+      <div className="w-full max-w-xl space-y-4"><AlertTriangle className="text-destructive" aria-hidden="true" />
+        <h2 className="text-xl font-semibold">{section ? '這個區塊暫時無法顯示' : '畫面暫時無法顯示'}</h2>
+        <p>{section ? '您仍可使用其他區塊，或重新讀取這項資料。' : '請返回首頁或重新開啟頁面；尚未保存的內容可能需要重新填寫。'}</p>
+        <div className="flex flex-wrap gap-2">{section ? <Button onClick={this.reset}>重新顯示區塊</Button> : <><Button onClick={() => window.location.reload()}>重新開啟頁面</Button><Button asChild variant="outline"><a href="/">返回首頁</a></Button></>}
+          <Button asChild variant="outline"><a href="https://lin.ee/Z7Tv87f" target="_blank" rel="noopener noreferrer">開啟 LINE 客服</a></Button>
+          {this.props.onContact && <Button variant="outline" onClick={this.props.onContact}>聯絡客服</Button>}
         </div>
-      );
-    }
-
-    return this.props.children;
+        {!section && <SupportSummary screenLabel="畫面操作" />}
+      </div>
+    </section>;
   }
 }
-
 export default ErrorBoundary;

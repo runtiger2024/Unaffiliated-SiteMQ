@@ -1,3 +1,6 @@
+import { useWACurrent } from "./v402WA/core";
+import { WAPageScope } from "./v402WA/PageScope";
+import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
 import { useState } from "react";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -14,11 +17,12 @@ import { LegacyWarehouseAssignment } from "@/components/LegacyWarehouseAssignmen
 export default function AdminWarehouses() {
   return (
     <AdminDashboardLayout>
-      <AdminWarehousesContent />
+      <WAPageScope><AdminWarehousesContent /></WAPageScope>
     </AdminDashboardLayout>
   );
 }
 export function AdminWarehousesContent() {
+  const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
   const query = trpc.warehouses.adminList.useQuery();
   const [editor, setEditor] = useState<WarehouseSaveInput | null>(null);
@@ -32,28 +36,28 @@ export function AdminWarehousesContent() {
     await utils.mallAdmin.products.invalidate();
   };
   const save = trpc.warehouses.save.useMutation({
-    onSuccess: async () => {
+    onSuccess: async () => { if (!waCurrent()) return;
       toast.success("倉庫已儲存");
       setEditor(null);
       await refresh();
     },
-    onError: error => toast.error(error.message),
+    onError: error => { if (waCurrent()) toast.error(error.message); },
   });
   const active = trpc.warehouses.setActive.useMutation({
-    onSuccess: async () => {
+    onSuccess: async () => { if (!waCurrent()) return;
       toast.success("倉庫狀態已更新");
       setConfirm(null);
       await refresh();
     },
-    onError: error => toast.error(error.message),
+    onError: error => { if (waCurrent()) toast.error(error.message); },
   });
   const defaultMutation = trpc.warehouses.setDefault.useMutation({
-    onSuccess: async () => {
+    onSuccess: async () => { if (!waCurrent()) return;
       toast.success("預設倉庫已更新");
       setConfirm(null);
       await refresh();
     },
-    onError: error => toast.error(error.message),
+    onError: error => { if (waCurrent()) toast.error(error.message); },
   });
   const busy = save.isPending || active.isPending || defaultMutation.isPending;
   const patch = (value: Partial<WarehouseSaveInput>) =>
@@ -82,6 +86,7 @@ export function AdminWarehousesContent() {
           新增倉庫
         </Button>
       </header>
+      <WarehouseExceptionPanel/>
       <Info title="操作提醒">
         <p>
           切換預設倉庫不會更改已成立訂單與包裹的歷史收件快照。預設倉、仍有庫存／預留、上架商品或未完成作業者不得強制停用；伺服器會在儲存時重新檢查。停用僅隱藏新選倉目錄，不刪除歷史主檔或快照，不自動替換已選倉。

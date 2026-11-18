@@ -1,3 +1,4 @@
+import { rbfAdvisoryLock, rbfRemoteSelection, rbfProofConditions, rbfShipmentCaller } from "./RBF-recovery-helper";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -47,7 +48,7 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded SQL fake for these actual helpers only, rollback-copy and serialized row locks.
  * A fluent adapter is cast only at the mock boundary; unsupported SQL/tables fail closed. */
 class MemoryTx {
-  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [] };
+  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], payment_proof_events: [], system_settings: [], bank_transfers: [] };
   calls: string[] = [];
   active = false;
   failAt: string | null = null;
@@ -68,10 +69,11 @@ class MemoryTx {
       const isNull = /^"[^"]+"\."([^"]+)" is null$/i.exec(clause);
       if (isNull) return row[isNull[1]] === null;
       const includes = /^"[^"]+"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
-      if (includes) return includes[2].split(",").some(part => { const parameter = /^\s*\$(\d+)\s*$/.exec(part); if (!parameter) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1]]) === normalize(query.params[Number(parameter[1]) - 1]); });
+      if (includes) return includes[2].split(",").some(part => { const parameter = /^\s*\$(\d+)\s*$/.exec(part); if (!parameter) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1] === "settingKey" ? "key" : includes[1]]) === normalize(query.params[Number(parameter[1]) - 1]); });
       throw new Error(`UNSUPPORTED_SQL:${clause}`);
     });
   }
+  execute(statement: SQL) { return Promise.resolve(rbfAdvisoryLock(dialect.sqlToQuery(statement), this.active, this.calls)); }
   select(projection?: Row) {
     let name = "", condition: SQL | undefined, limit: number | undefined;
     const chain = {
@@ -129,9 +131,9 @@ let settings: Record<string, unknown>;
 const root = router({ shipments: shipmentsRouter, admin: router({ shipments: adminShipmentsRouter }) });
 function caller(admin = false) {
   const ctx = { user: { id: admin ? 90 : 10, role: admin ? "admin" : "user", email: null } as TrpcContext["user"], req: { headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext;
-  return root.createCaller(ctx);
+  return rbfShipmentCaller(root.createCaller(ctx), () => memory.rows);
 }
-const input = { recipientName: "TEST", phone: "TEST", shippingAddress: "TEST", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "TRANSFER" as const, disclaimerAgreed: true };
+const input = { recipientName: "TEST", phone: "TEST", shippingAddress: "臺北市中正區忠孝西路一段1號", idNumber: "TEST", packageIds: [1, 2], warehouseId: 1, paymentMethod: "TRANSFER" as const, disclaimerAgreed: true, remoteSelection: rbfRemoteSelection(0) };
 function unit(weight = 8, references = [{ packageId: 1, sourceBoxNumber: 1 }, { packageId: 2, sourceBoxNumber: 1 }], extra: Partial<FinalShipmentPackedUnit> = {}): FinalShipmentPackedUnit {
   return { id: "A", packingUnit: "final_packed_unit", measurementStatus: "measured", length: 30, width: 30, height: 30, weight, sources: references, ...extra };
 }
@@ -171,7 +173,7 @@ function assertNoProviderOrDebit() {
 
 describe("V398 actual shipment preview/create and trusted warehouse final packing", () => {
   it("source-only preview stays pending with no fabricated final volume or zero price", async () => {
-    const result = await caller().shipments.preview({ packageIds: [1, 2], warehouseId: 1, deliveryLocationRate: 1800 });
+    const result = await caller().shipments.preview({ packageIds: [1, 2], warehouseId: 1, deliveryLocationRate: 1800, remoteSelection: rbfRemoteSelection(1800) });
     expect(result).toMatchObject({ totalCost: null, totalCbm: null, totalActualWeight: null, totalVolumetricCai: null, requiresFinalPackingMeasurement: true, measurementStatus: "packing_required" });
     expect(result.breakdown.packages).toHaveLength(2); expect(memory.rows.shipments).toHaveLength(0); assertNoProviderOrDebit();
   });
@@ -213,7 +215,7 @@ describe("V398 actual shipment preview/create and trusted warehouse final packin
     await expect(confirm(units)).rejects.toMatchObject({ code: "BAD_REQUEST" }); expect(memory.rows).toEqual(before);
   });
   it("volumetric max and remote fee use actual final outer box, not source volume", async () => {
-    await caller().shipments.create({ ...input, deliveryLocationRate: 1800 });
+    await caller().shipments.create({ ...input, deliveryLocationRate: 1800, remoteSelection: rbfRemoteSelection(1800) });
     const result = await confirm([unit(8, undefined, { length: 60, width: 60, height: 60 })]);
     expect(result.breakdown.packages[0]).toMatchObject({ chargeableWeight: 24, freight: 1248, deliveryFee: 100, chargeableBasis: "volumetric_weight" });
     expect(result.breakdown).toMatchObject({ totalVolumeCbm: 0.216, remoteFee: 389 }); expect(result.totalCost).toBe(1737);

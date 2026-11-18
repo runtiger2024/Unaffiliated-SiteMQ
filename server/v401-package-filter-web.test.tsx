@@ -1,3 +1,4 @@
+import { createRWFRequire, RWFSourceHooks } from "./RWFH-test-helper";
 import React, { act, createElement } from "react";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
@@ -46,9 +47,10 @@ vi.stubGlobal("window", window); vi.stubGlobal("document", document); vi.stubGlo
 
 
 function load(path: string, imports: Record<string, unknown>) {
+  const sourceRequire = createRWFRequire(imports, { window, document });
   const module = { exports: {} as any };
   const output = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React } }).outputText;
-  runInNewContext(output, { module, exports: module.exports, React, Date, URL, console, window, document, Set, Map, process: { env: {} }, fetch: () => { throw new Error("V401_PACKAGE_NETWORK_FORBIDDEN"); }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; throw new Error(`V401_PACKAGE_UNMOCKED_IMPORT:${id}`); } });
+  runInNewContext(output, { module, exports: module.exports, React, Date, URL, console, window, document, Set, Map, process: { env: {} }, fetch: () => { throw new Error("V401_PACKAGE_NETWORK_FORBIDDEN"); }, require: (id: string) => { if (Object.hasOwn(imports, id)) return imports[id]; return sourceRequire(id); } });
   return module.exports;
 }
 const mounted: any[] = [];
@@ -70,7 +72,7 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import * as filter from "../client/src/lib/packageQuickFilter";
 import { PACKAGE_STATUS_MAP } from "../client/src/lib/statusMaps";
 const path = "/home/ubuntu/piggy-code-review/client/src/pages/dashboard/Packages.tsx";
-const makeRow = (id: number, status = "RECEIVED", shipmentId: number | null = null) => ({ id, status, shipmentId, trackingNumber: `PKG-${id}`, productName: `PACKAGE-${id}`, sourceOrderId: null, sourceOrderItemId: null, createdAt: new Date(), quantity: 1 });
+const makeRow = (id: number, status = "RECEIVED", shipmentId: number | null = null) => ({ id, userId: 11, status, shipmentId, trackingNumber: `PKG-${id}`, productName: `PACKAGE-${id}`, sourceOrderId: null, sourceOrderItemId: null, createdAt: new Date(), quantity: 1 });
 function deferred<T>() { let resolve!: (value: T) => void, reject!: (error: Error) => void; const promise = new Promise<T>((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
 const clients: QueryClient[] = [];
 afterEach(() => { clients.splice(0).forEach(client => client.clear()); });
@@ -112,6 +114,12 @@ function fixture() {
     "@/lib/statusMaps": { PACKAGE_STATUS_MAP }, "@/lib/format": { formatDate: () => "", formatDateShort: () => "", formatCurrency: () => "" },
     "@/components/ui/select": { Select: box, SelectContent: box, SelectItem: box, SelectTrigger: box, SelectValue: box },
   };
+  const rwfRequire = createRWFRequire(imports, { window, document });
+  const session = rwfRequire("@/lib/v402W0/session"); session.observeWebSessionAccount(11);
+  imports["@/lib/v402W0/session"] = session;
+  imports["@/_core/hooks/useAuth"] = { useAuth: () => ({ user: { id: 11 }, sessionScope: session.getWebSession() }) };
+  (trpc.packages as any).getById = { useQuery: () => ({ data: undefined, isLoading: false }) };
+  (trpc as any).operationResults = { get: { useQuery: () => ({ data: undefined, isLoading: false }) } };
   const Component = load(path, imports).default;
   const Wrapper = () => createElement(QueryClientProvider, { client }, createElement(Component));
   const settle = async (h: any) => { await h.flush(); await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); }); await h.flush(); };
@@ -143,8 +151,8 @@ describe("V401 web quick filters actual React/query-key isolation, offline", () 
   });
   it("errors keep filter controls, retry and empty-state all button remains reachable", async () => {
     const f = fixture(); f.results.set("pending_info:1", new Error("offline")); const h = await mount(f.Wrapper); await f.settle(h);
-    await h.press("待補件"); await f.settle(h); expect(h.text()).toContain("暫時無法載入包裹"); expect(h.button("可集運")).toBeDefined();
-    f.results.set("pending_info:1", { data: [], total: 0 }); await h.press("重新載入包裹"); await f.settle(h); expect(h.text()).toContain("目前篩選沒有符合的包裹");
+    await h.press("待補件"); await f.settle(h); expect(h.text()).toContain("暫時無法取得包裹資料"); expect(h.button("可集運")).toBeDefined();
+    f.results.set("pending_info:1", { data: [], total: 0 }); await h.press("重新整理"); await f.settle(h); expect(h.text()).toContain("目前篩選沒有符合的包裹");
     await h.press("顯示全部包裹"); await f.settle(h); expect(h.button("全部包裹")["aria-pressed"]).toBe(true);
   });
   it("current page all-select toggles preserve off-page selection and indeterminate is page-local", async () => {

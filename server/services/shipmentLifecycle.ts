@@ -116,7 +116,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { shipments, shipmentStatusEvents, type InsertShipment, type Shipment } from "../../drizzle/schema";
 import type { ShipmentTx } from "./shipmentCompletion";
 import { validateShipmentStatusSources, persistShipmentNotification } from "./shipmentCompletion";
-export interface ShipmentWriteOptions { expectedRevision?: number; expectedStatus?: string; actorUserId?: number; source?: string; reason?: string | null }
+import { validateShipmentPublicReason, type ShipmentPublicReasonCode } from "../../shared/shipmentCustomerGuidance";
+export interface ShipmentWriteOptions { expectedRevision?: number; expectedStatus?: string; actorUserId?: number; source?: string; reason?: string | null; publicReasonCode?: ShipmentPublicReasonCode }
 export function assertShipmentPatchAllowed(before: Shipment, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): void {
   if (options.expectedRevision !== undefined && before.revision !== options.expectedRevision || options.expectedStatus !== undefined && before.status !== options.expectedStatus) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   const protectedKeys = ["revision", "deliveredAt", "completedAt", "completedBy", "completedByRole", "completionRequestKey"] as const;
@@ -131,6 +132,11 @@ export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Par
   assertShipmentPatchAllowed(before, data, options);
   if (!Number.isSafeInteger(before.revision) || before.revision < 1) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   const statusChanged = data.status !== undefined && data.status !== before.status;
+  let publicReasonCode:ShipmentPublicReasonCode|null=null;
+  if(options.publicReasonCode !== undefined) {
+    try {publicReasonCode=validateShipmentPublicReason(options.publicReasonCode,data.status ?? before.status);} catch {throw new TRPCError({code:"BAD_REQUEST",message:"客戶可見原因不適用於本次物流更新"});}
+    if(!statusChanged || !options.actorUserId)throw new TRPCError({code:"BAD_REQUEST",message:"客戶可見原因須由有權人員於實際狀態更新明確選取"});
+  }
   const entries = Object.entries(data).filter(([, v]) => v !== undefined);
   if (!entries.length || entries.every(([k, v]) => v === before[k as keyof Shipment])) return { before, after: before, statusChanged: false };
   if (statusChanged && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(data.status!)) await validateShipmentStatusSources(tx, before);
@@ -140,7 +146,7 @@ export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Par
   const [after] = await tx.update(shipments).set({ ...data, revision: before.revision + 1, deliveredAt, updatedAt: now }).where(and(eq(shipments.id, id), eq(shipments.revision, before.revision), ...(before.completedAt === null ? [isNull(shipments.completedAt)] : []))).returning();
   if (!after) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   if (statusChanged) {
-    await tx.insert(shipmentStatusEvents).values({ shipmentId: id, userId: before.userId, previousStatus: before.status, status: after.status, source: options.source ?? "legacy_status_writer", actorUserId: options.actorUserId ?? null, reason: options.reason ?? null, action: "STATUS_CHANGE", shipmentRevision: after.revision, dedupeKey: `status_revision_${after.revision}`, createdAt: now });
+    await tx.insert(shipmentStatusEvents).values({ shipmentId: id, userId: before.userId, previousStatus: before.status, status: after.status, source: options.source ?? "legacy_status_writer", actorUserId: options.actorUserId ?? null, reason: options.reason ?? null, action: "STATUS_CHANGE", shipmentRevision: after.revision, dedupeKey: `status_revision_${after.revision}`, createdAt: now, metadata:publicReasonCode ? {publicReasonCode} : null });
     await persistShipmentNotification(tx, after, "集運單狀態更新", `${SHIPMENT_STATUS_MESSAGES[after.status as ShipmentLifecycleStatus] ?? after.status}（${after.shipmentNo ?? after.id}）`, `status_${after.status.toLowerCase()}`);
   }
   return { before, after, statusChanged };
