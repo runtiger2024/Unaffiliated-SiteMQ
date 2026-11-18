@@ -1,7 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { Button } from './ui/button';
-import { SupportSummary } from './SupportSummary';
 export interface ErrorBoundaryProps { children: ReactNode; resetKey?: unknown; onReset?: () => void; fallbackMode?: 'global' | 'section'; onContact?: () => void }
 interface State { hasError: boolean }
 class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
@@ -20,7 +19,6 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, State> {
           <Button asChild variant="outline"><a href="https://lin.ee/Z7Tv87f" target="_blank" rel="noopener noreferrer">開啟 LINE 客服</a></Button>
           {this.props.onContact && <Button variant="outline" onClick={this.props.onContact}>聯絡客服</Button>}
         </div>
-        {!section && <SupportSummary screenLabel="畫面操作" />}
       </div>
     </section>;
   }

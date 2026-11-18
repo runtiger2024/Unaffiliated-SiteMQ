@@ -1,0 +1,46 @@
+import React from "react";
+import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { createWHFixture } from "/home/ubuntu/reports/v402/tests/WH/source-fixture";
+const h = vi.hoisted(() => ({ fixture: null as any, utils: null as any }));
+vi.mock("react", async original => ({ ...await original<typeof import("react")>(), useState: (v: unknown) => h.fixture.useState(v), useRef: (v: unknown) => h.fixture.useRef(v), useEffect: (fn: any, deps: any) => h.fixture.useEffect(fn, deps), useMemo: (fn: any, deps: any) => h.fixture.useMemo(fn, deps), useCallback: (fn: any, deps: any) => h.fixture.useCallback(fn, deps), useSyncExternalStore: (_s: any, get: any) => get() }));
+vi.mock("../client/src/lib/trpc", () => ({ trpc: { useUtils: () => h.utils } }));
+vi.mock("../client/src/components/ui/button", () => ({ Button: (p: any) => <button {...p} /> }));
+vi.mock("../client/src/components/ui/input", () => ({ Input: (p: any) => <input {...p} /> }));
+vi.mock("../client/src/components/ui/textarea", () => ({ Textarea: (p: any) => <textarea {...p} /> }));
+import { resetWebSession } from "../client/src/lib/v402W0/session";
+import { LogisticsTutorialEditor } from "../client/src/components/admin/LogisticsTutorialEditor";
+import { LogisticsTutorialContent } from "../client/src/components/LogisticsTutorial";
+import { DEFAULT_LOGISTICS_TUTORIAL as defaults } from "../shared/logisticsTutorial";
+const render = (node = <LogisticsTutorialEditor />): any[] => h.fixture.render(node);
+const text = (nodes: any[]) => nodes.map(n => typeof n.props.children === "string" ? n.props.children : Array.isArray(n.props.children) ? n.props.children.filter((c: any) => typeof c === "string" || typeof c === "number").join("") : "").join("\n");
+const button = (label: string) => render().find(n => n.type === "button" && (n.props.children === label || n.props["aria-label"] === label));
+const input = (label: string) => render().find(n => n.props["aria-label"] === label);
+const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+async function loaded(node = <LogisticsTutorialEditor />) { render(node); await settle(); render(node); return render(node); }
+const click = async (label: string) => { button(label).props.onClick(); await settle(); render(); };
+const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(r => resolve = r); return { resolve, promise }; };
+beforeEach(async () => { h.fixture = createWHFixture(); h.utils = { client: { admin: { settings: { get: { query: vi.fn().mockResolvedValue({ key: "logistics_tutorial", value: defaults }) }, upsert: { mutate: vi.fn().mockResolvedValue({ success: true }) } } }, public: { logisticsTutorial: { query: vi.fn().mockResolvedValue(defaults) } } } }; await resetWebSession(11); });
+afterEach(() => h.fixture.unmount());
+describe("V403-04 真管理編輯器", () => {
+  it("讀持久資料，修改標題說明連結圖片、新增排序刪除預覽與真保存", async () => {
+    await loaded(); expect(input("教學標題").props.value).toBe("物流教學");
+    input("教學標題").props.onChange({ target: { value: "使用物流教學" } });
+    input("段落 1 說明").props.onChange({ target: { value: "本機編輯說明" } });
+    input("段落 1 連結").props.onChange({ target: { value: "https://example.com/guide" } });
+    input("段落 1 圖片").props.onChange({ target: { value: "https://example.com/image.png" } });
+    await click("下移段落 1"); expect(input("段落 2 說明").props.value).toBe("本機編輯說明");
+    await click("新增教學段落"); expect(input("段落 5 標題")).toBeTruthy();
+    await click("刪除段落 5"); expect(input("段落 5 標題")).toBeUndefined();
+    await click("預覽教學"); expect(render().some(n => n.props["aria-label"] === "教學草稿預覽")).toBe(true);
+    expect(render().find(n => n.type === "a").props.rel).toBe("noopener noreferrer");
+    expect(render().some(n => n.type === "video" || n.type === "iframe")).toBe(false);
+    await click("保存物流教學"); const sent = h.utils.client.admin.settings.upsert.mutate.mock.calls[0][0];
+    expect(sent).toMatchObject({ key: "logistics_tutorial", value: { title: "使用物流教學", sections: [{ id: "service" }, { id: "member", description: "本機編輯說明", linkUrl: "https://example.com/guide", imageUrl: "https://example.com/image.png" }, { id: "prealert" }, { id: "shipment" }] } });
+    expect(text(render())).toContain("物流教學已保存");
+  });
+  it("讀失敗不啟用空編輯器，不自動保存；GET重試可恢復", async () => { h.utils.client.admin.settings.get.query.mockRejectedValueOnce(new Error("PRIVATE_READ")); await loaded(); expect(button("保存物流教學")).toBeUndefined(); expect(text(render())).not.toContain("PRIVATE_READ"); await click("重新讀取目前教學"); render(); expect(input("教學標題")).toBeTruthy(); expect(h.utils.client.admin.settings.upsert.mutate).not.toHaveBeenCalled(); });
+  it("不安全URL不能預覽或送保存，純文字無HTML執行", async () => { await loaded(); input("段落 1 連結").props.onChange({ target: { value: "javascript:alert(1)" } }); await click("預覽教學"); expect(text(render())).toContain("不安全網址"); await click("保存物流教學"); expect(h.utils.client.admin.settings.upsert.mutate).not.toHaveBeenCalled(); });
+  it("保存失回覆保留草稿，重試讀取不假成功也不重送", async () => { await loaded(); input("教學標題").props.onChange({ target: { value: "草稿標題" } }); h.utils.client.admin.settings.upsert.mutate.mockRejectedValueOnce(new Error("PRIVATE_WRITE")); await click("保存物流教學"); expect(text(render())).toContain("尚未確認"); expect(button("保存物流教學").props.disabled).toBe(true); await click("重新讀取目前教學"); expect(input("教學標題").props.value).toBe("草稿標題"); expect(text(render())).toContain("不代表先前操作已確認成功"); expect(text(render())).not.toContain("物流教學已保存"); expect(h.utils.client.admin.settings.upsert.mutate).toHaveBeenCalledOnce(); });
+  it("雙擊只有單一寫入，切帳號遲回與舊callback不可保存或污染新scope", async () => { await loaded(); const d = deferred<any>(); h.utils.client.admin.settings.upsert.mutate.mockReturnValueOnce(d.promise); const old = button("保存物流教學"); old.props.onClick(); old.props.onClick(); expect(h.utils.client.admin.settings.upsert.mutate).toHaveBeenCalledOnce(); await resetWebSession(22); render(); old.props.onClick(); d.resolve({ success: true }); await settle(); expect(text(render())).not.toContain("物流教學已保存"); expect(h.utils.client.admin.settings.upsert.mutate).toHaveBeenCalledOnce(); });
+  it("公開讀失敗不假預設；只GET重試讀入共用內容", async () => { h.utils.client.public.logisticsTutorial.query.mockRejectedValueOnce(new Error("PRIVATE")); const page = <LogisticsTutorialContent step={2} />; await loaded(page); expect(text(render(page))).toContain("暫時無法讀取"); expect(text(render(page))).not.toContain("必要服務說明"); render(page).find(n => n.type === "button" && n.props.children === "重新讀取物流教學").props.onClick(); await settle(); expect(text(render(page))).toContain("必要服務說明"); expect(text(render(page))).not.toContain("會員與收件格式"); expect(h.utils.client.admin.settings.upsert.mutate).not.toHaveBeenCalled(); });
+});

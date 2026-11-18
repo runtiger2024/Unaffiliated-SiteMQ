@@ -54,6 +54,8 @@ import { DEFAULT_DISCLAIMER_CLAUSES, FURNITURE_STATUS_LABELS } from "./shared";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 import { normalizeStoredHomeAnnouncement } from "../../services/homeAnnouncement";
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
+import { LOGISTICS_TUTORIAL_KEY } from "../../../shared/logisticsTutorial";
+import { readLogisticsTutorial, saveLogisticsTutorial } from "../../services/logisticsTutorial";
 
 export const contentRouter = router({
   // ─── Settings ───
@@ -64,7 +66,7 @@ export const contentRouter = router({
 
     get: adminProcedure
       .input(z.object({ key: z.string() }))
-      .query(({ input }) => getSettingByKey(input.key)),
+      .query(async ({ input }) => input.key === LOGISTICS_TUTORIAL_KEY ? { key: input.key, value: await readLogisticsTutorial() } : getSettingByKey(input.key)),
 
     upsert: adminProcedure
       .input(
@@ -79,6 +81,11 @@ export const contentRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
+        if (key === LOGISTICS_TUTORIAL_KEY) {
+          const saved = await saveLogisticsTutorial(value);
+          await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: `更新物流教學，共 ${saved.sections.length} 段`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          return { success: true };
+        }
         assertUnifiedRemoteSettingsWrite(key);
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)

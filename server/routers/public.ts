@@ -27,6 +27,7 @@ import { verifyGoogleIdentityToken } from "../services/googleAppAuth";
 import { resolveGoogleIdentityUser } from "../services/googleIdentityLogin";
 import { getClientFeatureFlags } from "../services/clientFeatureFlags";
 import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
+import { readLogisticsTutorial } from "../services/logisticsTutorial";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -137,6 +138,7 @@ export const publicRouter = router({
       return getSettingByKey(input.key);
     }),
   clientFeatures: publicProcedure.query(() => getClientFeatureFlags()),
+  logisticsTutorial: publicProcedure.query(() => readLogisticsTutorial()),
   // LINE 登入 URL（未登入用戶使用）
   lineLoginUrl: publicProcedure
     .input(z.object({ origin: z.string(), refCode: z.string().optional() }))

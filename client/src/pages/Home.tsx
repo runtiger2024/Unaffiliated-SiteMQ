@@ -30,6 +30,7 @@ import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDe
 import { useRemoteDeliveryDetection } from "@/hooks/useRemoteDeliveryDetection";
 import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
 import { isSeaExpressCategory, resolveSeaExpressRules } from "@shared/seaExpress";
+import { seaExpressServiceEntry, SEA_EXPRESS_ENTRY_CONFLICT } from "@shared/seaExpressServiceEntry";
 import type { SeaExpressPackedUnit } from "@shared/seaExpress";
 import { SeaExpressPackingFields } from "@/components/SeaExpressPackingFields";
 import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
@@ -1020,6 +1021,9 @@ export default function Home() {
 
   const categoryExpress = items.some(item => isSeaExpressCategory(categories[item.type]));
   const usesFinalPacking = calcMode === "sea_express" || categoryExpress;
+  const serviceEntry = seaExpressServiceEntry(categories, config?.rates.seaExpress);
+  // An already-selected legacy global quote keeps its route and price; never silently remap it.
+  const showGlobalSeaEntry = !serviceEntry.aliasKey || calcMode === "sea_express";
 
   const categoryOrder = useMemo(() => {
     const rates = config?.rates;
@@ -1150,7 +1154,7 @@ export default function Home() {
               </div>
             </div>
             {/* 計費模式切換 */}
-            <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-primary/[0.05] p-1.5">
+            <div className={`mt-4 grid ${showGlobalSeaEntry ? "grid-cols-2" : "grid-cols-1"} gap-2 rounded-2xl bg-primary/[0.05] p-1.5`}>
               <button
                 type="button" aria-pressed={calcMode === "sea"}
                 onClick={() => { quote.invalidate(); setCalcMode("sea"); }}
@@ -1161,9 +1165,9 @@ export default function Home() {
                 }`}
               >
                 <Sofa className="h-4 w-4" />
-                {t("傢俱海運")}
+                {t(serviceEntry.aliasKey ? "海運／海快（依商品類別）" : "傢俱海運")}
               </button>
-              <button
+              {showGlobalSeaEntry && <button
                 type="button" aria-pressed={calcMode === "sea_express"} disabled={config?.rates.seaExpress?.enabled !== true}
                 onClick={() => { if (config?.rates.seaExpress?.enabled === true) { quote.invalidate(); setCalcMode("sea_express"); } }}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
@@ -1174,8 +1178,9 @@ export default function Home() {
               >
                 <Package className="h-4 w-4" />
                 {t("海快包裹")}
-              </button>
+              </button>}
             </div>
+            {serviceEntry.hasConflict && <p role="status" className="mt-3 text-sm text-amber-800">{SEA_EXPRESS_ENTRY_CONFLICT}</p>}
             {calcMode === "sea_express" && <details className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-800"><summary className="flex min-h-12 cursor-pointer items-center font-bold">查看海快完整規則</summary><div className="space-y-2">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress?.ratePerKg ?? null).map(line => <p key={line}>{line}</p>)}<p>海快最低運費 NT$ {config?.rates.seaExpress?.minimumCharge ?? "待確認"}。</p></div></details>}
           </CardHeader>
           <CardContent className="space-y-4">

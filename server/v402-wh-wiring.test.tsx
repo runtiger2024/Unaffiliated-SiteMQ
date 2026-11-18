@@ -1,3 +1,4 @@
+import { createRWFRequire } from './RWFH-test-helper';
 import React from 'react';
 import * as jsx from 'react/jsx-runtime';
 import fs from 'node:fs';
@@ -18,7 +19,8 @@ function load(file: string, imports: Record<string, unknown>) {
     const visit = (node: ts.Node): ts.Node => ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword ? ts.factory.createObjectLiteralExpression([ts.factory.createPropertyAssignment('env', ts.factory.createObjectLiteralExpression([ts.factory.createPropertyAssignment('VITE_STAGING_MODE', ts.factory.createStringLiteral('false'))]))]) : ts.visitEachChild(node, visit, context);
     return ts.visitNode(source, visit) as ts.SourceFile;
   }] } }).outputText;
-  vm.runInNewContext(compiled, { module: m, exports: m.exports, console, setTimeout: vi.fn(), require: (name: string) => { if (Object.hasOwn(imports, name)) return imports[name]; throw new Error('WH_WIRING_UNEXPECTED_IMPORT:' + name); }, window: { location: { search: '', pathname: '/' } }, document: { getElementById: vi.fn() } });
+  const sourceRequire = createRWFRequire(imports, {}, `${repo}/${file}`);
+  vm.runInNewContext(compiled, { module: m, exports: m.exports, console, setTimeout: vi.fn(), require: (name: string) => { if (Object.hasOwn(imports, name)) return imports[name]; return sourceRequire(name); }, window: { location: { search: '', pathname: '/' } }, document: { getElementById: vi.fn() } });
   return m.exports;
 }
 const common: Record<string, unknown> = { react: hooks, 'react/jsx-runtime': jsx, 'lucide-react': icons, sonner: { toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }, '@shared/homeAnnouncement': announcement, '@shared/brandVisuals': brands, '@shared/seaExpress': sea, '@/_core/hooks/useAuth': { useAuth: () => ({ user: { id: 11, memberNo: 'RP0011' }, isAuthenticated: true, loading: false }) }, wouter: { useLocation: () => ['/', vi.fn()] }, '@/lib/v402WH/useWHRead': { useWHSession: session.getWebSession }, '@/lib/v402W0/session': session };

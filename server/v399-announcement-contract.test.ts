@@ -1,3 +1,4 @@
+import { tutorialServiceForDb, tutorialRules } from './v403-web-compat-test-helper';
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,6 +31,7 @@ function actualRouter() {
   const empty = trpc.router({});
   const db = new Proxy(io, { get: (target, key) => key === "then" ? undefined : Reflect.get(target, key) ?? forbidden });
   const admin = load("server/routers/admin/index.ts", {
+    "../../services/logisticsTutorial": tutorialServiceForDb(db), "../../../shared/logisticsTutorial": tutorialRules,
     "../adminReconciliation": { adminReconciliationRouter: empty }, "../warehouses": { warehouseExceptionsRouter: empty }, "../../../shared/paymentProof": proof,
     "../../services/transferProofOperations": inert, "../../services/lineDiagnostics": { lineLogInput: z.any(), lineOutboxInput: z.any(), listSafeLinePushLogs: forbidden, listSafeLineOutbox: forbidden }, "../../services/shipmentFreshness": inert, "../../services/mallCore": inert, "../../services/v402CFReads": { transferReceiptInput: z.any(), claimUpdateReceiptInput: z.any(), enrichTransferReviews: forbidden, readTransferReceipt: forbidden, claimUpdateReceipt: forbidden },
     zod: { z }, "@trpc/server": require("@trpc/server"), "../../_core/trpc": trpc, "../../db": db,
@@ -38,6 +40,7 @@ function actualRouter() {
     "../../db/content": inert, "../../linePush": inert, "../../services/email": inert, "../../storage": inert, "../../services/autoInvoice": inert, "../../services/amego": inert, "../../utils/logger": inert, "./shared": { DEFAULT_DISCLAIMER_CLAUSES: [], FURNITURE_STATUS_LABELS: {}, SHIPMENT_STATUS_MESSAGES: {}, SHIPMENT_STATUS_LABELS: {} },
   }).adminRouter;
   const publicRouter = load("server/routers/public.ts", {
+    "../services/logisticsTutorial": tutorialServiceForDb(db),
     zod: { z }, "@trpc/server": require("@trpc/server"), "../_core/trpc": trpc, "../db": db, "../../drizzle/schema": {}, "drizzle-orm": inert, "../services/email": inert, "../_core/sdk": inert, "../_core/cookies": inert, "@shared/const": {}, crypto: require("node:crypto"), bcryptjs: inert, "../_core/rateLimiter": inert, "../_core/env": { ENV: {} }, "../_core/staging": { isStagingMode: false }, "../services/appAuth": inert, "../services/appOAuthHandoff": inert, "../services/appleAppAuth": inert, "../services/googleAppAuth": inert, "../services/googleIdentityLogin": inert, "../services/clientFeatureFlags": inert, "../services/homeAnnouncement": service,
   }).publicRouter;
   const calculator = load("server/routers/calculator.ts", {

@@ -4226,3 +4226,17 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [ ] 使用者原生實機驗收（不以web或manifest代替）
 
 本機最終證據（2026-11-18 16:33）：integrated-fix1607-final 八項全過且來源未變；網站3518過／0失敗／1既有PG skip、公開App1450過、管理291過；UI單一campaign 20261118T082045Z-e1cccb53為85／85、39項全覆蓋、未知請求／頁面錯誤／來源漂移0且全部清理通過。隔離PG8＋3及五個Hermes與匯出來源指紋已核對，核心16檔守衛通過。以上為原完整本機證據；本次正式migration、Render與五個OTA亦已完成。真付款／開票／原生實機未宣稱驗收，使用者實機項仍未勾選。詳見docs/V402_RELEASE_2026-11-19.md；文件checkpoint後的doc-only部署結果保存repo外。
+
+
+## V403 — 2026-11-19 六項客戶端修復（03:52已授權驗證後直接發布）
+
+- [x] 六項隔離副本整合：品牌精簡排版、地址格式相容、摘要浮窗隱藏、物流教學編輯器、推薦空值修復、同服務海快呈現合併。
+- [x] 原schema／唯一V402 SQL、原生設定、Android管理端與正式費率設定保持，不執行migration或真金流。
+- [ ] 最終同源網站／公開App／管理端完整測試、三端TypeScript、網站production與server build全部通過。
+- [ ] 最終本機真UI全部通過，含地址到費用、教學保存讀回及跨端同步、推薦故障重試、品牌前後量測、浮窗隱藏與海快去重；來源／未知請求／清理全部通過。
+- [ ] 四組production API／staging=false原生Hermes、無QA與設定逐位還原通過，三端validated本機checkpoint與完整來源證據封存。
+- [ ] 網站功能checkpoint觸發Render，精確commit live、全部本版資產與原13項營運設定GET保全、公開教學與匿名管理拒絕、application error日誌核對。
+- [ ] 公開production runtime0.1.0 iOS＋Android單次OTA及遠端manifest／HBC／全部資產逐位核對。
+- [ ] 公開production runtime0.1.1 iOS＋Android單次OTA及遠端manifest／HBC／全部資產逐位核對，四更新與唯一active通道統一複核。
+- [ ] 最終文件／todo checkpoint及其doc-only Render live／health／入口資產確認。
+- [ ] 使用者iOS／Android原生實機：完整地址確認到費用、首頁與會員排版、推薦與海快單一展示、教學編輯同步；不把RN Web當作實機通過。

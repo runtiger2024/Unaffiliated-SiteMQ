@@ -15,6 +15,10 @@ import { eq, sql } from "drizzle-orm";
 // Rate limited: 5 requests per minute per user for referral code usage
 const rateLimitedReferralProcedure = createRateLimitedProtectedProcedure("referral-useCode", 5, 60_000);
 
+async function requireReferralDb() {
+  if (!await getDb()) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "推薦資訊暫時無法讀取，請稍後再試" });
+}
+
 /**
  * 推薦碼 = 會員編號 (RP 開頭)
  * 用戶可以直接用會員編號作為推薦碼分享給好友
@@ -22,6 +26,7 @@ const rateLimitedReferralProcedure = createRateLimitedProtectedProcedure("referr
 export const referralRouter = router({
   // ─── 公開取得推薦獎勵規則設定（客戶端顯示用）───
   getConfig: publicProcedure.query(async () => {
+    await requireReferralDb();
     const memberConfigSetting = await getSettingByKey("member_config");
     let memberConfig: any = {};
     if (memberConfigSetting?.value) {
@@ -40,6 +45,7 @@ export const referralRouter = router({
   // ─── 取得我的推薦資訊（會員編號即推薦碼）───
   getMyCode: protectedProcedure
     .query(async ({ ctx }) => {
+      await requireReferralDb();
       const user = await getUserById(ctx.user.id);
       if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "使用者不存在" });
 
@@ -160,6 +166,7 @@ export const referralRouter = router({
   // ─── 推薦記錄列表 ───
   myRewards: protectedProcedure
     .query(async ({ ctx }) => {
+      await requireReferralDb();
       const rewards = await listReferralRewards(ctx.user.id, "referrer");
       const referredUsers = await getUsersByIds(rewards.map((reward: any) => reward.referredId));
       const referredById = new Map(referredUsers.map((user) => [user.id, user]));
@@ -176,7 +183,10 @@ export const referralRouter = router({
 
   // ─── 我的介紹人 ───
   myReferrer: protectedProcedure
-    .query(({ ctx }) => getUserReferrerInfo(ctx.user.id)),
+    .query(async ({ ctx }) => {
+      await requireReferralDb();
+      return getUserReferrerInfo(ctx.user.id);
+    }),
 
   // ─── 我介紹的所有人 ───
   myReferredUsers: protectedProcedure
@@ -186,12 +196,15 @@ export const referralRouter = router({
   getShareLink: protectedProcedure
     .input(z.object({ origin: z.string() }))
     .query(async ({ ctx, input }) => {
+      await requireReferralDb();
       const user = await getUserById(ctx.user.id);
+      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "使用者不存在" });
       // 使用會員編號作為推薦碼
       const code = user?.memberNo || user?.referralCode || "";
+      if (!code) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "推薦碼尚未產生，請稍後重新載入" });
       if (user?.memberNo && user.referralCode !== user.memberNo) {
         await updateUserProfile(ctx.user.id, { referralCode: user.memberNo });
       }
-      return { link: `${input.origin}/?ref=${code}`, code };
+      return { link: `${new URL(input.origin).origin}/?ref=${encodeURIComponent(code)}`, code };
     }),
 });

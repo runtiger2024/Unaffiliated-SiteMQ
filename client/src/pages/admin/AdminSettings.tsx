@@ -17,6 +17,7 @@ import { announcementPlainText, normalizeHomeAnnouncement, parseAnnouncementDocu
 import { useWHSession } from "@/lib/v402WH/useWHRead";
 import { createWHAnnouncementSaveController } from "@/lib/v402WH/announcementSave";
 import { HomeAnnouncementContent } from "@/components/HomeAnnouncement";
+import { LogisticsTutorialEditor } from "@/components/admin/LogisticsTutorialEditor";
 
 export default function AdminSettings() {
   return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
@@ -179,6 +180,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="warehouse" className="text-xs gap-1"><Warehouse className="h-3.5 w-3.5" />倉庫設定</TabsTrigger>
           <TabsTrigger value="bank" className="text-xs gap-1"><Landmark className="h-3.5 w-3.5" />銀行帳戶</TabsTrigger>
           <TabsTrigger value="announcement" className="text-xs gap-1"><Megaphone className="h-3.5 w-3.5" />公告管理</TabsTrigger>
+          <TabsTrigger value="logistics_tutorial" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />物流教學</TabsTrigger>
           <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />偐信代購</TabsTrigger>
           <TabsTrigger value="member" className="text-xs gap-1"><Shield className="h-3.5 w-3.5" />會員設定</TabsTrigger>
           <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
@@ -349,6 +351,8 @@ function AdminSettingsContent() {
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="logistics_tutorial"><Card><CardContent className="pt-6"><LogisticsTutorialEditor /></CardContent></Card></TabsContent>
 
         {/* ─── 傢俱代購設定 ─── */}
         <TabsContent value="procurement">

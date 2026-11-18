@@ -7,6 +7,8 @@ import { webcrypto } from 'node:crypto';
 const root = '/home/ubuntu/piggy-code-review';
 // Explicit source allow-list only. No provider, server DB, package runtime or arbitrary require fallback.
 const sources = [
+  'shared/logisticsTutorial.ts', 'shared/taiwanAddress.ts', 'shared/seaExpressServiceEntry.ts', 'shared/seaExpress.ts',
+  'client/src/components/LogisticsTutorial.tsx', 'client/src/components/admin/LogisticsTutorialEditor.tsx',
   'shared/imageDelivery.ts', 'shared/homeMemberMetrics.ts', 'shared/memberWarehouseShare.ts',
   'shared/memberOnboarding.ts', 'shared/customerFeeDocument.ts', 'shared/customerFeeSummary.ts',
   'shared/shipmentFreshness.ts', 'shared/shipmentCustomerGuidance.ts', 'shared/packageSupplement.ts',

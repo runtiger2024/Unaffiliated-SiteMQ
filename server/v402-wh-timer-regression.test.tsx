@@ -145,11 +145,22 @@ describe('WH announcement timer regression: real React, non-fixed real Date', ()
     expect(Date.now()).toBeGreaterThanOrEqual(starts);
     expect(current!).toMatchObject({ importance: 'action', actionKind: 'service_info' });
     const version = current!.version;
-    expect(timers).toHaveLength(2);
-    expect(timers[1].delay).toBeGreaterThan(0); expect(timers[1].delay).toBeLessThanOrEqual(350);
+    // Native timers use a monotonic clock; Date.now() is wall time. An early
+    // callback must re-arm, not expire the announcement early. Count the live
+    // boundary timer rather than assuming exactly two historical callbacks.
+    expect(timers.filter(timer => !timer.cleared && timer.firedAt === undefined)).toHaveLength(1);
+    expect(timers.filter(timer => timer.firedAt !== undefined && timer.firedAt >= starts && timer.firedAt < ends)).toHaveLength(1);
+    expect(timers.at(-1)!.delay).toBeGreaterThan(0); expect(timers.at(-1)!.delay).toBeLessThanOrEqual(350);
     await until(() => host.text() === 'absent');
     expect(Date.now()).toBeGreaterThanOrEqual(ends);
-    expect(current!).toBeNull(); expect(timers).toHaveLength(2);
+    expect(current!).toBeNull();
+    expect(timers.filter(timer => !timer.cleared && timer.firedAt === undefined)).toHaveLength(0);
+    expect(timers.filter(timer => timer.firedAt !== undefined && timer.firedAt >= ends)).toHaveLength(1);
+    for (const timer of timers) {
+      expect(timer.firedAt).toBeDefined();
+      expect(timer.delay).toBeGreaterThan(0);
+      expect(timer.delay).toBeLessThanOrEqual(timer.scheduledAt < starts ? 250 : 350);
+    }
     expect(version).toBeTruthy();
   });
 

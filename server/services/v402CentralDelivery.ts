@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { inArray, sql } from "drizzle-orm";
 import { systemSettings } from "../../drizzle/schema";
+import { hasTaiwanDeliveryDetail } from "../../shared/taiwanAddress";
 import { detectRemoteArea } from "../../shared/remoteAreaDetector";
 import { getRemoteDeliveryOptions } from "../../shared/remoteDeliveryConfig";
 import { customerDeliveryArea, customerDeliveryLabel, CUSTOMER_DELIVERY_RELOAD_MESSAGE, CUSTOMER_DELIVERY_UNAVAILABLE_MESSAGE } from "../../shared/remoteDeliveryCustomerCopy";
@@ -41,8 +42,11 @@ export async function resolveV402CentralDelivery(input: CentralDeliveryInput, tx
   const options = getRemoteDeliveryOptions(config);
   const publicOptions = options.map(option => ({ id: option.id, areaName: customerDeliveryLabel(option.areaName), label: customerDeliveryLabel(option.label), fee: option.requiresConfirmation ? null : option.fee, level: option.level, requiresConfirmation: option.requiresConfirmation === true }));
   const address = input.shippingAddress?.trim() ?? selection?.address?.trim();
-  if (selection?.source === "auto" && input.shippingAddress && selection.address?.trim() !== address) {
+  if (selection && input.shippingAddress && (selection.source === "auto" || selection.address !== undefined) && selection.address?.trim() !== address) {
     throw new TRPCError({ code: "BAD_REQUEST", message: "請依目前收件地址重新確認派送地區。" });
+  }
+  if (address && !hasTaiwanDeliveryDetail(address)) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "請填寫完整收件地址（縣市、行政區與門牌），再確認派送地區。" });
   }
   const auto = address ? detectRemoteArea(address, config) : null;
   let fee: number, name: string, source: "auto" | "manual" | "legacy";

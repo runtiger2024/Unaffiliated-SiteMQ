@@ -9,6 +9,7 @@ import * as shipmentDisplay from "../../piggy-mobile-full/src/lib/shipmentTimeli
 import * as shipmentStatus from "../../piggy-mobile-full/src/lib/shipmentStatus";
 import * as photoDisplay from "../../piggy-mobile-full/src/shipping/packagePhotoDisplay";
 import * as brandVisuals from "../../piggy-mobile-full/src/branding/brandVisuals";
+import * as nativeTheme from "../../piggy-mobile-full/src/ui/piggy";
 import { formatShipmentInstant } from "../../piggy-mobile-full/src/shared/shipmentFreshness";
 import { savedMoney } from "../../piggy-mobile-full/src/calculator/customerFeeSummary";
 import * as listReadSafety from "../../piggy-mobile-full/src/shipping/listReadSafety";
@@ -18,7 +19,11 @@ type Node = { type: unknown; props: Props };
 function load(path: string, dependencies: Record<string, unknown>, suffix = "") {
   const module = { exports: {} as Record<string, unknown> };
   const output = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  runInNewContext(output + suffix, { Error, console, module, exports: module.exports, Date, setTimeout, clearTimeout, require: (name: string) => { if (Object.hasOwn(dependencies, name)) return dependencies[name]; throw new Error(`UNMOCKED:${name}`); } });
+  runInNewContext(output + suffix, { Error, console, module, exports: module.exports, Date, setTimeout, clearTimeout, require: (name: string) => {
+    if (Object.hasOwn(dependencies, name)) return dependencies[name];
+    if (path === "/home/ubuntu/piggy-mobile-full/app/shipments.tsx" && name === "@/src/ui/PiggyAccordion") return load("/home/ubuntu/piggy-mobile-full/src/ui/PiggyAccordion.tsx", { react: dependencies.react, "react/jsx-runtime": dependencies["react/jsx-runtime"], "react-native": dependencies["react-native"], "@expo/vector-icons": dependencies["@expo/vector-icons"], "./piggy": nativeTheme });
+    throw new Error(`UNMOCKED:${name}`);
+  } });
   return module.exports;
 }
 const jsx = { jsx: (type: unknown, props: Props): Node => ({ type, props }), jsxs: (type: unknown, props: Props): Node => ({ type, props }) };

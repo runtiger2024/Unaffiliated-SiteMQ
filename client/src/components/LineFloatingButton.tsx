@@ -1,8 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { clampFloatingLinePosition, floatingLinePosition } from "@/lib/floatingLinePosition";
-import { SupportSummary } from "./SupportSummary";
-import { supportScreenLabel } from "@/lib/supportSummary";
 
 const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
 
@@ -68,8 +66,6 @@ export default function LineFloatingButton() {
   if (!pos) return null;
 
   return (
-    <>
-    <div style={{ position: 'fixed', left: Math.max(8, Math.min(pos.x - 104, window.innerWidth - 152)), top: Math.max(8, pos.y - 52), zIndex: 9998 }}><SupportSummary resetKey={location} screenLabel={supportScreenLabel(location)} triggerClassName="bg-background shadow-lg" /></div>
     <a
       ref={btnRef}
       href={lineUrl}
@@ -116,6 +112,5 @@ export default function LineFloatingButton() {
         />
       </svg>
     </a>
-    </>
   );
 }

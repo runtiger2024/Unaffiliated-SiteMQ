@@ -31,6 +31,8 @@ import { proofKeySchema } from "../../../shared/paymentProof";
 import { mergeClientFeatureConfig } from "../../services/clientFeatureFlags";
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 import { validateHomeAnnouncementSetting } from "../../services/homeAnnouncement";
+import { readLogisticsTutorial, saveLogisticsTutorial } from "../../services/logisticsTutorial";
+import { LOGISTICS_TUTORIAL_KEY } from "../../../shared/logisticsTutorial";
 import { transferProofOperationSchema } from "../../../shared/paymentProof";
 import { transferProofOperation } from "../../services/transferProofOperations";
 import { lineLogInput, lineOutboxInput, listSafeLinePushLogs, listSafeLineOutbox } from "../../services/lineDiagnostics";
@@ -184,11 +186,16 @@ export const adminRouter = router({
   // ─── Settings ───
   settings: router({
     list: adminProcedure.input(z.object({ category: z.string().optional() })).query(({ input }) => listSettings(input.category)),
-    get: adminProcedure.input(z.object({ key: z.string() })).query(({ input }) => getSettingByKey(input.key)),
+    get: adminProcedure.input(z.object({ key: z.string() })).query(async ({ input }) => input.key === LOGISTICS_TUTORIAL_KEY ? { key: input.key, value: await readLogisticsTutorial() } : getSettingByKey(input.key)),
     upsert: adminProcedure
       .input(z.object({ key: z.string().min(1), value: z.any(), category: z.string().optional(), group: z.string().optional(), type: z.string().optional(), description: z.string().optional() }))
       .mutation(async ({ ctx, input }) => {
         const { key, value, ...opts } = input;
+        if (key === LOGISTICS_TUTORIAL_KEY) {
+          const saved = await saveLogisticsTutorial(value);
+          await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: `更新物流教學，共 ${saved.sections.length} 段`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          return { success: true };
+        }
         assertUnifiedRemoteSettingsWrite(key);
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)

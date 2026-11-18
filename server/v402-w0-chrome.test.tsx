@@ -21,7 +21,7 @@ describe('W0 real common chrome (no page/DB/provider)',()=>{
  });
  it('safe global error fallback includes independent support and no exception stack text',()=>{
   const boundary=new ErrorBoundary({children:<p>原內容</p>,fallbackMode:'global'});boundary.state=ErrorBoundary.getDerivedStateFromError();
-  const markup=renderToStaticMarkup(boundary.render());expect(markup).toContain('畫面暫時無法顯示');expect(markup).toContain('整理問題摘要');expect(markup).toContain('https://lin.ee/Z7Tv87f');expect(markup).not.toMatch(/Error:|\.stack|SQL|伺服器/);
+  const markup=renderToStaticMarkup(boundary.render());expect(markup).toContain('畫面暫時無法顯示');expect(markup).not.toContain('整理問題摘要');expect(markup).toContain('https://lin.ee/Z7Tv87f');expect(markup).not.toMatch(/Error:|\.stack|SQL|伺服器/);
  });
  it('local boundary reset only runs explicit reset callback and retains next parent render',()=>{
   const onReset=vi.fn();const boundary=new ErrorBoundary({children:<p>唯讀資料</p>,fallbackMode:'section',onReset});boundary.state={hasError:true};

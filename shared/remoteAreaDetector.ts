@@ -1,4 +1,5 @@
 /** Taiwan remote delivery resolver. Geography confidence is not pricing completeness. */
+import { normalizeTaiwanAddress } from "./taiwanAddress";
 import { TW_ZIPCODE_MAP } from "./remoteAreaData";
 import {
   REMOTE_DELIVERY_PENDING_POSTAL_SCOPES,
@@ -48,7 +49,7 @@ export interface RemoteAreaConfig {
 type Candidate = { city: string; district: string; zipCode: string };
 type Zone = RemoteAreaConfig["zones"][number];
 const norm = (value: string) =>
-  value.replace(/臺/g, "台").replace(/南莊/g, "南庄").trim();
+  normalizeTaiwanAddress(value);
 const compact = (value: string) => norm(value).replace(/\s+/g, "");
 const base = (value: string) => norm(value).replace(/[區鄉鎮市]$/, "");
 // Postal validation-only scopes do not modify TW_ZIPCODE_MAP or billing defaults.
@@ -69,6 +70,7 @@ const adminEntries = [
   ...Object.entries(REMOTE_DELIVERY_PENDING_POSTAL_SCOPES).map(
     ([zipCode, info]) => ({ ...info, zipCode })
   ),
+  ...["東區", "西區"].map(district => ({ city: "嘉義市", district, zipCode: "600" })),
   ...["東區", "北區", "香山區"].map(district => ({
     city: "新竹市",
     district,
@@ -413,7 +415,7 @@ function parseAdmin(value: string): ParsedAdmin {
     ""
   );
   const city = cityNames.find(name => cleaned.startsWith(name)) || null;
-  const remainder = city ? cleaned.slice(city.length) : cleaned;
+  const remainder = (city ? cleaned.slice(city.length) : cleaned).replace(/^[,，、()（）]+/, "");
   // Short aliases are accepted only as the complete administrative expression.
   // "竹南路" and arbitrary street substrings are deliberately not aliases.
   let candidates = aliases.get(remainder) || [];

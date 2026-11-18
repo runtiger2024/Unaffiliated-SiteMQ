@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { PackagePhoto } from "@/components/PackagePhoto";
 import { RecoverableSection } from "@/components/RecoverableSection";
 import { OperationFeedback } from "@/components/OperationFeedback";
-import { SupportSummary } from "@/components/SupportSummary";
 import type { CustomerFeeSummary } from "@shared/customerFeeSummary";
 import { estimateFeeSummary, customerFeeSummary, savedMoney } from "@shared/customerFeeSummary";
 import type { CustomerFeeDocumentMeta } from "@shared/customerFeeDocument";
@@ -99,6 +98,5 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending }
     {state !== "not_sent" && <OperationFeedback state={state} onConfirmResult={() => { void confirm(); }} successLabel="憑證已送出，仍須人工核款；請勿重複轉帳。" />}
     {error && <p role="alert">{error}</p>}
     {conditions.canSubmitProof && !packingPending && paymentMethod === "TRANSFER" && <section className="space-y-3 rounded-lg border p-4"><h3>重新上傳／提交憑證</h3><input ref={fileRef} aria-label="選擇付款憑證" type="file" accept="image/jpeg,image/png,image/heic" disabled={state !== "not_sent"} onChange={event => { if (current()) setFile(event.target.files?.[0] ?? null); }} /><p>上傳不代表核款完成；請勿重複轉帳。</p><Button disabled={!file || state !== "not_sent" || progress.pending || latest.pending} onClick={() => { void submit(); }}>確認送出憑證</Button></section>}
-    <SupportSummary screenLabel="集運單" resetKey={`${session.epoch}:${id}`} />
   </div>;
 }

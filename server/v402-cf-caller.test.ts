@@ -1,3 +1,4 @@
+import { tutorialServiceForDb, tutorialRules } from './v403-web-compat-test-helper';
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -40,6 +41,7 @@ function fixture() {
   const bank=vi.fn(async()=>({id:7,userId:2,status:'reviewing'}));
   const db=new Proxy({listBankTransfers:vi.fn(async()=>({data:[{id:7}],total:61,page:3})),getBankTransferById:bank,getUserPermissions:io.getUserPermissions},{get:(target,key)=>key==='then'?undefined:Reflect.get(target,key)??fail});
   const admin=load('server/routers/admin/index.ts',{
+    '../../services/logisticsTutorial':tutorialServiceForDb(db),'../../../shared/logisticsTutorial':tutorialRules,
     zod:{z},'@trpc/server':require('@trpc/server'),'../../_core/trpc':core,'../../db':db,
     './users':{usersRouter:empty},'./packages':{packagesRouter:empty},'./shipments':{shipmentsRouter:original},'./line':{lineBroadcastRouter:empty},'./dataOps':{dataOpsRouter:empty},'./finance':{financeRouter:{invoices:empty},updateSeaFinancePayment:fail,autoInvoiceSeaFinancePayment:fail},'../adminReconciliation':{adminReconciliationRouter:empty},'../warehouses':{warehouseExceptionsRouter:empty},
     '../../../shared/paymentProof':proof,'../../services/seaExpressFinancialGuard':inert,'../../services/clientFeatureFlags':inert,'../../services/remoteDeliverySettings':inert,'../../services/homeAnnouncement':inert,

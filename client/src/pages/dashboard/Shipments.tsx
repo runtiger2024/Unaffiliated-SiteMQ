@@ -28,7 +28,7 @@ import { jsPDF } from "jspdf";
 import html2canvas from "html2canvas";
 import { preparePdfCanvasClone } from "@/lib/pdfCanvasCompat";
 import { RecoverableSection } from "@/components/RecoverableSection";
-import { AddressInput } from "@/components/AddressInput";
+import { AddressInput, type AddressDeliveryResolution } from "@/components/AddressInput";
 import { OperationFeedback } from "@/components/OperationFeedback";
 import { FeeSummary, FeeDocumentMeta, LogisticsInfo, ShipmentProofPanel, feeSummaryForShipment, wsFeeHtml, shipmentFeeDocument } from "@/lib/v402WS/components";
 import { useWSRead, useWSSession, safeOperationError, togglePageSelection, revalidateShipmentSelection, validRemoteRevision, newWSKey } from "@/lib/v402WS/state";
@@ -317,7 +317,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
       setTimeout(() => setCopiedField(null), 2000);
     });
   };
-  const [shipRemoteResult, setShipRemoteResult] = useState<any>(null);
+  const [shipRemoteResult, setShipRemoteResult] = useState<AddressDeliveryResolution | null>(null);
 
   const utils = trpc.useUtils();
   // noShipment: true ensures only packages not yet assigned to a shipment are shown
@@ -353,7 +353,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
   const previewMutation = trpc.shipments.preview.useMutation();
   const createMutation = trpc.shipments.create.useMutation();
-  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices]);
+  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult]);
   const signatureRef = useRef(previewSignature); signatureRef.current = previewSignature;
   const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = 0;
@@ -365,7 +365,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null);
     try {
       const services = Object.entries(selectedServices).filter(([, value]) => value.selected).map(([key]) => key);
-      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined });
+      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision });
       if (!current() || turn !== previewTurn.current || signatureRef.current !== signature) return;
       if (!validRemoteRevision(value.remoteDelivery?.configRevision) || value.remoteDelivery?.requiresConfirmation !== false) { toast.error("派送費尚未確認，請重新預覽。"); return; }
       setConfirmedPreview({ signature, value }); setStep("preview");
@@ -381,7 +381,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     const services: Record<string, { selected: boolean; name: string; note: string }> = {};
     for (const [id, svc] of Object.entries(selectedServices)) if (svc.selected) services[id] = { ...svc, name: dynamicServiceItems.find(item => item.id === id)?.name ?? "附加服務" };
     try {
-      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin });
+      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin });
       if (!current()) return;
       attempt.current.success(Number.isSafeInteger(result.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo);
       setSubmitState(attempt.current.state);
@@ -566,7 +566,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <MapPin className="h-3.5 w-3.5" />
                 收件地址 * <span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
               </Label>
-              <AddressInput value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
+              <AddressInput shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
             </div>
             <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 space-y-3">
               <p className="text-sm font-medium text-blue-900">企業發票資料（自然人免填）</p>
