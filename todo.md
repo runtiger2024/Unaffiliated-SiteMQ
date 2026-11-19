@@ -4248,5 +4248,18 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 完整地址未命中後台偏遠規則視為一般，已命中／待人工確認範圍不降級，故障與版本衝突仍安全停止。
 - [x] 客戶讀取時間／工程文案隱藏，保留真正載入、重試與物流時間；客戶取消原因輸入移除，歷史稽核保留。
 - [x] 最終同源八項完整驗收、八條真UI及資源清理、四組Hermes通過；三端本機validated快照，不推送。
-- [ ] 本版本正式Render部署、公開雙runtime iOS／Android OTA：尚未執行，待明確本版本發布指令。
+- [x] 2026-11-19 18:20使用者明確授權後，隨V406正式Render部署與公開雙runtime iOS／Android production OTA完成；正式GET設定保全與四OTA遠端完整驗證通過。
 - [ ] 發布後使用者原生實機確認完整地址到費用與客戶顯示；不把本機RN Web視為實機驗收。
+
+
+## V406 — 2026-11-19 使用者素材品牌改版與公開OTA發布
+
+- [x] App內啟動載入層、首頁、包裹、試算、商城、會員及五項插圖導覽統一風格，功能對應原真路由與開關。
+- [x] 二十一張本機輕量品牌素材、文字可讀與320px窄屏、通知／公告／快篩／刷新／試算／商城與金融守衛保全。
+- [x] 最後同源八gate、六條真UI及清理、四組本機production Hermes、三端完整來源與validated checkpoint通過。
+- [x] 18:20明確發布授權；V404一併Render live、六HTML／全部529 JS-CSS／13設定GET保全通過，無migration／設定寫入。
+- [x] 公開runtime0.1.0／0.1.1 iOS＋Android production OTA單次發布、逐組及最終全部manifest／原HBC／67宣告資產下載逐位驗證、production唯一active與來源還原通過。
+- [x] 正式發布結果、邊界與本批todo回寫；文件專用checkpoint之部署收據保存repo外，避免文件部署循環。
+- [ ] 使用者iOS／Android原生實機確認啟動層、五分頁、通知、照片與完整地址到費用；不以本機RN Web或遠端資產代替實機驗收。
+
+本輪不含V405發票修復、Android管理端OTA、原生第一幀、binary／商店、migration／正式設定／新Cron或付費資源；詳見docs/V406_RELEASE_2026-11-19.md。

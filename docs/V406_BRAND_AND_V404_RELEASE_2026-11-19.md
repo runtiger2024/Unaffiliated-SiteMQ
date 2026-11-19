@@ -26,3 +26,7 @@
 不含V405發票修復（僅完成獨立只讀診斷）、Android管理端OTA、原生開機第一幀、APK／AAB／IPA／原生binary、商店提交、schema／migration、營運設定寫入或新付費資源／Cron。不重播V402 migration，不真下單、核款或開票。費率、低消、偏遠營運設定、海快計價、金融與登入角色守衛保持原有。
 
 App內載入畫面不是作業系統原生第一幀；原生第一幀若另改，須獨立套件與商店程序。實際iOS／Android原生裝置與營運流程仍待使用者驗收，不把本機RN Web及Hermes通過當作真機或真金流全綠。
+
+## 正式發布完成
+
+2026-11-19T19:11:45.238148+08:00：Render功能版本`22fa49fc3e739f3aaa8530caf9f3aa88d5f8695d`已live，六頁／全部529 JS-CSS／13設定保全通過；公開雙runtime iOS＋Android四OTA已單次發布並兩輪實際manifest／Hermes／全部資產逐位驗證。app.json還原與唯一active production通道通過。詳見`V406_RELEASE_2026-11-19.md`；實機驗收仍待使用者，發票修復與原生第一幀不含本批。
