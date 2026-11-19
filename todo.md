@@ -4301,7 +4301,7 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 網站4050／App1686／管理291通過；網站1既有DB skip不算成功；三端型別及網站雙build通過，六來源未變重用／App兩項真重跑證據透明。
 - [x] 最後五條production真UI及146個攔截請求通過，unknown／pageErrors／正式API／寫入均0；來源、暫存、瀏覽器、程序與埠全部清理。
 - [x] 公開四組及Android管理第五組本機Hermes、正式API／staging=false／無QA／配置還原驗證通過。
-- [ ] V409 Render正式部署及完整GET／全部資產／13原營運設定保全。
-- [ ] V409公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
-- [ ] V409 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
+- [x] V409 Render正式部署及完整GET／全部資產／13原營運設定保全。
+- [x] V409公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
+- [x] V409 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
 - [ ] iOS／Android及管理端原生實機驗收；不得把Expo-Web與遠端版本證據冒稱實機全部通過。

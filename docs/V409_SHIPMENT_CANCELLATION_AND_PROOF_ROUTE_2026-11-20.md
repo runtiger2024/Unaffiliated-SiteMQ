@@ -2,7 +2,7 @@
 
 ## 目前狀態
 
-程式修復、本機驗收與五組Hermes編譯已通過。使用者於2026-11-20 00:31:27授權驗收後部署Render、公開客戶端runtime0.1.0／0.1.1的iOS＋Android production OTA，以及Android管理端runtime0.1.0 production-internal OTA；正式發布結果以後續V409發布收據為準。
+程式修復、本機驗收與五組Hermes編譯已通過。依2026-11-20 00:31:27授權，Render功能commit `e9fdf653c5dc5acd23746281bdff3f08aa8ad21c`、deploy `dep-dbvim5u7bikc739n0i9g`已正式live；公開runtime0.1.0／0.1.1的iOS＋Android production四OTA及最後Android管理端runtime0.1.0 production-internal OTA已正式發布且全量manifest／原Hermes／全部資產位元驗證通過。完整ID、Group、時間與雜湊見V409_RELEASE_2026-11-20.md。
 
 使用者00:38:30最新指示為「先暫停歸倉，程式修復與發布繼續」。正式277個缺倉包裹與106張關聯缺倉父單維持未更新，不得再執行preflight／apply／retry；最新只讀聚合為301個包裹，其中24個已歸倉，54張沒有現存關聯包裹的舊集運單不變。不能將程式部署冒稱歷史缺倉問題已解決。
 
@@ -27,4 +27,4 @@ UI末段開發分包reload经CDP證實為Metro dev bundle在WS封網下的測試
 
 無schema／migration、正式歸倉、會員或歷史金融資料寫入，未改費率、偏遠或海快計價、登入、原生配置及相依。無新增Cron或付費資源、APK／AAB／iOSbinary或商店提交。正式驗收僅GET與provider版本觀測，不以真建立／取消／付款／核款／開票作測試。
 
-網站／Expo-Web真UI與遠端Hermes不等於原生全部實機驗收；iOS／Android取消Alert、鍵盤、相簿與營運實機仍待使用者驗收。公開四OTA全量驗證完成後才發布Android管理端OTA。正式功能及文件部署、五項OTA唯一ID与資產位元驗證，以V409發布文件及repo外獨立收據為準。
+網站／Expo-Web真UI與遠端Hermes不等於原生全部實機驗收；iOS／Android取消Alert、鍵盤、相簿與營運實機仍待使用者驗收。公開四OTA全量驗證完成後，Android管理端OTA已最後正式發布並驗證。正式功能部署與五項OTA唯一ID及資產位元證據見V409_RELEASE_2026-11-20.md及repo外獨立收據；本文件回寫不代表另有文件部署或原生實機全綠。
