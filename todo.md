@@ -4263,3 +4263,19 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [ ] 使用者iOS／Android原生實機確認啟動層、五分頁、通知、照片與完整地址到費用；不以本機RN Web或遠端資產代替實機驗收。
 
 本輪不含V405發票修復、Android管理端OTA、原生第一幀、binary／商店、migration／正式設定／新Cron或付費資源；詳見docs/V406_RELEASE_2026-11-19.md。
+
+
+## V407 — 2026-11-19 網頁費用預覽與App可集運修復
+
+- [x] 網頁預覽受控具體錯誤、保留輸入與安全回復；真正改址、帳號與晚回守衛保持。
+- [x] 中央地址綁定以原正規化相容台／臺、全形與空白等價格式；版本衝突／偏遠／人工確認與故障仍拒絕。
+- [x] App可集運快捷意圖正規化／消耗／再次進入，切條件原生列表歸零，下拉刷新與真載入／錯誤／空清單保持。
+- [x] 我的包裹同倉勾選合併前先顯示免責聲明，未同意不得繼續，取消或換帳號／選取失效，再次fresh檢查且最終建立守衛保留。
+- [x] 完整網站3977／公開App1625／管理291測試與三端TypeScript、網站production/server build通過；1既有PG專項skip未算成功。舊直接導頁測試只補真同意步驟，原安全斷言保留。
+- [x] integrated-closure同源八gate成功；App全量／TS重跑，其他六項只重用完整來源逐位未變的原成功收據並明列provenance，失敗證據保留。
+- [x] 四條真UI與完整清理通過，63精確本機請求、零unknown／pageErrors／正式API與寫入；四組本機Hermes與app.json還原通過。
+- [ ] 取得本次正式發布授權後Render網站/API部署與live／GET設定保全；本輪未發布，不沿用V406授權。
+- [ ] 公開client runtime0.1.0／0.1.1 iOS＋Android production OTA及遠端manifest／HBC／資產驗證；本輪未發布。
+- [ ] 使用者原生實機確認首頁可集運、列表捲動、多選免責與網頁該次預覽的具體提示；不把本機RN Web當原生全過。
+
+沒有正式客戶／歷史資料或費率設定寫入、migration、真核款開票／provider、管理OTA、binary／商店、套件／Cron／付費資源。詳見docs/V407_ADDRESS_PREVIEW_AND_READY_ENTRY_2026-11-19.md與repo外完整收據。

@@ -37,6 +37,7 @@ import { createOperationController, saveOperationIndex, loadOperationIndex, clea
 import { customerFeeSummary } from "@shared/customerFeeSummary";
 import { formatShipmentInstant } from "@shared/shipmentFreshness";
 import type { ShipmentListSort } from "@shared/shipmentListQuery";
+import { shipmentPreviewFailure, type ShipmentPreviewFailure } from "@/lib/shipmentPreviewFeedback";
 
 import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon, type TimelineDisplayInput } from "@/lib/shipmentTimelineDisplay";
 import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
@@ -301,6 +302,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const [recipientData, setRecipientData] = useState({
     recipientName: "", phone: "", shippingAddress: "", idNumber: "", taxId: "", invoiceTitle: "", note: "",
   });
+  const [previewError, setPreviewError] = useState<{ signature: string; failure: ShipmentPreviewFailure } | null>(null);
+  const [addressRetry, setAddressRetry] = useState(0);
   const [deliveryRate, setDeliveryRate] = useState(0);
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
@@ -359,14 +362,14 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     if (!current() || submitLock.current || submitState !== "not_sent" || previewLock.current) return;
     if (!recipientData.recipientName || !recipientData.phone || !recipientData.shippingAddress || !recipientData.idNumber) { toast.error("請填寫完整收件人資訊"); return; }
     if (!shipRemoteResult) { toast.error("派送費尚未確認，請補充完整地址或聯絡客服。"); return; }
-    previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null);
+    previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null); setPreviewError(null);
     try {
       const services = Object.entries(selectedServices).filter(([, value]) => value.selected).map(([key]) => key);
       const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision });
       if (!current() || turn !== previewTurn.current || signatureRef.current !== signature) return;
       if (!validRemoteRevision(value.remoteDelivery?.configRevision) || value.remoteDelivery?.requiresConfirmation !== false) { toast.error("派送費尚未確認，請重新預覽。"); return; }
       setConfirmedPreview({ signature, value }); setStep("preview");
-    } catch (error) { if (current() && turn === previewTurn.current && signatureRef.current === signature) toast.error(safeOperationError(error)); }
+    } catch (error) { if (current() && turn === previewTurn.current && signatureRef.current === signature) { const failure = shipmentPreviewFailure(error); setPreviewError({ signature, failure }); toast.error(failure.message); } }
     finally { previewLock.current = false; }
   };
   const handleSubmit = async () => {
@@ -427,7 +430,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     }
   };
 
-  const handleAddressChange = (addr: string) => { previewTurn.current++; setConfirmedPreview(null); setShipRemoteResult(null); setDeliveryRate(0); setDeliveryLocationName(""); setRecipientData(prev => ({ ...prev, shippingAddress: addr })); };
+  const handleAddressChange = (addr: string) => { previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(null); setDeliveryRate(0); setDeliveryLocationName(""); setRecipientData(prev => ({ ...prev, shippingAddress: addr })); };
 
   return (
     <div>
@@ -525,6 +528,15 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         {/* Step 2: Recipient Info */}
         {step === "recipient" && (
           <div className="space-y-4">
+            {previewError?.signature === previewSignature && <section role="alert" aria-label="費用預覽尚未完成" className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-950">
+              <p className="font-semibold">費用預覽尚未完成</p><p>{previewError.failure.message}</p>
+              <div className="flex flex-wrap gap-2">
+                {["packages", "supplement"].includes(previewError.failure.recovery) && <Button type="button" variant="outline" onClick={() => { if (!current() || previewLock.current) return; setStep("packages"); void packageRead.reload(); }}>重新讀取並選擇包裹</Button>}
+                {previewError.failure.recovery === "supplement" && <a className="inline-flex min-h-11 items-center rounded border px-3 underline" href="/dashboard/packages" target="_blank" rel="noopener noreferrer">另開包裹頁補交資料</a>}
+                {previewError.failure.recovery === "address" && <Button type="button" variant="outline" onClick={() => { if (!current() || previewLock.current) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(null); setDeliveryRate(0); setDeliveryLocationName(""); setAddressRetry(previous => previous + 1); }}>重新確認派送地區</Button>}
+                {previewError.failure.recovery === "retry" && <Button type="button" variant="outline" disabled={previewMutation.isPending} onClick={() => { void goToPreview(); }}>重試費用預覽</Button>}
+              </div>
+            </section>}
             <h3 className="font-semibold flex items-center gap-2">
               <Truck className="h-4 w-4 text-primary" />
               收件人資訊
@@ -563,7 +575,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <MapPin className="h-3.5 w-3.5" />
                 收件地址 * <span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
               </Label>
-              <AddressInput shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
+              <AddressInput key={addressRetry} shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create:${addressRetry}`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
             </div>
             <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 space-y-3">
               <p className="text-sm font-medium text-blue-900">企業發票資料（自然人免填）</p>

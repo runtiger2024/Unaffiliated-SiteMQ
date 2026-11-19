@@ -16,6 +16,7 @@ const sources = [
   'client/src/lib/pdfCanvasCompat.ts',
   'client/src/lib/imageDelivery.ts', 'client/src/lib/v402W0/session.ts',
   'client/src/lib/v402W0/receiptLookup.ts', 'client/src/lib/operationFeedback.ts',
+  'client/src/lib/shipmentPreviewFeedback.ts',
   'client/src/lib/v402WH/homeNextStep.ts', 'client/src/lib/v402WH/useWHRead.ts',
   'client/src/lib/v402WH/quoteDocument.ts', 'client/src/lib/homeEntryPreferenceStore.ts',
   'client/src/lib/v402WH/announcementSave.ts', 'shared/homeAnnouncement.ts',
