@@ -921,61 +921,10 @@ export const shipmentsRouter = router({
       return { id, shipmentNo, totalCost: finalPayable, pointsDiscount, paymentSurcharge, ecpayResult, newebpayResult, sinopacResult };
     }),
   cancel: protectedProcedure
-    .input(z.object({ id: z.number(), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
+    .input(z.object({ id: z.number().int().positive(), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
     .mutation(async ({ ctx, input }) => {
-      const shipment = await getShipmentById(input.id);
-      if (!shipment || shipment.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
-      const payment = await getPaymentByShipmentId(input.id);
-      const blockReason = cancellationBlockReason({ ...shipment, paymentStatus: payment?.status });
-      if (blockReason) throw new TRPCError({ code: "BAD_REQUEST", message: blockReason });
-
-      // Refund to wallet only if payment was made (not PENDING_PAYMENT = not yet paid)
-      // PENDING_PAYMENT means the user hasn't paid yet, so no refund needed
-      // For AWAITING_REVIEW and PENDING statuses, payment was already made
-      const wasPaid = shipment.status !== "PENDING_PAYMENT" && shipment.paymentProof;
-      if (wasPaid && shipment.totalCost && Number(shipment.totalCost) > 0) {
-        const wallet = await getOrCreateWallet(shipment.userId);
-        const balanceBefore = wallet.balance;
-        const refundNote = shipment.paymentProof === "WALLET_PAY"
-          ? `取消集運單退款: ${shipment.shipmentNo}`
-          : `取消集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
-        const updatedWallet = await atomicAddBalance(wallet.id, String(shipment.totalCost));
-        await createTransaction({
-          walletId: wallet.id,
-          type: "REFUND",
-          amount: String(shipment.totalCost),
-          balanceBefore,
-          balanceAfter: updatedWallet?.balance ?? String(Number(balanceBefore) + Number(shipment.totalCost)),
-          description: refundNote,
-          status: "COMPLETED",
-        });
-      }
-
-      // Refund points if used
-      const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
-      if (pointsUsed > 0) {
-        const wallet2 = await getOrCreateWallet(shipment.userId);
-        const pointsBefore = wallet2.points;
-        await atomicAddPoints(wallet2.id, String(pointsUsed));
-        await createTransaction({
-          walletId: wallet2.id,
-          type: "POINTS_EARN",
-          amount: "0",
-          pointsChange: pointsUsed,
-          balanceBefore: pointsBefore,
-          balanceAfter: String(Number(pointsBefore) + pointsUsed),
-          description: `取消集運單退還積分: ${shipment.shipmentNo}`,
-          status: "COMPLETED",
-        });
-      }
-
-      await updateShipment(input.id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_cancel", publicReasonCode: input.publicReasonCode });
-      // Release packages
-      const pkgs = await getShipmentPackages(input.id);
-      for (const pkg of pkgs) {
-        await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
-      }
-
+      const { cancelShipments } = await import("../services/shipmentCancellation");
+      await cancelShipments({ ids: [input.id], single: true, source: "customer_cancel", publicReasonCode: input.publicReasonCode }, { role: "MEMBER", id: ctx.user.id });
       return { success: true };
     }),
 
@@ -1021,68 +970,10 @@ export const shipmentsRouter = router({
     }),
 
   batchCancel: protectedProcedure
-    .input(z.object({ ids: z.array(z.number()).min(1).max(50), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
+    .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(50), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
     .mutation(async ({ ctx, input }) => {
-      const cancelled: number[] = [];
-      const skipped: Array<{ id: number; code: string; reason: string }> = [];
-      for (const id of input.ids) {
-        const shipment = await getShipmentById(id);
-        if (!shipment || shipment.userId !== ctx.user.id) {
-          skipped.push({ id, code: "NOT_FOUND", reason: "找不到可取消的集運單" });
-          continue;
-        }
-        const payment = await getPaymentByShipmentId(id);
-        const blockReason = cancellationBlockReason({ ...shipment, paymentStatus: payment?.status });
-        if (blockReason) {
-          skipped.push({ id, code: "CANCEL_BLOCKED", reason: blockReason });
-          continue;
-        }
-
-        // Refund to wallet only if payment was made (not PENDING_PAYMENT = not yet paid)
-        const wasPaid = shipment.status !== "PENDING_PAYMENT" && shipment.paymentProof;
-        if (wasPaid && shipment.totalCost && Number(shipment.totalCost) > 0) {
-          const wallet = await getOrCreateWallet(shipment.userId);
-          const balanceBefore = wallet.balance;
-          const refundNote = shipment.paymentProof === "WALLET_PAY"
-            ? `取消集運單退款: ${shipment.shipmentNo}`
-            : `取消集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
-          const updatedWallet = await atomicAddBalance(wallet.id, String(shipment.totalCost));
-          await createTransaction({
-            walletId: wallet.id,
-            type: "REFUND",
-            amount: String(shipment.totalCost),
-            balanceBefore,
-            balanceAfter: updatedWallet?.balance ?? String(Number(balanceBefore) + Number(shipment.totalCost)),
-            description: refundNote,
-            status: "COMPLETED",
-          });
-        }
-
-        // Refund points if used
-        const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
-        if (pointsUsed > 0) {
-          const wallet = await getOrCreateWallet(shipment.userId);
-          await atomicAddPoints(wallet.id, String(pointsUsed));
-          await createTransaction({
-            walletId: wallet.id,
-            type: "POINTS_EARN",
-            amount: "0",
-            pointsChange: pointsUsed,
-            balanceBefore: wallet.points,
-            balanceAfter: String(Number(wallet.points) + pointsUsed),
-            description: `取消集運單退還積分: ${shipment.shipmentNo}`,
-            status: "COMPLETED",
-          });
-        }
-
-        await updateShipment(id, { status: "CANCELLED" }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "customer_batch_cancel", publicReasonCode: input.publicReasonCode });
-        const pkgs = await getShipmentPackages(id);
-        for (const pkg of pkgs) {
-          await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
-        }
-        cancelled.push(id);
-      }
-      return { success: true, cancelled, skipped };
+      const { cancelShipments } = await import("../services/shipmentCancellation");
+      return { success: true, ...await cancelShipments({ ids: input.ids, source: "customer_batch_cancel", publicReasonCode: input.publicReasonCode }, { role: "MEMBER", id: ctx.user.id }) };
     }),
 
   // 重新取得綠界付款連結（對於 PENDING_PAYMENT 狀態的集運單）

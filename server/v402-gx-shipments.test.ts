@@ -40,7 +40,10 @@ describe('GX actual dedicated admin caller using original db wrapper and locked 
     f.seed(8, shipmentPatch); if (paymentStatus) f.state.payments.set(8, { status: paymentStatus });
     const result = await f.caller().admin.shipments.batchCancel({ ids: [8], reason: '原因', publicReasonCode: 'CUSTOMER_REQUEST_CANCEL' });
     expect(result.cancelled).toEqual([]); expect(result.skipped).toMatchObject([{ id: 8, code: 'CANCEL_BLOCKED' }]);
-    expect(f.state.events).toHaveLength(0); expect(f.state.locks).toHaveLength(0); expect(f.packageWrites).not.toHaveBeenCalled(); expect(f.forbidden).not.toHaveBeenCalled();
+    expect(f.state.events).toHaveLength(0);
+    expect(f.state.locks).toContainEqual({ table: 'shipments', mode: 'update', ids: [8] });
+    expect(f.state.locks.every(lock => ['update', 'share'].includes(lock.mode))).toBe(true);
+    expect(f.packageWrites).not.toHaveBeenCalled(); expect(f.forbidden).not.toHaveBeenCalled();
   });
   it.each(['PENDING_PAYMENT', 'OCEAN_EXPRESS', 'PROCESSING', 'CUSTOMS_INSPECTION', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED', 'UNKNOWN'])('reject original status deny %s', async status => {
     const f = fixtureGX(); f.seed(8, { status });
@@ -65,7 +68,7 @@ describe('GX actual dedicated admin caller using original db wrapper and locked 
   it('missing shipment: original NOT_FOUND and batch skipped semantics retained', async () => {
     const f = fixtureGX();
     await expect(f.caller().admin.shipments.reject({ id: 8, returnReason: '原因', publicReasonCode: 'REVIEW_RETURNED' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    expect(await f.caller().admin.shipments.batchCancel({ ids: [8], reason: '原因', publicReasonCode: 'CUSTOMER_REQUEST_CANCEL' })).toEqual({ cancelled: [], skipped: [{ id: 8, code: 'NOT_FOUND', reason: '找不到集運單' }] });
+    expect(await f.caller().admin.shipments.batchCancel({ ids: [8], reason: '原因', publicReasonCode: 'CUSTOMER_REQUEST_CANCEL' })).toEqual({ cancelled: [], skipped: [{ id: 8, code: 'NOT_FOUND', reason: '找不到可取消的集運單' }] });
   });
   it.each([[], ['packages'], ['transfers'], ['logs']].map(permissions => ({ permissions })))('actual unchanged role middleware denies permission $permissions', async ({ permissions }) => {
     const f = fixtureGX(); f.seed(); f.state.permissions = permissions;
@@ -84,22 +87,26 @@ describe('GX actual dedicated admin caller using original db wrapper and locked 
     await expect(f.caller('user', null).admin.shipments.batchCancel({ ids: [8], reason: '原因' })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(f.db.getShipmentById).not.toHaveBeenCalled();
   });
-  it.each(['reject', 'batchCancel'] as const)('real locked writer rejects revision race for %s without event/release', async action => {
+  it('legacy reject writer still rejects revision race without event/release', async () => {
     const f = fixtureGX(); f.seed(); f.state.racePatch = { revision: 5 };
-    const pending = action === 'reject' ? f.caller().admin.shipments.reject({ id: 8, returnReason: '原因', publicReasonCode: 'REVIEW_RETURNED' }) : f.caller().admin.shipments.batchCancel({ ids: [8], reason: '原因', publicReasonCode: 'CUSTOMER_REQUEST_CANCEL' });
-    await expect(pending).rejects.toMatchObject({ code: 'CONFLICT', message: 'REVISION_CONFLICT' });
+    await expect(f.caller().admin.shipments.reject({ id: 8, returnReason: '原因' })).rejects.toMatchObject({ code: 'CONFLICT', message: 'REVISION_CONFLICT' });
     expect(f.state.events).toHaveLength(0); expect(f.packageWrites).not.toHaveBeenCalled();
   });
-  it.each(['reject', 'batchCancel'] as const)('original completed lock field rejects %s', async action => {
-    const f = fixtureGX(); f.seed(8, { completedAt: new Date('2026-01-01') });
-    const pending = action === 'reject' ? f.caller().admin.shipments.reject({ id: 8, returnReason: '原因', publicReasonCode: 'REVIEW_RETURNED' }) : f.caller().admin.shipments.batchCancel({ ids: [8], reason: '原因', publicReasonCode: 'CUSTOMER_REQUEST_CANCEL' });
-    await expect(pending).rejects.toMatchObject({ code: 'CONFLICT', message: 'SHIPMENT_ALREADY_COMPLETED' });
-    expect(f.state.events).toHaveLength(0); expect(f.packageWrites).not.toHaveBeenCalled();
+  it('V409 cancellation reads latest locked revision, not stale preflight', async () => {
+    const f = fixtureGX(); f.seed(); f.state.racePatch = { revision: 5 };
+    expect(await f.caller().admin.shipments.batchCancel({ids:[8],reason:'原因'})).toEqual({cancelled:[8],skipped:[]});
+    expect(f.state.shipments.get(8).revision).toBe(6);
   });
-  it('unchanged AWAITING_REVIEW→CANCELLED lifecycle rejection remains, no new bypass', async () => {
-    const f = fixtureGX(); f.seed(8, { status: 'AWAITING_REVIEW' });
-    await expect(f.caller().admin.shipments.batchCancel({ ids: [8], reason: '原因', publicReasonCode: 'CUSTOMER_REQUEST_CANCEL' })).rejects.toMatchObject({ code: 'BAD_REQUEST', message: 'SHIPMENT_STATUS_TRANSITION_INVALID' });
-    expect(f.state.events).toHaveLength(0); expect(f.packageWrites).not.toHaveBeenCalled();
+  it('completed record rejects legacy return early and cancellation reports guarded skip', async () => {
+    const f = fixtureGX(); f.seed(8, {completedAt:new Date('2026-01-01')});
+    await expect(f.caller().admin.shipments.reject({id:8,returnReason:'原因'})).rejects.toMatchObject({code:'BAD_REQUEST'});
+    expect(await f.caller().admin.shipments.batchCancel({ids:[8],reason:'原因'})).toMatchObject({cancelled:[],skipped:[{id:8,code:'CANCEL_BLOCKED'}]});
+    expect(f.state.events).toHaveLength(0);expect(f.packageWrites).not.toHaveBeenCalled();
+  });
+  it('V409 clean AWAITING_REVIEW can cancel through the guarded transaction', async () => {
+    const f=fixtureGX();f.seed(8,{status:'AWAITING_REVIEW'});
+    expect(await f.caller().admin.shipments.batchCancel({ids:[8],reason:'原因',publicReasonCode:'CUSTOMER_REQUEST_CANCEL'})).toEqual({cancelled:[8],skipped:[]});
+    expect(f.state.shipments.get(8).status).toBe('CANCELLED');expect(f.packageWrites).toHaveBeenCalledOnce();
   });
   it('writer update failure rolls back status/metadata and never releases packages', async () => {
     const f = fixtureGX(); f.seed(); f.state.writerFailure = true;

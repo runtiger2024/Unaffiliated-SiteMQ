@@ -70,7 +70,7 @@ export function ShipmentReasonDialog({ action, onClose, onConfirmed }: Props) {
   return <Dialog open={action !== null} onOpenChange={open => { if (!open && !flight.current) onClose(); }}>
     <DialogContent>
       <DialogHeader><DialogTitle>{action?.kind === "reject" ? "退回集運單" : "取消集運單"} - {action?.label}</DialogTitle></DialogHeader>
-      <p className="text-sm text-muted-foreground">沿原受控流程處理並保留紀錄；包裹與帳務結果以實際紀錄為準，不承諾退款或新增錢包操作。</p>
+      <p className="text-sm text-muted-foreground">{action?.kind === "cancel" ? "取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。" : "沿原受控流程處理並保留紀錄；包裹與帳務結果以實際紀錄為準，不承諾退款或新增錢包操作。"}</p>
       <fieldset disabled={pending || blocked} className="space-y-4">
         <Label>內部{action?.kind === "reject" ? "退回" : "取消"}原因 *</Label>
         <Textarea aria-label="專用操作內部原因" value={reason} onChange={event => setReason(event.target.value)} rows={3} />

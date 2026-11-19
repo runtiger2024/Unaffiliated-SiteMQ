@@ -146,7 +146,7 @@ export function ShipmentsContent() {
   })();
 
   // Cancellable statuses for batch selection
-  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"];
+  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS"];
   const cancellableItems = items.filter((s: any) => CANCELLABLE.includes(s.status));
   const toggleSelect = (id: number) => !list.pending && setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const toggleSelectAll = () => { if (!list.pending) setSelectedIds(prev => togglePageSelection(prev, cancellableItems.map(s => s.id))); };
@@ -236,7 +236,7 @@ export function ShipmentsContent() {
                 variant="destructive" size="sm"
                 disabled={selectedIds.length === 0 || batchCancelMutation.isPending || list.pending}
                 onClick={() => {
-                  if (confirm(`確定要批量取消 ${selectedIds.length} 筆集運單？後續安排請以最新紀錄為準。`)) {
+                  if (confirm(`確定要批量取消 ${selectedIds.length} 筆集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。`)) {
                     batchCancelMutation.mutate({ ids: selectedIds });
                   }
                 }}
@@ -251,7 +251,7 @@ export function ShipmentsContent() {
 
       {/* Shipment List */}
       <RecoverableSection phase={list.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={list.hasConfirmedData} pending={list.pending} failureKind={list.failureKind} onRetryRead={list.reload} resourceLabel="集運單" resetKey={`${session.epoch}:${statusFilter}:${sort}:${page}`}>
-        {items.length ? <div className="space-y-3">{items.map(s => <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？後續安排請查看最新紀錄。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />)}</div> : <div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>}
+        {items.length ? <div className="space-y-3">{items.map(s => <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />)}</div> : <div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>}
       </RecoverableSection>
       {total !== undefined && <PaginationBar page={page} total={total} limit={20} onPageChange={next => { if (!list.pending) setPage(next); }} />}
 
@@ -1184,7 +1184,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
   bankInfo?: any;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"];
+  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS"];
   const canSelect = selectMode && CANCELLABLE.includes(s.status);
   return (
     <Card className={selected ? "ring-2 ring-primary" : ""}>
@@ -1212,7 +1212,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             <Button variant="ghost" size="icon" className="h-12 w-12" aria-label="查看集運單詳情" onClick={onView}>
               <Eye className="h-4 w-4" />
             </Button>
-            {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT"].includes(s.status) && (
+            {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT", "OCEAN_EXPRESS"].includes(s.status) && (
               <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="取消集運單" onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
               </Button>

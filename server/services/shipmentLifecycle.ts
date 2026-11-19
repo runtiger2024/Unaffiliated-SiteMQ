@@ -39,7 +39,7 @@ export const SHIPMENT_STATUS_MESSAGES: Record<ShipmentLifecycleStatus, string> =
 
 const TRANSITIONS: Record<ShipmentLifecycleStatus, ReadonlySet<ShipmentLifecycleStatus>> = {
   PENDING_PAYMENT: new Set<ShipmentLifecycleStatus>(["AWAITING_REVIEW", "CANCELLED", "RETURNED"]),
-  AWAITING_REVIEW: new Set<ShipmentLifecycleStatus>(["PENDING_PAYMENT", "PENDING", "RETURNED"]),
+  AWAITING_REVIEW: new Set<ShipmentLifecycleStatus>(["PENDING_PAYMENT", "PENDING", "CANCELLED", "RETURNED"]),
   PENDING: new Set<ShipmentLifecycleStatus>(["OCEAN_EXPRESS", "PROCESSING", "CANCELLED", "RETURNED"]),
   OCEAN_EXPRESS: new Set<ShipmentLifecycleStatus>(["PROCESSING", "CANCELLED", "RETURNED"]),
   PROCESSING: new Set<ShipmentLifecycleStatus>(["CUSTOMS_INSPECTION", "SHIPPED"]),
@@ -67,19 +67,26 @@ export type CancellationGuardInput = {
   loadingDate?: Date | null;
   paymentProof?: string | null;
   paymentStatus?: string | null;
+  paymentMethod?: string | null;
+  completedAt?: Date | null;
+  deliveredAt?: Date | null;
+  invoiceDate?: Date | null;
+  transactionId?: number | null;
+  allowUnapprovedProof?: boolean;
 };
 
 /**
  * 客戶端「刪除」一律是取消並保留紀錄；只有尚未完成金流、開票或裝櫃的集運單可退回包裹。
  */
 export function cancellationBlockReason(input: CancellationGuardInput): string | null {
-  if (["DELIVERED", "SHIPPED", "PROCESSING", "CUSTOMS_INSPECTION"].includes(input.status) || input.containerDate || input.loadingDate) {
+  if (["DELIVERED", "SHIPPED", "PROCESSING", "CUSTOMS_INSPECTION"].includes(input.status) || input.containerDate || input.loadingDate || input.completedAt || input.deliveredAt) {
     return "集運單已進入裝櫃或運送流程，無法直接取消，請聯絡客服協助處理";
   }
-  if (input.invoiceNumber || ["issued", "allowance"].includes(String(input.invoiceStatus || "").toLowerCase())) {
+  if (input.invoiceNumber || input.invoiceDate || ["issued", "allowance", "issuing", "voided"].includes(String(input.invoiceStatus || "").toLowerCase())) {
     return "集運單已開立發票，無法直接取消，請聯絡客服處理作廢與後續退回";
   }
-  if (input.paymentProof || ["paid", "reviewing", "approved"].includes(String(input.paymentStatus || "").toLowerCase())) {
+  const uploadedUnapproved = input.allowUnapprovedProof === true && input.paymentMethod === "TRANSFER" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(input.status) && /^https:\/\//i.test(input.paymentProof ?? "");
+  if (input.transactionId != null || input.paymentProof && !uploadedUnapproved || ["paid", "reviewing", "approved", "refunded"].includes(String(input.paymentStatus || "").toLowerCase())) {
     return "集運單付款已完成或正在核款，無法直接取消，請等待審核結果或聯絡客服";
   }
   if (!["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING", "OCEAN_EXPRESS"].includes(input.status)) {

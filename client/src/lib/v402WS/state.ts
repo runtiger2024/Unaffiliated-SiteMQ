@@ -34,7 +34,7 @@ export function togglePageSelection(selected: readonly number[], pageIds: readon
   const all = pageIds.length > 0 && pageIds.every(id => selected.includes(id));
   return all ? selected.filter(id => !pageIds.includes(id)) : Array.from(new Set([...selected, ...pageIds]));
 }
-export const WS_CANCEL_STATUSES = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING"] as const;
+export const WS_CANCEL_STATUSES = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS"] as const;
 export async function revalidateShipmentSelection(ids: readonly number[], read: (id: number) => Promise<{ id: number; status: string }>) {
   const results = await Promise.all(ids.map(async id => { try { const row = await read(id); return WS_CANCEL_STATUSES.includes(row.status as typeof WS_CANCEL_STATUSES[number]) ? id : null; } catch (error) { return failureKind(error) === "not_found" ? null : id; } }));
   return results.filter((id): id is number => id !== null);

@@ -4290,3 +4290,18 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] V408 Render網站/API精確live，六HTML／全部JS-CSS／13原設定完整GET驗收通過。
 - [x] V408 公開client雙runtime iOS＋Android production OTA已單次發布，真manifest／原HBC／全部資產驗證、來源還原與唯一active通道通過。
 - [ ] V408 iOS／Android原生相簿／相機、鍵盤、網路與使用者實機驗收；不可把ExpoWeb橋接或編譯當全綠。
+
+
+## V409 — 2026-11-20 集運取消與匯款憑證導頁
+
+- [x] 證實277個歷史包裹及106張關聯父單缺少倉庫ID；保留同倉、本人、可集運與商品證據安全守衛。
+- [ ] 正式歸倉277個包裹與106張父單：依00:38:30指示暫停，24個已歸倉及54張無關聯舊單不改；原停止及attempt收據保留，不得再試寫。
+- [x] 修復已上傳憑證、尚未核款的客戶單筆／批量及管理取消；共同鎖、原憑證／歷史／倉庫保留，不代表退款，已核准／開票／裝櫃仍拒絕。
+- [x] App建立後以確切本人ID自動進付款憑證模式、上傳區置頂、銀行資訊複製與重試；待打包／未核價禁付款、同帳號epoch防重導頁。
+- [x] 網站4050／App1686／管理291通過；網站1既有DB skip不算成功；三端型別及網站雙build通過，六來源未變重用／App兩項真重跑證據透明。
+- [x] 最後五條production真UI及146個攔截請求通過，unknown／pageErrors／正式API／寫入均0；來源、暫存、瀏覽器、程序與埠全部清理。
+- [x] 公開四組及Android管理第五組本機Hermes、正式API／staging=false／無QA／配置還原驗證通過。
+- [ ] V409 Render正式部署及完整GET／全部資產／13原營運設定保全。
+- [ ] V409公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
+- [ ] V409 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
+- [ ] iOS／Android及管理端原生實機驗收；不得把Expo-Web與遠端版本證據冒稱實機全部通過。

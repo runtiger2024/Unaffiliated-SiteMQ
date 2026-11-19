@@ -537,7 +537,7 @@ function AdminShipmentsContent() {
                         }} title="退回"><XCircle className="h-4 w-4" /></Button>
                       </>
                     )}
-                    {["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(s.status) && (
+                    {["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING", "OCEAN_EXPRESS"].includes(s.status) && (
                       <Button
                         variant="ghost" size="icon"
                         className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"

@@ -418,53 +418,10 @@ export const shipmentsRouter = router({
     }),
 
   batchCancel: adminProcedure
-    .input(z.object({ ids: z.array(z.number()).min(1).max(50), reason: z.string().trim().min(1, "請填寫取消原因").max(500), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
+    .input(z.object({ ids: z.array(z.number().int().positive()).min(1).max(50), reason: z.string().trim().min(1, "請填寫取消原因").max(500), publicReasonCode: z.literal("CUSTOMER_REQUEST_CANCEL").optional() }))
     .mutation(async ({ ctx, input }) => {
-      const cancelled: number[] = [];
-      const skipped: Array<{ id: number; code: string; reason: string }> = [];
-
-      for (const id of Array.from(new Set(input.ids))) {
-        const shipment = await getShipmentById(id);
-        if (!shipment) {
-          skipped.push({ id, code: "NOT_FOUND", reason: "找不到集運單" });
-          continue;
-        }
-        const payment = await getPaymentByShipmentId(id);
-        const blockReason = cancellationBlockReason({ ...shipment, paymentStatus: payment?.status });
-        if (blockReason) {
-          skipped.push({ id, code: "CANCEL_BLOCKED", reason: blockReason });
-          continue;
-        }
-
-        const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
-        if (pointsUsed > 0) {
-          const wallet = await getOrCreateWallet(shipment.userId);
-          await atomicAddPoints(wallet.id, String(pointsUsed));
-          await createTransaction({
-            walletId: wallet.id,
-            type: "POINTS_EARN",
-            amount: "0",
-            pointsChange: pointsUsed,
-            balanceBefore: wallet.points,
-            balanceAfter: String(Number(wallet.points) + pointsUsed),
-            description: `管理端取消集運單退還積分: ${shipment.shipmentNo}`,
-            status: "COMPLETED",
-          });
-        }
-        await updateShipment(id, { status: "CANCELLED", adminNote: `取消原因: ${input.reason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_cancel", ...(input.publicReasonCode !== undefined ? { publicReasonCode: input.publicReasonCode } : {}) });
-        const pkgs = await getShipmentPackages(id);
-        for (const pkg of pkgs) await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
-
-        cancelled.push(id);
-      }
-      await createActivityLog({
-        action: "BATCH_CANCEL_SHIPMENTS",
-        targetId: input.ids.join(",").slice(0, 500),
-        details: JSON.stringify({ reason: input.reason, cancelled, skipped }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
-      return { cancelled, skipped };
+      const { cancelShipments } = await import("../../services/shipmentCancellation");
+      return cancelShipments({ ids: input.ids, reason: input.reason, source: "admin_batch_cancel", publicReasonCode: input.publicReasonCode }, { role: "STAFF", id: ctx.user.id });
     }),
 
   reject: adminProcedure

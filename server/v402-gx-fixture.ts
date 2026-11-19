@@ -1,3 +1,4 @@
+import { fixture409 } from './v409-cancellation-fixture';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
@@ -33,7 +34,7 @@ export function fixtureGX() {
   const forbidden = vi.fn(() => { throw Error('GX_PROVIDER_OR_FINANCIAL_PATH_FORBIDDEN'); });
   const profile = vi.fn(async (id: number, patch: any) => { Object.assign(state.members.get(id), patch); });
   const activities = vi.fn(async () => undefined);
-  const packageWrites = vi.fn(async () => undefined);
+  const packageWrites = vi.fn(async (_id: number, _patch: any) => undefined);
   const dialect = new PgDialect();
   function idFrom(condition: any, table: any): number {
     const params = dialect.sqlToQuery(condition).params;
@@ -119,6 +120,25 @@ export function fixtureGX() {
     '../db': db, '../../drizzle/schema': schema, 'drizzle-orm': orm, '../services/email': {}, bcryptjs: {},
     '../services/companyInvoice': loadGX('/server/services/companyInvoice.ts', {}), '../services/notificationChannels': channels,
   }).authRouter;
+  // V409 cancellation now owns one transaction; retain old caller tests using the actual new service, not a replacement writer.
+  const cancellation = { cancelShipments: async (request: any, actor: any) => {
+    const f = fixture409();
+    f.state.rows.users.find((u: any) => u.id === actor.id)!.role = 'admin';
+    for (const [id, row] of Array.from(state.shipments.entries())) {
+      const seeded = f.seed(id, { ...row, warehouseId: row.warehouseId ?? null, packageCount: 1 });
+      f.state.rows.packages.find((p: any) => p.shipmentId === id)!.warehouseId = seeded.warehouseId;
+      if (state.payments.has(id)) f.state.rows.payments.push({ id, relatedType: 'shipment', relatedId: id, userId: row.userId, paymentMethod: 'transfer', ...state.payments.get(id) });
+    }
+    if (state.racePatch) { Object.assign(f.state.rows.shipments.find((r: any) => r.id === 8), state.racePatch); state.racePatch = null; }
+    if (state.writerFailure) f.state.failTable = 'shipments';
+    const result = await f.service.cancelShipments(request, actor);
+    for (const id of result.cancelled) {
+      state.shipments.set(id, f.state.rows.shipments.find((row: any) => row.id === id));
+      await packageWrites(51, { shipmentId: null, status: 'RECEIVED' });
+    }
+    state.events.push(...f.state.rows.shipment_status_events); state.notifications.push(...f.state.notifications);
+    state.locks.push(...f.state.locks); return result;
+  } };
   const shipments = loadGX('/server/routers/admin/shipments.ts', {
     zod: { z }, '@trpc/server': { TRPCError }, '../../_core/trpc': core, xlsx: {}, '../../linePush': { sendLinePush: forbidden },
     '../../services/autoInvoice': { autoIssueShipmentInvoice: forbidden }, '../../services/adminShipmentOwner': {}, '../../db': db,
@@ -128,7 +148,7 @@ export function fixtureGX() {
     '../../services/seaExpressSettlement': { confirmSeaExpressPackingSchema: z.any(), readSeaSettlementContext: forbidden, assertSeaSettlementReady: forbidden },
     '../../services/seaExpressShipmentFinancial': {}, '../../../shared/paymentProof': { proofReviewSchema, proofKeySchema, paymentOperation },
     '../../services/shipmentPaymentProof': {}, '../../services/paymentProofReceipt': {}, '../../services/shipmentProofApproval': {},
-    '../../services/adminShipmentWaiting': {}, '../../../shared/shipmentCustomerGuidance': guidance,
+    '../../services/adminShipmentWaiting': {}, '../../../shared/shipmentCustomerGuidance': guidance, '../../services/shipmentCancellation': cancellation,
   }).shipmentsRouter;
   const mounted = core.router({ auth, admin: core.router({ shipments }) });
   const caller = (role = 'admin', id: number | null = 37) => mounted.createCaller({ user: id === null ? null : { id, role, email: null } });
