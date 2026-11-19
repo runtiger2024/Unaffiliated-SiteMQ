@@ -36,6 +36,8 @@ function AddressField({ value, defaultAddress = '', onAddressChange, onRemoteDet
   if (addressGeneration.current.address !== address) { addressGeneration.current.address = address; addressGeneration.current.version++; }
   const [manual, setManual] = useState<{address: string; version: number; result: AddressDeliveryResolution} | null>(null);
   const manualOptions = trpc.shipments.deliveryOptions.useQuery(undefined, {enabled: shipmentDelivery});
+  const boundManual = manual?.address === address && manual.version === addressGeneration.current.version ? manual : null;
+  const staleManual = !!boundManual && boundManual.result.configRevision !== manualOptions.data?.configRevision;
   const complete = !shipmentDelivery || hasTaiwanDeliveryDetail(address);
   const session = getWebSession(); const detection = useRemoteDeliveryDetection(address, JSON.stringify({ scope: session.epoch, retry }));
   const callbacks = useRef({ onAddressChange, onRemoteDetected }); callbacks.current = { onAddressChange, onRemoteDetected };
@@ -45,10 +47,10 @@ function AddressField({ value, defaultAddress = '', onAddressChange, onRemoteDet
   useEffect(() => { if (current() && value === undefined && previousDefault.current !== defaultAddress) { previousDefault.current = defaultAddress; detection.invalidate(); setLocal(defaultAddress); callbacks.current.onRemoteDetected?.(null); } }, [defaultAddress, value]);
   useEffect(() => {
     if (!current()) return;
-    const result = manual?.address === address && manual.version === addressGeneration.current.version ? manual.result : usableAddressCallback(detection.result);
+    const result = staleManual ? null : boundManual ? boundManual.result : usableAddressCallback(detection.result);
     const revision = result?.configRevision;
-    callbacks.current.onRemoteDetected?.(!complete || !result || shipmentDelivery && (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)) ? null : {...result, ...(shipmentDelivery ? {remoteSelection: manual?.address === address && manual.version === addressGeneration.current.version ? manual.result.remoteSelection : {source: 'auto' as const, address: address.trim(), expectedRevision: revision!}} : {})});
-  }, [address, detection.result, manual, complete, shipmentDelivery]);
+    callbacks.current.onRemoteDetected?.(!complete || !result || shipmentDelivery && (typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision)) ? null : {...result, ...(shipmentDelivery ? {remoteSelection: boundManual ? boundManual.result.remoteSelection : {source: 'auto' as const, address: address.trim(), expectedRevision: revision!}} : {})});
+  }, [address, detection.result, manual, complete, shipmentDelivery, manualOptions.data?.configRevision, staleManual]);
   const edit = (next: string) => { if (!current()) return; detection.invalidate(); setManual(null); callbacks.current.onRemoteDetected?.(null); setPostalError(''); if (value === undefined) setLocal(next); callbacks.current.onAddressChange?.(next); };
   return <div className={`space-y-3 text-sm leading-6 ${className}`}>
     <Label htmlFor={`${id}-address`} className="text-base">派送地址{required && '（必填）'}</Label>
@@ -58,9 +60,9 @@ function AddressField({ value, defaultAddress = '', onAddressChange, onRemoteDet
     {showRemoteBadge && <div id={`${id}-status`} aria-live="polite" role="status" className="space-y-2">
       {!complete && address.trim() ? <p>請補齊縣市、行政區與門牌；村里巷弄地址也可使用。</p> : null}
       {!address.trim() ? <p>請填寫完整地址。</p> : detection.detecting ? <p>地址已變更，派送費需重新確認。</p> : detection.error ? <p>派送費尚未確認，請重新判別或聯絡客服。</p> : !usableAddressCallback(detection.result) ? <p>派送費尚未確認，請補充完整地址、重新判別或聯絡客服。</p> : null}
-      {manual?.address === address && manual.version === addressGeneration.current.version ? <p>已手動確認：{manual.result.label}，參考派送費率 NT${manual.result.fee}/CBM；正式費用依本單預覽。</p> : detection.result ? <RemoteAreaBadge {...detection.result} /> : <RemoteDeliveryNotice />}
-      {!!address.trim() && <Button type="button" variant="outline" busy={detection.detecting} onClick={() => { detection.invalidate(); setManual(null); callbacks.current.onRemoteDetected?.(null); setRetry(previous => previous + 1); }}>重新判別地址</Button>}
-      {shipmentDelivery && manualOptions.data && <label className="block space-y-1">手動選擇派送地區（自行核對後確認）<select aria-label="手動選擇派送地區" className="block min-h-11 border rounded px-3 text-base w-full" value={manual?.address === address && manual.version === addressGeneration.current.version ? manual.result.remoteSelection?.optionId ?? '' : ''} disabled={!complete} onChange={event => {
+      {staleManual ? <p>派送費率已更新，請重新判別地址或重新選擇派送地區。</p> : boundManual ? <p>已手動確認：{boundManual.result.label}，參考派送費率 NT${boundManual.result.fee}/CBM；正式費用依本單預覽。</p> : detection.result ? <RemoteAreaBadge {...detection.result} /> : <RemoteDeliveryNotice />}
+      {!!address.trim() && <Button type="button" variant="outline" busy={detection.detecting} onClick={() => { if (!current()) return; detection.invalidate(); setManual(null); callbacks.current.onRemoteDetected?.(null); setRetry(previous => previous + 1); if (shipmentDelivery) void manualOptions.refetch?.().catch(() => undefined); }}>重新判別地址</Button>}
+      {shipmentDelivery && manualOptions.data && <label className="block space-y-1">手動選擇派送地區（自行核對後確認）<select aria-label="手動選擇派送地區" className="block min-h-11 border rounded px-3 text-base w-full" value={boundManual && !staleManual ? boundManual.result.remoteSelection?.optionId ?? '' : ''} disabled={!complete || manualOptions.isFetching || manualOptions.isError} onChange={event => {
         if (!current() || !complete) return;
         const data = manualOptions.data, option = data?.manualOptions.find(item => item.id === event.target.value);
         if (!data || !/^[a-f0-9]{64}$/.test(data.configRevision) || !option || option.requiresConfirmation || option.fee === null || !Number.isFinite(option.fee) || option.fee < 0) return;

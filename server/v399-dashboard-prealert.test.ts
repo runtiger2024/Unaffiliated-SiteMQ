@@ -125,7 +125,7 @@ describe("V399 Dashboard 同一真預報表單選倉", () => {
     expect(h.text()).toContain("真地址 A"); expect(h.text()).toContain("真收件人 A"); expect(h.text()).toContain("RP399QA"); expect(h.text()).toContain("真會員等級"); expect(h.text()).toContain("包裹預報，三步完成"); expect(h.text()).toContain("每個分箱，分別量測");
     await h.submit(false);
     expect(h.mutateAsync).toHaveBeenCalledTimes(1);
-    expect(h.mutateAsync.mock.calls[0][0]).toEqual({ trackingNumber: "", productName: "真商品名稱", quantity: 1, modelNumber: undefined, spec: "220V", productUrl: "https://offline.example.invalid/item", productImages: [photo(1), photo(2)], remark: undefined, warehouseId: 31 });
+    expect(h.mutateAsync.mock.calls[0][0]).toEqual({ operationKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/), trackingNumber: "", productName: "真商品名稱", quantity: 1, modelNumber: undefined, spec: "220V", productUrl: "https://offline.example.invalid/item", productImages: [photo(1), photo(2)], remark: undefined, warehouseId: 31 });
     expect(h.warehousesQuery).toHaveBeenCalledWith(undefined, { enabled: true }); expect(h.navigate).not.toHaveBeenCalled();
   });
   it("双倉即使 B 為 default 也不猜，明選 B 才顯 B 地址及送 id", async () => {
@@ -168,9 +168,9 @@ describe("V399 Dashboard 同一真預報表單選倉", () => {
     const h = fixture(); await h.openSingle(); if (missing !== "name") await h.change("例：佛山傢俱", "留存商品"); if (missing !== "photo") await h.images("商品照片（必填，供報關與計價確認）", [photo(1)]); if (missing === "url") await h.change("請貼上商品網址 https://...", "not-url");
     await h.submit(false); expect(h.mutateAsync).not.toHaveBeenCalled(); expect(h.toast.error).toHaveBeenCalled(); expect(h.form(false)).toBeTruthy();
   });
-  it("單筆 create 拒絕保留名稱、照片及倉，可重試；收起重開不清草稿", async () => {
+  it("單筆 create 結果未知保留名稱、照片及倉，只查原key；收起重開不清草稿", async () => {
     const h = fixture(); await h.openSingle(); await h.fillSingle(); h.mutateAsync.mockRejectedValueOnce(new Error("請確認商品資料後重試")); await h.submit(false); expect(h.nodes().find(node => node?.type === "ImageUpload").props.value).toEqual([photo(1), photo(2)]);
-    await h.press("收起"); await h.openSingle(); expect(h.nodes().find(node => node?.props?.placeholder === "例：佛山傢俱").props.value).toBe("真商品名稱"); await h.submit(false); expect(h.mutateAsync).toHaveBeenCalledTimes(2); expect(h.mutateAsync.mock.calls[1][0].warehouseId).toBe(31);
+    await h.press("收起"); await h.openSingle(); expect(h.nodes().find(node => node?.props?.placeholder === "例：佛山傢俱").props.value).toBe("真商品名稱"); await h.submit(false); expect(h.mutateAsync).toHaveBeenCalledTimes(1); await h.press("確認送出結果"); expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:h.mutateAsync.mock.calls[0][0].operationKey},{staleTime:0}); expect(h.mutateAsync.mock.calls[0][0].warehouseId).toBe(31);
   });
   it("單筆 busy 同一 stale handler 雙擊及收起重開仍只送一筆", async () => {
     const h = fixture(); await h.openSingle(); await h.fillSingle(); const pending = deferred<{ id: number }>(); h.mutateAsync.mockReturnValueOnce(pending.promise);

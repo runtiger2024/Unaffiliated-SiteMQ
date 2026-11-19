@@ -13,9 +13,12 @@ import {
   Plus, Trash2, CheckCircle2, Crown, TrendingUp,
 } from "lucide-react";
 import { useLocation } from "wouter";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ImageUpload } from "@/components/ImageUpload";
+import { OperationFeedback } from "@/components/OperationFeedback";
+import { createOperationController, saveOperationIndex } from "@/lib/operationFeedback";
+import { newPackageOperationKey } from "@/lib/v402WP/controller";
 import { BatchPrealertForm, PrealertWarehouseField, usePrealertWarehouses, prealertDraftError, prealertPayload, prealertCustomerError } from "@/components/BatchPrealertForm";
 import { PrealertSteps } from "@/components/PrealertSteps";
 import { MeasurementGuide } from "@/components/MeasurementGuide";
@@ -143,7 +146,7 @@ function DashboardContent() {
       </div>
 
       {/* ─── Forecast Form (Collapsible) ─── */}
-      <ForecastForm open={showForecast} onClose={() => setShowForecast(false)} onBatch={() => { setShowForecast(false); setShowBatchForecast(true); }} />
+      <ForecastForm key={`${shareScope.accountId}:${shareScope.epoch}`} open={showForecast} onClose={() => setShowForecast(false)} onBatch={() => { setShowForecast(false); setShowBatchForecast(true); }} />
 
       {/* ─── Batch Forecast Dialog ─── */}
       <BatchPrealertForm open={showBatchForecast} onOpenChange={setShowBatchForecast} />
@@ -288,7 +291,12 @@ function StatusBadge({ status }: { status: string }) {
 // ─── Forecast Form ───
 function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () => void; onBatch: () => void }) {
   const { t } = useLanguage();
-  const { user } = useAuth();
+  const { user, sessionScope } = useAuth();
+  const operation = useRef<ReturnType<typeof createOperationController> | null>(null);
+  const [, refreshOperation] = useState(0);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; operation.current?.invalidate(); }; }, []);
+  const current = () => alive.current && !!user && user.id === sessionScope.accountId && isCurrentWebSession(sessionScope);
   const selection = usePrealertWarehouses(open);
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -302,12 +310,12 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
     note: "",
   });
   const [imageUrls, setImageUrls] = useState<string[]>([]);
-  const createPackage = trpc.packages.create.useMutation();
+  const createPackage = trpc.packages.create.useMutation({ retry: false });
   const utils = trpc.useUtils();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (busy.current || createPackage.isPending) return;
+    if (!current() || busy.current || createPackage.isPending || operation.current) return;
     const draft = { ...form, productImages: imageUrls };
     const message = prealertDraftError(draft);
     if (message) {
@@ -318,22 +326,40 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
       toast.error("請先確認可用的收貨倉庫；可重新讀取倉庫或聯絡客服");
       return;
     }
+    const operationKey = newPackageOperationKey();
+    const controller = createOperationController({ kind: "package_create", key: operationKey }, sessionScope);
+    if (!controller.dispatch()) return;
+    operation.current = controller;
+    saveOperationIndex(user!.id, controller.lookup);
     busy.current = true;
     setSubmitting(true);
     try {
-      await createPackage.mutateAsync(prealertPayload(draft, selection.selected.id));
+      const result = await createPackage.mutateAsync({ ...prealertPayload(draft, selection.selected.id), operationKey });
+      controller.success(Number.isSafeInteger(result?.id) && result.id > 0);
+      if (!current() || controller.state !== "succeeded") return;
       toast.success("包裹預報成功！");
       try { await utils.packages.list.invalidate(); }
       catch { toast.error("預報已完成，包裹列表暫時未更新，請稍後重新查看。"); }
+      if (!current()) return;
       setForm({ trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" });
       setImageUrls([]);
       onClose();
     } catch (err: unknown) {
-      toast.error(prealertCustomerError(err));
+      controller.fail();
+      if (current()) toast.error(prealertCustomerError(err));
     } finally {
       busy.current = false;
-      setSubmitting(false);
+      if (current()) { setSubmitting(false); refreshOperation(value => value + 1); }
     }
+  };
+  const confirmResult = async () => {
+    const controller = operation.current;
+    if (!current() || busy.current || !controller) return;
+    busy.current = true;
+    const confirmation = controller.confirm(input => utils.operationResults.get.fetch(input, { staleTime: 0 }));
+    refreshOperation(value => value + 1);
+    try { await confirmation; }
+    finally { busy.current = false; if (current()) refreshOperation(value => value + 1); }
   };
 
   // Keep the draft and busy guard mounted when the quick action collapses the card.
@@ -357,8 +383,8 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
       <CardContent>
         <form aria-label="單筆預報表單" onSubmit={handleSubmit} className="space-y-3">
           <PrealertSteps />
-          <PrealertWarehouseField selection={selection} disabled={submitting} memberNo={user?.memberNo} />
-          <fieldset disabled={submitting} className="space-y-3">
+          <PrealertWarehouseField selection={selection} disabled={submitting || !!operation.current} memberNo={user?.memberNo} />
+          <fieldset disabled={submitting || !!operation.current} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <Label className="text-xs">物流編號 (選填)</Label>
@@ -399,8 +425,10 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
           </div>
           </fieldset>
           <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">查看外箱量測說明（預報不用填尺寸）</summary><div className="mt-3"><MeasurementGuide kind="furniture" /></div></details>
+          {operation.current && <OperationFeedback state={operation.current.state} onConfirmResult={() => void confirmResult()} onViewRecord={() => { void utils.packages.list.invalidate(); }} />}
+          {operation.current?.state === "succeeded" && <Button type="button" variant="outline" onClick={() => { if (!current() || busy.current) return; operation.current = null; setForm({ trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" }); setImageUrls([]); refreshOperation(value => value + 1); }}>新增另一筆預報</Button>}
           <div className="flex justify-end pt-1">
-            <Button type="submit" disabled={submitting || createPackage.isPending || selection.loading || selection.error || !selection.selected} className="gap-2">
+            <Button type="submit" disabled={submitting || !!operation.current || createPackage.isPending || selection.loading || selection.error || !selection.selected} className="gap-2">
               {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               提交預報
             </Button>

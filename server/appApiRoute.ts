@@ -209,6 +209,8 @@ appApiRouter.post("/api/v1/packages", async (req, res) => {
       warehouseId: input.warehouseId,
       productUrl: typeof input.productUrl === "string" ? input.productUrl.slice(0, 512) : undefined,
       productImages: Array.isArray(input.productImages) ? input.productImages : [],
+      modelNumber: input.modelNumber,
+      spec: input.spec,
     });
     ok(res, result);
   } catch (error: any) {

@@ -4279,3 +4279,14 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [ ] 使用者原生實機確認首頁可集運、列表捲動、多選免責與網頁該次預覽的具體提示；不把本機RN Web當原生全過。
 
 沒有正式客戶／歷史資料或費率設定寫入、migration、真核款開票／provider、管理OTA、binary／商店、套件／Cron／付費資源。詳見docs/V407_ADDRESS_PREVIEW_AND_READY_ENTRY_2026-11-19.md與repo外完整收據。
+
+
+## V408 — 2026-11-19 包裹預報與偏遠派送
+
+- [x] 網站快速預報operationKey、防重與未知結果恢復，單筆／批量欄位保留；App REST既有型號／規格轉送。
+- [x] 兩端偏遠設定變更後重新確認同步刷新選項，App遲回隔離及手動地區預設收合／選後收合。
+- [x] 最新公開設定臺東正偏遠費率案例自動／手動可預覽，待人工確認不降為一般／零元，原設定不改。
+- [x] 本輪完整八gate真跑：網站3987／1既有skip、App1642、管理291、三端TS及網站雙build全通過；四真UI71本機攔截、正式0及完整清理；四Hermes與app.json精確還原。
+- [ ] V408 Render網站/API正式部署與完整GET驗收。
+- [ ] V408 公開client雙runtime iOS＋Android production OTA及遠端完整驗證。
+- [ ] V408 iOS／Android原生相簿／相機、鍵盤、網路與使用者實機驗收；不可把ExpoWeb橋接或編譯當全綠。
