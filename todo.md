@@ -4315,8 +4315,8 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 唯一縣轄市地址補縣、三端郵碼按鈕與全形／台臺／中文門牌相容；歧義及矛盾仍拒絕、原地址不改寫。
 - [x] 主要按鈕接口對照、管理最新包裹詳情與公開願望清單合法空值修正；不冒稱全部原生按鈕真點擊。
 - [x] 最後完整八gate新執行全過；十條三端production真UI與176攔截請求，零unknown／pageErrors／正式API／正式寫入，暫存與程序完整清理。
-- [x] V411公開四組及管理第五組本機Hermes、正式API／staging=false／無QA／設定還原與完整來源封存。
-- [ ] V411 Render正式部署及完整GET／全部資產／13原營運設定保全。
-- [ ] V411公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
+- [ ] V411公開四組及管理第五組本機Hermes、正式API／staging=false／無QA／設定還原與完整來源封存。
+- [ ] V411 Render部署及六頁／全部JS-CSS／13原營運設定正式GET保全。
+- [ ] V411 公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四組，逐組及最終遠端完整驗證。
 - [ ] V411 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
 - [ ] iOS／Android與管理端原生實機驗收；正式歸倉依指示仍暫停，沒有真核款／开票測試。
