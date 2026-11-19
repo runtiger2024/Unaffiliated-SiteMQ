@@ -30,3 +30,7 @@
 不改schema/migration、費率／偏遠設定、正式客戶或歷史資料、付款發票、登入／權限／原生設定；沒有真核款／開票／provider、管理OTA、binary／商店、套件／Cron／付費資源。
 
 待明確發布授權後，先Render網站/API精確live與正式GET保全，再公開client 0.1.0／0.1.1 iOS＋Android production OTA；本修復為JS可OTA範圍，不需建立binary。原生實機手勢／捲動／當次navigation仍待使用者確認。
+
+## 正式發布完成
+
+2026-11-19T21:14:17.697368+08:00：依20:37:59明確授權，Render功能版本`01dc41f4c8594849adf713176a5ad412a68f3a30`已live，正式六HTML／全部JS-CSS與13設定保全通過，公開雙runtime iOS＋Android四OTA單次發布與遠端manifest／原Hermes／全部資產核對通過，來源還原與唯一active通道通過。前文「未發布」為本機驗收時點紀錄，本節為正式結果；詳見V407_RELEASE_2026-11-19.md，原生實機仍待使用者確認。

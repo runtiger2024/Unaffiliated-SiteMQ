@@ -4274,8 +4274,8 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 完整網站3977／公開App1625／管理291測試與三端TypeScript、網站production/server build通過；1既有PG專項skip未算成功。舊直接導頁測試只補真同意步驟，原安全斷言保留。
 - [x] integrated-closure同源八gate成功；App全量／TS重跑，其他六項只重用完整來源逐位未變的原成功收據並明列provenance，失敗證據保留。
 - [x] 四條真UI與完整清理通過，63精確本機請求、零unknown／pageErrors／正式API與寫入；四組本機Hermes與app.json還原通過。
-- [ ] 取得本次正式發布授權後Render網站/API部署與live／GET設定保全；本輪未發布，不沿用V406授權。
-- [ ] 公開client runtime0.1.0／0.1.1 iOS＋Android production OTA及遠端manifest／HBC／資產驗證；本輪未發布。
+- [x] 20:37:59已明確授權本輪發布，V407 Render網站/API精確live、六HTML／全部JS-CSS／13設定GET保全通過。
+- [x] 公開client runtime0.1.0／0.1.1 iOS＋Android production OTA單次發布與遠端manifest／原HBC／全部資產驗證完成；通道唯一active、來源還原通過。
 - [ ] 使用者原生實機確認首頁可集運、列表捲動、多選免責與網頁該次預覽的具體提示；不把本機RN Web當原生全過。
 
 沒有正式客戶／歷史資料或費率設定寫入、migration、真核款開票／provider、管理OTA、binary／商店、套件／Cron／付費資源。詳見docs/V407_ADDRESS_PREVIEW_AND_READY_ENTRY_2026-11-19.md與repo外完整收據。
