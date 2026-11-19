@@ -17,7 +17,8 @@ export function WebConnectivityFeedback() {
   useEffect(watchWebConnectivity, []);
   return <ConnectivityFeedback state={state} />;
 }
-export function ReadFreshness({ lastFetchedAt, pending = false, failed = false }: { lastFetchedAt?: string | Date | null; pending?: boolean; failed?: boolean }) {
+export function ReadFreshness({ lastFetchedAt, pending = false, failed = false, showReadTime = true }: { lastFetchedAt?: string | Date | null; pending?: boolean; failed?: boolean; showReadTime?: boolean }) {
   const valid = lastFetchedAt && (lastFetchedAt instanceof Date || /(?:Z|[+-]\d{2}:\d{2})$/.test(lastFetchedAt)) && Number.isFinite(new Date(lastFetchedAt).getTime());
-  return <div className="text-sm leading-6" aria-live="polite"><p>{valid ? <>上次成功讀取：<time>{new Date(lastFetchedAt!).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}</time></> : '尚未取得資料'}</p>{pending ? <p>正在更新，可繼續查看目前內容。</p> : failed ? <p>部分資料未更新，請重新整理。</p> : null}</div>;
+  if (!showReadTime && !pending && !failed) return null;
+  return <div className="text-sm leading-6" aria-live="polite">{showReadTime && <p>{valid ? <>上次成功讀取：<time>{new Date(lastFetchedAt!).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', hour12: false })}</time></> : '尚未取得資料'}</p>}{pending ? <p>正在更新，可繼續查看目前內容。</p> : failed ? <p>部分資料未更新，請重新整理。</p> : null}</div>;
 }

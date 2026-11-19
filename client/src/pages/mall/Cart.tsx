@@ -123,7 +123,7 @@ export function CartContent() {
         購物車與您的會員帳號同步；登入網站或 App
         都可接續選購。結帳時會再次確認價格與可售數量。
       </Notice>
-      <ReadFreshness lastFetchedAt={cart.dataUpdatedAt ? new Date(cart.dataUpdatedAt) : null} pending={cart.isFetching} failed={!!cart.error}/>
+      <ReadFreshness showReadTime={false} lastFetchedAt={cart.dataUpdatedAt ? new Date(cart.dataUpdatedAt) : null} pending={cart.isFetching} failed={!!cart.error}/>
       {cart.error && <RecoverableSection phase="refresh" hasConfirmedData={!!cart.data} failureKind={failureKind(cart.error)} onRetryRead={()=>cart.refetch()}><span/></RecoverableSection>}
       {unknown && <Notice warning>尚未確認修改結果，請查看最新購物車，勿重複修改；其他品項保留。</Notice>}
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>

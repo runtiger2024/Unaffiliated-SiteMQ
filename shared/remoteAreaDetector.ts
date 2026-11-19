@@ -1,5 +1,5 @@
 /** Taiwan remote delivery resolver. Geography confidence is not pricing completeness. */
-import { normalizeTaiwanAddress } from "./taiwanAddress";
+import { hasTaiwanDeliveryDetail, normalizeTaiwanAddress } from "./taiwanAddress";
 import { TW_ZIPCODE_MAP } from "./remoteAreaData";
 import {
   REMOTE_DELIVERY_PENDING_POSTAL_SCOPES,
@@ -152,7 +152,7 @@ function pricedScopeGap(
         return true;
       if (
         candidate &&
-        namedCandidates(name).some(item => item.zipCode === candidate.zipCode)
+        namedCandidates(name).some(item => item.zipCode === candidate.zipCode && norm(item.city) === norm(candidate.city) && (item.district === item.city || norm(item.district) === norm(candidate.district)))
       )
         return true;
       // A special business name at the structured district position is only a gap,
@@ -258,7 +258,8 @@ function resolveAddressRules(
   candidate: Candidate,
   config: RemoteAreaConfig,
   details: Partial<RemoteAreaResult>,
-  remainder: string
+  remainder: string,
+  completeAddress: boolean
 ): RemoteAreaResult | null {
   const scoped = config.zones
     .flatMap(zone => (zone.addressRules || []).map(rule => ({ zone, rule })))
@@ -280,6 +281,7 @@ function resolveAddressRules(
   // Only a configured local match may settle this shared postal scope.
   if (
     !specific.length &&
+    !completeAddress &&
     candidate.zipCode === "424" &&
     hasLishanException(config)
   )
@@ -305,7 +307,7 @@ function resolveAddressRules(
       "config_gap",
       details
     );
-  if (!specific.length) {
+  if (!specific.length && !completeAddress) {
     if (
       (candidate.zipCode === "300" &&
         scoped.length &&
@@ -462,11 +464,12 @@ function extractZipTokens(value: string): ZipTokens {
   const zips: string[] = [];
   const ranges: Array<[number, number]> = [];
   let invalidPostalToken = false;
-  for (const match of Array.from(normalized.matchAll(/\d+/g))) {
-    const token = match[0];
+  for (const match of Array.from(normalized.matchAll(/\d{3}[\s-]+\d{2,3}(?!\d)|\d+/g))) {
+    const rawToken = match[0];
+    const token = rawToken.replace(/[\s-]/g, "");
     const index = match.index!;
     const before = normalized.slice(0, index);
-    const after = normalized.slice(index + token.length);
+    const after = normalized.slice(index + rawToken.length);
     if (/[A-Za-z0-9]$/.test(before) || /^[A-Za-z0-9]/.test(after)) continue;
     if (
       /^\s*[號路街巷弄樓之段]/.test(after) ||
@@ -489,8 +492,12 @@ function extractZipTokens(value: string): ZipTokens {
       invalidPostalToken = true;
       continue;
     }
+    // Whitespace-separated *known* ZIPs remain conflicting evidence (112 111),
+    // not a manufactured six-digit ZIP. A hyphen is an explicit postal separator.
+    const parts = rawToken.split(/\s+/);
+    if (parts.length === 2 && parts[1].length === 3 && postalMap[parts[1]]) zips.push(parts[1]);
     zips.push(token.slice(0, 3));
-    ranges.push([index, index + token.length]);
+    ranges.push([index, index + rawToken.length]);
   }
   let withoutZips = normalized;
   for (const [start, end] of ranges.reverse())
@@ -504,7 +511,8 @@ function resolveCandidate(
   config: RemoteAreaConfig,
   method: RemoteAreaResult["matchMethod"],
   confidence: RemoteAreaResult["confidence"],
-  remainder = ""
+  remainder = "",
+  completeAddress = false
 ): RemoteAreaResult {
   const details: Partial<RemoteAreaResult> = {
     matchedZipCode: candidate.zipCode,
@@ -552,16 +560,19 @@ function resolveCandidate(
   } catch {
     return unresolved("偏遠派送詳細地址規則格式無效", "config_gap", details);
   }
-  const ruleResult = resolveAddressRules(candidate, config, details, remainder);
+  const ruleResult = resolveAddressRules(candidate, config, details, remainder, completeAddress);
   if (ruleResult) return ruleResult;
-  if (candidate.zipCode === "424" && hasLishanException(config))
+  if (!completeAddress && candidate.zipCode === "424" && hasLishanException(config))
     return unresolved(
       "424 包含和平／梨山局部範圍，尚無已確認的局部規則命中，需客服確認",
       "config_gap",
       details
     );
   const owners = config.zones.filter(zone =>
-    zone.zipCodes.includes(candidate.zipCode)
+    zone.zipCodes.includes(candidate.zipCode) &&
+    !(candidate.zipCode === "300" && ["東區", "北區"].includes(candidate.district) && zone.fee > 0 &&
+      zoneNames(zone).some(name => /香山/.test(name)) &&
+      !zoneNames(zone).some(name => scopeCity(name) === "新竹市" || namedCandidates(name).some(item => item.zipCode === "300" && norm(item.district) === norm(candidate.district))))
   );
   if (owners.length > 1)
     return unresolved(
@@ -580,6 +591,7 @@ function resolveCandidate(
   // Preserve the configured ZIP but do not automatically charge all of 新竹市.
   if (
     candidate.zipCode === "300" &&
+    (candidate.district === candidate.city || candidate.district === "香山區") &&
     config.zones.some(
       zone => zone.fee > 0 && zoneNames(zone).some(name => /香山/.test(name))
     )
@@ -595,12 +607,8 @@ function resolveCandidate(
       "config_gap",
       details
     );
-  if (!owner && config.coveragePolicy === "confirmed_only")
-    return unresolved(
-      "此地區未列入已確認的地址／郵碼範圍，需客服確認",
-      "config_gap",
-      details
-    );
+  // A loaded valid configuration lists exceptions, not a whitelist of general areas.
+  // Missing ownership is normal, under either persisted compatibility policy.
   return {
     isRemote: owner ? owner.level !== "normal" || owner.fee > 0 : false,
     level: owner?.level || "normal",
@@ -660,7 +668,8 @@ export function detectRemoteArea(
       config,
       "zipcode",
       "high",
-      admin.remainder
+      admin.remainder,
+      hasTaiwanDeliveryDetail(address)
     );
   }
   if (admin.candidates.length > 1)
@@ -673,7 +682,8 @@ export function detectRemoteArea(
       config,
       "address_parse",
       admin.city ? "high" : "medium",
-      admin.remainder
+      admin.remainder,
+      hasTaiwanDeliveryDetail(address)
     );
   const details: Partial<RemoteAreaResult> = {
     matchedCity: admin.city,
@@ -707,7 +717,7 @@ export function detectByZipCode(
   zipCode: string,
   config: RemoteAreaConfig
 ): RemoteAreaResult {
-  const value = typeof zipCode === "string" ? zipCode.trim() : "";
+  const value = typeof zipCode === "string" ? norm(zipCode).replace(/^(\d{3})[\s-]+(\d{2,3})$/, "$1$2") : "";
   if (!/^(?:\d{3}|\d{5}|\d{6})$/.test(value) || !postalMap[value.slice(0, 3)])
     return unresolved("請提供有效的 3／5／6 碼郵遞區號", "unresolved", {
       label: "無法識別的郵遞區號",

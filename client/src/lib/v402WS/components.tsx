@@ -46,8 +46,6 @@ export function LogisticsInfo({ shipment, pending = false }: { shipment: { statu
   const guidance = pending ? shipmentCustomerGuidance({ status: shipment.status, packingRequired: true }) : shipment.customerGuidance ?? shipmentCustomerGuidance({ status: shipment.status, trackingNumber: shipment.trackingNumberTW, completedAt: shipment.completedAt });
   return <section aria-label="物流摘要" className="space-y-1 text-sm">
     <p>物流最後異動：{formatShipmentInstant(shipment.logisticsLastChangedAt) ?? "未提供"}{shipment.logisticsLastChangeKind === "CONFIRM_COMPLETE" && "（已確認收貨）"}</p>
-    <p>資料讀取：{formatShipmentInstant(shipment.dataReadAt) ?? "尚未確認讀取時間"}</p>
-    <p className="text-xs text-muted-foreground">依已記錄的物流異動顯示；資料讀取時間不代表物流發生時間。</p>
     <p>目前作業：{guidance.currentWork}</p><p>您需要做什麼：{guidance.memberInstruction}</p>
   </section>;
 }
@@ -60,7 +58,6 @@ export function ProofReviewView({ review }: { review: PaymentProofReview }) {
     {review.reasonCode && review.customerReason && <p>{review.customerReason}</p>}
     <p>本輪送出：{formatShipmentInstant(review.submittedAt) ?? "未提供"}</p><p>核款最後異動：{formatShipmentInstant(review.lastUpdatedAt) ?? "未提供"}</p>
     {["WAITING_REVIEW", "REVIEWING"].includes(review.displayState) && <p>目前等待時間：{Number.isFinite(review.waitingAgeSeconds) && review.waitingAgeSeconds !== null && review.waitingAgeSeconds >= 0 ? `${Math.floor(review.waitingAgeSeconds / 60)} 分鐘` : "未知"}（依目前取得資料，非核款承諾）</p>}
-    <p>資料讀取：{formatShipmentInstant(review.asOf) ?? "未提供"}</p>
     {review.history.length ? <ol className="space-y-3">{review.history.filter(event => eventLabels[event.eventType]).map(event => <li key={event.id}><p>{eventLabels[event.eventType]}：{formatShipmentInstant(event.originalSubmittedAt ?? event.createdAt) ?? "時間未提供"}</p>{event.reasonCode && event.customerReason && <p>{event.customerReason}</p>}{event.proofUrl && /^https:\/\//.test(event.proofUrl) && <PackagePhoto candidates={[{ uri: event.proofUrl, kind: "product", caption: "付款憑證原件" }]} className="max-w-xs" />}</li>)}</ol> : <p>較早憑證紀錄未提供。</p>}
   </section>;
 }

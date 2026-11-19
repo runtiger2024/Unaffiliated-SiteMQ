@@ -471,13 +471,13 @@ describe("V392 scope precedence and fail-closed detection", () => {
       detectRemoteArea("100中正區中山路1號", config(local)).resolutionStatus
     ).toBe("matched");
   });
-  it("confirmed_only requires known coverage while no policy preserves legacy regardless of rule presence", () => {
-    pending(
+  it("V404 confirmed_only keeps explicit exceptions, unlisted addresses are general regardless of rule presence", () => {
+    expect(
       detectRemoteArea("台北市中正區中山路1號", {
         ...config(zone(), broad()),
         coveragePolicy: "confirmed_only",
       })
-    );
+    ).toMatchObject({ fee: 0, resolutionStatus: "matched", requiresConfirmation: false });
     expect(
       detectRemoteArea("台北市中正區中山路1號", config(zone(), broad()))
     ).toMatchObject({ fee: 0, resolutionStatus: "matched" });
@@ -571,10 +571,10 @@ describe("V392 coarse postal and village detail guards", () => {
       matchedRuleId: "lishan",
       resolutionStatus: "matched",
     });
-    pending(detectRemoteArea("台中市和平區博愛里東關路1號", peace));
+    expect(detectRemoteArea("台中市和平區博愛里東關路1號", peace)).toMatchObject({ fee: 10, matchedRuleId: "district", resolutionStatus: "matched" });
     pending(detectByZipCode("424001", peace));
   });
-  it("legacy named 梨山 without complete fine rules guards 424 even with unverified address detail", () => {
+  it("V404 legacy 梨山 guards bare 424 but not a complete unmatched address", () => {
     const legacy = {
       zones: [
         broad(["424"], 10),
@@ -584,9 +584,9 @@ describe("V392 coarse postal and village detail guards", () => {
     pending(detectRemoteArea("424", legacy));
     pending(detectRemoteArea("台中市和平區", legacy));
     pending(detectByZipCode("424001", legacy));
-    pending(detectRemoteArea("台中市和平區博愛里東關路1號", legacy));
+    expect(detectRemoteArea("台中市和平區博愛里東關路1號", legacy)).toMatchObject({ fee: 10, resolutionStatus: "matched" });
   });
-  it("requires village detail for a village-specific override, then distinguishes 竹圍 and another village", () => {
+  it("V404 village exceptions match literally, without forcing villages on unrelated complete addresses", () => {
     const local = zone({
       addressRules: [
         rule({
@@ -600,7 +600,7 @@ describe("V392 coarse postal and village detail guards", () => {
       ],
     });
     const result = config(local, broad(["251"], 0));
-    pending(detectRemoteArea("251新北市淡水區中正路1號", result));
+    expect(detectRemoteArea("251新北市淡水區中正路1號", result)).toMatchObject({ fee: 0, resolutionStatus: "matched", requiresConfirmation: false });
     expect(
       detectRemoteArea("新北市淡水區竹圍里民族路1號", result)
     ).toMatchObject({

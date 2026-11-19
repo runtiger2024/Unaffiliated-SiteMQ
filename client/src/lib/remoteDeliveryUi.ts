@@ -65,7 +65,7 @@ export function remoteSelectionForQuote(config: unknown, decision: DeliveryDecis
   const revision = (config as { revision?: unknown } | null)?.revision;
   if (decision.status !== "ready" || typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision)) return undefined;
   if (decision.source === "manual") {
-    return decision.optionId ? { source: "manual" as const, optionId: decision.optionId, expectedRevision: revision } : undefined;
+    return decision.optionId ? { source: "manual" as const, optionId: decision.optionId, ...(address.trim() ? { address: address.trim() } : {}), expectedRevision: revision } : undefined;
   }
   return address.trim() ? { source: "auto" as const, address: address.trim(), expectedRevision: revision } : undefined;
 }

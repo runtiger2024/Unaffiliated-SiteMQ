@@ -53,7 +53,7 @@ export async function resolveV402CentralDelivery(input: CentralDeliveryInput, tx
   if (selection?.source === "manual") {
     const option = options.find(item => item.id === selection.optionId);
     // A literal pending scope cannot be bypassed with a normal/general choice.
-    if (!option || option.requiresConfirmation || auto?.requiresConfirmation && auto.matchedRuleId) {
+    if (!option || option.requiresConfirmation || auto?.requiresConfirmation || auto?.isRemote && (option.fee !== auto.fee || option.level !== auto.level)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "此地區的派送費需客服確認，請重新選擇或聯絡客服。" });
     }
     fee = option.fee; name = customerDeliveryLabel(option.areaName); source = "manual";

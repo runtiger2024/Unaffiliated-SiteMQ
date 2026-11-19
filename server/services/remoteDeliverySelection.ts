@@ -57,6 +57,10 @@ export async function resolveRemoteDeliverySelectionRate(
     if (option.requiresConfirmation) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "此地區的派送費需客服確認，請聯絡客服後再試算。" });
     }
+    const automatic = selection.address?.trim() ? detectRemoteArea(selection.address, config) : null;
+    if (automatic?.requiresConfirmation || automatic?.isRemote && (option.fee !== automatic.fee || option.level !== automatic.level)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "請依目前收件地址重新確認派送地區；已命中偏遠或待確認範圍不可改為一般地區。" });
+    }
     // The canonical explicit manual 'normal' option is deliberately zero.
     return option.fee;
   }

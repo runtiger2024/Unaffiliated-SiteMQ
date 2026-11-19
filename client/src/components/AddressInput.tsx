@@ -6,7 +6,7 @@ import { RemoteAreaBadge } from './RemoteAreaBadge';
 import { RemoteDeliveryNotice } from './RemoteDeliveryControls';
 import { useRemoteDeliveryDetection } from '@/hooks/useRemoteDeliveryDetection';
 import { usableAddressCallback } from '@/lib/remoteDeliveryUi';
-import { hasTaiwanDeliveryDetail, normalizeTaiwanAddress } from '@shared/taiwanAddress';
+import { hasTaiwanDeliveryDetail, normalizeTaiwanPostalCode, taiwanAddressPostalPrefix } from '@shared/taiwanAddress';
 import { trpc } from '@/lib/trpc';
 import { getWebSession, isCurrentWebSession, subscribeWebSession } from '@/lib/v402W0/session';
 export type AddressDeliveryResolution = { isRemote: boolean; level: string; fee: number; label: string; resolutionStatus?: string; requiresConfirmation?: boolean; configRevision?: string; remoteSelection?: {source: "auto" | "manual"; address: string; optionId?: string; expectedRevision: string} };
@@ -18,9 +18,9 @@ export interface AddressInputProps {
   required?: boolean; name?: string; showRemoteBadge?: boolean; compact?: boolean; className?: string;
 }
 export function applyAddressPostalCode(address: string, postalCode: string): { address: string; error?: string } {
-  const zip = normalizeTaiwanAddress(postalCode);
-  if (!/^(?:\d{3}|\d{5}|\d{6})$/.test(zip)) return { address, error: '請輸入三、五或六位郵遞區號。' };
-  const existing = /^\s*(\d{3,6})(?=\s|[^\d]|$)/.exec(normalizeTaiwanAddress(address))?.[1];
+  const zip = normalizeTaiwanPostalCode(postalCode);
+  if (!zip) return { address, error: '請輸入三、五或六位郵遞區號。' };
+  const existing = taiwanAddressPostalPrefix(address);
   if (existing && existing !== zip) return { address, error: '地址已有不同郵遞區號，請先自行核對並修正。' };
   return { address: existing ? address : `${zip} ${address}` };
 }
@@ -53,7 +53,7 @@ function AddressField({ value, defaultAddress = '', onAddressChange, onRemoteDet
   return <div className={`space-y-3 text-sm leading-6 ${className}`}>
     <Label htmlFor={`${id}-address`} className="text-base">派送地址{required && '（必填）'}</Label>
     <Textarea id={`${id}-address`} name={name} value={address} onChange={event => edit(event.target.value)} placeholder="請輸入完整地址（含縣市、區域、門牌與樓層）" required={required} autoComplete="street-address" aria-describedby={showRemoteBadge ? `${id}-status` : undefined} className="text-base" />
-    <div className="flex flex-wrap items-end gap-2"><label htmlFor={`${id}-postal`} className="space-y-1">郵遞區號輔助（選填）<input id={`${id}-postal`} aria-label="郵遞區號輔助" inputMode="numeric" maxLength={6} value={postal} onChange={event => { setPostal(event.target.value); setPostalError(''); }} className="block min-h-11 rounded-md border px-3 text-base" /></label><Button type="button" variant="outline" onClick={() => { const result = applyAddressPostalCode(address, postal); if (result.error) setPostalError(result.error); else edit(result.address); }}>套用郵遞區號</Button></div>
+    <div className="flex flex-wrap items-end gap-2"><label htmlFor={`${id}-postal`} className="space-y-1">郵遞區號輔助（選填）<input id={`${id}-postal`} aria-label="郵遞區號輔助" inputMode="numeric" maxLength={10} value={postal} onChange={event => { setPostal(event.target.value); setPostalError(''); }} className="block min-h-11 rounded-md border px-3 text-base" /></label><Button type="button" variant="outline" onClick={() => { const result = applyAddressPostalCode(address, postal); if (result.error) setPostalError(result.error); else edit(result.address); }}>套用郵遞區號</Button></div>
     {postalError && <p role="alert">{postalError}</p>}
     {showRemoteBadge && <div id={`${id}-status`} aria-live="polite" role="status" className="space-y-2">
       {!complete && address.trim() ? <p>請補齊縣市、行政區與門牌；村里巷弄地址也可使用。</p> : null}

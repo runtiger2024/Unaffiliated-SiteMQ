@@ -998,7 +998,7 @@ export function PackagesContent() {
       )}
 
       {/* Package List */}
-      <ReadFreshness
+      <ReadFreshness showReadTime={false}
         lastFetchedAt={
           data && listQuery.dataUpdatedAt
             ? new Date(listQuery.dataUpdatedAt)

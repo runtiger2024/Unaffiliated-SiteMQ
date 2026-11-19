@@ -81,7 +81,6 @@ export function ShipmentsContent() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [selectMode, setSelectMode] = useState(false);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
-  const [cancelReason, setCancelReason] = useState<"" | "CUSTOMER_REQUEST_CANCEL">("");
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
 
   // utils must be declared BEFORE useEffect so the closure can call invalidate()
@@ -221,8 +220,6 @@ export function ShipmentsContent() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3"><label htmlFor="shipment-sort">排序</label><select id="shipment-sort" aria-label="集運單排序" value={sort} disabled={list.pending} className="min-h-11 border rounded px-3" onChange={e => { setSort(e.target.value as ShipmentListSort); setPage(1); }}><option value="created_desc">建立日期：新到舊</option><option value="created_asc">建立日期：舊到新</option><option value="updated_desc">集運資料最近更新</option><option value="progress_asc">物流進度：前到後</option></select><Button variant="outline" disabled={list.pending} onClick={() => { void list.reload(); }}>重新讀取集運單</Button></div>
-      <p className="text-sm">資料讀取：{formatShipmentInstant(list.lastFetchedAt) ?? "尚未確認讀取時間"}</p>
-      <label className="block text-sm">取消時的客戶可見原因（選填）<select aria-label="取消時的客戶可見原因" className="ml-2 min-h-11 border rounded px-3" disabled={list.pending} value={cancelReason} onChange={event => setCancelReason(event.target.value === "CUSTOMER_REQUEST_CANCEL" ? "CUSTOMER_REQUEST_CANCEL" : "")}><option value="">不提供公開原因</option><option value="CUSTOMER_REQUEST_CANCEL">已依取消申請停止本次集運流程</option></select></label>
       {/* Batch Actions */}
       {items.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap">
@@ -239,7 +236,7 @@ export function ShipmentsContent() {
                 disabled={selectedIds.length === 0 || batchCancelMutation.isPending || list.pending}
                 onClick={() => {
                   if (confirm(`確定要批量取消 ${selectedIds.length} 筆集運單？後續安排請以最新紀錄為準。`)) {
-                    batchCancelMutation.mutate({ ids: selectedIds, ...(cancelReason ? { publicReasonCode: cancelReason } : {}) });
+                    batchCancelMutation.mutate({ ids: selectedIds });
                   }
                 }}
               >
@@ -253,7 +250,7 @@ export function ShipmentsContent() {
 
       {/* Shipment List */}
       <RecoverableSection phase={list.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={list.hasConfirmedData} pending={list.pending} failureKind={list.failureKind} onRetryRead={list.reload} resourceLabel="集運單" resetKey={`${session.epoch}:${statusFilter}:${sort}:${page}`}>
-        {items.length ? <div className="space-y-3">{items.map(s => <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？後續安排請查看最新紀錄。")) cancelMutation.mutate({ id: s.id, ...(cancelReason ? { publicReasonCode: cancelReason } : {}) }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />)}</div> : <div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>}
+        {items.length ? <div className="space-y-3">{items.map(s => <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？後續安排請查看最新紀錄。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />)}</div> : <div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>}
       </RecoverableSection>
       {total !== undefined && <PaginationBar page={page} total={total} limit={20} onPageChange={next => { if (!list.pending) setPage(next); }} />}
 

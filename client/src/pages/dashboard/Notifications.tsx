@@ -72,7 +72,7 @@ function NotificationList({ scope }: { scope: WebSession }) {
       <Button variant={state.filter === 'unread' ? 'default' : 'outline'} aria-pressed={state.filter === 'unread'} disabled={blocked} onClick={() => controller.setFilter('unread')}>未讀</Button>
       <Button variant="outline" disabled={state.readPending} onClick={() => void controller.first()}>重新整理通知</Button>
     </div>
-    <ReadFreshness lastFetchedAt={state.lastFetchedAt} pending={state.readPending} failed={!!state.readError} />
+    <ReadFreshness showReadTime={false} lastFetchedAt={state.lastFetchedAt} pending={state.readPending} failed={!!state.readError} />
     {state.feedback && <p role="status" className="rounded-xl bg-muted/30 p-3">{state.feedback}</p>}
     {state.interactionError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{state.interactionError}</p>}
     <div aria-live="polite" className="space-y-2">

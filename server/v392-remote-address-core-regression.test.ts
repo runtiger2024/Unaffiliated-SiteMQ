@@ -344,16 +344,11 @@ describe("V392 audit E: 424 local evidence, not invented road boundaries", () =>
     "424001",
     "台中市和平區未知道路1號",
     "424台中市和平區其他里未知路1號",
-  ])("requires confirmation without an explicit local winner: %s", address => {
-    pending(
-      detectRemoteArea(address, saved(lishan, district, broad(["424"], 99)))
-    );
-    pending(
-      detectRemoteArea(
-        address,
-        saved({ ...lishan, addressRules: undefined }, broad(["424"], 99))
-      )
-    );
+  ])("V404 bare postal scopes stay pending; complete unmatched addresses use actual district/ZIP rules: %s", address => {
+    const explicit = detectRemoteArea(address, saved(lishan, district, broad(["424"], 99)));
+    const legacy = detectRemoteArea(address, saved({ ...lishan, addressRules: undefined }, broad(["424"], 99)));
+    if (/^\d+$/.test(address)) { pending(explicit); pending(legacy); }
+    else { expect(explicit).toMatchObject({ fee: 123, matchedRuleId: "district", resolutionStatus: "matched" }); expect(legacy).toMatchObject({ fee: 99, resolutionStatus: "matched" }); }
   });
 
   it("accepts only configured local evidence, never inferring another named road's boundary", () => {
@@ -382,7 +377,7 @@ describe("V392 audit E: 424 local evidence, not invented road boundaries", () =>
     expect(detectRemoteArea("台中市和平區梨山1號", result).matchedRuleId).toBe(
       "lishan"
     );
-    pending(detectRemoteArea("台中市和平區未知路1號", result));
+    expect(detectRemoteArea("台中市和平區未知路1號", result)).toMatchObject({ fee: 123, matchedRuleId: "district", resolutionStatus: "matched" });
   });
 });
 
@@ -422,13 +417,13 @@ describe("V392 audit F: explicit optional coverage policy", () => {
     }
   });
 
-  it("confirmed_only needs an explicit owner even when no address rules exist, including normal zero", () => {
+  it("V404 confirmed_only is not a general-area whitelist; explicit zero ownership is retained", () => {
     const config = validateRemoteDeliveryConfig({
       zones: [broad(["112"])],
       coveragePolicy: "confirmed_only",
     });
-    pending(detectRemoteArea("台北市中正區中山路1號", config));
-    pending(detectByZipCode("100001", config));
+    expect(detectRemoteArea("台北市中正區中山路1號", config)).toMatchObject({ fee: 0, resolutionStatus: "matched" });
+    expect(detectByZipCode("100001", config)).toMatchObject({ fee: 0, resolutionStatus: "matched" });
     expect(detectByZipCode("112", config)).toMatchObject({
       fee: 0,
       resolutionStatus: "matched",

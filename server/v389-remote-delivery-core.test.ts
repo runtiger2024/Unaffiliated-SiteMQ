@@ -392,9 +392,15 @@ describe("V389 safe administrative and ZIP resolution", () => {
     "known manual-only/county/special/coarse coverage stays config_gap: %s",
     address => {
       const result = detectRemoteArea(address, live);
-      expect(result.resolutionStatus).toBe("config_gap");
-      expect(result.requiresConfirmation).toBe(true);
-      expect(isRemoteResultUsable(result)).toBe(false);
+      if (address === "300新竹市東區") {
+        // V404: an explicit 東區 is outside the configured 香山 exception.
+        expect(result).toMatchObject({ fee: 0, resolutionStatus: "matched", requiresConfirmation: false });
+        expect(isRemoteResultUsable(result)).toBe(true);
+      } else {
+        expect(result.resolutionStatus).toBe("config_gap");
+        expect(result.requiresConfirmation).toBe(true);
+        expect(isRemoteResultUsable(result)).toBe(false);
+      }
     }
   );
   it("approved variants consistently resolve the same configured ZIP", () => {

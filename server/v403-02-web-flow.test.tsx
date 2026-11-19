@@ -30,7 +30,7 @@ import { AddressInput } from '../client/src/components/AddressInput';
 import { CreateShipmentWizard } from '../client/src/pages/dashboard/Shipments';
 import { resetWebSession } from '../client/src/lib/v402W0/session';
 import { detectRemoteArea } from '../shared/remoteAreaDetector';
-const config = {zones:[{id:'normal', label:'一般地區', level:'normal' as const, fee:0, zipCodes:['100','600'], areas:[]}]};
+const config = {coveragePolicy: 'confirmed_only' as const, zones:[{id:'normal', label:'一般地區', level:'normal' as const, fee:0, zipCodes:['100','600'], areas:[]},{id:'water',label:'水里鄉',level:'remote_1' as const,fee:1800,zipCodes:['553'],areas:['水里鄉']}]};
 const revision='a'.repeat(64);
 const render=(element:any)=>h.host.render(element);
 const flush=async()=>{for(let i=0;i<20;i++)await Promise.resolve();};
@@ -46,7 +46,7 @@ beforeEach(async()=>{
 });
 async function detect(element:any){render(element);await vi.advanceTimersByTimeAsync(610);await flush();return render(element);}
 describe('V403-02 true web AddressInput + hook',()=>{
- it.each(['１００ 臺北市中正區重慶南路１段１２號','嘉義市西區民生南路１２３號'])('完整地址輸入原文不變且 auto 確認可用：%s',async value=>{
+ it.each(['１００ 臺北市中正區重慶南路１段１２號','嘉義市西區民生南路１２３號','３０００９１新竹市東區光復路二段一百零一號','５５３０１２南投縣水里鄉民權巷十二之三號二樓','３００－０９１ 新竹市東區光復路二段一百零二號七樓'])('完整地址輸入原文不變且 auto 確認可用：%s',async value=>{
   const cb=vi.fn();const element=<AddressInput shipmentDelivery value={value} onRemoteDetected={cb}/>;await detect(element);
   expect(cb).toHaveBeenLastCalledWith(expect.objectContaining({resolutionStatus:'matched',remoteSelection:{source:'auto',address:value,expectedRevision:revision}}));
   expect(render(element).find((n:any)=>n.type==='textarea').props.value).toBe(value);
