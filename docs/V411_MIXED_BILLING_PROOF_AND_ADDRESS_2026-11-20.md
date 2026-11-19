@@ -1,7 +1,7 @@
 # V411 混類提示、付款審核與地址修復
 
 <!-- V411_RELEASE_STATUS_BEGIN -->
-V411 正式發布尚未執行；成功結果僅依後續真收據回寫。
+Render 功能 commit `59433d8367bc38f7a14c80065a2cfa84b6b74843`、deploy `dep-dbvlkqgjo6nc73a837g0` 已 live；公開四 production OTA 與最後 Android 管理 production-internal OTA 均真發布並全量 manifest／Hermes／資產位元驗證。詳細 ID、Group、真 provider 四個時間及雜湊見 V411_RELEASE_2026-11-20.md。歸倉277／106仍暫停、原生實機未全驗；此回寫不代表文件專用部署。
 <!-- V411_RELEASE_STATUS_END -->
 
 ## 修復內容
