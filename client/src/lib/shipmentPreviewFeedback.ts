@@ -1,4 +1,5 @@
 import { failureKind, recoveryMessage } from './operationFeedback';
+import { isBillingModeConflict, BILLING_MODE_CONFLICT_MESSAGE } from '@shared/billingModeConflict';
 
 export type ShipmentPreviewRecovery = 'packages' | 'supplement' | 'address' | 'retry' | 'none';
 export interface ShipmentPreviewFailure { message: string; recovery: ShipmentPreviewRecovery }
@@ -21,6 +22,7 @@ const known: Readonly<Record<string, ShipmentPreviewFailure>> = {
 };
 
 export function shipmentPreviewFailure(error: unknown): ShipmentPreviewFailure {
+  if (isBillingModeConflict(error)) return { message: BILLING_MODE_CONFLICT_MESSAGE, recovery: "packages" };
   const kind = failureKind(error);
   if (kind === 'invalid') {
     const message = error && typeof error === 'object' && 'message' in error ? error.message : undefined;

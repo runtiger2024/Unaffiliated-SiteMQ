@@ -4,15 +4,16 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { z } from 'zod';
 import { webcrypto } from 'node:crypto';
+import * as alertDialogUi from '../client/src/components/ui/alert-dialog';
 const root = '/home/ubuntu/piggy-code-review';
-// Explicit source allow-list only. No provider, server DB, package runtime or arbitrary require fallback.
+// Explicit source allow-list and exact real UI boundary only. No provider, server DB or arbitrary require fallback.
 const sources = [
   'shared/logisticsTutorial.ts', 'shared/taiwanAddress.ts', 'shared/seaExpressServiceEntry.ts', 'shared/seaExpress.ts',
   'client/src/components/LogisticsTutorial.tsx', 'client/src/components/admin/LogisticsTutorialEditor.tsx',
   'shared/imageDelivery.ts', 'shared/homeMemberMetrics.ts', 'shared/memberWarehouseShare.ts',
   'shared/memberOnboarding.ts', 'shared/customerFeeDocument.ts', 'shared/customerFeeSummary.ts',
   'shared/shipmentFreshness.ts', 'shared/shipmentCustomerGuidance.ts', 'shared/packageSupplement.ts',
-  'shared/paymentProof.ts', 'shared/claimQueue.ts',
+  'shared/paymentProof.ts', 'shared/claimQueue.ts', 'shared/billingModeConflict.ts',
   'client/src/lib/pdfCanvasCompat.ts',
   'client/src/lib/imageDelivery.ts', 'client/src/lib/v402W0/session.ts',
   'client/src/lib/v402W0/receiptLookup.ts', 'client/src/lib/operationFeedback.ts',
@@ -39,6 +40,8 @@ export function createRWFRequire(imports: Record<string, any>, globals: Record<s
   function requireSource(id: string, parent?: string): any {
     if (Object.hasOwn(imports, id)) return imports[id];
     if (id === 'zod') return { z };
+    // Exact real UI boundary: its real Radix/button/utils dependencies use the test runtime.
+    if (id === '@/components/ui/alert-dialog') return alertDialogUi;
     parent ??= entry;
     const file = sourcePath(id, parent);
     // Reuse a fixture's explicit boundary even when a real extracted module imports it relatively.

@@ -1,5 +1,5 @@
 /** Taiwan remote delivery resolver. Geography confidence is not pricing completeness. */
-import { hasTaiwanDeliveryDetail, normalizeTaiwanAddress } from "./taiwanAddress";
+import { hasTaiwanDeliveryDetail, normalizeTaiwanAddress, normalizeTaiwanAddressGlyphs } from "./taiwanAddress";
 import { TW_ZIPCODE_MAP } from "./remoteAreaData";
 import {
   REMOTE_DELIVERY_PENDING_POSTAL_SCOPES,
@@ -49,7 +49,7 @@ export interface RemoteAreaConfig {
 type Candidate = { city: string; district: string; zipCode: string };
 type Zone = RemoteAreaConfig["zones"][number];
 const norm = (value: string) =>
-  normalizeTaiwanAddress(value);
+  normalizeTaiwanAddressGlyphs(value);
 const compact = (value: string) => norm(value).replace(/\s+/g, "");
 const base = (value: string) => norm(value).replace(/[區鄉鎮市]$/, "");
 // Postal validation-only scopes do not modify TW_ZIPCODE_MAP or billing defaults.
@@ -631,7 +631,7 @@ export function detectRemoteArea(
 ): RemoteAreaResult {
   if (typeof address !== "string" || !address.trim())
     return unresolved("請提供縣市及行政區、有效郵碼，或手動選擇地區");
-  const tokens = extractZipTokens(address);
+  const tokens = extractZipTokens(normalizeTaiwanAddress(address));
   const admin = parseAdmin(tokens.withoutZips);
   if (admin.hasConflictingPrefix)
     return unresolved("地址前綴包含多個縣市或行政區，請確認地址", "conflict", {

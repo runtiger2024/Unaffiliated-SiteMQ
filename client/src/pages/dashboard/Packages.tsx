@@ -1,3 +1,5 @@
+import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict, assertBillingSelection } from "@shared/billingModeConflict";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   packagePhotoCandidates,
@@ -182,6 +184,7 @@ export function PackagesContent() {
         page: 1,
       }));
   };
+  const [mixedDialog, setMixedDialog] = useState(false);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
   const [showShipmentWizard, setShowShipmentWizard] = useState(false);
@@ -564,8 +567,12 @@ export function PackagesContent() {
         );
         return false;
       }
+      const config = await utils.calculator.config.fetch(undefined, { staleTime: 0 });
+      if (!current() || sequence !== validationSequence.current) return false;
+      assertBillingSelection(rows, config.rates);
       return true;
-    } catch {
+    } catch (error) {
+      if (current() && sequence === validationSequence.current && isBillingModeConflict(error)) { setMixedDialog(true); return false; }
       if (current() && sequence === validationSequence.current)
         toast.error(
           "無法確認所選包裹的最新狀態，請重試。勾選已保留，尚未提交。 "
@@ -598,6 +605,7 @@ export function PackagesContent() {
 
   return (
     <div className="space-y-6">
+      <AlertDialog open={mixedDialog} onOpenChange={setMixedDialog}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>計費類型需確認</AlertDialogTitle><AlertDialogDescription>{BILLING_MODE_CONFLICT_MESSAGE}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogAction>我知道了</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">我的包裹</h1>

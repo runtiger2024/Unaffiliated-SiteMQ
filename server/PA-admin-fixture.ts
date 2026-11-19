@@ -59,7 +59,7 @@ export function harness(screen: "mall" | "shipments" | "shell", options: { grant
   type AlertButton = { text: string; onPress?: () => void | Promise<void>; style?: string };
   const alert = vi.fn<(title: string, message?: string, buttons?: AlertButton[]) => void>();
   let current: { slots: Slot[]; cursor: number }; const records = new Map<string, { slots: Slot[]; cursor: number }>();
-  let changed = false; let unmounted = false; let writes = 0; let tree: ReactNode = null; const effects: Array<() => void> = [];
+  let changed = false; let unmounted = false; let unmounting = false; let writes = 0; let tree: ReactNode = null; const effects: Array<() => void> = [];
   const depsEqual = (a: readonly unknown[] | undefined, b: readonly unknown[] | undefined) => !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   const hooks = {
     ...React,
@@ -68,7 +68,7 @@ export function harness(screen: "mall" | "shipments" | "shell", options: { grant
     useSyncExternalStore: (_subscribe: unknown, snapshot: () => unknown) => snapshot(),
     useState<T>(initial: T | (() => T)): [T, (value: T | ((previous: T) => T)) => void] {
       const record = current; const i = record.cursor++; record.slots[i] ??= { value: typeof initial === "function" ? (initial as () => T)() : initial };
-      return [record.slots[i].value as T, value => { if (unmounted) { writes++; return; } const previous = record.slots[i].value as T; const next = typeof value === "function" ? (value as (previous: T) => T)(previous) : value; if (!Object.is(previous, next)) { record.slots[i].value = next; changed = true; } }];
+      return [record.slots[i].value as T, value => { if (unmounting) return; if (unmounted) { writes++; return; } const previous = record.slots[i].value as T; const next = typeof value === "function" ? (value as (previous: T) => T)(previous) : value; if (!Object.is(previous, next)) { record.slots[i].value = next; changed = true; } }];
     },
     useRef<T>(initial: T) { const i = current.cursor++; current.slots[i] ??= { value: { current: initial } }; return current.slots[i].value as { current: T }; },
     useCallback<T extends (...args: never[]) => unknown>(fn: T, deps: readonly unknown[]) { const i = current.cursor++; if (!current.slots[i] || !depsEqual(current.slots[i].deps, deps)) current.slots[i] = { deps, value: fn }; return current.slots[i].value as T; },
@@ -124,7 +124,7 @@ export function harness(screen: "mall" | "shipments" | "shell", options: { grant
   async function press(label: string) { const button = find(label); if (!button.props.disabled) await button.props.onPress?.(); await flush(); }
   function focus() { records.forEach(record => { for (const slot of record.slots) { slot.cleanup?.(); if (slot.cleanup) slot.deps = undefined; } }); render(); }
   render();
-  return { api, actualApi, alert, router, logout, permissions, tokenStore, flush, press, find, nodes, text: strings, focus, setGrants: (next: string[]) => { grants = next; }, setAccess: (next: string | null) => { access = next; }, unmount: () => { unmounted = true; records.forEach(record => { for (const slot of record.slots) slot.cleanup?.(); }); }, writes: () => writes };
+  return { api, actualApi, alert, router, logout, permissions, tokenStore, flush, press, find, nodes, text: strings, focus, setGrants: (next: string[]) => { grants = next; }, setAccess: (next: string | null) => { access = next; }, unmount: () => { unmounting = true; try { records.forEach(record => { for (const slot of record.slots) slot.cleanup?.(); }); } finally { unmounted = true; unmounting = false; } }, writes: () => writes };
 }
 
 export function apiHarness(grants: string[] = ["mall_orders", "shipments"], options: { guest?: boolean; denyPermissions?: boolean; expired?: boolean } = {}) {

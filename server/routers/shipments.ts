@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { billingSelectionState } from "../../shared/billingModeConflict";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
@@ -96,6 +97,7 @@ function calculateShipmentCost(
   additionalServiceItems?: Array<{ id: string; name: string; price: number }>,
 ) {
   const normalizedRates = normalizeRateConfig(rates || DEFAULT_RATES);
+  if (billingSelectionState(pkgs, normalizedRates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
   const seaContext = createSeaSettlementContext(pkgs, normalizedRates, deliveryRate, discountRate, deliveryLocationName, additionalServiceItems);
   if (seaContext) return pendingSeaSettlement(seaContext);
   const CONSTANTS = normalizedRates.constants;
@@ -623,6 +625,9 @@ export const shipmentsRouter = router({
         await resolveV402CentralDelivery({ ...input, expectedRemoteRevision: remoteDelivery.configRevision }, _tx);
         const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
         assertPackagesHaveCustomsEvidence(lockedPackages);
+        // Recheck the locked source rows before any debit/insert; a preflight quote is not authority.
+        if (billingSelectionState(lockedPackages, rates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
+        if (createSeaSettlementContext(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems)) throw new TRPCError({ code: "CONFLICT", message: "計費資料已更新，請重新預覽後再建立集運。" });
         const boundWarehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
         const warehouseSnapshot = boundWarehouse ? publicWarehouse(boundWarehouse) : null;
         let txTransactionId: number | null = null;

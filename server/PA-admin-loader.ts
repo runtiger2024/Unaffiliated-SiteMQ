@@ -22,6 +22,8 @@ const root = "/home/ubuntu/piggy-admin-mobile";
 const allowed = new Set([
   "src/admin/adminApi.ts", "src/admin/v402TokenLifecycle.ts", "src/admin/v402Transport.ts", "src/admin/v402Session.ts", "src/admin/v402ReceiptLookup.ts", "src/admin/v402OperationState.ts",
   "src/admin/AdminFullScreenForm.tsx", "src/admin/AdminShell.tsx", "src/admin/SeaExpressPackingForm.tsx", "src/admin/shipmentLifecycle.ts", "src/admin/shipmentOwner.ts", "src/admin/labels.ts", "src/admin/pagedListState.ts", "src/admin/urlSafety.ts",
+  "src/admin/v411Proof.ts", // Pure proof guards; runtime dependency urlSafety.ts is already enumerated.
+  "src/admin/v411ProofBatch.tsx", // Actual shipments dependency; all of its imports remain explicitly enumerated/injected.
   "src/admin/ao/state.ts", "src/admin/ao/api.ts", "src/admin/ao/components.tsx", "src/admin/ao/ShipmentProofReview.tsx", "src/admin/ao/receipts.ts",
   "src/admin/af/ProofTimeline.tsx", "src/admin/af/Reconciliation.tsx", "src/admin/af/financeModel.ts", "src/admin/af/useAfFocus.ts",
   "src/ui/PiggyScreen.tsx", "src/ui/RecoverableSection.tsx", "src/ui/OperationFeedback.tsx", "src/ui/piggy.ts", "src/support/SupportSummary.tsx", "src/support/supportSummary.ts", "src/shared/shipmentFreshness.ts",

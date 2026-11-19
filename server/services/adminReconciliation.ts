@@ -25,6 +25,8 @@ export function authorizeReconciliation(actor:ReconciliationActor,q:ReturnType<t
 const literalLike=(column:SQL|any,value:string) => sql`${column} ILIKE ${`%${value.replace(/[\\%_]/g,"\\$&")}%`} ESCAPE '\\'`;
 /** This exact predicate is reused for count, page and export; correlated EXISTS prevents fanout. */
 export function reconciliationPredicate(db:Database,q:ReturnType<typeof reconciliationQuerySchema.parse>):SQL|undefined {
+  // Runtime validation also protects internal callers from invalid enum casts.
+  q = reconciliationQuerySchema.parse(q);
   const root=q.scope === "MALL" ? orders : shipments;
   const parent=q.scope === "MALL" ? eq(mallPayments.orderId,orders.id) : and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,shipments.id));
   const pay=q.scope === "MALL" ? mallPayments : payments;

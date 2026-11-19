@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { BILLING_MODE_CONFLICT_MESSAGE } from "../../shared/billingModeConflict";
 import { z } from "zod";
 import type { Package, Shipment } from "../../drizzle/schema";
 import {
@@ -67,7 +68,7 @@ export function shipmentSeaSources(pkgs: readonly Pick<Package, "id" | "arrivedB
     });
   }
   if (!flags.some(Boolean)) return null;
-  if (!flags.every(Boolean)) throw new TRPCError({ code: "BAD_REQUEST", message: "海快與其他海運類別須分開建立集運單；不可將家具低消或附加費套用到海快。" });
+  if (!flags.every(Boolean)) throw new TRPCError({ code: "BAD_REQUEST", message: BILLING_MODE_CONFLICT_MESSAGE });
   if (new Set(sources.map(sourceKey)).size !== sources.length) throw new TRPCError({ code: "BAD_REQUEST", message: "來源箱編號重複，請倉庫先核對來源資料。" });
   return sources;
 }

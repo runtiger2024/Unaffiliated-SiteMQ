@@ -1,6 +1,7 @@
 import { useWACurrent } from "./v402WA/core";
 import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
 import { ShipmentFreshness, PublicReasonSelect } from "./v402WA/ShipmentDisplay";
+import { V411ProofReviewDialog, isShipmentProofTransition, type ShipmentProofRequest } from "./v411ProofReviewDialog";
 import { ShipmentReasonDialog, type ShipmentReasonAction, type ShipmentCancelResult } from "./v402WA/ShipmentReasonDialog";
 import type { ShipmentPublicReasonCode } from "@shared/shipmentCustomerGuidance";
 import { RecoverableSection } from "@/components/RecoverableSection";
@@ -65,6 +66,16 @@ function AdminShipmentsContent() {
   const [reasonAction, setReasonAction] = useState<ShipmentReasonAction | null>(null);
   const [proofImageUrl, setProofImageUrl] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [proofRequest, setProofRequest] = useState<ShipmentProofRequest | null>(null);
+  const openProofReview = (ids: number[], decision?: ShipmentProofRequest['decision']) => {
+    if (!waCurrent() || !ids.length) return;
+    setViewId(null); setEditItem(null); setEditingNote(false);
+    setProofRequest({ ids: Array.from(new Set(ids)), decision });
+  };
+  const proofChanged = async () => {
+    if (!waCurrent()) return;
+    await Promise.all([listRead.reload(), detailRead.reload(), utils.admin.shipments.list.invalidate(), utils.admin.shipments.getById.invalidate(), utils.admin.badgeCounts.invalidate()]);
+  };
   const [selectMode, setSelectMode] = useState(false);
   const [batchPrintIds, setBatchPrintIds] = useState<number[]>([]);
   const [showBatchPrint, setShowBatchPrint] = useState(false);
@@ -89,16 +100,6 @@ function AdminShipmentsContent() {
     onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
   });
 
-  const batchApproveMutation = trpc.admin.shipments.batchApprove.useMutation({
-    onSuccess: (result) => { if (!waCurrent()) return;
-      toast.success(`已審核通過 ${result.approved} 筆集運單${result.skipped > 0 ? `，${result.skipped} 筆非待審核狀態已跳過` : ""}`);
-      setSelectedIds([]); setSelectMode(false);
-      utils.admin.shipments.list.invalidate();
-      utils.admin.badgeCounts.invalidate();
-    },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
-  });
-
   const [batchStatusTarget, setBatchStatusTarget] = useState<string>("");
   useEffect(()=>{setBatchPublicReason('');},[batchStatusTarget]);
   const [batchContainerDate, setBatchContainerDate] = useState<string>("");
@@ -111,6 +112,7 @@ function AdminShipmentsContent() {
   } | null>(null);
   const [isBatchUpdateRunning, setIsBatchUpdateRunning] = useState(false);
   const stopBatchUpdateRef = useRef(false);
+  const batchStatusRunningRef = useRef(false);
   const { data: feeReasonsData } = trpc.admin.settings.get.useQuery({ key: "fee_adjust_reasons" });
   const feeAdjustPresets: string[] = (() => {
     try {
@@ -122,11 +124,16 @@ function AdminShipmentsContent() {
   const batchSingleStatusMutation = trpc.admin.shipments.updateStatus.useMutation();
 
   const runBatchStatusUpdate = async (status: "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED") => {
-    if (listRead.failureKind || listRead.pending) return;
+    if (!waCurrent() || listRead.failureKind || listRead.pending || batchStatusRunningRef.current) return;
     const ids = [...selectedIds];
     const total = ids.length;
     if (total === 0) return;
+    if (ids.some(id => isShipmentProofTransition(String(items.find(row => row.id === id)?.status), status))) {
+      toast.error("物流批量更新不會核款；請使用「逐張核對」讀取每張最新憑證並人工確認。");
+      return;
+    }
 
+    batchStatusRunningRef.current = true;
     stopBatchUpdateRef.current = false;
     setIsBatchUpdateRunning(true);
     let completed = 0;
@@ -136,7 +143,7 @@ function AdminShipmentsContent() {
     updateProgress();
 
     for (const id of ids) {
-      if (stopBatchUpdateRef.current) break;
+      if (!waCurrent() || stopBatchUpdateRef.current) break;
       try {
         const snapshot = items.find(row => row.id === id);
         const revision = snapshot?.revision;
@@ -148,15 +155,19 @@ function AdminShipmentsContent() {
           publicReasonCode:batchPublicReason||undefined,
           containerDate: status === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
         });
+        if (!waCurrent()) return;
         succeeded++;
       } catch (error) {
+        if (!waCurrent()) return;
         failed.push({ id, message: safeOperationError(error) });
       } finally {
         completed++;
-        updateProgress();
+        if (waCurrent()) updateProgress();
       }
     }
 
+    if (!waCurrent()) return;
+    batchStatusRunningRef.current = false;
     const stopped = stopBatchUpdateRef.current && completed < total;
     updateProgress(stopped);
     setIsBatchUpdateRunning(false);
@@ -172,6 +183,7 @@ function AdminShipmentsContent() {
       utils.admin.shipments.list.invalidate(),
       utils.admin.badgeCounts.invalidate(),
     ]);
+    if (!waCurrent()) return;
     if (stopped) {
       toast.message(`已停止後續處理：完成 ${completed}/${total} 筆，保留 ${retryIds.length} 筆供後續處理`);
     } else if (failed.length > 0) {
@@ -232,6 +244,7 @@ function AdminShipmentsContent() {
 
   return (
     <div className="space-y-6">
+      {proofRequest && <V411ProofReviewDialog key={proofRequest.ids.join(':')} request={proofRequest} onClose={() => setProofRequest(null)} onChanged={proofChanged} />}
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">集運單管理</h1>
@@ -305,17 +318,15 @@ function AdminShipmentsContent() {
               <Button
                 size="sm"
                 className="bg-green-600 hover:bg-green-700 text-white"
-                disabled={selectedIds.length === 0 || batchApproveMutation.isPending || isBatchUpdateRunning}
+                disabled={selectedIds.length === 0 || isBatchUpdateRunning}
                 onClick={() => {
                   const awaitingIds = selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW");
                   if (awaitingIds.length === 0) { toast.error("所選集運單中沒有待審核狀態的訂單"); return; }
-                  if (confirm(`確定審核通過 ${awaitingIds.length} 筆待審核集運單？`)) {
-                    batchApproveMutation.mutate({ ids: awaitingIds });
-                  }
+                  openProofReview(awaitingIds);
                 }}
               >
-                {batchApproveMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <CheckCircle2 className="h-3 w-3 mr-1" />}
-                批量審核 ({selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW").length})
+                <CheckCircle2 className="h-3 w-3 mr-1" />
+                逐張核對 ({selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW").length})
               </Button>
               {/* Batch Status Update */}
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -526,15 +537,8 @@ function AdminShipmentsContent() {
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
                     {s.status === "AWAITING_REVIEW" && (
                       <>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" onClick={() => {
-                          if (confirm("確定審核通過此集運單？")) {
-                            if (s.completedAt || !Number.isSafeInteger(s.revision) || s.revision < 1) { toast.error("缺少實際版本或已完成，請重新載入。"); return; }
-                            updateMutation.mutate({ id: s.id, expectedRevision: s.revision, status: "PENDING" });
-                          }
-                        }} title="審核通過"><CheckCircle2 className="h-4 w-4" /></Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" onClick={() => {
-                          setReasonAction({ kind: "reject", id: s.id, label: s.shipmentNo });
-                        }} title="退回"><XCircle className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-green-600" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => openProofReview([s.id], 'APPROVED')} title="審核通過"><CheckCircle2 className="h-4 w-4" /></Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-red-600" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => openProofReview([s.id], 'REJECTED')} title="退回"><XCircle className="h-4 w-4" /></Button>
                       </>
                     )}
                     {["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING", "OCEAN_EXPRESS"].includes(s.status) && (
@@ -577,12 +581,13 @@ function AdminShipmentsContent() {
               <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(STATUS_MAP).filter(([key])=>!['RETURNED','CANCELLED'].includes(key)).map(([key, { label }]) => (
+                  {Object.entries(STATUS_MAP).filter(([key])=>!['RETURNED','CANCELLED'].includes(key) && !isShipmentProofTransition(editItem?.status, key)).map(([key, { label }]) => (
                     <SelectItem key={key} value={key}>{label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <p className="text-xs">退回與取消請使用原專用入口明選公開原因；不從內部備註推定，也不經此通用入口繞過核驗。</p>
+              {['PENDING_PAYMENT','AWAITING_REVIEW'].includes(editItem?.status) && <p className="text-xs">物流編輯不會核款或退憑證；付款請關閉編輯後使用專用憑證核對入口，編輯內容不會帶入核款。</p>}
             </div>
             {/* Cost & Weight */}
             <div className="grid grid-cols-3 gap-3">
@@ -659,6 +664,8 @@ function AdminShipmentsContent() {
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
               <Button onClick={() => {
+                if (!waCurrent() || !editItem) return;
+                if (isShipmentProofTransition(editItem.status, editForm.status)) { toast.error("物流編輯不會核款或退憑證；請關閉編輯後使用專用憑證核對入口。"); return; }
                 const originalCost = editItem?.totalCost != null ? parseFloat(String(editItem.totalCost)) : NaN;
                 const currentCost = editForm.totalCost !== "" ? parseFloat(editForm.totalCost) : NaN;
                 const costChanged = !isNaN(originalCost) && !isNaN(currentCost) && originalCost !== currentCost;
@@ -921,17 +928,13 @@ function AdminShipmentsContent() {
                 )}
               </div>
               {/* Quick Approve/Reject for AWAITING_REVIEW */}
+              {detail.paymentMethod === 'TRANSFER' && detail.status !== 'AWAITING_REVIEW' && <Button variant="outline" disabled={!!detailRead.failureKind || detailRead.pending} onClick={() => openProofReview([detail.id])}>付款憑證／原操作結果核對</Button>}
               {detail.status === "AWAITING_REVIEW" && (
                 <div className="flex gap-2 pt-1">
                   <Button
                     className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                    onClick={() => {
-                      if (confirm(`確定審核通過集運單 ${detail.shipmentNo}？`)) {
-                        if (detail.completedAt || !Number.isSafeInteger(detail.revision) || detail.revision < 1) { toast.error("缺少實際版本或已完成，請重新載入。"); return; }
-                        updateMutation.mutate({ id: detail.id, expectedRevision: detail.revision, status: "PENDING" });
-                      }
-                    }}
-                    disabled={updateMutation.isPending}
+                    onClick={() => openProofReview([detail.id], 'APPROVED')}
+                    disabled={!!detail.completedAt || !!detailRead.failureKind || detailRead.pending}
                   >
                     <CheckCircle2 className="h-4 w-4 mr-1" />
                     審核通過
@@ -939,10 +942,8 @@ function AdminShipmentsContent() {
                   <Button
                     variant="destructive"
                     className="flex-1"
-                    onClick={() => {
-                      setReasonAction({ kind: "reject", id: detail.id, label: detail.shipmentNo });
-                      setViewId(null);
-                    }}
+                    disabled={!!detail.completedAt || !!detailRead.failureKind || detailRead.pending}
+                    onClick={() => openProofReview([detail.id], 'REJECTED')}
                   >
                     <XCircle className="h-4 w-4 mr-1" />
                     退回

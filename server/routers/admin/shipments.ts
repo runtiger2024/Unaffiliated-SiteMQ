@@ -188,7 +188,9 @@ export const shipmentsRouter = router({
 
       const shipmentBefore = await getShipmentById(id);
       if (!shipmentBefore) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
-      if (input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipmentBefore.status) || input.status === "PENDING_PAYMENT" && shipmentBefore.status === "AWAITING_REVIEW") {
+      // Complete proof operations keep their original-key replay path after the
+      // first commit changes status. Never downgrade them to a logistics edit.
+      if (proofReview && ["PENDING", "PENDING_PAYMENT"].includes(input.status ?? "") || input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipmentBefore.status) || input.status === "PENDING_PAYMENT" && shipmentBefore.status === "AWAITING_REVIEW") {
         if (!proofReview || Object.entries(input).some(([key,value]) => value !== undefined && !["id","status","expectedRevision","proofReview"].includes(key))) throw new TRPCError({code:"PRECONDITION_FAILED",message:"核款與物流編輯請分開操作，並重新讀取憑證輪次"});
         if (expectedRevision !== undefined && expectedRevision !== proofReview.expectedRevision) throw new TRPCError({code:"CONFLICT",message:"資料已更新，請重新確認"});
         if (input.status === "PENDING_PAYMENT") return writeShipmentProof({id,...proofReview}, {role:"STAFF",id:ctx.user.id,userId:shipmentBefore.userId}, "REJECTED");

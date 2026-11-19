@@ -87,7 +87,11 @@ function fixture() {
   const get = vi.fn(async ({ id }: any, opts: any) => { expect(opts).toEqual({ staleTime: 0 }); const value = details.get(id); if (value instanceof Error) throw value; return await value; });
   const noMutation = () => ({ mutate: () => { throw new Error("V401_MUTATION_FORBIDDEN"); }, isPending: false });
   const trpc = {
-    useUtils: () => ({ packages: { getById: { fetch: get }, list: { invalidate: vi.fn() } } }),
+    // Exact offline read boundary; the real billing helper validates these legacy general rows.
+    useUtils: () => ({ packages: { getById: { fetch: get }, list: { invalidate: vi.fn() } }, calculator: { config: { fetch: vi.fn(async (input: unknown, opts: unknown) => {
+      expect(input).toBeUndefined(); expect(opts).toEqual({ staleTime: 0 });
+      return { rates: { categories: { general: { pricingMode: "sea_furniture" } } } };
+    }) } } }),
     packages: { list: { useQuery: (input: any, opts: any) => { options.push(opts); return useQuery({ ...opts, queryKey: ["packages", input], retry: false, queryFn: async () => { requests.push({ ...input }); const result = results.get(key(input)); if (result instanceof Error) throw result; return await (result ?? { data: [], total: 0 }); } }); } }, create: { useMutation: noMutation }, update: { useMutation: noMutation }, submitClaimInfo: { useMutation: noMutation }, delete: { useMutation: noMutation } },
     public: { getDisclaimer: { useQuery: () => ({ data: { clauses: [] } }) } },
     warehouses: { list: { useQuery: () => ({ data: [] }) } }, auth: { me: { useQuery: () => ({ data: { id: 11 } }) } },

@@ -1,3 +1,5 @@
+import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict } from "@shared/billingModeConflict";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -302,6 +304,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const [recipientData, setRecipientData] = useState({
     recipientName: "", phone: "", shippingAddress: "", idNumber: "", taxId: "", invoiceTitle: "", note: "",
   });
+  const [mixedDialog, setMixedDialog] = useState(false);
   const [previewError, setPreviewError] = useState<{ signature: string; failure: ShipmentPreviewFailure } | null>(null);
   const [addressRetry, setAddressRetry] = useState(0);
   const [deliveryRate, setDeliveryRate] = useState(0);
@@ -369,7 +372,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
       if (!current() || turn !== previewTurn.current || signatureRef.current !== signature) return;
       if (!validRemoteRevision(value.remoteDelivery?.configRevision) || value.remoteDelivery?.requiresConfirmation !== false) { toast.error("派送費尚未確認，請重新預覽。"); return; }
       setConfirmedPreview({ signature, value }); setStep("preview");
-    } catch (error) { if (current() && turn === previewTurn.current && signatureRef.current === signature) { const failure = shipmentPreviewFailure(error); setPreviewError({ signature, failure }); toast.error(failure.message); } }
+    } catch (error) { if (current() && turn === previewTurn.current && signatureRef.current === signature) { const failure = shipmentPreviewFailure(error); setPreviewError({ signature, failure }); if (isBillingModeConflict(error)) setMixedDialog(true); else toast.error(failure.message); } }
     finally { previewLock.current = false; }
   };
   const handleSubmit = async () => {
@@ -386,7 +389,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
       attempt.current.success(Number.isSafeInteger(result.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo);
       setSubmitState(attempt.current.state);
       if (attempt.current.state === "succeeded") { clearConfirmedIndex(); toast.success("集運單已建立，費用與付款資格請查看本單紀錄。"); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); onClose(); }
-    } catch { if (current()) { attempt.current.fail(); setSubmitState(attempt.current.state); } }
+    } catch (error) { if (current()) { attempt.current.fail(); setSubmitState(attempt.current.state); if (isBillingModeConflict(error)) { setMixedDialog(true); setConfirmedPreview(null); } } }
     finally { submitLock.current = false; }
   };
   const confirmCreateResult = async () => { if (!current() || submitLock.current || !attempt.current) return; submitLock.current = true; setSubmitState("checking"); await attempt.current.confirm(input => utils.operationResults.get.fetch(input)); if (current()) { setSubmitState(attempt.current.state); if (attempt.current.state === "succeeded") { clearConfirmedIndex(); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); } } submitLock.current = false; };
@@ -434,6 +437,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
   return (
     <div>
+      <AlertDialog open={mixedDialog} onOpenChange={setMixedDialog}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>計費類型需確認</AlertDialogTitle><AlertDialogDescription>{BILLING_MODE_CONFLICT_MESSAGE}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogAction>我知道了</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       {/* Email Verification Warning */}
       {user?.email && emailVerifyStatus && !emailVerifyStatus.emailVerified && (
         <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">

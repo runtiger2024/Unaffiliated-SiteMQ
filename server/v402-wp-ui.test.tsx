@@ -1,3 +1,4 @@
+vi.mock('../client/src/components/ui/alert-dialog',()=>({AlertDialog:({open,children}:any)=>open?<div role="alertdialog">{children}</div>:null,AlertDialogContent:'div',AlertDialogHeader:'header',AlertDialogTitle:'h2',AlertDialogDescription:'p',AlertDialogFooter:'footer',AlertDialogAction:'button'}));
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createW0Fixture } from "/home/ubuntu/reports/v402/tests/W0/source-fixture";

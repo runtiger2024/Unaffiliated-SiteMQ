@@ -4305,3 +4305,18 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] V409公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
 - [x] V409 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
 - [ ] iOS／Android及管理端原生實機驗收；不得把Expo-Web與遠端版本證據冒稱實機全部通過。
+
+
+## V411 — 2026-11-20 混類提示、付款審核與地址
+
+- [x] 三端真混類彈窗固定指定文案；不拆單、不改類別／費率、不降級偏遠。
+- [x] 網站與Android管理單筆／逐張審核連接最新憑證與完整proofReview；付款與物流更新分離，保留人工確認、版本、原操作識別與金融鎖。
+- [x] 後端對帳查詢修正發票ENUM與付款pending分界，不修改schema或原核款核心。
+- [x] 唯一縣轄市地址補縣、三端郵碼按鈕與全形／台臺／中文門牌相容；歧義及矛盾仍拒絕、原地址不改寫。
+- [x] 主要按鈕接口對照、管理最新包裹詳情與公開願望清單合法空值修正；不冒稱全部原生按鈕真點擊。
+- [x] 最後完整八gate新執行全過；十條三端production真UI與176攔截請求，零unknown／pageErrors／正式API／正式寫入，暫存與程序完整清理。
+- [x] V411公開四組及管理第五組本機Hermes、正式API／staging=false／無QA／設定還原與完整來源封存。
+- [ ] V411 Render正式部署及完整GET／全部資產／13原營運設定保全。
+- [ ] V411公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
+- [ ] V411 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
+- [ ] iOS／Android與管理端原生實機驗收；正式歸倉依指示仍暫停，沒有真核款／开票測試。
