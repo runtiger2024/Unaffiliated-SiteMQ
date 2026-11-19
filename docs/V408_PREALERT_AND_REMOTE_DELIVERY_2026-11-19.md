@@ -24,3 +24,7 @@
 先取得原Render確切commit live、健康與完整正式GET／13營運設定保全，再單次發布原已驗收Hermes的公開雙runtime四OTA，逐組及最後核對實際production manifest、原HBC與所有宣告資產位元、來源還原與唯一active通道。
 
 無schema／migration、正式費率／偏遠設定寫入、歷史或客戶資料修改、核款／開票／提供者測試、原生／依賴／品牌素材變更、管理OTA、binary／商店、Push／Cron或新增付費資源。V405發票問題修復不含本批。原生iOS／Android仍待營運驗收。
+
+## 正式發布完成
+
+2026-11-19T22:28:53.005640+08:00：依21:18:32明確授權，Render功能`41bae1f853f88e0f7ff619f7d57233136d0f2f48`已live，正式六HTML／全部JS-CSS與13設定保全通過，公開雙runtime iOS＋Android四OTA單次發布及實際manifest／原Hermes／全部資產核對通過。來源已還原，通道唯一active。前文未發布為本機時點；正式結果見V408_RELEASE_2026-11-19.md，原生實機仍待確認。

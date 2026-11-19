@@ -4287,6 +4287,6 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 兩端偏遠設定變更後重新確認同步刷新選項，App遲回隔離及手動地區預設收合／選後收合。
 - [x] 最新公開設定臺東正偏遠費率案例自動／手動可預覽，待人工確認不降為一般／零元，原設定不改。
 - [x] 本輪完整八gate真跑：網站3987／1既有skip、App1642、管理291、三端TS及網站雙build全通過；四真UI71本機攔截、正式0及完整清理；四Hermes與app.json精確還原。
-- [ ] V408 Render網站/API正式部署與完整GET驗收。
-- [ ] V408 公開client雙runtime iOS＋Android production OTA及遠端完整驗證。
+- [x] V408 Render網站/API精確live，六HTML／全部JS-CSS／13原設定完整GET驗收通過。
+- [x] V408 公開client雙runtime iOS＋Android production OTA已單次發布，真manifest／原HBC／全部資產驗證、來源還原與唯一active通道通過。
 - [ ] V408 iOS／Android原生相簿／相機、鍵盤、網路與使用者實機驗收；不可把ExpoWeb橋接或編譯當全綠。
