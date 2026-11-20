@@ -4336,7 +4336,7 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [ ] iOS／Android／管理端原生實機驗收：不得把Expo-Web／本機Hermes當實機全部通過；正式歸倉依原指示仍暫停。
 
 
-## V413 — 2026-11-20 文案口語化與公開App同步（本機完成，尚未發布）
+## V413 — 2026-11-20 文案口語化與公開App同步（網站與公開四OTA已發布）
 
 - [x] 接收並保留使用者 `copy-cleanup-20261120` 原始18檔刪改，以實際內容同步到最新版公開iOS／Android，不把已刪贅詞加回。
 - [x] 首頁、教學、會員／推薦／倉庫分享、包裹／預報／補件、通知、集運／派送、商城／付款與試算量測的相似生硬提示一併精簡；保留必要費用、未確認結果與下一步。
@@ -4344,9 +4344,9 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] 最終 `integrated-closure-final` 八項本輪全部重新實際執行exit0，網站4178通過、公開App1786通過、管理Node353＋32通過，三端TypeScript及網站production／server build通過，完整三端來源不變。
 - [x] 網站11個原有PostgreSQL專項skip與V412精確相同，沒有計為通過；原失敗、28檔還原及每輪限定文案期待遷移證據保留，原案例與操作安全斷言未刪。
 - [x] 16條本機真UI、252個精確攔截請求通過，unknown／pageErrors／正式API與寫入均0；来源、mode、app.json、Metro、瀏覽器、程序及埠清理通過。
-- [x] 公開runtime0.1.0／0.1.1的iOS＋Android四組本機Hermes通過，正式API／staging=false／無QA marker及app.json bytes＋mode還原；未EAS發布。
-- [ ] V413正式發布授權、GitHub main合併及Render部署；尚未執行，不能沿用V412授權。
-- [ ] V413公開client雙runtime iOS＋Android production四項OTA；尚未發布，管理App無產品改動不新增管理OTA。
+- [x] 公開runtime0.1.0／0.1.1的iOS＋Android四組本機Hermes通過，正式API／staging=false／無QA marker及app.json bytes＋mode還原；正式OTA直接使用這四組原匯出，未重編。
+- [x] 依本輪2026-11-20 16:51:49明確授權合併GitHub main；Render功能commit 902fc5980e7b58a0f51e1dd331e93456c1f41f85於17:13:12 live，六HTML／全部530JS-CSS／13公開設定保全的552匿名GET驗收過，完整Git僅自動metadata差異。
+- [x] 公開client雙runtime iOS＋Android production四OTA各runtime單次發布，五stage全exit0、逐組與最終兩輪真manifest／原HBC／每組68宣告資產位元全部過；來源和app.json bytes＋mode還原、唯一active及各runtime最新branch過。17:36:24完成，正式health200production且部署期間error0；管理App未更新。
 - [ ] iOS／Android原生實機驗收；不把Expo-Web或本機Hermes當成原生全頁面已通過。
 
-本機報告與來源／證據保存在repo外 `/home/ubuntu/reports/v413`，repo文件為 `docs/V413_LOCAL_VALIDATION_2026-11-20.md`。不Git push、不呼叫會觸發Render的checkpoint；正式歸倉繼續暫停，沒有正式資料或營運設定寫入、migration、binary或商店提交。
+原本機報告與immutable來源／證據保存在repo外 `/home/ubuntu/reports/v413`，原未發布旗標不改；真正式收據另存 `/home/ubuntu/reports/v413-release`。發布紀錄為 `docs/V413_RELEASE_2026-11-20.md`；文件checkpoint若觸發既有autoDeploy，另在repo外核對，不重發OTA或循環改文件。正式歸倉繼續暫停，沒有正式資料或營運設定寫入、migration、binary或商店提交。
