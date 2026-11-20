@@ -16,6 +16,7 @@ const sources = [
   'shared/paymentProof.ts', 'shared/claimQueue.ts', 'shared/billingModeConflict.ts',
   'client/src/lib/imageDelivery.ts', 'client/src/lib/v402W0/session.ts',
   'client/src/lib/v402W0/receiptLookup.ts', 'client/src/lib/operationFeedback.ts',
+  'client/src/hooks/useAutomaticReconciliation.ts', // Execute the real module with the fixture's explicit React/session boundary.
   'client/src/lib/v402WH/homeNextStep.ts', 'client/src/lib/v402WH/useWHRead.ts',
   'client/src/lib/v402WH/quoteDocument.ts', 'client/src/lib/homeEntryPreferenceStore.ts',
   'client/src/lib/v402WH/announcementSave.ts', 'shared/homeAnnouncement.ts',
@@ -54,6 +55,7 @@ export function createRWFRequire(imports: Record<string, any>, globals: Record<s
     const module = { exports: {} as any }; cache.set(file, module.exports);
     const output = ts.transpileModule(readFileSync(file, 'utf8'), { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React, esModuleInterop: true } }).outputText;
     runInNewContext(output, { console, Date, URL, URLSearchParams, Set, Map, AbortController, crypto: webcrypto,
+      setTimeout, clearTimeout,
       React: imports.react, process: { env: {} }, ...globals,
       fetch: () => { throw new Error('RWF_NETWORK_FORBIDDEN'); },
       module, exports: module.exports, require: (child: string) => requireSource(child, file) }, { filename: file });

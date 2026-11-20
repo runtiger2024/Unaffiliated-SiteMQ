@@ -152,8 +152,9 @@ describe("V408 quick prealert actual UI to real router contract", () => {
     await h.press("收起"); await h.openSingle(); await h.submit(false);
     expect(h.mutateAsync).toHaveBeenCalledTimes(1);
     expect(h.nodes().find(n=>n?.type === "ImageUpload").props.value).toEqual([photo(1), photo(2)]);
-    await h.press("確認送出結果");
-    expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:payload.operationKey},{staleTime:0});
+    await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&n.props.children==="確認送出結果")).toBe(false);
+    expect(h.resultQuery).toHaveBeenCalledOnce();
+    expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:payload.operationKey},{staleTime:0,retry:false});
     expect(h.mutateAsync).toHaveBeenCalledTimes(1);
   });
   it("quick and batch keep all prealert content mapped identically", () => {

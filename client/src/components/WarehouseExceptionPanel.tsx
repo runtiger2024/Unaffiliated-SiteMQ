@@ -1,3 +1,4 @@
+import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { useEffect, useRef, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { RecoverableSection } from '@/components/RecoverableSection';
@@ -25,6 +26,8 @@ function WarehouseExceptionContent({packageId, observedWarehouseId}: {packageId?
   const [preview,setPreview]=useState(false); const [error,setError]=useState(''); const [,render]=useState(0);
   const attempt=useRef<ReturnType<typeof createWAAttempt<{requestId:string}>>|null>(null); const reporting=useRef(false);
   useEffect(()=>()=>attempt.current?.invalidate(),[]);
+  const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const currentOperation = () => alive.current && isCurrentWebSession(scope);
   const locked=attempt.current && !['not_sent','rejected'].includes(attempt.current.state);
   const row=detail.value?.case;
   const warehouseName=(id:number|null|undefined)=>id==null?'待指派':warehouses.value?.find(w=>w.id===id)?.name ?? '倉庫資料待確認';
@@ -39,11 +42,11 @@ function WarehouseExceptionContent({packageId, observedWarehouseId}: {packageId?
   };
   const refresh=async()=>{await list.reload();await detail.reload();};
   const submit=async()=>{
-    const a=attempt.current;if(!a)return;
+    const a=attempt.current;if(!a || !currentOperation())return;
     const p=a.submit(input=>reporting.current?utils.client.admin.warehouseExceptions.create.mutate(warehouseExceptionCreateInput.parse(input)):utils.client.admin.warehouseExceptions.append.mutate(warehouseExceptionAppendInput.parse(input)));render(n=>n+1);
     const ok=await p;if(a!==attempt.current)return;render(n=>n+1);if(ok)await refresh();
   };
-  const confirm=async()=>{const a=attempt.current;if(!a)return;const p=a.confirm(async requestId=>(await utils.admin.warehouseExceptions.receipt.fetch({requestId})).state==='confirmed');render(n=>n+1);const ok=await p;render(n=>n+1);if(ok)await refresh();};
+  const confirm=async()=>{const a=attempt.current;if(!a || !currentOperation())return;const p=a.confirm(async requestId=>(await utils.admin.warehouseExceptions.receipt.fetch({requestId}, { staleTime: 0, retry: false })).state==='confirmed');render(n=>n+1);const ok=await p;if(!currentOperation() || a!==attempt.current)return;render(n=>n+1);if(ok)await refresh();};
   const reset=()=>{attempt.current?.invalidate();attempt.current=null;setPreview(false);setReason('');setNotes('');setIndexes([]);setError('');};
   return <section aria-label="多倉例外工作佇列" className="rounded border p-4 space-y-3">
     <h2 className="font-semibold">多倉例外與責任交接</h2><p className="text-sm">僅記錄與交接，不移件、不改包裹原倉、歸戶或貨態。未指派案件沒有預設值班人員或處理時限。</p>
@@ -64,7 +67,7 @@ function WarehouseExceptionContent({packageId, observedWarehouseId}: {packageId?
       <label>補充說明<textarea maxLength={2000} value={notes} onChange={e=>setNotes(e.target.value)}/></label></>}
       <label>原因／核對結論（必填）<textarea aria-label="例外原因" maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><Button disabled={!report&&row?.status==='RESOLVED'} onClick={prepare}>預覽例外操作</Button>
     </fieldset>}
-    {preview&&<div className="border p-3"><h3>二次確認例外操作</h3><p>{report?'登記例外':type} · 物流編號：{packageId?pkg.value?.trackingNumber:report?tracking:row?.trackingNumber}</p><p>原倉與觀察倉保持原值；責任倉：{warehouseName(Number(warehouseId)||null)} · 原因：{reason}</p><p>這不是實物移轉或入庫放行。</p>{attempt.current?.state==='not_sent'&&<><Button onClick={submit}>最後確認例外操作</Button><Button variant="outline" onClick={()=>{attempt.current?.invalidate();attempt.current=null;setPreview(false);}}>返回例外修改</Button></>}<OperationFeedback state={attempt.current?.state??'not_sent'} onConfirmResult={confirm} successLabel="例外操作已有保存紀錄"/>{attempt.current?.state==='rejected'&&<><p role="alert">案件或權限已更新，請重新讀取再確認；目前輸入保留。</p><Button onClick={async()=>{await refresh();attempt.current?.invalidate();attempt.current=null;setPreview(false);}}>重新讀取例外案件</Button></>}</div>}
+    {preview&&<div className="border p-3"><h3>二次確認例外操作</h3><p>{report?'登記例外':type} · 物流編號：{packageId?pkg.value?.trackingNumber:report?tracking:row?.trackingNumber}</p><p>原倉與觀察倉保持原值；責任倉：{warehouseName(Number(warehouseId)||null)} · 原因：{reason}</p><p>這不是實物移轉或入庫放行。</p>{attempt.current?.state==='not_sent'&&<><Button onClick={submit}>最後確認例外操作</Button><Button variant="outline" onClick={()=>{attempt.current?.invalidate();attempt.current=null;setPreview(false);}}>返回例外修改</Button></>}<OperationFeedback operationIdentity={attempt.current} state={attempt.current?.state??'not_sent'} onConfirmResult={confirm} successLabel="例外操作已有保存紀錄"/>{attempt.current?.state==='rejected'&&<><p role="alert">案件或權限已更新，請重新讀取再確認；目前輸入保留。</p><Button onClick={async()=>{await refresh();attempt.current?.invalidate();attempt.current=null;setPreview(false);}}>重新讀取例外案件</Button></>}</div>}
     {error&&<p role="alert">{error}</p>}
   </section>;
 }

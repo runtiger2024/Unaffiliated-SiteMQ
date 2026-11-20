@@ -66,7 +66,7 @@ export function TransferReviewPanel({ id, onChanged }: { id: number; onChanged: 
     const confirmed = await pending; if (confirmed) releaseFinancialAttempt('transfer', id, detail.scope);
     if (!current() || attempt.current !== own) return;
     setMessage(confirmed ? '已查到本次原轉帳操作回執；不代表發票已開立。' : '原轉帳結果尚未確認，查無不代表未處理；請勿重複送出。');
-    await detail.reload(); if (confirmed && current()) await onChanged(); if (current()) tick(v => v + 1);
+    if (confirmed) { await detail.reload(); if (current()) await onChanged(); } if (current()) tick(v => v + 1);
   };
   return <div className="space-y-4">
     <RecoverableSection resourceLabel="原轉帳核對資料" phase={detail.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={detail.hasConfirmedData} failureKind={detail.failureKind} pending={detail.pending} onRetryRead={detail.reload} resetKey={detail.fullKey}>
@@ -88,7 +88,7 @@ export function TransferReviewPanel({ id, onChanged }: { id: number; onChanged: 
       <Button disabled={!allowed || !acknowledged || (decision === 'REJECTED' && !reason.trim())} onClick={() => void submit()}>確認{decision === 'APPROVED' ? '本輪轉帳核准' : '本輪轉帳退回'}</Button><Button variant="ghost" onClick={() => setDecision(null)}>取消轉帳核對</Button>
     </div>}
     {state === 'rejected' && <Button onClick={async () => { const own = attempt.current; const latest = await detail.reload(); if (current() && attempt.current === own && latest) { own?.invalidate(); attempt.current = null; setDecision(null); setAcknowledged(false); tick(v => v + 1); } }}>重新核對轉帳本輪</Button>}
-    {state !== 'not_sent' && <OperationFeedback state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={() => void confirm()} successLabel="原轉帳操作已有結果；發票另行核對。" />}
+    {state !== 'not_sent' && <OperationFeedback operationIdentity={attempt.current} onViewRecord={() => { if (current()) void detail.reload(); }} state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={confirm} successLabel="原轉帳操作已有結果；發票另行核對。" />}
     {message && <p role="status">{message}</p>}
     {row?.reviewEntry === 'SHIPMENT_CANONICAL' && row.shipmentId && state === 'not_sent' && !detail.pending && !detail.failureKind && <ShipmentReviewPanel key={`${detail.scope.epoch}:${row.shipmentId}`} id={row.shipmentId} onChanged={async () => { await detail.reload(); await onChanged(); }} />}
   </div>;

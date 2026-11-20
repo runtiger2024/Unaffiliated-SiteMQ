@@ -374,7 +374,7 @@ export function BatchPrealertForm({
           if (user) {
             saveOperationIndex(user.id, operation.lookup);
             if (!saveWPQueueEntry(user.id, `row_${item.id}`, operation.lookup))
-              toast.error("操作查詢索引未保存，請保留此畫面先確認結果。");
+              toast.error("操作查詢索引未保存，請保留此畫面查看原紀錄。");
           }
           const result = await createPackage.mutateAsync({
             ...prealertPayload(item, warehouseId),
@@ -411,12 +411,13 @@ export function BatchPrealertForm({
                     ...row,
                     warehouseId,
                     status: "unknown",
-                    error: "尚未確認送出結果，請先確認，勿重複送出。",
+                    error: "結果仍待確認；請查看本人包裹或重新整理，勿重複送出。",
                   }
                 : row
             )
           );
           setExpandedRows(prev => new Set([...Array.from(prev), item.id]));
+          if (await confirmRow(item.id, true)) { successes++; failures--; }
         }
       }
       if (!current()) return;
@@ -443,13 +444,13 @@ export function BatchPrealertForm({
     }
   };
 
-  const confirmRow = async (id: string) => {
+  const confirmRow = async (id: string, withinBatch = false) => {
     const operation = operations.current.get(id);
-    if (!current() || busy.current || !operation) return;
+    if (!current() || (!withinBatch && busy.current) || !operation) return false;
     busy.current = true;
     setSubmitting(true);
     const result = await operation.confirm(input =>
-      utils.operationResults.get.fetch(input, { staleTime: 0 })
+      utils.operationResults.get.fetch(input, { staleTime: 0, retry: false })
     );
     if (current() && operation.state === "succeeded") {
       if (current()) {
@@ -470,10 +471,11 @@ export function BatchPrealertForm({
         void utils.packages.list.invalidate();
       }
     }
-    if (current()) {
+    if (current() && !withinBatch) {
       busy.current = false;
       setSubmitting(false);
     }
+    return current() && operation.state === "succeeded";
   };
   const visibleAccount =
     !!user &&
@@ -709,16 +711,7 @@ export function BatchPrealertForm({
                     </div>
                   )}
                 </fieldset>
-                {item.status === "unknown" && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={submitting}
-                    onClick={() => void confirmRow(item.id)}
-                  >
-                    確認第 {index + 1} 筆送出結果
-                  </Button>
-                )}
+                {item.status === "unknown" && <p role="status" aria-busy={submitting}>本筆結果待確認；<a href="/dashboard/packages" className="underline">查看本人包裹</a>，勿重複送出。</p>}
                 {item.error && (
                   <p role="alert" className="text-sm text-destructive">
                     {item.error}

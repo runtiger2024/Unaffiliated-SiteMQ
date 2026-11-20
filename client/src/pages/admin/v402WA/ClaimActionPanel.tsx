@@ -1,3 +1,4 @@
+import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { useEffect, useRef, useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,9 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
   type Attempt = ReturnType<typeof createWAAttempt<{requestId:string}>>;
   const attempt = useRef<Attempt | null>(null);
   useEffect(() => () => attempt.current?.invalidate(), [scope.epoch, packageId]);
+  const alive = useRef(true); const subject = useRef(packageId); subject.current = packageId;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const currentOperation = () => alive.current && subject.current === packageId && isCurrentWebSession(scope);
   const row = snapshot.value; const selected = members.value?.find(u => u.id === userId);
   const categories = config.value?.rates?.categories ?? {};
   const usable = canWrite && snapshot.hasConfirmedData && !snapshot.failureKind && !!row && Number.isSafeInteger(row.claimInfoRevision) && (mode === 'review' ? row.status === 'PENDING_REVIEW' : row.userId === 0 && ['UNCLAIMED','RECEIVED','ARRIVED'].includes(row.status) && row.warehouseId !== null);
@@ -39,13 +43,13 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
     const promise = a.submit(payload => mode === 'assign' ? utils.client.admin.packages.assignUser.mutate(assignClaimInput.parse(payload)) : utils.client.admin.packages.reviewClaim.mutate(reviewClaimInput.parse(payload)));
     render(n => n + 1); const success = await promise;
     if (attempt.current !== a) return; render(n => n + 1);
-    if (success) { await snapshot.reload(); onCompleted?.(); }
+    if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) onCompleted?.(); }
   };
   const confirm = async () => {
-    const a = attempt.current; if (!a) return;
-    const p = a.confirm(async key => claimReceiptMatches(await utils.admin.packages.claimHistory.fetch({packageId}), key, packageId));
-    render(n => n + 1); const success = await p; render(n => n + 1);
-    if (success) { await snapshot.reload(); onCompleted?.(); }
+    const a = attempt.current; if (!a || !currentOperation()) return;
+    const p = a.confirm(async key => claimReceiptMatches(await utils.admin.packages.claimHistory.fetch({packageId}, { staleTime: 0, retry: false }), key, packageId));
+    render(n => n + 1); const success = await p; if (!currentOperation() || a !== attempt.current) return; render(n => n + 1);
+    if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) onCompleted?.(); }
   };
   return <section aria-label={mode === 'assign' ? '認領指派作業' : '認領審核作業'} className="space-y-3">
     <RecoverableSection phase={snapshot.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={snapshot.hasConfirmedData} failureKind={snapshot.failureKind} pending={snapshot.pending} onRetryRead={snapshot.reload} resourceLabel="認領詳情">
@@ -63,7 +67,7 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
       <Button onClick={prepare}>預覽認領操作</Button>
     </fieldset> : <div className="border rounded p-3 space-y-2"><h3>確認認領操作</h3><p>包裹：{row?.trackingNumber} · 原倉：{row?.warehouseId ?? '未提供'}</p><p>{mode === 'assign' ? `會員編號：${selected?.memberNo || '未提供'} · 姓名：${selected?.name || '未提供'}` : action === 'approve' ? `核准入庫，類別：${category}` : '退回補充資料'}</p><p>原因：{reason || '未填寫'}</p><p>成功不等於 LINE 已送達或已讀。</p>
       {attempt.current?.state === 'not_sent' && <><Button onClick={submit}>最後確認認領操作</Button><Button variant="outline" onClick={()=>{attempt.current?.invalidate();attempt.current=null;setPreview(null);}}>返回修改</Button></>}
-      <OperationFeedback state={attempt.current?.state ?? 'not_sent'} onConfirmResult={confirm} successLabel={mode === 'assign' ? '包裹已確認歸戶' : '認領審核已完成'}/>
+      <OperationFeedback operationIdentity={attempt.current} state={attempt.current?.state ?? 'not_sent'} onConfirmResult={confirm} successLabel={mode === 'assign' ? '包裹已確認歸戶' : '認領審核已完成'}/>
       {attempt.current?.state === 'rejected' && <><p role="alert">{safeOperationError({code:'CONFLICT'})}目前輸入仍保留。</p><Button onClick={async()=>{await snapshot.reload();attempt.current?.invalidate();attempt.current=null;setPreview(null);}}>讀取最新案件並重新確認</Button></>}
     </div>}
     {error && <p role="alert">{error}</p>}

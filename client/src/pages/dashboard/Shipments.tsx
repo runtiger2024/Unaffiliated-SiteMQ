@@ -392,7 +392,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     } catch (error) { if (current()) { attempt.current.fail(); setSubmitState(attempt.current.state); if (isBillingModeConflict(error)) { setMixedDialog(true); setConfirmedPreview(null); } } }
     finally { submitLock.current = false; }
   };
-  const confirmCreateResult = async () => { if (!current() || submitLock.current || !attempt.current) return; submitLock.current = true; setSubmitState("checking"); await attempt.current.confirm(input => utils.operationResults.get.fetch(input)); if (current()) { setSubmitState(attempt.current.state); if (attempt.current.state === "succeeded") { clearConfirmedIndex(); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); } } submitLock.current = false; };
+  const confirmCreateResult = async () => { if (!current() || submitLock.current || !attempt.current) return; submitLock.current = true; setSubmitState("checking"); await attempt.current.confirm(input => utils.operationResults.get.fetch(input, { staleTime: 0, retry: false })); if (current()) { setSubmitState(attempt.current.state); if (attempt.current.state === "succeeded") { clearConfirmedIndex(); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); } } submitLock.current = false; };
   const preview = confirmedPreview?.signature === previewSignature ? confirmedPreview.value : undefined;
   const packingPending = readPackingSnapshot(preview?.breakdown)?.pending === true;
   const finalPayable = preview?.totalCost != null ? Math.max(0, preview.totalCost - Math.floor(usePoints * (preview.pointsToCashRate ?? 1))) : 0;
@@ -479,7 +479,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
       <div className="px-6 py-5">
         <RecoverableSection phase={packageRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={packageRead.hasConfirmedData} pending={packageRead.pending} failureKind={packageRead.failureKind} onRetryRead={packageRead.reload} resourceLabel="可集運包裹" resetKey={session.epoch}><span className="sr-only">可集運包裹已取得</span></RecoverableSection>
-        {submitState !== "not_sent" && <OperationFeedback state={submitState} onConfirmResult={() => { void confirmCreateResult(); }} successLabel="集運單已建立，付款資格請查看本單紀錄。" />}
+        {submitState !== "not_sent" && <OperationFeedback operationIdentity={attempt.current} state={submitState} onViewRecord={() => { void utils.shipments.list.invalidate(); }} onConfirmResult={confirmCreateResult} successLabel="集運單已建立，付款資格請查看本單紀錄。" />}
         {indexNotice && <p role="alert">{indexNotice}</p>}
         {/* Step 1: Select Packages */}
         {step === "packages" && (

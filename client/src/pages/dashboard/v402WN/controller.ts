@@ -1,3 +1,4 @@
+import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import type { AppRouter } from '../../../../../server/routers';
 import { failureKind, recoveryMessage, type FailureKind } from '@/lib/operationFeedback';
@@ -121,12 +122,12 @@ export function createNotificationController(scope: WebSession, api: Notificatio
       const result = await api.hide({ id: row.id, operationId, expectedVisibilityRevision });
       if (!current()) return;
       const deadline = dateMs(result?.undoUntil);
-      if (result?.success !== true || result.hidden !== true || result.operationId !== operationId || deadline === null || result.revision !== expectedVisibilityRevision + 1) { updateUndo(entry); publish({ interactionError: '尚未確認隱藏結果，請先確認，勿重複刪除。' }); return; }
+      if (result?.success !== true || result.hidden !== true || result.operationId !== operationId || deadline === null || result.revision !== expectedVisibilityRevision + 1) { updateUndo(entry); publish({ interactionError: '尚未確認隱藏結果，請查看通知或重新整理，勿重複刪除。' }); return; }
       hidden.add(row.id); updateUndo({ ...entry, phase: deadline > now() ? 'hidden' : 'expired', deadline, revision: result.revision });
       publish({ rows: state.rows.filter(item => item.id !== row.id) });
       await refreshed('通知已隱藏');
     } catch (error) {
-      if (failureKind(error) === 'unavailable') { updateUndo(entry); publish({ interactionError: '尚未確認隱藏結果，請先確認，勿重複刪除。' }); }
+      if (failureKind(error) === 'unavailable') { updateUndo(entry); publish({ interactionError: '尚未確認隱藏結果，請查看通知或重新整理，勿重複刪除。' }); }
       else publish({ interactionError: safeError(error) });
     } finally { endWrite(); }
   }
@@ -141,7 +142,7 @@ export function createNotificationController(scope: WebSession, api: Notificatio
       // Never restore an old isRead snapshot; only fetch the current DB row.
       await refreshed('通知已撤銷隱藏');
     } catch (error) {
-      if (failureKind(error) === 'unavailable') { updateUndo({ ...entry, phase: 'restore_unknown' }); publish({ interactionError: '尚未確認撤銷結果，請先確認，勿重複操作。' }); }
+      if (failureKind(error) === 'unavailable') { updateUndo({ ...entry, phase: 'restore_unknown' }); publish({ interactionError: '尚未確認撤銷結果，請查看通知或重新整理，勿重複操作。' }); }
       else { updateUndo({ ...entry, phase: 'expired' }); publish({ interactionError: safeError(error) }); }
     } finally { endWrite(); }
   }
@@ -150,7 +151,7 @@ export function createNotificationController(scope: WebSession, api: Notificatio
     if (!current() || !entry || !['hide_unknown', 'restore_unknown'].includes(entry.phase) || writeLock || lookupLock) return;
     lookupLock = true; publish({ busy: true });
     try {
-      const result = await api.visibilityStatus({ id, operationId: entry.operationId });
+      const result = await readOriginalReceipt(() => api.visibilityStatus({ id, operationId: entry.operationId }));
       if (!current()) return;
       if (typeof result?.hidden !== 'boolean' || typeof result.canRestore !== 'boolean' || !Number.isSafeInteger(result.revision)) return;
       const deadline = dateMs(result.undoUntil);
@@ -167,7 +168,7 @@ export function createNotificationController(scope: WebSession, api: Notificatio
         if (!result.hidden) hidden.delete(id);
         await refreshed(result.hidden ? '本次操作結果仍未確認，已重新讀取通知' : '通知目前可見，本次操作結果仍未確認');
       }
-    } catch { publish({ interactionError: '目前仍無法確認操作結果，請稍後再次確認。' }); }
+    } catch { publish({ interactionError: '目前仍無法確認操作結果，請查看通知或重新整理，勿重複操作。' }); }
     finally { lookupLock = false; publish({ busy: false }); }
   }
   return {

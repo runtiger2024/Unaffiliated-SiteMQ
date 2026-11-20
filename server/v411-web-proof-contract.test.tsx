@@ -209,7 +209,7 @@ type WaitGate = { resolve: () => void; promise: Promise<void> };
 interface UiState {
   client: WebClient | null; utils: ReturnType<typeof makeUtils> | null;
   toasts: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn>; message: ReturnType<typeof vi.fn> };
-  calls: WireCall[]; waitRead: WaitGate | null; waitWrite: WaitGate | null; lose: boolean; failRead: boolean;
+  calls: WireCall[]; waitRead: WaitGate | null; waitWrite: WaitGate | null; waitReceipt: WaitGate | null; lose: boolean; failRead: boolean;
 }
 const getClient = () => { if (!ui.client) throw Error('OFFLINE_CLIENT_REQUIRED'); return ui.client; };
 const proofOf = (input: UpdateStatusInput) => { expect(input.proofReview).toBeDefined(); if (!input.proofReview) throw Error('PROOF_DTO_REQUIRED'); return input.proofReview; };
@@ -231,7 +231,7 @@ vi.mock('react', async () => { const {React} = await offlineReact; return { ...R
 vi.mock('react/jsx-runtime', async () => { const {jsxRuntime} = await offlineReact; return { ...jsxRuntime, default: jsxRuntime }; });
 vi.mock('react/jsx-dev-runtime', async () => { const {jsxDevRuntime} = await offlineReact; return { ...jsxDevRuntime, default: jsxDevRuntime }; });
 const {React: rendererReact, createHost} = createRequire(import.meta.url)('/home/ubuntu/reports/v411/web-proof/react-host.cjs');
-const ui = vi.hoisted<UiState>(()=>({client:null,utils:null,toasts:{success:vi.fn(),error:vi.fn(),message:vi.fn()},calls:[],waitRead:null,waitWrite:null,lose:false,failRead:false}));
+const ui = vi.hoisted<UiState>(()=>({client:null,utils:null,toasts:{success:vi.fn(),error:vi.fn(),message:vi.fn()},calls:[],waitRead:null,waitWrite:null,waitReceipt:null,lose:false,failRead:false}));
 vi.mock('../client/src/lib/trpc',()=>({trpc:{
   useUtils:()=>ui.utils,
   admin:{
@@ -292,7 +292,7 @@ function seedSecond(){
 }
 beforeEach(async()=>{
   const storage=new Map<string,string>();vi.stubGlobal('sessionStorage',{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v),removeItem:(k:string)=>storage.delete(k)});
-  await resetWebSession(90);ui.calls=[];ui.waitRead=null;ui.waitWrite=null;ui.lose=false;ui.failRead=false;
+  await resetWebSession(90);ui.calls=[];ui.waitRead=null;ui.waitWrite=null;ui.waitReceipt=null;ui.lose=false;ui.failRead=false;
   Object.values(ui.toasts).forEach(x=>x.mockReset());host=createHost();
   const realCaller=caller();
   ui.client=createTRPCClient<typeof root>({links:[()=>({op})=>observable(observer=>{
@@ -309,6 +309,7 @@ beforeEach(async()=>{
         default: throw Error(`UNEXPECTED_OFFLINE_PROCEDURE:${op.path}`);
       }
       if(op.path==='admin.shipments.getById'&&ui.waitRead)await ui.waitRead.promise;
+      if(op.path==='admin.shipments.proofReceipt'&&ui.waitReceipt)await ui.waitReceipt.promise;
       if(op.path==='admin.shipments.updateStatus'&&ui.waitWrite)await ui.waitWrite.promise;
       if(op.path==='admin.shipments.updateStatus'&&ui.lose)throw Object.assign(Error('synthetic_lost_response'),{code:'INTERNAL_SERVER_ERROR'});
       return result;
@@ -383,10 +384,10 @@ describe('V411 web-proof true React reconciler + actual tRPC router/service (off
    await mount();click(title('審核通過'));await flush();memory.rows.payment_proof_events.push({...structuredClone(memory.rows.payment_proof_events[0]),id:5,operationKey:'synthetic_changed_event'});const before=structuredClone(memory.rows);await ackAndSubmit();expect(memory.rows).toEqual(before);expect(writes()).toHaveLength(1);expect(text()).toContain('資料已更新');
  });
  it('lost response after actual transaction: close/reopen checks original receipt only, never resends',async()=>{
-   await mount();click(title('審核通過'));await flush();ui.lose=true;await ackAndSubmit();const input=writes()[0].input;
-   expect(memory.rows.shipments[0].status).toBe('PENDING');expect(text()).toContain('確認送出結果');click(btn('關閉核對'));await flush();
-   click(title('查看詳情'));await flush();click(btn('付款憑證／原操作結果核對'));await flush();expect(btn('審核通過').props.disabled).toBe(true);click(btn('確認送出結果'));await flush();
-   const receipt=ui.calls.find(c=>c.path==='admin.shipments.proofReceipt');expect(receipt).toBeDefined();expect(receipt?.input).toEqual({id:1,key:proofOf(input).operationKey});expect(writes()).toHaveLength(1);expect(text()).toContain('已查到本次原操作回執');expect(JSON.parse(sessionStorage.getItem(FINANCIAL_INDEX_KEY)!)).toEqual([]);
+   await mount();click(title('審核通過'));await flush();ui.lose=true;const pendingReceipt=deferred();ui.waitReceipt=pendingReceipt;await ackAndSubmit();const input=writes()[0].input;
+   expect(memory.rows.shipments[0].status).toBe('PENDING');expect(btn('確認送出結果')).toBeUndefined();expect(ui.calls.filter(c=>c.path==='admin.shipments.proofReceipt')).toHaveLength(1);click(btn('關閉核對'));await flush();ui.waitReceipt=null;pendingReceipt.resolve();await flush();
+   click(title('查看詳情'));await flush();click(btn('付款憑證／原操作結果核對'));await flush();expect(btn('審核通過').props.disabled).toBe(true);expect(btn('確認送出結果')).toBeUndefined();await flush();
+   expect(ui.calls.filter(c=>c.path==='admin.shipments.proofReceipt')).toHaveLength(2);expect(ui.calls.filter(c=>c.path==='admin.shipments.proofReceipt').every(c=>c.input.key===proofOf(input).operationKey)).toBe(true);const receipt=ui.calls.find(c=>c.path==='admin.shipments.proofReceipt');expect(receipt).toBeDefined();expect(receipt?.input).toEqual({id:1,key:proofOf(input).operationKey});expect(writes()).toHaveLength(1);expect(text()).toContain('已查到本次原操作回執');expect(JSON.parse(sessionStorage.getItem(FINANCIAL_INDEX_KEY)!)).toEqual([]);
  });
  it('late mutation after account switch never publishes or refreshes B',async()=>{
    await mount();click(title('審核通過'));await flush();ui.waitWrite=deferred();await ackAndSubmit();expect(writes()).toHaveLength(1);

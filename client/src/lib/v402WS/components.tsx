@@ -71,7 +71,8 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending }
   const [state, setState] = useState<"not_sent" | "submitting" | "succeeded" | "rejected" | "unknown" | "checking">("not_sent");
   const [file, setFile] = useState<File | null>(null); const [error, setError] = useState("");
   useEffect(() => { alive.current = true; return () => { alive.current = false; attempt.current?.invalidate(); if (fileRef.current) fileRef.current.value = ""; }; }, [id, session.epoch]);
-  const current = () => alive.current && isCurrentWebSession(session);
+  const identity = useRef(`${session.accountId}:${session.epoch}:${id}`); identity.current = `${session.accountId}:${session.epoch}:${id}`;
+  const current = () => alive.current && identity.current === `${session.accountId}:${session.epoch}:${id}` && isCurrentWebSession(session);
   const conditions: ProofConditions = { id, expectedRevision: latest.value?.revision ?? revision, expectedProofEventId: progress.value?.proofEventId ?? null, canSubmitProof: latest.value?.proofReview?.canSubmitProof === true && progress.value?.canSubmitProof === true && latest.value.proofReview.proofEventId === progress.value.proofEventId, paymentMethod, packingPending };
   const submit = async () => {
     if (!current() || lock.current || state !== "not_sent" || !file) return;
@@ -89,11 +90,16 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending }
     } catch { if (current()) { setState(attempt.current.state === "submitting" ? "unknown" : "not_sent"); setError("照片或憑證處理暫時未完成，請查看目前結果。"); } }
     finally { lock.current = false; }
   };
-  const confirm = async () => { if (!current() || lock.current || !attempt.current) return; lock.current = true; setState("checking"); await attempt.current.confirm(input => utils.shipments.proofReceipt.fetch(input)); if (current()) { setState(attempt.current.state); void progress.reload(); void latest.reload(); } lock.current = false; };
+  const confirm = async () => { const own = attempt.current; if (!current() || lock.current || !own) return; lock.current = true; setState("checking"); try { const accepted = await own.confirm(input => utils.shipments.proofReceipt.fetch(input, { staleTime: 0, retry: false })); if (!current() || own !== attempt.current) return; setState(own.state); if (accepted) { setFile(null); if (fileRef.current) fileRef.current.value = ""; setError(""); } void progress.reload(); void latest.reload(); } finally { lock.current = false; } };
   return <div className="space-y-3" id="shipment-proof">
     <RecoverableSection phase={progress.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={progress.hasConfirmedData} pending={progress.pending} failureKind={progress.failureKind} onRetryRead={progress.reload} resourceLabel="核款進度" resetKey={`${session.epoch}:${id}`}>{progress.value && <ProofReviewView review={progress.value} />}</RecoverableSection>
-    {state !== "not_sent" && <OperationFeedback state={state} onConfirmResult={() => { void confirm(); }} successLabel="憑證已送出，仍須人工核款；請勿重複轉帳。" />}
+    {state !== "not_sent" && <OperationFeedback operationIdentity={attempt.current} state={state} onViewRecord={() => { void progress.reload(); void latest.reload(); }} onConfirmResult={confirm} successLabel="憑證已送出，仍須人工核款；請勿重複轉帳。" />}
     {error && <p role="alert">{error}</p>}
-    {conditions.canSubmitProof && !packingPending && paymentMethod === "TRANSFER" && <section className="space-y-3 rounded-lg border p-4"><h3>重新上傳／提交憑證</h3><input ref={fileRef} aria-label="選擇付款憑證" type="file" accept="image/jpeg,image/png,image/heic" disabled={state !== "not_sent"} onChange={event => { if (current()) setFile(event.target.files?.[0] ?? null); }} /><p>上傳不代表核款完成；請勿重複轉帳。</p><Button disabled={!file || state !== "not_sent" || progress.pending || latest.pending} onClick={() => { void submit(); }}>確認送出憑證</Button></section>}
+    {conditions.canSubmitProof && !packingPending && paymentMethod === "TRANSFER" && <section className="space-y-3 rounded-lg border p-4"><h3>重新上傳／提交憑證</h3><input ref={fileRef} aria-label="選擇付款憑證" type="file" hidden accept="image/jpeg,image/png,image/heic" disabled={state !== "not_sent" || progress.pending || latest.pending} onChange={event => {
+      if (!current() || lock.current || state !== "not_sent") return;
+      const selected = event.target.files?.[0] ?? null;
+      if (selected && (!["image/jpeg", "image/png", "image/heic"].includes(selected.type) || selected.size > 5 * 1024 * 1024)) { setFile(null); event.target.value = ""; setError("請使用5MB以內的JPEG、PNG或HEIC圖片。"); return; }
+      setFile(selected); setError("");
+    }} /><button type="button" aria-label="選擇轉帳憑證" aria-describedby="shipment-proof-file-help" disabled={state !== "not_sent" || progress.pending || latest.pending} onClick={() => { if (current() && !lock.current && state === "not_sent") fileRef.current?.click(); }} className="block w-full max-w-lg rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"><img src="https://files.manuscdn.com/user_upload_by_module/session_file/310519663310428667/HfvrdevUQzkkmIHa.png" alt="選擇轉帳憑證" width={1000} height={160} className="h-auto w-full" /></button><p id="shipment-proof-file-help">JPEG、PNG 或 HEIC，5MB 以內。</p>{file && <p role="status" className="break-all">已選擇：{file.name}</p>}<p>上傳不代表核款完成；請勿重複轉帳。</p><Button type="button" busy={state === "submitting" || state === "checking"} disabled={!file || state !== "not_sent" || progress.pending || latest.pending} onClick={() => { void submit(); }}>送出憑證</Button></section>}
   </div>;
 }

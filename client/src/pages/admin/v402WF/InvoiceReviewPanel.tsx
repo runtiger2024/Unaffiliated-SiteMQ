@@ -61,7 +61,7 @@ export function InvoiceReviewPanel({ invoiceId, onChanged }: { invoiceId: number
     if (!current() || attempt.current !== own) return;
     if (confirmed) setConfirming(false);
     setMessage(confirmed ? '已查到原操作的核對紀錄；這不是發票配號證據。' : '原操作結果尚未確認，查無不代表未保存；請勿重複送出。');
-    await review.reload(); if (confirmed && current()) await onChanged(); if (current()) tick(v => v + 1);
+    if (confirmed && current()) await onChanged(); if (current()) tick(v => v + 1);
   };
   return <div className="space-y-4">
     <RecoverableSection resourceLabel="發票原資料核對" phase={review.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={review.hasConfirmedData} failureKind={review.failureKind} pending={review.pending} onRetryRead={review.reload} resetKey={review.fullKey}>
@@ -87,7 +87,7 @@ export function InvoiceReviewPanel({ invoiceId, onChanged }: { invoiceId: number
       </>}
     </RecoverableSection>
     <ReadFreshness lastFetchedAt={review.lastFetchedAt} pending={review.pending} failed={!!review.failureKind} />
-    {state !== 'not_sent' && <OperationFeedback state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={() => void confirm()} successLabel="原核對操作已有結果；發票須另依原紀錄確認。" />}
+    {state !== 'not_sent' && <OperationFeedback operationIdentity={attempt.current} onViewRecord={() => { if (current()) void review.reload(); }} state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={confirm} successLabel="原核對操作已有結果；發票須另依原紀錄確認。" />}
     {message && <p role="status">{message}</p>}
     {data?.business === 'MALL' && <MallInvoiceOriginalActions key={review.fullKey} invoiceId={invoiceId} onChanged={async () => { await review.reload(); await onChanged(); }} />}
   </div>;

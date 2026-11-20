@@ -4320,3 +4320,17 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] V411公開client runtime0.1.0／0.1.1 iOS＋Android production OTA四項單次發布與全部遠端資產驗證。
 - [x] V411 Android管理端runtime0.1.0 production-internal OTA，公開四項完整驗證後最後發布。
 - [ ] iOS／Android與管理端原生實機驗收；正式歸倉依指示仍暫停，沒有真核款／开票測試。
+
+
+## V412 — 2026-11-20 憑證圖片選檔與移除重複送出結果操作（本機完成，未發布）
+
+- [x] 網站原生選檔文字改為使用者提供的「選擇轉帳憑證」原圖及真語意按鈕；公開App使用同一原圖，保留檔名／預覽、格式與5MB檢查。
+- [x] 選圖零提交，保留一次明確「送出憑證」；送出／讀取處理中防重按。
+- [x] 網站、公開App與Android管理端移除重複「確認送出結果」操作；回應不明只自動一次有界原key唯讀查詢，不重送、不把憑證已送出當已核款。
+- [x] 保留真正人工核款、發票、取消、免責同意、版本／事件／帳號、operation key及金融鎖守衛；管理端不偽造客戶憑證上傳入口。
+- [x] 本輪完整八項重新執行全過；網站4164與App1770通過、管理全部Node及新增32項回歸通過、三端TypeScript與網站雙建置通過，來源前後一致。網站11個既有PostgreSQL專項skip未計為成功。
+- [x] 十二條真UI與216個本機攔截請求通過，unknown／pageErrors／正式API／寫入均0；來源、模式、瀏覽器、程序與埠完整清理。
+- [x] 公開雙runtime四組及Android管理第五組本機Hermes通過，正式API／staging=false／無QA marker與app.json逐位還原；前輪失敗及停止證據完整保留。
+- [ ] V412 Render正式部署與公開client runtime0.1.0／0.1.1 iOS＋Android production OTA：本輪尚未取得正式發布授權，禁止沿用V411授權。
+- [ ] V412 Android管理端runtime0.1.0 production-internal OTA：尚未取得本輪發布授權。
+- [ ] iOS／Android／管理端原生實機驗收：不得把Expo-Web／本機Hermes當實機全部通過；正式歸倉依原指示仍暫停。

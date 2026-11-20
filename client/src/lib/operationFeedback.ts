@@ -1,3 +1,4 @@
+import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { getWebSession, isCurrentWebSession, registerWebSessionCleaner, type WebSession } from './v402W0/session';
 import { directReceiptLookupOnly, validDirectReceiptLookup, parseReceiptIndex, mergeReceiptIndex, removeReceiptIndex, encodeReceiptIndex, receiptSubject, type DirectReceiptLookup, type DirectReceiptKind, type IndexedOperationLookup } from './v402W0/receiptLookup';
 export { createDirectReceiptController, validDirectReceiptLookup, directReceiptLookupOnly } from './v402W0/receiptLookup';
@@ -60,7 +61,7 @@ export interface OperationResult { state: 'confirmed' | 'unconfirmed'; resourceT
 export interface OperationAttempt extends OperationLookup { scope: WebSession; state: SubmitState }
 export const submitMessages: Record<SubmitState, string> = {
   not_sent: '尚未送出，請確認填寫內容。', submitting: '正在送出，請勿重複操作。', succeeded: '操作已完成，請查看紀錄。',
-  rejected: '本次未能送出，請重新確認填寫內容。', unknown: '尚未確認送出結果，請先確認，勿重複送出。', checking: '正在確認送出結果，請勿重複送出。',
+  rejected: '本次未能送出，請重新確認填寫內容。', unknown: '結果仍待確認；請查看紀錄或重新整理，勿重複送出。', checking: '正在自動查核原操作，請勿重複送出。',
 };
 const KINDS: OperationKind[] = ['package_create', 'package_batch_create', 'package_update', 'package_claim_info', 'mall_checkout', 'shipment_create'];
 /** Mirrors the actual shared/packageSupplement operationKeySchema and claimRequestIdSchema; no schema relaxation. */
@@ -89,7 +90,7 @@ export function createOperationController(input: OperationLookup, scope: WebSess
       if (!current() || flight || state !== 'unknown') return null;
       flight = true; state = 'checking'; const turn = ++generation;
       try {
-        const result = await read({ ...lookup });
+        const result = await readOriginalReceipt(() => read({ ...lookup }));
         if (!current() || turn !== generation) return null;
         const idsValid = Array.isArray(result?.resourceIds) && result.resourceIds.length > 0 && result.resourceIds.every(id => Number.isSafeInteger(id) && id > 0);
         const targetValid = lookup.kind !== 'package_claim_info' || (result?.resourceIds?.length === 1 && result.resourceIds[0] === lookup.packageId);

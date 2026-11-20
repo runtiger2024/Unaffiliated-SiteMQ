@@ -65,7 +65,7 @@ export function ShipmentReviewPanel({ id, onChanged, initialDecision }: { id: nu
     const confirmed = await pending; if (confirmed && current()) releaseFinancialAttempt('shipment', id, detail.scope);
     if (!current() || attempt.current !== own) return;
     setMessage(confirmed ? '已查到本次原操作回執，請查看最新紀錄；發票結果須另行核對。' : '尚未確認原操作結果，查無不代表未處理，請勿重複送出。');
-    await detail.reload(); if (confirmed && current()) await onChanged(); if (current()) tick(v => v + 1);
+    if (confirmed) { await detail.reload(); if (current()) await onChanged(); } if (current()) tick(v => v + 1);
   };
   return <div className="space-y-4">
     <Button variant="outline" disabled={detail.pending} onClick={() => { if (current()) void detail.reload(); }}>更新目前憑證（只讀）</Button>
@@ -90,7 +90,7 @@ export function ShipmentReviewPanel({ id, onChanged, initialDecision }: { id: nu
       <label className="flex gap-2"><input type="checkbox" checked={acknowledged} onChange={e => { acknowledgedRound.current = e.target.checked ? round : null; setAcknowledged(e.target.checked); }} />已核對這筆款項與原憑證</label>
       <Button disabled={!acknowledged || !allowed || (decision === 'REJECTED' && !reason.trim())} onClick={() => void submit()}>確認{decision === 'APPROVED' ? '本輪核款' : '退回憑證'}</Button><Button variant="ghost" onClick={() => setDecision(null)}>取消</Button>
     </div>}
-    {state !== 'not_sent' && <OperationFeedback state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={() => void confirm()} successLabel="原操作已有結果，請查看紀錄；不代表發票已開立。" />}
+    {state !== 'not_sent' && <OperationFeedback operationIdentity={attempt.current} onViewRecord={() => { if (current()) void detail.reload(); }} state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={confirm} successLabel="原操作已有結果，請查看紀錄；不代表發票已開立。" />}
     {message && <p role="status">{message}</p>}
   </div>;
 }

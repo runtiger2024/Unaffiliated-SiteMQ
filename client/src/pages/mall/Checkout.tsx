@@ -1,3 +1,4 @@
+import { useAutomaticReconciliation, readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
 import { createOperationController, saveOperationIndex, loadOperationIndex, removeOperationIndex } from "@/lib/operationFeedback";
@@ -82,8 +83,8 @@ export function CheckoutContent() {
   const [operationState,setOperationState] = useState<"not_sent"|"submitting"|"succeeded"|"rejected"|"unknown"|"checking">("not_sent");
   const { user } = useAuth();
   const [recovered] = useState(() => {const saved=scope.accountId ? loadOperationIndex(scope.accountId) : null; return saved?.kind === "mall_checkout" ? saved : null;});
-  const [recoverMessage,setRecoverMessage] = useState("先確認先前訂單結果；查無不代表未成立，請勿重複下單。");
-  const confirmRecovered = async () => {if(lock.current || !recovered || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await utils.client.operationResults.get.query(recovered);if(!isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("尚未確認原訂單，查無不代表未成立；請查看紀錄，勿重複下單。");}catch{if(isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(isCurrentWebSession(scope))setBusy(false);}};
+  const [recoverMessage,setRecoverMessage] = useState("正在自動查核先前訂單；查無不代表未成立，請勿重複下單。");
+  const confirmRecovered = async () => {if(lock.current || !recovered || !mounted.current || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await readOriginalReceipt(() => utils.client.operationResults.get.query(recovered));if(!mounted.current || !isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("尚未確認原訂單，查無不代表未成立；請查看紀錄，勿重複下單。");}catch{if(mounted.current && isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(mounted.current && isCurrentWebSession(scope))setBusy(false);}};
   const [, navigate] = useLocation();
   const search = useSearch();
   const utils = trpc.useUtils();
@@ -216,26 +217,33 @@ export function CheckoutContent() {
     });
     setMessage("");
   };
-  const submit = async () => {
-    if (lock.current || !user) return;
-    lock.current = true;
-    setBusy(true);
-    setMessage("");
-    let active = attempt;
+  const confirmCurrent = async () => {
+    const active = attempt; const own = operation.current;
+    if (!active || !own || lock.current || !mounted.current || !isCurrentWebSession(scope)) return;
+    lock.current = true; setBusy(true);
     try {
-      if (!isCurrentWebSession(scope)) return;
-      if (active) {
         setOperationState("checking");
-        const result = await operation.current?.confirm(input=>utils.client.operationResults.get.query(input));
+        const result = await own.confirm(input=>utils.client.operationResults.get.query(input));
         if (!mounted.current || !isCurrentWebSession(scope)) return;
-        setOperationState(operation.current?.state ?? "unknown");
-        if (result?.state === "confirmed" && result.resourceType === "mall_order" && result.resourceIds?.length === 1) {
+        setOperationState(own.state);
+        if (own.state === "succeeded" && result?.state === "confirmed" && result.resourceType === "mall_order" && result.resourceIds?.length === 1) {
           clearRetryKey(sessionStore(), active.storageKey);
           if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。"); return; }
           navigate(`/mall/orders/${result.resourceIds[0]}`);
         } else { setMessage("尚未確認此筆訂單結果，請先查看紀錄，勿重複下單。查無不代表未成立。"); }
-        return;
-      }
+    } finally { lock.current = false; if (mounted.current && isCurrentWebSession(scope)) setBusy(false); }
+  };
+
+  useAutomaticReconciliation(!!recovered, recovered?.key, confirmRecovered, busy);
+  const submit = async () => {
+    if (lock.current || attempt || recovered || !mounted.current || !user) return;
+    lock.current = true;
+    setBusy(true);
+    setMessage("");
+    let active: Attempt | null = null;
+    try {
+      if (!isCurrentWebSession(scope)) return;
+      if (active) return;
       if (!active) {
         setTouched({
           name: true,
@@ -363,7 +371,7 @@ export function CheckoutContent() {
       setOperationState(operation.current?.state ?? "not_sent");
       if (active) {
         setMessage(
-          "尚未確認訂單結果，請按「確認送出結果」唯讀查詢原訂單，勿另開頁面重複結帳。"
+          "正在自動查核原訂單；結果仍待確認，請查看訂單紀錄，勿重複結帳。"
         );
       } else {
         setAttempt(null);
@@ -380,7 +388,7 @@ export function CheckoutContent() {
       if (mounted.current && isCurrentWebSession(scope)) setBusy(false);
     }
   };
-  if (recovered) return <section className={panelClass}><h2>確認先前訂單</h2><p role="status">{recoverMessage}</p><Button disabled={busy} onClick={()=>void confirmRecovered()}>確認送出結果</Button><Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄</Link></Button></section>;
+  if (recovered) return <section className={panelClass}><h2>確認先前訂單</h2><p role="status">{recoverMessage}</p><Button variant="outline" disabled={busy} onClick={() => window.location.reload()}>重新整理</Button><Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄</Link></Button></section>;
   if (quoteScope === null) return <Empty title="立即購買項目無效，請返回購物車重新選取" />;
   if (!attempt && (cart.isLoading || config.isLoading)) return <Loading />;
   if (!attempt && cart.error)
@@ -411,7 +419,7 @@ export function CheckoutContent() {
       <FeeNotice />
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
       <UnavailableItems items={data?.items ?? []} disabled={busy || !!attempt} onUpdated={async()=>{setReview(null);return cart.refetch();}}/>
-      {attempt && <OperationFeedback state={operationState} pending={busy} onConfirmResult={()=>void submit()} onViewRecord={()=>navigate("/mall/orders")}/>}
+      {attempt && <OperationFeedback operationIdentity={operation.current} state={operationState} pending={busy} onConfirmResult={confirmCurrent} onViewRecord={()=>navigate("/mall/orders")}/>}
       {message && (
         <p role="alert" className="mall-critical">
           {message}
@@ -668,7 +676,7 @@ export function CheckoutContent() {
               </label>
             </>
           )}
-          <Button
+          {!attempt && <Button
             type="submit"
             className="h-12 w-full text-base"
             disabled={busy || !!attempt || (!reviewed || cart.isFetching) || !!data?.items.some(i=>i.selected&&!i.available)}
@@ -676,9 +684,9 @@ export function CheckoutContent() {
             {busy
               ? "確認訂單中…"
               : attempt
-                ? "請確認送出結果"
+                ? "結果待確認"
                 : "確認訂單・銀行轉帳"}
-          </Button>
+          </Button>}
         </aside>
       </form>
     </>

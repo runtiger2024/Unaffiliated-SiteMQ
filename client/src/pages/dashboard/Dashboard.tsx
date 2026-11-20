@@ -356,7 +356,7 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
     const controller = operation.current;
     if (!current() || busy.current || !controller) return;
     busy.current = true;
-    const confirmation = controller.confirm(input => utils.operationResults.get.fetch(input, { staleTime: 0 }));
+    const confirmation = controller.confirm(input => utils.operationResults.get.fetch(input, { staleTime: 0, retry: false }));
     refreshOperation(value => value + 1);
     try { await confirmation; }
     finally { busy.current = false; if (current()) refreshOperation(value => value + 1); }
@@ -425,7 +425,7 @@ function ForecastForm({ open, onClose, onBatch }: { open: boolean; onClose: () =
           </div>
           </fieldset>
           <details className="rounded-xl border p-3"><summary className="cursor-pointer text-sm font-medium">查看外箱量測說明（預報不用填尺寸）</summary><div className="mt-3"><MeasurementGuide kind="furniture" /></div></details>
-          {operation.current && <OperationFeedback state={operation.current.state} onConfirmResult={() => void confirmResult()} onViewRecord={() => { void utils.packages.list.invalidate(); }} />}
+          {operation.current && <OperationFeedback operationIdentity={operation.current} state={operation.current.state} onConfirmResult={confirmResult} onViewRecord={() => { void utils.packages.list.invalidate(); }} />}
           {operation.current?.state === "succeeded" && <Button type="button" variant="outline" onClick={() => { if (!current() || busy.current) return; operation.current = null; setForm({ trackingNumber: "", productName: "", quantity: 1, modelNumber: "", spec: "", productUrl: "", note: "" }); setImageUrls([]); refreshOperation(value => value + 1); }}>新增另一筆預報</Button>}
           <div className="flex justify-end pt-1">
             <Button type="submit" disabled={submitting || !!operation.current || createPackage.isPending || selection.loading || selection.error || !selection.selected} className="gap-2">

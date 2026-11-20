@@ -428,8 +428,8 @@ describe("WP true supplement TSX", () => {
     const e = await summary();
     await button(e.get(), "確認送出").onClick();
     expect(h.remove).not.toHaveBeenCalled();
-    expect(text(e.get())).toContain("尚未確認送出結果");
-    await button(e.get(), "確認送出結果").onClick();
+    expect(text(e.get())).toContain("結果仍待確認");
+    expect(e.get().some((n: any)=>n.type==="button"&&content(n)==="確認送出結果")).toBe(false);
     await drain();
     expect(h.lookup.mock.calls).toEqual([
       [
@@ -438,21 +438,22 @@ describe("WP true supplement TSX", () => {
           key: h.claim.mock.calls[0][0].requestId,
           packageId: 71,
         },
-        { staleTime: 0 },
+        { staleTime: 0, retry: false },
       ],
     ]);
     expect(h.claim).toHaveBeenCalledOnce();
     expect(text(e.get())).not.toContain("rawsecret");
-    expect(text(e.get())).toContain("尚未確認送出結果");
+    expect(text(e.get())).toContain("結果仍待確認");
   });
   it("lost mutation response confirmed by original receipt clears only current scope", async () => {
     h.claim.mockRejectedValue(new Error("timeout"));
     h.lookup.mockResolvedValue({ state: "confirmed", resourceIds: [71] });
     const e = await summary();
     await button(e.get(), "確認送出").onClick();
-    await button(e.get(), "確認送出結果").onClick();
+    expect(e.get().some((n: any)=>n.type==="button"&&content(n)==="確認送出結果")).toBe(false);
     await drain();
     expect(h.claim).toHaveBeenCalledOnce();
+    expect(h.lookup).toHaveBeenCalledOnce();
     expect(h.remove).toHaveBeenCalledOnce();
     expect(text(e.get())).toContain("已送審");
   });
@@ -641,8 +642,9 @@ describe("WP batch true TSX unknown rows", () => {
       )
     ).toBe(true);
     expect(text(e.get())).toContain("結果待確認，不會重送");
-    await button(e.get(), "確認第 2 筆送出結果").onClick();
+    expect(e.get().some((n: any)=>n.type==="button"&&content(n)==="確認第 2 筆送出結果")).toBe(false);
     await drain();
+    expect(h.lookup).toHaveBeenCalledOnce();
     expect(h.lookup.mock.calls[0][0].key).toBe(
       h.create.mock.calls[1][0].operationKey
     );

@@ -352,7 +352,7 @@ export function SupplementEditor({
     if (!current() || !attempt || busy.current) return;
     busy.current = true;
     const checking = attempt.controller.confirm(input =>
-      utils.operationResults.get.fetch(input, { staleTime: 0 })
+      utils.operationResults.get.fetch(input, { staleTime: 0, retry: false })
     );
     render(n => n + 1);
     await checking;
@@ -645,7 +645,8 @@ export function SupplementEditor({
                       ? "已送審，等待審核。"
                       : "補交資料已保存。"
                   }
-                  onConfirmResult={() => void confirm()}
+                  operationIdentity={attempt.controller}
+                  onConfirmResult={confirm}
                   onViewRecord={() => {
                     void query.refetch();
                   }}

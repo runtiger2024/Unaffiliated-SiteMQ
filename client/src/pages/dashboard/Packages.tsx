@@ -1,3 +1,4 @@
+import { useAutomaticReconciliation, readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict, assertBillingSelection } from "@shared/billingModeConflict";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -347,7 +348,7 @@ export function PackagesContent() {
     if (!current() || !createOperation || createBusy.current) return;
     createBusy.current = true;
     const checking = createOperation.confirm(input =>
-      utils.operationResults.get.fetch(input, { staleTime: 0 })
+      utils.operationResults.get.fetch(input, { staleTime: 0, retry: false })
     );
     refreshOperation(n => n + 1);
     await checking;
@@ -369,9 +370,9 @@ export function PackagesContent() {
     createBusy.current = true;
     setRestoredState("checking");
     try {
-      const result = await utils.operationResults.get.fetch(restoredLookup, {
-        staleTime: 0,
-      });
+      const result = await readOriginalReceipt(() => utils.operationResults.get.fetch(restoredLookup, {
+        staleTime: 0, retry: false,
+      }));
       if (current())
         setRestoredState(
           result.state === "confirmed" &&
@@ -396,15 +397,16 @@ export function PackagesContent() {
     if (!current() || createBusy.current) return;
     createBusy.current = true;
     try {
-      const result = await utils.operationResults.get.fetch(entry.lookup, {
-        staleTime: 0,
-      });
+      const result = await readOriginalReceipt(() => utils.operationResults.get.fetch(entry.lookup, {
+        staleTime: 0, retry: false,
+      }));
       if (
         current() &&
         result.state === "confirmed" &&
         result.resourceIds?.length &&
         result.resourceIds.every(id => Number.isSafeInteger(id) && id > 0)
       ) {
+        if (restoredLookup?.key === entry.lookup.key) setRestoredState("succeeded");
         if (user) removeWPQueueEntry(user.id, entry.lookup.key);
         setRestoredQueue(prev =>
           prev.filter(row => row.lookup.key !== entry.lookup.key)
@@ -420,6 +422,11 @@ export function PackagesContent() {
     }
   };
 
+  useAutomaticReconciliation(restoredQueue.length > 0 || !!restoredLookup, "restored-package-operations", async () => {
+    const entries = [...restoredQueue];
+    for (const entry of entries) { if (!current()) return; await confirmQueue(entry); }
+    if (current() && restoredLookup && !entries.some(entry => entry.lookup.key === restoredLookup.key)) await confirmRestored();
+  });
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!current() || createBusy.current || createOperation) return;
@@ -751,9 +758,9 @@ export function PackagesContent() {
                 </fieldset>
                 {createOperation && (
                   <OperationFeedback
-                    state={createOperation.state}
+                    operationIdentity={createOperation} state={createOperation.state}
                     successLabel="包裹已登記。"
-                    onConfirmResult={() => void confirmCreate()}
+                    onConfirmResult={confirmCreate}
                     onViewRecord={() => {
                       void refetch();
                     }}
@@ -788,23 +795,16 @@ export function PackagesContent() {
       {restoredQueue.length > 0 && (
         <section aria-label="批量操作待確認佇列">
           <p>先前預報結果待確認；不會恢復照片或自動重送。</p>
-          {restoredQueue.map((entry, index) => (
-            <Button
-              key={entry.lookup.key}
-              variant="outline"
-              onClick={() => void confirmQueue(entry)}
-            >
-              確認先前第 {index + 1} 筆預報結果
-            </Button>
-          ))}
+          {restoredQueue.map((entry, index) => <p role="status" key={entry.lookup.key}>先前第 {index + 1} 筆結果待確認；查無不代表未送出。</p>)}
+          <Button variant="outline" onClick={() => { if (current()) void refetch(); }}>查看本人包裹</Button>
+          <Button variant="outline" onClick={() => window.location.reload()}>重新整理</Button>
         </section>
       )}
       {restoredLookup && (
         <section aria-label="上次操作結果">
           <p>上次操作索引僅供確認；查無或逾期不代表未送出。</p>
           <OperationFeedback
-            state={restoredState}
-            onConfirmResult={() => void confirmRestored()}
+            operationIdentity={restoredQueue.some(entry => entry.lookup.key === restoredLookup.key) ? null : restoredLookup.key} state={restoredState}
             onViewRecord={() => {
               void refetch();
             }}

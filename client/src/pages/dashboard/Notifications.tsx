@@ -1,3 +1,4 @@
+import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import UserDashboardLayout from '@/components/UserDashboardLayout';
 import { trpc } from '@/lib/trpc';
 import { useAuth } from '@/_core/hooks/useAuth';
@@ -53,6 +54,17 @@ function NotificationList({ scope }: { scope: WebSession }) {
   }, [controller]);
   const timed = state.undos.some(entry => entry.phase === 'hidden');
   useEffect(() => { if (!timed) return; const timer = window.setInterval(controller.tick, 250); return () => window.clearInterval(timer); }, [controller, timed]);
+  const attemptedResults = useRef(new Set<string>());
+  const unknownResults = state.undos.filter(entry => ['hide_unknown', 'restore_unknown'].includes(entry.phase));
+  useAutomaticReconciliation(unknownResults.length > 0, unknownResults.map(entry => `${entry.operationId}:${entry.phase}`).join('|'), async () => {
+    for (const entry of unknownResults) {
+      if (!isCurrentWebSession(scope)) return;
+      const identity = `${entry.operationId}:${entry.phase}`;
+      if (attemptedResults.current.has(identity)) continue;
+      attemptedResults.current.add(identity);
+      await controller.confirm(entry.id);
+    }
+  }, state.busy);
   const newestUndo = state.undos.filter(entry => entry.phase === 'hidden').at(-1)?.operationId;
   useEffect(() => { if (newestUndo) undoFocus.current?.focus(); }, [newestUndo]);
   const hasSecondary = state.filter === 'all' && state.rows.some(isSecondaryNotification);
@@ -77,9 +89,9 @@ function NotificationList({ scope }: { scope: WebSession }) {
     {state.interactionError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{state.interactionError}</p>}
     <div aria-live="polite" className="space-y-2">
       {state.undos.map(entry => <div key={entry.operationId} className="flex flex-wrap items-center gap-3 rounded-xl border p-3" role="status">
-        <span className="break-words">{entry.title}：{entry.phase === 'hidden' ? `通知已隱藏，可於 ${Math.max(0, Math.ceil(((entry.deadline ?? 0) - Date.now()) / 1000))} 秒內撤銷` : entry.phase === 'expired' ? '通知已隱藏，撤銷期限已過' : '操作結果尚未確認，請先確認'}</span>
+        <span className="break-words">{entry.title}：{entry.phase === 'hidden' ? `通知已隱藏，可於 ${Math.max(0, Math.ceil(((entry.deadline ?? 0) - Date.now()) / 1000))} 秒內撤銷` : entry.phase === 'expired' ? '通知已隱藏，撤銷期限已過' : '操作結果仍待確認；請查看通知或重新整理'}</span>
         {entry.phase === 'hidden' && <Button ref={entry.operationId === newestUndo ? undoFocus : undefined} variant="outline" aria-label={`撤銷隱藏 ${entry.title}`} disabled={blocked || (entry.deadline ?? 0) <= Date.now()} onClick={() => void controller.restore(entry.id)}>撤銷</Button>}
-        {['hide_unknown', 'restore_unknown'].includes(entry.phase) && <Button variant="outline" aria-label={`確認操作結果 ${entry.title}`} disabled={state.busy} onClick={() => void controller.confirm(entry.id)}>確認操作結果</Button>}
+        {['hide_unknown', 'restore_unknown'].includes(entry.phase) && <Button type="button" variant="outline" disabled={state.busy} onClick={() => void controller.read()}>查看通知</Button>}
       </div>)}
     </div>
     <RecoverableSection phase={state.readPhase} hasConfirmedData={state.confirmed} failureKind={state.readError} resourceLabel="通知" pending={state.readPending} resetKey={controller.queryKey()} onRetryRead={() => controller.retryRead()} onBack={() => navigate('/dashboard')}>

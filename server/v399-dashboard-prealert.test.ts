@@ -23,7 +23,7 @@ function fixture(options: { warehouses?: PublicWarehouse[]; loading?: boolean; e
   const state = { data: options.warehouses ?? [warehouseA], isLoading: options.loading ?? false, isFetching: false, isError: options.error ?? false };
   const mutateAsync = vi.fn(async (_payload: any): Promise<{ id: number }> => ({ id: 100 + mutateAsync.mock.calls.length }));
   const invalidate = vi.fn(async () => undefined);
-  const resultQuery = vi.fn(async (lookup: any, opts: any) => { if (opts?.staleTime !== 0) throw new Error("RESULT_CACHE_NOT_FRESH"); const call = mutateAsync.mock.calls.find(([payload]: any) => payload.operationKey === lookup.key); if (!call || lookup.kind !== "package_create") throw new Error("RESULT_WRONG_KEY"); return {state:"confirmed", resourceType:"package", resourceIds:[902]}; });
+  const resultQuery = vi.fn(async (lookup: any, opts: any) => { if (opts?.staleTime !== 0) throw new Error("RESULT_CACHE_NOT_FRESH"); const call = mutateAsync.mock.calls.find(([payload]: any) => payload.operationKey === lookup.key); if (!call || lookup.kind !== "package_create") throw new Error("RESULT_WRONG_KEY"); return {state:"unconfirmed"}; });
   const refetch = vi.fn(async () => ({ data: state.data }));
   const warehousesQuery = vi.fn((_input: any, _opts: any) => ({ ...state, refetch }));
   const toast = { success: vi.fn(), error: vi.fn() };
@@ -170,7 +170,7 @@ describe("V399 Dashboard 同一真預報表單選倉", () => {
   });
   it("單筆 create 結果未知保留名稱、照片及倉，只查原key；收起重開不清草稿", async () => {
     const h = fixture(); await h.openSingle(); await h.fillSingle(); h.mutateAsync.mockRejectedValueOnce(new Error("請確認商品資料後重試")); await h.submit(false); expect(h.nodes().find(node => node?.type === "ImageUpload").props.value).toEqual([photo(1), photo(2)]);
-    await h.press("收起"); await h.openSingle(); expect(h.nodes().find(node => node?.props?.placeholder === "例：佛山傢俱").props.value).toBe("真商品名稱"); await h.submit(false); expect(h.mutateAsync).toHaveBeenCalledTimes(1); await h.press("確認送出結果"); expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:h.mutateAsync.mock.calls[0][0].operationKey},{staleTime:0}); expect(h.mutateAsync.mock.calls[0][0].warehouseId).toBe(31);
+    await h.press("收起"); await h.openSingle(); expect(h.nodes().find(node => node?.props?.placeholder === "例：佛山傢俱").props.value).toBe("真商品名稱"); await h.submit(false); expect(h.mutateAsync).toHaveBeenCalledTimes(1); await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&n.props.children==="確認送出結果")).toBe(false); expect(h.resultQuery).toHaveBeenCalledOnce(); expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:h.mutateAsync.mock.calls[0][0].operationKey},{staleTime:0,retry:false}); expect(h.mutateAsync.mock.calls[0][0].warehouseId).toBe(31);
   });
   it("單筆 busy 同一 stale handler 雙擊及收起重開仍只送一筆", async () => {
     const h = fixture(); await h.openSingle(); await h.fillSingle(); const pending = deferred<{ id: number }>(); h.mutateAsync.mockReturnValueOnce(pending.promise);
@@ -199,17 +199,21 @@ describe("V399 Dashboard 批量保全與 IO", () => {
   it("防衛性21列拒絕，無 create / invalidate IO", async () => {
     const h = fixture({ corruptRows: 21 }); await h.openBatch(); await h.submit(); expect(h.mutateAsync).not.toHaveBeenCalled(); expect(h.invalidate).not.toHaveBeenCalled(); expect(h.toast.error).toHaveBeenCalledWith("每次批量預報限 1 至 20 筆，請調整列數後再提交");
   });
-  it("2success1fail 各列結果，失敗照片/name/link/spec/model/備註/物流/warehouse 全保留，單列原key查詢不重送成功", async () => {
+  it.each(["unconfirmed", "confirmed"])("2success1fail %s episode 保留原 payload/warehouse，單列原key查詢不重送", async state => {
     const h = fixture(); await h.openBatch(); await h.fillBatch(); await h.change("第 2 筆物流編號", "QA-TRACK-2"); await h.change("第 2 筆商品連結", "https://offline.example.invalid/item-2"); await h.change("第 2 筆商品規格", "220V/500W"); await h.change("第 2 筆商品型號", "QA-V2"); await h.change("第 2 筆備註", "保留包裝"); await h.images("第 2 筆商品照片（必填）", [photo(2), photo(22)]);
+    if(state === "confirmed") h.resultQuery.mockResolvedValue({state:"confirmed",resourceType:"package",resourceIds:[902]});
     h.mutateAsync.mockResolvedValueOnce({ id: 11 }).mockRejectedValueOnce(new Error("照片需再確認，請重試")).mockResolvedValueOnce({ id: 13 }); await h.submit();
-    expect(h.text()).toContain("已完成 2 筆，另 1 筆未完成"); expect(h.text()).toContain("尚未確認送出結果，請先確認，勿重複送出。"); expect(h.text()).not.toContain("照片需再確認，請重試"); expect(h.nodes().filter(node => node?.type === "fieldset" && node.props.disabled).length).toBe(3); expect(h.find("新增一行").props.disabled).toBe(true); expect(h.text()).not.toContain("另開新一批");
+    expect(h.resultQuery).toHaveBeenCalledOnce();
+    if(state === "unconfirmed") {
+    expect(h.text()).toContain("已完成 2 筆，另 1 筆未完成"); expect(h.text()).toContain("結果仍待確認；請查看本人包裹或重新整理，勿重複送出。"); expect(h.text()).not.toContain("照片需再確認，請重試"); expect(h.nodes().filter(node => node?.type === "fieldset" && node.props.disabled).length).toBe(3); expect(h.find("新增一行").props.disabled).toBe(true); expect(h.text()).not.toContain("另開新一批");
+    }
     const failedPayload = h.mutateAsync.mock.calls[1][0]; expect(failedPayload).toMatchObject({ productName: "商品2", trackingNumber: "QA-TRACK-2", productUrl: "https://offline.example.invalid/item-2", modelNumber: "QA-V2", spec: "220V/500W", remark: "保留包裝", warehouseId: 31, productImages: [photo(2), photo(22)] });
-    expect(h.nodes().find(node => node?.type === "ImageUpload" && node.props.label === "第 2 筆商品照片（必填）").props.value).toEqual(failedPayload.productImages);
-    await h.press("關閉並保留"); await h.openBatch(); expect(h.text()).toContain("已完成 2 筆，另 1 筆未完成"); expect(h.nodes().find(node => node?.props?.["aria-label"] === "第 2 筆商品規格").props.value).toBe("220V/500W");
-    await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); await h.press("確認第 2 筆送出結果"); expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:failedPayload.operationKey},{staleTime:0}); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.text()).toContain("已完成 3 筆，另 0 筆未完成"); await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3);
+    if(state === "unconfirmed") expect(h.nodes().find(node => node?.type === "ImageUpload" && node.props.label === "第 2 筆商品照片（必填）").props.value).toEqual(failedPayload.productImages);
+    await h.press("關閉並保留"); await h.openBatch(); expect(h.text()).toContain(state === "unconfirmed" ? "已完成 2 筆，另 1 筆未完成" : "已完成 3 筆，另 0 筆未完成"); if(state === "unconfirmed") expect(h.nodes().find(node => node?.props?.["aria-label"] === "第 2 筆商品規格").props.value).toBe("220V/500W");
+    await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&n.props.children==="確認第 2 筆送出結果")).toBe(false); expect(h.resultQuery).toHaveBeenCalledWith({kind:"package_create",key:failedPayload.operationKey},{staleTime:0,retry:false}); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.text()).toContain(state === "unconfirmed" ? "已完成 2 筆，另 1 筆未完成" : "已完成 3 筆，另 0 筆未完成"); expect(h.resultQuery).toHaveBeenCalledOnce(); await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3);
   });
-  it("提交未完成列不重送unknown；全失敗保留原key可查詢，錯誤工程文案不顯示", async () => {
-    const h = fixture(); await h.openBatch(); await h.fillBatch(); h.mutateAsync.mockRejectedValueOnce(new Error("SQL server rawsecret")).mockRejectedValueOnce(new Error("請確認照片")).mockRejectedValueOnce(new Error("請確認商品")); await h.submit(); expect(h.text()).toContain("已完成 0 筆，另 3 筆未完成"); expect(h.text()).not.toContain("rawsecret"); expect(h.text()).not.toContain("SQL"); await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); for (let i=1;i<=3;i++) await h.press(`確認第 ${i} 筆送出結果`); expect(h.resultQuery).toHaveBeenCalledTimes(3); expect(h.resultQuery.mock.calls.map(([lookup])=>lookup.key)).toEqual(h.mutateAsync.mock.calls.map(([payload])=>payload.operationKey)); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.text()).toContain("已完成 3 筆");
+  it.each(["unconfirmed", "confirmed"])("提交未完成列不重送unknown；全失敗 %s episode 保留原key與安全文案", async state => {
+    const h = fixture(); await h.openBatch(); await h.fillBatch(); if(state === "confirmed") h.resultQuery.mockResolvedValue({state:"confirmed",resourceType:"package",resourceIds:[902]}); h.mutateAsync.mockRejectedValueOnce(new Error("SQL server rawsecret")).mockRejectedValueOnce(new Error("請確認照片")).mockRejectedValueOnce(new Error("請確認商品")); await h.submit(); expect(h.text()).toContain(state === "unconfirmed" ? "已完成 0 筆，另 3 筆未完成" : "已完成 3 筆，另 0 筆未完成"); expect(h.text()).not.toContain("rawsecret"); expect(h.text()).not.toContain("SQL"); await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&/^確認第 .*筆送出結果$/.test(String(n.props.children)))).toBe(false); expect(h.resultQuery).toHaveBeenCalledTimes(3); expect(h.resultQuery.mock.calls.map(([lookup])=>lookup.key)).toEqual(h.mutateAsync.mock.calls.map(([payload])=>payload.operationKey)); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.text()).toContain(state === "unconfirmed" ? "已完成 0 筆，另 3 筆未完成" : "已完成 3 筆");
   });
   it("批量 busy 雙擊、關閉/escape/interact與欄位變更都不會重送或掉草稿", async () => {
     const h = fixture(); await h.openBatch(); await h.fillBatch(); const pending = deferred<{ id: number }>(); h.mutateAsync.mockReturnValueOnce(pending.promise);
@@ -220,20 +224,20 @@ describe("V399 Dashboard 批量保全與 IO", () => {
   it("未知本批倉消失不換另一倉，照片仍存，刷新有效後原key查詢", async () => {
     const h = fixture({ warehouses: [warehouseA, warehouseB] }); await h.openBatch(); await h.fillBatch(); await h.select(31); h.mutateAsync.mockResolvedValueOnce({ id: 1 }).mockRejectedValueOnce(new Error("請重試")).mockResolvedValueOnce({ id: 3 }); await h.submit();
     h.state.data = [warehouseB]; h.rerender(); await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.text()).not.toContain("真地址 A"); expect(h.text()).not.toContain("真地址 B"); expect(h.text()).toContain("結果待確認，不會重送"); expect(h.nodes().some(node=>node?.type==="button"&&node.props.children==="重試第 2 筆")).toBe(false); await h.press("更新本批倉庫狀態"); expect(h.refetch).toHaveBeenCalled();
-    h.state.data = [warehouseA, warehouseB]; h.rerender(); await h.press("確認第 2 筆送出結果"); expect(h.resultQuery.mock.calls[0][0]).toEqual({kind:"package_create",key:h.mutateAsync.mock.calls[1][0].operationKey}); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.mutateAsync.mock.calls[1][0].warehouseId).toBe(31);
+    h.state.data = [warehouseA, warehouseB]; h.rerender(); await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&n.props.children==="確認第 2 筆送出結果")).toBe(false); expect(h.resultQuery).toHaveBeenCalledOnce(); expect(h.resultQuery.mock.calls[0][0]).toEqual({kind:"package_create",key:h.mutateAsync.mock.calls[1][0].operationKey}); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.mutateAsync.mock.calls[1][0].warehouseId).toBe(31);
   });
   it("cache invalidate 拒絕不把已 create 成功列改成失敗可重送", async () => {
     const h = fixture(); await h.openBatch(); await h.fillBatch(); h.invalidate.mockRejectedValueOnce(new Error("QA_REFRESH")); await h.submit(); expect(h.text()).toContain("已完成 3 筆"); await h.submit(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.toast.error).toHaveBeenCalledWith("預報結果已保留，包裹列表暫時未更新，請稍後重新查看。");
   });
   it("初始單倉本批開始後新增第二倉仍顯原真地址、查原key不切倉", async () => {
     const h = fixture(); await h.openBatch(); await h.fillBatch(); h.mutateAsync.mockResolvedValueOnce({ id: 1 }).mockRejectedValueOnce(new Error("請重試")).mockResolvedValueOnce({ id: 3 }); await h.submit();
-    h.state.data = [warehouseA, warehouseB]; h.rerender(); expect(h.text()).toContain("真地址 A"); expect(h.text()).not.toContain("真地址 B"); await h.press("確認第 2 筆送出結果"); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.resultQuery.mock.calls[0][0]).toEqual({kind:"package_create",key:h.mutateAsync.mock.calls[1][0].operationKey}); expect(h.mutateAsync.mock.calls[1][0].warehouseId).toBe(31);
+    h.state.data = [warehouseA, warehouseB]; h.rerender(); expect(h.text()).toContain("真地址 A"); expect(h.text()).not.toContain("真地址 B"); await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&n.props.children==="確認第 2 筆送出結果")).toBe(false); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.resultQuery).toHaveBeenCalledOnce(); expect(h.resultQuery.mock.calls[0][0]).toEqual({kind:"package_create",key:h.mutateAsync.mock.calls[1][0].operationKey}); expect(h.mutateAsync.mock.calls[1][0].warehouseId).toBe(31);
   });
   it("原 stale submit handler 在部分成功後不重送unknown，原key查明後再呼叫零額外 IO", async () => {
     const h = fixture(); await h.openBatch(); await h.fillBatch(); const handler = h.form().props.onSubmit;
     h.mutateAsync.mockResolvedValueOnce({ id: 1 }).mockRejectedValueOnce(new Error("請重試")).mockResolvedValueOnce({ id: 3 });
     handler({ preventDefault: vi.fn() }); await h.flush(); expect(h.mutateAsync).toHaveBeenCalledTimes(3);
-    handler({ preventDefault: vi.fn() }); await h.flush(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.mutateAsync.mock.calls[1][0].productName).toBe("商品2"); await h.press("確認第 2 筆送出結果"); expect(h.resultQuery.mock.calls[0][0]).toEqual({kind:"package_create",key:h.mutateAsync.mock.calls[1][0].operationKey});
+    handler({ preventDefault: vi.fn() }); await h.flush(); expect(h.mutateAsync).toHaveBeenCalledTimes(3); expect(h.mutateAsync.mock.calls[1][0].productName).toBe("商品2"); await h.flush(); expect(h.nodes().some(n=>n?.type==="button"&&n.props.children==="確認第 2 筆送出結果")).toBe(false); expect(h.resultQuery).toHaveBeenCalledOnce(); expect(h.resultQuery.mock.calls[0][0]).toEqual({kind:"package_create",key:h.mutateAsync.mock.calls[1][0].operationKey});
     handler({ preventDefault: vi.fn() }); await h.flush(); expect(h.mutateAsync).toHaveBeenCalledTimes(3);
   });
   it("batch draft photo URL 及全部 create 長度邊界與 quantity 保持契約", () => {

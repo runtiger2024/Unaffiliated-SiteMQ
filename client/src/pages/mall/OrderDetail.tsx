@@ -1,3 +1,4 @@
+import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useRef, useState } from "react";
 import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
 import { PaymentProofHistory, createProofAttempt, recoverProofAttempt, proofConditions } from "./WMProof";
@@ -133,7 +134,11 @@ export function PaymentProof({
   const client = trpc.useUtils().client;
   const submit = trpc.mall.submitPaymentProof.useMutation();
   const [checking,setChecking] = useState(false);
-  const confirmOriginal = async () => {if(lock.current||!attempt.current||!isCurrentWebSession(scope))return;lock.current=true;setChecking(true);try{await attempt.current.confirm(input=>client.mall.proofReceipt.query(input));if(!isCurrentWebSession(scope))return;if(attempt.current.state==="succeeded"){setUnknown(false);setSucceeded(true);setUrls([]);setLastFive("");setNote("");setMessage("原憑證收件已確認，不代表已核款。");try{await refresh();}catch{setMessage("原憑證收件已確認；付款資料暫時無法更新，請只重讀。");}}else setMessage("尚未確認原憑證結果，查無不代表未送出；勿重複提交。");}finally{lock.current=false;if(isCurrentWebSession(scope))setChecking(false);}};
+ const originalSubject = useRef(payment.id); const alive = useRef(true); const subject = useRef(payment.id); subject.current = payment.id;
+ useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+ const currentProof = () => alive.current && originalSubject.current === payment.id && subject.current === payment.id && isCurrentWebSession(scope);
+  const confirmOriginal = async () => {if(lock.current||!attempt.current||!currentProof())return;lock.current=true;setChecking(true);try{const own = attempt.current; await own.confirm(input=>client.mall.proofReceipt.query(input));if(!currentProof() || attempt.current !== own)return;if(own.state==="succeeded"){setUnknown(false);setSucceeded(true);setUrls([]);setLastFive("");setNote("");setMessage("原憑證收件已確認，不代表已核款。");try{await refresh();}catch{setMessage("原憑證收件已確認；付款資料暫時無法更新，請只重讀。");}}else setMessage("尚未確認原憑證結果，查無不代表未送出；勿重複提交。");}finally{lock.current=false;if(currentProof())setChecking(false);}};
+ useAutomaticReconciliation(unknown, attempt.current, confirmOriginal, checking);
   let conditionsReady = false;
   try { proofConditions(payment); conditionsReady=true; } catch {}
   const permitted = proofAllowed(order, payment) && conditionsReady && (payment.proofReview?.canSubmitProof ?? false);
@@ -198,7 +203,7 @@ export function PaymentProof({
       {!conditionsReady && <Notice warning>請重新取得付款資料後再提交憑證。</Notice>}
       {succeeded && <p role="status">憑證已收件，不代表已核款。</p>}
       {recovered.blocked && <Notice warning>原操作查詢紀錄無法讀取，已保留鎖定；請只查看原付款紀錄，不重新送出。</Notice>}
-      {unknown && <Button variant="outline" disabled={checking} onClick={()=>void confirmOriginal()}>確認原憑證結果</Button>}
+      {unknown && <p role="status" aria-busy={checking}>{checking ? "正在自動查核原憑證。" : "原憑證結果仍待確認；請查看原付款紀錄，勿重複送出。"}</p>}
       <Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{if(isCurrentWebSession(scope))setMessage("付款紀錄暫時無法更新，請稍後只重新讀取。");});}}>查看原付款紀錄</Button>
       {message && <p role="status">{message}</p>}
       {payment.proofUrl && imageUrl(payment.proofUrl) && (

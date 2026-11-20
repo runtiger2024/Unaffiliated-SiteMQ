@@ -122,12 +122,17 @@ describe('WF closure1512 actual invoice confirmation lifecycle', () => {
     h.client.admin.invoices.recordReview.mutate.mockRejectedValue(new Error('PRIVATE_LOST'));
     const props = { invoiceId: 7, onChanged: vi.fn() };
     const originalTree = await confirmation(props);
+    let key = '';
+    h.client.admin.invoices.review.query.mockImplementation(async () => {
+      key = h.client.admin.invoices.recordReview.mutate.mock.calls[0]?.[0].operationKey ?? '';
+      const event = { id: mismatch === 'invalid-event-id' ? 0 : 40, createdAt: review.expectedUpdatedAt, details: { operationKey: mismatch === 'wrong-key' ? `${key}-other` : key, result: mismatch === 'wrong-result' ? 'STARTED' : 'RECORDED', action: 'HANDOFF' } };
+      return { ...review, history: key ? [event] : [] };
+    });
     button(originalTree, '確認保存核對紀錄').props.onClick(); await flush();
-    const key = h.client.admin.invoices.recordReview.mutate.mock.calls[0][0].operationKey;
     const wrongHistory = { id: mismatch === 'invalid-event-id' ? 0 : 40, createdAt: review.expectedUpdatedAt,
       details: { operationKey: mismatch === 'wrong-key' ? `${key}-other` : key, result: mismatch === 'wrong-result' ? 'STARTED' : 'RECORDED', action: 'HANDOFF' } };
-    h.client.admin.invoices.review.query.mockResolvedValue({ ...review, history: [wrongHistory] });
-    button(render(props), '確認送出結果').props.onClick(); await flush();
+    expect(button(render(props), '確認送出結果')).toBeUndefined(); await flush();
+    expect(h.client.admin.invoices.review.query).toHaveBeenCalledTimes(2);
     let tree = render(props);
     expect(text(tree)).toContain('原操作結果尚未確認，查無不代表未保存；請勿重複送出。');
     expect(text(tree)).not.toContain('PRIVATE_LOST');
@@ -137,7 +142,10 @@ describe('WF closure1512 actual invoice confirmation lifecycle', () => {
     expect(JSON.parse(sessionStorage.getItem(FINANCIAL_INDEX_KEY)!)[0]).toMatchObject({ key, eventType: 'RECORDED' });
     expect(props.onChanged).not.toHaveBeenCalled(); expectAuditWriteOnly();
     h.client.admin.invoices.review.query.mockResolvedValue({ ...review, history: [{ ...wrongHistory, id: 41, details: { operationKey: key, result: 'RECORDED', action: 'HANDOFF' } }] });
-    button(tree, '確認送出結果').props.onClick(); await flush();
+    h.fixture.render(null);
+    render(props); await flush(); render(props); await flush();
+    expect(button(render(props), '確認送出結果')).toBeUndefined();
+    expect(h.client.admin.invoices.review.query).toHaveBeenCalledTimes(4);
     tree = render(props); expectClosed(tree);
     expect(text(tree)).toContain('已查到原操作的核對紀錄；這不是發票配號證據。');
     expect(button(tree, '核對後保存紀錄').props.disabled).toBe(true);

@@ -1,3 +1,4 @@
+import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRecoverableRead, failureKind, recoveryMessage, type SubmitState } from '@/lib/operationFeedback';
 import { getWebSession, isCurrentWebSession, subscribeWebSession, type WebSession } from '@/lib/v402W0/session';
@@ -46,7 +47,7 @@ export function createWAAttempt<T extends { requestId: string }>(input: T, scope
     async confirm(read: (requestId: string) => Promise<boolean>) {
       if (!current() || flight || state !== 'unknown') return false;
       flight = true; state = 'checking';
-      try { const confirmed = await read(payload.requestId); if (!current()) return false; state = confirmed ? 'succeeded' : 'unknown'; return confirmed; }
+      try { const confirmed = await readOriginalReceipt(() => read(payload.requestId)); if (!current()) return false; state = confirmed ? 'succeeded' : 'unknown'; return confirmed; }
       catch { if (current()) state = 'unknown'; return false; }
       finally { flight = false; }
     },

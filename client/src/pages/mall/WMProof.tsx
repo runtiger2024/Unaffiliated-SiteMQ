@@ -1,3 +1,4 @@
+import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { getWebSession, isCurrentWebSession, type WebSession } from "@/lib/v402W0/session";
 import { saveOperationIndex, loadDirectReceiptIndex, clearDirectReceiptIndex, type DirectReceiptLookup } from "@/lib/operationFeedback";
 import type { MallPaymentDTO } from "@shared/mall";
@@ -14,7 +15,7 @@ export function createProofAttempt(payment:MallPaymentDTO,scope:WebSession=getWe
  const complete=()=>{state="succeeded";if(scope.accountId!==null)clearDirectReceiptIndex(scope.accountId,lookup);};
  return {key,expected,action,get state(){return current()?state:"not_sent" as const;},invalidate(){alive=false;},
   async dispatch<T extends MallPaymentDTO>(write:(key:string,conditions:{expectedOrderRevision:number;expectedProofEventId:number|null})=>Promise<T>){if(!current()||state!=="not_sent")return null;if(scope.accountId===null||!saveOperationIndex(scope.accountId,lookup))return null;state="submitting";try{const result=await write(key,expected);if(!current())return null;const operation=result.operation;const valid=result.id===payment.id&&result.orderId===payment.orderId&&(operation?.outcome==="APPLIED"||operation?.outcome==="REPLAYED")&&Number.isSafeInteger(result.orderRevision)&&result.orderRevision!>0;if(valid)complete();else state="unknown";return valid?result:null;}catch{if(current())state="unknown";return null;}},
-  async confirm(read:(input:{paymentId:number;key:string})=>Promise<WMProofReceipt>){if(!current()||flight||state!=="unknown")return null;flight=true;state="checking";try{const result=await read({paymentId:payment.id,key});if(!current())return null;if(validProofReceipt(result,action))complete();else state="unknown";return result;}catch{if(current())state="unknown";return null;}finally{flight=false;}}
+  async confirm(read:(input:{paymentId:number;key:string})=>Promise<WMProofReceipt>){if(!current()||flight||state!=="unknown")return null;flight=true;state="checking";try{const result=await readOriginalReceipt(()=>read({paymentId:payment.id,key}));if(!current())return null;if(validProofReceipt(result,action))complete();else state="unknown";return result;}catch{if(current())state="unknown";return null;}finally{flight=false;}}
  };
 }
 /** Cold recovery reads only the existing OP index. No payload, automatic GET or dispatch. */

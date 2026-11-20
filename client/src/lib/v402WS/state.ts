@@ -1,3 +1,4 @@
+import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRecoverableRead, recoveryMessage, failureKind, type SubmitState } from "../operationFeedback";
 import { getWebSession, subscribeWebSession, isCurrentWebSession, type WebSession } from "../v402W0/session";
@@ -66,7 +67,7 @@ export function createProofAttempt(conditions: ProofConditions, key: string, sco
     async confirm(read: (input: { id: number; key: string }) => Promise<unknown>) {
       if (!current() || busy || state !== "unknown") return false;
       busy = true; state = "checking";
-      try { const result = await read({ id: frozen.id, key }) as { state?: string; proofEventId?: number; eventType?: string }; if (!current()) return false;
+      try { const result = await readOriginalReceipt(() => read({ id: frozen.id, key })) as { state?: string; proofEventId?: number; eventType?: string }; if (!current()) return false;
         const valid = result?.state === "confirmed" && result.eventType === "SUBMITTED" && Number.isSafeInteger(result.proofEventId) && result.proofEventId! > 0;
         state = valid ? "succeeded" : "unknown"; return valid;
       } catch { if (current()) state = "unknown"; return false; }

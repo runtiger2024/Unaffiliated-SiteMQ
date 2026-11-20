@@ -26,6 +26,7 @@ const allowed = new Set([
   "src/admin/v411ProofBatch.tsx", // Actual shipments dependency; all of its imports remain explicitly enumerated/injected.
   "src/admin/ao/state.ts", "src/admin/ao/api.ts", "src/admin/ao/components.tsx", "src/admin/ao/ShipmentProofReview.tsx", "src/admin/ao/receipts.ts",
   "src/admin/af/ProofTimeline.tsx", "src/admin/af/Reconciliation.tsx", "src/admin/af/financeModel.ts", "src/admin/af/useAfFocus.ts",
+  "src/ui/useAutomaticReconciliation.ts", // Actual v402OperationState dependency; React remains an explicit host port.
   "src/ui/PiggyScreen.tsx", "src/ui/RecoverableSection.tsx", "src/ui/OperationFeedback.tsx", "src/ui/piggy.ts", "src/support/SupportSummary.tsx", "src/support/supportSummary.ts", "src/shared/shipmentFreshness.ts",
   "app/admin/mall-orders.tsx", "app/admin/shipments.tsx",
 ]);

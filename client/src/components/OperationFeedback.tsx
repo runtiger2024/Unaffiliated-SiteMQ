@@ -1,11 +1,13 @@
+import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useSyncExternalStore } from 'react';
 import { Button } from './ui/button';
 import { getConnectivity, subscribeConnectivity, submitMessages, watchWebConnectivity, type SubmitState, type Connectivity } from '@/lib/operationFeedback';
-export interface OperationFeedbackProps { state: SubmitState; pending?: boolean; onConfirmResult?: () => void; onViewRecord?: () => void; successLabel?: string }
-export function OperationFeedback({ state, pending = false, onConfirmResult, onViewRecord, successLabel }: OperationFeedbackProps) {
+export interface OperationFeedbackProps { state: SubmitState; operationIdentity?: string | object | null; pending?: boolean; onConfirmResult?: () => void | Promise<unknown>; onViewRecord?: () => void; successLabel?: string }
+export function OperationFeedback({ state, operationIdentity, pending = false, onConfirmResult, onViewRecord, successLabel }: OperationFeedbackProps) {
+  useAutomaticReconciliation(state === 'unknown', operationIdentity, onConfirmResult, pending);
   return <div role={state === 'unknown' || state === 'rejected' ? 'alert' : 'status'} className="space-y-2 rounded-lg border bg-muted/20 p-3 text-sm leading-6" aria-busy={pending || state === 'submitting' || state === 'checking'}>
     <p>{state === 'succeeded' ? successLabel ?? submitMessages.succeeded : submitMessages[state]}</p>
-    <div className="flex flex-wrap gap-2">{state === 'unknown' && onConfirmResult && <Button variant="outline" busy={pending} onClick={onConfirmResult}>確認送出結果</Button>}{onViewRecord && ['unknown', 'succeeded'].includes(state) && <Button variant="outline" onClick={onViewRecord}>查看紀錄</Button>}</div>
+    <div className="flex flex-wrap gap-2">{['unknown', 'succeeded'].includes(state) && (onViewRecord ? <Button type="button" variant="outline" disabled={pending} onClick={onViewRecord}>查看紀錄</Button> : state === 'unknown' ? <Button type="button" variant="outline" disabled={pending} onClick={() => window.location.reload()}>重新整理</Button> : null)}</div>
   </div>;
 }
 export function ConnectivityFeedback({ state }: { state: Connectivity }) {

@@ -1,3 +1,4 @@
+import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { failureKind, recoveryMessage, type SubmitState } from '@/lib/operationFeedback';
 import { getWebSession, isCurrentWebSession, type WebSession } from '@/lib/v402W0/session';
 import type { PaymentOperation } from '@shared/paymentProof';
@@ -44,7 +45,7 @@ export function createFinancialAttempt(lookup: FinancialLookup, scope: WebSessio
     async confirm(read: (input: FinancialLookup) => Promise<{ state: string; proofEventId?: number; eventType?: string }>) {
       if (!valid() || flight || state !== 'unknown') return false;
       flight = true; state = 'checking'; const ticket = ++turn;
-      try { const receipt = await read({ ...original }); if (!valid() || ticket !== turn) return false;
+      try { const receipt = await readOriginalReceipt(() => read({ ...original })); if (!valid() || ticket !== turn) return false;
         state = receipt?.state === 'confirmed' && receipt.eventType === original.eventType && Number.isSafeInteger(receipt.proofEventId) && receipt.proofEventId! > 0 ? 'succeeded' : 'unknown'; return state === 'succeeded';
       } catch { if (valid() && ticket === turn) state = 'unknown'; return false; }
       finally { if (ticket === turn) flight = false; }
