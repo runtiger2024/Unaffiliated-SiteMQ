@@ -11,7 +11,7 @@ import { shipmentFeeDocument, estimateFeeDocument, escapeFeeHtml ,} from "@share
 import type { PaymentProofReview } from "@shared/paymentProof";
 import { shipmentCustomerGuidance, shipmentPublicReasonCopy ,} from "@shared/shipmentCustomerGuidance";
 import { formatShipmentInstant } from "@shared/shipmentFreshness";
-import { createProofAttempt, newWSKey, useWSSession, useWSRead, moneyText, type ProofConditions ,} from "./state";
+import { createProofAttempt, loadPendingShipmentProof, restoreProofAttempt, newWSKey, useWSSession, useWSRead, moneyText, type ProofConditions ,} from "./state";
 import { isCurrentWebSession } from "../v402W0/session";
 export function feeSummaryForShipment(row: { customerFeeSummary?: CustomerFeeSummary; breakdownJson?: unknown; totalCost?: unknown; paymentSurcharge?: unknown; pointsDiscount?: unknown ;}, pending: boolean) {
   if (pending) return customerFeeSummary({ phase: "packing_required", total: null });
@@ -68,9 +68,21 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending ,
   const latest = useWSRead(`shipment-proof-conditions:${id}`, () => utils.shipments.getById.fetch({ id }), true, value => value.dataReadAt);
   const mutation = trpc.shipments.submitProof.useMutation();
   const attempt = useRef<ReturnType<typeof createProofAttempt> | null>(null); const lock = useRef(false); const alive = useRef(true); const fileRef = useRef<HTMLInputElement>(null);
+  const restored = useRef<ReturnType<typeof restoreProofAttempt> | null>(null);
   const [state, setState] = useState<|"not_sent" | "submitting" | "succeeded" | "rejected" | "unknown" | "checking">("not_sent");
   const [file, setFile] = useState<File | null>(null); const [error, setError] = useState("");
-  useEffect(() => { alive.current = true; return () => { alive.current = false; attempt.current?.invalidate(); if (fileRef.current) fileRef.current.value = ""; }; }, [id, session.epoch]);
+  useEffect(() => {
+    alive.current = true;
+    try {
+      const lookup = loadPendingShipmentProof(session, id);
+      if (lookup) {
+        restored.current = restoreProofAttempt(lookup, session, current); setState("unknown");
+        // Existing OperationFeedback owns the once-per-identity automatic GET.
+        // No competing mount GET, POST/upload or photo/form restoration here.
+      }
+    } catch { if (current()) { setState("unknown"); setError("原憑證送出紀錄暫時無法讀取，請先核對本單紀錄，勿重新送出。"); } }
+    return () => { alive.current = false; attempt.current?.invalidate(); restored.current?.invalidate(); if (fileRef.current) fileRef.current.value = ""; };
+  }, [id, session.epoch]);
   const identity = useRef(`${session.accountId}:${session.epoch}:${id}`); identity.current = `${session.accountId}:${session.epoch}:${id}`;
   const current = () => alive.current && identity.current === `${session.accountId}:${session.epoch}:${id}` && isCurrentWebSession(session);
   const conditions: ProofConditions = { id, expectedRevision: latest.value?.revision ?? revision, expectedProofEventId: progress.value?.proofEventId ?? null, canSubmitProof: latest.value?.proofReview?.canSubmitProof === true && progress.value?.canSubmitProof === true && latest.value.proofReview.proofEventId === progress.value.proofEventId, paymentMethod, packingPending ,};
@@ -78,22 +90,23 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending ,
     if (!current() || lock.current || state !== "not_sent" || !file) return;
     if (!["image/jpeg", "image/png", "image/heic"].includes(file.type) || file.size > 5 * 1024 * 1024) { setError("請使用5MB以內的JPEG、PNG或HEIC圖片。"); return; }
     try { attempt.current = createProofAttempt(conditions, newWSKey(), session, current); } catch { setError("請重新讀取本單付款資格後再試。"); return; }
+    if (!attempt.current.prepare()) { setError("無法保存原送出查詢紀錄，照片與憑證尚未送出。"); return; }
     lock.current = true; setState("submitting"); setError("");
     try {
       const body = new FormData(); body.append("file", file);
       const response = await fetch("/api/upload", { method: "POST", body, credentials: "include" ,}); const uploaded = await response.json();
       if (!current()) return;
-      if (!response.ok || typeof uploaded?.url !== "string") { setState("not_sent"); setError("照片尚未完成上傳，憑證尚未送出。"); return; }
+      if (!response.ok || typeof uploaded?.url !== "string") { restored.current = restoreProofAttempt({kind:"shipment_proof",shipmentId:id,key:attempt.current.key,action:"SUBMITTED"}, session, current); setState("unknown"); setError("照片處理結果尚未確認，請保留原送出紀錄並核對，勿重新上傳。"); return; }
       const accepted = await attempt.current.submit(uploaded.url, input => mutation.mutateAsync(input));
       if (!current()) return; setState(attempt.current.state);
       if (accepted) { setFile(null); if (fileRef.current) fileRef.current.value = ""; void progress.reload(); void latest.reload(); void utils.shipments.list.invalidate(); void utils.shipments.getById.invalidate(); }
-    } catch { if (current()) { setState(attempt.current.state === "submitting" ? "unknown" : "not_sent"); setError("照片或憑證處理暫時未完成，請查看目前結果。"); } }
+    } catch { if (current()) { if (attempt.current.state === "not_sent") restored.current = restoreProofAttempt({kind:"shipment_proof",shipmentId:id,key:attempt.current.key,action:"SUBMITTED"}, session, current); setState("unknown"); setError("照片或憑證處理結果尚未確認，請查看原送出紀錄。"); } }
     finally { lock.current = false; }
   };
-  const confirm = async () => { const own = attempt.current; if (!current() || lock.current || !own) return; lock.current = true; setState("checking"); try { const accepted = await own.confirm(input => utils.shipments.proofReceipt.fetch(input, { staleTime: 0, retry: false ,})); if (!current() || own !== attempt.current) return; setState(own.state); if (accepted) { setFile(null); if (fileRef.current) fileRef.current.value = ""; setError(""); } void progress.reload(); void latest.reload(); } finally { lock.current = false; } };
+  const confirm = async () => { const own = restored.current ?? attempt.current; if (!current() || lock.current || !own) return; lock.current = true; setState("checking"); try { const accepted = await own.confirm(input => utils.shipments.proofReceipt.fetch(input, { staleTime: 0, retry: false ,})); if (!current() || own !== (restored.current ?? attempt.current)) return; setState(own.state); if (accepted) { setFile(null); if (fileRef.current) fileRef.current.value = ""; setError(""); } void progress.reload(); void latest.reload(); } finally { lock.current = false; } };
   return (<div className="space-y-3" id="shipment-proof">
     <RecoverableSection phase={progress.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={progress.hasConfirmedData} pending={progress.pending} failureKind={progress.failureKind} onRetryRead={progress.reload} resourceLabel="核款進度" resetKey={`${session.epoch}:${id}`}>{progress.value && <ProofReviewView review={progress.value} />}</RecoverableSection>
-    {state !== "not_sent" && (<OperationFeedback operationIdentity={attempt.current} state={state} onViewRecord={() => { void progress.reload(); void latest.reload(); }} onConfirmResult={confirm} successLabel="憑證已送出，仍須人工核款；請勿重複轉帳。" />)}
+    {state !== "not_sent" && (<OperationFeedback operationIdentity={restored.current ?? attempt.current} state={state} onViewRecord={confirm} onConfirmResult={confirm} successLabel="憑證已送出，仍須人工核款；請勿重複轉帳。" />)}
     {error && <p role="alert">{error}</p>}
     {conditions.canSubmitProof && !packingPending && paymentMethod === "TRANSFER" && (<section className="space-y-3 rounded-lg border p-4"><h3>重新上傳／提交憑證</h3><input ref={fileRef} aria-label="選擇付款憑證" type="file" hidden accept="image/jpeg,image/png,image/heic" disabled={state !== "not_sent" || progress.pending || latest.pending} onChange={event => {
       if (!current() || lock.current || state !== "not_sent") return;

@@ -9,6 +9,9 @@ const root = '/home/ubuntu/piggy-code-review';
 // Explicit source allow-list and exact real UI boundary only. No provider, server DB or arbitrary require fallback.
 const sources = [
   'shared/logisticsTutorial.ts', 'shared/taiwanAddress.ts', 'shared/seaExpressServiceEntry.ts', 'shared/seaExpress.ts',
+  'shared/mall.ts', 'shared/v414OperationRejection.ts',
+  'shared/mallV397Pricing.ts', 'shared/mallV397Bulk.ts', 'shared/mallV397Media.ts',
+  'shared/mallV397Lifecycle.ts', 'shared/mallSkuVisuals.ts',
   'client/src/components/LogisticsTutorial.tsx', 'client/src/components/admin/LogisticsTutorialEditor.tsx',
   'shared/imageDelivery.ts', 'shared/homeMemberMetrics.ts', 'shared/memberWarehouseShare.ts',
   'shared/memberOnboarding.ts', 'shared/customerFeeDocument.ts', 'shared/customerFeeSummary.ts',

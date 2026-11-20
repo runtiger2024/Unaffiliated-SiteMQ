@@ -1,6 +1,24 @@
 {
   "include": ["client/src/**/*", "shared/**/*", "server/**/*"],
   "exclude": ["node_modules", "build", "dist", "**/*.test.ts"],
+  "files": [
+    "server/v414-a-migration-pg-rebuild.test.ts",
+    "server/v414-a-runner-pg-rebuild.test.ts",
+    "server/v414-cart-pg-rebuild.test.ts",
+    "server/v414-email-adapter-pg-rebuild.test.ts",
+    "server/v414-email-rebuild-contract.test.ts",
+    "server/v414-email-rebuild-proposals.test.ts",
+    "server/v414-email-rest-rebuild.test.ts",
+    "server/v414-mall-rebuild-receipt.test.ts",
+    "server/v414-parent-receipts-rebuild.test.ts",
+    "server/v414-parent-rejection-rebuild.test.ts",
+    "server/v414-pg-safety-rebuild.test.ts",
+    "server/v414-price-pg-rebuild.test.ts",
+    "server/v414-proof-price-rebuild-central.test.ts",
+    "server/v414-proof-price-rebuild-memory.test.ts",
+    "server/v414-proof-price-rebuild-recovery.test.ts",
+    "server/v414-a-runner-retry-pg-rebuild.test.ts"
+  ],
   "compilerOptions": {
     "incremental": true,
     "tsBuildInfoFile": "./node_modules/typescript/tsbuildinfo",

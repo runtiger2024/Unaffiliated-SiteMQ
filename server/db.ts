@@ -43,6 +43,7 @@ import {
 import { escapeLiteralLike } from "../shared/packageSupplement";
 import { visibleNotification, listVisibleNotifications, markAllVisibleRead } from "./services/v402Notifications";
 import { ENV } from "./_core/env";
+import { createInvoiceEmailStore, createAppProfileStore } from "./services/v414InvoiceEmailPersistence";
 import { bankTransferWaitingSince } from "./services/adminPaymentWaiting";
 import { FIRST_DAILY_SEQUENCE, MAX_DAILY_SEQUENCE, formatShipmentNo, taipeiBusinessDate } from "./services/shipmentNumber";
 
@@ -169,6 +170,11 @@ export async function getUsersByIds(ids: number[]) {
     .from(users)
     .where(inArray(users.id, uniqueIds));
 }
+
+// V414: apply ONLY after independent schema migration approval and deployment.
+// Dedicated writer never receives identity fields and never uses updateUserProfile.
+export const invoiceEmailStore = createInvoiceEmailStore(getDb);
+export const appProfileStore = createAppProfileStore(getDb);
 
 export async function updateUserProfile(userId: number, data: Partial<InsertUser>) {
   const db = await getDb(); if (!db) return;
@@ -642,7 +648,10 @@ export async function exportAllShipments(opts: { status?: string; search?: strin
 
 export async function updateShipment(id: number, data: Partial<InsertShipment>, options?: import("./services/shipmentLifecycle").ShipmentWriteOptions) {
   const { updateShipmentLocked } = await import("./services/shipmentLifecycle");
-  return withTransaction(async (tx: import("./services/shipmentCompletion").ShipmentTx) => updateShipmentLocked(tx, id, data, options));
+  const { adjustShipmentPriceLocked } = await import("./services/v414ShipmentPriceAdjustment");
+  return withTransaction(async (tx: import("./services/shipmentCompletion").ShipmentTx) => data.totalCost === undefined
+    ? updateShipmentLocked(tx, id, data, options)
+    : adjustShipmentPriceLocked(tx, id, data, options));
 }
 export async function deleteShipment(id: number) {
   const db = await getDb(); if (!db) return;

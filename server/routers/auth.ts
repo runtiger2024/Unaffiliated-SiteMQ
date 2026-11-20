@@ -11,6 +11,9 @@ import { sendEmail, buildVerifyEmailHtml, buildForgotPasswordHtml } from "../ser
 import bcrypt from "bcryptjs";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { updateNotificationChannels } from "../services/notificationChannels";
+import { invoiceEmailStore } from "../db";
+import { effectiveInvoiceEmail, invoiceEmailPairInputSchema, legacyInvoiceEmailInputSchema,
+  saveInvoiceEmailPair, saveLegacyInvoiceEmail, InvoiceEmailPersistenceError } from "../services/v414InvoiceEmail";
 
 // Rate-limited procedures for sensitive auth operations
 // 5 requests per minute per user
@@ -21,8 +24,23 @@ const rateLimitedPublicProcedure = createRateLimitedProcedure("auth-public", 10,
 export const authRouter = router({
   me: publicProcedure.query(async (opts) => {
     if (!opts.ctx.user) return null;
+    const freshUser = await getUserById(opts.ctx.user.id);
+    if (!freshUser || freshUser.id !== opts.ctx.user.id) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "暫時無法確認會員資料" });
+    }
     const wallet = await getOrCreateWallet(opts.ctx.user.id);
-    return { ...opts.ctx.user, wallet };
+    return { ...freshUser, wallet, invoiceEmail: freshUser.invoiceEmail,
+      effectiveInvoiceEmail: effectiveInvoiceEmail(freshUser) };
+  }),
+
+  // Save recovery is an authenticated GET only; no wallet creation or session writes.
+  invoiceEmailProfile: protectedProcedure.query(async ({ ctx }) => {
+    const user = await getUserById(ctx.user.id);
+    if (!user || user.id !== ctx.user.id) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "暫時無法確認會員資料" });
+    }
+    return { id: user.id, invoiceEmail: user.invoiceEmail,
+      effectiveInvoiceEmail: effectiveInvoiceEmail(user) };
   }),
 
   logout: publicProcedure.mutation(({ ctx }) => {
@@ -31,56 +49,39 @@ export const authRouter = router({
     return { success: true } as const;
   }),
 
-  // 判斷當前用戶是否需要填寫 email（LINE 登入後未設定 email）
-  needsEmail: protectedProcedure.query(({ ctx }) => {
-    const user = ctx.user;
+  // 發票寄送地址是非身份資料；不以 emailVerified 判斷能否寄送。
+  needsEmail: protectedProcedure.query(async ({ ctx }) => {
+    const user = await getUserById(ctx.user.id);
+    if (!user || user.id !== ctx.user.id) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "暫時無法確認會員資料" });
+    }
     const isLineUser = user.loginMethod === "line" || (!user.email && !!user.lineUserId);
-    const hasEmail = !!(user.email && user.email.trim());
-    return { needsEmail: isLineUser && !hasEmail };
+    return { needsEmail: isLineUser && !effectiveInvoiceEmail(user) };
   }),
 
-  // 直接更新 Email（兩次確認，不需驗證信）
+  // 保留舊輸入／回應 email alias，但只寫獨立 invoiceEmail；雙填不代表驗證。
   updateEmailDirect: protectedProcedure
-    .input(z.object({
-      email: z.string().email("請輸入有效的 Email 格式").max(320),
-      confirmEmail: z.string().email().max(320),
-    }))
+    .input(invoiceEmailPairInputSchema)
     .mutation(async ({ ctx, input }) => {
-      const email = input.email.trim().toLowerCase();
-      const confirmEmail = input.confirmEmail.trim().toLowerCase();
-      if (email !== confirmEmail) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "兩次輸入的 Email 不一致" });
+      try { return await saveInvoiceEmailPair(ctx.user.id, input, invoiceEmailStore); }
+      catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR",
+          message: error instanceof InvoiceEmailPersistenceError ? error.message : "發票寄送 Email 暫時無法確認儲存，請保留輸入並重新確認" });
       }
-      const db = await getDb();
-      if (db) {
-        const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-        if (existing.length > 0 && existing[0].id !== ctx.user.id) {
-          throw new TRPCError({ code: "CONFLICT", message: "此 Email 已被其他帳號使用" });
-        }
-      }
-      await updateUserProfile(ctx.user.id, { email, emailVerified: true });
-      return { success: true, email };
     }),
 
-  // LINE／Apple 新會員的常用 Email：僅作電子發票與重要通知聯絡資料，不寄送驗證信。
+  // 舊版初次設定相容入口：單欄只可作發票寄送資料，不寫身份或驗證狀態。
   updateInvoiceEmail: rateLimitedAuthProcedure
-    .input(z.object({ email: z.string().email("請輸入有效的 Email 格式").max(320) }))
+    .input(legacyInvoiceEmailInputSchema)
     .mutation(async ({ ctx, input }) => {
-      const email = input.email.trim().toLowerCase();
-      const db = await getDb();
-      if (db) {
-        const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
-        if (existing.length > 0 && existing[0].id !== ctx.user.id) {
-          throw new TRPCError({ code: "CONFLICT", message: "此 Email 已被其他帳號使用" });
-        }
+      try {
+        const saved = await saveLegacyInvoiceEmail(ctx.user.id, input, invoiceEmailStore);
+        // 舊回應欄位保留，但絕不把文字確認當 verified；identity 原值不變。
+        return { ...saved, emailVerified: ctx.user.emailVerified };
+      } catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR",
+          message: error instanceof InvoiceEmailPersistenceError ? error.message : "發票寄送 Email 暫時無法確認儲存，請保留輸入並重新確認" });
       }
-      await updateUserProfile(ctx.user.id, {
-        email,
-        emailVerified: false,
-        emailVerifyToken: null,
-        emailVerifyExpiry: null,
-      } as any);
-      return { success: true, email, emailVerified: false };
     }),
 
   // 更新 email（LINE 登入用戶首次設定 email）並自動寄送驗證信

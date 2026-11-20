@@ -14,7 +14,8 @@ import {
   Bell, Shield, MapPin, FileText, Copy, CheckCircle2,
   Crown, TrendingUp, Mail, ShieldCheck, AlertCircle, Send, Lock, Eye, EyeOff,
 } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { z } from "zod";
 import { toast } from "sonner";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
@@ -76,20 +77,6 @@ function BasicProfileTab() {
     catch { if (isCurrentWebSession(shareScope)) toast.error("無法複製，請長按或選取內容複製。"); }
     finally { setCopying(false); }
   };
-  // Email 直接更新（兩次確認）
-  const [showEmailEdit, setShowEmailEdit] = useState(false);
-  const [newEmail, setNewEmail] = useState("");
-  const [confirmEmail, setConfirmEmail] = useState("");
-  const updateEmailDirectMut = trpc.auth.updateEmailDirect.useMutation({
-    onSuccess: data => {
-      toast.success(`Email 已更新為 ${data.email}`);
-      utils.auth.me.invalidate();
-      setShowEmailEdit(false);
-      setNewEmail(""); setConfirmEmail("");
-    },
-    onError: (e: any) => toast.error(e.message),
-  });
-
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -138,60 +125,10 @@ function BasicProfileTab() {
           <CardDescription>更新您的個人資訊</CardDescription>
         </CardHeader>
         <CardContent>
+          <div className="max-w-md mb-4">
+            <InvoiceEmailEditor key={`${shareScope.epoch}:${shareScope.accountId ?? "guest"}`} user={user} />
+          </div>
           <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
-            <div>
-              <Label>{t("Email")}</Label>
-              {!showEmailEdit ? (
-                <div className="flex items-center gap-2 mt-1.5">
-                  <Input value={user?.email ?? "尚未設定"} disabled className="bg-muted flex-1" />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0 text-xs h-9 bg-background"
-                    onClick={() => { setNewEmail(user?.email ?? ""); setConfirmEmail(""); setShowEmailEdit(true); }}
-                  >
-                    修改
-                  </Button>
-                </div>
-              ) : (
-                <div className="mt-1.5 space-y-2">
-                  <Input
-                    type="email"
-                    placeholder="輸入新 Email"
-                    value={newEmail}
-                    onChange={e => setNewEmail(e.target.value)}
-                    autoFocus
-                  />
-                  <Input
-                    type="email"
-                    placeholder="再次輸入新 Email 以確認"
-                    value={confirmEmail}
-                    onChange={e => setConfirmEmail(e.target.value)}
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="flex-1"
-                      disabled={updateEmailDirectMut.isPending}
-                      onClick={() => updateEmailDirectMut.mutate({ email: newEmail, confirmEmail ,})}
-                    >
-                      {updateEmailDirectMut.isPending ? (<Loader2 className="h-3 w-3 animate-spin mr-1" /> ): null}
-                      確認更新
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => { setShowEmailEdit(false); setNewEmail(""); setConfirmEmail(""); }}
-                    >
-                      {t("取消")}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </div>
             <div>
               <Label>{t("姓名")} <span className="text-destructive">*</span></Label>
               <Input
@@ -344,6 +281,122 @@ function BasicProfileTab() {
       <LineBindingCard />
     </div>
   );
+}
+
+// 寄送 Email 專用 draft；外層依 actor/epoch key 重掛，與基本資料表單隔離。
+export function InvoiceEmailEditor({ user }: { user: ReturnType<typeof useAuth>["user"] }) {
+  const scope = useWHSession();
+  const utils = trpc.useUtils();
+  const mutation = trpc.auth.updateEmailDirect.useMutation({ retry: false });
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const lock = useRef(false);
+  const alive = useRef(false);
+  const lifecycle = useRef(0);
+  const draftRevision = useRef(0);
+  const attempt = useRef<{ email: string; revision: number } | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  useEffect(() => {
+    alive.current = true;
+    lifecycle.current += 1;
+    return () => { alive.current = false; lifecycle.current += 1; };
+  }, []);
+  const ready = !!user && user.id === scope.accountId && isCurrentWebSession(scope);
+  const validEmail = (value: string) => z.string().max(320).email().safeParse(value).success;
+  const current = (generation: number) => alive.current && lifecycle.current === generation
+    && isCurrentWebSession(scope) && user?.id === scope.accountId;
+
+  const readback = async (generation: number, dispatched: { email: string; revision: number }) => {
+    if (!current(generation)) return;
+    // Protected, uncached GET with zero write. Never fill another actor's cache.
+    const fresh = await utils.client.auth.invoiceEmailProfile.query();
+    if (!current(generation)) return;
+    if (!fresh || fresh.id !== scope.accountId || fresh.invoiceEmail !== dispatched.email
+        || fresh.effectiveInvoiceEmail !== dispatched.email) throw new Error("UNCONFIRMED");
+    if (draftRevision.current !== dispatched.revision || attempt.current !== dispatched) return;
+    utils.auth.me.setData(undefined, previous => previous?.id === scope.accountId
+      ? { ...previous, invoiceEmail: fresh.invoiceEmail, effectiveInvoiceEmail: fresh.effectiveInvoiceEmail }
+      : previous);
+    attempt.current = null;
+    setUnconfirmed(false); setNotice(""); setOpen(false); setEmail(""); setConfirmation("");
+    toast.success("發票寄送 Email 已更新");
+  };
+
+  const save = async () => {
+    if (lock.current || attempt.current || !ready || !alive.current) return;
+    const normalized = email.trim().toLowerCase();
+    const matching = confirmation.trim().toLowerCase();
+    if (!validEmail(normalized) || !validEmail(matching)) {
+      setNotice("請輸入有效的發票寄送 Email（最多 320 字元）"); return;
+    }
+    if (normalized !== matching) { setNotice("兩次輸入的 Email 不一致"); return; }
+    lock.current = true; // 同步取得，第一個 await 前阻擋同 tick 雙按。
+    const generation = lifecycle.current;
+    const dispatched = { email: normalized, revision: draftRevision.current };
+    attempt.current = dispatched; // Dispatched ambiguity never permits another POST.
+    setUnconfirmed(true);
+    setSaving(true); setNotice("");
+    try {
+      if (!current(generation)) return;
+      const result = await mutation.mutateAsync({ email: normalized, confirmEmail: matching });
+      if (!current(generation)) return;
+      if (!result.success || result.invoiceEmail !== normalized
+          || result.effectiveInvoiceEmail !== normalized) throw new Error("UNCONFIRMED");
+      await readback(generation, dispatched);
+    } catch {
+      if (current(generation) && draftRevision.current === dispatched.revision) {
+        setNotice("暫時無法確認更新結果，已保留輸入；請重新讀取確認，勿重複送出。");
+      }
+    } finally {
+      lock.current = false;
+      if (current(generation)) setSaving(false);
+    }
+  };
+  const recover = async () => {
+    if (lock.current || !attempt.current || !ready || !alive.current) return;
+    lock.current = true;
+    const generation = lifecycle.current;
+    const dispatched = attempt.current;
+    setSaving(true);
+    try { await readback(generation, dispatched); }
+    catch { if (current(generation)) setNotice("尚未確認更新結果，已保留輸入；請稍後重新讀取確認，勿重複送出。"); }
+    finally { lock.current = false; if (current(generation)) setSaving(false); }
+  };
+  // GET / late user updates do not replace an open or dirty draft.
+  return <div className="space-y-2">
+    <Label htmlFor="invoice-email-display">發票寄送 Email</Label>
+    <p className="text-xs text-muted-foreground">請填寫常用 Email，電子發票會寄到這裡。</p>
+    {!open ? <div className="flex items-center gap-2">
+      <Input id="invoice-email-display" value={user?.effectiveInvoiceEmail ?? "尚未設定"} disabled className="bg-muted flex-1" />
+      <Button type="button" variant="outline" size="sm" disabled={!ready} onClick={() => {
+        if (!ready || lock.current) return;
+        draftRevision.current += 1;
+        setEmail(user?.effectiveInvoiceEmail ?? ""); setConfirmation(""); setNotice(""); setOpen(true);
+      }}>修改</Button>
+    </div> : <div className="space-y-2">
+      <Label htmlFor="invoice-email-new">新發票寄送 Email</Label>
+      <Input id="invoice-email-new" type="email" value={email} autoFocus autoComplete="email" disabled={saving || unconfirmed}
+        onChange={event => { if (lock.current || attempt.current) return; draftRevision.current += 1; setEmail(event.target.value); }} />
+      <Label htmlFor="invoice-email-confirm">再次輸入以確認</Label>
+      <Input id="invoice-email-confirm" type="email" value={confirmation} autoComplete="off" disabled={saving || unconfirmed}
+        onChange={event => { if (lock.current || attempt.current) return; draftRevision.current += 1; setConfirmation(event.target.value); }} />
+      <div className="flex gap-2">
+        <Button type="button" size="sm" disabled={!ready || saving || unconfirmed} onClick={() => void save()}>
+          {saving && <Loader2 className="h-3 w-3 animate-spin mr-1" />}確認更新
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={saving || unconfirmed} onClick={() => {
+          if (lock.current || attempt.current) return;
+          draftRevision.current += 1; setOpen(false); setEmail(""); setConfirmation(""); setNotice("");
+        }}>取消</Button>
+        {unconfirmed && <Button type="button" variant="outline" size="sm" disabled={!ready || saving}
+          onClick={() => void recover()}>重新讀取確認</Button>}
+      </div>
+    </div>}
+    {notice && <p role="status" className="text-sm text-destructive">{notice}</p>}
+  </div>;
 }
 
 // ─── Notifications Tab ───

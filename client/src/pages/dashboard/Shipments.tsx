@@ -35,7 +35,7 @@ import { OperationFeedback } from "@/components/OperationFeedback";
 import { FeeSummary, FeeDocumentMeta, LogisticsInfo, ShipmentProofPanel, feeSummaryForShipment, wsFeeHtml, shipmentFeeDocument ,} from "@/lib/v402WS/components";
 import { useWSRead, useWSSession, safeOperationError, togglePageSelection, revalidateShipmentSelection, validRemoteRevision, newWSKey ,} from "@/lib/v402WS/state";
 import { isCurrentWebSession } from "@/lib/v402W0/session";
-import { createOperationController, saveOperationIndex, loadOperationIndex, clearOperationIndex ,} from "@/lib/operationFeedback";
+import { createOperationController, saveOperationIndex, loadLegacyOperationIndex, removeOperationIndex, type OperationResult, type SubmitState ,} from "@/lib/operationFeedback";
 import { customerFeeSummary } from "@shared/customerFeeSummary";
 import { formatShipmentInstant } from "@shared/shipmentFreshness";
 import type { ShipmentListSort } from "@shared/shipmentListQuery";
@@ -273,32 +273,55 @@ export function ShipmentsContent() {
 // ─── Create Shipment Wizard (Step-by-step) ───
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
+// The shared controller accepts several operation kinds; packing may open only
+// the single shipment proved by this authenticated original-key lookup.
+function originalCreatedShipmentId(result: OperationResult | null): number | null {
+  if (result?.state !== "confirmed" || result.resourceType !== "shipment" || !Array.isArray(result.resourceIds) || result.resourceIds.length !== 1) return null;
+  const id = result.resourceIds[0];
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false ,}: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean ;}) {
   const { t } = useLanguage();
   const billingCategoryLabel = useBillingCategoryLabel();
   const { user } = useAuth();
   const session = useWSSession();
+  const [, navigate] = useLocation();
+  const confirmedShipmentId = useRef<number | null>(null);
   const alive = useRef(true); const submitLock = useRef(false); const previewLock = useRef(false); const previewTurn = useRef(0);
   const current = () => alive.current && isCurrentWebSession(session);
   const attempt = useRef<ReturnType<typeof createOperationController> | null>(null);
   const [submitState, setSubmitState] = useState<|"not_sent" | "submitting" | "succeeded" | "rejected" | "unknown" | "checking">("not_sent");
+  const coldLock = useRef(true);
+  const [coldUnresolved, setColdUnresolved] = useState(false);
   const [indexNotice, setIndexNotice] = useState("");
-  useEffect(() => {
-    if (session.accountId === null) return;
-    const lookup = loadOperationIndex(session.accountId);
-    if (lookup?.kind !== "shipment_create") return;
+  useEffect(() => { alive.current = true; return () => { alive.current = false; previewTurn.current++; attempt.current?.invalidate(); }; }, [session.epoch]);
+  const restoreCreateIndex = (recovered: Exclude<ReturnType<typeof loadLegacyOperationIndex>, { state: "empty" }>) => {
+    coldLock.current = true;
+    const lookup = recovered.state === "found" ? recovered.lookup : recovered.reason === "expired" && recovered.lookups?.length === 1 ? recovered.lookups[0] : null;
+    if (!lookup) {
+      setColdUnresolved(true); setSubmitState("unknown");
+      setIndexNotice("原集運建立操作查詢紀錄暫時無法確認（索引無法讀取或有多筆原操作）。已保留唯讀鎖定，請聯絡客服確認原操作，勿重複建立。");
+      return;
+    }
     attempt.current = createOperationController(lookup, session, current);
     attempt.current.dispatch(); attempt.current.fail(); setSubmitState("unknown");
+    if (recovered.state === "unresolved") setIndexNotice("原集運建立操作查詢期限已過，仍保留原操作查詢與唯讀鎖定；期限不是未送出證明，勿重複建立。");
+  };
+  useEffect(() => {
+    attempt.current?.invalidate(); attempt.current = null; confirmedShipmentId.current = null;
+    coldLock.current = true; setColdUnresolved(false); setSubmitState("not_sent"); setIndexNotice("");
+    if (session.accountId === null) return;
+    const recovered = loadLegacyOperationIndex(session.accountId, "shipment_create");
+    if (recovered.state === "empty") { coldLock.current = false; return; }
+    restoreCreateIndex(recovered);
   }, [session.epoch]);
   const clearConfirmedIndex = () => {
-    if (session.accountId !== null && loadOperationIndex(session.accountId)?.key === attempt.current?.lookup.key) clearOperationIndex();
+    if (current() && session.accountId !== null && attempt.current && !removeOperationIndex(session.accountId, attempt.current.lookup)) setIndexNotice("原操作查詢紀錄未能清除；本次已確認建立，請查看本單，勿重複建立。");
   };
   const [confirmedPreview, setConfirmedPreview] = useState<{ signature: string; value: ReturnType<typeof previewMutation.mutateAsync> extends Promise<infer T> ? T : never ;} | null>(null);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; previewTurn.current++; attempt.current?.invalidate(); }; }, [session.epoch]);
-  const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
-    enabled: !!user,
-    staleTime: 60_000,
-  });
+  // Published auth.me helper output is delivery-only; it confers no identity verification.
+  const invoiceDeliveryEmail = user?.effectiveInvoiceEmail;
   const [step, setStep] = useState<WizardStep>(initialPackageIds.length > 0 ? "recipient" : "packages");
   const [selectedPkgIds, setSelectedPkgIds] = useState<number[]>(initialPackageIds);
   const [recipientData, setRecipientData] = useState({
@@ -361,10 +384,18 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = 0;
 
+  const validCompanyInvoice = () => {
+    const taxId = recipientData.taxId.trim(), title = recipientData.invoiceTitle.trim();
+    if (!taxId && !title) return true;
+    if (!/^[0-9]{8}$/.test(taxId)) { toast.error("公司統一編號須為 8 碼數字"); return false; }
+    if (!title) { toast.error("開立公司發票時，請填寫公司發票抬頭"); return false; }
+    return true;
+  };
   const goToPreview = async () => {
-    if (!current() || submitLock.current || submitState !== "not_sent" || previewLock.current) return;
+    if (!current() || coldLock.current || submitLock.current || submitState !== "not_sent" || previewLock.current) return;
     if (!recipientData.recipientName || !recipientData.phone || !recipientData.shippingAddress || !recipientData.idNumber) { toast.error("請填寫完整收件人資訊"); return; }
     if (!shipRemoteResult) { toast.error("派送費尚未確認，請補充完整地址或聯絡客服。"); return; }
+    if (!validCompanyInvoice()) return;
     previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null); setPreviewError(null);
     try {
       const services = Object.entries(selectedServices).filter(([, value]) => value.selected).map(([key]) => key);
@@ -376,23 +407,67 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     finally { previewLock.current = false; }
   };
   const handleSubmit = async () => {
-    if (!current() || submitLock.current || submitState !== "not_sent" || !confirmedPreview || confirmedPreview.signature !== previewSignature || !validRemoteRevision(confirmedPreview.value.remoteDelivery?.configRevision)) { if (current()) toast.error("資料已變更，請重新預覽並確認。"); return; }
-    const key = newWSKey(); attempt.current = createOperationController({ kind: "shipment_create", key }, session, current);
-    if (!attempt.current.dispatch()) return;
-    submitLock.current = true; setSubmitState("submitting");
-    if (session.accountId !== null && !saveOperationIndex(session.accountId, attempt.current.lookup)) setIndexNotice("本機查詢紀錄未能保存；若離開畫面，請先查看集運單紀錄，勿重複建立。");
+    if (!current() || coldLock.current || submitLock.current || submitState !== "not_sent" || (attempt.current && attempt.current.state !== "not_sent") || !confirmedPreview || confirmedPreview.signature !== previewSignature || signatureRef.current !== previewSignature || !validRemoteRevision(confirmedPreview.value.remoteDelivery?.configRevision)) { if (current()) toast.error("資料已變更，請重新預覽並確認。"); return; }
+    if (!validCompanyInvoice()) return;
+    if (session.accountId === null) return;
+    // Recheck storage before even generating a key. Another pending operation may
+    // have appeared while preview was open; it is not a failed local write.
+    const recovered = loadLegacyOperationIndex(session.accountId, "shipment_create");
+    const preparedLocally = attempt.current?.state === "not_sent" && recovered.state === "found" && JSON.stringify(recovered.lookup) === JSON.stringify(attempt.current.lookup);
+    if (recovered.state !== "empty" && !preparedLocally) { restoreCreateIndex(recovered); return; }
+    submitLock.current = true;
+    // Retry of a proven local not-sent preparation retains its key; never replace unknown identity.
+    const originalAttempt = attempt.current ?? createOperationController({ kind: "shipment_create", key: newWSKey() }, session, current);
+    attempt.current = originalAttempt;
+    const key = originalAttempt.lookup.key;
+    if (session.accountId === null || !saveOperationIndex(session.accountId, originalAttempt.lookup)) {
+      submitLock.current = false; setSubmitState("not_sent");
+      setIndexNotice("尚未送出：原操作查詢紀錄未能保存並讀回確認，未建立集運單。已保留填寫內容，請確認瀏覽器儲存功能後再手動送出。");
+      return;
+    }
+    if (!current() || attempt.current !== originalAttempt || !originalAttempt.dispatch()) { submitLock.current = false; return; }
+    setIndexNotice(""); setSubmitState("submitting");
     const services: Record<string, { selected: boolean; name: string; note: string }> = {};
     for (const [id, svc] of Object.entries(selectedServices)) if (svc.selected) services[id] = { ...svc, name: dynamicServiceItems.find(item => item.id === id)?.name ?? "附加服務" ,};
     try {
       const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin ,});
-      if (!current()) return;
-      attempt.current.success(Number.isSafeInteger(result.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo);
-      setSubmitState(attempt.current.state);
-      if (attempt.current.state === "succeeded") { clearConfirmedIndex(); toast.success("集運單已建立，費用與付款資格請查看本單紀錄。"); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); onClose(); }
-    } catch (error) { if (current()) { attempt.current.fail(); setSubmitState(attempt.current.state); if (isBillingModeConflict(error)) { setMixedDialog(true); setConfirmedPreview(null); } } }
+      if (!current() || attempt.current !== originalAttempt) return;
+      const validResult = Number.isSafeInteger(result?.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo.trim();
+      originalAttempt.success(validResult);
+      if (validResult) confirmedShipmentId.current = result.id;
+      setSubmitState(originalAttempt.state);
+      if (originalAttempt.state === "succeeded") { clearConfirmedIndex(); toast.success("集運單已建立，費用與付款資格請查看本單紀錄。"); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); }
+    } catch (error) { if (current() && attempt.current === originalAttempt) { originalAttempt.fail(); setSubmitState(originalAttempt.state); if (isBillingModeConflict(error)) { setMixedDialog(true); setConfirmedPreview(null); } } }
     finally { submitLock.current = false; }
   };
-  const confirmCreateResult = async () => { if (!current() || submitLock.current || !attempt.current) return; submitLock.current = true; setSubmitState("checking"); await attempt.current.confirm(input => utils.operationResults.get.fetch(input, { staleTime: 0, retry: false })); if (current()) { setSubmitState(attempt.current.state); if (attempt.current.state === "succeeded") { clearConfirmedIndex(); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate(); } } submitLock.current = false; };
+  const confirmCreateResult = async () => {
+    const originalAttempt = attempt.current;
+    if (!current() || submitLock.current || !originalAttempt || originalAttempt.lookup.kind !== "shipment_create" || originalAttempt.state !== "unknown") return;
+    submitLock.current = true; setSubmitState("checking");
+    try {
+      const result = await originalAttempt.confirm(async input => {
+        if (!current() || attempt.current !== originalAttempt) return { state: "unconfirmed" };
+        const receipt = await utils.operationResults.get.fetch(input, { staleTime: 0, retry: false });
+        if (!current() || attempt.current !== originalAttempt || originalCreatedShipmentId(receipt) === null) return { state: "unconfirmed" };
+        return receipt;
+      });
+      if (!current() || attempt.current !== originalAttempt) return;
+      const nextState = ((): SubmitState => originalAttempt.state)();
+      if (nextState === "succeeded") {
+        confirmedShipmentId.current = originalCreatedShipmentId(result);
+        clearConfirmedIndex(); void utils.shipments.list.invalidate(); void utils.packages.list.invalidate();
+      }
+      setSubmitState(nextState);
+    } finally { submitLock.current = false; }
+  };
+  const viewCreateRecord = async () => {
+    if (!current() || submitLock.current || !attempt.current) return;
+    if (attempt.current.state === "unknown") { await confirmCreateResult(); return; }
+    const id = confirmedShipmentId.current;
+    if (attempt.current.state !== "succeeded" || id === null || !Number.isSafeInteger(id) || id < 1) return;
+    try { navigate(`/dashboard/shipments?shipmentId=${id}`); onClose(); }
+    catch { if (current()) toast.info("集運單已建立，暫時無法開啟本單，請稍後再查看，勿重複建立。"); }
+  };
   const preview = confirmedPreview?.signature === previewSignature ? confirmedPreview.value : undefined;
   const packingPending = readPackingSnapshot(preview?.breakdown)?.pending === true;
   const finalPayable = preview?.totalCost != null ? Math.max(0, preview.totalCost - Math.floor(usePoints * (preview.pointsToCashRate ?? 1))) : 0;
@@ -438,16 +513,16 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   return (
     <div>
       <AlertDialog open={mixedDialog} onOpenChange={setMixedDialog}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>計費類型需確認</AlertDialogTitle><AlertDialogDescription>{BILLING_MODE_CONFLICT_MESSAGE}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogAction>我知道了</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
-      {/* Email Verification Warning */}
-      {user?.email && emailVerifyStatus && !emailVerifyStatus.emailVerified && (
+      {/* Invoice delivery default and identity verification are independent. */}
+      {user && (
         <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">
           <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">Email 尚未驗證</p>
-            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">電子發票將無法寄送至您的信箱，請先完成 Email 驗證。</p>
+            <p className="text-xs font-medium text-amber-800 dark:text-amber-300">發票寄送 Email</p>
+            <p className="text-xs text-amber-700 dark:text-amber-400 mt-0.5">{invoiceDeliveryEmail === undefined ? "暫時無法確認發票寄送 Email，請至個人資料確認。" : invoiceDeliveryEmail ? `新發票預設寄送至 ${invoiceDeliveryEmail}；請確認地址正確。` : "尚未設定發票寄送 Email，請至個人資料填寫並再次確認。"} 寄送地址確認不等於身份 Email 驗證，亦不代表本單已付款或已開票。</p>
           </div>
           <a href="/dashboard/profile" className="shrink-0 text-xs font-medium text-amber-700 dark:text-amber-300 underline underline-offset-2 hover:no-underline">
-            前往驗證
+            確認寄送資料
           </a>
         </div>
       )}
@@ -479,8 +554,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
       <div className="px-6 py-5">
         <RecoverableSection phase={packageRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={packageRead.hasConfirmedData} pending={packageRead.pending} failureKind={packageRead.failureKind} onRetryRead={packageRead.reload} resourceLabel="可集運包裹" resetKey={session.epoch}><span className="sr-only">可集運包裹已取得</span></RecoverableSection>
-        {submitState !== "not_sent" && (<OperationFeedback operationIdentity={attempt.current} state={submitState} onViewRecord={() => { void utils.shipments.list.invalidate(); }} onConfirmResult={confirmCreateResult} successLabel="集運單已建立，付款資格請查看本單紀錄。" />)}
+        {submitState !== "not_sent" && !coldUnresolved && (<OperationFeedback operationIdentity={attempt.current} state={submitState} pending={submitState === "submitting" || submitState === "checking"} onViewRecord={viewCreateRecord} onConfirmResult={confirmCreateResult} successLabel="集運單已建立，費用與付款資格請查看本單紀錄。" />)}
         {indexNotice && <p role="alert">{indexNotice}</p>}
+        <fieldset disabled={coldUnresolved || submitState !== "not_sent"} className="min-w-0 border-0 p-0 m-0" aria-label="集運建立資料">
         {/* Step 1: Select Packages */}
         {step === "packages" && (
           <div className="space-y-4">
@@ -1056,6 +1132,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             </div>
           </div>
         )}
+        </fieldset>
       </div>
     </div>
   );

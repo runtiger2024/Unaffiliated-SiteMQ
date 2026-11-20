@@ -513,7 +513,7 @@ export function AdminPackagesContent() {
                       <Button variant="ghost" size="icon" className="h-8 w-8" title="查看詳情" onClick={() => setViewItem(pkg)}>
                         <Eye className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8" title="編輯" onClick={() => openEdit(pkg)}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" title="編輯" aria-label={`編輯包裹 ${pkg.trackingNumber}`} onClick={() => openEdit(pkg)}>
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
@@ -1104,7 +1104,7 @@ export function AdminPackagesContent() {
               <ImageUpload value={editWarehouseImages} onChange={setEditWarehouseImages} maxFiles={5} />
             </div>
             {editItem && ["UNCLAIMED","PENDING_INFO","PENDING_REVIEW"].includes(editItem.status) && <ActiveClaimEditPanel key={editItem.id} packageId={editItem.id} onCompleted={()=>void listRead.reload()}/>}
-            {editItem && <ClaimActionPanel key={editItem.id} packageId={editItem.id} mode="assign" onCompleted={()=>void listRead.reload()}/>}
+            {editItem && <div className="space-y-3"><h3 className="font-medium">指派包裹給會員</h3><ClaimActionPanel key={editItem.id} packageId={editItem.id} mode="assign" onCompleted={()=>void listRead.reload()}/></div>}
             {editItem && <WarehouseExceptionPanel packageId={editItem.id} observedWarehouseId={selectedWarehouseId}/>}
 
             <DialogFooter className="flex justify-between sm:justify-between">

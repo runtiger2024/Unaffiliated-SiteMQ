@@ -1,6 +1,6 @@
 import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { getWebSession, isCurrentWebSession, registerWebSessionCleaner, type WebSession } from './v402W0/session';
-import { directReceiptLookupOnly, validDirectReceiptLookup, parseReceiptIndex, mergeReceiptIndex, removeReceiptIndex, encodeReceiptIndex, receiptSubject, type DirectReceiptLookup, type DirectReceiptKind, type IndexedOperationLookup } from './v402W0/receiptLookup';
+import { directReceiptLookupOnly, validDirectReceiptLookup, validIndexedLookup, indexedLookupOnly, sameIndexedLookup, parseReceiptIndex, mergeReceiptIndex, encodeReceiptIndex, receiptSubject, type ReceiptIndexEntry, type DirectReceiptLookup, type DirectReceiptKind, type IndexedOperationLookup } from './v402W0/receiptLookup';
 export { createDirectReceiptController, validDirectReceiptLookup, directReceiptLookupOnly } from './v402W0/receiptLookup';
 export type { DirectReceiptLookup, DirectReceiptKind, DirectReceiptResult, IndexedOperationLookup } from './v402W0/receiptLookup';
 export type FailureKind = 'unavailable' | 'unauthenticated' | 'forbidden' | 'not_found' | 'conflict' | 'invalid';
@@ -118,10 +118,57 @@ export function createRecoverableRead<T>(scope: WebSession, queryKey: string, is
 }
 export const OPERATION_INDEX_KEY = 'runpiggy_v402_operation_index';
 const TTL = 24 * 60 * 60 * 1000;
+export type LegacyOperationIndexRead =
+  | { state: 'found'; lookup: OperationLookup }
+  | { state: 'empty' }
+  | { state: 'unresolved'; reason: 'expired' | 'malformed' | 'unreadable' | 'multiple'; lookups?: OperationLookup[] };
+/** Storage maintenance never ages out an unknown write or erases another actor. */
+function durableIndexRows(raw: string | null): ReceiptIndexEntry[] {
+  if (raw === null) return [];
+  const envelope: unknown = JSON.parse(raw);
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) throw new Error('原操作索引無法讀取。');
+  const object = envelope as Record<string, unknown>;
+  if ('entries' in object && !Array.isArray(object.entries)) throw new Error('原操作索引無法讀取。');
+  const rows = Array.isArray(object.entries) ? object.entries : [object];
+  return rows.map(value => {
+    const row = value as ReceiptIndexEntry | null;
+    if (!row || !Number.isSafeInteger(row.accountId) || row.accountId < 1 || !Number.isFinite(row.expiresAt) || !validIndexedLookup(row.lookup)) throw new Error('原操作索引無法讀取。');
+    return { accountId: row.accountId, lookup: indexedLookupOnly(row.lookup), expiresAt: row.expiresAt };
+  });
+}
+/** Kind-specific recovery: no newest-row guess, TTL extension, key synthesis or write. */
+export function loadLegacyOperationIndex(accountId: number, kind: OperationKind, now = Date.now()): LegacyOperationIndexRead {
+  if (getWebSession().accountId !== accountId || !Number.isFinite(now)) return { state: 'unresolved', reason: 'unreadable' };
+  let raw: string | null;
+  try { raw = sessionStorage.getItem(OPERATION_INDEX_KEY); } catch { return { state: 'unresolved', reason: 'unreadable' }; }
+  let rows: ReceiptIndexEntry[];
+  try { rows = durableIndexRows(raw); } catch { return { state: 'unresolved', reason: 'malformed' }; }
+  const candidates = rows.filter(row => row.accountId === accountId && validOperationLookup(row.lookup) && row.lookup.kind === kind);
+  const unique = candidates.filter((row, index) => candidates.findIndex(other => sameIndexedLookup(row.lookup, other.lookup)) === index);
+  if (!unique.length) return { state: 'empty' };
+  const lookups = unique.map(row => operationLookupOnly(row.lookup as OperationLookup));
+  if (unique.length > 1) return { state: 'unresolved', reason: 'multiple', lookups };
+  if (candidates.some(row => row.expiresAt > now + TTL)) return { state: 'unresolved', reason: 'malformed', lookups };
+  if (candidates.some(row => row.expiresAt <= now)) return { state: 'unresolved', reason: 'expired', lookups };
+  return { state: 'found', lookup: lookups[0] };
+}
 /** Safe lookup indexes only; no payload, photos, credentials or business success claim. */
 export function saveOperationIndex(accountId: number, lookup: IndexedOperationLookup, now = Date.now()) {
   if (getWebSession().accountId !== accountId || !(validOperationLookup(lookup) || validDirectReceiptLookup(lookup)) || !Number.isFinite(now)) return false;
-  try { const rows = mergeReceiptIndex(parseReceiptIndex(sessionStorage.getItem(OPERATION_INDEX_KEY), accountId, now), accountId, lookup, now); if (!rows) return false; sessionStorage.setItem(OPERATION_INDEX_KEY, encodeReceiptIndex(rows)); return true; } catch { return false; }
+  const scope = getWebSession();
+  try {
+    const before = durableIndexRows(sessionStorage.getItem(OPERATION_INDEX_KEY));
+    const own = before.filter(row => row.accountId === accountId), others = before.filter(row => row.accountId !== accountId);
+    // A pending shipment create has no replaceable subject yet: a second key is unsafe.
+    if (lookup.kind === 'shipment_create' && own.some(row => row.lookup.kind === lookup.kind && !sameIndexedLookup(row.lookup, lookup))) return false;
+    const merged = mergeReceiptIndex(own, accountId, lookup, now);
+    if (!merged) return false;
+    const encoded = encodeReceiptIndex([...others, ...merged]);
+    if (!isCurrentWebSession(scope)) return false;
+    sessionStorage.setItem(OPERATION_INDEX_KEY, encoded);
+    // A silent/no-op/quota-backed adapter is not durable preparation evidence.
+    return isCurrentWebSession(scope) && sessionStorage.getItem(OPERATION_INDEX_KEY) === encoded;
+  } catch { return false; }
 }
 export function loadOperationIndex(accountId: number, now = Date.now()): OperationLookup | null {
   if (getWebSession().accountId !== accountId || !Number.isFinite(now)) return null;
@@ -140,9 +187,10 @@ export function loadDirectReceiptIndex(accountId: number, kind: DirectReceiptKin
 export function removeOperationIndex(accountId: number, lookup: IndexedOperationLookup, now = Date.now()): boolean {
   if (getWebSession().accountId !== accountId || !Number.isFinite(now)) return false;
   try {
-    const rows = parseReceiptIndex(sessionStorage.getItem(OPERATION_INDEX_KEY), accountId, now);
-    sessionStorage.setItem(OPERATION_INDEX_KEY, encodeReceiptIndex(removeReceiptIndex(rows, lookup)));
-    return true;
+    const rows = durableIndexRows(sessionStorage.getItem(OPERATION_INDEX_KEY));
+    const encoded = encodeReceiptIndex(rows.filter(row => row.accountId !== accountId || !sameIndexedLookup(row.lookup, lookup)));
+    sessionStorage.setItem(OPERATION_INDEX_KEY, encoded);
+    return sessionStorage.getItem(OPERATION_INDEX_KEY) === encoded;
   } catch { return false; }
 }
 export function clearDirectReceiptIndex(accountId: number, lookup: DirectReceiptLookup, now = Date.now()): boolean {

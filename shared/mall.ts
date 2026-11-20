@@ -145,17 +145,38 @@ export const paginationSchema = z.object({ page: z.number().int().min(1).max(100
 const idsSchema = z.array(idSchema).min(1).max(100).refine(v => new Set(v).size === v.length, "項目不可重複");
 const reasonSchema = z.string().trim().min(1).max(2000);
 export const expectedCartLineSchema = z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema, selected: z.boolean(), updatedAt: z.string().datetime({ offset: true }) }).strict();
+export const cartOperationKinds = ["mall_cart_add", "mall_cart_update", "mall_cart_remove"] as const;
+export type MallCartOperationKind = typeof cartOperationKinds[number];
+export const cartOperationKeySchema = z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/);
+export const cartOperationIdentitySchema = z.object({ actorId: idSchema, action: z.literal("COMMITTED"), kind: z.enum(cartOperationKinds), subjectId: idSchema, key: cartOperationKeySchema }).strict().refine(v => cartKeySubject(v.kind, v.key) === v.subjectId, "原購物車操作識別不一致");
+export type MallCartOperationIdentity = z.infer<typeof cartOperationIdentitySchema>;
+export interface MallCartOperationReceipt extends MallCartOperationIdentity { state: "confirmed"; resourceType: "mall_cart"; resourceIds: number[]; confirmedAt: string }
+export function cartKeySubject(kind: MallCartOperationKind, key: string): number | null {
+  const action = kind === "mall_cart_add" ? "add" : kind === "mall_cart_update" ? "update" : kind === "mall_cart_remove" ? "remove" : null;
+  const match = action && new RegExp(`^v414_${action}_([1-9]\\d*)_[A-Za-z0-9_-]+$`).exec(key);
+  const id = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(id) && id > 0 && id <= 2147483647 ? id : null;
+}
+/** Business evidence is the exact original operation, never the latest cart contents. */
+export function matchesCartOperationReceipt(value: unknown, expected: MallCartOperationIdentity): value is MallCartOperationReceipt {
+  if (!cartOperationIdentitySchema.safeParse(expected).success || !value || typeof value !== "object") return false;
+  const r = value as MallCartOperationReceipt;
+  return r.state === "confirmed" && r.resourceType === "mall_cart" && r.actorId === expected.actorId && r.action === expected.action && r.kind === expected.kind && r.subjectId === expected.subjectId && r.key === expected.key &&
+    Array.isArray(r.resourceIds) && r.resourceIds.length === 1 && Number.isSafeInteger(r.resourceIds[0]) && r.resourceIds[0] > 0 && r.resourceIds[0] <= 2147483647 && (r.kind === "mall_cart_add" || r.resourceIds[0] === r.subjectId) &&
+    typeof r.confirmedAt === "string" && /^\d{4}-.*(?:Z|[+-]\d{2}:\d{2})$/.test(r.confirmedAt) && Number.isFinite(Date.parse(r.confirmedAt));
+}
 export const cartUnavailableCodes = ["MALL_DISABLED", "PRODUCT_INACTIVE", "SKU_INACTIVE", "WAREHOUSE_UNAVAILABLE", "INSUFFICIENT_QUANTITY"] as const;
 export type MallCartUnavailableCode = typeof cartUnavailableCodes[number];
 export const mallInputs = {
   wishlist: wishlistInputs.list, wishlistEntry: wishlistInputs.entry,
   saveWishlist: wishlistInputs.save, updateWishlist: wishlistInputs.update, removeWishlist: wishlistInputs.remove,
   config: z.void(), listProducts: paginationSchema.extend({ search: optionalText(100), saleMode: saleModeSchema.optional(), sort: catalogSortSchema.optional() }).optional(), product: z.object({ id: idSchema }).strict(), cart: z.object({ cartItemIds: idsSchema }).strict().optional(),
-  addCart: z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema }).strict(),
-  updateCart: z.object({ id: idSchema, skuId: idSchema.optional(), quantity: quantitySchema.optional(), deliveryMode: deliveryModeSchema.optional(), selected: z.boolean().optional(), expectedLine: expectedCartLineSchema.optional() }).strict().superRefine((v, ctx) => {
+  addCart: z.object({ skuId: idSchema, quantity: quantitySchema, deliveryMode: deliveryModeSchema, operationKey: cartOperationKeySchema.optional() }).strict().refine(v => !v.operationKey || cartKeySubject("mall_cart_add", v.operationKey) === v.skuId, "原購物車操作識別不一致"),
+  updateCart: z.object({ id: idSchema, skuId: idSchema.optional(), quantity: quantitySchema.optional(), deliveryMode: deliveryModeSchema.optional(), selected: z.boolean().optional(), expectedLine: expectedCartLineSchema.optional(), operationKey: cartOperationKeySchema.optional() }).strict().superRefine((v, ctx) => {
     if (v.skuId !== undefined && !v.expectedLine) ctx.addIssue({ code: "custom", path: ["expectedLine"], message: "請重新讀取購物車後再更換規格" });
     if (v.skuId === undefined && v.quantity === undefined && v.deliveryMode === undefined && v.selected === undefined) ctx.addIssue({ code: "custom", message: "請提供要更新的項目" });
-  }), removeCart: z.object({ ids: idsSchema }).strict(),
+    if (v.operationKey && cartKeySubject("mall_cart_update", v.operationKey) !== v.id) ctx.addIssue({ code: "custom", path: ["operationKey"], message: "原購物車操作識別不一致" });
+  }), removeCart: z.object({ ids: idsSchema, operationKey: cartOperationKeySchema.optional() }).strict().refine(v => !v.operationKey || v.ids.length === 1 && cartKeySubject("mall_cart_remove", v.operationKey) === v.ids[0], "有識別的移除操作須限原單一品項"),
   checkout: z.object({ cartItemIds: idsSchema, idempotencyKey: z.string().min(8).max(128).regex(/^[A-Za-z0-9_-]+$/), recipient: recipientSchema.nullable().optional(), priceConfirmation: priceConfirmationSchema.optional(), invoice: invoiceSchema, customerNote: optionalText(2000) }).strict(),
   orders: paginationSchema.optional(), order: z.object({ id: idSchema }).strict(), paymentInfo: z.object({ orderId: idSchema }).strict(),
   submitPaymentProof: z.object({ orderId: idSchema, paymentId: idSchema.optional(), proofUrl: httpsUrlSchema, bankLastFive: z.string().regex(/^\d{5}$/).optional(), note: optionalText(2000), submissionKey: proofKeySchema.optional(), expectedOrderRevision: idSchema.optional(), expectedProofEventId: idSchema.nullable().optional() }).strict(),
@@ -183,7 +204,7 @@ export interface MallProductDTO { id: number; name: string; description: string;
 export interface MallAdminProductDTO extends Omit<MallProductDTO, "skus"> { skus: MallAdminSkuDTO[]; revision: number }
 export interface Paginated<T> { items: T[]; total: number; page: number; limit: number; hasMore: boolean }
 export interface MallCartItemDTO { id: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; selected: boolean; product: MallProductDTO; sku: MallSkuDTO; warehouse: PublicWarehouse; currentPrice: TWDAmount; lineTotal: TWDAmount; available: boolean; unavailableReason: string | null; unavailableCodes?: MallCartUnavailableCode[]; updatedAt: string }
-export interface MallCartDTO { items: MallCartItemDTO[]; subtotal: TWDAmount; currency: "TWD"; priceConfirmationToken?: string | null; priceConfirmationExpiresAt?: string | null }
+export interface MallCartDTO { items: MallCartItemDTO[]; subtotal: TWDAmount; currency: "TWD"; priceConfirmationToken?: string | null; priceConfirmationExpiresAt?: string | null; operation?: MallCartOperationReceipt }
 export interface MallCheckoutDTO { orderId: number; orderNo: string; amount: TWDAmount; currency: "TWD" }
 export interface MallOrderItemSnapshot { productName: string; skuCode: string; color: string; size: string; style: string; imageUrl: string | null; warehousePrice: TWDAmount; directPrice: TWDAmount; unitPrice: TWDAmount; currency: "TWD"; warehouse: WarehouseSnapshot; recipient: RecipientSnapshot | null; member?: MallMemberSnapshot | null; warehousePricing?: MallPriceDTO | null; directPricing?: MallPriceDTO | null; pricing?: MallPriceDTO | null; invoice: InvoiceSnapshot }
 export interface MallOrderItemDTO { id: number; orderId: number; groupId: number; productId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode; saleMode: SaleMode; warehouseId: number; leadTimeDays: number | null; batchKey: string; unitPrice: TWDAmount; lineTotal: TWDAmount; snapshot: MallOrderItemSnapshot; reservationReleasedAt: string | null; fulfilledAt: string | null; receivedBackAt: string | null; restockedAt: string | null; packageId: number | null; trackingNumber?: string | null; carrier?: string | null; progress?: MallItemProgressDTO | null; revision?: number | null }

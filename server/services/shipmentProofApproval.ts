@@ -9,6 +9,7 @@ import { updateShipmentLocked } from "./shipmentLifecycle";
 import { assertSeaSettlementReady } from "./seaExpressSettlement";
 import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, currentProofEvent, proofConflict } from "./paymentProofHistory";
 import type { ShipmentProofInput } from "./shipmentPaymentProof";
+import { readProofFinancialRows, shipmentProofEligibility } from "./v414ProofEligibility";
 export async function approveShipmentProof(input: ShipmentProofInput, actor: {role:"STAFF";id:number;userId:number}) {
   const sea = await approveSeaExpressShipment(input.id, actor, input.expectedRevision, input);
   if (sea.handled) return { success:true as const, id:input.id, operation:paymentOperation(sea.value.replayed ? "REPLAYED" : "APPLIED") };
@@ -28,6 +29,8 @@ export async function approveShipmentProof(input: ShipmentProofInput, actor: {ro
     const attempt = checkProofAttempt(history,input.operationKey ?? "",{type:"APPROVED",id:input.id,expectedRevision:input.expectedRevision,expectedProofEventId:input.expectedProofEventId},actor.id,shipment.revision,input.expectedRevision,input.expectedProofEventId);
     if (attempt.prior) return {success:true as const,id:input.id,revision:shipment.revision,proofEventId:currentProofEvent(history)?.id ?? null,operation:paymentOperation("REPLAYED")};
     if (shipment.status !== "AWAITING_REVIEW" || !shipment.paymentProof || shipment.paymentMethod !== "TRANSFER" || shipment.completedAt || shipment.invoiceNumber || shipment.invoiceStatus || invoiceRows.length || p && (p.status !== "pending" || p.refundAmount) || transfers.some(t => !["pending","reviewing"].includes(t.status))) proofConflict();
+    const financial = await readProofFinancialRows(tx, shipment, true);
+    if (!shipmentProofEligibility(shipment, financial, history, "REVIEW_STARTED").allowed) proofConflict();
     await captureLegacyProof(tx,scope,history,shipment.paymentProof,shipment.paymentProofUploadedAt);
     const now = new Date();
     if (p) await tx.update(payments).set({status:"paid",paymentDate:now,updatedAt:now}).where(and(eq(payments.id,p.id),eq(payments.status,"pending")));

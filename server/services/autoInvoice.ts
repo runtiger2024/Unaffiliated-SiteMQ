@@ -22,6 +22,7 @@ import { issueInvoice, isAmegoSuccess } from "./amego";
 import { logger } from "../utils/logger";
 import { isV398SeaExpressSnapshot } from "./seaExpressSettlement";
 import { issueV398SeaInvoice } from "./v398Invoice";
+import { effectiveInvoiceEmail } from "./v414InvoiceEmail";
 
 // ─── 解析布林設定值（處理 PostgreSQL JSON 欄位返回 boolean 或 string 的情況）───
 function parseBool(val: unknown): boolean {
@@ -90,7 +91,7 @@ export async function autoIssueTopupInvoice(opts: {
     // 優先使用本次申請填寫的統編/抬頭，其次使用會員預設值
     const taxId = opts.overrideTaxId || user.defaultTaxId || "";
     const invoiceTitle = opts.overrideInvoiceTitle || user.defaultInvoiceTitle || user.name || "消費者";
-    const buyerEmail = user.email || "";
+    const buyerEmail = effectiveInvoiceEmail(user) || "";
 
     const buyerIdentifier = taxId || "0000000000";
     const buyerName = invoiceTitle;
@@ -216,7 +217,7 @@ export async function autoIssueShipmentInvoice(opts: {
         // Replay/retry keeps the original persisted buyer/carrier payload.
         ...(existing ? {} : {
           buyerIdentifier: taxId || "0000000000", buyerName: invoiceTitle,
-          buyerEmail: user.email || undefined,
+          buyerEmail: effectiveInvoiceEmail(user) || undefined,
           carrierType: hasTaxId || config.carrierType === "0" ? undefined : config.carrierType,
         }),
       }, { role: "MEMBER", id: opts.userId });
@@ -240,7 +241,7 @@ export async function autoIssueShipmentInvoice(opts: {
     const shipmentInvoiceTitle = typeof shipment?.invoiceTitle === "string" ? shipment.invoiceTitle.trim() : "";
     const taxId = opts.overrideTaxId || shipmentTaxId || user.defaultTaxId || "";
     const invoiceTitle = opts.overrideInvoiceTitle || shipmentInvoiceTitle || user.defaultInvoiceTitle || user.name || "消費者";
-    const buyerEmail = user.email || "";
+    const buyerEmail = effectiveInvoiceEmail(user) || "";
 
     const buyerIdentifier = taxId || "0000000000";
     const buyerName = invoiceTitle;

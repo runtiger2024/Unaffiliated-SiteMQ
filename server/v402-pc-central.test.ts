@@ -65,6 +65,12 @@ class MemoryTx {
     if (!condition) return true;
     const query = dialect.sqlToQuery(condition);
     const expression = query.sql.startsWith("(") && query.sql.endsWith(")") ? query.sql.slice(1, -1) : query.sql;
+    // Exact readProofFinancialRows predicate only; '_' is one SQL LIKE character,
+    // not a literal underscore. Do not generalize this to arbitrary OR/LIKE SQL.
+    if (expression === '"shipment_status_events"."shipmentId" = $1 and ("shipment_status_events"."action" = $2 or "shipment_status_events"."dedupeKey" like $3)') {
+      if (query.params.length !== 3 || query.params[1] !== "SEA_FINANCIAL_INTENT" || query.params[2] !== "sea_fin_%") throw new Error("UNSUPPORTED_PROOF_INTENT_SQL");
+      return normalize(row.shipmentId) === normalize(query.params[0]) && (row.action === query.params[1] || typeof row.dedupeKey === "string" && /^sea[\s\S]fin[\s\S][\s\S]*$/.test(row.dedupeKey));
+    }
     const clauses = expression.split(/\s+and\s+/i);
     return clauses.every(raw => {
       const clause = raw.trim();
@@ -148,7 +154,7 @@ let memory: MemoryTx;
 let settings: Record<string, unknown>;
 const root = router({ shipments: shipmentsRouter, admin: router({ shipments: adminShipmentsRouter }) });
 function caller(admin = false, memberId = 10) {
-  const ctx = { user: { id: admin ? 90 : memberId, role: admin ? "admin" : "user", email: "qa@example.invalid" } as TrpcContext["user"], req: { headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext;
+  const ctx = { user: { id: admin ? 90 : memberId, openId: `offline:${admin ? 90 : memberId}`, role: admin ? "admin" : "user", isActive: true, email: "qa@example.invalid", invoiceEmail: null } as TrpcContext["user"], req: { headers: {} } as TrpcContext["req"], res: {} as TrpcContext["res"] } satisfies TrpcContext;
   return root.createCaller(ctx);
 }
 beforeEach(()=>{
@@ -166,10 +172,12 @@ import ts from "typescript";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { TRPCError } from "@trpc/server";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import * as delivery from "./services/v402CentralDelivery";
 import * as centralProof from "./services/v402CentralProof";
 import * as invoiceProjection from "../shared/invoiceReview";
+import * as operationRejection from "./services/v414OperationRejection";
+import * as invoiceEmail from "./services/v414InvoiceEmail";
 import { remoteSettingsRevision } from "./services/remoteDeliverySettings";
 import { normalizeRateConfig } from "./services/pricing";
 import { calculateConfirmedSeaSettlement, createSeaSettlementContext } from "./services/seaExpressSettlement";
@@ -177,15 +185,16 @@ import { proofPayloadHash } from "./services/paymentProofHistory";
 import { shipmentCompletionInputSchema } from "../shared/shipmentCompletion";
 import { seaPackingReplayFields } from "../shared/seaExpressPacking";
 vi.mock("/home/ubuntu/piggy-code-review/server/storage",()=>({storagePut:mocks.storage,toCloudinaryPublicId:(key:string)=>key.replace(/\.[^/.]+$/,"")}));
-function loadApp(member: unknown = {id:10,role:"user",isActive:true,openId:"offline:10"}) {
+function loadApp(member: unknown = {id:10,role:"user",isActive:true,openId:"offline:10",email:"qa@example.invalid",invoiceEmail:null}) {
  const module={exports:{} as any};
  const imports:Record<string,unknown>={
   express:{Router},"@trpc/server":{TRPCError},"../shared/shipmentCompletion":{shipmentCompletionInputSchema},"../shared/seaExpressPacking":{seaPackingReplayFields},
-  "./_core/sdk":{sdk:{authenticateRequest:async()=>member}},"./_core/appJwt":{verifyAppAccessToken:mocks.fail},"./db":mocks.db,
+  "./_core/sdk":{sdk:{authenticateRequest:async()=>member}},"./_core/appJwt":{verifyAppAccessToken:mocks.fail},"./db":{...mocks.db,appProfileStore:{update:mocks.fail}},
   "./routers/shipments":{shipmentsRouter},"./routers/notifications":{},"./routers/onboarding":{},"./routers/operationResults":{},"./routers/recipients":{},"./routers/wallet":{},"./routers/packages":{},
   "./services/notificationChannels":{},nanoid:{nanoid:mocks.fail},"./linePush":{sendLinePush:mocks.provider},"./services/appPaymentHandoff":{},"./storage":{storagePut:mocks.storage},
   "./services/clientFeatureFlags":{getClientPaymentFeatureFlags:async()=>({walletEnabled:false,ecpayEnabled:false,newebpayEnabled:false,sinopacEnabled:false})},
   "./services/companyInvoice":{normalizeCompanyInvoiceDetails:()=>({taxId:"",invoiceTitle:""})},"./services/appPackageUpdateInput":{},"../shared/invoiceReview":invoiceProjection,"./services/v402CentralProof":centralProof,
+  "./services/v414OperationRejection":operationRejection,"./services/v414InvoiceEmail":invoiceEmail,"zod":{ZodError},
  };
  const code=ts.transpileModule(readFileSync("/home/ubuntu/piggy-code-review/server/appApiRoute.ts","utf8"),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText;
  runInNewContext(code,{module,exports:module.exports,console,URL,Date,Set,Map,Number,Buffer,Error,require:(name:string)=>{if(!Object.hasOwn(imports,name))throw Error("PC_UNMOCKED_IMPORT:"+name);return imports[name];}});

@@ -6,7 +6,8 @@ import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
 import * as proof from "../shared/paymentProof";
-import { mallInputs, mallAdminInputs, wishlistInputs } from "../shared/mall";
+import * as mallShared from "../shared/mall";
+import { mallAdminInputs, wishlistInputs } from "../shared/mall";
 import * as history from "./services/paymentProofHistory";
 import * as guidance from '../shared/shipmentCustomerGuidance';
 import * as schema from "../drizzle/schema";
@@ -49,7 +50,9 @@ function fixture() {
     '../../db/content':inert,'../../linePush':inert,'../../services/email':inert,'../../storage':inert,'../../services/autoInvoice':inert,'../../services/amego':inert,'../../utils/logger':inert,'./shared':{DEFAULT_DISCLAIMER_CLAUSES:[],FURNITURE_STATUS_LABELS:{},SHIPMENT_STATUS_MESSAGES:{},SHIPMENT_STATUS_LABELS:{}},
   }).adminRouter;
   const wish=vi.fn(async()=>null);
-  const mall=load('server/routers/mall.ts',{'../_core/trpc':core,'../../shared/mall':{mallInputs},'../../shared/warehouse':inert,'drizzle-orm':orm,'../../drizzle/schema':schema,'../services/mallCore':inert,'../services/mallQueries':inert,'../services/mallCommerce':inert,'../services/mallPayments':inert,'../services/mallReturns':inert,'../services/mallProcurementPolicy':inert,'../services/mallWishlist':{wishlistInputs,getWishlistEntry:wish},zod:{z},'../../shared/paymentProof':proof,'../services/paymentProofReceipt':{paymentProofReceipt:receipt}}).mallRouter;
+  // Actual pure receipt helpers: no connection/transaction opener; unknown imports remain denied.
+  const cartReceipt=load('server/services/v414CartOperationReceipt.ts',{'node:crypto':require('node:crypto'),'drizzle-orm':orm,'@trpc/server':require('@trpc/server'),'../../drizzle/schema':schema,'../../shared/mall':mallShared});
+  const mall=load('server/routers/mall.ts',{'../_core/trpc':core,'../../shared/mall':mallShared,'../../shared/warehouse':inert,'drizzle-orm':orm,'../../drizzle/schema':schema,'../services/mallCore':inert,'../services/mallQueries':inert,'../services/mallCommerce':inert,'../services/mallPayments':inert,'../services/mallReturns':inert,'../services/mallProcurementPolicy':inert,'../services/mallWishlist':{wishlistInputs,getWishlistEntry:wish},zod:{z},'../../shared/paymentProof':proof,'../services/paymentProofReceipt':{paymentProofReceipt:receipt},'../services/v414CartOperationReceipt':cartReceipt}).mallRouter;
   // Unrelated read service is mount-only here; any invocation must still fail closed.
   const mallAdmin=load('server/routers/mallAdmin.ts',{'../_core/trpc':core,'../../shared/mall':{mallAdminInputs},'../services/mallCore':inert,'../services/mallQueries':inert,'../services/mallCommerce':inert,'../services/mallPayments':inert,'../services/mallFulfillment':inert,'../services/mallReturns':inert,'../services/mallProcurementPolicy':inert,'../services/mallInvoice':inert,'./mallProductAdmin':{mallProductAdminProcedures:{}},'../services/mallPricing':inert,'../services/mallProcurementProgress':inert,'../services/mallItemProgressResult':{itemProgressResult:fail},zod:{z},'../../shared/paymentProof':proof,'../services/paymentProofReceipt':{paymentProofReceipt:receipt}}).mallAdminRouter;
   const root=core.router({admin,mall,mallAdmin});

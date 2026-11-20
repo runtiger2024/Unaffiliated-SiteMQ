@@ -64,6 +64,7 @@ import { paymentProofReceipt } from "../../services/paymentProofReceipt";
 import { approveShipmentProof } from "../../services/shipmentProofApproval";
 import { listAdminShipments } from "../../services/adminShipmentWaiting";
 import { shipmentPublicReasonCodes } from "../../../shared/shipmentCustomerGuidance";
+import { adjustShipmentPriceLocked, assertPriceSurvivesReal } from "../../services/v414ShipmentPriceAdjustment";
 
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
@@ -227,8 +228,9 @@ export const shipmentsRouter = router({
         input.totalCost !== undefined &&
         shipmentBefore &&
         Number(shipmentBefore.totalCost) !== input.totalCost;
-      if (feeChanged && shipmentBefore && !shipmentBefore.originalFee) {
-        updateData.originalFee = Number(shipmentBefore.totalCost || 0);
+      if (feeChanged) {
+        assertPriceSurvivesReal(input.totalCost);
+        if (!input.feeAdjustNote?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "請填寫費用調整原因" });
       }
 
       const shipment = shipmentBefore;
@@ -239,41 +241,19 @@ export const shipmentsRouter = router({
         updateData.paymentProofUploadedAt = null;
       }
       const write = await withTransaction(async (tx: ShipmentTx) => {
-        const result = await updateShipmentLocked(tx, id, updateData, {
+        const writer = input.totalCost !== undefined ? adjustShipmentPriceLocked : updateShipmentLocked;
+        const result = await writer(tx, id, updateData, {
           expectedRevision: expectedRevision ?? shipmentBefore.revision,
           expectedStatus: shipmentBefore.status,
           actorUserId: ctx.user.id, source: "admin_update",
+          ...(feeChanged ? { actorEmail: ctx.user.email ?? "" } : {}),
           reason: input.returnReason || input.adminNote || null, publicReasonCode,
         });
         return result;
       });
 
-      if (feeChanged && shipmentBefore) {
-        const oldFee = Number(shipmentBefore.totalCost || 0);
-        const newFee = input.totalCost!;
-        const noteText = input.feeAdjustNote ? `（備註：${input.feeAdjustNote}）` : "";
-        await createNotification({
-          userId: shipmentBefore.userId,
-          title: "集運單費用已調整",
-          message: `您的集運單 ${shipmentBefore.shipmentNo} 費用已由 NT$${oldFee.toLocaleString()} 調整為 NT$${newFee.toLocaleString()}${noteText}`,
-          type: "SHIPMENT",
-          link: `/dashboard/shipments?shipmentId=${shipmentBefore.id}`,
-          lineEvent: "fee_adjusted",
-          lineMessage: `【小跑豬家具專線】集運單費用調整通知\n\n集運單：${shipmentBefore.shipmentNo}\n原始費用：NT$${oldFee.toLocaleString()}\n調整後費用：NT$${newFee.toLocaleString()}${noteText}\n\n請登入系統查看詳情。`,
-        });
-        await createActivityLog({
-          action: "ADJUST_SHIPMENT_FEE",
-          targetId: String(id),
-          details: JSON.stringify({
-            shipmentNo: shipmentBefore.shipmentNo,
-            oldFee,
-            newFee,
-            note: input.feeAdjustNote,
-          }),
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
-      }
+      // Fee history/audit/site notification + LINE outbox are already persisted
+      // with both monetary rows. No provider IO or duplicate fee writes here.
 
       // When admin cancels a shipment, release packages back to RECEIVED
       if (input.status === "CANCELLED" && shipment) {
@@ -409,7 +389,9 @@ export const shipmentsRouter = router({
         }
       }
 
-      await createActivityLog({
+      // A real fee adjustment already includes its authoritative audit inside
+      // the monetary transaction. Do not add a fallible duplicate after commit.
+      if (!feeChanged) await createActivityLog({
         action: "UPDATE_SHIPMENT_STATUS",
         targetId: String(id),
         details: JSON.stringify(input),

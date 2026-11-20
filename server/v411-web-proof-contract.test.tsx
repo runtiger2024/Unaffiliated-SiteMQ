@@ -84,6 +84,11 @@ class MemoryTx {
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
     const query = dialect.sqlToQuery(condition);
+    // Exact new production intent predicate; all other unsupported SQL still fails closed.
+    if (query.sql === '("shipment_status_events"."shipmentId" = $1 and ("shipment_status_events"."action" = $2 or "shipment_status_events"."dedupeKey" like $3))') {
+      if (query.params.length !== 3 || query.params[1] !== "SEA_FINANCIAL_INTENT" || query.params[2] !== "sea_fin_%") throw new Error("UNSUPPORTED_INTENT_PARAMS");
+      return normalize(row.shipmentId) === normalize(query.params[0]) && (row.action === "SEA_FINANCIAL_INTENT" || typeof row.dedupeKey === "string" && /^sea[\s\S]fin[\s\S][\s\S]*$/.test(row.dedupeKey));
+    }
     const expression = query.sql.startsWith("(") && query.sql.endsWith(")") ? query.sql.slice(1, -1) : query.sql;
     const clauses = expression.split(/\s+and\s+/i);
     return clauses.every(raw => {

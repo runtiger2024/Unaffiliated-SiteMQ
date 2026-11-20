@@ -4,9 +4,14 @@ import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { ENV } from "./env";
 import { checkRateLimit, getClientIp } from "./rateLimiter";
+import { trustedV414OperationRejection } from '../services/v414OperationRejection';
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  errorFormatter({ shape, error }) {
+    const operationRejection = trustedV414OperationRejection(error);
+    return { ...shape, data: { ...shape.data, ...(operationRejection ? { operationRejection } : {}) } };
+  },
 });
 
 export const router = t.router;

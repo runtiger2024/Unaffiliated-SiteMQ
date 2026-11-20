@@ -89,7 +89,10 @@ export async function persistShipmentNotification(tx: ShipmentTx, row: Shipment,
   const [notification] = await tx.insert(notifications).values({ userId: row.userId, title, message, type: "SHIPMENT", link }).returning({ id: notifications.id });
   if (!notification) throw conflict("NOTIFICATION_WRITE_FAILED");
   const [recipient] = await tx.select({ lineUserId: users.lineUserId }).from(users).where(eq(users.id, row.userId)).limit(1);
-  if (recipient?.lineUserId) await tx.insert(notificationOutbox).values({ notificationId: notification.id, userId: row.userId, lineUserId: recipient.lineUserId, event, message: `【小跑豬家具專線】${title}\n\n${message}`, actionUrl: link });
+  if (recipient?.lineUserId) {
+    const inserted = await tx.insert(notificationOutbox).values({ notificationId: notification.id, userId: row.userId, lineUserId: recipient.lineUserId, event, message: `【小跑豬家具專線】${title}\n\n${message}`, actionUrl: link }).returning({ id: notificationOutbox.id });
+    if (inserted.length !== 1) throw conflict("NOTIFICATION_OUTBOX_WRITE_FAILED");
+  }
 }
 function result(row: Shipment, replayed: boolean): ShipmentCompletionResultDTO {
   if (row.status !== "DELIVERED" || !row.completedAt || !row.completedBy || !row.completedByRole || !row.completionRequestKey) throw conflict("COMPLETION_RECORD_INVALID");

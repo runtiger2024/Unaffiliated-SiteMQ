@@ -67,6 +67,7 @@ class InvoiceMemory {
 }
 const accountFixture: User = {
   id: 9, openId: "independent:owner-9", piggyId: "private-piggy-9", email: "owner9@example.test",
+  invoiceEmail: null,
   passwordHash: "independent-noncredential", name: "獨立測試會員", avatar: "private-avatar",
   phone: "0900000000", defaultAddress: "private-address", defaultTaxId: "12345678",
   defaultInvoiceTitle: "private-title", permissions: ["shipments"], isActive: true, loginMethod: "apple",

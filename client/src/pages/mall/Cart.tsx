@@ -1,9 +1,9 @@
-import { useRef, useState } from "react";
-import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { useRef, useState, useSyncExternalStore } from "react";
+import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
 import { RecoverableSection } from "@/components/RecoverableSection";
 import { ReadFreshness } from "@/components/OperationFeedback";
 import { failureKind } from "@/lib/operationFeedback";
-import { useCartChanges, expectedCartLine } from "./useCartChanges";
+import { useCartChanges, expectedCartLine, useCartOperationGate } from "./useCartChanges";
 import { CartChangeSummary, UnavailableItems } from "./WMFeatures";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -26,82 +26,91 @@ import {
   cartGroups,
   chosenItems,
   deliveryLabel,
-  errorMessage,
   money,
   saleText,
 } from "./helpers";
 
 export function CartContent() {
-  const scope = getWebSession();
+  const scope=useSyncExternalStore(subscribeWebSession,getWebSession,getWebSession);
+  return <CartScopedContent key={`${scope.accountId}:${scope.epoch}`} />;
+}
+function CartScopedContent() {
+  const gate = useCartOperationGate();
+  const scope = gate.scope;
   const lock = useRef(false);
-  const [unknown, setUnknown] = useState(false);
   const utils = trpc.useUtils();
   const config = trpc.mall.config.useQuery();
-  const cart = trpc.mall.cart.useQuery(undefined, {
-    refetchOnWindowFocus: true,
-    staleTime: 0,
-  });
+  const cart = trpc.mall.cart.useQuery(undefined, { refetchOnWindowFocus: true, staleTime: 0 });
   const changes = useCartChanges(JSON.stringify([scope.accountId,scope.epoch,"full-cart"]), cart.data);
   const [batchBusy, setBatchBusy] = useState(false);
-  const update = trpc.mall.updateCart.useMutation({
-    onSuccess: data => { if(isCurrentWebSession(scope)) utils.mall.cart.setData(undefined, data); },
-  });
-  const remove = trpc.mall.removeCart.useMutation({
-    onSuccess: data => { if(isCurrentWebSession(scope)) utils.mall.cart.setData(undefined, data); },
-  });
-  const busy = unknown || batchBusy || update.isPending || remove.isPending;
+  const [checking, setChecking] = useState(false);
+  const update = trpc.mall.updateCart.useMutation();
+  const remove = trpc.mall.removeCart.useMutation();
+  const busy = gate.blocked || batchBusy || checking || update.isPending || remove.isPending;
+  // A full original receipt is required before updating the latest-cart cache.
+  const write = async (input: MallInputs["updateCart"] | {ids:number[]}) => {
+    const kind = "ids" in input ? "mall_cart_remove" : "mall_cart_update";
+    const identity = gate.prepare(kind, "ids" in input ? input.ids[0] : input.id);
+    if (!identity || !isCurrentWebSession(scope)) return false;
+    try {
+      const data = "ids" in input
+        ? await remove.mutateAsync({ids:input.ids,operationKey:identity.key})
+        : await update.mutateAsync({...input,operationKey:identity.key});
+      if(!isCurrentWebSession(scope))return false;
+      if(!gate.complete(identity,data.operation))throw new Error("尚未確認原操作");
+      utils.mall.cart.setData(undefined,data);
+      return true;
+    } catch(e) {
+      gate.fail(identity,e);
+      return false;
+    }
+  };
   const mutate = async (input: MallInputs["updateCart"]) => {
-    if(lock.current || busy || !isCurrentWebSession(scope)) return;
-    lock.current=true;
-    try {
-      await update.mutateAsync(input);
-    } catch (e) {
-      if(!isCurrentWebSession(scope)) return;
-      setUnknown(true);
-      toast.error(errorMessage(e, "尚未確認修改結果，請先讀取購物車，勿重複送出。"));
-      await cart.refetch();
-    } finally {lock.current=false;}
+    if(lock.current || busy || !gate.canWrite())return;
+    lock.current=true;setBatchBusy(true);
+    try { await write(input); }
+    finally {lock.current=false;if(isCurrentWebSession(scope))setBatchBusy(false);}
   };
-  const deleteLines = async (ids: number[]) => {
-    if(lock.current||busy||!isCurrentWebSession(scope))return;
+  const deleteLines = async (ids:number[]) => {
+    if(lock.current || busy || !gate.canWrite())return;
     lock.current=true;
-    if (
-      !window.confirm(
-        ids.length > 1 ? "要移除所有已勾選商品嗎？" : "要移除此商品嗎？"
-      )
-    ) {lock.current=false;return;}
+    if(!window.confirm(ids.length>1?"要移除所有已勾選商品嗎？":"要移除此商品嗎？")){lock.current=false;return;}
     setBatchBusy(true);
     try {
-      for (let offset = 0; offset < ids.length; offset += 100) {
-        if(!isCurrentWebSession(scope))return;
-        await remove.mutateAsync({ ids: ids.slice(offset, offset + 100) });
-      }
-      if(!isCurrentWebSession(scope))return;
-      toast.success("已移除商品");
-    } catch (e) {
-      if(isCurrentWebSession(scope)){setUnknown(true);toast.error(errorMessage(e, "移除未全部完成，請確認最新購物車。"));}
-    } finally {
-      lock.current=false;
-      if(isCurrentWebSession(scope)){setBatchBusy(false);await cart.refetch();}
-    }
+      // Each line has its own original key and receipt; stop at the first unknown.
+      for(const id of ids){if(!isCurrentWebSession(scope)||!await write({ids:[id]}))return;}
+      if(isCurrentWebSession(scope))toast.success("已移除商品");
+    }finally{lock.current=false;if(isCurrentWebSession(scope))setBatchBusy(false);}
   };
-  const selectAll = async (selected: boolean) => {
-    if(lock.current||busy||!isCurrentWebSession(scope))return;
-    lock.current=true;
-    setBatchBusy(true);
+  const selectAll = async(selected:boolean) => {
+    if(lock.current||busy||!gate.canWrite())return;
+    lock.current=true;setBatchBusy(true);
     try {
-      for (const item of cart.data?.items ?? []) {
+      for(const item of cart.data?.items ?? []){
         if(!isCurrentWebSession(scope))return;
-        if ((item.available || !selected) && item.selected !== selected)
-          await update.mutateAsync({ id: item.id, selected, expectedLine:expectedCartLine(item) });
+        if((item.available||!selected)&&item.selected!==selected)
+          if(!await write({id:item.id,selected,expectedLine:expectedCartLine(item)}))return;
       }
-    } catch (e) {
-      if(isCurrentWebSession(scope)){setUnknown(true);toast.error(errorMessage(e, "部分商品未能更新，請確認最新購物車。"));}
-    } finally {
-      lock.current=false;
-      if(isCurrentWebSession(scope)){setBatchBusy(false);await cart.refetch();}
-    }
+    }finally{lock.current=false;if(isCurrentWebSession(scope))setBatchBusy(false);}
   };
+  const checkOriginal = async() => {
+    if(lock.current||checking||!isCurrentWebSession(scope))return;
+    lock.current=true;setChecking(true);
+    try{await gate.confirm(request=>{if(request.path!=="operationResults.get")throw new Error("Invalid cart reader");return utils.client.operationResults.get.query(request.input);});}
+    finally{lock.current=false;if(isCurrentWebSession(scope))setChecking(false);}
+  };
+  const readAndReview = async() => {
+    if(lock.current||checking||!isCurrentWebSession(scope))return;
+    lock.current=true;setChecking(true);
+    try{const fresh=await cart.refetch();if(!isCurrentWebSession(scope)||fresh.error||!fresh.data)return;if(window.confirm("已重新讀取。請核對最新品項；確認後才可繼續修改或結帳。"))gate.acknowledgeFreshRead();}
+    finally{lock.current=false;if(isCurrentWebSession(scope))setChecking(false);}
+  };
+  const recovery = <Notice warning>
+    {gate.message || "原購物車操作尚待核對；請勿修改或結帳。"}
+    {gate.pending && <Button variant="outline" disabled={checking||batchBusy} onClick={()=>void checkOriginal()}>核對原操作（只讀）</Button>}
+    <Button variant="outline" disabled={checking||batchBusy} onClick={()=>void readAndReview()}>重新讀取並人工確認</Button>
+    <Link href="/mall/orders">查看訂單紀錄（只讀離開）</Link>
+  </Notice>;
   if (cart.isLoading || config.isLoading) return <Loading />;
   if (cart.error && !cart.data) return <ErrorState retry={() => void cart.refetch()} />;
   if (config.error) return <ErrorState retry={() => void config.refetch()} />;
@@ -109,6 +118,7 @@ export function CartContent() {
   if (!data?.items.length)
     return (
       <Empty title="購物車還沒有商品">
+        {gate.blocked && recovery}
         <Button asChild className="min-h-12">
           <Link href="/mall">開始選購</Link>
         </Button>
@@ -125,9 +135,9 @@ export function CartContent() {
       </Notice>
       <ReadFreshness showReadTime={false} lastFetchedAt={cart.dataUpdatedAt ? new Date(cart.dataUpdatedAt) : null} pending={cart.isFetching} failed={!!cart.error}/>
       {cart.error && <RecoverableSection phase="refresh" hasConfirmedData={!!cart.data} failureKind={failureKind(cart.error)} onRetryRead={()=>cart.refetch()}><span/></RecoverableSection>}
-      {unknown && <Notice warning>修改結果尚未確認，請查看最新購物車，勿重複修改。</Notice>}
+      {gate.blocked && recovery}
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
-      <UnavailableItems items={data.items} disabled={busy} onUpdated={()=>cart.refetch()}/>
+      <UnavailableItems items={data.items} disabled={true} onUpdated={()=>cart.refetch()}/>
       <div className="flex items-center justify-between gap-3">
         <p className="font-semibold">共 {data.items.length} 個品項</p>
         <Link
@@ -165,7 +175,7 @@ export function CartContent() {
         <Button
           variant="ghost"
           className="min-h-11"
-          disabled={busy || cart.isFetching}
+          disabled={checking || batchBusy || cart.isFetching}
           onClick={() => void cart.refetch()}
         >
           更新購物車

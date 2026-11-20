@@ -9,6 +9,7 @@ import { lockSeaExpressFinancialContext, type SeaFinancialActor, type SeaFinanci
 import { assertSeaSettlementReady } from "./seaExpressSettlement";
 import { validateSeaProofIdentity } from "./seaExpressShipmentFinancial";
 import { appendProofEvent, captureLegacyProof, checkProofAttempt, currentProofEvent, readProofHistory, projectProofReview, proofConflict } from "./paymentProofHistory";
+import { readProofFinancialRows, shipmentProofEligibility } from "./v414ProofEligibility";
 export interface ShipmentProofInput { id: number; submissionKey?: string; operationKey?: string; expectedRevision?: number; expectedProofEventId?: number | null; proofUrl?: string; reasonCode?: ProofReason; customerReason?: string }
 async function context(tx: Tx, id: number, actor: SeaFinancialActor) {
   const sea = await lockSeaExpressFinancialContext(tx, id, actor);
@@ -38,6 +39,8 @@ export async function writeShipmentProof(input: ShipmentProofInput, actor: SeaFi
     // Replay still passes canonical sea identity, terminal paid evidence is never inferred from status.
     if (sea) await validateSeaProofIdentity(sea, attempt.prior !== null);
     if (attempt.prior) return { success: true as const, id: shipment.id, status: shipment.status, revision: shipment.revision, proofEventId: currentProofEvent(history)?.id ?? null, operation: paymentOperation("REPLAYED") };
+    const financial = await readProofFinancialRows(tx, shipment, true);
+    if (!shipmentProofEligibility(shipment, financial, history, action, !!sea).allowed) proofConflict();
     if (shipment.completedAt || shipment.invoiceNumber || shipment.invoiceStatus || shipment.paymentMethod !== "TRANSFER") proofConflict();
     if (action === "SUBMITTED" ? shipment.status !== "PENDING_PAYMENT" : shipment.status !== "AWAITING_REVIEW" || !shipment.paymentProof) proofConflict();
     if (action === "SUBMITTED") {
@@ -60,8 +63,28 @@ export async function shipmentProofReview(id: number, userId?: number) {
   if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
   const history = await readProofHistory(db, { kind: "SHIPMENT", id });
   const paymentRows = await db.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, id))).orderBy(asc(payments.id));
-  let notPayable = false;
-  try { assertSeaSettlementReady(shipment); } catch { notPayable = true; }
   const approved = history.some(e => e.eventType === "APPROVED") || paymentRows.length === 1 && paymentRows[0].status === "paid" && !!paymentRows[0].paymentDate;
-  return projectProofReview(history, { status: approved ? "approved" : shipment.status === "AWAITING_REVIEW" && !!shipment.paymentProof ? "waiting_review" : shipment.status === "PENDING_PAYMENT" ? "awaiting_proof" : "unknown", canSubmit: !notPayable && shipment.status === "PENDING_PAYMENT" && shipment.paymentMethod === "TRANSFER" && !shipment.completedAt && !shipment.invoiceStatus && !shipment.invoiceNumber && !approved, notPayable, submittedAt: shipment.paymentProofUploadedAt, reviewedAt: approved ? paymentRows[0]?.paymentDate : null });
+  let notPayable = false;
+  let seaIdentityValidated = false;
+  let financial = await readProofFinancialRows(db, shipment);
+  try {
+    const settlement = assertSeaSettlementReady(shipment);
+    if (settlement && shipment.status === "PENDING_PAYMENT" && !approved) {
+      // Canonical frozen/source/intent identity cannot be inferred by an unlocked GET.
+      // Read-only locked transaction: never capture legacy proof or append events.
+      seaIdentityValidated = await withTransaction(async (tx: Tx) => {
+        const sea = await lockSeaExpressFinancialContext(tx, id, { role: "MEMBER", id: shipment.userId });
+        if (!sea || sea.shipment.revision !== shipment.revision) return false;
+        await validateSeaProofIdentity(sea);
+        financial = await readProofFinancialRows(tx, sea.shipment, true);
+        return true;
+      });
+    }
+  } catch (error) {
+    // Only known business guard rejection projects false; database/read failures propagate.
+    if (!(error instanceof TRPCError) || !["CONFLICT", "PRECONDITION_FAILED", "BAD_REQUEST", "FORBIDDEN"].includes(error.code)) throw error;
+    notPayable = true;
+  }
+  const canSubmit = shipmentProofEligibility(shipment, financial, history, "SUBMITTED", seaIdentityValidated).allowed;
+  return projectProofReview(history, { status: approved ? "approved" : shipment.status === "AWAITING_REVIEW" && !!shipment.paymentProof ? "waiting_review" : shipment.status === "PENDING_PAYMENT" ? "awaiting_proof" : "unknown", canSubmit: canSubmit && !notPayable && !approved, notPayable, submittedAt: shipment.paymentProofUploadedAt, reviewedAt: approved ? paymentRows[0]?.paymentDate : null });
 }

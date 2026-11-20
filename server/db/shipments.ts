@@ -164,7 +164,10 @@ export async function exportAllShipments(opts: {
 }
 
 export async function updateShipment(id: number, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}) {
-  return withTransaction((tx: ShipmentTx) => updateShipmentLocked(tx, id, data, options));
+  const { adjustShipmentPriceLocked } = await import("../services/v414ShipmentPriceAdjustment");
+  return withTransaction((tx: ShipmentTx) => data.totalCost === undefined
+    ? updateShipmentLocked(tx, id, data, options)
+    : adjustShipmentPriceLocked(tx, id, data, options));
 }
 
 export async function deleteShipment(id: number) {

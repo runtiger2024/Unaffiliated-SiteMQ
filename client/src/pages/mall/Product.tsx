@@ -24,6 +24,10 @@ import {
 import { ShoppingCart, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import type { DeliveryMode, MallProductDTO, MallSkuDTO } from "@shared/mall";
+import { cartOperationIdentitySchema, matchesCartOperationReceipt, type MallCartOperationIdentity } from "@shared/mall";
+import { matchesV414OperationRejection } from "@shared/v414OperationRejection";
+import { loadDirectReceiptIndex, saveOperationIndex, clearDirectReceiptIndex } from "@/lib/operationFeedback";
+import { readDirectReceipt, sameReceiptLookup } from "@/lib/v402W0/receiptLookup";
 import { canonicalYouTubeUrl } from "@shared/mallV397Media";
 import { ImageLightbox, SkuPrice, StartingPrice } from "./v397";
 import {
@@ -46,6 +50,47 @@ import {
   skuText,
 } from "./helpers";
 
+const cartPendingKey = (actorId: number) => `runpiggy_v414_cart_pending:${actorId}`;
+const cartBuyKey = (actorId: number, productId: number) => `runpiggy_v414_cart_buy:${actorId}:${productId}`;
+type CartStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const cartLookup = ({ actorId: _actorId, ...lookup }: MallCartOperationIdentity) => lookup;
+function finishCartIndex(identity: MallCartOperationIdentity) {
+  return clearDirectReceiptIndex(identity.actorId, cartLookup(identity)) && removePendingCart(window.localStorage, identity);
+}
+/** No TTL and no form/credentials: unreadable or expired legacy evidence never means unsent. */
+export function loadPendingCart(storage: CartStorage, actorId: number): MallCartOperationIdentity | null {
+  const raw = storage.getItem(cartPendingKey(actorId));
+  if (raw === null) return null;
+  const value = cartOperationIdentitySchema.parse(JSON.parse(raw));
+  if (value.actorId !== actorId) throw new Error("原操作帳號不一致");
+  return value;
+}
+export function savePendingCart(storage: CartStorage, identity: MallCartOperationIdentity): boolean {
+  const value = cartOperationIdentitySchema.parse(identity);
+  const old = loadPendingCart(storage, identity.actorId);
+  if (old && JSON.stringify(old) !== JSON.stringify(value)) return false;
+  storage.setItem(cartPendingKey(identity.actorId), JSON.stringify(value));
+  return JSON.stringify(loadPendingCart(storage, identity.actorId)) === JSON.stringify(value);
+}
+export function removePendingCart(storage: CartStorage, identity: MallCartOperationIdentity): boolean {
+  const old = loadPendingCart(storage, identity.actorId);
+  if (!old || JSON.stringify(old) !== JSON.stringify(identity)) return false;
+  storage.removeItem(cartPendingKey(identity.actorId));
+  return loadPendingCart(storage, identity.actorId) === null;
+}
+function loadBuyBarrier(storage: CartStorage, actorId: number, productId: number): MallCartOperationIdentity | null {
+  const raw = storage.getItem(cartBuyKey(actorId, productId));
+  if (raw === null) return null;
+  const value = cartOperationIdentitySchema.parse(JSON.parse(raw));
+  if (value.actorId !== actorId || value.kind === "mall_cart_remove") throw new Error("原購買階段識別不一致");
+  return value;
+}
+function saveBuyBarrier(storage: CartStorage, identity: MallCartOperationIdentity, productId: number) {
+  const old = loadBuyBarrier(storage, identity.actorId, productId);
+  if (old && JSON.stringify(old) !== JSON.stringify(identity)) throw new Error("已有原購買階段");
+  storage.setItem(cartBuyKey(identity.actorId, productId), JSON.stringify(identity));
+  if (JSON.stringify(loadBuyBarrier(storage, identity.actorId, productId)) !== JSON.stringify(identity)) throw new Error("無法安全保存原購買階段");
+}
 type PurchaseIntent = "cart" | "buy";
 export function ProductOptions({ product }: { product: MallProductDTO }) {
   const { user, loading, error } = useAuth();
@@ -64,6 +109,39 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
   const [savePreferences, setSavePreferences] = useState(false);
   const [writeUnknown, setWriteUnknown] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [pendingCart, setPendingCart] = useState<MallCartOperationIdentity | null>(null);
+  const [buyBarrier, setBuyBarrier] = useState<MallCartOperationIdentity | null>(null);
+  const [recoveryReady, setRecoveryReady] = useState(false);
+  const [recoveryError, setRecoveryError] = useState(false);
+  const [purchaseConfirmed, setPurchaseConfirmed] = useState(false);
+  const alive = useRef(true);
+  const generation = useRef(0);
+  useEffect(() => {
+    alive.current = true;
+    const turn = ++generation.current;
+    setRecoveryReady(false);
+    try {
+      if (user && isCurrentWebSession(scope)) {
+        let pending = loadPendingCart(window.localStorage, user.id);
+        for (const kind of ["mall_cart_add", "mall_cart_update", "mall_cart_remove"] as const) {
+          const indexed = loadDirectReceiptIndex(user.id, kind);
+          if (indexed) {
+            const original = cartOperationIdentitySchema.parse({ ...indexed, actorId: user.id });
+            if (pending && JSON.stringify(pending) !== JSON.stringify(original)) throw new Error("多筆原購物車操作待核對");
+            if (!savePendingCart(window.localStorage, original)) throw new Error("原操作索引未能保留");
+            pending = original;
+          }
+        }
+        setPendingCart(pending);
+        const barrier = loadBuyBarrier(window.localStorage, user.id, product.id);
+        setBuyBarrier(barrier);
+        if (barrier) setFeedback("已有原購買階段紀錄；請核對原操作或至購物車繼續，不會重新加入。");
+      }
+      setRecoveryError(false);
+      setRecoveryReady(true);
+    } catch { setRecoveryError(true); }
+    return () => { alive.current = false; if (generation.current === turn) ++generation.current; };
+  }, [user?.id, scope.epoch]);
   const queryParams = new URLSearchParams(search);
   const rawCartItems = queryParams.getAll("cartItem");
   const cartItemId = rawCartItems.length === 1 ? routeId(rawCartItems[0]) : null;
@@ -127,6 +205,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
     busy ||
     add.isPending ||
     select.isPending ||
+    !recoveryReady || recoveryError || !!pendingCart || !!buyBarrier || purchaseConfirmed ||
     writeUnknown || !!wishlistRead.error || wishlistRead.pending || invalidCartContext ||
     (queryParams.get("origin") === "wishlist" && (!restored.current || (wishlistRead.data?.preferredDeliveryMode === null && !selectedModeExplicit))) ||
     (!!cartItemId && (!contextRead.data?.items.some(i=>i.id===cartItemId && i.productId===product.id) || !!contextRead.error)) ||
@@ -142,36 +221,73 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
     lock.current = true;
     setBusy(true);
     const actingOwner = user.id;
-    let cartAdded = false;
+    const turn = generation.current;
+    const current = () => alive.current && generation.current === turn && owner.current === actingOwner && isCurrentWebSession(scope);
+    let confirmed = false;
+    let dispatched = false;
+    let identity: MallCartOperationIdentity | null = null;
+    const prepare = (kind: MallCartOperationIdentity["kind"], subjectId: number) => {
+      if (!current()) return null;
+      const action = kind === "mall_cart_add" ? "add" : "update";
+      const next = cartOperationIdentitySchema.parse({ actorId: actingOwner, action: "COMMITTED", kind, subjectId, key: `v414_${action}_${subjectId}_${crypto.randomUUID()}` });
+      if (!savePendingCart(window.localStorage, next) || !current()) return null;
+      identity = next; setPendingCart(next);
+      if (!saveOperationIndex(actingOwner, cartLookup(next)) || !current()) throw new Error("原操作共用索引無法保存");
+      const saved = loadDirectReceiptIndex(actingOwner, kind, subjectId);
+      if (!saved || !sameReceiptLookup(saved, cartLookup(next))) throw new Error("原操作共用索引未確認");
+      return next;
+    };
     try {
-      if (!isCurrentWebSession(scope)) return;
+      if (!current()) return;
       const contextLine = contextRead.data?.items.find(i=>i.id===cartItemId && i.productId===product.id);
-      const cart = contextLine ? await select.mutateAsync({id:contextLine.id,skuId:sku.id,quantity:qty,deliveryMode:mode,expectedLine:expectedCartLine(contextLine),}) : await add.mutateAsync({
+      const first = prepare(contextLine ? "mall_cart_update" : "mall_cart_add", contextLine?.id ?? sku.id);
+      if (!first || !current()) { if (current()) setFeedback("無法安全保存原操作，尚未送出；請查看購物車。"); return; }
+      if (action === "buy") { saveBuyBarrier(window.localStorage, first, product.id); setBuyBarrier(first); }
+      dispatched = true;
+      const cart = contextLine ? await select.mutateAsync({id:contextLine.id,skuId:sku.id,quantity:qty,deliveryMode:mode,expectedLine:expectedCartLine(contextLine),operationKey:first.key,}) : await add.mutateAsync({
         skuId: sku.id,
         quantity: qty,
         deliveryMode: mode,
+        operationKey: first.key,
       });
-      cartAdded = true;
-      if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
+      if (!current()) return;
+      if (!matchesCartOperationReceipt(cart?.operation, first)) throw new Error("未確認原購物車操作");
+      confirmed = true;
+      setPurchaseConfirmed(true);
+      setAdded(true);
+      setFeedback(contextLine ? "此購物車品項已更新；結帳資格需另行確認。" : "已加入購物車；結帳資格需另行確認。");
+      if (action === "buy") {
+        // The original add/update is complete. Even a cold selected/not-sent/nav failure
+        // must continue from cart, not create a fresh cumulative add on this page.
+        saveBuyBarrier(window.localStorage, first, product.id);
+        setBuyBarrier(first);
+      }
+      if (!finishCartIndex(first)) throw new Error("原操作已確認，恢復紀錄暫時無法清理；請勿重複加入。");
+      setPendingCart(null);
       utils.mall.cart.setData(undefined, cart);
       saveShoppingContext({productId:product.id,skuId:sku.id,deliveryMode:mode,quantity:String(qty),cartItemId:contextLine?.id,returnTarget:"cart",});
-      setAdded(true);
       if (action === "buy") {
         const line = cart.items.find(
-          item => item.skuId === sku.id && item.deliveryMode === mode
+          item => item.id === cart.operation!.resourceIds[0]
         );
-        if (!line?.available)
-          throw new Error(
-            "已加入購物車，但此規格目前無法結帳，請至購物車確認。"
-          );
+        if (!line?.available) { setFeedback("原購物車操作已確認，但此品項目前無法結帳；請至購物車確認，勿重複加入。"); return; }
         if (!line.selected) {
+          dispatched = false;
+          const second = prepare("mall_cart_update", line.id);
+          if (!second || !current()) { if (current()) setFeedback("已加入購物車，但尚未送出結帳勾選；請至購物車確認，勿重複加入。"); return; }
+          dispatched = true;
           const selected = await select.mutateAsync({
             id: line.id,
             selected: true,
             expectedLine: expectedCartLine(line),
+            operationKey: second.key,
           });
-          if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
+          if (!current()) return;
+          if (!matchesCartOperationReceipt(selected?.operation, second)) throw new Error("已加入購物車，但結帳勾選結果尚未確認");
+          if (!finishCartIndex(second)) throw new Error("結帳勾選已確認，恢復紀錄暫時無法清理");
+          setPendingCart(null);
           utils.mall.cart.setData(undefined, selected);
+          if (!selected.items.some(item => item.id === line.id && item.available && item.selected)) { setFeedback("購物車操作已確認，但最新品項尚不能結帳；請至購物車確認。"); return; }
         }
         setSheet(false);
         navigate(`/mall/checkout?item=${line.id}`);
@@ -180,21 +296,57 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
         toast.success(contextLine ? "此購物車品項已更新" : "已加入購物車");
       }
     } catch (e) {
-      if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
-      setWriteUnknown(true);
-      toast.error(
-        errorMessage(
-          e,
-          cartAdded
-            ? "商品已加入購物車，但結帳準備未完成；請至購物車確認，勿重複加入。"
-            : "加入購物車的結果尚未確認，請先查看購物車，勿重複加入。"
-        )
-      );
-      await utils.mall.cart.invalidate();
+      if (!current()) return;
+      // A generic HTTP/tRPC error cannot prove zero writes. Confirmed stage one never regresses.
+      const rejection = (e as { data?: { operationRejection?: unknown } })?.data?.operationRejection;
+      if (dispatched && identity && matchesV414OperationRejection(rejection, identity)) {
+        try {
+          if (!confirmed && action === "buy") {
+            const barrier = loadBuyBarrier(window.localStorage, actingOwner, product.id);
+            if (!barrier || JSON.stringify(barrier) !== JSON.stringify(identity)) throw new Error("原購買階段不一致");
+            window.localStorage.removeItem(cartBuyKey(actingOwner, product.id));
+            if (loadBuyBarrier(window.localStorage, actingOwner, product.id)) throw new Error("原購買階段未清理");
+            setBuyBarrier(null);
+          }
+          if (!finishCartIndex(identity)) throw new Error("恢復紀錄未清理");
+          if (!current()) return;
+          setPendingCart(null);
+          setFeedback(confirmed ? "已加入購物車；結帳勾選未送出，請至購物車重新讀取並人工確認，勿重複加入。" : "此操作已確認未寫入；請重新讀取購物車並人工確認，不會自動重送。");
+          // Re-read is not a replay. This page stays blocked until an explicit revisit.
+          setPurchaseConfirmed(true);
+          await utils.mall.cart.invalidate();
+          return;
+        } catch { if (current()) setRecoveryError(true); }
+      }
+      if (!dispatched) setRecoveryError(true);
+      const message = confirmed ? "原購物車操作已確認，但結帳準備或畫面更新未完成；請查看購物車，勿重複加入。" : dispatched ? "原購物車操作結果尚未確認；請核對原操作，勿重複加入。" : "無法安全保存原操作，尚未送出；請查看購物車。";
+      setFeedback(message); toast.error(message);
     } finally {
-      lock.current = false;
-      if (isCurrentWebSession(scope)) setBusy(false);
+      if (current()) { lock.current = false; setBusy(false); }
     }
+  };
+  const checkOriginalCart = async () => {
+    const original = pendingCart ?? buyBarrier;
+    if (!user || !original || lock.current || !isCurrentWebSession(scope)) return;
+    const turn = generation.current, actorId = user.id;
+    const current = () => alive.current && generation.current === turn && owner.current === actorId && isCurrentWebSession(scope);
+    lock.current = true; setBusy(true);
+    try {
+      const direct = await readDirectReceipt(cartLookup(original), actorId, request => {
+        if (!current() || request.path !== "operationResults.get") throw new Error("原操作範圍已變更");
+        return utils.client.operationResults.get.query(request.input);
+      });
+      const result = direct.state === "confirmed" ? direct.operation : null;
+      if (!current()) return;
+      if (!matchesCartOperationReceipt(result, original)) { setFeedback("尚未確認原操作；查無或目前購物車內容不代表未送出，請勿重複加入。"); return; }
+      setPurchaseConfirmed(true); setAdded(original.kind !== "mall_cart_remove");
+      setFeedback("原購物車操作已確認；目前品項與結帳資格請至購物車另行核對，勿重複加入。");
+      if (pendingCart) {
+        if (!finishCartIndex(original)) throw new Error("恢復紀錄未清理");
+        if (current()) setPendingCart(null);
+      }
+    } catch { if (current()) setFeedback("暫時無法完成原操作核對或清理；保留原紀錄，請勿重複加入。"); }
+    finally { if (current()) { lock.current = false; setBusy(false); } }
   };
   const saveFavorite = async () => {
     if (!user) { navigate(getLoginUrl(`/mall/product/${product.id}`)); return; }
@@ -434,6 +586,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           {invalidCartContext && (<Notice warning>原購物車品項無效，請返回購物車。</Notice>)}
           {cartItemId && !!contextRead.error && (<Notice warning>暫時無法確認原品項，請返回購物車重新整理。</Notice>)}
           {writeUnknown && (<Notice warning>尚未確認操作結果；<Link href="/mall/cart">查看購物車</Link>／<Link href="/mall/wishlist">查看願望清單</Link>，請勿重複加入。</Notice>)}
+          {(pendingCart || buyBarrier || recoveryError) && (<Notice warning>原購物車操作尚待核對；重新整理或更換規格不會重送。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>核對原操作（只讀）</Button>}</Notice>)}
           {added && (
             <Button asChild variant="outline" className="h-12 w-full">
               <Link href="/mall/cart">已加入・前往購物車</Link>
@@ -527,6 +680,9 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           </DialogHeader>
           <div className="mall-sheet-scroll">{options("sheet")}</div>
           <div className="mall-sheet-footer space-y-2">
+            {feedback && <p role="status">{feedback}</p>}
+            {(pendingCart || buyBarrier || recoveryError) && <Notice warning>原操作尚待核對，請勿重複加入。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>核對原操作（只讀）</Button>}</Notice>}
+            <Button asChild variant="outline" className="h-12 w-full"><Link href="/mall/cart">查看購物車（不會重送）</Link></Button>
             {intent === "buy" && (
               <p className="text-xs text-muted-foreground">
                 本次僅結帳此規格；購物車已有同規格會合併數量，請在結帳頁核對。

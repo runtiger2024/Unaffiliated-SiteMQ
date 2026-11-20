@@ -303,6 +303,7 @@ function AdminUnclaimedContent() {
                                   size="sm"
                                   className="gap-1 text-xs"
                                   disabled={!!queue.failureKind || queue.pending}
+                                  aria-label={`指派包裹 ${pkg.trackingNumber}`}
                                   onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
                                 >
                                   <UserPlus className="h-3 w-3" /> 指派
@@ -336,6 +337,7 @@ function AdminUnclaimedContent() {
                               size="sm"
                               className="gap-1 text-xs h-7"
                               disabled={!!queue.failureKind || queue.pending}
+                              aria-label={`指派包裹 ${pkg.trackingNumber}`}
                                   onClick={() => { setAssignDialog({ open: true, packageId: pkg.id }); setSelectedUser(null); setAssignSearch(""); }}
                             >
                               <UserPlus className="h-3 w-3" /> 指派

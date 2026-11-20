@@ -8,6 +8,7 @@ import { database } from "./mallCore";
 import { readProofHistory, checkProofAttempt, currentProofEvent, proofConflict } from "./paymentProofHistory";
 import type { ShipmentProofInput } from "./shipmentPaymentProof";
 import { assertSeaSettlementReady } from "./seaExpressSettlement";
+import { shipmentProofReview } from "./shipmentPaymentProof";
 
 export const v402CentralProofBodySchema = z.object({
   mimeType: z.enum(["image/jpeg", "image/png", "image/heic"]),
@@ -43,7 +44,14 @@ export async function submitV402CentralProof(id: number, userId: number, body: C
   checkProofAttempt(history, body.submissionKey, {}, userId, shipment.revision, body.expectedRevision, body.expectedProofEventId);
   if (shipment.status !== "PENDING_PAYMENT" || shipment.paymentMethod !== "TRANSFER" || shipment.completedAt || shipment.invoiceStatus || shipment.invoiceNumber) return proofConflict();
   assertSeaSettlementReady(shipment);
+  const eligibility = await shipmentProofReview(id, userId);
   const reservationKey = `${userId}:${id}:${body.submissionKey}`;
+  if (!eligibility.canSubmitProof || eligibility.proofEventId !== body.expectedProofEventId) {
+    // An unlocked no-prior observation cannot exclude a concurrent original-key
+    // commit. Keep this conservative conflict/unknown, not sideEffects:none.
+    // Parent may add exact locked preupload rejection only after rollback proof.
+    return proofConflict();
+  }
   const fingerprint = createHash("sha256").update(JSON.stringify([digest, body.expectedRevision, body.expectedProofEventId, currentProofEvent(history)?.id ?? null])).digest("hex");
   let reservation = reservations.get(reservationKey);
   if (reservation && (reservation.fingerprint !== fingerprint || reservation.busy)) return proofConflict();

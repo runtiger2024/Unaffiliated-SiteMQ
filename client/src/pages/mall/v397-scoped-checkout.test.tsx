@@ -19,6 +19,7 @@ import type {
 import { mintPriceConfirmation, assertPriceConfirmation } from "../../../../server/services/mallPricing";
 import { resolveMallPrice } from "@shared/mallV397Pricing";
 import "../../../../server/testIsolation";
+import { resetWebSession } from "@/lib/v402W0/session";
 
 // Actual React 19 / ReactDOM reconciliation, hooks and effects. Only the DOM host
 // and explicit authenticated API seams are in memory; unknown IO fails closed.
@@ -179,30 +180,38 @@ function props(node: HostNode): Record<string, unknown> {
 }
 const doc = new HostDocument();
 const storage = new Map<string, string>();
+const localStorageData = new Map<string, string>();
+function memoryStorage(data: Map<string, string>): Storage {
+  return {
+    get length() { return data.size; },
+    key: (index: number) => Array.from(data.keys())[index] ?? null,
+    getItem: (key: string) => data.get(String(key)) ?? null,
+    setItem: (key: string, value: string) => { data.set(String(key), String(value)); },
+    removeItem: (key: string) => { data.delete(String(key)); },
+    clear: () => { data.clear(); },
+  };
+}
+const windowEvents = new EventTarget();
 const windowHost = {
   document: doc,
   navigator: { userAgent: "V397_OFFLINE_TEST" },
   HTMLElement: HostNode,
   HTMLIFrameElement: class {},
-  addEventListener() {},
-  removeEventListener() {},
+  addEventListener: windowEvents.addEventListener.bind(windowEvents),
+  removeEventListener: windowEvents.removeEventListener.bind(windowEvents),
+  dispatchEvent: windowEvents.dispatchEvent.bind(windowEvents),
   setTimeout: (fn: () => void, ms: number) => globalThis.setTimeout(fn, ms),
   clearTimeout: (timer: ReturnType<typeof setTimeout>) =>
     globalThis.clearTimeout(timer),
   crypto: webcrypto,
-  sessionStorage: {
-    getItem: (k: string) => storage.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      storage.set(k, v);
-    },
-    removeItem: (k: string) => {
-      storage.delete(k);
-    },
-  },
+  sessionStorage: memoryStorage(storage),
+  localStorage: memoryStorage(localStorageData),
 };
 doc.defaultView = windowHost;
 vi.stubGlobal("document", doc);
 vi.stubGlobal("window", windowHost);
+vi.stubGlobal("sessionStorage", windowHost.sessionStorage);
+vi.stubGlobal("localStorage", windowHost.localStorage);
 vi.stubGlobal("HTMLElement", HostNode);
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const { createRoot } = require("react-dom/client") as {
@@ -322,6 +331,13 @@ vi.mock("@/lib/trpc", () => {
   return {
     trpc: {
       useUtils: () => ({ mall: { cart: util, orders: util } }),
+      auth: {
+        invoiceEmailProfile: query("invoiceEmailProfile", () => ({
+          id: 99,
+          invoiceEmail: null,
+          effectiveInvoiceEmail: null,
+        })),
+      },
       mall: {
         config: query("config", () => state.config),
         cart: query(
@@ -665,7 +681,7 @@ function orderFixture(): MallOrderDTO {
   };
 }
 const cleanups: Array<() => Promise<void>> = [];
-beforeEach(() => {
+beforeEach(async () => {
   vi.stubEnv("JWT_SECRET", "v397-isolated-real-ui-signing-only-32-bytes");
   vi.spyOn(Socket.prototype, "connect").mockImplementation(() => {
     throw new Error("SOCKET_FORBIDDEN");
@@ -718,6 +734,8 @@ beforeEach(() => {
   });
   state.navigate.mockReset();
   storage.clear();
+  localStorageData.clear();
+  await resetWebSession(99);
   doc.body.style.overflow = "";
 });
 afterEach(async () => {

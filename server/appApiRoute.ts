@@ -5,11 +5,10 @@ import { shipmentCompletionInputSchema } from "../shared/shipmentCompletion";
 import { seaPackingReplayFields } from "../shared/seaExpressPacking";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByEmail, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions, updateUserProfile } from "./db";
+import { createPackage, deleteUserById, getAdminUsersWithLine, getOrCreateWallet, getSettingByKey, getShipmentByAppRequestKey, getUserByOpenId, listInvoices, listPackagesByUser, listPayments, listShipmentsByUser, listTransactions } from "./db";
 import { notificationsRouter } from "./routers/notifications";
 import { onboardingRouter } from "./routers/onboarding";
 import { operationResultsRouter } from "./routers/operationResults";
-import { updateNotificationChannels } from "./services/notificationChannels";
 import { nanoid } from "nanoid";
 import { sendLinePush } from "./linePush";
 import { shipmentsRouter } from "./routers/shipments";
@@ -23,11 +22,19 @@ import { normalizeCompanyInvoiceDetails } from "./services/companyInvoice";
 import { selectAppPackageUpdateInput } from "./services/appPackageUpdateInput";
 import { publicInvoice } from "../shared/invoiceReview";
 import { v402CentralProofBodySchema, submitV402CentralProof } from "./services/v402CentralProof";
+import { trustedV414OperationRejection } from "./services/v414OperationRejection";
+import { appProfileStore } from "./db";
+import { effectiveInvoiceEmail, InvoiceEmailPersistenceError } from "./services/v414InvoiceEmail";
+import { ZodError } from "zod";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
 const fail = (res: any, status: number, code: string, message: string) => res.status(status).json({ data: null, error: { code, message }, meta: {} });
 function callerError(res: any, error: unknown, fallback: string) {
+  const operationRejection = trustedV414OperationRejection(error);
+  if (operationRejection && error instanceof TRPCError) {
+    return res.status(412).json({ data: null, error: { code: error.code, message: error.message, operationRejection }, meta: {} });
+  }
   if (error instanceof TRPCError) {
     const statuses: Partial<Record<TRPCError['code'], number>> = { BAD_REQUEST: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404, CONFLICT: 409, PRECONDITION_FAILED: 412, PRECONDITION_REQUIRED: 428, TOO_MANY_REQUESTS: 429, SERVICE_UNAVAILABLE: 503 };
     const status = statuses[error.code];
@@ -82,7 +89,10 @@ async function resolveUser(req: any) {
     const user = await getUserByOpenId(claims.openId);
     return user && user.id === claims.userId && user.isActive ? user : null;
   }
-  try { return await sdk.authenticateRequest(req); } catch { return null; }
+  try {
+    const user = await sdk.authenticateRequest(req);
+    return user && user.isActive ? user : null;
+  } catch { return null; }
 }
 
 appApiRouter.use("/api/v1", async (req, res, next) => {
@@ -94,57 +104,19 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
-  ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role, defaultAddress: u.defaultAddress, defaultTaxId: u.defaultTaxId, defaultInvoiceTitle: u.defaultInvoiceTitle, notificationPrefs: u.notificationPrefs });
+  try {
+    ok(res, { id: u.id, email: u.email, emailVerified: u.emailVerified, invoiceEmail: u.invoiceEmail, effectiveInvoiceEmail: effectiveInvoiceEmail(u), loginMethod: u.loginMethod, name: u.name, memberNo: u.memberNo, avatar: u.avatar, phone: u.phone, level: u.level, role: u.role, defaultAddress: u.defaultAddress, defaultTaxId: u.defaultTaxId, defaultInvoiceTitle: u.defaultInvoiceTitle, notificationPrefs: u.notificationPrefs });
+  } catch { return fail(res, 503, "SERVICE_UNAVAILABLE", "發票寄送 Email 暫時無法讀取"); }
 });
 appApiRouter.patch("/api/v1/me", async (req, res) => {
-  const allowed = ["name", "phone", "defaultAddress"] as const;
-  const update: Record<string, unknown> = {};
-  for (const key of allowed) {
-    const value = req.body?.[key];
-    if (value !== undefined) {
-      const max = key === "defaultAddress" ? 500 : 128;
-      if (typeof value !== "string" || value.length > max) return fail(res, 400, "BAD_REQUEST", `欄位 ${key} 格式無效`);
-      update[key] = value.trim();
-    }
+  try {
+    const result = await appProfileStore.update((req as any).appUser.id, req.body);
+    return ok(res, result);
+  } catch (error) {
+    if (error instanceof ZodError) return fail(res, 400, "BAD_REQUEST", error.issues[0]?.message ?? "填寫資料無效");
+    if (error instanceof InvoiceEmailPersistenceError) return fail(res, 503, "SERVICE_UNAVAILABLE", error.message);
+    return callerError(res, error, "資料儲存結果尚未確認，請保留輸入並重新讀取確認");
   }
-  const hasDefaultCompanyInvoice = req.body?.defaultTaxId !== undefined || req.body?.defaultInvoiceTitle !== undefined;
-  if (hasDefaultCompanyInvoice) {
-    if (typeof req.body?.defaultTaxId !== "string" || typeof req.body?.defaultInvoiceTitle !== "string") {
-      return fail(res, 400, "BAD_REQUEST", "公司統編與發票抬頭須同時提供");
-    }
-    try {
-      const companyInvoice = normalizeCompanyInvoiceDetails({
-        taxId: req.body.defaultTaxId,
-        invoiceTitle: req.body.defaultInvoiceTitle,
-      });
-      update.defaultTaxId = companyInvoice.taxId;
-      update.defaultInvoiceTitle = companyInvoice.invoiceTitle;
-    } catch (error) {
-      return fail(res, 400, "BAD_REQUEST", error instanceof Error ? error.message : "公司發票資料無效");
-    }
-  }
-  if (req.body?.email !== undefined) {
-    const email = typeof req.body.email === "string" ? req.body.email.trim().toLowerCase() : "";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return fail(res, 400, "BAD_REQUEST", "常用 Email 格式無效");
-    const owner = await getUserByEmail(email);
-    if (owner && owner.id !== (req as any).appUser.id) return fail(res, 409, "EMAIL_IN_USE", "此 Email 已被其他會員使用");
-    update.email = email;
-    // Email 可先用於寄送發票與重要通知；驗證流程仍由既有帳號安全功能處理。
-    update.emailVerified = false;
-  }
-  const notificationPrefs = req.body?.notificationPrefs;
-  if (notificationPrefs !== undefined) {
-    const allowedPreferenceKeys = ["email", "line"] as const;
-    if (!notificationPrefs || typeof notificationPrefs !== "object" || Array.isArray(notificationPrefs)) return fail(res, 400, "BAD_REQUEST", "通知偏好格式無效");
-    const entries = Object.entries(notificationPrefs as Record<string, unknown>);
-    if (entries.some(([key, value]) => !allowedPreferenceKeys.includes(key as typeof allowedPreferenceKeys[number]) || typeof value !== "boolean")) return fail(res, 400, "BAD_REQUEST", "通知偏好格式無效");
-    try {
-      await updateNotificationChannels((req as any).appUser.id, Object.fromEntries(entries) as { email?: boolean; line?: boolean });
-    } catch (error) { return callerError(res, error, "提醒設定暫時無法儲存，請稍後重試"); }
-  }
-  if (!Object.keys(update).length && notificationPrefs === undefined) return fail(res, 400, "BAD_REQUEST", "沒有可更新的欄位");
-  if (Object.keys(update).length) await updateUserProfile((req as any).appUser.id, update);
-  ok(res, { success: true });
 });
 appApiRouter.delete("/api/v1/me", async (req, res) => {
   // Apple permits an accidental-deletion confirmation, but the action must be
@@ -358,9 +330,10 @@ appApiRouter.get("/api/v1/service-items", async (req, res) => {
 appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const user = (req as any).appUser;
   const input = req.body ?? {};
-  if ((user.loginMethod === "line" || user.loginMethod === "apple") && !user.email) {
-    return fail(res, 428, "INVOICE_EMAIL_REQUIRED", "請先填寫常用 Email，Email 將用於寄送電子發票與重要通知");
-  }
+  try {
+    const deliveryEmail = effectiveInvoiceEmail(user);
+    if ((user.loginMethod === "line" || user.loginMethod === "apple") && !deliveryEmail) return fail(res, 428, "INVOICE_EMAIL_REQUIRED", "請先填寫發票寄送 Email");
+  } catch { return fail(res, 503, "SERVICE_UNAVAILABLE", "發票寄送 Email 暫時無法讀取，請稍後再試"); }
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
   const additionalServices = input.additionalServices && typeof input.additionalServices === "object" && !Array.isArray(input.additionalServices) ? Object.fromEntries(Object.keys(input.additionalServices).filter((id) => /^[1-9]\d*$/.test(id)).map((id) => [id, true])) : {};
@@ -608,7 +581,7 @@ appApiRouter.patch("/api/v1/onboarding", async (req, res) => {
 appApiRouter.get("/api/v1/operation-results", async (req, res) => {
   try {
     const caller = operationResultsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
-    ok(res, await caller.get({ kind: req.query.kind as 'package_create' | 'package_batch_create' | 'package_update' | 'package_claim_info' | 'mall_checkout' | 'shipment_create', key: req.query.key as string, packageId: req.query.packageId === undefined ? undefined : Number(req.query.packageId) }));
+    ok(res, await caller.get({ kind: req.query.kind as 'package_create' | 'package_batch_create' | 'package_update' | 'package_claim_info' | 'mall_checkout' | 'shipment_create' | 'mall_cart_add' | 'mall_cart_update' | 'mall_cart_remove', key: req.query.key as string, packageId: req.query.packageId === undefined ? undefined : Number(req.query.packageId), subjectId: req.query.subjectId === undefined ? undefined : Number(req.query.subjectId) }));
   } catch (error) { return callerError(res, error, "送出結果暫時無法確認，請稍後重試"); }
 });
 appApiRouter.post("/api/v1/packages/:id/claim-info", async (req, res) => {

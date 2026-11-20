@@ -49,6 +49,23 @@ import { insertOrderWithFsNumber } from "./mallOrderNumbers";
 import { mallRecipientForDelivery, mallInvoiceBuyerSnapshot, type MallMemberSnapshot } from "../../shared/mallV397Checkout";
 import { skuVisualWrite } from "../../shared/mallSkuVisuals";
 import { assertExpectedCartLine } from "../../shared/mallCartGuidance";
+import { cartOperationIdentity, cartOperationHash, lockCartOperationReceipt, saveCartOperationReceipt } from "./v414CartOperationReceipt";
+import { V414NewOperationGuardRejected, V414OperationRejectedBeforeWrite } from "./v414OperationRejection";
+import type { MallCartOperationIdentity } from "../../shared/mall";
+import type { V414RejectionCode } from "../../shared/v414OperationRejection";
+function rejectNewCart(identity: MallCartOperationIdentity | null, code: V414RejectionCode, message: string, legacyCode: "BAD_REQUEST" | "NOT_FOUND" | "CONFLICT" | "FORBIDDEN" = "BAD_REQUEST"): never {
+  if (identity) throw new V414NewOperationGuardRejected(identity, code, message);
+  return fail(message, legacyCode);
+}
+async function cartMutationTransaction<T>(callback: (tx: Tx) => Promise<T>): Promise<T> {
+  try { return await withTransaction(callback); }
+  catch (error) {
+    // db.transaction rejects with the original guard only after rollback. A rollback
+    // failure replaces it and is deliberately not converted into zero-write proof.
+    if (error instanceof V414NewOperationGuardRejected) throw new V414OperationRejectedBeforeWrite(error);
+    throw error;
+  }
+}
 async function lockWarehouses(tx: Tx, ids: number[]) {
   const rows = await tx
     .select()
@@ -260,8 +277,12 @@ export async function setProductActive(
 }
 export async function addCart(userId: number, input: MallInputs["addCart"]) {
   const data = mallInputs.addCart.parse(input);
-  return withTransaction(async (tx: Tx) => {
+  return cartMutationTransaction(async (tx: Tx) => {
     await cartLock(tx, userId);
+    const identity = data.operationKey ? cartOperationIdentity(userId, "mall_cart_add", data.skuId, data.operationKey) : null;
+    const hash = identity ? cartOperationHash(identity, data) : null;
+    const prior = identity ? await lockCartOperationReceipt(tx, identity, hash!) : null;
+    if (prior) return { ...await readCart(tx, userId), operation: prior };
     await requireEnabled(tx);
     const { product, sku } = await lockedProductSku(tx, data.skuId);
     const [line] = await tx
@@ -278,21 +299,27 @@ export async function addCart(userId: number, input: MallInputs["addCart"]) {
     const quantity = guard(() =>
       quantitySchema.parse((line?.quantity ?? 0) + data.quantity)
     );
-    if (quantity > availableSkuQuantity(sku)) fail("可售數量不足");
+    if (quantity > availableSkuQuantity(sku)) rejectNewCart(identity, "ITEM_UNAVAILABLE", "可售數量不足");
+    let resultId = line?.id;
     if (line)
       await tx
         .update(cart)
         .set({ quantity, updatedAt: now() })
         .where(eq(cart.id, line.id));
-    else
-      await tx.insert(cart).values({
+    else {
+      const [inserted] = await tx.insert(cart).values({
         userId,
         skuId: sku.id,
         productId: product.id,
         quantity,
         deliveryMode: data.deliveryMode,
-      });
-    return readCart(tx, userId);
+      }).returning({ id: cart.id });
+      resultId = inserted?.id;
+    }
+    if (!resultId) throw new Error("Missing cart mutation result");
+    const operation = identity ? await saveCartOperationReceipt(tx, identity, hash!, [resultId]) : undefined;
+    const currentCart = await readCart(tx, userId);
+    return { ...currentCart, ...(operation ? { operation } : {}) };
   });
 }
 export async function updateCart(
@@ -300,16 +327,20 @@ export async function updateCart(
   input: MallInputs["updateCart"]
 ) {
   const data = mallInputs.updateCart.parse(input);
-  return withTransaction(async (tx: Tx) => {
+  return cartMutationTransaction(async (tx: Tx) => {
     await cartLock(tx, userId);
+    const identity = data.operationKey ? cartOperationIdentity(userId, "mall_cart_update", data.id, data.operationKey) : null;
+    const hash = identity ? cartOperationHash(identity, data) : null;
+    const prior = identity ? await lockCartOperationReceipt(tx, identity, hash!) : null;
+    if (prior) return { ...await readCart(tx, userId), operation: prior };
     const [line] = await tx
       .select()
       .from(cart)
       .where(and(eq(cart.id, data.id), eq(cart.userId, userId)))
       .for("update");
-    if (!line) fail("找不到購物車項目", "NOT_FOUND");
+    if (!line) rejectNewCart(identity, "CART_CHANGED", "找不到購物車項目", "NOT_FOUND");
     try { assertExpectedCartLine(line, data.expectedLine); }
-    catch { fail("購物車已更新，請重新讀取並確認後再修改", "CONFLICT"); }
+    catch { rejectNewCart(identity, "CART_CHANGED", "購物車已更新，請重新讀取並確認後再修改", "CONFLICT"); }
     if (data.skuId !== undefined || data.quantity !== undefined || data.deliveryMode !== undefined) {
       await requireEnabled(tx);
       // Check ownership before locking the target: a replacement cannot cross product/warehouse.
@@ -348,7 +379,9 @@ export async function updateCart(
         .update(cart)
         .set({ selected: data.selected, updatedAt: now() })
         .where(eq(cart.id, line.id));
-    return readCart(tx, userId);
+    const operation = identity ? await saveCartOperationReceipt(tx, identity, hash!, [line.id]) : undefined;
+    const currentCart = await readCart(tx, userId);
+    return { ...currentCart, ...(operation ? { operation } : {}) };
   });
 }
 export async function removeCart(
@@ -356,18 +389,24 @@ export async function removeCart(
   input: MallInputs["removeCart"]
 ) {
   const data = mallInputs.removeCart.parse(input);
-  return withTransaction(async (tx: Tx) => {
+  return cartMutationTransaction(async (tx: Tx) => {
     await cartLock(tx, userId);
+    const identity = data.operationKey ? cartOperationIdentity(userId, "mall_cart_remove", data.ids[0], data.operationKey) : null;
+    const hash = identity ? cartOperationHash(identity, data) : null;
+    const prior = identity ? await lockCartOperationReceipt(tx, identity, hash!) : null;
+    if (prior) return { ...await readCart(tx, userId), operation: prior };
     const rows = await tx
       .select()
       .from(cart)
       .where(and(eq(cart.userId, userId), inArray(cart.id, data.ids)))
       .for("update");
-    if (rows.length !== data.ids.length) fail("找不到購物車項目", "NOT_FOUND");
+    if (rows.length !== data.ids.length) rejectNewCart(identity, "CART_CHANGED", "找不到購物車項目", "NOT_FOUND");
     await tx
       .delete(cart)
       .where(and(eq(cart.userId, userId), inArray(cart.id, data.ids)));
-    return readCart(tx, userId);
+    const operation = identity ? await saveCartOperationReceipt(tx, identity, hash!, rows.map(row => row.id)) : undefined;
+    const currentCart = await readCart(tx, userId);
+    return { ...currentCart, ...(operation ? { operation } : {}) };
   });
 }
 export async function checkout(

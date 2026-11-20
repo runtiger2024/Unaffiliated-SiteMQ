@@ -6,69 +6,125 @@ import { RecoverableSection } from '@/components/RecoverableSection';
 import { OperationFeedback } from '@/components/OperationFeedback';
 import { PackagePhotoGroups } from '@/components/PackagePhoto';
 import { assignClaimInput, reviewClaimInput } from '@shared/claimQueue';
+import { evaluateV414ClaimEligibility, type V414ClaimPermission } from '@shared/v414ClaimEligibility';
 import { createWAAttempt, claimReceiptMatches, requestKey, safeOperationError, useWARead, useWASession } from './core';
 export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: number; mode: 'assign' | 'review'; onCompleted?: () => void }) {
   const utils = trpc.useUtils(); const scope = useWASession();
   const snapshot = useWARead(`claim:${packageId}`, () => utils.admin.packages.getById.fetch({ id: packageId }));
   const permissions = useWARead('claim:permissions', () => utils.adminRoles.myPermissions.fetch());
-  const full = permissions.hasConfirmedData && (permissions.value?.includes('super_admin') || snapshot.value && scope.accountId !== null);
-  // Backend remains the authority. auth role and grants, never role names, gate the high-risk UI.
-  const auth = trpc.auth.me.useQuery(); const canWrite = !!full && (auth.data?.role === 'admin' || permissions.value?.includes('super_admin'));
+  const auth = trpc.auth.me.useQuery();
+  const permission: V414ClaimPermission = permissions.failureKind || auth.isError ? 'failure'
+    : permissions.pending || !permissions.hasConfirmedData || auth.isLoading ? 'pending'
+    : scope.accountId !== null && auth.data?.id === scope.accountId && (auth.data?.role === 'admin' || permissions.value?.includes('super_admin')) ? 'allowed' : 'denied';
+  const warehouses = useWARead('claim:active-warehouses', () => utils.warehouse.selectableWarehouses.fetch(), mode === 'assign');
+  const row = snapshot.value;
+  const eligibility = evaluateV414ClaimEligibility({ mode, row, read: snapshot, permission, warehouses: { ...warehouses, activeIds: warehouses.value?.map(w => w.id) } });
+  const usable = eligibility.eligible && row?.id === packageId;
   const [search, setSearch] = useState(''); const [userId, setUserId] = useState<number | null>(null);
-  const members = useWARead(`claim-members:${search.trim()}`, () => utils.admin.packages.searchUsers.fetch({ keyword: search.trim() }), mode === 'assign' && canWrite && search.trim().length >= 2);
+  const members = useWARead(`claim-members:${packageId}:${mode}:${search.trim()}`, () => utils.admin.packages.searchUsers.fetch({ keyword: search.trim() }), mode === 'assign' && usable && search.trim().length >= 2);
+  const selected = members.value?.find(u => u.id === userId && !!u.memberNo?.trim());
+  // searchUsers has no active flag. Confirm using the existing read endpoint after explicit selection.
+  // Projection limits local state only; the existing getById wire DTO remains unchanged.
+  const target = useWARead(`claim-target:${packageId}:${mode}:${userId ?? ''}:${search.trim()}`, async () => {
+    const value = await utils.admin.users.getById.fetch({ id: userId! });
+    return value ? { id: value.id, memberNo: value.memberNo, isActive: value.isActive } : null;
+  }, mode === 'assign' && usable && !!selected);
+  const targetReady = !!selected && members.hasConfirmedData && !members.pending && !members.failureKind && target.hasConfirmedData && !target.pending && !target.failureKind && target.value?.id === selected.id && target.value?.memberNo === selected.memberNo && target.value?.isActive === true;
   const config = useWARead('claim:categories', () => utils.calculator.config.fetch(), mode === 'review');
   const [reason, setReason] = useState(''); const [category, setCategory] = useState(''); const [action, setAction] = useState<'approve' | 'reject'>('approve');
   const [preview, setPreview] = useState<Record<string, unknown> | null>(null); const [error, setError] = useState(''); const [, render] = useState(0);
-  type Attempt = ReturnType<typeof createWAAttempt<{requestId:string}>>;
+  // Display only: successful fresh reads may disable member readers. Never use this summary for eligibility or submission.
+  const [previewMember, setPreviewMember] = useState<Readonly<Pick<NonNullable<typeof selected>, 'id' | 'memberNo' | 'name'>> | null>(null);
+  type Attempt = ReturnType<typeof createWAAttempt<{ requestId: string }>>;
   const attempt = useRef<Attempt | null>(null);
-  useEffect(() => () => attempt.current?.invalidate(), [scope.epoch, packageId]);
-  const alive = useRef(true); const subject = useRef(packageId); subject.current = packageId;
+  useEffect(() => {
+    setSearch(''); setUserId(null); setReason(''); setCategory(''); setAction('approve'); setPreview(null); setPreviewMember(null); setError('');
+    return () => { attempt.current?.invalidate(); attempt.current = null; };
+  }, [scope.accountId, scope.epoch, packageId, mode]);
+  const alive = useRef(true); const subject = useRef({ packageId, mode }); subject.current = { packageId, mode };
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const currentOperation = () => alive.current && subject.current === packageId && isCurrentWebSession(scope);
-  const row = snapshot.value; const selected = members.value?.find(u => u.id === userId);
+  const currentOperation = () => alive.current && subject.current.packageId === packageId && subject.current.mode === mode && isCurrentWebSession(scope);
   const categories = config.value?.rates?.categories ?? {};
-  const usable = canWrite && snapshot.hasConfirmedData && !snapshot.failureKind && !!row && Number.isSafeInteger(row.claimInfoRevision) && (mode === 'review' ? row.status === 'PENDING_REVIEW' : row.userId === 0 && ['UNCLAIMED','RECEIVED','ARRIVED'].includes(row.status) && row.warehouseId !== null);
+  // Retained callbacks must check the latest render, not their captured eligibility or draft.
+  const latest = useRef({ usable, row, targetReady, selected, userId, search, members, reason, category, action, preview, configReady: false, categories });
+  latest.current = { usable, row, targetReady, selected, userId, search, members, reason, category, action, preview, configReady: config.hasConfirmedData && !config.pending && !config.failureKind, categories };
+  const renderedAttempt = attempt.current;
   const prepare = () => {
-    if (!usable || !row) return;
+    const now = latest.current;
+    if (!currentOperation() || !now.usable || !now.row || attempt.current || now.preview) return;
     try {
-      const payload = mode === 'assign' ? assignClaimInput.parse({packageId,userId,reason,warehouseId:row.warehouseId,requestId:requestKey(),expectedRevision:row.claimInfoRevision}) : reviewClaimInput.parse({packageId,action,billingCategory:action === 'approve' ? category : undefined,rejectReason:action === 'reject' ? reason : undefined,requestId:requestKey(),expectedRevision:row.claimInfoRevision});
-      if (mode === 'assign' && !selected) throw new Error();
-      if (mode === 'review' && action === 'approve' && (!config.hasConfirmedData || config.failureKind || !(category in categories))) throw new Error();
-      attempt.current?.invalidate(); attempt.current = createWAAttempt(payload, scope, value => { const r = value as {success?:boolean;packageId?:number;revision?:number}; return r?.success === true && r.packageId === packageId && Number.isSafeInteger(r.revision); });
+      const payload = mode === 'assign' ? assignClaimInput.parse({ packageId, userId: now.userId, reason: now.reason, warehouseId: now.row.warehouseId, requestId: requestKey(), expectedRevision: now.row.claimInfoRevision }) : reviewClaimInput.parse({ packageId, action: now.action, billingCategory: now.action === 'approve' ? now.category : undefined, rejectReason: now.action === 'reject' ? now.reason : undefined, requestId: requestKey(), expectedRevision: now.row.claimInfoRevision });
+      if (mode === 'assign' && !now.targetReady) throw new Error();
+      if (mode === 'review' && now.action === 'approve' && (!now.configReady || !(now.category in now.categories))) throw new Error();
+      attempt.current = createWAAttempt(payload, scope, value => { const r = value as { success?: boolean; packageId?: number; revision?: number }; return r?.success === true && r.packageId === packageId && Number.isSafeInteger(r.revision); });
+      setPreviewMember(mode === 'assign' && now.selected ? Object.freeze({ id: now.selected.id, memberNo: now.selected.memberNo, name: now.selected.name }) : null);
       setPreview(payload); setError('');
-    } catch { setError('請填妥原因、會員或正式計費類別，並重新讀取案件。'); }
+    } catch { setError('請填妥原因、選取並確認可使用的會員或正式計費類別，並重新讀取案件。'); }
+  };
+  const previewMatches = () => {
+    const now = latest.current; const p = now.preview;
+    return now.usable && !!now.row && !!p && p.packageId === packageId && p.expectedRevision === now.row.claimInfoRevision && (mode === 'assign'
+      ? now.targetReady && p.warehouseId === now.row.warehouseId && p.userId === now.userId && p.reason === now.reason.trim()
+      : p.action === now.action && (now.action === 'approve' ? now.configReady && now.category in now.categories && p.billingCategory === now.category : p.rejectReason === now.reason.trim()));
   };
   const submit = async () => {
-    const a = attempt.current; if (!a || !preview) return;
-    const promise = a.submit(payload => mode === 'assign' ? utils.client.admin.packages.assignUser.mutate(assignClaimInput.parse(payload)) : utils.client.admin.packages.reviewClaim.mutate(reviewClaimInput.parse(payload)));
+    const a = renderedAttempt;
+    if (!currentOperation() || !a || a !== attempt.current || a.state !== 'not_sent' || !previewMatches()) return;
+    const promise = a.submit(async payload => {
+      // This endpoint has no actor/kind/subject/key-bound zero-write rejection proof.
+      // A generic HTTP/tRPC rejection (including 404/409) must not unlock this attempt.
+      try { return await (mode === 'assign' ? utils.client.admin.packages.assignUser.mutate(assignClaimInput.parse(payload)) : utils.client.admin.packages.reviewClaim.mutate(reviewClaimInput.parse(payload))); }
+      catch (cause) { throw new Error('認領操作結果尚未確認', { cause }); }
+    });
     render(n => n + 1); const success = await promise;
-    if (attempt.current !== a) return; render(n => n + 1);
+    if (!currentOperation() || attempt.current !== a) return; render(n => n + 1);
     if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) onCompleted?.(); }
   };
+  const back = () => {
+    const a = renderedAttempt;
+    if (!currentOperation() || !a || a !== attempt.current || a.state !== 'not_sent') return;
+    a.invalidate(); attempt.current = null; setPreview(null); setPreviewMember(null);
+  };
   const confirm = async () => {
-    const a = attempt.current; if (!a || !currentOperation()) return;
-    const p = a.confirm(async key => claimReceiptMatches(await utils.admin.packages.claimHistory.fetch({packageId}, { staleTime: 0, retry: false }), key, packageId));
+    const a = renderedAttempt; if (!a || a !== attempt.current || !currentOperation()) return;
+    const p = a.confirm(async key => claimReceiptMatches(await utils.admin.packages.claimHistory.fetch({ packageId }, { staleTime: 0, retry: false }), key, packageId));
     render(n => n + 1); const success = await p; if (!currentOperation() || a !== attempt.current) return; render(n => n + 1);
     if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) onCompleted?.(); }
+  };
+  const restartRejected = async () => {
+    const a = renderedAttempt; if (!currentOperation() || !a || a !== attempt.current || a.state !== 'rejected') return;
+    await snapshot.reload();
+    if (!currentOperation() || a !== attempt.current || a.state !== 'rejected') return;
+    a.invalidate(); attempt.current = null; setPreview(null); setPreviewMember(null);
   };
   return <section aria-label={mode === 'assign' ? '認領指派作業' : '認領審核作業'} className="space-y-3">
     <RecoverableSection phase={snapshot.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={snapshot.hasConfirmedData} failureKind={snapshot.failureKind} pending={snapshot.pending} onRetryRead={snapshot.reload} resourceLabel="認領詳情">
       {row && <><p>物流編號：{row.trackingNumber} · 原倉：{row.warehouseId ?? '未提供'}</p><p>商品：{row.productName}</p><PackagePhotoGroups item={row}/></>}
     </RecoverableSection>
-    {!canWrite && <p role="status">僅既有完整管理員可執行歸戶及認領審核；請確認目前權限。</p>}
+    {!usable && <div aria-label="認領操作限制" role={['read_failure', 'permission_failure'].includes(eligibility.state) ? 'alert' : 'status'} className="rounded-lg border bg-muted/20 p-3 text-sm space-y-1">{eligibility.reasons.map(message => <p key={message}>{message}</p>)}{eligibility.eligible && <p>案件資料不符，請重新讀取最新案件。</p>}</div>}
+    {/* Read-only recovery remains outside the non-interactive business fieldset. */}
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" variant="outline" disabled={snapshot.pending} onClick={snapshot.reload}>重新讀取最新案件</Button>
+      {permission !== 'allowed' && <Button type="button" variant="outline" disabled={permissions.pending} onClick={permissions.reload}>重新讀取管理權限</Button>}
+      {mode === 'assign' && (!warehouses.hasConfirmedData || warehouses.failureKind || !usable) && <Button type="button" variant="outline" disabled={warehouses.pending} onClick={warehouses.reload}>重新讀取原倉狀態</Button>}
+      {members.failureKind && <Button type="button" variant="outline" disabled={members.pending} onClick={members.reload}>重試會員搜尋</Button>}
+      {mode === 'assign' && selected && !targetReady && <Button type="button" variant="outline" disabled={target.pending} onClick={target.reload}>重新讀取選定會員</Button>}
+      {mode === 'review' && config.failureKind && <Button type="button" variant="outline" disabled={config.pending} onClick={config.reload}>重新讀取正式費率</Button>}
+    </div>
     {!preview ? <fieldset disabled={!usable} className="space-y-3">
-      {mode === 'assign' ? <><label>會員編號或姓名<input aria-label="認領會員搜尋" className="border p-2 w-full" value={search} onChange={e => {setSearch(e.target.value);setUserId(null);}}/></label>
-        {members.failureKind && <p role="alert">會員搜尋暫時無法完成。<Button onClick={members.reload}>重試會員搜尋</Button></p>}
-        {members.value?.map(u => <Button key={u.id} variant={userId === u.id ? 'default' : 'outline'} onClick={() => setUserId(u.id)}>會員編號：{u.memberNo || '未提供'} · 姓名：{u.name || '未提供'}</Button>)}</> : <>
-        <label>審核動作<select aria-label="審核動作" value={action} onChange={e => setAction(e.target.value as 'approve'|'reject')}><option value="approve">核准入庫 ARRIVED</option><option value="reject">要求重新補充</option></select></label>
-        <label>正式計費類別<select aria-label="正式計費類別" value={category} onChange={e=>setCategory(e.target.value)}><option value="">請選擇</option>{Object.entries(categories).map(([key,c])=><option key={key} value={key}>{(c as {name?:string}).name || key}</option>)}</select></label>
-        {config.failureKind && <Button onClick={config.reload}>重新讀取正式費率</Button>}</>}
-      <label>{mode === 'assign' ? '歸戶原因（必填）' : '會員可見補件原因（駁回必填，請勿填內部備註）'}<textarea aria-label="認領操作原因" className="border p-2 w-full" maxLength={500} value={reason} onChange={e=>setReason(e.target.value)}/></label>
-      <Button onClick={prepare}>預覽認領操作</Button>
-    </fieldset> : <div className="border rounded p-3 space-y-2"><h3>確認認領操作</h3><p>包裹：{row?.trackingNumber} · 原倉：{row?.warehouseId ?? '未提供'}</p><p>{mode === 'assign' ? `會員編號：${selected?.memberNo || '未提供'} · 姓名：${selected?.name || '未提供'}` : action === 'approve' ? `核准入庫，類別：${category}` : '退回補充資料'}</p><p>原因：{reason || '未填寫'}</p><p>成功不等於 LINE 已送達或已讀。</p>
-      {attempt.current?.state === 'not_sent' && <><Button onClick={submit}>最後確認認領操作</Button><Button variant="outline" onClick={()=>{attempt.current?.invalidate();attempt.current=null;setPreview(null);}}>返回修改</Button></>}
+      {usable && <>{mode === 'assign' ? <><label>會員編號或姓名<input aria-label="認領會員搜尋" placeholder="輸入 RP 會員編號或姓名後選取會員" className="border p-2 w-full" value={search} onChange={e => { if (!currentOperation() || !latest.current.usable || attempt.current) return; setSearch(e.target.value); setUserId(null); }}/></label>
+        {members.pending && <p role="status">正在搜尋會員，請稍候。</p>}
+        {members.failureKind && <p role="alert">會員搜尋暫時無法完成，請重試。</p>}
+        {!members.pending && !members.failureKind && members.hasConfirmedData && members.value?.map(u => <Button type="button" key={u.id} disabled={!u.memberNo?.trim()} variant={userId === u.id ? 'default' : 'outline'} onClick={() => { const now = latest.current; if (!currentOperation() || !now.usable || attempt.current || now.search !== search || now.members.pending || now.members.failureKind || !now.members.hasConfirmedData || !now.members.value?.some(member => member.id === u.id && member.memberNo === u.memberNo) || !u.memberNo?.trim()) return; setUserId(u.id); }}>會員編號：{u.memberNo || '未提供'} · 姓名：{u.name || '未提供'}</Button>)}
+        {selected && <p role={target.failureKind || target.hasConfirmedData && !targetReady ? 'alert' : 'status'}>{targetReady ? `已確認會員編號：${selected.memberNo}` : target.failureKind ? '選定會員暫時無法確認，請重新讀取。' : target.pending || !target.hasConfirmedData ? '正在確認選定會員是否可使用，暫不可預覽。' : '選定會員不可使用或資料已變更，請重新搜尋並選取。'}</p>}</> : <>
+        <label>審核動作<select aria-label="審核動作" value={action} onChange={e => setAction(e.target.value as 'approve' | 'reject')}><option value="approve">核准入庫 ARRIVED</option><option value="reject">要求重新補充</option></select></label>
+        <label>正式計費類別<select aria-label="正式計費類別" value={category} onChange={e => setCategory(e.target.value)}><option value="">請選擇</option>{Object.entries(categories).map(([key, c]) => <option key={key} value={key}>{(c as { name?: string }).name || key}</option>)}</select></label></>}
+      <label>{mode === 'assign' ? '歸戶原因（必填）' : '會員可見補件原因（駁回必填，請勿填內部備註）'}<textarea aria-label="認領操作原因" className="border p-2 w-full" maxLength={500} value={reason} onChange={e => { if (currentOperation() && latest.current.usable && !attempt.current) setReason(e.target.value); }}/></label>
+      <Button type="button" disabled={mode === 'assign' && !targetReady} onClick={prepare}>預覽認領操作</Button></>}
+    </fieldset> : <div className="border rounded p-3 space-y-2"><h3>確認認領操作</h3><p>包裹：{row?.trackingNumber} · 原倉：{row?.warehouseId ?? '未提供'}</p><p>{mode === 'assign' ? `會員編號：${previewMember?.memberNo || '未提供'} · 姓名：${previewMember?.name || '未提供'}` : action === 'approve' ? `核准入庫，類別：${category}` : '退回補充資料'}</p><p>原因：{reason || '未填寫'}</p><p>成功不等於 LINE 已送達或已讀。</p>
+      {attempt.current?.state === 'not_sent' && <><Button type="button" disabled={!previewMatches()} onClick={submit}>最後確認認領操作</Button><Button type="button" variant="outline" onClick={back}>返回修改</Button></>}
       <OperationFeedback operationIdentity={attempt.current} state={attempt.current?.state ?? 'not_sent'} onConfirmResult={confirm} successLabel={mode === 'assign' ? '包裹已確認歸戶' : '認領審核已完成'}/>
-      {attempt.current?.state === 'rejected' && <><p role="alert">{safeOperationError({code:'CONFLICT'})}目前輸入仍保留。</p><Button onClick={async()=>{await snapshot.reload();attempt.current?.invalidate();attempt.current=null;setPreview(null);}}>讀取最新案件並重新確認</Button></>}
+      {attempt.current?.state === 'rejected' && <><p role="alert">{safeOperationError({ code: 'CONFLICT' })}目前輸入仍保留。</p><Button type="button" onClick={restartRejected}>讀取最新案件並重新確認</Button></>}
     </div>}
     {error && <p role="alert">{error}</p>}
   </section>;

@@ -1,5 +1,5 @@
 import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
-import { mallInputs, type MallOrderDTO, type MallReturnDTO } from "../../shared/mall";
+import { mallInputs, cartOperationIdentitySchema, type MallOrderDTO, type MallReturnDTO } from "../../shared/mall";
 import { publicWarehouse } from "../../shared/warehouse";
 import { eq, asc } from "drizzle-orm";
 import { warehouses } from "../../drizzle/schema";
@@ -13,7 +13,9 @@ import * as wishlist from "../services/mallWishlist";
 import { z } from "zod";
 import { proofKeySchema } from "../../shared/paymentProof";
 import { paymentProofReceipt } from "../services/paymentProofReceipt";
+import { readCartOperationReceipt } from "../services/v414CartOperationReceipt";
 export const mallRouter = router({
+  cartOperationReceipt: protectedProcedure.input(cartOperationIdentitySchema.omit({ actorId: true }).refine(v => cartOperationIdentitySchema.safeParse({ ...v, actorId: 1 }).success, "原購物車操作識別不一致")).query(async ({ ctx, input }) => readCartOperationReceipt(await database(), { ...input, actorId: ctx.user.id })),
   wishlist: protectedProcedure.input(wishlist.wishlistInputs.list).query(({ctx,input}) => wishlist.listWishlist(ctx.user.id,input)),
   wishlistEntry: protectedProcedure.input(wishlist.wishlistInputs.entry).query(({ctx,input}) => wishlist.getWishlistEntry(ctx.user.id,input)),
   proofReceipt: protectedProcedure.input(z.object({paymentId:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input})=>paymentProofReceipt(ctx.user.id,{kind:"MALL_PAYMENT",id:input.paymentId},input.key)),

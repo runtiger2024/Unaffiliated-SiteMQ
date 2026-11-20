@@ -178,30 +178,51 @@ function props(node: HostNode): Record<string, unknown> {
 }
 const doc = new HostDocument();
 const storage = new Map<string, string>();
+const localStorageData = new Map<string, string>();
+function storageHost(data: Map<string, string>) {
+  return {
+    get length() { return data.size; },
+    key: (index: number) => Array.from(data.keys())[index] ?? null,
+    getItem: (key: string) => data.get(String(key)) ?? null,
+    setItem: (key: string, value: string) => { data.set(String(key), String(value)); },
+    removeItem: (key: string) => { data.delete(String(key)); },
+    clear: () => data.clear(),
+  };
+}
+const windowListeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
 const windowHost = {
   document: doc,
   navigator: { userAgent: "V397_OFFLINE_TEST" },
   HTMLElement: HostNode,
   HTMLIFrameElement: class {},
-  addEventListener() {},
-  removeEventListener() {},
+  addEventListener(name: string, listener: EventListenerOrEventListenerObject) {
+    const listeners = windowListeners.get(name) ?? new Set();
+    listeners.add(listener);
+    windowListeners.set(name, listeners);
+  },
+  removeEventListener(name: string, listener: EventListenerOrEventListenerObject) {
+    windowListeners.get(name)?.delete(listener);
+  },
+  dispatchEvent(event: Event) {
+    for (const listener of Array.from(windowListeners.get(event.type) ?? [])) {
+      if (typeof listener === "function") listener.call(windowHost, event);
+      else listener.handleEvent(event);
+    }
+    return !event.defaultPrevented;
+  },
   setTimeout: (fn: () => void, ms: number) => globalThis.setTimeout(fn, ms),
   clearTimeout: (timer: ReturnType<typeof setTimeout>) =>
     globalThis.clearTimeout(timer),
   crypto: webcrypto,
-  sessionStorage: {
-    getItem: (k: string) => storage.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      storage.set(k, v);
-    },
-    removeItem: (k: string) => {
-      storage.delete(k);
-    },
-  },
+  sessionStorage: storageHost(storage),
+  localStorage: storageHost(localStorageData),
 };
 doc.defaultView = windowHost;
 vi.stubGlobal("document", doc);
 vi.stubGlobal("window", windowHost);
+vi.stubGlobal("sessionStorage", windowHost.sessionStorage);
+vi.stubGlobal("localStorage", windowHost.localStorage);
+vi.stubGlobal("navigator", windowHost.navigator);
 vi.stubGlobal("HTMLElement", HostNode);
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const { createRoot } = require("react-dom/client") as {
@@ -249,7 +270,7 @@ const state = vi.hoisted(() => ({
 vi.mock("@/_core/hooks/useAuth", () => ({
   useAuth: () => ({
     user: state.auth
-      ? { id: 99, name: state.name, memberNo: state.memberNo }
+      ? { id: 99, name: state.name, memberNo: state.memberNo, invoiceEmail: null, effectiveInvoiceEmail: null }
       : null,
     loading: false,
     error: null,
@@ -320,7 +341,31 @@ vi.mock("@/lib/trpc", () => {
   const util = { setData: () => undefined, invalidate: async () => undefined };
   return {
     trpc: {
-      useUtils: () => ({ mall: { cart: util, orders: util } }),
+      useUtils: () => ({
+        mall: { cart: util, orders: util },
+        client: {
+          mall: {
+            cart: { query: async (input?: unknown) => {
+              state.calls.push({ name: "cart", input });
+              if (!state.cart) throw new Error("UNCONFIGURED_CART");
+              return state.cart;
+            } },
+            wishlistEntry: { query: async (input: unknown) => {
+              state.calls.push({ name: "wishlistEntry", input });
+              return null;
+            } },
+          },
+          operationResults: { get: { query: async (input: unknown) => {
+            state.calls.push({ name: "operationResults.get", input });
+            throw new Error("UNCONFIGURED_QUERY:operationResults.get");
+          } } },
+        },
+      }),
+      auth: {
+        invoiceEmailProfile: query("invoiceEmailProfile", () => ({
+          id: 99, invoiceEmail: null, effectiveInvoiceEmail: null,
+        })),
+      },
       mall: {
         config: query("config", () => state.config),
         cart: query(
@@ -353,6 +398,8 @@ vi.mock("@/lib/trpc", () => {
         addCart: mutation("addCart"),
         updateCart: mutation("updateCart"),
         removeCart: mutation("removeCart"),
+        saveWishlist: mutation("saveWishlist"),
+        updateWishlist: mutation("updateWishlist"),
         submitPaymentProof: mutation("submitPaymentProof"),
         acceptExtraCharge: mutation("acceptExtraCharge"),
         cancel: mutation("cancel"),
@@ -440,6 +487,7 @@ import Orders from "./Orders";
 import OrderDetail from "./OrderDetail";
 import { ItemProgress, ImageLightbox } from "./v397";
 import { cartReviewSignature, priceChangeReason } from "./helpers";
+import { resetWebSession } from "@/lib/v402W0/session";
 
 const warehouse: MallProductDTO["warehouse"] = {
   id: 1,
@@ -726,6 +774,7 @@ beforeEach(() => {
   });
   state.navigate.mockReset();
   storage.clear();
+  localStorageData.clear();
   doc.body.style.overflow = "";
 });
 afterEach(async () => {
@@ -734,6 +783,8 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 async function mount(node: import("react").ReactNode) {
+  // Auth is an explicit seam; the actual production session store owns actor/epoch.
+  await resetWebSession(state.auth ? 99 : null);
   const container = doc.createElement("div");
   doc.body.appendChild(container);
   const root = createRoot(container);

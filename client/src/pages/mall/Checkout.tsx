@@ -1,10 +1,10 @@
 import { useAutomaticReconciliation, readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
 import { createOperationController, saveOperationIndex, loadOperationIndex, removeOperationIndex } from "@/lib/operationFeedback";
 import { OperationFeedback } from "@/components/OperationFeedback";
 import { CartChangeSummary, UnavailableItems } from "./WMFeatures";
-import { useCartChanges } from "./useCartChanges";
+import { useCartChanges, useCartOperationGate } from "./useCartChanges";
 import { Link, useLocation, useSearch } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -78,7 +78,12 @@ function hasPromotions(cart: MallCartDTO) {
   );
 }
 export function CheckoutContent() {
-  const scope = getWebSession();
+  const scope = useSyncExternalStore(subscribeWebSession,getWebSession,getWebSession);
+  return <CheckoutDraftContent key={`${scope.accountId}:${scope.epoch}`} />;
+}
+function CheckoutDraftContent() {
+  const cartGate = useCartOperationGate();
+  const scope = cartGate.scope;
   const operation = useRef<ReturnType<typeof createOperationController> | null>(null);
   const [operationState,setOperationState] = useState<"not_sent"|"submitting"|"succeeded"|"rejected"|"unknown"|"checking">("not_sent");
   const { user } = useAuth();
@@ -110,6 +115,12 @@ export function CheckoutContent() {
   const [taxId, setTaxId] = useState("");
   const [invoiceTitle, setInvoiceTitle] = useState("");
   const [email, setEmail] = useState("");
+  const emailDirty = useRef(false);
+  const emailDefaultApplied = useRef(false);
+  const invoiceProfile = trpc.auth.invoiceEmailProfile.useQuery(undefined, {
+    enabled: !!scope.accountId && user?.id === scope.accountId,
+    staleTime: 0, refetchOnWindowFocus: true,
+  });
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [review, setReview] = useState<Review | null>(null);
@@ -124,8 +135,25 @@ export function CheckoutContent() {
       mounted.current = false;
     };
   }, []);
+  useEffect(() => {
+    const profile = invoiceProfile.data;
+    // Missing projection is not a verified identity or permission to infer from login email.
+    if (!profile || profile.id !== scope.accountId || user?.id !== scope.accountId ||
+        !Object.hasOwn(profile,"invoiceEmail") || !isCurrentWebSession(scope) ||
+        emailDirty.current || emailDefaultApplied.current || busy || attempt || recovered ||
+        operationState !== "not_sent") return;
+    const candidate = typeof profile.invoiceEmail === "string" && profile.invoiceEmail.trim()
+      ? profile.invoiceEmail.trim()
+      : profile.invoiceEmail === null && typeof profile.effectiveInvoiceEmail === "string"
+        ? profile.effectiveInvoiceEmail.trim() : "";
+    if (candidate && invoiceSchema.safeParse({email:candidate}).success) setEmail(candidate);
+    emailDefaultApplied.current = true;
+  }, [invoiceProfile.data,scope.accountId,scope.epoch,user?.id,busy,attempt,recovered,operationState]);
   const checkout = trpc.mall.checkout.useMutation();
-  const data = cart.data ? checkoutView(cart.data, search) : undefined;
+  const data = useMemo(
+    () => cart.data ? checkoutView(cart.data, search) : undefined,
+    [cart.data, search]
+  );
   const changes = useCartChanges(JSON.stringify([scope.accountId,scope.epoch,quoteScope]), data);
   const selected = data ? chosenItems(data) : [];
   const signature = data ? cartReviewSignature(data) : null;
@@ -236,7 +264,7 @@ export function CheckoutContent() {
 
   useAutomaticReconciliation(!!recovered, recovered?.key, confirmRecovered, busy);
   const submit = async () => {
-    if (lock.current || attempt || recovered || !mounted.current || !user) return;
+    if (lock.current || attempt || recovered || !mounted.current || !user || !cartGate.canWrite()) return;
     lock.current = true;
     setBusy(true);
     setMessage("");
@@ -327,6 +355,7 @@ export function CheckoutContent() {
             : {}),
           ...(note.trim() ? { customerNote: note.trim() } : {}),
         };
+        if (!cartGate.canWrite()) return;
         checkoutPayload(draft, "validate_only");
         const retry = await checkoutRetryKey(
           user.id,
@@ -339,6 +368,7 @@ export function CheckoutContent() {
           payload: checkoutPayload(draft, retry.key),
           storageKey: retry.storageKey,
         };
+        if (!cartGate.canWrite()) return;
         setAttempt(active);
         operation.current = createOperationController({kind:"mall_checkout",key:active.payload.idempotencyKey},scope);
         if(!saveOperationIndex(user.id,{kind:"mall_checkout",key:active.payload.idempotencyKey})) {
@@ -389,6 +419,11 @@ export function CheckoutContent() {
     }
   };
   if (recovered) return <section className={panelClass}><h2>確認先前訂單</h2><p role="status">{recoverMessage}</p><Button variant="outline" disabled={busy} onClick={() => window.location.reload()}>重新整理</Button><Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄</Link></Button></section>;
+  if (!attempt && cartGate.blocked) return <section className={panelClass}>
+    <h2>原購物車操作尚待核對</h2><p role="status">{cartGate.message || "請先核對原操作；最新購物車內容不代表原操作未送出，暫不可結帳。"}</p>
+    <Button asChild variant="outline"><Link href="/mall/cart">返回購物車（只讀核對）</Link></Button>
+    <Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄（只讀離開）</Link></Button>
+  </section>;
   if (quoteScope === null) return <Empty title="立即購買項目無效，請返回購物車重新選取" />;
   if (!attempt && (cart.isLoading || config.isLoading)) return <Loading />;
   if (!attempt && cart.error)
@@ -405,7 +440,7 @@ export function CheckoutContent() {
       </Empty>
     );
   const reviewed = !!data && review?.signature === cartReviewSignature(data);
-  const frozen = busy || !!attempt;
+  const frozen = busy || !!attempt || cartGate.blocked;
   return (
     <>
       {new URLSearchParams(search).has("item") && (
@@ -418,7 +453,7 @@ export function CheckoutContent() {
       </Notice>
       <FeeNotice />
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
-      <UnavailableItems items={data?.items ?? []} disabled={busy || !!attempt} onUpdated={async()=>{setReview(null);return cart.refetch();}}/>
+      <UnavailableItems items={data?.items ?? []} disabled={true} onUpdated={async()=>{setReview(null);return cart.refetch();}}/>
       {attempt && <OperationFeedback operationIdentity={operation.current} state={operationState} pending={busy} onConfirmResult={confirmCurrent} onViewRecord={()=>navigate("/mall/orders")}/>}
       {message && (
         <p role="alert" className="mall-critical">
@@ -581,10 +616,11 @@ export function CheckoutContent() {
                 autoComplete="email"
                 maxLength={320}
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={e => {emailDirty.current=true;setEmail(e.target.value);}}
                 {...fieldProps("email")}
               />
               {fieldError("email")}
+              {(invoiceProfile.error || (invoiceProfile.data && !Object.hasOwn(invoiceProfile.data,"invoiceEmail"))) && <p role="status" className="text-sm text-muted-foreground">發票寄送預設暫未取得，可手動填寫；這不代表登入 Email 已驗證。</p>}
             </div>
             <p className="text-sm text-muted-foreground">
               成立訂單後保留此次發票資料，核款及費用確認後的開立進度可在訂單查看。
@@ -679,7 +715,7 @@ export function CheckoutContent() {
           {!attempt && <Button
             type="submit"
             className="h-12 w-full text-base"
-            disabled={busy || !!attempt || (!reviewed || cart.isFetching) || !!data?.items.some(i=>i.selected&&!i.available)}
+            disabled={cartGate.blocked || busy || !!attempt || (!reviewed || cart.isFetching) || !!data?.items.some(i=>i.selected&&!i.available)}
           >
             {busy
               ? "確認訂單中…"

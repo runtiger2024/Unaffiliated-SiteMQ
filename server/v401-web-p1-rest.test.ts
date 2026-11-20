@@ -2,13 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 import { Router } from "express";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
-import { z } from "zod";
+import { z, ZodError } from "zod";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
+import { createHash } from "node:crypto";
 import ts from "typescript";
-import { rbnPackageRouterImports, rbnRestImports } from "./RBN-testImports";
+import * as paymentProof from "../shared/paymentProof";
+import * as invoiceReview from "../shared/invoiceReview";
+import { rbnPackageRouterImports } from "./RBN-testImports";
 const forbid = vi.hoisted(() => vi.fn(() => { throw new Error("V401_WEB_P1_DATABASE_OR_SIDE_EFFECT_FORBIDDEN"); }));
 vi.mock("pg", () => ({ Pool: forbid, default: { Pool: forbid } }));
 vi.mock("./_core/env", () => ({ ENV: {} }));
@@ -49,22 +52,48 @@ function memory(rows: Row[]) {
 function sourceModule(path: string, imports: Record<string, unknown>) {
   const module = { exports: {} as any };
   const code = ts.transpileModule(readFileSync(root + path, "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
-  runInNewContext(code, { module, exports: module.exports, console, URL, Set, Map, Error, require: (id: string) => { if (!Object.hasOwn(imports, id)) throw new Error(`V401_UNMOCKED_IMPORT:${id}`); return imports[id]; } });
+  runInNewContext(code, { module, exports: module.exports, console, URL, Set, Map, Error, Buffer, require: (id: string) => { if (!Object.hasOwn(imports, id)) throw new Error(`V401_UNMOCKED_IMPORT:${id}`); return imports[id]; } });
   return module.exports;
 }
+// Execute the new pure production services through the same exact, fail-closed registry.
+const operationRejection = sourceModule("/server/services/v414OperationRejection.ts", {
+  "@trpc/server": { TRPCError },
+  "../../shared/v414OperationRejection": sourceModule("/shared/v414OperationRejection.ts", {}),
+});
+const invoiceEmail = sourceModule("/server/services/v414InvoiceEmail.ts", { zod: { z } });
+const boundary = (names: readonly string[]) => Object.fromEntries(names.map(name => [name, forbid]));
+// The shared REST registry lacks the new DB-backed shipment review import; keep
+// this item's registry local and deny it, as no package-list case reads proof data.
+const centralProof = sourceModule("/server/services/v402CentralProof.ts", {
+  "node:crypto": { createHash }, "@trpc/server": { TRPCError }, zod: { z },
+  "../../shared/paymentProof": paymentProof,
+  "../db": boundary(["getShipmentById"]),
+  "../storage": boundary(["storagePut", "toCloudinaryPublicId"]),
+  "./mallCore": boundary(["database"]),
+  "./paymentProofHistory": boundary(["readProofHistory", "checkProofAttempt", "currentProofEvent", "proofConflict"]),
+  "./seaExpressSettlement": boundary(["assertSeaSettlementReady"]),
+  "./shipmentPaymentProof": boundary(["shipmentProofReview"]),
+});
 function fixture(rows: Row[] = [], authenticated: { id: number; openId: string; isActive: boolean; role?: string } | null = { id: 37, openId: "offline:37", isActive: true }) {
   const f = memory(rows);
   const list = vi.fn((userId: number, options?: PackagesByUserListOptions) => packageListTestHelpers.query(f.db, userId, options));
   // Execute the existing requireUser middleware rather than replace protectedProcedure.
-  const core = sourceModule("/server/_core/trpc.ts", { "@shared/const": { NOT_ADMIN_ERR_MSG: "NOT_ADMIN", UNAUTHED_ERR_MSG: "UNAUTHORIZED" }, "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": { checkRateLimit: forbid, getClientIp: forbid } });
+  const core = sourceModule("/server/_core/trpc.ts", { "@shared/const": { NOT_ADMIN_ERR_MSG: "NOT_ADMIN", UNAUTHED_ERR_MSG: "UNAUTHORIZED" }, "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": { checkRateLimit: forbid, getClientIp: forbid }, "../services/v414OperationRejection": operationRejection });
   const packages = sourceModule("/server/routers/packages.ts", { ...rbnPackageRouterImports(forbid), zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": core, "../db": { listPackagesByUser: list }, nanoid: { nanoid: forbid }, "../linePush": {}, "../services/warehouses": {}, "../../shared/warehouse": { warehouseIdSchema: z.number() }, "../services/packageSourceSafety": {} }).packagesRouter;
   const createCaller = vi.fn((ctx: any) => packages.createCaller(ctx));
-  const auth = vi.fn(async () => authenticated);
+  // Legacy actor rows include explicit nullable delivery fields, not an absent projection.
+  const user = authenticated === null ? null : { email: null, invoiceEmail: null, ...authenticated };
+  const auth = vi.fn(async () => user);
   const verify = vi.fn(async () => null as null | { openId: string; userId: number });
-  const db = new Proxy({ listPackagesByUser: list, getUserByOpenId: vi.fn(async () => authenticated) }, { get: (target, key) => Object.hasOwn(target, key) ? target[key as keyof typeof target] : forbid });
+  const db = new Proxy({ listPackagesByUser: list, getUserByOpenId: vi.fn(async () => user) }, { get: (target, key) => Object.hasOwn(target, key) ? target[key as keyof typeof target] : forbid });
   // Full true Express route module; unrelated dependencies are fail-closed allowlist boundaries.
   const router = sourceModule("/server/appApiRoute.ts", {
-    ...rbnRestImports(forbid),
+    "../shared/invoiceReview": invoiceReview, "./services/v402CentralProof": centralProof,
+    "./routers/notifications": { notificationsRouter: boundary(["createCaller"]) },
+    "./routers/onboarding": { onboardingRouter: boundary(["createCaller"]) },
+    "./routers/operationResults": { operationResultsRouter: boundary(["createCaller"]) },
+    "./services/notificationChannels": boundary(["updateNotificationChannels"]),
+    zod: { z, ZodError }, "./services/v414OperationRejection": operationRejection, "./services/v414InvoiceEmail": invoiceEmail,
     express: { Router }, "@trpc/server": { TRPCError }, "../shared/shipmentCompletion": { shipmentCompletionInputSchema: z.object({ shipmentId: z.number() }) }, "../shared/seaExpressPacking": { seaPackingReplayFields: forbid },
     "./_core/sdk": { sdk: { authenticateRequest: auth } }, "./_core/appJwt": { verifyAppAccessToken: verify }, "./db": db, nanoid: { nanoid: forbid }, "./linePush": { sendLinePush: forbid },
     "./routers/shipments": {}, "./routers/recipients": {}, "./routers/wallet": {}, "./routers/packages": { packagesRouter: { createCaller } }, "./services/appPaymentHandoff": {}, "./storage": {}, "./services/clientFeatureFlags": {}, "./services/companyInvoice": {}, "./services/appPackageUpdateInput": {},

@@ -50,6 +50,7 @@ export const users = pgTable(
     openId: varchar("openId", { length: 64 }).notNull().unique(),
     piggyId: varchar("piggyId", { length: 64 }).unique(),
     email: varchar("email", { length: 320 }),
+    invoiceEmail: varchar("invoiceEmail", { length: 320 }), // delivery only; never identity/ownership verification
     passwordHash: text("passwordHash"), // for email+password login
     name: text("name"),
     avatar: text("avatar"),
@@ -1433,4 +1434,4 @@ export const paymentProofEvents = pgTable("payment_proof_events", {
 export const operationReceipts = pgTable("operation_receipts", {
   id: serial("id").primaryKey(), actorId: integer("actor_id").notNull().references(() => users.id, { onDelete: "restrict" }), operationKind: varchar("operation_kind", { length: 40 }).notNull(), operationKey: varchar("operation_key", { length: 128 }).notNull(),
   requestHash: varchar("request_hash", { length: 64 }).notNull(), resourceIds: jsonb("resource_ids").$type<number[]>().notNull(), committedAt: timestamp("committed_at", { withTimezone: true }).defaultNow().notNull(),
-}, t => [uniqueIndex("v402_operation_actor_kind_key_unique").on(t.actorId, t.operationKind, t.operationKey), check("v402_operation_receipt_check", sql`${t.actorId} > 0 AND ${t.operationKind} IN ('package_create','package_batch_create','package_update') AND ${t.operationKey} ~ '^[A-Za-z0-9_-]{8,128}$' AND ${t.requestHash} ~ '^[a-f0-9]{64}$' AND jsonb_typeof(${t.resourceIds}) = 'array' AND jsonb_array_length(${t.resourceIds}) > 0 AND NOT jsonb_path_exists(${t.resourceIds}, '$[*] ? (@.type() != "number" || @ <= 0 || @ > 2147483647 || @.floor() != @)')`)]);
+}, t => [uniqueIndex("v402_operation_actor_kind_key_unique").on(t.actorId, t.operationKind, t.operationKey), check("v402_operation_receipt_check", sql`${t.actorId} > 0 AND ${t.operationKind} IN ('package_create','package_batch_create','package_update','mall_cart_add','mall_cart_update','mall_cart_remove') AND ${t.operationKey} ~ '^[A-Za-z0-9_-]{8,128}$' AND ${t.requestHash} ~ '^[a-f0-9]{64}$' AND jsonb_typeof(${t.resourceIds}) = 'array' AND jsonb_array_length(${t.resourceIds}) > 0 AND NOT jsonb_path_exists(${t.resourceIds}, '$[*] ? (@.type() != "number" || @ <= 0 || @ > 2147483647 || @.floor() != @)')`)]);
