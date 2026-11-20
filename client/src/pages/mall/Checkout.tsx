@@ -84,7 +84,7 @@ export function CheckoutContent() {
   const { user } = useAuth();
   const [recovered] = useState(() => {const saved=scope.accountId ? loadOperationIndex(scope.accountId) : null; return saved?.kind === "mall_checkout" ? saved : null;});
   const [recoverMessage,setRecoverMessage] = useState("正在自動查核先前訂單；查無不代表未成立，請勿重複下單。");
-  const confirmRecovered = async () => {if(lock.current || !recovered || !mounted.current || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await readOriginalReceipt(() => utils.client.operationResults.get.query(recovered));if(!mounted.current || !isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("尚未確認原訂單，查無不代表未成立；請查看紀錄，勿重複下單。");}catch{if(mounted.current && isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(mounted.current && isCurrentWebSession(scope))setBusy(false);}};
+  const confirmRecovered = async () => {if(lock.current || !recovered || !mounted.current || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await readOriginalReceipt(() => utils.client.operationResults.get.query(recovered));if(!mounted.current || !isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("尚未確認原訂單，查無不代表未成立；請查看紀錄，勿重複下單。");}catch{if(mounted.current && isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(mounted.current && isCurrentWebSession(scope))setBusy(false);}};
   const [, navigate] = useLocation();
   const search = useSearch();
   const utils = trpc.useUtils();
@@ -187,7 +187,7 @@ export function CheckoutContent() {
       chosenItems(cart.data).length !== selected.length
     ) {
       setMessage(
-        "價格確認範圍與購物車勾選不同：尚未取得本次立即購買範圍的價格確認，請重載；若仍無法取得，請更新後再試。"
+        "尚未確認本次商品價格，請重新整理明細後再確認。"
       );
       setReview(null);
       return;
@@ -228,7 +228,7 @@ export function CheckoutContent() {
         setOperationState(own.state);
         if (own.state === "succeeded" && result?.state === "confirmed" && result.resourceType === "mall_order" && result.resourceIds?.length === 1) {
           clearRetryKey(sessionStore(), active.storageKey);
-          if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。"); return; }
+          if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，請查看訂單紀錄，勿重複下單。"); return; }
           navigate(`/mall/orders/${result.resourceIds[0]}`);
         } else { setMessage("尚未確認此筆訂單結果，請先查看紀錄，勿重複下單。查無不代表未成立。"); }
     } finally { lock.current = false; if (mounted.current && isCurrentWebSession(scope)) setBusy(false); }
@@ -343,7 +343,7 @@ export function CheckoutContent() {
         operation.current = createOperationController({kind:"mall_checkout",key:active.payload.idempotencyKey},scope);
         if(!saveOperationIndex(user.id,{kind:"mall_checkout",key:active.payload.idempotencyKey})) {
           operation.current.dispatch();operation.current.fail();setOperationState("unknown");
-          setMessage("原訂單查詢識別未能安全保存，已阻擋送出；請保留本頁，只查詢原識別，不要另開頁面重複下單。");
+          setMessage("本次尚未送出，請保留本頁並查看訂單紀錄，勿另開頁面重複下單。");
           return;
         }
       }
@@ -355,7 +355,7 @@ export function CheckoutContent() {
       operation.current?.success(true);
       setOperationState("succeeded");
       clearRetryKey(sessionStore(), active.storageKey);
-      if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，但原查詢索引暫未清理；請查看訂單紀錄，勿重複下單。"); return; }
+      if (!removeOperationIndex(scope.accountId ?? 0, {kind:"mall_checkout",key:active.payload.idempotencyKey})) { setMessage("訂單已確認，請查看訂單紀錄，勿重複下單。"); return; }
       await Promise.allSettled([
         utils.mall.cart.invalidate(),
         utils.mall.orders.invalidate(),

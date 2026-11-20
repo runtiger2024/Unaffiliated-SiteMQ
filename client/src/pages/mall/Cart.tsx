@@ -125,7 +125,7 @@ export function CartContent() {
       </Notice>
       <ReadFreshness showReadTime={false} lastFetchedAt={cart.dataUpdatedAt ? new Date(cart.dataUpdatedAt) : null} pending={cart.isFetching} failed={!!cart.error}/>
       {cart.error && <RecoverableSection phase="refresh" hasConfirmedData={!!cart.data} failureKind={failureKind(cart.error)} onRetryRead={()=>cart.refetch()}><span/></RecoverableSection>}
-      {unknown && <Notice warning>尚未確認修改結果，請查看最新購物車，勿重複修改；其他品項保留。</Notice>}
+      {unknown && <Notice warning>修改結果尚未確認，請查看最新購物車，勿重複修改。</Notice>}
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
       <UnavailableItems items={data.items} disabled={busy} onUpdated={()=>cart.refetch()}/>
       <div className="flex items-center justify-between gap-3">

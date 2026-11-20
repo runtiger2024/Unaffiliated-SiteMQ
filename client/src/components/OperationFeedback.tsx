@@ -11,7 +11,7 @@ export function OperationFeedback({ state, operationIdentity, pending = false, o
   </div>;
 }
 export function ConnectivityFeedback({ state }: { state: Connectivity }) {
-  const labels: Partial<Record<Connectivity, string>> = { offline: '目前離線；已顯示的內容可能不是最新資料。', unavailable: '連線暫不可用，請確認網路後再試。', checking: '正在更新，可繼續查看目前內容。' };
+  const labels: Partial<Record<Connectivity, string>> = { offline: '目前離線；已顯示的內容可能不是最新資料。', unavailable: '暫時無法連線，請確認網路後再試。', checking: '正在更新，可繼續查看目前內容。' };
   return labels[state] ? <aside role="status" aria-live="polite" className="border-b bg-muted/40 px-4 py-2 text-sm leading-6">{labels[state]}</aside> : null;
 }
 export function WebConnectivityFeedback() {

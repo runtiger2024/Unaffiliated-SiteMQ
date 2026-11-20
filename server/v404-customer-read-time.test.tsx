@@ -33,7 +33,7 @@ describe('V404 customer read-time visibility boundary', () => {
     for (const name of customers) {
       const source = readFileSync(new URL(`../client/src/${name}`, import.meta.url), 'utf8');
       expect(source.match(/<ReadFreshness\b/g)?.length).toBe(1);
-      expect(source).toContain('<ReadFreshness showReadTime={false}');
+      expect(source).toMatch(/<ReadFreshness\s+showReadTime=\{false\}/);
     }
     for (const name of admins) {
       const source = readFileSync(new URL(`../client/src/${name}`, import.meta.url), 'utf8');

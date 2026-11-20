@@ -48,8 +48,8 @@ describe("V398 independent integration final packed shipment", () => {
   it("web create/detail/list have explicit pending guard; no null assertions", () => {
     const text = web("client/src/pages/dashboard/Shipments.tsx");
     expect(text).toContain('paymentMethod: "TRANSFER", usePoints: 0');
-    expect(text).toContain('packingPending && <SeaExpressPendingCreate'); expect(text).toContain('preview && !packingPending && (');
-    expect(text).toContain('packingPending={pending}'); expect(text).toContain('readPackingSnapshot(s.breakdownJson)?.pending && <SeaExpressShipmentSummary'); expect(text).not.toContain("preview.totalCost!");
+    expect(text).toMatch(/\bpackingPending\s*&&\s*\(?\s*<SeaExpressPendingCreate\b/); expect(text).toContain('preview && !packingPending && (');
+    expect(text).toContain('packingPending={pending}'); expect(text).toMatch(/readPackingSnapshot\(s\.breakdownJson\)\?\.pending\s*&&\s*\(?\s*<SeaExpressShipmentSummary\b/); expect(text).not.toContain("preview.totalCost!");
     const conditions = { id: 398, expectedRevision: 7, expectedProofEventId: null, canSubmitProof: true, paymentMethod: "TRANSFER", packingPending: true };
     expect(usableProofConditions(conditions)).toBe(false);
     expect(() => createProofAttempt(conditions, "RBB_PENDING_PROOF", { accountId: 10, epoch: 1 })).toThrow("請重新讀取本單付款資格");
@@ -61,7 +61,7 @@ describe("V398 independent integration final packed shipment", () => {
   it("admin app actual form and typed permission-guarded API wired", () => { const screen = readFileSync("/home/ubuntu/piggy-admin-mobile/app/admin/shipments.tsx", "utf8"); const api = readFileSync("/home/ubuntu/piggy-admin-mobile/src/admin/adminApi.ts", "utf8"); expect(screen).toContain("<SeaExpressPackingForm"); expect(api).toContain('"shipments", "admin.shipments.confirmSeaExpressPacking", input, "POST"'); });
   it("quote PDF export/share remains wired and original prealert is retained, no imaginary new entry", () => {
     expect(web("client/src/pages/Quote.tsx")).toContain("<SeaExpressQuoteResults"); expect(web("client/src/components/SeaExpressQuoteResults.tsx")).toContain("generateQuotePdf");
-    const home = web("client/src/pages/Home.tsx"); expect(home).toContain('import { exportWHQuotePdf, quoteDocumentLines }'); expect(home).toContain('await exportWHQuotePdf({');
+    const home = web("client/src/pages/Home.tsx"); expect(home).toMatch(/import\s*\{\s*exportWHQuotePdf,\s*quoteDocumentLines\s*,?\s*\}\s*from\s*"@\/lib\/v402WH\/quoteDocument";/); expect(home).toContain('await exportWHQuotePdf({');
     const document = web("client/src/lib/v402WH/quoteDocument.ts"); expect(document).toContain('doc.save('); expect(document.match(/if \(!input.isCurrent\(\)\) return false/g)?.length).toBeGreaterThanOrEqual(3);
     const lines = quoteDocumentLines({ finalTotal: 100.25 }, { kind: "estimate", quoteNo: "Q398", shipmentNo: null, quotedAt: "2026-11-01T00:00:00Z", checkedAt: null, checkStatus: "estimated" }, undefined, new Date("2026-11-18T00:00:00Z")).join("\n");
     expect(lines).toContain("Q398"); expect(lines).toContain("不是付款保證"); expect(lines).toContain("文件產生日期"); expect(lines).not.toContain("伺服器");

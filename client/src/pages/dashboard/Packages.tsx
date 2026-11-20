@@ -1,6 +1,6 @@
-import { useAutomaticReconciliation, readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
-import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict, assertBillingSelection } from "@shared/billingModeConflict";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
+import { useAutomaticReconciliation, readOriginalReceipt ,} from "@/hooks/useAutomaticReconciliation";
+import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict, assertBillingSelection ,} from "@shared/billingModeConflict";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction ,} from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   packagePhotoCandidates,
@@ -574,7 +574,7 @@ export function PackagesContent() {
         );
         return false;
       }
-      const config = await utils.calculator.config.fetch(undefined, { staleTime: 0 });
+      const config = await utils.calculator.config.fetch(undefined, { staleTime: 0 ,});
       if (!current() || sequence !== validationSequence.current) return false;
       assertBillingSelection(rows, config.rates);
       return true;
@@ -617,8 +617,7 @@ export function PackagesContent() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">我的包裹</h1>
           <p className="text-muted-foreground">
-            管理您的所有包裹，已入庫的包裹可勾選後申請集運
-          </p>
+            管理您的所有包裹</p>
         </div>
         <div className="flex gap-2">
           <Button
@@ -738,7 +737,7 @@ export function PackagesContent() {
                   <div>
                     <details className="text-sm">
                       <summary className="cursor-pointer min-h-12 flex items-center text-primary">
-                        查看外箱長寬高量測說明
+                        尺寸測量教學
                       </summary>
                       <MeasurementGuide />
                     </details>
@@ -794,15 +793,15 @@ export function PackagesContent() {
 
       {restoredQueue.length > 0 && (
         <section aria-label="批量操作待確認佇列">
-          <p>先前預報結果待確認；不會恢復照片或自動重送。</p>
-          {restoredQueue.map((entry, index) => <p role="status" key={entry.lookup.key}>先前第 {index + 1} 筆結果待確認；查無不代表未送出。</p>)}
+          <p>先前預報結果尚未確認，請勿重複送出。照片不會恢復。</p>
+          {restoredQueue.map((entry, index) => (<p role="status" key={entry.lookup.key}>先前第 {index + 1} 筆結果待確認；查無不代表未送出。</p>))}
           <Button variant="outline" onClick={() => { if (current()) void refetch(); }}>查看本人包裹</Button>
           <Button variant="outline" onClick={() => window.location.reload()}>重新整理</Button>
         </section>
       )}
       {restoredLookup && (
         <section aria-label="上次操作結果">
-          <p>上次操作索引僅供確認；查無或逾期不代表未送出。</p>
+          <p>可在此確認上次結果；查無紀錄或紀錄已過期，都不代表未送出。</p>
           <OperationFeedback
             operationIdentity={restoredQueue.some(entry => entry.lookup.key === restoredLookup.key) ? null : restoredLookup.key} state={restoredState}
             onViewRecord={() => {
@@ -832,7 +831,7 @@ export function PackagesContent() {
           />
         </label>
         <details>
-          <summary>建立日期（台灣時間，可選；未指定涵蓋全部本人歷史）</summary>
+          <summary>建立日期</summary>
           <label>
             建立日期起日
             <Input
@@ -981,7 +980,7 @@ export function PackagesContent() {
             ) : (
               <Truck className="h-4 w-4" />
             )}
-            申請集運 ({selectedIds.size})
+            打包回台灣 ({selectedIds.size})
           </Button>
           {selectedIds.size > pageSelection.count && (
             <div className="w-full flex items-center gap-2 flex-wrap text-xs text-muted-foreground">
@@ -1662,7 +1661,7 @@ export function ClaimPackageDialog({
 
           {claimedId !== null && (
             <div role="status">
-              <p>包裹認領已確認，補件資料尚待取得；不會再次認領。</p>
+              <p>包裹已認領，請重新取得補件資料。</p>
               <Button
                 variant="outline"
                 onClick={async () => {
@@ -1691,7 +1690,7 @@ export function ClaimPackageDialog({
           )}
           {claimUnknown && (
             <p role="alert">
-              認領結果尚未確認，請到本人包裹列表重新整理或聯絡客服；不會自動重送。
+              認領結果尚未確認，請到包裹列表重新整理或聯絡客服，勿重複送出。
             </p>
           )}
           {searched && (

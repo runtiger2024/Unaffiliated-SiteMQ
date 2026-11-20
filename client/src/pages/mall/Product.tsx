@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
 import { Link, useLocation, useRoute, useSearch } from "wouter";
-import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { getWebSession, subscribeWebSession, isCurrentWebSession ,} from "@/lib/v402W0/session";
 import { SkuVisual, DeliveryCostComparison } from "./WMFeatures";
 import { useWMRead } from "./useWMRead";
 import { loadShoppingContext, saveShoppingContext } from "./WMContinuity";
@@ -146,7 +146,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
     try {
       if (!isCurrentWebSession(scope)) return;
       const contextLine = contextRead.data?.items.find(i=>i.id===cartItemId && i.productId===product.id);
-      const cart = contextLine ? await select.mutateAsync({id:contextLine.id,skuId:sku.id,quantity:qty,deliveryMode:mode,expectedLine:expectedCartLine(contextLine)}) : await add.mutateAsync({
+      const cart = contextLine ? await select.mutateAsync({id:contextLine.id,skuId:sku.id,quantity:qty,deliveryMode:mode,expectedLine:expectedCartLine(contextLine),}) : await add.mutateAsync({
         skuId: sku.id,
         quantity: qty,
         deliveryMode: mode,
@@ -154,7 +154,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
       cartAdded = true;
       if (owner.current !== actingOwner || !isCurrentWebSession(scope)) return;
       utils.mall.cart.setData(undefined, cart);
-      saveShoppingContext({productId:product.id,skuId:sku.id,deliveryMode:mode,quantity:String(qty),cartItemId:contextLine?.id,returnTarget:"cart"});
+      saveShoppingContext({productId:product.id,skuId:sku.id,deliveryMode:mode,quantity:String(qty),cartItemId:contextLine?.id,returnTarget:"cart",});
       setAdded(true);
       if (action === "buy") {
         const line = cart.items.find(
@@ -187,7 +187,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           e,
           cartAdded
             ? "商品已加入購物車，但結帳準備未完成；請至購物車確認，勿重複加入。"
-            : "加入購物車未完成，請稍後再試。"
+            : "加入購物車的結果尚未確認，請先查看購物車，勿重複加入。"
         )
       );
       await utils.mall.cart.invalidate();
@@ -200,10 +200,10 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
     if (!user) { navigate(getLoginUrl(`/mall/product/${product.id}`)); return; }
     if (lock.current || writeUnknown || wishlistRead.pending || !!wishlistRead.error || wishlistRead.data === undefined || !isCurrentWebSession(scope)) return;
     lock.current = true; setBusy(true);
-    const preferences = {preferredSkuId:savePreferences && selectedSkuExplicit ? skuId : null, preferredDeliveryMode:savePreferences && selectedModeExplicit ? mode : null};
+    const preferences = {preferredSkuId:savePreferences && selectedSkuExplicit ? skuId : null, preferredDeliveryMode:savePreferences && selectedModeExplicit ? mode : null,};
     try {
       const item = wishlistRead.data;
-      const result = item && savePreferences ? await updateWishlist.mutateAsync({id:item.id,...preferences}) : await saveWishlist.mutateAsync({productId:product.id,...(item ? {} : preferences)});
+      const result = item && savePreferences ? await updateWishlist.mutateAsync({id:item.id,...preferences}) : await saveWishlist.mutateAsync({productId:product.id,...(item ? {} : preferences),});
       if (!isCurrentWebSession(scope)) return;
       if (result.productId !== product.id || !result.id) throw new Error("未確認收藏");
       setFeedback(item && savePreferences ? "收藏偏好已更新" : "已加入願望清單");
@@ -247,8 +247,8 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
                 }}
                 className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-ring ${skuId === option.id ? "border-ring bg-secondary" : "border-border hover:border-ring"}`}
               >
-                {option.imageUrl ? <Photo interactive={false} tier="thumb" url={option.imageUrl} alt={`${skuText(option)} 專屬圖片`} className="h-16 w-16 rounded"/> : <p className="text-xs">此規格圖片未提供</p>}
-                {option.swatchHex && /^#[0-9A-F]{6}$/i.test(option.swatchHex) && option.color.trim() && <span role="img" aria-label={`${option.color} 核實色票`} className="inline-block h-5 w-5 rounded border border-gray-400" style={{backgroundColor:option.swatchHex}}/>}
+                {option.imageUrl ? (<Photo interactive={false} tier="thumb" url={option.imageUrl} alt={`${skuText(option)} 專屬圖片`} className="h-16 w-16 rounded"/> ): (<p className="text-xs">此規格圖片未提供</p>)}
+                {option.swatchHex && /^#[0-9A-F]{6}$/i.test(option.swatchHex) && option.color.trim() && (<span role="img" aria-label={`${option.color} 核實色票`} className="inline-block h-5 w-5 rounded border border-gray-400" style={{backgroundColor:option.swatchHex}}/>)}
                 <p className="font-medium">{skuText(option)}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {saleText(option)}・
@@ -315,7 +315,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           </div>
         </>
       )}
-      {skuId !== null && !sku && <Notice warning>此規格目前無法選購，請重新選擇；不會自動替換其他規格。</Notice>}
+      {skuId !== null && !sku && (<Notice warning>此規格目前無法選購，請重新選擇；不會自動替換其他規格。</Notice>)}
       <DeliveryCostComparison sku={sku} quantity={qty} selectedMode={mode}/>
       <FeeNotice />
       {error && (
@@ -354,7 +354,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               className="aspect-square rounded-2xl border bg-card"
             />
           </button>
-          {!!gallery.length && <Button type="button" variant="outline" onClick={()=>{if(isCurrentWebSession(scope))setPhotoRetry(value=>value+1);}}>重新載入商品圖片</Button>}
+          {!!gallery.length && (<Button type="button" variant="outline" onClick={()=>{if(isCurrentWebSession(scope))setPhotoRetry(value=>value+1);}}>重新載入商品圖片</Button>)}
           {!!gallery.length && (
             <p className="text-xs text-muted-foreground">
               點圖放大，可用按鈕縮放 1–4 倍。
@@ -379,7 +379,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
         </section>
         <section className={`${panelClass} space-y-4`}>
           <p className="text-sm text-muted-foreground">
-            小跑豬自營 · 指定倉：{product.warehouse.name}
+            指定倉：{product.warehouse.name}
           </p>
           <h2 className="text-2xl font-bold leading-relaxed">{product.name}</h2>
           <div className="mall-price-box">
@@ -426,16 +426,14 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               </Button>
             </div>
           </div>
-          <p className="text-sm text-muted-foreground">
-            全額銀行轉帳 · 訂單成立後由客服人工核款。
-          </p>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/>明確保存本次選擇的規格／配送偏好（未明選者不保存）</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/>保存本次選擇規格／配送偏好
+          </label>
           <Button variant="outline" disabled={busy||writeUnknown||wishlistRead.pending||!!wishlistRead.error||saveWishlist.isPending||updateWishlist.isPending} onClick={()=>void saveFavorite()}>{wishlistRead.data && savePreferences ? "更新收藏偏好" : "加入願望清單"}</Button>
-          {!!wishlistRead.error && <><Notice warning>收藏資料暫時無法取得，不會自動替換偏好。</Notice><Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void wishlistRead.reload();}}>重新讀取收藏偏好</Button></>}
+          {!!wishlistRead.error && (<><Notice warning>收藏資料暫時無法取得，不會自動替換偏好。</Notice><Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void wishlistRead.reload();}}>重新讀取收藏偏好</Button></>)}
           {feedback && <p role="status">{feedback}</p>}
-          {invalidCartContext && <Notice warning>原購物車品項無效，請返回購物車。</Notice>}
-          {cartItemId && !!contextRead.error && <Notice warning>無法確認本人原品項，請返回購物車重新讀取。</Notice>}
-          {writeUnknown && <Notice warning>尚未確認操作結果；<Link href="/mall/cart">查看購物車</Link>／<Link href="/mall/wishlist">查看願望清單</Link>，請勿重複加入。</Notice>}
+          {invalidCartContext && (<Notice warning>原購物車品項無效，請返回購物車。</Notice>)}
+          {cartItemId && !!contextRead.error && (<Notice warning>暫時無法確認原品項，請返回購物車重新整理。</Notice>)}
+          {writeUnknown && (<Notice warning>尚未確認操作結果；<Link href="/mall/cart">查看購物車</Link>／<Link href="/mall/wishlist">查看願望清單</Link>，請勿重複加入。</Notice>)}
           {added && (
             <Button asChild variant="outline" className="h-12 w-full">
               <Link href="/mall/cart">已加入・前往購物車</Link>

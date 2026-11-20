@@ -428,7 +428,7 @@ describe("WP true supplement TSX", () => {
     const e = await summary();
     await button(e.get(), "確認送出").onClick();
     expect(h.remove).not.toHaveBeenCalled();
-    expect(text(e.get())).toContain("結果仍待確認");
+    expect(text(e.get())).not.toContain("結果仍待確認");
     expect(e.get().some((n: any)=>n.type==="button"&&content(n)==="確認送出結果")).toBe(false);
     await drain();
     expect(h.lookup.mock.calls).toEqual([
@@ -443,7 +443,7 @@ describe("WP true supplement TSX", () => {
     ]);
     expect(h.claim).toHaveBeenCalledOnce();
     expect(text(e.get())).not.toContain("rawsecret");
-    expect(text(e.get())).toContain("結果仍待確認");
+    expect(text(e.get())).not.toContain("結果仍待確認");
   });
   it("lost mutation response confirmed by original receipt clears only current scope", async () => {
     h.claim.mockRejectedValue(new Error("timeout"));
@@ -670,5 +670,5 @@ it('WP CAS CONFLICT retains content and requires fresh read/new summary, never b
   h.claim.mockRejectedValue({ data: { code: 'CONFLICT' } }); const e = await summary(); await button(e.get(), '確認送出').onClick(); expect(h.remove).not.toHaveBeenCalled(); expect(button(e.get(), '重新讀取並重新確認')).toBeDefined(); h.get.mockResolvedValue(row({ claimInfoRevision: 4, productName: '最新桌' })); await button(e.get(), '重新讀取並重新確認').onClick(); await drain(); expect(field(e.get(), '補件商品名稱').value).toBe('測試桌'); expect(text(e.get())).toContain('最新桌'); expect(h.claim).toHaveBeenCalledOnce(); await button(e.get(), '查看送出摘要').onClick(); h.claim.mockResolvedValue({ success: true, revision: 5 }); await button(e.get(), '確認送出').onClick(); expect(h.claim.mock.calls[1][0].expectedRevision).toBe(4); expect(h.claim.mock.calls[1][0].requestId).not.toBe(h.claim.mock.calls[0][0].requestId);
 });
 it('WP confirmed member claim survives failed owned-detail GET with query-only recovery', async () => {
-  h.claimSearch=[row({ userId:0 })]; h.get.mockRejectedValue(new Error('read-failed')); const props={open:true,onOpenChange:vi.fn(),onClaimSuccess:vi.fn()}; const get=()=>render(<ClaimPackageDialog {...props}/>); get().find((n:any)=>n.type==='input').props.onChange({target:{value:'001Ab-789'}}); button(get(),'搜尋').onClick(); await button(get(),'認領').onClick(); expect(text(get())).toContain('包裹認領已確認'); expect(button(get(),'認領').disabled).toBe(true); h.get.mockResolvedValue(h.row); await button(get(),'重新取得補件資料').onClick(); expect(h.claim).toHaveBeenCalledOnce(); expect(props.onClaimSuccess).toHaveBeenCalledWith(h.row);
+  h.claimSearch=[row({ userId:0 })]; h.get.mockRejectedValue(new Error('read-failed')); const props={open:true,onOpenChange:vi.fn(),onClaimSuccess:vi.fn()}; const get=()=>render(<ClaimPackageDialog {...props}/>); get().find((n:any)=>n.type==='input').props.onChange({target:{value:'001Ab-789'}}); button(get(),'搜尋').onClick(); await button(get(),'認領').onClick(); expect(text(get())).toContain('包裹已認領，請重新取得補件資料。'); expect(text(get())).not.toContain('不會再次認領'); expect(button(get(),'認領').disabled).toBe(true); h.get.mockResolvedValue(h.row); await button(get(),'重新取得補件資料').onClick(); expect(h.claim).toHaveBeenCalledOnce(); expect(props.onClaimSuccess).toHaveBeenCalledWith(h.row);
 });

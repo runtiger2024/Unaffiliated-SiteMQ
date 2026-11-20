@@ -202,7 +202,7 @@ export function PaymentProof({
       <PaymentProofHistory payment={payment}/>
       {!conditionsReady && <Notice warning>請重新取得付款資料後再提交憑證。</Notice>}
       {succeeded && <p role="status">憑證已收件，不代表已核款。</p>}
-      {recovered.blocked && <Notice warning>原操作查詢紀錄無法讀取，已保留鎖定；請只查看原付款紀錄，不重新送出。</Notice>}
+      {recovered.blocked && <Notice warning>暫時無法確認憑證結果，請查看原付款紀錄，勿重複送出。</Notice>}
       {unknown && <p role="status" aria-busy={checking}>{checking ? "正在自動查核原憑證。" : "原憑證結果仍待確認；請查看原付款紀錄，勿重複送出。"}</p>}
       <Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void refresh().catch(()=>{if(isCurrentWebSession(scope))setMessage("付款紀錄暫時無法更新，請稍後只重新讀取。");});}}>查看原付款紀錄</Button>
       {message && <p role="status">{message}</p>}
@@ -399,7 +399,7 @@ export function FulfillmentGroup({
       </div>
       {group.deliveryMode === "WAREHOUSE" ? (
         <Notice>
-          送倉配送，無台灣收件資料。中國到倉、實際掃碼入庫與台灣收貨完成是不同事實；後續集運費另計。
+          商品送至指定倉庫後，仍需另行安排台灣集運，運費另計。
         </Notice>
       ) : (
         <>

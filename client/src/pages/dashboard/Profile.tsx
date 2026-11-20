@@ -2,7 +2,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription ,} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,7 +26,7 @@ import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { notificationDateLabel } from "@/lib/notificationDisplay";
 
 export default function Profile() {
-  return <UserDashboardLayout><ProfileContent /></UserDashboardLayout>;
+  return (<UserDashboardLayout><ProfileContent /></UserDashboardLayout>);
 }
 
 function ProfileContent() {
@@ -81,7 +81,7 @@ function BasicProfileTab() {
   const [newEmail, setNewEmail] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const updateEmailDirectMut = trpc.auth.updateEmailDirect.useMutation({
-    onSuccess: (data) => {
+    onSuccess: data => {
       toast.success(`Email 已更新為 ${data.email}`);
       utils.auth.me.invalidate();
       setShowEmailEdit(false);
@@ -101,11 +101,11 @@ function BasicProfileTab() {
   useEffect(() => {
     if (user) {
       setForm({
-        name: (user).name ?? "",
-        phone: (user).phone ?? "",
-        defaultAddress: (user).defaultAddress ?? "",
-        defaultTaxId: (user).defaultTaxId ?? "",
-        defaultInvoiceTitle: (user).defaultInvoiceTitle ?? "",
+        name: user.name ?? "",
+        phone: user.phone ?? "",
+        defaultAddress: user.defaultAddress ?? "",
+        defaultTaxId: user.defaultTaxId ?? "",
+        defaultInvoiceTitle: user.defaultInvoiceTitle ?? "",
       });
     }
   }, [user]);
@@ -160,14 +160,14 @@ function BasicProfileTab() {
                     type="email"
                     placeholder="輸入新 Email"
                     value={newEmail}
-                    onChange={(e) => setNewEmail(e.target.value)}
+                    onChange={e => setNewEmail(e.target.value)}
                     autoFocus
                   />
                   <Input
                     type="email"
                     placeholder="再次輸入新 Email 以確認"
                     value={confirmEmail}
-                    onChange={(e) => setConfirmEmail(e.target.value)}
+                    onChange={e => setConfirmEmail(e.target.value)}
                   />
                   <div className="flex gap-2">
                     <Button
@@ -175,9 +175,9 @@ function BasicProfileTab() {
                       size="sm"
                       className="flex-1"
                       disabled={updateEmailDirectMut.isPending}
-                      onClick={() => updateEmailDirectMut.mutate({ email: newEmail, confirmEmail })}
+                      onClick={() => updateEmailDirectMut.mutate({ email: newEmail, confirmEmail ,})}
                     >
-                      {updateEmailDirectMut.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : null}
+                      {updateEmailDirectMut.isPending ? (<Loader2 className="h-3 w-3 animate-spin mr-1" /> ): null}
                       確認更新
                     </Button>
                     <Button
@@ -196,7 +196,7 @@ function BasicProfileTab() {
               <Label>{t("姓名")} <span className="text-destructive">*</span></Label>
               <Input
                 value={form.name}
-                onChange={(e) => setForm(f => ({ ...f, name: e.target.value }))}
+                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                 placeholder="請輸入真實姓名（用於收件）"
               />
             </div>
@@ -204,7 +204,7 @@ function BasicProfileTab() {
               <Label>{t("電話")}</Label>
               <Input
                 value={form.phone}
-                onChange={(e) => setForm(f => ({ ...f, phone: e.target.value }))}
+                onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
                 placeholder="例：0912-345-678"
               />
             </div>
@@ -212,7 +212,7 @@ function BasicProfileTab() {
               <Label>預設收件地址</Label>
               <Input
                 value={form.defaultAddress}
-                onChange={(e) => setForm(f => ({ ...f, defaultAddress: e.target.value }))}
+                onChange={e => setForm(f => ({ ...f, defaultAddress: e.target.value }))}
                 placeholder="建立集運單時自動帶入此地址"
               />
             </div>
@@ -224,14 +224,15 @@ function BasicProfileTab() {
                 <FileText className="h-3.5 w-3.5" />
                 發票資訊
               </Label>
-              <p className="text-xs text-muted-foreground mb-3">僅企業客戶需要填寫；自然人請保留空白。建立集運單時可再個別確認或修改。</p>
+              <p className="text-xs text-muted-foreground mb-3">僅企業客戶需要填寫；自然人請保留空白。
+              </p>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <Label>公司統一編號</Label>
                 <Input
                   value={form.defaultTaxId}
-                  onChange={(e) => setForm(f => ({ ...f, defaultTaxId: e.target.value }))}
+                  onChange={e => setForm(f => ({ ...f, defaultTaxId: e.target.value }))}
                   placeholder="8 碼（企業選填）"
                   inputMode="numeric"
                   maxLength={8}
@@ -241,13 +242,13 @@ function BasicProfileTab() {
                 <Label>公司發票抬頭</Label>
                 <Input
                   value={form.defaultInvoiceTitle}
-                  onChange={(e) => setForm(f => ({ ...f, defaultInvoiceTitle: e.target.value }))}
+                  onChange={e => setForm(f => ({ ...f, defaultInvoiceTitle: e.target.value ,}))}
                   placeholder="企業選填"
                 />
               </div>
             </div>
             <Button type="submit" disabled={updateMutation.isPending}>
-              {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {updateMutation.isPending && (<Loader2 className="h-4 w-4 animate-spin mr-1" />)}
               <Save className="h-4 w-4 mr-1" />儲存變更
             </Button>
           </form>
@@ -255,9 +256,9 @@ function BasicProfileTab() {
       </Card>
 
       {/* Account Info */}
-      <Card style={{ borderColor: BRAND_PALETTE.border, backgroundColor: BRAND_PALETTE.creamSoft }}>
+      <Card style={{ borderColor: BRAND_PALETTE.border, backgroundColor: BRAND_PALETTE.creamSoft ,}}>
         <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-3"><img src={BRAND_ASSETS.logo} alt="小跑豬" className="h-12 w-12 object-contain" onError={(event) => { event.currentTarget.hidden = true; }} />我的會員卡</CardTitle>
+          <CardTitle className="text-lg flex items-center gap-3"><img src={BRAND_ASSETS.logo} alt="小跑豬" className="h-12 w-12 object-contain" onError={event => { event.currentTarget.hidden = true; }} />我的會員卡</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 text-base sm:text-sm max-w-lg">
@@ -265,7 +266,7 @@ function BasicProfileTab() {
               <span className="text-muted-foreground">{t("會員編號")}</span>
               <div className="flex items-center gap-2">
                 <span className="font-mono font-bold text-primary text-base">{user?.memberNo || "待更新"}</span>
-                {(user)?.memberNo && (
+                {user?.memberNo && (
                   <Button
                     variant="ghost" size="icon" className="min-w-12 sm:min-w-9" aria-label="複製會員編號" disabled={copying}
                     onClick={() => copyText(user.memberNo, "會員編號已複製")}
@@ -282,9 +283,9 @@ function BasicProfileTab() {
             <div className="flex flex-wrap justify-between gap-2 py-2 border-b">
               <span className="text-muted-foreground">{t("推薦碼")}</span>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono">{(user)?.memberNo || (user)?.referralCode || "-"}</span>
+                <span className="font-mono">{user?.memberNo || user?.referralCode || "-"}</span>
                 <span className="text-xs text-muted-foreground">(即會員編號)</span>
-                {((user)?.memberNo || (user)?.referralCode) && (
+                {(user?.memberNo || user?.referralCode) && (
                   <>
                     <Button
                       variant="ghost" size="icon" className="min-w-12 sm:min-w-9"
@@ -297,7 +298,7 @@ function BasicProfileTab() {
                       variant="outline" size="sm" className="px-3"
                       title="複製邀請連結" disabled={copying}
                       onClick={() => {
-                        const code = (user).memberNo || (user).referralCode;
+                        const code = user.memberNo || user.referralCode;
                         if (code) void copyText(`${window.location.origin}/?ref=${encodeURIComponent(code)}`, "邀請連結已複製，可分享給好友");
                       }}
                     >
@@ -353,7 +354,7 @@ function SecurityTab() {
   const { t } = useLanguage();
   const { user, logout } = useAuth();
   const [showChangePassword, setShowChangePassword] = useState(false);
-  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const [pwForm, setPwForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" ,});
   const [showOld, setShowOld] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -366,7 +367,7 @@ function SecurityTab() {
       setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setPwError("");
     },
-    onError: (e) => setPwError(e.message),
+    onError: e => setPwError(e.message),
   });
 
   const handleChangePassword = (e: React.FormEvent) => {
@@ -444,13 +445,13 @@ function SecurityTab() {
                     type={showOld ? "text" : "password"}
                     placeholder="請輸入目前密碼"
                     value={pwForm.currentPassword}
-                    onChange={(e) => setPwForm(f => ({ ...f, currentPassword: e.target.value }))}
+                    onChange={e => setPwForm(f => ({ ...f, currentPassword: e.target.value ,}))}
                     required
                     autoFocus
                     className="pr-10"
                   />
                   <button type="button" onClick={() => setShowOld(!showOld)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showOld ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showOld ? (<EyeOff className="h-4 w-4" /> ): (<Eye className="h-4 w-4" />)}
                   </button>
                 </div>
               </div>
@@ -460,14 +461,14 @@ function SecurityTab() {
                 <div className="relative">
                   <Input
                     type={showNew ? "text" : "password"}
-                    placeholder="請輸入新密碼（至少6個字元）"
+                    placeholder="請輸入新密碼（至少 8 個字元）"
                     value={pwForm.newPassword}
-                    onChange={(e) => setPwForm(f => ({ ...f, newPassword: e.target.value }))}
+                    onChange={e => setPwForm(f => ({ ...f, newPassword: e.target.value }))}
                     required
                     className="pr-10"
                   />
                   <button type="button" onClick={() => setShowNew(!showNew)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showNew ? (<EyeOff className="h-4 w-4" /> ): (<Eye className="h-4 w-4" />)}
                   </button>
                 </div>
               </div>
@@ -479,12 +480,12 @@ function SecurityTab() {
                     type={showConfirm ? "text" : "password"}
                     placeholder="請再次輸入新密碼"
                     value={pwForm.confirmPassword}
-                    onChange={(e) => setPwForm(f => ({ ...f, confirmPassword: e.target.value }))}
+                    onChange={e => setPwForm(f => ({ ...f, confirmPassword: e.target.value ,}))}
                     required
                     className="pr-10"
                   />
                   <button type="button" onClick={() => setShowConfirm(!showConfirm)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-                    {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showConfirm ? (<EyeOff className="h-4 w-4" /> ): (<Eye className="h-4 w-4" />)}
                   </button>
                 </div>
                 {pwForm.confirmPassword && pwForm.newPassword !== pwForm.confirmPassword && (
@@ -498,7 +499,7 @@ function SecurityTab() {
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => { setShowChangePassword(false); setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" }); setPwError(""); }}
+                  onClick={() => { setShowChangePassword(false); setPwForm({ currentPassword: "", newPassword: "", confirmPassword: "" ,}); setPwError(""); }}
                 >
                   {t("取消")}
                 </Button>
@@ -506,7 +507,7 @@ function SecurityTab() {
                   type="submit"
                   disabled={changePasswordMutation.isPending || !pwForm.currentPassword || !pwForm.newPassword || !pwForm.confirmPassword}
                 >
-                  {changePasswordMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+                  {changePasswordMutation.isPending && (<Loader2 className="h-4 w-4 animate-spin mr-1" />)}
                   確認更新
                 </Button>
               </div>
@@ -538,7 +539,7 @@ function SecurityTab() {
 // ─── LINE Binding Card ───
 function LineBindingCard() {
   const lineStatus = trpc.line.getStatus.useQuery();
-  const lineLoginUrl = trpc.line.getLoginUrl.useQuery({ origin: window.location.origin });
+  const lineLoginUrl = trpc.line.getLoginUrl.useQuery({ origin: window.location.origin ,});
   const [autoLinking, setAutoLinking] = useState(false);
   const utils = trpc.useUtils();
 
@@ -581,7 +582,7 @@ function LineBindingCard() {
       window.history.replaceState({}, "", window.location.pathname);
       const errorMessages: Record<string, string> = {
         already_linked: "此 LINE 帳號已綁定到其他帳號，請先解除綁定再重試",
-        invalid_state: "綁定誊息無效，請重新進行綁定",
+        invalid_state: "綁定資訊無效，請重新綁定",
         token_failed: "LINE 授權失敗，請重試",
         profile_failed: "無法取得 LINE 個人資料，請重試",
         not_configured: "LINE 綁定暫時無法使用，請聯絡小跑豬客服",
@@ -610,7 +611,7 @@ function LineBindingCard() {
         <CardDescription>管理 LINE 通知；重要進度請以通知中心與訂單紀錄為準</CardDescription>
       </CardHeader>
       <CardContent>
-        {(lineStatus.isLoading || autoLinking) ? (
+        {lineStatus.isLoading || autoLinking ? (
           <div className="flex items-center gap-2 text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             {autoLinking ? "LINE 綁定中，請稍候..." : "載入中..."}
@@ -639,7 +640,7 @@ function LineBindingCard() {
                 disabled={unlinkMutation.isPending}
                 className="text-destructive hover:text-destructive"
               >
-                {unlinkMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unlink className="h-4 w-4 mr-1" />}
+                {unlinkMutation.isPending ? (<Loader2 className="h-4 w-4 animate-spin" /> ): (<Unlink className="h-4 w-4 mr-1" />)}
                 解除綁定
               </Button>
             </div>
@@ -677,7 +678,7 @@ function LineBindingCard() {
 // ─── Member Level Badge ───
 function MemberLevelBadge() {
   const { user } = useAuth();
-  const { data: summary, isLoading, isError } = trpc.memberSummary.current.useQuery(undefined, { enabled: !!user });
+  const { data: summary, isLoading, isError ,} = trpc.memberSummary.current.useQuery(undefined, { enabled: !!user });
   const label = isLoading || isError || !summary || summary.levelState === "unknown"
     ? "會員等級待更新"
     : summary.levelState === "default" ? "一般會員" : summary.levelName?.trim() || "會員等級待更新";

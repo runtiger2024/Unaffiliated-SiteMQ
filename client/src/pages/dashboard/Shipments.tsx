@@ -1,21 +1,21 @@
-import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict } from "@shared/billingModeConflict";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction } from "@/components/ui/alert-dialog";
+import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict ,} from "@shared/billingModeConflict";
+import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction ,} from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { MemberShipmentCompletion } from "@/components/completionUI";
-import { SeaExpressPendingCreate, SeaExpressShipmentSummary } from "@/components/SeaExpressShipmentPacking";
+import { SeaExpressPendingCreate, SeaExpressShipmentSummary ,} from "@/components/SeaExpressShipmentPacking";
 import { readPackingSnapshot } from "@shared/seaExpressPacking";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose, DialogDescription ,} from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Slider } from "@/components/ui/slider";
 
-import { Warehouse, Container, Ship, Search, Home, Clock, ExternalLink, Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer, Landmark } from "lucide-react";
+import { Warehouse, Container, Ship, Search, Home, Clock, ExternalLink, Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer, Landmark ,} from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { useState, useMemo, useRef, useEffect } from "react";
@@ -23,29 +23,29 @@ import { toast } from "sonner";
 import { useSearch, useLocation } from "wouter";
 import { SHIPMENT_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
 import { useBillingCategoryLabel } from "@/hooks/useBillingCategoryLabel";
-import type { ShipmentDetail, PaginatedResponse, Recipient } from "@/types/shipment";
+import type { ShipmentDetail, PaginatedResponse, Recipient ,} from "@/types/shipment";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import { jsPDF } from "jspdf";
 import html2canvas from "html2canvas";
 import { preparePdfCanvasClone } from "@/lib/pdfCanvasCompat";
 import { RecoverableSection } from "@/components/RecoverableSection";
-import { AddressInput, type AddressDeliveryResolution } from "@/components/AddressInput";
+import { AddressInput, type AddressDeliveryResolution ,} from "@/components/AddressInput";
 import { OperationFeedback } from "@/components/OperationFeedback";
-import { FeeSummary, FeeDocumentMeta, LogisticsInfo, ShipmentProofPanel, feeSummaryForShipment, wsFeeHtml, shipmentFeeDocument } from "@/lib/v402WS/components";
-import { useWSRead, useWSSession, safeOperationError, togglePageSelection, revalidateShipmentSelection, validRemoteRevision, newWSKey } from "@/lib/v402WS/state";
+import { FeeSummary, FeeDocumentMeta, LogisticsInfo, ShipmentProofPanel, feeSummaryForShipment, wsFeeHtml, shipmentFeeDocument ,} from "@/lib/v402WS/components";
+import { useWSRead, useWSSession, safeOperationError, togglePageSelection, revalidateShipmentSelection, validRemoteRevision, newWSKey ,} from "@/lib/v402WS/state";
 import { isCurrentWebSession } from "@/lib/v402W0/session";
-import { createOperationController, saveOperationIndex, loadOperationIndex, clearOperationIndex } from "@/lib/operationFeedback";
+import { createOperationController, saveOperationIndex, loadOperationIndex, clearOperationIndex ,} from "@/lib/operationFeedback";
 import { customerFeeSummary } from "@shared/customerFeeSummary";
 import { formatShipmentInstant } from "@shared/shipmentFreshness";
 import type { ShipmentListSort } from "@shared/shipmentListQuery";
-import { shipmentPreviewFailure, type ShipmentPreviewFailure } from "@/lib/shipmentPreviewFeedback";
+import { shipmentPreviewFailure, type ShipmentPreviewFailure ,} from "@/lib/shipmentPreviewFeedback";
 
-import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon, type TimelineDisplayInput } from "@/lib/shipmentTimelineDisplay";
+import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon, type TimelineDisplayInput ,} from "@/lib/shipmentTimelineDisplay";
 import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
 import { httpProductUrl } from "@/lib/packagePhotoDisplay";
-const shipmentIcons = { warehouse: Warehouse, container: Container, ship: Ship, inspection: Search, truck: Truck, delivery: Home, clock: Clock };
-function ShipmentIcon({ status, pending = false }: { status: string; pending?: boolean }) { const Icon = shipmentIcons[shipmentDisplayIcon(status, pending)]; return <Icon className="h-5 w-5 text-primary shrink-0" aria-label={shipmentDisplayLabel(status, pending)} />; }
+const shipmentIcons = { warehouse: Warehouse, container: Container, ship: Ship, inspection: Search, truck: Truck, delivery: Home, clock: Clock ,};
+function ShipmentIcon({ status, pending = false ,}: { status: string; pending?: boolean ;}) { const Icon = shipmentIcons[shipmentDisplayIcon(status, pending)]; return (<Icon className="h-5 w-5 text-primary shrink-0" aria-label={shipmentDisplayLabel(status, pending)} />); }
 // ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
 
 export default function Shipments() {
@@ -56,16 +56,16 @@ export default function Shipments() {
   );
 }
 
-function SessionShipments() { const session = useWSSession(); return session.accountId === null ? <p>請登入後查看本人集運單。</p> : <ShipmentsContent key={`${session.accountId}:${session.epoch}`} />; }
-export function Timeline({ shipment, pending = false }: { shipment: TimelineDisplayInput; pending?: boolean }) {
+function SessionShipments() { const session = useWSSession(); return session.accountId === null ? (<p>請登入後查看本人集運單。</p> ): (<ShipmentsContent key={`${session.accountId}:${session.epoch}`} />); }
+export function Timeline({ shipment, pending = false ,}: { shipment: TimelineDisplayInput; pending?: boolean ;}) {
   const display = shipmentTimelineDisplay(shipment);
-  return <section aria-label="物流進度" className="space-y-3 py-2">
+  return (<section aria-label="物流進度" className="space-y-3 py-2">
     <p className="text-sm">目前狀態：{shipmentDisplayLabel(shipment.status, pending)}</p>
-    <div className="flex gap-3 overflow-x-auto">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return <div key={stage.status} className={`shrink-0 rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>; })}</div>
+    <div className="flex gap-3 overflow-x-auto">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return (<div key={stage.status} className={`shrink-0 rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>); })}</div>
     <h4 className="text-sm font-medium">物流歷程</h4>
-    {display.events.length ? <ol className="space-y-2">{display.events.map(event => <li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{formatShipmentInstant(event.occurredAt) ?? "未提供"}</time>{event.publicReason && <span>{event.publicReason}</span>}</li>)}</ol> : <p className="text-sm text-muted-foreground">尚無可顯示的物流歷程，請依目前狀態查看進度。</p>}
-    {["RETURNED", "CANCELLED"].includes(shipment.status) ? <p className="text-sm">此集運單已退回或取消，請到包裹清單確認後續安排。</p> : null}
-  </section>;
+    {display.events.length ? (<ol className="space-y-2">{display.events.map(event => (<li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{formatShipmentInstant(event.occurredAt) ?? "未提供"}</time>{event.publicReason && <span>{event.publicReason}</span>}</li>))}</ol> ): (<p className="text-sm text-muted-foreground">尚無可顯示的物流歷程，請依目前狀態查看進度。</p>)}
+    {["RETURNED", "CANCELLED"].includes(shipment.status) ? (<p className="text-sm">此集運單已退回或取消，請到包裹清單確認後續安排。</p> ): null}
+  </section>);
 }
 
 export function ShipmentsContent() {
@@ -111,12 +111,12 @@ export function ShipmentsContent() {
       navigate("/dashboard/shipments", { replace: true });
     }
   }, [searchString]);  // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useWSRead(`shipments:${statusFilter ?? "all"}:${sort}:${page}:20`, () => utils.shipments.list.fetch({ page, limit: 20, status: statusFilter, sort }), true, value => value.dataReadAt);
+  const list = useWSRead(`shipments:${statusFilter ?? "all"}:${sort}:${page}:20`, () => utils.shipments.list.fetch({ page, limit: 20, status: statusFilter, sort ,}), true, value => value.dataReadAt);
   const data = list.value;
   const detailRead = useWSRead(`shipment:${viewId}`, () => utils.shipments.getById.fetch({ id: viewId! }), viewId !== null, value => value.dataReadAt);
   const detail = detailRead.value;
-  const cancelMutation = trpc.shipments.cancel.useMutation({ onSuccess: () => { if (!isCurrentWebSession(session)) return; toast.success("集運單取消結果已更新，請查看包裹安排。"); void list.reload(); void utils.packages.list.invalidate(); }, onError: e => { if (isCurrentWebSession(session)) toast.error(safeOperationError(e)); } });
-  const batchCancelMutation = trpc.shipments.batchCancel.useMutation({ onSuccess: result => { if (!isCurrentWebSession(session)) return; toast.success(`本次已取消 ${result.cancelled.length} 筆，未取消 ${result.skipped.length} 筆；請查看最新紀錄。`); setSelectedIds([]); setSelectMode(false); void list.reload(); void utils.packages.list.invalidate(); }, onError: e => { if (isCurrentWebSession(session)) toast.error(safeOperationError(e)); } });
+  const cancelMutation = trpc.shipments.cancel.useMutation({ onSuccess: () => { if (!isCurrentWebSession(session)) return; toast.success("集運單取消結果已更新，請查看包裹安排。"); void list.reload(); void utils.packages.list.invalidate(); }, onError: e => { if (isCurrentWebSession(session)) toast.error(safeOperationError(e)); } ,});
+  const batchCancelMutation = trpc.shipments.batchCancel.useMutation({ onSuccess: result => { if (!isCurrentWebSession(session)) return; toast.success(`本次已取消 ${result.cancelled.length} 筆，未取消 ${result.skipped.length} 筆；請查看最新紀錄。`); setSelectedIds([]); setSelectMode(false); void list.reload(); void utils.packages.list.invalidate(); }, onError: e => { if (isCurrentWebSession(session)) toast.error(safeOperationError(e)); } ,});
   const items = data?.data ?? [];
   const total = data?.total;
   useEffect(() => { if (total !== undefined && page > Math.max(1, Math.ceil(total / 20))) { setPage(Math.max(1, Math.ceil(total / 20))); toast.info("資料已更新，已返回可查看頁面。"); } }, [total, page]);
@@ -129,16 +129,16 @@ export function ShipmentsContent() {
   // Fetch disclaimer clauses dynamically from backend
   const { data: disclaimerData, isLoading: disclaimerLoading } = trpc.public.getDisclaimer.useQuery();
   const disclaimerClauses = disclaimerData?.clauses ?? [
-    { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" },
-    { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" },
-    { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" },
-    { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" },
-    { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" },
-    { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" },
+    { num: 1, text: "請您誠實提供託運物品之真實品名、價值、數量等相關資訊，若因不實申報、隱瞞貨物性質導致貨物延誤、海關查驗、罰鍰或產生其他延伸費用，相關損失與費用均由您自行承擔。" ,},
+    { num: 2, text: "傢俱、玻璃、陶瓷、大理石、岩板等易損物品，敬請託運人自行要求廠商加強包裝防護，運送過程中若發生破損，我方不予理賠。" ,},
+    { num: 3, text: "海運服務僅配送至台灣指定地點，標準服務不含上樓、進門；如需上樓服務可另行加價，重物搬運請您主動協助配合。" ,},
+    { num: 4, text: "超重貨物請您自行聯繫台灣當地堆高機業者協助作業，相關費用由您支付；如需堆高機聯繫資訊，可向配送司機詢問。" ,},
+    { num: 5, text: "易碎品原則上不予承運，若您堅持託運並自行完善包裝，且自願承擔運送途中一切破碎、毀損風險，可視為例外情形。" ,},
+    { num: 6, text: "本運送服務採保丟不保損約定，即僅對貨物遺失承擔約定責任，運送過程中因顛簸、碰撞等造成之破損、刮傷、變形等不在理賠範圍內。" ,},
   ];
 
   // Fetch bank info for unpaid shipment reminders
-  const { data: bankSettingForList } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const { data: bankSettingForList } = trpc.public.setting.useQuery({ key: "bank_info" ,});
   const bankInfoForList = (() => {
     const raw = (bankSettingForList as { value?: unknown } | null | undefined)?.value;
     if (!raw) return null;
@@ -148,7 +148,7 @@ export function ShipmentsContent() {
   })();
 
   // Cancellable statuses for batch selection
-  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS"];
+  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS",];
   const cancellableItems = items.filter((s: any) => CANCELLABLE.includes(s.status));
   const toggleSelect = (id: number) => !list.pending && setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const toggleSelectAll = () => { if (!list.pending) setSelectedIds(prev => togglePageSelection(prev, cancellableItems.map(s => s.id))); };
@@ -158,10 +158,10 @@ export function ShipmentsContent() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">{t("集運單")}</h1>
-          <p className="text-muted-foreground">選擇已入庫包裹建立集運，系統將自動計算費用</p>
+          <p className="text-muted-foreground">打包回台灣</p>
         </div>
         {/* Disclaimer Dialog */}
-        <Dialog open={showDisclaimer} onOpenChange={(o) => { setShowDisclaimer(o); if (!o) setDisclaimerAgreed(false); }}>
+        <Dialog open={showDisclaimer} onOpenChange={o => { setShowDisclaimer(o); if (!o) setDisclaimerAgreed(false); }}>
           <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-amber-600">
@@ -173,18 +173,18 @@ export function ShipmentsContent() {
             <div className="space-y-3 text-sm">
               {disclaimerLoading ? (
                 <div className="flex items-center justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
-              ) : disclaimerClauses.map(({ num, text }) => (
+              ) : (disclaimerClauses.map(({ num, text }) => (
                 <div key={num} className="flex gap-3 p-3 rounded-lg bg-muted/50 border border-border">
                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-amber-100 text-amber-700 text-xs font-bold flex items-center justify-center mt-0.5">{num}</span>
                   <p className="text-muted-foreground leading-relaxed">{text}</p>
                 </div>
-              ))}
+              )))}
             </div>
             <div className="flex items-start gap-3 p-3 rounded-lg border border-primary/30 bg-primary/5 mt-2">
               <Checkbox
                 id="disclaimer-agree"
                 checked={disclaimerAgreed}
-                onCheckedChange={(v) => setDisclaimerAgreed(!!v)}
+                onCheckedChange={v => setDisclaimerAgreed(!!v)}
                 className="mt-0.5"
               />
               <label htmlFor="disclaimer-agree" className="text-sm font-medium cursor-pointer leading-relaxed">
@@ -205,7 +205,7 @@ export function ShipmentsContent() {
 
         {/* Create Shipment Dialog */}
         <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />{t("建立集運單")}</Button>
-        <Dialog open={showCreate} onOpenChange={(o) => { setShowCreate(o); }} key={showCreate ? `wizard-${preSelectedPkgIds.join("-")}` : "wizard-closed"}>
+        <Dialog open={showCreate} onOpenChange={o => { setShowCreate(o); }} key={showCreate ? `wizard-${preSelectedPkgIds.join("-")}` : "wizard-closed"}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
             <DialogTitle className="sr-only">{t("建立集運單")}</DialogTitle>
             <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
@@ -243,7 +243,7 @@ export function ShipmentsContent() {
                   }
                 }}
               >
-                {batchCancelMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Trash2 className="h-3 w-3 mr-1" />}
+                {batchCancelMutation.isPending ? (<Loader2 className="h-3 w-3 animate-spin mr-1" /> ): (<Trash2 className="h-3 w-3 mr-1" />)}
                 批量取消 ({selectedIds.length})
               </Button>
             </>
@@ -253,16 +253,16 @@ export function ShipmentsContent() {
 
       {/* Shipment List */}
       <RecoverableSection phase={list.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={list.hasConfirmedData} pending={list.pending} failureKind={list.failureKind} onRetryRead={list.reload} resourceLabel="集運單" resetKey={`${session.epoch}:${statusFilter}:${sort}:${page}`}>
-        {items.length ? <div className="space-y-3">{items.map(s => <ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />)}</div> : <div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>}
+        {items.length ? (<div className="space-y-3">{items.map(s => (<ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />))}</div> ): (<div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>)}
       </RecoverableSection>
-      {total !== undefined && <PaginationBar page={page} total={total} limit={20} onPageChange={next => { if (!list.pending) setPage(next); }} />}
+      {total !== undefined && (<PaginationBar page={page} total={total} limit={20} onPageChange={next => { if (!list.pending) setPage(next); }} />)}
 
       {/* Detail Dialog */}
-      <Dialog open={viewId !== null} onOpenChange={(o) => !o && setViewId(null)}>
+      <Dialog open={viewId !== null} onOpenChange={o => !o && setViewId(null)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           <RecoverableSection phase={detailRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={detailRead.hasConfirmedData} pending={detailRead.pending} failureKind={detailRead.failureKind} onRetryRead={detailRead.reload} resourceLabel="集運單詳情" resetKey={`${session.epoch}:${viewId}`}>
-            {detail && <ShipmentDetail key={`${session.epoch}:${viewId}`} detail={detail} />}
+            {detail && (<ShipmentDetail key={`${session.epoch}:${viewId}`} detail={detail} />)}
           </RecoverableSection>
         </DialogContent>
       </Dialog>
@@ -273,7 +273,7 @@ export function ShipmentsContent() {
 // ─── Create Shipment Wizard (Step-by-step) ───
 type WizardStep = "packages" | "recipient" | "preview" | "confirm";
 
-export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false }: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean }) {
+export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaimerAgreedByUser = false ,}: { onClose: () => void; initialPackageIds?: number[]; disclaimerAgreedByUser?: boolean ;}) {
   const { t } = useLanguage();
   const billingCategoryLabel = useBillingCategoryLabel();
   const { user } = useAuth();
@@ -281,7 +281,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const alive = useRef(true); const submitLock = useRef(false); const previewLock = useRef(false); const previewTurn = useRef(0);
   const current = () => alive.current && isCurrentWebSession(session);
   const attempt = useRef<ReturnType<typeof createOperationController> | null>(null);
-  const [submitState, setSubmitState] = useState<"not_sent" | "submitting" | "succeeded" | "rejected" | "unknown" | "checking">("not_sent");
+  const [submitState, setSubmitState] = useState<|"not_sent" | "submitting" | "succeeded" | "rejected" | "unknown" | "checking">("not_sent");
   const [indexNotice, setIndexNotice] = useState("");
   useEffect(() => {
     if (session.accountId === null) return;
@@ -293,7 +293,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const clearConfirmedIndex = () => {
     if (session.accountId !== null && loadOperationIndex(session.accountId)?.key === attempt.current?.lookup.key) clearOperationIndex();
   };
-  const [confirmedPreview, setConfirmedPreview] = useState<{ signature: string; value: ReturnType<typeof previewMutation.mutateAsync> extends Promise<infer T> ? T : never } | null>(null);
+  const [confirmedPreview, setConfirmedPreview] = useState<{ signature: string; value: ReturnType<typeof previewMutation.mutateAsync> extends Promise<infer T> ? T : never ;} | null>(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; previewTurn.current++; attempt.current?.invalidate(); }; }, [session.epoch]);
   const { data: emailVerifyStatus } = trpc.auth.emailVerifyStatus.useQuery(undefined, {
     enabled: !!user,
@@ -305,12 +305,12 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     recipientName: "", phone: "", shippingAddress: "", idNumber: "", taxId: "", invoiceTitle: "", note: "",
   });
   const [mixedDialog, setMixedDialog] = useState(false);
-  const [previewError, setPreviewError] = useState<{ signature: string; failure: ShipmentPreviewFailure } | null>(null);
+  const [previewError, setPreviewError] = useState<{ signature: string; failure: ShipmentPreviewFailure ;} | null>(null);
   const [addressRetry, setAddressRetry] = useState(0);
   const [deliveryRate, setDeliveryRate] = useState(0);
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
-  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("TRANSFER");
+  const [paymentMethod, setPaymentMethod] = useState<|"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("TRANSFER");
   const [usePoints, setUsePoints] = useState(0);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyToClipboard = (text: string, field: string) => {
@@ -324,11 +324,11 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
   const utils = trpc.useUtils();
   // noShipment: true ensures only packages not yet assigned to a shipment are shown
-  const packageRead = useWSRead("create-packages:RECEIVED:unassigned:1:100", () => utils.packages.list.fetch({ page: 1, limit: 100, status: "RECEIVED", noShipment: true }));
+  const packageRead = useWSRead("create-packages:RECEIVED:unassigned:1:100", () => utils.packages.list.fetch({ page: 1, limit: 100, status: "RECEIVED", noShipment: true ,}));
   const availablePackages = packageRead.value;
   const recipientRead = useWSRead("create-recipients", () => utils.recipients.list.fetch());
   const recipients = recipientRead.value;
-  const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" });
+  const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" ,});
   // These channels remain hidden regardless of returned config; this release adds no payment channel.
   const ecpayEnabled = false, walletEnabled = false, newebpayEnabled = false, sinopacEnabled = false;
   const walletData: { balance: string } | undefined = undefined;
@@ -342,8 +342,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   })();
   // Fetch service items from backend (replaces hardcoded ADDITIONAL_SERVICES)
   const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();
-  const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string; remark?: string }> = useMemo(() => {
-    const items = (serviceItemsData as Array<{ id: number; name: string; price: string | number; description?: string | null; isActive?: boolean }>) ?? [];
+  const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string; remark?: string ;}> = useMemo(() => {
+    const items = (serviceItemsData as Array<{ id: number; name: string; price: string | number; description?: string | null; isActive?: boolean ;}>) ?? [];
     if (!items?.length) return [];
     return items.map((item: any) => ({
       id: String(item.id),
@@ -356,7 +356,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
   const previewMutation = trpc.shipments.preview.useMutation();
   const createMutation = trpc.shipments.create.useMutation();
-  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult]);
+  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult,]);
   const signatureRef = useRef(previewSignature); signatureRef.current = previewSignature;
   const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = 0;
@@ -368,7 +368,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null); setPreviewError(null);
     try {
       const services = Object.entries(selectedServices).filter(([, value]) => value.selected).map(([key]) => key);
-      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision });
+      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision ,});
       if (!current() || turn !== previewTurn.current || signatureRef.current !== signature) return;
       if (!validRemoteRevision(value.remoteDelivery?.configRevision) || value.remoteDelivery?.requiresConfirmation !== false) { toast.error("派送費尚未確認，請重新預覽。"); return; }
       setConfirmedPreview({ signature, value }); setStep("preview");
@@ -382,9 +382,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     submitLock.current = true; setSubmitState("submitting");
     if (session.accountId !== null && !saveOperationIndex(session.accountId, attempt.current.lookup)) setIndexNotice("本機查詢紀錄未能保存；若離開畫面，請先查看集運單紀錄，勿重複建立。");
     const services: Record<string, { selected: boolean; name: string; note: string }> = {};
-    for (const [id, svc] of Object.entries(selectedServices)) if (svc.selected) services[id] = { ...svc, name: dynamicServiceItems.find(item => item.id === id)?.name ?? "附加服務" };
+    for (const [id, svc] of Object.entries(selectedServices)) if (svc.selected) services[id] = { ...svc, name: dynamicServiceItems.find(item => item.id === id)?.name ?? "附加服務" ,};
     try {
-      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin });
+      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin ,});
       if (!current()) return;
       attempt.current.success(Number.isSafeInteger(result.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo);
       setSubmitState(attempt.current.state);
@@ -403,7 +403,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
   // 計算線上支付手續費（從 preview API 取得手續費率）
   const isEcpayPayment = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
-  const isNewebpayPayment = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
+  const isNewebpayPayment = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS",].includes(paymentMethod);
   const isSinopacPayment = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod);
   const activeShipmentFeeRate = isNewebpayPayment
     ? Number((preview as any)?.newebpayFeeRate ?? 0.02)
@@ -470,7 +470,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     {labels[i]}
                   </span>
                 </div>
-                {i < 3 && <div className={`w-6 sm:w-10 h-0.5 mx-1 ${isActive && !isCurrent ? "bg-primary/30" : "bg-muted"}`} />}
+                {i < 3 && (<div className={`w-6 sm:w-10 h-0.5 mx-1 ${isActive && !isCurrent ? "bg-primary/30" : "bg-muted"}`} />)}
               </div>
             );
           })}
@@ -479,7 +479,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
       <div className="px-6 py-5">
         <RecoverableSection phase={packageRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={packageRead.hasConfirmedData} pending={packageRead.pending} failureKind={packageRead.failureKind} onRetryRead={packageRead.reload} resourceLabel="可集運包裹" resetKey={session.epoch}><span className="sr-only">可集運包裹已取得</span></RecoverableSection>
-        {submitState !== "not_sent" && <OperationFeedback operationIdentity={attempt.current} state={submitState} onViewRecord={() => { void utils.shipments.list.invalidate(); }} onConfirmResult={confirmCreateResult} successLabel="集運單已建立，付款資格請查看本單紀錄。" />}
+        {submitState !== "not_sent" && (<OperationFeedback operationIdentity={attempt.current} state={submitState} onViewRecord={() => { void utils.shipments.list.invalidate(); }} onConfirmResult={confirmCreateResult} successLabel="集運單已建立，付款資格請查看本單紀錄。" />)}
         {indexNotice && <p role="alert">{indexNotice}</p>}
         {/* Step 1: Select Packages */}
         {step === "packages" && (
@@ -494,7 +494,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   <label key={pkg.id} className="flex items-center gap-3 cursor-pointer hover:bg-accent/50 rounded-lg p-3 border transition-colors">
                     <Checkbox
                       checked={selectedPkgIds.includes(pkg.id)}
-                      onCheckedChange={(checked) => {
+                      onCheckedChange={checked => {
                         setSelectedPkgIds(prev => checked ? [...prev, pkg.id] : prev.filter(id => id !== pkg.id));
                       }}
                     />
@@ -503,11 +503,11 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                         <span className="text-sm font-medium">{pkg.productName || "未命名"}</span>
                         <span className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</span>
                       </div>
-                      {httpProductUrl(pkg.productUrl) ? <a href={httpProductUrl(pkg.productUrl)!} target="_blank" rel="noopener noreferrer" className="text-primary text-sm min-h-12 inline-flex items-center gap-1"><ExternalLink className="h-4 w-4" />開啟商品連結</a> : <p className="text-xs text-muted-foreground mt-2">尚未提供有效的商品連結</p>}
+                      {httpProductUrl(pkg.productUrl) ? (<a href={httpProductUrl(pkg.productUrl)!} target="_blank" rel="noopener noreferrer" className="text-primary text-sm min-h-12 inline-flex items-center gap-1"><ExternalLink className="h-4 w-4" />開啟商品連結</a> ): (<p className="text-xs text-muted-foreground mt-2">尚未提供有效的商品連結</p>)}
                 <div className="mt-3"><PackagePhotoGroups item={pkg} /></div>
                 {pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
                         <div className="text-xs text-muted-foreground mt-1">
-                          {pkg.arrivedBoxesJson.length} 箱 | {pkg.arrivedBoxesJson.map((b: any) => `${b.weight || 0}kg`).join(" + ")}
+                          {pkg.arrivedBoxesJson.length} 箱 | {" "}{pkg.arrivedBoxesJson.map((b: any) => `${b.weight || 0}kg`).join(" + ")}
                         </div>
                       )}
                     </div>
@@ -532,15 +532,15 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         {/* Step 2: Recipient Info */}
         {step === "recipient" && (
           <div className="space-y-4">
-            {previewError?.signature === previewSignature && <section role="alert" aria-label="費用預覽尚未完成" className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-950">
+            {previewError?.signature === previewSignature && (<section role="alert" aria-label="費用預覽尚未完成" className="rounded-lg border border-amber-300 bg-amber-50 p-4 space-y-3 text-amber-950">
               <p className="font-semibold">費用預覽尚未完成</p><p>{previewError.failure.message}</p>
               <div className="flex flex-wrap gap-2">
-                {["packages", "supplement"].includes(previewError.failure.recovery) && <Button type="button" variant="outline" onClick={() => { if (!current() || previewLock.current) return; setStep("packages"); void packageRead.reload(); }}>重新讀取並選擇包裹</Button>}
-                {previewError.failure.recovery === "supplement" && <a className="inline-flex min-h-11 items-center rounded border px-3 underline" href="/dashboard/packages" target="_blank" rel="noopener noreferrer">另開包裹頁補交資料</a>}
-                {previewError.failure.recovery === "address" && <Button type="button" variant="outline" onClick={() => { if (!current() || previewLock.current) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(null); setDeliveryRate(0); setDeliveryLocationName(""); setAddressRetry(previous => previous + 1); }}>重新確認派送地區</Button>}
-                {previewError.failure.recovery === "retry" && <Button type="button" variant="outline" disabled={previewMutation.isPending} onClick={() => { void goToPreview(); }}>重試費用預覽</Button>}
+                {["packages", "supplement"].includes(previewError.failure.recovery) && (<Button type="button" variant="outline" onClick={() => { if (!current() || previewLock.current) return; setStep("packages"); void packageRead.reload(); }}>重新讀取並選擇包裹</Button>)}
+                {previewError.failure.recovery === "supplement" && (<a className="inline-flex min-h-11 items-center rounded border px-3 underline" href="/dashboard/packages" target="_blank" rel="noopener noreferrer">另開包裹頁補交資料</a>)}
+                {previewError.failure.recovery === "address" && (<Button type="button" variant="outline" onClick={() => { if (!current() || previewLock.current) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(null); setDeliveryRate(0); setDeliveryLocationName(""); setAddressRetry(previous => previous + 1); }}>重新確認派送地區</Button>)}
+                {previewError.failure.recovery === "retry" && (<Button type="button" variant="outline" disabled={previewMutation.isPending} onClick={() => { void goToPreview(); }}>重試費用預覽</Button>)}
               </div>
-            </section>}
+            </section>)}
             <h3 className="font-semibold flex items-center gap-2">
               <Truck className="h-4 w-4 text-primary" />
               收件人資訊
@@ -549,7 +549,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             {(recipients as Recipient[] | undefined)?.length && (
               <div>
                 <Label className="text-xs text-muted-foreground">快速填入常用收件人</Label>
-                <select className="w-full border rounded-md px-3 py-2 text-sm bg-background mt-1" onChange={(e) => {
+                <select className="w-full border rounded-md px-3 py-2 text-sm bg-background mt-1" onChange={e => {
                   if (e.target.value) fillFromRecipient(e.target.value);
                 }}>
                   <option value="">選擇常用收件人...</option>
@@ -563,21 +563,21 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>收件人姓名 *</Label>
-                <Input aria-label="集運收件人姓名" value={recipientData.recipientName} onChange={(e) => setRecipientData(prev => ({ ...prev, recipientName: e.target.value }))} required />
+                <Input aria-label="集運收件人姓名" value={recipientData.recipientName} onChange={e => setRecipientData(prev => ({ ...prev, recipientName: e.target.value ,}))} required />
               </div>
               <div>
                 <Label>電話 *</Label>
-                <Input aria-label="集運收件人電話" value={recipientData.phone} onChange={(e) => setRecipientData(prev => ({ ...prev, phone: e.target.value }))} required />
+                <Input aria-label="集運收件人電話" value={recipientData.phone} onChange={e => setRecipientData(prev => ({ ...prev, phone: e.target.value ,}))} required />
               </div>
             </div>
             <div>
                 <Label>身分證字號 *</Label>
-              <Input aria-label="集運收件人身分證字號" value={recipientData.idNumber} onChange={(e) => setRecipientData(prev => ({ ...prev, idNumber: e.target.value }))} placeholder="A123456789" required />
+              <Input aria-label="集運收件人身分證字號" value={recipientData.idNumber} onChange={e => setRecipientData(prev => ({ ...prev, idNumber: e.target.value ,}))} placeholder="A123456789" required />
             </div>
             <div>
               <Label className="flex items-center gap-1.5">
                 <MapPin className="h-3.5 w-3.5" />
-                收件地址 * <span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
+                收件地址 * {" "}<span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
               </Label>
               <AddressInput key={addressRetry} shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create:${addressRetry}`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
             </div>
@@ -585,8 +585,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <p className="text-sm font-medium text-blue-900">企業發票資料（自然人免填）</p>
               <p className="text-xs text-blue-800">只有需要開立公司發票時才填寫；統一編號須為 8 碼數字，並需同時填寫公司抬頭。</p>
               <div className="grid grid-cols-2 gap-3">
-                <div><Label>公司統一編號</Label><Input value={recipientData.taxId} inputMode="numeric" maxLength={8} placeholder="8 碼（選填）" onChange={(e) => setRecipientData(prev => ({ ...prev, taxId: e.target.value }))} /></div>
-                <div><Label>公司發票抬頭</Label><Input value={recipientData.invoiceTitle} placeholder="企業選填" onChange={(e) => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value }))} /></div>
+                <div><Label>公司統一編號</Label><Input value={recipientData.taxId} inputMode="numeric" maxLength={8} placeholder="8 碼（選填）" onChange={e => setRecipientData(prev => ({ ...prev, taxId: e.target.value ,}))} /></div>
+                <div><Label>公司發票抬頭</Label><Input value={recipientData.invoiceTitle} placeholder="企業選填" onChange={e => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value ,}))} /></div>
               </div>
             </div>
 
@@ -596,7 +596,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <div className="space-y-2">
                 {dynamicServiceItems.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-4">目前無可選附加服務，請聯繫客服</p>
-                ) : dynamicServiceItems.map((svc: any) => (
+                ) : (dynamicServiceItems.map((svc: any) => (
                   <div key={svc.id} className="border rounded p-3 space-y-2">
                     <label className="flex items-start gap-2 cursor-pointer">
                       <Checkbox
@@ -604,7 +604,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                         checked={selectedServices[svc.id]?.selected || false}
                         onCheckedChange={() => setSelectedServices(prev => ({
                           ...prev,
-                          [svc.id]: { selected: !prev[svc.id]?.selected, note: prev[svc.id]?.note || "" },
+                          [svc.id]: { selected: !prev[svc.id]?.selected, note: prev[svc.id]?.note || "" ,},
                         }))}
                       />
                       <div className="flex-1 min-w-0">
@@ -632,25 +632,25 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                         className="mt-1"
                         placeholder="備註說明（如樓層、數量等）"
                         value={selectedServices[svc.id]?.note || ""}
-                        onChange={(e) => setSelectedServices(prev => ({
+                        onChange={e => setSelectedServices(prev => ({
                           ...prev,
-                          [svc.id]: { ...prev[svc.id], note: e.target.value },
+                          [svc.id]: { ...prev[svc.id], note: e.target.value ,},
                         }))}
                       />
                     )}
                   </div>
-                ))}
+                )))}
               </div>
             </div>
 
-            <div><Label>{t("備註")}</Label><Textarea value={recipientData.note} onChange={(e) => setRecipientData(prev => ({ ...prev, note: e.target.value }))} placeholder="其他需求或注意事項" /></div>
+            <div><Label>{t("備註")}</Label><Textarea value={recipientData.note} onChange={e => setRecipientData(prev => ({ ...prev, note: e.target.value }))} placeholder="其他需求或注意事項" /></div>
 
             <div className="flex justify-between gap-2 pt-2">
               <Button variant="outline" onClick={() => setStep("packages")}>
                 <ArrowLeft className="h-4 w-4 mr-1" /> 上一步
               </Button>
               <Button onClick={goToPreview} disabled={previewMutation.isPending || !shipRemoteResult || submitState !== "not_sent"}>
-                {previewMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Calculator className="h-4 w-4 mr-1" />}
+                {previewMutation.isPending ? (<Loader2 className="h-4 w-4 animate-spin mr-1" /> ): (<Calculator className="h-4 w-4 mr-1" />)}
                 預覽費用 <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
             </div>
@@ -658,7 +658,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         )}
 
         {/* Step 3: Cost Preview */}
-        {step === "preview" && preview && packingPending && <SeaExpressPendingCreate busy={createMutation.isPending || submitState !== "not_sent"} onBack={() => setStep("recipient")} onCreate={handleSubmit} />}
+        {step === "preview" && preview && packingPending && (<SeaExpressPendingCreate busy={createMutation.isPending || submitState !== "not_sent"} onBack={() => setStep("recipient")} onCreate={handleSubmit} />)}
         {step === "preview" && preview && !packingPending && (
           <div className="space-y-4">
             <h3 className="font-semibold flex items-center gap-2">
@@ -680,24 +680,25 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-medium text-sm">{pkg.productName || "未命名商品"}</span>
-                            {pkg.boxIndex && <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">第{pkg.boxIndex}箱</span>}
+                            {pkg.boxIndex && (<span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">第{pkg.boxIndex}箱</span>)}
                           </div>
                           {pkg.trackingNumber && (
                             <p className="text-xs text-muted-foreground font-mono mt-0.5">物流編號：{pkg.trackingNumber}</p>
                           )}
                         </div>
-                        <span className="font-mono font-bold text-sm ml-2">NT$ {(pkg.rawFee ?? pkg.finalFee ?? 0).toLocaleString()}</span>
+                        <span className="font-mono font-bold text-sm ml-2">NT$ {" "}
+                          {(pkg.rawFee ?? pkg.finalFee ?? 0).toLocaleString()}</span>
                       </div>
                       <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                        {pkg.type && <div><span className="text-muted-foreground">品類：</span><span className="font-medium">{billingCategoryLabel(pkg.type)}</span></div>}
-                        {pkg.dims && <div><span className="text-muted-foreground">尺寸：</span><span className="font-mono">{pkg.dims}</span></div>}
-                        {pkg.weight && <div><span className="text-muted-foreground">重量：</span><span className="font-mono">{pkg.weight}</span></div>}
-                        {pkg.cai != null && <div><span className="text-muted-foreground">材積：</span><span className="font-mono">{pkg.cai} 材</span></div>}
+                        {pkg.type && (<div><span className="text-muted-foreground">品類：</span><span className="font-medium">{billingCategoryLabel(pkg.type)}</span></div>)}
+                        {pkg.dims && (<div><span className="text-muted-foreground">尺寸：</span><span className="font-mono">{pkg.dims}</span></div>)}
+                        {pkg.weight && (<div><span className="text-muted-foreground">重量：</span><span className="font-mono">{pkg.weight}</span></div>)}
+                        {pkg.cai != null && (<div><span className="text-muted-foreground">材積：</span><span className="font-mono">{pkg.cai} 材</span></div>)}
                         {pkg.calcMethod && (
                           <div className="col-span-2">
                             <span className="text-muted-foreground">計費方式：</span>
                             <span className={`font-medium ${pkg.calcMethod === "材積計費" ? "text-orange-600" : "text-blue-600"}`}>{pkg.calcMethod}</span>
-                            {pkg.appliedRate && <span className="text-muted-foreground ml-1">（費率 NT${pkg.appliedRate}/{pkg.calcMethod === "材積計費" ? "材" : "kg"}）</span>}
+                            {pkg.appliedRate && (<span className="text-muted-foreground ml-1">（費率 NT${pkg.appliedRate}/{pkg.calcMethod === "材積計費" ? "材" : "kg"}）</span>)}
                           </div>
                         )}
 
@@ -708,7 +709,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 </div>
               </div>
 
-              <FeeSummary summary={customerFeeSummary({ phase: "estimate", breakdown: preview.breakdown, total: preview.totalCost })} />
+              <FeeSummary summary={customerFeeSummary({ phase: "estimate", breakdown: preview.breakdown, total: preview.totalCost ,})} />
             </div>
 
             {/* Selected Additional Services */}
@@ -735,7 +736,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                               )}
                             </div>
                             <span className="text-sm font-mono font-semibold flex-shrink-0">
-                              {svc.price > 0 ? `+NT$ ${svc.price.toLocaleString()}` : <span className="text-amber-600 text-xs">另行報價</span>}
+                              {svc.price > 0 ? (`+NT$ ${svc.price.toLocaleString()}` ): (<span className="text-amber-600 text-xs">另行報價</span>)}
                             </span>
                           </div>
                           {svc.remark && (
@@ -822,11 +823,12 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <div className="flex justify-between text-sm">
                   <span>使用 {usePoints} 點</span>
                   <span className="text-green-600 font-medium">
-                    折抵 NT$ {Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}
+                    折抵 NT$ {" "}
+                      {Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}
                   </span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  最多可折抵訂單金額的 {Math.round((preview.maxRedeemPercent || 0.5) * 100)}%
+                  最多可折抵訂單金額的 {" "}{Math.round((preview.maxRedeemPercent || 0.5) * 100)}%
                 </p>
               </div>
             )}
@@ -854,54 +856,54 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   </button>
                 )}
                 {/* ECPay Credit */}
-                {ecpayEnabled && <button type="button"
+                {ecpayEnabled && (<button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CREDIT" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CREDIT")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   信用卡付款
                   <p className="text-xs text-muted-foreground mt-1">綠界線上刷卡</p>
-                </button>}
+                </button>)}
                 {/* ECPay ATM */}
-                {ecpayEnabled && <button type="button"
+                {ecpayEnabled && (<button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_ATM" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_ATM")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   ATM 轉帳
                   <p className="text-xs text-muted-foreground mt-1">綠界虛擬帳號</p>
-                </button>}
+                </button>)}
                 {/* ECPay CVS */}
-                {ecpayEnabled && <button type="button"
+                {ecpayEnabled && (<button type="button"
                   className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CVS" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CVS")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   超商代碼 (綠界)
                   <p className="text-xs text-muted-foreground mt-1">7-11 / 全家 / 萊爾富 / OK 超商</p>
-                </button>}
+                </button>)}
                 {/* NewebPay Credit */}
-                {newebpayEnabled && <button type="button"
+                {newebpayEnabled && (<button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_CREDIT" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
                   onClick={() => setPaymentMethod("NEWEBPAY_CREDIT")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
                   信用卡 (藍新)
                   <p className="text-xs text-muted-foreground mt-1">藍新金流線上刷卡</p>
-                </button>}
+                </button>)}
                 {/* NewebPay VACC 和 CVS 已隱藏，僅開放信用卡付款 */}
                 {/* Sinopac Credit */}
-                {sinopacEnabled && <button type="button"
+                {sinopacEnabled && (<button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_CREDIT" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
                   onClick={() => setPaymentMethod("SINOPAC_CREDIT")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-purple-600" />
                   信用卡 (豐收款)
                   <p className="text-xs text-muted-foreground mt-1">永豐銀行線上刷卡</p>
-                </button>}
+                </button>)}
                 {/* Sinopac VACC */}
-                {sinopacEnabled && <button type="button"
+                {sinopacEnabled && (<button type="button"
                   className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_VACC" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
                   onClick={() => setPaymentMethod("SINOPAC_VACC")}>
                   <Landmark className="h-5 w-5 mx-auto mb-1 text-purple-600" />
                   ATM 轉帳 (豐收款)
                   <p className="text-xs text-muted-foreground mt-1">永豐虛擬帳號轉帳</p>
-                </button>}
+                </button>)}
               </div>
 
               {/* Wallet insufficient */}
@@ -918,11 +920,11 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   {bankInfo ? (
                     <div className="space-y-2">
                       {[
-                        { label: "銀行", value: bankInfo.bankName, field: "bankName" },
-                        { label: "分行", value: bankInfo.branch, field: "branch" },
-                        { label: "帳號", value: bankInfo.account, field: "account", mono: true, bold: true },
-                        { label: "戶名", value: bankInfo.holder, field: "holder" },
-                        { label: "SWIFT", value: bankInfo.swiftCode, field: "swiftCode", mono: true },
+                        { label: "銀行", value: bankInfo.bankName, field: "bankName" ,},
+                        { label: "分行", value: bankInfo.branch, field: "branch" ,},
+                        { label: "帳號", value: bankInfo.account, field: "account", mono: true, bold: true ,},
+                        { label: "戶名", value: bankInfo.holder, field: "holder" ,},
+                        { label: "SWIFT", value: bankInfo.swiftCode, field: "swiftCode", mono: true ,},
                       ].filter(f => f.value).map(f => (
                         <div key={f.field} className="flex justify-between items-center text-xs">
                           <span className="text-muted-foreground">{f.label}</span>
@@ -934,7 +936,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                               className="p-0.5 rounded hover:bg-blue-200 transition-colors text-blue-600"
                               title={`複製${f.label}`}
                             >
-                              {copiedField === f.label ? <Check className="h-3 w-3 text-green-600" /> : <Copy className="h-3 w-3" />}
+                              {copiedField === f.label ? (<Check className="h-3 w-3 text-green-600" /> ): (<Copy className="h-3 w-3" />)}
                             </button>
                           </div>
                         </div>
@@ -953,7 +955,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                           }}
                           className="w-full mt-1 py-1.5 px-3 text-xs bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors flex items-center justify-center gap-1.5"
                         >
-                          {copiedField === "全部銀行資訊" ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                          {copiedField === "全部銀行資訊" ? (<Check className="h-3 w-3" /> ): (<Copy className="h-3 w-3" />)}
                           一鍵複製全部銀行資訊
                         </button>
                       )}
@@ -972,9 +974,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     綠界科技安全支付
                   </p>
-                  {paymentMethod === "ECPAY_CREDIT" && <p className="text-green-600">點擊「前往付款」後將跳轉至綠界信用卡付款頁面，支援 VISA / MasterCard / JCB，可分期付款。</p>}
-                  {paymentMethod === "ECPAY_ATM" && <p className="text-green-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>}
-                  {paymentMethod === "ECPAY_CVS" && <p className="text-green-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>}
+                  {paymentMethod === "ECPAY_CREDIT" && (<p className="text-green-600">點擊「前往付款」後將跳轉至綠界信用卡付款頁面，支援 VISA / MasterCard / JCB，可分期付款。</p>)}
+                  {paymentMethod === "ECPAY_ATM" && (<p className="text-green-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>)}
+                  {paymentMethod === "ECPAY_CVS" && (<p className="text-green-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>)}
                   <p className="text-green-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
                 </div>
               )}
@@ -986,9 +988,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     藍新金流安全支付
                   </p>
-                  {paymentMethod === "NEWEBPAY_CREDIT" && <p className="text-blue-600">點擊「前往付款」後將跳轉至藍新金流信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>}
-                  {paymentMethod === "NEWEBPAY_VACC" && <p className="text-blue-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>}
-                  {paymentMethod === "NEWEBPAY_CVS" && <p className="text-blue-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>}
+                  {paymentMethod === "NEWEBPAY_CREDIT" && (<p className="text-blue-600">點擊「前往付款」後將跳轉至藍新金流信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>)}
+                  {paymentMethod === "NEWEBPAY_VACC" && (<p className="text-blue-600">系統將產生虛擬帳號，請於 3 天內至任意 ATM 轉帳，付款後自動確認。</p>)}
+                  {paymentMethod === "NEWEBPAY_CVS" && (<p className="text-blue-600">系統將產生超商繳費代碼，可至 7-11、全家、萊爾富、OK 超商繳費，有效期 3 天。</p>)}
                   <p className="text-blue-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
                 </div>
               )}
@@ -1000,8 +1002,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     永豐銀行豐收款安全支付
                   </p>
-                  {paymentMethod === "SINOPAC_CREDIT" && <p className="text-purple-600">點擊「前往付款」後將跳轉至永豐銀行豐收款信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>}
-                  {paymentMethod === "SINOPAC_VACC" && <p className="text-purple-600">系統將產生永豐虛擬帳號，請於指定期限內至任意 ATM 轉帳，付款後自動確認。</p>}
+                  {paymentMethod === "SINOPAC_CREDIT" && (<p className="text-purple-600">點擊「前往付款」後將跳轉至永豐銀行豐收款信用卡付款頁面，支援 VISA / MasterCard / JCB。</p>)}
+                  {paymentMethod === "SINOPAC_VACC" && (<p className="text-purple-600">系統將產生永豐虛擬帳號，請於指定期限內至任意 ATM 轉帳，付款後自動確認。</p>)}
                   <p className="text-purple-600">⚡ 付款完成後系統自動確認，無需上傳憑證。</p>
                 </div>
               )}
@@ -1017,7 +1019,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               {usePoints > 0 && (
                 <div className="flex justify-between text-sm text-green-600">
                   <span>積分折抄</span>
-                  <span className="font-mono">-NT$ {Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}</span>
+                  <span className="font-mono">-NT$ {" "}{Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}</span>
                 </div>
               )}
               {paymentGatewaySurcharge > 0 && (
@@ -1042,12 +1044,12 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <Button
                 onClick={handleSubmit}
                 disabled={createMutation.isPending || submitState !== "not_sent" || !preview}
-                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "bg-blue-600 hover:bg-blue-700" : ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) ? "bg-purple-600 hover:bg-purple-700" : ""}
+                className={["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "bg-green-600 hover:bg-green-700" : ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS",].includes(paymentMethod) ? "bg-blue-600 hover:bg-blue-700" : ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) ? "bg-purple-600 hover:bg-purple-700" : ""}
               >
-                {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : null}
+                {createMutation.isPending ? (<Loader2 className="h-4 w-4 animate-spin mr-1" /> ): null}
                 {paymentMethod === "WALLET" ? "確認付款並提交" :
                  ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "前往綠界付款" :
-                 ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod) ? "前往藍新付款" :
+                 ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS",].includes(paymentMethod) ? "前往藍新付款" :
                  ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) ? "前往豐收款付款" :
                  "提交訂單"}
               </Button>
@@ -1062,7 +1064,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 // ─── Shipment Detail Component ───
 export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
   const { t } = useLanguage();
-  const shipmentBoxNoFor = (packageId: number, sourceBoxNumber: number) => detail.shipmentBoxes?.find((box) => box.packageId === packageId && box.sourceBoxNumber === sourceBoxNumber)?.shipmentBoxNo;
+  const shipmentBoxNoFor = (packageId: number, sourceBoxNumber: number) => detail.shipmentBoxes?.find(box => box.packageId === packageId && box.sourceBoxNumber === sourceBoxNumber)?.shipmentBoxNo;
   const session = useWSSession(); const alive = useRef(true); const busy = useRef(false);
   const [pdfGenerating, setPdfGenerating] = useState(false); const [exportedAt, setExportedAt] = useState<Date | null>(null); const pdfContentRef = useRef<HTMLDivElement>(null);
   const pending = readPackingSnapshot(detail.breakdownJson)?.pending === true || detail.proofReview?.displayState === "NOT_PAYABLE" || ["packing_required", "unavailable"].includes(detail.customerFeeSummary?.phase ?? "");
@@ -1076,8 +1078,8 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
     busy.current = true; setPdfGenerating(true); setExportedAt(new Date());
     try {
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve())); if (!current()) return;
-      const canvas = await html2canvas(pdfContentRef.current, { backgroundColor: "#ffffff", scale: 2, useCORS: true, logging: false, onclone: preparePdfCanvasClone }); if (!current()) return;
-      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true }); const image = canvas.toDataURL("image/png"), height = canvas.height * 190 / canvas.width;
+      const canvas = await html2canvas(pdfContentRef.current, { backgroundColor: "#ffffff", scale: 2, useCORS: true, logging: false, onclone: preparePdfCanvasClone ,}); if (!current()) return;
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true ,}); const image = canvas.toDataURL("image/png"), height = (canvas.height * 190 )/ canvas.width;
       for (let offset = 0; offset < height; offset += 277) { if (offset) pdf.addPage(); pdf.addImage(image, "PNG", 10, 10 - offset, 190, height); }
       if (current()) { pdf.save(`${detail.shipmentNo}-費用明細.pdf`); toast.success("費用明細 PDF 已開始下載"); }
     } catch { if (current()) toast.error("PDF 產生失敗，請改用列印明細或稍後再試。"); }
@@ -1086,7 +1088,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
   const handlePrintPdf = () => { if (!current()) return; const win = window.open("", "_blank", "width=800,height=700"); if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗。"); return; } win.document.write(wsFeeHtml(summary, meta, new Date())); win.document.close(); win.focus(); setTimeout(() => { if (current()) win.print(); else win.close(); }, 300); };
   return (
     <div className="space-y-5">
-      <Timeline pending={readPackingSnapshot(detail.breakdownJson)?.pending} shipment={{ ...detail, statusEvents: (detail as ShipmentDetail & { statusEvents?: unknown }).statusEvents }} />
+      <Timeline pending={readPackingSnapshot(detail.breakdownJson)?.pending} shipment={{ ...detail, statusEvents: (detail as ShipmentDetail & { statusEvents?: unknown }).statusEvents ,}} />
       <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
       <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
 
@@ -1107,7 +1109,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
         <div><span className="text-muted-foreground">收件人：</span>{detail.recipientName}</div>
         <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
         <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
-        {detail.trackingNumberTW && <div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>}
+        {detail.trackingNumberTW && (<div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>)}
       </div>
 
       {/* Physical Stats */}
@@ -1133,7 +1135,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
       {/* Packages */}
       {(detail.packages?.length ?? 0) > 0 && (
         <div className="border rounded-lg p-4">
-          <h4 className="font-medium text-sm mb-2">{readPackingSnapshot(detail.breakdownJson) ? "入庫包裹（非最後外箱）" : "包含包裹"} ({detail.packages?.length ?? 0} 件)</h4>
+          <h4 className="font-medium text-sm mb-2">{readPackingSnapshot(detail.breakdownJson) ? "入庫包裹（非最後外箱）" : "包含包裹"} {" "}({detail.packages?.length ?? 0} 件)</h4>
           <div className="space-y-3">
             {detail.packages?.map((pkg: any) => (
               <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
@@ -1141,7 +1143,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
                   <Package className="h-4 w-4 text-muted-foreground shrink-0" />
                   <span className="font-medium">{pkg.productName || "未命名"}</span>
                   <span className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</span>
-                  {pkg.weight && <span className="text-xs text-muted-foreground ml-auto">{pkg.weight} kg</span>}
+                  {pkg.weight && (<span className="text-xs text-muted-foreground ml-auto">{pkg.weight} kg</span>)}
                 </div>
                 {pkg.arrivedBoxesJson && Array.isArray(pkg.arrivedBoxesJson) && pkg.arrivedBoxesJson.length > 0 && (
                   <div className="mt-2 pl-6 space-y-1">
@@ -1175,20 +1177,20 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
       <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending} />
       <div ref={pdfContentRef} aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[760px] bg-white p-8 text-slate-900"><h2>小跑豬集運單費用明細</h2><FeeDocumentMeta meta={meta} exportedAt={exportedAt ?? undefined} /><FeeSummary summary={summary} /></div>
       <p className="text-xs text-muted-foreground">
-        建立時間：{new Date(detail.createdAt).toLocaleString("zh-TW")}
+        建立日期：{new Date(detail.createdAt).toLocaleString("zh-TW")}
       </p>
     </div>
   );
 }
 
 // ─── Shipment Card ───
-function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect, bankInfo }: {
+function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect, bankInfo ,}: {
   shipment: any; onView: () => void; onCancel: () => void;
   selectMode?: boolean; selected?: boolean; onToggleSelect?: () => void;
   bankInfo?: any;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS"];
+  const CANCELLABLE = ["AWAITING_REVIEW", "PENDING_PAYMENT", "PENDING", "OCEAN_EXPRESS",];
   const canSelect = selectMode && CANCELLABLE.includes(s.status);
   return (
     <Card className={selected ? "ring-2 ring-primary" : ""}>
@@ -1216,19 +1218,19 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
             <Button variant="ghost" size="icon" className="h-12 w-12" aria-label="查看集運單詳情" onClick={onView}>
               <Eye className="h-4 w-4" />
             </Button>
-            {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT", "OCEAN_EXPRESS"].includes(s.status) && (
+            {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT", "OCEAN_EXPRESS",].includes(s.status) && (
               <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="取消集運單" onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
               </Button>
             )}
             <Button variant="ghost" size="icon" className="h-12 w-12" aria-label={expanded ? "收起物流進度" : "展開物流進度"} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-              {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+              {expanded ? (<ChevronUp className="h-4 w-4" /> ): (<ChevronDown className="h-4 w-4" />)}
             </Button>
           </div>
         </div>
         <LogisticsInfo shipment={s} pending={readPackingSnapshot(s.breakdownJson)?.pending} />
-        {readPackingSnapshot(s.breakdownJson)?.pending && <SeaExpressShipmentSummary breakdown={s.breakdownJson} />}
-        {["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(s.status) && <Button variant="outline" onClick={onView}>查看本單付款與憑證資格</Button>}
+        {readPackingSnapshot(s.breakdownJson)?.pending && (<SeaExpressShipmentSummary breakdown={s.breakdownJson} />)}
+        {["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(s.status) && (<Button variant="outline" onClick={onView}>查看本單付款與憑證資格</Button>)}
         {expanded && (
           <div className="mt-3 pt-3 border-t">
             <Timeline pending={readPackingSnapshot(s.breakdownJson)?.pending} shipment={s} />

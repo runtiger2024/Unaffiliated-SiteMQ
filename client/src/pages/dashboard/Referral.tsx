@@ -28,15 +28,15 @@ export default function Referral() {
   const { data: referralConfig } = trpc.referral.getConfig.useQuery();
 
   const useCodeMutation = trpc.referral.useCode.useMutation({
-    onSuccess: (data) => {
+    onSuccess: data => {
       toast.success(`推薦碼使用成功！獲得 ${data.pointsEarned} 積分`);
       setInputCode("");
     },
-    onError: (err) => toast.error(err.message),
+    onError: err => toast.error(err.message),
   });
 
   const handleCopyCode = () => {
-    const code = myCode?.referralCode || (user)?.memberNo;
+    const code = myCode?.referralCode || user?.memberNo;
     if (code) {
       navigator.clipboard.writeText(code);
       toast.success("會員編號已複製到剪貼簿");
@@ -51,7 +51,7 @@ export default function Referral() {
   };
 
   const handleShare = async () => {
-    const code = myCode?.referralCode || (user)?.memberNo;
+    const code = myCode?.referralCode || user?.memberNo;
     if (shareLink?.link && navigator.share) {
       try {
         await navigator.share({
@@ -67,7 +67,7 @@ export default function Referral() {
     }
   };
 
-  const memberNo = myCode?.memberNo || (user)?.memberNo || "";
+  const memberNo = myCode?.memberNo || user?.memberNo || "";
   const referralCode = myCode?.referralCode || memberNo;
 
   return (
@@ -75,7 +75,8 @@ export default function Referral() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold">推薦好友</h1>
-          <p className="text-muted-foreground mt-1">分享您的會員編號，邀請好友加入，雙方都能獲得積分獎勵</p>
+          <p className="text-muted-foreground mt-1">分享您的會員編號邀請好友加入，都能獲得積分獎勵
+          </p>
         </div>
 
         {/* 我的介紹人 */}
@@ -89,9 +90,9 @@ export default function Referral() {
                 <div>
                   <p className="text-sm font-medium text-green-800 dark:text-green-300">您是由以下好友介紹加入的</p>
                   <p className="text-base font-bold text-green-900 dark:text-green-200">
-                    {(myReferrer).name || "好友"}
-                    {(myReferrer).memberNo && (
-                      <span className="ml-2 text-sm font-mono text-green-700 dark:text-green-400">({(myReferrer).memberNo})</span>
+                    {myReferrer.name || "好友"}
+                    {myReferrer.memberNo && (
+                      <span className="ml-2 text-sm font-mono text-green-700 dark:text-green-400">({myReferrer.memberNo})</span>
                     )}
                   </p>
                 </div>
@@ -182,18 +183,18 @@ export default function Referral() {
         </div>
 
         {/* 我介紹的好友列表 */}
-        {myReferredUsers && (myReferredUsers).length > 0 && (
+        {myReferredUsers && myReferredUsers.length > 0 && (
           <Card>
             <CardHeader>
               <CardTitle className="text-lg flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-primary" />
                 我介紹的好友
-                <Badge variant="secondary" className="ml-auto">{(myReferredUsers).length} 人</Badge>
+                <Badge variant="secondary" className="ml-auto">{myReferredUsers.length} 人</Badge>
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-2">
-                {(myReferredUsers).map((u: any) => (
+                {myReferredUsers.map((u: any) => (
                   <div key={u.id} className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
@@ -217,7 +218,7 @@ export default function Referral() {
         )}
 
         {/* 使用推薦碼 */}
-        {!myReferrer && <Card>
+        {!myReferrer && (<Card>
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-primary" />
@@ -226,13 +227,13 @@ export default function Referral() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground mb-3">
-              如果您是被好友推薦的，請輸入好友的會員編號（RP 開頭）以獲得積分獎勵。每位用戶僅能使用一次。
-            </p>
+              如果您是被好友推薦的，輸入好友的會員編號獲得積分獎勵。每位用戶僅能使用一次。
+              </p>
             <div className="flex gap-2 max-w-md">
               <Input
                 placeholder="輸入會員編號，例如 RP1079241"
                 value={inputCode}
-                onChange={(e) => setInputCode(e.target.value.toUpperCase())}
+                onChange={e => setInputCode(e.target.value.toUpperCase())}
                 className="font-mono"
               />
               <Button
@@ -243,7 +244,7 @@ export default function Referral() {
               </Button>
             </div>
           </CardContent>
-        </Card>}
+        </Card>)}
 
         {/* 獎勵規則 */}
         <Card>

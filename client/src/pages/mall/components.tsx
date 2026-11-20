@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useSyncExternalStore } from "react";
 import { RecoverableSection } from "@/components/RecoverableSection";
-import { imageDelivery, imageDeliveryFallback, type ImageDeliveryTier } from "@/lib/imageDelivery";
-import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { imageDelivery, imageDeliveryFallback, type ImageDeliveryTier ,} from "@/lib/imageDelivery";
+import { getWebSession, subscribeWebSession, isCurrentWebSession ,} from "@/lib/v402W0/session";
 import { expectedCartLine } from "./useCartChanges";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -132,7 +132,7 @@ export function MallShell({
         {children}
       </main>
       <footer className="border-t px-4 py-6 text-center text-sm text-muted-foreground">
-        小跑豬採購商城・新台幣全額銀行轉帳・客服人工核款
+        小跑豬採購商城
       </footer>
     </div>
   );
@@ -254,14 +254,14 @@ export function FeeNotice() {
           <Warehouse className="mt-1 h-4 w-4 shrink-0 text-primary" />
           <span>
             <strong>送倉價｜後續集運另計</strong>
-            含商品與工廠至指定倉庫的運費，不含後續集運至台灣。
+            含商品及工廠到倉運費，台灣集運另計。
           </span>
         </p>
         <p className="flex items-start gap-2">
           <Truck className="mt-1 h-4 w-4 shrink-0 text-primary" />
           <span>
-            <strong>直送台灣價｜另計服務需確認</strong>
-            含商品及物流；偏遠、上樓、組裝費需客服確認，報價同意與補款核准後安排配送。
+            <strong>直送台灣價｜加值服務需確認</strong>
+            含商品及台灣端物流；偏遠、上樓、組裝費需客服確認，同意報價並完成所需補款核准後安排配送。
           </span>
         </p>
       </div>
@@ -289,9 +289,9 @@ export function Photo({
   const src = imageUrl(url);
   const delivery = imageDelivery(src ?? "", tier, allowedClouds);
   const key = `${session.epoch}:${src}:${tier}:${retryToken}`;
-  const [state, setState] = useState({key, fallback:false, failed:false, retry:0});
+  const [state, setState] = useState({key, fallback:false, failed:false, retry:0,});
   const current = state.key === key ? state : {key, fallback:false, failed:false, retry:0};
-  const visible = current.fallback ? imageDeliveryFallback(delivery, delivery.deliveryUrl) ?? delivery.sourceUrl : delivery.deliveryUrl;
+  const visible = current.fallback ? (imageDeliveryFallback(delivery, delivery.deliveryUrl) ?? delivery.sourceUrl ): delivery.deliveryUrl;
   return src && !current.failed ? (
     <img
       key={`${key}:${current.retry}:${current.fallback}`}
@@ -300,7 +300,7 @@ export function Photo({
       loading="lazy"
       referrerPolicy="no-referrer"
       className={`mall-photo w-full object-contain ${className}`}
-      onError={() => {if(getWebSession().epoch!==session.epoch)return;setState(old=>old.key===key&&old.fallback!==current.fallback?old:{...current,fallback:delivery.derived&&!current.fallback,failed:!delivery.derived||current.fallback});}}
+      onError={() => {if(getWebSession().epoch!==session.epoch)return;setState(old=>old.key===key&&old.fallback!==current.fallback?old:{...current,fallback:delivery.derived&&!current.fallback,failed:!delivery.derived||current.fallback,});}}
     />
   ) : (
     <div
@@ -309,7 +309,7 @@ export function Photo({
       aria-label={`${alt}：暫無圖片`}
     >
       <ImageIcon className="h-10 w-10" />
-      {src && interactive && <Button type="button" variant="ghost" onClick={e=>{e.stopPropagation();if(isCurrentWebSession(session))setState({...current,fallback:false,failed:false,retry:current.retry+1});}}>重新載入照片</Button>}
+      {src && interactive && (<Button type="button" variant="ghost" onClick={e=>{e.stopPropagation();if(isCurrentWebSession(session))setState({...current,fallback:false,failed:false,retry:current.retry+1,});}}>重新載入照片</Button>)}
     </div>
   );
 }
@@ -366,7 +366,7 @@ export function CartLine({
           checked={item.selected}
           disabled={disabled || (!item.available && !item.selected)}
           onChange={e =>
-            void update({ id: item.id, selected: e.target.checked, expectedLine: expectedCartLine(item) })
+            void update({ id: item.id, selected: e.target.checked, expectedLine: expectedCartLine(item) ,})
           }
         />
         <div className="w-20 shrink-0 sm:w-28">
@@ -404,7 +404,7 @@ export function CartLine({
           id={`mode-${item.id}`}
           value={item.deliveryMode}
           disabled={disabled}
-          onChange={deliveryMode => void update({ id: item.id, deliveryMode, expectedLine: expectedCartLine(item) })}
+          onChange={deliveryMode => void update({ id: item.id, deliveryMode, expectedLine: expectedCartLine(item) ,})}
         />
         <div className="space-y-2">
           <Label htmlFor={`qty-${item.id}`}>數量</Label>
@@ -425,7 +425,7 @@ export function CartLine({
               className="h-12"
               disabled={disabled || next === null || next === item.quantity}
               onClick={() => {
-                if (next !== null) void update({ id: item.id, quantity: next, expectedLine: expectedCartLine(item) });
+                if (next !== null) void update({ id: item.id, quantity: next, expectedLine: expectedCartLine(item) ,});
               }}
             >
               更新

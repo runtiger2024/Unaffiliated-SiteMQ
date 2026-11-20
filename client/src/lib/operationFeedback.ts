@@ -61,7 +61,7 @@ export interface OperationResult { state: 'confirmed' | 'unconfirmed'; resourceT
 export interface OperationAttempt extends OperationLookup { scope: WebSession; state: SubmitState }
 export const submitMessages: Record<SubmitState, string> = {
   not_sent: '尚未送出，請確認填寫內容。', submitting: '正在送出，請勿重複操作。', succeeded: '操作已完成，請查看紀錄。',
-  rejected: '本次未能送出，請重新確認填寫內容。', unknown: '結果仍待確認；請查看紀錄或重新整理，勿重複送出。', checking: '正在自動查核原操作，請勿重複送出。',
+  rejected: '本次未能送出，請重新確認填寫內容。', unknown: '處理結果尚未確認，請查看紀錄，勿重複送出。', checking: '正在確認送出結果，請勿重複送出。',
 };
 const KINDS: OperationKind[] = ['package_create', 'package_batch_create', 'package_update', 'package_claim_info', 'mall_checkout', 'shipment_create'];
 /** Mirrors the actual shared/packageSupplement operationKeySchema and claimRequestIdSchema; no schema relaxation. */

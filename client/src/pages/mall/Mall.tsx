@@ -52,7 +52,6 @@ export default function Mall() {
           <ShoppingBag className="h-4 w-4" />
           小跑豬自營商品
         </p>
-        <p className="text-muted-foreground">新台幣全額轉帳 · 客服人工核款</p>
       </div>
       {config.isLoading ? (
         <Loading />
@@ -132,9 +131,6 @@ export default function Mall() {
               ))}
             </select>
           </div>
-          <p className="text-xs text-muted-foreground">
-            起價為商品可售規格的最低價格，實際金額請選擇規格及配送方式查看。
-          </p>
           {search && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <span>搜尋：「{search}」</span>

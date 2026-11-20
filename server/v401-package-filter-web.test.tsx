@@ -169,30 +169,30 @@ describe("V401 web quick filters actual React/query-key isolation, offline", () 
   it("hidden selection survives empty pending filter and every ID is freshly checked twice before wizard; cancel retains it", async () => {
     const f = fixture(); f.results.set("all:1", { data: [makeRow(1), makeRow(2, "RETURNED")], total: 2 }); f.details.set(1, makeRow(1)); f.details.set(2, makeRow(2, "RETURNED"));
     const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選或取消本頁可集運包裹"); await h.press("待補件"); await f.settle(h); expect(h.text()).toContain("已選 2 個包裹");
-    await h.press("申請集運 (2)"); expect(f.get.mock.calls.map(call => call[0].id)).toEqual([1, 2]);
+    await h.press("打包回台灣 (2)"); expect(f.get.mock.calls.map(call => call[0].id)).toEqual([1, 2]);
     await tickCheckbox(h, "pkg-disclaimer-agree"); await h.press("同意並繼續"); expect(f.get.mock.calls.map(call => call[0].id)).toEqual([1, 2, 1, 2]);
     expect(h.text()).toContain("WIZARD:1,2"); await h.press("取消集運精靈"); expect(h.text()).toContain("已選 2 個包裹");
   });
   it("hidden now-ineligible ID prevents progression, leaves every selection intact; detail error also fails closed", async () => {
     const f = fixture(); f.results.set("all:1", { data: [makeRow(1), makeRow(2)], total: 2 }); f.details.set(1, makeRow(1)); f.details.set(2, makeRow(2, "RECEIVED", 88));
-    const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選或取消本頁可集運包裹"); await h.press("待補件"); await f.settle(h); await h.press("申請集運 (2)");
+    const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選或取消本頁可集運包裹"); await h.press("待補件"); await f.settle(h); await h.press("打包回台灣 (2)");
     expect(h.text()).not.toContain("WIZARD"); expect(f.errors).toHaveBeenCalledWith(expect.stringContaining("2 已不可集運")); expect(h.text()).toContain("已選 2 個包裹");
-    f.details.set(2, new Error("not found")); await h.press("申請集運 (2)"); expect(f.errors).toHaveBeenCalledWith(expect.stringContaining("尚未提交")); expect(h.text()).toContain("已選 2 個包裹");
+    f.details.set(2, new Error("not found")); await h.press("打包回台灣 (2)"); expect(f.errors).toHaveBeenCalledWith(expect.stringContaining("尚未提交")); expect(h.text()).toContain("已選 2 個包裹");
   });
   it("state can change during disclaimer; second check blocks stale selected ID", async () => {
     const f = fixture(); f.results.set("all:1", { data: [makeRow(1)], total: 1 }); f.details.set(1, makeRow(1));
-    const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-1"); await h.press("申請集運 (1)"); f.details.set(1, makeRow(1, "SHIPPED", 88));
+    const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-1"); await h.press("打包回台灣 (1)"); f.details.set(1, makeRow(1, "SHIPPED", 88));
     await tickCheckbox(h, "pkg-disclaimer-agree"); await h.press("同意並繼續"); expect(h.text()).not.toContain("WIZARD"); expect(h.text()).toContain("同意並繼續"); expect(h.text()).toContain("已選 1 個包裹");
   });
   it("invalid hidden package can be individually unchecked without clearing remaining valid selection", async () => {
     const f = fixture(); f.results.set("all:1", { data: [makeRow(1), makeRow(2)], total: 2 }); f.details.set(1, makeRow(1)); f.details.set(2, makeRow(2, "SHIPPED", 8));
     const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選或取消本頁可集運包裹"); await h.press("待補件"); await f.settle(h);
-    await h.press("申請集運 (2)"); await h.press("取消勾選包裹 2"); expect(h.text()).toContain("已選 1 個包裹"); expect(h.button("取消勾選包裹 1")).toBeDefined();
-    await h.press("申請集運 (1)"); expect(h.text()).toContain("免責聲明"); expect(f.get.mock.calls.at(-1)?.[0].id).toBe(1);
+    await h.press("打包回台灣 (2)"); await h.press("取消勾選包裹 2"); expect(h.text()).toContain("已選 1 個包裹"); expect(h.button("取消勾選包裹 1")).toBeDefined();
+    await h.press("打包回台灣 (1)"); expect(h.text()).toContain("免責聲明"); expect(f.get.mock.calls.at(-1)?.[0].id).toBe(1);
   });
   it("cancel during second detail recheck never resurrects wizard when the old response resolves", async () => {
     const f = fixture(); f.results.set("all:1", { data: [makeRow(1)], total: 1 }); f.details.set(1, makeRow(1));
-    const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-1"); await h.press("申請集運 (1)"); await tickCheckbox(h, "pkg-disclaimer-agree");
+    const h = await mount(f.Wrapper); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-1"); await h.press("打包回台灣 (1)"); await tickCheckbox(h, "pkg-disclaimer-agree");
     const slow = deferred<any>(); f.details.set(1, slow.promise); let pending!: Promise<void>;
     await h.flush(() => { pending = h.button("同意並繼續").onClick(); });
     expect(h.text()).toContain("正在確認包裹"); await h.press("取消"); slow.resolve(makeRow(1)); await act(async () => { await pending; });

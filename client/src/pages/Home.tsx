@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue ,} from "@/components/ui/select";
 import { getLoginUrl } from "@/const";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -19,22 +19,22 @@ import {
 import { RemoteAreaBadge } from "@/components/RemoteAreaBadge";
 import { LanguageSwitcher } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { exportWHQuotePdf, quoteDocumentLines } from "@/lib/v402WH/quoteDocument";
+import { exportWHQuotePdf, quoteDocumentLines ,} from "@/lib/v402WH/quoteDocument";
 import type { CustomerFeeDocumentMeta } from "@shared/customerFeeDocument";
 import type { CustomerFeeSummary } from "@shared/customerFeeSummary";
 import { isCurrentWebSession } from "@/lib/v402W0/session";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter ,} from "@/components/ui/dialog";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
-import { RemoteDeliveryControls, RemoteDeliveryNotice } from "@/components/RemoteDeliveryControls";
-import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDeliveryDecision, remoteSelectionForQuote } from "@/lib/remoteDeliveryUi";
+import { RemoteDeliveryControls, RemoteDeliveryNotice ,} from "@/components/RemoteDeliveryControls";
+import { readPublicRemoteConfig, publicRemoteOptions, remoteConfigKey, resolveDeliveryDecision, remoteSelectionForQuote ,} from "@/lib/remoteDeliveryUi";
 import { useRemoteDeliveryDetection } from "@/hooks/useRemoteDeliveryDetection";
 import { useQuoteSnapshot } from "@/hooks/useQuoteSnapshot";
-import { isSeaExpressCategory, resolveSeaExpressRules } from "@shared/seaExpress";
-import { seaExpressServiceEntry, SEA_EXPRESS_ENTRY_CONFLICT } from "@shared/seaExpressServiceEntry";
+import { isSeaExpressCategory, resolveSeaExpressRules ,} from "@shared/seaExpress";
+import { seaExpressServiceEntry, SEA_EXPRESS_ENTRY_CONFLICT ,} from "@shared/seaExpressServiceEntry";
 import type { SeaExpressPackedUnit } from "@shared/seaExpress";
 import { SeaExpressPackingFields } from "@/components/SeaExpressPackingFields";
 import { SeaExpressQuoteResults } from "@/components/SeaExpressQuoteResults";
-import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory } from "@/lib/seaExpressQuoteUi";
+import { buildEstimatedPackedUnits, emptyPackedUnit, formatQuoteTotal, isFinalPackedSeaExpressResult, seaExpressRuleLines, type PackedUnitDraft, type CalculatorOutputs, type QuoteCategory ,} from "@/lib/seaExpressQuoteUi";
 
 import { BRAND_ASSETS, BRAND_PALETTE } from "@shared/brandVisuals";
 import { MemberWarehouseShareCard } from "@/components/MemberWarehouseShareCard";
@@ -67,7 +67,7 @@ function AppDownloadLinks({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function AppDownloadDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+function AppDownloadDialog({ open, onOpenChange ,}: { open: boolean; onOpenChange: (open: boolean) => void ;}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
@@ -105,7 +105,7 @@ interface ItemData {
 type CategoryRate = QuoteCategory;
 
 function createEmptyItem(id: number): ItemData {
-  return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 };
+  return { id, name: "", type: "general", calcMethod: "dimensions", length: 0, width: 0, height: 0, cbm: 0, weight: 0, quantity: 1 ,};
 }
 
 // ─── LINE Login Icon ───
@@ -116,7 +116,7 @@ const LINE_ICON = () => (
 );
 
 // ─── Login Dialog Component ───
-function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+function LoginDialog({ open, onClose ,}: { open: boolean; onClose: () => void ;}) {
   const refCode = typeof localStorage !== "undefined" ? localStorage.getItem("pendingRefCode") || undefined : undefined;
   const { data: lineLoginData } = trpc.public.lineLoginUrl.useQuery(
     { origin: window.location.origin, refCode },
@@ -130,7 +130,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [name, setName] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const { refetch: refetchMe } = trpc.auth.me.useQuery(undefined, { enabled: false });
+  const { refetch: refetchMe } = trpc.auth.me.useQuery(undefined, { enabled: false ,});
   const loginMut = trpc.public.emailPasswordLogin.useMutation();
   const registerMut = trpc.public.register.useMutation();
   const stagingLoginMut = trpc.public.stagingTestLogin.useMutation();
@@ -190,7 +190,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
     if (password !== confirmPassword) { toast.error("兩次輸入的密碼不一致"); return; }
     setLoading(true);
     try {
-      await registerMut.mutateAsync({ email, password, name: name || undefined, refCode });
+      await registerMut.mutateAsync({ email, password, name: name || undefined, refCode ,});
       toast.success("註冊成功，歡迎加入小跑豬！");
       await redirectAfterAuth();
     } catch (e: any) {
@@ -199,7 +199,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => { if (!v) handleClose(); }}>
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle className="text-center">
@@ -225,7 +225,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
               type="email"
               placeholder="your@email.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              onChange={e => setEmail(e.target.value)}
               autoFocus
             />
           </div>
@@ -239,22 +239,22 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
                 type="text"
                 placeholder="您的姓名"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={e => setName(e.target.value)}
               />
             </div>
           )}
 
           {/* Password */}
           <div className="space-y-1.5">
-            <Label htmlFor="login-password">密碼{mode === "register" && <span className="text-muted-foreground text-xs ml-1">(至少 8 個字元)</span>}</Label>
+            <Label htmlFor="login-password">密碼{mode === "register" && (<span className="text-muted-foreground text-xs ml-1">(至少 8 個字元)</span>)}</Label>
             <div className="relative">
               <Input
                 id="login-password"
                 type={showPassword ? "text" : "password"}
                 placeholder={mode === "register" ? "設定登入密碼" : "請輸入密碼"}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && mode === "login" && handleLogin()}
+                onChange={e => setPassword(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && mode === "login" && handleLogin()}
                 className="pr-10"
               />
               <button
@@ -263,7 +263,7 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
                 onClick={() => setShowPassword(!showPassword)}
                 tabIndex={-1}
               >
-                {showPassword ? <span className="text-xs">隱藏</span> : <span className="text-xs">顯示</span>}
+                {showPassword ? (<span className="text-xs">隱藏</span> ): (<span className="text-xs">顯示</span>)}
               </button>
             </div>
           </div>
@@ -277,8 +277,8 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
                 type={showPassword ? "text" : "password"}
                 placeholder="再次輸入密碼"
                 value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleRegister()}
+                onChange={e => setConfirmPassword(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && handleRegister()}
               />
             </div>
           )}
@@ -290,9 +290,9 @@ function LoginDialog({ open, onClose }: { open: boolean; onClose: () => void }) 
             disabled={loading}
           >
             {loading
-              ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />{mode === "login" ? "登入中..." : "註冊中..."}</>
-              : mode === "login" ? "登入" : "建立帳號"
-            }
+              ? (<><Loader2 className="h-4 w-4 animate-spin mr-2" />{mode === "login" ? "登入中..." : "註冊中..."}</>
+              ): mode === "login" ? ("登入" ): ("建立帳號"
+            )}
           </Button>
 
           {isStagingBuild && mode === "login" && (
@@ -389,7 +389,7 @@ function Navbar() {
   const { t } = useLanguage();
   const { data: mallConfig } = trpc.mall.config.useQuery();
   const openMall = () => mallConfig?.enabled === true ? setLocation("/mall") : toast.info("商城暫未開放，您仍可於會員中心查看既有採購訂單。");
-  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" });
+  const { data: featureConfigSetting } = trpc.public.setting.useQuery({ key: "feature_config" ,});
   const furnitureEnabled = (() => {
     try {
       const raw = (featureConfigSetting as any)?.value;
@@ -414,7 +414,7 @@ function Navbar() {
   return (
     <nav className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-14 items-center justify-between">
-        <a href="/" className="flex items-center gap-2" onClick={(e) => { e.preventDefault(); setLocation("/"); }}>
+        <a href="/" className="flex items-center gap-2" onClick={e => { e.preventDefault(); setLocation("/"); }}>
           <img src={PIGGY_LOGO} alt="小跑豬" className="h-8 w-auto object-contain" />
           <span className="font-bold text-base leading-tight">
             小跑豬<br /><span className="text-xs font-normal text-muted-foreground">傢俱海運專線</span>
@@ -424,7 +424,7 @@ function Navbar() {
           <button onClick={() => setLocation("/")} className="text-muted-foreground hover:text-foreground transition-colors">{t("運費試算")}</button>
           <button onClick={openMall} className="text-muted-foreground hover:text-foreground transition-colors">採購商城</button>
           <button onClick={() => isAuthenticated ? setLocation("/dashboard") : setShowLoginDialog(true)} className="text-muted-foreground hover:text-foreground transition-colors">{t("會員中心")}</button>
-          {furnitureEnabled && <button onClick={() => isAuthenticated ? setLocation("/dashboard/furniture") : setShowLoginDialog(true)} className="text-muted-foreground hover:text-foreground transition-colors">{t("傢俱代採")}</button>}
+          {furnitureEnabled && (<button onClick={() => isAuthenticated ? setLocation("/dashboard/furniture") : setShowLoginDialog(true)} className="text-muted-foreground hover:text-foreground transition-colors">{t("傢俱代採")}</button>)}
         </div>
         <div className="flex items-center gap-2">
           <LanguageSwitcher variant="compact" />
@@ -437,7 +437,7 @@ function Navbar() {
             <Button size="sm" onClick={() => setShowLoginDialog(true)}>{t("會員登入")}</Button>
           )}
           <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setMobileOpen(!mobileOpen)}>
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {mobileOpen ? (<X className="h-5 w-5" /> ): (<Menu className="h-5 w-5" />)}
           </Button>
         </div>
       </div>
@@ -448,7 +448,7 @@ function Navbar() {
           <button onClick={() => { setLocation("/"); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("運費試算")}</button>
           <button onClick={() => { openMall(); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">採購商城</button>
           <button onClick={() => { if (isAuthenticated) setLocation("/dashboard"); else setShowLoginDialog(true); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("會員中心")}</button>
-          {furnitureEnabled && <button onClick={() => { if (isAuthenticated) setLocation("/dashboard/furniture"); else setShowLoginDialog(true); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>}
+          {furnitureEnabled && (<button onClick={() => { if (isAuthenticated) setLocation("/dashboard/furniture"); else setShowLoginDialog(true); setMobileOpen(false); }} className="block w-full text-left py-2 text-sm">{t("傢俱代採")}</button>)}
           <button onClick={() => { setMobileOpen(false); setShowDownloadDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">下載 App</button>
           {!isAuthenticated && (
             <button onClick={() => { setMobileOpen(false); setShowLoginDialog(true); }} className="block w-full text-left py-2 text-sm font-medium text-primary">{t("會員登入")}</button>
@@ -463,15 +463,15 @@ function Navbar() {
 // ─── Rate Table ───
 // Dynamic color palette — must stay in sync with PRESET_COLORS in AdminRates.tsx
 const DYNAMIC_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-  blue:    { bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500" },
-  amber:   { bg: "bg-amber-50 dark:bg-amber-950/30",   text: "text-amber-700 dark:text-amber-300",   border: "border-amber-200 dark:border-amber-800",   dot: "bg-amber-500" },
-  purple:  { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500" },
-  red:     { bg: "bg-red-50 dark:bg-red-950/30",       text: "text-red-700 dark:text-red-300",       border: "border-red-200 dark:border-red-800",       dot: "bg-red-500" },
-  emerald: { bg: "bg-emerald-50 dark:bg-emerald-950/30", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800", dot: "bg-emerald-500" },
-  rose:    { bg: "bg-rose-50 dark:bg-rose-950/30",     text: "text-rose-700 dark:text-rose-300",     border: "border-rose-200 dark:border-rose-800",     dot: "bg-rose-500" },
-  cyan:    { bg: "bg-cyan-50 dark:bg-cyan-950/30",     text: "text-cyan-700 dark:text-cyan-300",     border: "border-cyan-200 dark:border-cyan-800",     dot: "bg-cyan-500" },
-  orange:  { bg: "bg-orange-50 dark:bg-orange-950/30", text: "text-orange-700 dark:text-orange-300", border: "border-orange-200 dark:border-orange-800", dot: "bg-orange-500" },
-  gray:    { bg: "bg-muted/40",                        text: "text-foreground",                     border: "border-border",                           dot: "bg-muted-foreground" },
+  blue:    { bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500" ,},
+  amber:   { bg: "bg-amber-50 dark:bg-amber-950/30",   text: "text-amber-700 dark:text-amber-300",   border: "border-amber-200 dark:border-amber-800",   dot: "bg-amber-500" ,},
+  purple:  { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500" ,},
+  red:     { bg: "bg-red-50 dark:bg-red-950/30",       text: "text-red-700 dark:text-red-300",       border: "border-red-200 dark:border-red-800",       dot: "bg-red-500" ,},
+  emerald: { bg: "bg-emerald-50 dark:bg-emerald-950/30", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800", dot: "bg-emerald-500" ,},
+  rose:    { bg: "bg-rose-50 dark:bg-rose-950/30",     text: "text-rose-700 dark:text-rose-300",     border: "border-rose-200 dark:border-rose-800",     dot: "bg-rose-500" ,},
+  cyan:    { bg: "bg-cyan-50 dark:bg-cyan-950/30",     text: "text-cyan-700 dark:text-cyan-300",     border: "border-cyan-200 dark:border-cyan-800",     dot: "bg-cyan-500" ,},
+  orange:  { bg: "bg-orange-50 dark:bg-orange-950/30", text: "text-orange-700 dark:text-orange-300", border: "border-orange-200 dark:border-orange-800", dot: "bg-orange-500" ,},
+  gray:    { bg: "bg-muted/40",                        text: "text-foreground",                     border: "border-border",                           dot: "bg-muted-foreground" ,},
 };
 // Legacy key → color mapping for backward compatibility (categories without a color field)
 const LEGACY_COLOR_MAP: Record<string, string> = {
@@ -480,30 +480,33 @@ const LEGACY_COLOR_MAP: Record<string, string> = {
 const DEFAULT_COLOR = DYNAMIC_COLORS.gray;
 
 function getCatColor(key: string, cat: CategoryRate) {
-  const colorKey = (cat).color || LEGACY_COLOR_MAP[key] || "gray";
+  const colorKey = cat.color || LEGACY_COLOR_MAP[key] || "gray";
   return DYNAMIC_COLORS[colorKey] || DEFAULT_COLOR;
 }
 
-export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, constants }: { categories: Record<string, CategoryRate>; categoryOrder: string[]; seaRules: Partial<import("@shared/seaExpress").SeaExpressRules> & { enabled?: boolean }; minimumCharge?: number; constants?: Record<string, unknown> }) {
+export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, constants ,}: { categories: Record<string, CategoryRate>; categoryOrder: string[]; seaRules: Partial<import("@shared/seaExpress").SeaExpressRules> & { enabled?: boolean ;}; minimumCharge?: number; constants?: Record<string, unknown> ;}) {
   const [expanded, setExpanded] = useState(false);
   const orderedKeys = Array.from(new Set([...categoryOrder, ...Object.keys(categories)])).filter(k => k in categories);
   const display = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value.toLocaleString("zh-TW") : "待確認";
-  return <section className="overflow-hidden rounded-2xl border bg-white shadow-sm" aria-label="收費標準">
+  return (<section className="overflow-hidden rounded-2xl border bg-white shadow-sm" aria-label="收費標準">
     <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left"><span className="flex items-center gap-2 font-bold"><Tags className="h-5 w-5 text-primary" />收費標準</span><span className="text-sm text-muted-foreground">{expanded ? "收起" : "查看分類費率"}</span></button>
-    {expanded && <div className="space-y-3 border-t p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{orderedKeys.map(key => {
+    {expanded && (<div className="space-y-3 border-t p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{orderedKeys.map(key => {
       const cat = categories[key]; const colors = getCatColor(key, cat); const express = isSeaExpressCategory(cat);
       let rules: import("@shared/seaExpress").SeaExpressRules | null = null;
       try { if (express && seaRules.enabled === true) rules = resolveSeaExpressRules(seaRules, cat); } catch { /* Invalid settings are not replaced by invented values. */ }
-      return <article key={key} className={`rounded-xl border p-4 ${colors.bg} ${colors.border}`}>
+      return (<article key={key} className={`rounded-xl border p-4 ${colors.bg} ${colors.border}`}>
         <h3 className={`font-bold ${colors.text}`}>{cat.name}</h3>
-        {!express && cat.description ? <p className="mt-1 text-sm leading-6 text-muted-foreground">{cat.description}</p> : null}
-        {express ? rules ? <>
-          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱 cm ÷ {display(rules.volumeDivisor)} 換算 kg；每個終包實重上限 {display(rules.maxPackedWeight)} kg。</p><p>實重低於 {display(rules.minWeightForFreeDelivery)} kg 加 NT$ {display(rules.underweightDeliveryFee)}；海快整筆低消 NT$ {display(minimumCharge)}。</p></div>
-          <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => <p key={line}>{line}</p>)}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge }).summary}</p><p>海快整筆最低運費：NT$ {display(minimumCharge)}，不套家具低消。</p></div></details>
-        </> : <p className="mt-3 text-sm text-muted-foreground">{seaRules.enabled !== true ? "海快方案暫未開放，請聯絡客服確認。" : "費率規則待確認，請聯絡客服。"}</p> : <div className="mt-3 grid grid-cols-2 gap-2 text-sm"><p>重量 NT$ {display(cat.weightRate)}/kg</p><p>材積 NT$ {display(cat.volumeRate)}/材</p></div>}
-      </article>;
-    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具每個分箱的重量費與材積費取較高者；不與海快終包規則混用。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p>家具整筆最低運費 NT$ {display(constants?.MINIMUM_CHARGE)}；超長費及超重費各僅收取一次，詳細級距以試算明細為準。</p></div></details></div>}
-  </section>;
+        {!express && cat.description ? (<p className="mt-1 text-sm leading-6 text-muted-foreground">{cat.description}</p> ): null}
+        {express ? (rules ? (<>
+          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱 cm ÷ {display(rules.volumeDivisor)} 換算 kg；每個終包實重上限 {" "}
+                            {display(rules.maxPackedWeight)} kg。</p><p>實重低於 {display(rules.minWeightForFreeDelivery)}{" "} kg 加 NT$ {display(rules.underweightDeliveryFee)}；海快整筆低消 NT$ {display(minimumCharge)}。</p></div>
+          <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => (<p key={line}>{line}</p>))}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge ,}).summary}</p><p>海快整筆最低運費：NT$ {display(minimumCharge)}，不套家具低消。</p></div></details>
+        </> ): (<p className="mt-3 text-sm text-muted-foreground">{seaRules.enabled !== true ? "海快方案暫未開放，請聯絡客服確認。" : "費率規則待確認，請聯絡客服。"}</p> )
+                  ): (<div className="mt-3 grid grid-cols-2 gap-2 text-sm"><p>重量 NT$ {display(cat.weightRate)}/kg</p><p>材積 NT$ {display(cat.volumeRate)}/材</p></div>)}
+      </article>);
+    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具每個分箱的重量費與材積費取較高者；不與海快終包規則混用。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {" "}
+                {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {" "}{display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p>家具整筆最低運費 NT$ {display(constants?.MINIMUM_CHARGE)}；超長費及超重費各僅收取一次，詳細級距以試算明細為準。</p></div></details></div>)}
+  </section>);
 }
 
 // ─── Item Input Card ───
@@ -537,18 +540,18 @@ function ItemInput({
         <div className="space-y-3">
           <div>
             <Label className="text-xs">商品名稱 (選填)</Label>
-            <Input placeholder="例如：三人座沙發" value={item.name} onChange={(e) => onUpdate(item.id, { name: e.target.value })} className="h-9 mt-1" />
+            <Input placeholder="例如：三人座沙發" value={item.name} onChange={e => onUpdate(item.id, { name: e.target.value })} className="h-9 mt-1" />
           </div>
 
           <div>
             <Label className="text-xs">商品種類 <span className="text-destructive">*</span></Label>
-            <Select value={item.type} onValueChange={(v) => onUpdate(item.id, { type: v })}>
+            <Select value={item.type} onValueChange={v => onUpdate(item.id, { type: v })}>
               <SelectTrigger className="h-9 mt-1"><SelectValue /></SelectTrigger>
               <SelectContent>
-                {(categoryOrder.length > 0 ? categoryOrder : Object.keys(categories)).map((key) => {
+                {(categoryOrder.length > 0 ? categoryOrder : Object.keys(categories)).map(key => {
                   const cat = categories[key];
                   if (!cat) return null;
-                  return <SelectItem key={key} value={key}>{cat.name}</SelectItem>;
+                  return (<SelectItem key={key} value={key}>{cat.name}</SelectItem>);
                 })}
               </SelectContent>
             </Select>
@@ -573,21 +576,21 @@ function ItemInput({
               <div>
                 <Label className="text-xs">{t("長")}</Label>
                 <div className="relative mt-1">
-                  <Input type="number" placeholder="0" value={item.length || ""} onChange={(e) => onUpdate(item.id, { length: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                  <Input type="number" placeholder="0" value={item.length || ""} onChange={e => onUpdate(item.id, { length: parseFloat(e.target.value) || 0 ,})} className="h-9 pr-8" />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
                 </div>
               </div>
               <div>
                 <Label className="text-xs">{t("寬")}</Label>
                 <div className="relative mt-1">
-                  <Input type="number" placeholder="0" value={item.width || ""} onChange={(e) => onUpdate(item.id, { width: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                  <Input type="number" placeholder="0" value={item.width || ""} onChange={e => onUpdate(item.id, { width: parseFloat(e.target.value) || 0 ,})} className="h-9 pr-8" />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
                 </div>
               </div>
               <div>
                 <Label className="text-xs">{t("高")}</Label>
                 <div className="relative mt-1">
-                  <Input type="number" placeholder="0" value={item.height || ""} onChange={(e) => onUpdate(item.id, { height: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                  <Input type="number" placeholder="0" value={item.height || ""} onChange={e => onUpdate(item.id, { height: parseFloat(e.target.value) || 0 ,})} className="h-9 pr-8" />
                   <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">cm</span>
                 </div>
               </div>
@@ -596,7 +599,7 @@ function ItemInput({
             <div>
               <Label className="text-xs">立方米 (CBM)</Label>
               <div className="relative mt-1">
-                <Input type="number" placeholder="0.000" step="0.001" value={item.cbm || ""} onChange={(e) => onUpdate(item.id, { cbm: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                <Input type="number" placeholder="0.000" step="0.001" value={item.cbm || ""} onChange={e => onUpdate(item.id, { cbm: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">m³</span>
               </div>
             </div>
@@ -606,13 +609,13 @@ function ItemInput({
             <div>
               <Label className="text-xs">單件重量 <span className="text-destructive">*</span></Label>
               <div className="relative mt-1">
-                <Input type="number" placeholder="kg" value={item.weight || ""} onChange={(e) => onUpdate(item.id, { weight: parseFloat(e.target.value) || 0 })} className="h-9 pr-8" />
+                <Input type="number" placeholder="kg" value={item.weight || ""} onChange={e => onUpdate(item.id, { weight: parseFloat(e.target.value) || 0 ,})} className="h-9 pr-8" />
                 <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
               </div>
             </div>
             <div>
               <Label className="text-xs">{t("數量")}</Label>
-              <Input type="number" min={1} value={item.quantity} onChange={(e) => onUpdate(item.id, { quantity: parseInt(e.target.value) || 1 })} className="h-9 mt-1" />
+              <Input type="number" min={1} value={item.quantity} onChange={e => onUpdate(item.id, { quantity: parseInt(e.target.value) || 1 })} className="h-9 mt-1" />
             </div>
           </div>
         </div>
@@ -622,7 +625,7 @@ function ItemInput({
 }
 
 // ─── Results Display ───
-export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFeeSummary, onForecast, isQuoteCurrent = () => true }: { result: any; rules: any; quoteId?: number; feeDocument?: CustomerFeeDocumentMeta | null; customerFeeSummary?: CustomerFeeSummary | null; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean }) {
+export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFeeSummary, onForecast, isQuoteCurrent = () => true ,}: { result: any; rules: any; quoteId?: number; feeDocument?: CustomerFeeDocumentMeta | null; customerFeeSummary?: CustomerFeeSummary | null; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean ;}) {
   const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
@@ -635,7 +638,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
     if (!isQuoteCurrent()) return;
     setIsExporting(true);
     try {
-      const saved = await exportWHQuotePdf({ result, meta: feeDocument, summary: customerFeeSummary, isCurrent: currentQuote });
+      const saved = await exportWHQuotePdf({ result, meta: feeDocument, summary: customerFeeSummary, isCurrent: currentQuote ,});
       if (saved && currentQuote()) toast.success("PDF 預估費用單已下載！");
     } catch (err) {
       console.error(err);
@@ -694,7 +697,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
             disabled={isExporting}
             className="gap-1.5 text-xs"
           >
-            {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {isExporting ? (<Loader2 className="h-3.5 w-3.5 animate-spin" /> ): (<Download className="h-3.5 w-3.5" />)}
             PDF
           </Button>
         </div>
@@ -781,11 +784,11 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
                   <div className="text-xs space-y-0.5">
                     <div className="text-muted-foreground">材積計算：</div>
                     <div className="font-mono bg-background rounded px-2 py-1">
-                      {item.length} x {item.width} x {item.height} / 28,317 = <span className="font-semibold text-primary">{item.singleVolume} 材</span>/件
+                      {item.length} x {item.width} x {item.height} / 28,317 = {" "}<span className="font-semibold text-primary">{item.singleVolume} 材</span>/件
                     </div>
                     {item.quantity > 1 && (
                       <div className="font-mono bg-background rounded px-2 py-1">
-                        總材積：{item.singleVolume} 材 x {item.quantity} 件 = <span className="font-semibold text-primary">{item.totalVolume} 材</span>
+                        總材積：{item.singleVolume} 材 x {item.quantity} 件 = {" "}<span className="font-semibold text-primary">{item.totalVolume} 材</span>
                       </div>
                     )}
                   </div>
@@ -793,11 +796,11 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
                   <div className="text-xs space-y-0.5">
                     <div className="text-muted-foreground">材積計算（CBM 換算）：</div>
                     <div className="font-mono bg-background rounded px-2 py-1">
-                      {item.cbm} CBM x 35.3 = <span className="font-semibold text-primary">{item.singleVolume} 材</span>/件
+                      {item.cbm} CBM x 35.3 = {" "}<span className="font-semibold text-primary">{item.singleVolume} 材</span>/件
                     </div>
                     {item.quantity > 1 && (
                       <div className="font-mono bg-background rounded px-2 py-1">
-                        總材積：{item.singleVolume} 材 x {item.quantity} 件 = <span className="font-semibold text-primary">{item.totalVolume} 材</span>
+                        總材積：{item.singleVolume} 材 x {item.quantity} 件 = {" "}<span className="font-semibold text-primary">{item.totalVolume} 材</span>
                       </div>
                     )}
                   </div>
@@ -808,7 +811,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
                   <div className="text-xs space-y-0.5">
                     <div className="text-muted-foreground">總重量：</div>
                     <div className="font-mono bg-background rounded px-2 py-1">
-                      {item.singleWeight} kg x {item.quantity} 件 = <span className="font-semibold text-primary">{item.totalWeight} kg</span>
+                      {item.singleWeight} kg x {item.quantity} 件 = {" "}<span className="font-semibold text-primary">{item.totalWeight} kg</span>
                     </div>
                   </div>
                 )}
@@ -818,11 +821,13 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
                   <div className="text-muted-foreground">兩種計費方式比較（取較高者）：</div>
                   <div className={`font-mono rounded px-2 py-1 flex justify-between ${isVolWin ? "bg-primary/10 font-semibold" : "bg-background"}`}>
                     <span>材積費：{item.totalVolume} 材 x ${volRate}/材</span>
-                    <span>= ${item.itemVolumeCost?.toLocaleString()} {isVolWin && <span className="text-primary">✓ 採用</span>}</span>
+                    <span>= ${item.itemVolumeCost?.toLocaleString()} {" "}
+                      {isVolWin && <span className="text-primary">✓ 採用</span>}</span>
                   </div>
                   <div className={`font-mono rounded px-2 py-1 flex justify-between ${!isVolWin ? "bg-primary/10 font-semibold" : "bg-background"}`}>
                     <span>重量費：{item.totalWeight} kg x ${wgtRate}/kg</span>
-                    <span>= ${item.itemWeightCost?.toLocaleString()} {!isVolWin && <span className="text-primary">✓ 採用</span>}</span>
+                    <span>= ${item.itemWeightCost?.toLocaleString()} {" "}
+                      {!isVolWin && (<span className="text-primary">✓ 採用</span>)}</span>
                   </div>
                 </div>
 
@@ -837,12 +842,12 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
 
               {item.hasOversizedItem && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品尺寸達超長門檻，整單將依全單最長邊採最高級距加收一次
+                  <AlertTriangle className="h-3.5 w-3.5" /> {" "}此商品尺寸達超長門檻，整單將依全單最長邊採最高級距加收一次
                 </div>
               )}
               {item.isOverweight && (
                 <div className="bg-destructive/10 text-destructive text-xs rounded p-2 flex items-center gap-1.5">
-                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重（≥ {result.overweightLimit}kg），整單將加收超重費
+                  <AlertTriangle className="h-3.5 w-3.5" /> 此商品單件超重（≥ {" "}{result.overweightLimit}kg），整單將加收超重費
                 </div>
               )}
             </CardContent>
@@ -881,7 +886,8 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
             )}
             {result.remoteFee > 0 && (
               <div className="flex justify-between">
-                <span>偏遠地區派送費 (${result.remoteAreaRate}/CBM x {result.totalCbm?.toFixed(2)} CBM)</span>
+                <span>偏遠地區派送費 (${result.remoteAreaRate}/CBM x {" "}
+                  {result.totalCbm?.toFixed(2)} CBM)</span>
                 <span className="font-semibold">+${result.remoteFee?.toLocaleString()}</span>
               </div>
             )}
@@ -899,7 +905,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
             )}
             {result.totalOversizedFee > 0 && (
               <div className="flex justify-between text-red-600 bg-red-50 dark:bg-red-950/30 rounded px-2 py-1">
-                <span>超長費（最長邊 ≥ {result.oversizedTier?.threshold ?? result.oversizedLimit}cm，整單收一次）</span>
+                <span>超長費（最長邊 ≥ {" "}{result.oversizedTier?.threshold ?? result.oversizedLimit}cm，整單收一次）</span>
                 <span className="font-semibold">+${result.totalOversizedFee?.toLocaleString()}</span>
               </div>
             )}
@@ -1002,7 +1008,7 @@ export default function Home() {
 
   const [items, setItems] = useState<ItemData[]>([createEmptyItem(1)]);
   const [nextId, setNextId] = useState(2);
-  const [packedUnits, setPackedUnits] = useState<PackedUnitDraft[]>([emptyPackedUnit(1)]);
+  const [packedUnits, setPackedUnits] = useState<PackedUnitDraft[]>([emptyPackedUnit(1),]);
   const [manualSelectionId, setManualSelectionId] = useState<string | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const remoteConfig = useMemo(() => readPublicRemoteConfig(config), [config]);
@@ -1010,8 +1016,8 @@ export default function Home() {
   const detection = useRemoteDeliveryDetection(deliveryAddress, remoteConfigKey(remoteConfig));
   const { result: remoteDetectResult, detecting: addressDetecting } = detection;
   const deliveryDecision = resolveDeliveryDecision(deliveryOptions, manualSelectionId, remoteDetectResult);
-  type QuoteSnapshot = (CalculatorOutputs["calculateSea"] | CalculatorOutputs["calculateSeaExpress"]) & { deliverySnapshot: { label: string; source: string; fee: number; address: string } };
-  const quote = useQuoteSnapshot<QuoteSnapshot>(JSON.stringify([items, packedUnits, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config]));
+  type QuoteSnapshot = (|CalculatorOutputs["calculateSea"] | CalculatorOutputs["calculateSeaExpress"]) & { deliverySnapshot: { label: string; source: string; fee: number; address: string ;} ;};
+  const quote = useQuoteSnapshot<QuoteSnapshot>(JSON.stringify([items, packedUnits, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config,]));
   const calcResult = quote.result;
 
   const categories = useMemo(() => {
@@ -1037,18 +1043,18 @@ export default function Home() {
 
   const updateItem = useCallback((id: number, data: Partial<ItemData>) => {
     quote.invalidate();
-    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...data } : it)));
+    setItems(prev => prev.map(it => (it.id === id ? { ...it, ...data } : it)));
   }, [quote.invalidate]);
 
   const removeItem = useCallback((id: number) => {
     quote.invalidate();
-    setItems((prev) => prev.filter((it) => it.id !== id));
+    setItems(prev => prev.filter(it => it.id !== id));
   }, [quote.invalidate]);
 
   const addItem = useCallback(() => {
     quote.invalidate();
-    setItems((prev) => [...prev, createEmptyItem(nextId)]);
-    setNextId((n) => n + 1);
+    setItems(prev => [...prev, createEmptyItem(nextId)]);
+    setNextId(n => n + 1);
   }, [nextId, quote.invalidate]);
 
   const handleCalculate = async () => {
@@ -1058,7 +1064,7 @@ export default function Home() {
     }
     const finalRate = deliveryDecision.fee;
     const remoteSelection = remoteSelectionForQuote(remoteConfig, deliveryDecision, deliveryAddress);
-    const hasInvalidWeight = items.some((it) => !it.weight || it.weight <= 0);
+    const hasInvalidWeight = items.some(it => !it.weight || it.weight <= 0);
     if (hasInvalidWeight) {
       toast.error("請填寫每件商品的重量（必須大於 0）");
       return;
@@ -1080,7 +1086,7 @@ export default function Home() {
       if (calcMode === "sea_express") {
         const res = await calculateSeaExpressMutation.mutateAsync({
           packedUnits: finalPackedUnits,
-          items: items.map((it) => ({
+          items: items.map(it => ({
             name: it.name || `包裹 ${it.id}`,
             length: it.length,
             width: it.width,
@@ -1098,7 +1104,7 @@ export default function Home() {
       } else {
         const res = await calculateMutation.mutateAsync({
           ...(usesFinalPacking ? { packedUnits: finalPackedUnits } : {}),
-          items: items.map((it) => ({
+          items: items.map(it => ({
             name: it.name || `商品 ${it.id}`,
             type: it.type,
             calcMethod: it.calcMethod,
@@ -1136,14 +1142,14 @@ export default function Home() {
       <HomeAnnouncement value={config?.announcement} />
       <LoginDialog open={showHomeLogin} onClose={() => setShowHomeLogin(false)} />
       <div className="container max-w-5xl py-5 space-y-4 pb-24">
-        <section className="flex items-center justify-between gap-4 overflow-hidden rounded-2xl border p-4 sm:px-6" style={{ background: BRAND_PALETTE.creamSoft, borderColor: BRAND_PALETTE.border }}>
+        <section className="flex items-center justify-between gap-4 overflow-hidden rounded-2xl border p-4 sm:px-6" style={{ background: BRAND_PALETTE.creamSoft, borderColor: BRAND_PALETTE.border ,}}>
           <div className="min-w-0"><p className="text-xs font-bold tracking-widest" style={{ color: BRAND_PALETTE.blue }}>RUN PIGGY</p><h1 className="mt-1 text-xl font-black sm:text-2xl" style={{ color: BRAND_PALETTE.ink }}>從包裹到集運，輕鬆安排</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">{isAuthenticated && user?.name ? `${user.name}，您好。` : "歡迎來到小跑豬。"}預報、查件與運費試算，一站掌握。</p></div>
           <img src={BRAND_ASSETS.homeHero} alt="" className="h-24 w-28 shrink-0 rounded-xl object-cover sm:h-28 sm:w-44" onError={event => { event.currentTarget.style.display = "none"; }} />
         </section>
-        <HomeEntryPreferences>{preferredEntry => <HomeServiceHub preferredEntry={preferredEntry} mallEnabled={mallConfig?.enabled === true} onMemberAction={memberAction} onCalculate={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth", block: "start" })} onMall={openHomeMall} />}</HomeEntryPreferences>
+        <HomeEntryPreferences>{preferredEntry => (<HomeServiceHub preferredEntry={preferredEntry} mallEnabled={mallConfig?.enabled === true} onMemberAction={memberAction} onCalculate={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth", block: "start" })} onMall={openHomeMall} />)}</HomeEntryPreferences>
         <HomeMemberPanel accountId={isAuthenticated && typeof user?.id === "number" ? user.id : null} onNavigate={memberAction} />
-        {!authLoading && !isAuthenticated && <section aria-label="訪客建議下一步" className="rounded-xl border p-4"><p>先了解收費與服務，再登入管理包裹。</p><Button onClick={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth" })}>查看運費試算</Button></section>}
-        {isAuthenticated && user?.id === homeScope.accountId && <MemberOnboardingEntry />}
+        {!authLoading && !isAuthenticated && (<section aria-label="訪客建議下一步" className="rounded-xl border p-4"><p>先了解收費與服務，再登入管理包裹。</p><Button onClick={() => document.getElementById("home-calculator")?.scrollIntoView({ behavior: "smooth" })}>查看運費試算</Button></section>)}
+        {isAuthenticated && user?.id === homeScope.accountId && (<MemberOnboardingEntry />)}
         {/* Calculator Section */}
         <Card id="home-calculator" className="scroll-mt-20 overflow-hidden border-primary/20 shadow-[0_12px_32px_rgba(32,62,170,0.08)]">
           <CardHeader className="border-b border-primary/10 bg-gradient-to-r from-primary/[0.07] to-transparent pb-4">
@@ -1167,7 +1173,7 @@ export default function Home() {
                 <Sofa className="h-4 w-4" />
                 {t(serviceEntry.aliasKey ? "海運／海快（依商品類別）" : "傢俱海運")}
               </button>
-              {showGlobalSeaEntry && <button
+              {showGlobalSeaEntry && (<button
                 type="button" aria-pressed={calcMode === "sea_express"} disabled={config?.rates.seaExpress?.enabled !== true}
                 onClick={() => { if (config?.rates.seaExpress?.enabled === true) { quote.invalidate(); setCalcMode("sea_express"); } }}
                 className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
@@ -1178,15 +1184,16 @@ export default function Home() {
               >
                 <Package className="h-4 w-4" />
                 {t("海快包裹")}
-              </button>}
+              </button>)}
             </div>
-            {serviceEntry.hasConflict && <p role="status" className="mt-3 text-sm text-amber-800">{SEA_EXPRESS_ENTRY_CONFLICT}</p>}
-            {calcMode === "sea_express" && <details className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-800"><summary className="flex min-h-12 cursor-pointer items-center font-bold">查看海快完整規則</summary><div className="space-y-2">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress?.ratePerKg ?? null).map(line => <p key={line}>{line}</p>)}<p>海快最低運費 NT$ {config?.rates.seaExpress?.minimumCharge ?? "待確認"}。</p></div></details>}
+            {serviceEntry.hasConflict && (<p role="status" className="mt-3 text-sm text-amber-800">{SEA_EXPRESS_ENTRY_CONFLICT}</p>)}
+            {calcMode === "sea_express" && (<details className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-800"><summary className="flex min-h-12 cursor-pointer items-center font-bold">查看海快完整規則</summary><div className="space-y-2">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress?.ratePerKg ?? null).map(line => (<p key={line}>{line}</p>))}<p>海快最低運費 NT$ {" "}{config?.rates.seaExpress?.minimumCharge ?? "待確認"}。</p></div></details>)}
           </CardHeader>
           <CardContent className="space-y-4">
-            <details className="rounded-xl border p-3"><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看尺寸與重量量測圖解</summary><MeasurementGuide kind={usesFinalPacking ? "sea" : "furniture"} /></details>
+            <details className="rounded-xl border p-3"><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">尺寸測量教學
+              </summary><MeasurementGuide kind={usesFinalPacking ? "sea" : "furniture"} /></details>
             {/* Item List */}
-            {usesFinalPacking && <p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">下方為包內來源商品資料，不是配送計價單位；完成合包後請另外填寫「最後打包出貨包」。來源商品尺寸可留待核對，不會加總冒充最後外箱。</p>}
+            {usesFinalPacking && (<p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">下方請填包內商品資料；商品尺寸可稍後核對。合包後，請另填「最後打包出貨包」的外箱尺寸與整包重量，運費以最後出貨包計算。</p>)}
             <div className="space-y-3">
               {items.map((item, i) => (
                 <ItemInput
@@ -1203,7 +1210,7 @@ export default function Home() {
               <Plus className="h-4 w-4" /> 加入下一件商品
             </Button>
 
-            {usesFinalPacking && <SeaExpressPackingFields id="home-final-packing" drafts={packedUnits} sources={items} categories={categories} globalRules={config?.rates.seaExpress ?? {}} ratePerKg={config?.rates.seaExpress.ratePerKg ?? null} categoryRoute={calcMode === "sea"} onChange={value => { quote.invalidate(); setPackedUnits(value); }} />}
+            {usesFinalPacking && (<SeaExpressPackingFields id="home-final-packing" drafts={packedUnits} sources={items} categories={categories} globalRules={config?.rates.seaExpress ?? {}} ratePerKg={config?.rates.seaExpress.ratePerKg ?? null} categoryRoute={calcMode === "sea"} onChange={value => { quote.invalidate(); setPackedUnits(value); }} />)}
 
             {/* Delivery Location - Auto Detect */}
             <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">
@@ -1216,7 +1223,7 @@ export default function Home() {
                 <Input
                   id="home-delivery-address" aria-describedby="home-address-status" autoComplete="street-address"
                   value={deliveryAddress}
-                  onChange={(e) => {
+                  onChange={e => {
                     quote.invalidate();
                     detection.invalidate();
                     setDeliveryAddress(e.target.value);
@@ -1242,7 +1249,7 @@ export default function Home() {
               )}
               <div className="mt-4 rounded-xl border border-border bg-background/70 p-3">
                 <RemoteDeliveryControls id="home-delivery-region" options={deliveryOptions} manualId={manualSelectionId} decision={deliveryDecision} loading={configLoading}
-                  onManualChange={(id) => { quote.invalidate(); setManualSelectionId(id); }}
+                  onManualChange={id => { quote.invalidate(); setManualSelectionId(id); }}
                   onRestoreAuto={() => { quote.invalidate(); setManualSelectionId(null); }} />
               </div>
             </div>
@@ -1259,7 +1266,7 @@ export default function Home() {
                   const isPending = quote.pending;
                   return (
                     <Button onClick={handleCalculate} disabled={isPending || configLoading || deliveryDecision.status !== "ready" || (usesFinalPacking && config?.rates.seaExpress?.enabled !== true)} className="gap-2 rounded-xl px-5 py-5 font-bold shadow-lg shadow-primary/20">
-                      {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                      {isPending ? (<Loader2 className="h-4 w-4 animate-spin" /> ): (<Calculator className="h-4 w-4" />)}
                       {isPending ? "計算中..." : "開始計算"}
                     </Button>
                   );
@@ -1288,7 +1295,7 @@ export default function Home() {
         )}
 
         {/* Rate Table */}
-        {Object.keys(categories).length > 0 && <RateTable categories={categories} categoryOrder={categoryOrder} seaRules={config?.rates.seaExpress ?? {}} minimumCharge={config?.rates.seaExpress?.minimumCharge} constants={config?.rates.constants} />}
+        {Object.keys(categories).length > 0 && (<RateTable categories={categories} categoryOrder={categoryOrder} seaRules={config?.rates.seaExpress ?? {}} minimumCharge={config?.rates.seaExpress?.minimumCharge} constants={config?.rates.constants} />)}
 
         <details className="rounded-2xl border bg-white p-4"><summary className="flex min-h-12 cursor-pointer items-center font-bold">下載 App 與服務說明</summary><section aria-labelledby="app-download-title" className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-[#203EAA] via-primary to-[#5075E5] p-5 text-white shadow-[0_14px_36px_rgba(32,62,170,0.2)] sm:p-6">
           <div className="pointer-events-none absolute -right-8 top-1/2 h-36 w-36 -translate-y-1/2 rounded-full border border-white/15" />

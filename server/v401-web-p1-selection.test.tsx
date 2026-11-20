@@ -34,61 +34,61 @@ function blocked(h: any, f: any, count: number, id: number) {
 describe("V401 Web P1 selection-time warehouse snapshots, true React/Query source, read-only", () => {
   it("original origin11/detail22/detail22 P1 fails already at first detail; retry never rebinds baseline", async () => {
     const f = fixture(); f.details.set(1, row(1, 22)); const h = await selected(f);
-    await h.press("申請集運 (1)"); blocked(h, f, 1, 1); expect(h.text()).not.toContain("免責聲明");
-    await h.press("申請集運 (1)"); blocked(h, f, 1, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 1]);
+    await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1); expect(h.text()).not.toContain("免責聲明");
+    await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 1]);
   });
   it("warehouse changes during disclaimer: both reads happen and second compares original 11", async () => {
-    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("申請集運 (1)"); expect(h.text()).toContain("免責聲明");
+    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("打包回台灣 (1)"); expect(h.text()).toContain("免責聲明");
     f.details.set(1, row(1, 22)); await continueDisclaimer(h); blocked(h, f, 1, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 1]); expect(h.text()).toContain("同意並繼續");
   });
   it("overlap page2 changed row and all-select cannot overwrite already-selected warehouse11", async () => {
     const f = fixture(); f.results.set("all:2", { data: [row(1, 22), row(21, 22)], total: 22 }); f.details.set(1, row(1, 22)); f.details.set(21, row(21, 22));
     const h = await selected(f, [row(1)], 22); await h.press("下一頁"); await f.settle(h); await tickCheckbox(h, "勾選或取消本頁可集運包裹");
-    await h.press("申請集運 (2)"); blocked(h, f, 2, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 21]);
+    await h.press("打包回台灣 (2)"); blocked(h, f, 2, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 21]);
   });
   it("offscreen changed warehouse fails whole multi-page set, never sends eligible subset", async () => {
     const f = fixture(); f.results.set("all:2", { data: [row(21)], total: 22 }); f.details.set(1, row(1, 22)); f.details.set(21, row(21));
     const h = await selected(f, [row(1)], 22); await h.press("下一頁"); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-21");
-    await h.press("申請集運 (2)"); blocked(h, f, 2, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 21]); expect(h.button("取消勾選包裹 1")).toBeDefined();
-    await h.press("取消勾選包裹 1"); expect(h.text()).toContain("已選 1 個包裹"); await h.press("申請集運 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:21");
+    await h.press("打包回台灣 (2)"); blocked(h, f, 2, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 21]); expect(h.button("取消勾選包裹 1")).toBeDefined();
+    await h.press("取消勾選包裹 1"); expect(h.text()).toContain("已選 1 個包裹"); await h.press("打包回台灣 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:21");
   });
   it("cross-page warehouse change during statement retains both original snapshots and IDs", async () => {
     const f = fixture(); f.results.set("all:2", { data: [row(21)], total: 22 }); f.details.set(1, row(1)); f.details.set(21, row(21));
-    const h = await selected(f, [row(1)], 22); await h.press("下一頁"); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-21"); await h.press("申請集運 (2)");
+    const h = await selected(f, [row(1)], 22); await h.press("下一頁"); await f.settle(h); await tickCheckbox(h, "勾選包裹 PKG-21"); await h.press("打包回台灣 (2)");
     f.details.set(1, row(1, 22)); await continueDisclaimer(h); blocked(h, f, 2, 1); expect(f.get.mock.calls.map((c: any) => c[0].id)).toEqual([1, 21, 1, 21]);
   });
   it.each([null, undefined])("UNKNOWN/legacy warehouse %j -> assigned warehouse fails closed", async legacy => {
-    const f = fixture(); f.details.set(1, row(1, 22)); const h = await selected(f, [{ ...row(1), warehouseId: legacy }]); await h.press("申請集運 (1)"); blocked(h, f, 1, 1);
+    const f = fixture(); f.details.set(1, row(1, 22)); const h = await selected(f, [{ ...row(1), warehouseId: legacy }]); await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1);
   });
   it.each([null, undefined])("unchanged UNKNOWN/nullable legacy %j is not a false warehouse change", async legacy => {
     const f = fixture(); f.details.set(1, { ...row(1), warehouseId: legacy }); const h = await selected(f, [{ ...row(1), warehouseId: legacy }]);
-    await h.press("待補件"); await f.settle(h); expect(h.text()).toContain("已選 1 個包裹"); await h.press("申請集運 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:1");
+    await h.press("待補件"); await f.settle(h); expect(h.text()).toContain("已選 1 個包裹"); await h.press("打包回台灣 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:1");
   });
   it("known warehouse -> nullable legacy is a binding change", async () => {
-    const f = fixture(); f.details.set(1, row(1, null)); const h = await selected(f); await h.press("申請集運 (1)"); blocked(h, f, 1, 1);
+    const f = fixture(); f.details.set(1, row(1, null)); const h = await selected(f); await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1);
   });
   it("fresh detail failure preserves every hidden selection and retry uses original snapshot", async () => {
     const f = fixture(); f.details.set(1, new Error("OFFLINE_DETAIL")); f.details.set(2, row(2)); const h = await selected(f, [row(1), row(2)]); await h.press("待補件"); await f.settle(h);
-    await h.press("申請集運 (2)"); expect(h.text()).not.toContain("WIZARD:"); expect(h.text()).toContain("已選 2 個包裹"); expect(f.errors).toHaveBeenCalledWith(expect.stringContaining("尚未提交")); expect(h.button("取消勾選包裹 1")).toBeDefined();
-    f.details.set(1, row(1, 22)); await h.press("申請集運 (2)"); blocked(h, f, 2, 1);
+    await h.press("打包回台灣 (2)"); expect(h.text()).not.toContain("WIZARD:"); expect(h.text()).toContain("已選 2 個包裹"); expect(f.errors).toHaveBeenCalledWith(expect.stringContaining("尚未提交")); expect(h.button("取消勾選包裹 1")).toBeDefined();
+    f.details.set(1, row(1, 22)); await h.press("打包回台灣 (2)"); blocked(h, f, 2, 1);
   });
   it("second fresh detail error preserves selection and never opens wizard", async () => {
-    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("申請集運 (1)"); f.details.set(1, new Error("OFFLINE_SECOND_DETAIL")); await continueDisclaimer(h);
+    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("打包回台灣 (1)"); f.details.set(1, new Error("OFFLINE_SECOND_DETAIL")); await continueDisclaimer(h);
     expect(h.text()).not.toContain("WIZARD:"); expect(h.text()).toContain("已選 1 個包裹"); expect(f.errors).toHaveBeenCalledWith(expect.stringContaining("尚未提交"));
   });
   it("wizard cancel retains selection-time binding; changed detail cannot be accepted on next attempt", async () => {
-    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("申請集運 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:1"); await h.press("取消集運精靈");
-    expect(h.text()).toContain("已選 1 個包裹"); f.details.set(1, row(1, 22)); await h.press("申請集運 (1)"); blocked(h, f, 1, 1);
+    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("打包回台灣 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:1"); await h.press("取消集運精靈");
+    expect(h.text()).toContain("已選 1 個包裹"); f.details.set(1, row(1, 22)); await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1);
   });
   it("only explicit deselection/reselection captures latest list warehouse, not an incidental page overlap", async () => {
     const f = fixture(); f.results.set("all:2", { data: [row(1, 22)], total: 21 }); f.details.set(1, row(1, 22)); const h = await selected(f, [row(1)], 21); await h.press("下一頁"); await f.settle(h);
-    await h.press("申請集運 (1)"); blocked(h, f, 1, 1); await tickCheckbox(h, "勾選包裹 PKG-1", false); await tickCheckbox(h, "勾選包裹 PKG-1"); await h.press("申請集運 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:1");
+    await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1); await tickCheckbox(h, "勾選包裹 PKG-1", false); await tickCheckbox(h, "勾選包裹 PKG-1"); await h.press("打包回台灣 (1)"); await continueDisclaimer(h); expect(h.text()).toContain("WIZARD:1");
   });
   it("cancel statement invalidates late second detail and retains warehouse snapshot", async () => {
-    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("申請集運 (1)"); await tickCheckbox(h, "pkg-disclaimer-agree");
+    const f = fixture(); f.details.set(1, row(1)); const h = await selected(f); await h.press("打包回台灣 (1)"); await tickCheckbox(h, "pkg-disclaimer-agree");
     let resolve!: (v: any) => void; f.details.set(1, new Promise(r => { resolve = r; })); let pending!: Promise<void>; await h.flush(() => { pending = h.button("同意並繼續").onClick(); });
     await h.press("取消"); resolve(row(1)); await act(async () => { await pending; }); expect(h.text()).not.toContain("WIZARD:"); expect(h.text()).toContain("已選 1 個包裹");
-    f.details.set(1, row(1, 22)); await h.press("申請集運 (1)"); blocked(h, f, 1, 1);
+    f.details.set(1, row(1, 22)); await h.press("打包回台灣 (1)"); blocked(h, f, 1, 1);
   });
 });
 describe("V401 P1 public ID/warehouse snapshot helper seam", () => {

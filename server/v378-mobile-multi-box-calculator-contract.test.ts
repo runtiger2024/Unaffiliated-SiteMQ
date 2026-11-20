@@ -24,7 +24,7 @@ describe("V378：網站與 App 傢俱多分箱試算契約", () => {
     expect(home).toContain("const [items, setItems]");
     expect(home).toContain("const addItem = useCallback");
     expect(home).toContain("加入下一件商品");
-    expect(home).toContain("items: items.map((it) => ({");
+    expect(home).toMatch(/items:\s*items\.map\(\s*(?:it|\(\s*it\s*\))\s*=>\s*\(\s*\{/);
   });
 
   it("iOS／Android 對齊同一 items 計價契約與分箱說明", () => {

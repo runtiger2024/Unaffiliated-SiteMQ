@@ -36,7 +36,7 @@ describe('WN real Notifications TSX with actual common components', () => {
   it('initial pending is not fake empty and true full unread success preserves body/date', async () => { render(); expect(text()).toContain('正在載入通知'); expect(text()).not.toContain('暫無通知'); await settle(); expect(text()).toContain('您有 57 則未讀通知'); expect(text()).toContain('完整第二行'); expect(text()).toContain('2026/11/18 08:00:00'); expect(button('刪除通知 通知1')).toBeDefined(); });
   it('delete and view are sibling native buttons, deleting never marks read or navigates', async () => { render(); await settle(); const cards = render().filter((n: any) => n.type === 'article'); expect(cards[0].props.role).not.toBe('button'); const d = deferred<any>(); h.api.hide.mockReturnValueOnce(d.promise); button('刪除通知 通知1').props.onClick(); expect(text()).toContain('完整第二行'); h.api.list.mockResolvedValueOnce(page([])); d.resolve({ success: true, hidden: true, operationId: uuid, undoUntil: new Date(Date.now() + 5000), revision: 1 }); await settle(); expect(button('撤銷隱藏 通知1')).toBeDefined(); expect(render().some((n: any) => n.type === 'article')).toBe(false); expect(h.api.markRead).not.toHaveBeenCalled(); expect(h.navigate).not.toHaveBeenCalled(); });
   it('undo uses original key/revision and rereads true read state, countdown cannot restart', async () => { render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle(); expect(h.api.hide).toHaveBeenCalledWith({ id: 1, operationId: uuid, expectedVisibilityRevision: 0 }); expect(text()).toContain('5 秒內撤銷'); h.api.list.mockResolvedValueOnce(page([row(1, true)], { unread: 0 })); button('撤銷隱藏 通知1').props.onClick(); await settle(); expect(h.api.restore).toHaveBeenCalledWith({ id: 1, operationId: uuid, hiddenRevision: 1 }); expect(button('查看通知 通知1，已讀')).toBeDefined(); expect(text()).not.toContain('秒內撤銷'); });
-  it('DB deadline expiry disables undo without auto restoring', async () => { render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle(); vi.advanceTimersByTime(5000); expect(text()).toContain('撤銷期限已過'); expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false); expect(h.api.restore).not.toHaveBeenCalled(); });
+  it('DB deadline expiry disables undo without auto restoring', async () => { render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle(); vi.advanceTimersByTime(5000); expect(text()).toContain("通知已隱藏，撤銷期限已過"); expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false); expect(h.api.restore).not.toHaveBeenCalled(); });
   it('unknown hide offers only original-key check; error text is safe and row remains', async () => {
     render(); await settle();
     const receipt = deferred<any>(); const undoUntil = new Date(Date.now() + 5000);
@@ -47,7 +47,7 @@ describe('WN real Notifications TSX with actual common components', () => {
     oldDelete.props.onClick(); await settle(); await settle();
     expect(h.api.visibilityStatus.mock.calls).toEqual([[{ id: 1, operationId: uuid }]]);
     expect(button('查看通知')).toBeDefined(); expect(text()).not.toContain('確認操作結果');
-    expect(text()).toContain('操作結果仍待確認'); expect(text()).toContain('完整第二行'); expect(text()).not.toContain('SQL secret');
+    expect(text()).toContain("處理結果尚未確認，請查看通知或重新整理"); expect(text()).toContain('完整第二行'); expect(text()).not.toContain('SQL secret');
     expect(button('刪除通知 通知1').props.disabled).toBe(true); expect(button('查看通知 通知1，未讀').props.disabled).toBe(true);
     oldDelete.props.onClick(); oldView.props.onClick();
     expect(h.api.hide.mock.calls).toEqual([[{ id: 1, operationId: uuid, expectedVisibilityRevision: 0 }]]);
@@ -57,7 +57,7 @@ describe('WN real Notifications TSX with actual common components', () => {
     await settle(); await settle();
     expect(button('撤銷隱藏 通知1')).toBeDefined(); expect(text()).toContain('3 秒內撤銷'); expect(text()).not.toContain('完整第二行');
     vi.advanceTimersByTime(3000);
-    expect(text()).toContain('撤銷期限已過');
+    expect(text()).toContain("通知已隱藏，撤銷期限已過");
     expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false);
     await settle(); await settle();
     expect(h.api.visibilityStatus.mock.calls).toEqual([[{ id: 1, operationId: uuid }]]);
@@ -80,12 +80,12 @@ describe('WN closure real notification page unknown controls', () => {
     h.api.restore.mockRejectedValueOnce(new Error('timeout')); const oldUndo = button('撤銷隱藏 通知1'); oldUndo.props.onClick();
     await settle(); await settle(); await settle();
     expect(button('查看通知')).toBeDefined(); expect(text()).not.toContain('確認操作結果');
-    expect(text()).toContain('操作結果仍待確認'); expect(button('查看通知 通知1，已讀').props.disabled).toBe(true);
+    expect(text()).toContain("處理結果尚未確認，請查看通知或重新整理"); expect(button('查看通知 通知1，已讀').props.disabled).toBe(true);
     expect(button('刪除通知 通知1').props.disabled).toBe(true); expect(text()).toContain('本次操作結果仍未確認'); expect(text()).not.toContain('已撤銷隱藏');
     expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false);
     oldUndo.props.onClick(); button('刪除通知 通知1').props.onClick(); button('查看通知 通知1，已讀').props.onClick();
     button('重新整理通知').props.onClick(); await settle(); await settle();
-    expect(button('查看通知')).toBeDefined(); expect(text()).toContain('操作結果仍待確認'); expect(text()).not.toContain('已撤銷隱藏');
+    expect(button('查看通知')).toBeDefined(); expect(text()).toContain("處理結果尚未確認，請查看通知或重新整理"); expect(text()).not.toContain('已撤銷隱藏');
     expect(button('查看通知 通知1，已讀').props.disabled).toBe(true); expect(button('刪除通知 通知1').props.disabled).toBe(true);
     expect(h.api.restore.mock.calls).toEqual([[{ id: 1, operationId: uuid, hiddenRevision: 1 }]]);
     expect(h.api.hide.mock.calls).toEqual([[{ id: 1, operationId: uuid, expectedVisibilityRevision: 0 }]]);
@@ -99,7 +99,7 @@ describe('WN closure real notification page unknown controls', () => {
     h.api.hide.mockRejectedValueOnce(new Error('timeout')); oldDelete.props.onClick();
     await settle(); await settle(); await settle();
     expect(button('查看通知')).toBeDefined(); expect(text()).not.toContain('確認操作結果');
-    expect(text()).toContain('操作結果仍待確認'); expect(text()).toContain('本次操作結果仍未確認');
+    expect(text()).toContain("處理結果尚未確認，請查看通知或重新整理"); expect(text()).toContain('本次操作結果仍未確認');
     expect(button('刪除通知 通知1').props.disabled).toBe(true); expect(button('查看通知 通知1，未讀').props.disabled).toBe(true);
     expect(render().some((n: any) => n.type === 'button' && n.props['aria-label'] === '撤銷隱藏 通知1')).toBe(false);
     oldDelete.props.onClick(); oldView.props.onClick(); await settle(); await settle();

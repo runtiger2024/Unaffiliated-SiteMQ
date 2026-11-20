@@ -39,7 +39,7 @@ function OrderProducts({ id }: { id: number }) {
         ) : detail.error ? (
           <ErrorState
             retry={() => void detail.refetch()}
-            text="目前無法讀取商品快照，請重試或查看訂單詳情。"
+            text="暫時無法載入商品明細，請重試或查看訂單詳情。"
           />
         ) : detail.data ? (
           <ul className="space-y-1 text-sm">

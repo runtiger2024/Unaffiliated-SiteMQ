@@ -4334,3 +4334,19 @@ V401正式發布完成：功能8b7b074d／Render live、5路由56assets／5品�
 - [x] V412依2026-11-20 10:22:42明確授權，Render精確功能commit live、六HTML／530資產／13設定保全過；公開client runtime0.1.0／0.1.1 iOS＋Android production四OTA單次原Hermes發布、逐組與最後真manifest／HBC／全部宣告資產位元驗證過。
 - [x] V412 Android管理端runtime0.1.0 production-internal OTA已按本輪授權在公開四項完整驗證後最後單次發布，遠端真manifest／原HBC／全部資產過；五項來源及兩app.json精確還原。
 - [ ] iOS／Android／管理端原生實機驗收：不得把Expo-Web／本機Hermes當實機全部通過；正式歸倉依原指示仍暫停。
+
+
+## V413 — 2026-11-20 文案口語化與公開App同步（本機完成，尚未發布）
+
+- [x] 接收並保留使用者 `copy-cleanup-20261120` 原始18檔刪改，以實際內容同步到最新版公開iOS／Android，不把已刪贅詞加回。
+- [x] 首頁、教學、會員／推薦／倉庫分享、包裹／預報／補件、通知、集運／派送、商城／付款與試算量測的相似生硬提示一併精簡；保留必要費用、未確認結果與下一步。
+- [x] 56個產品改檔的AST操作保全通過，付款／核款區別、原key防重送、帳號、revision／事件、金融、路由／參數保持；管理App及後端業務、schema、費率、原生配置、相依與素材不改。
+- [x] 最終 `integrated-closure-final` 八項本輪全部重新實際執行exit0，網站4178通過、公開App1786通過、管理Node353＋32通過，三端TypeScript及網站production／server build通過，完整三端來源不變。
+- [x] 網站11個原有PostgreSQL專項skip與V412精確相同，沒有計為通過；原失敗、28檔還原及每輪限定文案期待遷移證據保留，原案例與操作安全斷言未刪。
+- [x] 16條本機真UI、252個精確攔截請求通過，unknown／pageErrors／正式API與寫入均0；来源、mode、app.json、Metro、瀏覽器、程序及埠清理通過。
+- [x] 公開runtime0.1.0／0.1.1的iOS＋Android四組本機Hermes通過，正式API／staging=false／無QA marker及app.json bytes＋mode還原；未EAS發布。
+- [ ] V413正式發布授權、GitHub main合併及Render部署；尚未執行，不能沿用V412授權。
+- [ ] V413公開client雙runtime iOS＋Android production四項OTA；尚未發布，管理App無產品改動不新增管理OTA。
+- [ ] iOS／Android原生實機驗收；不把Expo-Web或本機Hermes當成原生全頁面已通過。
+
+本機報告與來源／證據保存在repo外 `/home/ubuntu/reports/v413`，repo文件為 `docs/V413_LOCAL_VALIDATION_2026-11-20.md`。不Git push、不呼叫會觸發Render的checkpoint；正式歸倉繼續暫停，沒有正式資料或營運設定寫入、migration、binary或商店提交。
