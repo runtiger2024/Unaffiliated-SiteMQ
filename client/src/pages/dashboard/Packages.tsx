@@ -792,7 +792,7 @@ export function PackagesContent() {
       </div>
 
       {restoredQueue.length > 0 && (
-        <section aria-label="批量操作待確認佇列">
+        <section aria-label="尚待確認的批次處理結果">
           <p>先前預報結果尚未確認，請勿重複送出。照片不會恢復。</p>
           {restoredQueue.map((entry, index) => (<p role="status" key={entry.lookup.key}>先前第 {index + 1} 筆結果待確認；查無不代表未送出。</p>))}
           <Button variant="outline" onClick={() => { if (current()) void refetch(); }}>查看本人包裹</Button>

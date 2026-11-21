@@ -224,7 +224,7 @@ export default function Quote() {
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                {usesFinalPacking && <p className="text-sm leading-6">包內來源商品不是配送計價單位。海快需另填最後外箱與整包總實重；來源尺寸不會加總冒充終包。</p>}
+                {usesFinalPacking && <p className="text-sm leading-6">海快請另填打包後的外箱尺寸與含包材總重量，運費以每個打包外箱計算。</p>}
                 {/* Item List */}
                 <div className="space-y-3">
                   {items.map((item, i) => (

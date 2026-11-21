@@ -80,7 +80,7 @@ function synthetic(seaMode: boolean) {
   const result: any = { allItemsData: [row], mode: seaMode ? 'sea_express' : 'sea_furniture', packingUnit: seaMode ? 'final_packed_unit' : undefined, measurementStatus: 'estimated', minimumCharge: 1000, finalTotal: 999, initialSeaFreightCost: 777, finalSeaFreightCost: 1000, totalFreight: 177, finalFreight: 1000, totalActualWeight: 2, totalChargeableWeight: 27000 / 8100, totalDeliveryFee: 71, totalVolumeCbm: 0.027, totalCbm: 0.027, remoteAreaRate: 137, remoteFee: 23, totalOverweightFee: 71, totalOversizedFee: 89 };
   const meta = { kind: 'estimate' as const, quoteNo: 'SYNTHETIC-51', shipmentNo: null, quotedAt: '2026-11-21T00:00:00Z', checkedAt: null, checkStatus: 'estimated' as const };
   // Deliberate differences prove accepted rows/total are forwarded, not recalculated by UI.
-  const summary: any = { phase: 'estimate', rows: [{ id: 'base', kind: 'base', label: '合成已接受基本費', amount: 777, includedInTotal: true }], total: 888, notice: '合成測試／不是正式報價' };
+  const summary: any = { phase: 'estimate', rows: [{ id: 'base', kind: 'base', label: '合成已接受基本費', amount: 777, includedInTotal: true }, { id: 'overweight', kind: 'service', label: '超重附加費', amount: 71 }, { id: 'oversized', kind: 'service', label: '超長附加費', amount: 89 }, { id: 'remote', kind: 'remote', label: '偏遠派送費', amount: 23 }, { id: 'unknown', kind: 'service', label: '待核定附加費', amount: null }], total: 888, notice: '合成測試／不是正式報價' };
   const presentation = { address: '合成目前派送地址 <&>', sourceItems: [source], names: [source.name] };
   return { result, rules, source, meta, summary, presentation };
 }
@@ -129,13 +129,13 @@ for (const seaMode of [false, true]) describe(seaMode ? 'real SeaExpressQuoteRes
     expect(h.save).toHaveBeenCalledWith(seaMode ? '小跑豬報價單_51.pdf' : '小跑豬預估費用單.pdf');
     expect(JSON.stringify([f.result, f.rules, f.presentation, f.summary])).toBe(before);
     const content = h.text.mock.calls.map(call => String(call[0])).join('\n');
-    for (const token of [f.presentation.address, f.source.name, 'NT$ 888', seaMode ? '÷ 8100' : '÷ 27000', '不是核費或付款證據']) expect(content).toContain(token);
+    for (const token of [f.presentation.address, f.source.name, 'NT$ 888', seaMode ? '÷ 8100' : '÷ 27000', '非付款或核費證明']) expect(content).toContain(token);
   });
   it('clipboard and LINE text use accepted rules/source/allocation/address/total without leaking stamp identity', async () => {
     const f = await fixture(seaMode); await shareReady(f, seaMode); await press(f.tree, f.copyLabel);
     const copied = h.clipboard.mock.calls[0][0];
-    for (const token of [f.presentation.address, f.source.name, '報價編號：SYNTHETIC-51', '預估合計：NT$ 888', '合成已接受基本費：NT$ 777', seaMode ? '÷ 8100' : '÷ 27000', '超重費：NT$ 71', '超材／超長費：NT$ 89', '偏遠派送費：NT$ 23', '未知不是零']) expect(copied).toContain(token);
-    if (seaMode) for (const token of ['來源分配', '合成來源商品 <&> × 1', '實重 < 12 kg', '實重上限 25 kg', '25000', '超過 9 材']) expect(copied).toContain(token);
+    for (const token of [f.presentation.address, f.source.name, '報價編號：SYNTHETIC-51', '預估合計：NT$ 888', '合成已接受基本費：NT$ 777', seaMode ? '÷ 8100' : '÷ 27000', '超重附加費：NT$ 71', '超長附加費：NT$ 89', '偏遠派送費：NT$ 23', '待核定附加費：待確認']) expect(copied).toContain(token);
+    if (seaMode) for (const token of ['包裹內容', '合成來源商品 <&> × 1', '含包材實重低於 12 kg', '實重上限 25 kg', '外箱 1.08 材', '超過 9 材']) expect(copied).toContain(token);
     for (const forbidden of ['accountId', 'inputSignature', 'synthetic-original-input', '已審核', '實付']) expect(copied).not.toContain(forbidden);
     expect(copied).not.toContain('預估合計：NT$ 999');
     await shareReady(f, seaMode); await press(f.tree, 'LINE 分享');

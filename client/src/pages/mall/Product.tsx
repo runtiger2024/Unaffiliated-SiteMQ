@@ -135,7 +135,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
         setPendingCart(pending);
         const barrier = loadBuyBarrier(window.localStorage, user.id, product.id);
         setBuyBarrier(barrier);
-        if (barrier) setFeedback("已有原購買階段紀錄；請核對原操作或至購物車繼續，不會重新加入。");
+        if (barrier) setFeedback("已有上次購買的紀錄，請先確認結果或到購物車繼續；不會再次加入商品。");
       }
       setRecoveryError(false);
       setRecoveryReady(true);
@@ -586,7 +586,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           {invalidCartContext && (<Notice warning>原購物車品項無效，請返回購物車。</Notice>)}
           {cartItemId && !!contextRead.error && (<Notice warning>暫時無法確認原品項，請返回購物車重新整理。</Notice>)}
           {writeUnknown && (<Notice warning>尚未確認操作結果；<Link href="/mall/cart">查看購物車</Link>／<Link href="/mall/wishlist">查看願望清單</Link>，請勿重複加入。</Notice>)}
-          {(pendingCart || buyBarrier || recoveryError) && (<Notice warning>原購物車操作尚待核對；重新整理或更換規格不會重送。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>核對原操作（只讀）</Button>}</Notice>)}
+          {(pendingCart || buyBarrier || recoveryError) && (<Notice warning>上次購物車變更尚待確認；請勿重複加入或購買。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>查看上次購物車變更結果</Button>}</Notice>)}
           {added && (
             <Button asChild variant="outline" className="h-12 w-full">
               <Link href="/mall/cart">已加入・前往購物車</Link>
@@ -681,7 +681,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           <div className="mall-sheet-scroll">{options("sheet")}</div>
           <div className="mall-sheet-footer space-y-2">
             {feedback && <p role="status">{feedback}</p>}
-            {(pendingCart || buyBarrier || recoveryError) && <Notice warning>原操作尚待核對，請勿重複加入。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>核對原操作（只讀）</Button>}</Notice>}
+            {(pendingCart || buyBarrier || recoveryError) && <Notice warning>原操作尚待核對，請勿重複加入。{(pendingCart || buyBarrier) && <Button variant="outline" disabled={busy} onClick={() => void checkOriginalCart()}>查看上次購物車變更結果</Button>}</Notice>}
             <Button asChild variant="outline" className="h-12 w-full"><Link href="/mall/cart">查看購物車（不會重送）</Link></Button>
             {intent === "buy" && (
               <p className="text-xs text-muted-foreground">

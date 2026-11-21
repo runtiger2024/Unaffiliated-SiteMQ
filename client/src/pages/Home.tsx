@@ -485,13 +485,13 @@ export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, 
       return (<article key={key} className="rounded-xl border p-4" style={{ background: tone.background, borderColor: tone.border, color: tone.text }}>
         <BillingCategoryContent categoryKey={key} category={cat} />
         {express ? (rules ? (<>
-          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱體積 cm³ ÷ {display(rules.volumeDivisor)} 換算材積重 kg；每個終包實重上限 {" "}
+          <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱體積 cm³ ÷ {display(rules.volumeDivisor)}換算材積重 kg；每個打包外箱的實重上限{" "}
                             {display(rules.maxPackedWeight)} kg。</p><p>實重低於 {display(rules.minWeightForFreeDelivery)}{" "} kg 加 NT$ {display(rules.underweightDeliveryFee)}；海快整筆低消 NT$ {display(minimumCharge)}。</p></div>
           <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => (<p key={line}>{line}</p>))}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge ,}).summary}</p><p>海快整筆最低運費：NT$ {display(minimumCharge)}，不套家具低消。</p></div></details>
         </> ): (<p className="mt-3 text-sm text-muted-foreground">{seaRules.enabled !== true ? "海快方案暫未開放，請聯絡客服確認。" : "費率規則待確認，請聯絡客服。"}</p> )
                   ): null}
       </article>);
-    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具每個分箱的重量費與材積費取較高者；不與海快終包規則混用。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {" "}
+    })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具按各分箱比較重量費與材積費，取較高者計費。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {" "}
                 {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {" "}{display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p>家具整筆最低運費 NT$ {display(constants?.MINIMUM_CHARGE)}；超長費及超重費各僅收取一次，詳細級距以試算明細為準。</p></div></details></div>)}
   </section>);
 }
@@ -951,7 +951,7 @@ export default function Home() {
         missing_code: "LINE 登入失敗：未收到授權碼，請再試一次",
         token_failed: "LINE 登入失敗：無法取得授權令牌，請再試一次",
         profile_failed: "LINE 登入失敗：無法取得用戶資料，請再試一次",
-        server_error: "LINE 登入失敗：伺服器錯誤，請稍後再試",
+        server_error: "LINE 登入暫時無法完成，請稍後再試。",
       };
       const msg = errorMessages[lineError] || "LINE 登入暫時未完成，請重新嘗試。";
       toast.error(msg);

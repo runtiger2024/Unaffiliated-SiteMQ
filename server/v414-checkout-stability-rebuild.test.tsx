@@ -347,7 +347,7 @@ describe("V414 Checkout stability rebuild / actual React19 effects", () => {
     expect(h.state.receipt).toHaveBeenCalledTimes(1); expect(h.state.receipt.mock.calls[0][0]).toEqual(original);
     for (let i = 0; i < 4; i++) { await ui.rerender(); await ui.settle(); }
     expect(h.state.receipt).toHaveBeenCalledTimes(1); expect(h.state.post).not.toHaveBeenCalled();
-    expect(h.operation.loadOperationIndex(99)).toEqual(original); expect(ui.text()).toContain("查無不代表未成立");
+    expect(h.operation.loadOperationIndex(99)).toEqual(original); expect(ui.text()).toContain("查不到紀錄也不代表訂單未成立");
   });
 
   it("subset stale price confirmation remains blocked and never bypasses the fresh guard", async () => {

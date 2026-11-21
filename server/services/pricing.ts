@@ -1,3 +1,4 @@
+import { seaExpressOrderMinimum } from "../../shared/seaExpressMinimum";
 import {
   DEFAULT_SEA_EXPRESS_RULES,
   resolveSeaExpressRules,
@@ -45,6 +46,7 @@ export type SeaExpressRates = SeaExpressRules & {
   minWeightForFreeDelivery: number;
   underweightDeliveryFee: number;
   minimumCharge: number;
+  minimumChargeableWeightKg?: number;
 };
 
 export const DEFAULT_RATE_CONFIG = {
@@ -148,7 +150,7 @@ export function normalizeRateConfig(raw: unknown): NormalizedRateConfig {
       ...resolveSeaExpressRules(normalizeRuleOverrides(rawSeaExpress)),
       enabled: typeof rawSeaExpress.enabled === "boolean" ? rawSeaExpress.enabled : DEFAULT_RATE_CONFIG.seaExpress.enabled,
       ratePerKg: finiteNumber(rawSeaExpress.ratePerKg, DEFAULT_RATE_CONFIG.seaExpress.ratePerKg),
-      minimumCharge: finiteNumber(rawSeaExpress.minimumCharge, DEFAULT_RATE_CONFIG.seaExpress.minimumCharge),
+      minimumCharge: seaExpressOrderMinimum({ ratePerKg: finiteNumber(rawSeaExpress.ratePerKg, DEFAULT_RATE_CONFIG.seaExpress.ratePerKg), minimumCharge: finiteNumber(rawSeaExpress.minimumCharge, DEFAULT_RATE_CONFIG.seaExpress.minimumCharge), ...(Object.prototype.hasOwnProperty.call(rawSeaExpress, "minimumChargeableWeightKg") ? { minimumChargeableWeightKg: rawSeaExpress.minimumChargeableWeightKg as number } : {}) }),
       actualWeightFactor: finiteNumber(rawSeaExpress.actualWeightFactor, DEFAULT_RATE_CONFIG.seaExpress.actualWeightFactor),
     },
   };

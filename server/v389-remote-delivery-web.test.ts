@@ -222,10 +222,11 @@ describe("V389 real PDF routine", () => {
     }));
   });
 
-  it("prints the exact notice for zero-fee completed quote and saves original server total", async () => {
+  it("keeps concise estimate notice and original server total without duplicate appendix", async () => {
     await generateQuotePdf({ result: { allItemsData: [], finalTotal: 1234, initialSeaFreightCost: 1234, finalSeaFreightCost: 1234, remoteFee: 0 }, rules: {}, quoteId: 389 });
     const content = mocks.pdfText.mock.calls.flatMap(call => Array.isArray(call[0]) ? call[0] : [call[0]]).join('\n');
-    expect(content).toContain(REMOTE_DELIVERY_DISCLAIMER);
+    expect(content).toContain('僅供預估，正式費用依實際核對結果。');
+    expect(content).not.toContain('附加費核對');
     expect(content).toContain('預估合計：NT$ 1,234');
     expect(mocks.pdfSave).toHaveBeenCalledWith("小跑豬報價單_389.pdf");
   });

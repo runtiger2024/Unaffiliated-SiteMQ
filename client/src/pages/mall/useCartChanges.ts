@@ -78,13 +78,13 @@ export function useCartOperationGate(){
   const alive=useRef(true), flight=useRef(false);
   const current=()=>alive.current && isCurrentWebSession(scope);
   const publish=(pending:MallCartOperationIdentity|null,error=false,hold=false,message="")=>{if(current())setState({epoch:scope.epoch,pending,error,hold,message});};
-  const refresh=()=>{if(!current()||!scope.accountId)return;try{const pending=readPendingCartOperation(scope.accountId);setState(old=>({epoch:scope.epoch,pending,error:false,hold:old.epoch===scope.epoch&&old.hold,message:old.epoch===scope.epoch?old.message:""}));}catch{publish(null,true,true,"原操作紀錄無法安全讀取，請勿修改或結帳。");}};
+  const refresh=()=>{if(!current()||!scope.accountId)return;try{const pending=readPendingCartOperation(scope.accountId);setState(old=>({epoch:scope.epoch,pending,error:false,hold:old.epoch===scope.epoch&&old.hold,message:old.epoch===scope.epoch?old.message:""}));}catch{publish(null,true,true,"上次購物車變更紀錄暫時無法讀取，請勿修改或結帳。");}};
   useEffect(()=>{
     alive.current=true;flight.current=false;refresh();listeners.add(refresh);window.addEventListener("storage",refresh);
     return()=>{alive.current=false;listeners.delete(refresh);window.removeEventListener("storage",refresh);};
   },[scope.accountId,scope.epoch]);
   const blocked=state.epoch!==scope.epoch||!scope.accountId||state.error||state.hold||!!state.pending;
-  const canWrite=()=>{if(!current()||blocked||flight.current||!scope.accountId)return false;try{if(readPendingCartOperation(scope.accountId)){refresh();return false;}return true;}catch{publish(null,true,true,"原操作紀錄無法讀取，請勿重複送出。");return false;}};
+  const canWrite=()=>{if(!current()||blocked||flight.current||!scope.accountId)return false;try{if(readPendingCartOperation(scope.accountId)){refresh();return false;}return true;}catch{publish(null,true,true,"上次購物車變更紀錄暫時無法讀取，請勿重複送出。");return false;}};
   const prepare=(kind:"mall_cart_update"|"mall_cart_remove",subjectId:number)=>{
     if(!canWrite())return null;
     try{
@@ -101,7 +101,7 @@ export function useCartOperationGate(){
   };
   const complete=(identity:MallCartOperationIdentity,result:unknown)=>{
     if(!current()||!matchesCartOperationReceipt(result,identity))return false;
-    try{if(!clearPending(identity))throw new Error("原紀錄未清理");publish(null);signal();return true;}catch{publish(identity,true,true,"原操作已確認，但恢復紀錄未能清理；請勿重複修改。");return false;}
+    try{if(!clearPending(identity))throw new Error("原紀錄未清理");publish(null);signal();return true;}catch{publish(identity,true,true,"上次購物車變更已確認，但查詢紀錄暫時無法更新，請勿重複修改。");return false;}
   };
   const fail=(identity:MallCartOperationIdentity,error:unknown)=>{
     if(!current())return;

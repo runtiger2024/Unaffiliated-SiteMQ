@@ -89,7 +89,7 @@ function CheckoutDraftContent() {
   const { user } = useAuth();
   const [recovered] = useState(() => {const saved=scope.accountId ? loadOperationIndex(scope.accountId) : null; return saved?.kind === "mall_checkout" ? saved : null;});
   const [recoverMessage,setRecoverMessage] = useState("正在自動查核先前訂單；查無不代表未成立，請勿重複下單。");
-  const confirmRecovered = async () => {if(lock.current || !recovered || !mounted.current || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await readOriginalReceipt(() => utils.client.operationResults.get.query(recovered));if(!mounted.current || !isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("尚未確認原訂單，查無不代表未成立；請查看紀錄，勿重複下單。");}catch{if(mounted.current && isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(mounted.current && isCurrentWebSession(scope))setBusy(false);}};
+  const confirmRecovered = async () => {if(lock.current || !recovered || !mounted.current || !isCurrentWebSession(scope))return;lock.current=true;setBusy(true);try{const result=await readOriginalReceipt(() => utils.client.operationResults.get.query(recovered));if(!mounted.current || !isCurrentWebSession(scope))return;if(result.state==="confirmed"&&result.resourceType==="mall_order"&&result.resourceIds?.length===1&&Number.isSafeInteger(result.resourceIds[0])&&result.resourceIds[0]>0){if(!removeOperationIndex(scope.accountId ?? 0,recovered)){setRecoverMessage("訂單已確認，請查看訂單紀錄，勿重複下單。");return;}navigate(`/mall/orders/${result.resourceIds[0]}`);}else setRecoverMessage("上次下單結果尚未確認，查不到紀錄也不代表訂單未成立。請查看訂單紀錄，勿重複下單。");}catch{if(mounted.current && isCurrentWebSession(scope))setRecoverMessage("確認暫時無法完成，請稍後只查詢原訂單結果。");}finally{lock.current=false;if(mounted.current && isCurrentWebSession(scope))setBusy(false);}};
   const [, navigate] = useLocation();
   const search = useSearch();
   const utils = trpc.useUtils();
@@ -401,7 +401,7 @@ function CheckoutDraftContent() {
       setOperationState(operation.current?.state ?? "not_sent");
       if (active) {
         setMessage(
-          "正在自動查核原訂單；結果仍待確認，請查看訂單紀錄，勿重複結帳。"
+          "正在確認上次下單結果；結果尚待確認，請查看訂單紀錄，勿重複結帳。"
         );
       } else {
         setAttempt(null);
@@ -420,9 +420,9 @@ function CheckoutDraftContent() {
   };
   if (recovered) return <section className={panelClass}><h2>確認先前訂單</h2><p role="status">{recoverMessage}</p><Button variant="outline" disabled={busy} onClick={() => window.location.reload()}>重新整理</Button><Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄</Link></Button></section>;
   if (!attempt && cartGate.blocked) return <section className={panelClass}>
-    <h2>原購物車操作尚待核對</h2><p role="status">{cartGate.message || "請先核對原操作；最新購物車內容不代表原操作未送出，暫不可結帳。"}</p>
-    <Button asChild variant="outline"><Link href="/mall/cart">返回購物車（只讀核對）</Link></Button>
-    <Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄（只讀離開）</Link></Button>
+    <h2>上次購物車變更尚待確認</h2><p role="status">{cartGate.message || "請先確認上次購物車變更的結果；目前顯示的內容不代表上次未送出，暫時不能結帳。"}</p>
+    <Button asChild variant="outline"><Link href="/mall/cart">回購物車查看</Link></Button>
+    <Button asChild variant="outline"><Link href="/mall/orders">查看訂單紀錄</Link></Button>
   </section>;
   if (quoteScope === null) return <Empty title="立即購買項目無效，請返回購物車重新選取" />;
   if (!attempt && (cart.isLoading || config.isLoading)) return <Loading />;

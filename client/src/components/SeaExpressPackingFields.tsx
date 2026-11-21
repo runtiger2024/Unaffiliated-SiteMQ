@@ -12,8 +12,8 @@ export function SeaExpressPackingFields({ id, drafts, sources, categories, globa
   const update = (draftId: number, value: Partial<PackedUnitDraft>) => onChange(drafts.map(draft => draft.id === draftId ? { ...draft, ...value } : draft));
   return <section className="space-y-3 rounded-2xl border border-primary/20 bg-primary/[0.025] p-4" aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`} className="flex items-center gap-2 font-bold text-primary"><Package className="h-4 w-4" />最後打包出貨包（海快專用）</h3>
-    <p className="text-sm leading-6">一張卡代表一個真正完成打包的出貨包，可以內含多件來源商品。請填最後外箱長寬高與含包材的整包總實重；包內商品不是配送計價單位，不會自動加總來源體積作為最後外箱。</p>
-    <p className="text-sm leading-6 text-amber-800">尚未打包可暫留空，試算僅顯示待量測／客服覆核，不提供假精確金額。已估填仍是預估，須倉庫與客服正式核對。</p>
+    <p className="text-sm leading-6">每張卡請填一個打包後的出貨外箱，可包含多件商品。請填外箱長、寬、高與含包材總重量；運費以每個打包外箱計算。</p>
+    <p className="text-sm leading-6 text-amber-800">尚未打包可先留空，金額將顯示待量測／客服確認；已填估計尺寸仍僅供預估，實際費用須由倉庫與客服核對。</p>
     {drafts.map((draft, index) => {
       const type = packingCategory(draft, sources, drafts.length === 1);
       const category = categoryRoute && type ? categories[type] : undefined;
@@ -30,10 +30,10 @@ export function SeaExpressPackingFields({ id, drafts, sources, categories, globa
           </div>)}
         </div>
         {draft.weight > rules.maxPackedWeight && <p role="alert" className="text-sm text-destructive">整包實重超過 {rules.maxPackedWeight}kg，請拆包或聯絡客服；不適用家具超重費。</p>}
-        {drafts.length === 1 ? <p className="text-xs text-muted-foreground">本包包含上方全部來源商品及數量；如實際分成多個出貨包，請新增出貨包並逐包分配，不可合計重量免派送費。</p> : <fieldset className="space-y-2">
-          <legend className="text-sm font-semibold">包內來源商品分配（件數，不是派送計費次數）</legend>
+        {drafts.length === 1 ? <p className="text-xs text-muted-foreground">此箱包含上方全部商品；若分成多個外箱寄送，請新增外箱並逐箱分配商品。每箱派送費各自依實重判定。</p> : <fieldset className="space-y-2">
+          <legend className="text-sm font-semibold">此箱內的商品件數</legend>
           {sources.map(source => <div key={source.id} className="flex items-center gap-3">
-            <Label htmlFor={`${id}-${draft.id}-source-${source.id}`} className="flex-1 text-xs">{source.name || `來源商品 ${source.id}`} · 可分配 {source.quantity} 件</Label>
+            <Label htmlFor={`${id}-${draft.id}-source-${source.id}`} className="flex-1 text-xs">{source.name || `包內商品${source.id}`} · 可分配 {source.quantity} 件</Label>
             <Input id={`${id}-${draft.id}-source-${source.id}`} className="w-20" type="number" min="0" max={source.quantity} step="1" value={draft.allocations[source.id] ?? 0} onChange={event => update(draft.id, { allocations: { ...draft.allocations, [source.id]: Number(event.target.value) } })} />
           </div>)}
         </fieldset>}

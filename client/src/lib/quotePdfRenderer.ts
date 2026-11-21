@@ -8,8 +8,8 @@ export function renderQuotePdf(doc: jsPDF, model: QuoteDocumentModel, font = 'No
   const set = (size = 9, color = '#222222') => { doc.setFont(font, 'normal'); doc.setFontSize(size); doc.setTextColor(color); };
   const lines = (v: string, w: number, size = 9): string[] => { set(size); return doc.splitTextToSize(v, w) as string[]; };
   const frame = () => { doc.setDrawColor('#929292'); doc.setLineWidth(0.2); doc.roundedRect(12, 12, 186, 274, 2, 2, 'S'); };
-  const footer = () => { set(7, '#666666'); doc.text(`BBRO 小跑豬｜僅供試算，非付款或核費證明・第 ${page} 頁`, 105, 282, { align: 'center' }); };
-  const newPage = () => { footer(); doc.addPage(); page++; frame(); y = 20; set(8, '#666666'); doc.text('BBRO 小跑豬・運費試算報價單（續頁）', left, y); y += 9; };
+  const footer = () => { set(7, '#666666'); doc.text(`小跑豬｜僅供試算，非付款或核費證明・第 ${page} 頁`, 105, 282, { align: 'center' }); };
+  const newPage = () => { footer(); doc.addPage(); page++; frame(); y = 20; set(8, '#666666'); doc.text('小跑豬・運費試算報價單（續頁）', left, y); y += 9; };
   const ensure = (height: number) => { if (y + height > bottom) newPage(); };
   const paragraph = (v: string, size = 9, color = '#333333', align: 'left' | 'center' | 'right' = 'left') => {
     for (const line of lines(v, width, size)) { ensure(6); set(size, color); doc.text(line, align === 'center' ? 105 : align === 'right' ? right : left, y + 4, { align }); y += 5; }
@@ -54,19 +54,10 @@ export function renderQuotePdf(doc: jsPDF, model: QuoteDocumentModel, font = 'No
   doc.setDrawColor('#333333'); doc.setLineWidth(0.6); doc.line(left, y, right, y); y += 3;
   heading('報價資訊'); table({ title: '', headers: ['項目', '目前報價資料'], rows: model.info }, [38, 136]);
   heading(model.source.title); table(model.source, [65, 63, 27, 19]);
-  heading('多箱計費明細');
+  heading('包裹計費');
   for (const box of model.boxes) { heading(box.title); table(box, [46, 128]); }
   if (!model.boxes.length) paragraph('待確認，請連線客服。');
-  ensure(25);
-  const cardWidth = (width - 6) / 4;
-  const cardLines = model.highlights.map(card => lines(card.value, cardWidth - 4, 9));
-  const cardHeight = 13 + Math.max(...cardLines.map(v => v.length)) * 5;
-  ensure(cardHeight + 3);
-  model.highlights.forEach((card, i) => {
-    const x = left + (cardWidth + 2) * i; doc.setDrawColor('#aaaaaa'); doc.setLineWidth(0.2); doc.roundedRect(x, y, cardWidth, cardHeight, 1, 1, 'S');
-    set(8, '#666666'); doc.text(`${card.label}（摘要）`, x + 2, y + 5); set(9); doc.text(cardLines[i], x + 2, y + 11);
-  }); y += cardHeight + 4;
-  heading('費用摘要（明細不重複加收）'); table({ title: '', headers: ['費用項目', '返回金額'], rows: model.fees }, [126, 48], true);
+  heading('主報價'); table({ title: '', headers: ['費用項目', '金額'], rows: model.fees }, [126, 48], true);
   ensure(14); doc.setDrawColor('#333333'); doc.setLineWidth(0.6); doc.line(left, y, right, y); y += 3;
   paragraph(`預估合計：${model.total}`, 16, '#b52128', 'right');
   model.notes.forEach(note => paragraph(note, 8, '#555555')); footer();

@@ -298,12 +298,12 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     const lookup = recovered.state === "found" ? recovered.lookup : recovered.reason === "expired" && recovered.lookups?.length === 1 ? recovered.lookups[0] : null;
     if (!lookup) {
       setColdUnresolved(true); setSubmitState("unknown");
-      setIndexNotice("原集運建立操作查詢紀錄暫時無法確認（索引無法讀取或有多筆原操作）。已保留唯讀鎖定，請聯絡客服確認原操作，勿重複建立。");
+      setIndexNotice("上次建立集運單的結果暫時無法確認，目前先暫停再次建立。請聯繫客服確認，勿重複送出。");
       return;
     }
     attempt.current = createOperationController(lookup, session, current);
     attempt.current.dispatch(); attempt.current.fail(); setSubmitState("unknown");
-    if (recovered.state === "unresolved") setIndexNotice("原集運建立操作查詢期限已過，仍保留原操作查詢與唯讀鎖定；期限不是未送出證明，勿重複建立。");
+    if (recovered.state === "unresolved") setIndexNotice("上次建立集運單的查詢期限已過，但仍無法確認是否已建立。目前先暫停再次建立；請查看紀錄或聯繫客服，勿重複送出。");
   };
   useEffect(() => {
     attempt.current?.invalidate(); attempt.current = null; confirmedShipmentId.current = null;
@@ -314,7 +314,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     restoreCreateIndex(recovered);
   }, [session.epoch]);
   const clearConfirmedIndex = () => {
-    if (current() && session.accountId !== null && attempt.current && !removeOperationIndex(session.accountId, attempt.current.lookup)) setIndexNotice("原操作查詢紀錄未能清除；本次已確認建立，請查看本單，勿重複建立。");
+    if (current() && session.accountId !== null && attempt.current && !removeOperationIndex(session.accountId, attempt.current.lookup)) setIndexNotice("本次集運單已確認建立，請查看本單紀錄。因查詢紀錄暫時無法更新，請勿重複建立。");
   };
   const [confirmedPreview, setConfirmedPreview] = useState<{ signature: string; value: ReturnType<typeof previewMutation.mutateAsync> extends Promise<infer T> ? T : never ;} | null>(null);
   // Published auth.me helper output is delivery-only; it confers no identity verification.
@@ -418,7 +418,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     const key = originalAttempt.lookup.key;
     if (session.accountId === null || !saveOperationIndex(session.accountId, originalAttempt.lookup)) {
       submitLock.current = false; setSubmitState("not_sent");
-      setIndexNotice("尚未送出：原操作查詢紀錄未能保存並讀回確認，未建立集運單。已保留填寫內容，請確認瀏覽器儲存功能後再手動送出。");
+      setIndexNotice("尚未送出，也尚未建立集運單。填寫內容已保留，但本機無法保存查詢紀錄；請確認瀏覽器的儲存功能後再手動送出。");
       return;
     }
     if (!current() || attempt.current !== originalAttempt || !originalAttempt.dispatch()) { submitLock.current = false; return; }

@@ -58,7 +58,7 @@ export function buildEstimatedPackedUnits(drafts: PackedUnitDraft[], sources: Pa
 export function seaExpressRuleLines(rules: SeaExpressRules, ratePerKg: number | null): string[] {
   return [
     `海快運費＝max(最後外箱長×寬×高 ÷ ${rules.volumeDivisor}, 整包總實重) × ${ratePerKg === null ? "待客服確認類別公斤單價" : `NT$${ratePerKg}/kg`}；尺寸 cm，重量 kg，採較高者。`,
-    "計價與配送單位是每一個最後完成打包的出貨包；包內原始商品／來源箱不是配送計價單位。",
+    "海快按每個打包後的出貨外箱計費，不按箱內商品件數另收派送費。",
     `每包整包實重 < ${rules.minWeightForFreeDelivery}kg，派送費 NT$${rules.underweightDeliveryFee} 收一次；等於 ${rules.minWeightForFreeDelivery}kg 不加收，不逐包內商品收費。`,
     `每包整包實重須 ≤ ${rules.maxPackedWeight}kg；超過請拆包或聯絡客服，不套家具超重費。`,
     `材數＝最後外箱長×寬×高 ÷ ${rules.caiVolumeDivisor}（材與材積重 kg 不同）。${seaExpressTransferBoardNotice(rules)}`,
@@ -81,7 +81,7 @@ export function seaExpressCustomerNotice(hasPrice: boolean): string {
 export function seaExpressResultLines(result: SeaExpressQuoteResult): string[] {
   const lines = ["海快包裹預估報價", seaExpressCustomerNotice(typeof result.finalTotal === "number" && Number.isFinite(result.finalTotal))];
   if (result.allItemsData.length === 0) {
-    lines.push("尚缺最後打包外箱長寬高及整包總實重，無法提供精確金額；請補量測並聯絡客服覆核。來源商品體積不會加總冒充最後外箱。");
+    lines.push("尚缺打包後的外箱長、寬、高與含包材總重量，目前無法估算運費；請補齊量測資料或聯繫客服。");
     lines.push(...seaExpressRuleLines(resolveSeaExpressRules(result), result.ratePerKg));
   }
   result.allItemsData.forEach((unit, index) => lines.push(...seaExpressPackedUnitLines(unit, index)));

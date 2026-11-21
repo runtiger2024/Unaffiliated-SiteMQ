@@ -281,7 +281,7 @@ describe("V414 actual pending packing submit feedback", () => {
   it("exact cleanup failure retains confirmed CTA and does not erase another original lookup", async () => {
     io.result.mockResolvedValue(validReceipt); expect(saveOperationIndex(7, original)).toBe(true);
     const before = store.get(OPERATION_INDEX_KEY); vi.stubGlobal("sessionStorage", { getItem: (key: string) => store.get(key) ?? null, setItem: () => { throw new Error("ISOLATED_STORAGE_FAILURE"); }, removeItem: () => { throw new Error("NO_GLOBAL_CLEAR"); } });
-    await mount(wizard()); expect(container.textContent).toContain("原操作查詢紀錄未能清除"); expect(store.get(OPERATION_INDEX_KEY)).toBe(before);
+    await mount(wizard()); expect(container.textContent).toContain("查詢紀錄暫時無法更新"); expect(store.get(OPERATION_INDEX_KEY)).toBe(before);
     await click("查看紀錄"); expect(io.navigate).toHaveBeenCalledWith("/dashboard/shipments?shipmentId=414"); expect(io.create).not.toHaveBeenCalled();
   });
   it("navigation failure after confirmation does not demote success or authorize a second create", async () => {

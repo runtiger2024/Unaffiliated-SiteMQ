@@ -1,3 +1,4 @@
+import { seaExpressOrderMinimum } from "@shared/seaExpressMinimum";
 import {
   DEFAULT_SEA_EXPRESS_RULES, resolveSeaExpressRules,
   type SeaCategoryRate, type SeaExpressRules, type SeaPricingMode,
@@ -6,6 +7,7 @@ import {
 export interface AdminSeaExpressRates extends SeaExpressRules {
   ratePerKg: number;
   minimumCharge: number;
+  minimumChargeableWeightKg?: number;
 }
 
 export const SEA_EXPRESS_RULE_FIELDS: ReadonlyArray<{
@@ -52,7 +54,8 @@ export function initializeAdminSeaExpressRates(raw: unknown): AdminSeaExpressRat
       rules[key] = value[key];
     }
   }
-  return { ratePerKg, minimumCharge, ...resolveSeaExpressRules(rules) };
+  const minimum = { ratePerKg, minimumCharge, ...(Object.prototype.hasOwnProperty.call(value, "minimumChargeableWeightKg") ? { minimumChargeableWeightKg: value.minimumChargeableWeightKg as number } : {}) };
+  return { ...minimum, minimumCharge: seaExpressOrderMinimum(minimum), ...resolveSeaExpressRules(rules) };
 }
 
 export function buildAdminSeaExpressUpdate(draft: AdminSeaExpressRates | null): AdminSeaExpressRates {

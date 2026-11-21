@@ -374,7 +374,7 @@ export function BatchPrealertForm({
           if (user) {
             saveOperationIndex(user.id, operation.lookup);
             if (!saveWPQueueEntry(user.id, `row_${item.id}`, operation.lookup))
-              toast.error("操作查詢索引未保存，請保留此畫面查看原紀錄。");
+              toast.error("上次送出的查詢紀錄無法保存，請保留此畫面查看結果，勿重複送出。");
           }
           const result = await createPackage.mutateAsync({
             ...prealertPayload(item, warehouseId),

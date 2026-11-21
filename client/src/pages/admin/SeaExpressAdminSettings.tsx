@@ -69,11 +69,13 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
               onChange={event => onChange({ ...rates, ratePerKg: event.target.value.trim() === "" ? NaN : Number(event.target.value) })} className="mt-1" />
           </div>
           <div>
-            <Label htmlFor="sea-express-minimum">專用海快入口整筆低消 (TWD)</Label>
-            <Input id="sea-express-minimum" type="number" min={0} value={rates.minimumCharge}
-              onChange={event => onChange({ ...rates, minimumCharge: event.target.value.trim() === "" ? NaN : Number(event.target.value) })} className="mt-1" />
+            <Label htmlFor="sea-express-minimum">整筆海快最低計費重量 (kg)</Label>
+            <Input id="sea-express-minimum" type="number" min={0} step="0.1" value={rates.minimumChargeableWeightKg ?? ""}
+              onChange={event => onChange({ ...rates, minimumChargeableWeightKg: event.target.value.trim() === "" ? NaN : Number(event.target.value) })} className="mt-1" />
+            {rates.minimumChargeableWeightKg === undefined && <p className="text-xs mt-1">目前沿用原最低運費 NT${rates.minimumCharge}；儲存公斤數後才切換。</p>}
+            <Button variant="outline" size="sm" disabled={busy} className="mt-2" onClick={() => onChange({ ...rates, minimumChargeableWeightKg: 5 })}>套用整筆5kg低消（不儲存）</Button>
           </div>
-          <p className="sm:col-span-2 text-xs text-muted-foreground">保留實際載入的單價與低消；品類入口沿用各品類公斤單價及原整筆低消，不會由此同步改價。規則草稿不更動單價或低消。</p>
+          <p className="sm:col-span-2 text-xs text-muted-foreground">低消只套整筆海快一次，以最低公斤數 × 共用每公斤單價換算，取代原最低金額；各外箱仍以實重與材積重取高計費。單價及其他費率不變。</p>
         </div>
         <SeaExpressRuleEditor idPrefix="sea-express-global" values={rates}
           onChange={rules => onChange({ ...rates, ...rules })} />
@@ -84,7 +86,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
           <p>3. 單一最後出貨包整包實重 ≤ {rates.maxPackedWeight}kg；超過拒絕海快出貨包，請拆包或聯絡客服，不套用家具超重費。</p>
           <p>4. 最後外箱材數 = 最後外箱長 × 寬 × 高 ÷ {rates.caiVolumeDivisor}；材與材積重 kg 分開。</p>
           <p>{seaExpressTransferBoardNotice(rates)}</p>
-          <p>5. 整筆低消、偏遠費與歷史快照沿用既有規則；此區規則僅適用明確選擇海快模式的品類，家具設定不變。</p>
+          <p>5. 整筆最低公斤數不逐箱重複收取；偏遠費另計，歷史費用不重新計算，家具設定不變。</p>
           <p>來源商品外箱體積不能加總冒充最後外箱。客戶估填只能作預估，正式結算須倉庫核對最後外箱及含外箱／包材的整包總實重。</p>
         </div>
       </>}

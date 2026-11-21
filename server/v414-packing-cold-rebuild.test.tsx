@@ -180,25 +180,25 @@ describe("V414 structured legacy kind-specific recovery", () => {
     setRows([row(original, 7, Date.now() - 1)]); const before = store.get(OPERATION_INDEX_KEY);
     expect(loadLegacyOperationIndex(7, "shipment_create")).toEqual({ state: "unresolved", reason: "expired", lookups: [original] });
     io.result.mockResolvedValue({ state: "unconfirmed" }); await mount(wizard());
-    expect(container.textContent).toContain("期限不是未送出證明"); await click("查看紀錄");
+    expect(container.textContent).toContain("仍無法確認是否已建立"); await click("查看紀錄");
     expect(io.result.mock.calls.every(args => JSON.stringify(args[0]) === JSON.stringify(original))).toBe(true);
     expect(store.get(OPERATION_INDEX_KEY)).toBe(before); expectNoWrites(); await assertReadOnly();
   });
   it.each(["{bad", "null", "[]", "{}", JSON.stringify({ entries: "bad" }), JSON.stringify({ entries: [row({ kind: "shipment_create", key: "bad" })] }), JSON.stringify({ entries: [row(original, 7, Date.now() + 2 * 86400000)] })])("malformed raw %s remains read-only with no guessed GET", async raw => {
     store.set(OPERATION_INDEX_KEY, raw); expect(loadLegacyOperationIndex(7, "shipment_create")).toMatchObject({ state: "unresolved", reason: "malformed" });
-    await mount(wizard()); expect(container.textContent).toContain("已保留唯讀鎖定"); expect(findButton("查看紀錄")).toBeUndefined(); expect(io.result).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(raw); await assertReadOnly();
+    await mount(wizard()); expect(container.textContent).toContain("目前先暫停再次建立"); expect(findButton("查看紀錄")).toBeUndefined(); expect(io.result).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(raw); await assertReadOnly();
     expect(elements().find(el => el.tagName === "FIELDSET")?.getAttribute("disabled")).not.toBeNull();
   });
   it("unreadable storage remains unresolved with no rewrite or new identity", async () => {
     setRows([row()]); const before = store.get(OPERATION_INDEX_KEY), write = vi.fn();
     vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("UNREADABLE"); }, setItem: write, removeItem: () => { throw new Error("NO_DELETE"); } });
     expect(loadLegacyOperationIndex(7, "shipment_create")).toEqual({ state: "unresolved", reason: "unreadable" });
-    await mount(wizard()); expect(container.textContent).toContain("已保留唯讀鎖定"); expect(io.result).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before); await assertReadOnly();
+    await mount(wizard()); expect(container.textContent).toContain("目前先暫停再次建立"); expect(io.result).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before); await assertReadOnly();
   });
   it("multiple keys preserve every identity rather than guessing newest", async () => {
     const other = { kind: "shipment_create", key: "isolated_second_create" }; setRows([row(), row(other)]); const before = store.get(OPERATION_INDEX_KEY);
     expect(loadLegacyOperationIndex(7, "shipment_create")).toEqual({ state: "unresolved", reason: "multiple", lookups: [original, other] });
-    await mount(wizard()); expect(container.textContent).toContain("多筆原操作"); expect(io.result).not.toHaveBeenCalled(); expect(findButton("查看紀錄")).toBeUndefined(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before); await assertReadOnly();
+    await mount(wizard()); expect(container.textContent).toContain("上次建立集運單的結果暫時無法確認"); expect(io.result).not.toHaveBeenCalled(); expect(findButton("查看紀錄")).toBeUndefined(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before); await assertReadOnly();
   });
   it("identical duplicated identity is not a newest-key ambiguity and StrictMode reads once", async () => {
     setRows([row(), row()]); expect(loadLegacyOperationIndex(7, "shipment_create")).toEqual({ state: "found", lookup: original });
@@ -228,7 +228,7 @@ describe("V414 durable preparation before actual Wizard create", () => {
       setItem: (key: string, value: string) => { wrote = true; if (failure === "throw") throw new Error("WRITE_FAILED"); if (failure !== "noop") store.set(key, value); }, removeItem: () => { throw new Error("NO_DELETE"); },
     });
     await act(async () => { await callback(); });
-    expect(container.textContent).toContain("尚未送出"); expect(container.textContent).toContain("未能保存並讀回確認"); expect(button("送出海快待核對申請").disabled).toBe(false); expect(findButton("查看紀錄")).toBeUndefined(); expect(io.result).not.toHaveBeenCalled(); expectNoWrites();
+    expect(container.textContent).toContain("尚未送出"); expect(container.textContent).toContain("本機無法保存查詢紀錄"); expect(button("送出海快待核對申請").disabled).toBe(false); expect(findButton("查看紀錄")).toBeUndefined(); expect(io.result).not.toHaveBeenCalled(); expectNoWrites();
     await click("上一步"); expect(elements().find(el => el.getAttribute("aria-label") === "集運收件人姓名")?.value).toBe("隔離收件人"); expect(io.success).not.toHaveBeenCalled();
   });
   it("manual local preparation retry retains the same key; readback precedes one POST", async () => {
@@ -257,18 +257,18 @@ describe("V414 durable preparation before actual Wizard create", () => {
     if (reason === "malformed") store.set(OPERATION_INDEX_KEY, "{bad");
     else if (reason === "multiple") setRows([row(), row({ ...original, key: "isolated_other_create" })]);
     else vi.stubGlobal("sessionStorage", { getItem: () => { throw new Error("UNREADABLE"); }, setItem: write, removeItem: () => { throw new Error("NO_DELETE"); } });
-    const before = store.get(OPERATION_INDEX_KEY); await click("送出海快待核對申請"); expectNoWrites(); expect(keyGeneration).not.toHaveBeenCalled(); expect(io.result).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before); expect(container.textContent).toContain("已保留唯讀鎖定"); expect(elements().find(el => el.tagName === "FIELDSET")?.getAttribute("disabled")).not.toBeNull();
+    const before = store.get(OPERATION_INDEX_KEY); await click("送出海快待核對申請"); expectNoWrites(); expect(keyGeneration).not.toHaveBeenCalled(); expect(io.result).not.toHaveBeenCalled(); expect(write).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before); expect(container.textContent).toContain("目前先暫停再次建立"); expect(elements().find(el => el.tagName === "FIELDSET")?.getAttribute("disabled")).not.toBeNull();
   });
   it("local not-sent retry with unreadable saved index keeps drafts but conservatively locks instead of POST", async () => {
     await ready(); await click("預覽費用"); let wrote = false;
     vi.stubGlobal("sessionStorage", { getItem: (key: string) => { if (wrote) throw new Error("READBACK_FAILED"); return store.get(key) ?? null; }, setItem: (key: string, value: string) => { wrote = true; store.set(key, value); }, removeItem: () => { throw new Error("NO_DELETE"); } });
     await click("送出海快待核對申請"); expect(container.textContent).toContain("尚未送出"); const before = store.get(OPERATION_INDEX_KEY); const keyGeneration = vi.spyOn(globalThis.crypto, "randomUUID");
-    await click("送出海快待核對申請"); expect(container.textContent).toContain("已保留唯讀鎖定"); expectNoWrites(); expect(io.result).not.toHaveBeenCalled(); expect(keyGeneration).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before);
+    await click("送出海快待核對申請"); expect(container.textContent).toContain("目前先暫停再次建立"); expectNoWrites(); expect(io.result).not.toHaveBeenCalled(); expect(keyGeneration).not.toHaveBeenCalled(); expect(store.get(OPERATION_INDEX_KEY)).toBe(before);
   });
   it("late A read cannot release B malformed cold lock or create success", async () => {
     const wait = deferred(); setRows([row()]); io.result.mockReturnValue(wait.promise); await mount(wizard());
     await act(async () => { await resetWebSession(8); }); store.set(OPERATION_INDEX_KEY, "{B-malformed"); await act(async () => { root.unmount(); }); root = createRoot(container as unknown as Element); await mount(wizard());
-    await act(async () => { wait.resolve(validReceipt); await Promise.resolve(); }); expect(store.get(OPERATION_INDEX_KEY)).toBe("{B-malformed"); expect(container.textContent).toContain("已保留唯讀鎖定"); expect(io.success).not.toHaveBeenCalled(); expectNoWrites();
+    await act(async () => { wait.resolve(validReceipt); await Promise.resolve(); }); expect(store.get(OPERATION_INDEX_KEY)).toBe("{B-malformed"); expect(container.textContent).toContain("目前先暫停再次建立"); expect(io.success).not.toHaveBeenCalled(); expectNoWrites();
   });
 });
 

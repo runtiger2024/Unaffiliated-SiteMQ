@@ -474,9 +474,7 @@ export function FulfillmentGroup({
         <DialogContent className="mall-theme max-h-[88dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>確認另計費用報價</DialogTitle>
-            <DialogDescription>
-              請完整查看客服說明。非零報價同意後仍需全額補款並核准，才會安排配送。
-            </DialogDescription>
+            <DialogDescription>請完整查看客服說明。若報價需另付費用，同意後仍須全額補款，並經核款通過後才會安排配送。</DialogDescription>
           </DialogHeader>
           {quote && (
             <>

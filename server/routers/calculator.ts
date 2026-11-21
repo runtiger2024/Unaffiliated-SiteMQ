@@ -198,6 +198,7 @@ function buildSeaExpressCalculation(items: SourceQuoteItem[], submittedUnits: Se
     totalFreight: hasPackedMeasurements ? totalFreight : null,
     totalDeliveryFee: hasPackedMeasurements ? totalDeliveryFee : null,
     minimumCharge,
+    ...(rates.seaExpress.minimumChargeableWeightKg === undefined ? {} : { minimumChargeableWeightKg: rates.seaExpress.minimumChargeableWeightKg }),
     applyMinimum: finalFreight !== null && finalFreight > totalFreight,
     finalFreight,
     // 新海快預估與正式結算共用海快低消，不套家具低消／超重／超長費。
@@ -493,6 +494,7 @@ export const calculatorRouter = router({
       minWeightForFreeDelivery: z.number().min(0),
       underweightDeliveryFee:   z.number().min(0),
       minimumCharge:            z.number().min(0),
+      minimumChargeableWeightKg: z.number().finite().min(0).optional(),
       maxPackedWeight:          z.number().positive().optional(),
       transferBoardThresholdCai: z.number().min(0).optional(),
       caiVolumeDivisor:         z.number().positive().optional(),
@@ -502,13 +504,13 @@ export const calculatorRouter = router({
       // Read current rates_config, merge seaExpress section, write back
       const setting = await getSettingByKey("rates_config");
       const current = normalizeRateConfig(setting?.value);
-      const updated = {
+      const updated = normalizeRateConfig({
         ...current,
         seaExpress: {
           ...current.seaExpress,
           ...input,
         },
-      };
+      });
       await upsertSetting("rates_config", updated, { category: "shipping" });
       return { success: true };
     }),

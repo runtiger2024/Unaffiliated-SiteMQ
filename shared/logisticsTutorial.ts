@@ -28,8 +28,8 @@ export const DEFAULT_LOGISTICS_TUTORIAL: LogisticsTutorial = {
   sections: [
     { id: "member", step: 1, title: "會員與收件格式", description: "會員編號不是物流編號。請保留各倉正式收件人及括號會員編號，再提供給賣家。", linkUrl: "", imageUrl: "" },
     { id: "service", step: 2, title: "必要服務說明", description: "請如實預報商品資料；費用以實際量測與打包核對為準，不以教學文字保證費用或到貨時間。", linkUrl: "", imageUrl: "" },
-    { id: "prealert", step: 3, title: "預報包裹", description: "只有後端確認的預報紀錄才代表預報成功。只開啟表單、填寫或上傳照片都不代表已送出；也可選擇稍後預報。", linkUrl: "", imageUrl: "" },
-    { id: "shipment", step: 4, title: "通知與集運", description: "到倉可集運後，仍需挑選並核對同倉與狀態；通知已讀不代表 LINE 已送達。原生 Push 尚未啟用。", linkUrl: "", imageUrl: "" },
+    { id: "prealert", step: 3, title: "預報包裹", description: "請在「我的包裹」確認有預報紀錄，才代表預報成功。只開啟表單、填寫資料或選擇照片，都不代表已送出；也可稍後再預報。", linkUrl: "", imageUrl: "" },
+    { id: "shipment", step: 4, title: "通知與集運", description: "包裹入倉並可集運後，仍需選擇同倉包裹並確認狀態；App 通知已讀不代表 LINE 已送達。手機推播尚未開放。", linkUrl: "", imageUrl: "" },
   ],
 };
 /** A missing setting uses V402 copy; corrupt/read-failed data must not become a fake empty success. */

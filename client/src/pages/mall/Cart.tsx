@@ -107,9 +107,9 @@ function CartScopedContent() {
   };
   const recovery = <Notice warning>
     {gate.message || "原購物車操作尚待核對；請勿修改或結帳。"}
-    {gate.pending && <Button variant="outline" disabled={checking||batchBusy} onClick={()=>void checkOriginal()}>核對原操作（只讀）</Button>}
+    {gate.pending && <Button variant="outline" disabled={checking||batchBusy} onClick={()=>void checkOriginal()}>查看上次購物車變更結果</Button>}
     <Button variant="outline" disabled={checking||batchBusy} onClick={()=>void readAndReview()}>重新讀取並人工確認</Button>
-    <Link href="/mall/orders">查看訂單紀錄（只讀離開）</Link>
+    <Link href="/mall/orders">查看訂單紀錄</Link>
   </Notice>;
   if (cart.isLoading || config.isLoading) return <Loading />;
   if (cart.error && !cart.data) return <ErrorState retry={() => void cart.refetch()} />;

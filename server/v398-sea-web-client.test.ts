@@ -209,7 +209,7 @@ describe("V398 real UI and dynamic Chinese text", () => {
     const html = renderToStaticMarkup(createElement(SeaExpressPackingFields, { id: "test", drafts: [measuredDraft(), measuredDraft({ id: 2 })], sources, categories, globalRules: DEFAULT_SEA_EXPRESS_RULES, ratePerKg: 55, categoryRoute: true, onChange: vi.fn() }));
     expect(html).toContain("最後外箱長 (cm)");
     expect(html).toContain("整包總實重 (kg)");
-    expect(html).toContain("包內來源商品分配");
+    expect(html).toContain("此箱內的商品件數");
     expect(html).toContain('for="test-1-weight"');
     expect(html).toContain('max="1"');
   });
@@ -307,19 +307,20 @@ describe("V398 actual PDF branch and snapshot guards", () => {
     await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: quote.quoteId });
     expect(state.pdfSave).toHaveBeenCalledWith("小跑豬報價單_398.pdf");
     expect(quote.calculationResult.allItemsData[0]).toMatchObject({ weight: 8, volumetricWeight: 36, chargeableWeight: 36, chargeableBasis: "volumetric_weight", ratePerKg: 52, freight: 1872, deliveryFee: 100 });
-    expect(texts()).toContain("90 × 60 × 60 ÷ 9000 ＝材積重 36 kg（不作家具材數進位）");
+    expect(texts()).toContain("90 × 60 × 60 ÷ 9000 ＝材積重 36 kg");
     expect(texts()).toContain("重量計費 NT$ 416／材積重計費 NT$ 1,872；每 kg NT$ 52");
-    expect(texts()).toContain("候選計費（不相加）");
+    expect(texts()).toContain("計費比較");
     expect(texts()).toContain("採用計費：材積重；採計 36 kg；本箱運費 NT$ 1,872；本箱派送 NT$ 100");
-    expect(texts()).toContain("含包材實重 < 10 kg，加 NT$ 100 一次；等於門檻不加。實重上限 30 kg。");
-    expect(texts()).toContain("超過 10 材，如有轉板費依實際帳單實報實銷，非固定必收，未計入試算。");
-    expect(texts()).toContain(REMOTE_DELIVERY_DISCLAIMER);
+    expect(texts()).toContain("含包材實重低於 10 kg，加 NT$ 100；實重上限 30 kg。");
+    expect(texts()).toContain("超過 10 材，如有轉板費依實際帳單實報實銷，非固定必收。");
+    expect(texts()).toContain('僅供預估，正式費用依實際核對結果。');
+    expect(texts()).not.toContain('附加費核對');
     expect(texts()).not.toContain("實重×0.5");
   });
   it("missing outer box PDF is explicitly unpriced rather than fabricated 0", async () => {
     const quote = await caller().calculateSea({ items: sources });
     await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: 399 });
-    expect(texts()).toContain("尚未完成終包量測時，不產生零元報價");
+    expect(texts()).toContain("請補齊打包後的外箱尺寸與重量");
     expect(texts()).toContain("預估合計：待確認"); expect(texts()).toContain("待打包核對，尚無已確認應付金額。"); expect(quote.calculationResult.finalTotal).toBeNull();
     expect(texts()).not.toContain("預估總運費：NT$0");
     expect(texts()).not.toContain("NT$ 0");
@@ -328,7 +329,8 @@ describe("V398 actual PDF branch and snapshot guards", () => {
   it("does not enter new branch for furniture PDF", async () => {
     await generateQuotePdf({ result: { allItemsData: [], finalTotal: 1234, initialSeaFreightCost: 1234, finalSeaFreightCost: 1234, remoteFee: 0 }, rules: {}, quoteId: 389 });
     expect(state.pdfSave).toHaveBeenCalledWith("小跑豬報價單_389.pdf");
-    expect(texts()).toContain("BBRO 小跑豬・運費試算報價單");
+    expect(texts()).toContain("小跑豬・運費試算報價單");
+    expect(texts()).not.toContain("BBRO");
     expect(state.pdfText.mock.calls.map(call => call[0])).toContain('運送方式');
     expect(state.pdfText.mock.calls.map(call => call[0])).toContain('海運家具');
     expect(texts()).toContain("預估合計：NT$ 1,234");
