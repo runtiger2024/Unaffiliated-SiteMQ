@@ -10,8 +10,11 @@
 import pg from 'pg';
 const { Pool } = pg;
 
-const OLD_DB_URL = 'postgresql://runpiggy_app_db_user:1xEnYH8WYQzTHjD2eVOTDI4h6mLY7k08@dpg-d5f687c9c44c73emc450-a.singapore-postgres.render.com/runpiggy_app_db';
-const NEW_DB_URL = 'postgresql://runpiggy_db_user:ZtTYM4C70He9M98NW54wpQepY5nKXSx6@dpg-d49c4uer433s73agtdmg-a.singapore-postgres.render.com/runpiggy_db';
+const OLD_DB_URL = process.env.MIGRATION_SOURCE_DATABASE_URL;
+const NEW_DB_URL = process.env.MIGRATION_TARGET_DATABASE_URL;
+if (!OLD_DB_URL || !NEW_DB_URL) {
+  throw new Error('Explicit MIGRATION_SOURCE_DATABASE_URL and MIGRATION_TARGET_DATABASE_URL are required.');
+}
 
 const oldPool = new Pool({ connectionString: OLD_DB_URL, ssl: { rejectUnauthorized: false } });
 const newPool = new Pool({ connectionString: NEW_DB_URL, ssl: { rejectUnauthorized: false } });

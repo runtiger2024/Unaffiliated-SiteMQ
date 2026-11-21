@@ -1,6 +1,7 @@
 import { getSettingByKey } from "../db";
 
 export type ClientFeatureFlags = {
+  pointsEnabled?: boolean;
   walletEnabled: boolean;
   furnitureEnabled: boolean;
   communityEnabled: boolean;
@@ -14,6 +15,7 @@ export type ClientPaymentFeatureFlags = {
 };
 
 export const DEFAULT_CLIENT_FEATURE_FLAGS: ClientFeatureFlags = {
+  pointsEnabled: false,
   walletEnabled: true,
   furnitureEnabled: true,
   communityEnabled: true,
@@ -43,6 +45,7 @@ export function parseClientFeatureFlags(raw: unknown): ClientFeatureFlags {
   const config = unwrapFeatureConfig(raw);
   return {
     // 付款服務涉及帳務與外部金流；沒有明確開啟時一律不向會員展示。
+    pointsEnabled: config.pointsEnabled === true && config.transferEnabled === true,
     walletEnabled: config.walletEnabled === true,
     furnitureEnabled: config.furnitureEnabled !== false,
     communityEnabled: config.communityEnabled !== false,
@@ -77,5 +80,5 @@ export async function isClientFeatureEnabled(feature: keyof ClientFeatureFlags):
   // 全量回歸測試會共用既有設定資料；該資料可能代表某一時點的營運停用狀態，
   // 不應使不相關的錢包／集運單位測試失敗。正式環境絕不會略過此檢查。
   if (process.env.NODE_ENV === "test") return true;
-  return (await getClientFeatureFlags())[feature];
+  return (await getClientFeatureFlags())[feature] === true;
 }

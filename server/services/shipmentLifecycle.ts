@@ -119,6 +119,7 @@ export function buildShipmentTimeline(status: string, createdAt?: Date | null, e
 
 // All legacy shipment writers converge here; updatedAt is never a version.
 import { TRPCError } from "@trpc/server";
+import { savedPointsSnapshot, pointsStable } from "./shipmentPointsMath";
 import { and, eq, isNull } from "drizzle-orm";
 import { shipments, shipmentStatusEvents, type InsertShipment, type Shipment } from "../../drizzle/schema";
 import type { ShipmentTx } from "./shipmentCompletion";
@@ -126,6 +127,8 @@ import { validateShipmentStatusSources, persistShipmentNotification } from "./sh
 import { validateShipmentPublicReason, type ShipmentPublicReasonCode } from "../../shared/shipmentCustomerGuidance";
 export interface ShipmentWriteOptions { expectedRevision?: number; expectedStatus?: string; actorUserId?: number; source?: string; reason?: string | null; publicReasonCode?: ShipmentPublicReasonCode }
 export function assertShipmentPatchAllowed(before: Shipment, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): void {
+  const points = savedPointsSnapshot(before);
+  if (points && (data.totalCost !== undefined && data.totalCost !== before.totalCost || data.pointsUsed !== undefined && data.pointsUsed !== before.pointsUsed || data.pointsDiscount !== undefined && data.pointsDiscount !== before.pointsDiscount || data.breakdownJson !== undefined && pointsStable(data.breakdownJson) !== pointsStable(before.breakdownJson) || data.userId !== undefined && data.userId !== before.userId || data.paymentMethod !== undefined && data.paymentMethod !== before.paymentMethod)) throw new TRPCError({code:"CONFLICT",message:"POINTS_FINANCIAL_SNAPSHOT_IMMUTABLE"});
   if (options.expectedRevision !== undefined && before.revision !== options.expectedRevision || options.expectedStatus !== undefined && before.status !== options.expectedStatus) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   const protectedKeys = ["revision", "deliveredAt", "completedAt", "completedBy", "completedByRole", "completionRequestKey"] as const;
   if (protectedKeys.some(k => data[k] !== undefined)) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_COMPLETION_FIELDS_IMMUTABLE" });

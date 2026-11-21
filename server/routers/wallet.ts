@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readAvailablePoints, readPointsLedger } from "../services/shipmentPoints";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
 import {
@@ -22,6 +23,8 @@ async function ensureWalletEnabled() {
 }
 
 export const walletRouter = router({
+  points: protectedProcedure.query(({ctx}) => readAvailablePoints(ctx.user.id)),
+  pointsLedger: protectedProcedure.input(z.object({page:z.number().int().min(1).default(1),limit:z.number().int().min(1).max(100).default(20)}).strict()).query(({ctx,input}) => readPointsLedger(ctx.user.id,input)),
   my: protectedProcedure.query(async ({ ctx }) => {
     const wallet = await getOrCreateWallet(ctx.user.id);
     return wallet;

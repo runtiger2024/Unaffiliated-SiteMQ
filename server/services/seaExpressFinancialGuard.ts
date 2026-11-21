@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { savedPointsSnapshot } from "./shipmentPointsMath";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { activityLogs, bankTransfers, invoices, packages, payments, shipmentStatusEvents, type BankTransfer, type Invoice, type Payment, type Shipment } from "../../drizzle/schema";
@@ -51,10 +52,11 @@ export async function lockSeaExpressFinancialContext(tx: ShipmentTx, shipmentId:
   authorize(shipment, actor);
   const settlement = assertSeaSettlementReady(shipment);
   if (!settlement) return error("SEA_SETTLEMENT_REQUIRED", "PRECONDITION_FAILED");
-  const amount = seaFinancialAmount(settlement.finalTotal);
+  const points = savedPointsSnapshot(shipment);
+  const amount = points ? points.netAmount : seaFinancialAmount(settlement.finalTotal);
   // V398 currently commits a zero-surcharge, no-points terminal measurement.
   // Never manufacture extra charge or wallet/points proof from arbitrary fields.
-  for (const value of [shipment.paymentSurcharge, shipment.pointsUsed, shipment.pointsDiscount]) if (seaFinancialAmount(value ?? "0") !== "0.00") error("SEA_NONCANONICAL_ADJUSTMENT", "PRECONDITION_FAILED");
+  for (const value of points ? [shipment.paymentSurcharge] : [shipment.paymentSurcharge, shipment.pointsUsed, shipment.pointsDiscount]) if (seaFinancialAmount(value ?? "0") !== "0.00") error("SEA_NONCANONICAL_ADJUSTMENT", "PRECONDITION_FAILED");
   if (shipment.transactionId !== null) error("SEA_WALLET_PATH_NOT_SUPPORTED", "PRECONDITION_FAILED");
   const paymentRows = await tx.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipment.id))).orderBy(asc(payments.id)).for("update");
   const invoiceRows = await tx.select().from(invoices).where(eq(invoices.shipmentId, shipment.id)).orderBy(asc(invoices.id)).for("update");

@@ -11,6 +11,7 @@ import {
 } from "../db";
 import { wallets, users } from "../../drizzle/schema";
 import { eq, sql } from "drizzle-orm";
+import { referralRewardConfig, displayedRewardPoints, newReferralRewardPoints } from "../services/referralRewardPoints";
 
 // Rate limited: 5 requests per minute per user for referral code usage
 const rateLimitedReferralProcedure = createRateLimitedProtectedProcedure("referral-useCode", 5, 60_000);
@@ -28,17 +29,13 @@ export const referralRouter = router({
   getConfig: publicProcedure.query(async () => {
     await requireReferralDb();
     const memberConfigSetting = await getSettingByKey("member_config");
-    let memberConfig: any = {};
-    if (memberConfigSetting?.value) {
-      const v = memberConfigSetting.value;
-      try { memberConfig = typeof v === "string" ? JSON.parse(v) : v; } catch {}
-    }
+    const memberConfig = referralRewardConfig(memberConfigSetting?.value);
     return {
-      enableReferral: memberConfig.enableReferral !== false,
-      referrerPoints: Number(memberConfig.referrerPoints) || 100,
-      refereePoints: Number(memberConfig.refereePoints) || 50,
-      pointsPerShipment: Number(memberConfig.pointsPerShipment) || 10,
-      maxMonthlyReferralPoints: Number(memberConfig.maxMonthlyReferralPoints) || 1000,
+      enableReferral: memberConfig.enableReferral === true,
+      referrerPoints: displayedRewardPoints(memberConfig.referrerPoints),
+      refereePoints: displayedRewardPoints(memberConfig.refereePoints),
+      pointsPerShipment: displayedRewardPoints(memberConfig.pointsPerShipment),
+      maxMonthlyReferralPoints: displayedRewardPoints(memberConfig.maxMonthlyReferralPoints),
     };
   }),
 
@@ -72,6 +69,15 @@ export const referralRouter = router({
   useCode: rateLimitedReferralProcedure
     .input(z.object({ code: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => {
+      // Dynamic admin configuration; fail closed before any referral/wallet write.
+      const memberConfigSetting = await getSettingByKey("member_config");
+      const memberConfig = referralRewardConfig(memberConfigSetting?.value);
+      if (memberConfig.enableReferral !== true) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "推薦功能尚未啟用" });
+      }
+      const rewardPoints = newReferralRewardPoints(memberConfig.referrerPoints);
+      const referredRewardPoints = newReferralRewardPoints(memberConfig.refereePoints);
+
       const user = await getUserById(ctx.user.id);
       if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "使用者不存在" });
       if (user.referrerId) throw new TRPCError({ code: "BAD_REQUEST", message: "您已經使用過推薦碼" });
@@ -93,67 +99,49 @@ export const referralRouter = router({
       if (!referrer) throw new TRPCError({ code: "NOT_FOUND", message: "推薦碼不存在，請確認會員編號是否正確" });
       if (referrer.id === ctx.user.id) throw new TRPCError({ code: "BAD_REQUEST", message: "不能使用自己的推薦碼" });
 
-      // 取得推薦獎勵設定（從 member_config JSON 讀取，與管理後台設定一致）
-      const memberConfigSetting = await getSettingByKey("member_config");
-      let memberConfig: any = {};
-      if (memberConfigSetting?.value) {
-        const v = memberConfigSetting.value;
-        try { memberConfig = typeof v === "string" ? JSON.parse(v) : v; } catch {}
-      }
-      // 推薦者獎勵積分（預設 100）
-      const rewardPoints = Number(memberConfig.referrerPoints) || 100;
-      // 被推薦者獎勵積分（預設 50）
-      const referredRewardPoints = Number(memberConfig.refereePoints) || 50;
-
       // 更新被推薦者的 referrerId
       await updateUserProfile(ctx.user.id, { referrerId: referrer.id });
 
-      // 建立推薦獎勵記錄 - 推薦者
-      await createReferralReward({
-        referrerId: referrer.id,
-        referredId: ctx.user.id,
-        rewardType: "signup",
-        points: String(rewardPoints),
-        status: "credited",
-      });
+      // Zero-point configuration binds the code but never creates a fake reward.
+      if (rewardPoints > 0) {
+        await createReferralReward({
+          referrerId: referrer.id,
+          referredId: ctx.user.id,
+          rewardType: "signup",
+          points: String(rewardPoints),
+          status: "credited",
+        });
+        const referrerWallet = await getOrCreateWallet(referrer.id);
+        await atomicAddPoints(referrerWallet.id, String(rewardPoints));
+        await createTransaction({
+          walletId: referrerWallet.id,
+          type: "POINTS_EARN",
+          amount: "0",
+          pointsChange: rewardPoints,
+          description: `推薦好友獎勵 (${user.name || "新用戶"} - ${user.memberNo || ""})`,
+          status: "COMPLETED",
+        });
+      }
 
-      // 推薦者加積分（原子操作，防止並發 Race Condition）
-      const referrerWallet = await getOrCreateWallet(referrer.id);
-      const referrerPointsBefore = referrerWallet.points;
-      await atomicAddPoints(referrerWallet.id, String(rewardPoints));
-      const newReferrerPoints = String(Number(referrerPointsBefore) + rewardPoints);
-      await createTransaction({
-        walletId: referrerWallet.id,
-        type: "POINTS_EARN",
-        amount: String(rewardPoints),
-        balanceBefore: referrerPointsBefore,
-        balanceAfter: newReferrerPoints,
-        description: `推薦好友獎勵 (${user.name || "新用戶"} - ${user.memberNo || ""})`,
-        status: "COMPLETED",
-      });
-
-      // 被推薦者加積分
-      await createReferralReward({
-        referrerId: referrer.id,
-        referredId: ctx.user.id,
-        rewardType: "signup",
-        points: String(referredRewardPoints),
-        status: "credited",
-      });
-
-      const referredWallet = await getOrCreateWallet(ctx.user.id);
-      const referredPointsBefore = referredWallet.points;
-      await atomicAddPoints(referredWallet.id, String(referredRewardPoints));
-      const newReferredPoints = String(Number(referredPointsBefore) + referredRewardPoints);
-      await createTransaction({
-        walletId: referredWallet.id,
-        type: "POINTS_EARN",
-        amount: String(referredRewardPoints),
-        balanceBefore: referredPointsBefore,
-        balanceAfter: newReferredPoints,
-        description: `新用戶推薦碼獎勵 (推薦人: ${referrer.name || ""} - ${referrer.memberNo || ""})`,
-        status: "COMPLETED",
-      });
+      if (referredRewardPoints > 0) {
+        await createReferralReward({
+          referrerId: referrer.id,
+          referredId: ctx.user.id,
+          rewardType: "signup",
+          points: String(referredRewardPoints),
+          status: "credited",
+        });
+        const referredWallet = await getOrCreateWallet(ctx.user.id);
+        await atomicAddPoints(referredWallet.id, String(referredRewardPoints));
+        await createTransaction({
+          walletId: referredWallet.id,
+          type: "POINTS_EARN",
+          amount: "0",
+          pointsChange: referredRewardPoints,
+          description: `新用戶推薦碼獎勵 (推薦人: ${referrer.name || ""} - ${referrer.memberNo || ""})`,
+          status: "COMPLETED",
+        });
+      }
 
       return {
         success: true,

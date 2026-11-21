@@ -1,7 +1,10 @@
 import { TRPCError } from "@trpc/server";
+import { decimalUnits, unitsDecimal } from "../../shared/mallV397Pricing";
+import { hasExternalPaymentEvidence } from "./v414ProofEligibility";
+import { exactPoints, assertPointsRealSafe, savedPointsSnapshot } from "./shipmentPointsMath";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
-import { activityLogs, adminRoleAssignments, adminRoles, bankTransfers, invoices, packages, payments, paymentProofEvents, shipmentStatusEvents, shipments, users, wallets, type Shipment } from "../../drizzle/schema";
-import { withTransaction, getOrCreateWallet, createTransaction } from "../db";
+import { activityLogs, adminRoleAssignments, adminRoles, bankTransfers, invoices, packages, payments, paymentProofEvents, shipmentStatusEvents, shipments, transactions, users, wallets, type Shipment } from "../../drizzle/schema";
+import { withTransaction, getOrCreateWallet } from "../db";
 import { ENV } from "../_core/env";
 import { cancellationBlockReason, updateShipmentLocked } from "./shipmentLifecycle";
 import type { ShipmentTx } from "./shipmentCompletion";
@@ -9,7 +12,7 @@ import { lockPackageSourceParents, assertLockedPackageSource } from "./packageSo
 
 // Actor and scope are server-owned; never accepted from a cancellation DTO.
 export type CancellationActor = { role: "MEMBER" | "STAFF"; id: number };
-export type CancellationRequest = { ids: number[]; reason?: string; publicReasonCode?: "CUSTOMER_REQUEST_CANCEL"; source: "customer_cancel" | "customer_batch_cancel" | "admin_batch_cancel"; single?: boolean };
+export type CancellationRequest = { ids: number[]; reason?: string; publicReasonCode?: "CUSTOMER_REQUEST_CANCEL" | "REVIEW_RETURNED"; source: "customer_cancel" | "customer_batch_cancel" | "admin_batch_cancel" | "admin_single_cancel" | "admin_return"; single?: boolean; finalStatus?: "CANCELLED" | "RETURNED"; expectedRevision?: number };
 export type CancellationResult = { cancelled: number[]; skipped: Array<{ id: number; code: string; reason: string }> };
 const blockedPayment = "集運單付款已完成或正在核款，無法直接取消，請等待審核結果或聯絡客服";
 const blockedDispatch = "付款或開票已送出或結果尚未確認，無法直接取消，請聯絡客服核對";
@@ -34,14 +37,14 @@ async function lockedBlock(tx: ShipmentTx, row: Shipment): Promise<string | null
   const invoiceRows = await tx.select().from(invoices).where(eq(invoices.shipmentId, row.id)).orderBy(asc(invoices.id)).for("update");
   const ids = paymentRows.map(payment => payment.id);
   const transfers = ids.length ? await tx.select().from(bankTransfers).where(inArray(bankTransfers.paymentId, ids)).orderBy(asc(bankTransfers.id)).for("update") : [];
-  const intents = await tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId, row.id), eq(shipmentStatusEvents.action, "SEA_FINANCIAL_INTENT"))).orderBy(asc(shipmentStatusEvents.id)).for("update");
+  const intents = await tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId, row.id), or(eq(shipmentStatusEvents.action, "SEA_FINANCIAL_INTENT"), sql`${shipmentStatusEvents.dedupeKey} LIKE 'sea_fin_%'`))).orderBy(asc(shipmentStatusEvents.id)).for("update");
   const transferIds = transfers.map(transfer => transfer.id);
   const proofRows = await tx.select().from(paymentProofEvents).where(or(eq(paymentProofEvents.shipmentId, row.id), ...(transferIds.length ? [inArray(paymentProofEvents.bankTransferId, transferIds)] : []))).orderBy(asc(paymentProofEvents.id)).for("update");
   if (paymentRows.some(payment => payment.userId !== row.userId || payment.paymentDate || payment.refundAmount || !["pending", "failed", "expired"].includes(payment.status)) || proofRows.some(event => event.eventType === "APPROVED")) return blockedPayment;
   if (invoiceRows.some(invoice => invoice.invoiceNumber || invoice.status !== "error")) return "集運單已開立發票或正在開票，無法直接取消，請聯絡客服";
   if (transfers.some(transfer => transfer.userId !== row.userId || !["pending", "reviewing", "rejected"].includes(transfer.status))) return blockedPayment;
   // Provider payment links can still settle after a local cancellation. Do not cancel an active or uncertain external intent.
-  if (paymentRows.some(payment => payment.status === "pending" && payment.paymentMethod !== "transfer") || intents.some(event => !event.metadata || (event.metadata as { state?: string }).state !== "NOT_SENT")) return blockedDispatch;
+  if (paymentRows.some(payment => payment.status === "pending" && (payment.paymentMethod !== "transfer" || hasExternalPaymentEvidence(payment))) || intents.some(event => !event.metadata || (event.metadata as { state?: string }).state !== "NOT_SENT")) return blockedDispatch;
   return null;
 }
 
@@ -65,6 +68,8 @@ export async function cancelShipments(request: CancellationRequest, actor: Cance
     for (const row of locked) {
       if (actor.role === "MEMBER" && row.userId !== actor.id) continue;
       if (scope && (row.warehouseId === null || !scope.has(row.warehouseId))) { skip(row.id, "FORBIDDEN", "此集運單不在您的倉庫範圍"); continue; }
+      if (request.expectedRevision !== undefined && request.expectedRevision !== row.revision) throw new TRPCError({code:"CONFLICT",message:"REVISION_CONFLICT"});
+      if (request.finalStatus === "RETURNED" && !["AWAITING_REVIEW","PENDING"].includes(row.status)) { skip(row.id,"CANCEL_BLOCKED","此狀態的集運單無法退回"); continue; }
       const reason = await lockedBlock(tx, row);
       if (reason) { skip(row.id, "CANCEL_BLOCKED", reason); continue; }
       const discovered = await tx.select().from(packages).where(eq(packages.shipmentId, row.id)).orderBy(asc(packages.id));
@@ -79,16 +84,20 @@ export async function cancelShipments(request: CancellationRequest, actor: Cance
     for (const id of ids) if (!locked.some(row => row.id === id && (actor.role === "STAFF" || row.userId === actor.id))) skip(id, "NOT_FOUND", request.single ? "集運單不存在" : "找不到可取消的集運單");
     // Validate the entire batch before any local mutation. Lock/update in deterministic ID order.
     for (const { row, parcels } of eligible) {
-      await updateShipmentLocked(tx, row.id, { status: "CANCELLED", ...(actor.role === "STAFF" ? { adminNote: `取消原因: ${request.reason!.trim()}` } : {}) }, { expectedRevision: row.revision, expectedStatus: row.status, actorUserId: actor.id, source: request.source, ...(request.publicReasonCode ? { publicReasonCode: request.publicReasonCode } : {}) });
+      await updateShipmentLocked(tx, row.id, { status: request.finalStatus ?? "CANCELLED", ...(request.finalStatus === "RETURNED" ? {returnReason:request.reason!.trim()} : {}), ...(actor.role === "STAFF" ? { adminNote: `取消原因: ${request.reason!.trim()}` } : {}) }, { expectedRevision: row.revision, expectedStatus: row.status, actorUserId: actor.id, source: request.source, ...(request.publicReasonCode ? { publicReasonCode: request.publicReasonCode } : {}) });
       const released = await tx.update(packages).set({ shipmentId: null, status: "RECEIVED", updatedAt: new Date() }).where(and(inArray(packages.id, parcels.map(parcel => parcel.id)), eq(packages.shipmentId, row.id), eq(packages.userId, row.userId))).returning({ id: packages.id });
       if (released.length !== parcels.length) throw new TRPCError({ code: "CONFLICT", message: "包裹綁定已變動，取消未完成" });
-      const points = Number(row.pointsUsed ?? 0);
+      savedPointsSnapshot(row);
+      const pointsString = exactPoints(row.pointsUsed ?? "0");
+      assertPointsRealSafe(pointsString);
+      const points = Number(pointsString);
       if (!Number.isFinite(points) || points < 0) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });
       if (points > 0) {
         const wallet = await getOrCreateWallet(row.userId, tx);
-        const [credited] = await tx.update(wallets).set({ points: sql`${wallets.points} + ${String(points)}`, updatedAt: new Date() }).where(eq(wallets.id, wallet.id)).returning({ id: wallets.id });
-        if (!credited) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });
-        await createTransaction({ walletId: wallet.id, type: "POINTS_EARN", amount: 0, pointsChange: points, description: `取消集運單退還積分: ${row.shipmentNo}`, relatedType: "shipment", relatedId: row.id, status: "COMPLETED" }, tx);
+        const [credited] = await tx.update(wallets).set({ points: sql`${wallets.points} + ${pointsString}`, updatedAt: new Date() }).where(eq(wallets.id, wallet.id)).returning();
+        if (!credited || exactPoints(credited.points) !== unitsDecimal(decimalUnits(wallet.points,2,10)+decimalUnits(pointsString,2,10),2) || credited.balance !== wallet.balance) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });
+        const ledger = await tx.insert(transactions).values({ walletId: wallet.id, type: "POINTS_EARN", amount: 0, pointsChange: points, description: `取消集運單退還積分: ${row.shipmentNo}`, relatedType: "shipment", relatedId: row.id, status: "COMPLETED" }).returning();
+        if (ledger.length !== 1 || ledger[0].pointsChange !== points || ledger[0].amount !== 0) throw new TRPCError({code:"CONFLICT",message:"積分退回紀錄保存失敗"});
       }
       result.cancelled.push(row.id);
     }

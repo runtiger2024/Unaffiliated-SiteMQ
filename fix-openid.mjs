@@ -6,8 +6,12 @@
 import pg from 'pg';
 const { Pool } = pg;
 
+if (!process.env.DATABASE_URL) {
+  throw new Error('DATABASE_URL is required; no default database connection is permitted.');
+}
+
 const pool = new Pool({
-  connectionString: 'postgresql://runpiggy_db_user:ZtTYM4C70He9M98NW54wpQepY5nKXSx6@dpg-d49c4uer433s73agtdmg-a.singapore-postgres.render.com/runpiggy_db',
+  connectionString: process.env.DATABASE_URL,
   ssl: { rejectUnauthorized: false }
 });
 

@@ -1,0 +1,35 @@
+import { beforeEach,describe,it,expect,vi } from "vitest";
+import { TRPCError } from "@trpc/server";
+const h=vi.hoisted(()=>({preview:vi.fn(),save:vi.fn(),read:vi.fn(),points:vi.fn(),ledger:vi.fn(),verify:vi.fn(),lookup:vi.fn(),cookie:vi.fn(),caller:vi.fn(),walletCaller:vi.fn(),db:vi.fn()}));
+vi.mock("./_core/appJwt",()=>({verifyAppAccessToken:h.verify}));
+vi.mock("./_core/sdk",()=>({sdk:{authenticateRequest:h.cookie}}));
+vi.mock("./db",()=>({getUserByOpenId:h.lookup,appProfileStore:{},getSettingByKey:h.db,createPackage:h.db,deleteUserById:h.db,getAdminUsersWithLine:h.db,getOrCreateWallet:h.db,getShipmentByAppRequestKey:h.db,listInvoices:h.db,listPackagesByUser:h.db,listPayments:h.db,listShipmentsByUser:h.db,listTransactions:h.db}));
+vi.mock("./routers/shipments",()=>({shipmentsRouter:{createCaller:h.caller}}));
+vi.mock("./routers/wallet",()=>({walletRouter:{createCaller:h.walletCaller}}));
+vi.mock("./routers/packages",()=>({packagesRouter:{}}));
+vi.mock("./routers/recipients",()=>({recipientsRouter:{}}));
+vi.mock("./routers/notifications",()=>({notificationsRouter:{}}));
+vi.mock("./routers/onboarding",()=>({onboardingRouter:{}}));
+vi.mock("./routers/operationResults",()=>({operationResultsRouter:{}}));
+vi.mock("./linePush",()=>({sendLinePush:vi.fn(()=>{throw Error("PROVIDER_FORBIDDEN");})}));
+vi.mock("./storage",()=>({storagePut:vi.fn(()=>{throw Error("UPLOAD_FORBIDDEN");})}));
+vi.mock("./services/clientFeatureFlags",()=>({getClientFeatureFlags:h.db,getClientPaymentFeatureFlags:h.db}));
+vi.mock("./services/v402CentralProof",()=>({v402CentralProofBodySchema:{},submitV402CentralProof:h.db}));
+import { appApiRouter } from "./appApiRoute";
+const actor={id:10,openId:"synthetic_rest_points",isActive:true};
+function handler(path:string,method:string){const layer=(appApiRouter as any).stack.find((l:any)=>l.route?.path===path&&l.route.methods[method]);if(!layer)throw Error("MISSING_REAL_ROUTE");return layer.route.stack[0].handle;}
+function response(){return {statusCode:200,body:null as any,status(n:number){this.statusCode=n;return this;},json(v:any){this.body=v;return this;}};}
+function req(body:any={},query:any={}){return {params:{id:"1"},body,query,headers:{"idempotency-key":"points_original_key"},appUser:actor};}
+beforeEach(()=>{vi.resetAllMocks();h.db.mockImplementation(()=>{throw Error("UNRELATED_DB_FORBIDDEN");});h.caller.mockReturnValue({pointsPreview:h.preview,savePoints:h.save,pointsReadback:h.read});h.walletCaller.mockReturnValue({points:h.points,pointsLedger:h.ledger});});
+describe("0.2.1 actual REST points bridge",()=>{
+ it("preview parses exact point string, owner comes only from context",async()=>{h.preview.mockResolvedValue({netAmount:"440.00"});const res=response();await handler("/api/v1/shipments/:id/points/preview","post")(req({usePoints:"100"}),res);expect(h.preview).toHaveBeenCalledWith({shipmentId:1,usePoints:"100.00"});expect(h.caller.mock.calls[0][0].user).toBe(actor);expect(res.body).toEqual({data:{netAmount:"440.00"},error:null,meta:{}});});
+ it("save carries original Idempotency-Key plus revision and fingerprint exactly",async()=>{const body={usePoints:"100.00",expectedRevision:2,confirmationToken:"a".repeat(64)};h.save.mockResolvedValue({operationKey:"points_original_key",replayed:false});const res=response();await handler("/api/v1/shipments/:id/points","post")(req(body),res);expect(h.save).toHaveBeenCalledWith({...body,shipmentId:1,operationKey:"points_original_key"});expect(res.body.meta.idempotencyKey).toBe("points_original_key");});
+ it.each(["100.99","0.99"])("fractional preview %s retains original intent for integer calculator",async usePoints=>{h.preview.mockResolvedValue({usePoints,pointsUsed:usePoints==="0.99"?"0.00":"100.00"});const res=response();await handler("/api/v1/shipments/:id/points/preview","post")(req({usePoints}),res);expect(res.statusCode).toBe(200);expect(h.preview).toHaveBeenCalledWith({shipmentId:1,usePoints});});
+ it("fractional save carries complete intent and original key unchanged",async()=>{const body={usePoints:"100.99",expectedRevision:2,confirmationToken:"a".repeat(64)};h.save.mockResolvedValue({pointsUsed:"100.00",operationKey:"points_original_key"});const res=response();await handler("/api/v1/shipments/:id/points","post")(req(body),res);expect(h.save).toHaveBeenCalledWith({...body,shipmentId:1,operationKey:"points_original_key"});});
+ it.each([{usePoints:100},{usePoints:"1.001"},{usePoints:"10",actorId:999}])("invalid preview %j rejects before service",async body=>{const res=response();await handler("/api/v1/shipments/:id/points/preview","post")(req(body),res);expect(res.statusCode).toBe(400);expect(h.preview).not.toHaveBeenCalled();});
+ it("missing save key refuses and does not invent operation identity",async()=>{const res=response(),request=req({usePoints:"10",expectedRevision:2,confirmationToken:"a".repeat(64)});request.headers={} as any;await handler("/api/v1/shipments/:id/points","post")(request,res);expect(res.statusCode).toBe(400);expect(h.save).not.toHaveBeenCalled();});
+ it("unknown is opaque and GET原key never redispatches save",async()=>{h.save.mockRejectedValue(Error("synthetic unknown"));const res=response();await handler("/api/v1/shipments/:id/points","post")(req({usePoints:"10",expectedRevision:2,confirmationToken:"a".repeat(64)}),res);expect(res.statusCode).toBe(500);h.save.mockClear();h.read.mockResolvedValue({outcome:"NOT_FOUND",result:null});const read=response();await handler("/api/v1/shipments/:id/points","get")(req({}, {key:"points_original_key"}),read);expect(h.read).toHaveBeenCalledWith({shipmentId:1,key:"points_original_key"});expect(h.save).not.toHaveBeenCalled();expect(read.body.data.outcome).toBe("NOT_FOUND");});
+ it("CONFLICT keeps 409 and does not retry or change key",async()=>{h.save.mockRejectedValue(new TRPCError({code:"CONFLICT",message:"POINTS_RECONFIRM_REQUIRED"}));const res=response();await handler("/api/v1/shipments/:id/points","post")(req({usePoints:"10",expectedRevision:2,confirmationToken:"a".repeat(64)}),res);expect(res.statusCode).toBe(409);expect(h.save).toHaveBeenCalledTimes(1);});
+ it("balance and ledger use points-only caller no getOrCreateWallet",async()=>{h.points.mockResolvedValue({availablePoints:null,walletExists:false});h.ledger.mockResolvedValue({data:[],total:0});await handler("/api/v1/points","get")(req(),response());await handler("/api/v1/points/ledger","get")(req({}, {page:"1",limit:"20"}),response());expect(h.points).toHaveBeenCalledOnce();expect(h.ledger).toHaveBeenCalledWith({page:1,limit:20});expect(h.db).not.toHaveBeenCalled();});
+ it("real api/v1 auth middleware rejects invalid bearer before any points service",async()=>{h.verify.mockResolvedValue(null);const auth=(appApiRouter as any).stack.find((l:any)=>!l.route&&l.name==="<anonymous>").handle;const res=response(),next=vi.fn();await auth({headers:{authorization:"Bearer SYNTHETIC_INVALID"}},res,next);expect(res.statusCode).toBe(401);expect(next).not.toHaveBeenCalled();expect(h.caller).not.toHaveBeenCalled();});
+});

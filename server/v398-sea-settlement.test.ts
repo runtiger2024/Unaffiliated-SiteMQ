@@ -48,7 +48,9 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded SQL fake for these actual helpers only, rollback-copy and serialized row locks.
  * A fluent adapter is cast only at the mock boundary; unsupported SQL/tables fail closed. */
 class MemoryTx {
-  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], payment_proof_events: [], system_settings: [], bank_transfers: [] };
+  // 0.2.1 preview now SELECTs a wallet; absent row stays unknown, never a
+  // getOrCreateWallet success stub. Only this actual table is newly modeled.
+  rows: Record<string, Row[]> = { packages: [], shipments: [], warehouses: [{ id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "測試", isActive: true }], shipment_boxes: [], shipment_status_events: [], payments: [], invoices: [], activity_logs: [], payment_proof_events: [], system_settings: [], bank_transfers: [], wallets: [] };
   calls: string[] = [];
   active = false;
   failAt: string | null = null;
@@ -176,6 +178,25 @@ describe("V398 actual shipment preview/create and trusted warehouse final packin
     const result = await caller().shipments.preview({ packageIds: [1, 2], warehouseId: 1, deliveryLocationRate: 1800, remoteSelection: rbfRemoteSelection(1800) });
     expect(result).toMatchObject({ totalCost: null, totalCbm: null, totalActualWeight: null, totalVolumetricCai: null, requiresFinalPackingMeasurement: true, measurementStatus: "packing_required" });
     expect(result.breakdown.packages).toHaveLength(2); expect(memory.rows.shipments).toHaveLength(0); assertNoProviderOrDebit();
+  });
+  it("preview missing wallet/config remains unknown and does not create wallet", async () => {
+    const result = await caller().shipments.preview({ packageIds:[1,2] });
+    expect(result).toMatchObject({availablePoints:null,pointsEnabled:false});
+    expect(mocks.db.getOrCreateWallet).not.toHaveBeenCalled();
+    expect(memory.rows.wallets).toEqual([]); expect(memory.calls).toContain("read:wallets"); assertNoProviderOrDebit();
+  });
+  it("preview uses only own persisted points, never cash balance or old wallet stub", async () => {
+    memory.rows.wallets.push({id:1,userId:99,points:"999.00",balance:"88888"},{id:2,userId:10,points:"123.00",balance:"77777"});
+    const before=structuredClone(memory.rows);
+    const result=await caller().shipments.preview({packageIds:[1,2]});
+    expect(result.availablePoints).toBe("123.00");expect(result.pointsEnabled).toBe(false);
+    expect(memory.rows).toEqual(before);expect(mocks.db.getOrCreateWallet).not.toHaveBeenCalled();assertNoProviderOrDebit();
+  });
+  it("preview invalid own points fails closed rather than fabricating zero", async () => {
+    memory.rows.wallets.push({id:1,userId:10,points:"invalid",balance:"77777"});
+    const before=structuredClone(memory.rows);
+    await expect(caller().shipments.preview({packageIds:[1,2]})).rejects.toMatchObject({code:"PRECONDITION_FAILED",message:"POINTS_DECIMAL_INVALID"});
+    expect(memory.rows).toEqual(before);expect(mocks.db.getOrCreateWallet).not.toHaveBeenCalled();assertNoProviderOrDebit();
   });
   it("create commits pending draft and source-only manifest without payment/debit/invoice", async () => {
     expect(await draft()).toMatchObject({ id: 1, totalCost: null, requiresFinalPackingMeasurement: true });

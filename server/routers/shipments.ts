@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { pointsPreviewSchema, pointsSaveSchema, pointsReadbackSchema } from "../../shared/shipmentPoints";
+import { previewShipmentPoints, saveShipmentPoints, readShipmentPoints, readAvailablePoints, readPointsSettings } from "../services/shipmentPoints";
 import { billingSelectionState } from "../../shared/billingModeConflict";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
@@ -23,7 +25,7 @@ import { buildShipmentBoxManifest } from "../services/shipmentNumber";
 import { buildShipmentTimeline, cancellationBlockReason, SHIPMENT_STATUS_LABELS, SHIPMENT_STATUS_MESSAGES } from "../services/shipmentLifecycle";
 import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse, type WarehouseDb } from "../services/warehouses";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
-import { packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
+import { payments as paymentTable, packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
 import { eq, and, count } from "drizzle-orm";
 import { database } from "../services/mallCore";
 import { shipmentListQuerySchema, shipmentListOrderBy } from "../services/shipmentListQuery";
@@ -261,6 +263,9 @@ function calculateShipmentCost(
 }
 
 export const shipmentsRouter = router({
+  pointsPreview: protectedProcedure.input(pointsPreviewSchema).mutation(({ctx,input}) => previewShipmentPoints(input,ctx.user.id)),
+  savePoints: protectedProcedure.input(pointsSaveSchema).mutation(({ctx,input}) => saveShipmentPoints(input,ctx.user.id)),
+  pointsReadback: protectedProcedure.input(pointsReadbackSchema).query(({ctx,input}) => readShipmentPoints(input,ctx.user.id)),
   confirmComplete: protectedProcedure.input(shipmentCompletionInputSchema)
     .mutation(({ ctx, input }) => confirmShipmentComplete(input, { id: ctx.user.id, role: "MEMBER" })),
   completionInfo: protectedProcedure.input(z.object({ shipmentId: z.number().int().positive() }).strict())
@@ -390,13 +395,10 @@ export const shipmentsRouter = router({
         }
       } catch { /* fallback */ }
 
-      // Get points info
-      const wallet = await getOrCreateWallet(ctx.user.id);
-      const availablePoints = parseFloat(wallet.points as string) || 0;
-
-      // Get reward config for points redemption
-      const rewardSetting = await getSettingByKey("reward_config");
-      const rewardConfig = parseSetting(rewardSetting?.value, { points_to_cash_rate: 1, max_redeem_percent: 0.5 });
+      // Pure points read; missing config/independent gate stays unavailable, not guessed.
+      const pointsBalance = await readAvailablePoints(ctx.user.id);
+      let pointsConfig: {pointsToCashRate:string;maxRedeemPercent:string}|null = null;
+      try { pointsConfig = (await readPointsSettings(await database())).config; } catch { /* fail closed for points only, preserve shipment preview */ }
 
       // Resolve selected additional service items with prices
       let additionalServiceItems: Array<{ id: string; name: string; price: number }> = [];
@@ -424,9 +426,10 @@ export const shipmentsRouter = router({
         userLevel: userLevelCode,
         userLevelName,
         discountRate,
-        availablePoints,
-        pointsToCashRate: rewardConfig.points_to_cash_rate || 1,
-        maxRedeemPercent: rewardConfig.max_redeem_percent || 0.5,
+        availablePoints: pointsBalance.availablePoints,
+        pointsEnabled: pointsConfig !== null,
+        pointsToCashRate: pointsConfig?.pointsToCashRate ?? null,
+        maxRedeemPercent: pointsConfig?.maxRedeemPercent ?? null,
         packageCount: validPkgs.length,
         additionalServiceItems,
         ecpayFeeRate: ecpayFeeRatePreview,
@@ -464,6 +467,7 @@ export const shipmentsRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, expectedRemoteRevision, remoteSelection, ...shipmentData } = input;
+      if (usePoints > 0) throw new TRPCError({code:"PRECONDITION_FAILED",message:"請先建立並核定費用，再使用已核價積分選點流程"});
       let companyInvoice: { taxId: string; invoiceTitle: string };
       try {
         companyInvoice = normalizeCompanyInvoiceDetails({ taxId, invoiceTitle });
@@ -479,7 +483,7 @@ export const shipmentsRouter = router({
       const isNewebpay = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(paymentMethod);
       const isSinopac = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod);
       const paymentFeatures = await getClientPaymentFeatureFlags();
-      if ((isWalletPay || usePoints > 0) && !paymentFeatures.walletEnabled) {
+      if (isWalletPay && !paymentFeatures.walletEnabled) {
         throw new TRPCError({ code: "FORBIDDEN", message: "錢包功能目前暫停使用，無法使用錢包餘額或積分折抵" });
       }
       if ((isEcpay && !paymentFeatures.ecpayEnabled) || (isNewebpay && !paymentFeatures.newebpayEnabled) || (isSinopac && !paymentFeatures.sinopacEnabled)) {
@@ -567,17 +571,6 @@ export const shipmentsRouter = router({
       // 3. Points redemption
       let pointsDiscount = 0;
       let pointsToDeduct = 0;
-      if (usePoints > 0) {
-        const rewardSetting = await getSettingByKey("reward_config");
-        const config = parseSetting(rewardSetting?.value, { points_to_cash_rate: 1, max_redeem_percent: 0.5 });
-        const wallet = await getOrCreateWallet(userId);
-        const availablePoints = parseFloat(wallet.points as string) || 0;
-        const maxCash = calcResult.totalCost * (config.max_redeem_percent || 0.5);
-        const pointsValue = usePoints * (config.points_to_cash_rate || 1);
-        const actualCash = Math.min(pointsValue, availablePoints * (config.points_to_cash_rate || 1), maxCash);
-        pointsDiscount = Math.floor(actualCash);
-        pointsToDeduct = pointsDiscount / (config.points_to_cash_rate || 1);
-      }
 
       const finalPayable = Math.max(0, calcResult.totalCost - pointsDiscount);
 
@@ -707,6 +700,7 @@ export const shipmentsRouter = router({
         for (const pkg of validPkgs) {
           await _tx.update(packageTable).set({ shipmentId: newId, status: "SHIPPED", updatedAt: new Date() }).where(eq(packageTable.id, pkg.id));
         }
+        if (paymentMethod === "TRANSFER" && finalPayable > 0) await _tx.insert(paymentTable).values({merchantTradeNo:`TRANSFER-${shipmentNo}`,userId,relatedType:"shipment",relatedId:newId,amount:String(finalPayable),paymentMethod:"transfer",status:"pending"});
         return { id: newId, transactionId: txTransactionId };
       });
       if (createResult.replay) return shipmentCreateReplayResult(createResult.replay);
@@ -721,22 +715,7 @@ export const shipmentsRouter = router({
         link: `/dashboard/shipments?shipmentId=${id}`,
       }).catch(() => logger.error("Shipment", "建立成功但通知未更新"));
 
-      // 9. If TRANSFER payment, create payment record for invoice auto-issuance
-      if (paymentMethod === "TRANSFER" && finalPayable > 0) {
-        try {
-          await createPayment({
-            merchantTradeNo: `TRANSFER-${shipmentNo}`,
-            userId,
-            relatedType: "shipment",
-            relatedId: id,
-            amount: String(finalPayable),
-            paymentMethod: "transfer",
-            status: "pending",
-          });
-        } catch (e) {
-          logger.error("Payment Record", "Failed to create transfer payment record", e);
-        }
-      }
+      // Transfer pending payment was committed with the parent shipment.
 
       // 10. If ECPAY payment, create payment record and return payment form
       let ecpayResult: any = null;

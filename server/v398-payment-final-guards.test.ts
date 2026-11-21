@@ -1,7 +1,8 @@
 import { rbfAdvisoryLock, rbfRemoteSelection, rbfProofConditions, rbfShipmentCaller, rbfProofUrl } from "./RBF-recovery-helper";
 // Dedicated final two-entry caller regression. Bounded fixture adapted from the read-only independent QA; no router/service guard mocked.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, SQL } from "drizzle-orm";
+import { and, eq, getTableName, like, or, SQL, sql } from "drizzle-orm";
+import { shipmentStatusEvents } from "../drizzle/schema";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { TrpcContext } from "/home/ubuntu/piggy-code-review/server/_core/context";
 import type { ShipmentTx } from "/home/ubuntu/piggy-code-review/server/services/shipmentCompletion";
@@ -75,6 +76,15 @@ class MemoryTx {
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
     const query = dialect.sqlToQuery(condition);
+    // Already present in the V414 baseline eligibility reader. Evaluate ONLY
+    // the reviewed parent-scoped shape, including SQL LIKE '_' wildcards/nulls.
+    const intentSql = '("shipment_status_events"."shipmentId" = $1 and ("shipment_status_events"."action" = $2 or "shipment_status_events"."dedupeKey" like $3))';
+    if (query.sql === intentSql) {
+      if (query.params.length !== 3 || !Number.isSafeInteger(query.params[0]) || query.params[1] !== "SEA_FINANCIAL_INTENT" || query.params[2] !== "sea_fin_%") throw new Error(`UNSUPPORTED_SQL:${query.sql}`);
+      return row.shipmentId === query.params[0] && (row.action === query.params[1] || typeof row.dedupeKey === "string" && /^sea.fin.[\s\S]*$/.test(row.dedupeKey));
+    }
+    // Do not accidentally short-circuit an unknown OR/LIKE clause to success.
+    if (/\bor\b|\blike\b/i.test(query.sql)) throw new Error(`UNSUPPORTED_SQL:${query.sql}`);
     const expression = query.sql.startsWith("(") && query.sql.endsWith(")") ? query.sql.slice(1, -1) : query.sql;
     const clauses = expression.split(/\s+and\s+/i);
     return clauses.every(raw => {
@@ -250,6 +260,21 @@ function seed(entry: Entry, amount = "1") {
 }
 async function hostile(entry: Entry, confirmed = false) { await draft(); if (confirmed) await confirm(); setupGeneric(); seed(entry, confirmed ? "516" : "1"); clearEvidence(); }
 async function canonicalTransfer() { await draft(); await confirm(); setupGeneric(); await caller().payment.createTransfer({ relatedType: "shipment", relatedId: 1, amount: 516 }); clearEvidence(); }
+
+describe("V398 bounded intent SQL evaluator compatibility", () => {
+  const intent = (id = 1, action = "SEA_FINANCIAL_INTENT", pattern = "sea_fin_%") => and(eq(shipmentStatusEvents.shipmentId, id), or(eq(shipmentStatusEvents.action, action), like(shipmentStatusEvents.dedupeKey, pattern)))!;
+  it.each([
+    [{shipmentId:1,action:"SEA_FINANCIAL_INTENT",dedupeKey:null},true],
+    [{shipmentId:1,action:"OTHER",dedupeKey:"sea_fin_payment_1"},true],
+    [{shipmentId:1,action:null,dedupeKey:"seaXfinY"},true],
+    [{shipmentId:1,action:"OTHER",dedupeKey:"unrelated"},false],
+    [{shipmentId:1,action:null,dedupeKey:null},false],
+    [{shipmentId:2,action:"SEA_FINANCIAL_INTENT",dedupeKey:"sea_fin_payment_1"},false],
+  ] as const)("evaluates scoped row %# without flattening OR", (row, expected) => expect(memory.matches(row, intent())).toBe(expected));
+  it("rejects unreviewed pattern/action/OR even when a parent condition is false", () => {
+    for (const predicate of [intent(1,"OTHER"),intent(1,"%"),sql`(${shipmentStatusEvents.shipmentId} = ${1} or ${shipmentStatusEvents.action} = ${"SEA_FINANCIAL_INTENT"})`]) expect(() => memory.matches({shipmentId:2},predicate)).toThrow("UNSUPPORTED_SQL");
+  });
+});
 
 describe("V398 last two writers: real caller provider-before-guard regressions", () => {
   it.each(["refund", "receipt"] as const)("%s pending persisted hostile payment refuses before provider/mutation", async entry => { await hostile(entry); mocks.refund.mockResolvedValue({ mock: true }); mocks.storage.mockResolvedValue({ url: "https://example.invalid/proof" }); await reject(entry, "PRECONDITION_FAILED"); });

@@ -1,6 +1,7 @@
 import { Router, type Request } from "express";
 import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
+import { pointsPreviewSchema, pointsSaveSchema, pointsReadbackSchema } from "../shared/shipmentPoints";
 import { shipmentCompletionInputSchema } from "../shared/shipmentCompletion";
 import { seaPackingReplayFields } from "../shared/seaExpressPacking";
 import { sdk } from "./_core/sdk";
@@ -299,6 +300,34 @@ appApiRouter.get("/api/v1/invoices", async (req, res) => {
   const rows = await listInvoices({ page, limit, status, search, userId: (req as any).appUser.id });
   ok(res, { ...rows, data: rows.data.map(publicInvoice) }, { page, limit });
 });
+appApiRouter.get("/api/v1/points", async (req,res) => {
+  try { const caller=walletRouter.createCaller({user:(req as any).appUser,req,res} as any); return ok(res,await caller.points()); }
+  catch(error) { return callerError(res,error,"積分暫時無法讀取"); }
+});
+appApiRouter.get("/api/v1/points/ledger", async (req,res) => {
+  const page=Number(req.query.page ?? 1),limit=Number(req.query.limit ?? 20);
+  if(!Number.isSafeInteger(page)||page<1||!Number.isSafeInteger(limit)||limit<1||limit>100)return fail(res,400,"BAD_REQUEST","積分紀錄分頁無效");
+  try { const caller=walletRouter.createCaller({user:(req as any).appUser,req,res} as any); return ok(res,await caller.pointsLedger({page,limit})); }
+  catch(error) { return callerError(res,error,"積分紀錄暫時無法讀取"); }
+});
+appApiRouter.post("/api/v1/shipments/:id/points/preview", async (req,res) => {
+  const parsed=pointsPreviewSchema.safeParse({...(req.body ?? {}),shipmentId:Number(req.params.id)});
+  if(!parsed.success)return fail(res,400,"BAD_REQUEST","積分預覽資料無效");
+  try { const caller=shipmentsRouter.createCaller({user:(req as any).appUser,req,res} as any); return ok(res,await caller.pointsPreview(parsed.data)); }
+  catch(error) { return callerError(res,error,"積分預覽暫時無法確認"); }
+});
+appApiRouter.post("/api/v1/shipments/:id/points", async (req,res) => {
+  const parsed=pointsSaveSchema.safeParse({...(req.body ?? {}),shipmentId:Number(req.params.id),operationKey:req.headers["idempotency-key"]});
+  if(!parsed.success)return fail(res,400,"BAD_REQUEST","積分保存資料無效");
+  try { const caller=shipmentsRouter.createCaller({user:(req as any).appUser,req,res} as any); return ok(res,await caller.savePoints(parsed.data),{idempotencyKey:parsed.data.operationKey}); }
+  catch(error) { return callerError(res,error,"送出結果尚未確認，請只查詢原操作結果"); }
+});
+appApiRouter.get("/api/v1/shipments/:id/points", async (req,res) => {
+  const parsed=pointsReadbackSchema.safeParse({shipmentId:Number(req.params.id),key:req.query.key});
+  if(!parsed.success)return fail(res,400,"BAD_REQUEST","積分原操作查詢資料無效");
+  try { const caller=shipmentsRouter.createCaller({user:(req as any).appUser,req,res} as any); return ok(res,await caller.pointsReadback(parsed.data)); }
+  catch(error) { return callerError(res,error,"原送出結果暫時無法確認"); }
+});
 appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   const input = req.body ?? {};
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
@@ -364,7 +393,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const isEcpay = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(input.paymentMethod);
   const isNewebpay = ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS"].includes(input.paymentMethod);
   const isSinopac = ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(input.paymentMethod);
-  if ((input.paymentMethod === "WALLET" || usePoints > 0) && !paymentFeatures.walletEnabled) {
+  if (input.paymentMethod === "WALLET" && !paymentFeatures.walletEnabled) {
     return fail(res, 403, "FEATURE_DISABLED", "錢包功能目前暫停使用，無法使用錢包餘額或積分折抵");
   }
   if ((isEcpay && !paymentFeatures.ecpayEnabled) || (isNewebpay && !paymentFeatures.newebpayEnabled) || (isSinopac && !paymentFeatures.sinopacEnabled)) {

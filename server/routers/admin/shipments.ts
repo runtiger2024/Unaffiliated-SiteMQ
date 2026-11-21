@@ -65,6 +65,7 @@ import { approveShipmentProof } from "../../services/shipmentProofApproval";
 import { listAdminShipments } from "../../services/adminShipmentWaiting";
 import { shipmentPublicReasonCodes } from "../../../shared/shipmentCustomerGuidance";
 import { adjustShipmentPriceLocked, assertPriceSurvivesReal } from "../../services/v414ShipmentPriceAdjustment";
+import { referralRewardConfig, configuredMonthlyRewardCap, newReferralRewardPoints } from "../../services/referralRewardPoints";
 
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
@@ -219,10 +220,11 @@ export const shipmentsRouter = router({
       if (shipmentBefore?.status === "OCEAN_EXPRESS" && input.status && !["PROCESSING", "CANCELLED"].includes(input.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "轉海快包裹後須先裝櫃，或取消集運單" });
       }
-      if (input.status === "CANCELLED") {
-        const payment = await getPaymentByShipmentId(id);
-        const blockReason = cancellationBlockReason({ ...shipmentBefore, paymentStatus: payment?.status });
-        if (blockReason) throw new TRPCError({ code: "BAD_REQUEST", message: blockReason });
+      if (input.status === "CANCELLED" || input.status === "RETURNED") {
+        if (Object.entries(input).some(([key,value]) => value !== undefined && !["id","status","expectedRevision","adminNote","returnReason","publicReasonCode"].includes(key))) throw new TRPCError({code:"BAD_REQUEST",message:"取消與物流編輯請分開處理"});
+        const { cancelShipments } = await import("../../services/shipmentCancellation");
+        await cancelShipments({ids:[id],reason:input.returnReason || input.adminNote || "管理單筆取消",source:input.status === "RETURNED" ? "admin_return" : "admin_single_cancel",single:true,finalStatus:input.status,expectedRevision:expectedRevision ?? shipmentBefore.revision,publicReasonCode:publicReasonCode as "CUSTOMER_REQUEST_CANCEL"|"REVIEW_RETURNED"|undefined},{role:"STAFF",id:ctx.user.id});
+        return {success:true};
       }
       const feeChanged =
         input.totalCost !== undefined &&
@@ -255,46 +257,6 @@ export const shipmentsRouter = router({
       // Fee history/audit/site notification + LINE outbox are already persisted
       // with both monetary rows. No provider IO or duplicate fee writes here.
 
-      // When admin cancels a shipment, release packages back to RECEIVED
-      if (input.status === "CANCELLED" && shipment) {
-        const pkgs = await getShipmentPackages(id);
-        for (const pkg of pkgs) {
-          await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
-        }
-        if (shipment.totalCost && Number(shipment.totalCost) > 0) {
-          const wallet = await getOrCreateWallet(shipment.userId);
-          const refundNote =
-            shipment.paymentProof === "WALLET_PAY"
-              ? `管理員取消集運單退款: ${shipment.shipmentNo}`
-              : `管理員取消集運單退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
-          await atomicAddBalance(wallet.id, String(shipment.totalCost));
-          await createTransaction({
-            walletId: wallet.id,
-            type: "REFUND",
-            amount: String(shipment.totalCost),
-            balanceBefore: wallet.balance,
-            balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-            description: refundNote,
-            status: "COMPLETED",
-          });
-        }
-        const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
-        if (pointsUsed > 0) {
-          const wallet = await getOrCreateWallet(shipment.userId);
-          await atomicAddPoints(wallet.id, String(pointsUsed));
-          await createTransaction({
-            walletId: wallet.id,
-            type: "POINTS_EARN",
-            amount: "0",
-            pointsChange: pointsUsed,
-            balanceBefore: wallet.points,
-            balanceAfter: String(Number(wallet.points) + pointsUsed),
-            description: `管理員取消集運單退還積分: ${shipment.shipmentNo}`,
-            status: "COMPLETED",
-          });
-        }
-      }
-
       // Auto-issue invoice when status changes to PENDING (審核通過)
       if (input.status === "PENDING" && shipment && shipmentBefore?.status === "AWAITING_REVIEW") {
         const payMethod = (shipment as any).paymentMethod || "";
@@ -317,22 +279,17 @@ export const shipmentsRouter = router({
           const shipmentUser = await getUserById(shipment.userId);
           if (shipmentUser?.referrerId) {
             const memberConfigSetting = await getSettingByKey("member_config");
-            let memberConfig: any = {};
-            if (memberConfigSetting?.value) {
-              try {
-                memberConfig =
-                  typeof memberConfigSetting.value === "string"
-                    ? JSON.parse(memberConfigSetting.value)
-                    : memberConfigSetting.value;
-              } catch {}
-            }
-            const pointsPerShipment = Number(memberConfig.pointsPerShipment) || 0;
+            const memberConfig = referralRewardConfig(memberConfigSetting?.value);
+            // Reward failure/disabled settings never block the committed delivery.
+            const pointsPerShipment = memberConfig.enableReferral === true
+              ? newReferralRewardPoints(memberConfig.pointsPerShipment)
+              : 0;
             if (pointsPerShipment > 0) {
               const referrer = await getUserById(shipmentUser.referrerId);
               if (referrer) {
-                const monthlyMax = Number(memberConfig.monthlyMaxPoints) || 0;
+                const monthlyCap = configuredMonthlyRewardCap(memberConfig.monthlyMaxPoints);
                 let canGiveReward = true;
-                if (monthlyMax > 0) {
+                if (monthlyCap.enabled) {
                   const thisMonth = new Date();
                   const monthStart = new Date(thisMonth.getFullYear(), thisMonth.getMonth(), 1);
                   const totalThisMonth = await getReferralShipmentRewardPointsTotal(
@@ -340,7 +297,7 @@ export const shipmentsRouter = router({
                     shipmentUser.id,
                     monthStart
                   );
-                  if (totalThisMonth >= monthlyMax) canGiveReward = false;
+                  if (totalThisMonth >= monthlyCap.points) canGiveReward = false;
                 }
                 if (canGiveReward) {
                   await createReferralReward({
@@ -351,14 +308,12 @@ export const shipmentsRouter = router({
                     status: "credited",
                   });
                   const referrerWallet = await getOrCreateWallet(referrer.id);
-                  const pointsBefore = referrerWallet.points;
                   await atomicAddPoints(referrerWallet.id, String(pointsPerShipment));
                   await createTransaction({
                     walletId: referrerWallet.id,
                     type: "POINTS_EARN",
-                    amount: String(pointsPerShipment),
-                    balanceBefore: pointsBefore,
-                    balanceAfter: String(Number(pointsBefore) + pointsPerShipment),
+                    amount: "0",
+                    pointsChange: pointsPerShipment,
                     description: `推薦好友集運完成獎勵 (${shipmentUser.name || shipmentUser.memberNo || ""} - ${shipment.shipmentNo})`,
                     status: "COMPLETED",
                   });
@@ -411,65 +366,9 @@ export const shipmentsRouter = router({
   reject: adminProcedure
     .input(z.object({ id: z.number(), returnReason: z.string().min(1, "請填寫退回原因"), publicReasonCode: z.literal("REVIEW_RETURNED").optional() }))
     .mutation(async ({ ctx, input }) => {
-      const shipment = await getShipmentById(input.id);
-      if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
-      if (!["AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此狀態的集運單無法退回" });
-      }
-      const payment = await getPaymentByShipmentId(input.id);
-      const returnBlockReason = cancellationBlockReason({ ...shipment, paymentStatus: payment?.status });
-      if (returnBlockReason) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `集運單無法直接退回：${returnBlockReason}`,
-        });
-      }
-      if (shipment.totalCost && Number(shipment.totalCost) > 0) {
-        const wallet = await getOrCreateWallet(shipment.userId);
-        const refundNote =
-          shipment.paymentProof === "WALLET_PAY"
-            ? `集運單退回退款: ${shipment.shipmentNo}`
-            : `集運單退回退款（轉帳退入錢包）: ${shipment.shipmentNo}`;
-        await atomicAddBalance(wallet.id, String(shipment.totalCost));
-        await createTransaction({
-          walletId: wallet.id,
-          type: "REFUND",
-          amount: String(shipment.totalCost),
-          balanceBefore: wallet.balance,
-          balanceAfter: String(Number(wallet.balance) + Number(shipment.totalCost)),
-          description: refundNote,
-          status: "COMPLETED",
-        });
-      }
-      const pointsUsed = parseFloat(shipment.pointsUsed as string) || 0;
-      if (pointsUsed > 0) {
-        const wallet = await getOrCreateWallet(shipment.userId);
-        await atomicAddPoints(wallet.id, String(pointsUsed));
-        await createTransaction({
-          walletId: wallet.id,
-          type: "POINTS_EARN",
-          amount: "0",
-          pointsChange: pointsUsed,
-          balanceBefore: wallet.points,
-          balanceAfter: String(Number(wallet.points) + pointsUsed),
-          description: `集運單退回退還積分: ${shipment.shipmentNo}`,
-          status: "COMPLETED",
-        });
-      }
-      await updateShipment(input.id, { status: "RETURNED", returnReason: input.returnReason, adminNote: `退回原因: ${input.returnReason}` }, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_return", ...(input.publicReasonCode !== undefined ? { publicReasonCode: input.publicReasonCode } : {}) });
-      const pkgs = await getShipmentPackages(input.id);
-      for (const pkg of pkgs) {
-        await updatePackage(pkg.id, { shipmentId: null, status: "RECEIVED" } as any);
-      }
-
-      await createActivityLog({
-        action: "REJECT_SHIPMENT",
-        targetId: String(input.id),
-        details: JSON.stringify({ reason: input.returnReason }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
-      return { success: true };
+      const { cancelShipments } = await import("../../services/shipmentCancellation");
+      await cancelShipments({ids:[input.id],reason:input.returnReason,source:"admin_return",single:true,finalStatus:"RETURNED",publicReasonCode:input.publicReasonCode},{role:"STAFF",id:ctx.user.id});
+      return {success:true};
     }),
 
   delete: adminProcedure

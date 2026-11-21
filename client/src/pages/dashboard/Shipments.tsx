@@ -13,7 +13,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter, DialogClose, DialogDescription ,} from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Slider } from "@/components/ui/slider";
 
 import { Warehouse, Container, Ship, Search, Home, Clock, ExternalLink, Truck, Plus, Loader2, Eye, XCircle, Package, Upload, CheckCircle2, CreditCard, Wallet, ChevronDown, ChevronUp, MapPin, Boxes, Weight, Ruler, Coins, Calculator, ArrowRight, ArrowLeft, Trash2, Copy, Check, Smartphone, AlertCircle, ShieldAlert, FileDown, Printer, Landmark ,} from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -334,7 +333,6 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
   const [paymentMethod, setPaymentMethod] = useState<|"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("TRANSFER");
-  const [usePoints, setUsePoints] = useState(0);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyToClipboard = (text: string, field: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -470,11 +468,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   };
   const preview = confirmedPreview?.signature === previewSignature ? confirmedPreview.value : undefined;
   const packingPending = readPackingSnapshot(preview?.breakdown)?.pending === true;
-  const finalPayable = preview?.totalCost != null ? Math.max(0, preview.totalCost - Math.floor(usePoints * (preview.pointsToCashRate ?? 1))) : 0;
-  const maxRedeemablePoints = preview?.totalCost != null ? Math.min(
-    preview.availablePoints,
-    Math.floor((preview.totalCost * (preview.maxRedeemPercent ?? 0.5)) / (preview.pointsToCashRate ?? 1))
-  ) : 0;
+  // Creation never redeems points. Only a saved, confirmed shipment can do so.
+  const finalPayable = preview?.totalCost != null ? Math.max(0, preview.totalCost) : 0;
 
   // 計算線上支付手續費（從 preview API 取得手續費率）
   const isEcpayPayment = ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod);
@@ -877,38 +872,6 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               確認付款
             </h3>
 
-            {/* Points Redemption */}
-            {usePoints > 0 && preview.availablePoints > 0 && maxRedeemablePoints > 0 && (
-              <div className="border rounded-lg p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-medium flex items-center gap-1.5">
-                    <Coins className="h-4 w-4 text-amber-500" />
-                    積分折抵
-                  </h4>
-                  <span className="text-xs text-muted-foreground">
-                    可用積分：{preview.availablePoints.toLocaleString()} 點
-                  </span>
-                </div>
-                <Slider
-                  value={[usePoints]}
-                  onValueChange={([v]) => setUsePoints(v)}
-                  max={maxRedeemablePoints}
-                  step={1}
-                  className="w-full"
-                />
-                <div className="flex justify-between text-sm">
-                  <span>使用 {usePoints} 點</span>
-                  <span className="text-green-600 font-medium">
-                    折抵 NT$ {" "}
-                      {Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}
-                  </span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  最多可折抵訂單金額的 {" "}{Math.round((preview.maxRedeemPercent || 0.5) * 100)}%
-                </p>
-              </div>
-            )}
-
             {/* Payment Method */}
             <div className="border rounded-lg p-4 space-y-3">
               <h4 className="text-sm font-medium">選擇付款方式</h4>
@@ -1092,12 +1055,6 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <span>運費</span>
                 <span className="font-mono">{preview.totalCost == null ? "待打包核對（尚無報價）" : `NT$ ${preview.totalCost.toLocaleString()}`}</span>
               </div>
-              {usePoints > 0 && (
-                <div className="flex justify-between text-sm text-green-600">
-                  <span>積分折抄</span>
-                  <span className="font-mono">-NT$ {" "}{Math.floor(usePoints * (preview.pointsToCashRate || 1)).toLocaleString()}</span>
-                </div>
-              )}
               {paymentGatewaySurcharge > 0 && (
                 <div className="flex justify-between text-sm text-orange-600">
                   <span>

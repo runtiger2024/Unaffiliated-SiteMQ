@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { savedPointsSnapshot } from "./shipmentPointsMath";
 import { BILLING_MODE_CONFLICT_MESSAGE } from "../../shared/billingModeConflict";
 import { z } from "zod";
 import type { Package, Shipment } from "../../drizzle/schema";
@@ -138,11 +139,11 @@ function matchesPersistedSeaMeasurementReal(actual: unknown, expected: number): 
   return storedReal === canonicalReal;
 }
 /** Validate frozen evidence, never reprice from live settings or mutate historical data. */
-export function assertSeaSettlementReady(shipment: Pick<Shipment, "breakdownJson"> & Partial<Pick<Shipment, "totalCost" | "warehouseId" | "revision" | "packageCount" | "totalWeight" | "totalCbm" | "totalCai">>): VerifiedSeaSettlement | null {
+export function assertSeaSettlementReady(shipment: Pick<Shipment, "breakdownJson"> & Partial<Pick<Shipment, "totalCost" | "warehouseId" | "revision" | "packageCount" | "totalWeight" | "totalCbm" | "totalCai" | "id" | "userId" | "pointsUsed" | "pointsDiscount">>): VerifiedSeaSettlement | null {
   const data = record(shipment.breakdownJson);
   if (!isV398SeaExpressSnapshot(data)) return null;
   const invalid = (): never => { throw new TRPCError({ code: "PRECONDITION_FAILED", message: SEA_PACKING_REQUIRED_NOTICE }); };
-  if (data.measurementStatus !== "measured" || data.requiresFinalPackingMeasurement !== false || data.packingUnit !== "final_packed_unit" || typeof data.finalTotal !== "number" || !Number.isFinite(data.finalTotal) || data.finalTotal < 0 || shipment.totalCost !== data.finalTotal) return invalid();
+  if (data.measurementStatus !== "measured" || data.requiresFinalPackingMeasurement !== false || data.packingUnit !== "final_packed_unit" || typeof data.finalTotal !== "number" || !Number.isFinite(data.finalTotal) || data.finalTotal < 0 || shipment.totalCost !== data.finalTotal && !savedPointsSnapshot(shipment)) return invalid();
   const verification = z.object({ source: z.literal("warehouse_admin"), actorUserId: z.number().int().positive(), warehouseId: z.number().int().positive(), measuredAt: z.string().datetime(), note: z.string().trim().min(1).max(500), confirmedRevision: z.number().int().min(2) }).safeParse(data.packingVerification);
   const warehouse = record(data.warehouseSnapshot);
   if (!verification.success || verification.data.warehouseId !== shipment.warehouseId || warehouse.id !== shipment.warehouseId || !Number.isSafeInteger(shipment.revision) || verification.data.confirmedRevision > Number(shipment.revision)) return invalid();
