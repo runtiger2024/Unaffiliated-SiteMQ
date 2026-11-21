@@ -56,6 +56,7 @@ import { normalizeStoredHomeAnnouncement } from "../../services/homeAnnouncement
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 import { LOGISTICS_TUTORIAL_KEY } from "../../../shared/logisticsTutorial";
 import { readLogisticsTutorial, saveLogisticsTutorial } from "../../services/logisticsTutorial";
+import { validateAdminMemberSettings } from "../../../shared/adminReferralSettings";
 
 export const contentRouter = router({
   // ─── Settings ───
@@ -87,11 +88,14 @@ export const contentRouter = router({
           return { success: true };
         }
         assertUnifiedRemoteSettingsWrite(key);
+        const currentMemberSetting = key === "member_config" ? (await getSettingByKey(key))?.value : undefined;
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)
           : key === "announcement"
             ? normalizeStoredHomeAnnouncement(value)
-            : value;
+            : key === "member_config"
+              ? (() => { try { return validateAdminMemberSettings(value, currentMemberSetting); } catch (error) { throw new TRPCError({ code: "BAD_REQUEST", message: error instanceof Error ? error.message : "會員設定無效" }); } })()
+              : value;
         await upsertSetting(key, storedValue, opts);
         await createActivityLog({
           action: "UPDATE_SETTING",

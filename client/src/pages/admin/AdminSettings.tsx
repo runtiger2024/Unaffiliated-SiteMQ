@@ -18,6 +18,7 @@ import { useWHSession } from "@/lib/v402WH/useWHRead";
 import { createWHAnnouncementSaveController } from "@/lib/v402WH/announcementSave";
 import { HomeAnnouncementContent } from "@/components/HomeAnnouncement";
 import { LogisticsTutorialEditor } from "@/components/admin/LogisticsTutorialEditor";
+import { buildAdminMemberSettings, readAdminMemberSettings } from "@shared/adminReferralSettings";
 
 export default function AdminSettings() {
   return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
@@ -36,7 +37,7 @@ function SettingField({ label, description, children }: { label: string; descrip
 
 function AdminSettingsContent() {
   const utils = trpc.useUtils();
-  const { data: allSettings, isLoading } = trpc.admin.settings.list.useQuery({});
+  const { data: allSettings, isLoading, isError: settingsError, isFetching: settingsFetching, refetch: refetchSettings } = trpc.admin.settings.list.useQuery({});
 
   const upsertMutation = trpc.admin.settings.upsert.useMutation({
     onSuccess: () => { toast.success("設定已儲存"); utils.admin.settings.list.invalidate(); },
@@ -110,16 +111,27 @@ function AdminSettingsContent() {
     communityEnabled: true,
   });
 
-  const [memberConfig, setMemberConfig] = useState({
-    memberNoPrefix: "RP",
-    memberNoStart: 1079241,
-    defaultLevel: "NORMAL",
-    enableReferral: true,
-    referrerPoints: 100,
-    refereePoints: 50,
-    pointsPerShipment: 10,
-    maxMonthlyReferralPoints: 1000,
-  });
+  const loadedMemberSettings = useMemo(() => readAdminMemberSettings(allSettings?.find(s => s.key === "member_config")?.value), [allSettings]);
+  const [memberConfig, setMemberConfig] = useState(() => readAdminMemberSettings(undefined).draft);
+  const [hydratedMemberSettings, setHydratedMemberSettings] = useState<typeof allSettings>(undefined);
+  const memberSettingsReady = !isLoading && !settingsError && !settingsFetching
+    && !!loadedMemberSettings.stored && hydratedMemberSettings === allSettings;
+  useEffect(() => {
+    setMemberConfig(loadedMemberSettings.draft);
+    setHydratedMemberSettings(allSettings);
+  }, [allSettings, loadedMemberSettings]);
+  const saveMemberSettings = () => {
+    if (!memberSettingsReady || upsertMutation.isPending) {
+      toast.error("尚未確認目前會員設定，請重新讀取後再儲存。");
+      return;
+    }
+    try {
+      const value = buildAdminMemberSettings(loadedMemberSettings.stored, memberConfig);
+      upsertMutation.mutate({ key: "member_config", value, category: "member" });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "會員設定無效，請核對。");
+    }
+  };
 
   // ─── Load settings from DB ───
   useEffect(() => {
@@ -147,9 +159,6 @@ function AdminSettingsContent() {
     }
     if (settingsMap.furniture_config) {
       try { setProcurementConfig(typeof settingsMap.furniture_config === "string" ? JSON.parse(settingsMap.furniture_config) : settingsMap.furniture_config); } catch {}
-    }
-    if (settingsMap.member_config) {
-      try { setMemberConfig(prev => ({ ...prev, ...(typeof settingsMap.member_config === "string" ? JSON.parse(settingsMap.member_config) : settingsMap.member_config) })); } catch {}
     }
     if (settingsMap.feature_config) {
       try { setFeatureConfig(prev => ({ ...prev, ...(typeof settingsMap.feature_config === "string" ? JSON.parse(settingsMap.feature_config) : settingsMap.feature_config) })); } catch {}
@@ -761,6 +770,11 @@ function AdminSettingsContent() {
               <CardDescription>設定會員編號規則和推薦獎勵機制</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+              <p role="status" className="text-sm text-muted-foreground">
+                {memberSettingsReady ? `已讀取伺服器推薦開關：${loadedMemberSettings.stored?.enableReferral === true ? "開啟" : "關閉"}。下方修改為草稿，儲存後才生效。` : "會員設定尚未載入、讀取失敗或資料無效；無法確認推薦開關，暫停編輯與儲存，不以本地預設值啟用。"}
+              </p>
+              {!memberSettingsReady && <Button variant="outline" onClick={() => void refetchSettings()} disabled={settingsFetching}>重新讀取會員設定</Button>}
+              <fieldset disabled={!memberSettingsReady || upsertMutation.isPending} className="space-y-6">
               <div>
                 <p className="text-sm font-medium mb-3">會員編號規則</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -768,7 +782,7 @@ function AdminSettingsContent() {
                     <Input value={memberConfig.memberNoPrefix} onChange={(e) => setMemberConfig(v => ({ ...v, memberNoPrefix: e.target.value }))} disabled />
                   </SettingField>
                   <SettingField label="起始編號" description="第一位會員的編號數字">
-                    <Input type="number" value={memberConfig.memberNoStart} onChange={(e) => setMemberConfig(v => ({ ...v, memberNoStart: Number(e.target.value) }))} disabled />
+                    <Input type="number" value={memberConfig.memberNoStart} disabled />
                   </SettingField>
                   <SettingField label="預設等級" description="新會員的預設等級">
                     <Input value={memberConfig.defaultLevel} onChange={(e) => setMemberConfig(v => ({ ...v, defaultLevel: e.target.value }))} />
@@ -777,31 +791,35 @@ function AdminSettingsContent() {
               </div>
               <div className="border-t pt-4">
                 <div className="flex items-center gap-3 mb-4">
-                  <Switch checked={memberConfig.enableReferral} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
+                  <Switch aria-label="啟用推薦獎勵" checked={memberSettingsReady && memberConfig.enableReferral === true} disabled={!memberSettingsReady || upsertMutation.isPending} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
                   <div>
                     <Label className="text-sm font-medium">啟用推薦獎勵</Label>
-                    <p className="text-xs text-muted-foreground">會員可透過分享會員編號邀請好友，雙方獲得積分獎勵</p>
+                    <p className="text-xs text-muted-foreground">持久化欄位：member_config.enableReferral；只有布林 true 啟用。儲存為關閉後阻止新的使用推薦碼與集運送達推薦發點，不清除歷史積分或補發。</p>
                   </div>
                 </div>
-                {memberConfig.enableReferral && (
+                <p className="text-xs text-amber-700 mb-4">此頁僅維護既有開關與設定，並不代表可安全啟用。舊推薦發點仍有非原子操作、並行操作及每月上限限制；未完成額外核准與驗證前，請保持關閉。空白代表未設定，不自動套用 100／50 或其他獎勵預設。</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <SettingField label="推薦者獎勵積分" description="推薦成功後推薦者獲得的積分">
-                      <Input type="number" value={memberConfig.referrerPoints} onChange={(e) => setMemberConfig(v => ({ ...v, referrerPoints: Number(e.target.value) }))} />
+                    <SettingField label="推薦者獎勵積分" description="member_config.referrerPoints；使用推薦碼後推薦者的新獎勵">
+                      <Input type="number" min="0" step="1" value={memberConfig.referrerPoints} onChange={(e) => setMemberConfig(v => ({ ...v, referrerPoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="被推薦者獎勵積分" description="新會員使用推薦碼註冊獲得的積分">
-                      <Input type="number" value={memberConfig.refereePoints} onChange={(e) => setMemberConfig(v => ({ ...v, refereePoints: Number(e.target.value) }))} />
+                    <SettingField label="被推薦者獎勵積分" description="member_config.refereePoints；使用推薦碼後被推薦者的新獎勵">
+                      <Input type="number" min="0" step="1" value={memberConfig.refereePoints} onChange={(e) => setMemberConfig(v => ({ ...v, refereePoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="每筆集運單獎勵" description="被推薦者每完成一筆集運單，推薦者獲得的積分">
-                      <Input type="number" value={memberConfig.pointsPerShipment} onChange={(e) => setMemberConfig(v => ({ ...v, pointsPerShipment: Number(e.target.value) }))} />
+                    <SettingField label="每筆集運單推薦獎勵" description="member_config.pointsPerShipment；被推薦者送達時推薦者的新獎勵">
+                      <Input type="number" min="0" step="1" value={memberConfig.pointsPerShipment} onChange={(e) => setMemberConfig(v => ({ ...v, pointsPerShipment: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="每月推薦上限" description="每月透過推薦可獲得的最高積分">
-                      <Input type="number" value={memberConfig.maxMonthlyReferralPoints} onChange={(e) => setMemberConfig(v => ({ ...v, maxMonthlyReferralPoints: Number(e.target.value) }))} />
+                    <SettingField label="會員端顯示的每月上限（舊欄位）" description="member_config.maxMonthlyReferralPoints；僅供會員頁顯示，不是集運推薦發點的實際限制">
+                      <Input type="number" min="0" step="1" value={memberConfig.maxMonthlyReferralPoints} onChange={(e) => setMemberConfig(v => ({ ...v, maxMonthlyReferralPoints: e.target.value }))} />
+                    </SettingField>
+                    <SettingField label="集運推薦每月門檻（實際讀取欄位）" description="member_config.monthlyMaxPoints；0／未設定為不限。只查同一推薦者與被推薦者的集運獎勵累計，達門檻才停止；下一筆仍可能超過，不涵蓋使用推薦碼獎勵">
+                      <Input type="number" min="0" step="1" value={memberConfig.monthlyMaxPoints} onChange={(e) => setMemberConfig(v => ({ ...v, monthlyMaxPoints: e.target.value }))} />
                     </SettingField>
                   </div>
-                )}
+                <p className="text-xs text-muted-foreground mt-3">上述欄位全都保存在 member_config。reward_config 的 points_to_cash_rate、max_redeem_percent 是另一套積分折抵設定，此開關不會啟用、修改它們或現金錢包。兩個每月欄位不會自動同步或遷移；修改的積分欄位只接受非負整數。</p>
               </div>
+              </fieldset>
               <div className="flex justify-end">
-                <Button onClick={() => saveSection("member_config", memberConfig, "member")} disabled={upsertMutation.isPending} className="gap-2">
+                <Button onClick={saveMemberSettings} disabled={!memberSettingsReady || upsertMutation.isPending} className="gap-2">
                   {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存會員設定
                 </Button>
               </div>

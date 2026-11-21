@@ -89,7 +89,8 @@ describe("V399 H 網站首頁真TSX離線互動", () => {
     const h = fixture({ guest: true }); h.rate({ categories: h.config.rates.categories, categoryOrder: ["sea", "general"], seaRules: h.config.rates.seaExpress, minimumCharge: 375, constants: h.config.rates.constants }); expect(h.text()).not.toContain("QA海快"); await h.press("查看分類費率");
     for (const value of ["NT$ 55/kg", "8,500", "25 kg", "NT$ 80", "NT$ 375", "查看完整規則", "NT$ 130/材", "等於 12kg 不加收", "9000", "實報實銷", "非必收"]) expect(h.text()).toContain(value);
     expect(h.text()).toMatch(/實重低於 12 {1,2}kg 加 NT\$ 80；海快整筆低消 NT\$ 375。/);
-    expect(h.text()).not.toContain("不要重貼的營運長段"); expect(h.text()).not.toContain("999/材"); expect(h.text()).not.toContain("0.5"); expect(h.nodes().filter(value => value?.type === "details").length).toBeGreaterThan(0);
+    // 2026-11-21 14:48: returned description is visible again for every category.
+    expect(h.text()).toContain(`可運內容：${h.config.rates.categories.sea.description}`); expect(h.text()).not.toContain("999/材"); expect(h.text()).not.toContain("0.5"); expect(h.nodes().filter(value => value?.type === "details").length).toBeGreaterThan(0);
   });
   it("enabled false 海快分類無可用價格，0值正常顯示且不硬寫家具公式", async () => {
     const h = fixture({ guest: true, sea: false }); h.config.rates.categories.general.weightRate = 0; h.config.rates.categories.general.volumeRate = 0; h.rate({ categories: h.config.rates.categories, categoryOrder: [], seaRules: h.config.rates.seaExpress, minimumCharge: 0, constants: h.config.rates.constants }); await h.press("查看分類費率"); expect(h.text()).toContain("海快方案暫未開放"); expect(h.text()).not.toContain("NT$ 55/kg"); expect(h.text()).toContain("NT$ 0/材"); expect(h.text()).toContain("27,000"); expect(h.text()).not.toContain("28,317");

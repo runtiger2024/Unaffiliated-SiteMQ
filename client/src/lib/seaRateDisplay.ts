@@ -15,6 +15,14 @@ const valid = (value: unknown): value is number => typeof value === "number" && 
 const numberText = (value: number) => value.toLocaleString("zh-TW", { maximumFractionDigits: 4 });
 const rateText = (value: number | undefined, unit: string) => valid(value) ? `NT$${numberText(value)}/${unit}` : "費率待確認";
 
+/** Category IDs stay in option values; all visible content is returned admin data. */
+export function calculatorCategoryText(category: { name?: string; description?: string; weightRate?: number; volumeRate?: number; pricingMode?: string }): string {
+  const name = category.name?.trim() || "分類名稱待確認";
+  const content = category.description?.trim() || "可運內容待確認";
+  const volume = rateText(category.volumeRate, "材");
+  return `${name}｜可運內容：${content}｜重量 ${rateText(category.weightRate, "kg")}｜${category.pricingMode === "sea_express" ? "材積欄位" : "材積"} ${volume}${category.pricingMode === "sea_express" ? "（海快以材積重／實重 kg 計費）" : ""}`;
+}
+
 export function seaRateDisplay(input: SeaRateDisplayInput): { summary: string; details: string[]; unit: "kg" | "材／kg" } {
   const weight = rateText(input.category.weightRate, "kg");
   if (input.pricingMode === "sea_express") {
@@ -59,7 +67,7 @@ export function furnitureCostBasis(weightCost: number, volumeCost: number): stri
 }
 export function furnitureVolumeLine(item: { calcMethod?: string; length?: number; width?: number; height?: number; cbm?: number; singleVolume?: number }, rules?: { VOLUME_DIVISOR?: number; CBM_TO_CAI_FACTOR?: number }): string {
   const value = valid(item.singleVolume) ? `${numberText(item.singleVolume)} 材` : "待確認";
-  if (item.calcMethod === "dimensions" && valid(rules?.VOLUME_DIVISOR) && rules.VOLUME_DIVISOR > 0) return `單箱材數：${item.length}×${item.width}×${item.height} cm ÷ ${numberText(rules.VOLUME_DIVISOR)}＝${value}（無條件進位）`;
+  if (item.calcMethod === "dimensions" && valid(rules?.VOLUME_DIVISOR) && rules.VOLUME_DIVISOR > 0) return `單箱材數：${item.length}×${item.width}×${item.height}（cm）＝體積 cm³；÷ ${numberText(rules.VOLUME_DIVISOR)}＝${value}（無條件進位）`;
   if (item.calcMethod === "cbm" && valid(rules?.CBM_TO_CAI_FACTOR) && rules.CBM_TO_CAI_FACTOR > 0) return `單箱材數：${item.cbm} CBM × ${numberText(rules.CBM_TO_CAI_FACTOR)}＝${value}（無條件進位）`;
   return `單箱材數：${value}（尺寸／CBM換算後無條件進位）；同規格多箱再乘箱數。`;
 }

@@ -537,7 +537,13 @@ function resolveCandidate(
   if (
     config.zones.some(
       zone =>
+        !zone ||
+        typeof zone !== "object" ||
+        typeof zone.id !== "string" || !zone.id.trim() ||
+        typeof zone.label !== "string" || !zone.label.trim() ||
         !Array.isArray(zone.zipCodes) ||
+        zone.zipCodes.some(zip => typeof zip !== "string" || !/^\d{3}$/.test(zip) || !postalMap[zip]) ||
+        (zone.areas !== undefined && (!Array.isArray(zone.areas) || zone.areas.some(area => typeof area !== "string" || !area.trim()))) ||
         !Number.isFinite(zone.fee) ||
         zone.fee < 0 ||
         !["normal", "remote_1", "remote_2", "island"].includes(zone.level) ||
@@ -548,7 +554,10 @@ function resolveCandidate(
   try {
     validateRemoteDeliveryCoveragePolicy(config.coveragePolicy);
     const ids = new Set<string>();
+    const zoneIds = new Set<string>();
     for (const zone of config.zones) {
+      if (zoneIds.has(zone.id)) throw new Error("duplicate zone ID");
+      zoneIds.add(zone.id);
       if (zone.addressRules !== undefined && !Array.isArray(zone.addressRules))
         throw new Error("rules");
       for (const rule of zone.addressRules || []) {
@@ -607,6 +616,11 @@ function resolveCandidate(
       "config_gap",
       details
     );
+  // 300/600 whole-city records are postal simplifications, not district evidence.
+  // A bare city without an explicit ZIP must not become a confirmed general quote.
+  // Keep priced ownership and every local/exception guard above unchanged.
+  if ((!owner || (owner.level === "normal" && owner.fee === 0)) && method === "address_parse" && candidate.district === candidate.city && !remainder)
+    return unresolved("請補充行政區或有效郵碼，僅有縣市尚無法確認一般配送", "unresolved", details);
   // A loaded valid configuration lists exceptions, not a whitelist of general areas.
   // Missing ownership is normal, under either persisted compatibility policy.
   return {
