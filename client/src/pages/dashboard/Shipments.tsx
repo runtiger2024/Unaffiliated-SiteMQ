@@ -1,3 +1,4 @@
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict ,} from "@shared/billingModeConflict";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction ,} from "@/components/ui/alert-dialog";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -214,12 +215,9 @@ export function ShipmentsContent() {
       </div>
 
       {/* Filters */}
-      <div className="flex gap-2 flex-wrap">
-        <Button variant={!statusFilter ? "default" : "outline"} size="sm" disabled={list.pending} onClick={() => { setStatusFilter(undefined); setPage(1); }}>{t("全部")}</Button>
-        {Object.entries(STATUS_MAP).filter(([k]) => !["CANCELLED", "RETURNED"].includes(k)).map(([key, { label }]) => (
-          <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" disabled={list.pending} onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
-        ))}
-      </div>
+      <CustomerFilterSelect label="集運狀態" value={statusFilter ?? ""} disabled={list.pending}
+        options={[{ value: "", label: t("全部") }, ...Object.entries(STATUS_MAP).filter(([k]) => !["CANCELLED", "RETURNED"].includes(k)).map(([value, { label }]) => ({ value, label }))]}
+        onChange={value => { setStatusFilter(value || undefined); setPage(1); }} />
 
       <div className="flex flex-wrap items-center gap-3"><label htmlFor="shipment-sort">排序</label><select id="shipment-sort" aria-label="集運單排序" value={sort} disabled={list.pending} className="min-h-11 border rounded px-3" onChange={e => { setSort(e.target.value as ShipmentListSort); setPage(1); }}><option value="created_desc">建立日期：新到舊</option><option value="created_asc">建立日期：舊到新</option><option value="updated_desc">集運資料最近更新</option><option value="progress_asc">物流進度：前到後</option></select><Button variant="outline" disabled={list.pending} onClick={() => { void list.reload(); }}>重新讀取集運單</Button></div>
       {/* Batch Actions */}

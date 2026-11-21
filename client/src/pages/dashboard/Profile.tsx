@@ -25,6 +25,7 @@ import { NotificationChannels } from "@/components/v402WH/NotificationChannels";
 import { useWHSession } from "@/lib/v402WH/useWHRead";
 import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { notificationDateLabel } from "@/lib/notificationDisplay";
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 
 export default function Profile() {
   return (<UserDashboardLayout><ProfileContent /></UserDashboardLayout>);
@@ -32,6 +33,7 @@ export default function Profile() {
 
 function ProfileContent() {
   const { t } = useLanguage();
+  const [section, setSection] = useState("profile");
   return (
     <div className="space-y-6 [&_button]:min-h-12 [&_button]:text-base sm:[&_button]:min-h-9 sm:[&_button]:text-sm [&_input]:text-base [&_p]:text-base sm:[&_p]:text-sm [&_span]:text-base sm:[&_span]:text-sm">
       <div>
@@ -39,21 +41,8 @@ function ProfileContent() {
         <p className="text-muted-foreground">管理您的帳號資訊和偏好設定</p>
       </div>
 
-      <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 max-w-md">
-          <TabsTrigger value="profile" className="gap-1.5">
-            <User className="h-3.5 w-3.5" />
-            <span>基本資料</span>
-          </TabsTrigger>
-          <TabsTrigger value="notifications" className="gap-1.5">
-            <Bell className="h-3.5 w-3.5" />
-            <span>通知設定</span>
-          </TabsTrigger>
-          <TabsTrigger value="security" className="gap-1.5">
-            <Shield className="h-3.5 w-3.5" />
-            <span>安全設定</span>
-          </TabsTrigger>
-        </TabsList>
+      <Tabs value={section} onValueChange={setSection} className="space-y-6">
+        <CustomerFilterSelect label="設定分類" value={section} onChange={setSection} options={[{ value: "profile", label: "基本資料" }, { value: "notifications", label: "通知設定" }, { value: "security", label: "安全設定" }]} />
 
         <TabsContent value="profile"><BasicProfileTab /></TabsContent>
         <TabsContent value="notifications"><NotificationsTab /></TabsContent>

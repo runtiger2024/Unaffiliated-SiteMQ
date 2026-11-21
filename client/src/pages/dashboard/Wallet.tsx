@@ -1,3 +1,4 @@
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -682,14 +683,7 @@ function WalletContent() {
         <CardHeader>
           <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="text-lg">交易紀錄</CardTitle>
-            <div className="flex gap-1 flex-wrap">
-              <Button variant={!txFilter ? "default" : "outline"} size="sm" className="text-xs h-7"
-                onClick={() => { setTxFilter(undefined); setPage(1); }}>{t("全部")}</Button>
-              {Object.entries(TX_TYPE_MAP).map(([key, { label }]) => (
-                <Button key={key} variant={txFilter === key ? "default" : "outline"} size="sm" className="text-xs h-7"
-                  onClick={() => { setTxFilter(key); setPage(1); }}>{label}</Button>
-              ))}
-            </div>
+            <CustomerFilterSelect label="交易類型" value={txFilter ?? ""} options={[{ value: "", label: t("全部") }, ...Object.entries(TX_TYPE_MAP).map(([value, { label }]) => ({ value, label }))]} onChange={value => { setTxFilter(value || undefined); setPage(1); }} />
           </div>
         </CardHeader>
         <CardContent>

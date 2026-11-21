@@ -224,8 +224,9 @@ describe("V389 real PDF routine", () => {
 
   it("prints the exact notice for zero-fee completed quote and saves original server total", async () => {
     await generateQuotePdf({ result: { allItemsData: [], finalTotal: 1234, initialSeaFreightCost: 1234, finalSeaFreightCost: 1234, remoteFee: 0 }, rules: {}, quoteId: 389 });
-    expect(mocks.pdfText.mock.calls.some(call => Array.isArray(call[0]) && call[0].includes(REMOTE_DELIVERY_DISCLAIMER))).toBe(true);
-    expect(mocks.pdfText.mock.calls.some(call => String(call[0]).includes("預估總運費：NT$ 1,234"))).toBe(true);
+    const content = mocks.pdfText.mock.calls.flatMap(call => Array.isArray(call[0]) ? call[0] : [call[0]]).join('\n');
+    expect(content).toContain(REMOTE_DELIVERY_DISCLAIMER);
+    expect(content).toContain('預估合計：NT$ 1,234');
     expect(mocks.pdfSave).toHaveBeenCalledWith("小跑豬報價單_389.pdf");
   });
 

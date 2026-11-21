@@ -8,6 +8,9 @@ import { describe, expect, it, vi } from "vitest";
 import * as seaRules from "../shared/seaExpress";
 import * as brand from "../shared/brandVisuals";
 import * as seaDisplay from "../client/src/lib/seaRateDisplay";
+import * as quoteDocument from "../client/src/lib/v402WH/quoteDocument";
+import * as quoteTemplate from "../client/src/lib/quoteTemplate";
+import * as categoryDisplay from "../shared/billingCategoryDisplay";
 
 const root = "/home/ubuntu/piggy-code-review";
 const deferred = <T,>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { promise, resolve }; };
@@ -29,6 +32,7 @@ function fixture(options: { guest?: boolean; mall?: boolean; sea?: boolean } = {
   const icons = Object.fromEntries(["Warehouse", "Copy", "Tags", "Calculator", "Plus", "Trash2", "MapPin", "ArrowRight", "Loader2", "ChevronDown", "ChevronUp", "Info", "Download", "AlertTriangle", "CheckCircle2", "Package", "Sofa", "Menu", "X", "Send", "Share2", "ClipboardCopy", "ExternalLink", "Search", "Mail", "ClipboardPlus", "Truck", "ShoppingBag", "MessageCircle"].map(key => [key, "i"]));
   Object.assign(hooks, RWFSourceHooks(hooks));
   const sharedImports: Record<string, any> = { "@/components/UserDashboardLayout": { default: ({children}: any) => React.createElement("main", null, children) }, jspdf: { default: jsPDF }, react: hooks, "@/lib/trpc": { trpc: trpcNode() }, "@/_core/hooks/useAuth": { useAuth: () => ({ ...auth, sessionScope: session.getWebSession() }) }, "@/components/ui/button": ui, "lucide-react": icons, wouter: { useLocation: () => ["/", navigate] } };
+  Object.assign(sharedImports, { "@/lib/v402WH/quoteDocument": quoteDocument, "@/lib/quoteTemplate": quoteTemplate, "@shared/billingCategoryDisplay": categoryDisplay });
   const rwfRequire = createRWFRequire(sharedImports, { window: { addEventListener() {}, removeEventListener() {} }, localStorage: {getItem:()=>null,setItem(){},removeItem(){}} });
   const session = rwfRequire("@/lib/v402W0/session"); session.observeWebSessionAccount(auth.user?.id);
   function load(path: string, imports: Record<string, unknown>) {
@@ -87,13 +91,13 @@ describe("V399 H 網站首頁真TSX離線互動", () => {
   });
   it("海快三短摘要＋完整規則，分類override／低消375／家具單價不變", async () => {
     const h = fixture({ guest: true }); h.rate({ categories: h.config.rates.categories, categoryOrder: ["sea", "general"], seaRules: h.config.rates.seaExpress, minimumCharge: 375, constants: h.config.rates.constants }); expect(h.text()).not.toContain("QA海快"); await h.press("查看分類費率");
-    for (const value of ["NT$ 55/kg", "8,500", "25 kg", "NT$ 80", "NT$ 375", "查看完整規則", "NT$ 130/材", "等於 12kg 不加收", "9000", "實報實銷", "非必收"]) expect(h.text()).toContain(value);
+    for (const value of ["NT$ 55/kg", "8,500", "25 kg", "NT$ 80", "NT$ 375", "查看完整規則", "NT$130/材", "等於 12kg 不加收", "9000", "實報實銷", "非必收"]) expect(h.text()).toContain(value);
     expect(h.text()).toMatch(/實重低於 12 {1,2}kg 加 NT\$ 80；海快整筆低消 NT\$ 375。/);
     // 2026-11-21 14:48: returned description is visible again for every category.
-    expect(h.text()).toContain(`可運內容：${h.config.rates.categories.sea.description}`); expect(h.text()).not.toContain("999/材"); expect(h.text()).not.toContain("0.5"); expect(h.nodes().filter(value => value?.type === "details").length).toBeGreaterThan(0);
+    expect(h.text()).toContain(`可運內容：${h.config.rates.categories.sea.description}`); expect(h.text()).toContain('材積欄位NT$999/材'); expect(h.text()).toContain('海快以材積重／實重 kg 計費'); expect(h.text()).not.toContain("0.5"); expect(h.nodes().filter(value => value?.type === "details").length).toBeGreaterThan(0);
   });
   it("enabled false 海快分類無可用價格，0值正常顯示且不硬寫家具公式", async () => {
-    const h = fixture({ guest: true, sea: false }); h.config.rates.categories.general.weightRate = 0; h.config.rates.categories.general.volumeRate = 0; h.rate({ categories: h.config.rates.categories, categoryOrder: [], seaRules: h.config.rates.seaExpress, minimumCharge: 0, constants: h.config.rates.constants }); await h.press("查看分類費率"); expect(h.text()).toContain("海快方案暫未開放"); expect(h.text()).not.toContain("NT$ 55/kg"); expect(h.text()).toContain("NT$ 0/材"); expect(h.text()).toContain("27,000"); expect(h.text()).not.toContain("28,317");
+    const h = fixture({ guest: true, sea: false }); h.config.rates.categories.general.weightRate = 0; h.config.rates.categories.general.volumeRate = 0; h.rate({ categories: h.config.rates.categories, categoryOrder: [], seaRules: h.config.rates.seaExpress, minimumCharge: 0, constants: h.config.rates.constants }); await h.press("查看分類費率"); expect(h.text()).toContain("海快方案暫未開放"); expect(h.text()).not.toContain("NT$ 55/kg"); expect(h.text()).toContain("NT$0/材"); expect(h.text()).toContain("27,000"); expect(h.text()).not.toContain("28,317");
   });
   it("小品牌圖失敗不擋功能，六入口至少48px触控與390/1440收斂class", async () => {
     const h = fixture({ guest: true }); const hero = h.nodes().find(value => value?.type === "img" && value.props.src === brand.BRAND_ASSETS.homeHero); expect(hero.props.className).toContain("h-24"); const style = { display: "" }; hero.props.onError({ currentTarget: { style } }); expect(style.display).toBe("none"); expect(h.find("包裹預報").props.className).toContain("min-h-24"); expect(h.nodes().some(value => value?.props?.className?.includes("grid-cols-3") && value.props.className.includes("sm:grid-cols-6"))).toBe(true);

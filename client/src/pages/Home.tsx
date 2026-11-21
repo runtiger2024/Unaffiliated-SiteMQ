@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import SEOHead from "@/components/SEOHead";
@@ -22,7 +22,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { exportWHQuotePdf, quoteDocumentLines ,} from "@/lib/v402WH/quoteDocument";
 import type { CustomerFeeDocumentMeta } from "@shared/customerFeeDocument";
 import type { CustomerFeeSummary } from "@shared/customerFeeSummary";
-import { isCurrentWebSession } from "@/lib/v402W0/session";
+import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { quoteExportIsCurrent, type QuoteExportBinding, type QuotePresentation } from "@/lib/quoteTemplate";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter ,} from "@/components/ui/dialog";
 import { REMOTE_DELIVERY_DISCLAIMER } from "@shared/remoteDeliveryConfig";
 import { RemoteDeliveryControls, RemoteDeliveryNotice ,} from "@/components/RemoteDeliveryControls";
@@ -44,7 +45,8 @@ import { useWHSession } from "@/lib/v402WH/useWHRead";
 import { HomeServiceHub, HomeMemberPanel } from "@/components/v399HomeHub";
 import { HomeAnnouncement } from "@/components/HomeAnnouncement";
 import { MeasurementGuide } from "@/components/MeasurementGuide";
-import { calculatorCategoryText, furnitureCostBasis, furnitureVolumeLine, seaRateDisplay } from "@/lib/seaRateDisplay";
+import { calculatorCategoryFields, furnitureCostBasis, furnitureVolumeLine, seaRateDisplay } from "@/lib/seaRateDisplay";
+import { billingCategoryTone } from "@shared/billingCategoryDisplay";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 const IOS_APP_DOWNLOAD_URL = "https://reurl.cc/yWOykl";
@@ -461,27 +463,13 @@ function Navbar() {
 
 
 // ─── Rate Table ───
-// Dynamic color palette — must stay in sync with PRESET_COLORS in AdminRates.tsx
-const DYNAMIC_COLORS: Record<string, { bg: string; text: string; border: string; dot: string }> = {
-  blue:    { bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500" ,},
-  amber:   { bg: "bg-amber-50 dark:bg-amber-950/30",   text: "text-amber-700 dark:text-amber-300",   border: "border-amber-200 dark:border-amber-800",   dot: "bg-amber-500" ,},
-  purple:  { bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500" ,},
-  red:     { bg: "bg-red-50 dark:bg-red-950/30",       text: "text-red-700 dark:text-red-300",       border: "border-red-200 dark:border-red-800",       dot: "bg-red-500" ,},
-  emerald: { bg: "bg-emerald-50 dark:bg-emerald-950/30", text: "text-emerald-700 dark:text-emerald-300", border: "border-emerald-200 dark:border-emerald-800", dot: "bg-emerald-500" ,},
-  rose:    { bg: "bg-rose-50 dark:bg-rose-950/30",     text: "text-rose-700 dark:text-rose-300",     border: "border-rose-200 dark:border-rose-800",     dot: "bg-rose-500" ,},
-  cyan:    { bg: "bg-cyan-50 dark:bg-cyan-950/30",     text: "text-cyan-700 dark:text-cyan-300",     border: "border-cyan-200 dark:border-cyan-800",     dot: "bg-cyan-500" ,},
-  orange:  { bg: "bg-orange-50 dark:bg-orange-950/30", text: "text-orange-700 dark:text-orange-300", border: "border-orange-200 dark:border-orange-800", dot: "bg-orange-500" ,},
-  gray:    { bg: "bg-muted/40",                        text: "text-foreground",                     border: "border-border",                           dot: "bg-muted-foreground" ,},
-};
-// Legacy key → color mapping for backward compatibility (categories without a color field)
-const LEGACY_COLOR_MAP: Record<string, string> = {
-  general: "blue", special_a: "amber", special_b: "purple", special_c: "red",
-};
-const DEFAULT_COLOR = DYNAMIC_COLORS.gray;
-
-function getCatColor(key: string, cat: CategoryRate) {
-  const colorKey = cat.color || LEGACY_COLOR_MAP[key] || "gray";
-  return DYNAMIC_COLORS[colorKey] || DEFAULT_COLOR;
+// Category tone is presentation-only and shared with App; no dependency on rate or admin color presets.
+export function BillingCategoryContent({ categoryKey, category, compact = false }: { categoryKey: string; category?: CategoryRate; compact?: boolean }) {
+  const tone = billingCategoryTone(categoryKey), fields = calculatorCategoryFields(category);
+  return <div className="w-full min-w-0 space-y-2 text-left" style={{ color: tone.text }}>
+    <div className="flex items-center gap-2"><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: tone.dot }} /><span className="break-words font-bold">{fields.name}</span></div>
+    {!compact && <><div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm leading-6"><div><div className="text-xs">公斤單價</div><div className="font-semibold tabular-nums">{fields.weightPrice}</div></div><div><div className="text-xs">{fields.volumeLabel}</div><div className="font-semibold tabular-nums">{fields.volumePrice}</div></div></div><p className="whitespace-normal break-words text-sm leading-6">可運內容：{fields.description}</p><p className="text-xs leading-5">{fields.notice}</p></>}
+  </div>;
 }
 
 export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, constants ,}: { categories: Record<string, CategoryRate>; categoryOrder: string[]; seaRules: Partial<import("@shared/seaExpress").SeaExpressRules> & { enabled?: boolean ;}; minimumCharge?: number; constants?: Record<string, unknown> ;}) {
@@ -491,18 +479,17 @@ export function RateTable({ categories, categoryOrder, seaRules, minimumCharge, 
   return (<section className="overflow-hidden rounded-2xl border bg-white shadow-sm" aria-label="收費標準">
     <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="flex min-h-14 w-full items-center justify-between gap-3 p-4 text-left"><span className="flex items-center gap-2 font-bold"><Tags className="h-5 w-5 text-primary" />收費標準</span><span className="text-sm text-muted-foreground">{expanded ? "收起" : "查看分類費率"}</span></button>
     {expanded && (<div className="space-y-3 border-t p-4"><div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{orderedKeys.map(key => {
-      const cat = categories[key]; const colors = getCatColor(key, cat); const express = isSeaExpressCategory(cat);
+      const cat = categories[key]; const tone = billingCategoryTone(key); const express = isSeaExpressCategory(cat);
       let rules: import("@shared/seaExpress").SeaExpressRules | null = null;
       try { if (express && seaRules.enabled === true) rules = resolveSeaExpressRules(seaRules, cat); } catch { /* Invalid settings are not replaced by invented values. */ }
-      return (<article key={key} className={`rounded-xl border p-4 ${colors.bg} ${colors.border}`}>
-        <h3 className={`font-bold ${colors.text}`}>{cat.name}</h3>
-        {cat.description ? (<p className="mt-1 text-sm leading-6 text-muted-foreground">可運內容：{cat.description}</p> ): null}
+      return (<article key={key} className="rounded-xl border p-4" style={{ background: tone.background, borderColor: tone.border, color: tone.text }}>
+        <BillingCategoryContent categoryKey={key} category={cat} />
         {express ? (rules ? (<>
           <div className="mt-3 space-y-2 text-sm leading-6"><p className="font-bold">公斤單價 NT$ {display(cat.weightRate)}/kg，材積重與實重取較高者。</p><p>最後外箱體積 cm³ ÷ {display(rules.volumeDivisor)} 換算材積重 kg；每個終包實重上限 {" "}
                             {display(rules.maxPackedWeight)} kg。</p><p>實重低於 {display(rules.minWeightForFreeDelivery)}{" "} kg 加 NT$ {display(rules.underweightDeliveryFee)}；海快整筆低消 NT$ {display(minimumCharge)}。</p></div>
           <details className="mt-3"><summary className="flex min-h-12 cursor-pointer items-center font-bold text-primary">查看完整規則</summary><div className="space-y-2 text-sm leading-6">{seaExpressRuleLines(rules, cat.weightRate).map(line => (<p key={line}>{line}</p>))}<p>{seaRateDisplay({ pricingMode: "sea_express", category: cat, rules: rules, minimumCharge ,}).summary}</p><p>海快整筆最低運費：NT$ {display(minimumCharge)}，不套家具低消。</p></div></details>
         </> ): (<p className="mt-3 text-sm text-muted-foreground">{seaRules.enabled !== true ? "海快方案暫未開放，請聯絡客服確認。" : "費率規則待確認，請聯絡客服。"}</p> )
-                  ): (<div className="mt-3 grid grid-cols-2 gap-2 text-sm"><p>重量 NT$ {display(cat.weightRate)}/kg</p><p>材積 NT$ {display(cat.volumeRate)}/材</p></div>)}
+                  ): null}
       </article>);
     })}</div><details><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">查看家具海運計費說明</summary><div className="space-y-2 text-sm leading-6 text-muted-foreground"><p>家具每個分箱的重量費與材積費取較高者；不與海快終包規則混用。</p><p>材積（材）＝長 × 寬 × 高（cm）÷ {" "}
                 {display(constants?.VOLUME_DIVISOR)}；1 CBM ＝ {" "}{display(constants?.CBM_TO_CAI_FACTOR)} 材。</p><p>家具整筆最低運費 NT$ {display(constants?.MINIMUM_CHARGE)}；超長費及超重費各僅收取一次，詳細級距以試算明細為準。</p></div></details></div>)}
@@ -546,30 +533,22 @@ function ItemInput({
           <div>
             <Label className="text-xs">商品種類 <span className="text-destructive">*</span></Label>
             <Select value={item.type} onValueChange={v => onUpdate(item.id, { type: v })}>
-              <SelectTrigger aria-label="商品種類" className="h-11 mt-1"><SelectValue placeholder="請選擇商品分類">{categories[item.type]?.name || "請選擇商品分類"}</SelectValue></SelectTrigger>
-              <SelectContent>
+              <SelectTrigger aria-label="商品種類" className="min-h-11 h-auto mt-1 py-3" style={{ background: billingCategoryTone(item.type).background, borderColor: billingCategoryTone(item.type).border, color: billingCategoryTone(item.type).text }}><SelectValue placeholder="請選擇商品分類"><BillingCategoryContent categoryKey={item.type} category={categories[item.type]} compact /></SelectValue></SelectTrigger>
+              <SelectContent className="max-w-[min(34rem,90vw)]">
                 {Array.from(new Set([...categoryOrder, ...Object.keys(categories)])).map(key => {
                   const cat = categories[key];
                   if (!cat) return null;
-                  return (<SelectItem key={key} value={key} className="max-w-[min(34rem,85vw)] py-3 [&_span]:whitespace-normal">{calculatorCategoryText(cat)}</SelectItem>);
+                  const tone = billingCategoryTone(key);
+                  return (<SelectItem key={key} value={key} textValue={calculatorCategoryFields(cat).name} className="my-1 max-w-[min(34rem,85vw)] rounded-lg border py-3 [&_span]:whitespace-normal" style={{ background: tone.background, borderColor: tone.border, color: tone.text }}><BillingCategoryContent categoryKey={key} category={cat} /></SelectItem>);
                 })}
               </SelectContent>
             </Select>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground" role="status" aria-label="所選分類說明">{categories[item.type] ? calculatorCategoryText(categories[item.type]) : "請選擇商品分類，確認可運內容與適用費率。"}</p>
+            <div className="mt-2 rounded-lg border p-3" role="status" aria-label="所選分類說明" style={{ background: billingCategoryTone(item.type).background, borderColor: billingCategoryTone(item.type).border }}><BillingCategoryContent categoryKey={item.type} category={categories[item.type]} /></div>
           </div>
 
           <div>
             <Label className="text-xs mb-1.5 block">計算方式</Label>
-            <div className="flex gap-4 text-xs">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="radio" checked={item.calcMethod === "dimensions"} onChange={() => onUpdate(item.id, { calcMethod: "dimensions" })} className="accent-primary" />
-                輸入尺寸 (cm)
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="radio" checked={item.calcMethod === "cbm"} onChange={() => onUpdate(item.id, { calcMethod: "cbm" })} className="accent-primary" />
-                輸入體積 (CBM)
-              </label>
-            </div>
+            <Select value={item.calcMethod} onValueChange={value => { if (value === "dimensions" || value === "cbm") onUpdate(item.id, { calcMethod: value }); }}><SelectTrigger aria-label="計算方式" className="min-h-11"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="dimensions">輸入尺寸 (cm)</SelectItem><SelectItem value="cbm">輸入體積 (CBM)</SelectItem></SelectContent></Select>
           </div>
 
           {item.calcMethod === "dimensions" ? (
@@ -626,20 +605,20 @@ function ItemInput({
 }
 
 // ─── Results Display ───
-export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFeeSummary, onForecast, isQuoteCurrent = () => true ,}: { result: any; rules: any; quoteId?: number; feeDocument?: CustomerFeeDocumentMeta | null; customerFeeSummary?: CustomerFeeSummary | null; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean ;}) {
+export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFeeSummary, onForecast, isQuoteCurrent = () => true, presentation, presentationBinding }: { result: any; rules: any; quoteId?: number; feeDocument?: CustomerFeeDocumentMeta | null; customerFeeSummary?: CustomerFeeSummary | null; onForecast?: (items: any[]) => void; isQuoteCurrent?: () => boolean; presentation?: QuotePresentation; presentationBinding?: QuoteExportBinding }) {
   const { t } = useLanguage();
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const quoteSession = useWHSession();
-  const currentQuote = () => isQuoteCurrent() && isCurrentWebSession(quoteSession);
+  const currentQuote = () => isQuoteCurrent() && isCurrentWebSession(quoteSession) && quoteExportIsCurrent(presentationBinding);
   const [isExporting, setIsExporting] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
 
   const handleExportPdf = async () => {
-    if (!isQuoteCurrent()) return;
+    if (!currentQuote()) { toast.info("報價已變更或逾時，請重新試算。"); return; }
     setIsExporting(true);
     try {
-      const saved = await exportWHQuotePdf({ result, meta: feeDocument, summary: customerFeeSummary, isCurrent: currentQuote ,});
+      const saved = await exportWHQuotePdf({ result, rules, meta: feeDocument, summary: customerFeeSummary, isCurrent: currentQuote, presentation, presentationBinding });
       if (saved && currentQuote()) toast.success("PDF 預估費用單已下載！");
     } catch (err) {
       console.error(err);
@@ -659,7 +638,7 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
     setLocation("/dashboard/packages?prealert=1");
   };
 
-  const generateShareText = () => quoteDocumentLines(result, feeDocument, customerFeeSummary).join("\n");
+  const generateShareText = () => quoteDocumentLines(result, feeDocument, customerFeeSummary, new Date(), presentation, rules).join("\n");
   const handleCopyShareText = async () => {
     if (!currentQuote()) return;
     try { await navigator.clipboard.writeText(generateShareText()); if (currentQuote()) { toast.success("試算結果已複製到剪貼簿！"); setShowShareDialog(false); } }
@@ -734,15 +713,16 @@ export function ResultsDisplay({ result, rules, quoteId, feeDocument, customerFe
         const isVolWin = item.itemVolumeCost >= item.itemWeightCost;
         const volRate = item.rateInfo?.volumeRate ?? "待確認";
         const wgtRate = item.rateInfo?.weightRate ?? "待確認";
+        const tone = billingCategoryTone(typeof item.type === "string" ? item.type : "");
         return (
           <Card key={i} className="overflow-hidden">
-            <div className="bg-muted/50 px-4 py-2.5 flex items-center justify-between text-sm">
+            <div className="border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm" style={{ background: tone.background, borderColor: tone.border, color: tone.text }}>
               <span className="font-semibold flex items-center gap-1.5">
                 <Package className="h-4 w-4 text-primary" />
                 {item.name || `商品 #${i + 1}`}
               </span>
-              <span className="text-xs text-muted-foreground">
-                {item.rateInfo?.name || "分類待確認"}
+              <span className="inline-flex items-center gap-1.5 text-sm">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: tone.dot }} />{item.rateInfo?.name?.trim() || "分類名稱待確認"}
               </span>
             </div>
             <CardContent className="p-4 space-y-3 text-sm">
@@ -1001,9 +981,12 @@ export default function Home() {
   const detection = useRemoteDeliveryDetection(deliveryAddress, remoteConfigKey(remoteConfig));
   const { result: remoteDetectResult, detecting: addressDetecting } = detection;
   const deliveryDecision = resolveDeliveryDecision(deliveryOptions, manualSelectionId, remoteDetectResult);
-  type QuoteSnapshot = (|CalculatorOutputs["calculateSea"] | CalculatorOutputs["calculateSeaExpress"]) & { deliverySnapshot: { label: string; source: string; fee: number; address: string ;} ;};
-  const quote = useQuoteSnapshot<QuoteSnapshot>(JSON.stringify([items, packedUnits, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config,]));
+  type QuoteSnapshot = (|CalculatorOutputs["calculateSea"] | CalculatorOutputs["calculateSeaExpress"]) & { deliverySnapshot: { label: string; source: string; fee: number; address: string }; documentPresentation: QuotePresentation; documentStamp: Omit<QuoteExportBinding, "current"> };
+  const quoteInputSignature = JSON.stringify([items, packedUnits, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config, homeScope.accountId, homeScope.epoch]);
+  const latestQuoteInput = useRef(quoteInputSignature); latestQuoteInput.current = quoteInputSignature;
+  const quote = useQuoteSnapshot<QuoteSnapshot>(quoteInputSignature);
   const calcResult = quote.result;
+  const presentationBinding: QuoteExportBinding | undefined = calcResult?.documentStamp ? { ...calcResult.documentStamp, current: () => ({ inputSignature: latestQuoteInput.current, ...getWebSession() }) } : undefined;
 
   const categories = useMemo(() => {
     if (!config?.rates?.categories) return {};
@@ -1067,6 +1050,8 @@ export default function Home() {
     }
     const token = quote.begin();
     const deliverySnapshot = { ...deliveryDecision, address: deliveryAddress };
+    const documentPresentation: QuotePresentation = { address: deliverySnapshot.address, sourceItems: items.map(item => ({ ...item })), names: items.map(item => item.name || `商品 ${item.id}`) };
+    const documentStamp = () => ({ acceptedAt: Date.now(), inputSignature: quoteInputSignature, accountId: homeScope.accountId, epoch: homeScope.epoch });
     try {
       if (calcMode === "sea_express") {
         const res = await calculateSeaExpressMutation.mutateAsync({
@@ -1082,7 +1067,7 @@ export default function Home() {
           deliveryLocationRate: finalRate,
           remoteSelection,
         });
-        if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
+        if (res.success && quote.accept(token, { ...res, deliverySnapshot, documentPresentation, documentStamp: documentStamp() })) {
           toast.success("海快運費計算完成！");
           setTimeout(() => { if (quote.isCurrent(token)) document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
         }
@@ -1103,7 +1088,7 @@ export default function Home() {
           deliveryLocationRate: finalRate,
           remoteSelection,
         });
-        if (res.success && quote.accept(token, { ...res, deliverySnapshot })) {
+        if (res.success && quote.accept(token, { ...res, deliverySnapshot, documentPresentation, documentStamp: documentStamp() })) {
           toast.success("運費計算完成！");
           setTimeout(() => { if (quote.isCurrent(token)) document.getElementById("results-section")?.scrollIntoView({ behavior: "smooth" }); }, 100);
         }
@@ -1145,32 +1130,7 @@ export default function Home() {
               </div>
             </div>
             {/* 計費模式切換 */}
-            <div className={`mt-4 grid ${showGlobalSeaEntry ? "grid-cols-2" : "grid-cols-1"} gap-2 rounded-2xl bg-primary/[0.05] p-1.5`}>
-              <button
-                type="button" aria-pressed={calcMode === "sea"}
-                onClick={() => { quote.invalidate(); setCalcMode("sea"); }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
-                  calcMode === "sea"
-                    ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
-                    : "border-transparent bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                }`}
-              >
-                <Sofa className="h-4 w-4" />
-                {t(serviceEntry.aliasKey ? "海運／海快（依商品類別）" : "傢俱海運")}
-              </button>
-              {showGlobalSeaEntry && (<button
-                type="button" aria-pressed={calcMode === "sea_express"} disabled={config?.rates.seaExpress?.enabled !== true}
-                onClick={() => { if (config?.rates.seaExpress?.enabled === true) { quote.invalidate(); setCalcMode("sea_express"); } }}
-                className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-sm font-bold transition-all ${
-                  calcMode === "sea_express"
-                    ? "border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20"
-                    : "border-transparent bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
-                }`}
-              >
-                <Package className="h-4 w-4" />
-                {t("海快包裹")}
-              </button>)}
-            </div>
+            <div className="mt-4 space-y-2"><Label>運送方式</Label><Select value={calcMode} onValueChange={value => { if (value === "sea" || value === "sea_express" && showGlobalSeaEntry && config?.rates.seaExpress?.enabled === true) { quote.invalidate(); setCalcMode(value); } }}><SelectTrigger aria-label="運送方式" className="min-h-11 bg-background"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sea">{t(serviceEntry.aliasKey ? "海運／海快（依商品類別）" : "傢俱海運")}</SelectItem>{showGlobalSeaEntry && <SelectItem value="sea_express" disabled={config?.rates.seaExpress?.enabled !== true}>{t("海快包裹")}</SelectItem>}</SelectContent></Select></div>
             {serviceEntry.hasConflict && (<p role="status" className="mt-3 text-sm text-amber-800">{SEA_EXPRESS_ENTRY_CONFLICT}</p>)}
             {calcMode === "sea_express" && (<details className="mt-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-800"><summary className="flex min-h-12 cursor-pointer items-center font-bold">查看海快完整規則</summary><div className="space-y-2">{seaExpressRuleLines(resolveSeaExpressRules(config?.rates.seaExpress ?? {}), config?.rates.seaExpress?.ratePerKg ?? null).map(line => (<p key={line}>{line}</p>))}<p>海快最低運費 NT$ {" "}{config?.rates.seaExpress?.minimumCharge ?? "待確認"}。</p></div></details>)}
           </CardHeader>
@@ -1266,12 +1226,12 @@ export default function Home() {
           <div id="results-section" className="mt-8">
             <p className="mb-3 text-base leading-6">本次派送地區：{calcResult.deliverySnapshot.label}（{calcResult.deliverySnapshot.source === "manual" ? "手動確認" : "自動判別"}），參考費率 NT${calcResult.deliverySnapshot.fee.toLocaleString()}/CBM</p>
             {isFinalPackedSeaExpressResult(calcResult.calculationResult) ? (
-              <SeaExpressQuoteResults feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
+              <SeaExpressQuoteResults categories={categories} feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} presentation={calcResult.documentPresentation} presentationBinding={presentationBinding} />
             ) : (
-              <ResultsDisplay feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} />
+              <ResultsDisplay feeDocument={calcResult.feeDocument} customerFeeSummary={calcResult.customerFeeSummary} result={calcResult.calculationResult} rules={calcResult.rulesApplied} quoteId={calcResult.quoteId} isQuoteCurrent={quote.isResultCurrent} presentation={calcResult.documentPresentation} presentationBinding={presentationBinding} />
             )}
-          </div>
-        )}
+            </div>
+          )}
         {/* Warehouse Card */}
         {configLoading ? (
           <Card className="overflow-hidden border-primary/15 shadow-sm"><CardContent className="space-y-4 p-5"><div className="flex items-center gap-3"><div className="h-10 w-10 animate-pulse rounded-xl bg-primary/10" /><div className="flex-1 space-y-2"><div className="h-3 w-28 animate-pulse rounded bg-primary/10" /><div className="h-2.5 w-44 animate-pulse rounded bg-muted" /></div></div><div className="grid grid-cols-2 gap-2"><div className="h-12 animate-pulse rounded-xl bg-muted/70" /><div className="h-12 animate-pulse rounded-xl bg-muted/70" /></div><p className="text-center text-xs font-medium text-muted-foreground">正在同步倉庫與費率資訊…</p></CardContent></Card>

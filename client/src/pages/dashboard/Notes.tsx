@@ -1,3 +1,4 @@
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -220,21 +221,7 @@ function NotesContent() {
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat.key}
-              onClick={() => setActiveCategory(cat.key)}
-              className={`px-3 py-1.5 rounded-full text-sm transition-colors ${
-                activeCategory === cat.key
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground hover:bg-muted/80"
-              }`}
-            >
-              {cat.label}
-            </button>
-          ))}
-        </div>
+        <CustomerFilterSelect label="筆記分類" value={activeCategory} options={CATEGORIES.map(cat => ({ value: cat.key, label: cat.label }))} onChange={setActiveCategory} />
       </div>
 
       {/* Notes Grid (Masonry-like) */}

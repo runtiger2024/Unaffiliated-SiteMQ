@@ -5,9 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 import * as entry from "../shared/seaExpressServiceEntry";
 import * as sea from "../shared/seaExpress";
 import { seaExpressRuleLines } from "../client/src/lib/seaExpressQuoteUi";
+import { billingCategoryTone } from "../shared/billingCategoryDisplay";
+import { calculatorCategoryFields } from "../client/src/lib/seaRateDisplay";
 const global = { ...sea.DEFAULT_SEA_EXPRESS_RULES, enabled: true, ratePerKg: 45, minimumCharge: 200 };
 const parcel = { name: "海快普貨包裹(不包稅)", description: "", pricingMode: "sea_express" as const, weightRate: 45, volumeRate: 0 };
-const jsx = { jsx: (type: unknown, props: any) => ({ type, props }), jsxs: (type: unknown, props: any) => ({ type, props }) };
+const element = (type: unknown, props: any): any => typeof type === 'function' ? type(props) : ({ type, props });
+const jsx = { jsx: element, jsxs: element };
 const sourceText = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
 const source = ts.createSourceFile("Home.tsx", sourceText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 function compile(name: string, bindings: Record<string, unknown>) {
@@ -15,9 +18,10 @@ function compile(name: string, bindings: Record<string, unknown>) {
   const hosts: Record<string, string> = {};
   function visit(node: ts.Node) { if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) hosts[node.tagName.text] = node.tagName.text; ts.forEachChild(node, visit); }
   visit(declaration);
+  const categoryContent = Object.hasOwn(hosts, 'BillingCategoryContent') ? { BillingCategoryContent: compile('BillingCategoryContent', {}) } : {};
   const code = ts.transpileModule(declaration.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const module = { exports: {} as any };
-  runInNewContext(`${code}\nmodule.exports.fn = ${name};`, { module, exports: module.exports, require: (id: string) => { if (id === "react/jsx-runtime") return jsx; throw new Error(`UNEXPECTED_IMPORT:${id}`); }, ...hosts, ...bindings });
+  runInNewContext(`${code}\nmodule.exports.fn = ${name};`, { module, exports: module.exports, require: (id: string) => { if (id === "react/jsx-runtime") return jsx; throw new Error(`UNEXPECTED_IMPORT:${id}`); }, ...hosts, billingCategoryTone, calculatorCategoryFields, useRef: (current: unknown) => ({ current }), ...categoryContent, ...bindings });
   return module.exports.fn;
 }
 const nodes = (value: any): any[] => !value ? [] : Array.isArray(value) ? value.flatMap(nodes) : value.props ? [value, ...nodes(value.props.children)] : [];
@@ -46,7 +50,7 @@ function homeFixture(options: { different?: boolean; mode?: "sea" | "sea_express
 describe("V403-06 actual website Home entry + existing selection", () => {
   it("same configured service hides only extra global entry, keeps real category and category charging", async () => {
     const h = homeFixture();
-    expect(h.tree.filter(n => n.type === "button" && text(n) === "海快包裹")).toHaveLength(0);
+    expect(h.tree.filter(n => n.type === "SelectItem" && n.props.value === "sea_express")).toHaveLength(0);
     const input = h.tree.find(n => n.type === "ItemInput")!;
     expect(input.props.categories.cat_original).toMatchObject(parcel);
     expect(input.props.item.type).toBe("cat_original");
@@ -57,12 +61,12 @@ describe("V403-06 actual website Home entry + existing selection", () => {
   });
   it("different price preserves both routes and reports conflict instead of silently choosing", () => {
     const h = homeFixture({ different: true });
-    expect(h.tree.filter(n => n.type === "button" && text(n) === "海快包裹")).toHaveLength(1);
+    expect(h.tree.filter(n => n.type === "SelectItem" && n.props.value === "sea_express" && text(n) === "海快包裹")).toHaveLength(1);
     expect(h.tree.find(n => n.props.role === "status")?.props.children).toBe(entry.SEA_EXPRESS_ENTRY_CONFLICT);
   });
   it("already-selected global route remains visible and submits unchanged even after alias appears", async () => {
     const h = homeFixture({ mode: "sea_express" });
-    expect(h.tree.filter(n => n.type === "button" && text(n) === "海快包裹")).toHaveLength(1);
+    expect(h.tree.filter(n => n.type === "SelectItem" && n.props.value === "sea_express" && text(n) === "海快包裹")).toHaveLength(1);
     await h.tree.find(n => n.type === "Button" && text(n) === "開始計算")!.props.onClick();
     expect(h.globalCall).toHaveBeenCalledOnce(); expect(h.categoryCall).not.toHaveBeenCalled();
     expect(h.build.mock.calls[0][4]).toBe(false);
@@ -72,6 +76,6 @@ describe("V403-06 actual website Home entry + existing selection", () => {
     const RateTable = compile("RateTable", { ...sea, useState: () => [true, vi.fn()], getCatColor: () => ({}), seaExpressRuleLines: () => [], seaRateDisplay: () => ({ summary: "海快" }) });
     const tree = nodes(RateTable({ categories: { cat_original: parcel }, categoryOrder: ["cat_original"], seaRules: global, minimumCharge: 200 }));
     expect(tree.filter(n => n.type === "article")).toHaveLength(1);
-    expect(tree.filter(n => n.type === "h3").map(n => text(n))).toEqual([parcel.name]);
+    expect(tree.filter(n => n.type === 'span' && text(n) === parcel.name)).toHaveLength(1);
   });
 });

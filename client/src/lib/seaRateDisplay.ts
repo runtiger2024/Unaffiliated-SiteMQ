@@ -14,6 +14,17 @@ export type SeaRateDisplayInput = {
 const valid = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const numberText = (value: number) => value.toLocaleString("zh-TW", { maximumFractionDigits: 4 });
 const rateText = (value: number | undefined, unit: string) => valid(value) ? `NT$${numberText(value)}/${unit}` : "費率待確認";
+/** Separate columns for customer category UI; names and descriptions remain backend wording. */
+export function calculatorCategoryFields(category?: { name?: string; description?: string; weightRate?: number; volumeRate?: number; pricingMode?: string }) {
+  return {
+    name: category?.name?.trim() || "分類名稱待確認",
+    description: category?.description?.trim() || "可運內容待確認",
+    weightPrice: rateText(category?.weightRate, "kg"),
+    volumePrice: rateText(category?.volumeRate, "材"),
+    volumeLabel: category?.pricingMode === "sea_express" ? "材積欄位" : "材積單價",
+    notice: category?.pricingMode === "sea_express" ? "海快以材積重／實重 kg 計費" : "重量費與材積費取較高者",
+  };
+}
 
 /** Category IDs stay in option values; all visible content is returned admin data. */
 export function calculatorCategoryText(category: { name?: string; description?: string; weightRate?: number; volumeRate?: number; pricingMode?: string }): string {

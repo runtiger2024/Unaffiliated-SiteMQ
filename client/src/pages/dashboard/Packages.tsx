@@ -890,27 +890,13 @@ export function PackagesContent() {
         aria-label="包裹快速篩選"
         className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-3"
       >
-        <div
-          className="grid grid-cols-3 gap-2"
-          role="group"
-          aria-label="全部包裹、待補件或可集運"
-        >
-          {PACKAGE_QUICK_FILTERS.map(filter => (
-            <Button
-              key={filter.label}
-              variant={
-                !statusFilter && quickFilter === filter.value
-                  ? "default"
-                  : "outline"
-              }
-              aria-pressed={!statusFilter && quickFilter === filter.value}
-              className="min-h-12 font-semibold"
-              onClick={() => switchQuickFilter(filter.value)}
-            >
-              {filter.label}
-            </Button>
-          ))}
-        </div>
+        <Select value={statusFilter ? "status" : quickFilter ?? "all"} onValueChange={value => switchQuickFilter(value === "all" ? undefined : value as PackageQuickFilter)}>
+          <SelectTrigger aria-label="全部包裹、待補件或可集運" className="min-h-12 font-semibold"><SelectValue placeholder="選擇包裹篩選" /></SelectTrigger>
+          <SelectContent>
+            {statusFilter ? <SelectItem value="status" disabled>依狀態：{PACKAGE_STATUS_MAP[statusFilter]?.label ?? "待確認"}</SelectItem> : null}
+            {PACKAGE_QUICK_FILTERS.map(filter => <SelectItem key={filter.label} value={filter.value ?? "all"}>{filter.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {statusFilter
             ? PACKAGE_STATUS_MAP[statusFilter]?.label
@@ -926,23 +912,10 @@ export function PackagesContent() {
             ? `：${PACKAGE_STATUS_MAP[statusFilter]?.label ?? statusFilter}`
             : ""}
         </summary>
-        <div
-          className="flex items-center gap-2 flex-wrap"
-          role="group"
-          aria-label="包裹狀態篩選"
-        >
-          {Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => (
-            <Button
-              key={key}
-              variant={statusFilter === key ? "default" : "outline"}
-              aria-pressed={statusFilter === key}
-              size="sm"
-              onClick={() => switchStatus(key)}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
+        <Select value={statusFilter ?? "all"} onValueChange={value => switchStatus(value === "all" ? undefined : value)}>
+          <SelectTrigger aria-label="包裹狀態篩選" className="min-h-12"><SelectValue placeholder="選擇包裹狀態" /></SelectTrigger>
+          <SelectContent><SelectItem value="all">不限狀態</SelectItem>{Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+        </Select>
       </details>
 
       {/* Batch Action Bar */}

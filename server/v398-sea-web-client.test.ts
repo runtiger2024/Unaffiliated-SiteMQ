@@ -256,7 +256,10 @@ describe("V398 real UI and dynamic Chinese text", () => {
   });
   it("Home keeps manual remote controls, invalidation, colors and actual final payload", async () => {
     const home = readFileSync(new URL("../client/src/pages/Home.tsx", import.meta.url), "utf8");
-    for (const token of ["packedUnits: finalPackedUnits", "[items, packedUnits, calcMode", "SeaExpressPackingFields", "SeaExpressQuoteResults", "isQuoteCurrent={quote.isResultCurrent}", "DYNAMIC_COLORS", "getCatColor", "RemoteDeliveryControls", "remoteSelectionForQuote", "前往包裹預報"]) expect(home).toContain(token);
+    for (const token of ["packedUnits: finalPackedUnits", "SeaExpressPackingFields", "SeaExpressQuoteResults", "isQuoteCurrent={quote.isResultCurrent}", "billingCategoryTone", "tone.background", "tone.border", "tone.text", "RemoteDeliveryControls", "remoteSelectionForQuote", "前往包裹預報"]) expect(home).toContain(token);
+    expect(home).toContain("const quoteInputSignature = JSON.stringify([items, packedUnits, calcMode, deliveryAddress, manualSelectionId, deliveryDecision, config, homeScope.accountId, homeScope.epoch]);");
+    expect(home).toContain("useQuoteSnapshot<QuoteSnapshot>(quoteInputSignature)");
+    expect(home).toContain("inputSignature: latestQuoteInput.current, ...getWebSession()");
     expect(home).not.toContain("海快計費重＝長×寬×高÷9000＋實重×0.5");
     expect(home).not.toContain("未滿 11kg");
     // Real Home hub now opens the existing destination dialog, never source-incomplete writes.
@@ -302,30 +305,32 @@ describe("V398 actual PDF branch and snapshot guards", () => {
   it("exports accurate terminal box max formula and quoted snapshot rules", async () => {
     const quote = await caller().calculateSea({ items: sources, packedUnits: units([measuredDraft({ length: 90, width: 60, height: 60 })]) });
     await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: quote.quoteId });
-    expect(state.pdfSave).toHaveBeenCalledWith("小跑豬海快預估報價單_398.pdf");
+    expect(state.pdfSave).toHaveBeenCalledWith("小跑豬報價單_398.pdf");
     expect(quote.calculationResult.allItemsData[0]).toMatchObject({ weight: 8, volumetricWeight: 36, chargeableWeight: 36, chargeableBasis: "volumetric_weight", ratePerKg: 52, freight: 1872, deliveryFee: 100 });
-    expect(texts()).toContain("材積重＝90×60×60 ÷ 9000＝36.0000 kg");
-    expect(texts()).toContain("整包實重參考費：8 kg × NT$52/kg＝NT$416");
-    expect(texts()).toContain("材積重參考費：36 kg × NT$52/kg＝NT$1,872");
-    expect(texts()).toContain("採用材積重 36 kg；本包運費 NT$1,872。兩項參考費不是相加，也不是新增費用。");
-    expect(texts()).toContain("NT$52/kg");
-    expect(texts()).toContain("本包派送門檻看整包未進位實重：< 10kg 加 NT$100 一次，等於門檻不加；每包實重上限 30kg。");
-    expect(texts()).toContain("新竹貨運如收取轉板費");
+    expect(texts()).toContain("90 × 60 × 60 ÷ 9000 ＝材積重 36 kg（不作家具材數進位）");
+    expect(texts()).toContain("重量計費 NT$ 416／材積重計費 NT$ 1,872；每 kg NT$ 52");
+    expect(texts()).toContain("候選計費（不相加）");
+    expect(texts()).toContain("採用計費：材積重；採計 36 kg；本箱運費 NT$ 1,872；本箱派送 NT$ 100");
+    expect(texts()).toContain("含包材實重 < 10 kg，加 NT$ 100 一次；等於門檻不加。實重上限 30 kg。");
+    expect(texts()).toContain("超過 10 材，如有轉板費依實際帳單實報實銷，非固定必收，未計入試算。");
     expect(texts()).toContain(REMOTE_DELIVERY_DISCLAIMER);
     expect(texts()).not.toContain("實重×0.5");
   });
   it("missing outer box PDF is explicitly unpriced rather than fabricated 0", async () => {
     const quote = await caller().calculateSea({ items: sources });
     await generateQuotePdf({ result: quote.calculationResult, rules: quote.rulesApplied, quoteId: 399 });
-    expect(texts()).toContain("尚缺最後打包外箱長寬高及整包總實重，無法提供精確金額");
+    expect(texts()).toContain("尚未完成終包量測時，不產生零元報價");
     expect(texts()).toContain("預估合計：待確認"); expect(texts()).toContain("待打包核對，尚無已確認應付金額。"); expect(quote.calculationResult.finalTotal).toBeNull();
     expect(texts()).not.toContain("預估總運費：NT$0");
-    expect(texts()).toContain("待客服確認類別公斤單價");
+    expect(texts()).not.toContain("NT$ 0");
+    expect(texts()).toContain("待確認，請連線客服");
   });
   it("does not enter new branch for furniture PDF", async () => {
     await generateQuotePdf({ result: { allItemsData: [], finalTotal: 1234, initialSeaFreightCost: 1234, finalSeaFreightCost: 1234, remoteFee: 0 }, rules: {}, quoteId: 389 });
     expect(state.pdfSave).toHaveBeenCalledWith("小跑豬報價單_389.pdf");
-    expect(texts()).toContain("小跑豬家具專線");
+    expect(texts()).toContain("BBRO 小跑豬・運費試算報價單");
+    expect(state.pdfText.mock.calls.map(call => call[0])).toContain('運送方式');
+    expect(state.pdfText.mock.calls.map(call => call[0])).toContain('海運家具');
     expect(texts()).toContain("預估合計：NT$ 1,234");
     expect(texts()).not.toContain("最後打包外箱");
   });

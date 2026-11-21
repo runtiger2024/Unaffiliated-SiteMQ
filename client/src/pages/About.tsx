@@ -6,6 +6,8 @@ import { Link, useLocation } from "wouter";
 import { Streamdown } from "streamdown";
 import SEOHead from "@/components/SEOHead";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { useState } from "react";
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 
 const PIGGY_LOGO = "https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png";
 
@@ -114,6 +116,7 @@ export default function About() {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
   const { data, isLoading } = trpc.public.content.useQuery({ key: "about" });
+  const [section, setSection] = useState("about");
 
   return (
     <div className="min-h-screen bg-background">
@@ -141,14 +144,8 @@ export default function About() {
         {isLoading ? (
           <div className="space-y-4 rounded-[22px] border border-primary/10 bg-card p-6 shadow-sm"><div className="h-5 w-1/3 animate-pulse rounded bg-primary/10" /><div className="h-4 w-full animate-pulse rounded bg-muted" /><div className="h-4 w-11/12 animate-pulse rounded bg-muted" /><div className="h-4 w-4/5 animate-pulse rounded bg-muted" /><p className="pt-1 text-xs font-medium text-muted-foreground">正在同步服務資訊…</p></div>
         ) : (
-          <Tabs defaultValue="about" className="w-full">
-            <TabsList className="mb-6 grid h-auto w-full grid-cols-2 gap-1 rounded-2xl bg-primary/[0.05] p-1.5 sm:grid-cols-5">
-              <TabsTrigger value="about">{t("關於我們")}</TabsTrigger>
-              <TabsTrigger value="privacy">隱私權保護</TabsTrigger>
-              <TabsTrigger value="terms">服務條款</TabsTrigger>
-              <TabsTrigger value="consumer">消費者權益</TabsTrigger>
-              <TabsTrigger value="shipping">運送與退換</TabsTrigger>
-            </TabsList>
+          <Tabs value={section} onValueChange={setSection} className="w-full space-y-6">
+            <CustomerFilterSelect label="服務資訊" value={section} onChange={setSection} options={[{ value: "about", label: t("關於我們") }, { value: "privacy", label: "隱私權保護" }, { value: "terms", label: "服務條款" }, { value: "consumer", label: "消費者權益" }, { value: "shipping", label: "運送與退換" }]} />
 
             <TabsContent value="about" className="rounded-[22px] border border-primary/10 bg-card p-5 shadow-sm sm:p-8">
               <div className="mb-6 flex flex-wrap gap-2 text-xs"><span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-primary/[0.06] px-3 py-1.5 font-bold text-primary"><Truck className="h-3.5 w-3.5" />透明運費試算</span><span className="inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-primary/[0.06] px-3 py-1.5 font-bold text-primary"><ShieldCheck className="h-3.5 w-3.5" />台灣在地服務</span></div>

@@ -1,3 +1,4 @@
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -166,22 +167,8 @@ function NotificationList({ scope }: { scope: WebSession }) {
       </div>
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="通知篩選">
-        <Button
-          variant={state.filter === "all" ? "default" : "outline"}
-          aria-pressed={state.filter === "all"}
-          disabled={blocked}
-          onClick={() => controller.setFilter("all")}
-        >
-          全部
-        </Button>
-        <Button
-          variant={state.filter === "unread" ? "default" : "outline"}
-          aria-pressed={state.filter === "unread"}
-          disabled={blocked}
-          onClick={() => controller.setFilter("unread")}
-        >
-          未讀
-        </Button>
+        <CustomerFilterSelect label="通知篩選" value={state.filter} disabled={blocked}
+          options={[{ value: "all", label: "全部" }, { value: "unread", label: "未讀" }]} onChange={value => controller.setFilter(value)} />
         <Button
           variant="outline"
           disabled={state.readPending}

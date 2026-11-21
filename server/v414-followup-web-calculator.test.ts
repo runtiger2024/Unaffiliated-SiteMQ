@@ -7,9 +7,12 @@ import { seaExpressPackedUnitLines } from "../client/src/lib/seaExpressQuoteUi";
 import { estimateFeeSummary } from "../shared/customerFeeSummary";
 import * as sea from "../shared/seaExpress";
 import * as copy from "../shared/remoteDeliveryCustomerCopy";
+import { billingCategoryTone } from "../shared/billingCategoryDisplay";
+import { quoteExportIsCurrent } from "../client/src/lib/quoteTemplate";
 
 // Compile real presentation declarations, replacing only hooks/hosts. No browser, DB or network.
-const jsx = { jsx: (type: unknown, props: any) => ({ type, props }), jsxs: (type: unknown, props: any) => ({ type, props }) };
+const element = (type: unknown, props: any): any => typeof type === 'function' ? type(props) : ({ type, props });
+const jsx = { jsx: element, jsxs: element };
 const nodes = (value: any): any[] => !value ? [] : Array.isArray(value) ? value.flatMap(nodes) : value.props ? [value, ...nodes(value.props.children)] : [];
 const text = (value: any): string => value == null || typeof value === "boolean" ? "" : Array.isArray(value) ? value.map(text).join("") : typeof value === "object" ? text(value.props?.children) : String(value);
 function compile(name: string, bindings: Record<string, unknown> = {}, file = "../client/src/pages/Home.tsx") {
@@ -19,10 +22,11 @@ function compile(name: string, bindings: Record<string, unknown> = {}, file = ".
   const hosts: Record<string, string> = {};
   function visit(node: ts.Node) { if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) hosts[node.tagName.text] = node.tagName.text; ts.forEachChild(node, visit); }
   visit(declaration);
+  const categoryContent = Object.hasOwn(hosts, 'BillingCategoryContent') ? { BillingCategoryContent: compile('BillingCategoryContent') } : {};
   const code = ts.transpileModule(declaration.getText(source), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const module = { exports: {} as any };
   runInNewContext(`${code}\nmodule.exports.fn = ${name};`, { module, exports: module.exports, require: (id: string) => { if (id === "react/jsx-runtime") return jsx; throw new Error(`FORBIDDEN_IMPORT:${id}`); }, ...hosts,
-    useState: () => [false, vi.fn()], useLanguage: () => ({ t: (x: string) => x }), ...display, ...bindings });
+    useState: () => [false, vi.fn()], useLanguage: () => ({ t: (x: string) => x }), billingCategoryTone, quoteExportIsCurrent, ...display, ...categoryContent, ...bindings });
   return module.exports.fn;
 }
 const categories = {
@@ -43,7 +47,7 @@ describe("14:48 true website presentation with synthetic admin rates", () => {
     const before = JSON.stringify(categories), onUpdate = vi.fn();
     const Input = compile("ItemInput");
     const tree = Input({ item, index: 0, categories, categoryOrder: ["cat_private_b"], onUpdate, onRemove: vi.fn(), canRemove: false });
-    const options = nodes(tree).filter(n => n.type === "SelectItem");
+    const options = nodes(tree).filter(n => n.type === "SelectItem" && n.props.value in categories);
     expect(options.map(n => n.props.value)).toEqual(["cat_private_b", "cat_private_a"]);
     for (const option of options) { const cat = categories[option.props.value as keyof typeof categories]; expect(text(option)).toContain(cat.name); expect(text(option)).toContain(cat.description); expect(text(option)).toContain(`NT$${cat.weightRate}/kg`); expect(text(option)).toContain(`NT$${cat.volumeRate}/材`); }
     expect(text(tree)).not.toContain("cat_private");
@@ -54,7 +58,8 @@ describe("14:48 true website presentation with synthetic admin rates", () => {
   });
   it("unknown selected category does not expose its ID or fabricate a rate", () => {
     const Input = compile("ItemInput"); const tree = Input({ item: { ...item, type: "cat_removed" }, index: 0, categories, categoryOrder: [], onUpdate: vi.fn(), onRemove: vi.fn(), canRemove: false });
-    expect(text(tree)).not.toContain("cat_removed"); expect(text(tree)).toContain("請選擇商品分類");
+    expect(text(tree)).not.toContain("cat_removed"); expect(text(nodes(tree).find(n => n.props['aria-label'] === '所選分類說明'))).toContain('分類名稱待確認');
+    expect(nodes(tree).find(n => n.type === 'SelectValue').props.placeholder).toBe('請選擇商品分類');
   });
   it.each([[0, 0, "NT$0/kg", "NT$0/材"], [undefined, NaN, "費率待確認", "費率待確認"]])("category text preserves zero and fails closed on absent/nonfinite display rates", (weightRate, volumeRate, weight, volume) => {
     const line = display.calculatorCategoryText({ name: "合成", weightRate: weightRate as number, volumeRate: volumeRate as number }); expect(line).toContain(weight); expect(line).toContain(volume); expect(line).toContain("可運內容待確認");
@@ -82,7 +87,7 @@ describe("14:48 true website presentation with synthetic admin rates", () => {
     const line = text(results(value).tree); expect(line).toContain("超重費$0（未觸發）"); expect(line).toContain("超長／超材尺寸費$0（未觸發）"); expect(line).toContain("待確認（不是零元）");
   });
   it("result category missing name never falls back to engineering ID", () => {
-    const value: any = result(); delete value.allItemsData[0].rateInfo; value.allItemsData[0].type = "cat_secret"; const line = text(results(value).tree); expect(line).toContain("分類待確認"); expect(line).not.toContain("cat_secret"); expect(line).toContain("待確認");
+    const value: any = result(); delete value.allItemsData[0].rateInfo; value.allItemsData[0].type = "cat_secret"; const line = text(results(value).tree); expect(line).toContain("分類名稱待確認"); expect(line).not.toContain("cat_secret"); expect(line).toContain("待確認");
   });
   it("saved customer summary stays authoritative and surcharge rows do not rebuild the quote", () => {
     const value = result(); const summary = estimateFeeSummary(value); expect(summary.total).toBe(value.finalTotal); expect(summary.reconciliation).toBe("matched"); expect(summary.rows.filter(r => r.kind === "surcharge").map(r => r.amount)).toEqual([71, 89]);

@@ -1,3 +1,4 @@
+import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -101,22 +102,7 @@ function OrdersContent() {
       <Notice>
         訂單成立後以全額銀行轉帳付款，上傳憑證後等待人工核款。商城暫停購物時，既有訂單仍可繼續處理。
       </Notice>
-      <div
-        className="mall-order-tabs"
-        role="group"
-        aria-label="本頁訂單狀態篩選"
-      >
-        {tabs.map(item => (
-          <button
-            type="button"
-            key={item.value}
-            aria-pressed={tab === item.value}
-            onClick={() => setTab(item.value)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <CustomerFilterSelect label="本頁訂單狀態篩選" value={tab} options={tabs} onChange={setTab} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">
           共 {orders.data.total} 筆訂單 · 狀態切換僅篩選本頁，顯示{" "}
