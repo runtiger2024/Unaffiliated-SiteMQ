@@ -1,7 +1,7 @@
 /**
  * WarehouseFind.tsx
  * ─────────────────────────────────────────────────────────────────────────────
- * 倉庫端包裹查找頁面
+ * 倉庫端倉庫查件頁面
  * - 倉庫人員輸入物流單號（支援鍵盤輸入或條碼掃描器）
  * - 顯示包裹入庫照片、商品照片、會員資訊、分箱資訊
  * - 權限：warehouse_find / warehouse_scan / packages / admin
@@ -11,9 +11,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { warehouseCompletionTrpc } from "@/components/warehouseOperations/completionTrpc";
 import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
+import { warehouseUiMessage, warehouseStatusLabel } from "@/lib/warehouseUi";
 import { billingCategoryLabel } from "@/lib/statusMaps";
 import {
   AlertCircle,
@@ -79,6 +82,7 @@ function ImageLightbox({
       onClick={onClose}
     >
       <button
+        aria-label="關閉照片"
         className="absolute top-4 right-4 text-white/70 hover:text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors"
         onClick={onClose}
       >
@@ -89,6 +93,7 @@ function ImageLightbox({
         <>
           <button
             className="absolute left-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-30"
+            aria-label="上一張照片"
             onClick={(e) => { e.stopPropagation(); setCurrent((i) => Math.max(0, i - 1)); }}
             disabled={current === 0}
           >
@@ -96,6 +101,7 @@ function ImageLightbox({
           </button>
           <button
             className="absolute right-4 top-1/2 -translate-y-1/2 text-white/70 hover:text-white p-2 rounded-full bg-white/10 hover:bg-white/20 transition-colors disabled:opacity-30"
+            aria-label="下一張照片"
             onClick={(e) => { e.stopPropagation(); setCurrent((i) => Math.min(images.length - 1, i + 1)); }}
             disabled={current === images.length - 1}
           >
@@ -176,17 +182,25 @@ function ImageGrid({ images, label }: { images: string[]; label: string }) {
 
 // ─── 主頁面 ───
 export default function WarehouseFind() {
+  const auth = useAuth();
+  return auth.user ? <ScopedWarehouseFind key={`${auth.user.id}:${auth.sessionScope.epoch}`} /> : <AdminDashboardLayout><p>請登入後查件。</p></AdminDashboardLayout>;
+}
+function ScopedWarehouseFind() {
   const [input, setInput] = useState("");
   const [searchValue, setSearchValue] = useState("");
   const [enabled, setEnabled] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  const { data, isFetching, error, refetch } = trpc.warehouse.findByTracking.useQuery(
-    { trackingNo: searchValue },
+  const [warehouseId, setWarehouseId] = useState(0), [page, setPage] = useState(1), [pickedId, setPickedId] = useState(0);
+  const [field, setField] = useState<"all" | "memberNo" | "name" | "tracking">("all");
+  const warehouses = warehouseCompletionTrpc.warehouseCompletion.warehouses.useQuery(undefined, { staleTime: 0, retry: false });
+  const utils = warehouseCompletionTrpc.useUtils();
+  useEffect(() => () => { void utils.warehouseCompletion.searchPackages.reset(); void utils.warehouseCompletion.warehouses.reset(); }, []);
+  const { data, isFetching, error, refetch } = warehouseCompletionTrpc.warehouseCompletion.searchPackages.useQuery(
+    { warehouseId, keyword: searchValue, field, page, limit: 20 },
     {
-      enabled: enabled && searchValue.trim().length > 0,
+      enabled: enabled && warehouseId > 0 && searchValue.trim().length > 0,
       retry: false,
-      staleTime: 30_000,
+      staleTime: 0,
     }
   );
 
@@ -197,30 +211,31 @@ export default function WarehouseFind() {
 
   const handleSearch = useCallback(() => {
     const trimmed = input.trim();
-    if (!trimmed) {
-      toast.error("請輸入物流單號");
+    if (!trimmed || !warehouseId) {
+      toast.error("請選作業倉，並輸入會員編號、姓名或物流單號");
       return;
     }
     setSearchValue(trimmed);
     setEnabled(true);
+    setPage(1); setPickedId(0);
     // 若搜尋值相同則手動 refetch
     if (trimmed === searchValue) {
       refetch();
     }
-  }, [input, searchValue, refetch]);
+  }, [input, searchValue, refetch, warehouseId]);
 
   const handleClear = () => {
     setInput("");
     setSearchValue("");
     setEnabled(false);
+    setPickedId(0); setPage(1);
     inputRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") handleSearch();
   };
-
-  const pkg = data?.found ? data.pkg : null;
+  const pkg = enabled && !error ? data?.data.find((row: {id: number}) => row.id === pickedId) ?? null : null;
 
   return (
     <AdminDashboardLayout>
@@ -231,23 +246,26 @@ export default function WarehouseFind() {
             <PackageSearch className="w-6 h-6 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">包裹查找</h1>
-            <p className="text-sm text-muted-foreground">輸入物流單號快速查看包裹照片與資料</p>
+            <h1 className="text-2xl font-bold tracking-tight">倉庫查件</h1>
+            <p className="text-sm text-muted-foreground">用會員編號、姓名或物流單號查詢本倉全部包裹</p>
           </div>
         </div>
 
         {/* ── 搜尋列 ── */}
         <Card className="border-border/60">
           <CardContent className="pt-5 pb-5">
+            <div className="flex flex-wrap gap-3 mb-3"><label>作業倉<select aria-label="查件作業倉" className="ml-2 min-h-11 rounded border" value={warehouseId} onChange={e => { setWarehouseId(Number(e.target.value)); setEnabled(false); setPickedId(0); }}><option value={0}>請選擇作業倉</option>{warehouses.data?.map(w => <option key={w.id} value={w.id}>{w.name}（{w.code}）</option>)}</select></label><label>查詢方式<select aria-label="查詢方式" className="ml-2 min-h-11 rounded border" value={field} onChange={e => { setField(e.target.value as typeof field); setEnabled(false); setPickedId(0); }}><option value="all">會員／物流一起查</option><option value="memberNo">會員編號</option><option value="name">會員姓名</option><option value="tracking">物流單號</option></select></label></div>
+            {warehouses.error && <p role="alert">{warehouseUiMessage(warehouses.error)}</p>}
             <div className="flex gap-3">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                 <Input
                   ref={inputRef}
+                  aria-label="會員編號、姓名或物流單號"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="輸入物流單號（支援條碼掃描器）"
+                  placeholder="輸入 RP 會員編號、姓名或物流單號（支援掃描器）"
                   className="pl-10 pr-10 h-11 text-base font-mono"
                   autoComplete="off"
                   autoCorrect="off"
@@ -255,6 +273,7 @@ export default function WarehouseFind() {
                 />
                 {input && (
                   <button
+                    aria-label="清除物流單號"
                     onClick={handleClear}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                   >
@@ -272,12 +291,12 @@ export default function WarehouseFind() {
                 ) : (
                   <Search className="w-4 h-4" />
                 )}
-                查找
+                查詢
               </Button>
             </div>
             <p className="text-xs text-muted-foreground mt-2.5 flex items-center gap-1.5">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              支援精確查找與模糊查找；條碼掃描器掃描後會自動觸發搜尋
+              只顯示您目前有權查看的作業倉，不限待入庫包裹。掃描器送出 Enter 後查詢，查件不會入庫，也不會更正會員歸戶。
             </p>
           </CardContent>
         </Card>
@@ -286,7 +305,7 @@ export default function WarehouseFind() {
         {isFetching && (
           <div className="flex items-center justify-center py-16 gap-3 text-muted-foreground">
             <Loader2 className="w-6 h-6 animate-spin" />
-            <span>正在查找包裹...</span>
+            <span>正在查詢包裹...</span>
           </div>
         )}
 
@@ -296,33 +315,34 @@ export default function WarehouseFind() {
             <CardContent className="pt-5 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-medium text-red-400">查找失敗</p>
-                <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
+                <p className="font-medium text-red-400">查詢失敗</p>
+                <p className="text-sm text-muted-foreground mt-1">{warehouseUiMessage(error)}</p>
               </div>
             </CardContent>
           </Card>
         )}
 
         {/* ── 找不到 ── */}
-        {data && !data.found && !isFetching && (
+        {enabled && data && data.data.length === 0 && !error && !isFetching && (
           <Card className="border-amber-500/30 bg-amber-500/5">
             <CardContent className="pt-5 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="font-medium text-amber-400">找不到包裹</p>
-                <p className="text-sm text-muted-foreground mt-1">{data.message}</p>
+                <p className="text-sm text-muted-foreground mt-1">本倉沒有符合的包裹，請核對會員編號、姓名或物流單號。</p>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {/* ── 查找結果 ── */}
+        {enabled && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full h-auto whitespace-normal text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="flex gap-2"><Button variant="outline" disabled={page <= 1} onClick={() => { setPage(p => p - 1); setPickedId(0); }}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => { setPage(p => p + 1); setPickedId(0); }}>下一頁</Button></div></CardContent></Card>}
+        {/* ── 查詢結果 ── */}
         {pkg && !isFetching && (
           <div className="space-y-5">
             {/* 成功提示 */}
             <div className="flex items-center gap-2 text-emerald-400">
               <CheckCircle2 className="w-5 h-5" />
-              <span className="font-medium">{data?.message}</span>
+              <span className="font-medium">已找到包裹；請核對物流單號、會員與箱數。</span>
             </div>
 
             {/* 基本資訊 + 會員資訊 */}
@@ -345,7 +365,7 @@ export default function WarehouseFind() {
                       variant="outline"
                       className={`text-xs font-medium border ${STATUS_COLORS[pkg.status] ?? "bg-gray-500/15 text-gray-400"}`}
                     >
-                      {pkg.statusLabel}
+                      {warehouseStatusLabel(pkg.status)}
                     </Badge>
                   </div>
                   <Separator />
@@ -406,7 +426,7 @@ export default function WarehouseFind() {
                   <Separator />
                   <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
                     <div>
-                      <span>入庫時間：</span>
+                      <span>建立時間（非入庫時間）：</span>
                       <span className="text-foreground">{new Date(pkg.createdAt).toLocaleString("zh-TW")}</span>
                     </div>
                     <div>
@@ -454,8 +474,8 @@ export default function WarehouseFind() {
                         )}
                         {pkg.shipmentId && (
                           <div className="col-span-2">
-                            <p className="text-xs text-muted-foreground mb-0.5">集運單 ID</p>
-                            <p className="font-mono text-purple-400">#{pkg.shipmentId}</p>
+                            <p className="text-xs text-muted-foreground mb-0.5">集運單編號</p>
+                            <p className="font-mono text-purple-400">{pkg.shipmentNo || "原單號待確認"}</p>
                           </div>
                         )}
                       </div>
@@ -463,8 +483,8 @@ export default function WarehouseFind() {
                   ) : (
                     <div className="flex flex-col items-center justify-center py-8 text-muted-foreground gap-2">
                       <User className="w-8 h-8 opacity-30" />
-                      <p className="text-sm">此包裹尚未指定會員</p>
-                      <Badge variant="outline" className="text-xs">無主包裹</Badge>
+                      <p className="text-sm">此包裹尚未完成會員認領</p>
+                      <Badge variant="outline" className="text-xs">待認領</Badge>
                     </div>
                   )}
                 </CardContent>
@@ -477,7 +497,7 @@ export default function WarehouseFind() {
                 <CardHeader className="pb-3">
                   <CardTitle className="text-base flex items-center gap-2">
                     <Box className="w-4 h-4 text-primary" />
-                    分箱資訊（{pkg.boxes.length} 箱）
+                    箱數：{pkg.boxes.length} 箱／每箱實測
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -539,11 +559,11 @@ export default function WarehouseFind() {
               </Card>
             )}
 
-            {/* 重新查找按鈕 */}
+            {/* 重新查詢按鈕 */}
             <div className="flex justify-center pt-2">
               <Button variant="outline" onClick={handleClear} className="gap-2">
                 <RefreshCw className="w-4 h-4" />
-                查找其他包裹
+                查詢其他包裹
               </Button>
             </div>
           </div>
@@ -556,7 +576,7 @@ export default function WarehouseFind() {
               <PackageSearch className="w-12 h-12 opacity-30" />
             </div>
             <div className="text-center">
-              <p className="font-medium">輸入物流單號開始查找</p>
+              <p className="font-medium">選作業倉，再輸入會員編號、姓名或物流單號</p>
               <p className="text-sm mt-1 opacity-70">支援條碼掃描器直接掃描輸入</p>
             </div>
           </div>

@@ -14,12 +14,14 @@ import { assetlinksRouter } from "../assetlinksRoute";
 import { appleAppSiteAssociationRouter } from "../appleAppSiteAssociationRoute";
 import { appApiRouter } from "../appApiRoute";
 import { appPaymentHandoffRouter } from "../appPaymentHandoffRoute";
-import { appRouter } from "../routers";
+import { appRouter,configureApplicationRouter } from "../routers";
+import type {ApprovedCompleteStageBootstrap} from "../services/completeStageBootstrap";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { ensureProductionShipmentNumberingSchema } from "../services/shipmentNumberingSchema";
-import { ensureProductionShipmentLifecycleSchema } from "../services/shipmentLifecycleSchema";
+import {assertProductionStartupCatalog} from "../services/productionStartupCatalog";
+import {brandArtworkAlias} from "../brandArtworkAliases";
 import { notificationOutboxScheduledHandler } from "../scheduled/notificationOutbox";
+import { completeStageRuntime } from "../services/completeStageSelection";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -40,16 +42,23 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
-async function startServer() {
-  // V381: Deploy-safe, idempotent schema verification for new shipment numbers.
-  // This runs only in production and never alters historic shipments.
-  await ensureProductionShipmentNumberingSchema();
-  // V384: additive event/outbox structures for lifecycle history and reliable
-  // notification retries. Historic shipments, finance and invoices are intact.
-  await ensureProductionShipmentLifecycleSchema();
+export async function startServer(approvedBootstrap?:ApprovedCompleteStageBootstrap) {
+  configureApplicationRouter(approvedBootstrap);
+  // Read-only catalog gate. Schema changes require separate exact operator approval.
+  await assertProductionStartupCatalog();
 
   const app = express();
   const server = createServer(app);
+  // No body logging on new private/financial methods; a single 5MB document's
+  // base64 envelope fits 8MB, not the legacy generic 50MB upload allowance.
+  app.use((req,res,next) => {
+    const paths = req.path.split(',');
+    const sensitive = paths.some(path => /(?:privateVerification|agentRewards|agentSubscriptions|inviteCampaign|transportProtectionDraft|transportProtectionCandidate|transportProtectionOperations|paymentRefundCompletion|warehouseCompletion|privateIdentitySource|warehouseOperations)[./]/.test(path)) || /^\/api\/v1\/(?:private-verification|agent-rewards|agent-subscriptions|invite-campaigns|warehouse-operations|transport-protection-operations|payment-refund-completion|warehouse-completion|private-identity-source|transport-protection-draft|transport-protection-candidate)(?:\/|$)/.test(req.path);
+    if (!sensitive) return next();
+    res.setHeader('Cache-Control','no-store, private');res.setHeader('Pragma','no-cache');
+    if (req.method !== 'POST') return next();
+    return express.json({limit:'8mb'})(req,res,next);
+  });
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -106,6 +115,8 @@ async function startServer() {
   // External, token-protected cron drains durable LINE notification jobs. This
   // sits before SPA/static fallthrough and contains no in-process timer.
   app.post("/api/scheduled/notification-outbox", notificationOutboxScheduledHandler);
+  app.post("/api/scheduled/private-verification-cleanup", completeStageRuntime.cleanup.handler);
+  app.post("/api/scheduled/line-outbox", completeStageRuntime.lineOutbox.handler);
   // tRPC API
   app.use(
     "/api/trpc",
@@ -114,6 +125,7 @@ async function startServer() {
       createContext,
     })
   );
+  app.use(brandArtworkAlias);
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
@@ -133,4 +145,5 @@ async function startServer() {
   });
 }
 
-startServer().catch(console.error);
+import {pathToFileURL} from "node:url";
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)startServer().catch(console.error);

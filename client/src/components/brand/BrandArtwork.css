@@ -1,0 +1,9 @@
+.brand-artwork { display: block; }
+.brand-artwork-fallback { display: flex; align-items: center; justify-content: center; width: 100%; color: #2b6490; background: #fff8d5; border-radius: 12px; font-weight: 700; font-size: 12px; }
+.brand-live-header { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.brand-live-copy { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.brand-invite-banner { width: 100%; border-radius: 16px; background: #fff8d5; }
+.brand-invite-banner .brand-artwork { margin: 0 auto; }
+.brand-ranked-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.brand-rank-identity { display: flex; flex: 1 1 160px; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.brand-rank-points { overflow-wrap: anywhere; }

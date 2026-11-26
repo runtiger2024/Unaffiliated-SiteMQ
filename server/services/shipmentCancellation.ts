@@ -9,6 +9,7 @@ import { ENV } from "../_core/env";
 import { cancellationBlockReason, updateShipmentLocked } from "./shipmentLifecycle";
 import type { ShipmentTx } from "./shipmentCompletion";
 import { lockPackageSourceParents, assertLockedPackageSource } from "./packageSourceSafety";
+import { returnShipmentAgentRewardSpend } from "./agentRewardBusinessBridge";
 
 // Actor and scope are server-owned; never accepted from a cancellation DTO.
 export type CancellationActor = { role: "MEMBER" | "STAFF"; id: number };
@@ -92,7 +93,8 @@ export async function cancelShipments(request: CancellationRequest, actor: Cance
       assertPointsRealSafe(pointsString);
       const points = Number(pointsString);
       if (!Number.isFinite(points) || points < 0) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });
-      if (points > 0) {
+      const sourceReturned = await returnShipmentAgentRewardSpend(tx as Parameters<typeof returnShipmentAgentRewardSpend>[0],row,`CONFIRMED:shipment_cancel:${row.id}:revision:${row.revision}`);
+      if (points > 0 && !sourceReturned) {
         const wallet = await getOrCreateWallet(row.userId, tx);
         const [credited] = await tx.update(wallets).set({ points: sql`${wallets.points} + ${pointsString}`, updatedAt: new Date() }).where(eq(wallets.id, wallet.id)).returning();
         if (!credited || exactPoints(credited.points) !== unitsDecimal(decimalUnits(wallet.points,2,10)+decimalUnits(pointsString,2,10),2) || credited.balance !== wallet.balance) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });

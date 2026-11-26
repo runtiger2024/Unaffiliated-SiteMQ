@@ -1,6 +1,7 @@
 import { useWACurrent } from "./v402WA/core";
 import { WAPageScope } from "./v402WA/PageScope";
 import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
+import { officialWarehouseAddress, sameOfficialWarehouse, warehouseUiMessage } from "@/lib/warehouseUi";
 import { useState } from "react";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -25,6 +26,7 @@ export function AdminWarehousesContent() {
   const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
   const query = trpc.warehouses.adminList.useQuery();
+  const [copying, setCopying] = useState(false);
   const [editor, setEditor] = useState<WarehouseSaveInput | null>(null);
   const [confirm, setConfirm] = useState<{
     row: WarehouseDTO;
@@ -41,7 +43,7 @@ export function AdminWarehousesContent() {
       setEditor(null);
       await refresh();
     },
-    onError: error => { if (waCurrent()) toast.error(error.message); },
+    onError: error => { if (waCurrent()) toast.error(warehouseUiMessage(error)); },
   });
   const active = trpc.warehouses.setActive.useMutation({
     onSuccess: async () => { if (!waCurrent()) return;
@@ -49,7 +51,7 @@ export function AdminWarehousesContent() {
       setConfirm(null);
       await refresh();
     },
-    onError: error => { if (waCurrent()) toast.error(error.message); },
+    onError: error => { if (waCurrent()) toast.error(warehouseUiMessage(error)); },
   });
   const defaultMutation = trpc.warehouses.setDefault.useMutation({
     onSuccess: async () => { if (!waCurrent()) return;
@@ -57,7 +59,7 @@ export function AdminWarehousesContent() {
       setConfirm(null);
       await refresh();
     },
-    onError: error => { if (waCurrent()) toast.error(error.message); },
+    onError: error => { if (waCurrent()) toast.error(warehouseUiMessage(error)); },
   });
   const busy = save.isPending || active.isPending || defaultMutation.isPending;
   const patch = (value: Partial<WarehouseSaveInput>) =>
@@ -68,10 +70,10 @@ export function AdminWarehousesContent() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Warehouse className="h-6 w-6 text-primary" />
-            倉庫管理
+            倉庫資料
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            /admin/warehouses · 具倉庫權限可從右側「新增倉庫」建立主檔，維護收件資訊與新作業的預設倉庫。
+            維護客戶寄貨使用的收件倉址。新增或設為預設只影響後續選倉，不會搬移舊包裹。
           </p>
         </div>
         <Button
@@ -89,10 +91,10 @@ export function AdminWarehousesContent() {
       <WarehouseExceptionPanel/>
       <Info title="操作提醒">
         <p>
-          切換預設倉庫不會更改已成立訂單與包裹的歷史收件快照。預設倉、仍有庫存／預留、上架商品或未完成作業者不得強制停用；伺服器會在儲存時重新檢查。停用僅隱藏新選倉目錄，不刪除歷史主檔或快照，不自動替換已選倉。
+          切換預設倉庫不會改動已成立訂單的收件地址。預設倉、仍有商品或未完成作業的倉庫不能停用。停用只是不再提供新選倉，不刪除舊紀錄、不自動改倉。
         </p>
       </Info>
-      <Button variant="outline" className={actionClass} onClick={() => setLegacyOpen(value => !value)} aria-expanded={legacyOpen} aria-controls="legacy-assignment">管理員確認並指派 legacy 倉庫</Button>
+      <Button variant="outline" className={actionClass} onClick={() => setLegacyOpen(value => !value)} aria-expanded={legacyOpen} aria-controls="legacy-assignment">確認舊包裹所屬倉庫</Button>
       {legacyOpen && <LegacyWarehouseAssignment warehouses={query.data ?? []} ready={!!query.data && !query.isLoading && !query.error} initialPackageId={typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("legacyPackageId") ?? ""} onRefresh={async () => { await query.refetch(); }} />}
       {editor && (
         <Card className="border-primary/20">
@@ -107,10 +109,12 @@ export function AdminWarehousesContent() {
                 try {
                   save.mutate(buildWarehouse(editor));
                 } catch (error) {
-                  toast.error(errorMessage(error));
+                  toast.error(warehouseUiMessage(errorMessage(error)));
                 }
               }}
             >
+              <p className="text-sm leading-6">下列收件人、電話、郵遞區號與地址會提供給客戶寄貨。請填倉庫收件資料，不是會員在台灣的到府收貨地址。會員寄貨時需沿既有收件卡規則附上會員編號。</p>
+              <p className="text-sm leading-6">倉庫代碼、啟用狀態與預設選倉供後台作業使用；新增倉庫不會自動替舊件歸倉。</p>
               <fieldset
                 disabled={busy}
                 className="grid min-w-0 gap-4 sm:grid-cols-2"
@@ -129,13 +133,13 @@ export function AdminWarehousesContent() {
                   onChange={name => patch({ name })}
                 />
                 <Field
-                  label="收件人"
+                  label="倉庫收件人"
                   value={editor.recipient}
                   required
                   onChange={recipient => patch({ recipient })}
                 />
                 <Field
-                  label="聯絡電話"
+                  label="倉庫收件電話"
                   value={editor.phone}
                   type="tel"
                   required
@@ -148,7 +152,7 @@ export function AdminWarehousesContent() {
                 />
                 <div className="sm:col-span-2">
                   <Field
-                    label="完整地址"
+                    label="客戶寄貨使用的完整倉址"
                     value={editor.address}
                     multiline
                     required
@@ -230,7 +234,7 @@ export function AdminWarehousesContent() {
         <Loading />
       ) : query.error ? (
         <Failure
-          message={query.error.message}
+          message={warehouseUiMessage(query.error)}
           retry={() => void query.refetch()}
         />
       ) : !query.data?.length ? (
@@ -274,7 +278,12 @@ export function AdminWarehousesContent() {
                     </dd>
                   </div>
                 </dl>
+                <p className="text-sm text-muted-foreground">以下複製的是完整倉庫收件資料；客戶請使用本人收件卡附上會員編號，不能用此卡代替本人收件卡。</p>
                 <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" className={actionClass} disabled={busy || copying || !!editor} onClick={async () => {
+                    if (!waCurrent()) return; setCopying(true);
+                    try { const latest = await query.refetch(); if (!waCurrent()) return; const fresh = latest.data?.find(w => w.id === row.id); if (latest.error || !fresh || !sameOfficialWarehouse(row, fresh)) { toast.error("倉庫資料已更新或讀取失敗，請核對最新資料後再複製。"); return; } await navigator.clipboard.writeText(officialWarehouseAddress(fresh)); if (waCurrent()) toast.success("已複製收件人、電話與完整倉址。"); } catch (error) { if (waCurrent()) toast.error(warehouseUiMessage(error, "無法複製，請手動選取完整收件資料。")); } finally { if (waCurrent()) setCopying(false); }
+                  }}>一鍵複製完整收件資料</Button>
                   <Button
                     variant="outline"
                     className={actionClass}

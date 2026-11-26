@@ -45,7 +45,7 @@ function authorize(row: Shipment, actor: SeaFinancialActor): void {
  * Existing confirmation already uses lockShipmentRow. All participating writers must
  * lock shipment -> payments(id ASC) -> invoices(id ASC) -> transfers(id ASC).
  * Caller supplies an actual transaction; no provider or nested transaction here. */
-export async function lockSeaExpressFinancialContext(tx: ShipmentTx, shipmentId: number, actor: SeaFinancialActor): Promise<SeaFinancialContext | null> {
+export async function lockSeaExpressFinancialContext(tx: ShipmentTx, shipmentId: number, actor: SeaFinancialActor, internalRefundWriter = false): Promise<SeaFinancialContext | null> {
   if (!positiveId(shipmentId)) return error("SEA_SHIPMENT_ID_REQUIRED", "BAD_REQUEST");
   const shipment = await lockShipmentRow(tx, shipmentId);
   if (!isV398SeaExpressSnapshot(shipment.breakdownJson)) return null;
@@ -65,6 +65,7 @@ export async function lockSeaExpressFinancialContext(tx: ShipmentTx, shipmentId:
   for (const p of paymentRows) {
     if (p.userId !== shipment.userId || p.relatedId !== shipment.id || p.relatedType !== "shipment" || !p.merchantTradeNo) error("SEA_PAYMENT_IDENTITY_MISMATCH");
     assertSeaFinancialAmount(p.amount, amount);
+    if (!internalRefundWriter) (await import("./paymentRefund")).assertNoUnresolvedPaymentRefund(p);
   }
   for (const i of invoiceRows) {
     if (i.userId !== shipment.userId || i.shipmentId !== shipment.id || !i.orderId) error("SEA_INVOICE_IDENTITY_MISMATCH");
@@ -213,6 +214,7 @@ export async function finishSeaExpressPaymentIntent(reference: SeaPaymentReferen
     return rows[0];
   });
 }
+import { captureShipmentAgentRewardPayment, captureShipmentPrivatePurchaseAnchor } from "./agentRewardBusinessBridge";
 import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, proofPayloadHash } from "./paymentProofHistory";
 export type SeaPaidEvidence = { kind: "manual_review"; reason: string; transferId?: number; operationKey?: string; expectedRevision?: number; expectedProofEventId?: number | null } | { kind: "verified_provider"; providerTradeNo: string; amount: unknown };
 export async function approveSeaExpressPayment(reference: SeaPaymentReference, actor: SeaFinancialActor, evidence: SeaPaidEvidence): Promise<SeaFinancialResult<{ payment: Payment; replayed: boolean }>> {
@@ -230,16 +232,23 @@ export async function approveSeaExpressPayment(reference: SeaPaymentReference, a
     }
     const proofScope = { kind: "SHIPMENT" as const, id: c.shipment.id };
     const history = await readProofHistory(c.tx, proofScope);
-    const proofPayload = { type: "APPROVED", paymentId: p.id, evidence };
+    // Canonical cents identity avoids numeric/string provider callback representation drift.
+    const canonicalEvidence = evidence.kind === "verified_provider" ? { ...evidence, amount: c.identity.amount } : evidence;
+    const proofPayload = { type: "APPROVED", paymentId: p.id, evidence: canonicalEvidence };
     // Colon is deliberately outside ALL member/staff request-key regexes. Fixed numeric ID keeps length <128.
     const providerReceiptKey = `service:provider_paid:${p.id}`;
     const providerHash = proofPayloadHash(proofPayload);
     const providerReceipt = evidence.kind === "verified_provider" ? history.find(e => e.operationKey === providerReceiptKey) : null;
-    if(providerReceipt && (providerReceipt.eventType !== "APPROVED" || providerReceipt.actorUserId !== null || providerReceipt.requestHash !== providerHash))error("SEA_PROVIDER_RECEIPT_IDENTITY_MISMATCH");
+    // OFF/historical already-issued numeric-amount receipt remains replayable; never backfill.
+    const historicalProviderHash = evidence.kind === "verified_provider" ? proofPayloadHash({ type: "APPROVED", paymentId: p.id, evidence: { ...evidence, amount: Number(c.identity.amount) } }) : null;
+    if(providerReceipt && (providerReceipt.eventType !== "APPROVED" || providerReceipt.actorUserId !== null || ![providerHash,historicalProviderHash].includes(providerReceipt.requestHash)))error("SEA_PROVIDER_RECEIPT_IDENTITY_MISMATCH");
     const attempt = evidence.kind === "manual_review" ? checkProofAttempt(history, evidence.operationKey ?? "", proofPayload, actor.role === "STAFF" ? actor.id : 0, c.shipment.revision, evidence.expectedRevision, evidence.expectedProofEventId) : null;
     if (p.status === "paid") {
       if (evidence.kind === "manual_review" && !attempt?.prior) error("SEA_APPROVAL_RECEIPT_REQUIRED");
+      if (evidence.kind === "verified_provider" && !providerReceipt) error("SEA_PROVIDER_APPROVAL_RECEIPT_REQUIRED");
       if (!intent || intent.state !== "PAID" || !p.paymentDate || p.refundAmount) error("SEA_PAID_EVIDENCE_MISSING");
+      const paidProof = evidence.kind === "verified_provider" ? providerReceipt : attempt?.prior;
+      if (!paidProof || paidProof.createdAt.getTime() !== p.paymentDate.getTime()) error("SEA_APPROVAL_TIME_EVIDENCE_MISMATCH");
       if (evidence.kind === "manual_review" && evidence.transferId !== undefined) {
         const t = c.transfers.find(t => t.id === evidence.transferId);
         if (!t || c.transfers.length !== 1 || t.paymentId !== p.id || t.status !== "approved" || !positiveId(t.reviewedBy) || !(t.reviewedAt instanceof Date) || !Number.isFinite(t.reviewedAt.getTime()) || t.reviewedAt > p.paymentDate) error("SEA_TRANSFER_REPLAY_IDENTITY_MISMATCH");
@@ -259,12 +268,16 @@ export async function approveSeaExpressPayment(reference: SeaPaymentReference, a
     } else if (c.transfers.length) error("SEA_TRANSFER_REVIEW_REQUIRED");
     const rows = await c.tx.update(payments).set({ status: "paid", paymentDate: now, updatedAt: now, ...(evidence.kind === "verified_provider" ? reference.gateway === "ecpay" ? { ecpayTradeNo: evidence.providerTradeNo } : reference.gateway === "newebpay" ? { newebpayTradeNo: evidence.providerTradeNo } : { sinopacPayToken: evidence.providerTradeNo } : {}) }).where(eq(payments.id, p.id)).returning();
     if (rows.length !== 1) error("SEA_PAYMENT_WRITE_FAILED");
-    await appendProofEvent(c.tx, proofScope, { eventType: "APPROVED", proofUrl: c.shipment.paymentProof?.startsWith("https://") ? c.shipment.paymentProof : null, originalSubmittedAt: history.findLast(e => ["SUBMITTED", "LEGACY_CAPTURE"].includes(e.eventType))?.originalSubmittedAt ?? null, actorUserId: actor.role === "STAFF" ? actor.id : null, operationKey: evidence.kind === "manual_review" ? evidence.operationKey! : providerReceiptKey, requestHash: attempt?.hash ?? providerHash });
-    await updateShipmentLocked(c.tx, c.shipment.id, { status: "PENDING", paymentProof: evidence.kind === "manual_review" ? `MANUAL:${actor.role === "STAFF" ? actor.id : ""}` : `${reference.gateway.toUpperCase()}:${evidence.providerTradeNo}`, paymentProofUploadedAt: now }, { expectedRevision: c.shipment.revision, source: "sea_financial_guard", actorUserId: actor.role === "STAFF" ? actor.id : undefined });
+    const approvedEvent = await appendProofEvent(c.tx, proofScope, { eventType: "APPROVED", proofUrl: c.shipment.paymentProof?.startsWith("https://") ? c.shipment.paymentProof : null, originalSubmittedAt: history.findLast(e => ["SUBMITTED", "LEGACY_CAPTURE"].includes(e.eventType))?.originalSubmittedAt ?? null, actorUserId: actor.role === "STAFF" ? actor.id : null, operationKey: evidence.kind === "manual_review" ? evidence.operationKey! : providerReceiptKey, requestHash: attempt?.hash ?? providerHash, createdAt: now });
+    const approvedWrite = await updateShipmentLocked(c.tx, c.shipment.id, { status: "PENDING", paymentProof: evidence.kind === "manual_review" ? `MANUAL:${actor.role === "STAFF" ? actor.id : ""}` : `${reference.gateway.toUpperCase()}:${evidence.providerTradeNo}`, paymentProofUploadedAt: now }, { expectedRevision: c.shipment.revision, source: "sea_financial_guard", actorUserId: actor.role === "STAFF" ? actor.id : undefined });
     if (actor.role === "STAFF") await c.tx.insert(activityLogs).values({ userId: actor.id, userEmail: "", action: "UPDATE_PAYMENT_STATUS", targetId: String(p.id), details: "status:paid" });
     const prior = intent !== null;
     intent = { ...c.identity, version: 398, kind: "payment", recordId: p.id, key: p.merchantTradeNo, gateway: reference.gateway, state: "PAID" };
     await writeIntent(c, intent, prior);
+    await captureShipmentAgentRewardPayment(c.tx as Parameters<typeof captureShipmentAgentRewardPayment>[0], approvedWrite.after, { paymentId:p.id, proofEventId:approvedEvent.id, occurredAt:now, actorId:actor.role === "STAFF" ? actor.id : null, originalReceipt:"CONFIRMED" });
+    const {captureOriginalProtectionPayment}=await import("./transportProtectionOriginalBridge");
+    await captureOriginalProtectionPayment(c.tx as Parameters<typeof captureOriginalProtectionPayment>[0],approvedWrite.after,p.id,approvedEvent.id);
+    await captureShipmentPrivatePurchaseAnchor(c.tx as Parameters<typeof captureShipmentPrivatePurchaseAnchor>[0], approvedWrite.after, { paymentId:p.id, proofEventId:approvedEvent.id, occurredAt:now });
     return { payment: rows[0], replayed: false };
   });
 }

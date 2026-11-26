@@ -12,26 +12,22 @@ import { adminProcedure, warehouseFindProcedure, router } from "../_core/trpc";
 import { sendLinePush, getSiteUrl } from "../linePush";
 import {
   getPackageById,
-  updatePackage,
   getUserById,
   createActivityLog,
-  listAllPackages,
   upsertAdminRole,
-  createPackage,
-  createPackageBox,
   listPackageBoxes,
-  deletePackageBox,
   getAdminUsersWithLine,
   getUserPermissions,
   getSettingByKey,
 } from "../db";
 import { getDb } from "../db";
-import { packages, users } from "../../drizzle/schema";
-import { eq, like, and, desc, gte, or } from "drizzle-orm";
+import { packages, users, activityLogs } from "../../drizzle/schema";
+import { eq, and, desc, gte, asc } from "drizzle-orm";
 import { logger } from "../utils/logger";
 import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../services/billingCategories";
-import { createPackagesWithWarehouse, getSelectableWarehouses, getWarehouseById, updatePackageAtWarehouse } from "../services/warehouses";
+import { createUnclaimedPackageAtWarehouse, getSelectableWarehouses, getWarehouseById, updatePackageAtWarehouse } from "../services/warehouses";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
+import { assertClaimedIntakePackage, assertWarehouseIntakeActor, literalTrackingWhere, replaceWarehouseIntakeBoxes, singleTrackingCandidate, warehouseIntakeBoxesSchema, warehouseMemberKeywordSchema, warehouseMemberWhere, warehouseTrackingSchema } from "../services/warehouseIntake";
 
 async function assertConfiguredBillingCategory(category: string) {
   const setting = await getSettingByKey("rates_config");
@@ -47,7 +43,7 @@ async function assertConfiguredBillingCategory(category: string) {
 // ─── 根據物流單號精確或模糊查找包裹（含會員資訊）───
 async function findPackageByTrackingNo(trackingNo: string) {
   const db = await getDb();
-  if (!db) return null;
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "倉庫資料暫時無法讀取，請稍後重試" });
 
   // 先精確查找
   const exact = await db
@@ -100,11 +96,11 @@ async function findPackageByTrackingNo(trackingNo: string) {
     })
     .from(packages)
     .leftJoin(users, eq(packages.userId, users.id))
-    .where(like(packages.trackingNumber, `%${trackingNo.trim()}%`))
+    .where(literalTrackingWhere(trackingNo))
     .orderBy(desc(packages.createdAt))
-    .limit(5);
+    .limit(2);
 
-  return fuzzy.length > 0 ? fuzzy[0] : null;
+  return singleTrackingCandidate(fuzzy);
 }
 
 export const warehouseRouter = router({
@@ -116,7 +112,7 @@ export const warehouseRouter = router({
   scanLookup: warehouseFindProcedure
     .input(
       z.object({
-        trackingNo: z.string().min(1, "物流單號不可為空").max(200),
+        trackingNo: warehouseTrackingSchema,
       })
     )
     .query(async ({ input }) => {
@@ -131,6 +127,7 @@ export const warehouseRouter = router({
       }
 
       const statusLabel: Record<string, string> = {
+        UNCLAIMED: "待會員認領",
         IN_TRANSIT: "已預報（待入庫）",
         RECEIVED: "已入庫",
         ARRIVED: "已到倉",
@@ -165,8 +162,10 @@ export const warehouseRouter = router({
         message:
           pkg.status === "RECEIVED"
             ? "⚠️ 此包裹已入庫，請勿重複操作"
-            : pkg.status === "IN_SHIPMENT"
-            ? "⚠️ 此包裹已加入集運單，無法重新入庫"
+            : pkg.shipmentId || ["IN_SHIPMENT", "SHIPPED", "DELIVERED", "CANCELLED", "LOST"].includes(pkg.status)
+            ? "此包裹已有集運關聯或目前無法作業，不能重新入庫"
+            : pkg.userId <= 0 || ["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(pkg.status)
+            ? "此包裹待會員認領或資料審核，請使用待會員認領工作池"
             : "✅ 包裹已找到，確認後可執行入庫",
       };
     }),
@@ -185,16 +184,7 @@ export const warehouseRouter = router({
         warehouseRemark: z.string().max(500).optional(),
         forceIn: z.boolean().default(false), // 強制入庫（即使已入庫也重新標記）
         photoUrl: z.string().url().optional(), // 入庫照片 S3 URL
-        boxes: z.array(
-          z.object({
-            boxNo: z.number().int().positive(),
-            weight: z.number().min(0).optional(),   // 公斤
-            length: z.number().min(0).optional(),   // 公分
-            width: z.number().min(0).optional(),    // 公分
-            height: z.number().min(0).optional(),   // 公分
-            type: z.string().optional(),             // 計價類別（預設 general）
-          })
-        ).optional(), // 分箱資訊（可選，入庫時填寫）
+        boxes: warehouseIntakeBoxesSchema.optional(), // 單物流多箱，量測未知保留空值
         userId: z.number().int().positive().optional(), // 指定/更改包裹主人（選填）
         ownerChangeReason: z.string().trim().min(1).max(500).optional(),
         billingCategory: z.string().max(64).optional(), // 計價類別（選填）
@@ -212,6 +202,7 @@ export const warehouseRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到此包裹，請確認包裹 ID 是否正確" });
       }
 
+      assertClaimedIntakePackage(pkg);
       const isOwnerCorrection = input.userId !== undefined && input.userId !== pkg.userId;
       if (isOwnerCorrection) {
         if (!isFullAdmin) {
@@ -259,7 +250,7 @@ export const warehouseRouter = router({
       if (input.billingCategory !== undefined) {
         updateData.billingCategory = input.billingCategory;
       }
-      // 分箱資訊：由 syncArrivedBoxesJson 在 createPackageBox 後統一寫入（含 CBM 計算），此處不直接賦值
+      // 分箱與入庫於 updatePackageAtWarehouse 同交易寫入，失敗一併回滾。
       // 入庫照片：追加到 warehouseImages 陣列
       if (input.photoUrl) {
         const existingImages: string[] = (pkg as any).warehouseImages ?? [];
@@ -267,54 +258,24 @@ export const warehouseRouter = router({
       }
 
       const binding = await updatePackageAtWarehouse(pkg.id, input.warehouseId, updateData, ctx.user, locked => {
+        assertClaimedIntakePackage(locked);
         if (locked.status === "RECEIVED" && !input.forceIn) throw new TRPCError({ code: "CONFLICT", message: "此包裹已入庫，請重新讀取" });
         if (locked.userId !== pkg.userId || locked.updatedAt.getTime() !== pkg.updatedAt.getTime()) throw new TRPCError({ code: "CONFLICT", message: "包裹資料已更新，請重新讀取後再入庫" });
-      });
-
-      // 分箱資訊：同步寫入 package_boxes 表（供管理端分箱管理頁面使用）
-      if (input.boxes && input.boxes.length > 0) {
-        try {
-          // 先刪除該包裹現有的 package_boxes（避免重複）
-          const existingBoxes = await listPackageBoxes(pkg.id);
-          for (const b of existingBoxes) {
-            await deletePackageBox(b.id);
-          }
-          // 寫入新的分箱資訊
-          for (const box of input.boxes) {
-            await createPackageBox({
-              packageId: pkg.id,
-              boxNumber: box.boxNo,
-              length: box.length ?? undefined,
-              width: box.width ?? undefined,
-              height: box.height ?? undefined,
-              weight: box.weight ?? undefined,
-              type: box.type ?? "general",
-            });
-          }
-          // 同步 arrivedBoxesJson（含 CBM 計算），確保分箱資訊完整
-          await syncArrivedBoxesJson(pkg.id);
-        } catch (boxErr) {
-          logger.error("ScanIn", "分箱資訊寫入 package_boxes 失敗", boxErr);
+      }, async (tx, locked) => {
+        await assertWarehouseIntakeActor(tx, ctx.user.id, input.forceIn || input.userId !== undefined || input.billingCategory !== undefined);
+        if (isOwnerCorrection) {
+          const [targetUser] = await tx.select({ id: users.id, isActive: users.isActive }).from(users).where(eq(users.id, input.userId!));
+          if (!targetUser?.isActive) throw new TRPCError({ code: "BAD_REQUEST", message: "指定會員已停用或不存在，請重新搜尋" });
         }
-      }
-
-      // 記錄活動日誌
-      await createActivityLog({
-        action: "SCAN_IN_PACKAGE",
-        targetId: String(pkg.id),
-        details: JSON.stringify({
-          trackingNumber: pkg.trackingNumber,
-          productName: pkg.productName,
-          userId: pkg.userId,
-          correctedUserId: isOwnerCorrection ? input.userId : undefined,
-          ownerChangeReason: isOwnerCorrection ? input.ownerChangeReason?.trim() : undefined,
-          previousStatus: pkg.status,
-          warehouseId: binding.warehouseId,
-          warehouseRemark: input.warehouseRemark ?? "",
-          operator: ctx.user.email,
-        }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
+        if (input.boxes !== undefined) await replaceWarehouseIntakeBoxes(tx, locked.id, input.boxes);
+        await tx.insert(activityLogs).values({
+          action: "SCAN_IN_PACKAGE", targetId: String(locked.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "",
+          details: JSON.stringify({ trackingNumber: locked.trackingNumber, productName: locked.productName,
+            userId: locked.userId, correctedUserId: isOwnerCorrection ? input.userId : undefined,
+            ownerChangeReason: isOwnerCorrection ? input.ownerChangeReason?.trim() : undefined,
+            previousStatus: locked.status, warehouseId: locked.warehouseId,
+            warehouseRemark: input.warehouseRemark ?? "", operator: ctx.user.email }),
+        });
       });
 
       // 發送 LINE 通知給會員（優先使用 input.userId，否則用原本的 pkg.userId）
@@ -488,7 +449,7 @@ export const warehouseRouter = router({
   createAndScanIn: warehouseFindProcedure
     .input(
       z.object({
-        trackingNumber: z.string().min(1).max(200),
+        trackingNumber: warehouseTrackingSchema,
         warehouseId: warehouseIdSchema.optional(),
         productName: z.string().max(256).default("未知商品"),
         quantity: z.number().int().min(1).default(1),
@@ -496,16 +457,7 @@ export const warehouseRouter = router({
         photoUrl: z.string().url().optional(),
         userId: z.number().int().positive().optional(), // 舊版相容欄位；不可直接指定
         billingCategory: z.string().max(64).optional(), // 舊版相容欄位；認領審核後才設定
-        boxes: z.array(
-          z.object({
-            boxNo: z.number().int().positive(),
-            weight: z.number().min(0).optional(),
-            length: z.number().min(0).optional(),
-            width: z.number().min(0).optional(),
-            height: z.number().min(0).optional(),
-            type: z.string().optional(),  // 計價類別（預設 general）
-          })
-        ).optional(),
+        boxes: warehouseIntakeBoxesSchema.optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -514,17 +466,10 @@ export const warehouseRouter = router({
       if (input.userId !== undefined || input.billingCategory !== undefined) {
         throw new TRPCError({ code: "FORBIDDEN", message: "未預報包裹一律先建立待會員認領紀錄，不可直接指定會員或計價類別" });
       }
-      // 防止重複：先確認此物流單號是否已存在
-      const existing = await findPackageByTrackingNo(input.trackingNumber);
-      if (existing) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: `物流單號「${input.trackingNumber}」已存在，請使用一般入庫流程`,
-        });
-      }
+      // 防重建立在同交易內精確查找與鎖定；不可把另一件的部分單號當重複。
 
       // 未預報包裹只能在認領審核後設定會員與計價類別。
-      const [newPkgId] = await createPackagesWithWarehouse([{
+      const newPkgId = await createUnclaimedPackageAtWarehouse({
         trackingNumber: input.trackingNumber.trim(),
         warehouseId: input.warehouseId,
         productName: input.productName || "未知商品",
@@ -533,46 +478,10 @@ export const warehouseRouter = router({
         userId: 0,
         warehouseRemark: input.warehouseRemark ?? "",
         billingCategory: null,
-        arrivedBoxesJson: null, // 由 syncArrivedBoxesJson 在 createPackageBox 後統一寫入（含 CBM 計算）
+        arrivedBoxesJson: null, // 同交易從逐箱量測建立（含 CBM）
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
         updatedAt: new Date(),
-      }]);
-
-      // 記錄活動日誌
-      await createActivityLog({
-        action: "CREATE_AND_SCAN_IN",
-        targetId: String(newPkgId),
-        details: JSON.stringify({
-          trackingNumber: input.trackingNumber,
-          productName: input.productName,
-          operator: ctx.user.email,
-          assignedUserId: null,
-          note: "未預報包裹，已留存到倉證據並等待會員認領與計價審核",
-        }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
-
-      // 分箱資訊：同步寫入 package_boxes 表
-      if (input.boxes && input.boxes.length > 0) {
-        try {
-          for (const box of input.boxes) {
-            await createPackageBox({
-              packageId: newPkgId,
-              boxNumber: box.boxNo,
-              length: box.length ?? undefined,
-              width: box.width ?? undefined,
-              height: box.height ?? undefined,
-              weight: box.weight ?? undefined,
-              type: "pending_review",
-            });
-          }
-          // 同步 arrivedBoxesJson（含 CBM 計算），確保分箱資訊完整
-          await syncArrivedBoxesJson(newPkgId);
-        } catch (boxErr) {
-          logger.error("CreateAndScanIn", "分箱資訊寫入 package_boxes 失敗", boxErr);
-        }
-      }
+      }, ctx.user, input.boxes);
 
       // 發送 LINE 通知給管理員
       try {
@@ -613,11 +522,10 @@ export const warehouseRouter = router({
    * - 最多回傳 10 筆
    */
   searchUsers: adminProcedure
-    .input(z.object({ keyword: z.string().min(1).max(100) }))
+    .input(z.object({ keyword: warehouseMemberKeywordSchema }))
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return [];
-      const kw = `%${input.keyword.trim()}%`;
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "會員搜尋暫時無法使用，請稍後重試" });
       const results = await db
         .select({
           id: users.id,
@@ -626,13 +534,8 @@ export const warehouseRouter = router({
           memberNo: users.memberNo,
         })
         .from(users)
-        .where(
-          or(
-            like(users.name, kw),
-            like(users.email, kw),
-            like(users.memberNo, kw),
-          )
-        )
+        .where(warehouseMemberWhere(input.keyword))
+        .orderBy(asc(users.memberNo), asc(users.id))
         .limit(10);
       return results;
     }),
@@ -644,7 +547,7 @@ export const warehouseRouter = router({
    */
   findByTracking: warehouseFindProcedure
     .input(z.object({
-      trackingNo: z.string().min(1, "物流單號不可為空").max(200),
+      trackingNo: warehouseTrackingSchema,
     }))
     .query(async ({ input }) => {
       const db = await getDb();
@@ -685,7 +588,7 @@ export const warehouseRouter = router({
         .where(eq(packages.trackingNumber, input.trackingNo.trim()))
         .limit(1);
 
-      let row = exactRows[0] ?? null;
+      let row: (typeof exactRows)[number] | null = exactRows[0] ?? null;
 
       if (!row) {
         // 模糊查找
@@ -693,10 +596,10 @@ export const warehouseRouter = router({
           .select(selectFields)
           .from(packages)
           .leftJoin(users, eq(packages.userId, users.id))
-          .where(like(packages.trackingNumber, `%${input.trackingNo.trim()}%`))
+          .where(literalTrackingWhere(input.trackingNo))
           .orderBy(desc(packages.createdAt))
-          .limit(5);
-        row = fuzzyRows[0] ?? null;
+          .limit(2);
+        row = singleTrackingCandidate(fuzzyRows);
       }
 
       if (!row) {
@@ -791,22 +694,3 @@ export const warehouseRouter = router({
       return { success: true, roleId, message: "倉庫員工角色建立/更新成功" };
     }),
 });
-
-/**
- * 同步 arrivedBoxesJson：從 package_boxes 表讀取所有分箱（含 CBM 計算結果），
- * 重新寫入 packages.arrivedBoxesJson，確保 CBM 欄位正確。
- * createPackage 傳入的 arrivedBoxesJson 不含 CBM，需在 createPackageBox 後再呼叫此函式。
- */
-async function syncArrivedBoxesJson(packageId: number) {
-  const boxes = await listPackageBoxes(packageId);
-  const arrivedBoxesJson = boxes.map((b) => ({
-    boxNumber: b.boxNumber,
-    length: b.length,
-    width: b.width,
-    height: b.height,
-    weight: b.weight,
-    cbm: b.cbm,
-    type: (b as any).type || "general",
-  }));
-  await updatePackage(packageId, { arrivedBoxesJson } as any);
-}

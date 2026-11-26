@@ -15,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import {
   recipientSchema,
+  mallCampaignSelectionSchema,
   invoiceSchema,
   type MallInputs,
   type MallCartDTO,
@@ -98,7 +99,12 @@ function CheckoutDraftContent() {
     const values = new URLSearchParams(search).getAll("item");
     if (!values.length) return undefined;
     const id = values.length === 1 ? routeId(values[0]) : null;
-    return id === null ? null : { cartItemIds: [id] };
+    const p=new URLSearchParams(search);
+    const selected=p.has("campaign")?mallCampaignSelectionSchema.safeParse({campaignId:p.get("campaign"),expectedRevision:Number(p.get("revision")),termsVersion:p.get("terms"),accepted:true}):null;
+    if(selected&&!selected.success)return null;
+    const credit=p.get("credit");const creditQty=credit?Number(credit):undefined;
+    if(credit&&(!Number.isSafeInteger(creditQty)||creditQty!<1))return null;
+    return id === null ? null : { cartItemIds: [id],...(selected?.success?{campaign:selected.data}:{}),...(creditQty?{shoppingCreditMoneyCents:creditQty}:{}) };
   }, [search]);
   const cart = trpc.mall.cart.useQuery(quoteScope ?? undefined, {
     enabled: quoteScope !== null,
@@ -122,6 +128,7 @@ function CheckoutDraftContent() {
     staleTime: 0, refetchOnWindowFocus: true,
   });
   const [note, setNote] = useState("");
+  const [creditDraft,setCreditDraft]=useState("");
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [review, setReview] = useState<Review | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -341,6 +348,8 @@ function CheckoutDraftContent() {
           : null;
         const draft: Omit<MallInputs["checkout"], "idempotencyKey"> = {
           cartItemIds: lines.map(i => i.id),
+          ...(fresh.data.campaign?{campaign:fresh.data.campaign}:{}),
+          ...(fresh.data.shoppingCreditMoneyCents?{shoppingCreditMoneyCents:fresh.data.shoppingCreditMoneyCents}:{}),
           recipient,
           invoice: {
             ...(invoiceType === "COMPANY"
@@ -451,6 +460,9 @@ function CheckoutDraftContent() {
       <Notice>
         一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時會再次確認售價與可售數量。
       </Notice>
+      {data?.campaign&&<Notice>活動模式：本次分單一件，條款 {data.campaign.termsVersion}；只使用server簽名活動價格。一般商品價格不變。</Notice>}
+      {!!data?.shoppingCreditMoneyCents&&<Notice>購物金折抵已列入本次簽名明細；只扣原來源購物金，不扣代理帳本或舊wallet，剩餘BASE款須人工全額核款。</Notice>}
+      {selected.length===1&&selected[0].quantity===1&&<div><label>購物金折抵（NT$，需重新讀取簽名明細）<Input value={creditDraft} onChange={e=>setCreditDraft(e.target.value)} disabled={busy||!!attempt}/></label><Button type="button" variant="outline" disabled={busy||!!attempt} onClick={()=>{const p=new URLSearchParams(search);if(!/^\d+(\.\d{1,2})?$/.test(creditDraft))return;const [whole,fraction=""]=creditDraft.split(".");const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));if(!Number.isSafeInteger(cents)||cents<1)return;p.set("item",String(selected[0].id));p.set("credit",String(cents));setReview(null);navigate(`/mall/checkout?${p}`);}}>重新取得折抵簽名價格</Button></div>}
       <FeeNotice />
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>
       <UnavailableItems items={data?.items ?? []} disabled={true} onUpdated={async()=>{setReview(null);return cart.refetch();}}/>

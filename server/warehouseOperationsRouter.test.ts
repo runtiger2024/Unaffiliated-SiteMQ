@@ -1,0 +1,10 @@
+import {describe,it,expect,vi} from 'vitest';
+import {createWarehouseOperationsRouter} from './routers/warehouseOperations';
+import type {WarehouseOperationsService} from './services/warehouseOperations';
+function caller(user:any=null){const service={getConfig:vi.fn(async()=>({})),getDetail:vi.fn(async()=>({})),acceptQuote:vi.fn(async()=>({})),authorizeInspection:vi.fn(async()=>({})),getOperationReceipt:vi.fn(async()=>({}))} as unknown as WarehouseOperationsService;return{service,caller:createWarehouseOperationsRouter(service).createCaller({user,req:{headers:{}},res:{}} as any)};}
+describe('warehouse router authentication source',()=>{
+ it('anonymous cannot read order, accept, receipt or config and no service calls',async()=>{const h=caller();await expect(h.caller.getConfig()).rejects.toMatchObject({code:'UNAUTHORIZED'});await expect(h.caller.getMyDetail({shipmentId:1})).rejects.toMatchObject({code:'UNAUTHORIZED'});expect(h.service.getConfig).not.toHaveBeenCalled();expect(h.service.getDetail).not.toHaveBeenCalled();});
+ it('body userId/admin flag/amount tampering rejected before service mutation',async()=>{const h=caller({id:10,role:'user'});await expect(h.caller.acceptQuote({operationKey:'warehouse_router_attack_01',shipmentId:1,expectedRevision:1,quoteRevision:1,digest:'a'.repeat(64),explicitlyAccepted:true,userId:30,role:'admin',amount:1} as any)).rejects.toMatchObject({code:'BAD_REQUEST'});expect(h.service.acceptQuote).not.toHaveBeenCalled();});
+ it('member methods use server actor even admin logged in cannot silently accept for owner',async()=>{const h=caller({id:30,role:'admin'});await h.caller.getMyDetail({shipmentId:1});expect(h.service.getDetail).toHaveBeenCalledWith({id:30,role:'MEMBER'},{shipmentId:1});});
+ it('admin methods actor role derives only ctx, staff scope service cannot be bypassed by fake admin body',async()=>{const h=caller({id:10,role:'user'});await h.caller.adminGetDetail({shipmentId:1});expect(h.service.getDetail).toHaveBeenCalledWith({id:10,role:'STAFF'},{shipmentId:1});});
+});

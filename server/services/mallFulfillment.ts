@@ -2,15 +2,18 @@ import { and, asc, eq, ne, inArray } from "drizzle-orm";
 import {
   mallFulfillmentGroups as groups, mallPayments as payments, mallExtraChargeQuotes as quotes,
   mallOrderItems as items, mallSkus as skus, packages, warehouses,
+  mallOrderEvents,
   type MallOrder, type MallFulfillmentGroup, type MallOrderItem, type MallSku, type Package,
 } from "../../drizzle/schema";
 import {
   mallAdminInputs, assertCanFulfill, assertCanCompleteGroup, releaseSkuInventory, twdToCents,
   type MallAdminInputs,
 } from "../../shared/mall";
-import { withTransaction, groupLock, sortedSkus, event, bumpOrder, now, guard, fail, type Tx } from "./mallCore";
+import { withTransaction, orderLock, groupLock, sortedSkus, event, bumpOrder, now, guard, fail, type Tx } from "./mallCore";
 import { groupDTO, quoteDTO } from "./mallQueries";
 import { assertMallProgressActor } from "./mallProcurementProgress";
+import { mallCampaignOnOriginalTx,applyMallCampaignFact,appendMallPurchaseAnchor } from "./mallCampaignBridge";
+import { createHash } from "node:crypto";
 import { assertLockedPackageSource, type PackageSourceContext } from "./packageSourceSafety";
 
 /** Exact approved BASE evidence, plus current accepted DIRECT_TW quote/EXTRA gates.
@@ -141,4 +144,35 @@ export async function completeGroup(actor: number, input: MallAdminInputs["compl
     await event(tx, order, actor, "GROUP_COMPLETED", "商城配送批次已完成；不表示來源集運單確認收貨完成。", `complete:${group.id}`, group.id);
     return groupDTO(tx, updated);
   });
+}
+
+/** Explicit overseas evidence; normal delivery/warehouse scan never invokes this. */
+export async function recordCampaignEvidence(actor:number,input:MallAdminInputs['recordCampaignEvidence']){
+ const d=mallAdminInputs.recordCampaignEvidence.parse(input);
+ return withTransaction(async (tx:Tx)=>{const order=await orderLock(tx,d.orderId);
+  const rows=await tx.select().from(items).where(eq(items.orderId,order.id)).orderBy(asc(items.id)).for("update");
+  if(!rows.length)fail("原商城品項缺失");
+  for(const i of rows)await assertMallProgressActor(tx,actor,i.warehouseId,["mall_orders"]);
+  const hash=createHash('sha256').update(JSON.stringify(d)).digest('hex');
+  const [old]=await tx.select().from(mallOrderEvents).where(and(eq(mallOrderEvents.orderId,order.id),eq(mallOrderEvents.dedupeKey,`campaign:${d.operationKey}`)));
+  if(old){if(old.actorUserId!==actor||old.metadata?.requestHash!==hash)fail("同key不同證據","CONFLICT");return {state:'CONFIRMED' as const,orderId:order.id,eventId:old.id};}
+  if(order.revision!==d.expectedOrderRevision)fail("REVISION_CONFLICT","CONFLICT");
+  const at=new Date(d.occurredAt);if(at>now())fail("海外事件時間不可在未來");
+  if(d.kind==='OUTBOUND'){
+   if(order.status!=='OPEN'||order.paymentStatus!=='APPROVED')fail("原單核款或狀態不一致");
+   for(const gId of Array.from(new Set(rows.map(i=>i.groupId)))){const {group}=await groupLock(tx,gId);await assertMallFulfillmentPayment(tx,order,group,false);}
+  }
+  return mallCampaignOnOriginalTx(tx,true,false,async c=>{if(!c)fail("活動未開放");
+   const campaign=c.state.orders.find(v=>v.orderKey===`MALL-${order.id}`);if(!campaign)fail("不是活動原單");
+   if(d.kind==='OUTBOUND'){
+    if(order.status!=='OPEN'||order.userId!==campaign.ownerId||order.paymentStatus!=='APPROVED')fail("原單核款或本人不一致");
+   }
+   await event(tx,order,actor,'CAMPAIGN_'+d.kind,d.kind==='OUTBOUND'?'海外出庫證據已人工核對。':'活動業務異常已保存，出庫歷史保留。',`campaign:${d.operationKey}`,null,{requestHash:hash,evidenceReference:d.evidenceReference,occurredAt:at.toISOString(),reason:d.reason});
+   const [source]=await tx.select().from(mallOrderEvents).where(and(eq(mallOrderEvents.orderId,order.id),eq(mallOrderEvents.dedupeKey,`campaign:${d.operationKey}`)));
+   if(!source)fail("海外事件source未確認");
+   await applyMallCampaignFact(tx,c,{orderKey:campaign.orderKey,eventId:`MALL_${d.kind}_${source.id}`,kind:d.kind,occurredAt:at.toISOString(),evidenceReference:d.evidenceReference,reason:d.reason});
+   if(order.userId!==null)await appendMallPurchaseAnchor(tx,order.id,order.userId,`MALL_${d.kind}_${source.id}`);
+   await bumpOrder(tx,order.id);return {state:'CONFIRMED' as const,orderId:order.id,eventId:source.id};
+  });
+ });
 }

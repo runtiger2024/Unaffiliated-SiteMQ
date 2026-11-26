@@ -1,10 +1,13 @@
+import { useAuth } from "@/_core/hooks/useAuth";
+import { singleCameraTracking, warehouseStatusLabel, warehouseUiMessage, intakeBoxesMessage, intakeBoxesHaveChanges, expandIntakeBoxes } from "@/lib/warehouseUi";
 import { useWACurrent } from "./v402WA/core";
 import { WAPageScope } from "./v402WA/PageScope";
 import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
+import { WarehousePhotoScan } from "@/components/warehousePhotoScan/WarehousePhotoScan";
 /*
  * WarehouseScan.tsx
  * ─────────────────────────────────────────────────────────────────────────────
- * 倉庫端掃碼入庫頁面（V7 - 全螢幕 + barcode-detector WASM）
+ * 倉庫端到貨入庫頁面（V7 - 全螢幕 + barcode-detector WASM）
  *
  * 架構改進：
  * 1. 全螢幕相機覆蓋層（position: fixed; inset: 0）— 類原生 App 體驗
@@ -153,10 +156,10 @@ interface BoxInfo {
 
 // ─── 分箱類別選項 ───
 const BOX_TYPE_OPTIONS = [
-  { value: "general", label: "一般傢俥" },
-  { value: "special_a", label: "特殊傢俥A" },
-  { value: "special_b", label: "特殊傢俥B" },
-  { value: "special_c", label: "特殊傢俥C（電器類）" },
+  { value: "general", label: "一般家具" },
+  { value: "special_a", label: "特殊家具A" },
+  { value: "special_b", label: "特殊家具B" },
+  { value: "special_c", label: "特殊家具C（電器類）" },
 ];
 
 // ─── 包裹資訊確認 Dialog（含拍照上傳）───
@@ -171,12 +174,14 @@ interface ConfirmDialogProps {
     statusLabel: string;
     userName: string;
     userMemberNo: string;
+    userId: number;
+    shipmentId?: number | null;
     warehouseRemark: string;
     warehouseId: number | null;
     warehouse?: import("@shared/warehouse").PublicWarehouse | null;
   } | null;
   message: string;
-  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => void;
+  onConfirm: (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string, ownerChangeReason?: string) => void;
   onCancel: () => void;
   isLoading: boolean;
   warehouseControls: React.ReactNode;
@@ -195,10 +200,13 @@ function ConfirmDialog({
 }: ConfirmDialogProps) {
   const waCurrent = useWACurrent();
   const [remark, setRemark] = useState("");
+  const [ownerChangeReason, setOwnerChangeReason] = useState("");
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const auth = useAuth();
+  const canCorrect = auth.user?.role === "admin" || !!auth.user?.permissions?.includes("super_admin");
   const [boxCount, setBoxCount] = useState(1);
   const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
   // ─── 計價類別 ───
@@ -215,12 +223,12 @@ function ConfirmDialog({
 
   const { data: userSearchResults, isLoading: userSearchLoading } = trpc.warehouse.searchUsers.useQuery(
     { keyword: debouncedKeyword },
-    { enabled: debouncedKeyword.length >= 1 }
+    { enabled: open && canCorrect && debouncedKeyword.trim().length >= 1 }
   );
 
-  const isAlreadyReceived = pkg?.status === "RECEIVED";
+  const isAlreadyReceived = pkg?.status === "RECEIVED" || pkg?.status === "ARRIVED";
   const isInShipment = pkg?.status === "IN_SHIPMENT";
-  const canConfirm = !isAlreadyReceived && !isInShipment;
+  const canConfirm = !!pkg && pkg.userId > 0 && !pkg.shipmentId && !isAlreadyReceived && !isInShipment && ["IN_TRANSIT", "PENDING"].includes(pkg.status);
 
   const uploadPhotoMutation = trpc.warehouse.uploadPhoto.useMutation({
     onSuccess: (data) => { if (!waCurrent()) return;
@@ -228,7 +236,7 @@ function ConfirmDialog({
       setUploadingPhoto(false);
     },
     onError: (err) => { if (!waCurrent()) return;
-      toast.error(`照片上傳失敗：${err.message}`);
+      toast.error(warehouseUiMessage(err,"照片上傳失敗，未確認保存。"));
       setUploadingPhoto(false);
     },
   });
@@ -236,6 +244,7 @@ function ConfirmDialog({
   useEffect(() => {
     if (open) {
       setRemark(pkg?.warehouseRemark ?? "");
+      setOwnerChangeReason("");
       setPhotoPreview(null);
       setPhotoUrl(null);
       setBoxCount(1);
@@ -262,7 +271,7 @@ function ConfirmDialog({
     if (field === 'type') {
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, type: value } : b));
     } else if (field === 'qty') {
-      const num = value === '' ? 1 : Math.max(1, Math.min(500, parseInt(value) || 1));
+      const num = value === '' ? 1 : Math.max(1, Math.min(200, parseInt(value) || 1));
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, qty: num } : b));
     } else {
       const num = value === '' ? undefined : parseFloat(value);
@@ -293,8 +302,9 @@ function ConfirmDialog({
     if (photoInputRef.current) photoInputRef.current.value = "";
   };
 
+  const boxesBlock = intakeBoxesMessage(boxes);
   const statusInfo = pkg
-    ? (STATUS_LABELS[pkg.status] ?? { label: pkg.status, color: "bg-gray-100 text-gray-600" })
+    ? (STATUS_LABELS[pkg.status] ?? { label: warehouseStatusLabel(pkg.status), color: "bg-gray-100 text-gray-600" })
     : null;
 
   return (
@@ -332,7 +342,7 @@ function ConfirmDialog({
               ) : (
                 <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
               )}
-              <span>{message}</span>
+              <span>{warehouseUiMessage(message,"請核對包裹狀態；待認領或已入庫件不能重複入庫。")}</span>
             </div>
 
             <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
@@ -374,8 +384,8 @@ function ConfirmDialog({
             {canConfirm && (
               <>
                 {/* 更改包裹主人 */}
-                <div className="space-y-1.5">
-                  <Label className="text-sm font-medium">更改包裹主人（選填）</Label>
+                {canCorrect && <div className="space-y-1.5">
+                  <Label className="text-sm font-medium">更正所屬會員（管理員選填）</Label>
                   {selectedUser ? (
                     <div className="flex items-center justify-between p-2.5 rounded-lg border border-green-200 bg-green-50">
                       <div className="flex items-center gap-2">
@@ -407,7 +417,7 @@ function ConfirmDialog({
                           value={userSearchKeyword}
                           onChange={(e) => { setUserSearchKeyword(e.target.value); setShowUserDropdown(true); }}
                           onFocus={() => setShowUserDropdown(true)}
-                          placeholder="輸入姓名、Email 或會員編號搜尋..."
+                          placeholder="輸入會員編號／姓名搜尋…"
                           className="pl-8 text-sm"
                         />
                         {userSearchLoading && (
@@ -447,11 +457,13 @@ function ConfirmDialog({
                       )}
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground">不更改則保持原有會員（{pkg.userName}）</p>
-                </div>
+                  <p className="text-xs text-muted-foreground">不更改則保持原有會員（{pkg.userName}）。先核對會員編號／姓名，再填更正原因。</p>
+                  {selectedUser && <label className="block text-sm">更正會員原因（必填）<Input aria-label="更正會員原因" value={ownerChangeReason} onChange={e => setOwnerChangeReason(e.target.value)} maxLength={500}/></label>}
+                </div>}
 
                 <div className="space-y-2">
-                  <Label className="text-sm">包裹照片（選填）</Label>
+                  <Label className="text-sm">到貨照片（選填）</Label>
+                  <p className="text-xs text-muted-foreground">此為既有到貨照片功能；開箱作業照片請使用倉庫作業頁，不能把本機預覽當作已保存證據。</p>
                   {photoPreview ? (
                     <div className="relative">
                       <img
@@ -498,7 +510,7 @@ function ConfirmDialog({
                 {/* 分箱資訊 */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">分箱資訊（選填）</Label>
+                    <Label className="text-sm font-medium">每箱尺寸與重量（選填）</Label>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-muted-foreground">箱數：</span>
                       <div className="flex items-center gap-1">
@@ -517,7 +529,7 @@ function ConfirmDialog({
                     </div>
                   </div>
                   {/* 全域計費類別選擇器：選擇後同步所有分箱 type */}
-                  <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
+                  {canCorrect && <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
                     <span className="text-xs text-muted-foreground shrink-0">全部分箱計費類別：</span>
                     <Select
                       value={billingCategory || ""}
@@ -535,7 +547,7 @@ function ConfirmDialog({
                         ))}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </div>}
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                     {boxes.map((box, idx) => (
                       <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
@@ -545,7 +557,7 @@ function ConfirmDialog({
                             <Label className="text-xs">重量（kg）</Label>
                             <Input
                               type="number"
-                              min="0"
+                              min="0.01"
                               step="0.1"
                               placeholder="0.0"
                               value={box.weight ?? ''}
@@ -557,7 +569,7 @@ function ConfirmDialog({
                             <Label className="text-xs">長（cm）</Label>
                             <Input
                               type="number"
-                              min="0"
+                              min="0.01"
                               step="1"
                               placeholder="0"
                               value={box.length ?? ''}
@@ -569,7 +581,7 @@ function ConfirmDialog({
                             <Label className="text-xs">寬（cm）</Label>
                             <Input
                               type="number"
-                              min="0"
+                              min="0.01"
                               step="1"
                               placeholder="0"
                               value={box.width ?? ''}
@@ -581,7 +593,7 @@ function ConfirmDialog({
                             <Label className="text-xs">高（cm）</Label>
                             <Input
                               type="number"
-                              min="0"
+                              min="0.01"
                               step="1"
                               placeholder="0"
                               value={box.height ?? ''}
@@ -591,8 +603,8 @@ function ConfirmDialog({
                           </div>
                         </div>
                         {/* 分箱類別 */}
-                        <div className="space-y-1">
-                          <Label className="text-xs">分箱類別</Label>
+                        {canCorrect && <div className="space-y-1">
+                          <Label className="text-xs">分箱計費類別</Label>
                           <Select
                             value={box.type || "general"}
                             onValueChange={(v) => updateBox(idx, 'type', v)}
@@ -606,11 +618,11 @@ function ConfirmDialog({
                               ))}
                             </SelectContent>
                           </Select>
-                        </div>
+                        </div>}
                         {/* 此規格數量 */}
                         <div className="space-y-1">
-                          <Label className="text-xs">此規格數量（筆）
-                            {(box.qty ?? 1) > 1 && <span className="ml-1 text-primary text-xs font-medium">→ 自動建立 {box.qty} 筆</span>}
+                          <Label className="text-xs">相同尺寸箱數（箱）
+                            {(box.qty ?? 1) > 1 && <span className="ml-1 text-primary text-xs font-medium">→ 展開為 {box.qty} 箱</span>}
                           </Label>
                           <div className="flex items-center gap-1">
                             <button
@@ -619,14 +631,14 @@ function ConfirmDialog({
                               className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
                             >-</button>
                             <Input
-                              type="number" min="1" max="500"
+                              type="number" min="1" max="200"
                               value={box.qty ?? 1}
                               onChange={e => updateBox(idx, 'qty', e.target.value)}
                               className="h-7 text-sm text-center w-14"
                             />
                             <button
                               type="button"
-                              onClick={() => updateBox(idx, 'qty', String(Math.min(500, (box.qty ?? 1) + 1)))}
+                              onClick={() => updateBox(idx, 'qty', String(Math.min(200, (box.qty ?? 1) + 1)))}
                               className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
                             >+</button>
                           </div>
@@ -655,14 +667,16 @@ function ConfirmDialog({
           </div>
         )}
 
+        {boxesBlock && <p role="alert" className="text-sm text-destructive">{boxesBlock}</p>}
+        {photoPreview && !uploadingPhoto && !photoUrl && <p role="alert" className="text-sm text-destructive">照片尚未成功保存；請移除照片後繼續，或重新選取照片。</p>}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onCancel} disabled={isLoading}>
             取消
           </Button>
           {canConfirm && (
             <Button
-              onClick={() => onConfirm(remark, photoUrl ?? undefined, boxes.some(b => b.weight || b.length || b.width || b.height) ? boxes : undefined, selectedUser?.id, billingCategory || undefined)}
-              disabled={isLoading || uploadingPhoto || !!warehouseBlock}
+              onClick={() => onConfirm(remark, photoUrl ?? undefined, intakeBoxesHaveChanges(boxes) ? boxes : undefined, selectedUser?.id, billingCategory || undefined, selectedUser ? ownerChangeReason.trim() : undefined)}
+              disabled={isLoading || uploadingPhoto || !!warehouseBlock || !!boxesBlock || (!!photoPreview && !photoUrl) || (!!selectedUser && !ownerChangeReason.trim())}
               className="gap-2"
             >
               {isLoading ? (
@@ -717,28 +731,9 @@ function UnregisteredDialog({
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [boxCount, setBoxCount] = useState(1);
   const [boxes, setBoxes] = useState<BoxInfo[]>([{ boxNo: 1 }]);
-  const [billingCategory, setBillingCategory] = useState<string>("");
-
-  // ─── 會員搜尋 ───
-  const [userSearchKeyword, setUserSearchKeyword] = useState("");
-  const [debouncedKeyword, setDebouncedKeyword] = useState("");
-  const [selectedUser, setSelectedUser] = useState<{ id: number; name: string | null; email: string | null; memberNo: string | null } | null>(null);
-  const [showUserDropdown, setShowUserDropdown] = useState(false);
-
-  // debounce 300ms
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedKeyword(userSearchKeyword), 300);
-    return () => clearTimeout(t);
-  }, [userSearchKeyword]);
-
-  const { data: userSearchResults, isLoading: userSearchLoading } = trpc.warehouse.searchUsers.useQuery(
-    { keyword: debouncedKeyword },
-    { enabled: debouncedKeyword.length >= 1 }
-  );
-
   const uploadPhotoMutation = trpc.warehouse.uploadPhoto.useMutation({
     onSuccess: (data) => { if (!waCurrent()) return; setPhotoUrl(data.url); setUploadingPhoto(false); },
-    onError: (err) => { if (!waCurrent()) return; toast.error(`照片上傳失敗：${err.message}`); setUploadingPhoto(false); },
+    onError: (err) => { if (!waCurrent()) return; toast.error(warehouseUiMessage(err,"照片上傳失敗，未確認保存。")); setUploadingPhoto(false); },
   });
 
   useEffect(() => {
@@ -750,11 +745,6 @@ function UnregisteredDialog({
       setPhotoUrl(null);
       setBoxCount(1);
       setBoxes([{ boxNo: 1 }]);
-      setBillingCategory("");
-      setUserSearchKeyword("");
-      setDebouncedKeyword("");
-      setSelectedUser(null);
-      setShowUserDropdown(false);
     }
   }, [open]);
 
@@ -772,7 +762,7 @@ function UnregisteredDialog({
     if (field === 'type') {
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, type: value } : b));
     } else if (field === 'qty') {
-      const num = value === '' ? 1 : Math.max(1, Math.min(500, parseInt(value) || 1));
+      const num = value === '' ? 1 : Math.max(1, Math.min(200, parseInt(value) || 1));
       setBoxes(prev => prev.map((b, i) => i === idx ? { ...b, qty: num } : b));
     } else {
       const num = value === '' ? undefined : parseFloat(value);
@@ -793,7 +783,8 @@ function UnregisteredDialog({
     reader.readAsDataURL(file);
   };
 
-  const hasBoxData = boxes.some(b => b.weight || b.length || b.width || b.height);
+  const hasBoxData = intakeBoxesHaveChanges(boxes);
+  const boxesBlock = intakeBoxesMessage(boxes);
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
@@ -801,7 +792,7 @@ function UnregisteredDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Package className="h-5 w-5 text-amber-500" />
-            未預報包裹入庫
+            未預報到貨／待認領
           </DialogTitle>
         </DialogHeader>
 
@@ -812,88 +803,13 @@ function UnregisteredDialog({
             <div>
               <p className="font-medium">此包裹尚未預報</p>
               <p className="text-xs mt-0.5 font-mono">{trackingNumber}</p>
-              <p className="text-xs mt-1 text-amber-600">請填寫包裹資訊後入庫，後續可在包裹管理中补充會員資訊。</p>
+              <p className="text-xs mt-1 text-amber-600">填寫實際到貨資料後登記待認領；須經會員認領審核，不能直接歸戶。</p>
             </div>
           </div>
 
           {warehouseControls}
           {warehouseBlock && <p role="alert" className="text-sm text-destructive">{warehouseBlock}</p>}
-          {/* 選擇包裹主人 */}
-          <div className="space-y-1.5">
-            <Label className="text-sm font-medium">包裹主人（選填）</Label>
-            {selectedUser ? (
-              <div className="flex items-center justify-between p-2.5 rounded-lg border border-green-200 bg-green-50">
-                <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-green-100 flex items-center justify-center text-green-700 text-xs font-bold">
-                    {selectedUser.name?.charAt(0) ?? "?"}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-green-800">{selectedUser.name}</p>
-                    <p className="text-xs text-green-600">
-                      {selectedUser.memberNo ? `#${selectedUser.memberNo}` : ""}
-                      {selectedUser.memberNo && selectedUser.email ? " · " : ""}
-                      {selectedUser.email}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => { setSelectedUser(null); setUserSearchKeyword(""); }}
-                  className="text-green-600 hover:text-green-800 p-1 rounded"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <div className="relative">
-                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                  <Input
-                    value={userSearchKeyword}
-                    onChange={(e) => { setUserSearchKeyword(e.target.value); setShowUserDropdown(true); }}
-                    onFocus={() => setShowUserDropdown(true)}
-                    placeholder="輸入姓名、Email 或會員編號搜尋..."
-                    className="pl-8 text-sm"
-                  />
-                  {userSearchLoading && (
-                    <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-muted-foreground" />
-                  )}
-                </div>
-                {showUserDropdown && userSearchResults && userSearchResults.length > 0 && (
-                  <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-lg overflow-hidden">
-                    {userSearchResults.map((u) => (
-                      <button
-                        key={u.id}
-                        type="button"
-                        className="w-full text-left px-3 py-2.5 hover:bg-muted flex items-center gap-2.5 border-b border-border last:border-0"
-                        onClick={() => {
-                          setSelectedUser(u);
-                          setShowUserDropdown(false);
-                          setUserSearchKeyword("");
-                        }}
-                      >
-                        <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold shrink-0">
-                          {u.name?.charAt(0) ?? "?"}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{u.name}</p>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {u.memberNo ? `#${u.memberNo} · ` : ""}{u.email}
-                          </p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {showUserDropdown && debouncedKeyword.length >= 1 && !userSearchLoading && (!userSearchResults || userSearchResults.length === 0) && (
-                  <div className="absolute z-50 w-full mt-1 bg-background border border-border rounded-lg shadow-sm px-3 py-2.5 text-sm text-muted-foreground">
-                    找不到符合的會員
-                  </div>
-                )}
-              </div>
-            )}
-            <p className="text-xs text-muted-foreground">不選擇則建立為無主包裹，後續可在包裹管理中補充</p>
-          </div>
+          <p className="text-sm">未預報包裹一律登記為「待認領」，不會直接指定會員或計費類別。請在既有包裹認領流程核對後處理。</p>
 
           {/* 商品名稱 */}
           <div className="space-y-1.5">
@@ -954,7 +870,7 @@ function UnregisteredDialog({
           {/* 分箱資訊 */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label className="text-sm font-medium">分箱資訊（選填）</Label>
+              <Label className="text-sm font-medium">每箱尺寸與重量（選填）</Label>
               <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">箱數：</span>
                 <div className="flex items-center gap-1">
@@ -964,69 +880,32 @@ function UnregisteredDialog({
                 </div>
               </div>
             </div>
-            {/* 全域計費類別選擇器：選擇後同步所有分箱 type */}
-            <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
-              <span className="text-xs text-muted-foreground shrink-0">全部分箱計費類別：</span>
-              <Select
-                value={billingCategory || ""}
-                onValueChange={(v) => {
-                  setBillingCategory(v);
-                  setBoxes(prev => prev.map(b => ({ ...b, type: v })));
-                }}
-              >
-                <SelectTrigger className="h-7 text-xs flex-1">
-                  <SelectValue placeholder="選擇後套用至所有分箱" />
-                </SelectTrigger>
-                <SelectContent>
-                  {BOX_TYPE_OPTIONS.map(opt => (
-                    <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
             <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
               {boxes.map((box, idx) => (
                 <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">第 {box.boxNo} 笱</p>
+                  <p className="text-xs font-medium text-muted-foreground">第 {box.boxNo} 箱</p>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
                       <Label className="text-xs">重量（kg）</Label>
-                      <Input type="number" min="0" step="0.1" placeholder="0.0" value={box.weight ?? ''} onChange={e => updateBox(idx, 'weight', e.target.value)} className="h-8 text-sm" />
+                      <Input type="number" min="0.01" step="0.1" placeholder="0.0" value={box.weight ?? ''} onChange={e => updateBox(idx, 'weight', e.target.value)} className="h-8 text-sm" />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">長（cm）</Label>
-                      <Input type="number" min="0" step="1" placeholder="0" value={box.length ?? ''} onChange={e => updateBox(idx, 'length', e.target.value)} className="h-8 text-sm" />
+                      <Input type="number" min="0.01" step="1" placeholder="0" value={box.length ?? ''} onChange={e => updateBox(idx, 'length', e.target.value)} className="h-8 text-sm" />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">寬（cm）</Label>
-                      <Input type="number" min="0" step="1" placeholder="0" value={box.width ?? ''} onChange={e => updateBox(idx, 'width', e.target.value)} className="h-8 text-sm" />
+                      <Input type="number" min="0.01" step="1" placeholder="0" value={box.width ?? ''} onChange={e => updateBox(idx, 'width', e.target.value)} className="h-8 text-sm" />
                     </div>
                     <div className="space-y-1">
                       <Label className="text-xs">高（cm）</Label>
-                      <Input type="number" min="0" step="1" placeholder="0" value={box.height ?? ''} onChange={e => updateBox(idx, 'height', e.target.value)} className="h-8 text-sm" />
+                      <Input type="number" min="0.01" step="1" placeholder="0" value={box.height ?? ''} onChange={e => updateBox(idx, 'height', e.target.value)} className="h-8 text-sm" />
                     </div>
-                  </div>
-                  {/* 分箱類別 */}
-                  <div className="space-y-1">
-                    <Label className="text-xs">分箱類別</Label>
-                    <Select
-                      value={box.type || "general"}
-                      onValueChange={(v) => updateBox(idx, 'type', v)}
-                    >
-                      <SelectTrigger className="h-8 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {BOX_TYPE_OPTIONS.map(opt => (
-                          <SelectItem key={opt.value} value={opt.value} className="text-xs">{opt.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
                   </div>
                   {/* 此規格數量 */}
                   <div className="space-y-1">
-                    <Label className="text-xs">此規格數量（筆）
-                      {(box.qty ?? 1) > 1 && <span className="ml-1 text-primary text-xs font-medium">→ 自動建立 {box.qty} 筆</span>}
+                    <Label className="text-xs">相同尺寸箱數（箱）
+                      {(box.qty ?? 1) > 1 && <span className="ml-1 text-primary text-xs font-medium">→ 展開為 {box.qty} 箱</span>}
                     </Label>
                     <div className="flex items-center gap-1">
                       <button
@@ -1035,14 +914,14 @@ function UnregisteredDialog({
                         className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
                       >-</button>
                       <Input
-                        type="number" min="1" max="500"
+                        type="number" min="1" max="200"
                         value={box.qty ?? 1}
                         onChange={e => updateBox(idx, 'qty', e.target.value)}
                         className="h-7 text-sm text-center w-14"
                       />
                       <button
                         type="button"
-                        onClick={() => updateBox(idx, 'qty', String(Math.min(500, (box.qty ?? 1) + 1)))}
+                        onClick={() => updateBox(idx, 'qty', String(Math.min(200, (box.qty ?? 1) + 1)))}
                         className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
                       >+</button>
                     </div>
@@ -1064,6 +943,8 @@ function UnregisteredDialog({
           </div>
         </div>
 
+        {boxesBlock && <p role="alert" className="text-sm text-destructive">{boxesBlock}</p>}
+        {photoPreview && !uploadingPhoto && !photoUrl && <p role="alert" className="text-sm text-destructive">照片尚未成功保存；請重新選取或移除後繼續。</p>}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onCancel} disabled={isLoading}>取消</Button>
           <Button
@@ -1073,14 +954,12 @@ function UnregisteredDialog({
               remark,
               photoUrl: photoUrl ?? undefined,
               boxes: hasBoxData ? boxes : undefined,
-              userId: selectedUser?.id ?? undefined,
-              billingCategory: billingCategory || undefined,
             })}
-            disabled={isLoading || uploadingPhoto || !!warehouseBlock}
+            disabled={isLoading || uploadingPhoto || !!warehouseBlock || !!boxesBlock || (!!photoPreview && !photoUrl)}
             className="gap-2 bg-amber-500 hover:bg-amber-600 text-white"
           >
             {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-            建立並入庫
+            登記到貨（待認領）
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1088,7 +967,7 @@ function UnregisteredDialog({
   );
 }
 
-// ─── 批量模式結果閃爍提示 ───
+// ─── 連續入庫模式結果閃爍提示 ───
 interface BulkResultFlashProps {
   result: { success: boolean; message: string } | null;
 }
@@ -1122,15 +1001,17 @@ export function WarehouseScanContent() {
   const cooldownRef = useRef(false);
   const lastScannedRef = useRef<string | null>(null);
   const bulkModeRef = useRef(false);
+  const bulkLookupInFlightRef = useRef(false);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [cameraHint, setCameraHint] = useState("對準單一物流條碼；辨識到單號不代表已入庫。");
   const [manualInput, setManualInput] = useState("");
   const [showManual, setShowManual] = useState(false);
   const [lastScannedDisplay, setLastScannedDisplay] = useState<string | null>(null);
   const [scanFlash, setScanFlash] = useState<"success" | "error" | null>(null);
 
-  // 批量模式
+  // 連續入庫模式
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkResult, setBulkResult] = useState<{ success: boolean; message: string } | null>(null);
   const bulkResultTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1161,7 +1042,7 @@ export function WarehouseScanContent() {
   };
   const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={warehouseQuery.isLoading} error={!!warehouseQuery.error} disabled={scanInMutation.isPending || createAndScanInMutation.isPending} />;
 
-  // ─── 批量模式閃爍 ───
+  // ─── 連續入庫模式閃爍 ───
   const showBulkResult = useCallback((success: boolean, message: string) => {
     if (bulkResultTimerRef.current) clearTimeout(bulkResultTimerRef.current);
     setBulkResult({ success, message });
@@ -1180,9 +1061,9 @@ export function WarehouseScanContent() {
       playBeep("success");
       triggerFlash("success");
       if (bulkModeRef.current) {
-        showBulkResult(true, data.message);
+        showBulkResult(true, warehouseUiMessage(data.message,"已確認入庫，請核對今日紀錄。"));
       } else {
-        toast.success(data.message);
+        toast.success(warehouseUiMessage(data.message,"到貨紀錄已保存，請核對最新狀態。"));
         setConfirmOpen(false);
         setLookupTrackingNo(null);
         setLastScannedDisplay(null);
@@ -1196,9 +1077,9 @@ export function WarehouseScanContent() {
       playBeep("error");
       triggerFlash("error");
       if (bulkModeRef.current) {
-        showBulkResult(false, err.message);
+        showBulkResult(false, warehouseUiMessage(err));
       } else {
-        toast.error(err.message);
+        toast.error(warehouseUiMessage(err));
       }
       cooldownRef.current = true;
       setTimeout(() => { cooldownRef.current = false; }, 2000);
@@ -1210,7 +1091,7 @@ export function WarehouseScanContent() {
     onSuccess: (data) => { if (!waCurrent()) return;
       playBeep("success");
       triggerFlash("success");
-      toast.success(data.message);
+      toast.success(warehouseUiMessage(data.message,"到貨紀錄已保存，請核對最新狀態。"));
       setUnregisteredOpen(false);
       setLookupTrackingNo(null);
       setLastScannedDisplay(null);
@@ -1222,7 +1103,7 @@ export function WarehouseScanContent() {
     onError: (err) => { if (!waCurrent()) return;
       playBeep("error");
       triggerFlash("error");
-      toast.error(err.message);
+      toast.error(warehouseUiMessage(err));
       cooldownRef.current = true;
       setTimeout(() => { cooldownRef.current = false; }, 2000);
     },
@@ -1238,8 +1119,10 @@ export function WarehouseScanContent() {
     }
   }, [lookupResult, lookupLoading, lookupTrackingNo, bulkMode]);
 
-  // ─── 批量模式直接查詢並入庫 ───
+  // ─── 連續入庫模式直接查詢並入庫 ───
   const bulkScanAndIn = useCallback(async (trackingNo: string) => {
+    if (bulkLookupInFlightRef.current) return;
+    bulkLookupInFlightRef.current = true;
     try {
       // 直接呼叫 tRPC query（不透過 useQuery hook）
       const result = await utils.warehouse.scanLookup.fetch({ trackingNo });
@@ -1251,20 +1134,22 @@ export function WarehouseScanContent() {
         setTimeout(() => { cooldownRef.current = false; }, 2000);
         return;
       }
+      if (!["IN_TRANSIT", "PENDING"].includes(result.pkg.status)) throw new Error("包裹已入庫、待認領或已加入集運，不能使用連續入庫。請關閉連續模式核對。");
       // 自動入庫
       scanInMutation.mutate(warehouseOperationPayload({ packageId: result.pkg.id }, warehouseRows, selectedWarehouseId, [result.pkg], warehouseReady));
     } catch (err: any) {
       playBeep("error");
       triggerFlash("error");
-      showBulkResult(false, err?.message ?? "查詢失敗");
+      showBulkResult(false, warehouseUiMessage(err,"查詢失敗，尚未確認入庫。"));
       cooldownRef.current = true;
       setTimeout(() => { cooldownRef.current = false; }, 2000);
     }
+    finally { bulkLookupInFlightRef.current = false; }
   }, [utils, scanInMutation, showBulkResult, triggerFlash, warehouseRows, selectedWarehouseId, warehouseReady]);
 
   // ─── 處理掃碼結果（使用 ref 讀取最新狀態，避免 stale closure）───
   const handleScanResult = useCallback((trackingNo: string) => {
-    if (!trackingNo) return;
+    if (!trackingNo || scanInMutation.isPending || createAndScanInMutation.isPending || confirmOpen || unregisteredOpen) return;
     setLastScannedDisplay(trackingNo);
     lastScannedRef.current = trackingNo;
 
@@ -1277,7 +1162,7 @@ export function WarehouseScanContent() {
       setLookupTrackingNo(trackingNo);
       setConfirmOpen(true);
     }
-  }, [bulkScanAndIn]);
+  }, [bulkScanAndIn, scanInMutation.isPending, createAndScanInMutation.isPending, confirmOpen, unregisteredOpen]);
 
   // ─── RAF ref（全螢幕掃描用）───
   const rafRef = useRef<number | null>(null);
@@ -1310,8 +1195,10 @@ export function WarehouseScanContent() {
       }
       try {
         const barcodes = await detector.detect(vid);
-        if (barcodes.length > 0 && !cooldownRef.current) {
-          const text = barcodes[0].rawValue.trim();
+        const decoded = singleCameraTracking(barcodes);
+        setCameraHint(decoded.multiple ? "畫面有多個物流碼，未選取也未入庫。請遮住其他條碼，或改用設備照片逐一選取。" : decoded.trackingNo ? "已辨識物流單號，正在核對包裹；尚不代表入庫成功。" : "尚未辨識物流單號，請對準條碼或改用手動輸入。");
+        if (decoded.trackingNo && !cooldownRef.current) {
+          const text = decoded.trackingNo;
           if (text && text !== lastScannedRef.current) {
             cooldownRef.current = true;
             setTimeout(() => { cooldownRef.current = false; }, 1500);
@@ -1319,7 +1206,7 @@ export function WarehouseScanContent() {
           }
         }
       } catch {
-        // 偵測失敗靜默忽略
+        setCameraHint("目前無法辨識，尚未入庫；請重新對準或改用手動輸入。");
       }
       if (scanningRef.current) {
         rafRef.current = requestAnimationFrame(tick);
@@ -1448,21 +1335,10 @@ export function WarehouseScanContent() {
   };
 
   // ─── 展開分箱（依 qty 複製相同規格）───
-  const expandBoxes = (boxes?: BoxInfo[]): BoxInfo[] | undefined => {
-    if (!boxes || boxes.length === 0) return undefined;
-    const expanded: BoxInfo[] = [];
-    let boxNo = 1;
-    for (const box of boxes) {
-      const count = Math.max(1, Math.min(500, box.qty ?? 1));
-      for (let i = 0; i < count; i++) {
-        expanded.push({ ...box, boxNo: boxNo++, qty: undefined });
-      }
-    }
-    return expanded.length > 0 ? expanded : undefined;
-  };
+  const expandBoxes = expandIntakeBoxes;
 
   // ─── 確認入庫（一般模式）───
-  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string) => {
+  const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string, ownerChangeReason?: string) => {
     if (!lookupResult?.pkg) return;
     try { scanInMutation.mutate(warehousePayload({
       packageId: lookupResult.pkg.id,
@@ -1470,6 +1346,7 @@ export function WarehouseScanContent() {
       photoUrl: photoUrl || undefined,
       boxes: expandBoxes(boxes),
       userId: userId || undefined,
+      ownerChangeReason: ownerChangeReason || undefined,
       billingCategory: billingCategory || undefined,
     }, lookupResult.pkg)); }
     catch (error) { toast.error(error instanceof Error ? error.message : "請確認實際作業倉庫"); }
@@ -1501,9 +1378,7 @@ export function WarehouseScanContent() {
       quantity: data.quantity,
       warehouseRemark: data.remark || undefined,
       photoUrl: data.photoUrl || undefined,
-      userId: data.userId ?? undefined,
       boxes: expandBoxes(data.boxes),
-      billingCategory: data.billingCategory || undefined,
     })); }
     catch (error) { toast.error(error instanceof Error ? error.message : "請確認實際作業倉庫"); }
   };
@@ -1517,12 +1392,12 @@ export function WarehouseScanContent() {
     cooldownRef.current = false;
   };
 
-  // ─── 批量模式切換同步 ref ───
+  // ─── 連續入庫模式切換同步 ref ───
   const handleBulkModeChange = (v: boolean) => {
     bulkModeRef.current = v;
     setBulkMode(v);
     if (v) {
-      toast.info("批量模式已開啟：掃碼後將自動入庫，不再彈出確認視窗");
+      toast.info("連續入庫模式已開啟：掃碼後將自動入庫，不再彈出確認視窗");
       setConfirmOpen(false);
       setLookupTrackingNo(null);
     }
@@ -1543,7 +1418,7 @@ export function WarehouseScanContent() {
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* 批量模式閃爍提示 */}
+      {/* 連續入庫模式閃爍提示 */}
       <BulkResultFlash result={bulkResult} />
 
       {lookupResult?.found && lookupResult.pkg && warehouseBlock(lookupResult.pkg) && <WarehouseExceptionPanel packageId={lookupResult.pkg.id} observedWarehouseId={selectedWarehouseId}/>}
@@ -1554,18 +1429,18 @@ export function WarehouseScanContent() {
             <ScanLine className="h-6 w-6 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">掃碼入庫</h1>
+            <h1 className="text-2xl font-bold tracking-tight">到貨入庫</h1>
             <p className="text-sm text-muted-foreground">掃描包裹物流條碼，快速完成入庫操作</p>
           </div>
         </div>
 
-        {/* 批量模式切換 */}
+        {/* 連續入庫模式切換 */}
         <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors ${
           bulkMode ? "bg-amber-50 border-amber-200" : "bg-muted/40 border-border"
         }`}>
           <Zap className={`h-4 w-4 ${bulkMode ? "text-amber-600" : "text-muted-foreground"}`} />
           <span className={`text-sm font-medium ${bulkMode ? "text-amber-700" : "text-muted-foreground"}`}>
-            批量模式
+            連續入庫模式
           </span>
           <Switch
             checked={bulkMode}
@@ -1576,14 +1451,14 @@ export function WarehouseScanContent() {
 
       {warehouseControls("scan-operation-warehouse")}
       {warehouseQuery.error && <Button variant="outline" onClick={() => void warehouseQuery.refetch()}>重新讀取倉庫</Button>}
-      <p className="text-sm leading-6 text-muted-foreground">legacy 包裹多倉入庫前須先確認倉庫。<a href="/admin/warehouses" className="text-primary underline">前往管理員 legacy 指派入口</a></p>
-      {/* 批量模式說明 */}
+      <p className="text-sm leading-6 text-muted-foreground">舊包裹尚未登記所屬倉庫時，須先核對實物位置。<a href="/admin/warehouses" className="text-primary underline">前往確認舊包裹倉庫</a></p>
+      {/* 連續入庫模式說明 */}
       {bulkMode && (
         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
           <Zap className="h-4 w-4 mt-0.5 shrink-0" />
           <div>
-            <span className="font-medium">批量模式已啟用</span>
-            <span className="ml-1">— 掃碼後自動入庫，成功播雙音上升、失敗播低音雙響。如需拍照請關閉批量模式。</span>
+            <span className="font-medium">連續入庫模式已啟用</span>
+            <span className="ml-1">— 掃碼後自動入庫，成功播雙音上升、失敗播低音雙響。如需拍照請關閉連續入庫模式。</span>
           </div>
         </div>
       )}
@@ -1629,11 +1504,11 @@ export function WarehouseScanContent() {
           <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 pt-safe-top pb-3 bg-gradient-to-b from-black/70 to-transparent">
             <div className="flex items-center gap-2">
               <ScanLine className="h-5 w-5 text-white" />
-              <span className="text-white font-medium text-sm">掃碼入庫 · {warehouseRows.find(row => row.id === (selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : null)))?.name ?? "未選倉"}</span>
+              <span className="text-white font-medium text-sm">到貨入庫 · {warehouseRows.find(row => row.id === (selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : null)))?.name ?? "未選倉"}</span>
               {bulkMode && (
                 <span className="bg-amber-500 text-white text-xs px-2 py-0.5 rounded-full flex items-center gap-1">
                   <Zap className="h-3 w-3" />
-                  批量
+                  連續
                 </span>
               )}
             </div>
@@ -1647,7 +1522,7 @@ export function WarehouseScanContent() {
 
           {/* 掃描框說明文字 */}
           <div className="absolute left-0 right-0 text-center" style={{ top: 'calc(30% + 35% + 12px)' }}>
-            <span className="text-white/80 text-sm">將條碼條紋對準框內，保持穩定</span>
+            <span role="status" className="text-white/80 text-sm">{cameraHint}</span>
           </div>
 
           {/* 掃描成功/失敗閃爍 */}
@@ -1660,7 +1535,7 @@ export function WarehouseScanContent() {
           {/* 最後掃描結果 */}
           {lastScannedDisplay && (
             <div className="absolute bottom-24 left-4 right-4 bg-black/80 text-white text-sm px-4 py-2.5 rounded-xl font-mono text-center">
-              ✓ {lastScannedDisplay}
+              已辨識：{lastScannedDisplay}（請核對入庫結果）
             </div>
           )}
 
@@ -1765,7 +1640,7 @@ export function WarehouseScanContent() {
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && handleManualSubmit()}
-                placeholder="輸入物流單號後按 Enter 或點擊查詢"
+                aria-label="手動物流單號" maxLength={128} placeholder="輸入物流單號後按 Enter 或點擊查詢"
                 className="font-mono"
                 autoFocus
               />
@@ -1776,6 +1651,17 @@ export function WarehouseScanContent() {
           )}
         </CardContent>
       </Card>
+
+      <WarehousePhotoScan
+        warehouses={{ ready: warehouseReady, warehouseIds: warehouseRows.map(row => row.id), selectedWarehouseId }}
+        disabled={scanInMutation.isPending || createAndScanInMutation.isPending || confirmOpen || unregisteredOpen}
+        onStart={() => {
+          // Photo-derived values NEVER go through handleScanResult/bulkScanAndIn.
+          stopCamera();
+          bulkModeRef.current = false;
+          setBulkMode(false);
+        }}
+      />
 
       {/* 今日入庫紀錄 */}
       <Card>

@@ -26,7 +26,7 @@ function normalize(value: unknown): unknown { return typeof value === "string" &
 /** Bounded adapter cast only at the fake boundary. Unsupported SQL/table/network throw.
  * Transactions serialize a common parent row and rollback snapshots, not real PostgreSQL. */
 class Memory {
-  rows: Record<string, Row[]> = { payment_proof_events: [], shipments: [], payments: [], invoices: [], bank_transfers: [], packages: [], warehouses: [{ id: 1, isActive: true }], shipment_status_events: [], activity_logs: [], notifications: [], users: [{ id: 10, lineUserId: null }] };
+  rows: Record<string, Row[]> = { system_settings: [{ id: 1, key: "feature_config", value: { agentRewardsEnabled: false, agentRewardFinancialStageApproved: false, agentRewardsSchemaVersion: 0, agentRewardBusinessBridgeApproved: false, privateVerificationSourceAnchorApproved: false } }], payment_proof_events: [], shipments: [], payments: [], invoices: [], bank_transfers: [], packages: [], warehouses: [{ id: 1, isActive: true }], shipment_status_events: [], activity_logs: [], notifications: [], users: [{ id: 10, lineUserId: null }] };
   calls: string[] = []; active = false; failAt: string | null = null; commits = 0; rollbacks = 0;
   afterRead?: (table: string) => Promise<void>;
   private tail = Promise.resolve();
@@ -38,7 +38,7 @@ class Memory {
     return expression.split(/\s+and\s+/i).every(raw => {
       const clause = raw.trim();
       const eq = /^"[^"]+"\."([^"]+)" = \$(\d+)$/.exec(clause);
-      if (eq) return normalize(row[eq[1]]) === normalize(query.params[Number(eq[2]) - 1]);
+      if (eq) return normalize(row[eq[1] === "settingKey" ? "key" : eq[1]]) === normalize(query.params[Number(eq[2]) - 1]);
       const nul = /^"[^"]+"\."([^"]+)" is null$/i.exec(clause);
       if (nul) return row[nul[1]] === null;
       const includes = /^"[^"]+"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
@@ -150,6 +150,13 @@ describe("V398 invoice safe intent and non-V398 delegation", () => {
   it("invoice finite but noncanonical item/tax corruption cannot finish or retry", async () => { await paid(); const r = value(await reserveSeaExpressInvoice(target, member)); record((memory.rows.invoices[0].items as unknown[])[0]).amount = 1; const reference: SeaInvoiceReference = { ...r.identity, invoiceId: r.invoice.id, orderId: r.invoice.orderId, paymentId: r.paymentId }; await expect(finishSeaExpressInvoiceIntent(reference, staff, { outcome: "issued", invoiceNumber: "MOCK", invoiceDate: new Date() })).rejects.toThrow("CANONICAL_AMOUNT"); expect(memory.rows.invoices[0].status).toBe("error"); });
   it("invoice unknown blocks retry, proven not_sent preserves id/key/buyer/payload", async () => { await paid(); const r = value(await reserveSeaExpressInvoice({ ...target, buyerName: "原抬頭" }, member)); const reference: SeaInvoiceReference = { ...r.identity, invoiceId: r.invoice.id, orderId: r.invoice.orderId, paymentId: r.paymentId }; await finishSeaExpressInvoiceIntent(reference, staff, { outcome: "unknown" }); await expect(reserveSeaExpressInvoice({ ...target, existingInvoiceId: r.invoice.id }, staff)).rejects.toThrow("RECONCILIATION"); await finishSeaExpressInvoiceIntent(reference, staff, { outcome: "not_sent", reason: "查無送出證據" }); await expect(reserveSeaExpressInvoice({ ...target, existingInvoiceId: r.invoice.id, buyerName: "新抬頭" }, staff)).rejects.toThrow("PAYLOAD_MISMATCH"); const retry = value(await reserveSeaExpressInvoice({ ...target, existingInvoiceId: r.invoice.id }, staff)); expect(retry.invoice.id).toBe(r.invoice.id); expect(retry.payload).toEqual(r.payload); expect(retry.mayDispatch).toBe(true); });
   it("issued invoice replay reuses identity and never dispatches", async () => { await paid(); const r = value(await reserveSeaExpressInvoice(target, member)); const reference: SeaInvoiceReference = { ...r.identity, invoiceId: r.invoice.id, orderId: r.invoice.orderId, paymentId: r.paymentId }; await finishSeaExpressInvoiceIntent(reference, staff, { outcome: "issued", invoiceNumber: "MOCK123456", invoiceDate: new Date() }); const replay = value(await reserveSeaExpressInvoice({ ...target, existingInvoiceId: r.invoice.id }, staff)); expect(replay.mayDispatch).toBe(false); expect(replay.state).toBe("ISSUED"); });
+  it("explicit reward/private OFF reads existing settings and cannot touch new ledger or source tables", async () => {
+    await paid();
+    expect(memory.calls).toContain("read:system_settings");
+    expect(memory.calls.filter(c => /agent_reward|private_verification/.test(c))).toEqual([]);
+    expect(memory.rows.system_settings[0].value).toMatchObject({ agentRewardsEnabled: false, privateVerificationSourceAnchorApproved: false });
+    expect(mocks.pool).not.toHaveBeenCalled(); expect(mocks.provider).not.toHaveBeenCalled();
+  });
   it.each(["invoices", "shipment_status_events"])("invoice intent failure %s rolls back", async table => { await paid(); memory.failAt = table; const before = structuredClone(memory.rows); await expect(reserveSeaExpressInvoice(target, member)).rejects.toThrow("MOCK_WRITE_FAILED"); expect(memory.rows).toEqual(before); });
   it.each(["wallet_topup", "furniture"] as const)("%s delegates without DB access or effects", async relatedType => { mocks.db.withTransaction.mockImplementation(mocks.fail); expect(await withSeaExpressFinancialTransaction({ relatedType }, member, mocks.fail)).toEqual({ handled: false }); expect(mocks.db.withTransaction).not.toHaveBeenCalled(); });
   it.each([{ finalTotal: 99 }, { mode: "sea_furniture", settlementVersion: 398 }, { mode: "sea_express", settlementVersion: 397 }])("historical/non-V398 untouched %j", async breakdownJson => { readyRow().breakdownJson = breakdownJson; readyRow().totalCost = 99; const before = structuredClone(memory.rows); expect(await reserve({}, { role: "MEMBER", id: 99 })).toEqual({ handled: false }); expect(assertSeaSettlementReady(readyRow())).toBeNull(); expect(memory.rows).toEqual(before); assertNoEffects(); });

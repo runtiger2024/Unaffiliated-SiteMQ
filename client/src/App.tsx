@@ -32,6 +32,14 @@ const Dashboard = lazy(() => import("./pages/dashboard/Dashboard"));
 const Packages = lazy(() => import("./pages/dashboard/Packages"));
 const Shipments = lazy(() => import("./pages/dashboard/Shipments"));
 const Wallet = lazy(() => import("./pages/dashboard/Wallet"));
+const AgentSubscription = lazy(() => import("./pages/dashboard/AgentSubscription"));
+const AgentRewards = lazy(() => import("./pages/dashboard/AgentRewards"));
+const PrivateVerification = lazy(() => import("./pages/dashboard/PrivateVerification"));
+const InviteCampaign = lazy(() => import("./pages/dashboard/InviteCampaign"));
+const SeaExpressQuote = lazy(() => import("./pages/dashboard/SeaExpressQuote"));
+const TransportProtectionCandidate = lazy(() => import("./pages/dashboard/TransportProtectionCandidate"));
+const AdminTransportProtectionCandidate = lazy(() => import("./pages/admin/AdminTransportProtectionCandidate"));
+const TransportProtectionDraft = lazy(() => import("./pages/dashboard/TransportProtectionDraft"));
 const Recipients = lazy(() => import("./pages/dashboard/Recipients"));
 const Notifications = lazy(() => import("./pages/dashboard/Notifications"));
 const Profile = lazy(() => import("./pages/dashboard/Profile"));
@@ -54,7 +62,13 @@ const AdminMallProducts = lazy(() => import("./pages/admin/AdminMallProducts"));
 const AdminMallOrders = lazy(() => import("./pages/admin/AdminMallOrders"));
 const AdminWarehouses = lazy(() => import("./pages/admin/AdminWarehouses"));
 const AdminWallet = lazy(() => import("./pages/admin/AdminWallet"));
+const AdminAgentSubscriptions = lazy(() => import("./pages/admin/AdminAgentSubscriptions"));
 const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
+const AdminAgentRewards = lazy(() => import("./pages/admin/AdminAgentRewards"));
+const AdminPrivateVerification = lazy(() => import("./pages/admin/AdminPrivateVerification"));
+const AdminInviteCampaigns = lazy(() => import("./pages/admin/AdminInviteCampaigns"));
+const AdminWarehouseOperations = lazy(() => import("./pages/admin/AdminWarehouseOperations"));
+const AdminTransportProtection = lazy(() => import("./pages/admin/AdminTransportProtection"));
 const AdminNews = lazy(() => import("./pages/admin/AdminNews"));
 const AdminFurniture = lazy(() => import("./pages/admin/AdminFurniture"));
 const AdminNotes = lazy(() => import("./pages/admin/AdminNotes"));
@@ -67,6 +81,9 @@ const AdminStaticContent = lazy(() => import("./pages/admin/AdminStaticContent")
 const AdminServiceItems = lazy(() => import("./pages/admin/AdminServiceItems"));
 const AdminInvoices = lazy(() => import("./pages/admin/AdminInvoices"));
 const AdminPayments = lazy(() => import("./pages/admin/AdminPayments"));
+const AdminPaymentRefundCompletion=lazy(()=>import("./pages/admin/AdminPaymentRefundCompletion"));
+const AdminTransportProtectionOperations=lazy(()=>import("./pages/admin/AdminTransportProtectionOperations"));
+const TransportProtectionOperations=lazy(()=>import("./pages/dashboard/TransportProtectionOperations"));
 const AdminTransfers = lazy(() => import("./pages/admin/AdminTransfers"));
 const AdminReferrals = lazy(() => import("./pages/admin/AdminReferrals"));
 const AdminEcpaySettings = lazy(() => import("./pages/admin/AdminEcpaySettings"));
@@ -114,6 +131,14 @@ function Router() {
         <Route path="/dashboard/packages" component={Packages} />
         <Route path="/dashboard/shipments" component={Shipments} />
         <Route path="/dashboard/wallet" component={Wallet} />
+        <Route path="/dashboard/agent-subscription" component={AgentSubscription} />
+        <Route path="/dashboard/agent-rewards" component={AgentRewards} />
+        <Route path="/dashboard/private-verification" component={PrivateVerification} />
+        <Route path="/dashboard/invite-campaign" component={InviteCampaign} />
+        <Route path="/dashboard/sea-express-quote" component={SeaExpressQuote} />
+        <Route path="/dashboard/transport-protection-operations" component={TransportProtectionOperations} />
+        <Route path="/dashboard/transport-protection-candidate" component={TransportProtectionCandidate} />
+        <Route path="/dashboard/transport-protection" component={TransportProtectionDraft} />
         <Route path="/dashboard/recipients" component={Recipients} />
         <Route path="/dashboard/notifications" component={Notifications} />
         <Route path="/dashboard/profile" component={Profile} />
@@ -138,6 +163,13 @@ function Router() {
         <Route path="/admin/reconciliation" component={AdminReconciliation} />
         <Route path="/admin/warehouses" component={AdminWarehouses} />
         <Route path="/admin/wallet" component={AdminWallet} />
+        <Route path="/admin/agent-subscriptions" component={AdminAgentSubscriptions} />
+        <Route path="/admin/agent-rewards" component={AdminAgentRewards} />
+        <Route path="/admin/private-verification" component={AdminPrivateVerification} />
+        <Route path="/admin/invite-campaigns" component={AdminInviteCampaigns} />
+        <Route path="/admin/warehouse-operations" component={AdminWarehouseOperations} />
+        <Route path="/admin/transport-protection-candidate" component={AdminTransportProtectionCandidate} />
+        <Route path="/admin/transport-protection" component={AdminTransportProtection} />
         <Route path="/admin/settings" component={AdminSettings} />
         <Route path="/admin/news" component={AdminNews} />
         <Route path="/admin/furniture" component={AdminFurniture} />
@@ -151,6 +183,8 @@ function Router() {
         <Route path="/admin/service-items" component={AdminServiceItems} />
         <Route path="/admin/invoices" component={AdminInvoices} />
         <Route path="/admin/payments" component={AdminPayments} />
+        <Route path="/admin/payment-refund-completion" component={AdminPaymentRefundCompletion} />
+        <Route path="/admin/transport-protection-operations" component={AdminTransportProtectionOperations} />
         <Route path="/admin/transfers" component={AdminTransfers} />
         <Route path="/admin/referrals" component={AdminReferrals} />
         <Route path="/admin/ecpay-settings" component={AdminEcpaySettings} />

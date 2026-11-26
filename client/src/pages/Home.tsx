@@ -1042,12 +1042,7 @@ export default function Home() {
       return;
     }
     let finalPackedUnits: SeaExpressPackedUnit[] | undefined;
-    try {
-      finalPackedUnits = usesFinalPacking ? buildEstimatedPackedUnits(packedUnits, items, categories, config?.rates.seaExpress ?? {}, calcMode === "sea") : undefined;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "請核對最後出貨包量測與來源分配");
-      return;
-    }
+    // The member UI supplies source information, never a trusted final measurement.
     const token = quote.begin();
     const deliverySnapshot = { ...deliveryDecision, address: deliveryAddress };
     const documentPresentation: QuotePresentation = { address: deliverySnapshot.address, sourceItems: items.map(item => ({ ...item })), names: items.map(item => item.name || `商品 ${item.id}`) };
@@ -1138,7 +1133,7 @@ export default function Home() {
             <details className="rounded-xl border p-3"><summary className="flex min-h-12 cursor-pointer items-center text-sm font-bold">尺寸測量教學
               </summary><MeasurementGuide kind={usesFinalPacking ? "sea" : "furniture"} /></details>
             {/* Item List */}
-            {usesFinalPacking && (<p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">下方請填包內商品資料；商品尺寸可稍後核對。合包後，請另填「最後打包出貨包」的外箱尺寸與整包重量，運費以最後出貨包計算。</p>)}
+            {usesFinalPacking && (<p className="rounded-xl bg-muted/40 p-3 text-sm leading-6">海快只填來源商品與重量，不需填最後外箱。運費待倉庫打包實測報價；本人接受最新版本後才產生待付款，待量測不是零元。</p>)}
             <div className="space-y-3">
               {items.map((item, i) => (
                 <ItemInput
@@ -1155,7 +1150,6 @@ export default function Home() {
               <Plus className="h-4 w-4" /> 加入下一件商品
             </Button>
 
-            {usesFinalPacking && (<SeaExpressPackingFields id="home-final-packing" drafts={packedUnits} sources={items} categories={categories} globalRules={config?.rates.seaExpress ?? {}} ratePerKg={config?.rates.seaExpress.ratePerKg ?? null} categoryRoute={calcMode === "sea"} onChange={value => { quote.invalidate(); setPackedUnits(value); }} />)}
 
             {/* Delivery Location - Auto Detect */}
             <div className="rounded-2xl border border-primary/10 bg-primary/[0.025] p-4">

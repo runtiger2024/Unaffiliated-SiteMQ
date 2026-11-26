@@ -249,8 +249,11 @@ export async function autoIssueShipmentInvoice(opts: {
     const hasTaxId = !!taxId && taxId !== "0000000000";
     const { salesAmount, taxAmount } = calcTaxAmounts(amount, hasTaxId);
 
-    // 呼叫光茂 API 開立發票
-    const result = await issueInvoice({
+    const {issueOriginalShipmentInvoice}=await import('./originalShipmentInvoice');
+    legacyFailureRecordingAllowed=false;
+    let result:any;
+    const saved=await issueOriginalShipmentInvoice({orderId,userId:opts.userId,shipmentId:opts.shipmentId,buyerIdentifier,buyerName,buyerEmail,carrierType:hasTaxId?null:(config.carrierType!=='0'?config.carrierType:null),salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(amount),items:[{description:'理貨費',quantity:1,unitPrice:amount,amount}]},async()=>{
+      result = await issueInvoice({
       orderId,
       buyerIdentifier,
       buyerName,
@@ -265,30 +268,10 @@ export async function autoIssueShipmentInvoice(opts: {
         amount,
       }],
     });
-
-    // 使用統一的成功判斷函式
-    const isSuccess = isAmegoSuccess(result);
-
-    // 儲存發票記錄至資料庫
-    await createInvoice({
-      orderId,
-      userId: opts.userId,
-      shipmentId: opts.shipmentId,
-      invoiceNumber: isSuccess ? (result?.invoice_number ?? null) : null,
-      invoiceDate: isSuccess ? new Date() : null,
-      randomNumber: isSuccess ? (result?.random_number ?? null) : null,
-      buyerIdentifier,
-      buyerName,
-      buyerEmail,
-      carrierType: hasTaxId ? null : (config.carrierType !== "0" ? config.carrierType : null),
-      salesAmount: String(salesAmount),
-      taxAmount: String(taxAmount),
-      totalAmount: String(amount),
-      items: [{ description: "理貨費", quantity: 1, unitPrice: amount, amount }],
-      status: isSuccess ? "issued" : "error",
-      amegoResponse: result,
-      errorMessage: isSuccess ? null : (result?.msg || JSON.stringify(result)),
+      const accepted=isAmegoSuccess(result);
+      return {status:accepted?'issued':'error',invoiceNumber:accepted?(result?.invoice_number??null):null,invoiceDate:accepted?new Date():null,randomNumber:accepted?(result?.random_number??null):null,amegoResponse:result,errorMessage:accepted?null:(result?.msg||'ORIGINAL_INVOICE_RESULT_UNKNOWN')};
     });
+    const isSuccess=saved.status==='issued';
 
     if (isSuccess) {
       logger.info("AutoInvoice", `集運單發票開立成功 orderId=${orderId} invoiceNumber=${result?.invoice_number}`);

@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { makeShipmentRewardSplit } from "./agentRewardBusinessBridge";
 import { savedPointsSnapshot } from "./shipmentPointsMath";
 import { BILLING_MODE_CONFLICT_MESSAGE } from "../../shared/billingModeConflict";
 import { z } from "zod";
@@ -240,6 +241,7 @@ export function calculateConfirmedSeaSettlement(context: SeaSettlementContext, p
       packingUnit: "final_packed_unit", chargeableFormula: "max(最終外箱長×寬×高÷動態材積重除數,含包材整包總實重)×現有每公斤單價",
       deliveryFeeBasis: "packed_unit_actual_weight", seaSettlementContext: context,
       packages, subtotal: totalFreight, minChargeDiff, minimumCharge, totalDeliveryFee, totalVolumeCbm: totalCbmRaw, remoteFee,
+      agentRewardFinancialSplit: makeShipmentRewardSplit({ mainBeforeDiscount: totalFreight + minChargeDiff, excludedBeforeDiscount: totalDeliveryFee + remoteFee, additionalServicesCost, discountRate: context.discountRate, totalCost }),
       surcharges, levelInfo: { discountRate: context.discountRate, savedAmount }, finalTotal: totalCost,
       transferBoardWarning: packages.some(unit => unit.transferBoardWarning), transferBoardFee: null,
     },

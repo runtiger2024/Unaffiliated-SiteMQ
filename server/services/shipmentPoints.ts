@@ -9,7 +9,10 @@ import { updateShipmentLocked } from "./shipmentLifecycle";
 import { readProofFinancialRows, shipmentProofEligibility, exactShipmentAmount } from "./v414ProofEligibility";
 import { assertSeaSettlementReady, isV398SeaExpressSnapshot } from "./seaExpressSettlement";
 import { lockSeaExpressFinancialContext } from "./seaExpressFinancialGuard";
-import { calculatePointsRedemption, exactPoints, exactPointsBalance, integerPoints, pointsBalanceAfterDebit, pointsHash, pointsObject, savedPointsSnapshot, validatePointsConfig, type PointsSavedResult, type PointsSnapshot } from "./shipmentPointsMath";
+import { calculatePointsRedemption, assertPointsRealSafe, exactPoints, exactPointsBalance, integerPoints, pointsBalanceAfterDebit, pointsHash, pointsObject, savedPointsSnapshot, validatePointsConfig, type PointsSavedResult, type PointsSnapshot } from "./shipmentPointsMath";
+import { z } from "zod";
+import { unitsDecimal } from "../../shared/mallV397Pricing";
+import { previewShipmentAgentRewardSpend, consumeShipmentAgentRewardSpend, readAgentRewardSpendSnapshot, type RewardBusinessTx, type AgentRewardSpendSnapshot } from "./agentRewardBusinessBridge";
 const reject = (message: string, code: "CONFLICT" | "PRECONDITION_FAILED" | "NOT_FOUND" = "CONFLICT"): never => { throw new TRPCError({ code, message }); };
 function owner(row: Shipment, userId: number) { if (!Number.isSafeInteger(userId) || userId < 1 || row.userId !== userId) reject("集運單不存在", "NOT_FOUND"); }
 /** A missing independent points gate is disabled; never enable cash wallet or infer
@@ -25,7 +28,7 @@ export async function readPointsSettings(db: Reader | ShipmentTx, locked = false
 }
 async function eligible(tx: ShipmentTx, row: Shipment) {
   const snapshot = savedPointsSnapshot(row);
-  if (snapshot || exactPoints(row.pointsUsed ?? "0") !== "0.00" || exactPoints(row.pointsDiscount ?? "0") !== "0.00") reject("POINTS_ALREADY_SAVED");
+  if (snapshot || readAgentRewardSpendSnapshot(row) || exactPoints(row.pointsUsed ?? "0") !== "0.00" || exactPoints(row.pointsDiscount ?? "0") !== "0.00") reject("POINTS_ALREADY_SAVED");
   assertSeaSettlementReady(row);
   const sea = isV398SeaExpressSnapshot(row.breakdownJson) ? await lockSeaExpressFinancialContext(tx, row.id, { role: "MEMBER", id: row.userId }) : null;
   const rows = await readProofFinancialRows(tx, row, true);
@@ -120,4 +123,53 @@ export async function readPointsLedger(userId: number, input: { page: number; li
     try { const magnitude = integerPoints(Math.abs(points)); pointsChange = `${points < 0 && magnitude !== "0.00" ? "-" : ""}${magnitude}`; } catch { /* Invalid historic values stay unknown; never mutate historical rows. */ }
     return { id: row.id, type: row.type, status: row.status, pointsChange, unit: "POINTS", legacyAmount, description: row.description, relatedType: row.relatedType, relatedId: row.relatedId, createdAt: row.createdAt };
   }), total: total.count, ...input };
+}
+
+/** Separate explicit asset route; uses the original parent lock, proof/source guard, pending
+ * payment CAS and financial result event. Never debits wallets or starts an independent ledger TX. */
+export const agentRewardPointsPreviewSchema = z.object({shipmentId:z.number().int().positive(),asset:z.literal("AGENT_REWARD"),pointQty:z.number().int().positive().max(Number.MAX_SAFE_INTEGER)}).strict();
+export const agentRewardPointsSaveSchema = agentRewardPointsPreviewSchema.extend({expectedRevision:z.number().int().positive(),operationKey:z.string().regex(/^[A-Za-z0-9_-]{8,128}$/),confirmationToken:z.string().regex(/^[a-f0-9]{64}$/)}).strict();
+export const agentRewardPointsReadbackSchema = z.object({shipmentId:z.number().int().positive(),asset:z.literal("AGENT_REWARD"),operationKey:z.string().regex(/^[A-Za-z0-9_-]{8,128}$/)}).strict();
+async function rewardSpendFresh(tx:ShipmentTx,row:Shipment,pointQty:number){
+  if(pointsObject(row.breakdownJson).mode==="sea_express")reject("REWARD_SEA_EXACT_SPLIT_NOT_CONFIGURED","PRECONDITION_FAILED");
+  const payment=await eligible(tx,row);
+  const preview=await previewShipmentAgentRewardSpend(tx as RewardBusinessTx,row,pointQty);
+  assertPointsRealSafe(preview.netAmount);assertPointsRealSafe(String(pointQty));
+  return {payment,preview:{...preview,shipmentId:row.id,revision:row.revision,paymentId:payment.id,dataReadAt:new Date().toISOString()}};
+}
+export async function previewShipmentAgentRewardPoints(input:unknown,userId:number){
+  const data=agentRewardPointsPreviewSchema.parse(input);
+  return withTransaction(async(tx:ShipmentTx)=>{const row=await lockShipmentRow(tx,data.shipmentId);owner(row,userId);return(await rewardSpendFresh(tx,row,data.pointQty)).preview;});
+}
+async function rewardSpendEvidence(tx:Pick<ShipmentTx,"select">,row:Shipment,s:AgentRewardSpendSnapshot){
+  const events=await tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId,row.id),eq(shipmentStatusEvents.dedupeKey,`reward_points_revision_${s.revision}`)));
+  if(events.length!==1||events[0].userId!==row.userId||events[0].action!=="AGENT_REWARD_REDEEMED"||pointsHash(pointsObject(events[0].metadata).snapshot)!==pointsHash(s))reject("REWARD_FINANCIAL_RECEIPT_INVALID");
+  return {...s,replayed:false};
+}
+export async function saveShipmentAgentRewardPoints(input:unknown,userId:number){
+  const data=agentRewardPointsSaveSchema.parse(input),hash=pointsHash(data);
+  return withTransaction(async(tx:ShipmentTx)=>{
+    const row=await lockShipmentRow(tx,data.shipmentId);owner(row,userId);
+    const prior=readAgentRewardSpendSnapshot(row);
+    if(prior){if(prior.operationKey!==data.operationKey||prior.requestHash!==hash)reject("REWARD_ORDER_ALREADY_SPENT_OR_KEY_REUSED");return {...await rewardSpendEvidence(tx,row,prior),replayed:true};}
+    if(row.revision!==data.expectedRevision)reject("REWARD_RECONFIRM_REQUIRED");
+    const {payment,preview}=await rewardSpendFresh(tx,row,data.pointQty);
+    if(preview.confirmationToken!==data.confirmationToken)reject("REWARD_RECONFIRM_REQUIRED");
+    const s=await consumeShipmentAgentRewardSpend(tx as RewardBusinessTx,row,{...data,requestHash:hash,paymentId:payment.id});
+    const write=await updateShipmentLocked(tx,row.id,{totalCost:Number(s.netAmount),pointsUsed:unitsDecimal(BigInt(s.pointQty)*BigInt(100),2),pointsDiscount:unitsDecimal(BigInt(s.moneyCents),2),breakdownJson:{...pointsObject(row.breakdownJson),agentRewardSpend:s}},{expectedRevision:row.revision,expectedStatus:row.status,actorUserId:userId,source:"shipment_agent_reward_save"});
+    if(write.after.revision!==s.revision||!readAgentRewardSpendSnapshot(write.after))reject("REWARD_FINANCIAL_READBACK_INVALID");
+    const synchronized=await tx.update(payments).set({amount:s.netAmount,updatedAt:new Date()}).where(and(eq(payments.id,payment.id),eq(payments.userId,userId),eq(payments.relatedType,"shipment"),eq(payments.relatedId,row.id),eq(payments.status,"pending"),eq(payments.amount,payment.amount))).returning();
+    if(synchronized.length!==1||exactShipmentAmount(synchronized[0].amount)!==s.netAmount)reject("REWARD_PAYMENT_SYNC_FAILED");
+    const events=await tx.insert(shipmentStatusEvents).values({shipmentId:row.id,userId,previousStatus:row.status,status:row.status,source:"shipment_agent_reward_save",actorUserId:userId,action:"AGENT_REWARD_REDEEMED",shipmentRevision:s.revision,dedupeKey:`reward_points_revision_${s.revision}`,metadata:{asset:"AGENT_REWARD",allocationReference:s.allocationReference,requestHash:hash,snapshot:s}}).returning();
+    if(events.length!==1||pointsHash(pointsObject(events[0].metadata).snapshot)!==pointsHash(s))reject("REWARD_FINANCIAL_EVENT_WRITE_FAILED");
+    return {...s,replayed:false};
+  });
+}
+export async function readShipmentAgentRewardPoints(input:unknown,userId:number){
+  const data=agentRewardPointsReadbackSchema.parse(input),db=await database();
+  const [row]=await db.select().from(shipments).where(and(eq(shipments.id,data.shipmentId),eq(shipments.userId,userId)));
+  if(!row)reject("集運單不存在","NOT_FOUND");
+  const s=readAgentRewardSpendSnapshot(row);
+  const result=s?.operationKey===data.operationKey?await rewardSpendEvidence(db,row,s):null;
+  return {state:result?"CONFIRMED" as const:"UNKNOWN" as const,retryAllowed:false,asset:"AGENT_REWARD" as const,result};
 }

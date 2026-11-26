@@ -10,11 +10,13 @@ import {
   confirmSeaExpressPackingSchema, readSeaSettlementContext,
 } from "./seaExpressSettlement";
 import type { z } from "zod";
+import { assertNoNewQuoteBypass } from "./completeStageInspection";
 
 export async function confirmSeaExpressPacking(input: z.infer<typeof confirmSeaExpressPackingSchema>, actor: { id: number; email: string | null }) {
   const parsed = confirmSeaExpressPackingSchema.parse(input);
-  return withTransaction(async (tx: ShipmentTx) => {
+  return withTransaction(async tx => {
     const shipment = await lockShipmentRow(tx, parsed.shipmentId);
+    await assertNoNewQuoteBypass(tx);
     if (shipment.revision !== parsed.expectedRevision) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
     const context = readSeaSettlementContext(shipment.breakdownJson);
     if (!context) throw new TRPCError({ code: "BAD_REQUEST", message: "僅 V398 明確海快待核對單可使用終包覆核；其他海運與歷史快照不可改。" });
@@ -23,7 +25,7 @@ export async function confirmSeaExpressPacking(input: z.infer<typeof confirmSeaE
     assertSeaPackingEditable(shipment, paid.length > 0 || invoiceRows.length > 0);
     if (shipment.warehouseId === null || parsed.warehouseId !== undefined && parsed.warehouseId !== shipment.warehouseId) throw new TRPCError({ code: "BAD_REQUEST", message: "可信海快量測須指定原綁定作業倉庫；無倉庫或跨倉資料不可直接覆核。" });
     await validateShipmentStatusSources(tx, shipment);
-    const sourcePackages = await tx.select().from(packages).where(eq(packages.shipmentId, shipment.id)).orderBy(asc(packages.id)).for("update");
+    const sourcePackages: (typeof packages.$inferSelect)[] = await tx.select().from(packages).where(eq(packages.shipmentId, shipment.id)).orderBy(asc(packages.id)).for("update");
     if (sourcePackages.length !== shipment.packageCount || sourcePackages.some(pkg => pkg.userId !== shipment.userId || pkg.warehouseId !== shipment.warehouseId || !["SHIPPED", "IN_SHIPMENT"].includes(pkg.status))) throw new TRPCError({ code: "CONFLICT", message: "SOURCE_EVIDENCE_REQUIRED" });
     assertSeaSourcesUnchanged(context, sourcePackages);
     const result = calculateConfirmedSeaSettlement(context, parsed.packedUnits);

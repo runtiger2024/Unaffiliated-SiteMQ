@@ -55,7 +55,7 @@ async function handleSinopacSuccess(payment: Payment, amount: number, payToken: 
       sinopacResponse: { payToken, tradeNo, amount },
       paymentDate: new Date(),
       paymentGateway: "sinopac",
-    });
+    },{gateway:"sinopac",merchantTradeNo:payment.merchantTradeNo,providerTradeNo:payToken,amount});
     logger.info("Sinopac Success", `付款記錄已更新為 paid`);
   }
 
@@ -168,6 +168,7 @@ sinopacCallbackRouter.post("/api/sinopac/notify", async (req, res) => {
     // A queried order lacking a local token mapping may never mutate V398.
     if ((await readSeaCallbackReference(payment, "sinopac", paymentStatus.orderNo)).handled) return res.send("FAIL");
 
+    if(payment.sinopacPayToken!==payToken||routedPayment.id!==payment.id||paymentStatus.orderNo!==payment.merchantTradeNo)throw new Error("ORIGINAL_QUERY_IDENTITY_MISMATCH");
     if (paymentStatus.payFlag === "Y") {
       await handleSinopacSuccess(payment, paymentStatus.amount, payToken, paymentStatus.tradeNo);
     } else {
@@ -208,7 +209,7 @@ sinopacCallbackRouter.get("/api/sinopac/return", async (req, res) => {
           return res.redirect(buildUrl(`/payment/result?status=success&gateway=sinopac&type=shipment&shipmentNo=${encodeURIComponent(shipment?.shipmentNo ?? "")}&tradeNo=${encodeURIComponent(OrderNo ?? "")}`));
         }
         const result = await handleSinopacCallback({ ShopNo: undefined, PayToken });
-        if (result.paymentStatus?.payFlag === "Y") {
+        if (result.isValid&&payment.sinopacPayToken===PayToken&&result.paymentStatus?.orderNo===payment.merchantTradeNo&&result.paymentStatus?.payFlag === "Y") {
           await handleSinopacSuccess(payment, result.paymentStatus.amount, PayToken, result.paymentStatus.tradeNo);
         }
       } catch (e) {

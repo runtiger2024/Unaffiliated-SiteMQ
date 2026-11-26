@@ -1,0 +1,12 @@
+import {useEffect,useState} from 'react';
+import {privacyTrpc} from './privacyTrpc';
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+/** Explicit admin read/edit, never automatically creates a remote schedule. */
+export function PrivateCleanupControl() {
+ const status=privacyTrpc.privateVerification.adminCleanupStatus.useQuery(undefined,{retry:false,refetchOnWindowFocus:false});
+ const save=privacyTrpc.privateVerification.adminConfigureCleanup.useMutation({retry:false}),[taskUid,setTaskUid]=useState(''),[limit,setLimit]=useState('25'),[enabled,setEnabled]=useState(false),[checked,setChecked]=useState(false),[message,setMessage]=useState('');
+ useEffect(()=>{if(status.data){setTaskUid(status.data.taskUid??'');setLimit(String(status.data.limit));setEnabled(status.data.enabled);setChecked(false);}},[status.data]);
+ async function configure(){if(!checked)return;const value=Number(limit);if(!Number.isSafeInteger(value)||value<1||value>100||enabled&&!taskUid.trim()){setMessage('請填寫已註冊的任務識別與 1–100 批次上限。');return;}try{await save.mutateAsync({taskUid:taskUid.trim()||null,limit:value,enabled});setChecked(false);setMessage('僅保存應用控制；尚未建立或驗證遠端排程，不表示已自動刪除。');await status.refetch();}catch(e){setMessage(e instanceof Error?e.message:'設定結果待確認；請重讀狀態，不自動重送。');}}
+ return <section className="space-y-3 rounded-xl border p-4"><h2>私有文件 90 天清理・應用控制</h2><p>排程尚未建立／驗證。需正式 scheduler 身份、固定任務識別、私有 bucket 權限與營運批准；不是瀏覽器定時器，也不是現在立即刪除。</p>{status.error||!status.data?<p role="alert">清理狀態待確認，不假空值或已啟用。</p>:<><p>應用控制：{status.data.enabled?'允許已註冊任務':'關閉'}；遠端排程：未驗證。</p><p>上次時間：{status.data.lastRunAt??'尚無紀錄'}；結果：{status.data.lastOutcome??'未知'}</p>{status.data.externalBlockers.map(v=><p key={v}>{v}</p>)}<fieldset disabled={save.isPending} className="space-y-3"><label>已正式註冊的任務識別<Input value={taskUid} onChange={e=>{setTaskUid(e.target.value);setChecked(false);}} autoComplete="off"/></label><label>單次批次上限<Input value={limit} inputMode="numeric" onChange={e=>{setLimit(e.target.value);setChecked(false);}}/></label><label className="block"><input type="checkbox" checked={enabled} onChange={e=>{setEnabled(e.target.checked);setChecked(false);}}/>允許可信已註冊排程（不建立排程）</label><label className="block"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>已取得營運授權並理解此設定不等於遠端排程成功</label><Button disabled={!checked} onClick={()=>void configure()}>明確保存清理控制</Button></fieldset></>}<Button variant="outline" onClick={()=>void status.refetch()}>重新讀取真狀態</Button><p role="status">{message}</p></section>;
+}

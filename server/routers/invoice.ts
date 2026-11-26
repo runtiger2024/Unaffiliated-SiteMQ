@@ -51,6 +51,14 @@ export const invoiceRouter = router({
         ? Math.round(totalAmount / 1.05 * 0.05) : 0;
       const salesAmount = totalAmount - taxAmount;
 
+      if (shipmentId !== undefined) {
+        const {issueOriginalShipmentInvoice}=await import('../services/originalShipmentInvoice');
+        const saved=await issueOriginalShipmentInvoice({orderId:input.orderId,userId:ctx.user.id,shipmentId,buyerIdentifier:input.buyerIdentifier||'0000000000',buyerName:input.buyerName||'消費者',buyerEmail:input.buyerEmail||null,carrierType:input.carrierType||null,carrierId:input.carrierId||null,npoban:input.npoban||null,salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(totalAmount),items:input.items},async()=>{
+          const result=await issueInvoice({...input});
+          return {status:result.code===0?'issued':'error',invoiceNumber:result.code===0?result.invoice_number:null,invoiceDate:result.code===0?new Date(result.invoice_time*1000):null,randomNumber:result.code===0?result.random_number:null,amegoResponse:result,errorMessage:result.code===0?null:result.msg};
+        });
+        return {id:saved.id,success:saved.status==='issued',invoiceNumber:saved.invoiceNumber,message:saved.errorMessage??'原發票開立結果已保存'};
+      }
       // 呼叫光茂 API
       const result = await issueInvoice({
         orderId: input.orderId,

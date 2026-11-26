@@ -15,7 +15,10 @@ import { itemProgressResult } from "../services/mallItemProgressResult";
 import { z } from "zod";
 import { proofKeySchema } from "../../shared/paymentProof";
 import { paymentProofReceipt } from "../services/paymentProofReceipt";
+import { mallCampaignEvidenceReceipt } from "../services/mallCampaignReceipt";
 export const mallAdminRouter = router({
+  campaignEvidenceReceipt:adminProcedure.input(z.object({orderId:z.number().int().positive(),operationKey:proofKeySchema}).strict()).query(({ctx,input})=>mallCampaignEvidenceReceipt(ctx.user.id,input.orderId,input.operationKey)),
+  recordCampaignEvidence:adminProcedure.input(mallAdminInputs.recordCampaignEvidence).mutation(({ctx,input})=>fulfillment.recordCampaignEvidence(ctx.user.id,input)),
   ...mallProductAdminProcedures,
   reviewReceipt: adminProcedure.input(z.object({paymentId:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input})=>paymentProofReceipt(ctx.user.id,{kind:"MALL_PAYMENT",id:input.paymentId},input.key,true)),
   promotions: adminProcedure.input(mallAdminInputs.promotions)

@@ -33,6 +33,7 @@ import { paymentDTO, quoteDTO, groupDTO } from "./mallQueries";
 import { prepareMallInvoiceInTransaction, dispatchPreparedMallInvoice, type PreparedMallInvoice, type MallInvoiceAdapter } from "./mallInvoice";
 import { paymentOperation } from "../../shared/paymentProof";
 import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, currentProofEvent, projectProofReview } from "./paymentProofHistory";
+import { captureMallCampaignPaid } from "./mallCampaignBridge";
 export async function pendingPaymentCount() {
   const db = await database();
   const [row] = await db
@@ -153,7 +154,7 @@ export async function reviewPayment(
     const desired = data.approved ? "APPROVED" : "REJECTED";
     const scope = { kind: "MALL_PAYMENT" as const, id: payment.id };
     const history = await readProofHistory(tx, scope);
-    const payload = { type: desired, paymentId: payment.id, reason: data.reason ?? null, reasonCode: data.reasonCode ?? null, customerReason: data.customerReason ?? null, expectedOrderRevision: data.expectedOrderRevision, expectedProofEventId: data.expectedProofEventId };
+    const payload = { type: desired, paymentId: payment.id, reason: data.reason ?? null, reasonCode: data.reasonCode ?? null, customerReason: data.customerReason ?? null, expectedOrderRevision: data.expectedOrderRevision, expectedProofEventId: data.expectedProofEventId, ...(data.bankEvidenceReference?{bankEvidenceReference:data.bankEvidenceReference}:{}) };
     const attempt = checkProofAttempt(history, data.operationKey ?? "", payload, actor, order.revision, data.expectedOrderRevision, data.expectedProofEventId);
     if (attempt.prior) return { ...paymentDTO(payment), proofEventId: currentProofEvent(history)?.id ?? null, orderRevision: order.revision, operation: paymentOperation("REPLAYED") };
     await captureLegacyProof(tx, scope, history, payment.proofUrl, payment.submittedAt);
@@ -216,7 +217,8 @@ export async function reviewPayment(
       payment.groupId,
       { reason: data.reason ?? null }
     );
-    await appendProofEvent(tx, scope, { eventType: desired, proofUrl: payment.proofUrl, originalSubmittedAt: payment.submittedAt, actorUserId: actor, operationKey: data.operationKey!, requestHash: attempt.hash, reasonCode: data.approved ? null : data.reasonCode!, customerReason: data.approved ? null : data.customerReason! });
+    const reviewProof=await appendProofEvent(tx, scope, { eventType: desired, proofUrl: payment.proofUrl, originalSubmittedAt: payment.submittedAt, actorUserId: actor, operationKey: data.operationKey!, requestHash: attempt.hash, reasonCode: data.approved ? null : data.reasonCode!, customerReason: data.approved ? null : data.customerReason! });
+    if(data.approved&&payment.purpose==="BASE"&&order.userId!==null)await captureMallCampaignPaid(tx,{orderId:order.id,ownerId:order.userId,paymentId:payment.id,proofEventId:reviewProof.id,paidMoneyCents:twdToCents(updated.amount),occurredAt:reviewProof.createdAt,bankEvidenceReference:data.bankEvidenceReference});
     if (data.approved && !order.invoiceId && !order.invoiceRequestKey && order.invoiceStatus === "NONE") invoiceIntent = await prepareMallInvoiceInTransaction(tx, await orderLock(tx, order.id), actor);
     const latest = await orderLock(tx, order.id);
     return { ...paymentDTO(updated), proofEventId: currentProofEvent(history)?.id ?? null, orderRevision: latest.revision, operation: paymentOperation("APPLIED") };

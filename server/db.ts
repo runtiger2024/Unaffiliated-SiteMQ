@@ -934,8 +934,8 @@ export async function createNotification(data: CreateNotificationInput) {
   // Best-effort immediate delivery keeps the previous responsive behaviour.
   // Failures remain in notification_outbox for the scheduled retry worker.
   if (lineEvent && notification) {
-    void import("./services/notificationOutbox")
-      .then(({ dispatchNotificationOutbox }) => dispatchNotificationOutbox(1))
+    void import("./services/scheduledLineNotificationDispatcher")
+      .then(({ createDefaultScheduledLineNotificationDispatcher }) => createDefaultScheduledLineNotificationDispatcher(getDb)(1))
       .catch((error) => console.error("[NotificationOutbox] Immediate dispatch failed:", error));
   }
   return notification;
@@ -967,16 +967,16 @@ export async function claimNextNotificationOutbox() {
   });
 }
 
-/** Requeue jobs left in SENDING by a terminated worker after a short lease. */
+/** Unknown provider acceptance after a crash is terminal; never auto resend. */
 export async function recoverExpiredNotificationOutboxLeases() {
   const db = await getDb(); if (!db) return 0;
   const now = new Date();
   const leaseExpiry = new Date(now.getTime() - 5 * 60 * 1000);
   const recovered = await db.update(notificationOutbox).set({
-    status: "RETRY",
+    status: "UNKNOWN",
     availableAt: now,
     lockedAt: null,
-    lastError: "Worker lease expired; scheduled retry",
+    lastError: "Worker lease expired; acceptance unknown; no auto resend",
     updatedAt: now,
   } as any).where(and(eq(notificationOutbox.status, "SENDING"), lte(notificationOutbox.lockedAt, leaseExpiry))).returning({ id: notificationOutbox.id });
   return recovered.length;
@@ -1752,9 +1752,26 @@ export async function getPaymentById(id: number) {
   return r[0] ?? null;
 }
 
-export async function updatePayment(id: number, data: Partial<InsertPayment>) {
-  const db = await getDb(); if (!db) return;
-  await db.update(payments).set({ ...data, updatedAt: new Date() }).where(eq(payments.id, id));
+export async function updatePayment(id: number, data: Partial<InsertPayment>, originalProviderPaid?:{gateway:"ecpay"|"newebpay"|"sinopac";merchantTradeNo:string;providerTradeNo:string;amount:string|number}) {
+  const db = await getDb(); if (!db) throw new Error("DB not available");
+  const { assertNoUnresolvedPaymentRefund, mergeOriginalPaymentResponse } = await import("./services/paymentWriterSafety");
+  const routing = await getPaymentById(id); if (!routing) throw new Error("PAYMENT_NOT_FOUND");
+  await db.transaction(async tx => {
+    let originalShipment:typeof shipments.$inferSelect|null=null;
+    if (routing.relatedType === "shipment" && routing.relatedId !== null) {
+      const { lockShipmentRow } = await import("./services/shipmentCompletion");
+      originalShipment=await lockShipmentRow(tx, routing.relatedId);
+    }
+    const [p] = await tx.select().from(payments).where(eq(payments.id,id)).for("update");
+    if (!p || p.relatedType !== routing.relatedType || p.relatedId !== routing.relatedId) throw new Error("PAYMENT_PARENT_CHANGED");
+    assertNoUnresolvedPaymentRefund(p);
+    if (data.relatedId !== undefined && data.relatedId !== p.relatedId || data.relatedType !== undefined && data.relatedType !== p.relatedType || data.userId !== undefined && data.userId !== p.userId) throw new Error("PAYMENT_IDENTITY_IMMUTABLE");
+    const [saved]=await tx.update(payments).set({ ...data, ...(data.ecpayResponse === undefined ? {} : {ecpayResponse:mergeOriginalPaymentResponse(p,data.ecpayResponse)}), ...(originalProviderPaid&&p.status==="paid"&&p.paymentDate?{paymentDate:p.paymentDate}:{}),updatedAt:new Date() }).where(eq(payments.id,id)).returning();
+    if(originalProviderPaid&&originalShipment){
+      const {captureTrustedOriginalProviderPaidTx}=await import("./services/originalProviderPayment");
+      await captureTrustedOriginalProviderPaidTx(tx,originalShipment,saved,originalProviderPaid);
+    }
+  });
 }
 
 export async function listPayments(opts: { page: number; limit: number; status?: string; userId?: number; relatedType?: string; search?: string; startDate?: string; endDate?: string }) {

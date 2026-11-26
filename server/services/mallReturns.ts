@@ -39,6 +39,7 @@ import {
 } from "./mallCore";
 import { returnDTO } from "./mallQueries";
 import { reconcileMallInvoiceInTransaction } from "./mallInvoiceAdjustments";
+import { assertMallCampaignReturnPolicy, captureMallCampaignClosure } from "./mallCampaignBridge";
 /** Historical RECEIVED can be partial, but the persisted receipt ledger must be genuine. */
 function assertReceiptLedger(r: MallReturn, lines: MallOrderItem[]) {
   if (new Set(r.receivedItemIds).size !== r.receivedItemIds.length ||
@@ -103,6 +104,7 @@ async function request(
   userId: number,
   reason: string
 ): Promise<MallReturn> {
+  await assertMallCampaignReturnPolicy(tx, order.id);
   const [existing] = await tx
     .select()
     .from(returns)
@@ -130,6 +132,7 @@ export async function cancel(userId: number, input: MallInputs["cancel"]) {
   const data = mallInputs.cancel.parse(input);
   return withTransaction(async (tx: Tx) => {
     const order = await orderLock(tx, data.orderId, userId);
+    await assertMallCampaignReturnPolicy(tx, order.id);
     if (order.status === "CANCELLED")
       return {
         success: true as const,
@@ -154,6 +157,7 @@ export async function cancel(userId: number, input: MallInputs["cancel"]) {
       })
     ) {
       await releaseUnfulfilled(tx, order);
+      await captureMallCampaignClosure(tx,{orderId:order.id,ownerId:order.userId,eventKey:"cancel",reason:data.reason,at:now()});
       await bumpOrder(tx, order.id, {
         status: "CANCELLED",
         cancelledAt: now(),
@@ -220,6 +224,7 @@ export async function reviewReturn(
   const data = mallAdminInputs.reviewReturn.parse(input);
   return withTransaction(async (tx: Tx) => {
     const { order, r } = await returnLock(tx, data.returnId);
+    await assertMallCampaignReturnPolicy(tx, order.id);
     const ids = data.receivedItemIds ?? [];
     if (!data.approved && ids.length) fail("拒絕退貨不可登記實收品項");
     if (r.status === "REJECTED" && !data.approved && r.reviewReason === data.reason)
@@ -319,6 +324,7 @@ export async function recordRefund(
   const data = mallAdminInputs.recordRefund.parse(input);
   return withTransaction(async (tx: Tx) => {
     const locked = await returnLock(tx, data.returnId);
+    await assertMallCampaignReturnPolicy(tx, locked.order.id);
     const r = locked.r;
     const ids = data.restockItemIds ?? [];
     if (
@@ -447,6 +453,7 @@ export async function recordRefund(
       }
     }
     await releaseUnfulfilled(tx, order);
+    await captureMallCampaignClosure(tx,{orderId:order.id,ownerId:order.userId,eventKey:`refund_${r.id}`,reason:data.note??"原銀行退款",at:new Date(data.refundedAt),refund:true});
     for (const p of paid.filter(
       p => p.status === "APPROVED" && data.amount === total
     ))
@@ -537,6 +544,7 @@ export async function expireMallOrders(
       )
         continue;
       await releaseUnfulfilled(tx, order);
+      await captureMallCampaignClosure(tx,{orderId:order.id,ownerId:order.userId,eventKey:"expiry",reason:"未付到期",at:now()});
       await bumpOrder(tx, order.id, { status: "EXPIRED", cancelledAt: now() });
       await event(
         tx,

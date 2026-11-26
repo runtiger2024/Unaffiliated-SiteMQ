@@ -5,7 +5,7 @@ import type { Warehouse } from "../drizzle/schema";
 import type { TrpcContext } from "./_core/context";
 
 const mocks = vi.hoisted(() => ({ getDb: vi.fn(), withTransaction: vi.fn(), getUserPermissions: vi.fn() }));
-vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => mocks);
+vi.mock("./db", () => mocks);
 import {
   assignLegacyPackageWarehouse, createPackagesWithWarehouse, getSelectableWarehouses,
   getWarehouseById, listAdminWarehouses, lockShipmentWarehousePackages,

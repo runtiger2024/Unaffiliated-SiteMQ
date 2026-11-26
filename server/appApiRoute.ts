@@ -2,6 +2,7 @@ import { Router, type Request } from "express";
 import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
 import { pointsPreviewSchema, pointsSaveSchema, pointsReadbackSchema } from "../shared/shipmentPoints";
+import { inspectionSelectionSchema } from "../shared/warehouseOperations";
 import { shipmentCompletionInputSchema } from "../shared/shipmentCompletion";
 import { seaPackingReplayFields } from "../shared/seaExpressPacking";
 import { sdk } from "./_core/sdk";
@@ -27,6 +28,9 @@ import { trustedV414OperationRejection } from "./services/v414OperationRejection
 import { appProfileStore } from "./db";
 import { effectiveInvoiceEmail, InvoiceEmailPersistenceError } from "./services/v414InvoiceEmail";
 import { ZodError } from "zod";
+import { registerAgentSubscriptionAppRoutes } from "./routers/agentSubscriptionsApp";
+import { registerCompleteStageAppRoutes } from "./routers/completeStageApp";
+import { appRouter } from "./routers";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -102,6 +106,10 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
   (req as any).appUser = user;
   next();
 });
+
+// Registered after the existing authenticated /api/v1 guard; no new auth or payment.
+registerAgentSubscriptionAppRoutes(appApiRouter, { ok, callerError }, context => appRouter.createCaller(context).agentSubscriptions);
+registerCompleteStageAppRoutes(appApiRouter, { ok, callerError });
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
@@ -330,6 +338,8 @@ appApiRouter.get("/api/v1/shipments/:id/points", async (req,res) => {
 });
 appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   const input = req.body ?? {};
+  const inspection = inspectionSelectionSchema.optional().safeParse(input.inspectionSelection);
+  if (!inspection.success) return fail(res, 400, "BAD_REQUEST", "開箱授權資料無效");
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
   const selectedServiceIds: string[] = Array.isArray(input.selectedServiceIds) ? Array.from(new Set((input.selectedServiceIds as unknown[]).filter((id): id is string => typeof id === "string" && /^[1-9]\d*$/.test(id)))) : [];
   const deliveryLocationRate = Number(input.deliveryLocationRate ?? 0);
@@ -340,7 +350,7 @@ appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     const preview = await caller.preview({ packageIds, warehouseId: input.warehouseId, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds,
-      shippingAddress: input.shippingAddress, expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection });
+      shippingAddress: input.shippingAddress, expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection, inspectionSelection: inspection.data });
     ok(res, preview);
   } catch (error: any) {
     if (error instanceof TRPCError && error.code === "BAD_REQUEST" && error.cause) return fail(res, 400, "BAD_REQUEST", "費用預覽資料無效，請重新確認收件地址與派送地區");
@@ -359,6 +369,8 @@ appApiRouter.get("/api/v1/service-items", async (req, res) => {
 appApiRouter.post("/api/v1/shipments", async (req, res) => {
   const user = (req as any).appUser;
   const input = req.body ?? {};
+  const inspection = inspectionSelectionSchema.optional().safeParse(input.inspectionSelection);
+  if (!inspection.success) return fail(res, 400, "BAD_REQUEST", "開箱授權資料無效");
   try {
     const deliveryEmail = effectiveInvoiceEmail(user);
     if ((user.loginMethod === "line" || user.loginMethod === "apple") && !deliveryEmail) return fail(res, 428, "INVOICE_EMAIL_REQUIRED", "請先填寫發票寄送 Email");
@@ -408,7 +420,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
       taxId: companyInvoice.taxId || undefined, invoiceTitle: companyInvoice.invoiceTitle || undefined, note: input.note?.trim(), carrierType: input.carrierType?.trim(),
       deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, warehouseId: input.warehouseId, usePoints,
-      expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection,
+      expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection, inspectionSelection: inspection.data, protectionSelectionId:input.protectionSelectionId,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
     const appPaymentHandoff = created.ecpayResult ? paymentHandoff(user.id, "ecpay", created.ecpayResult) : created.newebpayResult ? paymentHandoff(user.id, "newebpay", created.newebpayResult) : null;

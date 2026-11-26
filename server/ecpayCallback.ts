@@ -62,7 +62,8 @@ ecpayCallbackRouter.post("/api/ecpay/return", async (req, res) => {
         ecpayTradeNo: tradeNo,
         paymentDate: new Date(paymentDate),
         ecpayResponse: body,
-      });
+        paymentGateway:"ecpay",
+      }, {gateway:"ecpay",merchantTradeNo,providerTradeNo:tradeNo,amount:tradeAmt});
 
       // 如果是錢包儲值，原子加值（防止並發 Race Condition）
       if (payment.relatedType === "wallet_topup" && payment.userId) {

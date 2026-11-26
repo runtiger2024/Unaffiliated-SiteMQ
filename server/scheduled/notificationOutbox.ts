@@ -2,7 +2,9 @@ import type { Request, Response } from "express";
 import { timingSafeEqual } from "node:crypto";
 import { ENV } from "../_core/env";
 import { runScheduledMaintenance } from "../scheduler";
-import { dispatchNotificationOutbox } from "../services/notificationOutbox";
+import {createDefaultScheduledLineNotificationDispatcher} from "../services/scheduledLineNotificationDispatcher";
+import {getDb} from "../db";
+import { completeStageRuntime } from "../services/completeStageSelection";
 
 function isAuthorized(req: Request): boolean {
   const supplied = req.headers.authorization?.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
@@ -24,9 +26,12 @@ export async function notificationOutboxScheduledHandler(req: Request, res: Resp
   try {
     const [maintenance, outbox] = await Promise.all([
       runScheduledMaintenance(),
-      dispatchNotificationOutbox(25),
+      createDefaultScheduledLineNotificationDispatcher(getDb)(25),
     ]);
-    res.status(200).json({ ok: true, maintenance, outbox });
+    const quote = await completeStageRuntime.dispatchWarehouseQuoteNotifications(25);
+    const unknown=outbox.unknown+outbox.recoveredUnknown+quote.unknown+quote.recoveredUnknown;
+    const failed=unknown+outbox.retrying+quote.retrying;
+    res.status(failed?500:200).json({ ok: failed===0, maintenance, outbox, quote, acceptanceOnly:true });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({

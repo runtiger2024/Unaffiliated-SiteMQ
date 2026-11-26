@@ -1,0 +1,17 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe,it,expect,vi } from 'vitest';
+import { defaultProtectionDraft,protectionDraftCapability } from './transportProtectionDraft';
+const state=vi.hoisted(()=>({terms:{data:null as any,error:null as any,isLoading:false,refetch:vi.fn()},cases:{data:null as any,error:null as any,refetch:vi.fn()}}));
+vi.mock('@/lib/trpc',()=>({trpc:{useUtils:()=>({transportProtectionDraft:{invalidate:vi.fn(),getOperationReceipt:{fetch:vi.fn()},getQuotePreview:{fetch:vi.fn()}}}),transportProtectionDraft:{getTermsPreview:{useQuery:()=>state.terms},getMyCases:{useQuery:()=>state.cases},submitCaseDraft:{useMutation:()=>({mutateAsync:vi.fn()})},transitionCase:{useMutation:()=>({mutateAsync:vi.fn()})}}}}));
+vi.mock('@/_core/hooks/useAuth',()=>({useAuth:()=>({user:{id:2},sessionScope:{epoch:1}})}));
+vi.mock('@/components/UserDashboardLayout',()=>({default:({children}:any)=><div>{children}</div>}));
+import { ProtectionCustomerContent,ProtectionCaseSummary,protectionMoney } from '../../client/src/pages/dashboard/TransportProtectionDraft';
+import type { ProtectionDraftCase } from '../../shared/transportProtectionDraft';
+const c:ProtectionDraftCase={kind:'PERSISTED_CASE_DRAFT',id:'case-synthetic',ownerId:2,revision:0,status:'SUBMITTED',reportedShipmentReference:'unverified',shipmentVerified:false,termsVersion:'draft-t1',termsText:'保存的原條款快照，不得回算',configRevision:1,previewId:null,feeCents:null,coverageState:'NOT_OFFERED',payoutState:'NOT_REQUESTED',canPay:false,assessment:null,createdAt:'2026-11-25T10:00:00Z',events:[{id:'event1',caseId:'case-synthetic',revision:0,actorId:2,actorRole:'CUSTOMER',operationKey:'synthetic-operation-0001',occurredAt:'2026-11-25T10:00:00Z',kind:'SUBMITTED',status:'SUBMITTED',customerReason:'客服協助尋件',documentMetadata:[],assessment:null}]};
+describe('Web actual draft UI render, not real browser/provider',()=>{
+  it('unknown config/history never renders zero or empty success',()=>{state.terms.data={state:'UNAVAILABLE',config:null};state.cases.data=null;const html=renderToStaticMarkup(<ProtectionCustomerContent accountId={2}/>);expect(html).toContain('尚未開放');expect(html).toContain('待確認');expect(html).toContain('不是沒有案件');expect(html).not.toContain('NT$0');expect(html).not.toContain('已投保');});
+  it('saved terms source shown, no legal approval state or add-to-cart',()=>{state.terms.data={state:'READY',config:defaultProtectionDraft(),capability:protectionDraftCapability(defaultProtectionDraft())};state.cases.data=[];const html=renderToStaticMarkup(<ProtectionCustomerContent accountId={2}/>);expect(html).toContain('draft-terms-v1');expect(html).toContain('目前無案件草案');expect(html).toContain('未選購不影響');expect(html).toContain('不是理賠申請');expect(html).not.toContain('已投保');});
+  it('actual case renders immutable history, fees unknown and partial goods unsupported',()=>{const html=renderToStaticMarkup(<ProtectionCaseSummary value={{...c,assessment:{scope:'PARTIAL_CONTENT_UNKNOWN',state:'UNSUPPORTED_PARTIAL_CONTENT',prior:null,estimate:null,productScopeApproved:false}}}/>);expect(html).toContain('保存的原條款快照');expect(html).toContain('客服協助尋件');expect(html).toContain('待確認（不是零元）');expect(html).toContain('部分商品內容範圍未定義');expect(html).toContain('未承保');});
+  it('moneyCents displays NT$ not points and unknown does not format zero',()=>{expect(protectionMoney(9900)).toBe('NT$99.00');expect(protectionMoney(null)).toContain('待確認');});
+});

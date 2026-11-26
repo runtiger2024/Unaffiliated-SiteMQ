@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import type { MallAdminOrderDTO } from "@shared/mall";
 import { Textarea } from "@/components/ui/textarea";
 import { PaymentReview } from "./PaymentReview";
+import { MallCampaignEvidence } from "./MallCampaignEvidence";
 import { FulfillmentGroup } from "./FulfillmentGroup";
 import { orderLabels, paymentLabels, invoiceBlock, money, dateTime } from "./helpers";
 import { Loading, Failure, Info, actionClass } from "./ui";
@@ -61,8 +62,9 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
     {order.customerNote && <Info title="客戶訂單備註（成立時快照，不可編輯）"><p className="whitespace-pre-wrap break-words">{order.customerNote}</p></Info>}
     <section className="space-y-4"><h3 className="text-lg font-semibold">全額款項與附加費補款</h3>
       <p className="text-sm text-muted-foreground">BASE 全額核准與所有附加費確定、補款核准後，伺服器自動保留完整訂單開票意圖。外部未確認不撤銷已核款結果；請核對下方發票與操作紀錄。</p>
-      <div className="grid items-start gap-4 lg:grid-cols-2">{order.payments.map(payment => <PaymentReview key={payment.id} payment={payment} refresh={refresh} />)}</div>
+      <div className="grid items-start gap-4 lg:grid-cols-2">{order.payments.map(payment => <PaymentReview key={payment.id} payment={payment} refresh={refresh} campaign={order.items.some(i=>!!i.snapshot.campaign)} />)}</div>
     </section>
+    {order.items.some(i=>!!i.snapshot.campaign)&&<MallCampaignEvidence order={order} refresh={refresh}/>}
     <section className="space-y-4"><h3 className="text-lg font-semibold">配送分組與逐品項進度</h3>{order.groups.map(group => <FulfillmentGroup key={`${group.id}-${group.revision}-${order.revision}`} order={order} group={group} refresh={refresh} />)}</section>
     <Card className="rounded-2xl"><CardHeader><CardTitle className="text-lg">商城自動發票</CardTitle></CardHeader><CardContent className="space-y-4">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">

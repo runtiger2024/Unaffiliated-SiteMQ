@@ -34,7 +34,7 @@ async function getEcpayConfig() {
 }
 
 // ─── CheckMacValue 產生 ───
-function generateCheckMacValue(params: Record<string, string>, hashKey: string, hashIv: string): string {
+export function generateCheckMacValue(params: Record<string, string>, hashKey: string, hashIv: string): string {
   // 1. 依照參數名稱排序
   const sorted = Object.keys(params)
     .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
@@ -100,6 +100,7 @@ export async function createPaymentOrder(params: CreatePaymentParams) {
     ItemName: params.itemName,
     ReturnURL: params.returnUrl,
     ChoosePayment: params.choosePayment,
+    NeedExtraPaidInfo: "Y",
     EncryptType: "1",
   };
 
@@ -149,7 +150,31 @@ export async function queryTrade(merchantTradeNo: string) {
 }
 
 // ─── 信用卡退款 ───
+export type EcpayRefundResult = { outcome: "SUCCESS" | "FAILED" | "UNKNOWN"; responseHash: string | null };
+/** DoAction RtnCode=1 is API action acceptance, not proof the bank/cardholder settled.
+ * Malformed, HTTP failure, mismatched identities and transport timeout are UNKNOWN.
+ * ReturnURL's 1|OK acknowledgement is NOT a refund success response. */
+export function classifyEcpayRefundResponse(raw: string, httpOK: boolean, expected: { merchantId: string; merchantTradeNo: string; tradeNo: string }): EcpayRefundResult {
+  const responseHash = crypto.createHash("sha256").update(raw).digest("hex");
+  const unknown = { outcome: "UNKNOWN" as const, responseHash };
+  if (!httpOK || raw.length > 65536) return unknown;
+  let body: Record<string, unknown>;
+  try {
+    if (raw.trim().startsWith("{")) {
+      const value: unknown = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return unknown;
+      body = value as Record<string, unknown>;
+    } else {
+      const params = new URLSearchParams(raw);
+      if (["MerchantID", "MerchantTradeNo", "TradeNo", "RtnCode"].some(key => params.getAll(key).length !== 1)) return unknown;
+      body = Object.fromEntries(params);
+    }
+    if (body.MerchantID !== expected.merchantId || body.MerchantTradeNo !== expected.merchantTradeNo || body.TradeNo !== expected.tradeNo || !/^\d+$/.test(String(body.RtnCode))) return unknown;
+    return { outcome: String(body.RtnCode) === "1" ? "SUCCESS" : "FAILED", responseHash };
+  } catch { return unknown; }
+}
 export async function creditCardRefund(merchantTradeNo: string, tradeNo: string, totalAmount: number) {
+  if (!Number.isSafeInteger(totalAmount) || totalAmount <= 0) throw new Error("REFUND_EXACT_WHOLE_TWD_REQUIRED");
   assertExternalEffectAllowed("綠界退款");
   const config = await getEcpayConfig();
 
@@ -158,7 +183,7 @@ export async function creditCardRefund(merchantTradeNo: string, tradeNo: string,
     MerchantTradeNo: merchantTradeNo,
     TradeNo: tradeNo,
     Action: "R",
-    TotalAmount: String(Math.round(totalAmount)),
+    TotalAmount: String(totalAmount),
   };
 
   params.CheckMacValue = generateCheckMacValue(params, config.hashKey, config.hashIv);
@@ -169,7 +194,7 @@ export async function creditCardRefund(merchantTradeNo: string, tradeNo: string,
     body: new URLSearchParams(params).toString(),
   });
 
-  return response.text();
+  return classifyEcpayRefundResponse(await response.text(), response.ok, { merchantId: config.merchantId, merchantTradeNo, tradeNo });
 }
 
 // ─── 驗證回調 ───

@@ -12,6 +12,7 @@ import { getDb, withTransaction } from "../db";
 import { assertLockedPackageSource, assertSourcePackagePatch, hasPackageSource, lockPackageSourceParents } from "./packageSourceSafety";
 import { recordMallWarehouseScan } from "./mallProcurementProgress";
 import { sortedSkus } from "./mallCore";
+import { assertClaimedIntakePackage, assertWarehouseIntakeActor, replaceWarehouseIntakeBoxes, warehouseTrackingSchema, type WarehouseIntakeBox } from "./warehouseIntake";
 
 export type WarehouseDb = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update" | "execute">;
 export interface WarehouseActor { id: number; email?: string | null }
@@ -185,8 +186,33 @@ export async function createPackagesWithWarehouse(rows: Array<InsertPackage & { 
     return ids;
   });
 }
+/** Unreported intake stays unclaimed; tracking/boxes/evidence/audit commit together. */
+export async function createUnclaimedPackageAtWarehouse(data: InsertPackage & { warehouseId?: number | null }, actor: WarehouseActor, boxes?: WarehouseIntakeBox[]): Promise<number> {
+  const trackingNumber = warehouseTrackingSchema.parse(data.trackingNumber);
+  try {
+    return await withTransaction(async rawTx => {
+      const tx: WarehouseDb = rawTx;
+      await assertWarehouseIntakeActor(rawTx, actor.id, false);
+      await lockWarehouseConfiguration(tx);
+      const warehouseRows = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
+      const warehouseId = resolveNewWarehouseSelection(warehouseRows, data.warehouseId ?? undefined);
+      if (warehouseId !== null) await lockActiveWarehouse(tx, warehouseId);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`warehouse:intake:${trackingNumber}`}))`);
+      const [existing] = await tx.select({ id: packages.id }).from(packages).where(eq(packages.trackingNumber, trackingNumber)).limit(1);
+      if (existing) throw new TRPCError({ code: "CONFLICT", message: "此物流單號已存在，請重新查找，不可重複建立入庫" });
+      const [row] = await tx.insert(packages).values({ ...data, trackingNumber, warehouseId, status: "UNCLAIMED", userId: 0, billingCategory: null, arrivedBoxesJson: null }).returning({ id: packages.id });
+      if (boxes !== undefined) await replaceWarehouseIntakeBoxes(rawTx, row.id, boxes, true);
+      await audit(tx, actor, "CREATE_AND_SCAN_IN", row.id, { trackingNumber, warehouseId, assignedUserId: null, note: "未預報包裹，等待會員認領與計價審核" });
+      return row.id;
+    });
+  } catch (error) {
+    const code = (error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code;
+    if (code === "23505") throw new TRPCError({ code: "CONFLICT", message: "此物流單號已存在，請重新查找，不可重複建立入庫" });
+    throw error;
+  }
+}
 /** Warehouse binding plus receive update is atomic; callbacks must use tx, not global getDb helpers. */
-export async function updatePackageAtWarehouse(id: number, requested: number | undefined, data: Partial<InsertPackage>, actor?: WarehouseActor, validate?: (pkg: Package) => void): Promise<{ pkg: Package; warehouseId: number | null }> {
+export async function updatePackageAtWarehouse(id: number, requested: number | undefined, data: Partial<InsertPackage>, actor?: WarehouseActor, validate?: (pkg: Package) => void, afterUpdate?: (tx: any, pkg: Package) => Promise<void>): Promise<{ pkg: Package; warehouseId: number | null }> {
   return withTransaction(async (rawTx) => {
     const tx: WarehouseDb = rawTx;
     const discovered = await tx.select().from(packages).where(eq(packages.id, id)).limit(1);
@@ -203,12 +229,14 @@ export async function updatePackageAtWarehouse(id: number, requested: number | u
     assertLockedPackageSource(source, pkg);
     assertSourcePackagePatch(pkg, data);
     const warehouseId = resolveExistingWarehouseSelection(pkg, warehouseRows, requested);
-    if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已有集運關聯或無法入庫" });
+    if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED", "LOST"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已有集運關聯或無法入庫" });
+    if (data.status === "RECEIVED") assertClaimedIntakePackage(pkg);
     validate?.(pkg);
     const { warehouseId: ignoredWarehouseId, ...safeData } = data;
     if (source.items.get(pkg.sourceOrderItemId ?? -1)?.progressStatus != null && safeData.status !== undefined && safeData.status !== pkg.status && safeData.status !== "RECEIVED") throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹不得任意跳轉狀態，請使用實際掃碼入庫流程" });
     if (safeData.status === "RECEIVED") await recordMallWarehouseScan(rawTx, source, pkg, actor?.id, warehouseId, validate !== undefined);
     await tx.update(packages).set({ ...safeData, updatedAt: new Date() }).where(eq(packages.id, id));
+    if (afterUpdate) await afterUpdate(rawTx, pkg);
     if (actor) await audit(tx, actor, "RECEIVE_PACKAGE_WAREHOUSE", id, { warehouseId, previousStatus: pkg.status });
     return { pkg, warehouseId };
   });
@@ -250,7 +278,8 @@ export async function updatePackagesAtWarehouse(ids: number[], requested: number
       assertLockedPackageSource(source, pkg);
       assertSourcePackagePatch(pkg, data);
       resolveExistingWarehouseSelection(pkg, warehouseRows, requested);
-      if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹已有集運關聯或無法入庫" });
+      if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED", "LOST"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹已有集運關聯或無法入庫" });
+      if (data.status === "RECEIVED") assertClaimedIntakePackage(pkg);
     }
     const { warehouseId: ignoredWarehouseId, ...safeData } = data;
     if (rows.some(pkg => source.items.get(pkg.sourceOrderItemId ?? -1)?.progressStatus != null && safeData.status !== undefined && safeData.status !== pkg.status && safeData.status !== "RECEIVED")) throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹不得批次任意跳轉狀態" });

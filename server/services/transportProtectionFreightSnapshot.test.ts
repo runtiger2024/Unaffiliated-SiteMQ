@@ -1,0 +1,9 @@
+import {describe,it,expect} from 'vitest';
+import {protectionFreightFromConfirmedUnits,protectionFreightFromOriginalShipment} from './transportProtectionFreightSnapshot';
+const base={shipmentId:'shipment_2',ownerId:2,quoteRevision:2,sourceEventId:'packing_event_1',grossMainFreightCents:100001,cashMainFreightCents:90001,units:[{unitId:'A',ratedMainFreightCents:40000},{unitId:'B',ratedMainFreightCents:60000}]};
+describe('07 trusted freight backend helper, synthetic data only',()=>{
+  it('allocates only confirmed main freight including minimum/member discount, exact cent conservation',()=>{const f=protectionFreightFromConfirmedUnits(base);expect(f.units.map(u=>u.primaryFreightCents)).toEqual([40000,60001]);expect(f.units.reduce((n,u)=>n+u.cashFreightCents,0)).toBe(90001);expect(f.units.reduce((n,u)=>n+u.pointsDiscountCents,0)).toBe(10000);});
+  it('order-independent lexical remainder tie, points remain noncash',()=>{const f=protectionFreightFromConfirmedUnits({...base,grossMainFreightCents:1,cashMainFreightCents:0,units:[{unitId:'B',ratedMainFreightCents:1},{unitId:'A',ratedMainFreightCents:1}]});expect(f.units).toEqual([{unitId:'A',primaryFreightCents:1,pointsDiscountCents:1,cashFreightCents:0},{unitId:'B',primaryFreightCents:0,pointsDiscountCents:0,cashFreightCents:0}]);});
+  it.each([{cashMainFreightCents:100002},{units:[]},{units:[{unitId:'A',ratedMainFreightCents:0}]},{units:[{unitId:'A',ratedMainFreightCents:1},{unitId:'A',ratedMainFreightCents:1}]},{quoteRevision:0}])('unknown/inconsistent final units not arbitrary equal share %#',patch=>expect(()=>protectionFreightFromConfirmedUnits({...base,...patch})).toThrow());
+  it('non-authoritative totalCost or missing original main split remains unknown',()=>{expect(protectionFreightFromOriginalShipment({id:2,userId:2,totalCost:99999,breakdownJson:{goodsValue:50000},pointsDiscount:'0',pointsUsed:'0',revision:2} as any,'packing_event_1')).toBeNull();});
+});

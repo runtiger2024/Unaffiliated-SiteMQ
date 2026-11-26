@@ -55,6 +55,8 @@ async function handleNewebpaySuccess(payment: Payment, parsed: NewebpayParsed) {
     return;
   }
 
+  if(parsed.vAccount||parsed.cvsPaymentNo)return;
+  if(!parsed.isValid||parsed.status!=="SUCCESS")throw new Error("PROVIDER_SIGNATURE_REQUIRED");
   logger.info("NewebPay Success", `handleNewebpaySuccess 開始執行`, {
     paymentId: payment.id,
     paymentStatus: payment.status,
@@ -93,7 +95,7 @@ async function handleNewebpaySuccess(payment: Payment, parsed: NewebpayParsed) {
       paymentDate: new Date(),
       newebpayResponse: parsed.raw,
       paymentGateway: "newebpay",
-    });
+    },{gateway:"newebpay",merchantTradeNo:merchantOrderNo,providerTradeNo:tradeNo,amount:rawNewebpayAmount(parsed) as string|number});
     logger.info("NewebPay Success", `付款記錄已更新為 paid`);
   }
 

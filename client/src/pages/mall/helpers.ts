@@ -186,6 +186,7 @@ export function cartReviewSignature(cart: MallCartDTO): string {
         i.warehouse.id,
         priceIdentity(i.sku.warehousePricing),
         priceIdentity(i.sku.directPricing),
+        ...(i.campaign||i.shoppingCreditMoneyCents?[i.campaign??null,i.shoppingCreditMoneyCents??0]:[]),
       ])
       .sort((a, b) => Number(a[0]) - Number(b[0]))
   );

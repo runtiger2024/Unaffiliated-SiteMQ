@@ -6,6 +6,7 @@ import type { TrpcContext } from "./_core/context";
 import type { ShipmentTx } from "./services/shipmentCompletion";
 import { DEFAULT_RATE_CONFIG } from "./services/pricing";
 import type { FinalShipmentPackedUnit } from "./services/seaExpressSettlement";
+import { defaultWarehouseConfig } from "../shared/warehouseOperations";
 
 const mocks = vi.hoisted(() => {
   const fail = (..._args: unknown[]): never => { throw new Error("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); };
@@ -56,6 +57,7 @@ class MemoryTx {
   failAt: string | null = null;
   casFail = false;
   beforeCallback?: () => void;
+  quoteConfig: ReturnType<typeof defaultWarehouseConfig> | null = defaultWarehouseConfig();
   commits = 0; rollbacks = 0;
   private tail = Promise.resolve();
   table(table: Table) { const name = getTableName(table); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSUPPORTED_TABLE:${name}`); return name; }
@@ -75,7 +77,20 @@ class MemoryTx {
       throw new Error(`UNSUPPORTED_SQL:${clause}`);
     });
   }
-  execute(statement: SQL) { return Promise.resolve(rbfAdvisoryLock(dialect.sqlToQuery(statement), this.active, this.calls)); }
+  execute(statement: SQL) {
+    const query = dialect.sqlToQuery(statement);
+    if (query.sql === "SELECT to_regclass('warehouse_operations_config') AS config" && query.params.length === 0) {
+      if (!this.active) throw new Error("MOCK_LOCK_OUTSIDE_TRANSACTION");
+      this.calls.push("read:warehouse_operations_config:marker");
+      return Promise.resolve({ rows: [{ config: this.quoteConfig ? "warehouse_operations_config" : null }] });
+    }
+    if (query.sql === "SELECT dto FROM warehouse_operations_config WHERE id=1 FOR SHARE" && query.params.length === 0) {
+      if (!this.active) throw new Error("MOCK_LOCK_OUTSIDE_TRANSACTION");
+      this.calls.push("read:warehouse_operations_config:dto");
+      return Promise.resolve({ rows: this.quoteConfig ? [{ dto: structuredClone(this.quoteConfig) }] : [] });
+    }
+    return Promise.resolve(rbfAdvisoryLock(query, this.active, this.calls));
+  }
   select(projection?: Row) {
     let name = "", condition: SQL | undefined, limit: number | undefined;
     const chain = {
@@ -327,6 +342,17 @@ describe("V398 actual shipment preview/create and trusted warehouse final packin
     const estimated = { ...unit(), measurementStatus: "estimated" };
     await expect(caller(true).admin.shipments.confirmSeaExpressPacking({ shipmentId: 1, expectedRevision: 1, packedUnits: [estimated as unknown as FinalShipmentPackedUnit], note: "TEST" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(confirm([unit(8, undefined, { length: 0 })])).rejects.toMatchObject({ code: "BAD_REQUEST" }); expect(memory.rows.payments).toHaveLength(0); assertNoProviderOrDebit();
+  });
+  it("explicit new quote stage rejects legacy direct payment confirmation without writes", async () => {
+    await draft();
+    memory.quoteConfig = { ...defaultWarehouseConfig(), quoteEnabled: true, quoteTtlMs: 60000 };
+    const before = structuredClone(memory.rows);
+    await expect(confirm()).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: expect.stringContaining("本人明示接受") });
+    expect(memory.rows).toEqual(before); assertNoProviderOrDebit();
+  });
+  it("missing quote schema leaves legacy measured settlement available without enabling new stage", async () => {
+    memory.quoteConfig = null; await draft();
+    expect((await confirm()).totalCost).toBe(516); assertNoProviderOrDebit();
   });
   it.each(["shipments", "shipment_boxes", "shipment_status_events", "packages"])("draft failure at %s rolls back all source bindings and never charges", async table => {
     memory.failAt = table; const before = structuredClone(memory.rows); await expect(draft()).rejects.toThrow(`MOCK_WRITE_FAILED:${table}`); expect(memory.rows).toEqual(before); assertNoProviderOrDebit();

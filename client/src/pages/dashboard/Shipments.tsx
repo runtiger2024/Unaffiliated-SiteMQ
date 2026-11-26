@@ -375,7 +375,10 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
   const previewMutation = trpc.shipments.preview.useMutation();
   const createMutation = trpc.shipments.create.useMutation();
-  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult,]);
+  const inspectionConfig = trpc.warehouseOperations.getConfig.useQuery(undefined, {retry:false});
+  const [inspectionAuthorized,setInspectionAuthorized] = useState(false);
+  const inspectionSelection = inspectionAuthorized && inspectionConfig.data?.inspectionEnabled ? {packageIds:selectedPkgIds,expectedConfigRevision:inspectionConfig.data.revision,termsVersion:inspectionConfig.data.inspectionTermsVersion,authorized:true as const} : undefined;
+  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult, inspectionSelection]);
   const signatureRef = useRef(previewSignature); signatureRef.current = previewSignature;
   const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = 0;
@@ -395,7 +398,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null); setPreviewError(null);
     try {
       const services = Object.entries(selectedServices).filter(([, value]) => value.selected).map(([key]) => key);
-      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision ,});
+      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision, inspectionSelection });
       if (!current() || turn !== previewTurn.current || signatureRef.current !== signature) return;
       if (!validRemoteRevision(value.remoteDelivery?.configRevision) || value.remoteDelivery?.requiresConfirmation !== false) { toast.error("派送費尚未確認，請重新預覽。"); return; }
       setConfirmedPreview({ signature, value }); setStep("preview");
@@ -426,7 +429,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     const services: Record<string, { selected: boolean; name: string; note: string }> = {};
     for (const [id, svc] of Object.entries(selectedServices)) if (svc.selected) services[id] = { ...svc, name: dynamicServiceItems.find(item => item.id === id)?.name ?? "附加服務" ,};
     try {
-      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin ,});
+      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin, inspectionSelection });
       if (!current() || attempt.current !== originalAttempt) return;
       const validResult = Number.isSafeInteger(result?.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo.trim();
       originalAttempt.success(validResult);
@@ -662,6 +665,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             {/* Additional Services */}
             <div className="border rounded-lg p-4 space-y-3">
               <h3 className="font-semibold text-sm">附加服務（選填）</h3>
+              {inspectionConfig.data?.inspectionEnabled ? <label className="flex items-start gap-3 border p-3 rounded"><Checkbox checked={inspectionAuthorized} onCheckedChange={v=>setInspectionAuthorized(v===true)} /><span>逐原包開箱驗貨：{new Set(selectedPkgIds).size} 原包 × NT${inspectionConfig.data.inspectionUnitMoneyCents/100}。<br/>{inspectionConfig.data.inspectionTerms}</span></label> : <p className="text-xs text-muted-foreground">逐包開箱價格／條款未配置或未啟用，現在不收開箱費。</p>}
               <div className="space-y-2">
                 {dynamicServiceItems.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-4">目前無可選附加服務，請聯繫客服</p>

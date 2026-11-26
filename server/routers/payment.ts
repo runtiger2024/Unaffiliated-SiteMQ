@@ -8,12 +8,13 @@ import {
   getOrCreateWallet, atomicAddBalance, atomicDeductBalance, createTransaction,
   getSettingByKey, getShipmentById, updateShipment, createNotification,
 } from "../db";
-import { createPaymentOrder, verifyCallback, creditCardRefund } from "../services/ecpay";
+import { createPaymentOrder, verifyCallback } from "../services/ecpay";
+import { refundOriginalPayment } from "../services/paymentRefund";
 import { createNewebpayFormHtml } from "../services/newebpay";
 import { createSinopacOrder, querySinopacPayment, getSinopacConfig } from "../services/sinopac";
 import { storagePut } from "../storage";
 import crypto from "crypto";
-import { assertLegacySeaReceiptUploadAllowed, assertLegacySeaRefundAllowed } from "../services/seaExpressPaymentLegacyGuards";
+import { assertLegacySeaReceiptUploadAllowed } from "../services/seaExpressPaymentLegacyGuards";
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { and, eq } from "drizzle-orm";
 import { payments, shipmentStatusEvents } from "../../drizzle/schema";
@@ -151,6 +152,7 @@ export const paymentRouter = router({
     .input(z.object({
       relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
       relatedId: z.number().optional(),
+      protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       paymentMethod: z.enum(["credit_card", "atm", "cvs_code", "barcode"]),
       itemName: z.string(),
@@ -163,6 +165,7 @@ export const paymentRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "綠界支付功能目前已關閉，請改用其他付款方式" });
       }
 
+      if(input.protectionSelectionId){const {withTransaction}=await import("../db");const {lockShipmentRow}=await import("../services/shipmentCompletion");const {assertOriginalProtectionCheckout}=await import("../services/transportProtectionOriginalBridge");if(input.relatedType!=="shipment"||input.relatedId==null)throw new TRPCError({code:"BAD_REQUEST"});await withTransaction(async tx=>{const row=await lockShipmentRow(tx,input.relatedId!);if(row.userId!==ctx.user.id)throw new TRPCError({code:"FORBIDDEN"});await assertOriginalProtectionCheckout(tx,row,input.protectionSelectionId!);});}
       const merchantTradeNo = generateTradeNo();
 
       const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
@@ -239,35 +242,15 @@ export const paymentRouter = router({
 
   // ─── 信用卡退款 ───
   refund: protectedProcedure
-    .input(z.object({ paymentId: z.number(), amount: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      const payment = await getPaymentById(input.paymentId);
-      if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "付款記錄不存在" });
-      // 所有權檢查：只允許退款自己的付款記錄
-      if (payment.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作此付款記錄" });
-      await assertLegacySeaRefundAllowed(payment, { role: "MEMBER", id: ctx.user.id });
-      if (payment.paymentMethod !== "credit_card") throw new TRPCError({ code: "BAD_REQUEST", message: "僅支援信用卡退款" });
-      if (!payment.ecpayTradeNo) throw new TRPCError({ code: "BAD_REQUEST", message: "無綠界交易編號" });
-
-      const result = await creditCardRefund(
-        payment.merchantTradeNo,
-        payment.ecpayTradeNo,
-        input.amount
-      );
-
-      await updatePayment(input.paymentId, {
-        refundAmount: String(input.amount),
-        status: "refunded",
-      });
-
-      return { success: true, result };
-    }),
+    .input(z.object({ paymentId: z.number().int().positive(), amount: z.number().finite().positive(), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/).optional() }))
+    .mutation(({ ctx, input }) => refundOriginalPayment(input, ctx.user.id)),
 
   // ─── 建立藍新金流付款訂單 ───
   createNewebpayOrder: protectedProcedure
     .input(z.object({
       relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
       relatedId: z.number().optional(),
+      protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       paymentType: z.enum(["CREDIT", "VACC", "CVS"]),
       itemDesc: z.string(),
@@ -337,6 +320,7 @@ export const paymentRouter = router({
     .input(z.object({
       relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
       relatedId: z.number().optional(),
+      protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       bankName: z.string().optional(),
       accountLast5: z.string().optional(),
@@ -344,6 +328,7 @@ export const paymentRouter = router({
       note: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
+      if(input.protectionSelectionId){const {withTransaction}=await import("../db");const {lockShipmentRow}=await import("../services/shipmentCompletion");const {assertOriginalProtectionCheckout}=await import("../services/transportProtectionOriginalBridge");if(input.relatedType!=="shipment"||input.relatedId==null)throw new TRPCError({code:"BAD_REQUEST"});await withTransaction(async tx=>{const row=await lockShipmentRow(tx,input.relatedId!);if(row.userId!==ctx.user.id)throw new TRPCError({code:"FORBIDDEN"});await assertOriginalProtectionCheckout(tx,row,input.protectionSelectionId!);});}
       const merchantTradeNo = generateTradeNo();
 
       const reserved = input.relatedType === "shipment" && input.relatedId == null
@@ -432,6 +417,7 @@ export const paymentRouter = router({
     .input(z.object({
       relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
       relatedId: z.number().optional(),
+      protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       payType: z.enum(["C", "A"]),  // C=信用卡, A=虛擬帳號
       itemDesc: z.string(),
@@ -442,6 +428,7 @@ export const paymentRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "豐收款功能目前已關閉，請改用其他付款方式" });
       }
 
+      if(input.protectionSelectionId){const {withTransaction}=await import("../db");const {lockShipmentRow}=await import("../services/shipmentCompletion");const {assertOriginalProtectionCheckout}=await import("../services/transportProtectionOriginalBridge");if(input.relatedType!=="shipment"||input.relatedId==null)throw new TRPCError({code:"BAD_REQUEST"});await withTransaction(async tx=>{const row=await lockShipmentRow(tx,input.relatedId!);if(row.userId!==ctx.user.id)throw new TRPCError({code:"FORBIDDEN"});await assertOriginalProtectionCheckout(tx,row,input.protectionSelectionId!);});}
       const merchantTradeNo = generateTradeNo();
       const origin = input.origin.replace(/\/$/,  "");
 
@@ -592,13 +579,14 @@ export const paymentRouter = router({
       if (!alreadyPaid && payment.sinopacPayToken) {
         try {
           const payStatus = await querySinopacPayment(payment.sinopacPayToken);
+          if(payment.sinopacPayToken&&payStatus.orderNo!==payment.merchantTradeNo)throw new Error("ORIGINAL_QUERY_IDENTITY_MISMATCH");
           if (payStatus.payFlag === "Y") {
             await updatePayment(payment.id, {
               status: "paid",
               paymentDate: new Date(),
               paymentGateway: "sinopac",
               sinopacResponse: payStatus,
-            });
+            },{gateway:"sinopac",merchantTradeNo:payment.merchantTradeNo,providerTradeNo:payment.sinopacPayToken,amount:payStatus.amount});
 
             // 更新集運單狀態
             if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {

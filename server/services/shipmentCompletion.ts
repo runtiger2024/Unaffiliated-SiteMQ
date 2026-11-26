@@ -7,7 +7,8 @@ import { assertLockedPackageSource, lockPackageSourceParents } from "./packageSo
 import { assertShipmentCompletionEligible } from "../../shared/mallV397Lifecycle";
 import { shipmentCompletionInputSchema, type ShipmentCompletionInput, type ShipmentCompletionView, type ShipmentCompletionReason, type ShipmentCompletionResultDTO } from "../../shared/shipmentCompletion";
 import { decimalUnits } from "../../shared/mallV397Pricing";
-export type ShipmentTx = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update">;
+import { captureShipmentAgentRewardDelivery } from "./agentRewardBusinessBridge";
+export type ShipmentTx = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update" | "execute">;
 export interface ShipmentActor { id: number; role: "MEMBER" | "STAFF" }
 const conflict = (message: string) => new TRPCError({ code: "CONFLICT", message });
 export async function authorizeShipmentActor(actor: ShipmentActor): Promise<void> {
@@ -70,6 +71,8 @@ async function evidenceReason(tx: ShipmentTx, row: Shipment): Promise<ShipmentCo
   if (row.status !== "DELIVERED" || !row.deliveredAt || !Number.isFinite(row.deliveredAt.getTime()) || row.deliveredAt > new Date()) return "DELIVERY_EVIDENCE_REQUIRED";
   if (!isTaiwanShipmentLastMile(row)) return "TAIWAN_LAST_MILE_REQUIRED";
   const paid = await tx.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, row.id))).orderBy(asc(payments.id)).for("update");
+  const { assertNoUnresolvedPaymentRefund } = await import("./paymentRefund");
+  paid.forEach(assertNoUnresolvedPaymentRefund);
   const paymentIds = paid.map(p => p.id);
   const transfers = paymentIds.length ? await tx.select().from(bankTransfers).where(inArray(bankTransfers.paymentId, paymentIds)).orderBy(asc(bankTransfers.id)).for("update") : [];
   const audits = paymentIds.length ? await tx.select().from(activityLogs).where(and(eq(activityLogs.action, "UPDATE_PAYMENT_STATUS"), inArray(activityLogs.targetId, paymentIds.map(String)))).orderBy(asc(activityLogs.id)).for("share") : [];
@@ -113,7 +116,9 @@ export async function confirmShipmentComplete(input: ShipmentCompletionInput, ac
     const now = new Date();
     const [after] = await tx.update(shipments).set({ completedAt: now, completedBy: actor.id, completedByRole: actor.role, completionRequestKey: parsed.requestKey, revision: before.revision + 1, updatedAt: now }).where(and(eq(shipments.id, before.id), eq(shipments.revision, parsed.expectedRevision), eq(shipments.status, "DELIVERED"), isNull(shipments.completedAt))).returning();
     if (!after) throw conflict("REVISION_CONFLICT");
-    await tx.insert(shipmentStatusEvents).values({ shipmentId: before.id, userId: before.userId, previousStatus: "DELIVERED", status: "DELIVERED", source: "shipment_completion", actorUserId: actor.id, action: "CONFIRM_COMPLETE", dedupeKey: `complete_${createHash("sha256").update(parsed.requestKey).digest("hex")}`, shipmentRevision: after.revision, createdAt: now, metadata: { actorRole: actor.role, deliveredAt: before.deliveredAt!.toISOString(), completedAt: now.toISOString() } });
+    const [completionEvent] = await tx.insert(shipmentStatusEvents).values({ shipmentId: before.id, userId: before.userId, previousStatus: "DELIVERED", status: "DELIVERED", source: "shipment_completion", actorUserId: actor.id, action: "CONFIRM_COMPLETE", dedupeKey: `complete_${createHash("sha256").update(parsed.requestKey).digest("hex")}`, shipmentRevision: after.revision, createdAt: now, metadata: { actorRole: actor.role, deliveredAt: before.deliveredAt!.toISOString(), completedAt: now.toISOString() } }).returning({id:shipmentStatusEvents.id});
+    if (!completionEvent) throw conflict("COMPLETION_EVENT_WRITE_FAILED");
+    await captureShipmentAgentRewardDelivery(tx as Parameters<typeof captureShipmentAgentRewardDelivery>[0],after,{completionEventId:completionEvent.id,actorId:actor.id,at:now});
     await persistShipmentNotification(tx, after, "集運單已確認收貨完成", `您的集運單 ${before.shipmentNo ?? before.id} 已確認收貨完成。`, "shipment_completed");
     return result(after, false);
   });

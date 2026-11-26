@@ -1,0 +1,29 @@
+import { describe, it, expect } from "vitest";
+import { blankPackedBox, buildPackedUnits, officialWarehouseAddress, sameOfficialWarehouse, singleCameraTracking, warehouseConfigFromForm, warehouseStatusLabel, warehouseUiMessage } from "../client/src/lib/warehouseUi";
+import { defaultWarehouseConfig } from "../shared/warehouseOperations";
+import { warehouseOperationFields } from "../client/src/components/WarehouseOperationPicker";
+const w = { id: 19, code: "W-A", name: "合成倉", recipient: "小跑豬", phone: "000000", postalCode: "100", address: "合成完整地址\n二樓", isDefault: true };
+const measured = { ...blankPackedBox(1), length: "20", width: "30", height: "40", weight: "5.25", contents: [{ packageId: "82", boxNumber: "1" }] };
+describe("台灣倉庫UI欄位與原API契約（合成；不是PG或實機）", () => {
+  it("unrecognized and multiple camera codes never choose or send first code", () => { expect(singleCameraTracking([])).toEqual({ trackingNo: null, multiple: false }); expect(singleCameraTracking([{rawValue:"123456"},{rawValue:"987654"}])).toEqual({trackingNo:null,multiple:true}); });
+  it("same code duplicates are normalized; one exact code stays eligible for lookup only", () => { expect(singleCameraTracking([{rawValue:" 123456 "},{rawValue:"123456"}])).toEqual({trackingNo:"123456",multiple:false}); });
+  it("operators see Taiwan statuses and unknown stays unknown", () => { expect(warehouseStatusLabel("UNCLAIMED")).toBe("待認領"); expect(warehouseStatusLabel("AUTHORIZED")).toBe("待開箱"); expect(warehouseStatusLabel("unexpected")).toBe("狀態待確認"); });
+  it("errors never expose engineering identifiers", () => { for(const text of ["revision mismatch","provider missing","receipt unknown","opaque token","source missing","warehouse-photo:abc","operationKey x","UNKNOWN","store unavailable"]) expect(warehouseUiMessage(text)).not.toBe(text); expect(warehouseUiMessage("包裹所屬倉庫不同")).toBe("包裹所屬倉庫不同"); });
+  it("full official address includes recipient phone postcode and untruncated multiline address, no invented member", () => { const value=officialWarehouseAddress(w); expect(value).toBe("收件人：小跑豬\n電話：000000\n郵遞區號：100\n地址：合成完整地址\n二樓"); expect(value).not.toContain("會員編號"); });
+  it("copy comparison detects any changed selected warehouse without guessing default", () => { expect(sameOfficialWarehouse(w,{...w})).toBe(true); for(const key of ["phone","address","recipient"] as const) expect(sameOfficialWarehouse(w,{...w,[key]:"changed"})).toBe(false); expect(sameOfficialWarehouse(w,{...w,id:20})).toBe(false); });
+  it("incomplete or unsafe official address is not copied", () => { expect(()=>officialWarehouseAddress({...w,phone:""})).toThrow(); expect(()=>officialWarehouseAddress({...w,recipient:"bad\nname"})).toThrow(); });
+  it("form builds original measurement and source API fields exactly, no policy changes", () => { expect(buildPackedUnits([measured])).toEqual([{id:"外箱1",packingUnit:"final_packed_unit",measurementStatus:"measured",length:20,width:30,height:40,weight:5.25,sources:[{packageId:82,sourceBoxNumber:1}]}]); });
+  it("missing/zero/negative dimensions and weight never create quote payload", () => { for(const v of ["","0","-1","NaN"]) expect(()=>buildPackedUnits([{...measured,weight:v}])).toThrow(); expect(()=>buildPackedUnits([{...measured,width:""}])).toThrow(); });
+  it("each original box may only be allocated once; duplicate final names also refuse", () => { expect(()=>buildPackedUnits([measured,{...measured,id:"外箱2"}])).toThrow("原箱只能"); expect(()=>buildPackedUnits([measured,{...measured,contents:[{packageId:"82",boxNumber:"2"}]}])).toThrow("外箱編號"); });
+  it("original package and box numbers must be positive integers", () => { for(const v of ["0","1.5","1e2","-1",""]) expect(()=>buildPackedUnits([{...measured,contents:[{packageId:v,boxNumber:"1"}]}])).toThrow(); });
+  it("Taiwan dollars/minutes translate to unchanged cents/ms only in draft config", () => { const c=warehouseConfigFromForm(defaultWarehouseConfig(),{price:"50.25",validMinutes:"60",termsVersion:"draft-2",terms:"合成說明",inspectionEnabled:false,quoteEnabled:false}); expect(c.inspectionUnitMoneyCents).toBe(5025); expect(c.quoteTtlMs).toBe(3600000); expect(c.revision).toBe(1); expect(c.quoteEnabled).toBe(false); });
+  it("missing quote TTL remains null, fractional and over-precision values refuse", () => { const base={price:"50",validMinutes:"",termsVersion:"draft",terms:"合成說明",inspectionEnabled:false,quoteEnabled:false}; expect(warehouseConfigFromForm(defaultWarehouseConfig(),base).quoteTtlMs).toBeNull(); expect(()=>warehouseConfigFromForm(defaultWarehouseConfig(),{...base,price:"50.001"})).toThrow(); expect(()=>warehouseConfigFromForm(defaultWarehouseConfig(),{...base,validMinutes:"1.5"})).toThrow(); });
+  it("existing cross-warehouse and legacy guards still stop receive", () => { expect(()=>warehouseOperationFields([w,{...w,id:20}],19,[{warehouseId:20}])).toThrow("不同"); expect(()=>warehouseOperationFields([w,{...w,id:20}],null,[{warehouseId:null}])).toThrow("管理員"); expect(()=>warehouseOperationFields([w],null,undefined,false)).toThrow("尚未確認"); });
+});
+
+import { expandIntakeBoxes, intakeBoxesHaveChanges, intakeBoxesMessage } from "../client/src/lib/warehouseUi";
+describe("到貨箱數不丟失與02同意的量測守衛", () => {
+  it("two unmeasured boxes preserve count without manufactured zero", () => { const rows=[{boxNo:1},{boxNo:2}];expect(intakeBoxesHaveChanges(rows)).toBe(true);expect(expandIntakeBoxes(rows)).toEqual(rows);expect(expandIntakeBoxes([{boxNo:1,qty:2}])).toEqual(rows); });
+  it("half dimensions and explicit zero never submit", () => { expect(intakeBoxesMessage([{boxNo:1,length:10}])).toContain("一起");expect(()=>expandIntakeBoxes([{boxNo:1,weight:0}])).toThrow("大於零"); });
+  it("200 expanded boxes maximum with sequential box numbers", () => { expect(expandIntakeBoxes([{boxNo:1,qty:200}])?.length).toBe(200);expect(()=>expandIntakeBoxes([{boxNo:1,qty:200},{boxNo:2}])).toThrow("200"); });
+});

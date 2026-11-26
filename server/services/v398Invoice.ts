@@ -23,7 +23,7 @@ export async function resolveV398InvoiceShipment(input: { shipmentId?: number; o
   return withTransaction(async (tx: ShipmentTx) => {
     const rows = await tx.select().from(shipments).where(eq(shipments.shipmentNo, input.orderId.slice(3))).for("update");
     if (rows.length > 1) return conflict("SEA_INVOICE_ORDER_KEY_AMBIGUOUS");
-    return rows[0] && isV398SeaExpressSnapshot(rows[0].breakdownJson) ? rows[0].id : undefined;
+    return rows[0]?.id;
   });
 }
 

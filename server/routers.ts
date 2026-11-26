@@ -27,10 +27,23 @@ import { mallAdminRouter } from "./routers/mallAdmin";
 
 import { onboardingRouter } from "./routers/onboarding";
 import { operationResultsRouter } from "./routers/operationResults";
+import { agentSubscriptionsRouter } from "./routers/agentSubscriptions";
+import { completeStageRuntime,selectCompleteStageRuntime } from "./services/completeStageSelection";
+import type {ApprovedCompleteStageBootstrap} from "./services/completeStageBootstrap";
+import {paymentRefundCompletionRouter} from "./routers/paymentRefundCompletion";
+import {warehouseCompletionRouter} from "./routers/warehouseCompletion";
+import { warehouseOperationsRouter } from "./routers/warehouseOperations";
+import { transportProtectionDraftRouter } from "./routers/transportProtectionDraft";
 
-export const appRouter = router({
+export function createApplicationRouter(runtime=completeStageRuntime) { return router({
+  ...runtime.routers,
+  paymentRefundCompletion:paymentRefundCompletionRouter,
+  warehouseCompletion:warehouseCompletionRouter,
+
+  transportProtectionDraft: transportProtectionDraftRouter,
   onboarding: onboardingRouter,
   operationResults: operationResultsRouter,
+
   system: systemRouter,
   auth: authRouter,
   packages: packagesRouter,
@@ -57,5 +70,8 @@ export const appRouter = router({
   mall: mallRouter,
   mallAdmin: mallAdminRouter,
 });
+}
 
+export let appRouter=createApplicationRouter();
+export function configureApplicationRouter(input?:ApprovedCompleteStageBootstrap){appRouter=createApplicationRouter(selectCompleteStageRuntime(input));return {runtime:completeStageRuntime,router:appRouter};}
 export type AppRouter = typeof appRouter;

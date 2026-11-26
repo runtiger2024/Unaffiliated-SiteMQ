@@ -45,6 +45,7 @@ import type {
 } from "../../shared/mall";
 import {
   availableSkuQuantity,
+  centsToTwd,
   mallInputs,
   multiplyTwd,
   sumTwd,
@@ -57,6 +58,7 @@ import { readPromotions, skuPricing, productStartingPriceSql, mintPriceConfirmat
 import type { MallPromotionDTO } from "../../shared/mallV397Pricing";
 import { mallItemProgressDTO, mallGroupProgressDTO } from "./mallProcurementProgress";
 import { cartUnavailableReasons, cartUnavailableCopy } from "../../shared/mallCartGuidance";
+import { mallCampaignStage,assertMallCampaignSchema,readMallCampaignState,campaignPriceSnapshot,assertCampaignSplit,creditCheckoutPrice } from "./mallCampaignBridge";
 export async function settings(db: Reader): Promise<MallSettingsDTO> {
   const [row] = await db
     .select()
@@ -108,6 +110,7 @@ async function productDTOs(db: Reader, rows: readonly MallProduct[], admin: bool
   }
   const variants = await db.select().from(skus).where(and(inArray(skus.productId, rows.map(row => row.id)), admin ? undefined : eq(skus.isActive, true))).orderBy(asc(skus.id));
   const promotions = await readPromotions(db, variants.map(s => s.id));
+  const campaignState=await readMallCampaignState(db);
   const variantsByProduct = new Map<number, MallSku[]>();
   for (const s of variants) {
     const group = variantsByProduct.get(s.productId) ?? [];
@@ -118,7 +121,7 @@ async function productDTOs(db: Reader, rows: readonly MallProduct[], admin: bool
     imageUrls: row.imageUrls, warehouseId: row.warehouseId, warehouse: publicWarehouse(warehouseById.get(row.warehouseId)!),
     isActive: row.isActive, sortOrder: row.sortOrder, revision: row.revision,
     createdAt: toUtcIso(row.createdAt), updatedAt: toUtcIso(row.updatedAt),
-    skus: (variantsByProduct.get(row.id) ?? []).map(s => ({ ...skuDTO(s, promotions, at), stockOnHand: s.stockOnHand,
+    skus: (variantsByProduct.get(row.id) ?? []).map(s => ({ ...skuDTO(s, promotions, at), ...(campaignState?{campaignModes:campaignState.configs.filter(c=>c.status==="OPEN"&&c.skuIds.includes(s.id)&&!!c.endsAt&&!!c.startsAt&&Date.parse(c.startsAt)<=at.getTime()&&at.getTime()<Date.parse(c.endsAt)).map(c=>({campaignId:c.id,revision:c.revision,termsVersion:c.termsVersion,priceMoneyCents:c.priceMoneyCents,endsAt:c.endsAt!}))}:{}), stockOnHand: s.stockOnHand,
       stockReserved: s.stockReserved, preorderLimit: s.preorderLimit, preorderReserved: s.preorderReserved, revision: s.revision })),
   }));
 }
@@ -284,6 +287,11 @@ export async function readCart(
   const warehouseById = new Map(warehouseRows.map(w => [w.id, w]));
   const dtos = await productDTOs(db, productRows, true, pricedAt);
   const byProduct = new Map(dtos.map(p => [p.id, p]));
+  if(scope?.shoppingCreditMoneyCents){if(!await mallCampaignStage(db,true))fail("購物金金融閘門未開放");await assertMallCampaignSchema(db);}
+  const activity=scope?.campaign ? await readMallCampaignState(db):null;
+  if(scope?.campaign&&!activity)fail("活動商城尚未開放");
+  assertCampaignSplit(rows,scope?.campaign);
+  if(scope?.shoppingCreditMoneyCents&&rows.length!==1)fail("購物金須分單一件");
   const result = rows.map(row => {
       const fullProduct = byProduct.get(row.productId);
       const sku = fullProduct?.skus.find(s => s.id === row.skuId && s.productId === row.productId);
@@ -293,7 +301,10 @@ export async function readCart(
       const unavailableCodes = cartUnavailableReasons({ enabled, productActive: fullProduct.isActive, skuActive: s.isActive,
         warehouseActive: !!warehouseById.get(fullProduct.warehouseId)?.isActive, quantity: row.quantity, availableQuantity: sku.availableQuantity });
       const available = unavailableCodes.length === 0;
-      const price = row.deliveryMode === "WAREHOUSE" ? sku.warehousePricing!.effectivePrice : sku.directPricing!.effectivePrice;
+      const ordinary = row.deliveryMode === "WAREHOUSE" ? sku.warehousePricing!.effectivePrice : sku.directPricing!.effectivePrice;
+      const campaign=scope?.campaign&&activity?campaignPriceSnapshot(activity,scope.campaign,row.skuId,pricedAt):null;
+      const gross=campaign ? centsToTwd(campaign.priceMoneyCents):ordinary;
+      const price=creditCheckoutPrice(gross,scope?.shoppingCreditMoneyCents,row.quantity);
       return {
         id: row.id,
         productId: row.productId,
@@ -305,6 +316,7 @@ export async function readCart(
         sku: s,
         warehouse: dto.warehouse,
         currentPrice: price,
+        ...(campaign||scope?.shoppingCreditMoneyCents?{campaign,grossPrice:gross,shoppingCreditMoneyCents:scope?.shoppingCreditMoneyCents??0}:{}),
         lineTotal: multiplyTwd(price, row.quantity),
         available,
         unavailableCodes,
@@ -316,13 +328,15 @@ export async function readCart(
   const quoteable = selected.length > 0 && (!scope || selected.length === scope.cartItemIds.length);
   return {
     items: result,
+    ...(scope?.campaign?{campaign:scope.campaign}:{}),
+    ...(scope?.shoppingCreditMoneyCents?{shoppingCreditMoneyCents:scope.shoppingCreditMoneyCents}:{}),
     subtotal: sumTwd(
       selected.map(r => r.lineTotal)
     ),
     currency: "TWD",
     ...(quoteable ? mintPriceConfirmation(userId, selected.map(r => ({ cartItemId: r.id, skuId: r.skuId,
       quantity: r.quantity, deliveryMode: r.deliveryMode, warehousePricing: r.sku.warehousePricing!,
-      directPricing: r.sku.directPricing! })), pricedAt) : { priceConfirmationToken: null, priceConfirmationExpiresAt: null }),
+      directPricing: r.sku.directPricing!, campaign:r.campaign, shoppingCreditMoneyCents:r.shoppingCreditMoneyCents })), pricedAt) : { priceConfirmationToken: null, priceConfirmationExpiresAt: null }),
   };
 }
 export function summary(o: MallOrder): MallOrderSummaryDTO {

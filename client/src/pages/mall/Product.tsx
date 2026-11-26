@@ -98,12 +98,15 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
   const search = useSearch();
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
-  const skus = product.skus.filter(s => s.isActive);
+  const campaignParams=new URLSearchParams(search);
+  const campaignId=campaignParams.get("campaign");
+  const campaignMode=product.skus.flatMap(s=>(s.campaignModes??[]).map(c=>({...c,skuId:s.id}))).find(c=>c.campaignId===campaignId&&c.skuId===Number(campaignParams.get("sku")));
+  const skus = product.skus.filter(s => s.isActive&&(!campaignId||s.id===campaignMode?.skuId));
   const [initial] = useState(() => loadShoppingContext(product.id));
-  const [skuId, setSkuId] = useState<number | null>(initial?.skuId ?? null);
+  const [skuId, setSkuId] = useState<number | null>(campaignMode?.skuId ?? initial?.skuId ?? null);
   const [previousSku, setPreviousSku] = useState<MallSkuDTO | null>(null);
   const [mode, setMode] = useState<DeliveryMode>(initial?.deliveryMode ?? "WAREHOUSE");
-  const [quantity, setQuantity] = useState(initial?.quantity ?? "1");
+  const [quantity, setQuantity] = useState(campaignId?"1":initial?.quantity ?? "1");
   const [selectedModeExplicit, setSelectedModeExplicit] = useState(false);
   const [selectedSkuExplicit, setSelectedSkuExplicit] = useState(false);
   const [savePreferences, setSavePreferences] = useState(false);
@@ -213,7 +216,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
     qty === null ||
     !product.isActive;
   const purchase = async (action: PurchaseIntent) => {
-    if (cannotPurchase || lock.current || !sku || !qty) return;
+    if (cannotPurchase || lock.current || !sku || !qty || (campaignId&&(!campaignMode||qty!==1))) return;
     if (!user) {
       navigate(getLoginUrl(`/mall/product/${product.id}`));
       return;
@@ -290,7 +293,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           if (!selected.items.some(item => item.id === line.id && item.available && item.selected)) { setFeedback("購物車操作已確認，但最新品項尚不能結帳；請至購物車確認。"); return; }
         }
         setSheet(false);
-        navigate(`/mall/checkout?item=${line.id}`);
+        navigate(`/mall/checkout?item=${line.id}${campaignMode?`&campaign=${encodeURIComponent(campaignMode.campaignId)}&revision=${campaignMode.revision}&terms=${encodeURIComponent(campaignMode.termsVersion)}`:""}`);
       } else {
         setSheet(false);
         toast.success(contextLine ? "此購物車品項已更新" : "已加入購物車");
@@ -438,7 +441,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               {mode === "WAREHOUSE" ? "送倉單價" : "直送台灣單價"}
             </p>
             <p className="mall-price mt-1 text-3xl font-bold">
-              <SkuPrice sku={sku} mode={mode} />
+              {campaignMode?<p>活動模式價格 NT${(campaignMode.priceMoneyCents/100).toLocaleString("zh-TW")}；每期跨SKU一件，結帳確認本期條款。</p>:<SkuPrice sku={sku} mode={mode} />}
             </p>
           </div>
           <div className="space-y-2">

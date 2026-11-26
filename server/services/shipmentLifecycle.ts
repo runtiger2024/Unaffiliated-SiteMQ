@@ -120,8 +120,8 @@ export function buildShipmentTimeline(status: string, createdAt?: Date | null, e
 // All legacy shipment writers converge here; updatedAt is never a version.
 import { TRPCError } from "@trpc/server";
 import { savedPointsSnapshot, pointsStable } from "./shipmentPointsMath";
-import { and, eq, isNull } from "drizzle-orm";
-import { shipments, shipmentStatusEvents, type InsertShipment, type Shipment } from "../../drizzle/schema";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { payments, shipments, shipmentStatusEvents, type InsertShipment, type Shipment } from "../../drizzle/schema";
 import type { ShipmentTx } from "./shipmentCompletion";
 import { validateShipmentStatusSources, persistShipmentNotification } from "./shipmentCompletion";
 import { validateShipmentPublicReason, type ShipmentPublicReasonCode } from "../../shared/shipmentCustomerGuidance";
@@ -139,6 +139,11 @@ export function assertShipmentPatchAllowed(before: Shipment, data: Partial<Inser
 export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): Promise<{ before: Shipment; after: Shipment; statusChanged: boolean }> {
   const [before] = await tx.select().from(shipments).where(eq(shipments.id, id)).for("update");
   if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+  if (Object.keys(data).some(k => ["status","totalCost","breakdownJson","pointsDiscount","pointsUsed","paymentProof","invoiceNumber","invoiceDate","invoiceStatus","paymentSurcharge"].includes(k))) {
+    const { assertNoUnresolvedPaymentRefund } = await import("./paymentRefund");
+    const lockedPayments = await tx.select().from(payments).where(and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,id))).orderBy(asc(payments.id)).for("update");
+    lockedPayments.forEach(assertNoUnresolvedPaymentRefund);
+  }
   assertShipmentPatchAllowed(before, data, options);
   if (!Number.isSafeInteger(before.revision) || before.revision < 1) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   const statusChanged = data.status !== undefined && data.status !== before.status;
@@ -150,13 +155,16 @@ export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Par
   const entries = Object.entries(data).filter(([, v]) => v !== undefined);
   if (!entries.length || entries.every(([k, v]) => v === before[k as keyof Shipment])) return { before, after: before, statusChanged: false };
   if (statusChanged && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(data.status!)) await validateShipmentStatusSources(tx, before);
+  const firstWarehouseDeparture=["PENDING","OCEAN_EXPRESS"].includes(before.status)&&!before.loadingDate&&!before.containerDate&&(data.status==="PROCESSING"||data.loadingDate!=null||data.containerDate!=null);
+  if(firstWarehouseDeparture){const {assertWarehousePickingCompletedTx}=await import("./warehouseCompletion");await assertWarehousePickingCompletedTx(tx,before,options.actorUserId??0);}
   const now = new Date();
   // Only a real SHIPPED→DELIVERED transition records now. No historical backfill and no timestamp overwrite.
   const deliveredAt = statusChanged && data.status === "DELIVERED" && before.deliveredAt === null ? now : before.deliveredAt;
   const [after] = await tx.update(shipments).set({ ...data, revision: before.revision + 1, deliveredAt, updatedAt: now }).where(and(eq(shipments.id, id), eq(shipments.revision, before.revision), ...(before.completedAt === null ? [isNull(shipments.completedAt)] : []))).returning();
   if (!after) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   if (statusChanged) {
-    await tx.insert(shipmentStatusEvents).values({ shipmentId: id, userId: before.userId, previousStatus: before.status, status: after.status, source: options.source ?? "legacy_status_writer", actorUserId: options.actorUserId ?? null, reason: options.reason ?? null, action: "STATUS_CHANGE", shipmentRevision: after.revision, dedupeKey: `status_revision_${after.revision}`, createdAt: now, metadata:publicReasonCode ? {publicReasonCode} : null });
+    const [originalEvent] = await tx.insert(shipmentStatusEvents).values({ shipmentId: id, userId: before.userId, previousStatus: before.status, status: after.status, source: options.source ?? "legacy_status_writer", actorUserId: options.actorUserId ?? null, reason: options.reason ?? null, action: "STATUS_CHANGE", shipmentRevision: after.revision, dedupeKey: `status_revision_${after.revision}`, createdAt: now, metadata:publicReasonCode ? {publicReasonCode} : null }).returning();
+    if(after.status === "CANCELLED"){const {captureOriginalProtectionCancellation}=await import("./transportProtectionOriginalBridge");await captureOriginalProtectionCancellation(tx as Parameters<typeof captureOriginalProtectionCancellation>[0],after,originalEvent.id);}
     await persistShipmentNotification(tx, after, "集運單狀態更新", `${SHIPMENT_STATUS_MESSAGES[after.status as ShipmentLifecycleStatus] ?? after.status}（${after.shipmentNo ?? after.id}）`, `status_${after.status.toLowerCase()}`);
   }
   return { before, after, statusChanged };

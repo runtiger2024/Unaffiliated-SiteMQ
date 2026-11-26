@@ -34,6 +34,7 @@ import {
   Package,
   Truck,
   Wallet,
+  PiggyBank,
   Users,
   Settings,
   Newspaper,
@@ -76,16 +77,25 @@ const menuItems = [
   { icon: Puzzle, label: "附加服務項目", path: "/admin/service-items", perm: "shipments" },
   { icon: Users, label: "用戶管理", path: "/admin/users", perm: "users" },
   { icon: Wallet, label: "錢包管理", path: "/admin/wallet", perm: "wallet" },
+  { icon: PiggyBank, label: "代理訂閱方案與審核", path: "/admin/agent-subscriptions", perm: "settings" },
+  { icon: PiggyBank, label: "代理回饋與提領管理", path: "/admin/agent-rewards", perm: "settings" },
+  { icon: ShieldCheck, label: "私有身分／銀行／稅務", path: "/admin/private-verification", perm: "settings" },
+  { icon: Gift, label: "邀請有禮活動", path: "/admin/invite-campaigns", perm: "settings" },
+  { icon: Warehouse, label: "開箱驗貨與海快報價", path: "/admin/warehouse-operations", perm: "shipments" },
+  { icon: ShieldCheck, label: "運輸保障候選（未開放）", path: "/admin/transport-protection-candidate", perm: "settings" },
+  { icon: ShieldCheck, label: "運輸保障草案", path: "/admin/transport-protection", perm: "settings" },
   { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
   { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
   { icon: ShoppingBag, label: "商城商品與開關", path: "/admin/mall/products", perm: "mall_products" },
   { icon: ClipboardList, label: "商城訂單與核款", path: "/admin/mall/orders", perm: "mall_orders" },
-  { icon: Warehouse, label: "倉庫管理／新增倉庫", path: "/admin/warehouses", perm: "warehouses" },
+  { icon: Warehouse, label: "倉庫資料", path: "/admin/warehouses", perm: "warehouses" },
   { icon: DollarSign, label: "費率管理", path: "/admin/rates", perm: "rates" },
   { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed", perm: "unclaimed" },
   { icon: ClipboardList, label: "活動日誌", path: "/admin/logs", perm: "logs" },
   { icon: MessageCircle, label: "LINE 管理", path: "/admin/line-settings", perm: "line_settings" },
   { icon: Receipt, label: "發票管理", path: "/admin/invoices", perm: "invoices" },
+  { icon: CreditCard, label: "退款審核與原結果核對", path: "/admin/payment-refund-completion", perm: "payments" },
+  { icon: ShieldCheck, label: "保障獨立服務與人工對帳（未開放）", path: "/admin/transport-protection-operations", perm: "settings" },
   { icon: CreditCard, label: "付款管理", path: "/admin/payments", perm: "payments" },
   { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers", perm: "transfers" },
   { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
@@ -93,10 +103,12 @@ const menuItems = [
   { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
-  { icon: ScanLine, label: "掃碼入庫", path: "/admin/warehouse-scan", perm: "warehouse_scan" },
-  { icon: Search, label: "包裹查找", path: "/admin/warehouse-find", perm: "warehouse_find" },
+  { icon: ScanLine, label: "到貨入庫", path: "/admin/warehouse-scan", perm: "warehouse_scan" },
+  { icon: Search, label: "倉庫查件", path: "/admin/warehouse-find", perm: "warehouse_find" },
   { icon: Link2, label: "商品連結一覽", path: "/admin/product-links", perm: "packages" },
 ];
+
+const strictAdminPaths = new Set(["/admin/payment-refund-completion", "/admin/transport-protection-operations", "/admin/agent-subscriptions", "/admin/agent-rewards", "/admin/private-verification", "/admin/invite-campaigns", "/admin/transport-protection", "/admin/transport-protection-candidate"]);
 
 export default function AdminDashboardLayout({
   children,
@@ -179,6 +191,7 @@ function AdminDashboardContent({
     // super_admin sees all items
     if (permissions && permissions.includes('super_admin')) {
       return menuItems.filter(item =>
+        (!strictAdminPaths.has(item.path) || user?.role === "admin") &&
         (item.path !== '/admin/furniture' || furnitureEnabled)
       );
     }
@@ -186,10 +199,10 @@ function AdminDashboardContent({
     if (!permissions || permissions.length === 0) return [];
     // Role-based: show only permitted items
     return menuItems.filter(item =>
-      hasPermission(permissions, item.perm as PermissionModule) &&
+      (strictAdminPaths.has(item.path) ? user?.role === "admin" : hasPermission(permissions, item.perm as PermissionModule)) &&
       (item.path !== '/admin/furniture' || furnitureEnabled)
     );
-  }, [permissions, permLoading, furnitureEnabled]);
+  }, [permissions, permLoading, furnitureEnabled, user?.role]);
   // Fetch badge counts for sidebar red dots
   const { data: badgeCounts } = trpc.admin.badgeCounts.useQuery(undefined, {
     refetchInterval: 30000, // Refresh every 30 seconds

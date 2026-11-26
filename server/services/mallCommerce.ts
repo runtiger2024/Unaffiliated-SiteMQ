@@ -30,6 +30,8 @@ import {
   paymentExpiry,
   skuCombinationKey,
   quantitySchema,
+  centsToTwd,
+  twdToCents,
 } from "../../shared/mall";
 import { assertRevision, publicWarehouse } from "../../shared/warehouse";
 import {
@@ -53,6 +55,7 @@ import { cartOperationIdentity, cartOperationHash, lockCartOperationReceipt, sav
 import { V414NewOperationGuardRejected, V414OperationRejectedBeforeWrite } from "./v414OperationRejection";
 import type { MallCartOperationIdentity } from "../../shared/mall";
 import type { V414RejectionCode } from "../../shared/v414OperationRejection";
+import { mallCampaignOnOriginalTx,campaignPriceSnapshot,assertCampaignSplit,creditCheckoutPrice,reserveMallCampaign,debitMallCampaignCredit } from "./mallCampaignBridge";
 function rejectNewCart(identity: MallCartOperationIdentity | null, code: V414RejectionCode, message: string, legacyCode: "BAD_REQUEST" | "NOT_FOUND" | "CONFLICT" | "FORBIDDEN" = "BAD_REQUEST"): never {
   if (identity) throw new V414NewOperationGuardRejected(identity, code, message);
   return fail(message, legacyCode);
@@ -416,7 +419,8 @@ export async function checkout(
   const data = mallInputs.checkout.parse(input);
   const normalizedInvoice = guard(() => normalizeMallInvoice(data.invoice));
   const legacyHash = checkoutHash({ ...data, recipient: data.recipient ?? null, invoice: normalizedInvoice });
-  const hash = data.priceConfirmation ? createHash("sha256").update(JSON.stringify([legacyHash, data.priceConfirmation])).digest("hex") : legacyHash;
+  const specialHash=data.campaign||data.shoppingCreditMoneyCents ? createHash("sha256").update(JSON.stringify([legacyHash,data.campaign??null,data.shoppingCreditMoneyCents??0])).digest("hex"):legacyHash;
+  const hash = data.priceConfirmation ? createHash("sha256").update(JSON.stringify([specialHash, data.priceConfirmation])).digest("hex") : specialHash;
   return withTransaction(async (tx: Tx) => {
     await cartLock(tx, userId);
     await tx.execute(
@@ -506,6 +510,9 @@ export async function checkout(
     const invoice = guard(() => mallInvoiceBuyerSnapshot(normalizedInvoice, memberSnapshot, data.invoice.buyerName));
     const orderRecipient = lines.some(l => l.deliveryMode === "DIRECT_TW")
       ? guard(() => mallRecipientForDelivery("DIRECT_TW", data.recipient)) : null;
+    assertCampaignSplit(lines,data.campaign);
+    if(data.shoppingCreditMoneyCents&&(lines.length!==1||lines[0].quantity!==1))fail("購物金須分單一件");
+    return mallCampaignOnOriginalTx(tx,!!data.campaign||!!data.shoppingCreditMoneyCents,!!data.shoppingCreditMoneyCents,async campaignTx=>{
     const prepared = lines.map(line => {
       const p = lockedProducts.find(p => p.id === line.productId),
         s = lockedSkus.find(s => s.id === line.skuId);
@@ -514,13 +521,15 @@ export async function checkout(
       const warehouse = lockedWarehouses.find(w => w.id === p.warehouseId)!;
       const pricing = skuPricing(s, promotions, created);
       const chosenPricing = line.deliveryMode === "WAREHOUSE" ? pricing.warehousePricing : pricing.directPricing;
-      const price = chosenPricing.effectivePrice;
+      const campaign=data.campaign&&campaignTx?campaignPriceSnapshot(campaignTx.state,data.campaign,s.id,created):null;
+      const grossPrice=campaign?centsToTwd(campaign.priceMoneyCents):chosenPricing.effectivePrice;
+      const price=creditCheckoutPrice(grossPrice,data.shoppingCreditMoneyCents,line.quantity);
       return {
         line,
         p,
         s,
         warehouse,
-        price,
+        price, campaign,grossPrice,shoppingCreditMoneyCents:data.shoppingCreditMoneyCents??0,
         ...pricing,
         chosenPricing,
         recipient: guard(() => mallRecipientForDelivery(line.deliveryMode, orderRecipient)),
@@ -530,7 +539,7 @@ export async function checkout(
     // Verify the signed member/cart/quantity/delivery/dual-price/revision digest BEFORE any reservation/order/counter write.
     const pricingTokenHash = assertPriceConfirmation(userId, prepared.map(r => ({ cartItemId: r.line.id,
       skuId: r.s.id, quantity: r.line.quantity, deliveryMode: r.line.deliveryMode,
-      warehousePricing: r.warehousePricing, directPricing: r.directPricing })), data.priceConfirmation?.token, created);
+      warehousePricing: r.warehousePricing, directPricing: r.directPricing,campaign:r.campaign,shoppingCreditMoneyCents:r.shoppingCreditMoneyCents })), data.priceConfirmation?.token, created);
     // Aggregate both delivery lines before saving a SKU once, preventing under-reservation.
     for (const sku of lockedSkus) {
       let inventory = {
@@ -569,6 +578,8 @@ export async function checkout(
         updatedAt: created,
       })
       .returning());
+    if(campaignTx&&prepared[0].campaign)await reserveMallCampaign(tx,campaignTx,{id:order.id,userId,createdAt:created},{skuId:prepared[0].s.id,quantity:prepared[0].line.quantity,deliveryMode:prepared[0].line.deliveryMode},prepared[0].campaign);
+    if(campaignTx&&data.shoppingCreditMoneyCents)await debitMallCampaignCredit(tx,campaignTx,userId,order.id,data.shoppingCreditMoneyCents,data.idempotencyKey,created);
     const grouped = new Map<string, number>();
     for (const r of prepared) {
       const key = fulfillmentGroupKey({
@@ -601,6 +612,7 @@ export async function checkout(
         grouped.set(key, g.id);
       }
       const snapshot: MallOrderItemSnapshot = {
+        ...(r.campaign||r.shoppingCreditMoneyCents?{campaign:r.campaign,grossUnitPrice:r.grossPrice,shoppingCreditMoneyCents:r.shoppingCreditMoneyCents}:{}),
         productName: r.p.name,
         skuCode: r.s.skuCode,
         color: r.s.color,
@@ -657,5 +669,6 @@ export async function checkout(
       amount: order.amount,
       currency: order.currency,
     };
+    });
   });
 }

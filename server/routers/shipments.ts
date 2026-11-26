@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { pointsPreviewSchema, pointsSaveSchema, pointsReadbackSchema } from "../../shared/shipmentPoints";
-import { previewShipmentPoints, saveShipmentPoints, readShipmentPoints, readAvailablePoints, readPointsSettings } from "../services/shipmentPoints";
+import { previewShipmentPoints, saveShipmentPoints, readShipmentPoints, readAvailablePoints, readPointsSettings, agentRewardPointsPreviewSchema, agentRewardPointsSaveSchema, agentRewardPointsReadbackSchema, previewShipmentAgentRewardPoints, saveShipmentAgentRewardPoints, readShipmentAgentRewardPoints } from "../services/shipmentPoints";
+import { makeShipmentRewardSplit } from "../services/agentRewardBusinessBridge";
 import { billingSelectionState } from "../../shared/billingModeConflict";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../_core/trpc";
@@ -47,7 +48,8 @@ import { submitSeaExpressProof, assertLegacyShipmentRetryAllowed } from "../serv
 
 import { proofKeySchema, proofConditions } from "../../shared/paymentProof";
 import { writeShipmentProof, shipmentProofReview } from "../services/shipmentPaymentProof";
-
+import { originalInspectionSelection, originalInspectionSnapshot, appendOriginalInspectionService, saveOriginalInspection } from "../services/completeStageInspection";
+import { originalRemoteSnapshot } from "../services/completeStageRemote";
 // Generate unique trade number for ECPay
 function generateTradeNo() {
   const now = new Date();
@@ -249,6 +251,8 @@ function calculateShipmentCost(
     });
   }
   breakdown.finalTotal = totalCost;
+  // Exact source decomposition only; ambiguous aggregate rounding is null, not guessed.
+  breakdown.agentRewardFinancialSplit = makeShipmentRewardSplit({mainBeforeDiscount:finalBaseCost,excludedBeforeDiscount:remoteFee+totalOverweightSurcharge+totalOversizedSurcharge,discountRate,totalCost,additionalServicesCost});
 
   return {
     totalCost,
@@ -266,6 +270,9 @@ export const shipmentsRouter = router({
   pointsPreview: protectedProcedure.input(pointsPreviewSchema).mutation(({ctx,input}) => previewShipmentPoints(input,ctx.user.id)),
   savePoints: protectedProcedure.input(pointsSaveSchema).mutation(({ctx,input}) => saveShipmentPoints(input,ctx.user.id)),
   pointsReadback: protectedProcedure.input(pointsReadbackSchema).query(({ctx,input}) => readShipmentPoints(input,ctx.user.id)),
+  agentRewardPointsPreview: protectedProcedure.input(agentRewardPointsPreviewSchema).mutation(({ctx,input})=>previewShipmentAgentRewardPoints(input,ctx.user.id)),
+  saveAgentRewardPoints: protectedProcedure.input(agentRewardPointsSaveSchema).mutation(({ctx,input})=>saveShipmentAgentRewardPoints(input,ctx.user.id)),
+  agentRewardPointsReadback: protectedProcedure.input(agentRewardPointsReadbackSchema).query(({ctx,input})=>readShipmentAgentRewardPoints(input,ctx.user.id)),
   confirmComplete: protectedProcedure.input(shipmentCompletionInputSchema)
     .mutation(({ ctx, input }) => confirmShipmentComplete(input, { id: ctx.user.id, role: "MEMBER" })),
   completionInfo: protectedProcedure.input(z.object({ shipmentId: z.number().int().positive() }).strict())
@@ -365,6 +372,7 @@ export const shipmentsRouter = router({
       deliveryLocationRate: z.number().min(0).default(0),
       deliveryLocationName: z.string().optional(),
       selectedServiceIds: z.array(z.string()).optional(),
+      inspectionSelection: originalInspectionSelection,
     }))
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.packageIds);
@@ -409,6 +417,8 @@ export const shipmentsRouter = router({
           .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
       }
 
+      const inspectionSnapshot = await originalInspectionSnapshot(await database(), input.inspectionSelection, validPkgs.map(p => p.id), ctx.user.id);
+      additionalServiceItems = appendOriginalInspectionService(additionalServiceItems, inspectionSnapshot);
       const result = calculateShipmentCost(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
 
       // 讀取線上支付手續費設定
@@ -435,6 +445,7 @@ export const shipmentsRouter = router({
         ecpayFeeRate: ecpayFeeRatePreview,
         newebpayFeeRate: newebpayFeeRatePreview,
         sinopacFeeRate: sinopacFeeRatePreview,
+        inspectionSnapshot,
       };
     }),
 
@@ -460,13 +471,16 @@ export const shipmentsRouter = router({
         packageIds: z.array(z.number()).min(1),
         warehouseId: warehouseIdSchema.optional(),
         usePoints: z.number().min(0).default(0),
+        inspectionSelection: originalInspectionSelection,
+        protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
         disclaimerAgreed: z.boolean().refine(v => v === true, { message: "請同意免責聲明才能建立集運單" }),
         appRequestKey: z.string().min(8).max(128).optional(),
         origin: z.string().optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, expectedRemoteRevision, remoteSelection, ...shipmentData } = input;
+      if(input.protectionSelectionId)throw new TRPCError({code:"PRECONDITION_FAILED",message:"保障候選未批准收費；請先核定原主運費，未選用不影響原集運"});
+      const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, inspectionSelection, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, expectedRemoteRevision, remoteSelection, ...shipmentData } = input;
       if (usePoints > 0) throw new TRPCError({code:"PRECONDITION_FAILED",message:"請先建立並核定費用，再使用已核價積分選點流程"});
       let companyInvoice: { taxId: string; invoiceTitle: string };
       try {
@@ -527,6 +541,8 @@ export const shipmentsRouter = router({
           .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
       }
 
+      const inspectionSnapshot = await originalInspectionSnapshot(await database(), inspectionSelection, validPkgs.map(p => p.id), userId);
+      additionalServiceItems = appendOriginalInspectionService(additionalServiceItems, inspectionSnapshot);
       const calcResult = calculateShipmentCost(
         validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems,
       );
@@ -535,7 +551,7 @@ export const shipmentsRouter = router({
       // Keep a payable-null draft; no wallet/points debit, provider or payment/invoice record.
       if (calcResult.totalCost === null) {
         if (paymentMethod !== "TRANSFER" || usePoints > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${SEA_PACKING_REQUIRED_NOTICE} 請選擇銀行轉帳建立待核對單，核對前不可使用錢包、積分或線上付款。` });
-        const seaContext = createSeaSettlementContext(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
+        const seaContext = createSeaSettlementContext(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems.filter(s => s.id !== "warehouse-inspection"));
         if (!seaContext) throw new TRPCError({ code: "CONFLICT", message: "海快分類已變動，請重新選擇。" });
         const reservation = await reserveNextShipmentNumber();
         const draftResult = await withTransaction(async (_tx: WarehouseDb) => {
@@ -545,6 +561,8 @@ export const shipmentsRouter = router({
           const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
           assertPackagesHaveCustomsEvidence(lockedPackages);
           assertSeaSourcesUnchanged(seaContext, lockedPackages);
+          const lockedInspection = await originalInspectionSnapshot(_tx, inspectionSelection, lockedPackages.map(p => p.id), userId);
+          if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
           const warehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
           const warehouseSnapshot = warehouse ? publicWarehouse(warehouse) : null;
           const [draft] = await _tx.insert(shipmentTable).values({
@@ -554,12 +572,13 @@ export const shipmentsRouter = router({
             status: "PENDING_PAYMENT", paymentMethod: "TRANSFER", paymentProof: null,
             totalCost: null, totalWeight: null, totalCbm: null, totalCai: null, packageCount: lockedPackages.length,
             pointsUsed: "0", pointsDiscount: "0", paymentSurcharge: "0",
-            breakdownJson: { ...calcResult.breakdown, warehouseSnapshot }, disclaimerAgreedAt: new Date(),
+            breakdownJson: { ...pendingSeaSettlement(seaContext).breakdown, warehouseSnapshot, remoteDeliverySnapshot:originalRemoteSnapshot(remoteDelivery,null,null), ...(lockedInspection ? {inspectionSnapshot:lockedInspection} : {}) }, disclaimerAgreedAt: new Date(),
           }).returning({ id: shipmentTable.id });
           const manifest = buildShipmentBoxManifest(reservation.shipmentNo, lockedPackages);
           await _tx.insert(shipmentBoxTable).values(manifest.map(box => ({ ...box, shipmentId: draft.id })));
           await _tx.insert(shipmentEventTable).values({ shipmentId: draft.id, userId, previousStatus: null, status: "PENDING_PAYMENT", source: "sea_packing_required", actorUserId: userId, metadata: { measurementStatus: "packing_required", warehouseSnapshot, ...(input.appRequestKey ? {createRequestHash} : {}) } });
           for (const pkg of lockedPackages) await _tx.update(packageTable).set({ shipmentId: draft.id, status: "SHIPPED", updatedAt: new Date() }).where(eq(packageTable.id, pkg.id));
+          if (lockedInspection) await saveOriginalInspection(_tx, draft.id, lockedInspection);
           return {id:draft.id};
         });
         if (draftResult.replay) return shipmentCreateReplayResult(draftResult.replay);
@@ -618,6 +637,8 @@ export const shipmentsRouter = router({
         await resolveV402CentralDelivery({ ...input, expectedRemoteRevision: remoteDelivery.configRevision }, _tx);
         const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
         assertPackagesHaveCustomsEvidence(lockedPackages);
+        const lockedInspection = await originalInspectionSnapshot(_tx, inspectionSelection, lockedPackages.map(p => p.id), userId);
+        if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
         // Recheck the locked source rows before any debit/insert; a preflight quote is not authority.
         if (billingSelectionState(lockedPackages, rates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
         if (createSeaSettlementContext(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems)) throw new TRPCError({ code: "CONFLICT", message: "計費資料已更新，請重新預覽後再建立集運。" });
@@ -681,7 +702,7 @@ export const shipmentsRouter = router({
           pointsUsed: String(pointsToDeduct),
           pointsDiscount: String(pointsDiscount),
           paymentSurcharge: String(paymentSurcharge),
-          breakdownJson: { ...calcResult.breakdown, warehouseSnapshot },
+          breakdownJson: { ...calcResult.breakdown, warehouseSnapshot, remoteDeliverySnapshot:originalRemoteSnapshot(remoteDelivery,calcResult.totalCbm,calcResult.breakdown.surcharges.find((r:{name:string;amount:number})=>r.name.startsWith("偏遠地區"))?.amount ?? (remoteDelivery.deliveryLocationRate===0 ? 0 : null)), ...(lockedInspection ? {inspectionSnapshot:lockedInspection} : {}) },
           transactionId: txTransactionId,
           disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
         }).returning({ id: shipmentTable.id });
@@ -700,6 +721,7 @@ export const shipmentsRouter = router({
         for (const pkg of validPkgs) {
           await _tx.update(packageTable).set({ shipmentId: newId, status: "SHIPPED", updatedAt: new Date() }).where(eq(packageTable.id, pkg.id));
         }
+        if (lockedInspection) await saveOriginalInspection(_tx, newId, lockedInspection);
         if (paymentMethod === "TRANSFER" && finalPayable > 0) await _tx.insert(paymentTable).values({merchantTradeNo:`TRANSFER-${shipmentNo}`,userId,relatedType:"shipment",relatedId:newId,amount:String(finalPayable),paymentMethod:"transfer",status:"pending"});
         return { id: newId, transactionId: txTransactionId };
       });

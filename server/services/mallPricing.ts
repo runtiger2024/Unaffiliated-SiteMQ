@@ -99,6 +99,7 @@ export function productStartingPriceSql(mode: DeliveryMode, at: Date) {
 export interface PriceConfirmationLine {
   cartItemId: number; skuId: number; quantity: number; deliveryMode: DeliveryMode;
   warehousePricing: MallPriceDTO; directPricing: MallPriceDTO;
+  campaign?:import("../../shared/mall").MallCampaignPriceSnapshot|null; shoppingCreditMoneyCents?:number;
 }
 const tokenSchema = z.object({ v: z.literal(397), u: z.number().int().positive(), e: z.number().int(),
   h: z.string().regex(/^[a-f0-9]{64}$/), p: z.number().int().nullable() }).strict();
@@ -115,11 +116,12 @@ function identity(price: MallPriceDTO) {
 }
 function priceDigest(lines: readonly PriceConfirmationLine[]): string {
   return createHash("sha256").update(JSON.stringify([...lines].sort((a, b) => a.cartItemId - b.cartItemId)
-    .map(l => [l.cartItemId, l.skuId, l.quantity, l.deliveryMode, identity(l.warehousePricing), identity(l.directPricing)]))).digest("hex");
+    .map(l => [l.cartItemId, l.skuId, l.quantity, l.deliveryMode, identity(l.warehousePricing), identity(l.directPricing), ...(l.campaign || l.shoppingCreditMoneyCents ? [l.campaign??null,l.shoppingCreditMoneyCents??0] : [])]))).digest("hex");
 }
 function activeEnd(lines: readonly PriceConfirmationLine[]): number | null {
   const ends = lines.flatMap(l => [l.warehousePricing, l.directPricing])
     .flatMap(p => p.promotion ? [new Date(p.promotion.endsAt).getTime()] : []);
+  ends.push(...lines.flatMap(l=>l.campaign?[Date.parse(l.campaign.endsAt)]:[]));
   return ends.length ? Math.min(...ends) : null;
 }
 /** Compact signed digest binds all selected lines and BOTH price snapshots without a 100-line token exceeding DTO max length. */
@@ -131,7 +133,7 @@ export function mintPriceConfirmation(userId: number, lines: readonly PriceConfi
 }
 export function assertPriceConfirmation(userId: number, lines: readonly PriceConfirmationLine[], token: string | undefined, at: Date): string | null {
   if (!token) {
-    if (lines.some(l => l.warehousePricing.promotion || l.directPricing.promotion)) fail("PRICE_CONFIRMATION_REQUIRED", "CONFLICT");
+    if (lines.some(l => l.campaign || l.shoppingCreditMoneyCents || l.warehousePricing.promotion || l.directPricing.promotion)) fail("PRICE_CONFIRMATION_REQUIRED", "CONFLICT");
     return null;
   }
   let payload: TokenPayload;
