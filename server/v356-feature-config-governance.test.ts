@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { mergeClientFeatureConfig, parseClientPaymentFeatureFlags } from "./services/clientFeatureFlags";
+import { pointsGate } from "../../app/src/lib/member/points";
+
+const mobileSource = (path: string) => readFileSync(new URL(`../../app/${path}`, import.meta.url), "utf8");
 
 describe("V356：跨平台功能旗標治理", () => {
   it("管理端局部更新功能旗標時，應保留既有付款與費率設定", () => {
@@ -20,21 +22,27 @@ describe("V356：跨平台功能旗標治理", () => {
     expect(parseClientPaymentFeatureFlags({ onlinePaymentsEnabled: true, newebpayEnabled: true })).toMatchObject({ newebpayEnabled: true });
   });
 
-  it("客戶端應在設定讀取失敗時保守隱藏入口，並保護錢包、代採購與社群直接路由", () => {
-    const mobileRoot = resolve(process.cwd(), "../piggy-mobile-full");
-    const provider = readFileSync(resolve(mobileRoot, "src/features/clientFeatureFlags.tsx"), "utf8");
-    const profile = readFileSync(resolve(mobileRoot, "app/profile.tsx"), "utf8");
-    const wallet = readFileSync(resolve(mobileRoot, "app/wallet.tsx"), "utf8");
-    const furniture = readFileSync(resolve(mobileRoot, "app/furniture.tsx"), "utf8");
-    const notes = readFileSync(resolve(mobileRoot, "app/notes.tsx"), "utf8");
-    expect(provider).toContain("SAFE_CLIENT_FEATURE_FLAGS");
-    expect(provider).toContain("walletEnabled: false");
-    expect(provider).toContain("ClientFeatureGate");
-    expect(profile).toContain("features.walletEnabled ? <QuickLink label=\"我的錢包\"");
-    expect(profile).toContain("features.furnitureEnabled ? <QuickLink label=\"傢俱代採購\"");
-    expect(profile).toContain("features.communityEnabled ? <QuickLink label=\"我的筆記與社群\"");
-    expect(wallet).toContain('ClientFeatureGate feature="walletEnabled"');
-    expect(furniture).toContain('ClientFeatureGate feature="furnitureEnabled"');
-    expect(notes).toContain('ClientFeatureGate feature="communityEnabled"');
+  it("設定失敗時隱藏新服務並保護積分使用、代採購與社群直接路由，不恢復現金錢包", () => {
+    // The user replaced the old native cash-wallet screen with the public points-only centre.
+    // Its constant navigation label is not permission to mount points IO or enable cash payments.
+    const profile = mobileSource("app/profile.tsx");
+    const wallet = mobileSource("app/wallet.tsx");
+    const furniture = mobileSource("app/furniture.tsx");
+    const notes = mobileSource("app/notes.tsx");
+    expect(pointsGate(null)).toBe(false);
+    expect(pointsGate({ walletEnabled: true })).toBe(false);
+    expect(pointsGate({ pointsEnabled: "true", walletEnabled: true })).toBe(false);
+    expect(pointsGate({ pointsEnabled: false, walletEnabled: true })).toBe(false);
+    expect(pointsGate({ pointsEnabled: true, walletEnabled: false })).toBe(true);
+    expect(profile).toContain("['積分中心','/wallet']");
+    expect(profile).not.toContain('label="我的錢包"');
+    expect(profile).toContain("readNewClientFeatures(flags.error || flags.loading ? null : flags.value)");
+    expect(profile).toContain("!flags.error && !flags.loading && flags.value?.pointsEnabled === true");
+    expect(profile).toContain("!flags.error && flags.value?.furnitureEnabled === true");
+    expect(profile).toContain("!flags.error && flags.value?.communityEnabled === true");
+    expect(wallet).toContain("if (scope && !flags.error && pointsGate(flags.value)) return <EnabledPointsCenter");
+    expect(wallet).toContain("title=\"積分服務待確認\"");
+    expect(furniture).toContain("if (scope && !flags.error && flags.value?.furnitureEnabled === true) return <EnabledFurniture");
+    expect(notes).toContain("if (scope && !flags.error && flags.value?.communityEnabled === true) return <EnabledNotes");
   });
 });

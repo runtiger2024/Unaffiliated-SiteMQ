@@ -71,6 +71,8 @@ export function createMemoryAgentRewardsStore() {
             validateRewardSource(s);
             const idx = d.sources.findIndex(x => x.id === s.id);
             if (idx < 0) {
+              if (s.eligibility !== "ELIGIBLE_COMMISSION" || !s.referralBindingEvidence)
+                throw new Error("SYNTHETIC_TRUSTED_REFERRAL_REQUIRED");
               if (
                 d.sources.some(
                   x =>

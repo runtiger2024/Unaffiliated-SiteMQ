@@ -46,6 +46,22 @@ describe('04 quote LINE dispatcher (mock transport only, no LINE send)',()=>{
  it('409 accepted retry header is receipt, 429 definitive throttle retryable',async()=>{for(const [status,headers,state] of [[409,{'x-line-accepted-request-id':'synthetic'},'ACCEPTED'],[429,{},'RETRYABLE_REJECTION']] as const){const request=vi.fn(async()=>new Response(null,{status,headers}));expect((await sendWarehouseQuoteLine({credential:'synthetic',lineUserId:'test',message:'test',actionUrl:'https://synthetic.invalid',retryKey:'synthetic'},request as any)).state).toBe(state);}});
 });
 describe('04 single runtime and policy readiness',()=>{
- it('default is shared within runtime, source proof/objects/scheduler unconfigured and no network',()=>{const fetch=vi.spyOn(globalThis,'fetch');const r=createCompleteStageRuntime();expect(r.objects).toBe(r.privateRuntime.objects);expect(r.sourceProofProvider).toBe(r.privateRuntime.sourceProofProvider);expect(r.objects.readiness()).toContain('PRIVATE_BUCKET_POLICY_NOT_VERIFIED');expect(r.sourceProofProvider.readiness()).toContain('TRUSTED_IDENTITY_PROVIDER_NOT_CONFIGURED');expect(r.cleanup.readiness()).not.toEqual([]);expect(fetch).not.toHaveBeenCalled();fetch.mockRestore();});
+ it('default is shared within runtime, source proof/objects/scheduler unconfigured and no network',async()=>{
+  const fetch=vi.spyOn(globalThis,'fetch');
+  try{
+   const r=createCompleteStageRuntime();
+   expect(r.objects).toBe(r.privateRuntime.objects);expect(r.sourceProofProvider).toBe(r.privateRuntime.sourceProofProvider);
+   // The complete-stage default is explicit same-account Cloudinary, not an S3 fallback.
+   expect(r.objects.providerName).toBe('CLOUDINARY_AUTHENTICATED_RAW');
+   expect(r.objects.configurationReadiness!()).toEqual(['PRIVATE_CLOUDINARY_SAME_ACCOUNT_NOT_CONFIRMED']);
+   expect(r.objects.readiness()).toEqual(['PRIVATE_CLOUDINARY_SAME_ACCOUNT_NOT_CONFIRMED','PRIVATE_CLOUDINARY_POLICY_NOT_VERIFIED']);
+   expect(r.privateRuntime.crypto.readiness()).not.toEqual([]);
+   expect(r.sourceProofProvider.readiness()).toContain('TRUSTED_IDENTITY_PROVIDER_NOT_CONFIGURED');expect(r.cleanup.readiness()).not.toEqual([]);
+   // Missing trusted configuration stays a reported blocker, with no constructor throw or provider IO.
+   await expect(r.objects.assertPrivate()).rejects.toMatchObject({code:'PRECONDITION_FAILED'});
+   expect(r.objects.readiness()).toEqual(['PRIVATE_CLOUDINARY_SAME_ACCOUNT_NOT_CONFIRMED','PRIVATE_CLOUDINARY_POLICY_NOT_VERIFIED']);
+   expect(fetch).not.toHaveBeenCalled();
+  }finally{fetch.mockRestore();}
+ });
  it('approved booleans plus credentials are not network verified readiness',()=>{const a=createPrivateS3Adapter(syntheticPrivateS3Fixture('synthetic-private').config,vi.fn() as any);expect(a.configurationReadiness!()).toEqual([]);expect(a.readiness()).toEqual(['PRIVATE_BUCKET_POLICY_NOT_VERIFIED']);});
 });

@@ -1,3 +1,5 @@
+import { trustedV414OperationRejection } from "./services/v414OperationRejection";
+import * as rewardMath from "./services/referralRewardPoints";
 import { tutorialServiceForDb } from './v403-web-compat-test-helper';
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -24,8 +26,8 @@ function fixture() {
   const database = { select: () => chain, update: vi.fn(() => ({ set: () => ({ where: async () => undefined }) })) };
   const db: any = { getDb: vi.fn(async () => state.available ? database : null), getUserById: vi.fn(async () => state.user), getSettingByKey: vi.fn(async () => ({ value: { enableReferral: true, referrerPoints: 100, refereePoints: 50 } })), getReferralRewardSummary: vi.fn(async () => ({ totalRewards: state.rewards.length, totalPoints: 0 })), listReferralRewards: vi.fn(async () => state.rewards), getUsersByIds: vi.fn(async () => []), getUserReferrerInfo: vi.fn(async () => state.user.referrerId ? { id: 9, name: "推薦人", memberNo: "RP009" } : null), getReferredByUser: vi.fn(async () => []), getUserByReferralCode: vi.fn(async () => state.referrer), getUserByOpenId: vi.fn(async () => state.user), upsertUser: vi.fn(async () => { state.registered = true; }), updateUserProfile: vi.fn(async (_id: number, patch: any) => { Object.assign(state.user, patch); }), createReferralReward: forbidden, getOrCreateWallet: forbidden, atomicAddPoints: forbidden, createTransaction: forbidden };
   const rate = { checkRateLimit: () => ({ allowed: true }), getClientIp: () => "OFFLINE" };
-  const trpc = load("server/_core/trpc.ts", { "@shared/const": { UNAUTHED_ERR_MSG: "登入", NOT_ADMIN_ERR_MSG: "權限" }, "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": rate });
-  const common = { zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": trpc, "../db": db, "../../drizzle/schema": schema, "drizzle-orm": orm };
+  const trpc = load("server/_core/trpc.ts", { "@shared/const": { UNAUTHED_ERR_MSG: "登入", NOT_ADMIN_ERR_MSG: "權限" }, "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": rate, "../services/v414OperationRejection": { trustedV414OperationRejection }, "../db": db });
+  const common = { zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": trpc, "../db": db, "../../drizzle/schema": schema, "drizzle-orm": orm, "../services/referralRewardPoints": rewardMath };
   const referral = load("server/routers/referral.ts", common).referralRouter;
   const sdk = { createSessionToken: vi.fn(async () => "OFFLINE_SESSION") };
   const publicImports: Record<string, any> = { ...common, "../services/logisticsTutorial": tutorialServiceForDb(db), "../services/email": {}, "../_core/sdk": { sdk }, "../_core/cookies": { getSessionCookieOptions: () => ({ httpOnly: true }) }, "@shared/const": { COOKIE_NAME: "OFFLINE_COOKIE" }, crypto: {}, bcryptjs: { hash: vi.fn(async () => "OFFLINE_HASH") }, "../_core/rateLimiter": rate, "../_core/env": { ENV: {} }, "../_core/staging": { isStagingMode: false } };

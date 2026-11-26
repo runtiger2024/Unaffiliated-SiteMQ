@@ -33,6 +33,7 @@ import type {ApprovedCompleteStageBootstrap} from "./services/completeStageBoots
 import {paymentRefundCompletionRouter} from "./routers/paymentRefundCompletion";
 import {warehouseCompletionRouter} from "./routers/warehouseCompletion";
 import { warehouseOperationsRouter } from "./routers/warehouseOperations";
+import { transportProtectionServiceRouter } from "./routers/transportProtectionService";
 import { transportProtectionDraftRouter } from "./routers/transportProtectionDraft";
 
 export function createApplicationRouter(runtime=completeStageRuntime) { return router({
@@ -41,6 +42,7 @@ export function createApplicationRouter(runtime=completeStageRuntime) { return r
   warehouseCompletion:warehouseCompletionRouter,
 
   transportProtectionDraft: transportProtectionDraftRouter,
+  transportProtectionService: transportProtectionServiceRouter,
   onboarding: onboardingRouter,
   operationResults: operationResultsRouter,
 

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import * as D from "../../shared/agentRewards";
 import type { AgentPeriod } from "../../shared/agentSubscription";
 import { agentPeriodState } from "./agentSubscriptionRules";
+import { qualifiedReferralPayment } from "./rewardReferralEligibility";
 export interface RewardPreference {
   ownerId: number;
   optedIn: boolean;
@@ -15,7 +16,7 @@ export interface RewardStoredReceipt {
 }
 export interface AgentRewardsTransaction {
   authenticate(actor: D.RewardActor): Promise<void>;
-  stage(): Promise<D.RewardStage>;
+  stage(): Promise<D.RewardStage & { masterEnabled?: boolean; withdrawalEnabled?: boolean; leaderboardEntryEnabled?: boolean; subscriptionReady?: boolean }>;
   schemaReady(): Promise<boolean>;
   config(): Promise<D.RewardConfig>;
   saveConfig(config: D.RewardConfig): Promise<void>;
@@ -253,12 +254,17 @@ export function createAgentRewardsService(
   }
   async function ready(
     tx: AgentRewardsTransaction,
-    writes = false
+    purpose: "READ" | "MAINTENANCE" | "NEW" = "READ",
+    kind?: D.RewardOperationKind
   ): Promise<boolean> {
     const stage = await tx.stage();
     const schema = stage.schemaVersion === 1 && (await tx.schemaReady());
-    if (writes && (!schema || !stage.enabled || !stage.financialApproved))
+    if (purpose !== "READ" && (!schema || !stage.enabled || !stage.financialApproved))
       error("金融stage或資料結構尚未核准");
+    if (purpose === "NEW" && (stage.masterEnabled !== true || stage.subscriptionReady !== true ||
+      (kind === "WITHDRAW" && stage.withdrawalEnabled !== true) ||
+      (kind === "PREFERENCE" && stage.leaderboardEntryEnabled !== true)))
+      error("星星老闆主開關或此新操作入口尚未開放；原案件及來源維護保留");
     return schema;
   }
   async function mutate<T>(
@@ -272,7 +278,7 @@ export function createAgentRewardsService(
     return read(
       a,
       async tx => {
-        if (!draftConfig) await ready(tx, true);
+        if (!draftConfig && !(await ready(tx))) error("金融stage或資料結構尚未核准");
         const h = hash(input),
           old = await tx.receipt(a, kind, input.operationKey);
         if (old) {
@@ -283,6 +289,10 @@ export function createAgentRewardsService(
             result: old.result as T,
           };
         }
+        // Replay never writes. Only genuinely new intake/earning/spending is stopped by the UI
+        // master; accepted release/refund/review/bank cases retain every original safety gate.
+        if (!draftConfig) await ready(tx,
+          ["PAYMENT", "CONSUME", "WITHDRAW", "PREFERENCE"].includes(kind) ? "NEW" : "MAINTENANCE", kind);
         const result = await work(tx);
         await tx.saveReceipt(a, kind, input.operationKey, { hash: h, result });
         return { state: "CONFIRMED", operationKey: input.operationKey, result };
@@ -398,6 +408,9 @@ export function createAgentRewardsService(
         const b = balances(originalSources),
           p = agentPeriodState(await tx.periods(a.id), checkedAt).activePeriod;
         const blockers: string[] = [];
+        if (stage.masterEnabled !== true) blockers.push("SUBSCRIPTIONS_DISABLED");
+        if (stage.withdrawalEnabled !== true) blockers.push("WITHDRAWAL_ENTRY_DISABLED");
+        if (stage.subscriptionReady !== true) blockers.push("SUBSCRIPTION_STAGE_NOT_APPROVED");
         if (!stage.enabled || !stage.financialApproved)
           blockers.push("FINANCIAL_STAGE_NOT_APPROVED");
         if (!p) blockers.push("NOT_ACTIVE_AGENT");
@@ -478,9 +491,10 @@ export function createAgentRewardsService(
             return existing;
           }
           const periods = await tx.periods(r.ownerId);
-          const period = e.subscriptionEvidenceReliable
-            ? agentPeriodState(periods, e.occurredAt).activePeriod
-            : null;
+          const qualification = qualifiedReferralPayment(e, periods, config.policyStartsAt);
+          if (!qualification)
+            error("僅星星老闆有效期間內推薦的新用戶及核定主運費可產生新回饋；缺原推薦資格證據不可補發");
+          const period = qualification.period;
           const qty = points(
             e.paidMainShippingMoneyCents,
             config.commissionBps,
@@ -497,7 +511,8 @@ export function createAgentRewardsService(
             paymentEventId: e.eventId,
             earnedAt: e.occurredAt,
             eligiblePeriod: period,
-            eligibility: period ? "ELIGIBLE_COMMISSION" : "CONSUME_ONLY",
+            eligibility: "ELIGIBLE_COMMISSION",
+            referralBindingEvidence: qualification.binding,
             policyRevision: config.revision,
             commissionBps: config.commissionBps,
             pointValueMoneyCents: config.pointValueMoneyCents,
@@ -1080,7 +1095,8 @@ export function createAgentRewardsService(
             myRank: null,
             nextCursor: null,
           };
-        if (!(await tx.config()).leaderboardEnabled)
+        const stage = await tx.stage();
+        if (stage.masterEnabled !== true || stage.leaderboardEntryEnabled !== true || !(await tx.config()).leaderboardEnabled)
           return {
             ...base,
             state: "DISABLED",

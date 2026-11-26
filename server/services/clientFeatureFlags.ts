@@ -1,6 +1,7 @@
 import { getSettingByKey } from "../db";
+import { DEFAULT_NEW_CLIENT_FEATURES, readNewClientFeatures, type NewClientFeatureFlags } from "../../shared/newClientFeatures";
 
-export type ClientFeatureFlags = {
+export type ClientFeatureFlags = Partial<NewClientFeatureFlags> & {
   pointsEnabled?: boolean;
   walletEnabled: boolean;
   furnitureEnabled: boolean;
@@ -15,6 +16,7 @@ export type ClientPaymentFeatureFlags = {
 };
 
 export const DEFAULT_CLIENT_FEATURE_FLAGS: ClientFeatureFlags = {
+  ...DEFAULT_NEW_CLIENT_FEATURES,
   pointsEnabled: false,
   walletEnabled: true,
   furnitureEnabled: true,
@@ -44,6 +46,7 @@ export function mergeClientFeatureConfig(existing: unknown, patch: unknown): Fea
 export function parseClientFeatureFlags(raw: unknown): ClientFeatureFlags {
   const config = unwrapFeatureConfig(raw);
   return {
+    ...readNewClientFeatures(config),
     // 付款服務涉及帳務與外部金流；沒有明確開啟時一律不向會員展示。
     pointsEnabled: config.pointsEnabled === true && config.transferEnabled === true,
     walletEnabled: config.walletEnabled === true,

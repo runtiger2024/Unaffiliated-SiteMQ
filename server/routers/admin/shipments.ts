@@ -29,8 +29,6 @@ import {
   createTransaction,
   createNotification,
   createActivityLog,
-  createReferralReward,
-  getReferralShipmentRewardPointsTotal,
   getSettingByKey,
   updatePackage,
   listShipmentBoxes,
@@ -65,7 +63,6 @@ import { approveShipmentProof } from "../../services/shipmentProofApproval";
 import { listAdminShipments } from "../../services/adminShipmentWaiting";
 import { shipmentPublicReasonCodes } from "../../../shared/shipmentCustomerGuidance";
 import { adjustShipmentPriceLocked, assertPriceSurvivesReal } from "../../services/v414ShipmentPriceAdjustment";
-import { referralRewardConfig, configuredMonthlyRewardCap, newReferralRewardPoints } from "../../services/referralRewardPoints";
 
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
@@ -273,76 +270,9 @@ export const shipmentsRouter = router({
         }
       }
 
-      // Referral reward when DELIVERED
-      if (input.status === "DELIVERED" && shipment && write.statusChanged) {
-        try {
-          const shipmentUser = await getUserById(shipment.userId);
-          if (shipmentUser?.referrerId) {
-            const memberConfigSetting = await getSettingByKey("member_config");
-            const memberConfig = referralRewardConfig(memberConfigSetting?.value);
-            // Reward failure/disabled settings never block the committed delivery.
-            const pointsPerShipment = memberConfig.enableReferral === true
-              ? newReferralRewardPoints(memberConfig.pointsPerShipment)
-              : 0;
-            if (pointsPerShipment > 0) {
-              const referrer = await getUserById(shipmentUser.referrerId);
-              if (referrer) {
-                const monthlyCap = configuredMonthlyRewardCap(memberConfig.monthlyMaxPoints);
-                let canGiveReward = true;
-                if (monthlyCap.enabled) {
-                  const thisMonth = new Date();
-                  const monthStart = new Date(thisMonth.getFullYear(), thisMonth.getMonth(), 1);
-                  const totalThisMonth = await getReferralShipmentRewardPointsTotal(
-                    referrer.id,
-                    shipmentUser.id,
-                    monthStart
-                  );
-                  if (totalThisMonth >= monthlyCap.points) canGiveReward = false;
-                }
-                if (canGiveReward) {
-                  await createReferralReward({
-                    referrerId: referrer.id,
-                    referredId: shipmentUser.id,
-                    rewardType: "shipment",
-                    points: String(pointsPerShipment),
-                    status: "credited",
-                  });
-                  const referrerWallet = await getOrCreateWallet(referrer.id);
-                  await atomicAddPoints(referrerWallet.id, String(pointsPerShipment));
-                  await createTransaction({
-                    walletId: referrerWallet.id,
-                    type: "POINTS_EARN",
-                    amount: "0",
-                    pointsChange: pointsPerShipment,
-                    description: `推薦好友集運完成獎勵 (${shipmentUser.name || shipmentUser.memberNo || ""} - ${shipment.shipmentNo})`,
-                    status: "COMPLETED",
-                  });
-                  await createNotification({
-                    userId: referrer.id,
-                    title: "推薦好友集運獎勵",
-                    message: `您推薦的好友 ${shipmentUser.name || ""} 集運單已送達，您獲得 ${pointsPerShipment} 積分獎勵！`,
-                    type: "REWARD",
-                    link: "/dashboard/referral",
-                  });
-                  if (referrer.lineUserId) {
-                    sendLinePush({
-                      lineUserId: referrer.lineUserId,
-                      message: `【推薦好友集運獎勵】\n\n您推薦的好友 ${shipmentUser.name || ""} 集運單已送達！\n\n獎勵積分：+${pointsPerShipment} 點\n\n感謝您的推薦，繼續推薦好友可獲得更多獎勵！`,
-                      event: "status_delivered",
-                      userId: referrer.id,
-                      actionUrl: "/dashboard/referral",
-                    }).catch((err) =>
-                      logger.error("LINE Push", "Referral reward push failed", err)
-                    );
-                  }
-                }
-              }
-            }
-          }
-        } catch (referralErr) {
-          logger.error("Referral", "DELIVERED reward trigger failed", referralErr);
-        }
-      }
+      // Legacy DELIVERED referral wallet grants are permanently disabled. Current referrerId
+      // and delivery time cannot prove a NEW referral within an approved subscription period
+      // or confirmed exact main freight. The trusted reward bridge is the only earning writer.
 
       // A real fee adjustment already includes its authoritative audit inside
       // the monetary transaction. Do not add a fallible duplicate after commit.

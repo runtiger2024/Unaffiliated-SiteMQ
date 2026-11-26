@@ -95,29 +95,60 @@ export function cancellationBlockReason(input: CancellationGuardInput): string |
   return null;
 }
 
-export function buildShipmentTimeline(status: string, createdAt?: Date | null, events: Array<{ previousStatus?: string | null; status: string; createdAt: Date; reason?: string | null; action?: string | null }> = []) {
+type TimelineEvent = { id?: number; previousStatus?: string | null; status: string; createdAt: Date | string | null; reason?: string | null; action?: string | null };
+type TimelineRow = { key: string; label: string; message: string; completed: boolean; active: boolean; occurredAt: Date | null; reason: string | null; action: "STATUS_CHANGE" | "CONFIRM_COMPLETE" };
+export function buildShipmentTimeline(status: string, createdAt?: Date | null, events: TimelineEvent[] = []): TimelineRow[] {
   const byStatus = new Map<string, { createdAt: Date; reason?: string | null }>();
-  for (const event of events) {
-    if (event.action === "CONFIRM_COMPLETE") continue;
+  const instant = (value: unknown) => { const iso = reliableInstant(value); return iso ? new Date(iso) : null; };
+  const ordered = events.map((event, index) => ({ event, index, at: instant(event.createdAt) })).sort((a, b) => {
+    if (a.at && b.at) return a.at.getTime() - b.at.getTime() || a.index - b.index;
+    return a.at ? -1 : b.at ? 1 : a.index - b.index;
+  });
+  for (const { event, at } of ordered) {
+    // Legacy action-less service callers remain compatible; the customer projection below is strict.
+    if (event.action != null && event.action !== "STATUS_CHANGE" || !at) continue;
     if (event.status === "DELIVERED" && byStatus.has("DELIVERED")) continue;
-    if (isShipmentLifecycleStatus(event.status)) byStatus.set(event.status, { createdAt: event.createdAt, reason: event.reason });
+    if (isShipmentLifecycleStatus(event.status)) byStatus.set(event.status, { createdAt: at, reason: event.reason });
   }
-  if (createdAt && status === "PENDING_PAYMENT" && !byStatus.has(status)) byStatus.set(status, { createdAt });
-  return SHIPMENT_STATUS_ORDER.map((key) => {
+  const initialAt = instant(createdAt);
+  if (initialAt && status === "PENDING_PAYMENT" && !byStatus.has(status)) byStatus.set(status, { createdAt: initialAt });
+  const rows: TimelineRow[] = SHIPMENT_STATUS_ORDER.map((key) => {
     const event = byStatus.get(key);
     return {
       key,
       label: SHIPMENT_STATUS_LABELS[key],
       message: SHIPMENT_STATUS_MESSAGES[key],
-      completed: Boolean(event) || SHIPMENT_STATUS_ORDER.indexOf(key) < SHIPMENT_STATUS_ORDER.findIndex(value => value === status),
+      completed: Boolean(event),
       active: key === status,
       occurredAt: event?.createdAt ?? null,
       reason: event?.reason ?? null,
+      action: "STATUS_CHANGE",
     };
   });
+  for (const { event, at, index } of ordered) {
+    if (event.action === "CONFIRM_COMPLETE" && event.status === "DELIVERED") rows.push({
+      key: `CONFIRM_COMPLETE_${event.id ?? index}`, label: "已確認收貨", message: "收貨確認紀錄；不代表物流送達紀錄。",
+      completed: Boolean(at), active: false, occurredAt: at, reason: null, action: "CONFIRM_COMPLETE",
+    });
+  }
+  return rows;
+}
+/** Read-only customer projection. Neither financial actions nor confirmation can mark delivery as recorded. */
+export function buildCustomerShipmentTimeline(status: string, safeEvents: Array<TimelineEvent & { publicReasonCode?: ShipmentPublicReasonCode | null; publicReason?: string | null }> = []) {
+  const events = safeEvents.filter(event => event.action === "STATUS_CHANGE" || event.action === "CONFIRM_COMPLETE" && event.status === "DELIVERED");
+  const rows = [...buildShipmentTimeline(status, null, events),
+    ...(["CANCELLED", "RETURNED"] as const).flatMap(key => {
+      const event = events.filter(event => event.action === "STATUS_CHANGE" && event.status === key).map(event => ({ event, at: reliableInstant(event.createdAt) })).filter(row => row.at).sort((a, b) => a.at!.localeCompare(b.at!)).at(-1);
+      return event ? [{ key, label: SHIPMENT_STATUS_LABELS[key], message: SHIPMENT_STATUS_MESSAGES[key], completed: true, active: status === key, occurredAt: new Date(event.at!), reason: null, action: "STATUS_CHANGE" as const }] : [];
+    })];
+  return rows.map(row => {
+    const event = row.action === "STATUS_CHANGE" ? events.findLast(event => event.action === "STATUS_CHANGE" && event.status === row.key && reliableInstant(event.createdAt) === row.occurredAt?.toISOString()) : undefined;
+    return { ...row, reason: null, publicReasonCode: event?.publicReasonCode ?? null, publicReason: event?.publicReason ?? null };
+  }).sort((a, b) => a.occurredAt && b.occurredAt ? a.occurredAt.getTime() - b.occurredAt.getTime() : a.occurredAt ? -1 : b.occurredAt ? 1 : 0);
 }
 
 // All legacy shipment writers converge here; updatedAt is never a version.
+import { reliableInstant } from "../../shared/shipmentFreshness";
 import { TRPCError } from "@trpc/server";
 import { savedPointsSnapshot, pointsStable } from "./shipmentPointsMath";
 import { and, asc, eq, isNull } from "drizzle-orm";

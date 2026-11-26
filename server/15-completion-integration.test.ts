@@ -18,5 +18,42 @@ describe('15 central actual API and controlled singleton, no server/native/remot
  it('warehouse search literal pagination goes through scoped namespace, no client actor override',async()=>{const h=rest();await h.handlers.get('GET /api/v1/warehouse-completion/packages')({appUser:{id:88,isActive:true},query:{warehouseId:'2',keyword:'RP000011',page:'2',limit:'10'}},h.res);expect(h.fn).toHaveBeenCalledWith({warehouseId:2,keyword:'RP000011',field:'all',page:2,limit:10});await h.handlers.get('GET /api/v1/warehouse-completion/packages')({appUser:{id:88,isActive:true},query:{warehouseId:'2',keyword:'RP000011',actorId:'99'}},h.res);expect(h.fn).toHaveBeenCalledTimes(1);});
  it('freeze REST only original version key and reason, not handfilled snapshot/financiallyApplied',async()=>{const h=rest(),body={shipmentId:1,expectedRevision:2,allocationVersion:1,reason:'核對原終包分配',operationKey:key};await h.handlers.get('POST /api/v1/transport-protection-operations/admin/allocation-freeze')({appUser:{id:99,isActive:true},headers:{'idempotency-key':key},body},h.res);expect(h.fn).toHaveBeenCalledWith(body);expect(()=>protectionAllocationFreezeInput.parse({...body,snapshot:{},financiallyApplied:true})).toThrow();});
  it('true SQL array encoding uses ARRAY not record ::text[]; Taiwan check syntax does not claim authenticity',()=>{const input=['front','back','bank'],d=new PgDialect().sqlToQuery(sql`id=ANY(ARRAY[${sql.join(input.map(id=>sql`${id}`),sql`, `)}]::text[])`);expect(d.sql).toContain('ARRAY[$1, $2, $3]::text[]');expect(d.params).toEqual(input);expect(validTaiwanIdentityNumber('A123456789')).toBe(true);});
- it('startup is explicit configured runtime, no automatic new schema or second singleton',()=>{const source=readFileSync(new URL('./_core/index.ts',import.meta.url),'utf8'),runtime=readFileSync(new URL('./services/completeStageRuntime.ts',import.meta.url),'utf8');expect(source).toContain('configureApplicationRouter(approvedBootstrap)');expect(source).toContain('completeStageRuntime.cleanup.handler');expect(runtime).not.toContain('export const completeStageRuntime=');expect(source).not.toMatch(/15-completion-allocation-freeze.*execute/);});
+ it('startup is explicit configured runtime, no automatic new schema or second singleton',()=>{
+  const source=readFileSync(new URL('./_core/index.ts',import.meta.url),'utf8'),runtime=readFileSync(new URL('./services/completeStageRuntime.ts',import.meta.url),'utf8');
+  const loader=readFileSync(new URL('./services/privateStarBossRuntime.ts',import.meta.url),'utf8'),selection=readFileSync(new URL('./services/completeStageSelection.ts',import.meta.url),'utf8'),bootstrap=readFileSync(new URL('./services/completeStageBootstrap.ts',import.meta.url),'utf8'),privateBootstrap=readFileSync(new URL('./services/privateStarBossBootstrap.ts',import.meta.url),'utf8'),catalog=readFileSync(new URL('./services/productionStartupCatalog.ts',import.meta.url),'utf8');
+  // 唯一相容變更：啟動先讀真 Render loader，只有受信候選可供原 central selector；不是自動啟用。
+  expect(source).toContain('from "../services/privateStarBossRuntime"');
+  expect(source).toMatch(/let selectedBootstrap=approvedBootstrap;\s*if\(!selectedBootstrap\)\{\s*const controlled=await loadStarBossRuntimeFromRender\(process.env\);\s*if\(controlled.state==='CONFIGURED_CANDIDATE'\)selectedBootstrap=controlled.bootstrap;/);
+  expect(source).toContain('configureApplicationRouter(selectedBootstrap)');
+  expect(source.match(/configureApplicationRouter\(/g)).toHaveLength(1);
+  expect(source.indexOf('await loadStarBossRuntimeFromRender(process.env)')).toBeLessThan(source.indexOf('configureApplicationRouter(selectedBootstrap)'));
+  expect(source.indexOf('configureApplicationRouter(selectedBootstrap)')).toBeLessThan(source.indexOf('await assertProductionStartupCatalog()'));
+  // 原 cleanup／無第二 singleton／不得執行 allocation migration 的安全斷言原樣保留。
+  expect(source).toContain('completeStageRuntime.cleanup.handler');
+  expect(runtime).not.toContain('export const completeStageRuntime=');
+  expect(source).not.toMatch(/15-completion-allocation-freeze.*execute/);
+  expect(selection).toContain('export let completeStageRuntime=createCompleteStageBootstrap()');
+  expect(selection).toContain("if(selected)throw new Error('COMPLETE_STAGE_BOOTSTRAP_ALREADY_SELECTED')");
+  expect(selection).toContain('const runtime=input?createCompleteStageBootstrap(input):completeStageRuntime');
+  expect(bootstrap).toContain('if(!input)return createCompleteStageRuntime()');
+  expect(runtime).toContain('enabled:configuration.protectionOperations?.enabled===true');
+  expect(privateBootstrap).not.toMatch(/agentSubscriptionEnabled|protectionOperations\s*:/);
+  // Canonical manifest 要核 MAC、Render release 與讀取期間同一授權，不能以 ENV boolean 代替。
+  expect(loader).toContain("export const STAR_BOSS_RUNTIME_MANIFEST_ENV = 'PRIVATE_STAR_BOSS_RUNTIME_MANIFEST_JSON'");
+  expect(loader).toContain('Object.keys(r).sort().map(k => JSON.stringify(k)');
+  expect(loader).toContain("const MANIFEST_MAC_DOMAIN = 'SERVER_DEPLOYMENT_MANIFEST_STAR_BOSS_V1'");
+  expect(loader).toContain('!crypto.matchesBankToken(signature, MANIFEST_MAC_DOMAIN, canonical(payload))');
+  expect(loader).toContain("environment.NODE_ENV !== 'production' || environment.RENDER !== 'true'");
+  expect(loader).toContain('environment.RENDER_GIT_COMMIT !== manifest.releaseGitCommit');
+  expect(loader).toContain('r.sourceSha256 !== manifest.releaseSourceSha256');
+  expect(loader).toContain('canonical(current) === canonical(manifest)');
+  expect(loader).toContain("if (!raw) return unavailable('PRIVATE_SERVER_DEPLOYMENT_MANIFEST_MISSING')");
+  expect(loader).toContain("if (!manifest) return unavailable('PRIVATE_SERVER_DEPLOYMENT_MANIFEST_UNTRUSTED')");
+  expect(loader.indexOf('if (!manifest) return unavailable(')).toBeLessThan(loader.indexOf('const database = await getDatabase()'));
+  expect(loader).toContain("state: 'UNAVAILABLE' as const, bootstrap: null");
+  expect(loader).toContain("catch { return unavailable('PRIVATE_RUNTIME_CATALOG_OR_CONFIGURATION_UNAVAILABLE'); }");
+  expect(loader).toContain('await assertStarBossRuntimeCatalog(database)');
+  expect(loader).toContain("blockers: ['PRIVATE_PROVIDER_LIVE_VERIFICATION_REQUIRED']");
+  for(const input of [source,runtime,loader,selection,bootstrap,privateBootstrap,catalog])expect(input).not.toMatch(/\b(?:execute|query)\s*\(\s*(?:sql`|['"`])\s*(?:CREATE|ALTER|DROP|GRANT|TRUNCATE)\b/i);
+ });
 });

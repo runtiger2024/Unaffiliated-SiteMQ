@@ -461,7 +461,7 @@ function CheckoutDraftContent() {
         一次全額銀行轉帳，訂單成立後顯示付款帳戶。成立時會再次確認售價與可售數量。
       </Notice>
       {data?.campaign&&<Notice>活動模式：本次分單一件，條款 {data.campaign.termsVersion}；只使用server簽名活動價格。一般商品價格不變。</Notice>}
-      {!!data?.shoppingCreditMoneyCents&&<Notice>購物金折抵已列入本次簽名明細；只扣原來源購物金，不扣代理帳本或舊wallet，剩餘BASE款須人工全額核款。</Notice>}
+      {!!data?.shoppingCreditMoneyCents&&<Notice>購物金折抵已列入本次簽名明細；只扣原來源購物金，不扣星星老闆帳本或舊wallet，剩餘BASE款須人工全額核款。</Notice>}
       {selected.length===1&&selected[0].quantity===1&&<div><label>購物金折抵（NT$，需重新讀取簽名明細）<Input value={creditDraft} onChange={e=>setCreditDraft(e.target.value)} disabled={busy||!!attempt}/></label><Button type="button" variant="outline" disabled={busy||!!attempt} onClick={()=>{const p=new URLSearchParams(search);if(!/^\d+(\.\d{1,2})?$/.test(creditDraft))return;const [whole,fraction=""]=creditDraft.split(".");const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));if(!Number.isSafeInteger(cents)||cents<1)return;p.set("item",String(selected[0].id));p.set("credit",String(cents));setReview(null);navigate(`/mall/checkout?${p}`);}}>重新取得折抵簽名價格</Button></div>}
       <FeeNotice />
       <CartChangeSummary changes={changes.changes} onViewed={changes.acknowledgeViewed}/>

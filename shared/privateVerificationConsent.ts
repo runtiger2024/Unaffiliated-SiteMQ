@@ -28,6 +28,7 @@ export const privateDocumentConsentInput = z.object({
   accepted: z.literal(true), policyVersion: privacyId, noticeDigest: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 export const createConsentedVerificationInput = createVerificationInput.extend({ consent: privateDocumentConsentInput }).strict();
+export const createStarBossVerificationInput = createConsentedVerificationInput.omit({claimReference:true,purchaseReference:true,termsVersion:true}).strict();
 export const submitConsentedVerificationInput = submitVerificationInput.extend({ consent: privateDocumentConsentInput }).strict();
 export interface PrivateDocumentConsentReceipt {
   ownerId: number; policyVersion: string; noticeDigest: string; acceptedAt: string;

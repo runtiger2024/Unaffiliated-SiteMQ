@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+vi.mock("./services/clientFeatureFlags", () => ({ getClientFeatureFlags: async () => ({ agentSubscriptionEnabled: true }) }));
 import { createAgentSubscriptionsRouter } from "./routers/agentSubscriptions";
 import type { AgentSubscriptionService } from "./services/agentSubscription";
 import type { TrpcContext } from "./_core/context";

@@ -45,6 +45,8 @@ export interface RewardSource {
   earnedAt: string;
   eligiblePeriod: AgentPeriod | null;
   eligibility: RewardEligibility;
+  /** New sources only. Historical sources are never backfilled or promoted. */
+  referralBindingEvidence?: TrustedReferralBindingEvidence;
   policyRevision: number;
   commissionBps: number;
   pointValueMoneyCents: number;
@@ -172,6 +174,16 @@ export interface ManualBankArtifact {
 export interface ManualBankArtifactProvider {
   resolve(artifactId: string): Promise<ManualBankArtifact>;
 }
+/** Original server-attested NEW customer binding, not current identity/payment-time inference. */
+export interface TrustedReferralBindingEvidence {
+  ownerId: number;
+  customerId: number;
+  relationKey: string;
+  referredAt: string;
+  evidenceReference: string;
+  newCustomer: true;
+  eligiblePeriod: AgentPeriod;
+}
 /** Server-only trusted events; no user payload can set money, owner, relation or event time. */
 export interface TrustedPaymentEvent {
   eventId: string;
@@ -186,6 +198,7 @@ export interface TrustedPaymentEvent {
     customerMask: string;
     transactionMask: string;
     relationKey: string;
+    bindingEvidence?: TrustedReferralBindingEvidence;
   };
   subscriptionEvidenceReliable: boolean;
 }

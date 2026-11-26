@@ -41,6 +41,7 @@ export async function adjustShipmentPriceLocked(tx: ShipmentTx, id: number, data
   // An unchanged total is not a manual adjustment: preserve existing lifecycle semantics.
   if (amount === oldAmount) return dependencies.update(tx, id, data, options);
   if (Object.entries(data).some(([k, v]) => v !== undefined && !allowedPricePatch.has(k)) || data.status !== undefined && data.status !== before.status || options.publicReasonCode !== undefined) return reject("費用調整與物流或核款操作請分開處理", "BAD_REQUEST");
+  if (before.breakdownJson && typeof before.breakdownJson === "object" && "transportProtectionService" in before.breakdownJson) return reject("本單含運輸保障，請先核對基本運費與保障費，不可直接覆寫總額", "BAD_REQUEST");
   // Frozen V398 settlement/payment intents cannot be rewritten by manual price.
   if (isV398SeaExpressSnapshot(before.breakdownJson)) return reject("海快凍結結算費用不可人工覆寫，請使用終包覆核", "BAD_REQUEST");
   assertSeaSettlementReady(before);

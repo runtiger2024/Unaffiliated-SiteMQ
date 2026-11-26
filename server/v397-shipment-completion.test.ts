@@ -51,6 +51,8 @@ class Memory {
         case "shipment_boxes": return this.boxes;
         case "warehouses": return [{ id: 2, isActive: true }];
         case "users": return [{ lineUserId: this.lineUserId }];
+        // 舊 completion 維護 fixture：真 bridge 讀 feature_config；不開 master、不建立新回饋來源。
+        case "system_settings": return [{ id: 1, key: "feature_config", value: { agentSubscriptionEnabled: false, agentRewardsEnabled: false }, createdAt: at, updatedAt: at }];
         default: throw new Error(`UNCONFIGURED_SELECT_${table}`);
       }
     };

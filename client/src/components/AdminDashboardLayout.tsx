@@ -69,6 +69,10 @@ import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
+import { ChevronDown } from "lucide-react";
+import { ADMIN_MENU_GROUPS, adminSidebarKey } from "@/lib/adminSidebarMemory";
+import { useAdminSidebarMemory } from "@/hooks/useAdminSidebarMemory";
+import { AgentPendingBadge } from "@/components/agentSubscription/PendingBadge";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
@@ -77,13 +81,11 @@ const menuItems = [
   { icon: Puzzle, label: "附加服務項目", path: "/admin/service-items", perm: "shipments" },
   { icon: Users, label: "用戶管理", path: "/admin/users", perm: "users" },
   { icon: Wallet, label: "錢包管理", path: "/admin/wallet", perm: "wallet" },
-  { icon: PiggyBank, label: "代理訂閱方案與審核", path: "/admin/agent-subscriptions", perm: "settings" },
-  { icon: PiggyBank, label: "代理回饋與提領管理", path: "/admin/agent-rewards", perm: "settings" },
+  { icon: PiggyBank, label: "星星老闆訂閱方案與審核", path: "/admin/agent-subscriptions", perm: "settings" },
+  { icon: PiggyBank, label: "星星老闆回饋與提領管理", path: "/admin/agent-rewards", perm: "settings" },
   { icon: ShieldCheck, label: "私有身分／銀行／稅務", path: "/admin/private-verification", perm: "settings" },
   { icon: Gift, label: "邀請有禮活動", path: "/admin/invite-campaigns", perm: "settings" },
   { icon: Warehouse, label: "開箱驗貨與海快報價", path: "/admin/warehouse-operations", perm: "shipments" },
-  { icon: ShieldCheck, label: "運輸保障候選（未開放）", path: "/admin/transport-protection-candidate", perm: "settings" },
-  { icon: ShieldCheck, label: "運輸保障草案", path: "/admin/transport-protection", perm: "settings" },
   { icon: Sofa, label: "傢俱訂單", path: "/admin/furniture", perm: "furniture" },
   { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
   { icon: ShoppingBag, label: "商城商品與開關", path: "/admin/mall/products", perm: "mall_products" },
@@ -95,7 +97,6 @@ const menuItems = [
   { icon: MessageCircle, label: "LINE 管理", path: "/admin/line-settings", perm: "line_settings" },
   { icon: Receipt, label: "發票管理", path: "/admin/invoices", perm: "invoices" },
   { icon: CreditCard, label: "退款審核與原結果核對", path: "/admin/payment-refund-completion", perm: "payments" },
-  { icon: ShieldCheck, label: "保障獨立服務與人工對帳（未開放）", path: "/admin/transport-protection-operations", perm: "settings" },
   { icon: CreditCard, label: "付款管理", path: "/admin/payments", perm: "payments" },
   { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers", perm: "transfers" },
   { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
@@ -150,7 +151,7 @@ export default function AdminDashboardLayout({
     <SidebarProvider
       style={{ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties}
     >
-      <AdminDashboardContent setSidebarWidth={setSidebarWidth}>
+      <AdminDashboardContent key={user.id} setSidebarWidth={setSidebarWidth}>
         {children}
       </AdminDashboardContent>
     </SidebarProvider>
@@ -167,7 +168,7 @@ function AdminDashboardContent({
   const { user, logout } = useAuth();
   const { t } = useLanguage();
   const [location, setLocation] = useLocation();
-  const { state, toggleSidebar } = useSidebar();
+  const { state, toggleSidebar, openMobile } = useSidebar();
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -226,10 +227,8 @@ function AdminDashboardContent({
     };
   }, [badgeCounts]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
-  const menuGroups = [
-    { title: "採購商城管理", mall: true, items: filteredMenuItems.filter(item => item.path.startsWith("/admin/mall/")) },
-    { title: "日常管理", mall: false, items: filteredMenuItems.filter(item => !item.path.startsWith("/admin/mall/")) },
-  ];
+  const menuGroups = ADMIN_MENU_GROUPS.map(group => ({ ...group, items: filteredMenuItems.filter(item => (group.paths as readonly string[]).includes(item.path)) }));
+  const sidebarMemory = useAdminSidebarMemory(adminSidebarKey(user?.id, user?.role), !permLoading && !permError && filteredMenuItems.length > 0, isCollapsed, openMobile);
 
   // Show access denied only if API returned successfully but with empty permissions
   // and user is not admin role and not owner.
@@ -301,11 +300,11 @@ function AdminDashboardContent({
             </div>
           </SidebarHeader>
 
-          <SidebarContent className="gap-0">
+          <SidebarContent ref={sidebarMemory.contentRef} onScroll={sidebarMemory.persistScroll} className="gap-0">
             {permLoading ? <p className="px-4 py-3 text-sm text-muted-foreground" role="status">正在載入管理選單…</p> : permError ? <div className="px-3 py-3" role="alert"><p className="text-sm leading-6 text-muted-foreground">暫時無法確認管理權限，請重新載入。</p></div> : null}
-            {menuGroups.filter(group => group.items.length > 0).map(group => <SidebarGroup key={group.title} className={group.mall ? "shrink-0 mb-2 border-b border-[#E8D291] bg-[#FFFBE8]" : "shrink-0"}>
-              <SidebarGroupLabel className={group.mall ? "font-black text-[#806315]" : ""}>{t(group.title)}</SidebarGroupLabel>
-              <SidebarGroupContent>
+            {menuGroups.filter(group => group.items.length > 0).map(group => <SidebarGroup key={group.id} className="shrink-0 py-2">
+              {!isCollapsed && <button type="button" aria-expanded={sidebarMemory.collapsed[group.id] !== true} aria-controls={'admin-menu-' + group.id} onClick={() => sidebarMemory.toggle(group.id)} className={'mx-1 flex min-h-10 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-bold focus-visible:ring-2 ' + group.color}>{t(group.title)}<ChevronDown aria-hidden="true" className={'h-4 w-4 transition-transform ' + (sidebarMemory.collapsed[group.id] === true ? '-rotate-90' : '')} /></button>}
+              <SidebarGroupContent id={'admin-menu-' + group.id} hidden={!isCollapsed && sidebarMemory.collapsed[group.id] === true}>
               <SidebarMenu className="py-1">
               {group.items.map((item) => {
                 const isActive = location === item.path;
@@ -313,7 +312,7 @@ function AdminDashboardContent({
                   <SidebarMenuItem key={item.path}>
                     <SidebarMenuButton
                       isActive={isActive}
-                      onClick={() => setLocation(item.path)}
+                      onClick={() => { sidebarMemory.persistScroll(); setLocation(item.path); }}
                       tooltip={t(item.label)}
                       aria-label={t(item.label)}
                       className={`h-10 rounded-xl font-medium transition-all ${group.mall ? isActive ? "bg-[#F6D76B] text-[#3C321D] shadow-sm hover:bg-[#EFC952]" : "text-[#5D4A16] hover:bg-[#FFF1B8]" : isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
@@ -329,6 +328,7 @@ function AdminDashboardContent({
                         )}
                       </div>
                       <span className="flex-1">{t(item.label)}</span>
+                      {item.path === "/admin/agent-subscriptions" && <AgentPendingBadge key={`${user?.id}:${user?.role}`} collapsed={isCollapsed} />}
                       {(badgeMap[item.path] ?? 0) > 0 && !isCollapsed && (
                         <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold flex items-center justify-center">
                           {badgeMap[item.path] > 99 ? "99+" : badgeMap[item.path]}

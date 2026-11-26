@@ -234,12 +234,12 @@ export async function touchUserExternalIdentity(provider: ExternalIdentityProvid
 
 // ─── Update ───
 export async function updateUserProfile(userId: number, data: Partial<InsertUser>) {
-  const db = await getDb();
-  if (!db) return;
-  await db
-    .update(users)
-    .set({ ...data, updatedAt: new Date() })
-    .where(eq(users.id, userId));
+  const db = await getDb(); if (!db) return;
+  if (data.referrerId !== undefined && data.referrerId !== null) {
+    const { bindRewardReferralProfile } = await import("../services/rewardReferralBinding");
+    return bindRewardReferralProfile(db, userId, data);
+  }
+  await db.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
 // ─── List / Search ───

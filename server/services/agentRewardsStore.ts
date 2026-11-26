@@ -3,6 +3,7 @@ import type { NodePgDatabase } from "drizzle-orm/node-postgres";
 import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
 import * as D from "../../shared/agentRewards";
+import { qualifiedReferralPayment } from "./rewardReferralEligibility";
 import type {
   AgentRewardsStore,
   AgentRewardsTransaction,
@@ -89,6 +90,16 @@ export function validateRewardSource(raw: unknown): D.RewardSource {
     ].every(v => Number.isFinite(Date.parse(v)))
   )
     fail();
+  if (s.referralBindingEvidence) {
+    const b = s.referralBindingEvidence;
+    if (s.eligibility !== "ELIGIBLE_COMMISSION" || !s.eligiblePeriod || !qualifiedReferralPayment({
+      eventId: s.paymentEventId, orderKey: s.orderKey, kind: "MAIN_SHIPPING_CONFIRMED",
+      occurredAt: s.earnedAt, paidMainShippingMoneyCents: s.paidMainShippingMoneyCents,
+      subscriptionEvidenceReliable: true,
+      directInvitation: { ownerId: s.ownerId, customerId: b.customerId, customerKey: s.customerKey,
+        customerMask: s.customerMask, transactionMask: s.transactionMask, relationKey: s.relationKey, bindingEvidence: b },
+    }, [b.eligiblePeriod, s.eligiblePeriod], b.referredAt)) fail();
+  }
   return s;
 }
 function immutable(s: D.RewardSource) {
@@ -104,6 +115,7 @@ function immutable(s: D.RewardSource) {
     earnedAt: s.earnedAt,
     eligiblePeriod: s.eligiblePeriod,
     eligibility: s.eligibility,
+    ...(s.referralBindingEvidence === undefined ? {} : { referralBindingEvidence: s.referralBindingEvidence }),
     policyRevision: s.policyRevision,
     commissionBps: s.commissionBps,
     pointValueMoneyCents: s.pointValueMoneyCents,
@@ -192,6 +204,10 @@ export function createPostgresAgentRewardsStore(
                 enabled: v.agentRewardsEnabled === true,
                 financialApproved: v.agentRewardFinancialStageApproved === true,
                 schemaVersion: v.agentRewardsSchemaVersion === 1 ? 1 : 0,
+                masterEnabled: v.agentSubscriptionEnabled === true,
+                withdrawalEnabled: v.agentWithdrawalEnabled === true,
+                leaderboardEntryEnabled: v.agentLeaderboardEnabled === true,
+                subscriptionReady: v.agentSubscriptionFinancialStageApproved === true && v.agentSubscriptionSchemaVersion === 1,
               };
             },
             async schemaReady() {
@@ -270,6 +286,9 @@ export function createPostgresAgentRewardsStore(
                 );
                 if (canonical(r.dto) !== canonical(s)) fail();
               } else {
+                if (s.eligibility !== "ELIGIBLE_COMMISSION" || !s.referralBindingEvidence) fail();
+                const stage = await tx.stage();
+                if (!stage.masterEnabled || !stage.subscriptionReady || !stage.enabled || !stage.financialApproved || !(await tx.schemaReady())) fail();
                 const r = one(
                   await q(
                     sql`INSERT INTO agent_reward_sources (id, owner_id, order_key, payment_event_id, eligibility, earned_at, dto) VALUES (${s.id}, ${s.ownerId}, ${s.orderKey}, ${s.paymentEventId}, ${s.eligibility}, ${s.earnedAt}::timestamptz, ${json(s)}::jsonb) RETURNING dto`
@@ -296,6 +315,8 @@ export function createPostgresAgentRewardsStore(
             async saveCase(c, rev) {
               caseValue(c);
               if (rev === null) {
+                const stage = await tx.stage();
+                if (!stage.masterEnabled || !stage.subscriptionReady || !stage.withdrawalEnabled || !stage.enabled || !stage.financialApproved || !(await tx.schemaReady())) fail();
                 const r = one(
                   await q(
                     sql`INSERT INTO agent_reward_cases (id, owner_id, revision, status, dto) VALUES (${c.id}, ${c.ownerId}, ${c.revision}, ${c.status}, ${json(c)}::jsonb) RETURNING dto`

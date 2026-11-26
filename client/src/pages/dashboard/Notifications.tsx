@@ -1,3 +1,4 @@
+import { starBossNotificationText } from "@/lib/starBossPresentation";
 import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
@@ -301,9 +302,9 @@ function NotificationList({ scope }: { scope: WebSession }) {
                           {row.isRead ? "已讀" : "未讀"}
                         </span>
                       </div>
-                      <h2 className="font-medium text-base">{row.title}</h2>
+                      <h2 className="font-medium text-base">{starBossNotificationText(row.title, row)}</h2>
                       <p className="text-base text-muted-foreground mt-1 whitespace-pre-wrap break-words">
-                        {row.message}
+                        {starBossNotificationText(row.message, row)}
                       </p>
                       <p className="text-sm text-muted-foreground mt-2">
                         {notificationDateLabel(row.createdAt)}
@@ -313,7 +314,7 @@ function NotificationList({ scope }: { scope: WebSession }) {
                   <div className="flex flex-wrap gap-2">
                     <Button
                       variant="outline"
-                      aria-label={`查看通知 ${row.title}，${row.isRead ? "已讀" : "未讀"}`}
+                      aria-label={`查看通知 ${starBossNotificationText(row.title, row)}，${row.isRead ? "已讀" : "未讀"}`}
                       disabled={blocked || unresolved}
                       onClick={() => void controller.open(row)}
                     >
@@ -323,7 +324,7 @@ function NotificationList({ scope }: { scope: WebSession }) {
                     </Button>
                     <Button
                       variant="outline"
-                      aria-label={`刪除通知 ${row.title}`}
+                      aria-label={`刪除通知 ${starBossNotificationText(row.title, row)}`}
                       disabled={blocked || unresolved}
                       onClick={() => void controller.hide(row)}
                     >

@@ -38,15 +38,22 @@ export function canBuy(plans: AgentPlansDTO | null | undefined, code: AgentPlanC
   const plan = plans?.plans.find(p => p.code === code);
   return !!accepted && plans?.currency === "TWD" && plans.capabilities.canPurchase === true &&
     Number.isSafeInteger(plans.configRevision) && plans.configRevision >= 0 && !!plans.termsVersion.trim() && !!plans.termsText.trim() &&
-    !!plan && plan.months === planMonths[code] && Number.isSafeInteger(plan.moneyCents) && plan.moneyCents > 0;
+    !!plan && code === "YEARLY" && plan.months === 12 && plan.moneyCents === 360000;
 }
-export function purchaseInput(plans: AgentPlansDTO, code: AgentPlanCode, accepted: boolean, operationKey: string): AgentPurchaseInput {
+export function annualPlans(plans: AgentPlansDTO | null | undefined) { return plans?.plans.filter(p => p.code === "YEARLY" && p.months === 12 && p.moneyCents === 360000) ?? []; }
+export function canUseRenewalPoints(plans: AgentPlansDTO | null | undefined) {
+  const r = plans?.renewal;
+  return canBuy(plans, "YEARLY", true) && r?.isRenewal === true && r.canUsePoints === true && r.requiredPoints === 3600 && r.availablePoints != null && Number.isSafeInteger(r.availablePoints) && r.availablePoints >= 3600;
+}
+export const memberPointsNotice = "普通、活動與星星老闆回饋統一查看會員積分，來源分帳；運費折抵上限仍為 20%。續年可全額使用 3,600 點，不足則全額轉帳 NT$3,600，不部分折抵。凍結、提現中與已用積分不能重複使用；普通、活動與歷史點不因此變成可提現，到期不沒收積分。";
+export function purchaseInput(plans: AgentPlansDTO, code: AgentPlanCode, accepted: boolean, operationKey: string, paymentMethod: "BANK_TRANSFER" | "POINTS" = "BANK_TRANSFER"): AgentPurchaseInput {
   if (!canBuy(plans, code, accepted)) throw new Error("方案尚未開放或尚未同意條款，沒有送出訂單。");
+  if (paymentMethod === "POINTS" && !canUseRenewalPoints(plans)) throw new Error("首次或積分不足／待確認不能用積分；請全額轉帳 NT$3,600，不部分折抵。");
   return createAgentPurchaseInput.parse({ operationKey, expectedRevision: plans.configRevision, planCode: code,
-    expectedMoneyCents: plans.plans.find(p => p.code === code)!.moneyCents, acceptedTermsVersion: plans.termsVersion });
+    expectedMoneyCents: plans.plans.find(p => p.code === code)!.moneyCents, acceptedTermsVersion: plans.termsVersion, paymentMethod });
 }
 export function canProvideProof(purchase: AgentPurchase, caps: AgentCapabilities | null | undefined): boolean {
-  return caps?.canSubmitProof === true && ["AWAITING_PROOF", "REJECTED"].includes(purchase.status);
+  return purchase.payment?.method !== "POINTS" && caps?.canSubmitProof === true && ["AWAITING_PROOF", "REJECTED"].includes(purchase.status);
 }
 export function isPaymentImageURL(value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -58,7 +65,7 @@ export function proofInput(p: AgentPurchase, caps: AgentCapabilities, url: strin
 }
 /** Only the separately fetched immutable current event is review evidence. */
 export function currentProof(p: AgentPurchase, value?: CurrentAgentProof | null): { eventId: number; url: string } | null {
-  return value && p.status === "SUBMITTED" && value.purchaseId === p.id && value.ownerId === p.userId &&
+  return p.payment?.method !== "POINTS" && value && p.status === "SUBMITTED" && value.purchaseId === p.id && value.ownerId === p.userId &&
     value.purchaseRevision === p.revision && value.proofEventId === p.proofEventId && value.submittedAt === p.submittedAt &&
     value.proofRef.kind === "PAYMENT_IMAGE" && isPaymentImageURL(value.proofRef.url)
     ? { eventId: value.proofEventId, url: value.proofRef.url } : null;
@@ -66,16 +73,20 @@ export function currentProof(p: AgentPurchase, value?: CurrentAgentProof | null)
 export function stageDeclared(dto: AgentAdminConfigDTO | null | undefined): boolean {
   return dto?.stage.subscriptionsEnabled === true && dto.stage.financialStageApproved === true && dto.stage.schemaDeclaredVersion === 1;
 }
+export function currentPointsApplication(p: AgentPurchase): boolean {
+  return p.payment?.method === "POINTS" && p.payment.points === 3600 && p.payment.status === "RESERVED" && p.snapshot.planCode === "YEARLY" && p.snapshot.months === 12 && p.snapshot.moneyCents === 360000 && Number.isSafeInteger(p.id) && p.id > 0 && Number.isSafeInteger(p.revision) && p.revision >= 0 && p.proofEventId !== null && Number.isSafeInteger(p.proofEventId) && p.proofEventId > 0 && !!p.submittedAt && Number.isFinite(Date.parse(p.submittedAt));
+}
 export function canReview(p: AgentPurchase, dto: AgentAdminConfigDTO | null | undefined, role: string | null | undefined, proof?: CurrentAgentProof | null): boolean {
-  return canManage(role) && stageDeclared(dto) && p.status === "SUBMITTED" && !p.period && !!currentProof(p, proof);
+  return canManage(role) && stageDeclared(dto) && p.status === "SUBMITTED" && !p.period && (p.payment?.method === "POINTS" ? currentPointsApplication(p) : !!currentProof(p, proof));
 }
 export function reviewInput(p: AgentPurchase, dto: AgentAdminConfigDTO, role: string, decision: "APPROVE" | "REJECT",
   form: { received: string; bankReference: string; reason: string; proofChecked: boolean; bankChecked: boolean }, operationKey: string, proof?: CurrentAgentProof | null): AgentReviewInput {
-  if (!canReview(p, dto, role, proof) || !form.proofChecked) throw new Error("請先讀取並核對本輪真憑證；尚未開放或沒有管理權限時不能審核。");
+  const points = p.payment?.method === "POINTS";
+  if (!canReview(p, dto, role, proof) || !form.proofChecked) throw new Error("請先讀取並核對本輪申請事件或真憑證；尚未開放或沒有管理權限時不能審核。");
   const received = parseDecimal(form.received);
-  if (decision === "APPROVE" && (!form.bankChecked || received !== p.snapshot.moneyCents)) throw new Error("核准前請獨立確認銀行全額入帳，金額必須等於此訂單應收金額。");
+  if (!points && decision === "APPROVE" && (!form.bankChecked || received !== p.snapshot.moneyCents)) throw new Error("核准前請獨立確認銀行全額入帳，金額必須等於此訂單應收金額。");
   return reviewAgentPurchaseInput.parse({ operationKey, purchaseId: p.id, expectedRevision: p.revision, expectedProofEventId: p.proofEventId,
-    decision, ...(decision === "APPROVE" ? { receivedMoneyCents: received, bankReference: form.bankReference.trim() } : { customerReason: form.reason.trim() }) });
+    paymentMethod: points ? "POINTS" : "BANK_TRANSFER", decision, ...(decision === "APPROVE" ? points ? {} : { receivedMoneyCents: received, bankReference: form.bankReference.trim() } : { customerReason: form.reason.trim() }) });
 }
 export interface ConfigDraft { enabled: boolean; plans: Record<AgentPlanCode, { enabled: boolean; price: string }>;
   minimumPoints: string; commissionPercent: string; settlementPolicy: AgentConfig["settlementPolicy"];
@@ -119,7 +130,8 @@ const purchaseSchema = z.object({ id: z.number().int().positive(), userId: z.num
     minimumPoints: z.number().int().positive(), commissionBps: z.number().int().min(0).max(10000),
     settlementPolicy: z.enum(["UNDECIDED", "A_ALL_AVAILABLE", "B_ELIGIBLE_SOURCES"]), cashEligibilityPolicy: z.enum(["NOT_READY", "VERIFIED_IDENTITY_AND_OWN_BANK"]) }),
   createdAt: z.string().datetime(), submittedAt: z.string().datetime().nullable(), reviewedAt: z.string().datetime().nullable(),
-  proofEventId: z.number().int().positive().nullable(), customerReason: z.string().nullable(), period: periodSchema.nullable() });
+  proofEventId: z.number().int().positive().nullable(), customerReason: z.string().nullable(), period: periodSchema.nullable(),
+  payment: z.object({ method: z.enum(["BANK_TRANSFER", "POINTS"]), points: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), status: z.enum(["RESERVED", "CONSUMED", "RELEASED", "NONE"]) }).optional() });
 export function validatedOperation(value: unknown): SavedOperation | null {
   const base = z.object({ kind: z.enum(["CONFIG", "PURCHASE", "PROOF", "REVIEW"]), input: z.unknown() }).safeParse(value);
   if (!base.success) return null;
@@ -138,14 +150,17 @@ function resultFor(operation: SavedOperation, value: unknown): AgentConfigVersio
   const p = result.data;
   if (operation.kind === "PURCHASE") {
     const i = operation.input as AgentPurchaseInput;
-    return p.status === "AWAITING_PROOF" && p.revision === 0 && p.period === null && p.snapshot.configRevision === i.expectedRevision &&
+    const points = i.paymentMethod === "POINTS";
+    return p.status === (points ? "SUBMITTED" : "AWAITING_PROOF") && (p.payment?.method ?? "BANK_TRANSFER") === (i.paymentMethod ?? "BANK_TRANSFER") && (!points || currentPointsApplication(p)) && p.revision === (points ? 1 : 0) && p.period === null && p.snapshot.configRevision === i.expectedRevision &&
       p.snapshot.planCode === i.planCode && p.snapshot.moneyCents === i.expectedMoneyCents && p.snapshot.termsVersion === i.acceptedTermsVersion ? p : null;
   }
   const i = operation.input as AgentProofInput | AgentReviewInput;
   if (p.id !== i.purchaseId || p.revision !== i.expectedRevision + 1) return null;
   if (operation.kind === "PROOF") return p.status === "SUBMITTED" && p.proofEventId !== null && p.period === null ? p : null;
   const r = i as AgentReviewInput;
-  return r.decision === "APPROVE" ? p.status === "APPROVED" && !!p.period ? p : null : p.status === "REJECTED" && p.period === null ? p : null;
+  if (p.proofEventId !== r.expectedProofEventId || (p.payment?.method ?? "BANK_TRANSFER") !== (r.paymentMethod ?? "BANK_TRANSFER")) return null;
+  if (r.paymentMethod === "POINTS" && (p.payment?.points !== 3600 || p.payment.status !== (r.decision === "APPROVE" ? "CONSUMED" : "RELEASED"))) return null;
+  return r.decision === "APPROVE" ? p.status === "APPROVED" && !!p.period && p.period.purchaseId === p.id ? p : null : p.status === "REJECTED" && p.period === null ? p : null;
 }
 export function errorMessage(error: unknown): string {
   if (error instanceof z.ZodError) return "輸入內容不符合格式，請核對獨立價格、回饋比例、整數門檻、條款版本與必填資料。";
@@ -176,8 +191,8 @@ export class OperationController {
     if (!result) { this.update({ phase: "unknown", operation: op, message: unknownText }); return false; }
     this.journal.clear();
     const message = op.kind === "CONFIG" ? `草稿已確認保存，設定版本 ${(result as AgentConfigVersion).revision}；不代表資格功能已開放。` :
-      op.kind === "PURCHASE" ? "訂單已確認建立，仍須全額轉帳與人工核准；尚未取得代理資格。" :
-      op.kind === "PROOF" ? "憑證已確認送審，尚未核准代理資格。" : "此筆審核已確認保存；資格與有效期間請以重新讀取的伺服器資料為準。";
+      op.kind === "PURCHASE" ? (op.input as AgentPurchaseInput).paymentMethod === "POINTS" ? "續年申請已送審，3,600 點已預留；人工核准後才消耗並接續星星老闆期間，不需轉帳或截圖。" : "訂單已確認建立，仍須全額轉帳與人工核准；尚未取得星星老闆資格。" :
+      op.kind === "PROOF" ? "憑證已確認送審，尚未核准星星老闆資格。" : "此筆審核已確認保存；資格與有效期間請以重新讀取的伺服器資料為準。";
     this.update({ phase: "confirmed", operation: op, result, message }); return true;
   }
   async submit(operation: SavedOperation, send: () => Promise<unknown>): Promise<boolean> {

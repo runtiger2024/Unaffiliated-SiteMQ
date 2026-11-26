@@ -47,6 +47,7 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
+import { memberFeaturePathAllowed } from "@shared/newClientFeatures";
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
@@ -151,14 +152,7 @@ const ALL_MENU_ITEMS = [
   { icon: ShoppingCart, label: "購物車", path: "/mall/cart", requiresWallet: false, badgeKey: null },
   { icon: Package, label: "商城訂單", path: "/mall/orders", requiresWallet: false, badgeKey: null },
   { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true, badgeKey: null },
-  { icon: PiggyBank, label: "代理訂閱與積分", path: "/dashboard/agent-subscription", requiresWallet: false, badgeKey: null },
-  { icon: PiggyBank, label: "代理積分與直推成績", path: "/dashboard/agent-rewards", requiresWallet: false, badgeKey: null },
-  { icon: Shield, label: "私有身分與本人銀行", path: "/dashboard/private-verification", requiresWallet: false, badgeKey: null },
   { icon: Gift, label: "邀請有禮", path: "/dashboard/invite-campaign", requiresWallet: false, badgeKey: null },
-  { icon: Truck, label: "海快實測報價確認", path: "/dashboard/sea-express-quote", requiresWallet: false, badgeKey: null },
-  { icon: Shield, label: "保障服務文件與對帳（未開放）", path: "/dashboard/transport-protection-operations", requiresWallet: false, badgeKey: null },
-  { icon: Shield, label: "運輸保障候選（未開放）", path: "/dashboard/transport-protection-candidate", requiresWallet: false, badgeKey: null },
-  { icon: Shield, label: "運輸保障草案（未承保）", path: "/dashboard/transport-protection", requiresWallet: false, badgeKey: null },
   { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false, badgeKey: null },
   { icon: Sofa, label: "傢俱代購", path: "/dashboard/furniture", requiresWallet: false, badgeKey: null },
   { icon: Bell, label: "通知", path: "/dashboard/notifications", requiresWallet: false, badgeKey: "notifications" },
@@ -226,7 +220,7 @@ function UserDashboardContent({
   const isMobile = useIsMobile();
 
   // 與 iOS／Android 共用同一份最小化功能旗標，避免各端自行解析完整營運設定。
-  const { data: clientFeatures } = trpc.public.clientFeatures.useQuery();
+  const { data: clientFeatures, isError: featureError } = trpc.public.clientFeatures.useQuery();
   const walletEnabled = clientFeatures?.walletEnabled === true;
   const furnitureEnabled = clientFeatures?.furnitureEnabled !== false;
 
@@ -250,6 +244,7 @@ function UserDashboardContent({
   };
 
   const menuItems = ALL_MENU_ITEMS.filter(item => {
+    if (!memberFeaturePathAllowed(item.path, featureError ? null : clientFeatures)) return false;
     if (item.requiresWallet && !walletEnabled) return false;
     if (item.path === "/dashboard/furniture" && !furnitureEnabled) return false;
     return true;

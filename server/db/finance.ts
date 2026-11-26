@@ -566,14 +566,10 @@ export async function getInvoiceStats() {
 }
 
 // ─── Referral Rewards ───
-export async function createReferralReward(data: InsertReferralReward) {
-  const db = await getDb();
-  if (!db) throw new Error("DB not available");
-  const [row] = await db
-    .insert(referralRewards)
-    .values(data)
-    .returning({ id: referralRewards.id });
-  return row.id;
+/** Legacy insertion cannot prove referral-time qualification or exact approved freight.
+ * New earning goes exclusively through trusted agent reward sources; no wallet fallback. */
+export async function createReferralReward(_data: InsertReferralReward): Promise<number> {
+  throw new Error("TRUSTED_STAR_BOSS_REFERRAL_SOURCE_REQUIRED");
 }
 
 export const MAX_REFERRAL_LIST_LIMIT = 100;

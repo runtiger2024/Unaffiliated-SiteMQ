@@ -9,10 +9,17 @@ import {
   SHIPMENT_TIMELINE_STEPS,
 } from "../client/src/lib/statusMaps";
 
+import { canTransitionShipmentStatus } from "./services/shipmentLifecycle";
+
 describe("V54 – SHIPMENT_STATUS_MAP", () => {
   it("應包含 CUSTOMS_INSPECTION 狀態", () => {
     expect(SHIPMENT_STATUS_MAP["CUSTOMS_INSPECTION"]).toBeDefined();
-    expect(SHIPMENT_STATUS_MAP["CUSTOMS_INSPECTION"].label).toBe("海關查驗");
+    // 原 L15「海關查驗」映射到真 statusMaps/lifecycle/App 的進行中語義，非完成。
+    expect(SHIPMENT_STATUS_MAP["CUSTOMS_INSPECTION"].label).toBe("海關查驗中");
+    expect(SHIPMENT_TIMELINE_STEPS.find(s => s.key === "CUSTOMS_INSPECTION")?.label)
+      .toBe(SHIPMENT_STATUS_MAP["CUSTOMS_INSPECTION"].label);
+    expect(SHIPMENT_STATUS_MAP["CUSTOMS_INSPECTION"].label)
+      .not.toBe(SHIPMENT_STATUS_MAP["DELIVERED"].label);
   });
 
   it("CUSTOMS_INSPECTION step 應介於 PROCESSING(3) 和 SHIPPED(4) 之間", () => {
@@ -21,10 +28,25 @@ describe("V54 – SHIPMENT_STATUS_MAP", () => {
     const shippedStep = SHIPMENT_STATUS_MAP["SHIPPED"].step;
     expect(customsStep).toBeGreaterThan(processingStep);
     expect(customsStep).toBeLessThan(shippedStep);
+    // 原 L22-L23 順序斷言不變；額外執行真生命週期，禁止跳過裝櫃、核款與派送階段。
+    expect(canTransitionShipmentStatus("PENDING", "PROCESSING")).toBe(true);
+    expect(canTransitionShipmentStatus("PROCESSING", "CUSTOMS_INSPECTION")).toBe(true);
+    expect(canTransitionShipmentStatus("CUSTOMS_INSPECTION", "SHIPPED")).toBe(true);
+    expect(canTransitionShipmentStatus("PENDING", "CUSTOMS_INSPECTION")).toBe(false);
+    expect(canTransitionShipmentStatus("PENDING_PAYMENT", "PROCESSING")).toBe(false);
+    expect(canTransitionShipmentStatus("CUSTOMS_INSPECTION", "DELIVERED")).toBe(false);
+    expect(canTransitionShipmentStatus("UNKNOWN", "CUSTOMS_INSPECTION")).toBe(false);
   });
 
-  it("PROCESSING 應有 label 已裝櫃", () => {
-    expect(SHIPMENT_STATUS_MAP["PROCESSING"].label).toBe("已裝櫃");
+  it("PROCESSING 應有 label 已裝櫃，海運運輸中", () => {
+    // 原 L27「已裝櫃」映射為真來源更完整的海運中描述；仍非台灣派送或已送達。
+    expect(SHIPMENT_STATUS_MAP["PROCESSING"].label).toBe("已裝櫃，海運運輸中");
+    expect(SHIPMENT_STATUS_MAP["PROCESSING"].label)
+      .toBe(SHIPMENT_STATUS_LABELS["PROCESSING"]);
+    expect(SHIPMENT_TIMELINE_STEPS.find(s => s.key === "PROCESSING")?.label)
+      .toBe(SHIPMENT_STATUS_MAP["PROCESSING"].label);
+    expect(SHIPMENT_STATUS_MAP["PROCESSING"].label)
+      .not.toBe(SHIPMENT_STATUS_MAP["SHIPPED"].label);
   });
 });
 
@@ -64,7 +86,10 @@ describe("V54 – SHIPMENT_STATUS_MESSAGES", () => {
 
 describe("V54 – SHIPMENT_STATUS_LABELS", () => {
   it("應包含 CUSTOMS_INSPECTION 標籤", () => {
-    expect(SHIPMENT_STATUS_LABELS["CUSTOMS_INSPECTION"]).toBe("海關查驗");
+    // 原 L67 管理端標籤仍為查驗中；shared 真 re-export 必須與客戶端一致。
+    expect(SHIPMENT_STATUS_LABELS["CUSTOMS_INSPECTION"]).toBe("海關查驗中");
+    expect(SHIPMENT_STATUS_LABELS["CUSTOMS_INSPECTION"])
+      .toBe(SHIPMENT_STATUS_MAP["CUSTOMS_INSPECTION"].label);
   });
 });
 

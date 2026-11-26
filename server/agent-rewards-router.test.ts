@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+vi.mock("./services/clientFeatureFlags", () => ({ getClientFeatureFlags: async () => ({ agentWithdrawalEnabled: true, agentLeaderboardEnabled: true }) }));
 import { createAgentRewardsRouter } from "./routers/agentRewards";
 import { createAgentRewardsService } from "./services/agentRewards";
 import { createMemoryAgentRewardsStore } from "./services/agentRewardsMemory";

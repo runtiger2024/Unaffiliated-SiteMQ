@@ -5,7 +5,7 @@ export interface AgentStage { subscriptionsEnabled: boolean; financialStageAppro
 export function parseAgentStage(raw: unknown): AgentStage {
   const value = unwrap(raw);
   const v = value && typeof value === "object" ? value as Record<string, unknown> : {};
-  return { subscriptionsEnabled: v.agentSubscriptionsEnabled === true,
+  return { subscriptionsEnabled: v.agentSubscriptionEnabled === true,
     financialStageApproved: v.agentSubscriptionFinancialStageApproved === true,
     schemaDeclaredVersion: v.agentSubscriptionSchemaVersion === AGENT_SUBSCRIPTION_SCHEMA_VERSION ? AGENT_SUBSCRIPTION_SCHEMA_VERSION : 0 };
 }
@@ -30,7 +30,7 @@ export function stageBlockers(stage: AgentStage): AgentBlocker[] {
     ...(stage.schemaDeclaredVersion !== AGENT_SUBSCRIPTION_SCHEMA_VERSION ? ["SCHEMA_NOT_APPLIED" as const] : [])];
 }
 export function assertStage(stage: AgentStage): void {
-  if (stageBlockers(stage).length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "小跑豬代理訂閱尚未開放，金融流程與資料結構須先完成獨立審核" });
+  if (stageBlockers(stage).length) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "星星老闆訂閱尚未開放，金融流程與資料結構須先完成獨立審核" });
 }
 function validDate(value: string | Date): Date {
   const d = new Date(value);

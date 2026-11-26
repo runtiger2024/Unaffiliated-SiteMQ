@@ -62,6 +62,7 @@ function fixture() {
   let time = "2026-02-10T00:00:00.000Z";
   memory.configure(s => {
     s.stage = { enabled: true, financialApproved: true, schemaVersion: 1 };
+    Object.assign(s.stage, { masterEnabled: true, withdrawalEnabled: true, leaderboardEntryEnabled: true, subscriptionReady: true });
     s.ready = true;
     s.config = {
       ...D.defaultRewardConfig(),
@@ -161,6 +162,14 @@ function fixture() {
         customerMask: "客戶 A***",
         transactionMask: "交易 ***123",
         relationKey: `relation-${ownerId}`,
+        bindingEvidence: {
+          ownerId, customerId: 10 + ownerId, relationKey: `relation-${ownerId}`,
+          referredAt: at, evidenceReference: `synthetic-original-binding-${id}`, newCustomer: true,
+          eligiblePeriod: (() => {
+            const p = memory.state().periods.find(p => p.ownerId === ownerId && p.startAt <= at && at < p.endAt);
+            return p ? { purchaseId: p.purchaseId, startAt: p.startAt, endAt: p.endAt } : { purchaseId: 1, startAt: "2026-01-01T00:00:00.000Z", endAt: "2026-02-01T00:00:00.000Z" };
+          })(),
+        },
       },
       subscriptionEvidenceReliable: reliable,
     };
@@ -280,6 +289,42 @@ function fixture() {
   };
 }
 describe("independent agent reward service synthetic only", () => {
+  it.each([false, 'true', undefined])('master %j with all prep conditions cannot create earnings, spend or withdrawal', async master => {
+    const f = fixture(); await f.release(await f.earn('master-existing'));
+    f.memory.configure(s => { Object.assign(s.stage, { masterEnabled: master }); });
+    const before = f.memory.state();
+    await expect(f.earn('master-off-new')).rejects.toThrow('主開關');
+    await expect(f.apply(1000, 'master-off-withdraw')).rejects.toThrow('主開關');
+    await expect(f.service.consumeShipping(member, { operationKey: key('master-off-consume'), orderKey: 'shipping-master-off', pointQty: 1 })).rejects.toThrow('主開關');
+    expect(f.memory.state()).toEqual(before);
+    const status = await f.service.getMyStatus(member); expect(status.canWithdraw).toBe(false); expect(status.balances?.availablePointQty).toBe(1000);
+    expect((await f.service.getMyContributions(member)).rows).toHaveLength(1);
+    expect((await f.service.getLeaderboard(member, { period: 'YEARLY', year: 2026, index: 1 })).state).toBe('DISABLED');
+  });
+  it('master OFF preserves source release/refund, accepted expired review/batch/bank and confirmed replay without new writes', async () => {
+    const f = fixture(); const pending = await f.earn('pending-off'); const accepted = await f.earn('accepted-off');
+    await f.release(accepted); let c = await f.apply(1000, 'accepted-off');
+    f.memory.configure(s => { Object.assign(s.stage, { masterEnabled: false, withdrawalEnabled: false, leaderboardEntryEnabled: false }); });
+    f.time('2026-03-05T00:00:00.000Z');
+    expect((await f.release(pending)).availablePointQty).toBe(1000);
+    expect((await f.refund(pending, 10000000, 'off-full')).availablePointQty).toBe(0);
+    const beforeReplay = f.memory.state(); expect(await f.apply(1000, 'accepted-off')).toEqual(c); expect(f.memory.state()).toEqual(beforeReplay);
+    c = await f.approve(c); await f.service.adminExportBatch(admin, { operationKey: key('off-batch'), caseIds: [c.id] });
+    c = (await f.service.getMyWithdrawals(member)).rows!.find(v => v.id === c.id)!;
+    c = await f.bank(c, 'UNKNOWN', 'off-bank-unknown'); expect(c.status).toBe('UNKNOWN');
+    await expect(f.bank(c, 'PAID', 'off-bank-wrong-ref', 'WRONG-NEW-REF')).rejects.toThrow('reference');
+    c = await f.bank(c, 'PAID', 'off-bank-paid'); expect(c.status).toBe('PAID');
+    expect(f.memory.state().sources.find(v => v.id === accepted.id)?.paidPointQty).toBe(1000);
+  });
+  it('master OFF refund of accepted reserve restores only original bucket after manual RETURN; readiness is not waived', async () => {
+    const f=fixture(); const source=await f.earn('off-return'); await f.release(source); const c=await f.apply();
+    f.memory.configure(s=>{ Object.assign(s.stage,{masterEnabled:false,withdrawalEnabled:false}); });
+    await f.refund(source,10000000,'off-reserved-refund');
+    await f.service.adminReviewWithdrawal(admin,{operationKey:key('off-return'),caseId:c.id,expectedRevision:1,decision:'RETURN',reason:'原退款已核對'});
+    expect(f.memory.state().sources[0]).toMatchObject({availablePointQty:0,reservedPointQty:0,recoveryDuePointQty:0});
+    f.memory.configure(s=>{s.stage.financialApproved=false;});
+    const before=f.memory.state(); await expect(f.refund(source,10000000,'financial-still-off')).rejects.toThrow('金融stage'); expect(f.memory.state()).toEqual(before);
+  });
   it("defaults deny writes, unknown balances and missing providers never fake available", async () => {
     const m = createMemoryAgentRewardsStore(),
       s = createAgentRewardsService(m.store);
@@ -302,20 +347,14 @@ describe("independent agent reward service synthetic only", () => {
   });
   it("fixes end boundary/gap forever; delayed release uses original event qualification", async () => {
     const f = fixture();
-    const before = await f.earn("before", "2026-01-31T23:59:59.999Z"),
-      end = await f.earn("end", "2026-02-01T00:00:00.000Z"),
-      gap = await f.earn("gap", "2026-02-04T23:59:59.999Z"),
-      renewed = await f.earn("renewed", "2026-02-05T00:00:00.000Z"),
-      unreliable = await f.earn(
-        "unknown",
-        "2026-01-15T00:00:00.000Z",
-        10000000,
-        1,
-        false
-      );
+    const before = await f.earn("before", "2026-01-31T23:59:59.999Z");
+    await expect(f.earn("end", "2026-02-01T00:00:00.000Z")).rejects.toThrow("星星老闆");
+    await expect(f.earn("gap", "2026-02-04T23:59:59.999Z")).rejects.toThrow("星星老闆");
+    const renewed = await f.earn("renewed", "2026-02-05T00:00:00.000Z");
+    await expect(f.earn("unknown", "2026-01-15T00:00:00.000Z", 10000000, 1, false)).rejects.toThrow("證據");
     expect(before.eligibility).toBe("ELIGIBLE_COMMISSION");
-    for (const s of [end, gap, unreliable])
-      expect((await f.release(s)).eligibility).toBe("CONSUME_ONLY");
+    expect(f.memory.state().sources).toHaveLength(2);
+    expect(f.memory.state().sources.every(s => s.eligibility === "ELIGIBLE_COMMISSION")).toBe(true);
     expect((await f.release(before)).availablePointQty).toBe(1000);
     expect(renewed.eligibility).toBe("ELIGIBLE_COMMISSION");
     await f.release(renewed);
@@ -549,7 +588,7 @@ describe("independent agent reward service synthetic only", () => {
     await f.release(own);
     await f.release(theirs);
     await f.earn("rank-pending");
-    await f.release(await f.earn("rank-gap", "2026-02-01T00:00:00.000Z"));
+    await expect(f.earn("rank-gap", "2026-02-01T00:00:00.000Z")).rejects.toThrow();
     await f.service.saveLeaderboardPreference(member, {
       operationKey: key("optin-own"),
       optedIn: true,

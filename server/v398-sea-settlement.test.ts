@@ -176,6 +176,7 @@ beforeEach(() => {
     if (args[0] === "rates_config") return Promise.resolve({ value: settings });
     if (args[0] === "reward_config") return Promise.resolve({ value: { points_to_cash_rate: 1, max_redeem_percent: 0.5 } });
     if (args[0] === "feature_config") return Promise.resolve(null);
+    if (args[0] === "transport_protection_service_config") return Promise.resolve(null);
     throw new Error(`UNMOCKED_SETTING:${String(args[0])}`);
   });
   mocks.db.createNotification.mockResolvedValue(1); mocks.db.getAdminUsersWithLine.mockResolvedValue([]); mocks.db.getUserPermissions.mockResolvedValue([]);
@@ -264,7 +265,7 @@ describe("V398 actual shipment preview/create and trusted warehouse final packin
     settings.seaExpress = { ...DEFAULT_RATE_CONFIG.seaExpress, minimumCharge: 375 };
     asRecord(asRecord(settings.categories).express).weightRate = 1;
     mocks.db.getMemberLevelByCode.mockResolvedValue({ discountRate: "0.1" });
-    mocks.db.listServiceItems.mockResolvedValue([{ id: 1, name: "TEST SERVICE", price: 50 }]);
+    mocks.db.listServiceItems.mockResolvedValue([{ id: 1, name: "TEST SERVICE", price: 50, isActive: true }]);
     await caller().shipments.create({ ...input, additionalServices: { "1": true } });
     settings.seaExpress = { ...DEFAULT_RATE_CONFIG.seaExpress, minimumCharge: 9999 }; asRecord(asRecord(settings.categories).express).weightRate = 99;
     const result = await confirm([unit(4, [{ packageId: 1, sourceBoxNumber: 1 }]), unit(4, [{ packageId: 2, sourceBoxNumber: 1 }], { id: "B" })]);

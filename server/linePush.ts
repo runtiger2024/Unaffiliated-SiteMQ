@@ -58,9 +58,11 @@ export type LinePushEvent =
   | "topup_request_admin"     // 新儲值申請通知（推播給管理員）
   | "payment_proof_admin"     // 新付款憑證通知（推播給管理員）
   | "claim_request_admin"    // 無主包裹認領申請通知（推播給管理員）
+  | "agent_application_admin" // 代理年費申請（管理員；預設關閉）
+  | "agent_payment_proof_admin" // 代理真實銀行憑證（管理員；預設關閉）
   | "package_pre_alert_admin"; // 客戶預報包裹通知（推播給管理員）
 
-/** Default push settings (all enabled) */
+/** Existing defaults preserved; new agent manager events require explicit opt-in. */
 export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   status_pending: true,
   status_ocean_express: true,
@@ -87,6 +89,8 @@ export const DEFAULT_PUSH_SETTINGS: Record<LinePushEvent, boolean> = {
   payment_proof_admin: true,
   claim_request_admin: true,
   package_pre_alert_admin: true,
+  agent_application_admin: false,
+  agent_payment_proof_admin: false,
 };
 
 /** Human-readable labels for each push event */
@@ -116,6 +120,8 @@ export const PUSH_EVENT_LABELS: Record<LinePushEvent, string> = {
   payment_proof_admin: "新付款憑證通知（管理員）",
   claim_request_admin: "無主包裹認領申請通知（管理員）",
   package_pre_alert_admin: "客戶預報包裹通知（管理員）",
+  agent_application_admin: "星星老闆年費申請通知（管理員）",
+  agent_payment_proof_admin: "星星老闆銀行費用憑證待審通知（管理員）",
 };
 
 /** Event → header color mapping */
@@ -145,6 +151,8 @@ const EVENT_COLORS: Record<LinePushEvent, string> = {
   payment_proof_admin:    "#1565C0",  // 深藍（管理員用）
   claim_request_admin:    "#1565C0",  // 深藍（管理員用）
   package_pre_alert_admin: "#0277BD",  // 深藍（管理員用）
+  agent_application_admin: "#1565C0",
+  agent_payment_proof_admin: "#1565C0",
 };
 
 /** Event → icon emoji */
@@ -174,6 +182,8 @@ const EVENT_ICONS: Record<LinePushEvent, string> = {
   payment_proof_admin:    "🧾",
   claim_request_admin:    "📦",
   package_pre_alert_admin: "📋",
+  agent_application_admin: "📋",
+  agent_payment_proof_admin: "🧾",
 };
 
 /**
@@ -376,6 +386,7 @@ export async function getLinePushSettings(): Promise<Record<LinePushEvent, boole
 /** Check if a specific push event is enabled */
 export async function isLinePushEnabled(event: LinePushEvent): Promise<boolean> {
   const settings = await getLinePushSettings();
+  if (event === "agent_application_admin" || event === "agent_payment_proof_admin") return settings[event] === true;
   return settings[event] ?? true;
 }
 

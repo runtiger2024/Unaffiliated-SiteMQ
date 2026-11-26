@@ -5,7 +5,7 @@ import { createAgentSubscriptionService, type AgentSubscriptionStore, type Agent
 import type { AgentStage } from "./services/agentSubscriptionRules";
 const member: AgentActor = { id: 1, role: "MEMBER" }, other: AgentActor = { id: 2, role: "MEMBER" }, admin: AgentActor = { id: 99, role: "ADMIN" };
 function fixture(open = true) {
-  const config = defaultAgentConfig(); config.revision = 1; config.config.enabled = open; config.config.plans.MONTHLY.enabled = open; config.config.termsVersion = "v1";
+  const config = defaultAgentConfig(); config.revision = 1; config.config.enabled = open; config.config.plans.YEARLY.enabled = open; config.config.termsVersion = "v1";
   let state = { config, purchases: [] as AgentPurchase[], periods: [] as Array<AgentPeriod & { userId: number }>, receipts: {} as Record<string, StoredAgentReceipt>, events: [] as Array<Record<string, unknown>> };
   const stage: AgentStage = { subscriptionsEnabled: open, financialStageApproved: open, schemaDeclaredVersion: open ? 1 : 0 };
   let ready = open, failWrites = false, tableReads = 0, inactive = false;
@@ -38,9 +38,9 @@ function fixture(open = true) {
   const service = createAgentSubscriptionService(store, () => date);
   return { service, stage, state: () => state, setReady(v: boolean) { ready = v; }, setFail(v: boolean) { failWrites = v; }, setInactive() { inactive = true; }, reads: () => tableReads, time(v: string) { date = new Date(v); } };
 }
-const create = (key = "synthetic-create-01") => ({ operationKey: key, expectedRevision: 1, planCode: "MONTHLY" as const, expectedMoneyCents: 9900, acceptedTermsVersion: "v1" });
+const create = (key = "synthetic-create-01") => ({ operationKey: key, expectedRevision: 1, planCode: "YEARLY" as const, expectedMoneyCents: 360000, acceptedTermsVersion: "v1" });
 const proof = (id = 1, key = "synthetic-proof-01", revision = 0) => ({ operationKey: key, purchaseId: id, expectedRevision: revision, proofRef: { kind: "PAYMENT_IMAGE" as const, url: "https://res.cloudinary.com/synthetic/image/upload/proof.jpg" } });
-const review = (key = "synthetic-review-01") => ({ operationKey: key, purchaseId: 1, expectedRevision: 1, expectedProofEventId: 1, decision: "APPROVE" as const, receivedMoneyCents: 9900, bankReference: "SYNTHETIC-BANK-01" });
+const review = (key = "synthetic-review-01") => ({ operationKey: key, purchaseId: 1, expectedRevision: 1, expectedProofEventId: 1, decision: "APPROVE" as const, receivedMoneyCents: 360000, bankReference: "SYNTHETIC-BANK-01" });
 
 describe("subscription transactional service synthetic only", () => {
   it("disabled reads do not touch new tables and never fake balances or orders", async () => {
@@ -66,15 +66,15 @@ describe("subscription transactional service synthetic only", () => {
   });
   it("stores exact version and terms; same payload replays once, changed payload conflicts", async () => {
     const f = fixture(), input = create(); const first = await f.service.createPurchase(member, input);
-    expect(first.result.snapshot.configRevision).toBe(1); expect(first.result.snapshot.moneyCents).toBe(9900);
+    expect(first.result.snapshot.configRevision).toBe(1); expect(first.result.snapshot.moneyCents).toBe(360000);
     expect(await f.service.createPurchase(member, input)).toEqual(first); expect(f.state().purchases).toHaveLength(1);
     await expect(f.service.createPurchase(member, { ...input, expectedMoneyCents: 8800 })).rejects.toThrow();
     await expect(f.service.createPurchase(member, { ...create("synthetic-create-02"), expectedRevision: 0 })).rejects.toThrow();
     await expect(f.service.createPurchase(member, { ...create("synthetic-create-03"), acceptedTermsVersion: "old" })).rejects.toThrow();
-    const config = structuredClone(f.state().config.config); config.plans.MONTHLY.moneyCents = 12000;
+    const config = structuredClone(f.state().config.config); config.plans.YEARLY.moneyCents = 400000;
     await expect(f.service.adminSaveConfig(admin, { operationKey: "synthetic-config-01", expectedRevision: 1, config })).rejects.toThrow();
     config.termsVersion = "v2"; await f.service.adminSaveConfig(admin, { operationKey: "synthetic-config-01", expectedRevision: 1, config });
-    expect(f.state().purchases[0].snapshot.moneyCents).toBe(9900); expect(f.state().purchases[0].snapshot.termsVersion).toBe("v1");
+    expect(f.state().purchases[0].snapshot.moneyCents).toBe(360000); expect(f.state().purchases[0].snapshot.termsVersion).toBe("v1");
   });
   it("requires a real submitted proof event and cannot grant to unknown/unapproved", async () => {
     const f = fixture(); await f.service.createPurchase(member, create());
@@ -90,7 +90,7 @@ describe("subscription transactional service synthetic only", () => {
     const f = fixture(); await f.service.createPurchase(member, create()); await f.service.submitProof(member, proof());
     await expect(f.service.adminReviewPurchase(member, review())).rejects.toThrow();
     await expect(f.service.adminReviewPurchase({ id: 2, role: "ADMIN" }, review())).rejects.toThrow();
-    await expect(f.service.adminReviewPurchase(admin, { ...review(), receivedMoneyCents: 9899 })).rejects.toThrow();
+    await expect(f.service.adminReviewPurchase(admin, { ...review(), receivedMoneyCents: 359999 })).rejects.toThrow();
     await expect(f.service.adminReviewPurchase(admin, { ...review(), expectedRevision: 0 })).rejects.toThrow();
     await expect(f.service.adminReviewPurchase(admin, { ...review(), expectedProofEventId: 2 })).rejects.toThrow();
     expect(f.state().periods).toEqual([]);
@@ -98,7 +98,7 @@ describe("subscription transactional service synthetic only", () => {
   it("approves once, records same transaction snapshot, and returns original receipt after mutation", async () => {
     const f = fixture(); const created = await f.service.createPurchase(member, create()); await f.service.submitProof(member, proof());
     const approved = await f.service.adminReviewPurchase(admin, review()); expect(approved.result.status).toBe("APPROVED");
-    expect(approved.result.period?.endAt).toBe("2026-02-28T04:00:00.000Z");
+    expect(approved.result.period?.endAt).toBe("2027-01-31T04:00:00.000Z");
     expect((await f.service.getMyStatus(member)).state).toBe("ACTIVE"); expect((await f.service.getMyStatus(member)).capabilities.canWithdraw).toBe(false);
     expect(await f.service.adminReviewPurchase(admin, review())).toEqual(approved); expect(f.state().periods).toHaveLength(1);
     await expect(f.service.adminReviewPurchase(admin, review("synthetic-review-02"))).rejects.toThrow();

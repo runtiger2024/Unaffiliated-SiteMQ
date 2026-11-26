@@ -22,6 +22,7 @@ import {assertProductionStartupCatalog} from "../services/productionStartupCatal
 import {brandArtworkAlias} from "../brandArtworkAliases";
 import { notificationOutboxScheduledHandler } from "../scheduled/notificationOutbox";
 import { completeStageRuntime } from "../services/completeStageSelection";
+import {loadStarBossRuntimeFromRender,STAR_BOSS_RUNTIME_MANIFEST_ENV} from "../services/privateStarBossRuntime";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -43,7 +44,13 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 export async function startServer(approvedBootstrap?:ApprovedCompleteStageBootstrap) {
-  configureApplicationRouter(approvedBootstrap);
+  let selectedBootstrap=approvedBootstrap;
+  if(!selectedBootstrap){
+    const controlled=await loadStarBossRuntimeFromRender(process.env);
+    if(controlled.state==='CONFIGURED_CANDIDATE')selectedBootstrap=controlled.bootstrap;
+    else if(process.env[STAR_BOSS_RUNTIME_MANIFEST_ENV])console.warn('Star boss private runtime unavailable:',controlled.blockers.join(','));
+  }
+  configureApplicationRouter(selectedBootstrap);
   // Read-only catalog gate. Schema changes require separate exact operator approval.
   await assertProductionStartupCatalog();
 

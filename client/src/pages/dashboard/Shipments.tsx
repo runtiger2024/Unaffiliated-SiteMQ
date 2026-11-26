@@ -7,6 +7,8 @@ import { trpc } from "@/lib/trpc";
 import { MemberShipmentCompletion } from "@/components/completionUI";
 import { SeaExpressPendingCreate, SeaExpressShipmentSummary ,} from "@/components/SeaExpressShipmentPacking";
 import { readPackingSnapshot } from "@shared/seaExpressPacking";
+import { readTransportProtectionConfig, type TransportProtectionConfig } from "@shared/transportProtectionService";
+import { PROTECTION_BASIS_TEXT, protectionRateText, savedProtection, savedProtectionTerms } from "@/lib/transportProtectionDisplay";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -329,6 +331,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const [addressRetry, setAddressRetry] = useState(0);
   const [deliveryRate, setDeliveryRate] = useState(0);
   const [deliveryLocationName, setDeliveryLocationName] = useState("");
+  const [expectedProtectionConfig, setExpectedProtectionConfig] = useState<TransportProtectionConfig | undefined>();
   const [selectedServices, setSelectedServices] = useState<Record<string, { selected: boolean; note: string }>>({});
   const [paymentMethod, setPaymentMethod] = useState<|"TRANSFER" | "WALLET" | "ECPAY_CREDIT" | "ECPAY_ATM" | "ECPAY_CVS" | "NEWEBPAY_CREDIT" | "NEWEBPAY_VACC" | "NEWEBPAY_CVS" | "SINOPAC_CREDIT" | "SINOPAC_VACC">("TRANSFER");
   const [copiedField, setCopiedField] = useState<string | null>(null);
@@ -361,24 +364,22 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   })();
   // Fetch service items from backend (replaces hardcoded ADDITIONAL_SERVICES)
   const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();
-  const dynamicServiceItems: Array<{ id: string; name: string; price: number; description: string; remark?: string ;}> = useMemo(() => {
-    const items = (serviceItemsData as Array<{ id: number; name: string; price: string | number; description?: string | null; isActive?: boolean ;}>) ?? [];
-    if (!items?.length) return [];
-    return items.map((item: any) => ({
-      id: String(item.id),
-      name: item.name,
-      price: item.price ?? 0,
-      description: item.description || (item.price > 0 ? `NT$ ${item.price}` : "需另行報價"),
-      remark: item.remark || undefined,
-    }));
-  }, [serviceItemsData]);
+  const dynamicServiceItems = useMemo(() => (serviceItemsData ?? []).map(item => ({
+    ...item, id: String(item.id),
+    price: item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? null : Number(item.price ?? 0),
+    protection: readTransportProtectionConfig(item.protection),
+    description: item.description ?? "", remark: item.remark ?? undefined,
+  })), [serviceItemsData]);
+  // A refreshed name/config cannot silently replace the terms the member selected.
+  const protectionService = dynamicServiceItems.find(item => item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE");
+  const liveProtectionSignature = JSON.stringify(protectionService ? [protectionService.name, protectionService.protection] : null);
 
   const previewMutation = trpc.shipments.preview.useMutation();
   const createMutation = trpc.shipments.create.useMutation();
   const inspectionConfig = trpc.warehouseOperations.getConfig.useQuery(undefined, {retry:false});
   const [inspectionAuthorized,setInspectionAuthorized] = useState(false);
   const inspectionSelection = inspectionAuthorized && inspectionConfig.data?.inspectionEnabled ? {packageIds:selectedPkgIds,expectedConfigRevision:inspectionConfig.data.revision,termsVersion:inspectionConfig.data.inspectionTermsVersion,authorized:true as const} : undefined;
-  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult, inspectionSelection]);
+  const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult, inspectionSelection, expectedProtectionConfig, liveProtectionSignature]);
   const signatureRef = useRef(previewSignature); signatureRef.current = previewSignature;
   const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
   const walletBalance = 0;
@@ -398,7 +399,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     previewLock.current = true; const turn = ++previewTurn.current, signature = previewSignature; setConfirmedPreview(null); setPreviewError(null);
     try {
       const services = Object.entries(selectedServices).filter(([, value]) => value.selected).map(([key]) => key);
-      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision, inspectionSelection });
+      const value = await previewMutation.mutateAsync({ packageIds: selectedPkgIds, shippingAddress: recipientData.shippingAddress, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, selectedServiceIds: services.length ? services : undefined, remoteSelection: shipRemoteResult.remoteSelection, expectedRemoteRevision: shipRemoteResult.configRevision, inspectionSelection, expectedProtectionConfig });
       if (!current() || turn !== previewTurn.current || signatureRef.current !== signature) return;
       if (!validRemoteRevision(value.remoteDelivery?.configRevision) || value.remoteDelivery?.requiresConfirmation !== false) { toast.error("派送費尚未確認，請重新預覽。"); return; }
       setConfirmedPreview({ signature, value }); setStep("preview");
@@ -429,7 +430,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
     const services: Record<string, { selected: boolean; name: string; note: string }> = {};
     for (const [id, svc] of Object.entries(selectedServices)) if (svc.selected) services[id] = { ...svc, name: dynamicServiceItems.find(item => item.id === id)?.name ?? "附加服務" ,};
     try {
-      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin, inspectionSelection });
+      const result = await createMutation.mutateAsync({ ...recipientData, taxId: recipientData.taxId || undefined, invoiceTitle: recipientData.invoiceTitle || undefined, note: recipientData.note || undefined, packageIds: selectedPkgIds, additionalServices: Object.keys(services).length ? services : undefined, deliveryLocationRate: deliveryRate, deliveryLocationName: deliveryLocationName || undefined, expectedRemoteRevision: confirmedPreview.value.remoteDelivery.configRevision, remoteSelection: shipRemoteResult?.remoteSelection, paymentMethod: "TRANSFER", usePoints: 0, appRequestKey: key, disclaimerAgreed: disclaimerAgreedByUser, origin: window.location.origin, inspectionSelection, expectedProtectionConfig });
       if (!current() || attempt.current !== originalAttempt) return;
       const validResult = Number.isSafeInteger(result?.id) && result.id > 0 && typeof result.shipmentNo === "string" && !!result.shipmentNo.trim();
       originalAttempt.success(validResult);
@@ -469,6 +470,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   };
   const preview = confirmedPreview?.signature === previewSignature ? confirmedPreview.value : undefined;
   const packingPending = readPackingSnapshot(preview?.breakdown)?.pending === true;
+  const protectionSnapshot = savedProtection(preview?.breakdown);
   // Creation never redeems points. Only a saved, confirmed shipment can do so.
   const finalPayable = preview?.totalCost != null ? Math.max(0, preview.totalCost) : 0;
 
@@ -675,26 +677,31 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                       <Checkbox
                         className="mt-0.5"
                         checked={selectedServices[svc.id]?.selected || false}
-                        onCheckedChange={() => setSelectedServices(prev => ({
-                          ...prev,
-                          [svc.id]: { selected: !prev[svc.id]?.selected, note: prev[svc.id]?.note || "" ,},
-                        }))}
+                        disabled={svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && !svc.protection}
+                        onCheckedChange={checked => {
+                          previewTurn.current++; setConfirmedPreview(null); setPreviewError(null);
+                          setSelectedServices(prev => ({ ...prev, [svc.id]: { selected: checked === true, note: prev[svc.id]?.note || "" } }));
+                          if (svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE") setExpectedProtectionConfig(checked === true && svc.protection ? { ...svc.protection } : undefined);
+                        }}
                       />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-medium">{svc.name}</span>
-                          {svc.price > 0 ? (
+                          {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? (
+                            <span className="text-xs font-semibold text-primary">{svc.protection ? protectionRateText(svc.protection) : "保障設定待確認"}</span>
+                          ) : svc.price > 0 ? (
                             <span className="text-xs font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">+NT$ {svc.price.toLocaleString()}</span>
                           ) : (
                             <span className="text-xs text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">需另行報價</span>
                           )}
                         </div>
-                        {svc.description && svc.description !== `NT$ ${svc.price}` && (
+                        {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && svc.protection ? <div className="text-xs mt-2 space-y-1"><p>{PROTECTION_BASIS_TEXT}</p><p>保障／賠付標準（版本 {svc.protection.termsVersion}）</p><p className="whitespace-pre-wrap">{svc.protection.termsText}</p></div> : null}
+                        {svc.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE" && svc.description && svc.description !== `NT$ ${svc.price}` && (
                           <p className="text-xs text-muted-foreground mt-0.5">{svc.description}</p>
                         )}
                       </div>
                     </label>
-                    {svc.remark && (
+                    {svc.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE" && svc.remark && (
                       <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
                         <span className="text-amber-500 mt-0.5 flex-shrink-0">⚠️</span>
                         <p className="text-xs text-amber-800 leading-relaxed">{svc.remark}</p>
@@ -730,8 +737,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
           </div>
         )}
 
+        {(step === "preview" || step === "confirm") && !preview ? <div role="alert" className="space-y-3"><p>資料或保障設定已變更，舊預覽不可送出。請重新核對服務與條款。</p><Button variant="outline" onClick={() => { setConfirmedPreview(null); setExpectedProtectionConfig(undefined); if (protectionService) setSelectedServices(old => ({ ...old, [protectionService.id]: { selected: false, note: "" } })); setStep("recipient"); }}>返回重新確認</Button></div> : null}
         {/* Step 3: Cost Preview */}
-        {step === "preview" && preview && packingPending && (<SeaExpressPendingCreate busy={createMutation.isPending || submitState !== "not_sent"} onBack={() => setStep("recipient")} onCreate={handleSubmit} />)}
+        {step === "preview" && preview && packingPending && (<><SeaExpressPendingCreate busy={createMutation.isPending || submitState !== "not_sent"} onBack={() => setStep("recipient")} onCreate={handleSubmit} />{expectedProtectionConfig ? <section className="border rounded p-4 space-y-2"><h4>運輸保障費待確認</h4><p>{protectionRateText(savedProtectionTerms(preview.breakdown)?.config ?? expectedProtectionConfig)}</p><p>{PROTECTION_BASIS_TEXT}</p><p className="whitespace-pre-wrap">{savedProtectionTerms(preview.breakdown)?.config.termsText ?? expectedProtectionConfig.termsText}</p><p>待倉庫實測核定純基本運費後，由後端計算保障費；現在不是零元。</p></section> : null}</>)}
         {step === "preview" && preview && !packingPending && (
           <div className="space-y-4">
             <h3 className="font-semibold flex items-center gap-2">
@@ -804,15 +812,16 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex-1 min-w-0">
                               <span className="text-sm font-medium">{svc.name}</span>
-                              {svc.description && svc.description !== `NT$ ${svc.price}` && (
+                              {svc.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE" && svc.description && svc.description !== `NT$ ${svc.price}` && (
                                 <p className="text-xs text-muted-foreground mt-0.5">{svc.description}</p>
                               )}
                             </div>
                             <span className="text-sm font-mono font-semibold flex-shrink-0">
-                              {svc.price > 0 ? (`+NT$ ${svc.price.toLocaleString()}` ): (<span className="text-amber-600 text-xs">另行報價</span>)}
+                              {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? (protectionSnapshot ? `NT$ ${(protectionSnapshot.feeMoneyCents / 100).toLocaleString("zh-TW")}` : "待確認") : svc.price > 0 ? (`+NT$ ${svc.price.toLocaleString()}` ): (<span className="text-amber-600 text-xs">另行報價</span>)}
                             </span>
                           </div>
-                          {svc.remark && (
+                          {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && protectionSnapshot ? <div className="text-xs space-y-1"><p>{PROTECTION_BASIS_TEXT}</p><p>本次保障／賠付標準（版本 {protectionSnapshot.config.termsVersion}）</p><p className="whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p></div> : null}
+                          {svc.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE" && svc.remark && (
                             <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-md px-3 py-2">
                               <span className="text-amber-500 flex-shrink-0">⚠️</span>
                               <p className="text-xs text-amber-800 dark:text-amber-300 leading-relaxed">{svc.remark}</p>
@@ -1105,6 +1114,9 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
   const [pdfGenerating, setPdfGenerating] = useState(false); const [exportedAt, setExportedAt] = useState<Date | null>(null); const pdfContentRef = useRef<HTMLDivElement>(null);
   const pending = readPackingSnapshot(detail.breakdownJson)?.pending === true || detail.proofReview?.displayState === "NOT_PAYABLE" || ["packing_required", "unavailable"].includes(detail.customerFeeSummary?.phase ?? "");
   const summary = feeSummaryForShipment(detail, pending);
+  const protectionSnapshot = savedProtectionTerms(detail.breakdownJson);
+  const utils = trpc.useUtils();
+  const features = useWSRead("shipment-detail-features", () => utils.public.clientFeatures.fetch(undefined, { staleTime: 0, retry: false }));
   const meta = detail.feeDocument ?? detail.customerFeeDocument ?? shipmentFeeDocument(detail.shipmentNo);
   const identity = useRef(detail.id); identity.current = detail.id;
   const current = () => alive.current && identity.current === detail.id && isCurrentWebSession(session);
@@ -1127,6 +1139,8 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
       <Timeline pending={readPackingSnapshot(detail.breakdownJson)?.pending} shipment={{ ...detail, statusEvents: (detail as ShipmentDetail & { statusEvents?: unknown }).statusEvents ,}} />
       <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
       <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
+      {readPackingSnapshot(detail.breakdownJson)?.pending === true && features.value?.seaExpressQuoteEnabled === true && !features.failureKind ? <a className="inline-flex min-h-11 items-center underline" href={`/dashboard/sea-express-quote?shipmentId=${detail.id}`}>海快報價確認</a> : null}
+      {protectionSnapshot ? <section className="rounded border p-4 space-y-2" aria-label="本單運輸保障條款"><h4>{protectionSnapshot.name}・本單保障／賠付標準</h4>{!savedProtection(detail.breakdownJson) ? <p>保障費待確認；只保存本單所選條款，現在不是零元。</p> : null}<p className="text-sm">條款版本 {protectionSnapshot.config.termsVersion}・{protectionRateText(protectionSnapshot.config)}</p><p className="text-sm">{PROTECTION_BASIS_TEXT}</p><p className="text-sm whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p><p className="text-xs text-muted-foreground">只讀本單保存快照，不以今日設定取代。</p></section> : null}
 
       <LogisticsInfo shipment={detail} pending={pending} />
       {/* Basic Info */}

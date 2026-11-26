@@ -60,7 +60,7 @@ export function createCompleteStageRuntime(configuration:CompleteStageRuntimeCon
   if(configuration.cloudinary&&configuration.privacy?.objects)throw new TRPCError({code:'PRECONDITION_FAILED',message:'私密儲存provider不可同時指定兩個來源'});
   // Existing Cloudinary is the explicit complete-stage provider; no S3/public fallback or key migration.
   // With no trusted account/proof the default remains fail closed, without constructor IO.
-  const privacy={...configuration.privacy,objects:configuration.privacy?.objects??createConfiguredPrivateCloudinaryObjects(configuration.env??{},configuration.cloudinary)};
+  const privacy={...configuration.privacy,annualIdentity:configuration.privacy?.annualIdentity??(configuration.cloudinary?{expectedCloudName:configuration.cloudinary.expectedCloudName}:undefined),objects:configuration.privacy?.objects??createConfiguredPrivateCloudinaryObjects(configuration.env??{},configuration.cloudinary)};
   const privateRuntime=configuration.env
     ?createConfiguredPrivateVerificationRuntime(privacy,configuration.env,options)
     :createDefaultPrivateVerificationRuntime(privacy,options);

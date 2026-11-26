@@ -5,6 +5,8 @@ import type { AgentSubscriptionStore, AgentSubscriptionTransaction, AgentActor, 
 import type { AgentConfigVersion, AgentPurchase, AgentPeriod } from "../../shared/agentSubscription";
 import { parseAgentConfig, parseAgentStage } from "./agentSubscriptionRules";
 import { createHash } from "node:crypto";
+import { createAnnualPointsSql } from "./annualPointsSql";
+import { enqueueAgentSubscriptionManagerNotification } from "./agentSubscriptionNotifications";
 
 type DatabaseFactory = () => Promise<NodePgDatabase<any> | null>;
 type Row = Record<string, unknown>;
@@ -38,8 +40,32 @@ export function createPostgresAgentSubscriptionStore(getDatabase: DatabaseFactor
               ON CONFLICT ("settingKey") DO UPDATE SET value = excluded.value, "updatedAt" = now() RETURNING value`));
             if (json(readJSON(row.value)) !== json(value)) persistenceFailure();
           }
+          // Settings are locked before authentication/wallet/source locks. Never mutate financial flags.
+          await setting("feature_config"); await setting("member_config");
+          const annualPoints = createAnnualPointsSql(query, setting);
           let schemaChecked: boolean | undefined;
           const tx: AgentSubscriptionTransaction = {
+            enqueueManagerNotification: payload => enqueueAgentSubscriptionManagerNotification({ execute: async statement => ({ rows: await query(statement) }) }, payload),
+            annualPointsProjection: annualPoints.project,
+            reserveAnnualPoints: annualPoints.reserve,
+            settleAnnualPoints: annualPoints.settle,
+            async hasPendingAnnualPurchase(userId, excludeId) {
+              const row = requireReturned(await query(sql`SELECT EXISTS(SELECT 1 FROM agent_subscription_purchases WHERE user_id = ${userId} AND (${excludeId ?? null}::integer IS NULL OR id <> ${excludeId ?? null}) AND snapshot->>'planCode' = 'YEARLY' AND status IN ('AWAITING_PROOF','SUBMITTED')) AS pending`));
+              return row.pending === true;
+            },
+            async hasApprovedPeriod(userId) {
+              const row = requireReturned(await query(sql`SELECT EXISTS(SELECT 1 FROM agent_subscription_periods p JOIN agent_subscription_purchases a ON a.id = p.purchase_id AND a.user_id = p.user_id
+                WHERE p.user_id = ${userId} AND a.status = 'APPROVED' AND a.dto->>'status' = 'APPROVED' AND (a.dto->'period'->>'purchaseId')::integer = p.purchase_id
+                AND (a.dto->'period'->>'startAt')::timestamptz = p.start_at AND (a.dto->'period'->>'endAt')::timestamptz = p.end_at
+                AND EXISTS(SELECT 1 FROM agent_subscription_events e WHERE e.purchase_id = a.id AND e.user_id = a.user_id AND e.event_kind = 'APPROVED' AND e.actor_role = 'ADMIN')) AS approved`));
+              return row.approved === true;
+            },
+            async pendingCounts() {
+              const row = requireReturned(await query(sql`SELECT COUNT(*) FILTER (WHERE status = 'AWAITING_PROOF') AS applications, COUNT(*) FILTER (WHERE status = 'SUBMITTED') AS proofs FROM agent_subscription_purchases`));
+              const applications = Number(row.applications), proofs = Number(row.proofs);
+              if (![applications, proofs, applications + proofs].every(n => Number.isSafeInteger(n) && n >= 0)) persistenceFailure();
+              return { applications, proofs, total: applications + proofs };
+            },
             async authenticate(actor) {
               const row = (await query(sql`SELECT id, role, "isActive" FROM users WHERE id = ${actor.id} FOR SHARE`))[0];
               // Delegated staff permissions are NOT inferred from agent capability.

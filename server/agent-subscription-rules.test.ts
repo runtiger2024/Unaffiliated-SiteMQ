@@ -39,7 +39,7 @@ describe("agent subscription: config/integer/eligibility contracts", () => {
       expect(v.revision).toBe(0); expect(v.config.enabled).toBe(false);
       expect(v.config.settlementPolicy).toBe("B_ELIGIBLE_SOURCES");
       expect(v.config.plans.MONTHLY).toEqual({ enabled: false, moneyCents: 9900 });
-      expect(v.config.plans.QUARTERLY.moneyCents).toBeNull(); expect(v.config.plans.YEARLY.moneyCents).toBeNull();
+      expect(v.config.plans.QUARTERLY.moneyCents).toBeNull(); expect(v.config.plans.YEARLY.moneyCents).toBe(360000);
     }
     for (const raw of [{}, "", "{}", { revision: 0, config: {} }]) expect(() => parseAgentConfig(raw)).toThrow();
     expect(parseAgentStage({})).toEqual({ subscriptionsEnabled: false, financialStageApproved: false, schemaDeclaredVersion: 0 });

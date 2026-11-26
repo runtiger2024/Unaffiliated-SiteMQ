@@ -122,6 +122,7 @@ function fake(
     settings: () => settings,
     sources: () => sources,
     committed: () => committed,
+    seedHistorical: (s: RewardSource) => { sources.set(s.id, structuredClone(s)); },
   };
 }
 function source(): RewardSource {
@@ -158,6 +159,22 @@ function source(): RewardSource {
   };
 }
 describe("reward PG adapter fake SQL, not real PG", () => {
+  it.each([false, 'true', undefined])('low-level master %j plus all approvals cannot insert a genuinely qualified new source', async master => {
+    const f = fake('ready'); f.settings().set('feature_config', { agentSubscriptionEnabled: master, agentSubscriptionsEnabled: true, agentSubscriptionFinancialStageApproved: true, agentSubscriptionSchemaVersion: 1, agentWithdrawalEnabled: true, agentLeaderboardEnabled: true, agentRewardsEnabled: true, agentRewardFinancialStageApproved: true, agentRewardsSchemaVersion: 1, agentRewardBusinessBridgeApproved: true });
+    const store = createPostgresAgentRewardsStore(async () => f.db), old = source();
+    const period = { purchaseId: 1, startAt: old.earnedAt, endAt: '2027-01-01T00:00:00.000Z' };
+    const qualified: RewardSource = { ...old, eligibility: 'ELIGIBLE_COMMISSION', eligiblePeriod: period, referralBindingEvidence: { ownerId: 1, customerId: 8, relationKey: old.relationKey, referredAt: old.earnedAt, evidenceReference: 'original-receipt', newCustomer: true, eligiblePeriod: period } };
+    await expect(store.transaction(tx => tx.saveSource(qualified))).rejects.toThrow();
+    expect(f.sources().size).toBe(0); expect(f.statements.some(q => q.sql.includes('INSERT INTO agent_reward_sources'))).toBe(false);
+    const stage = await store.transaction(tx => tx.stage()); expect(stage).toMatchObject({ enabled: true, financialApproved: true, schemaVersion: 1, masterEnabled: false, withdrawalEnabled: true, leaderboardEntryEnabled: true, subscriptionReady: true });
+  });
+  it('low-level new withdrawal cannot insert under master OFF; original historical source updates remain unchanged', async () => {
+    const f=fake('ready');f.settings().set('feature_config',{agentSubscriptionEnabled:false,agentSubscriptionFinancialStageApproved:true,agentSubscriptionSchemaVersion:1,agentWithdrawalEnabled:true,agentRewardsEnabled:true,agentRewardFinancialStageApproved:true,agentRewardsSchemaVersion:1});
+    const store=createPostgresAgentRewardsStore(async()=>f.db),original=source();f.seedHistorical(original);
+    await store.transaction(tx=>tx.saveSource(original));expect(f.sources().get(original.id)).toEqual(original);
+    const accepted={id:'new-case',ownerId:1,revision:0,status:'RESERVED',pointQty:1000,grossMoneyCents:100000,safety:{},allocations:[{sourceId:original.id,pointQty:1000}]} as unknown as import('../shared/agentRewards').WithdrawalCase;
+    await expect(store.transaction(tx=>tx.saveCase(accepted,null))).rejects.toThrow();expect(f.statements.some(q=>q.sql.includes('INSERT INTO agent_reward_cases'))).toBe(false);
+  });
   it("null DB fails instead of balance 0", async () => {
     const s = createAgentRewardsService(
       createPostgresAgentRewardsStore(async () => null)
@@ -231,6 +248,7 @@ describe("reward PG adapter fake SQL, not real PG", () => {
     const f = fake("ready"),
       store = createPostgresAgentRewardsStore(async () => f.db),
       s = source();
+    f.seedHistorical(s);
     await store.transaction(tx => tx.saveSource(s));
     const restored = createPostgresAgentRewardsStore(async () => f.db);
     expect(await restored.transaction(tx => tx.sources(1))).toEqual([s]);
@@ -252,6 +270,11 @@ describe("reward PG adapter fake SQL, not real PG", () => {
         .filter(q => q.sql.includes("INSERT INTO agent_reward_sources"))
         .every(q => !q.sql.includes(s.orderKey))
     ).toBe(true);
+  });
+  it("low-level source insertion refuses new ordinary/missing-binding points; no INSERT", async () => {
+    const f = fake("ready"), store = createPostgresAgentRewardsStore(async () => f.db);
+    await expect(store.transaction(tx => tx.saveSource(source()))).rejects.toThrow();
+    expect(f.statements.some(q => q.sql.includes("INSERT INTO agent_reward_sources"))).toBe(false);
   });
   it("source guard rejects noninteger, double use, unsnapshotted eligible and negative source", () => {
     const s = source();

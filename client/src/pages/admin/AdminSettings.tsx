@@ -14,11 +14,16 @@ import { ImageUpload } from "@/components/ImageUpload";
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { announcementPlainText, normalizeHomeAnnouncement, parseAnnouncementDocument, validateHomeAnnouncementSetting, type HomeAnnouncementSetting, type AnnouncementBlock, type AnnouncementRun } from "@shared/homeAnnouncement";
-import { useWHSession } from "@/lib/v402WH/useWHRead";
+import { useWHSession, useWHRead } from "@/lib/v402WH/useWHRead";
 import { createWHAnnouncementSaveController } from "@/lib/v402WH/announcementSave";
 import { HomeAnnouncementContent } from "@/components/HomeAnnouncement";
 import { LogisticsTutorialEditor } from "@/components/admin/LogisticsTutorialEditor";
 import { buildAdminMemberSettings, readAdminMemberSettings } from "@shared/adminReferralSettings";
+import { starBossFeatureLabel } from "@/lib/starBossPresentation";
+import { agentMasterEntryPatch, DEFAULT_NEW_CLIENT_FEATURES, NEW_CLIENT_FEATURES, readNewClientFeatures } from "@shared/newClientFeatures";
+import { readAdminStarBossFeatureConfig, withoutNewClientFeatureEntries } from '@shared/adminStarBossFeatures';
+import { createAdminStarBossFeatureSaveController } from '@/lib/adminStarBossFeatureSave';
+import { useAuth } from '@/_core/hooks/useAuth';
 
 export default function AdminSettings() {
   return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
@@ -38,10 +43,21 @@ function SettingField({ label, description, children }: { label: string; descrip
 function AdminSettingsContent() {
   const utils = trpc.useUtils();
   const { data: allSettings, isLoading, isError: settingsError, isFetching: settingsFetching, refetch: refetchSettings } = trpc.admin.settings.list.useQuery({});
+  const { user, loading: authLoading, error: authError } = useAuth();
+  const featureScope = useWHSession();
+  const featureAdmin = !authLoading && !authError && user?.role === 'admin' && user.id === featureScope.accountId;
+  const featureRead = useWHRead('admin.settings.starBossFeatures', () => utils.client.admin.settings.starBossFeatures.query(), featureAdmin);
+  const featureSaveController = useMemo(() => createAdminStarBossFeatureSaveController(), [featureScope.epoch, user?.role]);
+  const featureWriteLock = useMemo(() => ({ current: false }), [featureScope.epoch, user?.role]);
+  const [masterAction, setMasterAction] = useState<boolean | null>(null);
+  const [, redrawFeatures] = useState(0);
+  useEffect(() => () => featureSaveController.invalidate(), [featureSaveController]);
 
   const upsertMutation = trpc.admin.settings.upsert.useMutation({
-    onSuccess: () => { toast.success("設定已儲存"); utils.admin.settings.list.invalidate(); },
+    retry: false,
+    onSuccess: () => { toast.success("設定已儲存"); utils.admin.settings.list.invalidate(); utils.public.clientFeatures.invalidate(); utils.public.setting.invalidate({ key: "feature_config" }); },
     onError: (e: any) => toast.error(e.message),
+    onSettled: () => { featureWriteLock.current = false; redrawFeatures(n => n + 1); },
   });
 
   // ─── State for each settings group ───
@@ -98,6 +114,7 @@ function AdminSettingsContent() {
   });
 
   const [featureConfig, setFeatureConfig] = useState({
+    ...DEFAULT_NEW_CLIENT_FEATURES,
     walletEnabled: false,
     onlinePaymentsEnabled: false,
     ecpayEnabled: false,
@@ -121,16 +138,61 @@ function AdminSettingsContent() {
     setHydratedMemberSettings(allSettings);
   }, [allSettings, loadedMemberSettings]);
   const saveMemberSettings = () => {
-    if (!memberSettingsReady || upsertMutation.isPending) {
+    if (!memberSettingsReady || upsertMutation.isPending || featureWriteLock.current || featureSaveController.state !== 'idle') {
       toast.error("尚未確認目前會員設定，請重新讀取後再儲存。");
       return;
     }
     try {
       const value = buildAdminMemberSettings(loadedMemberSettings.stored, memberConfig);
+      featureWriteLock.current = true;
       upsertMutation.mutate({ key: "member_config", value, category: "member" });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "會員設定無效，請核對。");
     }
+  };
+
+  const [hydratedFeatureSettings, setHydratedFeatureSettings] = useState<Record<string, unknown> | undefined>(undefined);
+  const [validFeatureSettings, setValidFeatureSettings] = useState(false);
+  const featureSettingsReady = featureAdmin && featureRead.isCurrent() && featureRead.hasConfirmedData
+    && !featureRead.pending && !featureRead.failureKind && !isLoading && !settingsError && !settingsFetching
+    && validFeatureSettings && hydratedFeatureSettings === featureRead.value;
+  const featureBusy = upsertMutation.isPending || featureWriteLock.current || featureSaveController.state !== 'idle';
+  useEffect(() => {
+    setValidFeatureSettings(false); setMasterAction(null);
+    try {
+      const stored = readAdminStarBossFeatureConfig(featureRead.value);
+      setFeatureConfig({ ...DEFAULT_NEW_CLIENT_FEATURES, walletEnabled: false, onlinePaymentsEnabled: false, ecpayEnabled: false, ecpayFeeRate: 0.03, newebpayEnabled: false, newebpayFeeRate: 0.02, sinopacEnabled: false, sinopacFeeRate: 0.02, transferEnabled: true, furnitureEnabled: true, communityEnabled: true, ...stored, ...readNewClientFeatures(stored) });
+      setValidFeatureSettings(true);
+    } catch { /* Never enable from missing, invalid or previous-scope data. */ }
+    setHydratedFeatureSettings(featureRead.value);
+  }, [featureRead.value, featureScope.epoch, user?.role]);
+  const reloadFeatureSettings = async () => {
+    if (!featureAdmin || featureWriteLock.current || upsertMutation.isPending || featureSaveController.state === 'saving') return;
+    const ok = await featureSaveController.confirm(async () => {
+      const value = await featureRead.reload();
+      if (!value) throw Error('目前設定未確認');
+      return value;
+    });
+    if (!featureSaveController.isCurrent()) return;
+    if (!ok) toast.error('目前功能設定未確認，不能重送。');
+    redrawFeatures(n => n + 1);
+  };
+  const saveNewFeatureSettings = async () => {
+    if (!featureSettingsReady || featureBusy || !featureAdmin) return;
+    featureWriteLock.current = true;
+    const pending = featureSaveController.save(featureSettingsReady, featureRead.value, featureConfig, masterAction,
+      input => utils.client.admin.settings.saveStarBossFeatures.mutate(input));
+    redrawFeatures(n => n + 1);
+    const result = await pending;
+    featureWriteLock.current = false;
+    if (!featureSaveController.isCurrent()) return;
+    redrawFeatures(n => n + 1);
+    if (result === 'saved') {
+      setMasterAction(null); toast.success('新功能開關已儲存');
+      void utils.admin.settings.list.invalidate(); void utils.public.clientFeatures.invalidate(); void utils.public.setting.invalidate({ key: 'feature_config' });
+      void featureRead.reload();
+    } else if (result === 'unknown') toast.error('尚未確認保存結果，請重新讀取目前設定核對，勿重送。');
+    else if (result === 'invalid') toast.error('目前主開關或操作無效，請重新讀取後明確切換。');
   };
 
   // ─── Load settings from DB ───
@@ -160,14 +222,16 @@ function AdminSettingsContent() {
     if (settingsMap.furniture_config) {
       try { setProcurementConfig(typeof settingsMap.furniture_config === "string" ? JSON.parse(settingsMap.furniture_config) : settingsMap.furniture_config); } catch {}
     }
-    if (settingsMap.feature_config) {
-      try { setFeatureConfig(prev => ({ ...prev, ...(typeof settingsMap.feature_config === "string" ? JSON.parse(settingsMap.feature_config) : settingsMap.feature_config) })); } catch {}
-    }
   }, [allSettings]);
 
   const saveSection = (key: string, value: any, category: string) => {
-    // Pass the value directly (object) - the json column handles serialization
-    upsertMutation.mutate({ key, value, category });
+    if (featureWriteLock.current || featureSaveController.state !== 'idle' || upsertMutation.isPending) return;
+    if (key === "feature_config" && !featureSettingsReady) {
+      toast.error("尚未確認目前功能設定，請重新讀取後再儲存。"); return;
+    }
+    // Legacy financial/provider UI remains compatible; it cannot save master/points incidentally.
+    featureWriteLock.current = true;
+    upsertMutation.mutate({ key, value: key === 'feature_config' ? withoutNewClientFeatureEntries(value) : value, category });
   };
 
   if (isLoading) {
@@ -251,8 +315,8 @@ function AdminSettingsContent() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => upsertMutation.mutate({ key: "site_url", value: siteUrl.trim().replace(/\/$/, ""), category: "system", group: "網站設定", type: "string", description: "LINE 推播連結的基底網址" })}
-                    disabled={upsertMutation.isPending}
+                    onClick={() => { if (featureWriteLock.current || featureSaveController.state !== 'idle' || upsertMutation.isPending) return; featureWriteLock.current = true; upsertMutation.mutate({ key: "site_url", value: siteUrl.trim().replace(/\/$/, ""), category: "system", group: "網站設定", type: "string", description: "LINE 推播連結的基底網址" }); }}
+                    disabled={upsertMutation.isPending || featureWriteLock.current || featureSaveController.state !== 'idle'}
                   >
                     {upsertMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                   </Button>
@@ -433,6 +497,16 @@ function AdminSettingsContent() {
 
         {/* ─── 功能設定 ─── */}
         <TabsContent value="features">
+          <Card className="mb-4 border-amber-200">
+            <CardHeader><CardTitle className="text-lg">會員新功能開關</CardTitle><CardDescription>星星老闆預設關閉。獨立前置審核與資料準備完成後，本人管理員明確開啟主開關並儲存，同次開啟原積分使用；子入口仍可單獨限制。</CardDescription></CardHeader>
+            <CardContent className="space-y-3">
+              {(!featureSettingsReady || featureSaveController.state === 'unknown') && <div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{featureSaveController.state === 'unknown' ? '尚未確認保存結果，禁止重送；請讀取目前設定核對。' : '目前功能設定待確認，暫時不能修改。'}<Button type="button" variant="outline" size="sm" className="ml-2" disabled={!featureAdmin || featureWriteLock.current || upsertMutation.isPending || featureRead.pending || featureSaveController.state === 'saving'} onClick={() => void reloadFeatureSettings()}>重新讀取</Button></div>}
+              {NEW_CLIENT_FEATURES.map(({ key, label }) => <div key={key} className="flex items-center justify-between gap-4 rounded-xl border p-3"><div><Label htmlFor={'feature-' + key}>{key === 'agentSubscriptionEnabled' ? label : starBossFeatureLabel(key, label)}</Label><p className="mt-1 text-xs text-muted-foreground">{key === 'agentSubscriptionEnabled' ? '單一主開關：切換時連動三入口草稿。本人明確由關閉改為開啟並保存時，同次啟用積分；關閉只關主／排行／提現，不關全站積分。禁止新訂閱、新合資格推薦與新回饋／提現，不回溯補發；歷史查詢、原案件人工處理及退款返還保留。' : key.startsWith('agent') ? '主開關開啟時，此子入口才可生效；可單獨關閉限制使用。' : key === 'seaExpressQuoteEnabled' ? '入口位於原集運單詳情' : key === 'transportProtectionServiceEnabled' ? '入口位於建立集運的附加服務' : '會員邀請活動入口'}</p></div><Switch id={'feature-' + key} aria-label={key === 'agentSubscriptionEnabled' ? label : starBossFeatureLabel(key, label)} checked={featureConfig[key] === true} disabled={!featureSettingsReady || featureBusy || (key.startsWith('agent') && key !== 'agentSubscriptionEnabled' && featureConfig.agentSubscriptionEnabled !== true)} onCheckedChange={value => { if (!featureSettingsReady || featureBusy || featureWriteLock.current || typeof value !== 'boolean') return; if (key === 'agentSubscriptionEnabled') setMasterAction(value); setFeatureConfig(previous => ({ ...previous, ...(key === 'agentSubscriptionEnabled' ? agentMasterEntryPatch(value) : { [key]: value }) })); }} /></div>)}
+              <p className="text-xs text-muted-foreground">發布與初始化仍主開關關閉、points 未啟用；只有本人管理員明確 false→true 的本次保存會開啟 pointsEnabled。此處不修改金融／schema／business／provider 核准、transferEnabled、錢包或 member_config.enableReferral。原積分開關目前關閉時，續年積分與運費折抵仍不可用；運費另需原轉帳開關及每點 NT$1、20% 上限政策。新推薦回饋比例請至 <a className="underline" href="/admin/agent-rewards">星星老闆回饋管理的直推回饋比例設定（commissionBps）</a> 調整；新政策／觀察期未確認時仍拒絕／等待。</p>
+              <p className="text-xs text-muted-foreground">舊版保障草案、候選及文件對帳頁不再提供會員入口。</p>
+              <Button type="button" disabled={!featureSettingsReady || featureBusy} onClick={saveNewFeatureSettings}>儲存新功能開關</Button>
+            </CardContent>
+          </Card>
           <div className="space-y-4">
             <Card>
               <CardHeader>
@@ -767,7 +841,7 @@ function AdminSettingsContent() {
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">會員與推薦設定</CardTitle>
-              <CardDescription>設定會員編號規則和推薦獎勵機制</CardDescription>
+              <CardDescription>設定會員編號與一般推薦碼分享；旧推薦發點欄位僅保存歷史，不是星星老闆新回饋規則</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <p role="status" className="text-sm text-muted-foreground">
@@ -791,27 +865,27 @@ function AdminSettingsContent() {
               </div>
               <div className="border-t pt-4">
                 <div className="flex items-center gap-3 mb-4">
-                  <Switch aria-label="啟用推薦獎勵" checked={memberSettingsReady && memberConfig.enableReferral === true} disabled={!memberSettingsReady || upsertMutation.isPending} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
+                  <Switch aria-label="啟用一般推薦碼分享與綁定" checked={memberSettingsReady && memberConfig.enableReferral === true} disabled={!memberSettingsReady || upsertMutation.isPending} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
                   <div>
-                    <Label className="text-sm font-medium">啟用推薦獎勵</Label>
-                    <p className="text-xs text-muted-foreground">持久化欄位：member_config.enableReferral；只有布林 true 啟用。儲存為關閉後阻止新的使用推薦碼與集運送達推薦發點，不清除歷史積分或補發。</p>
+                    <Label className="text-sm font-medium">啟用一般推薦碼分享與綁定</Label>
+                    <p className="text-xs text-muted-foreground">member_config.enableReferral 只有布林 true 允許一般分享／綁碼，永遠不發普通推薦新點。關閉不清除歷史綁定與積分；新星星老闆流程由主開關與獨立核准控制，不需打開此舊開關。</p>
                   </div>
                 </div>
-                <p className="text-xs text-amber-700 mb-4">此頁僅維護既有開關與設定，並不代表可安全啟用。舊推薦發點仍有非原子操作、並行操作及每月上限限制；未完成額外核准與驗證前，請保持關閉。空白代表未設定，不自動套用 100／50 或其他獎勵預設。</p>
+                <p className="text-xs text-amber-700 mb-4">舊使用碼與集運送達贈點 writer 已停止新發點，下列平額與每月欄位僅供歷史相容保存，修改不會啟用新回饋、不補發，也不套用 100／50 預設。新星星老闆回饋只按有效期間內的新用戶原推薦證據及核定主運費，以 <a href="/admin/agent-rewards" className="underline">星星老闆回饋管理的直推回饋比例（commissionBps）</a> 計算；規則可由該頁管理，不使用此處平額欄位。</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <SettingField label="推薦者獎勵積分" description="member_config.referrerPoints；使用推薦碼後推薦者的新獎勵">
+                    <SettingField label="推薦者平額積分（歷史欄位）" description="member_config.referrerPoints；旧發點已停用，不參與新星星老闆回饋">
                       <Input type="number" min="0" step="1" value={memberConfig.referrerPoints} onChange={(e) => setMemberConfig(v => ({ ...v, referrerPoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="被推薦者獎勵積分" description="member_config.refereePoints；使用推薦碼後被推薦者的新獎勵">
+                    <SettingField label="被推薦者平額積分（歷史欄位）" description="member_config.refereePoints；旧發點已停用，不承諾新用戶贈點">
                       <Input type="number" min="0" step="1" value={memberConfig.refereePoints} onChange={(e) => setMemberConfig(v => ({ ...v, refereePoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="每筆集運單推薦獎勵" description="member_config.pointsPerShipment；被推薦者送達時推薦者的新獎勵">
+                    <SettingField label="每筆集運單平額積分（歷史欄位）" description="member_config.pointsPerShipment；送達旧平額贈點已停止，新回饋不使用此值">
                       <Input type="number" min="0" step="1" value={memberConfig.pointsPerShipment} onChange={(e) => setMemberConfig(v => ({ ...v, pointsPerShipment: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="會員端顯示的每月上限（舊欄位）" description="member_config.maxMonthlyReferralPoints；僅供會員頁顯示，不是集運推薦發點的實際限制">
+                    <SettingField label="會員每月上限（歷史欄位）" description="member_config.maxMonthlyReferralPoints；僅保存歷史，不限制新commissionBps回饋">
                       <Input type="number" min="0" step="1" value={memberConfig.maxMonthlyReferralPoints} onChange={(e) => setMemberConfig(v => ({ ...v, maxMonthlyReferralPoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="集運推薦每月門檻（實際讀取欄位）" description="member_config.monthlyMaxPoints；0／未設定為不限。只查同一推薦者與被推薦者的集運獎勵累計，達門檻才停止；下一筆仍可能超過，不涵蓋使用推薦碼獎勵">
+                    <SettingField label="集運推薦每月門檻（歷史欄位）" description="member_config.monthlyMaxPoints；旧writer已停止，0／未設定不會啟用發點，不參與新回饋">
                       <Input type="number" min="0" step="1" value={memberConfig.monthlyMaxPoints} onChange={(e) => setMemberConfig(v => ({ ...v, monthlyMaxPoints: e.target.value }))} />
                     </SettingField>
                   </div>
@@ -1504,6 +1578,8 @@ const LINE_PUSH_EVENT_LABELS: Record<string, string> = {
   claim_review_approved: "認領審核通過",
   claim_review_rejected: "認領審核退回",
   overdue_reminder: "逾期未付款提醒",
+  agent_application_admin: "星星老闆申請（管理員）",
+  agent_payment_proof_admin: "星星老闆費用憑證（管理員）",
   broadcast: "廣播訊息",
 };
 

@@ -42,8 +42,17 @@ function fixture(existing: unknown = historic, role = "admin", permissions: stri
     "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": rate,
     "../services/v414OperationRejection": { trustedV414OperationRejection }, "../db": db,
   });
+  // Load the real added procedures; their unrelated persistence must never run here.
+  const starBossFeatures = load("server/routers/admin/starBossFeatures.ts", {
+    zod: { z }, "@trpc/server": { TRPCError }, "../../_core/trpc": trpc,
+    "../../services/adminStarBossFeatures": {
+      readStarBossFeatures: () => { throw Error("UNRELATED_STAR_BOSS_READ_FORBIDDEN"); },
+      saveStarBossFeatures: () => { throw Error("UNRELATED_STAR_BOSS_WRITE_FORBIDDEN"); },
+    },
+  });
   const content = load("server/routers/admin/content.ts", {
     zod: { z }, "@trpc/server": { TRPCError }, "../../_core/trpc": trpc,
+    "./starBossFeatures": starBossFeatures,
     "../../linePush": {}, "../../services/email": {}, "../../storage": {},
     "../../db": db, "../../utils/logger": {}, "./shared": {},
     "../../services/clientFeatureFlags": { mergeClientFeatureConfig: (_old: unknown, value: unknown) => value },
@@ -51,6 +60,10 @@ function fixture(existing: unknown = historic, role = "admin", permissions: stri
     "../../services/remoteDeliverySettings": { assertUnifiedRemoteSettingsWrite: () => undefined },
     "../../../shared/logisticsTutorial": { LOGISTICS_TUTORIAL_KEY: "logistics_tutorial" },
     "../../services/logisticsTutorial": {}, "../../../shared/adminReferralSettings": helper,
+    "../../services/transportProtectionAdminItems": {
+      adminShipmentServiceItems: () => { throw Error("UNRELATED_TRANSPORT_SERVICE_CALL_FORBIDDEN"); },
+      assertFixedServiceItemWrite: () => { throw Error("UNRELATED_TRANSPORT_SERVICE_CALL_FORBIDDEN"); },
+    },
   }).contentRouter;
   const app = trpc.router({ admin: content });
   const caller = app.createCaller({ user: role === "anonymous" ? null : { id: 88, role, email: "offline@example.test" }, req: { headers: {} }, res: {} });

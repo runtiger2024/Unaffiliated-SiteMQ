@@ -23,7 +23,7 @@ import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig }
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { buildShipmentBoxManifest } from "../services/shipmentNumber";
-import { buildShipmentTimeline, cancellationBlockReason, SHIPMENT_STATUS_LABELS, SHIPMENT_STATUS_MESSAGES } from "../services/shipmentLifecycle";
+import { buildCustomerShipmentTimeline, cancellationBlockReason, SHIPMENT_STATUS_LABELS, SHIPMENT_STATUS_MESSAGES } from "../services/shipmentLifecycle";
 import { getWarehouseById, lockShipmentWarehousePackages, sameShipmentWarehouse, type WarehouseDb } from "../services/warehouses";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 import { payments as paymentTable, packages as packageTable, shipments as shipmentTable, shipmentBoxes as shipmentBoxTable, shipmentStatusEvents as shipmentEventTable } from "../../drizzle/schema";
@@ -50,6 +50,9 @@ import { proofKeySchema, proofConditions } from "../../shared/paymentProof";
 import { writeShipmentProof, shipmentProofReview } from "../services/shipmentPaymentProof";
 import { originalInspectionSelection, originalInspectionSnapshot, appendOriginalInspectionService, saveOriginalInspection } from "../services/completeStageInspection";
 import { originalRemoteSnapshot } from "../services/completeStageRemote";
+import { buildTransportProtectionSnapshot, protectionFeeLabel } from "../../shared/transportProtectionService";
+import { transportProtectionConfigSchema } from "../../shared/transportProtectionSchemas";
+import { memberShipmentServiceItems, readProtectionServiceContext, resolveShipmentAdditionalServices, cleanShipmentAdditionalServices, assertLockedProtectionSelection, assertExpectedProtectionConfig, type ShipmentAdditionalService } from "../services/transportProtectionService";
 // Generate unique trade number for ECPay
 function generateTradeNo() {
   const now = new Date();
@@ -92,13 +95,13 @@ function assertPackagesHaveCustomsEvidence(pkgs: any[]) {
  * Core cost calculation from packages' arrivedBoxesJson.
  * Mirrors the original shipmentHelpers.calculateShipmentDetails logic.
  */
-function calculateShipmentCost(
+export function calculateShipmentCost(
   pkgs: any[],
   rates: any,
   deliveryRate: number,
   discountRate: number,
   deliveryLocationName?: string,
-  additionalServiceItems?: Array<{ id: string; name: string; price: number }>,
+  additionalServiceItems?: ShipmentAdditionalService[],
 ) {
   const normalizedRates = normalizeRateConfig(rates || DEFAULT_RATES);
   if (billingSelectionState(pkgs, normalizedRates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
@@ -106,6 +109,7 @@ function calculateShipmentCost(
   if (seaContext) return pendingSeaSettlement(seaContext);
   const CONSTANTS = normalizedRates.constants;
   let totalRawBaseCost = 0;
+  let basicFreightKnown = true;
   let totalActualWeight = 0;
   let totalVolumetricCai = 0;
   const measurements: Array<{ length: number; width: number; height: number; weight: number }> = [];
@@ -123,6 +127,7 @@ function calculateShipmentCost(
     let boxes = pkg.arrivedBoxesJson || [];
     if (typeof boxes === "string") { try { boxes = JSON.parse(boxes); } catch { boxes = []; } }
     if (!Array.isArray(boxes) || boxes.length === 0) {
+      basicFreightKnown = false;
       // Legacy fallback: use totalCalculatedFee if no box data
       const legacyFee = Number(pkg.totalCalculatedFee) || 0;
       totalRawBaseCost += legacyFee;
@@ -164,6 +169,7 @@ function calculateShipmentCost(
         boxNotes.push("超長");
       }
 
+      if (!(l > 0 && w > 0 && h > 0)) basicFreightKnown = false;
       if (l > 0 && w > 0 && h > 0) {
         const cai = Math.ceil((l * w * h) / (CONSTANTS.VOLUME_DIVISOR || 28317));
         totalVolumetricCai += cai;
@@ -224,13 +230,20 @@ function calculateShipmentCost(
     breakdown.surcharges.push({ name: "超長附加費", amount: totalOversizedSurcharge, reason: `${orderSurcharge.oversizedTierDescription}；整筆訂單收取一次` });
   }
 
+  const protectionItems = (additionalServiceItems ?? []).filter(service => service.transportProtection);
+  if (protectionItems.length > 1) throw new TRPCError({code:"BAD_REQUEST",message:"運輸保障不可重複計費"});
+  if (protectionItems.length && !basicFreightKnown) throw new TRPCError({code:"PRECONDITION_FAILED",message:"純基本運費尚未確認，請先聯繫客服核對包裹量測"});
+  const protectionSnapshot = protectionItems[0]?.transportProtection ? buildTransportProtectionSnapshot(protectionItems[0].transportProtection, protectionItems[0].name, totalRawBaseCost) : null;
+  if (protectionSnapshot) protectionItems[0].price = protectionSnapshot.feeMoneyCents / 100;
   // Additional services cost (not subject to member discount)
   let additionalServicesCost = 0;
   if (additionalServiceItems && additionalServiceItems.length > 0) {
     for (const svc of additionalServiceItems) {
       if (svc.price > 0) {
         additionalServicesCost += svc.price;
-        breakdown.surcharges.push({ name: `附加服務：${svc.name}`, amount: svc.price, reason: "附加服務費用" });
+        breakdown.surcharges.push(svc.transportProtection && protectionSnapshot
+          ? { name: protectionFeeLabel(protectionSnapshot), amount: svc.price, reason: "純基本運費比例；不含低消、偏遠及其他附加費", transportProtectionServiceId: protectionSnapshot.config.serviceItemId }
+          : { name: `附加服務：${svc.name}`, amount: svc.price, reason: "附加服務費用" });
       }
     }
   }
@@ -250,6 +263,7 @@ function calculateShipmentCost(
       reason: `等級折扣 ${Math.round((1 - discountRate) * 100)}% off`,
     });
   }
+  if (protectionSnapshot) breakdown.transportProtectionService = protectionSnapshot;
   breakdown.finalTotal = totalCost;
   // Exact source decomposition only; ambiguous aggregate rounding is null, not guessed.
   breakdown.agentRewardFinancialSplit = makeShipmentRewardSplit({mainBeforeDiscount:finalBaseCost,excludedBeforeDiscount:remoteFee+totalOverweightSurcharge+totalOversizedSurcharge,discountRate,totalCost,additionalServicesCost});
@@ -279,7 +293,7 @@ export const shipmentsRouter = router({
     .query(({ ctx, input }) => getShipmentCompletion(input, { id: ctx.user.id, role: "MEMBER" })),
   // Public: list active service items for client shipment form
   listServiceItems: protectedProcedure
-    .query(() => listServiceItems()),
+    .query(() => memberShipmentServiceItems()),
 
   list: protectedProcedure
     .input(shipmentListQuerySchema)
@@ -347,15 +361,8 @@ export const shipmentsRouter = router({
         proofReview, packages:packages.map(p => { const { note, warehouseRemark, exceptionNote, claimProof, adminNote, sourceOrderId, sourceOrderItemId, ...safe } = p as any; return {...safe,sourceOrderId:null,sourceOrderItemId:null}; }),
         shipmentBoxes:shipmentBoxes.map(box=>({...box,remark:null})),ecpayInfo,sinopacInfo,statusEvents:safeEvents,completion:{...completion,completedBy:null,completedByRole:null},
         customerGuidance:shipmentCustomerGuidance({status:shipment.status,packingRequired:proofReview.displayState === "NOT_PAYABLE",proofSubmitted:["WAITING_REVIEW","REVIEWING"].includes(proofReview.displayState),trackingNumber:shipment.trackingNumberTW,completedAt:shipment.completedAt}),
-        // Legacy timeline exposes no inferred completion or raw reason.
-        shipmentTimeline:[...buildShipmentTimeline(shipment.status,null,safeEvents.filter(e => e.action === "STATUS_CHANGE").map(e => ({...e,createdAt:new Date(e.createdAt)}))),
-          ...(["CANCELLED", "RETURNED"] as const).flatMap(key => {
-            const event = safeEvents.findLast(e => e.action === "STATUS_CHANGE" && e.status === key);
-            return event ? [{key,label:SHIPMENT_STATUS_LABELS[key],message:SHIPMENT_STATUS_MESSAGES[key],completed:true,active:shipment.status === key,occurredAt:new Date(event.createdAt),reason:null}] : [];
-          })].map(row => {
-          const event = safeEvents.findLast(e => e.action === "STATUS_CHANGE" && e.status === row.key && row.occurredAt?.getTime() === new Date(e.createdAt).getTime());
-          return {...row,completed:!!row.occurredAt,reason:null,publicReasonCode:event?.publicReasonCode ?? null,publicReason:event?.publicReason ?? null};
-        }),
+        // Confirmation is independent evidence; this read projection never creates completion or event data.
+        shipmentTimeline:buildCustomerShipmentTimeline(shipment.status,safeEvents),
       };
     }),
 
@@ -372,6 +379,7 @@ export const shipmentsRouter = router({
       deliveryLocationRate: z.number().min(0).default(0),
       deliveryLocationName: z.string().optional(),
       selectedServiceIds: z.array(z.string()).optional(),
+      expectedProtectionConfig: transportProtectionConfigSchema.optional(),
       inspectionSelection: originalInspectionSelection,
     }))
     .mutation(async ({ ctx, input }) => {
@@ -408,13 +416,10 @@ export const shipmentsRouter = router({
       let pointsConfig: {pointsToCashRate:string;maxRedeemPercent:string}|null = null;
       try { pointsConfig = (await readPointsSettings(await database())).config; } catch { /* fail closed for points only, preserve shipment preview */ }
 
-      // Resolve selected additional service items with prices
-      let additionalServiceItems: Array<{ id: string; name: string; price: number }> = [];
-      if (input.selectedServiceIds && input.selectedServiceIds.length > 0) {
-        const allServices = await listServiceItems() as any[];
-        additionalServiceItems = allServices
-          .filter((s: any) => input.selectedServiceIds!.includes(String(s.id)))
-          .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
+      let additionalServiceItems: ShipmentAdditionalService[] = [];
+      if (input.selectedServiceIds?.length) {
+        additionalServiceItems = resolveShipmentAdditionalServices(input.selectedServiceIds, await listServiceItems(), await readProtectionServiceContext());
+        assertExpectedProtectionConfig(additionalServiceItems, input.expectedProtectionConfig);
       }
 
       const inspectionSnapshot = await originalInspectionSnapshot(await database(), input.inspectionSelection, validPkgs.map(p => p.id), ctx.user.id);
@@ -465,6 +470,7 @@ export const shipmentsRouter = router({
         note: z.string().max(500).optional(),
         carrierType: z.string().max(32).optional(),
         additionalServices: z.record(z.string(), z.any()).optional(),
+        expectedProtectionConfig: transportProtectionConfigSchema.optional(),
         deliveryLocationRate: z.number().optional(),
         deliveryLocationName: z.string().max(64).optional(),
         paymentMethod: z.enum(["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS", "SINOPAC_CREDIT", "SINOPAC_VACC"]),
@@ -531,15 +537,14 @@ export const shipmentsRouter = router({
         if (levelInfo) discountRate = 1 - parseFloat(levelInfo.discountRate || "0");
       } catch { /* fallback */ }
 
-      // Resolve additional service items with prices from DB
-      let additionalServiceItems: Array<{ id: string; name: string; price: number }> = [];
-      if (input.additionalServices && Object.keys(input.additionalServices).length > 0) {
-        const allServices = await listServiceItems() as any[];
-        const selectedIds = Object.keys(input.additionalServices);
-        additionalServiceItems = allServices
-          .filter((s: any) => selectedIds.includes(String(s.id)))
-          .map((s: any) => ({ id: String(s.id), name: s.name, price: Number(s.price) || 0 }));
+      let additionalServiceItems: ShipmentAdditionalService[] = [];
+      if (input.additionalServices && Object.keys(input.additionalServices).length) {
+        const selectedIds = Object.keys(input.additionalServices).filter(id => input.additionalServices?.[id] === true || input.additionalServices?.[id]?.selected === true);
+        additionalServiceItems = resolveShipmentAdditionalServices(selectedIds, await listServiceItems(), await readProtectionServiceContext());
+        assertExpectedProtectionConfig(additionalServiceItems, input.expectedProtectionConfig);
       }
+      shipmentData.additionalServices = cleanShipmentAdditionalServices(input.additionalServices, additionalServiceItems);
+      delete (shipmentData as Record<string, unknown>).expectedProtectionConfig;
 
       const inspectionSnapshot = await originalInspectionSnapshot(await database(), inspectionSelection, validPkgs.map(p => p.id), userId);
       additionalServiceItems = appendOriginalInspectionService(additionalServiceItems, inspectionSnapshot);
@@ -561,6 +566,7 @@ export const shipmentsRouter = router({
           const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
           assertPackagesHaveCustomsEvidence(lockedPackages);
           assertSeaSourcesUnchanged(seaContext, lockedPackages);
+          await assertLockedProtectionSelection(_tx, additionalServiceItems);
           const lockedInspection = await originalInspectionSnapshot(_tx, inspectionSelection, lockedPackages.map(p => p.id), userId);
           if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
           const warehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
@@ -639,6 +645,11 @@ export const shipmentsRouter = router({
         assertPackagesHaveCustomsEvidence(lockedPackages);
         const lockedInspection = await originalInspectionSnapshot(_tx, inspectionSelection, lockedPackages.map(p => p.id), userId);
         if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
+        await assertLockedProtectionSelection(_tx, additionalServiceItems);
+        if (additionalServiceItems.some(service => service.transportProtection)) {
+          const lockedCalc = calculateShipmentCost(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
+          if (lockedCalc.totalCost !== calcResult.totalCost || JSON.stringify((lockedCalc.breakdown as any).transportProtectionService) !== JSON.stringify(calcResult.breakdown.transportProtectionService)) throw new TRPCError({code:"CONFLICT",message:"基本運費或保障費已更新，請重新預覽"});
+        }
         // Recheck the locked source rows before any debit/insert; a preflight quote is not authority.
         if (billingSelectionState(lockedPackages, rates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
         if (createSeaSettlementContext(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems)) throw new TRPCError({ code: "CONFLICT", message: "計費資料已更新，請重新預覽後再建立集運。" });
@@ -689,7 +700,7 @@ export const shipmentsRouter = router({
           userId,
           status: isWalletPay ? "AWAITING_REVIEW" : "PENDING_PAYMENT",
           carrierType: input.carrierType ?? "專車派送",
-          additionalServices: input.additionalServices,
+          additionalServices: shipmentData.additionalServices,
           deliveryLocationRate: remoteDelivery.deliveryLocationRate,
           deliveryLocationName: remoteDelivery.deliveryLocationName,
           packageCount: validPkgs.length,

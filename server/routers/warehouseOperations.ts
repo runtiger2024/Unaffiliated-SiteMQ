@@ -1,3 +1,4 @@
+import { newMemberFeatureProcedure } from "../services/newClientFeatureAccess";
 import { router, protectedProcedure } from "../_core/trpc";
 import * as D from "../../shared/warehouseOperations";
 import { createWarehouseOperationsService, type WarehouseOperationsService, type WarehouseActor } from "../services/warehouseOperations";
@@ -18,8 +19,8 @@ export function createWarehouseOperationsRouter(service: WarehouseOperationsServ
   previewInspection: protectedProcedure.input(D.inspectionAttachSchema).query(({ctx,input}) => service.previewInspection({id:ctx.user.id,role:"MEMBER"}, input)),
   authorizeInspection: protectedProcedure.input(D.inspectionAttachSchema).mutation(({ctx,input}) => service.authorizeInspection({id:ctx.user.id,role:"MEMBER"}, input)),
   adminUpdateTask: protectedProcedure.input(D.inspectionTaskUpdateSchema).mutation(({ctx,input}) => service.updateTask(actor(ctx.user,true), input)),
-  adminPublishQuote: protectedProcedure.input(D.publishSeaQuoteSchema).mutation(({ctx,input}) => service.publishQuote(actor(ctx.user,true), input)),
-  acceptQuote: protectedProcedure.input(D.acceptSeaQuoteSchema).mutation(({ctx,input}) => service.acceptQuote({id:ctx.user.id,role:"MEMBER"}, input)),
+  adminPublishQuote: newMemberFeatureProcedure("seaExpressQuoteEnabled").input(D.publishSeaQuoteSchema).mutation(({ctx,input}) => service.publishQuote(actor(ctx.user,true), input)),
+  acceptQuote: newMemberFeatureProcedure("seaExpressQuoteEnabled").input(D.acceptSeaQuoteSchema).mutation(({ctx,input}) => service.acceptQuote({id:ctx.user.id,role:"MEMBER"}, input)),
   adminSaveConfig: protectedProcedure.input(D.warehouseSaveConfigSchema).mutation(({ctx,input}) => service.adminSaveConfig(actor(ctx.user,true), input)),
   getOperationReceipt: protectedProcedure.input(D.warehouseReceiptSchema).query(({ctx,input}) => service.getOperationReceipt({id:ctx.user.id,role:"MEMBER"}, input)),
   adminGetOperationReceipt: protectedProcedure.input(D.warehouseReceiptSchema).query(({ctx,input}) => service.getOperationReceipt(actor(ctx.user,true), input)),

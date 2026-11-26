@@ -1,3 +1,4 @@
+// Current 星星老闆 UI expectations; original byte-exact version and failure retained outside product source.
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -20,7 +21,7 @@ vi.mock("./useOperation", () => ({ newOperationKey: () => "synthetic_agent_audit
 const at = "2026-11-25T16:00:00.000Z", key = "synthetic_agent_audit_01";
 const caps = { canPurchase: true, canSubmitProof: true, canWithdraw: false, blockers: [] };
 const catalog: AgentPlansDTO = { configRevision: 12, termsVersion: "synthetic-12", termsText: "合成測試條款，不自動續扣", currency: "TWD", capabilities: caps, message: "合成方案", plans: [
-  { code: "MONTHLY", months: 1, moneyCents: 13700 }, { code: "QUARTERLY", months: 3, moneyCents: 31950 }, { code: "YEARLY", months: 12, moneyCents: 112345 },
+  { code: "MONTHLY", months: 1, moneyCents: 13700 }, { code: "QUARTERLY", months: 3, moneyCents: 31950 }, { code: "YEARLY", months: 12, moneyCents: 360000 },
 ] };
 function purchase(code: AgentPlanCode = "MONTHLY", state: AgentPurchase["status"] = "SUBMITTED"): AgentPurchase {
   return { id: 41, userId: 101, revision: 1, status: state, snapshot: { planCode: code, months: planMonths[code], moneyCents: catalog.plans.find(p => p.code === code)!.moneyCents, currency: "TWD", configRevision: 12, termsVersion: "synthetic-12", termsText: "合成訂單條款", minimumPoints: 1000, commissionBps: 100, settlementPolicy: "B_ELIGIBLE_SOURCES", cashEligibilityPolicy: "NOT_READY" }, createdAt: at, submittedAt: state === "AWAITING_PROOF" ? null : at, reviewedAt: null, proofEventId: state === "AWAITING_PROOF" ? null : 7, customerReason: state === "REJECTED" ? "請補上完整收據，不用再次轉帳。" : null, period: state === "APPROVED" ? { purchaseId: 41, startAt: at, endAt: "2027-11-25T16:00:00.000Z" } : null };
@@ -38,13 +39,11 @@ function memberHTML(s: AgentStatusDTO, rows: AgentPurchase[] = []) {
 }
 
 describe("01-agent actual subscription UI: synthetic only", () => {
-  it.each(catalog.plans)("uses independently configured $code price and months", plan => {
-    expect(canBuy(catalog, plan.code, true)).toBe(true);
-    expect(purchaseInput(catalog, plan.code, true, key)).toMatchObject({ expectedMoneyCents: plan.moneyCents, expectedRevision: 12, acceptedTermsVersion: "synthetic-12" });
-    const html = memberHTML(status("INACTIVE"));
-    expect(html).toContain(planLabels[plan.code]); expect(html).toContain(`此期 ${plan.months} 個月`);
-    expect(html).toContain(plan.moneyCents === 13700 ? "NT$137" : plan.moneyCents === 31950 ? "NT$319.50" : "NT$1,123.45");
-    expect(html).not.toContain("NT$99"); expect(html).not.toContain("VIP");
+  it("offers only annual NT3600 and retains historical plans only in records", () => {
+    expect(canBuy(catalog, "YEARLY", true)).toBe(true);
+    expect(purchaseInput(catalog, "YEARLY", true, key)).toMatchObject({ expectedMoneyCents: 360000, paymentMethod: "BANK_TRANSFER" });
+    for (const code of ["MONTHLY", "QUARTERLY"] as const) { expect(canBuy(catalog, code, true)).toBe(false); expect(() => purchaseInput(catalog, code, true, key)).toThrow(); }
+    const html = memberHTML(status("INACTIVE")); expect(html).toContain("NT$3,600"); expect(html).toContain("此期 12 個月"); expect(html).not.toContain("月繳方案"); expect(html).not.toContain("季繳方案");
   });
   it.each(["MONTHLY", "QUARTERLY", "YEARLY"] as const)("never guesses absent or invalid $0 plans", code => {
     expect(canBuy({ ...catalog, plans: catalog.plans.filter(p => p.code !== code) }, code, true)).toBe(false);
@@ -54,9 +53,9 @@ describe("01-agent actual subscription UI: synthetic only", () => {
   });
   it.each(["ACTIVE", "EXPIRED", "INACTIVE", "UNAVAILABLE"] as const)("keeps server $0 state distinct from submitted proof", state => {
     const html = memberHTML(status(state), [purchase()]);
-    const labels = { ACTIVE: "代理資格有效", EXPIRED: "代理資格已到期", INACTIVE: "尚未取得代理資格", UNAVAILABLE: "資格資料待確認" };
+    const labels = { ACTIVE: "星星老闆資格有效", EXPIRED: "星星老闆資格已到期", INACTIVE: "一般會員", UNAVAILABLE: "星星老闆資格待確認" };
     expect(html).toContain(labels[state]); expect(html).toContain("憑證已送出・等待人工審核");
-    expect(html).toContain("送審不代表核准或代理資格有效");
+    expect(html).toContain("送審不代表核准或星星老闆資格有效");
     if (state === "ACTIVE") expect(html).toContain("結束時間起不再有效");
     else expect(html).not.toContain("有效期間：");
     if (state === "EXPIRED") { expect(html).toContain("1,700 點"); expect(html).toContain("餘額與已受理案件仍保留"); }
@@ -83,9 +82,9 @@ describe("01-agent actual subscription UI: synthetic only", () => {
   it("admin current closed stage and unpriced drafts remain separate from purchasing eligibility", () => {
     mocked.queries = { adminGetConfig: { data: dto }, adminListPurchases: { data: [] } };
     const html = renderToStaticMarkup(<AdminAgentSubscriptionsContent accountId={102} role="admin" />);
-    for (const label of Object.values(planLabels)) expect(html).toContain(label);
-    expect(html).toContain("保存不代表啟用"); expect(html).toContain("未定價方案請保持關閉"); expect(html).toContain("尚未核准");
-    const draft = configDraft(dto); expect(draft.plans.QUARTERLY.price).toBe(""); expect(draft.plans.YEARLY.price).toBe("");
+    expect(html).toContain(planLabels.YEARLY); expect(html).not.toContain("月繳方案");
+    expect(html).toContain("保存不代表啟用"); expect(html).toContain("保存不會正式啟用收費"); expect(html).toContain("尚未核准");
+    const draft = configDraft(dto); expect(draft.plans.QUARTERLY.price).toBe(""); expect(draft.plans.YEARLY.price).toBe("3600.00");
     expect(() => configInput(dto, { ...draft, enabled: true }, "admin", key)).toThrow();
     expect(configInput(dto, draft, "admin", key).config.enabled).toBe(false);
   });

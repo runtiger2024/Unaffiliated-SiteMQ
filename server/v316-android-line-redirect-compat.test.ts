@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 
 describe("V316 Android LINE callback 原生 scheme 相容性", () => {
-  const client = fs.readFileSync("/home/ubuntu/piggy-mobile/src/api/client.ts", "utf8");
-  const appConfig = fs.readFileSync("/home/ubuntu/piggy-mobile/app.json", "utf8");
+  const client = fs.readFileSync(new URL("../../app/src/api/client.ts", import.meta.url), "utf8");
+  const appConfig = fs.readFileSync(new URL("../../app/app.json", import.meta.url), "utf8");
   const parsedAppConfig = JSON.parse(appConfig) as { expo: { scheme: string[]; android: { intentFilters: Array<{ data: Array<{ scheme: string; host: string; pathPrefix: string }> }> } } };
-  const handoff = fs.readFileSync("/home/ubuntu/piggy-code-review/server/services/appOAuthHandoff.ts", "utf8");
+  const handoff = fs.readFileSync(new URL("./services/appOAuthHandoff.ts", import.meta.url), "utf8");
 
   it("Android 必須使用已上架 AAB 註冊的 piggy callback，而 iOS 維持 bundle-ID callback", () => {
     expect(client).toContain('Platform.OS === "android"');

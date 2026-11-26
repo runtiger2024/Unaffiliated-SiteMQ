@@ -1,3 +1,4 @@
+import { newMemberFeatureProcedure } from "../services/newClientFeatureAccess";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
 import * as D from "../../shared/agentRewards";
@@ -31,7 +32,7 @@ export function createAgentRewardsRouter(service: AgentRewardsService) {
       .query(({ ctx, input }) =>
         service.getMyWithdrawals(actor(ctx.user), input)
       ),
-    applyWithdrawal: protectedProcedure
+    applyWithdrawal: newMemberFeatureProcedure("agentWithdrawalEnabled")
       .input(D.withdrawalApplyInput)
       .mutation(({ ctx, input }) =>
         service.applyWithdrawal(actor(ctx.user), input)
@@ -41,7 +42,7 @@ export function createAgentRewardsRouter(service: AgentRewardsService) {
       .mutation(({ ctx, input }) =>
         service.consumeShipping(actor(ctx.user), input)
       ),
-    getLeaderboard: protectedProcedure
+    getLeaderboard: newMemberFeatureProcedure("agentLeaderboardEnabled")
       .input(D.leaderboardInput)
       .query(({ ctx, input }) =>
         service.getLeaderboard(actor(ctx.user), input)
@@ -49,7 +50,7 @@ export function createAgentRewardsRouter(service: AgentRewardsService) {
     getMyLeaderboardPreference: protectedProcedure.query(({ ctx }) =>
       service.getMyLeaderboardPreference(actor(ctx.user))
     ),
-    saveLeaderboardPreference: protectedProcedure
+    saveLeaderboardPreference: newMemberFeatureProcedure("agentLeaderboardEnabled")
       .input(D.leaderboardPreferenceInput)
       .mutation(({ ctx, input }) =>
         service.saveLeaderboardPreference(actor(ctx.user), input)

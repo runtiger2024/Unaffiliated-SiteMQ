@@ -21,10 +21,19 @@ describe("01 assets approved registry and live product JSX (synthetic, not remot
     expect(html).toContain("object-fit:contain"); expect(html).toContain("padding:8px");
     expect(html).not.toMatch(/preview|raw\.png|Promise|object-fit:cover/);
   });
-  it("badge never grants qualification and monthly/quarterly/yearly are payment periods not VIP tiers", () => {
+  it("badge never grants qualification and star-boss annual fee is not a VIP tier", () => {
     const html = renderToStaticMarkup(<SubscriptionHeader />);
-    expect(html).toContain(BRAND_ASSETS.agentBadge); expect(html).toContain("不是三級會員");
-    expect(html).toContain("人工核准後才取得代理資格");
+    expect(html).toContain(BRAND_ASSETS.agentBadge);
+    // Original L26 non-tier copy: annual-only terms supersede monthly/quarterly tiers;
+    // assert the live annual period and reject obsolete qualification/tier marketing.
+    expect(html).toContain("我的星星老闆訂閱");
+    expect(html).toContain("星星老闆年費 NT$3,600／12 個臺北曆月");
+    expect(html).not.toMatch(/代理資格|三級會員|VIP|月費|季費/);
+    // Original L27 approval gate: renamed qualification remains ineffective until
+    // manual approval; first payment must be full bank transfer with mandatory proof.
+    expect(html).toContain("首次全額銀行轉帳且截圖必填");
+    expect(html).toContain("續年可全額用會員積分");
+    expect(html).toContain("人工核准後才生效，不自動續扣");
     expect(REWARD_ARTWORK.agentBadge.layoutWidth).toBe(184);
   });
   it("neutral trophy respects live ranks including tied ranks; amounts and nickname stay DOM text", () => {

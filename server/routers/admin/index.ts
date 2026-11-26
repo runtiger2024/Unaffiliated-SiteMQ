@@ -16,6 +16,8 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../../_core/trpc";
+import { adminStarBossFeatureProcedures } from './starBossFeatures';
+import { adminShipmentServiceItems, assertFixedServiceItemWrite } from '../../services/transportProtectionAdminItems';
 import { getAdminDashboardStats, getAdminBadgeCounts } from "../../db";
 
 // ─── Sub-routers ───
@@ -185,6 +187,7 @@ export const adminRouter = router({
 
   // ─── Settings ───
   settings: router({
+    ...adminStarBossFeatureProcedures,
     list: adminProcedure.input(z.object({ category: z.string().optional() })).query(({ input }) => listSettings(input.category)),
     get: adminProcedure.input(z.object({ key: z.string() })).query(async ({ input }) => input.key === LOGISTICS_TUTORIAL_KEY ? { key: input.key, value: await readLogisticsTutorial() } : getSettingByKey(input.key)),
     upsert: adminProcedure
@@ -276,13 +279,15 @@ export const adminRouter = router({
 
   // ─── Service Items ───
   serviceItems: router({
-    list: adminProcedure.query(() => listServiceItems()),
+    list: adminProcedure.query(() => adminShipmentServiceItems()),
     upsert: adminProcedure.input(z.object({ id: z.number().optional(), name: z.string().min(1), price: z.number(), description: z.string().optional(), remark: z.string().optional(), isActive: z.boolean().default(true) })).mutation(async ({ ctx, input }) => {
+      await assertFixedServiceItemWrite(input.id);
       const id = await upsertServiceItem(input);
       await createActivityLog({ action: input.id ? "UPDATE_SERVICE_ITEM" : "CREATE_SERVICE_ITEM", targetId: String(id), details: JSON.stringify({ name: input.name, price: input.price, isActive: input.isActive }), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
       return { id };
     }),
     delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ ctx, input }) => {
+      await assertFixedServiceItemWrite(input.id);
       await deleteServiceItem(input.id);
       await createActivityLog({ action: "DELETE_SERVICE_ITEM", targetId: String(input.id), userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
       return { success: true };

@@ -11,6 +11,7 @@ import { EmailRequiredModal } from "./components/EmailRequiredModal";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { Loader2 } from "lucide-react";
 import { WebConnectivityFeedback } from "./components/OperationFeedback";
+import { MemberFeatureGate, HiddenMemberFeature } from "./components/MemberFeatureGate";
 import { getWebSession, subscribeWebSession } from "./lib/v402W0/session";
 
 // Public pages
@@ -131,14 +132,14 @@ function Router() {
         <Route path="/dashboard/packages" component={Packages} />
         <Route path="/dashboard/shipments" component={Shipments} />
         <Route path="/dashboard/wallet" component={Wallet} />
-        <Route path="/dashboard/agent-subscription" component={AgentSubscription} />
-        <Route path="/dashboard/agent-rewards" component={AgentRewards} />
-        <Route path="/dashboard/private-verification" component={PrivateVerification} />
-        <Route path="/dashboard/invite-campaign" component={InviteCampaign} />
-        <Route path="/dashboard/sea-express-quote" component={SeaExpressQuote} />
-        <Route path="/dashboard/transport-protection-operations" component={TransportProtectionOperations} />
-        <Route path="/dashboard/transport-protection-candidate" component={TransportProtectionCandidate} />
-        <Route path="/dashboard/transport-protection" component={TransportProtectionDraft} />
+        <Route path="/dashboard/agent-subscription"><MemberFeatureGate feature="agentSubscriptionEnabled"><AgentSubscription /></MemberFeatureGate></Route>
+        <Route path="/dashboard/agent-rewards"><MemberFeatureGate feature="agentLeaderboardEnabled"><AgentRewards /></MemberFeatureGate></Route>
+        <Route path="/dashboard/private-verification"><MemberFeatureGate feature="agentWithdrawalEnabled"><PrivateVerification /></MemberFeatureGate></Route>
+        <Route path="/dashboard/invite-campaign"><MemberFeatureGate feature="inviteCampaignEnabled"><InviteCampaign /></MemberFeatureGate></Route>
+        <Route path="/dashboard/sea-express-quote"><MemberFeatureGate feature="seaExpressQuoteEnabled"><SeaExpressQuote /></MemberFeatureGate></Route>
+        <Route path="/dashboard/transport-protection-operations" component={HiddenMemberFeature} />
+        <Route path="/dashboard/transport-protection-candidate" component={HiddenMemberFeature} />
+        <Route path="/dashboard/transport-protection" component={HiddenMemberFeature} />
         <Route path="/dashboard/recipients" component={Recipients} />
         <Route path="/dashboard/notifications" component={Notifications} />
         <Route path="/dashboard/profile" component={Profile} />

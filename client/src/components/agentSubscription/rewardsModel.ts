@@ -1,7 +1,7 @@
 import { z } from "zod";
 import * as D from "@shared/agentRewards";
 import { parseDecimal } from "./model";
-export const rewardPolicyText = "到期前已取得可提領來源的待確認、可用與凍結積分保留，不自動到期或沒收。到期後不能新申請，已受理案件繼續；續訂只恢復申請資格，不重發積分。到期至續訂之間新產生的回饋永久只折運費，續訂後也不能追溯改成可提領。來源按可信運費核款時間固定，不按配送或入帳時間重新分類。";
+export const rewardPolicyText = "到期前已取得可提領來源的待確認、可用與凍結積分保留，不自動到期或沒收。到期後不能新申請，已受理案件繼續；續訂只恢復申請資格，不重發積分。到期至續訂之間推薦不產生新推薦積分，續訂不追溯補點；既存永久只折運費來源保留且不能升級成可提領。新來源須保存真推薦綁定與核定運費事件的時間及當時有效資格證據；不按現在身份、配送或入帳時間重新分類。";
 export const withdrawalLabels: Record<D.WithdrawalState, string> = { RESERVED: "已受理・積分凍結", APPROVED: "已核准・等待人工匯款", RETURNED: "已退回", HOLD: "暫停・待人工核對", UNKNOWN: "匯款結果未知・不得重付", PAID: "已確認支付" };
 export const balanceLabels: Record<keyof D.RewardBalances, string> = { pendingPointQty: "待確認", availablePointQty: "可用於運費", withdrawablePointQty: "具可提領來源的可用積分", consumeOnlyPointQty: "永久只折運費", reservedPointQty: "案件凍結", consumedPointQty: "已折抵", paidPointQty: "已提領", reversedPointQty: "已沖銷", recoveryDuePointQty: "退款待追回" };
 export function canApply(status: D.RewardStatusDTO | null | undefined, text: string) {

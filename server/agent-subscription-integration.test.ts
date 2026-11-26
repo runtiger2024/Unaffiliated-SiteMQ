@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+vi.mock("./services/clientFeatureFlags", () => ({ getClientFeatureFlags: async () => ({ agentSubscriptionEnabled: true }) }));
 import { Router, type Request, type Response, type RequestHandler } from "express";
 import { TRPCError } from "@trpc/server";
 import { createAgentSubscriptionsRouter } from "./routers/agentSubscriptions";
@@ -83,7 +84,7 @@ describe("central member bridge isolated integration", () => {
     expect(f.service.getOperationReceipt).not.toHaveBeenCalled(); expect(f.callerError.mock.calls[0]?.[1]).toMatchObject({ code: "BAD_REQUEST" });
   });
   it("default B does not verify identity, enable plans or fake balances", () => {
-    const c = defaultAgentConfig().config; expect(c.settlementPolicy).toBe("B_ELIGIBLE_SOURCES"); expect(c.cashEligibilityPolicy).toBe("NOT_READY"); expect(c.enabled).toBe(false); expect(c.plans.QUARTERLY.moneyCents).toBeNull(); expect(c.plans.YEARLY.moneyCents).toBeNull(); expect(c.termsVersion).toBe("draft-b-1");
+    const c = defaultAgentConfig().config; expect(c.settlementPolicy).toBe("B_ELIGIBLE_SOURCES"); expect(c.cashEligibilityPolicy).toBe("NOT_READY"); expect(c.enabled).toBe(false); expect(c.plans.QUARTERLY.moneyCents).toBeNull(); expect(c.plans.YEARLY.moneyCents).toBe(360000); expect(c.termsVersion).toBe("draft-b-1");
   });
   it.each(["A_ALL_AVAILABLE", "UNDECIDED"])("direct admin input cannot restore policy %s", settlementPolicy => {
     const raw = { operationKey: purchase.operationKey, expectedRevision: 0, config: { ...defaultAgentConfig().config, settlementPolicy } };

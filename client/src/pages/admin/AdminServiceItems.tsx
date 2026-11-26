@@ -1,3 +1,5 @@
+import { useAuth } from '@/_core/hooks/useAuth';
+import { TransportProtectionServiceSettings } from '@/components/TransportProtectionServiceSettings';
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +19,7 @@ export default function AdminServiceItems() {
 }
 
 function ServiceItemsContent() {
+  const { user } = useAuth();
   const [showForm, setShowForm] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const utils = trpc.useUtils();
@@ -25,6 +28,9 @@ function ServiceItemsContent() {
     onError: (e) => toast.error(e.message),
   });
 
+  const protection = trpc.transportProtectionService.adminGet.useQuery(undefined, { retry: false, enabled: user?.role === "admin" });
+  const protectionReadFailed = user?.role === "admin" && (protection.isLoading || protection.isError || !protection.data || protection.data.invalid === true);
+  const protectionItemId = user?.role === "admin" ? protection.data?.serviceItem?.id ?? protection.data?.config?.serviceItemId : undefined;
   const { data: items, isLoading } = trpc.admin.serviceItems.list.useQuery();
 
   return (
@@ -34,11 +40,12 @@ function ServiceItemsContent() {
           <h1 className="text-2xl font-bold tracking-tight">服務項目管理</h1>
           <p className="text-muted-foreground">管理集運附加服務項目（如加固包裝、拍照驗貨等）</p>
         </div>
-        <Button onClick={() => { setEditItem(null); setShowForm(true); }}>
+        <Button disabled={protectionReadFailed} onClick={() => { if (protectionReadFailed) return; setEditItem(null); setShowForm(true); }}>
           <Plus className="h-4 w-4 mr-1" /> 新增服務
         </Button>
       </div>
 
+      {user?.role === "admin" ? <TransportProtectionServiceSettings /> : null}
       {/* Remark hint */}
       <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
         <AlertTriangle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
@@ -63,7 +70,7 @@ function ServiceItemsContent() {
             </div>
           ) : (
             <div className="space-y-3">
-              {(items).map((item: any) => (
+              {(items).filter((item: any) => item.id !== protectionItemId && item.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE").map((item: any) => (
                 <div key={item.id} className="flex items-start gap-4 p-4 border rounded-lg hover:bg-muted/30 transition-colors">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-1">
@@ -87,15 +94,15 @@ function ServiceItemsContent() {
                       <DollarSign className="h-3.5 w-3.5 inline" />
                       {item.price}
                     </span>
-                    <Button variant="ghost" size="icon" onClick={() => { setEditItem(item); setShowForm(true); }}>
+                    <Button variant="ghost" size="icon" disabled={protectionReadFailed} onClick={() => { if (protectionReadFailed || item.id === protectionItemId || item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE") return; setEditItem(item); setShowForm(true); }}>
                       <Edit className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="ghost"
                       size="icon"
                       className="text-destructive hover:text-destructive"
-                      onClick={() => { if (confirm(`確定要刪除「${item.name}」嗎？`)) deleteMutation.mutate({ id: item.id }); }}
-                      disabled={deleteMutation.isPending}
+                      onClick={() => { if (protectionReadFailed || item.id === protectionItemId || item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE") return; if (confirm(`確定要刪除「${item.name}」嗎？`)) deleteMutation.mutate({ id: item.id }); }}
+                      disabled={deleteMutation.isPending || protectionReadFailed}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -107,7 +114,7 @@ function ServiceItemsContent() {
         </CardContent>
       </Card>
 
-      {showForm && (
+      {showForm && !protectionReadFailed && (!editItem || (editItem.id !== protectionItemId && editItem.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE")) && (
         <ServiceItemForm
           item={editItem}
           onClose={() => setShowForm(false)}

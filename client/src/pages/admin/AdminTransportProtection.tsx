@@ -8,7 +8,7 @@ import { protectionTrpc, protectionMoney, useProtectionIsolation, useProtectionO
 import { protectionDraftEditInput, type ProtectionDraftConfig, type ProtectionDraftEdit } from "@shared/transportProtectionDraft";
 export default function AdminTransportProtection() {
   const auth = useAuth(); useProtectionIsolation();
-  return <AdminDashboardLayout>{auth.user?.role !== "admin" ? <p>此功能僅真管理員可用，代理或委派職務不授予權限。</p> : <ProtectionAdminContent key={`${auth.user.id}:${auth.sessionScope.epoch}`} accountId={auth.user.id} />}</AdminDashboardLayout>;
+  return <AdminDashboardLayout>{auth.user?.role !== "admin" ? <p>此功能僅真管理員可用，星星老闆或委派職務不授予權限。</p> : <ProtectionAdminContent key={`${auth.user.id}:${auth.sessionScope.epoch}`} accountId={auth.user.id} />}</AdminDashboardLayout>;
 }
 export function ProtectionAdminContent({ accountId }: { accountId: number }) {
   const config = protectionTrpc.transportProtectionDraft.adminGetConfig.useQuery(undefined, { retry: false });

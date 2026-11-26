@@ -1,3 +1,4 @@
+import { starBossFeatureLabel } from "@/lib/starBossPresentation";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -26,6 +27,9 @@ import { useWHSession } from "@/lib/v402WH/useWHRead";
 import { isCurrentWebSession } from "@/lib/v402W0/session";
 import { notificationDateLabel } from "@/lib/notificationDisplay";
 import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
+import { Link } from "wouter";
+import { AGENT_PROFILE_ENTRIES, readNewClientFeatures } from "@shared/newClientFeatures";
+import { MemberSummary } from "@/components/agentSubscription/MemberSummary";
 
 export default function Profile() {
   return (<UserDashboardLayout><ProfileContent /></UserDashboardLayout>);
@@ -37,19 +41,27 @@ function ProfileContent() {
   return (
     <div className="space-y-6 [&_button]:min-h-12 [&_button]:text-base sm:[&_button]:min-h-9 sm:[&_button]:text-sm [&_input]:text-base [&_p]:text-base sm:[&_p]:text-sm [&_span]:text-base sm:[&_span]:text-sm">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">個人設定</h1>
+        <h1 className="text-2xl font-bold tracking-tight">個人資料</h1>
         <p className="text-muted-foreground">管理您的帳號資訊和偏好設定</p>
       </div>
 
       <Tabs value={section} onValueChange={setSection} className="space-y-6">
         <CustomerFilterSelect label="設定分類" value={section} onChange={setSection} options={[{ value: "profile", label: "基本資料" }, { value: "notifications", label: "通知設定" }, { value: "security", label: "安全設定" }]} />
 
-        <TabsContent value="profile"><BasicProfileTab /></TabsContent>
+        <TabsContent value="profile"><MemberSummary /><AgentProfileEntries /><BasicProfileTab /></TabsContent>
         <TabsContent value="notifications"><NotificationsTab /></TabsContent>
         <TabsContent value="security"><SecurityTab /></TabsContent>
       </Tabs>
     </div>
   );
+}
+
+function AgentProfileEntries() {
+  const query = trpc.public.clientFeatures.useQuery(undefined, { retry: false });
+  const flags = readNewClientFeatures(query.isError ? null : query.data);
+  const entries = AGENT_PROFILE_ENTRIES.filter(entry => flags[entry.key]);
+  if (!entries.length) return null;
+  return <Card className="mb-5 border-amber-200 bg-amber-50/50"><CardHeader className="pb-3"><CardTitle className="text-lg">星星老闆</CardTitle></CardHeader><CardContent className="grid gap-2 sm:grid-cols-3">{entries.map(entry => <Link key={entry.key} href={'/dashboard' + entry.path} className="flex items-center justify-between rounded-xl border border-amber-200 bg-background px-4 py-3 font-medium text-amber-900 hover:bg-amber-100 focus-visible:ring-2">{starBossFeatureLabel(entry.key, entry.label)}<span aria-hidden="true">›</span></Link>)}</CardContent></Card>;
 }
 
 // ─── Basic Profile Tab ───

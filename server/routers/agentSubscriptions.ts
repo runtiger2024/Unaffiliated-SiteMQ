@@ -1,3 +1,4 @@
+import { newMemberFeatureProcedure } from "../services/newClientFeatureAccess";
 import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../_core/trpc";
 import { currentAgentProofInput } from "../../shared/agentSubscription";
@@ -16,21 +17,20 @@ function actor(user: { id: number; role: string }, admin = false): AgentActor {
 }
 export function createAgentSubscriptionsRouter(service: AgentSubscriptionService, rewards?: Pick<AgentRewardsService, "getMyStatus">) {
   return router({
-    getPlans: protectedProcedure.query(({ ctx }) => service.getPlans(actor(ctx.user))),
+    getPlans: newMemberFeatureProcedure("agentSubscriptionEnabled").query(({ ctx }) => service.getPlans(actor(ctx.user))),
     getMyStatus: protectedProcedure.query(async ({ ctx }) => {
       const status = await service.getMyStatus(actor(ctx.user));
       if (!rewards) return status;
       const rewardCapability = await rewards.getMyStatus(actor(ctx.user));
-      const b = rewardCapability.balances;
-      return { ...status, rewardCapability, minimumPoints:rewardCapability.minimumPointQty, capabilities:{...status.capabilities,canWithdraw:rewardCapability.canWithdraw,blockers:rewardCapability.blockers}, rewardPoints: { availablePoints: b?.availablePointQty ?? null,
-        withdrawablePoints: b?.withdrawablePointQty ?? null, frozenPoints: b?.reservedPointQty ?? null, sources: rewardCapability.state === "READY" ? rewardCapability.sourceGroups ?? null : null },
-        message: "此處只顯示獨立新來源帳本；請至代理積分頁看永久斷訂只折運費、直推明細與真正提款能力。舊點及活動點不回填。" };
+      // This capability was checked separately; never replace the same-TX member projection.
+      return { ...status, rewardCapability };
     }),
     adminGetConfig: protectedProcedure.query(({ ctx }) => service.adminGetConfig(actor(ctx.user, true))),
     adminSaveConfig: protectedProcedure.input(adminSaveAgentConfigInput).mutation(({ ctx, input }) => service.adminSaveConfig(actor(ctx.user, true), input)),
-    createPurchase: protectedProcedure.input(createAgentPurchaseInput).mutation(({ ctx, input }) => service.createPurchase(actor(ctx.user), input)),
+    createPurchase: newMemberFeatureProcedure("agentSubscriptionEnabled").input(createAgentPurchaseInput).mutation(({ ctx, input }) => service.createPurchase(actor(ctx.user), input)),
     getMyPurchases: protectedProcedure.input(agentPurchaseListInput.optional()).query(({ ctx, input }) => service.getMyPurchases(actor(ctx.user), input)),
-    submitProof: protectedProcedure.input(submitAgentProofInput).mutation(({ ctx, input }) => service.submitProof(actor(ctx.user), input)),
+    submitProof: newMemberFeatureProcedure("agentSubscriptionEnabled").input(submitAgentProofInput).mutation(({ ctx, input }) => service.submitProof(actor(ctx.user), input)),
+    adminPendingCount: protectedProcedure.query(({ ctx }) => service.adminPendingCount(actor(ctx.user, true))),
     adminListPurchases: protectedProcedure.input(agentPurchaseListInput.optional()).query(({ ctx, input }) => service.adminListPurchases(actor(ctx.user, true), input)),
     adminGetCurrentProof: protectedProcedure.input(currentAgentProofInput).query(({ ctx, input }) => service.adminGetCurrentProof(actor(ctx.user, true), input)),
     adminReviewPurchase: protectedProcedure.input(reviewAgentPurchaseInput).mutation(({ ctx, input }) => service.adminReviewPurchase(actor(ctx.user, true), input)),

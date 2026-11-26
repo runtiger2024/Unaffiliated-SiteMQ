@@ -7,6 +7,73 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { appRouter } from "./routers";
 import type { TrpcContext } from "./_core/context";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { users, adminRoleAssignments } from "../drizzle/schema";
+
+// Synthetic DB only: no Pool, connection URL, provider, wallet/master activation,
+// permission bypass, or mocked security route. Exact current db.ts declarations
+// run with getDb as their sole DB seam (lexical getDb cannot be spied on).
+type ReadStep = { table: unknown; fields: string[] | null; condition?: unknown; limit?: number; rows: any[] };
+const fixture = vi.hoisted(() => ({ steps: [] as ReadStep[], reads: [] as ReadStep[] }));
+vi.mock("./db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./db")>();
+  const { readFileSync } = await import("node:fs");
+  const ts = await import("typescript");
+  const orm = await import("drizzle-orm");
+  const schema = await import("../drizzle/schema");
+  const { PgDialect: Dialect } = await import("drizzle-orm/pg-core");
+  const dialect = new Dialect();
+  const syntheticDb = {
+    select(fields?: Record<string, unknown>) {
+      let table: unknown, condition: unknown, limit: number | undefined;
+      const execute = () => {
+        const step = fixture.steps.shift();
+        if (!step) throw new Error("V51_UNPLANNED_SYNTHETIC_READ");
+        const fieldNames = fields ? Object.keys(fields).sort() : null;
+        expect(table).toBe(step.table);
+        expect(fieldNames).toEqual(step.fields?.slice().sort() ?? null);
+        for (const [key, column] of Object.entries(fields ?? {})) expect(column).toBe((table as any)[key]);
+        expect(condition ? dialect.sqlToQuery(condition as any) : null)
+          .toEqual(step.condition ? dialect.sqlToQuery(step.condition as any) : null);
+        expect(limit).toBe(step.limit);
+        fixture.reads.push(step);
+        return step.rows;
+      };
+      const query = {
+        from(value: unknown) { table = value; return query; },
+        where(value: unknown) { condition = value; return query; },
+        limit(value: number) { limit = value; return query; },
+        then(resolve: (rows: any[]) => unknown, reject: (error: unknown) => unknown) {
+          return Promise.resolve().then(execute).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+  const getDb = vi.fn(async () => syntheticDb);
+  const source = readFileSync(new URL("./db.ts", import.meta.url), "utf8");
+  const parsed = ts.createSourceFile("db.ts", source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
+  const names = ["getUserById", "getUserByEmail", "getUserAdminRoles", "getUserPermissions", "getAdminUsersWithLine"];
+  const declarations = names.map(name => {
+    const nodes = parsed.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+    if (nodes.length !== 1) throw new Error(`V51_CURRENT_DB_DECLARATION_MISSING:${name}`);
+    return nodes[0].getText(parsed).replace(/^export\s+/, "");
+  }).join("\n");
+  const code = ts.transpileModule(declarations, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
+  // This ENV object is a literal fixture, not a change to process.env or real ENV.
+  const realReaders = new Function("getDb", "users", "adminRoleAssignments", "adminRoles", "ENV", "eq", "and", "sql", "inArray", "isNotNull", `${code}\nreturn {${names.join(",")}};`)(
+    getDb, schema.users, schema.adminRoleAssignments, schema.adminRoles,
+    { adminEmail: "v51-owner@example.test" }, orm.eq, orm.and, orm.sql, orm.inArray, orm.isNotNull,
+  );
+  return { ...actual, getDb, ...realReaders };
+});
+
+beforeEach(() => { fixture.steps.length = 0; fixture.reads.length = 0; });
+function planRead(step: ReadStep) { fixture.steps.push(step); }
+function expectReadsComplete(count: number) {
+  expect(fixture.steps).toHaveLength(0);
+  expect(fixture.reads).toHaveLength(count);
+}
 
 type AuthenticatedUser = NonNullable<TrpcContext["user"]>;
 
@@ -62,10 +129,14 @@ function createAdminContext(overrides?: Partial<AuthenticatedUser>): TrpcContext
 describe("admin.users.exportData", () => {
   it("requires admin role", async () => {
     const ctx = createUserContext();
+    // Original permission negative: real reader sees this same member, no roles.
+    planRead({ table: users, fields: null, condition: eq(users.id, 999), limit: 1, rows: [{ ...ctx.user, permissions: [] }] });
+    planRead({ table: adminRoleAssignments, fields: null, condition: eq(adminRoleAssignments.userId, 999), rows: [] });
     const caller = appRouter.createCaller(ctx);
-    await expect(
-      caller.admin.users.exportData({ id: 999 })
-    ).rejects.toThrow();
+    const result = caller.admin.users.exportData({ id: 999 });
+    await expect(result).rejects.toThrow();
+    await expect(result).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expectReadsComplete(2);
   });
 
   it("requires authentication (guest cannot export)", async () => {
@@ -73,15 +144,18 @@ describe("admin.users.exportData", () => {
     const caller = appRouter.createCaller(ctx);
     await expect(
       caller.admin.users.exportData({ id: 999 })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "FORBIDDEN" }); // Same rejection, not a DB error.
+    expectReadsComplete(0);
   });
 
   it("returns not found for non-existent user", async () => {
     const ctx = createAdminContext({ id: 1 });
+    planRead({ table: users, fields: null, condition: eq(users.id, 999999), limit: 1, rows: [] });
     const caller = appRouter.createCaller(ctx);
     await expect(
       caller.admin.users.exportData({ id: 999999 })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "NOT_FOUND", message: "用戶不存在" });
+    expectReadsComplete(1); // No shipment/transaction export on missing member.
   });
 });
 
@@ -135,12 +209,25 @@ describe("emailPasswordLogin rate limit error message", () => {
     const ctx = createGuestContext();
     const caller = appRouter.createCaller(ctx);
     // Use a non-existent email to get NOT_FOUND (not rate limit)
+    planRead({ table: users, fields: null, condition: sql`LOWER(${users.email}) = ${"nonexistent-xyz-v51@example.com"}`, limit: 1, rows: [] });
     await expect(
       caller.public.emailPasswordLogin({
         email: "nonexistent-xyz-v51@example.com",
         password: "wrongpassword",
       })
-    ).rejects.toThrow(); // NOT_FOUND since email doesn't exist
+    ).rejects.toMatchObject({ code: "NOT_FOUND", message: "此 Email 尚未註冊，請先建立帳號" });
+    // Preserve the original absent-email branch, additionally reach the safety
+    // contract named by this case with a valid, public synthetic bcrypt vector.
+    const email = "v51-password-fixture@example.test";
+    const row = { id: 999, openId: "email:v51-fixture", email, loginMethod: "email", passwordHash: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy" };
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      planRead({ table: users, fields: null, condition: sql`LOWER(${users.email}) = ${email}`, limit: 1, rows: [row] });
+      const result = caller.public.emailPasswordLogin({ email, password: "wrongpassword" });
+      await expect(result).rejects.toMatchObject({ code: attempt <= 5 ? "UNAUTHORIZED" : "TOO_MANY_REQUESTS" });
+      await expect(result).rejects.toThrow(attempt < 5 ? `還有 ${5 - attempt} 次嘗試機會` : attempt === 5 ? "已達到最大嘗試次數" : "登入嘗試次數過多");
+    }
+    expect(ctx.res.cookie).not.toHaveBeenCalled();
+    expectReadsComplete(7);
   });
 
   it("rejects invalid email format", async () => {
@@ -151,7 +238,9 @@ describe("emailPasswordLogin rate limit error message", () => {
         email: "not-an-email",
         password: "somepassword",
       })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expectReadsComplete(0);
+    expect(ctx.res.cookie).not.toHaveBeenCalled();
   });
 
   it("rejects empty password", async () => {
@@ -162,7 +251,9 @@ describe("emailPasswordLogin rate limit error message", () => {
         email: "test@example.com",
         password: "",
       })
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expectReadsComplete(0);
+    expect(ctx.res.cookie).not.toHaveBeenCalled();
   });
 });
 
@@ -170,13 +261,30 @@ describe("emailPasswordLogin rate limit error message", () => {
 describe("getAdminUsersWithLine (db helper)", () => {
   it("returns an array (may be empty if no admin has LINE bound)", async () => {
     const { getAdminUsersWithLine } = await import("./db");
+    const first = { id: 1, name: "Admin", lineUserId: "U-v51-admin" };
+    const owner = { id: 2, name: "Owner", lineUserId: "U-v51-owner" };
+    const staff = { id: 3, name: "Staff", lineUserId: "U-v51-staff" };
+    // Real WHERE predicates must request only privileged, non-null LINE IDs.
+    // Empty IDs still reach the real final filter; duplicates reach real dedupe.
+    planRead({ table: users, fields: ["id", "name", "lineUserId"], condition: and(eq(users.role, "admin"), isNotNull(users.lineUserId)), rows: [first, { id: 4, name: "Empty admin", lineUserId: "" }] });
+    planRead({ table: users, fields: ["id", "name", "lineUserId"], condition: and(eq(users.email, "v51-owner@example.test"), isNotNull(users.lineUserId)), rows: [owner, first] });
+    planRead({ table: adminRoleAssignments, fields: ["userId"], rows: [{ userId: 3 }, { userId: 1 }, { userId: 3 }, { userId: 5 }] });
+    planRead({ table: users, fields: ["id", "name", "lineUserId"], condition: and(inArray(users.id, [3, 1, 5]), isNotNull(users.lineUserId)), rows: [staff, first, { id: 5, name: "Empty staff", lineUserId: "" }] });
     const result = await getAdminUsersWithLine();
     expect(Array.isArray(result)).toBe(true);
+    expect(result).toEqual([first, owner, staff]);
+    expectReadsComplete(4);
     // Each item should have lineUserId and id
     for (const admin of result) {
       expect(typeof admin.id).toBe("number");
       expect(typeof admin.lineUserId).toBe("string");
       expect(admin.lineUserId.length).toBeGreaterThan(0);
     }
+    // The original empty-audience branch remains inside the same existing case.
+    planRead({ table: users, fields: ["id", "name", "lineUserId"], condition: and(eq(users.role, "admin"), isNotNull(users.lineUserId)), rows: [] });
+    planRead({ table: users, fields: ["id", "name", "lineUserId"], condition: and(eq(users.email, "v51-owner@example.test"), isNotNull(users.lineUserId)), rows: [] });
+    planRead({ table: adminRoleAssignments, fields: ["userId"], rows: [] });
+    expect(await getAdminUsersWithLine()).toEqual([]);
+    expectReadsComplete(7);
   });
 });

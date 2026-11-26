@@ -9,6 +9,8 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../../_core/trpc";
+import { adminStarBossFeatureProcedures } from './starBossFeatures';
+import { adminShipmentServiceItems, assertFixedServiceItemWrite } from '../../services/transportProtectionAdminItems';
 import { DEFAULT_PUSH_SETTINGS, PUSH_EVENT_LABELS, sendLinePush, writePushLog } from "../../linePush";
 import { sendEmail } from "../../services/email";
 import { testCloudinaryConnection } from "../../storage";
@@ -61,6 +63,7 @@ import { validateAdminMemberSettings } from "../../../shared/adminReferralSettin
 export const contentRouter = router({
   // ─── Settings ───
   settings: router({
+    ...adminStarBossFeatureProcedures,
     list: adminProcedure
       .input(z.object({ category: z.string().optional() }))
       .query(({ input }) => listSettings(input.category)),
@@ -256,7 +259,7 @@ export const contentRouter = router({
 
   // ─── Service Items ───
   serviceItems: router({
-    list: adminProcedure.query(() => listServiceItems()),
+    list: adminProcedure.query(() => adminShipmentServiceItems()),
 
     upsert: adminProcedure
       .input(
@@ -270,6 +273,7 @@ export const contentRouter = router({
         })
       )
       .mutation(async ({ input }) => {
+        await assertFixedServiceItemWrite(input.id);
         const id = await upsertServiceItem(input);
         return { id };
       }),
@@ -277,6 +281,7 @@ export const contentRouter = router({
     delete: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
+        await assertFixedServiceItemWrite(input.id);
         await deleteServiceItem(input.id);
         await createActivityLog({
           action: "DELETE_SERVICE_ITEM",

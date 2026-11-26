@@ -8,7 +8,7 @@ import * as C from '../../shared/inviteCampaign';
 import * as W from '../../shared/warehouseOperations';
 import * as P from '../../shared/transportProtectionDraft';
 import * as V from '../../shared/privateVerification';
-import {createConsentedVerificationInput,submitConsentedVerificationInput} from '../../shared/privateVerificationConsent';
+import {createConsentedVerificationInput,createStarBossVerificationInput,submitConsentedVerificationInput} from '../../shared/privateVerificationConsent';
 import * as PC from '../../shared/transportProtectionCandidate';
 import * as PO from '../../shared/transportProtectionOperations';
 import * as WC from '../../shared/warehouseCompletion';
@@ -98,6 +98,8 @@ export function registerCompleteStageAppRoutes(routes: Pick<Router, 'get'|'post'
   register('post','/api/v1/warehouse-completion/picking',(c,r)=>c.warehouseCompletion.pickingWrite(WC.pickingWriteInput.parse(candidateBody(r))));
   register('get','/api/v1/warehouse-completion/receipt',(c,r)=>c.warehouseCompletion.pickingReceipt(WC.pickingReceiptInput.parse(query(r,['shipmentId','warehouseId','operationKey'],['shipmentId','warehouseId']))));
   register('get','/api/v1/private-verification/status',c=>c.privateVerification.getMyStatus());
+  register('get','/api/v1/private-verification/star-boss-onboarding-context',(c,r)=>{query(r,[]);return c.privateVerification.getStarBossOnboardingContext();});
+  register('post','/api/v1/private-verification/star-boss-applications',(c,r)=>c.privateVerification.createStarBossApplication(createStarBossVerificationInput.parse(candidateBody(r))));
   register('post','/api/v1/private-verification/applications',(c,r)=>c.privateVerification.createApplication(createConsentedVerificationInput.parse(r.body)));
   register('post','/api/v1/private-verification/upload-token',(c,r)=>c.privateVerification.issueUploadToken(V.uploadTokenInput.parse(r.body)));
   register('post','/api/v1/private-verification/document',(c,r)=>c.privateVerification.uploadDocument(V.privateUploadInput.parse(r.body)));

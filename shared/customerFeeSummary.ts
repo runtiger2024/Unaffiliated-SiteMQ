@@ -1,3 +1,4 @@
+import { readTransportProtectionSnapshot, protectionFeeLabel, readTransportProtectionSelection } from "./transportProtectionService";
 export type CustomerFeePhase = "estimate" | "packing_required" | "confirmed" | "recorded" | "unavailable";
 export interface CustomerFeeRow { id: string; kind: "base" | "minimum_difference" | "delivery" | "remote" | "surcharge" | "service" | "handling" | "discount"; label: string; amount: number | null; includedInTotal: boolean }
 export interface CustomerFeeSummary { currency: "TWD"; phase: CustomerFeePhase; rows: CustomerFeeRow[]; total: number | null; notice: string; reconciliation: "matched" | "incomplete" | "mismatch" }
@@ -32,9 +33,12 @@ export function customerFeeSummary(input: { phase: CustomerFeePhase; breakdown?:
     if (b.totalOverweightFee !== undefined) add("overweight", "surcharge", "超重附加費", b.totalOverweightFee);
     if (b.totalOversizedFee !== undefined) add("oversized", "surcharge", "超長附加費", b.totalOversizedFee);
     const discount = object(b.levelInfo).savedAmount;
+    const protection = readTransportProtectionSnapshot(b.transportProtectionService);
+    if (b.transportProtectionService !== undefined) add(protection ? `transport-protection-${protection.config.serviceItemId}` : 'transport-protection-unknown', 'service', protection ? protectionFeeLabel(protection) : '運輸保障（待核對）', protection ? protection.feeMoneyCents / 100 : null, true);
     const surcharges = Array.isArray(b.surcharges) ? b.surcharges : [];
     for (let i = 0; i < surcharges.length; i++) {
       const s = object(surcharges[i]), name = typeof s.name === "string" ? s.name : "";
+      if (s.transportProtectionServiceId !== undefined && b.transportProtectionService !== undefined) continue;
       const pair = exactKinds[name] ?? (name.startsWith("附加服務：") ? ["service", "附加服務"] as const : name.startsWith("偏遠地區派送 (") ? ["remote", "偏遠派送費"] as const : ["surcharge", "既有費用項目"] as const);
       // A supplied aggregate (including explicit unknown/null) is authoritative;
       // do not print the same saved fee a second time or invent a numeric fallback.
@@ -42,9 +46,17 @@ export function customerFeeSummary(input: { phase: CustomerFeePhase; breakdown?:
       add(`charge-${i}`, pair[0], pair[1], s.amount);
     }
     if (!surcharges.some(s => object(s).name === "會員等級優惠") && savedMoney(discount) !== null) add("member-discount", "discount", "會員優惠", -savedMoney(discount)!);
-    if (b.additionalServicesFee !== undefined && !surcharges.some(s => typeof object(s).name === "string" && (object(s).name as string).startsWith("附加服務："))) add("services", "service", "附加服務", b.additionalServicesFee);
+    if (b.additionalServicesFee !== undefined && b.transportProtectionService === undefined && !surcharges.some(s => typeof object(s).name === "string" && (object(s).name as string).startsWith("附加服務："))) add("services", "service", "附加服務", b.additionalServicesFee);
     if (input.paymentSurcharge !== undefined) add("handling", "handling", "已收取手續費", input.paymentSurcharge);
     if (input.pointsDiscount !== undefined && savedMoney(input.pointsDiscount) !== null) add("points", "discount", "已保存折抵", -savedMoney(input.pointsDiscount)!);
+  }
+  if (blocked) {
+    const selected = object(b.seaSettlementContext).additionalServiceItems;
+    if (Array.isArray(selected)) {
+      const service = selected.map(object).find(value => readTransportProtectionSelection(value.transportProtection) !== null);
+      const protection = readTransportProtectionSelection(service?.transportProtection);
+      if (protection) add(`transport-protection-${protection.config.serviceItemId}`, 'service', `${typeof service?.name === 'string' ? service.name : '運輸保障'}（基本運費 × ${protection.config.rateBps / 100}%，待確認）`, null, true);
+    }
   }
   rows.sort((a, b) => ordering.indexOf(a.kind) - ordering.indexOf(b.kind));
   const complete = total !== null && rows.length > 0 && rows.every(row => row.amount !== null);

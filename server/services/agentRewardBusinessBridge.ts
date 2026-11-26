@@ -8,7 +8,9 @@ import { rewardConfigSchema, type RewardSource } from "../../shared/agentRewards
 import { createAgentRewardsService } from "./agentRewards";
 import { createPostgresAgentRewardsStore, validateRewardSource } from "./agentRewardsStore";
 import { appendTrustedAgentRewardFact, bindDirectAgentRewardInvitation, createPostgresTrustedAgentRewardEvents, authorizeAgentRewardShippingConsumption } from "./agentRewardsEvents";
-import { pointsHash, pointsObject, savedPointsSnapshot } from "./shipmentPointsMath";
+import { readQualifiedRewardReferralBinding } from "./rewardReferralBinding";
+import { pointsHash, pointsObject, savedPointsSnapshot, validatePointsConfig } from "./shipmentPointsMath";
+import { assertAgentRewardRedemptionPolicy } from "./agentRewardRedemptionPolicy";
 
 type DB = NodePgDatabase<any>;
 export type RewardBusinessTx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -50,14 +52,16 @@ export function readShipmentRewardSplit(row: Pick<Shipment, "breakdownJson" | "t
     return { mainShippingMoneyCents: main - discount, excludedMoneyCents: excluded, totalMoneyCents: total - discount, grossMainShippingMoneyCents: main };
   } catch { return null; }
 }
-/** OFF reads only the existing setting. No new-table access, implicit schema creation or policy fallback. */
-export async function agentRewardBusinessReady(tx: RewardBusinessTx): Promise<boolean> {
+/** NEW operations obey the sole master; accepted sources still need original financial/schema
+ * approvals for delivery/refund/return. A UI shutdown must not strand exact-source rollback. */
+export async function agentRewardBusinessReady(tx: RewardBusinessTx, purpose: "NEW" | "MAINTENANCE" = "NEW"): Promise<boolean> {
   const rows = await tx.select().from(systemSettings).where(eq(systemSettings.key, "feature_config")).orderBy(asc(systemSettings.id)).for("share");
   const f = parse<Record<string, unknown>>(rows[0]?.value) ?? {};
+  if (purpose === "NEW" && (f.agentSubscriptionEnabled !== true || f.agentSubscriptionFinancialStageApproved !== true || f.agentSubscriptionSchemaVersion !== 1)) return false;
   if (f.agentRewardsEnabled !== true || f.agentRewardFinancialStageApproved !== true || f.agentRewardsSchemaVersion !== 1 || f.agentRewardBusinessBridgeApproved !== true) return false;
   const legacyRows = await tx.select().from(systemSettings).where(eq(systemSettings.key, "member_config")).for("share");
   const legacy = parse<Record<string, unknown>>(legacyRows[0]?.value) ?? {};
-  if (legacy.enableReferral === true) return false;
+  if (purpose === "NEW" && legacy.enableReferral === true) return false;
   const tables = (await tx.execute(sql`SELECT to_regclass('agent_rewards_schema') AS marker, to_regclass('agent_reward_sources') AS sources, to_regclass('agent_reward_ledger') AS ledger, to_regclass('agent_reward_trusted_events') AS facts, to_regclass('agent_reward_invitation_links') AS invitations, to_regclass('agent_reward_spend_allocations') AS spends, to_regclass('agent_reward_spend_returns') AS returns, to_regclass('agent_subscription_periods') AS periods`)).rows[0];
   if (!tables || Object.values(tables).some(v => !v)) return false;
   const marker = (await tx.execute(sql`SELECT version FROM agent_rewards_schema WHERE id = 1`)).rows[0];
@@ -106,18 +110,19 @@ export async function captureShipmentAgentRewardPayment(tx: RewardBusinessTx, ro
   } else if (!Number.isSafeInteger(input.actorId) || input.actorId < 1) return fail("REWARD_ORIGINAL_APPROVED_ACTOR_REQUIRED");
   const [customer] = await tx.select({ referrerId: users.referrerId }).from(users).where(eq(users.id,row.userId)).for("share");
   if (!customer?.referrerId || customer.referrerId === row.userId) return { state: "NO_DIRECT_INVITATION" as const };
-  const orderKey = shipmentRewardOrderKey(row.id), eventId = `shipment_paid_${input.proofEventId}`;
-  await bindDirectAgentRewardInvitation(tx,row.userId,orderKey);
-  await appendTrustedAgentRewardFact(tx,{ kind:"MAIN_SHIPPING_CONFIRMED", eventId, orderKey, customerId:row.userId, occurredAt:input.occurredAt.toISOString(), paidMainShippingMoneyCents:split.mainShippingMoneyCents, subscriptionEvidenceReliable:true, evidenceReference:`CONFIRMED:payment_proof_events:${input.proofEventId}:payment:${p.id}` });
-  // INTERNAL same-TX service has no human authentication. System operation is scoped to
-  // persisted original owner only. Internal facade is NOT persisted as human ADMIN:
-  // system receipt adapter above records actor_role=SYSTEM, actor_id=NULL.
-  const receipt = await sameTxService(tx,input.occurredAt,input.actorId === null ? row.userId : undefined).adminRecordPayment(internalActor(input.actorId ?? row.userId),{operationKey:businessReceiptKey("paid",eventId),eventId});
-  return { state:"CAPTURED_PENDING" as const, source:receipt.result };
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
+  const binding = await readQualifiedRewardReferralBinding(tx,row.userId,customer.referrerId,input.occurredAt.toISOString(),config.data.policyStartsAt);
+  if (!binding) return {state:"REWARD_REJECTED" as const,reason:"TRUSTED_NEW_REFERRAL_BINDING_REQUIRED"};
+  const orderKey=shipmentRewardOrderKey(row.id),eventId=`shipment_paid_${input.proofEventId}`;
+  await bindDirectAgentRewardInvitation(tx,row.userId,orderKey,binding);
+  await appendTrustedAgentRewardFact(tx,{kind:"MAIN_SHIPPING_CONFIRMED",eventId,orderKey,customerId:row.userId,occurredAt:input.occurredAt.toISOString(),paidMainShippingMoneyCents:split.mainShippingMoneyCents,subscriptionEvidenceReliable:true,bindingEvidence:binding,evidenceReference:`CONFIRMED:payment_proof_events:${input.proofEventId}:payment:${p.id}`});
+  const receipt=await sameTxService(tx,input.occurredAt,input.actorId===null?row.userId:undefined).adminRecordPayment(internalActor(input.actorId??row.userId),{operationKey:businessReceiptKey("paid",eventId),eventId});
+  return {state:"CAPTURED_PENDING" as const,source:receipt.result};
+
 }
 /** Real completed shipment with validated deliveredAt; not updatedAt or completion time. */
 export async function captureShipmentAgentRewardDelivery(tx: RewardBusinessTx, row: Shipment, input: { completionEventId: number; actorId: number; at: Date }) {
-  if (!(await agentRewardBusinessReady(tx))) return {state:"OFF" as const};
+  if (!(await agentRewardBusinessReady(tx, "MAINTENANCE"))) return {state:"OFF" as const};
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
   const orderKey = shipmentRewardOrderKey(row.id);
   const raw = (await tx.execute(sql`SELECT dto FROM agent_reward_sources WHERE order_key = ${orderKey} FOR UPDATE`)).rows[0];
@@ -132,7 +137,7 @@ export async function captureShipmentAgentRewardDelivery(tx: RewardBusinessTx, r
 /** INTERNAL finalPG/original refund writer signature: cumulative MAIN freight only, confirmed
  * refund evidence, same locked TX. Never mount as a money-payload API or run after legacy commit. */
 export async function captureShipmentAgentRewardRefund(tx: RewardBusinessTx, row: Shipment, input: { eventId: string; evidenceReference: string; originalReceipt: "CONFIRMED"; occurredAt: Date; cumulativeRefundedMainShippingMoneyCents: number; actorId: number | null; returnSpend: boolean }) {
-  if (!(await agentRewardBusinessReady(tx))) return {state:"OFF" as const};
+  if (!(await agentRewardBusinessReady(tx, "MAINTENANCE"))) return {state:"OFF" as const};
   if (input.originalReceipt !== "CONFIRMED" || !input.evidenceReference.startsWith("CONFIRMED:")) return fail("REWARD_REFUND_CONFIRMED_EVIDENCE_REQUIRED");
   if (input.actorId === null && (!(await tx.execute(sql`SELECT to_regclass('agent_reward_system_receipts') AS system_receipts`)).rows[0]?.system_receipts || !input.evidenceReference.startsWith("CONFIRMED:payment_refund:"))) return fail("REWARD_REFUND_SYSTEM_RECEIPT_REQUIRED");
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
@@ -162,6 +167,12 @@ export function readAgentRewardSpendSnapshot(row: Pick<Shipment,"id"|"userId"|"r
 export async function previewShipmentAgentRewardSpend(tx: RewardBusinessTx,row: Shipment, pointQty: number) {
   if (!(await agentRewardBusinessReady(tx))) return fail("AGENT_REWARD_SPEND_OFF");
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
+  const pointFeatures=await tx.select().from(systemSettings).where(eq(systemSettings.key,"feature_config")).orderBy(asc(systemSettings.id)).for("share");
+  const pointFlags=parse<Record<string,unknown>>(pointFeatures[0]?.value)??{};
+  if(pointFlags.pointsEnabled!==true||pointFlags.transferEnabled!==true)return fail("POINTS_DISABLED");
+  const pointRewards=await tx.select().from(systemSettings).where(eq(systemSettings.key,"reward_config")).orderBy(asc(systemSettings.id)).for("share");
+  const pointPolicy=validatePointsConfig(pointRewards[0]?.value);
+  const pointPolicyFingerprint=pointsHash([...pointFeatures,...pointRewards].map(r=>({id:r.id,key:r.key,value:r.value,updatedAt:r.updatedAt?.toISOString()})));
   const split = readShipmentRewardSplit(row);
   if (!split || readAgentRewardSpendSnapshot(row) || savedPointsSnapshot(row) || exactRewardMoneyCents(row.pointsUsed??"0") || exactRewardMoneyCents(row.pointsDiscount??"0")) return fail("REWARD_EXACT_UNSPENT_MAIN_SHIPPING_REQUIRED");
   const rawConfig = await tx.select().from(systemSettings).where(eq(systemSettings.key,"agent_rewards_draft")).for("share");
@@ -173,7 +184,8 @@ export async function previewShipmentAgentRewardSpend(tx: RewardBusinessTx,row: 
   const moneyCents = int(int(pointQty)*config.pointValueMoneyCents);
   if (!pointQty || sources.some(s=>s.recoveryDuePointQty) || pointQty>available || moneyCents>split.mainShippingMoneyCents || moneyCents>=split.totalMoneyCents) return fail("REWARD_AVAILABLE_OR_MAIN_FREIGHT_LIMIT");
   const netAmount = unitsDecimal(BigInt(split.totalMoneyCents-moneyCents),2);
-  const confirmationToken = pointsHash({asset:"AGENT_REWARD",rowId:row.id,owner:row.userId,revision:row.revision,breakdown:row.breakdownJson,config,sources,pointQty,moneyCents,netAmount});
+  assertAgentRewardRedemptionPolicy({grossAmount:unitsDecimal(BigInt(split.totalMoneyCents),2),netAmount,pointQty,moneyCents,availablePointQty:available},pointPolicy);
+  const confirmationToken = pointsHash({asset:"AGENT_REWARD",rowId:row.id,owner:row.userId,revision:row.revision,breakdown:row.breakdownJson,config,sources,pointQty,moneyCents,netAmount,pointPolicy,pointPolicyFingerprint});
   return {asset:"AGENT_REWARD" as const,pointQty,moneyCents,availablePointQty:available,pointValueMoneyCents:config.pointValueMoneyCents,grossAmount:unitsDecimal(BigInt(split.totalMoneyCents),2),netAmount,confirmationToken};
 }
 export async function consumeShipmentAgentRewardSpend(tx: RewardBusinessTx,row: Shipment,input:{pointQty:number;operationKey:string;requestHash:string;confirmationToken:string;paymentId:number}) {
@@ -196,7 +208,7 @@ export async function consumeShipmentAgentRewardSpend(tx: RewardBusinessTx,row: 
  * applied before restored availability. Return reference/order unique, separate append-only row. */
 export async function returnShipmentAgentRewardSpend(tx:RewardBusinessTx,row:Shipment,evidenceReference:string):Promise<boolean>{
   const s=readAgentRewardSpendSnapshot(row);if(!s)return false;
-  if(!(await agentRewardBusinessReady(tx)))return fail("REWARD_SPEND_RETURN_STAGE_NOT_READY");
+  if(!(await agentRewardBusinessReady(tx,"MAINTENANCE")))return fail("REWARD_SPEND_RETURN_STAGE_NOT_READY");
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
   const r=(await tx.execute(sql`SELECT dto,allocations FROM agent_reward_spend_allocations WHERE reference=${s.allocationReference} AND order_key=${s.orderKey} AND owner_id=${row.userId} AND shipment_id=${row.id} FOR UPDATE`)).rows[0];
   if(!r||pointsHash(parse(r.dto))!==pointsHash(s))return fail("REWARD_SPEND_ALLOCATION_EVIDENCE_REQUIRED");

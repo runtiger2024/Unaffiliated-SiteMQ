@@ -65,7 +65,10 @@ function fixture() {
   const memory = createMemoryAgentRewardsStore();
   const refunds = new Map<string, D.TrustedRefundEvent>();
   memory.configure(s => {
-    s.stage = { enabled: true, financialApproved: true, schemaVersion: 1 }; s.ready = true;
+    s.stage = { enabled: true, financialApproved: true, schemaVersion: 1 };
+    // Production requires literal master/child flags in addition to the original financial/schema gates.
+    Object.assign(s.stage, { masterEnabled: true, withdrawalEnabled: true, leaderboardEntryEnabled: true, subscriptionReady: true });
+    s.ready = true;
     s.config = { ...D.defaultRewardConfig(), policyStartsAt: "2026-01-01T00:00:00.000Z", observationMs: 0, leaderboardEnabled: true };
     s.sources = [source(1, 1000, "a"), source(2, 1000, "b"), source(3, 500, "c")];
     s.preferences = [1, 2, 3].map(id => ({ ownerId: id, optedIn: true, nickname: `好友${id}`, agentKey: `agent-${id}` }));
@@ -96,6 +99,7 @@ describe("02 rewards exact domain acceptance", () => {
   });
   it("competition ranking is 1,1,3 across pages, and actual presentation preserves server ranks", async () => {
     const { service } = fixture(); const board = await service.getLeaderboard(member, january);
+    expect(board.state).toBe("READY");
     expect(board.rows.map(r => r.rank)).toEqual([1, 1, 3]);
     const first = await service.getLeaderboard(member, { ...january, limit: 2 });
     const next = await service.getLeaderboard(member, { ...january, limit: 2, cursor: first.nextCursor! });
@@ -113,7 +117,7 @@ describe("02 rewards exact domain acceptance", () => {
     expect(renderToStaticMarkup(<LeaderboardRows board={board} />)).toContain("只本人可見");
   });
   it("spending never lowers rank; later refund updates original month, quarter, year and contribution not refund month", async () => {
-    const { service, refunds } = fixture(); const first = await service.getLeaderboard(member, { ...january, limit: 1 });
+    const { service, refunds, memory } = fixture(); const first = await service.getLeaderboard(member, { ...january, limit: 1 });
     await service.consumeShipping(member, { operationKey: key("consume"), orderKey: "shipping-synthetic", pointQty: 1000 });
     expect((await service.getLeaderboard(member, january)).myRank?.netEarnedPointQty).toBe(1000);
     refunds.set("refund-february", { eventId: "refund-february", orderKey: "order-a", occurredAt: "2026-02-09T00:00:00.000Z", kind: "MAIN_SHIPPING_REFUNDED", cumulativeRefundedMainShippingMoneyCents: 10000 });
@@ -125,6 +129,9 @@ describe("02 rewards exact domain acceptance", () => {
     expect((await service.getLeaderboard(member, { ...january, index: 2 })).myRank).toBe(null);
     const own = await service.getMyContributions(member, { year: 2026, month: 1 });
     expect(own.rows?.[0]).toMatchObject({ earnedAt, netEarnedPointQty: 999, consumedPointQty: 1000, recoveryDuePointQty: 1 });
+    const refundedSource = memory.state().sources.find(s => s.id === "source-a")!;
+    expect(refundedSource.issuedPointQty).toBe(refundedSource.netEarnedPointQty + refundedSource.reversedPointQty);
+    expect(refundedSource.pendingPointQty + refundedSource.availablePointQty + refundedSource.reservedPointQty + refundedSource.consumedPointQty + refundedSource.paidPointQty).toBe(refundedSource.netEarnedPointQty + refundedSource.recoveryDuePointQty);
     expect((await service.getMyContributions(member, { year: 2026, month: 2 })).rows).toEqual([]);
     await expect(service.getLeaderboard(member, { ...january, limit: 1, cursor: first.nextCursor! })).rejects.toThrow("榜單已更新");
   });
@@ -143,10 +150,15 @@ describe("02 rewards exact domain acceptance", () => {
     expect(rankBounds("YEARLY", 2026, 1).endAt).toBe("2026-12-31T16:00:00.000Z");
   });
   it("unknown/disabled/empty actual UI never fabricates money, ranks, prize or customers", async () => {
-    const { service } = fixture(); const board = await service.getLeaderboard(member, january);
+    const { service, memory } = fixture(); const board = await service.getLeaderboard(member, january);
     expect(renderToStaticMarkup(<LeaderboardRows />)).toContain("待確認");
     expect(renderToStaticMarkup(<LeaderboardRows board={{ ...board, state: "DISABLED" }} />)).toContain("後台關閉");
-    const html = renderToStaticMarkup(<LeaderboardRows board={{ ...board, rows: [], myRank: null }} />);
+    memory.configure(s => { s.sources = []; });
+    const empty = await service.getLeaderboard(member, january);
+    expect(empty).toMatchObject({ state: "READY", rows: [], myRank: null });
+    const html = renderToStaticMarkup(<LeaderboardRows board={empty} />);
+    expect(html).toContain("本期公開榜目前沒有成績，沒有示範排名。");
+    expect(html).toContain("榜單不提供提款權、不增加獎金或保證收入。");
     expect(html).toContain("沒有示範排名"); expect(html).toContain("不增加獎金或保證收入"); expect(html).not.toContain("NT$");
   });
   it("member page binds production namespace queries/mutations, not fixture-only art or static ranks", () => {

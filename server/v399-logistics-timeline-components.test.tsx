@@ -1,10 +1,13 @@
 import React from "react";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as display from "../client/src/lib/shipmentTimelineDisplay";
-import { formatShipmentInstant } from "../shared/shipmentFreshness";
+import { formatShipmentInstant, reliableInstant } from "../shared/shipmentFreshness";
+import { customerShipmentEvent } from "../shared/shipmentCustomerGuidance";
+import { buildCustomerShipmentTimeline, buildShipmentTimeline } from "./services/shipmentLifecycle";
 function realFunction(path: string, name: string, extras: Record<string, unknown>) {
   const text = readFileSync(path, "utf8"); const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fn = parsed.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === name);
@@ -13,11 +16,15 @@ function realFunction(path: string, name: string, extras: Record<string, unknown
   const module = { exports: undefined as any };
   runInNewContext(code, { React, module, exports: {}, ...display, ...extras }); return module.exports;
 }
-function nodes(node: any): any[] { if (Array.isArray(node)) return node.flatMap(nodes); if (!React.isValidElement(node)) return []; const element = node as any; return [element, ...nodes(element.props.children)]; }
-function text(node: any): string { if (Array.isArray(node)) return node.map(text).join(" "); if (!React.isValidElement(node)) return typeof node === "string" || typeof node === "number" ? String(node) : ""; return text((node as any).props.children); }
+function nodes(node: any): any[] { if (Array.isArray(node)) return node.flatMap(nodes); if (!React.isValidElement(node)) return []; const element = node as any; if (typeof element.type === "function") return nodes(element.type(element.props)); return [element, ...nodes(element.props.children)]; }
+function text(node: any): string { if (Array.isArray(node)) return node.map(text).join(" "); if (!React.isValidElement(node)) return typeof node === "string" || typeof node === "number" ? String(node) : ""; const element = node as any; return text(typeof element.type === "function" ? element.type(element.props) : element.props.children); }
 const icons = { warehouse: "Warehouse", container: "Container", ship: "Ship", inspection: "Inspection", truck: "Truck", delivery: "Home", clock: "Clock" };
-const web = realFunction("/home/ubuntu/piggy-code-review/client/src/pages/dashboard/Shipments.tsx", "Timeline", { shipmentIcons: icons, formatShipmentInstant });
-const app = realFunction("/home/ubuntu/piggy-mobile-full/app/shipment-detail.tsx", "LogisticsProgress", { stageIcons: icons, styles: new Proxy({}, { get: () => ({}) }), piggy: { color: { muted: "#333" } }, Ionicons: "Icon", View: "View", Text: "Text", PiggyCard: "Card", PiggyNotice: "Notice", Heading: "Heading", shipmentStatusExceptionHint: () => null, formatDate: (value: string) => value });
+const web = realFunction(fileURLToPath(new URL("../client/src/pages/dashboard/Shipments.tsx", import.meta.url)), "Timeline", { shipmentIcons: icons, formatShipmentInstant });
+const detailPath = fileURLToPath(new URL("../../app/src/lib/shipping/detail.tsx", import.meta.url));
+const appCard = realFunction(detailPath, "ShipmentTimelineCard", { s: {}, reliableInstant, View: "View", Text: "Text", AccordionCard: "AccordionCard", TrackingCopy: "TrackingCopy" });
+const appOverview = realFunction(detailPath, "ShipmentDetailOverview", { ShipmentTimelineCard: appCard, DetailStateCard: "DetailStateCard" });
+// Feed unchanged original events through the exact safe projection used by getById; never hand-create timeline rows.
+const app = ({ item }: { item: { status: string; statusEvents?: ReturnType<typeof event>[] } }) => appOverview({ shipment: { ...item, shipmentTimeline: buildCustomerShipmentTimeline(item.status, (item.statusEvents ?? []).map((row, index) => customerShipmentEvent({ id: index + 1, ...row }))) }, state: "unknown" });
 const event = (status: string, action = "STATUS_CHANGE", createdAt = "2026-01-01T08:00:00Z") => ({ status, action, createdAt, source: "RAW_SOURCE", reason: "工程內文" });
 describe("V399 logistics real web and native timeline rendering, all IO excluded", () => {
   it.each(["web", "app"])("%s skipped customs shows no record; no raw source or financial event", platform => {
@@ -34,5 +41,34 @@ describe("V399 logistics real web and native timeline rendering, all IO excluded
     expect(labels).toContain("海關查驗中，尚無紀錄"); expect(text(tree)).toContain("已確認收貨");
     const noEvents = platform === "web" ? web({ shipment: { status: "UNKNOWN" } }) : app({ item: { status: "UNKNOWN" } });
     expect(text(noEvents)).toContain("尚無可顯示的物流歷程");
+    const projected = buildCustomerShipmentTimeline(shipment.status, shipment.statusEvents.map((row, index) => customerShipmentEvent({ id: index + 1, ...row })));
+    expect(projected.find(row => row.key === "DELIVERED")).toMatchObject({ completed: false, occurredAt: null, action: "STATUS_CHANGE" });
+    expect(projected.filter(row => row.action === "CONFIRM_COMPLETE")).toHaveLength(1);
+    expect(shipment).not.toHaveProperty("completedAt");
+  });
+});
+describe("V399 read-only customer projection integration", () => {
+  it("getById and actual REST route feed original confirmation events to the App detail overview", () => {
+    const router = readFileSync(new URL("./routers/shipments.ts", import.meta.url), "utf8");
+    const rest = readFileSync(new URL("./appApiRoute.ts", import.meta.url), "utf8");
+    const route = readFileSync(new URL("../../app/app/shipment-proof.tsx", import.meta.url), "utf8");
+    const api = readFileSync(new URL("../../app/src/lib/shipping/api.ts", import.meta.url), "utf8");
+    expect(router).toContain("const safeEvents = statusEvents.map(customerShipmentEvent)");
+    expect(router).toContain("shipmentTimeline:buildCustomerShipmentTimeline(shipment.status,safeEvents)");
+    expect(rest).toContain("const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any)");
+    expect(rest).toContain("ok(res, await caller.getById({ id }))");
+    expect(api).toContain("t.requestRest<Shipment>(`/api/v1/shipments/${id}`, o)");
+    expect(route).toContain("<ShipmentDetailOverview shipment={shipment} state={viewState}");
+  });
+  it("only original timestamps order events; confirmation never overwrites actual delivery, invalid time stays unknown", () => {
+    const deliveredAt = "2026-01-01T08:00:00Z", confirmedAt = "2026-01-02T08:00:00Z";
+    const raw = [event("DELIVERED", "CONFIRM_COMPLETE", confirmedAt), event("DELIVERED", "STATUS_CHANGE", deliveredAt), event("CUSTOMS_INSPECTION", "STATUS_CHANGE", "invalid-time"), event("DELIVERED", "PAYMENT_APPROVED")];
+    const before = JSON.stringify(raw);
+    const projected = buildCustomerShipmentTimeline("DELIVERED", raw.map((row, index) => customerShipmentEvent({ id: index + 1, ...row })));
+    expect(projected.filter(row => row.occurredAt).map(row => row.occurredAt!.toISOString())).toEqual([new Date(deliveredAt).toISOString(), new Date(confirmedAt).toISOString()]);
+    expect(projected.find(row => row.key === "DELIVERED")?.occurredAt).toEqual(new Date(deliveredAt));
+    expect(projected.find(row => row.key === "CUSTOMS_INSPECTION")).toMatchObject({ completed: false, occurredAt: null });
+    expect(JSON.stringify(raw)).toBe(before);
+    expect(buildShipmentTimeline("DELIVERED").some(row => row.action === "CONFIRM_COMPLETE")).toBe(false);
   });
 });

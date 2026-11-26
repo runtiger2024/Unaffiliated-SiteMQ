@@ -13,9 +13,10 @@ describe("V69：推薦集運獎勵的月度點數聚合", () => {
     expect(dbSource).toContain("gte(referralRewards.createdAt, since)");
   });
 
-  it("集運完成流程使用聚合 helper，而非載入推薦人的全部歷史獎勵後在記憶體篩選", () => {
-    expect(adminShipmentsSource).toContain("getReferralShipmentRewardPointsTotal");
-    expect(adminShipmentsSource).toContain("const totalThisMonth = await getReferralShipmentRewardPointsTotal(");
+  it("歷史聚合仍可查，但完成物流不得因舊開關重新發普通wallet推薦點", () => {
+    expect(adminShipmentsSource).toContain("Legacy DELIVERED referral wallet grants are permanently disabled");
+    expect(adminShipmentsSource).not.toContain("createReferralReward(");
+    expect(adminShipmentsSource).not.toContain("getReferralShipmentRewardPointsTotal(");
     expect(adminShipmentsSource).not.toContain('listReferralRewards(referrer.id, "referrer")');
   });
 });

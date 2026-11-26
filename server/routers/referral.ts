@@ -3,21 +3,29 @@ import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure, publicProcedure, createRateLimitedProtectedProcedure } from "../_core/trpc";
 import {
   getUserById, getUsersByIds, updateUserProfile, getUserByReferralCode,
-  createReferralReward, listReferralRewards, getReferralRewardSummary,
-  getOrCreateWallet, createTransaction,
-  atomicAddPoints,
+  listReferralRewards, getReferralRewardSummary,
   getSettingByKey, getDb,
   getUserReferrerInfo, getReferredByUser,
 } from "../db";
-import { wallets, users } from "../../drizzle/schema";
-import { eq, sql } from "drizzle-orm";
-import { referralRewardConfig, displayedRewardPoints, newReferralRewardPoints } from "../services/referralRewardPoints";
+import { users } from "../../drizzle/schema";
+import { eq } from "drizzle-orm";
+import { referralRewardConfig, displayedRewardPoints } from "../services/referralRewardPoints";
 
 // Rate limited: 5 requests per minute per user for referral code usage
 const rateLimitedReferralProcedure = createRateLimitedProtectedProcedure("referral-useCode", 5, 60_000);
 
 async function requireReferralDb() {
   if (!await getDb()) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "推薦資訊暫時無法讀取，請稍後再試" });
+}
+
+async function bindingEnabled(memberConfig: Record<string, unknown>): Promise<boolean> {
+  if (memberConfig.enableReferral === true) return true; // Sharing only, never legacy credits.
+  const setting = await getSettingByKey("feature_config");
+  const f = referralRewardConfig(setting?.value);
+  return f.agentSubscriptionEnabled === true &&
+    f.agentSubscriptionFinancialStageApproved === true && f.agentSubscriptionSchemaVersion === 1 &&
+    f.agentRewardsEnabled === true && f.agentRewardFinancialStageApproved === true &&
+    f.agentRewardsSchemaVersion === 1 && f.agentRewardBusinessBridgeApproved === true;
 }
 
 /**
@@ -31,10 +39,10 @@ export const referralRouter = router({
     const memberConfigSetting = await getSettingByKey("member_config");
     const memberConfig = referralRewardConfig(memberConfigSetting?.value);
     return {
-      enableReferral: memberConfig.enableReferral === true,
-      referrerPoints: displayedRewardPoints(memberConfig.referrerPoints),
-      refereePoints: displayedRewardPoints(memberConfig.refereePoints),
-      pointsPerShipment: displayedRewardPoints(memberConfig.pointsPerShipment),
+      enableReferral: await bindingEnabled(memberConfig),
+      referrerPoints: 0,
+      refereePoints: 0,
+      pointsPerShipment: 0,
       maxMonthlyReferralPoints: displayedRewardPoints(memberConfig.maxMonthlyReferralPoints),
     };
   }),
@@ -72,11 +80,9 @@ export const referralRouter = router({
       // Dynamic admin configuration; fail closed before any referral/wallet write.
       const memberConfigSetting = await getSettingByKey("member_config");
       const memberConfig = referralRewardConfig(memberConfigSetting?.value);
-      if (memberConfig.enableReferral !== true) {
+      if (!await bindingEnabled(memberConfig)) {
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "推薦功能尚未啟用" });
       }
-      const rewardPoints = newReferralRewardPoints(memberConfig.referrerPoints);
-      const referredRewardPoints = newReferralRewardPoints(memberConfig.refereePoints);
 
       const user = await getUserById(ctx.user.id);
       if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "使用者不存在" });
@@ -102,50 +108,13 @@ export const referralRouter = router({
       // 更新被推薦者的 referrerId
       await updateUserProfile(ctx.user.id, { referrerId: referrer.id });
 
-      // Zero-point configuration binds the code but never creates a fake reward.
-      if (rewardPoints > 0) {
-        await createReferralReward({
-          referrerId: referrer.id,
-          referredId: ctx.user.id,
-          rewardType: "signup",
-          points: String(rewardPoints),
-          status: "credited",
-        });
-        const referrerWallet = await getOrCreateWallet(referrer.id);
-        await atomicAddPoints(referrerWallet.id, String(rewardPoints));
-        await createTransaction({
-          walletId: referrerWallet.id,
-          type: "POINTS_EARN",
-          amount: "0",
-          pointsChange: rewardPoints,
-          description: `推薦好友獎勵 (${user.name || "新用戶"} - ${user.memberNo || ""})`,
-          status: "COMPLETED",
-        });
-      }
-
-      if (referredRewardPoints > 0) {
-        await createReferralReward({
-          referrerId: referrer.id,
-          referredId: ctx.user.id,
-          rewardType: "signup",
-          points: String(referredRewardPoints),
-          status: "credited",
-        });
-        const referredWallet = await getOrCreateWallet(ctx.user.id);
-        await atomicAddPoints(referredWallet.id, String(referredRewardPoints));
-        await createTransaction({
-          walletId: referredWallet.id,
-          type: "POINTS_EARN",
-          amount: "0",
-          pointsChange: referredRewardPoints,
-          description: `新用戶推薦碼獎勵 (推薦人: ${referrer.name || ""} - ${referrer.memberNo || ""})`,
-          status: "COMPLETED",
-        });
-      }
+      // Binding remains available to ordinary members. Signup has no confirmed main-freight
+      // event and must NEVER credit either legacy wallet, even when old settings are enabled.
+      // Only trusted new star-boss reward sources can earn referral points.
 
       return {
         success: true,
-        pointsEarned: referredRewardPoints,
+        pointsEarned: 0,
         referrerName: referrer.name || "好友",
         referrerMemberNo: referrer.memberNo || "",
       };

@@ -16,6 +16,7 @@ import * as warehouseInput from "../shared/warehouse";
 import * as completionInput from "../shared/shipmentCompletion";
 import * as proofInput from "../shared/paymentProof";
 import * as publicReasons from "../shared/shipmentCustomerGuidance";
+import * as freshnessInput from "../shared/shipmentFreshness";
 
 const root = resolve(import.meta.dirname, "..");
 /** Execute complete current route source, not a copied handler or regex.
@@ -77,6 +78,7 @@ function fixture(value?: unknown) {
   const lifecycle = load("server/services/shipmentLifecycle.ts", {
     "@trpc/server": { TRPCError }, "drizzle-orm": orm, "../../drizzle/schema": schema,
     "./shipmentCompletion": {}, "../../shared/shipmentCustomerGuidance": publicReasons,
+    "../../shared/shipmentFreshness": freshnessInput,
     "./shipmentPointsMath": pointsMath,
   });
   const statusWriter = vi.fn(async (_tx: unknown, _id: number, patch: any) => {
@@ -158,20 +160,14 @@ describe("real referralRouter caller: enablement and new integer financial write
     await expect(h.caller.useCode({ code: "RP009" })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     expect(h.state.writes).toEqual([]);
   });
-  it("exact true and 10.99 credits integer-only deltas and preserves historic residue/cash", async () => {
+  it("old enabled signup values never credit either ordinary wallet; binding and historic residue remain", async () => {
     const h = fixture();
-    await expect(h.caller.useCode({ code: "rp009" })).resolves.toMatchObject({ success: true, pointsEarned: 10 });
+    await expect(h.caller.useCode({ code: "rp009" })).resolves.toMatchObject({ success: true, pointsEarned: 0 });
     expect(h.db.updateUserProfile).toHaveBeenCalledWith(7, { referrerId: 9 });
-    expect(h.db.atomicAddPoints.mock.calls).toEqual([[109, "10"], [107, "10"]]);
-    expect(h.state.balances.get(109)).toBe("18.99");
-    expect(h.state.balances.get(107)).toBe("13.25");
-    expect(h.db.atomicAddBalance).not.toHaveBeenCalled();
-    for (const [row] of h.db.createReferralReward.mock.calls) expect(row.points).toBe("10");
-    for (const [row] of h.db.createTransaction.mock.calls) {
-      expect(row).toMatchObject({ type: "POINTS_EARN", amount: "0", pointsChange: 10 });
-      expect(row).not.toHaveProperty("balanceBefore");
-      expect(row).not.toHaveProperty("balanceAfter");
-    }
+    expect(h.financial()).toEqual([]);
+    expect(h.state.balances.get(109)).toBe("8.99");
+    expect(h.state.balances.get(107)).toBe("3.25");
+    expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
   });
   it.each(["0.99", 0, undefined])("true and %s binds but has no financial/wallet writes, no false 100/50", async value => {
     const h = fixture({ enableReferral: true, referrerPoints: value, refereePoints: value });
@@ -181,17 +177,17 @@ describe("real referralRouter caller: enablement and new integer financial write
     expect(h.state.writes.map(row => row.kind)).toEqual(["profile"]);
   });
   for (const field of ["referrerPoints", "refereePoints"]) {
-    it.each(invalidPoints)(`invalid ${field} %s is rejected before all writes (including the other reward)`, async value => {
+    it.each(invalidPoints)(`obsolete invalid ${field} %s cannot create points but does not block binding`, async value => {
       const h = fixture({ enableReferral: true, referrerPoints: "10.99", refereePoints: "10.99", [field]: value });
-      await expect(h.caller.useCode({ code: "RP009" })).rejects.toBeDefined();
-      expect(h.state.writes).toEqual([]);
+      await expect(h.caller.useCode({ code: "RP009" })).resolves.toMatchObject({ pointsEarned: 0 });
+      expect(h.financial()).toEqual([]);
       expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
     });
   }
-  it("dynamic JSON configuration keeps separately configured referrer/referee values", async () => {
+  it("dynamic old configuration cannot reactivate either signup wallet reward", async () => {
     const h = fixture(JSON.stringify({ enableReferral: true, referrerPoints: "21.99", refereePoints: "6.99" }));
-    await expect(h.caller.useCode({ code: "RP009" })).resolves.toMatchObject({ pointsEarned: 6 });
-    expect(h.db.atomicAddPoints.mock.calls).toEqual([[109, "21"], [107, "6"]]);
+    await expect(h.caller.useCode({ code: "RP009" })).resolves.toMatchObject({ pointsEarned: 0 });
+    expect(h.financial()).toEqual([]);
   });
   it.each(["bound", "self", "anonymous"])("preserves existing %s rejection without writes", async mode => {
     const h = fixture();
@@ -199,6 +195,15 @@ describe("real referralRouter caller: enablement and new integer financial write
     if (mode === "self") h.state.lookupSelf = true;
     await expect((mode === "anonymous" ? h.anonymous : h.caller).useCode({ code: "RP009" })).rejects.toMatchObject({ code: mode === "anonymous" ? "UNAUTHORIZED" : "BAD_REQUEST" });
     expect(h.state.writes).toEqual([]);
+  });
+  it("new complete star-boss gates allow first code binding while legacy referral is off; never signup points", async () => {
+    const h = fixture({ enableReferral: false });
+    const flags = { agentSubscriptionEnabled: true, agentSubscriptionsEnabled: true, agentSubscriptionFinancialStageApproved: true, agentSubscriptionSchemaVersion: 1, agentRewardsEnabled: true, agentRewardFinancialStageApproved: true, agentRewardsSchemaVersion: 1, agentRewardBusinessBridgeApproved: true };
+    h.db.getSettingByKey.mockImplementation(async (key: string) => ({ value: key === "feature_config" ? flags : h.state.value }));
+    await expect(h.caller.useCode({ code: "RP009" })).resolves.toMatchObject({ pointsEarned: 0 });
+    expect(h.state.writes.map(row => row.kind)).toEqual(["profile"]);
+    expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
+    expect((await h.anonymous.getConfig()).enableReferral).toBe(true);
   });
   it("retains real rate limiter: sixth request refuses before writes", async () => {
     const h = fixture({ enableReferral: false });
@@ -208,7 +213,7 @@ describe("real referralRouter caller: enablement and new integer financial write
   });
   it("public config returns only floored integer points and exact true flag", async () => {
     const h = fixture({ enableReferral: true, referrerPoints: "10.99", refereePoints: "0.99", pointsPerShipment: 0, maxMonthlyReferralPoints: "99.99" });
-    expect(await h.anonymous.getConfig()).toEqual({ enableReferral: true, referrerPoints: 10, refereePoints: 0, pointsPerShipment: 0, maxMonthlyReferralPoints: 99 });
+    expect(await h.anonymous.getConfig()).toEqual({ enableReferral: true, referrerPoints: 0, refereePoints: 0, pointsPerShipment: 0, maxMonthlyReferralPoints: 99 });
     expect(h.state.writes).toEqual([]);
   });
   it.each(malformedConfig)("public malformed config %s has disabled flag and integer zero values", async value => {
@@ -244,67 +249,19 @@ describe("real admin.shipments.updateStatus caller: reward guard never blocks co
     await delivered(h);
     expect(h.referralWrites()).toEqual([]);
   });
-  it("true 10.99 credits 10, integer point-only ledger, exact historical residue", async () => {
-    const h = fixture();
-    await delivered(h);
-    expect(h.db.atomicAddPoints).toHaveBeenCalledWith(109, "10");
-    expect(h.db.createReferralReward).toHaveBeenCalledWith(expect.objectContaining({ points: "10", rewardType: "shipment" }));
-    expect(h.db.createTransaction).toHaveBeenCalledWith(expect.objectContaining({ amount: "0", pointsChange: 10 }));
-    expect(h.db.atomicAddBalance).not.toHaveBeenCalled();
-    expect(h.state.balances.get(109)).toBe("18.99");
-    expect(h.line).toHaveBeenCalledTimes(1);
-  });
-  it.each(["0.99", 0, undefined])("true %s: no false default reward nor wallet creation", async value => {
+  it.each(["10.99", 0, undefined, ...invalidPoints])("old enabled shipment reward %s never credits ordinary wallet or sends reward notifications", async value => {
     const h = fixture({ enableReferral: true, pointsPerShipment: value });
     await delivered(h);
     expect(h.referralWrites()).toEqual([]);
     expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
+    expect(h.state.balances.get(109)).toBe("8.99");
+    expect(h.line).not.toHaveBeenCalled();
   });
-  it.each(invalidPoints)("invalid reward %s safely skips all referral writes after delivery", async value => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: value });
+  it.each(["10.99", "0.99", 0, undefined, ...invalidPoints])("obsolete monthly cap %s cannot enable ordinary rewards", async cap => {
+    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: cap });
     await delivered(h);
     expect(h.referralWrites()).toEqual([]);
-    expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
-    expect(h.logger.error).toHaveBeenCalledTimes(1);
-  });
-  it.each(invalidPoints.filter(value => value !== "16777217"))("invalid monthly cap %s safely skips all financial writes", async value => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: value });
-    await delivered(h);
-    expect(h.referralWrites()).toEqual([]);
-    expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
-  });
-  it("a cap integer need not survive float4 because only the reward delta is stored in real", async () => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: "16777217" });
-    await delivered(h);
-    expect(h.db.atomicAddPoints).toHaveBeenCalledWith(109, "10");
-  });
-  it("10.99 monthly cap floors to 10 and blocks when original monthly total is 10", async () => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: "10.99" });
-    h.state.monthlyTotal = 10;
-    await delivered(h);
-    expect(h.referralWrites()).toEqual([]);
-    const [referrerId, referredId, monthStart] = h.db.getReferralShipmentRewardPointsTotal.mock.calls[0];
-    expect([referrerId, referredId]).toEqual([9, 7]);
-    expect(monthStart.getDate()).toBe(1);
-  });
-  it("0.99 monthly cap remains enabled at zero and does not become unlimited", async () => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: "0.99" });
-    await delivered(h);
-    expect(h.db.getReferralShipmentRewardPointsTotal).toHaveBeenCalledTimes(1);
-    expect(h.referralWrites()).toEqual([]);
-  });
-  it.each([0, "0.00", undefined])("original zero/missing cap %s remains unlimited", async value => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: value });
-    h.state.monthlyTotal = 10000;
-    await delivered(h);
     expect(h.db.getReferralShipmentRewardPointsTotal).not.toHaveBeenCalled();
-    expect(h.db.atomicAddPoints).toHaveBeenCalledWith(109, "10");
-  });
-  it("retains legacy threshold-only comparison (does not clip/add the next reward to monthly total)", async () => {
-    const h = fixture({ enableReferral: true, pointsPerShipment: "10.99", monthlyMaxPoints: "10.99" });
-    h.state.monthlyTotal = 9;
-    await delivered(h);
-    expect(h.db.atomicAddPoints).toHaveBeenCalledWith(109, "10");
   });
   it("unchanged status replay skips reward even when enabled", async () => {
     const h = fixture();

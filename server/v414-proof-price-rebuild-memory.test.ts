@@ -80,6 +80,7 @@ describe("V414 actual price helper and lifecycle memory boundary", () => {
     }
   });
   it("mixed approval/status or quote rewrite and frozen sea overwrite rejected", async () => { await expect(change({ status: "PENDING" })).rejects.toThrow(); await expect(change({ breakdownJson: { finalTotal: 320 } })).rejects.toThrow(); memory.rows.shipments[0].breakdownJson = { mode: "sea_express", settlementVersion: 398 }; await expect(change()).rejects.toThrow(); expect(memory.writes).toEqual([]); });
+  it("new transport protection cannot be made inconsistent by overwriting the total", async () => { memory.rows.shipments[0].breakdownJson.transportProtectionService = { kind: "TRANSPORT_PROTECTION_V1", name: "合成保障" }; const before = structuredClone(memory.rows); await expect(change()).rejects.toThrow("本單含運輸保障"); expect(memory.rows).toEqual(before); expect(memory.writes).toEqual([]); expect(memory.rollbacks).toBe(1); });
   it.each([NaN, Infinity, -1, 0, null, undefined, "", "1e3", 1.001, 99999999999, 400.01])("invalid/non-real-exact money %s rejects", value => expect(() => assertPriceSurvivesReal(value)).toThrow());
   it.each([1, 400, 320.25, 320.5, 320.75])("finite exact cents %s accepted without tolerance", value => expect(assertPriceSurvivesReal(value)).toBe(value.toFixed(2)));
 });

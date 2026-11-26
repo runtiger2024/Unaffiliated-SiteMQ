@@ -2,17 +2,25 @@ import { TRPCError } from "@trpc/server";
 import { createHash } from "node:crypto";
 import { currentAgentProofInput, type CurrentAgentProof } from "../../shared/agentSubscription";
 import { agentConfigSchema, adminSaveAgentConfigInput, createAgentPurchaseInput, submitAgentProofInput, reviewAgentPurchaseInput,
-  agentPurchaseListInput, agentOperationReceiptInput, planMonths, agentPlanCodes,
+  agentPurchaseListInput, agentOperationReceiptInput,
   type AgentConfigVersion, type AgentConfigInput, type AgentPurchaseInput, type AgentProofInput, type AgentReviewInput,
   type AgentPurchase, type AgentPeriod, type AgentPlanSnapshot, type AgentCapabilities, type AgentPlansDTO,
   type AgentStatusDTO, type AgentAdminConfigDTO, type AgentListInput, type AgentPurchaseListDTO,
-  type AgentWriteReceipt, type AgentOperationReceiptDTO } from "../../shared/agentSubscription";
+  type AgentWriteReceipt, type AgentOperationReceiptDTO, type MemberPointsDTO, type AgentRenewalDTO } from "../../shared/agentSubscription";
 import { assertStage, stageBlockers, agentPeriodState, cashCapabilityBlockers, grantAgentPeriod, type AgentStage } from "./agentSubscriptionRules";
 
 export interface AgentActor { id: number; role: "MEMBER" | "ADMIN" }
 export type AgentOperationKind = "CONFIG" | "PURCHASE" | "PROOF" | "REVIEW";
 export interface StoredAgentReceipt { requestHash: string; result: unknown }
+export interface AgentManagerNotification { purchaseId: number; userId: number; kind: "APPLICATION" | "PAYMENT_PROOF"; eventId?: number; revision: number; annualMoneyCents: number; paymentMethod?: "BANK_TRANSFER" | "POINTS" }
 export interface AgentSubscriptionTransaction {
+  enqueueManagerNotification?(payload: AgentManagerNotification): Promise<void>;
+  annualPointsProjection?(userId: number): Promise<{ balances: MemberPointsDTO; canSpend: boolean }>;
+  reserveAnnualPoints?(purchase: AgentPurchase, now: string): Promise<import("./annualPoints").AnnualPointsReservation>;
+  settleAnnualPoints?(purchase: AgentPurchase, decision: "APPROVE" | "REJECT", now: string): Promise<void>;
+  hasApprovedPeriod?(userId: number): Promise<boolean>;
+  hasPendingAnnualPurchase?(userId: number, excludeId?: number): Promise<boolean>;
+  pendingCounts?(): Promise<{ applications: number; proofs: number; total: number }>;
   authenticate(actor: AgentActor): Promise<void>;
   readStage(): Promise<AgentStage>;
   readConfig(): Promise<AgentConfigVersion>;
@@ -54,7 +62,9 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
     return read(actor, async tx => {
       // CONFIG receipts use existing system_settings and do not require new tables.
       if (kind !== "CONFIG" && !await tx.schemaReady()) unavailable();
-      const requestHash = hash(input);
+      const canonicalInput = { ...input } as Record<string, unknown>;
+      if (canonicalInput.paymentMethod === "BANK_TRANSFER") delete canonicalInput.paymentMethod;
+      const requestHash = hash(canonicalInput);
       const prior = await tx.readReceipt(actor, kind, input.operationKey);
       if (prior) { if (prior.requestHash !== requestHash) fail("同一操作的內容已不同，請查看原操作結果"); return { state: "CONFIRMED", operationKey: input.operationKey, result: prior.result as T }; }
       const result = await work(tx);
@@ -76,12 +86,38 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
     if (!p || !(reviewing && actor.role === "ADMIN") && p.userId !== actor.id) fail("找不到這筆訂閱訂單", "NOT_FOUND");
     return p;
   }
+  async function wasApproved(tx: AgentSubscriptionTransaction, userId: number): Promise<boolean> {
+    if (tx.hasApprovedPeriod) return tx.hasApprovedPeriod(userId);
+    for (const period of await tx.listPeriods(userId)) {
+      const p = await tx.getPurchase(period.purchaseId);
+      if (p?.userId === userId && p.status === "APPROVED" && p.period && hash(p.period) === hash(period)) return true;
+    }
+    return false;
+  }
+  const unknownPoints = (): MemberPointsDTO => ({ availablePoints: null, frozenPoints: null, withdrawablePoints: null, ordinaryAvailablePoints: null, agentRewardAvailablePoints: null, sources: null });
+  async function renewal(tx: AgentSubscriptionTransaction, userId: number, ready: boolean, caps: AgentCapabilities, config: AgentConfigVersion, projection?: { balances: MemberPointsDTO; canSpend: boolean }): Promise<AgentRenewalDTO> {
+    const price = config.config.plans.YEARLY.moneyCents ?? 360000;
+    const valid = Number.isSafeInteger(price) && price > 0 && price % 100 === 0;
+    const isRenewal = ready && await wasApproved(tx, userId);
+    const p = projection ?? (tx.annualPointsProjection ? await tx.annualPointsProjection(userId) : { balances: unknownPoints(), canSpend: false });
+    return { isRenewal, availablePoints: p.balances.availablePoints, requiredPoints: valid ? price / 100 : 3600,
+      canUsePoints: valid && isRenewal && caps.canPurchase && config.config.plans.YEARLY.enabled && p.canSpend && p.balances.availablePoints !== null && p.balances.availablePoints >= price / 100 && !await pending(tx, userId) };
+  }
+  async function pending(tx: AgentSubscriptionTransaction, userId: number, excludeId?: number): Promise<boolean> {
+    if (tx.hasPendingAnnualPurchase) return tx.hasPendingAnnualPurchase(userId, excludeId);
+    let beforeId: number | undefined;
+    for (;;) { const list = await tx.listPurchases(userId, { limit: 100, beforeId });
+      if (list.some(p => p.id !== excludeId && p.snapshot.planCode === "YEARLY" && ["AWAITING_PROOF", "SUBMITTED"].includes(p.status))) return true;
+      if (list.length < 100) return false; beforeId = list[list.length - 1].id;
+    }
+  }
   return {
     async getPlans(actor: AgentActor): Promise<AgentPlansDTO> { return read(actor, async tx => {
       const config = await tx.readConfig(), stage = await tx.readStage(), caps = await checkedCapabilities(tx, stage, config);
       return { configRevision: config.revision, termsVersion: config.config.termsVersion, termsText: config.config.termsText, currency: "TWD",
-        plans: caps.canPurchase ? agentPlanCodes.filter(code => config.config.plans[code].enabled && config.config.plans[code].moneyCents !== null).map(code => ({ code, months: planMonths[code], moneyCents: config.config.plans[code].moneyCents! })) : [],
-        capabilities: caps, message: caps.canPurchase ? "請選擇方案；全額轉帳並經人工核准後才開始代理資格，不自動續扣。" : "小跑豬代理訂閱尚未開放，現在不會收取訂閱費。" };
+        plans: caps.canPurchase && config.config.plans.YEARLY.enabled && config.config.plans.YEARLY.moneyCents !== null ? [{ code: "YEARLY", months: 12, moneyCents: config.config.plans.YEARLY.moneyCents }] : [],
+        renewal: await renewal(tx, actor.id, stage.schemaDeclaredVersion === 1 && await tx.schemaReady(), caps, config),
+        capabilities: caps, message: caps.canPurchase ? "年費12個台北曆月；首次全額轉帳，續年可足額積分折抵。人工核准才開通，不自動續扣。" : "星星老闆訂閱尚未開放，現在不會收取訂閱費。" };
     }); },
     async getMyStatus(actor: AgentActor): Promise<AgentStatusDTO> { return read(actor, async tx => {
       const config = await tx.readConfig(), stage = await tx.readStage(), checkedAt = now();
@@ -93,10 +129,11 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
       const caps = capabilities(stage, config, state.state === "ACTIVE");
       if (!ready && !caps.blockers.includes("SCHEMA_NOT_APPLIED")) caps.blockers.push("SCHEMA_NOT_APPLIED");
       if (!ready) { caps.canPurchase = false; caps.canSubmitProof = false; }
+      const projection = tx.annualPointsProjection ? await tx.annualPointsProjection(actor.id) : { balances: unknownPoints(), canSpend: false };
       return { businessCapability: "AGENT_SUBSCRIPTION", ...state, periods, checkedAt, timeZone: "Asia/Taipei", configRevision: config.revision,
         minimumPoints: config.config.minimumPoints, settlementPolicy: config.config.settlementPolicy,
-        rewardPoints: { availablePoints: null, withdrawablePoints: null, frozenPoints: null, sources: null }, capabilities: caps,
-        message: "回饋積分提現尚未開放；既有積分與運費折抵維持原流程。訂閱核准與實名審核是不同程序。" };
+        rewardPoints: projection.balances, memberPoints: projection.balances, renewal: await renewal(tx, actor.id, ready, caps, config, projection), capabilities: caps,
+        message: "會員積分分來源合併顯示；舊點與活動點不可提領，運費原20%上限不變。足额積分僅供年度續期；人工核准與實名審核不同。" };
     }); },
     async adminGetConfig(actor: AgentActor): Promise<AgentAdminConfigDTO> { return read(actor, async tx => ({ ...await tx.readConfig(), stage: await tx.readStage(), draftOnly: true,
       message: "僅保存方案草稿；啟用仍須通過獨立金融 stage 與資料結構審核，這裡不會變更功能開關。" }), true); },
@@ -112,11 +149,27 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
     }, true); },
     async createPurchase(actor: AgentActor, raw: AgentPurchaseInput) { const input = createAgentPurchaseInput.parse(raw); return mutate(actor, "PURCHASE", input, async tx => {
       assertStage(await tx.readStage()); const version = await tx.readConfig(), c = version.config, p = c.plans[input.planCode];
+      if (input.planCode !== "YEARLY") fail("月／季方案僅保留歷史，新的申請只接受12個曆月年費", "PRECONDITION_FAILED");
       if (c.settlementPolicy !== "B_ELIGIBLE_SOURCES") fail("回饋來源規則尚未同步，請由管理員更新條款版本後再開放", "PRECONDITION_FAILED");
       if (!c.enabled || !p.enabled || p.moneyCents === null) fail("這個訂閱方案尚未開放，沒有建立訂單", "PRECONDITION_FAILED");
       if (version.revision !== input.expectedRevision || p.moneyCents !== input.expectedMoneyCents || c.termsVersion !== input.acceptedTermsVersion) fail("方案價格或條款已更新，請重新確認");
-      return tx.insertPurchase(actor.id, { planCode: input.planCode, months: planMonths[input.planCode], moneyCents: p.moneyCents, currency: "TWD", configRevision: version.revision,
-        termsVersion: c.termsVersion, termsText: c.termsText, minimumPoints: c.minimumPoints, commissionBps: c.commissionBps, settlementPolicy: c.settlementPolicy, cashEligibilityPolicy: c.cashEligibilityPolicy }, now());
+      if (await pending(tx, actor.id)) fail("已有年費申請待處理，請查看原訂單，不要重複申請或預留");
+      const method = input.paymentMethod ?? "BANK_TRANSFER";
+      if (method === "POINTS" && !await wasApproved(tx, actor.id)) fail("首次星星老闆申請必須全額銀行轉帳並上傳憑證", "PRECONDITION_FAILED");
+      if (method === "POINTS" && !tx.reserveAnnualPoints) fail("年費積分金融 stage 尚未完成", "PRECONDITION_FAILED");
+      const at = now();
+      let purchase = await tx.insertPurchase(actor.id, { planCode: "YEARLY", months: 12, moneyCents: p.moneyCents, currency: "TWD", configRevision: version.revision,
+        termsVersion: c.termsVersion, termsText: c.termsText, minimumPoints: c.minimumPoints, commissionBps: c.commissionBps, settlementPolicy: c.settlementPolicy, cashEligibilityPolicy: c.cashEligibilityPolicy }, at);
+      if (method === "POINTS") {
+        const reservation = await tx.reserveAnnualPoints!(purchase, at);
+        const proofEventId = await tx.appendEvent(purchase, actor, "SUBMITTED", input.operationKey, { paymentMethod: "POINTS", reservation, priceSnapshot: purchase.snapshot }, at);
+        purchase = await tx.savePurchase({ ...purchase, revision: 1, status: "SUBMITTED", submittedAt: at, proofEventId,
+          payment: { method: "POINTS", points: reservation.points, status: "RESERVED" } }, purchase.revision);
+      } else {
+        purchase = await tx.savePurchase({ ...purchase, payment: { method: "BANK_TRANSFER", points: 0, status: "NONE" } }, purchase.revision);
+      }
+      await tx.enqueueManagerNotification?.({ purchaseId: purchase.id, userId: purchase.userId, kind: "APPLICATION", revision: purchase.revision, annualMoneyCents: purchase.snapshot.moneyCents, paymentMethod: method });
+      return purchase;
     }); },
     async getMyPurchases(actor: AgentActor, raw: AgentListInput = {}): Promise<AgentPurchaseListDTO> { const input = agentPurchaseListInput.parse(raw); return read(actor, async tx => {
       const stage = await tx.readStage(), config = await tx.readConfig(), caps = await checkedCapabilities(tx, stage, config);
@@ -126,20 +179,35 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
     }); },
     async submitProof(actor: AgentActor, raw: AgentProofInput) { const input = submitAgentProofInput.parse(raw); return mutate(actor, "PROOF", input, async tx => {
       assertStage(await tx.readStage()); const p = await ownedPurchase(tx, actor, input.purchaseId);
+      if (p.payment?.method === "POINTS") fail("積分申請使用真實預留證據，不可提交銀行圖片");
       if (p.revision !== input.expectedRevision || !["AWAITING_PROOF", "REJECTED"].includes(p.status)) fail("憑證狀態已更新，請重新讀取訂單");
+      if (p.snapshot.planCode === "YEARLY" && await pending(tx, p.userId, p.id)) fail("已有其他年費申請待處理，請先查看原訂單");
       await tx.assertPaymentProof(input.proofRef.url); const at = now();
       const proofEventId = await tx.appendEvent(p, actor, "SUBMITTED", input.operationKey, { proofRef: input.proofRef, priceSnapshot: p.snapshot }, at);
-      return tx.savePurchase({ ...p, status: "SUBMITTED", revision: p.revision + 1, submittedAt: at, reviewedAt: null, customerReason: null, proofEventId }, p.revision);
+      const saved = await tx.savePurchase({ ...p, status: "SUBMITTED", revision: p.revision + 1, submittedAt: at, reviewedAt: null, customerReason: null, proofEventId }, p.revision);
+      await tx.enqueueManagerNotification?.({ purchaseId: saved.id, userId: saved.userId, kind: "PAYMENT_PROOF", eventId: proofEventId, revision: saved.revision, annualMoneyCents: saved.snapshot.moneyCents, paymentMethod: "BANK_TRANSFER" });
+      return saved;
     }); },
     async adminListPurchases(actor: AgentActor, raw: AgentListInput = {}): Promise<AgentPurchase[]> { const input = agentPurchaseListInput.parse(raw); return read(actor, async tx => {
       if ((await tx.readStage()).schemaDeclaredVersion !== 1 || !await tx.schemaReady()) unavailable();
       return tx.listPurchases(null, input);
+    }, true); },
+    async adminPendingCount(actor: AgentActor): Promise<{ applications: number; proofs: number; total: number }> { return read(actor, async tx => {
+      if ((await tx.readStage()).schemaDeclaredVersion !== 1 || !await tx.schemaReady()) unavailable();
+      if (tx.pendingCounts) return tx.pendingCounts();
+      let applications = 0, proofs = 0, beforeId: number | undefined;
+      for (;;) { const list = await tx.listPurchases(null, { limit: 100, beforeId });
+        applications += list.filter(p => p.status === "AWAITING_PROOF").length; proofs += list.filter(p => p.status === "SUBMITTED").length;
+        if (list.length < 100) break; beforeId = list[list.length - 1].id;
+      }
+      return { applications, proofs, total: applications + proofs };
     }, true); },
     async adminGetCurrentProof(actor: AgentActor, raw: { purchaseId: number; expectedRevision: number; expectedProofEventId: number }): Promise<CurrentAgentProof> {
       const input = currentAgentProofInput.parse(raw); return read(actor, async tx => {
         if ((await tx.readStage()).schemaDeclaredVersion !== 1 || !await tx.schemaReady()) unavailable();
         const p = await ownedPurchase(tx, actor, input.purchaseId, true);
         if (p.revision !== input.expectedRevision || p.proofEventId !== input.expectedProofEventId || p.status !== "SUBMITTED") fail("憑證已更新，請重新讀取");
+        if (p.payment?.method === "POINTS") fail("積分申請沒有銀行圖片，請審閱真實積分預留", "PRECONDITION_FAILED");
         const proof = await tx.getCurrentProof(p);
         if (!proof || proof.purchaseId !== p.id || proof.ownerId !== p.userId || proof.purchaseRevision !== p.revision || proof.proofEventId !== p.proofEventId) fail("當輪憑證證據無法確認", "PRECONDITION_FAILED");
         return proof;
@@ -148,18 +216,26 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
     async adminReviewPurchase(actor: AgentActor, raw: AgentReviewInput) { const input = reviewAgentPurchaseInput.parse(raw); return mutate(actor, "REVIEW", input, async tx => {
       assertStage(await tx.readStage()); const p = await ownedPurchase(tx, actor, input.purchaseId, true);
       if (p.status !== "SUBMITTED" || p.revision !== input.expectedRevision || p.proofEventId !== input.expectedProofEventId || p.period) fail("核款資料已更新或已處理，請重新讀取");
-      const proof = await tx.getCurrentProof(p);
-      if (!proof || proof.purchaseId !== p.id || proof.ownerId !== p.userId || proof.purchaseRevision !== p.revision || proof.proofEventId !== p.proofEventId) fail("當輪憑證證據無法確認", "PRECONDITION_FAILED");
+      const method = p.payment?.method ?? "BANK_TRANSFER";
+      if ((input.paymentMethod ?? "BANK_TRANSFER") !== method) fail("審核付款方式與原訂單不符");
       const at = now(); let period: AgentPeriod | null = null;
+      if (method === "POINTS") {
+        if (!tx.settleAnnualPoints || p.snapshot.planCode !== "YEARLY" || p.snapshot.months !== 12) fail("積分預留證據尚未接通", "PRECONDITION_FAILED");
+        await tx.settleAnnualPoints(p, input.decision, at);
+      } else {
+        const proof = await tx.getCurrentProof(p);
+        if (!proof || proof.purchaseId !== p.id || proof.ownerId !== p.userId || proof.purchaseRevision !== p.revision || proof.proofEventId !== p.proofEventId) fail("當輪憑證證據無法確認", "PRECONDITION_FAILED");
+        if (input.decision === "APPROVE" && input.receivedMoneyCents !== p.snapshot.moneyCents) fail("必須確認訂單快照的全額入帳，不能部分核准");
+      }
       if (input.decision === "APPROVE") {
-        if (input.receivedMoneyCents !== p.snapshot.moneyCents) fail("必須確認訂單快照的全額入帳，不能部分核准");
         period = grantAgentPeriod(p.id, at, await tx.listPeriods(p.userId), p.snapshot.months);
         await tx.insertPeriod(period, p.userId);
       }
       await tx.appendEvent(p, actor, input.decision === "APPROVE" ? "APPROVED" : "REJECTED", input.operationKey,
-        { expectedRevision: p.revision, proofEventId: p.proofEventId, priceSnapshot: p.snapshot, receivedMoneyCents: input.receivedMoneyCents ?? null, bankReference: input.bankReference ?? null, customerReason: input.customerReason ?? null, period }, at);
+        { expectedRevision: p.revision, proofEventId: p.proofEventId, priceSnapshot: p.snapshot, paymentMethod: method, receivedMoneyCents: input.receivedMoneyCents ?? null, bankReference: input.bankReference ?? null, customerReason: input.customerReason ?? null, period }, at);
       return tx.savePurchase({ ...p, revision: p.revision + 1, status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", reviewedAt: at,
-        customerReason: input.decision === "REJECT" ? input.customerReason! : null, period }, p.revision);
+        customerReason: input.decision === "REJECT" ? input.customerReason! : null, period,
+        ...(method === "POINTS" ? { payment: { method, points: p.payment!.points, status: input.decision === "APPROVE" ? "CONSUMED" as const : "RELEASED" as const } } : {}) }, p.revision);
     }, true); },
     async getOperationReceipt(actor: AgentActor, raw: { operationKey: string; kind: AgentOperationKind }): Promise<AgentOperationReceiptDTO> {
       const input = agentOperationReceiptInput.parse(raw); return read(actor, async tx => {

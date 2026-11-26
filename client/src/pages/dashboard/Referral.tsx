@@ -1,3 +1,6 @@
+import { referralQualificationNotice, starBossQualification } from "@/lib/starBossPresentation";
+import { useWHRead, useWHSession } from "@/lib/v402WH/useWHRead";
+import { readNewClientFeatures } from "@shared/newClientFeatures";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
@@ -18,6 +21,12 @@ export default function Referral() {
   const [inputCode, setInputCode] = useState("");
   const origin = useMemo(() => window.location.origin, []);
   const { user } = useAuth();
+  const scope = useWHSession(), utils = trpc.useUtils();
+  const featureQuery = trpc.public.clientFeatures.useQuery(undefined, { retry: false });
+  const flags = readNewClientFeatures(featureQuery.isError ? null : featureQuery.data);
+  const qualificationRead = useWHRead('referral-star-boss-qualification', () => utils.client.agentSubscriptions.getMyStatus.query(), !!scope.accountId && flags.agentSubscriptionEnabled);
+  const status = !scope.accountId || !flags.agentSubscriptionEnabled || qualificationRead.pending || qualificationRead.failureKind ? null : qualificationRead.value;
+  const qualifies = starBossQualification(status).active;
 
   const { data: myCode, isLoading } = trpc.referral.getMyCode.useQuery();
   const { data: shareLink } = trpc.referral.getShareLink.useQuery({ origin });
@@ -29,7 +38,7 @@ export default function Referral() {
 
   const useCodeMutation = trpc.referral.useCode.useMutation({
     onSuccess: data => {
-      toast.success(`推薦碼使用成功！獲得 ${data.pointsEarned} 積分`);
+      toast.success("推薦碼已使用；是否獲得積分請以真入帳紀錄為準。普通會員推薦不給新點。");
       setInputCode("");
     },
     onError: err => toast.error(err.message),
@@ -56,7 +65,7 @@ export default function Referral() {
       try {
         await navigator.share({
           title: "小跑豬物流 - 邀請好友",
-          text: `使用我的會員編號 ${code} 加入小跑豬物流，雙方都能獲得積分獎勵！`,
+          text: `使用我的會員編號 ${code} 加入小跑豬物流，一起分享便利的集運服務。`,
           url: shareLink.link,
         });
       } catch {
@@ -75,7 +84,7 @@ export default function Referral() {
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-bold">推薦好友</h1>
-          <p className="text-muted-foreground mt-1">分享您的會員編號邀請好友加入，都能獲得積分獎勵
+          <p className="text-muted-foreground mt-1">分享您的會員編號邀請好友加入；普通會員推薦不給新積分
           </p>
         </div>
 
@@ -117,7 +126,7 @@ export default function Referral() {
                   <Badge variant="outline" className="text-xs">即推薦碼</Badge>
                 </div>
                 <p className="text-sm text-muted-foreground mb-3">
-                  將此會員編號分享給好友，好友輸入後即可獲得積分獎勵
+                  分享會員編號或邀請連結；綁推薦關係不代表取得積分
                 </p>
                 <div className="flex items-center justify-center md:justify-start gap-3 mb-4">
                   <div className="bg-background border-2 border-primary/30 rounded-lg px-6 py-3">
@@ -153,7 +162,7 @@ export default function Referral() {
                 <Users className="w-6 h-6 text-blue-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{myCode?.totalReferred || 0}</p>
+                <p className="text-2xl font-bold">{myCode?.totalReferred ?? "待確認"}</p>
                 <p className="text-sm text-muted-foreground">已推薦好友</p>
               </div>
             </CardContent>
@@ -164,8 +173,8 @@ export default function Referral() {
                 <Coins className="w-6 h-6 text-amber-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{myCode?.totalRewards || 0}</p>
-                <p className="text-sm text-muted-foreground">累計獲得積分</p>
+                <p className="text-2xl font-bold">{myCode?.totalRewards ?? "待確認"}</p>
+                <p className="text-sm text-muted-foreground">歷史累計回饋（非可用餘額）</p>
               </div>
             </CardContent>
           </Card>
@@ -175,7 +184,7 @@ export default function Referral() {
                 <Gift className="w-6 h-6 text-green-600" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{rewards?.length || 0}</p>
+                <p className="text-2xl font-bold">{rewards?.length ?? "待確認"}</p>
                 <p className="text-sm text-muted-foreground">獎勵紀錄</p>
               </div>
             </CardContent>
@@ -227,7 +236,7 @@ export default function Referral() {
           </CardHeader>
           <CardContent>
             <p className="text-sm text-muted-foreground mb-3">
-              如果您是被好友推薦的，輸入好友的會員編號獲得積分獎勵。每位用戶僅能使用一次。
+              如果您是被好友推薦的，可輸入好友的會員編號綁定推薦關係。每位用戶僅能使用一次；普通會員推薦不給新點。
               </p>
             <div className="flex gap-2 max-w-md">
               <Input
@@ -251,7 +260,7 @@ export default function Referral() {
           <CardHeader>
             <CardTitle className="text-lg">推薦獎勵規則</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4"><p role="status" className="rounded-lg bg-amber-50 p-3 text-sm">{referralQualificationNotice(status)}</p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
                 <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold flex-shrink-0">1</div>
@@ -270,25 +279,25 @@ export default function Referral() {
               <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50">
                 <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold flex-shrink-0">3</div>
                 <div>
-                  <p className="font-medium">雙方獲獎</p>
-                  <p className="text-sm text-muted-foreground">推薦者和被推薦者都能獲得積分獎勵</p>
+                  <p className="font-medium">核對資格與紀錄</p>
+                  <p className="text-sm text-muted-foreground">只有有效星星老闆推薦新用戶才可能取得推薦積分，以後端規則及真事件為準</p>
                 </div>
               </div>
             </div>
             {/* 動態獎勵金額顯示（從管理後台讀取） */}
-            {referralConfig && (
+            {qualifies && referralConfig?.enableReferral === true && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t">
                 <div className="text-center p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30">
                   <p className="text-2xl font-bold text-amber-600">{referralConfig.referrerPoints}</p>
-                  <p className="text-xs text-muted-foreground mt-1">推薦者獲得積分</p>
+                  <p className="text-xs text-muted-foreground mt-1">有效星星老闆推薦設定（非已入帳）</p>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-green-50 dark:bg-green-950/30">
                   <p className="text-2xl font-bold text-green-600">{referralConfig.refereePoints}</p>
-                  <p className="text-xs text-muted-foreground mt-1">新會員獲得積分</p>
+                  <p className="text-xs text-muted-foreground mt-1">符合條件新會員設定（非已入帳）</p>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-blue-50 dark:bg-blue-950/30">
                   <p className="text-2xl font-bold text-blue-600">{referralConfig.pointsPerShipment}</p>
-                  <p className="text-xs text-muted-foreground mt-1">每筆集運單獎勵</p>
+                  <p className="text-xs text-muted-foreground mt-1">核定運費事件設定（非保證獎勵）</p>
                 </div>
                 <div className="text-center p-3 rounded-lg bg-purple-50 dark:bg-purple-950/30">
                   <p className="text-2xl font-bold text-purple-600">{referralConfig.maxMonthlyReferralPoints}</p>
@@ -305,7 +314,7 @@ export default function Referral() {
             <CardTitle className="text-lg">推薦獎勵紀錄</CardTitle>
           </CardHeader>
           <CardContent>
-            {!rewards || rewards.length === 0 ? (
+            {!rewards ? <p role="status">推薦紀錄待確認，未知不是 0 筆。</p> : rewards.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 <Users className="w-10 h-10 mx-auto mb-2 opacity-50" />
                 <p>尚無推薦紀錄</p>

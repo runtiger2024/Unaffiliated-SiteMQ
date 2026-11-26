@@ -3,6 +3,8 @@ import { makeShipmentRewardSplit } from "./agentRewardBusinessBridge";
 import { savedPointsSnapshot } from "./shipmentPointsMath";
 import { BILLING_MODE_CONFLICT_MESSAGE } from "../../shared/billingModeConflict";
 import { z } from "zod";
+import { buildTransportProtectionSnapshot, protectionFeeLabel, type TransportProtectionSelection } from "../../shared/transportProtectionService";
+import { transportProtectionSelectionSchema } from "../../shared/transportProtectionSchemas";
 import type { Package, Shipment } from "../../drizzle/schema";
 import {
   calculateSeaExpressPackedUnit, isSeaExpressCategory, resolveSeaExpressRules,
@@ -31,7 +33,7 @@ export interface ShipmentSeaSource {
   packageId: number; sourceBoxNumber: number; category: string;
   weight: number | null; trackingNumber: string; productName: string;
 }
-export interface ShipmentSeaService { id: string; name: string; price: number }
+export interface ShipmentSeaService { id: string; name: string; price: number; transportProtection?: TransportProtectionSelection }
 export interface SeaSettlementContext {
   version: 398; mode: "sea_express"; ratesSnapshot: NormalizedRateConfig;
   discountRate: number; deliveryRate: number; deliveryLocationName?: string;
@@ -109,7 +111,9 @@ export function readSeaSettlementContext(value: unknown): SeaSettlementContext |
   const additionalServiceItems = context.additionalServiceItems.map(value => {
     const service = record(value);
     if (typeof service.id !== "string" || typeof service.name !== "string" || typeof service.price !== "number" || !Number.isFinite(service.price) || service.price < 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "海快附加服務快照無效。" });
-    return { id: service.id, name: service.name, price: service.price };
+    const protection = service.transportProtection === undefined ? undefined : transportProtectionSelectionSchema.parse(service.transportProtection);
+    if (protection && (String(protection.config.serviceItemId) !== service.id || service.price !== 0)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"海快保障選取快照無效"});
+    return { id: service.id, name: service.name, price: service.price, ...(protection ? {transportProtection:protection} : {}) };
   });
   const discountRate = Number(context.discountRate), deliveryRate = Number(context.deliveryRate);
   if (!Number.isFinite(discountRate) || discountRate < 0 || discountRate > 1 || !Number.isFinite(deliveryRate) || deliveryRate < 0 || sources.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "海快費率快照無效。" });
@@ -181,6 +185,7 @@ export function assertSeaSettlementReady(shipment: Pick<Shipment, "breakdownJson
       return expected === actual;
     };
     for (const key of ["packages", "subtotal", "minChargeDiff", "minimumCharge", "totalDeliveryFee", "totalVolumeCbm", "remoteFee", "surcharges", "levelInfo", "transferBoardWarning", "transferBoardFee"] as const) if (!matches(replay.breakdown[key], data[key])) return invalid();
+    if (replay.breakdown.transportProtectionService && !matches(replay.breakdown.transportProtectionService, data.transportProtectionService)) return invalid();
     return { finalTotal: data.finalTotal, context, packedUnits, packingVerification: verification.data };
   } catch { return invalid(); }
 }
@@ -219,7 +224,10 @@ export function calculateConfirmedSeaSettlement(context: SeaSettlementContext, p
   const minChargeDiff = Math.max(0, minimumCharge - totalFreight);
   const totalCbmRaw = packages.reduce((sum, unit) => sum + unit.volumeCbm, 0);
   const remoteFee = Math.round(totalCbmRaw * context.deliveryRate);
-  const additionalServicesCost = context.additionalServiceItems.reduce((sum, service) => sum + service.price, 0);
+  const protectedItems = context.additionalServiceItems.filter(service => service.transportProtection);
+  if (protectedItems.length > 1) throw new TRPCError({code:"BAD_REQUEST",message:"運輸保障不可重複計費"});
+  const protectionSnapshot = protectedItems[0]?.transportProtection ? buildTransportProtectionSnapshot(protectedItems[0].transportProtection, protectedItems[0].name, totalFreight) : null;
+  const additionalServicesCost = context.additionalServiceItems.filter(service => !service.transportProtection).reduce((sum, service) => sum + service.price, 0) + (protectionSnapshot?.feeMoneyCents ?? 0) / 100;
   const rawTotal = totalFreight + minChargeDiff + totalDeliveryFee + remoteFee;
   const discountedShipping = Math.round(rawTotal * context.discountRate);
   const savedAmount = rawTotal - discountedShipping;
@@ -229,7 +237,8 @@ export function calculateConfirmedSeaSettlement(context: SeaSettlementContext, p
   if (minChargeDiff > 0) surcharges.push({ name: "海快低消補足", amount: minChargeDiff, reason: `整筆海快運費未達最低消費 $${minimumCharge}` });
   if (totalDeliveryFee > 0) surcharges.push({ name: "海快小包派送費", amount: totalDeliveryFee, reason: "逐個最後出貨包依整包總實重判定；不是來源商品逐件" });
   if (remoteFee > 0) surcharges.push({ name: context.deliveryLocationName ? `偏遠地區派送 (${context.deliveryLocationName})` : "偏遠地區派送費", amount: remoteFee, reason: "最終外箱實際體積 (CBM) x 費率" });
-  for (const service of context.additionalServiceItems) if (service.price > 0) surcharges.push({ name: `附加服務：${service.name}`, amount: service.price, reason: "附加服務費用" });
+  for (const service of context.additionalServiceItems) if (!service.transportProtection && service.price > 0) surcharges.push({ name: `附加服務：${service.name}`, amount: service.price, reason: "附加服務費用" });
+  if (protectionSnapshot && protectionSnapshot.feeMoneyCents > 0) surcharges.push({ name: protectionFeeLabel(protectionSnapshot), amount: protectionSnapshot.feeMoneyCents / 100, reason: "純基本運費比例；不含低消、派送及偏遠費", transportProtectionServiceId: protectionSnapshot.config.serviceItemId } as typeof surcharges[number]);
   if (savedAmount > 0) surcharges.push({ name: "會員等級優惠", amount: -savedAmount, reason: `等級折扣 ${Math.round((1 - context.discountRate) * 100)}% off` });
   return {
     totalCost, totalCbm: Number(totalCbmRaw.toFixed(2)), totalActualWeight: Number(packages.reduce((sum, unit) => sum + unit.weight, 0).toFixed(2)),
@@ -242,6 +251,7 @@ export function calculateConfirmedSeaSettlement(context: SeaSettlementContext, p
       deliveryFeeBasis: "packed_unit_actual_weight", seaSettlementContext: context,
       packages, subtotal: totalFreight, minChargeDiff, minimumCharge, totalDeliveryFee, totalVolumeCbm: totalCbmRaw, remoteFee,
       agentRewardFinancialSplit: makeShipmentRewardSplit({ mainBeforeDiscount: totalFreight + minChargeDiff, excludedBeforeDiscount: totalDeliveryFee + remoteFee, additionalServicesCost, discountRate: context.discountRate, totalCost }),
+      ...(protectionSnapshot ? {transportProtectionService:protectionSnapshot} : {}),
       surcharges, levelInfo: { discountRate: context.discountRate, savedAmount }, finalTotal: totalCost,
       transferBoardWarning: packages.some(unit => unit.transferBoardWarning), transferBoardFee: null,
     },
