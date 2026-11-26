@@ -1,3 +1,4 @@
+import { FeatureDecoration } from "@/components/brand/FeatureArtwork";
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -41,9 +42,9 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
 }) {
   const [showPreset, setShowPreset] = useState(false);
   const preset = SEA_EXPRESS_CONFIRMED_PRESET;
-  return <Card>
+  return <Card className="feature-page feature-panel">
     <CardHeader className="pb-3">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
+      <div className="brand-live-header"><FeatureDecoration name="logo" /><div className="brand-live-copy space-y-3">
         <div>
           <CardTitle className="text-base flex items-center gap-2"><Zap className="h-4 w-4 text-amber-500" />海快包裹費率</CardTitle>
           <CardDescription className="text-xs mt-1">以客戶打包完成的每一個最後出貨包為單位，外箱材積重與整包總實重取較高者；不是來源商品逐件計費。</CardDescription>
@@ -54,7 +55,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
             {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}儲存海快費率
           </Button>
         </div>
-      </div>
+      </div></div>
     </CardHeader>
     <CardContent className="space-y-5">
       {!rates && <div role="alert" className="rounded border border-destructive/30 p-3 text-sm text-destructive">
@@ -62,7 +63,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
         <Button variant="outline" size="sm" className="mt-2" onClick={onReload}>重新載入海快設定</Button>
       </div>}
       {rates && <>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 border rounded-lg bg-amber-50/50">
+        <div className="feature-form grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <Label htmlFor="sea-express-rate">專用海快入口每公斤單價 (TWD/kg)</Label>
             <Input id="sea-express-rate" type="number" min={1} value={rates.ratePerKg}
@@ -77,9 +78,9 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
           </div>
           <p className="sm:col-span-2 text-xs text-muted-foreground">低消只套整筆海快一次，以最低公斤數 × 共用每公斤單價換算，取代原最低金額；各外箱仍以實重與材積重取高計費。單價及其他費率不變。</p>
         </div>
-        <SeaExpressRuleEditor idPrefix="sea-express-global" values={rates}
-          onChange={rules => onChange({ ...rates, ...rules })} />
-        <div className="p-3 rounded bg-blue-50 text-blue-700 text-xs space-y-1">
+        <section className="feature-panel space-y-4 p-5"><h2 className="feature-section-title font-bold">最後外箱與整包實重規則</h2><SeaExpressRuleEditor idPrefix="sea-express-global" values={rates}
+          onChange={rules => onChange({ ...rates, ...rules })} /></section>
+        <div className="feature-notice p-4 text-sm space-y-2">
           <p className="font-medium">海快計費邏輯（以下為尚待保存的共用規則）</p>
           <p>1. 計費重量 = max(最後外箱長(cm) × 寬(cm) × 高(cm) ÷ {rates.volumeDivisor}，整包總實重(kg))，每包運費 = 計費重量 × 現有每公斤單價；沿用既有進位。</p>
           <p>2. 每一最後出貨包整包實重 &lt; {rates.minWeightForFreeDelivery}kg，加 NT${rates.underweightDeliveryFee} 一次；等於門檻不加。不逐包內原始商品加收，也不把不同出貨包重量合計免收。</p>
@@ -92,7 +93,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
       </>}
     </CardContent>
     <Dialog open={showPreset} onOpenChange={setShowPreset}>
-      <DialogContent>
+      <DialogContent className="feature-page">
         <DialogHeader><DialogTitle>確認套用本次海快規則草稿</DialogTitle></DialogHeader>
         <div className="text-sm space-y-2">
           <p>材積重除數 {preset.volumeDivisor}；整包實重未滿 {preset.minWeightForFreeDelivery}kg 派送費 NT${preset.underweightDeliveryFee}／最後出貨包；實重上限 {preset.maxPackedWeight}kg（含）；最後外箱超過 {preset.transferBoardThresholdCai} 材才提醒新竹貨運如收轉板費實報實銷。</p>

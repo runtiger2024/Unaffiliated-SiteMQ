@@ -156,7 +156,7 @@ const ALL_MENU_ITEMS = [
   { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false, badgeKey: null },
   { icon: Sofa, label: "傢俱代購", path: "/dashboard/furniture", requiresWallet: false, badgeKey: null },
   { icon: Bell, label: "通知", path: "/dashboard/notifications", requiresWallet: false, badgeKey: "notifications" },
-  { icon: Gift, label: "推薦好友", path: "/dashboard/referral", requiresWallet: false, badgeKey: "referralRewards" },
+  { icon: Gift, label: "邀請好友", path: "/dashboard/referral", requiresWallet: false, badgeKey: "referralRewards" },
   { icon: User, label: "個人資料", path: "/dashboard/profile", requiresWallet: false, badgeKey: null },
 ];
 

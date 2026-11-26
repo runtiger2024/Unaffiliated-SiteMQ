@@ -56,11 +56,11 @@ export function createAnnualPointsMemoryStore(seed: Partial<AnnualMemoryState> =
           async enqueueManagerNotification(payload) { d.notifications.push(structuredClone(payload)); if (failure === "notification") fail("synthetic notification rollback"); },
           async annualPointsProjection(userId) { const w = wallet(userId), frozen = d.journal.filter(j => j.walletId === w?.id && j.type === "POINTS_REDEEM" && j.status === "PENDING").reduce((n,j) => n-j.pointsChange, 0); const s = userSources(userId);
             return { balances: projectAnnualMemberPoints(d.pointsEnabled && w ? ordinaryIntegerPoints(w.points) : null, frozen, d.rewardsKnown ? s : null), canSpend: d.annualApproved && d.pointsEnabled && d.rewardsKnown && !s.some(s => s.recoveryDuePointQty || (s.availablePointQty > 0 && s.pointValueMoneyCents !== 100)) }; },
-          async reserveAnnualPoints(p) { spendReady(); const points = annualRequiredPoints(p.snapshot.moneyCents), w = wallet(p.userId); const a = allocateAnnualPoints(w ? ordinaryIntegerPoints(w.points) : 0, userSources(p.userId), points); let ledgerId: number | null = null;
+          async reserveAnnualPoints(p) { spendReady(); const points = annualRequiredPoints(p.snapshot.moneyCents), w = wallet(p.userId); const a = allocateAnnualPoints(0, userSources(p.userId), points); let ledgerId: number | null = null;
             if (a.ordinaryPoints) { if (!w) fail("wallet missing"); w!.points = pointsBalanceAfterDebit(w!.points, `${a.ordinaryPoints}.00`); ledgerId = d.journal.length + 1; d.journal.push({ id: ledgerId, walletId: w!.id, purchaseId: p.id, type: "POINTS_REDEEM", amount: 0, pointsChange: -a.ordinaryPoints, status: "PENDING" }); }
             sourceTransition(p.userId,p,a.allocations,"RESERVE");
             return validateAnnualReservation({ version: 1, purchaseId: p.id, ownerId: p.userId, points, walletId: a.ordinaryPoints ? w!.id : null, ordinaryPoints: a.ordinaryPoints, ordinaryLedgerId: ledgerId, allocations: a.allocations }, p.id,p.userId,points); },
-          async settleAnnualPoints(p, decision) { spendReady();
+          async settleAnnualPoints(p, decision) { if (!d.rewardsKnown) fail("原年費來源 schema 未確認");
             const e = d.events.find(e => e.id === p.proofEventId && e.purchaseId === p.id && e.actor.id === p.userId && e.userId === p.userId && e.revision === p.revision - 1 && e.kind === "SUBMITTED");
             if (!e || e.detail.paymentMethod !== "POINTS" || pointsHash(e.detail.priceSnapshot) !== pointsHash(p.snapshot) || p.payment?.status !== "RESERVED") fail("genuine points event required");
             const r = validateAnnualReservation(e!.detail.reservation,p.id,p.userId,annualRequiredPoints(p.snapshot.moneyCents)); const w = wallet(p.userId);

@@ -1,3 +1,4 @@
+import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { starBossText } from "@/lib/starBossPresentation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -64,7 +65,7 @@ export function AgentSubscriptionContent({ accountId }: { accountId: number }) {
       return await operation.send({ kind: "PROOF", input }, () => proof.mutateAsync(input));
     } catch (error) { setLocalError(errorMessage(error)); return false; }
   }
-  return <main className="space-y-6 text-[#25354A]">
+  return <main className="feature-page space-y-6 text-[#25354A]">
     <SubscriptionHeader />
     <OperationNotice state={operation.state} error={operation.error} onRecover={() => void operation.recover()} />
     {localError && <ReadNotice>{localError}</ReadNotice>}
@@ -75,29 +76,29 @@ export function AgentSubscriptionContent({ accountId }: { accountId: number }) {
       {plans.isLoading ? <ReadNotice>正在讀取已配置的方案…</ReadNotice> : plans.error ? <ReadNotice>星星老闆訂閱尚未開放或方案資料待確認。{errorMessage(plans.error)}</ReadNotice> :
         !catalog?.capabilities.canPurchase || !annualPlans(catalog).length ? <ReadNotice>年費方案尚未開放或資料待確認，現在不會收取订閱費。</ReadNotice> : <>
           {catalog.renewal?.isRenewal ? <fieldset disabled={operation.locked || plans.isFetching} className="space-y-3 rounded-xl bg-slate-50 p-4"><legend className="text-sm font-bold">續年付款方式</legend><p className="text-sm">可用會員積分：{pointsText(catalog.renewal.availablePoints)}</p><label className="flex items-center gap-2 text-sm"><input type="radio" name="renewal-payment" checked={paymentMethod === "BANK_TRANSFER"} onChange={() => { setPaymentMethod("BANK_TRANSFER"); setAcceptedVersion(null); }} />全額銀行轉帳 NT$3,600（截圖必填）</label><label className="flex items-center gap-2 text-sm"><input type="radio" name="renewal-payment" disabled={!pointsReady} checked={paymentMethod === "POINTS"} onChange={() => { setPaymentMethod("POINTS"); setAcceptedVersion(null); }} />全額會員積分 3,600 點（不需轉帳或截圖）</label>{!pointsReady && <p className="text-sm">積分不足或待確認時只可全額轉帳，不部分折抵。</p>}</fieldset> : <p className="text-sm">首次申請僅銀行轉帳，截圖必填。</p>}
-          <div className="grid gap-4">{annualPlans(catalog).map(plan => <article key={plan.code} className="space-y-3 rounded-2xl border border-amber-200 bg-[#FFFDF3] p-5">
+          <div className="grid gap-4">{annualPlans(catalog).map(plan => <article key={plan.code} className="feature-record space-y-3 p-5">
             <h3 className="font-bold">{planLabels[plan.code]}</h3><p className="text-2xl font-black">{moneyText(plan.moneyCents)}</p><p className="text-sm">此期 {plan.months} 個月；不自動續扣</p>
-            <Button className="w-full" disabled={operation.locked || plans.isFetching || purchases.error != null || !purchases.data?.purchases || (paymentMethod === "POINTS" ? !pointsReady : !bank) || !canBuy(catalog, plan.code, accepted)} onClick={() => void create(plan.code)}>{paymentMethod === "POINTS" ? "送出全額積分續年申請" : "建立年費轉帳申請"}</Button>
           </article>)}</div>
-          <details open className="rounded-xl bg-slate-50 p-4"><summary className="font-semibold">本期條款與權益・名稱僅展示對應（{catalog.termsVersion}）</summary><p className="mt-3 whitespace-pre-wrap text-sm leading-7">{starBossText(catalog.termsText)}</p></details>
+          <details open className="feature-form"><summary className="font-semibold">本期條款與權益・名稱僅展示對應（{catalog.termsVersion}）</summary><p className="mt-3 whitespace-pre-wrap text-sm leading-7">{starBossText(catalog.termsText)}</p></details>
           <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={accepted} disabled={operation.locked} onChange={e => setAcceptedVersion(e.target.checked ? version : null)} className="mt-1" />我已閱讀此版本條款，同意本次全額付款方式及人工核准；積分預留不是核准，不自動續扣。提領須另經有效資格、來源、門檻、本人銀行及稅務確認。</label>
+          <div className="feature-actions">{annualPlans(catalog).map(plan => <Button key={plan.code} className="w-full" disabled={operation.locked || plans.isFetching || purchases.error != null || !purchases.data?.purchases || (paymentMethod === "POINTS" ? !pointsReady : !bank) || !canBuy(catalog, plan.code, accepted)} onClick={() => void create(plan.code)}>{paymentMethod === "POINTS" ? "送出全額積分續年申請" : "建立年費轉帳申請"}</Button>)}</div>
           <p className="text-xs text-slate-500">方案設定版本 {catalog.configRevision}。保存價格或條款變更後，須重新確認，不能沿用先前同意。</p>
         </>}
     </SubscriptionPanel>
     <SubscriptionPanel title="手動銀行轉帳資訊">
       {bankSetting.isLoading ? <ReadNotice>正在確認收款資訊…</ReadNotice> : !bank ? <ReadNotice>收款帳號待確認，請勿自行轉帳。目前不會建立新的付款訂單。</ReadNotice> :
-        <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-slate-500">銀行／分行</dt><dd>{bank.bankName}{bank.branch ? `・${bank.branch}` : ""}</dd></div><div><dt className="text-slate-500">戶名</dt><dd>{bank.holder}</dd></div><div><dt className="text-slate-500">帳號</dt><dd className="break-all font-mono">{bank.account}</dd></div></dl>}
+        <dl className="feature-data-grid text-sm"><div><dt className="text-slate-500">銀行／分行</dt><dd>{bank.bankName}{bank.branch ? `・${bank.branch}` : ""}</dd></div><div><dt className="text-slate-500">戶名</dt><dd>{bank.holder}</dd></div><div><dt className="text-slate-500">帳號</dt><dd className="break-all font-mono">{bank.account}</dd></div></dl>}
       <ReadNotice>{catalog?.capabilities.canPurchase ? "僅銀行轉帳申請須按該筆快照全額轉帳並上傳截圖。POINTS 申請不需轉帳或圖片；送出結果未知時不要再次轉帳或送出。" : "訂閱收費尚未開放，請不要為此方案轉帳。"}</ReadNotice>
       <p className="text-xs text-slate-500">這是既有收款資訊，不會建立銀行扣款、信用卡付款或自動續扣。</p>
     </SubscriptionPanel>
     <SubscriptionPanel title="我的訂單與憑證">
       {purchases.isLoading ? <ReadNotice>正在讀取訂單…</ReadNotice> : purchases.error || purchases.data?.purchases == null ? <ReadNotice>訂單紀錄待確認，不能視為沒有歷史訂單。{purchases.error ? errorMessage(purchases.error) : "目前無法讀取可靠資料。"}</ReadNotice> :
-        purchases.data.purchases.length === 0 ? <p>此頁目前沒有訂單紀錄。</p> : <div className="space-y-5">{purchases.data.purchases.map(p => <article key={`${p.id}:${p.revision}`} className="space-y-4 rounded-xl border p-4">
+        purchases.data.purchases.length === 0 ? <FeatureEmpty><p>此頁目前沒有訂單紀錄。</p></FeatureEmpty> : <div className="space-y-5">{purchases.data.purchases.map(p => <article key={`${p.id}:${p.revision}`} className="feature-record space-y-4 p-4">
           <PurchaseSummary purchase={p} />
           {canProvideProof(p, caps) && <MemberProofForm purchase={p} caps={caps!} locked={operation.locked} onSubmit={url => submit(p, url)} />}
           {p.status === "SUBMITTED" && <ReadNotice>正在等待人工核對，不需要重複轉帳；送審不代表核准或星星老闆資格有效。</ReadNotice>}
         </article>)}</div>}
-      <div className="flex gap-2">{beforeId && <Button variant="outline" onClick={() => setBeforeId(undefined)}>回到最新紀錄</Button>}
+      <div className="feature-actions">{beforeId && <Button variant="outline" onClick={() => setBeforeId(undefined)}>回到最新紀錄</Button>}
         {!purchases.error && purchases.data?.nextBeforeId && <Button variant="outline" onClick={() => setBeforeId(purchases.data!.nextBeforeId!)}>查看較早紀錄</Button>}
         <Button variant="outline" disabled={purchases.isFetching} onClick={() => { void purchases.refetch(); void status.refetch(); void plans.refetch(); }}>重新讀取真實資料</Button></div>
     </SubscriptionPanel>

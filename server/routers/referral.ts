@@ -10,6 +10,7 @@ import {
 import { users } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { referralRewardConfig, displayedRewardPoints } from "../services/referralRewardPoints";
+import { readOrdinaryReferralPolicy } from "../services/ordinaryReferralPolicy";
 
 // Rate limited: 5 requests per minute per user for referral code usage
 const rateLimitedReferralProcedure = createRateLimitedProtectedProcedure("referral-useCode", 5, 60_000);
@@ -38,12 +39,22 @@ export const referralRouter = router({
     await requireReferralDb();
     const memberConfigSetting = await getSettingByKey("member_config");
     const memberConfig = referralRewardConfig(memberConfigSetting?.value);
+    const db = await getDb();
+    if (!db) throw new TRPCError({code:"INTERNAL_SERVER_ERROR",message:"推薦資訊暫時無法讀取"});
+    const policy = await db.transaction(tx => readOrdinaryReferralPolicy(tx));
     return {
       enableReferral: await bindingEnabled(memberConfig),
       referrerPoints: 0,
       refereePoints: 0,
-      pointsPerShipment: 0,
-      maxMonthlyReferralPoints: displayedRewardPoints(memberConfig.maxMonthlyReferralPoints),
+      pointsPerShipment: policy.configuredPoints,
+      maxMonthlyReferralPoints: policy.configuredCap,
+      monthlyCapEnabled: policy.cap.enabled,
+      ordinaryRewardEnabled: policy.ready && !!policy.policyStartsAt && Date.now() >= Date.parse(policy.policyStartsAt),
+      rewardTrigger: "CONFIRMED_MAIN_SHIPPING_AND_COMPLETED" as const,
+      ordinaryRewardUsage: "SHIPPING_ONLY" as const,
+      signupRewardEnabled: false as const,
+      withdrawalScopeDecision: "A" as const,
+      monthTimeZone: "Asia/Taipei" as const,
     };
   }),
 
@@ -110,7 +121,7 @@ export const referralRouter = router({
 
       // Binding remains available to ordinary members. Signup has no confirmed main-freight
       // event and must NEVER credit either legacy wallet, even when old settings are enabled.
-      // Only trusted new star-boss reward sources can earn referral points.
+      // Ordinary eligible new referrals earn shipping-only points after true paid + completion.
 
       return {
         success: true,

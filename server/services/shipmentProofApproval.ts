@@ -10,7 +10,8 @@ import { assertSeaSettlementReady } from "./seaExpressSettlement";
 import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, currentProofEvent, proofConflict } from "./paymentProofHistory";
 import type { ShipmentProofInput } from "./shipmentPaymentProof";
 import { readProofFinancialRows, shipmentProofEligibility } from "./v414ProofEligibility";
-import { captureShipmentAgentRewardPayment, captureShipmentPrivatePurchaseAnchor } from "./agentRewardBusinessBridge";
+import { captureShipmentPrivatePurchaseAnchor } from "./agentRewardBusinessBridge";
+import { captureShipmentReferralRewardPayment } from "./ordinaryReferralRewardBusinessBridge";
 export async function approveShipmentProof(input: ShipmentProofInput, actor: {role:"STAFF";id:number;userId:number}) {
   const sea = await approveSeaExpressShipment(input.id, actor, input.expectedRevision, input);
   if (sea.handled) return { success:true as const, id:input.id, operation:paymentOperation(sea.value.replayed ? "REPLAYED" : "APPLIED") };
@@ -41,7 +42,7 @@ export async function approveShipmentProof(input: ShipmentProofInput, actor: {ro
     const approvedEvent = await appendProofEvent(tx,scope,{eventType:"APPROVED",proofUrl:shipment.paymentProof,originalSubmittedAt:currentProofEvent(history)?.originalSubmittedAt ?? null,actorUserId:actor.id,operationKey:input.operationKey!,requestHash:attempt.hash,createdAt:now});
     const write = await updateShipmentLocked(tx,shipment.id,{status:"PENDING"},{expectedRevision:shipment.revision,expectedStatus:shipment.status,actorUserId:actor.id,source:"admin_payment_review"});
     if (p) {
-      await captureShipmentAgentRewardPayment(tx,write.after,{paymentId:p.id,proofEventId:approvedEvent.id,occurredAt:now,actorId:actor.id,originalReceipt:"CONFIRMED"});
+      await captureShipmentReferralRewardPayment(tx,write.after,{paymentId:p.id,proofEventId:approvedEvent.id,occurredAt:now,actorId:actor.id,originalReceipt:"CONFIRMED"});
       await captureShipmentPrivatePurchaseAnchor(tx,write.after,{paymentId:p.id,proofEventId:approvedEvent.id,occurredAt:now});
       const {captureOriginalProtectionPayment}=await import("./transportProtectionOriginalBridge");
       await captureOriginalProtectionPayment(tx,write.after,p.id,approvedEvent.id);

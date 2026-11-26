@@ -1,3 +1,4 @@
+import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { starBossText } from "@/lib/starBossPresentation";
 import { useState } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -44,14 +45,14 @@ export function AdminAgentSubscriptionsContent({ accountId, role }: { accountId:
     catch (error) { setLocalError(errorMessage(error)); return false; }
   }
   if (!canManage(role)) return <ReadNotice>此帳號沒有訂閱管理權限。</ReadNotice>;
-  return <main className="space-y-6 text-[#25354A]">
+  return <main className="feature-page space-y-6 text-[#25354A]">
     <SubscriptionHeader admin />
     <OperationNotice state={operation.state} error={operation.error} onRecover={() => void operation.recover()} />
     {localError && <ReadNotice>{localError}</ReadNotice>}
     <SubscriptionPanel title="目前設定版本與開放階段">
       {config.isLoading ? <ReadNotice>正在讀取伺服器設定…</ReadNotice> : !dto ? <ReadNotice>設定資料待確認，不能以預設草稿冒充已保存設定。{config.error ? errorMessage(config.error) : ""}</ReadNotice> : <>
         <p className="font-bold">目前設定版本：{dto.revision} ／ 條款版本：{dto.config.termsVersion}</p>
-        <dl className="grid gap-3 text-sm sm:grid-cols-3"><div><dt>收費功能開放</dt><dd>{dto.stage.subscriptionsEnabled ? "已宣告開放" : "尚未開放"}</dd></div>
+        <dl className="feature-stats text-sm"><div><dt>收費功能開放</dt><dd>{dto.stage.subscriptionsEnabled ? "已宣告開放" : "尚未開放"}</dd></div>
           <div><dt>金融階段核准</dt><dd>{dto.stage.financialStageApproved ? "已宣告核准" : "尚未核准"}</dd></div><div><dt>資料結構版本宣告</dt><dd>{dto.stage.schemaDeclaredVersion === 1 ? "版本 1（仍須伺服器確認實際資料表）" : "尚未準備完成"}</dd></div></dl>
         <ReadNotice>{starBossText(dto.message)} 這裡不會修改開放階段開關。草稿開啟方案，不等於會員可購買；只以會員接口的購買能力為準。</ReadNotice>
         <Button variant="outline" onClick={() => setShowPreview(value => !value)}>{showPreview ? "收合" : "預覽"}伺服器當前設定</Button>
@@ -66,7 +67,7 @@ export function AdminAgentSubscriptionsContent({ accountId, role }: { accountId:
         <option value="SUBMITTED">待人工審核</option><option value="AWAITING_PROOF">等待憑證</option><option value="REJECTED">退回補件</option><option value="APPROVED">已核准</option><option value="ALL">全部狀態</option>
       </select></label>
       {list.isLoading ? <ReadNotice>正在讀取待審資料…</ReadNotice> : list.error || !list.data ? <ReadNotice>訂單資料待確認，不能視為沒有待審案件。{list.error ? errorMessage(list.error) : ""}</ReadNotice> :
-        list.data.length === 0 ? <p>此頁目前沒有符合篩選的訂單。</p> : <div className="space-y-5">{list.data.map(p => <article key={`${p.id}:${p.revision}:${p.proofEventId}`} className="space-y-4 rounded-xl border p-4">
+        list.data.length === 0 ? <FeatureEmpty><p>此頁目前沒有符合篩選的訂單。</p></FeatureEmpty> : <div className="space-y-5">{list.data.map(p => <article key={`${p.id}:${p.revision}:${p.proofEventId}`} className="feature-record space-y-4 p-4">
           <PurchaseSummary purchase={p} />
           <p className="text-xs text-slate-600">會員識別 #{p.userId}；訂單 revision {p.revision}；本輪憑證事件 {p.proofEventId ?? "待確認"}</p>
           {p.status === "SUBMITTED" && <ReviewForm purchase={p} dto={dto} role={role} locked={operation.locked} onSubmit={reviewPurchase} />}
@@ -88,17 +89,17 @@ function ConfigEditor({ dto, role, locked, onSave }: { dto: AgentAdminConfigDTO;
     {error && <ReadNotice>{error}</ReadNotice>}
     <fieldset disabled={locked} className="space-y-5">
       <label className="flex items-start gap-3 text-sm"><input type="checkbox" checked={draft.enabled} disabled={!stageDeclared(dto) && !draft.enabled} onChange={e => update("enabled", e.target.checked)} className="mt-1" />訂閱資格總開關草稿（未通過獨立開放階段時不可開啟，只能保存關閉草稿）</label>
-      <div className="grid gap-4">{(["YEARLY"] as const).map(code => <div key={code} className="space-y-3 rounded-xl border border-amber-200 bg-[#FFFDF3] p-4">
+      <div className="grid gap-4">{(["YEARLY"] as const).map(code => <div key={code} className="feature-record space-y-3 p-4">
         <h3 className="font-bold">{planLabels[code]}</h3>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.plans[code].enabled} onChange={e => update("plans", { ...draft.plans, [code]: { ...draft.plans[code], enabled: e.target.checked } })} />此方案草稿啟用</label>
         <label className="block text-sm">本期獨立價格（NT$）<Input inputMode="decimal" value={draft.plans[code].price} placeholder="未配置" onChange={e => update("plans", { ...draft.plans, [code]: { ...draft.plans[code], price: e.target.value } })} /></label>
       </div>)}</div>
       <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm">回饋比例（%，最多兩位小數）<Input inputMode="decimal" value={draft.commissionPercent} onChange={e => update("commissionPercent", e.target.value)} /></label>
         <label className="text-sm">提領門檻（整數積分）<Input inputMode="numeric" value={draft.minimumPoints} onChange={e => update("minimumPoints", e.target.value)} /></label></div>
-      <ReadNotice>可提領來源政策已確認採 B，固定僅新規則明確標示可提領的星星老闆回饋；歷史積分與活動贈點只折抵運費。不能在此切回 A 或未決政策。伺服器舊設定若未採 B，請換條款版本保存，不會偷偷改寫舊訂單。</ReadNotice>
+      <ReadNotice>一般會員推薦可累積折運費點；只有有效星星老闆期間的新推薦回饋才可能具可提現來源，其他來源永久只折抵。此頁不能改變來源分類或追溯升級歷史積分；規則變更須核對新條款版本，不會改寫舊訂單。</ReadNotice>
       <label className="block space-y-2 text-sm"><span>本人身分與銀行流程政策草稿</span><select className="block w-full rounded-lg border bg-white p-2" value={draft.cashEligibilityPolicy} onChange={e => update("cashEligibilityPolicy", e.target.value as ConfigDraft["cashEligibilityPolicy"])}>
         <option value="NOT_READY">尚未準備完成</option><option value="VERIFIED_IDENTITY_AND_OWN_BANK">規劃需本人身分及銀行驗證（並非已驗證）</option></select></label>
-      <ReadNotice>B 已解決來源政策，不代表獨立帳本、提領、私有身分資料、本人銀行與稅務服務已串接。比例與門檻只保存規則草稿，不能假造入帳或銀行驗證成功；不以「保障」名稱取代合規確認。</ReadNotice>
+      <ReadNotice>來源規則已確認，不代表獨立帳本、提領、私有身分資料、本人銀行與稅務服務已串接。比例與門檻只保存規則草稿，不能假造入帳或銀行驗證成功；不以「保障」名稱取代合規確認。</ReadNotice>
       <label className="block text-sm">條款版本（變更價格或規則須換版）<Input value={draft.termsVersion} onChange={e => update("termsVersion", e.target.value)} maxLength={80} /></label>
       <label className="block text-sm">會員可見條款與權益（此編輯欄保留原文；名稱展示映射不會自動回寫）<Textarea rows={7} value={draft.termsText} onChange={e => update("termsText", e.target.value)} maxLength={12000} /></label>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => { try { setPreview(prepare().config); setError(null); } catch (e) { setError(errorMessage(e)); } }}>驗證並預覽草稿（不保存）</Button>

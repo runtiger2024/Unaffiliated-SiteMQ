@@ -42,10 +42,11 @@ export function allocateAnnualPoints(ordinary: number, sources: RewardSource[], 
   if (sources.some(s => s.availablePointQty > 0 && s.pointValueMoneyCents !== 100)) annualPointsFail("新來源點價不是年費一點一元，請全額銀行轉帳，不能漏算或換價");
   if (sources.some(s => s.recoveryDuePointQty)) annualPointsFail("回饋退款追償尚未清償，不能預留年費");
   let left = required;
-  const ordinaryPoints = Math.min(ordinary, left); left -= ordinaryPoints;
+  // A: ordinary/history points are SHIPPING_ONLY. Accepted old reservations remain valid.
+  const ordinaryPoints = 0;
   const allocations: AnnualPointAllocation[] = [];
   for (const s of [...sources].sort((a, b) => a.id.localeCompare(b.id))) {
-    if (!s.releasedAt || s.pointValueMoneyCents !== 100) continue;
+    if (s.eligibility !== "ELIGIBLE_COMMISSION" || !s.releasedAt || s.pointValueMoneyCents !== 100) continue;
     const points = Math.min(left, s.availablePointQty);
     if (points) { allocations.push({ sourceId: s.id, points, identityHash: annualSourceIdentity(s) }); left -= points; }
   }
@@ -74,7 +75,7 @@ export function projectAnnualMemberPoints(ordinary: number | null, ordinaryFroze
     availablePoints: sources.filter(s => s.eligibility === source && s.releasedAt).reduce((n, s) => annualInt(n + s.availablePointQty), 0),
     frozenPoints: sources.filter(s => s.eligibility === source).reduce((n, s) => annualInt(n + s.reservedPointQty), 0) }));
   return { ordinaryAvailablePoints: ordinary, agentRewardAvailablePoints: agent,
-    availablePoints: ordinary === null || agent === null ? null : annualInt(ordinary + agent),
+    availablePoints: sources === null ? null : sources.filter(s => s.eligibility === "ELIGIBLE_COMMISSION" && s.releasedAt).reduce((n, s) => annualInt(n + s.availablePointQty), 0),
     withdrawablePoints: sources === null ? null : sources.filter(s => s.eligibility === "ELIGIBLE_COMMISSION" && s.releasedAt).reduce((n, s) => annualInt(n + s.availablePointQty), 0),
     frozenPoints: groups === null ? null : annualInt(ordinaryFrozen + groups.reduce((n, g) => annualInt(n + g.frozenPoints), 0)),
     sources: ordinary === null || groups === null ? null : [{ source: "LEGACY", availablePoints: ordinary, frozenPoints: ordinaryFrozen }, ...groups] };

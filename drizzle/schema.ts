@@ -89,6 +89,18 @@ export const users = pgTable(
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
+// Additive candidate: public.users."ordinaryReferralBindingSnapshot" jsonb NULL.
+// Deliberately not part of the default users projection before separately authorized DDL:
+// Drizzle select(users) would otherwise break ordinary sharing/auth when the column is absent.
+// Internal first-binding writer probes pg_attribute and uses explicit same-TX SQL only.
+export const ordinaryReferralBindingCandidateColumns = {
+  ordinaryReferralBindingSnapshot: jsonb("ordinaryReferralBindingSnapshot").$type<{
+    version: 1; ownerId: number; customerId: number; relationKey: string; referredAt: string;
+    evidenceReference: string; newCustomer: boolean; policyStartsAt: string | null;
+    policyRevision: number | null; originalOrdinaryEarningApproved: boolean;
+  }>(),
+};
+
 // ─── External login identities ───
 // `users.id` remains the business owner for packages, shipments, wallets and invoices.
 // Provider subjects are never merged based on email alone.

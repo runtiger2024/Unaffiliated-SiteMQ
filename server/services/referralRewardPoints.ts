@@ -15,6 +15,7 @@ export function configuredRewardPoints(value: unknown): number {
   if (typeof value === "number" && (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER)) {
     throw new Error("REFERRAL_POINTS_INVALID");
   }
+  if (exactPointsBalance(value).startsWith("-")) throw new Error("REFERRAL_POINTS_INVALID");
   return Number(integerPoints(value));
 }
 

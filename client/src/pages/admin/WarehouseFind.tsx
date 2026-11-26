@@ -6,6 +6,7 @@
  * - 顯示包裹入庫照片、商品照片、會員資訊、分箱資訊
  * - 權限：warehouse_find / warehouse_scan / packages / admin
  */
+import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -117,7 +118,7 @@ function ImageLightbox({
           className="max-h-[75vh] max-w-full object-contain rounded-lg shadow-2xl"
         />
         {images.length > 1 && (
-          <div className="flex items-center gap-2">
+          <div className="feature-wrap flex items-center gap-2">
             {images.map((_, i) => (
               <button
                 key={i}
@@ -239,24 +240,16 @@ function ScopedWarehouseFind() {
 
   return (
     <AdminDashboardLayout>
-      <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="feature-page space-y-6">
         {/* ── 頁首 ── */}
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
-            <PackageSearch className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">倉庫查件</h1>
-            <p className="text-sm text-muted-foreground">用會員編號、姓名或物流單號查詢本倉全部包裹</p>
-          </div>
-        </div>
+        <FeatureHero title="倉庫查件" description="用會員編號、姓名或物流單號查詢本倉全部包裹。先選作業倉，再選一件核對照片與原箱；查件不會入庫或更正歸戶。" />
 
         {/* ── 搜尋列 ── */}
         <Card className="border-border/60">
           <CardContent className="pt-5 pb-5">
             <div className="flex flex-wrap gap-3 mb-3"><label>作業倉<select aria-label="查件作業倉" className="ml-2 min-h-11 rounded border" value={warehouseId} onChange={e => { setWarehouseId(Number(e.target.value)); setEnabled(false); setPickedId(0); }}><option value={0}>請選擇作業倉</option>{warehouses.data?.map(w => <option key={w.id} value={w.id}>{w.name}（{w.code}）</option>)}</select></label><label>查詢方式<select aria-label="查詢方式" className="ml-2 min-h-11 rounded border" value={field} onChange={e => { setField(e.target.value as typeof field); setEnabled(false); setPickedId(0); }}><option value="all">會員／物流一起查</option><option value="memberNo">會員編號</option><option value="name">會員姓名</option><option value="tracking">物流單號</option></select></label></div>
             {warehouses.error && <p role="alert">{warehouseUiMessage(warehouses.error)}</p>}
-            <div className="flex gap-3">
+            <div className="feature-actions">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                 <Input
@@ -335,7 +328,7 @@ function ScopedWarehouseFind() {
           </Card>
         )}
 
-        {enabled && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full h-auto whitespace-normal text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="flex gap-2"><Button variant="outline" disabled={page <= 1} onClick={() => { setPage(p => p - 1); setPickedId(0); }}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => { setPage(p => p + 1); setPickedId(0); }}>下一頁</Button></div></CardContent></Card>}
+        {enabled && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full h-auto whitespace-normal text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="feature-actions"><Button variant="outline" disabled={page <= 1} onClick={() => { setPage(p => p - 1); setPickedId(0); }}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => { setPage(p => p + 1); setPickedId(0); }}>下一頁</Button></div></CardContent></Card>}
         {/* ── 查詢結果 ── */}
         {pkg && !isFetching && (
           <div className="space-y-5">
@@ -350,13 +343,13 @@ function ScopedWarehouseFind() {
               {/* 包裹資訊 */}
               <Card className="border-border/60">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
+                  <CardTitle className="feature-wrap text-base flex items-center gap-2">
                     <Package className="w-4 h-4 text-primary" />
                     包裹資訊
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="feature-wrap flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs text-muted-foreground mb-1">物流單號</p>
                       <p className="font-mono font-semibold text-lg tracking-wide">{pkg.trackingNumber}</p>
@@ -369,7 +362,7 @@ function ScopedWarehouseFind() {
                     </Badge>
                   </div>
                   <Separator />
-                  <div className="grid grid-cols-2 gap-3 text-sm">
+                  <div className="feature-mobile-stack grid grid-cols-2 gap-3 text-sm">
                     <div>
                       <p className="text-xs text-muted-foreground mb-0.5">商品名稱</p>
                       <p className="font-medium">{pkg.productName || "—"}</p>
@@ -424,7 +417,7 @@ function ScopedWarehouseFind() {
                     )}
                   </div>
                   <Separator />
-                  <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
+                  <div className="feature-mobile-stack grid grid-cols-2 gap-3 text-xs text-muted-foreground">
                     <div>
                       <span>建立時間（非入庫時間）：</span>
                       <span className="text-foreground">{new Date(pkg.createdAt).toLocaleString("zh-TW")}</span>
@@ -440,7 +433,7 @@ function ScopedWarehouseFind() {
               {/* 會員資訊 */}
               <Card className="border-border/60">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
+                  <CardTitle className="feature-wrap text-base flex items-center gap-2">
                     <User className="w-4 h-4 text-primary" />
                     會員資訊
                   </CardTitle>
@@ -458,7 +451,7 @@ function ScopedWarehouseFind() {
                         </div>
                       </div>
                       <Separator />
-                      <div className="grid grid-cols-2 gap-3 text-sm">
+                      <div className="feature-mobile-stack grid grid-cols-2 gap-3 text-sm">
                         <div>
                           <p className="text-xs text-muted-foreground mb-0.5">會員編號</p>
                           <p className="font-mono font-semibold text-primary">{pkg.userMemberNo || "—"}</p>
@@ -495,7 +488,7 @@ function ScopedWarehouseFind() {
             {pkg.boxes && pkg.boxes.length > 0 && (
               <Card className="border-border/60">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
+                  <CardTitle className="feature-wrap text-base flex items-center gap-2">
                     <Box className="w-4 h-4 text-primary" />
                     箱數：{pkg.boxes.length} 箱／每箱實測
                   </CardTitle>
@@ -537,7 +530,7 @@ function ScopedWarehouseFind() {
             {(pkg.warehouseImages.length > 0 || pkg.productImages.length > 0) ? (
               <Card className="border-border/60">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base flex items-center gap-2">
+                  <CardTitle className="feature-wrap text-base flex items-center gap-2">
                     <ImageIcon className="w-4 h-4 text-primary" />
                     包裹照片
                   </CardTitle>
@@ -571,15 +564,12 @@ function ScopedWarehouseFind() {
 
         {/* ── 空白狀態（未搜尋）── */}
         {!data && !isFetching && !error && (
-          <div className="flex flex-col items-center justify-center py-20 gap-4 text-muted-foreground">
-            <div className="p-5 rounded-2xl bg-muted/30 border border-border/40">
-              <PackageSearch className="w-12 h-12 opacity-30" />
-            </div>
+          <FeatureEmpty>
             <div className="text-center">
               <p className="font-medium">選作業倉，再輸入會員編號、姓名或物流單號</p>
               <p className="text-sm mt-1 opacity-70">支援條碼掃描器直接掃描輸入</p>
             </div>
-          </div>
+          </FeatureEmpty>
         )}
       </div>
     </AdminDashboardLayout>

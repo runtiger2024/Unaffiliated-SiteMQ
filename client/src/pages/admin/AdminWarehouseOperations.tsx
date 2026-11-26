@@ -1,3 +1,4 @@
+import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import {PrivateWarehousePhoto} from '@/components/warehouseOperations/PrivateWarehousePhoto';
 import { PickingPanel } from '@/components/warehouseOperations/PickingPanel';
 import { useEffect, useRef, useState } from "react";
@@ -26,19 +27,18 @@ export function Operations({ accountId }: { accountId: number }) {
   const publish = warehouseTrpc.warehouseOperations.adminPublishQuote.useMutation(), save = warehouseTrpc.warehouseOperations.adminSaveConfig.useMutation();
   const op = useWarehouseOperation(accountId, true), [error, setError] = useState("");
   const patch = (index: number, value: Partial<PackedBoxDraft>) => setUnits(rows => rows.map((row, i) => i === index ? { ...row, ...value } : row));
-  return <main className="mx-auto max-w-5xl space-y-5">
-    <h1 className="text-2xl font-bold">倉庫作業：開箱驗貨與海快報價</h1>
-    <p className="text-sm leading-6 text-muted-foreground">依原集運單核對包裹，完成開箱照片與每箱實測後才可保存。沿用本單費率，不改舊單運費；照片未成功保存時不能完成開箱。</p>
+  return <main className="feature-page space-y-6">
+    <FeatureHero title="倉庫作業：開箱驗貨與海快報價" description="依原集運單核對包裹，完成開箱照片與每箱實測後才可保存。沿用本單費率，不改舊單運費；照片未成功保存時不能完成開箱。" />
     <p className="text-sm">開箱／海快報價請輸入原單的數字資料 ID，不是 LH 等完整集運單號；完整單號用下方「逐箱揀貨核對」讀取，不會自動轉換成 ID。</p>
-    <section className="flex flex-wrap gap-2"><Input className="max-w-sm" aria-label="集運單資料 ID（數字）" placeholder="輸入原集運單的數字資料 ID" inputMode="numeric" value={idText} onChange={e => setIdText(e.target.value)} /><Button disabled={!!op.pending} onClick={() => {
+    <section className="feature-panel feature-actions"><h2 className="w-full feature-section-title font-bold">查詢數字資料 ID</h2><Input className="max-w-sm" aria-label="集運單資料 ID（數字）" placeholder="輸入原集運單的數字資料 ID" inputMode="numeric" value={idText} onChange={e => setIdText(e.target.value)} /><Button disabled={!!op.pending} onClick={() => {
       const n = Number(idText); if (/^\d+$/.test(idText.trim()) && Number.isSafeInteger(n) && n > 0) { setId(n); setUnits([blankPackedBox(1)]); setReason(""); setError(""); } else setError("請輸入原集運單的有效數字資料 ID；完整單號請用下方揀貨查詢");
     }}>查詢集運單資料</Button></section>
     {detail.isLoading && id > 0 ? <p>讀取資料中…</p> : detail.error ? <p role="alert">{warehouseUiMessage(detail.error)}</p> : detail.data ? <>
       <h2 className="font-semibold">集運單資料 ID：{detail.data.shipmentId}</h2><RemoteOperationsCard value={detail.data.remote} />
       {detail.data.inspection && <InspectionSnapshotCard value={detail.data.inspection} />}
-      <section className="space-y-3"><h2 className="font-semibold">逐件開箱驗貨</h2><p className="text-sm">依客戶已選購的包裹執行；開箱前、內容物及重封後各需留存照片。</p>{detail.data.tasks.length ? detail.data.tasks.map(t => <TaskEditor key={`${t.shipmentId}:${t.packageId}:${t.revision}`} task={t} accountId={accountId} refresh={() => void detail.refetch()} />) : <p>沒有客戶已同意的開箱任務，不能代客戶選購。</p>}</section>
+      <section className="feature-panel space-y-4"><h2 className="feature-section-title font-semibold">逐件開箱驗貨</h2><p className="text-sm">依客戶已選購的包裹執行；開箱前、內容物及重封後各需留存照片。</p>{detail.data.tasks.length ? detail.data.tasks.map(t => <TaskEditor key={`${t.shipmentId}:${t.packageId}:${t.revision}`} task={t} accountId={accountId} refresh={() => void detail.refetch()} />) : <FeatureEmpty><p>沒有客戶已同意的開箱任務，不能代客戶選購。</p></FeatureEmpty>}</section>
       {detail.data.quote && <SeaQuoteCard quote={detail.data.quote} />}
-      <section className="rounded-xl border p-4 space-y-4"><h2 className="font-semibold">最終外箱實測</h2><p className="text-sm">箱數：{units.length}。填入裝箱完成後每箱尺寸（cm）與含包材重量（kg），並列出內含原包裹／原箱號。每個原箱只能分配一次，不能把到貨尺寸直接當作最終外箱。</p><p className="text-sm">本單原包裹編號：{detail.data.sourcePackageIds.join("、") || "待確認"}</p>
+      <section className="feature-panel feature-quote p-5 space-y-4"><h2 className="font-semibold">最終外箱實測</h2><p className="text-sm">箱數：{units.length}。填入裝箱完成後每箱尺寸（cm）與含包材重量（kg），並列出內含原包裹／原箱號。每個原箱只能分配一次，不能把到貨尺寸直接當作最終外箱。</p><p className="text-sm">本單原包裹編號：{detail.data.sourcePackageIds.join("、") || "待確認"}</p>
         {units.map((box, index) => <fieldset key={index} disabled={!!op.pending} className="space-y-3 rounded-lg border p-3"><legend className="px-2">第 {index + 1} 箱</legend>
           <label className="block">外箱編號<Input aria-label={`第${index + 1}箱外箱編號`} value={box.id} onChange={e => patch(index, { id: e.target.value })} /></label>
           <div className="grid gap-3 sm:grid-cols-4">{([["length", "長（cm）"], ["width", "寬（cm）"], ["height", "高（cm）"], ["weight", "含包材重量（kg）"]] as const).map(([key, label]) => <label key={key}>{label}<Input aria-label={`第${index + 1}箱${label}`} type="number" min="0.01" step="0.01" value={box[key]} onChange={e => patch(index, { [key]: e.target.value })} /></label>)}</div>
@@ -53,7 +53,7 @@ export function Operations({ accountId }: { accountId: number }) {
           setError(""); void op.send("QUOTE", key => publish.mutateAsync({ ...parsed, operationKey: key })).then(r => { if (r) void detail.refetch(); });
         } catch (e) { setError(warehouseUiMessage(e, "請確認每箱尺寸、重量、原箱對照與報價理由，尚未送出。")); } }}>保存海快報價並通知客戶</Button><p className="text-sm">保存後待客戶同意最新報價；不代表已建立付款、已核款或已出貨。通知是否收到仍需核對。</p>
       </section>
-    </> : <p>請輸入原集運單的數字資料 ID，查詢後才顯示資料；沒有示範訂單。</p>}
+    </> : <FeatureEmpty><p>請輸入原集運單的數字資料 ID，查詢後才顯示資料；沒有示範訂單。</p></FeatureEmpty>}
     <PickingPanel key={accountId} accountId={accountId} />
     {config.data && <ConfigEditor key={config.data.revision} config={config.data} pending={!!op.pending} onSave={body => { void op.send("CONFIG", key => save.mutateAsync({ operationKey: key, expectedRevision: config.data!.revision, config: body })).then(r => { if (r) void config.refetch(); }); }} />}
     {config.error && <p role="alert">{warehouseUiMessage(config.error, "無法讀取作業設定，請重新讀取後再操作。")}</p>}
@@ -63,7 +63,7 @@ export function Operations({ accountId }: { accountId: number }) {
 function ConfigEditor({ config, pending, onSave }: { config: WarehouseConfig; pending: boolean; onSave: (body: Omit<WarehouseConfig, "revision">) => void }) {
   const [price, setPrice] = useState(String(config.inspectionUnitMoneyCents / 100)), [minutes, setMinutes] = useState(config.quoteTtlMs === null ? "" : String(config.quoteTtlMs / 60000));
   const [version, setVersion] = useState(config.inspectionTermsVersion), [terms, setTerms] = useState(config.inspectionTerms), [inspection, setInspection] = useState(config.inspectionEnabled), [quote, setQuote] = useState(config.quoteEnabled), [error, setError] = useState("");
-  return <details className="rounded-xl border p-4 space-y-3"><summary>管理員作業設定</summary><p>每件原包裹開箱費以台幣輸入；更新價格或說明時請填新說明版號。報價有效時間未設定時不能報價。保存僅更新本作業設定，不會啟用正式功能。</p><fieldset disabled={pending} className="space-y-3"><label className="block">每件開箱費（NT$）<Input aria-label="每件開箱費（NT$）" value={price} onChange={e => setPrice(e.target.value)} /></label><label className="block">報價有效時間（分鐘；未設定可留白）<Input aria-label="報價有效時間（分鐘）" value={minutes} onChange={e => setMinutes(e.target.value)} /></label><label className="block">服務說明版號<Input aria-label="服務說明版號" value={version} onChange={e => setVersion(e.target.value)} /></label><label className="block">開箱服務說明<Textarea aria-label="開箱服務說明" value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="block"><input type="checkbox" checked={inspection} onChange={e => setInspection(e.target.checked)} />允許開箱作業（仍需客戶選購）</label><label className="block"><input type="checkbox" checked={quote} onChange={e => setQuote(e.target.checked)} />允許海快報價（仍需外部啟用條件）</label><Button onClick={() => { try { const { revision: _, ...body } = warehouseConfigFromForm(config, { price, validMinutes: minutes, termsVersion: version, terms, inspectionEnabled: inspection, quoteEnabled: quote }); setError(""); onSave(body); } catch (e) { setError(warehouseUiMessage(e, "請確認金額、有效時間與服務說明，設定尚未送出。")); } }}>保存作業設定</Button></fieldset>{error && <p role="alert">{error}</p>}</details>;
+  return <details className="feature-panel p-5 space-y-4"><summary>管理員作業設定</summary><p>每件原包裹開箱費以台幣輸入；更新價格或說明時請填新說明版號。報價有效時間未設定時不能報價。保存僅更新本作業設定，不會啟用正式功能。</p><fieldset disabled={pending} className="feature-form feature-form-grid grid gap-4 sm:grid-cols-2"><label className="block">每件開箱費（NT$）<Input aria-label="每件開箱費（NT$）" value={price} onChange={e => setPrice(e.target.value)} /></label><label className="block">報價有效時間（分鐘；未設定可留白）<Input aria-label="報價有效時間（分鐘）" value={minutes} onChange={e => setMinutes(e.target.value)} /></label><label className="block">服務說明版號<Input aria-label="服務說明版號" value={version} onChange={e => setVersion(e.target.value)} /></label><label className="block">開箱服務說明<Textarea aria-label="開箱服務說明" value={terms} onChange={e => setTerms(e.target.value)} /></label><label className="block"><input type="checkbox" checked={inspection} onChange={e => setInspection(e.target.checked)} />允許開箱作業（仍需客戶選購）</label><label className="block"><input type="checkbox" checked={quote} onChange={e => setQuote(e.target.checked)} />允許海快報價（仍需外部啟用條件）</label><Button onClick={() => { try { const { revision: _, ...body } = warehouseConfigFromForm(config, { price, validMinutes: minutes, termsVersion: version, terms, inspectionEnabled: inspection, quoteEnabled: quote }); setError(""); onSave(body); } catch (e) { setError(warehouseUiMessage(e, "請確認金額、有效時間與服務說明，設定尚未送出。")); } }}>保存作業設定</Button></fieldset>{error && <p role="alert">{error}</p>}</details>;
 }
 type PhotoStage = "before" | "items" | "after";
 export function TaskEditor({ task, accountId, refresh }: { task: InspectionTask; accountId: number; refresh: () => void }) {
@@ -94,7 +94,7 @@ export function TaskEditor({ task, accountId, refresh }: { task: InspectionTask;
       }).catch(err => { if (alive.current) {if(["BAD_REQUEST","FORBIDDEN","CONFLICT","NOT_FOUND","PRECONDITION_FAILED"].includes(err?.data?.code))clearPhoto();setUploadMessage(warehouseUiMessage(err, "照片未確認保存，只查原操作、不重新上傳；不能完成開箱。"));} });
     }; reader.readAsDataURL(file);
   };
-  return <article className="rounded-xl border p-4 space-y-3"><h3 className="font-semibold">包裹 {task.packageId} · {warehouseStatusLabel(task.status)}</h3><p>異常：{task.exceptionReason ?? "無已記錄異常"} ／ 處理：{task.resolutionReason ?? "未覆核"}</p>
+  return <article className="feature-record p-5 space-y-4"><h3 className="font-semibold">包裹 {task.packageId} · {warehouseStatusLabel(task.status)}</h3><p>異常：{task.exceptionReason ?? "無已記錄異常"} ／ 處理：{task.resolutionReason ?? "未覆核"}</p>
     <fieldset disabled={upload.isPending || !!op.pending || terminal || !!pendingPhoto} className="space-y-3"><label className="block">照片階段<select aria-label={`包裹${task.packageId}照片階段`} value={stage} onChange={e => setStage(e.target.value as PhotoStage)} className="ml-2 min-h-11 rounded border"><option value="before">開箱前</option><option value="items">內容物</option><option value="after">重封後</option></select></label>
       <label className="block">從設備照片選取<input aria-label={`包裹${task.packageId}設備照片`} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { choosePhoto(e.target.files?.[0]); e.target.value = ""; }} /></label>
       <label className="block">使用相機拍照<input aria-label={`包裹${task.packageId}拍照`} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={e => { choosePhoto(e.target.files?.[0]); e.target.value = ""; }} /></label>

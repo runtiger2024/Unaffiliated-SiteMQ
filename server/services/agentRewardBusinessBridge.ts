@@ -59,9 +59,7 @@ export async function agentRewardBusinessReady(tx: RewardBusinessTx, purpose: "N
   const f = parse<Record<string, unknown>>(rows[0]?.value) ?? {};
   if (purpose === "NEW" && (f.agentSubscriptionEnabled !== true || f.agentSubscriptionFinancialStageApproved !== true || f.agentSubscriptionSchemaVersion !== 1)) return false;
   if (f.agentRewardsEnabled !== true || f.agentRewardFinancialStageApproved !== true || f.agentRewardsSchemaVersion !== 1 || f.agentRewardBusinessBridgeApproved !== true) return false;
-  const legacyRows = await tx.select().from(systemSettings).where(eq(systemSettings.key, "member_config")).for("share");
-  const legacy = parse<Record<string, unknown>>(legacyRows[0]?.value) ?? {};
-  if (purpose === "NEW" && legacy.enableReferral === true) return false;
+  // Sharing/ordinary points can coexist. Original payment orchestrator owns exclusive branching.
   const tables = (await tx.execute(sql`SELECT to_regclass('agent_rewards_schema') AS marker, to_regclass('agent_reward_sources') AS sources, to_regclass('agent_reward_ledger') AS ledger, to_regclass('agent_reward_trusted_events') AS facts, to_regclass('agent_reward_invitation_links') AS invitations, to_regclass('agent_reward_spend_allocations') AS spends, to_regclass('agent_reward_spend_returns') AS returns, to_regclass('agent_subscription_periods') AS periods`)).rows[0];
   if (!tables || Object.values(tables).some(v => !v)) return false;
   const marker = (await tx.execute(sql`SELECT version FROM agent_rewards_schema WHERE id = 1`)).rows[0];

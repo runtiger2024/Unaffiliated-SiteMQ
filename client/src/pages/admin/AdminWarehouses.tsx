@@ -1,3 +1,4 @@
+import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { useWACurrent } from "./v402WA/core";
 import { WAPageScope } from "./v402WA/PageScope";
 import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
@@ -65,17 +66,8 @@ export function AdminWarehousesContent() {
   const patch = (value: Partial<WarehouseSaveInput>) =>
     setEditor(current => (current ? { ...current, ...value } : current));
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
-            <Warehouse className="h-6 w-6 text-primary" />
-            倉庫資料
-          </h1>
-          <p className="mt-2 text-sm leading-6 text-muted-foreground">
-            維護客戶寄貨使用的收件倉址。新增或設為預設只影響後續選倉，不會搬移舊包裹。
-          </p>
-        </div>
+    <div className="feature-page space-y-6">
+      <FeatureHero title="倉庫資料" description="維護客戶寄貨使用的收件倉址。新增或設為預設只影響後續選倉，不會搬移舊包裹。">
         <Button
           className={actionClass}
           disabled={busy || !!editor}
@@ -87,7 +79,7 @@ export function AdminWarehousesContent() {
           <Plus className="mr-2 h-4 w-4" />
           新增倉庫
         </Button>
-      </header>
+      </FeatureHero>
       <WarehouseExceptionPanel/>
       <Info title="操作提醒">
         <p>
@@ -240,7 +232,7 @@ export function AdminWarehousesContent() {
       ) : !query.data?.length ? (
         <Card>
           <CardContent className="p-6 text-muted-foreground">
-            尚未建立倉庫。請新增確認過的收件資訊後再安排商品。
+            <FeatureEmpty><p>尚未建立倉庫。請新增確認過的收件資訊後再安排商品。</p></FeatureEmpty>
           </CardContent>
         </Card>
       ) : (

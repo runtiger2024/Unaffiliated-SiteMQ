@@ -1,3 +1,4 @@
+import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { singleCameraTracking, warehouseStatusLabel, warehouseUiMessage, intakeBoxesMessage, intakeBoxesHaveChanges, expandIntakeBoxes } from "@/lib/warehouseUi";
 import { useWACurrent } from "./v402WA/core";
@@ -309,9 +310,9 @@ function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="feature-page max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="feature-wrap flex items-center gap-2">
             <Package className="h-5 w-5 text-primary" />
             包裹確認
           </DialogTitle>
@@ -346,19 +347,19 @@ function ConfirmDialog({
             </div>
 
             <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
-              <div className="flex items-center justify-between">
+              <div className="feature-wrap flex items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">物流單號</span>
-                <span className="font-mono text-sm font-semibold">{pkg.trackingNumber}</span>
+                <span className="feature-safe-text font-mono text-sm font-semibold">{pkg.trackingNumber}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="feature-wrap flex items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">商品名稱</span>
-                <span className="text-sm max-w-[200px] text-right">{pkg.productName}</span>
+                <span className="feature-safe-text text-sm text-right">{pkg.productName}</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="feature-wrap flex items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">數量</span>
                 <span className="text-sm">{pkg.quantity} 件</span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="feature-wrap flex items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">會員</span>
                 <span className="text-sm flex items-center gap-1">
                   <User className="h-3 w-3" />
@@ -368,7 +369,7 @@ function ConfirmDialog({
                   )}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="feature-wrap flex items-center justify-between gap-3">
                 <span className="text-xs text-muted-foreground">目前狀態</span>
                 {statusInfo && (
                   <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${statusInfo.color}`}>
@@ -388,7 +389,7 @@ function ConfirmDialog({
                   <Label className="text-sm font-medium">更正所屬會員（管理員選填）</Label>
                   {selectedUser ? (
                     <div className="flex items-center justify-between p-2.5 rounded-lg border border-green-200 bg-green-50">
-                      <div className="flex items-center gap-2">
+                      <div className="feature-wrap flex items-center gap-2">
                         <div className="w-7 h-7 rounded-full bg-green-100 flex items-center justify-center text-green-700 text-xs font-bold">
                           {selectedUser.name?.charAt(0) ?? "?"}
                         </div>
@@ -441,8 +442,8 @@ function ConfirmDialog({
                                 {u.name?.charAt(0) ?? "?"}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-medium truncate">{u.name}</p>
-                                <p className="text-xs text-muted-foreground truncate">
+                                <p className="feature-safe-text text-sm font-medium">{u.name}</p>
+                                <p className="feature-safe-text text-xs text-muted-foreground">
                                   {u.memberNo ? `#${u.memberNo} · ` : ""}{u.email}
                                 </p>
                               </div>
@@ -509,9 +510,9 @@ function ConfirmDialog({
 
                 {/* 分箱資訊 */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="feature-wrap flex items-center justify-between gap-3">
                     <Label className="text-sm font-medium">每箱尺寸與重量（選填）</Label>
-                    <div className="flex items-center gap-2">
+                    <div className="feature-wrap flex items-center gap-2">
                       <span className="text-xs text-muted-foreground">箱數：</span>
                       <div className="flex items-center gap-1">
                         <button
@@ -788,9 +789,9 @@ function UnregisteredDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="feature-page max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
+          <DialogTitle className="feature-wrap flex items-center gap-2">
             <Package className="h-5 w-5 text-amber-500" />
             未預報到貨／待認領
           </DialogTitle>
@@ -869,9 +870,9 @@ function UnregisteredDialog({
 
           {/* 分箱資訊 */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="feature-wrap flex items-center justify-between gap-3">
               <Label className="text-sm font-medium">每箱尺寸與重量（選填）</Label>
-              <div className="flex items-center gap-2">
+              <div className="feature-wrap flex items-center gap-2">
                 <span className="text-xs text-muted-foreground">箱數：</span>
                 <div className="flex items-center gap-1">
                   <button type="button" onClick={() => handleBoxCountChange(boxCount - 1)} className="w-6 h-6 rounded border flex items-center justify-center text-sm hover:bg-muted">-</button>
@@ -1417,22 +1418,13 @@ export function WarehouseScanContent() {
   );
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="feature-page space-y-6">
       {/* 連續入庫模式閃爍提示 */}
       <BulkResultFlash result={bulkResult} />
 
       {lookupResult?.found && lookupResult.pkg && warehouseBlock(lookupResult.pkg) && <WarehouseExceptionPanel packageId={lookupResult.pkg.id} observedWarehouseId={selectedWarehouseId}/>}
       {/* 頁面標題 */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-primary/10">
-            <ScanLine className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">到貨入庫</h1>
-            <p className="text-sm text-muted-foreground">掃描包裹物流條碼，快速完成入庫操作</p>
-          </div>
-        </div>
+      <FeatureHero title="到貨入庫" description="掃描包裹物流條碼，核對作業倉、會員與每箱實測後完成入庫。未預報到貨維持待認領，不直接歸戶。">
 
         {/* 連續入庫模式切換 */}
         <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors ${
@@ -1447,11 +1439,12 @@ export function WarehouseScanContent() {
             onCheckedChange={handleBulkModeChange}
           />
         </div>
-      </div>
+      </FeatureHero>
 
-      {warehouseControls("scan-operation-warehouse")}
+      <section className="feature-panel space-y-4"><h2 className="feature-section-title font-bold">先確認實際作業倉</h2>{warehouseControls("scan-operation-warehouse")}
       {warehouseQuery.error && <Button variant="outline" onClick={() => void warehouseQuery.refetch()}>重新讀取倉庫</Button>}
       <p className="text-sm leading-6 text-muted-foreground">舊包裹尚未登記所屬倉庫時，須先核對實物位置。<a href="/admin/warehouses" className="text-primary underline">前往確認舊包裹倉庫</a></p>
+      </section>
       {/* 連續入庫模式說明 */}
       {bulkMode && (
         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
@@ -1502,7 +1495,7 @@ export function WarehouseScanContent() {
 
           {/* 頂部工具列 */}
           <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 pt-safe-top pb-3 bg-gradient-to-b from-black/70 to-transparent">
-            <div className="flex items-center gap-2">
+            <div className="feature-wrap flex items-center gap-2">
               <ScanLine className="h-5 w-5 text-white" />
               <span className="text-white font-medium text-sm">到貨入庫 · {warehouseRows.find(row => row.id === (selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : null)))?.name ?? "未選倉"}</span>
               {bulkMode && (
@@ -1558,7 +1551,7 @@ export function WarehouseScanContent() {
       {/* 相機掃描區 */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="feature-wrap text-base flex items-center gap-2">
             <Camera className="h-4 w-4" />
             相機掃描
             <Badge variant="outline" className="ml-auto text-xs font-normal gap-1">
@@ -1607,7 +1600,7 @@ export function WarehouseScanContent() {
           )}
 
           {/* 相機控制按鈕 */}
-          <div className="flex gap-2">
+          <div className="feature-actions">
             {!cameraActive ? (
               <Button onClick={startCamera} className="flex-1 gap-2 h-12 text-base">
                 <Camera className="h-5 w-5" />
@@ -1635,7 +1628,7 @@ export function WarehouseScanContent() {
 
           {/* 手動輸入區 */}
           {showManual && (
-            <div className="flex gap-2 pt-1">
+            <div className="feature-actions pt-1">
               <Input
                 value={manualInput}
                 onChange={(e) => setManualInput(e.target.value)}
@@ -1666,12 +1659,12 @@ export function WarehouseScanContent() {
       {/* 今日入庫紀錄 */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <CardTitle className="feature-wrap text-base flex items-center justify-between gap-3">
+            <div className="feature-wrap flex items-center gap-2">
               <ClipboardList className="h-4 w-4" />
               今日入庫紀錄
             </div>
-            <div className="flex items-center gap-2">
+            <div className="feature-wrap flex items-center gap-2">
               {historyData && (
                 <Badge variant="secondary" className="text-xs">
                   共 {historyData.total} 筆
@@ -1691,7 +1684,7 @@ export function WarehouseScanContent() {
         <CardContent>
           {/* 今日統計摘要 */}
           {historyData?.todaySummary && historyData.todaySummary.totalPackages > 0 && (
-            <div className="flex items-center gap-4 mb-4 p-3 rounded-lg bg-green-50 border border-green-100">
+            <div className="feature-wrap flex items-center gap-4 mb-4 p-3 rounded-lg bg-green-50 border border-green-100">
               <div className="flex items-center gap-2 text-green-700">
                 <Package className="h-4 w-4" />
                 <span className="text-sm font-medium">今日入庫</span>
@@ -1712,10 +1705,7 @@ export function WarehouseScanContent() {
               <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
             </div>
           ) : !historyData?.data?.length ? (
-            <div className="flex flex-col items-center justify-center py-8 text-muted-foreground gap-2">
-              <Package className="h-8 w-8 opacity-40" />
-              <span className="text-sm">今日尚無入庫紀錄</span>
-            </div>
+            <FeatureEmpty><p className="text-sm">今日尚無入庫紀錄</p></FeatureEmpty>
           ) : (
             <div className="space-y-2">
               {historyData.data.map((item) => (
@@ -1725,16 +1715,16 @@ export function WarehouseScanContent() {
                 >
                   <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-medium truncate">
+                    <div className="feature-wrap flex items-center gap-2">
+                      <span className="feature-safe-text font-mono text-sm font-medium">
                         {item.trackingNumber}
                       </span>
                       <Badge variant="outline" className="text-xs shrink-0">
                         ×{item.quantity}
                       </Badge>
                     </div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-xs text-muted-foreground truncate">
+                    <div className="feature-wrap flex items-center gap-2 mt-0.5">
+                      <span className="feature-safe-text text-xs text-muted-foreground">
                         {item.productName}
                       </span>
                       {item.userName && (

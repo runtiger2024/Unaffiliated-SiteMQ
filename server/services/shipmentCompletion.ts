@@ -6,8 +6,10 @@ import { getDb, getUserPermissions, withTransaction } from "../db";
 import { assertLockedPackageSource, lockPackageSourceParents } from "./packageSourceSafety";
 import { assertShipmentCompletionEligible } from "../../shared/mallV397Lifecycle";
 import { shipmentCompletionInputSchema, type ShipmentCompletionInput, type ShipmentCompletionView, type ShipmentCompletionReason, type ShipmentCompletionResultDTO } from "../../shared/shipmentCompletion";
-import { decimalUnits } from "../../shared/mallV397Pricing";
+import { decimalUnits, unitsDecimal } from "../../shared/mallV397Pricing";
 import { captureShipmentAgentRewardDelivery } from "./agentRewardBusinessBridge";
+import { releaseShipmentOrdinaryReferralReward } from "./ordinaryReferralRewardBusinessBridge";
+import { readProofHistory, proofPayloadHash, type ProofEvent } from "./paymentProofHistory";
 export type ShipmentTx = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update" | "execute">;
 export interface ShipmentActor { id: number; role: "MEMBER" | "STAFF" }
 const conflict = (message: string) => new TRPCError({ code: "CONFLICT", message });
@@ -45,6 +47,21 @@ export function hasFullManualShipmentPayment(row: Pick<Shipment, "id" | "userId"
     return total === due;
   } catch { return false; }
 }
+/** Original locked APPROVED evidence for sea/non-sea manual or verified online payment.
+ * No historical paid-only or arbitrary client proof bypasses full exact order payment. */
+export function hasFullOriginalShipmentPayment(row: Shipment, paid: readonly Payment[], proofs: readonly ProofEvent[]): boolean {
+  try {
+    if (paid.length !== 1) return false;
+    const p = paid[0], due = cents(row.totalCost) + cents(row.paymentSurcharge ?? "0");
+    if (due <= BigInt(0) || p.relatedType !== "shipment" || p.relatedId !== row.id || p.userId !== row.userId || p.status !== "paid" || !p.paymentDate || !Number.isFinite(p.paymentDate.getTime()) || p.paymentDate > new Date() || cents(p.refundAmount ?? "0") !== BigInt(0) || cents(p.amount) !== due) return false;
+    return proofs.some(proof => {
+      if (proof.shipmentId !== row.id || proof.eventType !== "APPROVED" || proof.createdAt.getTime() !== p.paymentDate!.getTime() || !proof.operationKey || !/^[a-f0-9]{64}$/.test(proof.requestHash)) return false;
+      if (p.paymentMethod === "transfer") return Number.isSafeInteger(proof.actorUserId) && proof.actorUserId! > 0;
+      const gateway = p.paymentGateway, trade = gateway === "ecpay" ? p.ecpayTradeNo : gateway === "newebpay" ? p.newebpayTradeNo : gateway === "sinopac" ? p.sinopacPayToken : null;
+      return !!trade && proof.actorUserId === null && proof.operationKey === `service:provider_paid:${p.id}` && proof.requestHash === proofPayloadHash({ type: "APPROVED", paymentId: p.id, evidence: { kind: "verified_provider", providerTradeNo: trade, amount: unitsDecimal(cents(p.amount), 2) } });
+    });
+  } catch { return false; }
+}
 export function isTaiwanShipmentLastMile(row: Pick<Shipment, "carrierType" | "shippingAddress">): boolean {
   return ["專車派送", "宅配"].includes(row.carrierType ?? "") && Boolean(row.shippingAddress.trim());
 }
@@ -76,7 +93,8 @@ async function evidenceReason(tx: ShipmentTx, row: Shipment): Promise<ShipmentCo
   const paymentIds = paid.map(p => p.id);
   const transfers = paymentIds.length ? await tx.select().from(bankTransfers).where(inArray(bankTransfers.paymentId, paymentIds)).orderBy(asc(bankTransfers.id)).for("update") : [];
   const audits = paymentIds.length ? await tx.select().from(activityLogs).where(and(eq(activityLogs.action, "UPDATE_PAYMENT_STATUS"), inArray(activityLogs.targetId, paymentIds.map(String)))).orderBy(asc(activityLogs.id)).for("share") : [];
-  if (!hasFullManualShipmentPayment(row, paid, transfers, audits)) return "PAYMENT_EVIDENCE_REQUIRED";
+  const proofs = await readProofHistory(tx,{kind:"SHIPMENT",id:row.id});
+  if (!hasFullManualShipmentPayment(row, paid, transfers, audits) && !hasFullOriginalShipmentPayment(row,paid,proofs)) return "PAYMENT_EVIDENCE_REQUIRED";
   const discovered = await tx.select().from(packages).where(eq(packages.shipmentId, row.id)).orderBy(asc(packages.id));
   const source = await lockPackageSourceParents(tx, discovered);
   const [warehouse] = row.warehouseId === null ? [] : await tx.select().from(warehouses).where(eq(warehouses.id, row.warehouseId)).for("share");
@@ -119,6 +137,7 @@ export async function confirmShipmentComplete(input: ShipmentCompletionInput, ac
     const [completionEvent] = await tx.insert(shipmentStatusEvents).values({ shipmentId: before.id, userId: before.userId, previousStatus: "DELIVERED", status: "DELIVERED", source: "shipment_completion", actorUserId: actor.id, action: "CONFIRM_COMPLETE", dedupeKey: `complete_${createHash("sha256").update(parsed.requestKey).digest("hex")}`, shipmentRevision: after.revision, createdAt: now, metadata: { actorRole: actor.role, deliveredAt: before.deliveredAt!.toISOString(), completedAt: now.toISOString() } }).returning({id:shipmentStatusEvents.id});
     if (!completionEvent) throw conflict("COMPLETION_EVENT_WRITE_FAILED");
     await captureShipmentAgentRewardDelivery(tx as Parameters<typeof captureShipmentAgentRewardDelivery>[0],after,{completionEventId:completionEvent.id,actorId:actor.id,at:now});
+    await releaseShipmentOrdinaryReferralReward(tx as Parameters<typeof releaseShipmentOrdinaryReferralReward>[0],after,{completionEventId:completionEvent.id,actorId:actor.id,at:now});
     await persistShipmentNotification(tx, after, "集運單已確認收貨完成", `您的集運單 ${before.shipmentNo ?? before.id} 已確認收貨完成。`, "shipment_completed");
     return result(after, false);
   });

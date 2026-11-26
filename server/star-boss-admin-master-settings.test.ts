@@ -39,13 +39,19 @@ describe('actual admin master switch source wiring and truthful legacy rules', (
     const disable = attribute('disabled', text => text.includes("key.startsWith('agent')"));
     expect(disable).toContain('featureConfig.agentSubscriptionEnabled !== true');
   });
-  it('manager sees true reward setting link and not the stopped legacy flat-credit model', () => {
+  it('manager sees separate true ordinary completion settings and B ratio, signup remains stopped', () => {
     expect(app).toContain('<Route path="/admin/agent-rewards" component={AdminAgentRewards} />');
     expect(settings).toContain('href="/admin/agent-rewards"'); expect(rewards).toContain('commissionBps:parseDecimal(draft.percent)');
-    for (const field of ['referrerPoints', 'refereePoints', 'pointsPerShipment', 'monthlyMaxPoints', 'maxMonthlyReferralPoints']) {
+    for (const field of ['referrerPoints', 'refereePoints', 'monthlyMaxPoints']) {
       const lines = settings.split('\n').filter(line => line.includes(`description="member_config.${field}`));
       expect(lines).toHaveLength(1); expect(lines[0]).toMatch(/历史|歷史|停用|停止/); expect(lines[0]).toMatch(/不|停止|停用/);
     }
+    const ordinary = settings.split('\n').filter(line => line.includes('description="member_config.pointsPerShipment'));
+    expect(ordinary).toHaveLength(1);expect(ordinary[0]).toMatch(/核款並真完成才入點/);expect(ordinary[0]).toMatch(/0／未設定不發/);expect(ordinary[0]).toMatch(/無 100／50 預設/);
+    const cap = settings.split('\n').filter(line => line.includes('description="maxMonthlyReferralPoints'));
+    expect(cap).toHaveLength(1);expect(cap[0]).toMatch(/Asia\/Taipei/);expect(cap[0]).toMatch(/pending＋credited/);expect(cap[0]).toMatch(/expired 釋放/);expect(cap[0]).toMatch(/正小數 floor0 是零上限/);
+    expect(settings).toContain('普通／歷史積分僅折運費，不付年費或提現');expect(settings).toContain('即使 B 為 0 也不另送普通平額');
+    expect(settings).toContain('兩個每月欄位不會自動同步或遷移');
     expect(settings).toContain('原積分開關目前關閉時，續年積分與運費折抵仍不可用');
     expect(settings).toContain('每點 NT$1、20% 上限政策');
     expect(settings).not.toContain('只限有效星星老闆推薦的新用戶且符合後端規則；不承諾人人獲點');

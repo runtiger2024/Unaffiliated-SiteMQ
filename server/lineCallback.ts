@@ -128,6 +128,8 @@ lineCallbackRouter.get("/api/line/callback", async (req, res) => {
     // 原生 App state 是資料庫雜湊的一次性亂數，無法提供網頁 origin。
     // 授權請求與 token exchange 必須使用完全相同的 LINE 白名單 HTTPS callback。
     if (isAppFlow) {
+      // Native state is opaque: the original server-held invitation must not be lost.
+      refCode = appState?.refCode ?? undefined;
       origin = isStagingMode
         ? "https://runpiggy-staging.onrender.com"
         : "https://run-piggy.com";

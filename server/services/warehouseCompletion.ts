@@ -152,7 +152,7 @@ export async function assertWarehousePickingCompletedTx(tx: Tx, shipment: Shipme
  * authenticated provider adapter has validated the original trade+exact amount.
  * No public route, verified boolean, client proof or actor override exists. Caller holds
  * shipment -> payments locks and has just saved paid/paymentDate in the SAME transaction. */
-export async function captureWarehouseOriginalProviderPaidTx(tx: Tx, shipment: Shipment, payment: typeof import("../../drizzle/schema").payments.$inferSelect, original: { gateway: "ecpay" | "newebpay" | "sinopac"; merchantTradeNo: string; providerTradeNo: string; amount: string | number }): Promise<void> {
+export async function captureWarehouseOriginalProviderPaidTx(tx: Tx, shipment: Shipment, payment: typeof import("../../drizzle/schema").payments.$inferSelect, original: { gateway: "ecpay" | "newebpay" | "sinopac"; merchantTradeNo: string; providerTradeNo: string; amount: string | number }) {
   const storedTrade = original.gateway === "ecpay" ? payment.ecpayTradeNo : original.gateway === "newebpay" ? payment.newebpayTradeNo : payment.sinopacPayToken;
   if (payment.relatedType !== "shipment" || payment.relatedId !== shipment.id || payment.userId !== shipment.userId || payment.status !== "paid" || !payment.paymentDate || payment.paymentDate > new Date() || payment.paymentGateway !== original.gateway || payment.merchantTradeNo !== original.merchantTradeNo || !original.providerTradeNo || storedTrade !== original.providerTradeNo || decimalUnits(String(original.amount), 2, 10) !== decimalUnits(payment.amount, 2, 10)) fail("原線上核款來源與本單不一致");
   const amount = unitsDecimal(decimalUnits(payment.amount, 2, 10), 2);
@@ -160,8 +160,9 @@ export async function captureWarehouseOriginalProviderPaidTx(tx: Tx, shipment: S
   const requestHash = proofPayloadHash({ type: "APPROVED", paymentId: payment.id, evidence: { kind: "verified_provider", providerTradeNo: original.providerTradeNo, amount } });
   const history = await readProofHistory(tx, { kind: "SHIPMENT", id: shipment.id });
   const prior = history.find(e => e.operationKey === operationKey);
-  if (prior) { if (prior.eventType !== "APPROVED" || prior.actorUserId !== null || prior.requestHash !== requestHash || prior.createdAt.getTime() !== payment.paymentDate.getTime()) fail("原核款收據不一致", "CONFLICT"); return; }
-  await appendProofEvent(tx, { kind: "SHIPMENT", id: shipment.id }, { eventType: "APPROVED", actorUserId: null, operationKey, requestHash, createdAt: payment.paymentDate });
+  if (prior) { if (prior.eventType !== "APPROVED" || prior.actorUserId !== null || prior.requestHash !== requestHash || prior.createdAt.getTime() !== payment.paymentDate.getTime()) fail("原核款收據不一致", "CONFLICT"); return { created: false, originalApproval: false, proofEvent: prior }; }
+  const proofEvent = await appendProofEvent(tx, { kind: "SHIPMENT", id: shipment.id }, { eventType: "APPROVED", actorUserId: null, operationKey, requestHash, createdAt: payment.paymentDate });
+  return { created: true, originalApproval: !history.some(e => e.eventType === "APPROVED"), proofEvent };
 }
 export function createWarehouseCompletionService(deps: WarehouseCompletionDependencies = { transaction: run => withTransaction(run) }) {
   return {

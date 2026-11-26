@@ -10,6 +10,7 @@ import { cancellationBlockReason, updateShipmentLocked } from "./shipmentLifecyc
 import type { ShipmentTx } from "./shipmentCompletion";
 import { lockPackageSourceParents, assertLockedPackageSource } from "./packageSourceSafety";
 import { returnShipmentAgentRewardSpend } from "./agentRewardBusinessBridge";
+import { expireShipmentOrdinaryReferralReward } from "./ordinaryReferralRewardBusinessBridge";
 
 // Actor and scope are server-owned; never accepted from a cancellation DTO.
 export type CancellationActor = { role: "MEMBER" | "STAFF"; id: number };
@@ -94,6 +95,7 @@ export async function cancelShipments(request: CancellationRequest, actor: Cance
       const points = Number(pointsString);
       if (!Number.isFinite(points) || points < 0) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });
       const sourceReturned = await returnShipmentAgentRewardSpend(tx as Parameters<typeof returnShipmentAgentRewardSpend>[0],row,`CONFIRMED:shipment_cancel:${row.id}:revision:${row.revision}`);
+      await expireShipmentOrdinaryReferralReward(tx as Parameters<typeof expireShipmentOrdinaryReferralReward>[0],row,{evidenceReference:`CONFIRMED:shipment_cancel:${row.id}:revision:${row.revision}`,at:new Date(),actorId:actor.id});
       if (points > 0 && !sourceReturned) {
         const wallet = await getOrCreateWallet(row.userId, tx);
         const [credited] = await tx.update(wallets).set({ points: sql`${wallets.points} + ${pointsString}`, updatedAt: new Date() }).where(eq(wallets.id, wallet.id)).returning();

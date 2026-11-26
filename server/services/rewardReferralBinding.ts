@@ -6,6 +6,8 @@ import { users, type InsertUser } from "../../drizzle/schema";
 import { rewardConfigSchema, type TrustedReferralBindingEvidence } from "../../shared/agentRewards";
 import type { AgentPeriod } from "../../shared/agentSubscription";
 import { qualifiedReferralPayment } from "./rewardReferralEligibility";
+import { readOrdinaryReferralPolicy, ordinaryReferralBindingColumnExists, type OrdinaryReferralBindingSnapshot } from "./ordinaryReferralPolicy";
+import { pointsHash } from "./shipmentPointsMath";
 type DB = NodePgDatabase<any>;
 export type ReferralBindingTx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 const parse = <T>(v: unknown): T => (typeof v === "string" ? JSON.parse(v) : v) as T;
@@ -66,6 +68,17 @@ export async function bindRewardReferralProfile(db: DB, customerId: number, data
       if (result.rows.length !== 1 || Number(result.rows[0].customer_id) !== customerId) fail("原推薦證據未確認保存");
     }
     // With schema/feature OFF, original sharing still works, but lacks trusted evidence forever.
+    if (await ordinaryReferralBindingColumnExists(tx)) {
+      const policy = await readOrdinaryReferralPolicy(tx);
+      const activity = (await tx.execute(sql`SELECT EXISTS(SELECT 1 FROM shipments WHERE "userId"=${customerId}) OR EXISTS(SELECT 1 FROM payments WHERE "userId"=${customerId}) AS prior_activity`)).rows[0];
+      const newCustomer = Boolean(policy.policyStartsAt && iso(customer.createdAt) >= policy.policyStartsAt && activity?.prior_activity === false);
+      const relationKey = randomUUID();
+      const snapshot: OrdinaryReferralBindingSnapshot = { version: 1, ownerId, customerId, relationKey, referredAt: at,
+        evidenceReference: `ORIGINAL_ORDINARY_REFERRAL_BINDING:${relationKey}`, newCustomer, policyStartsAt: policy.policyStartsAt,
+        policyRevision: policy.revision, originalOrdinaryEarningApproved: Boolean(policy.ready && newCustomer && policy.policyStartsAt && at >= policy.policyStartsAt) };
+      const saved = (await tx.execute(sql`UPDATE users SET "ordinaryReferralBindingSnapshot"=${JSON.stringify(snapshot)}::jsonb WHERE id=${customerId} AND "referrerId" IS NULL AND "ordinaryReferralBindingSnapshot" IS NULL RETURNING id,"ordinaryReferralBindingSnapshot" AS snapshot`)).rows;
+      if (saved.length !== 1 || Number(saved[0].id) !== customerId || pointsHash(parse(saved[0].snapshot)) !== pointsHash(snapshot)) fail("普通原推薦證據未確認保存");
+    }
     await tx.update(users).set({ ...data, updatedAt: new Date(at) }).where(eq(users.id, customerId));
   });
 }

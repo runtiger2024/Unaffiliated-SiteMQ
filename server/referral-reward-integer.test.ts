@@ -9,6 +9,8 @@ import { z } from "zod";
 import * as orm from "drizzle-orm";
 import * as schema from "../drizzle/schema";
 import * as rewardMath from "./services/referralRewardPoints";
+import * as ordinaryPolicy from "./services/ordinaryReferralPolicy";
+import { PgDialect } from "drizzle-orm/pg-core";
 import * as pointsMath from "./services/shipmentPointsMath";
 import { trustedV414OperationRejection } from "./services/v414OperationRejection";
 import { decimalUnits, unitsDecimal } from "../shared/mallV397Pricing";
@@ -49,7 +51,18 @@ function fixture(value?: unknown) {
   };
   const write = (kind: string) => vi.fn(async (...args: any[]) => { state.writes.push({ kind, args }); return 1; });
   const chain = { from: () => chain, where: () => chain, limit: async () => [state.lookupSelf ? state.user : state.referrer] };
-  const database = { select: vi.fn(() => chain) };
+  const policyQueries: Array<{ sql: string; params: unknown[] }> = [];
+  const policyTx = { execute: vi.fn(async (raw: orm.SQL) => {
+    const q = new PgDialect().sqlToQuery(raw); policyQueries.push(q);
+    if (q.sql.includes('SELECT "settingKey" AS key')) return { rows: [
+      { key: "member_config", value: state.value },
+      { key: "feature_config", value: (await db.getSettingByKey("feature_config"))?.value },
+      { key: "agent_rewards_draft", value: undefined },
+    ] };
+    if (q.sql.includes("FROM pg_attribute")) return { rows: [{ ordinary_binding_column: false }] };
+    throw Error(`UNMODELED_POLICY_SQL:${q.sql}`);
+  }) };
+  const database = { select: vi.fn(() => chain), transaction: vi.fn(async (work: (tx: typeof policyTx) => unknown) => work(policyTx)) };
   const db: any = {
     getDb: vi.fn(async () => database),
     getSettingByKey: vi.fn(async () => ({ value: state.value })),
@@ -90,6 +103,7 @@ function fixture(value?: unknown) {
   const referral = load("server/routers/referral.ts", {
     zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": trpc, "../db": db,
     "../../drizzle/schema": schema, "drizzle-orm": orm, "../services/referralRewardPoints": rewardMath,
+    "../services/ordinaryReferralPolicy": ordinaryPolicy,
   }).referralRouter;
   const line = write("line");
   const invoice = write("invoice");
@@ -112,7 +126,7 @@ function fixture(value?: unknown) {
   }).shipmentsRouter;
   const ctx: any = { user: { id: 7, role: "user", email: "offline@example.test" }, req: { headers: {} }, res: {} };
   return {
-    state, db, statusWriter, warehouses, logger, line, invoice,
+    state, db, statusWriter, warehouses, logger, line, invoice, database, policyTx, policyQueries,
     caller: referral.createCaller(ctx), anonymous: referral.createCaller({ ...ctx, user: null }),
     admin: admin.createCaller({ ...ctx, user: { ...ctx.user, id: 88, role: "admin" } }),
     nonAdmin: admin.createCaller(ctx),
@@ -213,20 +227,32 @@ describe("real referralRouter caller: enablement and new integer financial write
   });
   it("public config returns only floored integer points and exact true flag", async () => {
     const h = fixture({ enableReferral: true, referrerPoints: "10.99", refereePoints: "0.99", pointsPerShipment: 0, maxMonthlyReferralPoints: "99.99" });
-    expect(await h.anonymous.getConfig()).toEqual({ enableReferral: true, referrerPoints: 0, refereePoints: 0, pointsPerShipment: 0, maxMonthlyReferralPoints: 99 });
+    expect(await h.anonymous.getConfig()).toEqual({ enableReferral: true, referrerPoints: 0, refereePoints: 0, pointsPerShipment: 0, maxMonthlyReferralPoints: 99, monthlyCapEnabled: true, ordinaryRewardEnabled: false, rewardTrigger: "CONFIRMED_MAIN_SHIPPING_AND_COMPLETED", ordinaryRewardUsage: "SHIPPING_ONLY", signupRewardEnabled: false, withdrawalScopeDecision: "A", monthTimeZone: "Asia/Taipei" });
+    expect(h.database.transaction).toHaveBeenCalledTimes(1);
+    expect(h.policyQueries[0].sql).toContain("FOR SHARE");
     expect(h.state.writes).toEqual([]);
   });
-  it.each(malformedConfig)("public malformed config %s has disabled flag and integer zero values", async value => {
+  it.each(malformedConfig)("public malformed config %s has disabled flag, zero signup and explicitly unknown ordinary configuration", async value => {
     const h = fixture(value);
-    expect(await h.anonymous.getConfig()).toEqual({ enableReferral: false, referrerPoints: 0, refereePoints: 0, pointsPerShipment: 0, maxMonthlyReferralPoints: 0 });
+    expect(await h.anonymous.getConfig()).toEqual({ enableReferral: false, referrerPoints: 0, refereePoints: 0, pointsPerShipment: null, maxMonthlyReferralPoints: null, monthlyCapEnabled: false, ordinaryRewardEnabled: false, rewardTrigger: "CONFIRMED_MAIN_SHIPPING_AND_COMPLETED", ordinaryRewardUsage: "SHIPPING_ONLY", signupRewardEnabled: false, withdrawalScopeDecision: "A", monthTimeZone: "Asia/Taipei" });
+  });
+  it.each([{value:0,points:0}, {value:"0.99",points:0}, {value:"10.99",points:10}])("public explicitly configured %j retains floor value without making signup or earning ready", async ({value,points}) => {
+    const h = fixture({enableReferral:true,referrerPoints:100,refereePoints:50,pointsPerShipment:value,maxMonthlyReferralPoints:value});
+    expect(await h.anonymous.getConfig()).toMatchObject({referrerPoints:0,refereePoints:0,pointsPerShipment:points,maxMonthlyReferralPoints:points,ordinaryRewardEnabled:false,signupRewardEnabled:false});expect(h.financial()).toEqual([]);
   });
   it.each(invalidPoints)("public invalid point read %s never leaks fraction/NaN/infinity", async value => {
     const h = fixture({ referrerPoints: value, refereePoints: value, pointsPerShipment: value, maxMonthlyReferralPoints: value });
     const result = await h.anonymous.getConfig();
-    for (const field of ["referrerPoints", "refereePoints", "pointsPerShipment", "maxMonthlyReferralPoints"]) {
-      expect(Number.isSafeInteger(result[field])).toBe(true);
-      expect(result[field]).toBeGreaterThanOrEqual(0);
+    for (const field of ["referrerPoints", "refereePoints"] as const) expect(result[field]).toBe(0);
+    // New ordinary catalog explicitly distinguishes unknown/missing from configured zero.
+    // It still must never leak negative, fractional, NaN or infinite financial values.
+    for (const field of ["pointsPerShipment", "maxMonthlyReferralPoints"] as const) {
+      expect(result[field]).toBe(value === "16777217" ? 16777217 : null);
+      if (result[field] !== null) { expect(Number.isSafeInteger(result[field])).toBe(true); expect(result[field]).toBeGreaterThanOrEqual(0); }
     }
+    expect(result.ordinaryRewardEnabled).toBe(false);
+    expect(result.signupRewardEnabled).toBe(false);
+    expect(result.ordinaryRewardUsage).toBe("SHIPPING_ONLY");
   });
 });
 

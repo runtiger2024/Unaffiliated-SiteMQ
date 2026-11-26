@@ -21,13 +21,12 @@ export function createAnnualPointsSql(q: Query, setting: (key: string) => Promis
     const marker = (await q(sql`SELECT version FROM agent_rewards_schema WHERE id = 1`))[0];
     return marker?.version === 1;
   }
-  async function spendReady(): Promise<boolean> {
+  async function spendReady(purpose: "NEW" | "MAINTENANCE" = "NEW"): Promise<boolean> {
     const f = await flags();
-    if (f.agentAnnualPointsApproved !== true || f.pointsEnabled !== true || f.agentRewardsEnabled !== true || f.agentRewardFinancialStageApproved !== true || f.agentRewardBusinessBridgeApproved !== true || !await rewardSchema()) return false;
+    if (purpose === "NEW" && (f.agentAnnualPointsApproved !== true || f.pointsEnabled !== true || f.agentRewardsEnabled !== true)) return false;
+    if (f.agentRewardFinancialStageApproved !== true || f.agentRewardBusinessBridgeApproved !== true || !await rewardSchema()) return false;
     const bridgeTables = one(await q(sql`SELECT to_regclass('agent_reward_trusted_events') AS facts, to_regclass('agent_reward_invitation_links') AS invitations, to_regclass('agent_reward_spend_allocations') AS spends, to_regclass('agent_reward_spend_returns') AS returns, to_regclass('agent_subscription_periods') AS periods`));
     if (Object.values(bridgeTables).some(v => !v)) return false;
-    const legacy = parse<Record<string, unknown>>(await setting("member_config")) ?? {};
-    if (legacy.enableReferral === true) return false;
     // Actual catalog CHECK, not a claim based only on an old candidate migration.
     const constraints = await q(sql`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = to_regclass('agent_reward_ledger') AND contype = 'c'`);
     return constraints.some(r => typeof r.definition === "string" && r.definition.includes("kind") && ["RESERVE", "CONSUME", "RETURN"].every(k => String(r.definition).includes(`'${k}'`)));
@@ -70,7 +69,7 @@ export function createAnnualPointsSql(q: Query, setting: (key: string) => Promis
     async reserve(p: AgentPurchase, now: string): Promise<AnnualPointsReservation> {
       if (p.snapshot.planCode !== "YEARLY" || p.snapshot.months !== 12 || !await spendReady()) fail("年費積分金融 stage 或新來源帳本尚未核准");
       await owner(p.userId); const w = await wallet(p.userId); const s = await sources(p.userId);
-      const points = annualRequiredPoints(p.snapshot.moneyCents), allocation = allocateAnnualPoints(w ? ordinaryIntegerPoints(w.points) : 0, s, points);
+      const points = annualRequiredPoints(p.snapshot.moneyCents), allocation = allocateAnnualPoints(0, s, points);
       let ordinaryLedgerId: number | null = null;
       if (allocation.ordinaryPoints) {
         if (!w) fail("原 wallet 不存在");
@@ -83,7 +82,7 @@ export function createAnnualPointsSql(q: Query, setting: (key: string) => Promis
       return validateAnnualReservation({ version: 1, purchaseId: p.id, ownerId: p.userId, points, ordinaryPoints: allocation.ordinaryPoints, ordinaryLedgerId, walletId: allocation.ordinaryPoints ? Number(w!.id) : null, allocations: allocation.allocations }, p.id, p.userId, points);
     },
     async settle(p: AgentPurchase, decision: "APPROVE" | "REJECT", now: string): Promise<void> {
-      if (!await spendReady()) fail("年費積分金融 stage 或帳本尚未核准");
+      if (!await spendReady("MAINTENANCE")) fail("年費積分金融 stage 或帳本尚未核准");
       if (!p.payment || p.payment.method !== "POINTS" || p.payment.status !== "RESERVED" || p.payment.points !== annualRequiredPoints(p.snapshot.moneyCents) || p.proofEventId === null) fail("年費積分預留狀態不符");
       const event = one(await q(sql`SELECT detail, purchase_revision FROM agent_subscription_events WHERE id = ${p.proofEventId} AND purchase_id = ${p.id} AND user_id = ${p.userId} AND actor_id = ${p.userId} AND event_kind = 'SUBMITTED' AND purchase_revision = ${p.revision - 1} FOR SHARE`));
       const detail = parse<{ paymentMethod?: string; reservation?: AnnualPointsReservation; priceSnapshot?: unknown }>(event.detail);

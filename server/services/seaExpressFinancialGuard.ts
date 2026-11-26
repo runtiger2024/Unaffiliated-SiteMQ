@@ -214,7 +214,8 @@ export async function finishSeaExpressPaymentIntent(reference: SeaPaymentReferen
     return rows[0];
   });
 }
-import { captureShipmentAgentRewardPayment, captureShipmentPrivatePurchaseAnchor } from "./agentRewardBusinessBridge";
+import { captureShipmentPrivatePurchaseAnchor } from "./agentRewardBusinessBridge";
+import { captureShipmentReferralRewardPayment } from "./ordinaryReferralRewardBusinessBridge";
 import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, proofPayloadHash } from "./paymentProofHistory";
 export type SeaPaidEvidence = { kind: "manual_review"; reason: string; transferId?: number; operationKey?: string; expectedRevision?: number; expectedProofEventId?: number | null } | { kind: "verified_provider"; providerTradeNo: string; amount: unknown };
 export async function approveSeaExpressPayment(reference: SeaPaymentReference, actor: SeaFinancialActor, evidence: SeaPaidEvidence): Promise<SeaFinancialResult<{ payment: Payment; replayed: boolean }>> {
@@ -274,7 +275,7 @@ export async function approveSeaExpressPayment(reference: SeaPaymentReference, a
     const prior = intent !== null;
     intent = { ...c.identity, version: 398, kind: "payment", recordId: p.id, key: p.merchantTradeNo, gateway: reference.gateway, state: "PAID" };
     await writeIntent(c, intent, prior);
-    await captureShipmentAgentRewardPayment(c.tx as Parameters<typeof captureShipmentAgentRewardPayment>[0], approvedWrite.after, { paymentId:p.id, proofEventId:approvedEvent.id, occurredAt:now, actorId:actor.role === "STAFF" ? actor.id : null, originalReceipt:"CONFIRMED" });
+    await captureShipmentReferralRewardPayment(c.tx as Parameters<typeof captureShipmentReferralRewardPayment>[0], approvedWrite.after, { paymentId:p.id, proofEventId:approvedEvent.id, occurredAt:now, actorId:actor.role === "STAFF" ? actor.id : null, originalReceipt:"CONFIRMED" });
     const {captureOriginalProtectionPayment}=await import("./transportProtectionOriginalBridge");
     await captureOriginalProtectionPayment(c.tx as Parameters<typeof captureOriginalProtectionPayment>[0],approvedWrite.after,p.id,approvedEvent.id);
     await captureShipmentPrivatePurchaseAnchor(c.tx as Parameters<typeof captureShipmentPrivatePurchaseAnchor>[0], approvedWrite.after, { paymentId:p.id, proofEventId:approvedEvent.id, occurredAt:now });

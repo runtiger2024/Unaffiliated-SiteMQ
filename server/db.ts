@@ -1773,7 +1773,7 @@ export async function updatePayment(id: number, data: Partial<InsertPayment>, or
     const [saved]=await tx.update(payments).set({ ...data, ...(data.ecpayResponse === undefined ? {} : {ecpayResponse:mergeOriginalPaymentResponse(p,data.ecpayResponse)}), ...(originalProviderPaid&&p.status==="paid"&&p.paymentDate?{paymentDate:p.paymentDate}:{}),updatedAt:new Date() }).where(eq(payments.id,id)).returning();
     if(originalProviderPaid&&originalShipment){
       const {captureTrustedOriginalProviderPaidTx}=await import("./services/originalProviderPayment");
-      await captureTrustedOriginalProviderPaidTx(tx,originalShipment,saved,originalProviderPaid);
+      await captureTrustedOriginalProviderPaidTx(tx,originalShipment,saved,originalProviderPaid,{newPendingToPaid:p.status==="pending"&&!p.paymentDate&&!p.refundAmount&&saved.status==="paid"&&!!saved.paymentDate&&!originalShipment.completedAt&&!originalShipment.deliveredAt});
     }
   });
 }

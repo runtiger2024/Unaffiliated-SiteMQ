@@ -214,7 +214,11 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
       }, true);
     },
     async adminReviewPurchase(actor: AgentActor, raw: AgentReviewInput) { const input = reviewAgentPurchaseInput.parse(raw); return mutate(actor, "REVIEW", input, async tx => {
-      assertStage(await tx.readStage()); const p = await ownedPurchase(tx, actor, input.purchaseId, true);
+      const p = await ownedPurchase(tx, actor, input.purchaseId, true);
+      const stage = await tx.readStage();
+      // An accepted POINTS reservation remains maintainable after the NEW UI master shuts down.
+      // This is not permission to accept new points purchases or bypass financial/schema approval.
+      assertStage(p.payment?.method === "POINTS" ? { ...stage, subscriptionsEnabled: true } : stage);
       if (p.status !== "SUBMITTED" || p.revision !== input.expectedRevision || p.proofEventId !== input.expectedProofEventId || p.period) fail("核款資料已更新或已處理，請重新讀取");
       const method = p.payment?.method ?? "BANK_TRANSFER";
       if ((input.paymentMethod ?? "BANK_TRANSFER") !== method) fail("審核付款方式與原訂單不符");

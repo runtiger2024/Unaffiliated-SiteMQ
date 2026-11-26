@@ -12,6 +12,7 @@ import { agentRewardBusinessReady, captureShipmentAgentRewardRefund, exactReward
 import { creditCardRefund, type EcpayRefundResult } from "./ecpay";
 import { queryOriginalCredit, assertActionRApplicable, type TrustedCreditSnapshot } from "./ecpayRefundQuery";
 import type { RefundUnitAllocation } from "./paymentRefundCompletion";
+import { hasAcceptedOrdinaryReferralReward, expireShipmentOrdinaryReferralReward } from "./ordinaryReferralRewardBusinessBridge";
 
 function fail(message: string, code: "CONFLICT" | "PRECONDITION_FAILED" | "BAD_REQUEST" | "FORBIDDEN" = "CONFLICT"): never { throw new TRPCError({ code, message }); }
 const exact = (n: number) => { if (!Number.isSafeInteger(n) || n < 0) fail("REFUND_EXACT_CENTS_REQUIRED", "BAD_REQUEST"); return n; };
@@ -45,7 +46,7 @@ export function readPaymentRefundJournal(payment: Pick<Payment, "ecpayResponse">
 export function assertNoUnresolvedPaymentRefund(payment: Pick<Payment, "ecpayResponse">): void {
   if (readPaymentRefundJournal(payment).intents.some(i => ["DISPATCHING", "UNKNOWN"].includes(i.state))) fail("REFUND_RECONCILIATION_REQUIRED");
 }
-export interface RefundContext { payment: Payment; shipment: Shipment | null; rewardsOn: boolean; tx?: ShipmentTx }
+export interface RefundContext { payment: Payment; shipment: Shipment | null; rewardsOn: boolean; ordinaryRewardAccepted?: boolean; tx?: ShipmentTx }
 export interface TrustedRefundDecision {
   reference: string; paymentId: number; ownerId: number; shipmentId: number;
   amountMoneyCents: number; mainMoneyCents: number; priorRefundedMoneyCents: number;
@@ -189,7 +190,8 @@ export const originalPaymentRefundDependencies: PaymentRefundDependencies = {
       if (shipment && (shipment.completedAt || shipment.deliveredAt || !["PENDING", "PENDING_PAYMENT", "AWAITING_REVIEW", "CANCELLED", "RETURNED"].includes(shipment.status) || shipment.invoiceNumber || shipment.invoiceDate || shipment.invoiceStatus)) fail("REFUND_INVOICE_OR_SHIPPING_RESTRICTED");
       const rewardsOn = shipment ? await agentRewardBusinessReady(tx as Parameters<typeof agentRewardBusinessReady>[0]) : false;
       if (rewardsOn && !(await tx.execute(sql`SELECT to_regclass('agent_reward_system_receipts') AS system_receipts`)).rows[0]?.system_receipts) fail("REFUND_SYSTEM_RECEIPT_SCHEMA_REQUIRED", "PRECONDITION_FAILED");
-      return work({ payment: p, shipment, rewardsOn, tx });
+      const ordinaryRewardAccepted = shipment ? await hasAcceptedOrdinaryReferralReward(tx as Parameters<typeof hasAcceptedOrdinaryReferralReward>[0],shipment) : false;
+      return work({ payment: p, shipment, rewardsOn, ordinaryRewardAccepted, tx });
     });
   },
   async save(c, journal, intent, cumulative) {
@@ -197,6 +199,9 @@ export const originalPaymentRefundDependencies: PaymentRefundDependencies = {
     const response = raw !== null && typeof raw === "object" && !Array.isArray(raw) ? raw : { originalProviderResponse: raw };
     const rows = await c.tx!.update(payments).set({ ecpayResponse: { ...response, piggyRefundV1: journal }, ...(cumulative === undefined ? {} : { refundAmount: unitsDecimal(BigInt(cumulative), 2), status: cumulative === intent.paidMoneyCents ? "refunded" as const : "paid" as const }), updatedAt: new Date() }).where(eq(payments.id, c.payment.id)).returning();
     if (rows.length !== 1) fail("REFUND_PAYMENT_WRITE_FAILED");
+    // Flat ordinary points forfeit on ANY successful refund, no main-money allocation needed.
+    // Includes accepted sources with live ordinary/B flags OFF; UNKNOWN/FAILED cannot expire.
+    if (c.shipment && c.ordinaryRewardAccepted && cumulative !== undefined && intent.state === "SUCCESS") await expireShipmentOrdinaryReferralReward(c.tx! as Parameters<typeof expireShipmentOrdinaryReferralReward>[0],c.shipment,{evidenceReference:`CONFIRMED:payment_refund:${intent.paymentId}:${intent.operationKey}:${intent.responseHash}`,at:new Date(intent.completedAt!),actorId:null});
     if(c.shipment){c.payment=rows[0];const {captureApprovedOriginalProtectionRefund}=await import("./paymentRefundCompletion");await captureApprovedOriginalProtectionRefund(c,intent);}
   },
   async reverse(c, i, cumulativeMain, at) {

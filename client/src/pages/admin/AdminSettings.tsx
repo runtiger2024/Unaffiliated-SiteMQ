@@ -841,7 +841,7 @@ function AdminSettingsContent() {
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">會員與推薦設定</CardTitle>
-              <CardDescription>設定會員編號與一般推薦碼分享；旧推薦發點欄位僅保存歷史，不是星星老闆新回饋規則</CardDescription>
+              <CardDescription>設定一般推薦分享、真服務完成回饋平額與個人月總上限；星星老闆回饋比例另由專屬規則管理</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <p role="status" className="text-sm text-muted-foreground">
@@ -868,10 +868,10 @@ function AdminSettingsContent() {
                   <Switch aria-label="啟用一般推薦碼分享與綁定" checked={memberSettingsReady && memberConfig.enableReferral === true} disabled={!memberSettingsReady || upsertMutation.isPending} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
                   <div>
                     <Label className="text-sm font-medium">啟用一般推薦碼分享與綁定</Label>
-                    <p className="text-xs text-muted-foreground">member_config.enableReferral 只有布林 true 允許一般分享／綁碼，永遠不發普通推薦新點。關閉不清除歷史綁定與積分；新星星老闆流程由主開關與獨立核准控制，不需打開此舊開關。</p>
+                    <p className="text-xs text-muted-foreground">member_config.enableReferral 只有布林 true 允許一般分享／綁碼。普通新回饋還須 pointsEnabled、既有金融／schema 核准、新欄位及統一政策起點；本輪正式金融開關仍關閉。關閉不清除原綁定與積分，也不阻擋既受理來源維護；可與星星分享並存。</p>
                   </div>
                 </div>
-                <p className="text-xs text-amber-700 mb-4">舊使用碼與集運送達贈點 writer 已停止新發點，下列平額與每月欄位僅供歷史相容保存，修改不會啟用新回饋、不補發，也不套用 100／50 預設。新星星老闆回饋只按有效期間內的新用戶原推薦證據及核定主運費，以 <a href="/admin/agent-rewards" className="underline">星星老闆回饋管理的直推回饋比例（commissionBps）</a> 計算；規則可由該頁管理，不使用此處平額欄位。</p>
+                <p className="text-xs text-amber-700 mb-4">註冊不贈點，不補發歷史。普通僅原綁定時合格的新客、可靠主運費真正核款預留 pending，真確認完成才入點；任何完成前成功退款（含部分退款）取消該單預留。普通／歷史積分僅折運費，不付年費或提現。原資格合格星星同單優先只走 <a href="/admin/agent-rewards" className="underline">星星老闆直推比例（commissionBps）</a>，即使 B 為 0 也不另送普通平額。</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <SettingField label="推薦者平額積分（歷史欄位）" description="member_config.referrerPoints；旧發點已停用，不參與新星星老闆回饋">
                       <Input type="number" min="0" step="1" value={memberConfig.referrerPoints} onChange={(e) => setMemberConfig(v => ({ ...v, referrerPoints: e.target.value }))} />
@@ -879,10 +879,10 @@ function AdminSettingsContent() {
                     <SettingField label="被推薦者平額積分（歷史欄位）" description="member_config.refereePoints；旧發點已停用，不承諾新用戶贈點">
                       <Input type="number" min="0" step="1" value={memberConfig.refereePoints} onChange={(e) => setMemberConfig(v => ({ ...v, refereePoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="每筆集運單平額積分（歷史欄位）" description="member_config.pointsPerShipment；送達旧平額贈點已停止，新回饋不使用此值">
+                    <SettingField label="普通每筆服務完成積分" description="member_config.pointsPerShipment；核款並真完成才入點，整數平額，0／未設定不發，無 100／50 預設">
                       <Input type="number" min="0" step="1" value={memberConfig.pointsPerShipment} onChange={(e) => setMemberConfig(v => ({ ...v, pointsPerShipment: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="會員每月上限（歷史欄位）" description="member_config.maxMonthlyReferralPoints；僅保存歷史，不限制新commissionBps回饋">
+                    <SettingField label="普通推薦者個人月總上限" description="maxMonthlyReferralPoints；Asia/Taipei 各新客合計，pending＋credited 占額，expired 釋放；0／缺值不限，正小數 floor0 是零上限">
                       <Input type="number" min="0" step="1" value={memberConfig.maxMonthlyReferralPoints} onChange={(e) => setMemberConfig(v => ({ ...v, maxMonthlyReferralPoints: e.target.value }))} />
                     </SettingField>
                     <SettingField label="集運推薦每月門檻（歷史欄位）" description="member_config.monthlyMaxPoints；旧writer已停止，0／未設定不會啟用發點，不參與新回饋">

@@ -23,8 +23,8 @@ export function starBossQualification(status: Evidence | null | undefined) {
 export function referralQualificationNotice(status: Evidence | null | undefined): string {
   const q = starBossQualification(status);
   return q.active
-    ? '星星老闆資格有效；只有有效期間推薦新用戶才可能取得推薦積分，須符合後端規則並以真事件與入帳紀錄為準。'
-    : `${q.label}；普通會員推薦不給新積分，仍可分享或綁推薦碼。到期或資格待確認不授予推薦獲點資格；日後開通不追溯補點。`;
+    ? '星星老闆資格有效；有效期間的新推薦回饋可依規則申請提現，仍需本人資料及人工審核。'
+    : '一般會員也可邀請好友賺積分折運費；提現須有有效星星老闆資格，且限有效期間的新推薦回饋。一般會員期間及歷史積分不轉為可提現積分。';
 }
 
 /** Only known star-boss notification types/paths. Historical row stays untouched. */

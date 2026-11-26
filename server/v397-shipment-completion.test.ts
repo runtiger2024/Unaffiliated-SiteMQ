@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { getTableName, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Shipment, Payment, Package, ShipmentBox, ActivityLog, BankTransfer, User } from "../drizzle/schema";
@@ -35,8 +36,8 @@ const actor = { id: 9, role: "MEMBER" as const };
 type Write = { table: string; data: Record<string, unknown> };
 class Memory {
   current = { ...row };
-  paid = [payment]; audits = [audit]; parcels = [parcel]; boxes = [box]; transfers: BankTransfer[] = [];
-  writes: Write[] = []; locks: string[] = [];
+  paid = [payment]; proofs: import("./services/paymentProofHistory").ProofEvent[] = []; audits = [audit]; parcels = [parcel]; boxes = [box]; transfers: BankTransfer[] = [];
+  writes: Write[] = []; locks: string[] = []; queries: Array<{ sql: string; params: unknown[] }> = [];
   failTable: string | null = null; casFail = false; lineUserId: string | null = "unit-line-recipient";
   tail: Promise<void> = Promise.resolve();
   select = (_fields?: unknown) => {
@@ -45,6 +46,7 @@ class Memory {
       switch (table) {
         case "shipments": return [this.current];
         case "payments": return this.paid;
+        case "payment_proof_events": return this.proofs;
         case "bank_transfers": return this.transfers;
         case "activity_logs": return this.audits;
         case "packages": return this.parcels;
@@ -56,7 +58,7 @@ class Memory {
         default: throw new Error(`UNCONFIGURED_SELECT_${table}`);
       }
     };
-    const query = { from: (t: PgTable) => { table = getTableName(t); return query; }, where: (_s: SQL) => query, orderBy: (..._s: unknown[]) => query, limit: (_n: number) => query, for: (mode: string) => { this.locks.push(`${table}:${mode}`); return query; }, then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve().then(result).then(resolve, reject) };
+    const query = { from: (t: PgTable) => { table = getTableName(t); return query; }, where: (_s: SQL) => { this.queries.push(new PgDialect().sqlToQuery(_s)); return query; }, orderBy: (..._s: unknown[]) => query, limit: (_n: number) => query, for: (mode: string) => { this.locks.push(`${table}:${mode}`); return query; }, then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve().then(result).then(resolve, reject) };
     return query;
   };
   update = (t: PgTable) => {
@@ -72,7 +74,13 @@ class Memory {
     const run = () => { if (this.failTable === table) throw new Error(`MOCK_WRITE_FAILED_${table}`); this.writes.push({ table, data }); };
     return { returning: async (_fields: unknown) => { run(); return [{ id: 501 }]; }, then: (resolve: (value: void) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve().then(run).then(resolve, reject) };
   } });
-  tx(): ShipmentTx { return { select: this.select, update: this.update, insert: this.insert } as unknown as ShipmentTx; }
+  execute = async (raw: SQL) => {
+    const q = new PgDialect().sqlToQuery(raw);
+    if (q.sql.includes("pg_advisory_xact_lock")) return { rows: [] };
+    if (q.sql.includes("FROM shipment_status_events") && q.params[0] === 71 && q.params[1] === "referral_reward_origin_v1") return { rows: [] };
+    throw Error(`UNCONFIGURED_SQL_${q.sql}`);
+  };
+  tx(): ShipmentTx { return { select: this.select, update: this.update, insert: this.insert, execute: this.execute } as unknown as ShipmentTx; }
   async transact(fn: (tx: ShipmentTx) => Promise<unknown>): Promise<unknown> {
     const prev = this.tail; let release: () => void = () => { throw new Error("MISSING_LOCK_RELEASE"); };
     this.tail = new Promise<void>(r => { release = r; }); await prev;
@@ -114,6 +122,21 @@ describe("V397 actual shipment completion service", () => {
   it("historical DELIVERED without deliveredAt remains unknown", async () => { mem.current.deliveredAt = null; const view = await getShipmentCompletion({ shipmentId: 71 }, actor); expect(view).toMatchObject({ deliveredAt: null, canComplete: false, ineligibleReason: "DELIVERY_EVIDENCE_REQUIRED" }); expect(mem.writes).toHaveLength(0); });
   it("self pickup or unknown carrier cannot confirm", async () => { mem.current.carrierType = "自提"; await expect(confirmShipmentComplete(input, actor)).rejects.toThrow("TAIWAN_LAST_MILE_REQUIRED"); });
   it("paid/proof without manual evidence explicitly ineligible", async () => { mem.audits = []; mem.current.paymentProof = "https://example.test/proof.jpg"; await expect(confirmShipmentComplete(input, actor)).rejects.toThrow("PAYMENT_EVIDENCE_REQUIRED"); expect((await getShipmentCompletion({ shipmentId: 71 }, actor)).canComplete).toBe(false); });
+  it("new original APPROVED manual proof allows true completion without historical audit fallback, queries remain shipment-scoped", async () => {
+    mem.audits = [];
+    mem.proofs = [{id:61,shipmentId:71,mallPaymentId:null,bankTransferId:null,eventType:"APPROVED",proofUrl:null,originalSubmittedAt:null,actorUserId:12,operationKey:"manual-approval-001",requestHash:"a".repeat(64),reasonCode:null,customerReason:null,createdAt:at}];
+    const result = await confirmShipmentComplete(input, actor);
+    expect(result.replayed).toBe(false);expect(mem.writes.map(w=>w.table)).toEqual(["shipments","shipment_status_events","notifications","notification_outbox"]);
+    expect(mem.queries.find(q=>q.sql.includes('"payment_proof_events"'))).toMatchObject({params:[71]});
+    expect(io.withTransaction).toHaveBeenCalledTimes(1);expect(io.getDb).not.toHaveBeenCalled();
+  });
+  it.each(["missing","bad-hash","wrong-shipment","null-actor","unpaid","refund","late","duplicate-payment"])("original proof %s cannot bypass manual evidence or award completion", async kind => {
+    mem.audits=[];
+    mem.proofs=[{id:61,shipmentId:71,mallPaymentId:null,bankTransferId:null,eventType:"APPROVED",proofUrl:null,originalSubmittedAt:null,actorUserId:12,operationKey:"manual-approval-001",requestHash:"a".repeat(64),reasonCode:null,customerReason:null,createdAt:at}];
+    if(kind==="missing")mem.proofs=[];if(kind==="bad-hash")mem.proofs[0].requestHash="bad";if(kind==="wrong-shipment")mem.proofs[0].shipmentId=72;if(kind==="null-actor")mem.proofs[0].actorUserId=null;
+    if(kind==="unpaid")mem.paid=[{...payment,status:"pending"}];if(kind==="refund")mem.paid=[{...payment,refundAmount:"1.00"}];if(kind==="late")mem.proofs[0].createdAt=new Date(at.getTime()+1000);if(kind==="duplicate-payment")mem.paid=[payment,{...payment,id:32}];
+    await expect(confirmShipmentComplete(input,actor)).rejects.toThrow("PAYMENT_EVIDENCE_REQUIRED");expect(mem.writes).toEqual([]);expect(mem.current.completedAt).toBeNull();expect(io.getDb).not.toHaveBeenCalled();
+  });
   it("source/warehouse/box measurement mismatch ineligible", async () => { mem.parcels = [{ ...parcel, warehouseId: 3 }]; await expect(confirmShipmentComplete(input, actor)).rejects.toThrow("SOURCE_EVIDENCE_REQUIRED"); mem.parcels = [parcel]; mem.boxes = [{ ...box, weight: null }]; await expect(confirmShipmentComplete(input, actor)).rejects.toThrow("SOURCE_EVIDENCE_REQUIRED"); });
   it("missing mall source parent fail closed, no fake tracking bypass", async () => { mem.parcels = [{ ...parcel, sourceOrderId: 101, sourceOrderItemId: 102 }]; await expect(confirmShipmentComplete(input, actor)).rejects.toThrow("UNCONFIGURED_SELECT_mall_orders"); expect(mem.writes).toHaveLength(0); });
   it("strict input rejects actor/date/status overrides", () => { expect(shipmentCompletionInputSchema.safeParse({ ...input, completedAt: at.toISOString(), actor: 12 }).success).toBe(false); expect(shipmentCompletionInputSchema.safeParse({ ...input, requestKey: "bad/key" }).success).toBe(false); });
