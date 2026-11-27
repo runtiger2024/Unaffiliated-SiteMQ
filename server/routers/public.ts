@@ -5,7 +5,7 @@ import {
   getSettingByKey, createQuote, getDb,
   upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId, getUserByEmail,
   createUserExternalIdentity, getUserByExternalIdentity, touchUserExternalIdentity,
-  createActivityLog, ensureWarehousePasswordUser, getUserPermissions, getWarehousePasswordUser,
+  createActivityLog, getWarehousePasswordUser,
   isWarehousePasswordUser, mustChangeWarehousePassword, completeWarehousePasswordChange,
 } from "../db";
 import { emailOtps, users } from "../../drizzle/schema";
@@ -28,6 +28,7 @@ import { resolveGoogleIdentityUser } from "../services/googleIdentityLogin";
 import { getClientFeatureFlags } from "../services/clientFeatureFlags";
 import { toPublicHomeAnnouncement } from "../services/homeAnnouncement";
 import { readLogisticsTutorial } from "../services/logisticsTutorial";
+import { authenticateManagementPassword, managementPasswordInput, managementLanding } from "../services/managementPasswordLogin";
 
 const PUBLIC_SETTINGS_WHITELIST = [
   "about", "faq", "news", "shipping_rates", "service_items",
@@ -532,7 +533,11 @@ export const publicRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-      const openId = `email:${input.email}`;
+      const normalizedEmail = input.email.trim().toLowerCase();
+      if (await getUserByEmail(normalizedEmail)) {
+        throw new TRPCError({ code: "CONFLICT", message: "此 Email 已有會員帳號，請沿用原帳號登入或聯絡客服設定密碼" });
+      }
+      const openId = `email:${normalizedEmail}`;
       const existing = await db.select({ id: users.id }).from(users).where(eq(users.openId, openId)).limit(1);
       if (existing.length > 0) {
         throw new TRPCError({ code: "CONFLICT", message: "此 Email 已被註冊，請直接登入" });
@@ -544,8 +549,9 @@ export const publicRouter = router({
       
       await upsertUser({
         openId,
-        email: input.email,
+        email: normalizedEmail,
         name: userName,
+        role: "user",
         loginMethod: "email",
         lastSignedIn: new Date(),
       });
@@ -585,6 +591,9 @@ export const publicRouter = router({
       const user = await getUserByEmail(email);
       if (!user) {
         throw new TRPCError({ code: "NOT_FOUND", message: "此 Email 尚未註冊，請先建立帳號" });
+      }
+      if (!user.isActive) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "帳號無法登入，請聯絡客服" });
       }
 
       // 外部登入建立的會員若尚未設定密碼，必須沿用原本的身份提供者登入；
@@ -627,38 +636,43 @@ export const publicRouter = router({
       return { success: true, message: "登入成功" };
     }),
 
-  // Android 管理端倉庫人員專用帳密登入。帳號維持 user role，僅透過直接權限操作倉庫模組。
+  // Explicit web/admin-app entry; credentials never provision or promote identities.
+  memberPasswordLogin: publicProcedure
+    .input(managementPasswordInput.omit({ clientType: true }))
+    .mutation(async ({ input, ctx }) => {
+      const { user } = await authenticateManagementPassword(input.identifier, input.password, ctx.req, false);
+      // Legacy initial secrets are only accepted by the existing change-password workflow.
+      if (mustChangeWarehousePassword(user)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "請先聯絡系統管理員設定新密碼" });
+      await updateUserProfile(user.id, { lastSignedIn: new Date() });
+      return { appTokens: await issueAppTokens(user, input.deviceName), needsLineBinding: false as const };
+    }),
+
+  managementPasswordLogin: publicProcedure
+    .input(managementPasswordInput)
+    .mutation(async ({ input, ctx }) => {
+      const { user, permissions } = await authenticateManagementPassword(input.identifier, input.password, ctx.req);
+      if (mustChangeWarehousePassword(user) && input.clientType === "web") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "此舊倉庫帳號需先於管理 App 變更初始密碼，或請系統管理員設定新密碼" });
+      }
+      await updateUserProfile(user.id, { lastSignedIn: new Date() });
+      if (input.clientType === "app") {
+        return { success: true, redirectTo: managementLanding(user.role, permissions), appTokens: await issueAppTokens(user, input.deviceName), mustChangePassword: mustChangeWarehousePassword(user) };
+      }
+      const token = await sdk.createSessionToken(user.openId, { name: user.name ?? "" });
+      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
+      return { success: true, redirectTo: managementLanding(user.role, permissions) };
+    }),
+
+  // Preserve native response contract; accept existing Email/memberNo/piggyId too.
   warehousePasswordLogin: publicProcedure
     .input(z.object({
-      username: z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_-]{2,31}$/, "帳號格式不正確"),
-      password: z.string().min(8).max(128),
+      username: z.string().trim().min(1).max(320),
+      password: z.string().min(1).max(128),
       deviceName: z.string().max(128).optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const clientIp = getClientIp(ctx.req as any);
-      const rate = checkRateLimit(`warehousePasswordLogin:${clientIp}:${input.username}`, 5, 60 * 1000);
-      if (!rate.allowed) {
-        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "登入嘗試次數過多，請稍後再試" });
-      }
-
-      // Only the owner-provided bootstrap account can be provisioned automatically.
-      // Once it exists, normal login must work even after the one-time bootstrap secret is removed.
-      let existing = await getWarehousePasswordUser(input.username);
-      if (input.username === "runpiggy" && !existing) {
-        const bootstrapPassword = process.env.WAREHOUSE_INITIAL_PASSWORD;
-        if (!bootstrapPassword) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "倉庫初始帳號尚未由系統管理員完成佈建" });
-        existing = await ensureWarehousePasswordUser({
-          username: input.username,
-          passwordHash: await bcrypt.hash(bootstrapPassword, 12),
-          name: "倉庫工作人員",
-        });
-      }
-
-      const user = existing ?? await getWarehousePasswordUser(input.username);
+      const { user, permissions } = await authenticateManagementPassword(input.username, input.password, ctx.req);
       const genericError = new TRPCError({ code: "UNAUTHORIZED", message: "帳號或密碼錯誤，請確認後再試" });
-      if (!user || !user.isActive || !user.passwordHash || !isWarehousePasswordUser(user)) throw genericError;
-      if (!(await bcrypt.compare(input.password, user.passwordHash))) throw genericError;
-      const permissions = await getUserPermissions(user.id);
       if (!permissions.includes("warehouse_scan")) throw genericError;
 
       await updateUserProfile(user.id, { lastSignedIn: new Date() });

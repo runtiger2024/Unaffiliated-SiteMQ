@@ -82,7 +82,7 @@ class SDKServer {
     }
 
     const user = await db.getUserByOpenId(session.openId);
-    if (!user) {
+    if (!user || !user.isActive) {
       throw new Error("User not found");
     }
 

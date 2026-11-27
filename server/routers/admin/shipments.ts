@@ -63,6 +63,7 @@ import { approveShipmentProof } from "../../services/shipmentProofApproval";
 import { listAdminShipments } from "../../services/adminShipmentWaiting";
 import { shipmentPublicReasonCodes } from "../../../shared/shipmentCustomerGuidance";
 import { adjustShipmentPriceLocked, assertPriceSurvivesReal } from "../../services/v414ShipmentPriceAdjustment";
+import { shipmentBusinessError, shipmentDateInput } from "../../../shared/shipmentStatusEdit";
 
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
@@ -179,11 +180,6 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { id, warehouseId, expectedRevision, loadingDate, containerDate, proofReview, publicReasonCode, ...data } = input;
       const updateData: Partial<InsertShipment> = { ...data };
-      if (loadingDate) updateData.loadingDate = new Date(loadingDate);
-      // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
-      if (input.status === "PROCESSING") {
-        updateData.containerDate = containerDate ? new Date(containerDate) : new Date();
-      }
 
       const shipmentBefore = await getShipmentById(id);
       if (!shipmentBefore) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
@@ -197,24 +193,39 @@ export const shipmentsRouter = router({
         if (result.operation.applied) autoIssueShipmentInvoice({userId:shipmentBefore.userId,shipmentId:id,shipmentNo:shipmentBefore.shipmentNo ?? "",amount:Number(shipmentBefore.totalCost),paymentMethod:"BANK_TRANSFER",overrideTaxId:shipmentBefore.taxId ?? undefined,overrideInvoiceTitle:shipmentBefore.invoiceTitle ?? undefined}).catch(err => logger.error("AutoInvoice","核款成功後發票結果待確認",err));
         return result;
       }
+      // Legacy clients submit unchanged financial metadata. It is NOT a new
+      // price adjustment, nor permission to erase existing adjustment history.
+      const feeChanged = input.totalCost !== undefined && (shipmentBefore.totalCost == null || Number(shipmentBefore.totalCost) !== input.totalCost);
+      for (const key of ["totalCost", "totalWeight", "totalCbm"] as const) {
+        if (input[key] !== undefined && shipmentBefore[key] != null && Number(shipmentBefore[key]) === input[key]) delete updateData[key];
+      }
+      if (!feeChanged) delete updateData.feeAdjustNote;
+      if (loadingDate && loadingDate !== shipmentDateInput(shipmentBefore.loadingDate)) updateData.loadingDate = new Date(loadingDate);
+      if ((input.status ?? shipmentBefore.status) === "PROCESSING") {
+        if (containerDate && containerDate !== shipmentDateInput(shipmentBefore.containerDate)) updateData.containerDate = new Date(containerDate);
+        else if (input.status === "PROCESSING" && shipmentBefore.status !== "PROCESSING" && !shipmentBefore.containerDate) updateData.containerDate = new Date();
+      }
+      // Minimal clients omit unchanged status. Explicit logistics-date edits
+      // still take the existing lifecycle/payment lock, not a financial bypass.
+      if (updateData.loadingDate !== undefined || updateData.containerDate !== undefined) updateData.status ??= shipmentBefore.status;
       if (readSeaSettlementContext(shipmentBefore.breakdownJson)) {
-        if (input.totalCost !== undefined || input.totalWeight !== undefined || input.totalCbm !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "V398 海快費用與量測不可手動覆寫，請使用終包覆核；已付款快照不回算。" });
-        if (input.status && !["PENDING_PAYMENT", "CANCELLED", "RETURNED"].includes(input.status)) assertSeaSettlementReady(shipmentBefore);
+        if (updateData.totalCost !== undefined || updateData.totalWeight !== undefined || updateData.totalCbm !== undefined) throw new TRPCError({ code: "BAD_REQUEST", message: "V398 海快費用與量測不可手動覆寫，請使用終包覆核；已付款快照不回算。" });
+        if (updateData.status && !["PENDING_PAYMENT", "CANCELLED", "RETURNED"].includes(updateData.status)) assertSeaSettlementReady(shipmentBefore);
 
       }
-      if ((input.status && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(input.status)) || warehouseId !== undefined) await assertShipmentWarehouseBinding(shipmentBefore, warehouseId);
+      if ((updateData.status && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(updateData.status)) || warehouseId !== undefined) await assertShipmentWarehouseBinding(shipmentBefore, warehouseId);
       if (input.status && input.status !== shipmentBefore.status) {
         if (!isShipmentLifecycleStatus(input.status) || !canTransitionShipmentStatus(shipmentBefore.status, input.status)) {
           throw new TRPCError({
             code: "BAD_REQUEST",
-            message: `無法將集運單由「${SHIPMENT_STATUS_LABELS[shipmentBefore.status] || shipmentBefore.status}」直接更新為「${SHIPMENT_STATUS_LABELS[input.status] || input.status}」`,
+            message: "SHIPMENT_STATUS_TRANSITION_INVALID",
           });
         }
       }
-      if (input.status === "OCEAN_EXPRESS" && shipmentBefore?.status !== "PENDING") {
+      if (input.status === "OCEAN_EXPRESS" && input.status !== shipmentBefore.status && shipmentBefore?.status !== "PENDING") {
         throw new TRPCError({ code: "BAD_REQUEST", message: "僅已審核的集運單可轉入海快包裹" });
       }
-      if (shipmentBefore?.status === "OCEAN_EXPRESS" && input.status && !["PROCESSING", "CANCELLED"].includes(input.status)) {
+      if (shipmentBefore?.status === "OCEAN_EXPRESS" && input.status && input.status !== shipmentBefore.status && !["PROCESSING", "CANCELLED"].includes(input.status)) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "轉海快包裹後須先裝櫃，或取消集運單" });
       }
       if (input.status === "CANCELLED" || input.status === "RETURNED") {
@@ -223,10 +234,6 @@ export const shipmentsRouter = router({
         await cancelShipments({ids:[id],reason:input.returnReason || input.adminNote || "管理單筆取消",source:input.status === "RETURNED" ? "admin_return" : "admin_single_cancel",single:true,finalStatus:input.status,expectedRevision:expectedRevision ?? shipmentBefore.revision,publicReasonCode:publicReasonCode as "CUSTOMER_REQUEST_CANCEL"|"REVIEW_RETURNED"|undefined},{role:"STAFF",id:ctx.user.id});
         return {success:true};
       }
-      const feeChanged =
-        input.totalCost !== undefined &&
-        shipmentBefore &&
-        Number(shipmentBefore.totalCost) !== input.totalCost;
       if (feeChanged) {
         assertPriceSurvivesReal(input.totalCost);
         if (!input.feeAdjustNote?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "請填寫費用調整原因" });
@@ -240,7 +247,7 @@ export const shipmentsRouter = router({
         updateData.paymentProofUploadedAt = null;
       }
       const write = await withTransaction(async (tx: ShipmentTx) => {
-        const writer = input.totalCost !== undefined ? adjustShipmentPriceLocked : updateShipmentLocked;
+        const writer = feeChanged ? adjustShipmentPriceLocked : updateShipmentLocked;
         const result = await writer(tx, id, updateData, {
           expectedRevision: expectedRevision ?? shipmentBefore.revision,
           expectedStatus: shipmentBefore.status,
@@ -560,37 +567,32 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       let updated = 0;
       const skipped: number[] = [];
+      const failures: Array<{ id: number; code: string; message: string }> = [];
       const shipments = await getShipmentsByIds(input.ids);
       const shipmentsById = new Map(shipments.map((shipment) => [shipment.id, shipment]));
-      const tasks = input.ids.map(async (id) => {
-        const shipment = shipmentsById.get(id);
-        if (!shipment) {
-          skipped.push(id);
-          return;
-        }
-        if (!canTransitionShipmentStatus(shipment.status, input.status)) {
-          skipped.push(id);
-          return;
-        }
-        if (input.status === "PENDING" && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(shipment.status)) { skipped.push(id); return; }
-        assertSeaSettlementReady(shipment);
-        await assertShipmentWarehouseBinding(shipment, input.warehouseId);
-        const batchUpdateData: Partial<InsertShipment> = { status: input.status };
-        // 狀態變更為 PROCESSING 時，記錄裝櫃日期（優先使用指定日期，否則用當下時間）
-        if (input.status === "PROCESSING") {
-          batchUpdateData.containerDate = input.containerDate ? new Date(input.containerDate) : new Date();
-        }
+      // Per-row failures must not hide successful rows or leak SQL/provider errors.
+      // Payment review remains dedicated; no batch cancellation or approval here.
+      for (const id of Array.from(new Set(input.ids))) {
         try {
+          const shipment = shipmentsById.get(id);
+          if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+          if (input.status === "PENDING" || !canTransitionShipmentStatus(shipment.status, input.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_STATUS_TRANSITION_INVALID" });
+          assertSeaSettlementReady(shipment);
+          await assertShipmentWarehouseBinding(shipment, input.warehouseId);
+          const batchUpdateData: Partial<InsertShipment> = { status: input.status };
+          if (input.status === "PROCESSING" && shipment.status !== "PROCESSING" && !shipment.containerDate) {
+            batchUpdateData.containerDate = input.containerDate ? new Date(input.containerDate) : new Date();
+          }
           await withTransaction(async (tx: ShipmentTx) => {
             await updateShipmentLocked(tx, id, batchUpdateData, { expectedRevision: shipment.revision, expectedStatus: shipment.status, actorUserId: ctx.user.id, source: "admin_batch_update", reason: "管理端批量更新狀態" });
           });
           updated++;
         } catch (e) {
-          if (e instanceof TRPCError && e.code === "CONFLICT") { skipped.push(id); return; }
-          throw e;
+          skipped.push(id);
+          const safe = e instanceof TRPCError ? shipmentBusinessError(e) : null;
+          failures.push({ id, code: safe && e instanceof TRPCError ? e.code : "OPERATION_UNCONFIRMED", message: safe ?? "此筆更新結果無法確認，請重新讀取集運單後核對，勿直接重送。" });
         }
-      });
-      await Promise.all(tasks);
+      }
       await createActivityLog({
         action: "BATCH_UPDATE_SHIPMENT_STATUS",
         targetId: input.ids.join(",").slice(0, 500),
@@ -598,7 +600,7 @@ export const shipmentsRouter = router({
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
       });
-      return { success: true, updated, skipped: skipped.length };
+      return { success: true, updated, skipped: skipped.length, failures };
     }),
 
   sendOverdueReminders: adminProcedure

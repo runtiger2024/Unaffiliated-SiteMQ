@@ -22,7 +22,7 @@ export const warehouseSubjectSchema = z.object({ shipmentId: id }).strict();
 export const warehouseReceiptSchema = z.object({ operationKey: warehouseOperationKey, kind: z.enum(["INSPECTION", "TASK", "QUOTE", "ACCEPT", "CONFIG"]) }).strict();
 export const warehouseSaveConfigSchema = z.object({ operationKey: warehouseOperationKey, expectedRevision: id, config: warehouseConfigSchema.omit({ revision: true }) }).strict();
 export interface WarehouseReceipt<T = unknown> { state: "CONFIRMED"; operationKey: string; kind: z.infer<typeof warehouseReceiptSchema>["kind"]; result: T; confirmedAt: string }
-export interface WarehouseOperationsDetail { shipmentId: number; shipmentRevision: number; sourcePackageIds: number[]; inspection: InspectionSnapshot | null; tasks: InspectionTask[]; quote: SeaQuoteDTO | null; remote: RemoteOperationsSummary }
+export interface WarehouseOperationsDetail { shipmentNo?: string; sourcePackages?: WarehouseSourcePackage[]; canEdit?: boolean; canInspect?:boolean; blockedReason?: string | null; operationsReady?: boolean; notice?: WarehouseQuoteNotice | null; shipmentId: number; shipmentRevision: number; sourcePackageIds: number[]; inspection: InspectionSnapshot | null; tasks: InspectionTask[]; quote: SeaQuoteDTO | null; remote: RemoteOperationsSummary }
 export function formatWarehouseMoney(value: number | null): string { return value === null ? "待確認（不是零元）" : `NT$${(value / 100).toLocaleString("zh-TW", { maximumFractionDigits: 2 })}`; }
 /** Saved snapshot ONLY. No current address matcher/rates and no historical repricing. */
 export function savedRemoteOperationsSummary(value: unknown): RemoteOperationsSummary {
@@ -33,3 +33,10 @@ export function savedRemoteOperationsSummary(value: unknown): RemoteOperationsSu
  const estimate = money(s.estimatedFee), confirmed = s.quoteStatus === "confirmed" ? money(s.customerQuote) : null;
  return { areaName: typeof s.areaName === "string" ? s.areaName : null, resolutionStatus: s.resolutionStatus === "CONFIRMED" ? "CONFIRMED" : "PENDING", level: typeof s.level === "string" ? s.level : null, matchedRuleId: typeof s.matchedRuleId === "string" ? s.matchedRuleId : null, configRevision: n(s.configRevision), estimatedCbm: n(s.estimatedCbm), ratePerCbm: n(s.ratePerCbm), estimatedMoneyCents: estimate, customerQuoteMoneyCents: confirmed, differenceMoneyCents: estimate !== null && confirmed !== null ? confirmed - estimate : null };
 }
+
+/** Exact business identifiers only; never wildcard/member name/telephone or client actor scope. */
+export const warehouseSearchSchema = z.object({ query: z.string().trim().toUpperCase().regex(/^(?:LH[A-Z0-9-]{6,62}|RP\d{4,14})$/, "請輸入完整 LH 集運單號或 RP 會員編號"), cursor: id.optional() }).strict();
+export interface WarehouseSearchRow { shipmentId: number; shipmentNo: string; memberNo: string; status: string; warehouseId: number | null; revision: number; packageCount: number; canEdit: boolean; blockedReason: string | null }
+export interface WarehouseSearchResult { rows: WarehouseSearchRow[]; nextCursor: number | null }
+export interface WarehouseSourcePackage { packageId: number; trackingNumber: string; productName: string; sourceBoxNumbers: number[] }
+export interface WarehouseQuoteNotice { inApp: "SAVED"; line: "PENDING" | "RETRY" | "SENDING" | "SENT" | "UNKNOWN" | "SKIPPED" | "NOT_QUEUED"; providerAcceptanceOnly: true }

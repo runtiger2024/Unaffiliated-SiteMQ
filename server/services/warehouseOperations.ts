@@ -6,12 +6,14 @@ import type { Shipment, Package } from "../../drizzle/schema";
 import { assertSeaSourcesUnchanged, calculateConfirmedSeaSettlement, readSeaSettlementContext } from "./seaExpressSettlement";
 export interface WarehouseActor { id: number; role: "MEMBER" | "STAFF" | "ADMIN" }
 export interface StoredWarehouseQuote { dto: D.SeaQuoteDTO; settlement: ReturnType<typeof calculateConfirmedSeaSettlement>; measuredBy: number; warehouseSnapshot: unknown }
-export interface WarehouseSubject { shipment: Shipment; packages: Package[]; warehouseSnapshot: unknown; canEdit: boolean; blockedReason: string | null }
+export interface WarehouseSubject { shipment: Shipment; packages: Package[]; warehouseSnapshot: unknown; canEdit: boolean; canInspect?:boolean; blockedReason: string | null }
 export interface WarehouseStoredReceipt { hash: string; receipt: D.WarehouseReceipt }
 export interface WarehouseOperationsTx {
  authenticate(actor: WarehouseActor, warehouseId?: number | null, permission?: "shipments" | "warehouse_scan" | "service_items"): Promise<void>;
  ready(): Promise<boolean>; config(): Promise<D.WarehouseConfig>; saveConfig(config: D.WarehouseConfig, previous: number): Promise<void>;
  subject: WarehouseSubject | null;
+ search?(actor: WarehouseActor, input: z.infer<typeof D.warehouseSearchSchema>): Promise<D.WarehouseSearchResult>;
+ quoteNotice?(quote: StoredWarehouseQuote, ownerId: number): Promise<D.WarehouseQuoteNotice | null>;
  receipt(actor: WarehouseActor, kind: string, key: string): Promise<WarehouseStoredReceipt | null>;
  saveReceipt(actor: WarehouseActor, row: WarehouseStoredReceipt): Promise<void>;
  inspection(id: number): Promise<D.InspectionSnapshot | null>;
@@ -56,8 +58,8 @@ export function buildInspectionSnapshot(config: D.WarehouseConfig, selection: z.
 }
 export function inspectionSeaService(snapshot: D.InspectionSnapshot) { return { id: "warehouse-inspection", name: `開箱驗貨（${snapshot.quantity}原包×NT$${snapshot.unitMoneyCents / 100}）`, price: snapshot.totalMoneyCents / 100 }; }
 export function createWarehouseOperationsService(store: WarehouseOperationsStore, now = () => new Date()) {
- async function run<T>(actor: WarehouseActor, shipmentId: number | null, fn: (tx: WarehouseOperationsTx) => Promise<T>, permission?: "shipments" | "warehouse_scan" | "service_items") {
-  return store.transaction(shipmentId, async tx => { await tx.authenticate(actor, tx.subject?.shipment.warehouseId, permission); if (!await tx.ready()) fail("倉庫作業schema尚未驗收，拒絕寫入", "SERVICE_UNAVAILABLE"); return fn(tx); });
+ async function run<T>(actor: WarehouseActor, shipmentId: number | null, fn: (tx: WarehouseOperationsTx) => Promise<T>, permission?: "shipments" | "warehouse_scan" | "service_items", requireReady = true) {
+  return store.transaction(shipmentId, async tx => { await tx.authenticate(actor, tx.subject?.shipment.warehouseId, permission); if (requireReady && !await tx.ready()) fail("倉庫作業schema尚未驗收，拒絕寫入", "SERVICE_UNAVAILABLE"); return fn(tx); });
  }
  async function mutate<T>(actor: WarehouseActor, shipmentId: number | null, kind: z.infer<typeof D.warehouseReceiptSchema>["kind"], input: { operationKey: string }, fn: (tx: WarehouseOperationsTx) => Promise<T>, permission?: "shipments" | "warehouse_scan" | "service_items"): Promise<D.WarehouseReceipt<T>> {
   return run(actor, shipmentId, async tx => {
@@ -68,9 +70,14 @@ export function createWarehouseOperationsService(store: WarehouseOperationsStore
   }, permission);
  }
  return {
-  getConfig(actor: WarehouseActor) { return run(actor, null, tx => tx.config()); },
+  getConfig(actor: WarehouseActor) { return run(actor, null, async tx => await tx.ready() ? tx.config() : D.defaultWarehouseConfig(), undefined, false); },
+  adminSearch(actor: WarehouseActor, raw: z.infer<typeof D.warehouseSearchSchema>) { const input = D.warehouseSearchSchema.parse(raw); if (actor.role === "MEMBER") fail("未授倉庫查詢權限", "FORBIDDEN"); return run(actor, null, async tx => { if (!tx.search) fail("倉庫搜尋store未接線", "SERVICE_UNAVAILABLE"); return tx.search(actor, input); }, "shipments", false); },
   adminSaveConfig(actor: WarehouseActor, raw: z.infer<typeof D.warehouseSaveConfigSchema>) { const input = D.warehouseSaveConfigSchema.parse(raw); if (actor.role !== "ADMIN") fail("只有管理員可改價格條款", "FORBIDDEN"); return mutate(actor, null, "CONFIG", input, async tx => { const c = await tx.config(); if (c.revision !== input.expectedRevision) fail("CONFIG_REVISION_CONFLICT", "CONFLICT"); if ((input.config.inspectionTerms !== c.inspectionTerms || input.config.inspectionUnitMoneyCents !== c.inspectionUnitMoneyCents) && input.config.inspectionTermsVersion === c.inspectionTermsVersion) fail("改價／改條款須新版本"); const saved = { ...input.config, revision: c.revision + 1 }; await tx.saveConfig(saved, c.revision); return saved; }, "service_items"); },
-  getDetail(actor: WarehouseActor, input: z.infer<typeof D.warehouseSubjectSchema>) { const p = D.warehouseSubjectSchema.parse(input); return run(actor, p.shipmentId, async tx => { const s = subject(tx, actor); const q = await tx.quote(p.shipmentId); return { shipmentId: s.shipment.id, shipmentRevision: s.shipment.revision, sourcePackageIds: s.packages.map(p => p.id), inspection: await tx.inspection(p.shipmentId), tasks: await tx.tasks(p.shipmentId), quote: q?.dto ?? null, remote: q?.dto.remote ?? D.savedRemoteOperationsSummary(s.shipment.breakdownJson) } satisfies D.WarehouseOperationsDetail; }, actor.role === "MEMBER" ? undefined : "shipments"); },
+  getDetail(actor: WarehouseActor, input: z.infer<typeof D.warehouseSubjectSchema>) { const p = D.warehouseSubjectSchema.parse(input); return run(actor, p.shipmentId, async tx => {
+   const s = subject(tx, actor), ready = await tx.ready(), context = readSeaSettlementContext(s.shipment.breakdownJson);
+   const q = ready ? await tx.quote(p.shipmentId) : null;
+   return { shipmentNo: s.shipment.shipmentNo ?? undefined, shipmentId: s.shipment.id, shipmentRevision: s.shipment.revision, sourcePackageIds: s.packages.map(p => p.id), sourcePackages: s.packages.map(p => ({packageId:p.id,trackingNumber:p.trackingNumber,productName:p.productName,sourceBoxNumbers:context?.sources.filter(v=>v.packageId===p.id).map(v=>v.sourceBoxNumber) ?? []})), operationsReady:ready, canEdit:ready && s.canEdit, canInspect:ready && (s.canInspect??s.canEdit), blockedReason:!ready ? "倉庫作業資料表尚未驗收；只讀原單，不收費、不上傳、不報價" : s.blockedReason, inspection: ready ? await tx.inspection(p.shipmentId) : null, tasks: ready ? await tx.tasks(p.shipmentId) : [], quote: q?.dto ?? null, notice:q && tx.quoteNotice ? await tx.quoteNotice(q,s.shipment.userId) : null, remote: q?.dto.remote ?? D.savedRemoteOperationsSummary(s.shipment.breakdownJson) } satisfies D.WarehouseOperationsDetail;
+  }, actor.role === "MEMBER" ? undefined : "shipments", false); },
   previewInspection(actor: WarehouseActor, raw: z.infer<typeof D.inspectionAttachSchema>) { const input = D.inspectionAttachSchema.parse(raw); return run(actor, input.shipmentId, async tx => { const s = subject(tx, actor); if (actor.role !== "MEMBER") fail("須由客戶本人授權", "FORBIDDEN"); editable(s, input.expectedRevision); return buildInspectionSnapshot(await tx.config(), input, s.packages.map(p => p.id), actor.id, now().toISOString()); }); },
   authorizeInspection(actor: WarehouseActor, raw: z.infer<typeof D.inspectionAttachSchema>) { const input = D.inspectionAttachSchema.parse(raw); if (actor.role !== "MEMBER") fail("須由客戶本人授權", "FORBIDDEN"); return mutate(actor, input.shipmentId, "INSPECTION", input, async tx => {
    const s = subject(tx, actor); editable(s, input.expectedRevision); if (!readSeaSettlementContext(s.shipment.breakdownJson)) fail("一般集運請在建立原單同TX授權，不另立收費單");
@@ -81,14 +88,15 @@ export function createWarehouseOperationsService(store: WarehouseOperationsStore
    return snapshot;
   }); },
   updateTask(actor: WarehouseActor, raw: z.infer<typeof D.inspectionTaskUpdateSchema>) { const input = D.inspectionTaskUpdateSchema.parse(raw); if (actor.role === "MEMBER") fail("未授倉庫作業權限", "FORBIDDEN"); return mutate(actor, input.shipmentId, "TASK", input, async tx => {
-   const s = subject(tx, actor); editable(s); const snapshot = await tx.inspection(input.shipmentId), old = (await tx.tasks(input.shipmentId)).find(t => t.packageId === input.packageId);
+   const s = subject(tx, actor); if(!(s.canInspect??s.canEdit)) fail(s.blockedReason??"裝櫃／出貨後不可開箱", "CONFLICT"); const snapshot = await tx.inspection(input.shipmentId), old = (await tx.tasks(input.shipmentId)).find(t => t.packageId === input.packageId);
    if (!snapshot || !snapshot.packageIds.includes(input.packageId) || !old) fail("未授權開箱", "FORBIDDEN"); if (old.revision !== input.expectedTaskRevision) fail("TASK_REVISION_CONFLICT", "CONFLICT"); if (["COMPLETED", "CANCELLED"].includes(old.status)) fail("終態不可重做", "CONFLICT");
    const task = { ...old, beforePhotoRefs: Array.from(new Set([...old.beforePhotoRefs, ...(input.beforePhotoRefs ?? [])])), itemPhotoRefs: Array.from(new Set([...old.itemPhotoRefs, ...(input.itemPhotoRefs ?? [])])), afterPhotoRefs: Array.from(new Set([...old.afterPhotoRefs, ...(input.afterPhotoRefs ?? [])])), findings: input.findings ?? old.findings, actorId: actor.id, revision: old.revision + 1, updatedAt: now().toISOString() };
+   if ([task.beforePhotoRefs, task.itemPhotoRefs, task.afterPhotoRefs].some(refs => refs.length > 30)) fail("每包每階段最多30張照片", "BAD_REQUEST");
    await tx.verifyPhotos([...task.beforePhotoRefs, ...task.itemPhotoRefs, ...task.afterPhotoRefs], input.packageId, s.shipment.warehouseId!);
    if (input.resealed) task.resealedAt = task.updatedAt;
    if (input.action === "START") { if (old.status !== "AUTHORIZED" || !task.beforePhotoRefs.length) fail("開始前需原包開箱前照片"); task.status = "IN_PROGRESS"; }
    if (input.action === "EVIDENCE" && old.status !== "IN_PROGRESS" && old.status !== "PAUSED") fail("尚未開始作業");
-   if (input.action === "STOP") { if (old.status !== "IN_PROGRESS" || !input.reason) fail("异常停止須原因與進行中任務"); task.status = "PAUSED"; task.exceptionReason = input.reason; }
+   if (input.action === "STOP") { if (old.status !== "IN_PROGRESS" || !input.reason) fail("异常停止須原因與進行中任務"); task.status = "PAUSED"; task.exceptionReason = input.reason; task.resolutionReason = null; }
    if (input.action === "RESOLVE") { if (actor.role !== "ADMIN" || old.status !== "PAUSED" || !input.reason || !task.resealedAt || !task.afterPhotoRefs.length) fail("異常須客服管理員具理由與重封證據覆核"); task.resolutionReason = input.reason; task.status = "IN_PROGRESS"; }
    if (input.action === "COMPLETE") { if (old.status !== "IN_PROGRESS" || task.exceptionReason && !task.resolutionReason || !task.beforePhotoRefs.length || !task.itemPhotoRefs.length || !task.afterPhotoRefs.length || !task.resealedAt) fail("缺逐包before/items/after／重封或異常未解，不可完工"); task.status = "COMPLETED"; }
    if (input.action === "CANCEL") { if (old.status !== "AUTHORIZED" || task.beforePhotoRefs.length || task.itemPhotoRefs.length || task.afterPhotoRefs.length || !input.reason) fail("開始／產生證據後不可取消"); task.status = "CANCELLED"; task.resolutionReason = input.reason; }
@@ -100,7 +108,7 @@ export function createWarehouseOperationsService(store: WarehouseOperationsStore
    const old = await tx.quote(input.shipmentId); if ((old?.dto.quoteRevision ?? 0) !== input.expectedQuoteRevision) fail("QUOTE_REVISION_CONFLICT", "CONFLICT");
    const inspection = await tx.inspection(input.shipmentId), tasks = await tx.tasks(input.shipmentId);
    if (inspection && (tasks.length !== inspection.quantity || tasks.some(t => t.status !== "COMPLETED"))) fail("開箱任務尚未逐包完成，不能最終報價");
-   if (inspection) { if (context.additionalServiceItems.some(v => v.id === "warehouse-inspection")) fail("開箱已計入既有快照，需整合者避免雙收"); context.additionalServiceItems.push(inspectionSeaService(inspection)); }
+   if (inspection) { const existing=context.additionalServiceItems.filter(v=>v.id==="warehouse-inspection"); if(existing.length>1||existing.length===1&&existing[0].price!==inspection.totalMoneyCents/100)fail("原開箱收費與授權快照不一致，不重複收費"); if(!existing.length)context.additionalServiceItems.push(inspectionSeaService(inspection)); }
    const settlement = calculateConfirmedSeaSettlement(context, input.packedUnits);
    if (settlement.breakdown.transferBoardWarning && settlement.breakdown.transferBoardFee === null) fail("轉板費未知，不可假定零元產生應付報價");
    const at = now(), quoteRevision = (old?.dto.quoteRevision ?? 0) + 1;

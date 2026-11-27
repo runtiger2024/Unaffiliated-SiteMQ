@@ -13,6 +13,7 @@ import superjson from "superjson";
 import { z } from "zod";
 import * as orm from "drizzle-orm";
 import * as schema from "../drizzle/schema";
+import { ALL_PERMISSIONS } from "../shared/permissions";
 import { describe, expect, it, vi } from "vitest";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 function load(relative: string, imports: Record<string, any>) {
@@ -32,7 +33,7 @@ function fixture() {
     throw Error(`UNMODELED_POLICY_SQL:${q.sql}`);
   }) };
   const database = { select: () => chain, transaction: vi.fn(async (work: (tx: typeof policyTx) => unknown) => work(policyTx)), update: vi.fn(() => ({ set: () => ({ where: async () => undefined }) })) };
-  const db: any = { getDb: vi.fn(async () => state.available ? database : null), getUserById: vi.fn(async () => state.user), getSettingByKey: vi.fn(async () => ({ value: { enableReferral: true, referrerPoints: 100, refereePoints: 50 } })), getReferralRewardSummary: vi.fn(async () => ({ totalRewards: state.rewards.length, totalPoints: 0 })), listReferralRewards: vi.fn(async () => state.rewards), getUsersByIds: vi.fn(async () => []), getUserReferrerInfo: vi.fn(async () => state.user.referrerId ? { id: 9, name: "推薦人", memberNo: "RP009" } : null), getReferredByUser: vi.fn(async () => []), getUserByReferralCode: vi.fn(async () => state.referrer), getUserByOpenId: vi.fn(async () => state.user), upsertUser: vi.fn(async () => { state.registered = true; }), updateUserProfile: vi.fn(async (_id: number, patch: any) => { Object.assign(state.user, patch); }), createReferralReward: forbidden, getOrCreateWallet: forbidden, atomicAddPoints: forbidden, createTransaction: forbidden };
+  const db: any = { getDb: vi.fn(async () => state.available ? database : null), getUserById: vi.fn(async () => state.user), getSettingByKey: vi.fn(async () => ({ value: { enableReferral: true, referrerPoints: 100, refereePoints: 50 } })), getReferralRewardSummary: vi.fn(async () => ({ totalRewards: state.rewards.length, totalPoints: 0 })), listReferralRewards: vi.fn(async () => state.rewards), getUsersByIds: vi.fn(async () => []), getUserReferrerInfo: vi.fn(async () => state.user.referrerId ? { id: 9, name: "推薦人", memberNo: "RP009" } : null), getReferredByUser: vi.fn(async () => []), getUserByReferralCode: vi.fn(async () => state.referrer), getUserByOpenId: vi.fn(async () => state.user), getUserByEmail: vi.fn(async () => state.rows[0]?.[0] ?? null), upsertUser: vi.fn(async () => { state.registered = true; }), updateUserProfile: vi.fn(async (_id: number, patch: any) => { Object.assign(state.user, patch); }), createReferralReward: forbidden, getOrCreateWallet: forbidden, atomicAddPoints: forbidden, createTransaction: forbidden };
   const rate = { checkRateLimit: () => ({ allowed: true }), getClientIp: () => "OFFLINE" };
   const trpc = load("server/_core/trpc.ts", { "@shared/const": { UNAUTHED_ERR_MSG: "登入", NOT_ADMIN_ERR_MSG: "權限" }, "@trpc/server": { initTRPC, TRPCError }, superjson, "./env": { ENV: {} }, "./rateLimiter": rate, "../services/v414OperationRejection": { trustedV414OperationRejection }, "../db": db });
   const common = { zod: { z }, "@trpc/server": { TRPCError }, "../_core/trpc": trpc, "../db": db, "../../drizzle/schema": schema, "drizzle-orm": orm, "../services/referralRewardPoints": rewardMath, "../services/ordinaryReferralPolicy": ordinaryPolicy };
@@ -40,6 +41,21 @@ function fixture() {
   const sdk = { createSessionToken: vi.fn(async () => "OFFLINE_SESSION") };
   const publicImports: Record<string, any> = { ...common, "../services/logisticsTutorial": tutorialServiceForDb(db), "../services/email": {}, "../_core/sdk": { sdk }, "../_core/cookies": { getSessionCookieOptions: () => ({ httpOnly: true }) }, "@shared/const": { COOKIE_NAME: "OFFLINE_COOKIE" }, crypto: {}, bcryptjs: { hash: vi.fn(async () => "OFFLINE_HASH") }, "../_core/rateLimiter": rate, "../_core/env": { ENV: {} }, "../_core/staging": { isStagingMode: false } };
   for (const name of ["appAuth", "appOAuthHandoff", "appleAppAuth", "googleAppAuth", "googleIdentityLogin", "clientFeatureFlags", "homeAnnouncement"]) publicImports[`../services/${name}`] = {};
+  // These unrelated password procedures may register, but must never authenticate
+  // or grant permissions in a referral fixture. Keep the real input schema.
+  const unusedPassword = (name: string) => () => { throw Error(`UNUSED_PASSWORD_MODEL:${name}`); };
+  const passwordSchema = load("server/services/managementPasswordLogin.ts", {
+    zod: { z }, "@trpc/server": { TRPCError },
+    bcryptjs: { compare: unusedPassword("bcrypt.compare") },
+    "../db": { getUserByLoginIdentifier: unusedPassword("getUserByLoginIdentifier"), getUserPermissions: unusedPassword("getUserPermissions") },
+    "../_core/rateLimiter": { checkRateLimit: unusedPassword("checkRateLimit"), getClientIp: unusedPassword("getClientIp") },
+    "../../shared/permissions": { ALL_PERMISSIONS },
+  });
+  publicImports["../services/managementPasswordLogin"] = {
+    managementPasswordInput: passwordSchema.managementPasswordInput,
+    authenticateManagementPassword: unusedPassword("authenticateManagementPassword"),
+    managementLanding: unusedPassword("managementLanding"),
+  };
   const publicRouter = load("server/routers/public.ts", publicImports).publicRouter;
   const ctx: any = { user: { id: 7, role: "user", isActive: true }, req: { headers: {}, protocol: "https" }, res: { cookie: vi.fn() } };
   return { state, db, forbidden, sdk, ctx, caller: referral.createCaller(ctx), anonymous: referral.createCaller({ ...ctx, user: null }), registration: publicRouter.createCaller(ctx) };

@@ -1,9 +1,10 @@
 import { useWACurrent } from "./v402WA/core";
 import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
 import { ShipmentFreshness, PublicReasonSelect } from "./v402WA/ShipmentDisplay";
-import { V411ProofReviewDialog, isShipmentProofTransition, type ShipmentProofRequest } from "./v411ProofReviewDialog";
+import { V411ProofReviewDialog, type ShipmentProofRequest } from "./v411ProofReviewDialog";
 import { ShipmentReasonDialog, type ShipmentReasonAction, type ShipmentCancelResult } from "./v402WA/ShipmentReasonDialog";
 import type { ShipmentPublicReasonCode } from "@shared/shipmentCustomerGuidance";
+import { shipmentLogisticsTargets, canSelectShipmentLogistics, batchShipmentLogisticsTargets, shipmentEditForm, buildShipmentEditPatch, shipmentBusinessError, shipmentLocalError, type ShipmentLogisticsTarget } from "@shared/shipmentStatusEdit";
 import { RecoverableSection } from "@/components/RecoverableSection";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
@@ -41,6 +42,7 @@ function AdminShipmentsContent() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>();
   const [hasProofFilter, setHasProofFilter] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
+  const [editMode, setEditMode] = useState<"logistics" | "price">("logistics");
   const [viewId, setViewId] = useState<number | null>(null);
   const [printId, setPrintId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
@@ -85,19 +87,24 @@ function AdminShipmentsContent() {
   const [editingNote, setEditingNote] = useState(false);
   const [noteValue, setNoteValue] = useState("");
 
+  const logisticsError = (error: unknown) => shipmentBusinessError(error) ?? safeOperationError(error);
+  const refreshShipmentReads = async () => {
+    await Promise.all([utils.admin.shipments.list.invalidate(), utils.admin.shipments.getById.invalidate(), utils.admin.badgeCounts.invalidate()]);
+    if (!waCurrent()) return;
+    await Promise.all([listRead.reload(), detailRead.reload()]);
+  };
   const updateMutation = trpc.admin.shipments.updateStatus.useMutation({
-    onSuccess: () => { if (!waCurrent()) return; toast.success("集運單已更新"); setEditItem(null); utils.admin.shipments.list.invalidate(); utils.admin.shipments.getById.invalidate(); },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
+    onSuccess: async () => { if (!waCurrent()) return; toast.success("集運單已更新"); setEditItem(null); await refreshShipmentReads(); },
+    onError: (e) => { if (waCurrent()) toast.error(logisticsError(e)); },
   });
 
   const saveNoteMutation = trpc.admin.shipments.updateStatus.useMutation({
     onSuccess: () => { if (!waCurrent()) return;
       toast.success("備註已儲存");
       setEditingNote(false);
-      utils.admin.shipments.list.invalidate();
-      utils.admin.shipments.getById.invalidate();
+      void refreshShipmentReads();
     },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
+    onError: (e) => { if (waCurrent()) toast.error(logisticsError(e)); },
   });
 
   const [batchStatusTarget, setBatchStatusTarget] = useState<string>("");
@@ -123,15 +130,11 @@ function AdminShipmentsContent() {
   })();
   const batchSingleStatusMutation = trpc.admin.shipments.updateStatus.useMutation();
 
-  const runBatchStatusUpdate = async (status: "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED") => {
+  const runBatchStatusUpdate = async (status: ShipmentLogisticsTarget) => {
     if (!waCurrent() || listRead.failureKind || listRead.pending || batchStatusRunningRef.current) return;
     const ids = [...selectedIds];
     const total = ids.length;
     if (total === 0) return;
-    if (ids.some(id => isShipmentProofTransition(String(items.find(row => row.id === id)?.status), status))) {
-      toast.error("物流批量更新不會核款；請使用「逐張核對」讀取每張最新憑證並人工確認。");
-      return;
-    }
 
     batchStatusRunningRef.current = true;
     stopBatchUpdateRef.current = false;
@@ -147,19 +150,20 @@ function AdminShipmentsContent() {
       try {
         const snapshot = items.find(row => row.id === id);
         const revision = snapshot?.revision;
-        if (!snapshot || snapshot.completedAt || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw new Error("缺少實際版本或已確認完成，請重新載入後處理。");
+        if (!snapshot || snapshot.completedAt || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1) throw { code: "LOCAL", message: "SHIPMENT_EDIT_STALE" };
+        if (!shipmentLogisticsTargets(snapshot, false).includes(status)) throw { code: "BAD_REQUEST", message: "SHIPMENT_STATUS_TRANSITION_INVALID" };
         await batchSingleStatusMutation.mutateAsync({
           id,
           expectedRevision: revision,
           status,
           publicReasonCode:batchPublicReason||undefined,
-          containerDate: status === "PROCESSING" && batchContainerDate ? batchContainerDate : undefined,
+          containerDate: status === "PROCESSING" && !snapshot.containerDate && batchContainerDate ? batchContainerDate : undefined,
         });
         if (!waCurrent()) return;
         succeeded++;
       } catch (error) {
         if (!waCurrent()) return;
-        failed.push({ id, message: safeOperationError(error) });
+        failed.push({ id, message: logisticsError(error) });
       } finally {
         completed++;
         if (waCurrent()) updateProgress();
@@ -179,10 +183,7 @@ function AdminShipmentsContent() {
       setSelectMode(false);
       setBatchStatusTarget("");
     }
-    await Promise.all([
-      utils.admin.shipments.list.invalidate(),
-      utils.admin.badgeCounts.invalidate(),
-    ]);
+    await refreshShipmentReads();
     if (!waCurrent()) return;
     if (stopped) {
       toast.message(`已停止後續處理：完成 ${completed}/${total} 筆，保留 ${retryIds.length} 筆供後續處理`);
@@ -229,11 +230,13 @@ function AdminShipmentsContent() {
   const total = (data as { data: unknown[]; total: number } | undefined)?.total ?? 0;
 
   const DELETABLE = ["CANCELLED", "RETURNED", "PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"];
-  const deletableItems = items.filter((s: any) => DELETABLE.includes(s.status));
+  const selectableItems = items.filter((s: any) => DELETABLE.includes(s.status) || canSelectShipmentLogistics(s));
+  const batchLogisticsTargets = batchShipmentLogisticsTargets(items.filter(row => selectedIds.includes(row.id)));
+  useEffect(() => { if (batchStatusTarget && !batchLogisticsTargets.includes(batchStatusTarget as ShipmentLogisticsTarget)) setBatchStatusTarget(""); }, [batchStatusTarget, batchLogisticsTargets.join(":" )]);
   const toggleSelect = (id: number) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   const toggleSelectAll = () => {
-    const deletableIds = deletableItems.map((s: any) => s.id);
-    setSelectedIds(prev => prev.length === deletableIds.length ? [] : deletableIds);
+    const selectableIds = selectableItems.map((s: any) => s.id);
+    setSelectedIds(prev => selectableIds.length > 0 && selectableIds.every(id => prev.includes(id)) ? prev.filter(id => !selectableIds.includes(id)) : selectableIds);
   };
   // Select all items on current page (for batch print by status)
   const selectAllCurrentPage = () => {
@@ -304,7 +307,7 @@ function AdminShipmentsContent() {
           {selectMode && (
             <>
               <Button variant="outline" size="sm" onClick={toggleSelectAll}>
-                {selectedIds.length === deletableItems.length && deletableItems.length > 0 ? "取消全選" : "全選可删除"}
+                {selectableItems.length > 0 && selectableItems.every(row => selectedIds.includes(row.id)) ? "取消全選" : "全選可作業"}
               </Button>
               <Button
                 variant="outline" size="sm"
@@ -328,19 +331,15 @@ function AdminShipmentsContent() {
                 <CheckCircle2 className="h-3 w-3 mr-1" />
                 逐張核對 ({selectedIds.filter(id => items.find((s: any) => s.id === id)?.status === "AWAITING_REVIEW").length})
               </Button>
-              {/* Batch Status Update */}
+              {/* Logistics only; payment review and cancellation retain separate guarded entries. */}
               <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs text-muted-foreground">僅合法物流下一站；不核款、不取消；各筆不適用會列出原因</span>
                 <Select value={batchStatusTarget} onValueChange={(v) => { setBatchStatusTarget(v); if (v !== "PROCESSING") setBatchContainerDate(""); }}>
                   <SelectTrigger className="h-8 w-[130px] text-xs border-violet-300 text-violet-700">
                     <SelectValue placeholder="批量更新狀態" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="PENDING">待處理</SelectItem>
-                    <SelectItem value="PROCESSING">已裝櫃</SelectItem>
-                    <SelectItem value="CUSTOMS_INSPECTION">海關查驗</SelectItem>
-                    <SelectItem value="OCEAN_EXPRESS">轉海快包裹</SelectItem>
-                    <SelectItem value="SHIPPED">已出貨</SelectItem>
-                    <SelectItem value="DELIVERED">已送達</SelectItem>
+                    {batchLogisticsTargets.map(status => <SelectItem key={status} value={status}>{STATUS_MAP[status]?.label ?? status}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 <PublicReasonSelect status={batchStatusTarget} value={batchPublicReason} onChange={setBatchPublicReason}/>
@@ -364,7 +363,7 @@ function AdminShipmentsContent() {
                     const count = selectedIds.length;
                     const label = statusLabels[batchStatusTarget];
                     if (confirm(`確定將 ${count} 筆集運單狀態更新為「${label}」？${count >= 10 ? `\n\n此操作包含 ${count} 筆，系統將逐筆發送 LINE 通知並顯示處理進度。` : "系統將發送通知給客戶。"}`)) {
-                      void runBatchStatusUpdate(batchStatusTarget as "PENDING" | "OCEAN_EXPRESS" | "PROCESSING" | "CUSTOMS_INSPECTION" | "SHIPPED" | "DELIVERED");
+                      void runBatchStatusUpdate(batchStatusTarget as ShipmentLogisticsTarget);
                     }
                   }}
                 >
@@ -497,7 +496,7 @@ function AdminShipmentsContent() {
                 <tr key={s.id} className={`border-b hover:bg-muted/50 ${selectedIds.includes(s.id) ? "bg-primary/5" : ""}`}>
                   {selectMode && (
                     <td className="py-3">
-                      {DELETABLE.includes(s.status) && (
+                      {(DELETABLE.includes(s.status) || canSelectShipmentLogistics(s)) && (
                         <Checkbox checked={selectedIds.includes(s.id)} onCheckedChange={() => toggleSelect(s.id)} />
                       )}
                     </td>
@@ -522,17 +521,9 @@ function AdminShipmentsContent() {
                   <td className="py-3 flex gap-1">
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setViewId(s.id)} title="查看詳情"><Eye className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" disabled={!!s.completedAt || !!listRead.failureKind || listRead.pending} onClick={() => {
+                      setEditMode("logistics");
                       setEditItem(s);
-                      setEditForm({
-                        status: s.status, adminNote: s.adminNote ?? "",
-                        totalCost: s.totalCost != null ? String(s.totalCost) : "",
-                        totalWeight: s.totalWeight != null ? String(s.totalWeight) : "",
-                        totalCbm: s.totalCbm != null ? String(s.totalCbm) : "",
-                        trackingNumberTW: s.trackingNumberTW ?? "",
-                        loadingDate: s.loadingDate ? new Date(s.loadingDate).toISOString().split("T")[0] : "",
-                        containerDate: s.containerDate ? new Date(s.containerDate).toISOString().split("T")[0] : "",
-                        feeAdjustNote: "",
-                      });
+                      setEditForm(shipmentEditForm(s));
                     }} title="編輯"><Edit className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setPrintId(s.id)} title="列印/報關"><Printer className="h-4 w-4" /></Button>
                     {s.status === "AWAITING_REVIEW" && (
@@ -575,14 +566,19 @@ function AdminShipmentsContent() {
             <Edit className="h-4 w-4" />更新集運單 - {editItem?.shipmentNo}
           </DialogTitle></DialogHeader>
           <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+            <div className="flex gap-2">
+              <Button type="button" variant={editMode === "logistics" ? "default" : "outline"} onClick={() => { setEditMode("logistics"); setEditForm(shipmentEditForm(editItem)); }}>物流與量測</Button>
+              <Button type="button" variant={editMode === "price" ? "default" : "outline"} disabled={!!readPackingSnapshot(editItem?.breakdownJson)} onClick={() => { setEditMode("price"); setEditForm(shipmentEditForm(editItem)); }}>僅調整費用</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">費用調整與物流分開儲存；已付款或已出貨單仍須通過原金融守衛。未改欄位不會送出。</p>
             {/* Status */}
             <div>
               <Label>狀態</Label>
-              <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
+              <Select disabled={editMode === "price"} value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {Object.entries(STATUS_MAP).filter(([key])=>!['RETURNED','CANCELLED'].includes(key) && !isShipmentProofTransition(editItem?.status, key)).map(([key, { label }]) => (
-                    <SelectItem key={key} value={key}>{label}</SelectItem>
+                  {shipmentLogisticsTargets(editItem).map(key => (
+                    <SelectItem key={key} value={key}>{STATUS_MAP[key]?.label ?? key}{key === editItem?.status ? "（目前）" : ""}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -591,14 +587,14 @@ function AdminShipmentsContent() {
             </div>
             {/* Cost & Weight */}
             <div className="grid grid-cols-3 gap-3">
-              <div><Label>費用 (NT$)</Label><Input disabled={!!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
-              <div><Label>總重 (kg)</Label><Input disabled={!!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
-              <div><Label>總材積 (CBM)</Label><Input disabled={!!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>費用 (NT$)</Label><Input disabled={editMode !== "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCost} onChange={(e) => setEditForm(f => ({ ...f, totalCost: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>總重 (kg)</Label><Input disabled={editMode === "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalWeight} onChange={(e) => setEditForm(f => ({ ...f, totalWeight: e.target.value }))} type="number" placeholder="0" /></div>
+              <div><Label>總材積 (CBM)</Label><Input disabled={editMode === "price" || !!readPackingSnapshot(editItem?.breakdownJson)} value={editForm.totalCbm} onChange={(e) => setEditForm(f => ({ ...f, totalCbm: e.target.value }))} type="number" placeholder="0" /></div>
             </div>
             {/* Tracking & Loading Date */}
             <div className="grid grid-cols-2 gap-3">
-              <div><Label>台灣物流編號</Label><Input value={editForm.trackingNumberTW} onChange={(e) => setEditForm(f => ({ ...f, trackingNumberTW: e.target.value }))} placeholder="如：9876543210" /></div>
-              <div><Label>裝車日期</Label><Input value={editForm.loadingDate} onChange={(e) => setEditForm(f => ({ ...f, loadingDate: e.target.value }))} type="date" /></div>
+              <div><Label>台灣物流編號</Label><Input disabled={editMode === "price"} value={editForm.trackingNumberTW} onChange={(e) => setEditForm(f => ({ ...f, trackingNumberTW: e.target.value }))} placeholder="如：9876543210" /></div>
+              <div><Label>裝車日期</Label><Input disabled={editMode === "price"} value={editForm.loadingDate} onChange={(e) => setEditForm(f => ({ ...f, loadingDate: e.target.value }))} type="date" /></div>
             </div>
             {/* Container Date - only show when status is PROCESSING */}
             {editForm.status === "PROCESSING" && (
@@ -606,11 +602,12 @@ function AdminShipmentsContent() {
                 <Label className="text-violet-700 text-sm font-medium">裝櫃日期 <span className="text-xs text-muted-foreground font-normal">（客戶端將顯示此日期）</span></Label>
                 <Input
                   type="date"
+                  disabled={editMode === "price"}
                   value={editForm.containerDate}
                   onChange={(e) => setEditForm(f => ({ ...f, containerDate: e.target.value }))}
                   className="mt-1 border-violet-300"
                 />
-                <p className="text-xs text-violet-600 mt-1">若不填寫，將自動使用當下時間</p>
+                <p className="text-xs text-violet-600 mt-1">原裝櫃日期未更動即保留；首次轉入已裝櫃且無日期時才記錄操作當下時間。</p>
               </div>
             )}
             {/* Package Summary (read-only) */}
@@ -628,7 +625,7 @@ function AdminShipmentsContent() {
               const originalCost = editItem?.totalCost != null ? parseFloat(String(editItem.totalCost)) : NaN;
               const currentCost = editForm.totalCost !== "" ? parseFloat(editForm.totalCost) : NaN;
               const costChanged = !isNaN(originalCost) && !isNaN(currentCost) && originalCost !== currentCost;
-              return costChanged;
+              return editMode === "price" && costChanged;
             })() && (
               <div className="border border-amber-200 bg-amber-50 rounded-lg p-3 space-y-2">
                 <div className="flex items-center gap-1.5 text-amber-700 text-sm font-medium">
@@ -658,37 +655,18 @@ function AdminShipmentsContent() {
                 </div>
               </div>
             )}
-            <PublicReasonSelect status={editForm.status} value={publicReason} onChange={setPublicReason}/>
+            {editMode === "logistics" && editForm.status !== editItem?.status && <PublicReasonSelect status={editForm.status} value={publicReason} onChange={setPublicReason}/>}
             {/* Admin Note */}
-            <div><Label>管理員備註</Label><Textarea value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
+            <div><Label>管理員備註</Label><Textarea disabled={editMode === "price"} value={editForm.adminNote} onChange={(e) => setEditForm(f => ({ ...f, adminNote: e.target.value }))} rows={3} placeholder="內部備註，客戶看不到..." /></div>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
               <Button onClick={() => {
                 if (!waCurrent() || !editItem) return;
-                if (isShipmentProofTransition(editItem.status, editForm.status)) { toast.error("物流編輯不會核款或退憑證；請關閉編輯後使用專用憑證核對入口。"); return; }
-                const originalCost = editItem?.totalCost != null ? parseFloat(String(editItem.totalCost)) : NaN;
-                const currentCost = editForm.totalCost !== "" ? parseFloat(editForm.totalCost) : NaN;
-                const costChanged = !isNaN(originalCost) && !isNaN(currentCost) && originalCost !== currentCost;
-                if (costChanged && !editForm.feeAdjustNote.trim()) {
-                  toast.error("調整價格時必須填寫調整原因");
-                  return;
-                }
-                if (['RETURNED','CANCELLED'].includes(editForm.status)) { toast.error("請使用原專用退回或取消入口明選公開原因。"); return; }
-                if (editItem.completedAt || !Number.isSafeInteger(editItem.revision) || editItem.revision < 1) { toast.error("缺少實際版本或已確認完成，請重新載入。"); return; }
-                updateMutation.mutate({
-                  id: editItem.id,
-                  expectedRevision: editItem.revision,
-                  status: editForm.status,
-                  publicReasonCode:publicReason||undefined,
-                  adminNote: editForm.adminNote || undefined,
-                  totalCost: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalCost ? parseFloat(editForm.totalCost) : undefined,
-                  totalWeight: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalWeight ? parseFloat(editForm.totalWeight) : undefined,
-                  totalCbm: !readPackingSnapshot(editItem.breakdownJson) && editForm.totalCbm ? parseFloat(editForm.totalCbm) : undefined,
-                  trackingNumberTW: editForm.trackingNumberTW || undefined,
-                  loadingDate: editForm.loadingDate || undefined,
-                  containerDate: editForm.status === "PROCESSING" && editForm.containerDate ? editForm.containerDate : undefined,
-                  feeAdjustNote: editForm.feeAdjustNote || undefined,
-                });
+                try {
+                  const patch = buildShipmentEditPatch(editItem, editForm, editMode, publicReason || undefined);
+                  if (!patch) { toast.message("沒有實際更動，未送出更新。"); return; }
+                  updateMutation.mutate(patch);
+                } catch (error) { toast.error(shipmentLocalError(error)); }
               }} disabled={updateMutation.isPending}>
                 {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
               </Button>
@@ -708,7 +686,7 @@ function AdminShipmentsContent() {
             <div className="space-y-4">
               <ShipmentFreshness row={detail}/>
               <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
-              <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void utils.admin.shipments.getById.invalidate(); void utils.admin.shipments.list.invalidate(); }} />
+              <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void refreshShipmentReads(); }} />
               {/* Basic Info */}
               <div className="border rounded-lg p-3 bg-muted/20">
                 <h4 className="font-semibold text-sm mb-2 flex items-center gap-1.5"><Info className="h-3.5 w-3.5 text-primary" />集運單基本資訊</h4>
@@ -721,7 +699,8 @@ function AdminShipmentsContent() {
                   </div>
                   <div><span className="text-muted-foreground">建立時間：</span>{detail.createdAt ? new Date(detail.createdAt).toLocaleString("zh-TW") : "-"}</div>
                   <div><span className="text-muted-foreground">免責聲明同意時間：</span>{detail.disclaimerAgreedAt ? <span className="text-green-600 font-medium">{new Date(detail.disclaimerAgreedAt).toLocaleString("zh-TW")}</span> : <span className="text-muted-foreground italic">未記錄</span>}</div>
-                  {detail.loadingDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{formatDateShort(detail.loadingDate)}</div>}
+                  {detail.containerDate && <div><span className="text-muted-foreground">裝櫃日期：</span>{formatDateShort(detail.containerDate)}</div>}
+                  {detail.loadingDate && <div><span className="text-muted-foreground">裝車日期：</span>{formatDateShort(detail.loadingDate)}</div>}
                   {detail.carrierType && <div><span className="text-muted-foreground">配送方式：</span>{detail.carrierType}</div>}
                   {detail.paymentMethod && <div><span className="text-muted-foreground">付款方式：</span>{
                     detail.paymentMethod === "TRANSFER" ? "銀行轉帳" :
@@ -1244,7 +1223,7 @@ function AdminShipmentsContent() {
           if (action.batch) { setSelectedIds([]); setSelectMode(false); }
           utils.admin.badgeCounts.invalidate();
         }
-        utils.admin.shipments.list.invalidate();
+        void refreshShipmentReads();
       }} />
     </div>
   );

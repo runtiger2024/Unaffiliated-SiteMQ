@@ -161,6 +161,19 @@ export async function getUserById(id: number) {
   return r[0] ?? null;
 }
 
+// Fail closed on cross-field collisions; never select an arbitrary identity.
+export async function getUserByLoginIdentifier(identifier: string) {
+  const db = await getDb(); if (!db) return null;
+  const normalized = identifier.trim().toLowerCase();
+  const rows = await db.select().from(users).where(or(
+    sql`LOWER(${users.email}) = ${normalized}`,
+    sql`LOWER(${users.memberNo}) = ${normalized}`,
+    sql`LOWER(${users.piggyId}) = ${normalized}`,
+    eq(users.openId, `warehouse:${normalized}`),
+  )).limit(2);
+  return rows.length === 1 ? rows[0] : null;
+}
+
 export async function getUsersByIds(ids: number[]) {
   const uniqueIds = Array.from(new Set(ids.filter((id) => Number.isSafeInteger(id) && id > 0)));
   const db = await getDb();

@@ -12,6 +12,8 @@ import { adminProcedure, router } from "../../_core/trpc";
 import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { sendEmail, buildAdminResetPasswordHtml } from "../../services/email";
+import crypto from "node:crypto";
+import { warehouseAccountInput, provisionWarehouseAccount, requireAccountManager } from "../../services/warehouseAccountProvisioning";
 import {
   listUsers,
   getUserById,
@@ -29,6 +31,7 @@ import {
   getUserByMemberNo,
   searchUserByKeyword,
   exportUserDataAsCsv,
+  getUserPermissions,
 } from "../../db";
 import {
   users,
@@ -42,6 +45,9 @@ import {
 } from "../../../drizzle/schema";
 
 export const usersRouter = router({
+  provisionWarehouseAccount: adminProcedure.input(warehouseAccountInput)
+    .mutation(({ ctx, input }) => provisionWarehouseAccount(ctx.user.id, input)),
+
   list: adminProcedure
     .input(
       z.object({
@@ -85,6 +91,11 @@ export const usersRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const { id, ...data } = input;
+      if (input.role !== undefined) {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "暫時無法確認管理權限" });
+        await requireAccountManager(db, ctx.user.id);
+      }
       await updateUserProfile(id, data as any);
       await createActivityLog({
         action: "UPDATE_USER",
@@ -170,11 +181,17 @@ export const usersRouter = router({
     .mutation(async ({ ctx, input }) => {
       const user = await getUserById(input.id);
       if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
+      const targetPermissions = await getUserPermissions(user.id);
+      if (user.role === "admin" || targetPermissions.length > 0) {
+        const db = await getDb();
+        if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "暫時無法確認管理權限" });
+        await requireAccountManager(db, ctx.user.id);
+      }
       if (!user.email)
         throw new TRPCError({ code: "BAD_REQUEST", message: "此用戶沒有設定 Email，無法發送通知" });
       const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-      const tempPassword = Array.from({ length: 10 }, () =>
-        chars[Math.floor(Math.random() * chars.length)]
+      const tempPassword = Array.from({ length: 16 }, () =>
+        chars[crypto.randomInt(chars.length)]
       ).join("");
       const passwordHash = await bcrypt.hash(tempPassword, 12);
       const db = await getDb();

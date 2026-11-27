@@ -1,4 +1,5 @@
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
+import WarehouseAccountDialog from "@/components/WarehouseAccountDialog";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -164,7 +165,7 @@ function AdminUsersContent() {
   const [resetPasswordItem, setResetPasswordItem] = useState<any>(null);
   const resetPasswordMutation = trpc.admin.users.resetPassword.useMutation({
     onSuccess: (data) => {
-      toast.success(data.emailSent ? "密碼已重設為 8888，通知 Email 已發送" : "密碼已重設為 8888（Email 發送失敗，請手動通知客戶）");
+      toast.success(data.emailSent ? "隨機臨時密碼通知 Email 已發送" : "通知 Email 發送失敗，請確認信件設定後再次重設；系統不顯示臨時密碼");
       setResetPasswordItem(null);
     },
     onError: (e) => toast.error(e.message),
@@ -230,6 +231,7 @@ function AdminUsersContent() {
       </div>
 
       <div className="flex flex-wrap gap-3 items-center">
+        <WarehouseAccountDialog />
         <div className="relative flex-1 min-w-[200px] max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input className="pl-9" placeholder="搜尋用戶名、Email 或會員編號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
@@ -392,7 +394,7 @@ function AdminUsersContent() {
               <div><Label>電話</Label><Input value={editForm.phone} onChange={(e) => setEditForm(f => ({ ...f, phone: e.target.value }))} /></div>
               <div>
                 <Label>系統角色</Label>
-                {editItem?.loginMethod === "warehouse_password" || String(editItem?.openId ?? "").startsWith("warehouse:") ? <><div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">用戶／倉庫人員</div><p className="text-xs text-muted-foreground mt-1">此帳號僅具倉庫掃碼、查詢與包裹作業的最小權限；如需變更職務，請先停用或另建帳號。</p></> : <><Select value={editForm.role} onValueChange={(v) => setEditForm(f => ({ ...f, role: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="user">用戶</SelectItem><SelectItem value="admin">管理員</SelectItem></SelectContent></Select><p className="text-xs text-muted-foreground mt-1">設為「管理員」後，可在「管理角色」分頁指派具體權限</p></>}
+                {editItem?.loginMethod === "warehouse_password" || String(editItem?.openId ?? "").startsWith("warehouse:") ? <><div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">用戶／倉庫人員</div><p className="text-xs text-muted-foreground mt-1">請指派工作所需職務與倉庫範圍，不需另外建立身份。</p></> : <><Select value={editForm.role} onValueChange={(v) => setEditForm(f => ({ ...f, role: v }))}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="user">用戶</SelectItem><SelectItem value="admin">管理員</SelectItem></SelectContent></Select><p className="text-xs text-muted-foreground mt-1">完整管理員具有全域存取；倉庫人員請保留「用戶」並指派職務及倉庫範圍</p></>}
               </div>
               <div className="flex items-center justify-between">
                 <Label>帳號啟用</Label>
@@ -405,7 +407,7 @@ function AdminUsersContent() {
                     id: editItem.id,
                     name: editForm.name || undefined,
                     phone: editForm.phone || undefined,
-                    role: editForm.role as "user" | "admin",
+                    role: editForm.role !== editItem.role ? editForm.role as "user" | "admin" : undefined,
                     level: editForm.level || undefined,
                     isActive: editForm.isActive,
                   });
@@ -476,15 +478,8 @@ function AdminUsersContent() {
 
             {/* Admin Roles Tab */}
             <TabsContent value="roles" className="space-y-4">
-              {editItem?.role !== "admin" ? (
-                <div className="text-center py-8 text-muted-foreground">
-                  <ShieldCheck className="h-10 w-10 mx-auto mb-3 opacity-30" />
-                  <p>此用戶不是管理員，無法指派管理角色。</p>
-                  <p className="text-xs mt-1">請先在「基本資料」分頁將角色設為「管理員」。</p>
-                </div>
-              ) : (
-                <UserRoleAssignment userId={editItem.id} />
-              )}
+              <p className="text-xs text-muted-foreground">倉庫職務可指派給一般會員身份；僅勾選工作所需模組及倉庫範圍。</p>
+              <UserRoleAssignment userId={editItem.id} />
             </TabsContent>
           </Tabs>
         </DialogContent>
@@ -569,12 +564,11 @@ function AdminUsersContent() {
               <p className="text-amber-600 text-xs mt-1">{resetPasswordItem?.email}</p>
             </div>
             <div className="text-sm space-y-2">
-              <p>將把此用戶的密碼重設為臨時密碼：</p>
-              <p className="text-center text-2xl font-mono font-bold bg-muted rounded-lg py-3">8888</p>
+              <p>系統將產生不可預測的隨機臨時密碼，不使用固定預設密碼，也不在此顯示。</p>
               {resetPasswordItem?.email ? (
                 <p className="text-xs text-muted-foreground">系統將自動發送 Email 通知客戶，提醒其盡快修改密碼。</p>
               ) : (
-                <p className="text-xs text-red-600">⚠️ 此用戶沒有設定 Email，請手動通知客戶新密碼。</p>
+                <p className="text-xs text-red-600">此用戶沒有 Email，請由完整管理員使用「新增／沿用倉庫帳號」設定密碼。</p>
               )}
             </div>
           </div>

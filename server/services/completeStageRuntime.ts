@@ -8,7 +8,6 @@ import { createAgentRewardsRouter, createDefaultAgentRewardsRouter } from '../ro
 import { createDefaultInviteCampaignRouter } from '../routers/inviteCampaign';
 import { createAgentRewardsService } from './agentRewards';
 import { createPostgresAgentRewardsStore } from './agentRewardsStore';
-import { createDefaultWarehouseQuoteLineDispatcher } from './warehouseQuoteNotifications';
 import type { PrivateVerificationDependencies } from './privateVerification';
 import type { CleanupSchedulerConfiguration } from './privateVerificationCleanup';
 import type { IdentityProviderConfiguration } from './privateVerificationIdentityProvider';
@@ -54,7 +53,8 @@ export interface CompleteStageRuntimeConfiguration {
 }
 export function createCompleteStageRuntime(configuration:CompleteStageRuntimeConfiguration={}) {
   if(configuration.cleanup?.bearerSecret&&configuration.lineSchedule?.bearerSecret===configuration.cleanup.bearerSecret)throw new TRPCError({code:'PRECONDITION_FAILED',message:'排程需各自獨立授權'});
-  const dispatchWarehouseQuoteNotifications=createDefaultWarehouseQuoteLineDispatcher(database);
+  // Warehouse quote producer now uses the original notification_outbox. No second queue/schema/cron.
+  const dispatchWarehouseQuoteNotifications=async (_limit=25)=>({claimed:0,sent:0,retrying:0,skipped:0,unknown:0,blocked:0,recoveredUnknown:0});
   const lineOutbox=createLineOutboxScheduledOperations({gate:createPostgresLineRunGate(database),dispatchNotificationOutbox:createDefaultScheduledLineNotificationDispatcher(database),dispatchWarehouseQuoteNotifications},configuration.lineSchedule);
   const options={cleanup:configuration.cleanup,identityProvider:configuration.identityProvider,manualIdentity:configuration.manualIdentity};
   if(configuration.cloudinary&&configuration.privacy?.objects)throw new TRPCError({code:'PRECONDITION_FAILED',message:'私密儲存provider不可同時指定兩個來源'});
@@ -74,7 +74,7 @@ export function createCompleteStageRuntime(configuration:CompleteStageRuntimeCon
   return {lineOutbox,privateRuntime,rewardsService,campaignIdentity,protection,objects:privateRuntime.objects,sourceProofProvider:privateRuntime.sourceProofProvider,cleanup:privateRuntime.cleanup,dispatchWarehouseQuoteNotifications,routers:{
     privateVerification:privateRuntime.router,
     privateIdentitySource:privateRuntime.identitySourceRouter,
-    warehouseOperations:createDefaultWarehouseOperationsRouter(privateRuntime.objects,privateRuntime.photoCleanup),
+    warehouseOperations:createDefaultWarehouseOperationsRouter(),
     transportProtectionCandidate:protection.candidateRouter,
     transportProtectionOperations:protection.operationsRouter,
     agentSubscriptions:createAgentSubscriptionsRouter(createAgentSubscriptionService(createPostgresAgentSubscriptionStore(database)),rewardsService),

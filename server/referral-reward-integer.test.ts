@@ -19,6 +19,7 @@ import * as completionInput from "../shared/shipmentCompletion";
 import * as proofInput from "../shared/paymentProof";
 import * as publicReasons from "../shared/shipmentCustomerGuidance";
 import * as freshnessInput from "../shared/shipmentFreshness";
+import { shipmentBusinessError, shipmentDateInput } from "../shared/shipmentStatusEdit";
 
 const root = resolve(import.meta.dirname, "..");
 /** Execute complete current route source, not a copied handler or regex.
@@ -123,6 +124,7 @@ function fixture(value?: unknown) {
     "../../services/shipmentPaymentProof": {}, "../../services/paymentProofReceipt": {}, "../../services/shipmentProofApproval": {},
     "../../services/adminShipmentWaiting": {}, "../../../shared/shipmentCustomerGuidance": publicReasons,
     "../../services/v414ShipmentPriceAdjustment": {}, "../../services/referralRewardPoints": rewardMath,
+    "../../../shared/shipmentStatusEdit": { shipmentBusinessError, shipmentDateInput },
   }).shipmentsRouter;
   const ctx: any = { user: { id: 7, role: "user", email: "offline@example.test" }, req: { headers: {} }, res: {} };
   return {

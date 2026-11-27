@@ -31,6 +31,7 @@ import { ZodError } from "zod";
 import { registerAgentSubscriptionAppRoutes } from "./routers/agentSubscriptionsApp";
 import { registerCompleteStageAppRoutes } from "./routers/completeStageApp";
 import { appRouter } from "./routers";
+import { publicRouter } from "./routers/public";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -99,6 +100,15 @@ async function resolveUser(req: any) {
     return user && user.isActive ? user : null;
   } catch { return null; }
 }
+
+// Public native credentials entry; same users identity and existing App refresh family.
+appApiRouter.post("/api/auth/native/login", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store, private");
+  try {
+    const caller = publicRouter.createCaller({ user: null, req, res });
+    return ok(res, await caller.memberPasswordLogin(req.body));
+  } catch (error) { return callerError(res, error, "登入結果暂時無法確認，請勿重複送出"); }
+});
 
 appApiRouter.use("/api/v1", async (req, res, next) => {
   const user = await resolveUser(req);

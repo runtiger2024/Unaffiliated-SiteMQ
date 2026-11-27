@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, existsSync, readFileSync } from 'node:fs';
+import { accessSync, constants, mkdirSync, mkdtempSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { createPostgresAgentSubscriptionStore } from './services/agentSubscriptionStore';
@@ -12,15 +14,25 @@ import { enqueueAgentSubscriptionApprovalNotification, enqueueAgentSubscriptionM
 import { sql } from 'drizzle-orm';
 
 const noDispatch = { claimed: 0, sent: 0, retrying: 0, skipped: 0, unknown: 0, blocked: 0, recoveredUnknown: 0 };
-// Literal local Unix socket, no DATABASE_URL/env secrets/providers. This suite is
-// NOT skipped: it starts/stops the parent-approved, already-installed PG17 tools.
-const root = '/home/ubuntu/reports/starboss-batch01-20261127-0859/tests/line-pg17';
-const tools = '/home/ubuntu/reports/piggy-star-boss-20261126-1614/activation/pg17-tools';
-const env = { ...process.env, LD_LIBRARY_PATH: `${tools}/lib` };
-const pg = (command: string, args: string[]) => execFileSync(`${tools}/bin/${command}`, args, { env, encoding: 'utf8' });
-let started = false;
+// Explicit already-installed local binaries; every run owns a fresh socket-only
+// cluster. No old report paths, DATABASE_URL, inherited PG credentials or skip.
+let root = '', tools = '', cleaned = false;
+const env = { PATH: '/usr/bin:/bin', LANG: 'C.UTF-8' };
+const pg = (command: string, args: string[]) => execFileSync(join(tools, command), args, { env, encoding: 'utf8', timeout: 30000 });
 let pool: Pool;
 let db: ReturnType<typeof drizzle>;
+async function cleanup() {
+  if (cleaned) return; cleaned = true;
+  try { if (pool) await pool.end(); } finally {
+    if (root) {
+      try {
+        if (existsSync(`${root}/data/postmaster.pid`)) { pg('pg_ctl', ['-D', `${root}/data`, '-m', 'fast', '-w', 'stop']); console.log('LINE_PG17_STOPPED'); }
+      } finally { if (existsSync(`${root}/postgres.log`)) console.log('LINE_PG17_SERVER_LOG\n' + readFileSync(`${root}/postgres.log`, 'utf8')); }
+      if (existsSync(`${root}/data/postmaster.pid`)) throw Error('OWNED_LINE_PG17_STILL_RUNNING_NO_DELETE');
+      rmSync(root, { recursive: true, force: true }); console.log('LINE_PG17_CLEANED', root);
+    }
+  }
+}
 const member = { id: 7, role: 'MEMBER' as const }, admin = { id: 20, role: 'ADMIN' as const };
 const create = { operationKey: 'synthetic-line-purchase-01', expectedRevision: 1, planCode: 'YEARLY' as const, expectedMoneyCents: 360000, acceptedTermsVersion: 'synthetic-v1' };
 const proof = { operationKey: 'synthetic-line-proof-01', purchaseId: 1, expectedRevision: 0, proofRef: { kind: 'PAYMENT_IMAGE' as const, url: 'https://res.cloudinary.com/synthetic/image/upload/proof.jpg' } };
@@ -69,11 +81,16 @@ function harness() {
 async function ready(h: ReturnType<typeof harness>) { await h.service.createPurchase(member, create); await h.service.submitProof(member, proof); h.request.mockClear(); h.dispatch.mockClear(); h.bodies.length = 0; h.headers.length = 0; h.committedObservations.length = 0; }
 
 beforeAll(async () => {
-  mkdirSync(`${root}/socket`, { recursive: true });
+  tools = process.env.PIGGY_LOCAL_PG17_BIN ?? '';
+  if (!isAbsolute(tools) || process.env.DATABASE_URL) throw Error('PIGGY_LOCAL_PG17_BIN_ABSOLUTE_LOCAL_BINARY_DIRECTORY_REQUIRED_NO_DATABASE_URL');
+  for (const command of ['initdb', 'pg_ctl', 'postgres']) { const file = join(tools, command); if (!statSync(file).isFile()) throw Error('LOCAL_PG17_REGULAR_BINARY_REQUIRED'); accessSync(file, constants.X_OK); }
+  if (!/^postgres \(PostgreSQL\) 17\./.test(pg('postgres', ['--version']))) throw Error('LOCAL_PG17_VERSION_REQUIRED');
+  root = mkdtempSync(join(tmpdir(), 'piggy-line-pg17-'));
   try {
-    if (!existsSync(`${root}/data/PG_VERSION`)) pg('initdb', ['-D', `${root}/data`, '-U', 'ubuntu', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
-    pg('pg_ctl', ['-D', `${root}/data`, '-l', `${root}/postgres.log`, '-o', `-k ${root}/socket -p 55443 -c listen_addresses=''`, '-w', 'start']); started = true;
-    pool = new Pool({ host: `${root}/socket`, port: 55443, user: 'ubuntu', database: 'postgres', max: 5 });
+    mkdirSync(`${root}/socket`, { mode: 0o700 });
+    pg('initdb', ['-D', `${root}/data`, '-U', 'ubuntu', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
+    pg('pg_ctl', ['-D', `${root}/data`, '-l', `${root}/postgres.log`, '-o', `-k ${root}/socket -p 55443 -c listen_addresses=''`, '-w', 'start']);
+    pool = new Pool({ host: `${root}/socket`, port: 55443, user: 'ubuntu', database: 'postgres', max: 5, connectionTimeoutMillis: 2000 });
     const version = (await pool.query('SHOW server_version')).rows[0].server_version; expect(version).toMatch(/^17\./);
     expect((await pool.query('SHOW listen_addresses')).rows[0].listen_addresses).toBe('');
     await pool.query('DROP SCHEMA IF EXISTS line_synthetic CASCADE; CREATE SCHEMA line_synthetic');
@@ -82,14 +99,13 @@ beforeAll(async () => {
     db = drizzle(pool);
     await pool.query(ddl);
     await pool.query(readFileSync(new URL('../drizzle/0024_aromatic_scourge.sql', import.meta.url), 'utf8'));
-    console.log('LINE_PG17_ISOLATION', JSON.stringify({ version, transport: 'Unix socket only', listenAddresses: '', realLineRequests: 0 }));
+    console.log('LINE_PG17_ISOLATION', JSON.stringify({ root, binaryDirectory: tools, version, transport: 'Unix socket only', listenAddresses: '', realLineRequests: 0 }));
   } catch (error) {
-    if (pool) await pool.end();
-    if (started) { pg('pg_ctl', ['-D', `${root}/data`, '-m', 'fast', '-w', 'stop']); started = false; }
+    try { await cleanup(); } catch (cleanupError) { console.error('LINE_PG17_CLEANUP_FAILED', cleanupError); }
     throw error;
   }
 }, 30000);
-afterAll(async () => { try { if (pool) await pool.end(); } finally { if (started) { pg('pg_ctl', ['-D', `${root}/data`, '-m', 'fast', '-w', 'stop']); started = false; console.log('LINE_PG17_STOPPED'); } } });
+afterAll(async () => { await cleanup(); }, 30000);
 beforeEach(async () => {
   await pool.query('TRUNCATE users,system_settings,line_push_templates,notifications,line_push_logs,notification_outbox,agent_subscription_schema,agent_subscription_purchases,agent_subscription_events,agent_subscription_periods,agent_subscription_receipts RESTART IDENTITY');
   await pool.query(`INSERT INTO users VALUES(7,'user',true,'synthetic_customer_7','{}','SYNTHETIC7'),(20,'admin',true,'synthetic_admin_20','{}','SYNTHETIC20'),(21,'admin',true,'synthetic_admin_21','{}','SYNTHETIC21'),(22,'admin',true,'synthetic_admin_optout','{"line":false}','SYNTHETIC22'),(23,'admin',true,NULL,'{}','SYNTHETIC23'); INSERT INTO agent_subscription_schema VALUES(1,1)`);

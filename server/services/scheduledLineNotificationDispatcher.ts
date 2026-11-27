@@ -9,7 +9,7 @@ export interface ScheduledLineJob {
   message: string; actionUrl: string | null; attempts: number; createdAt: Date; lockedAt: string;
 }
 /** Request path may claim only newly produced subscription notification IDs. */
-export interface ScheduledLineScope { notificationIds: number[] }
+export interface ScheduledLineScope { notificationIds: number[]; warehouseQuotes?: true }
 function validateScope(scope?: ScheduledLineScope) {
   if (scope && (!Array.isArray(scope.notificationIds) || scope.notificationIds.length < 1 || scope.notificationIds.length > 25 ||
       scope.notificationIds.some(id => !Number.isSafeInteger(id) || id < 1 || id > 2147483647) || new Set(scope.notificationIds).size !== scope.notificationIds.length)) throw Error('SCHEDULED_LINE_SCOPE_INVALID');
@@ -54,13 +54,13 @@ export function createScheduledLineNotificationDispatcher(dependencies: {
   return async (limit = 25, inputScope?: ScheduledLineScope) => {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('SCHEDULED_LINE_BATCH_INVALID');
     validateScope(inputScope);
-    const scope = inputScope ? { notificationIds: [...inputScope.notificationIds] } : undefined;
+    const scope = inputScope ? { notificationIds: [...inputScope.notificationIds], warehouseQuotes:inputScope.warehouseQuotes } : undefined;
     const remaining = scope ? new Set(scope.notificationIds) : null;
     const result = { claimed: 0, sent: 0, retrying: 0, skipped: 0, unknown: 0, blocked: 0, recoveredUnknown: scope ? 0 : await dependencies.store.recoverUnknown() };
     for (let n = 0; n < (scope ? Math.min(limit, scope.notificationIds.length) : limit); n++) {
       if (remaining?.size === 0) break;
-      const job = await dependencies.store.claim(remaining ? { notificationIds: Array.from(remaining) } : undefined); if (!job) break; result.claimed++;
-      if (remaining && (!remaining.delete(job.notificationId) || !AGENT_SUBSCRIPTION_LINE_EVENTS.has(job.event))) throw Error('SCHEDULED_LINE_SCOPE_MISMATCH');
+      const job = await dependencies.store.claim(remaining ? { notificationIds: Array.from(remaining),warehouseQuotes:scope?.warehouseQuotes } : undefined); if (!job) break; result.claimed++;
+      if (remaining && (!remaining.delete(job.notificationId) || !(scope?.warehouseQuotes ? job.event==='fee_adjusted' && /^\/dashboard\/sea-express-quote\?shipmentId=[1-9]\d*$/.test(job.actionUrl??'') : AGENT_SUBSCRIPTION_LINE_EVENTS.has(job.event)))) throw Error('SCHEDULED_LINE_SCOPE_MISMATCH');
       try {
         const managerEvent = AGENT_SUBSCRIPTION_MANAGER_LINE_EVENTS.has(job.event);
         const subscriptionEvent = AGENT_SUBSCRIPTION_LINE_EVENTS.has(job.event);
@@ -108,7 +108,7 @@ export function createPostgresScheduledLineStore(database: () => Promise<NodePgD
     async recoverUnknown() { const d = await db(); const rows = (await d.execute(sql`UPDATE notification_outbox SET status='UNKNOWN',"lockedAt"=NULL,"lastError"='LEASE_EXPIRED_ACCEPTANCE_UNKNOWN_NO_RESEND',"updatedAt"=now() WHERE status='SENDING' AND "lockedAt"<=now()-interval '5 minutes' RETURNING id`)).rows; return rows.length; },
     async claim(scope) {
       validateScope(scope);
-      const scoped = scope ? sql`AND "notificationId" IN (${sql.join(scope.notificationIds.map(id => sql`${id}`), sql`, `)}) AND event IN (${sql.join(Array.from(AGENT_SUBSCRIPTION_LINE_EVENTS).map(event => sql`${event}`), sql`, `)})` : sql``;
+      const scoped = scope ? sql`AND "notificationId" IN (${sql.join(scope.notificationIds.map(id => sql`${id}`), sql`, `)}) AND event IN (${sql.join((scope.warehouseQuotes ? ["fee_adjusted"] : Array.from(AGENT_SUBSCRIPTION_LINE_EVENTS)).map(event => sql`${event}`), sql`, `)})` : sql``;
       const d = await db(); return d.transaction(async tx => {
         const r = (await tx.execute(sql`SELECT * FROM notification_outbox WHERE status IN('PENDING','RETRY') AND "availableAt"<=now() ${scoped} ORDER BY "availableAt",id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
         if (!r) return null;
@@ -119,7 +119,12 @@ export function createPostgresScheduledLineStore(database: () => Promise<NodePgD
       });
     },
     async recipient(ownerId) { const d = await db(); const r = (await d.execute(sql`SELECT u."isActive",u."lineUserId",u."notificationPrefs",${activeAgentNotificationManagerPredicate} AS manager FROM users u WHERE u.id=${ownerId}`)).rows[0]; if (!r) return null; const prefs = typeof r.notificationPrefs === 'string' ? JSON.parse(r.notificationPrefs) : r.notificationPrefs; return { active: r.isActive === true, lineUserId: r.lineUserId ? String(r.lineUserId) : null, lineEnabled: (prefs as { line?: boolean } | null)?.line !== false, manager: r.manager === true }; },
-    async stillCurrent(job) { const d = await db(); return (await d.execute(sql`SELECT id FROM notification_outbox WHERE id=${job.id} AND status='SENDING' AND attempts=${job.attempts} AND "lockedAt"=${job.lockedAt}::timestamp`)).rows.length === 1; },
+    async stillCurrent(job) { const d = await db(); const leased=(await d.execute(sql`SELECT id FROM notification_outbox WHERE id=${job.id} AND status='SENDING' AND attempts=${job.attempts} AND "lockedAt"=${job.lockedAt}::timestamp`)).rows.length===1; if(!leased)return false;
+      const match=job.event==='fee_adjusted'?/^\/dashboard\/sea-express-quote\?shipmentId=([1-9]\d*)$/.exec(job.actionUrl??''):null;
+      if(!match)return true;
+      const table=(await d.execute(sql`SELECT to_regclass('public.warehouse_operations') AS ready`)).rows[0]?.ready;if(!table)return false;
+      return (await d.execute(sql`SELECT q.key FROM public.warehouse_operations q JOIN public.shipments s ON s.id=q.shipment_id JOIN public.notifications n ON n.id=${job.notificationId} AND n."userId"=q.owner_id WHERE q.kind='QUOTE' AND q.shipment_id=${Number(match[1])} AND q.owner_id=${job.ownerId} AND q.dto->'dto'->>'state'='AWAITING_ACCEPTANCE' AND (q.dto->'dto'->>'expiresAt')::timestamptz>now() AND (q.dto->'dto'->>'shipmentRevision')::integer=s.revision AND n.message=${job.message} AND n.message=('海快報價第'||(q.dto->'dto'->>'quoteRevision')||'版已備妥，請登入核對規格與費用並明示接受；通知不是已讀／已同意。') AND NOT EXISTS(SELECT 1 FROM public.warehouse_operations newer WHERE newer.kind='QUOTE' AND newer.shipment_id=q.shipment_id AND (newer.dto->'dto'->>'quoteRevision')::integer>(q.dto->'dto'->>'quoteRevision')::integer)`)).rows.length===1;
+    },
     async finish(job, status, reason, delaySeconds = 0) {
       if (!['SENT', 'RETRY', 'SKIPPED', 'UNKNOWN'].includes(status) || !Number.isSafeInteger(delaySeconds) || delaySeconds < 0 || delaySeconds > 1800) throw Error('LINE_FINISH_INPUT_INVALID');
       const d = await db(); const rows = (await d.execute(sql`UPDATE notification_outbox SET status=${status},"lastError"=${reason.slice(0, 1000)},"availableAt"=now()+${delaySeconds}*interval '1 second',"lockedAt"=NULL,"sentAt"=CASE WHEN ${status}='SENT' THEN now() ELSE "sentAt" END,"updatedAt"=now() WHERE id=${job.id} AND status='SENDING' AND attempts=${job.attempts} AND "lockedAt"=${job.lockedAt}::timestamp RETURNING id`)).rows;

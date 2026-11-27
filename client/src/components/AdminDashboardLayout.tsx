@@ -73,6 +73,7 @@ import { ChevronDown } from "lucide-react";
 import { ADMIN_MENU_GROUPS, adminSidebarKey } from "@/lib/adminSidebarMemory";
 import { useAdminSidebarMemory } from "@/hooks/useAdminSidebarMemory";
 import { AgentPendingBadge } from "@/components/agentSubscription/PendingBadge";
+import ManagementPasswordLogin from "./ManagementPasswordLogin";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
@@ -130,6 +131,7 @@ export default function AdminDashboardLayout({
         <div className="relative flex w-full max-w-md flex-col items-center gap-6 rounded-[28px] border border-primary/10 bg-background/95 p-8 shadow-[0_20px_54px_rgba(32,62,170,0.12)] backdrop-blur">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><ShieldCheck className="h-7 w-7 text-primary" /></div>
           <div className="text-center"><p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · ADMIN</p><h1 className="mt-2 text-2xl font-black">請先登入管理後台</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">登入後將依帳號職務顯示可操作的管理模組。</p></div>
+          <ManagementPasswordLogin />
           <Button
             onClick={() => {
               window.location.href = "/?showLogin=1";
@@ -137,7 +139,7 @@ export default function AdminDashboardLayout({
             size="lg"
             className="w-full rounded-xl py-6 font-bold shadow-lg shadow-primary/20"
           >
-            登入
+            其他會員／LINE 登入方式
           </Button>
         </div>
       </div>
@@ -200,7 +202,9 @@ function AdminDashboardContent({
     if (!permissions || permissions.length === 0) return [];
     // Role-based: show only permitted items
     return menuItems.filter(item =>
-      (strictAdminPaths.has(item.path) ? user?.role === "admin" : hasPermission(permissions, item.perm as PermissionModule)) &&
+      (strictAdminPaths.has(item.path) ? user?.role === "admin" :
+        item.path === "/admin/warehouse-operations" ? hasPermission(permissions, "warehouse_scan") || hasPermission(permissions, "shipments") :
+        hasPermission(permissions, item.perm as PermissionModule)) &&
       (item.path !== '/admin/furniture' || furnitureEnabled)
     );
   }, [permissions, permLoading, furnitureEnabled, user?.role]);

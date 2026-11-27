@@ -219,7 +219,7 @@ describe("emailPasswordLogin rate limit error message", () => {
     // Preserve the original absent-email branch, additionally reach the safety
     // contract named by this case with a valid, public synthetic bcrypt vector.
     const email = "v51-password-fixture@example.test";
-    const row = { id: 999, openId: "email:v51-fixture", email, loginMethod: "email", passwordHash: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy" };
+    const row = { id: 999, openId: "email:v51-fixture", email, loginMethod: "email", isActive: true, passwordHash: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy" };
     for (let attempt = 1; attempt <= 6; attempt++) {
       planRead({ table: users, fields: null, condition: sql`LOWER(${users.email}) = ${email}`, limit: 1, rows: [row] });
       const result = caller.public.emailPasswordLogin({ email, password: "wrongpassword" });
