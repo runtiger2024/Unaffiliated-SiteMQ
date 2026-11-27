@@ -41,3 +41,22 @@ describe("UI wiring regression contracts", () => {
   it("single update uses tested minimal payload builder", () => { expect(source).toContain("buildShipmentEditPatch(editItem, editForm, editMode"); expect(source).not.toContain("totalCost: !readPackingSnapshot(editItem.breakdownJson)"); });
   it("batch per-row failures use explicit safe logistics mapping", () => expect(source).toContain("failed.push({ id, message: logisticsError(error) });"));
 });
+
+describe("2026-11-27 exact original precondition allowlist", () => {
+  const messages = [
+    "尚未取得原核款證據，請回集運單核款流程確認",
+    "原箱或包裹資料不完整，請先核對，不會自動補箱",
+  ];
+  it.each(messages)("retains only the exact supported PRECONDITION_FAILED message: %s", message => {
+    expect(shipmentBusinessError({ data: { code: "PRECONDITION_FAILED" }, message })).toBe(message);
+    expect(shipmentBusinessError({ code: "PRECONDITION_FAILED", message })).toBe(message);
+    for (const code of ["CONFLICT", "BAD_REQUEST", "INTERNAL_SERVER_ERROR"]) {
+      expect(shipmentBusinessError({ data: { code }, message })).toBeNull();
+    }
+    for (const unsafe of [`${message} SQL select * from shipments password=secret`, `postgresql://user:password@host/db ${message}`, `${message}\nstack:secret`]) {
+      expect(shipmentBusinessError({ data: { code: "PRECONDITION_FAILED" }, message: unsafe })).toBeNull();
+    }
+    expect(shipmentBusinessError({ data: { code: "PRECONDITION_FAILED" }, cause: { message } })).toBeNull();
+    expect(shipmentBusinessError(new Error(message))).toBeNull();
+  });
+});

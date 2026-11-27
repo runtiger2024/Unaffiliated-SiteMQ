@@ -201,9 +201,11 @@ export const shipmentsRouter = router({
       }
       if (!feeChanged) delete updateData.feeAdjustNote;
       if (loadingDate && loadingDate !== shipmentDateInput(shipmentBefore.loadingDate)) updateData.loadingDate = new Date(loadingDate);
-      if ((input.status ?? shipmentBefore.status) === "PROCESSING") {
-        if (containerDate && containerDate !== shipmentDateInput(shipmentBefore.containerDate)) updateData.containerDate = new Date(containerDate);
-        else if (input.status === "PROCESSING" && shipmentBefore.status !== "PROCESSING" && !shipmentBefore.containerDate) updateData.containerDate = new Date();
+      if (containerDate && containerDate !== shipmentDateInput(shipmentBefore.containerDate)) {
+        if (!["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(input.status ?? shipmentBefore.status)) throw new TRPCError({code:"PRECONDITION_FAILED",message:"核款與物流編輯請分開操作，並重新讀取憑證輪次"});
+        updateData.containerDate = new Date(containerDate);
+      } else if (input.status === "PROCESSING" && shipmentBefore.status !== "PROCESSING" && !shipmentBefore.containerDate) {
+        updateData.containerDate = new Date();
       }
       // Minimal clients omit unchanged status. Explicit logistics-date edits
       // still take the existing lifecycle/payment lock, not a financial bypass.

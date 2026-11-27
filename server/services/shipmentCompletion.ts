@@ -33,7 +33,7 @@ export function hasFullManualShipmentPayment(row: Pick<Shipment, "id" | "userId"
     if (row.paymentMethod !== "TRANSFER") return false;
     const due = cents(row.totalCost) + cents(row.paymentSurcharge ?? "0");
     if (due <= BigInt(0)) return false; // No manufactured zero-charge/manual historical approval.
-    const accepted = paid.filter(p => p.relatedType === "shipment" && p.relatedId === row.id && p.userId === row.userId && p.paymentMethod === "transfer" && p.status === "paid" && p.paymentDate && !p.refundAmount);
+    const accepted = paid.filter(p => p.relatedType === "shipment" && p.relatedId === row.id && p.userId === row.userId && p.paymentMethod === "transfer" && p.status === "paid" && p.paymentDate && cents(p.refundAmount ?? "0") === BigInt(0));
     if (!accepted.length) return false;
     let total = BigInt(0);
     for (const p of accepted) {

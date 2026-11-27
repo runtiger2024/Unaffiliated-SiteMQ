@@ -1,6 +1,6 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
-import { users, adminRoles, adminRoleAssignments, warehouses, packages, packageBoxes, shipmentBoxes, shipments, activityLogs, type Shipment } from "../../drizzle/schema";
+import { users, adminRoles, adminRoleAssignments, warehouses, packages, packageBoxes, shipmentBoxes, shipmentStatusEvents, shipments, activityLogs, type Shipment } from "../../drizzle/schema";
 import { withTransaction } from "../db";
 import { escapeLiteralLike } from "../../shared/packageSupplement";
 import { pickingSubjectInput, pickingReceiptInput, pickingWriteInput, warehousePackageSearchInput, type PickingTask, type PickingWriteInput, type PickingReceipt } from "../../shared/warehouseCompletion";
@@ -10,6 +10,7 @@ import { readProofHistory, proofPayloadHash, appendProofEvent } from "./paymentP
 import { assertNoUnresolvedPaymentRefund } from "./paymentRefund";
 import { decimalUnits, unitsDecimal } from "../../shared/mallV397Pricing";
 import { lockSeaExpressFinancialContext } from "./seaExpressFinancialGuard";
+import { hasOriginalReviewedShipmentPayment } from "./shipmentDeparturePayment";
 function fail(message: string, code: "FORBIDDEN" | "CONFLICT" | "PRECONDITION_FAILED" | "NOT_FOUND" | "SERVICE_UNAVAILABLE" = "PRECONDITION_FAILED"): never { throw new TRPCError({ code, message }); }
 const parse = <T>(v: unknown): T => (typeof v === "string" ? JSON.parse(v) : v) as T;
 const digest = (v: unknown) => proofPayloadHash(v);
@@ -74,9 +75,9 @@ async function receipt(tx: Tx, actorId: number, warehouseId: number, shipmentId:
 function single(rows: any[]) { if (rows.length !== 1) fail("作業結果未確認，請查詢上次操作結果，不要重送", "SERVICE_UNAVAILABLE"); return rows[0]; }
 /** Parent shipment -> payments ASC -> invoices ASC -> transfers ASC -> original sources.
  * Validate actual original APPROVED proof/manual audit, exact cents and refund journal, not status alone. */
-async function subject(tx: Tx, shipment: Shipment, warehouseId: number) {
+async function subject(tx: Tx, shipment: Shipment, warehouseId: number, dispatch = false) {
   if (shipment.warehouseId !== warehouseId) fail("找不到此倉的集運單", "NOT_FOUND");
-  if (!["PENDING", "OCEAN_EXPRESS"].includes(shipment.status) || shipment.loadingDate || shipment.containerDate || shipment.completedAt || shipment.deliveredAt) fail("此單已出庫、裝櫃或尚未核款，不能建立或更新揀貨");
+  if (!["PENDING", "OCEAN_EXPRESS"].includes(shipment.status) || !dispatch && (shipment.loadingDate || shipment.containerDate) || shipment.completedAt || shipment.deliveredAt) fail("此單已出庫、裝櫃或尚未核款，不能建立或更新揀貨");
   const sea = await lockSeaExpressFinancialContext(tx, shipment.id, { role: "MEMBER", id: shipment.userId });
   const financial = sea ? { payments: sea.payments, invoices: sea.invoices, transfers: sea.transfers, intents: [] } : await readProofFinancialRows(tx, shipment, true);
   financial.payments.forEach(assertNoUnresolvedPaymentRefund);
@@ -89,25 +90,31 @@ async function subject(tx: Tx, shipment: Shipment, warehouseId: number) {
     const due = cents(shipment.totalCost) + cents(shipment.paymentSurcharge ?? "0");
     const paid = financial.payments;
     const audits = paid.length ? await tx.select().from(activityLogs).where(and(eq(activityLogs.action, "UPDATE_PAYMENT_STATUS"), inArray(activityLogs.targetId, paid.map(p => String(p.id))))).for("share") : [];
-    if (due <= BigInt(0) || paid.some(p => p.userId !== shipment.userId || p.relatedId !== shipment.id || p.relatedType !== "shipment" || p.status !== "paid" || !p.paymentDate || p.paymentDate > new Date() || cents(p.refundAmount ?? "0") !== BigInt(0))) fail("尚未取得完整核款紀錄，請回原核款流程確認");
+    if (due <= BigInt(0) || paid.some(p => p.userId !== shipment.userId || p.relatedId !== shipment.id || p.relatedType !== "shipment" || p.status !== "paid" || !p.paymentDate || !Number.isFinite(p.paymentDate.getTime()) || p.paymentDate > new Date() || cents(p.refundAmount ?? "0") !== BigInt(0))) fail("尚未取得完整核款紀錄，請回原核款流程確認");
     if (paid.length) {
       if (paid.reduce((n, p) => n + cents(p.amount), BigInt(0)) !== due) fail("本單核款金額尚未完整，不能揀貨");
       approved = hasFullManualShipmentPayment(shipment, paid, financial.transfers, audits);
       if (!approved && proof && paid.length === 1 && proof.createdAt.getTime() === paid[0].paymentDate!.getTime()) {
         const p = paid[0];
-        if (p.paymentMethod === "transfer") approved = !!proof.actorUserId && proof.actorUserId > 0;
+        if (p.paymentMethod === "transfer") approved = !!sea && !!proof.actorUserId && proof.actorUserId > 0;
         else {
           const gateway = p.paymentGateway, trade = gateway === "ecpay" ? p.ecpayTradeNo : gateway === "newebpay" ? p.newebpayTradeNo : gateway === "sinopac" ? p.sinopacPayToken : null;
           approved = proof.actorUserId === null && !!trade && proof.operationKey === `service:provider_paid:${p.id}` && proof.requestHash === proofPayloadHash({ type: "APPROVED", paymentId: p.id, evidence: { kind: "verified_provider", providerTradeNo: trade, amount: unitsDecimal(cents(p.amount), 2) } });
         }
       }
-    } else approved = shipment.paymentMethod === "TRANSFER" && !!proof?.actorUserId && !!proof.proofUrl && proof.proofUrl === shipment.paymentProof;
+      if (!approved && !sea) {
+        const reviews = await tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId, shipment.id), eq(shipmentStatusEvents.source, "admin_payment_review"), eq(shipmentStatusEvents.action, "STATUS_CHANGE"))).orderBy(asc(shipmentStatusEvents.id)).for("share");
+        approved = hasOriginalReviewedShipmentPayment(shipment, paid, history, reviews);
+      }
+    } else approved = !dispatch && shipment.paymentMethod === "TRANSFER" && !!proof?.actorUserId && !!proof.proofUrl && proof.proofUrl === shipment.paymentProof;
   } catch (e) { if (e instanceof TRPCError) throw e; approved = false; }
   if (!approved) fail("尚未取得原核款證據，請回集運單核款流程確認");
   if (!sea) await validateShipmentStatusSources(tx, shipment);
   const parcels = await tx.select().from(packages).where(eq(packages.shipmentId, shipment.id)).orderBy(asc(packages.id)).for("update");
   const boxes = await tx.select().from(shipmentBoxes).where(eq(shipmentBoxes.shipmentId, shipment.id)).orderBy(asc(shipmentBoxes.id)).for("share");
-  if (!parcels.length || parcels.length !== shipment.packageCount || parcels.some((p: any) => p.userId !== shipment.userId || p.warehouseId !== warehouseId || p.status !== "IN_SHIPMENT" || ["pending_info", "pending_review", "rejected"].includes(p.claimReviewStatus ?? "")) || !boxes.length || boxes.some((b: any) => !parcels.some((p: any) => p.id === b.packageId) || b.sourceBoxNumber < 1 || !b.shipmentBoxNo?.trim()) || parcels.some((p: any) => !boxes.some((b: any) => b.packageId === p.id)) || new Set(boxes.map((b: any) => b.shipmentBoxNo)).size !== boxes.length) fail("原箱或包裹資料不完整，請先核對，不會自動補箱");
+  // The original create route reserves parcels as SHIPPED before payment;
+  // this is membership compatibility, never physical picking evidence.
+  if (!parcels.length || parcels.length !== shipment.packageCount || parcels.some((p: any) => p.userId !== shipment.userId || p.warehouseId !== warehouseId || !["IN_SHIPMENT", "SHIPPED"].includes(p.status) || ["pending_info", "pending_review", "rejected"].includes(p.claimReviewStatus ?? "")) || !boxes.length || boxes.some((b: any) => !parcels.some((p: any) => p.id === b.packageId) || b.sourceBoxNumber < 1 || !b.shipmentBoxNo?.trim()) || parcels.some((p: any) => !boxes.some((b: any) => b.packageId === p.id)) || new Set(boxes.map((b: any) => b.shipmentBoxNo)).size !== boxes.length) fail("原箱或包裹資料不完整，請先核對，不會自動補箱");
   return { parcels, boxes, hash: digest({ ownerId: shipment.userId, warehouseId, parcels: parcels.map((p: any) => ({ id: p.id, trackingNumber: p.trackingNumber })), boxes: boxes.map((b: any) => ({ id: b.id, packageId: b.packageId, sourceBoxNumber: b.sourceBoxNumber, label: b.shipmentBoxNo })) }) };
 }
 function assertSnapshot(t: PickingTask, shipment: Shipment, original: Awaited<ReturnType<typeof subject>>) {
@@ -147,6 +154,19 @@ export async function assertWarehousePickingCompletedTx(tx: Tx, shipment: Shipme
   assertSnapshot(t, shipment, original);
   if (t.state !== "COMPLETED" || !t.completedAt || !t.completedBy || t.boxes.some(b => !physicalEvidence(b))) fail("揀貨尚未全部完成，請先確認每一箱");
   // No shipment/package/logistics update. Caller retains the original status writer in THIS transaction.
+}
+/** Existing logistics workflow does not manufacture or mandate a new picking task.
+ * Still validates original payment/source/warehouse and all existing physical work.
+ * Caller holds the parent lock, serializing task CREATE with this absence check. */
+export async function assertWarehouseShipmentDepartureTx(tx: Tx, shipment: Shipment, actorId: number): Promise<void> {
+  if (shipment.warehouseId === null) fail("此單尚未確認原倉，不能放行出庫");
+  await authorizeWarehouseCompletion(tx, actorId, shipment.warehouseId, true);
+  await ready(tx);
+  const original = await subject(tx, shipment, shipment.warehouseId, true);
+  const existing = await task(tx, shipment.id);
+  if (!existing) return;
+  assertSnapshot(existing, shipment, original);
+  if (existing.state !== "COMPLETED" || !existing.completedAt || !existing.completedBy || existing.boxes.some(b => !physicalEvidence(b))) fail("揀貨尚未全部完成，請先確認每一箱");
 }
 /** SERVER ONLY original callback/query hook. Integrator invokes only after existing
  * authenticated provider adapter has validated the original trade+exact amount.

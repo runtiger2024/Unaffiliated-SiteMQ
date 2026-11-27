@@ -186,8 +186,8 @@ export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Par
   const entries = Object.entries(data).filter(([, v]) => v !== undefined);
   if (!entries.length || entries.every(([k, v]) => v === before[k as keyof Shipment])) return { before, after: before, statusChanged: false };
   if (statusChanged && ["PENDING", "OCEAN_EXPRESS", "PROCESSING", "CUSTOMS_INSPECTION", "SHIPPED", "DELIVERED"].includes(data.status!)) await validateShipmentStatusSources(tx, before);
-  const firstWarehouseDeparture=["PENDING","OCEAN_EXPRESS"].includes(before.status)&&!before.loadingDate&&!before.containerDate&&(data.status==="PROCESSING"||data.loadingDate!=null||data.containerDate!=null);
-  if(firstWarehouseDeparture){const {assertWarehousePickingCompletedTx}=await import("./warehouseCompletion");await assertWarehousePickingCompletedTx(tx,before,options.actorUserId??0);}
+  const firstWarehouseDeparture=["PENDING","OCEAN_EXPRESS"].includes(before.status)&&(data.status==="PROCESSING"||data.loadingDate!=null||data.containerDate!=null);
+  if(firstWarehouseDeparture){const {assertWarehouseShipmentDepartureTx}=await import("./warehouseCompletion");await assertWarehouseShipmentDepartureTx(tx,before,options.actorUserId??0);}
   const now = new Date();
   // Only a real SHIPPED→DELIVERED transition records now. No historical backfill and no timestamp overwrite.
   const deliveredAt = statusChanged && data.status === "DELIVERED" && before.deliveredAt === null ? now : before.deliveredAt;

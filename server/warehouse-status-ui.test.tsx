@@ -75,3 +75,54 @@ describe("actual AdminShipments ReactDOM with real useWARead (inert host, not br
   it("PROCESSING has selectable batch checkbox and logistics only targets", async () => { await mount(); await click(button("批量操作")); const cb = find("INPUT", p => p.type === "checkbox"); await change(cb, ""); const select = find("SELECT", p => p.value === ""); expect(nodes(select).filter(n => n.tagName === "OPTION").map(n => props(n).value)).toEqual(["CUSTOMS_INSPECTION", "SHIPPED"]); await change(select, "SHIPPED"); const before = io.list.mock.calls.length; await click(button("確認 (1)")); expect(io.write).toHaveBeenCalledWith(expect.objectContaining({ id: 9667, expectedRevision: 4, status: "SHIPPED" })); expect(io.list.mock.calls.length).toBeGreaterThan(before); });
   it("batch known failure displays business reason not generic or SQL", async () => { io.write.mockRejectedValue({ data: { code: "CONFLICT" }, message: "SOURCE_EVIDENCE_REQUIRED" }); await mount(); await click(button("批量操作")); await change(find("INPUT", p => p.type === "checkbox"), ""); await change(find("SELECT", p => p.value === ""), "SHIPPED"); await click(button("確認 (1)")); expect(container.textContent).toContain("來源關聯未通過核驗"); expect(container.textContent).toContain("#9667"); });
 });
+
+describe("2026-11-27 shipment rejection and partial-success regression", () => {
+  const preconditions = [
+    "尚未取得原核款證據，請回集運單核款流程確認",
+    "原箱或包裹資料不完整，請先核對，不會自動補箱",
+  ];
+  it.each(preconditions)("single update retains exact approved rejection: %s", async message => {
+    const original = { ...fixture(), status: "PENDING", containerDate: null };
+    io.current = original;
+    io.write.mockRejectedValue({ data: { code: "PRECONDITION_FAILED" }, message });
+    await mount();
+    await click(find("BUTTON", p => p.title === "編輯"));
+    await change(find("SELECT", p => p.value === "PENDING"), "PROCESSING");
+    await click(button("更新"));
+    expect(io.write).toHaveBeenCalledWith({ id: original.id, expectedRevision: 4, status: "PROCESSING" });
+    expect(io.error).toHaveBeenCalledWith(message);
+    expect(io.current).toEqual(original);
+    expect(io.success).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("更新集運單 - SYNTHETIC-LOGISTICS-UI");
+  });
+  it("mixed batch preserves failed selections, reports each safe reason, and never retries successful rows", async () => {
+    const rows = [0, 1, 2, 3].map(offset => ({ ...fixture(), id: 9667 + offset, shipmentNo: `SYNTHETIC-BATCH-${offset}`, status: "PENDING", containerDate: null }));
+    const originalFailures = rows.slice(1).map(row => ({ ...row }));
+    io.list.mockImplementation(async () => ({ data: rows.map(row => ({ ...row })), total: rows.length }));
+    io.write.mockImplementation(async input => {
+      if (input.id === 9668 || input.id === 9669) throw { data: { code: "PRECONDITION_FAILED" }, message: preconditions[input.id - 9668] };
+      if (input.id === 9670) throw { data: { code: "INTERNAL_SERVER_ERROR" }, message: "select * from shipments password=secret postgresql://user:password@host/db" };
+      const row = rows.find(row => row.id === input.id)!;
+      Object.assign(row, { status: input.status, revision: row.revision + 1 });
+      return { success: true };
+    });
+    await mount();
+    await click(button("批量操作"));
+    await click(button("全選可作業"));
+    await change(find("SELECT", p => p.value === ""), "PROCESSING");
+    await click(button("確認 (4)"));
+    expect(io.write.mock.calls.map(([input]) => input.id)).toEqual([9667, 9668, 9669, 9670]);
+    expect(rows[0]).toMatchObject({ status: "PROCESSING", revision: 5 });
+    expect(rows.slice(1)).toEqual(originalFailures);
+    expect(container.textContent).toContain("成功 1 筆／失敗 3 筆");
+    for (const message of preconditions) expect(container.textContent).toContain(message);
+    for (const id of [9668, 9669, 9670]) expect(container.textContent).toContain(`#${id}`);
+    expect(container.textContent).toContain("暫時無法取得資料，請稍後再試。");
+    expect(container.textContent).not.toMatch(/select \*|password=|postgresql:\/\//);
+    expect(io.error.mock.calls.flat().join(" ")).not.toMatch(/select \*|password=|postgresql:\/\//);
+    const checkboxes = nodes().filter(node => node.tagName === "INPUT" && props(node).type === "checkbox");
+    expect(checkboxes.map(node => props(node).checked)).toEqual([false, true, true, true]);
+    await click(button("確認 (3)"));
+    expect(io.write.mock.calls.map(([input]) => input.id)).toEqual([9667, 9668, 9669, 9670, 9668, 9669, 9670]);
+  });
+});
