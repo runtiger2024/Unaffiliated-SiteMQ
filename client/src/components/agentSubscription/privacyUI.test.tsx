@@ -2,6 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { BRAND_ASSETS } from '@shared/brandVisuals';
+import { STARBOSS_ARTWORK } from '@/components/brand/FeatureArtwork';
 
 const state = vi.hoisted(() => ({
   role: 'user',
@@ -61,7 +62,7 @@ function expectPrivateSSRLocked(html: string) {
   expect(images.length).toBeGreaterThan(0);
   for (const [tag] of images) {
     const src = tag.match(/\bsrc="([^"]*)"/)?.[1];
-    expect([BRAND_ASSETS.agentBadge, BRAND_ASSETS.emptyParcel]).toContain(src);
+    expect([STARBOSS_ARTWORK.private, BRAND_ASSETS.emptyParcel]).toContain(src);
     expect(tag).toContain('alt=""');
   }
   expect(html).not.toContain('alt="當輪私有審核文件"');
@@ -90,8 +91,8 @@ describe('03 actual private verification pages SSR with synthetic hook transport
     expect(html).toContain('不代表政府或銀行已驗真');
     expect(html).toContain('告知內容待確認，暫時無法收件');
     expect(html).not.toContain('90天清理');
-    expect(html).toContain('data-brand-artwork="agentBadge"');
-    expect(html).toContain('data-feature-art="emptyParcel"');
+    expect(html).toContain('data-brand-artwork="private"');
+    expect(html).toContain('data-feature-art="private"');
     expect(html).toMatch(/<fieldset\b[^>]*disabled=""/);
     expectDisabledButton(html, '建立本人私有申請');
     expect(html).not.toContain('type="file"');
@@ -122,7 +123,7 @@ describe('03 actual private verification pages SSR with synthetic hook transport
       ],
     };
     const html = renderToStaticMarkup(<PrivateVerification />);
-    expect(html).toContain('data-brand-artwork="agentBadge"');
+    expect(html).toContain('data-brand-artwork="private"');
     expect(html.match(/授權讀取當輪私有文件/g)).toHaveLength(2);
     const readButtons = Array.from(html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)).filter(match => match[2].includes('授權讀取當輪私有文件'));
     for (const button of readButtons) expect(button[1]).toMatch(/\bdisabled=""/);

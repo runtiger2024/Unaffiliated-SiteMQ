@@ -1580,6 +1580,7 @@ const LINE_PUSH_EVENT_LABELS: Record<string, string> = {
   overdue_reminder: "逾期未付款提醒",
   agent_application_admin: "星星老闆申請（管理員）",
   agent_payment_proof_admin: "星星老闆費用憑證（管理員）",
+  agent_subscription_approved: "星星老闆資格核准（客戶）",
   broadcast: "廣播訊息",
 };
 

@@ -66,6 +66,13 @@ const PUSH_EVENT_GROUPS = [
     ],
   },
   {
+    group: "星星老闆資格通知",
+    description: "人工核准完成後，通知已綁定 LINE 的申請會員；與管理員待審提醒分開控制",
+    events: [
+      { key: "agent_subscription_approved", label: "星星老闆資格已核准", description: "銀行轉帳或積分續年申請核准後通知會員資格期間，不會自動續扣" },
+    ],
+  },
+  {
     group: "自動提醒",
     description: "系統自動排程發送的提醒通知",
     events: [
@@ -118,6 +125,7 @@ const DEFAULT_PUSH_SETTINGS: Record<string, boolean> = {
   payment_proof_admin: true,
   agent_application_admin: false,
   agent_payment_proof_admin: false,
+  agent_subscription_approved: true,
   claim_request_admin: true,
   package_received: true,
   package_received_admin: true,
@@ -150,6 +158,7 @@ const EVENT_LABEL_MAP: Record<string, string> = {
   payment_proof_admin: "新付款憑證（管理員）",
   agent_application_admin: "星星老闆申請（管理員）",
   agent_payment_proof_admin: "星星老闆費用憑證（管理員）",
+  agent_subscription_approved: "星星老闆資格核准（客戶）",
   claim_request_admin: "無主包裹認領（管理員）",
   package_received: "包裹入庫通知",
   package_received_admin: "包裹入庫（管理員）",

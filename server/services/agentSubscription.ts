@@ -8,6 +8,7 @@ import { agentConfigSchema, adminSaveAgentConfigInput, createAgentPurchaseInput,
   type AgentStatusDTO, type AgentAdminConfigDTO, type AgentListInput, type AgentPurchaseListDTO,
   type AgentWriteReceipt, type AgentOperationReceiptDTO, type MemberPointsDTO, type AgentRenewalDTO } from "../../shared/agentSubscription";
 import { assertStage, stageBlockers, agentPeriodState, cashCapabilityBlockers, grantAgentPeriod, type AgentStage } from "./agentSubscriptionRules";
+import type { AgentSubscriptionApprovalNotificationPayload } from "./agentSubscriptionNotifications";
 
 export interface AgentActor { id: number; role: "MEMBER" | "ADMIN" }
 export type AgentOperationKind = "CONFIG" | "PURCHASE" | "PROOF" | "REVIEW";
@@ -15,6 +16,7 @@ export interface StoredAgentReceipt { requestHash: string; result: unknown }
 export interface AgentManagerNotification { purchaseId: number; userId: number; kind: "APPLICATION" | "PAYMENT_PROOF"; eventId?: number; revision: number; annualMoneyCents: number; paymentMethod?: "BANK_TRANSFER" | "POINTS" }
 export interface AgentSubscriptionTransaction {
   enqueueManagerNotification?(payload: AgentManagerNotification): Promise<void>;
+  enqueueApprovalNotification?(payload: AgentSubscriptionApprovalNotificationPayload): Promise<void>;
   annualPointsProjection?(userId: number): Promise<{ balances: MemberPointsDTO; canSpend: boolean }>;
   reserveAnnualPoints?(purchase: AgentPurchase, now: string): Promise<import("./annualPoints").AnnualPointsReservation>;
   settleAnnualPoints?(purchase: AgentPurchase, decision: "APPROVE" | "REJECT", now: string): Promise<void>;
@@ -235,11 +237,14 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
         period = grantAgentPeriod(p.id, at, await tx.listPeriods(p.userId), p.snapshot.months);
         await tx.insertPeriod(period, p.userId);
       }
-      await tx.appendEvent(p, actor, input.decision === "APPROVE" ? "APPROVED" : "REJECTED", input.operationKey,
+      const reviewEventId = await tx.appendEvent(p, actor, input.decision === "APPROVE" ? "APPROVED" : "REJECTED", input.operationKey,
         { expectedRevision: p.revision, proofEventId: p.proofEventId, priceSnapshot: p.snapshot, paymentMethod: method, receivedMoneyCents: input.receivedMoneyCents ?? null, bankReference: input.bankReference ?? null, customerReason: input.customerReason ?? null, period }, at);
-      return tx.savePurchase({ ...p, revision: p.revision + 1, status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", reviewedAt: at,
+      const saved = await tx.savePurchase({ ...p, revision: p.revision + 1, status: input.decision === "APPROVE" ? "APPROVED" : "REJECTED", reviewedAt: at,
         customerReason: input.decision === "REJECT" ? input.customerReason! : null, period,
         ...(method === "POINTS" ? { payment: { method, points: p.payment!.points, status: input.decision === "APPROVE" ? "CONSUMED" as const : "RELEASED" as const } } : {}) }, p.revision);
+      if (input.decision === "APPROVE" && period) await tx.enqueueApprovalNotification?.({ purchaseId: saved.id, userId: saved.userId,
+        kind: "APPROVED", eventId: reviewEventId, revision: saved.revision, annualMoneyCents: saved.snapshot.moneyCents, paymentMethod: method, period });
+      return saved;
     }, true); },
     async getOperationReceipt(actor: AgentActor, raw: { operationKey: string; kind: AgentOperationKind }): Promise<AgentOperationReceiptDTO> {
       const input = agentOperationReceiptInput.parse(raw); return read(actor, async tx => {

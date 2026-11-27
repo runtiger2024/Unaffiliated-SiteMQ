@@ -45,8 +45,8 @@ export function AdminAgentSubscriptionsContent({ accountId, role }: { accountId:
     catch (error) { setLocalError(errorMessage(error)); return false; }
   }
   if (!canManage(role)) return <ReadNotice>此帳號沒有訂閱管理權限。</ReadNotice>;
-  return <main className="feature-page space-y-6 text-[#25354A]">
-    <SubscriptionHeader admin />
+  return <main className="feature-page starboss-workspace space-y-6 text-[#25354A]">
+    <SubscriptionHeader admin redesigned />
     <OperationNotice state={operation.state} error={operation.error} onRecover={() => void operation.recover()} />
     {localError && <ReadNotice>{localError}</ReadNotice>}
     <SubscriptionPanel title="目前設定版本與開放階段">
@@ -67,7 +67,7 @@ export function AdminAgentSubscriptionsContent({ accountId, role }: { accountId:
         <option value="SUBMITTED">待人工審核</option><option value="AWAITING_PROOF">等待憑證</option><option value="REJECTED">退回補件</option><option value="APPROVED">已核准</option><option value="ALL">全部狀態</option>
       </select></label>
       {list.isLoading ? <ReadNotice>正在讀取待審資料…</ReadNotice> : list.error || !list.data ? <ReadNotice>訂單資料待確認，不能視為沒有待審案件。{list.error ? errorMessage(list.error) : ""}</ReadNotice> :
-        list.data.length === 0 ? <FeatureEmpty><p>此頁目前沒有符合篩選的訂單。</p></FeatureEmpty> : <div className="space-y-5">{list.data.map(p => <article key={`${p.id}:${p.revision}:${p.proofEventId}`} className="feature-record space-y-4 p-4">
+        list.data.length === 0 ? <FeatureEmpty artwork="admin"><p>此頁目前沒有符合篩選的訂單。</p></FeatureEmpty> : <div className="space-y-5">{list.data.map(p => <article key={`${p.id}:${p.revision}:${p.proofEventId}`} className="feature-record space-y-4 p-4">
           <PurchaseSummary purchase={p} />
           <p className="text-xs text-slate-600">會員識別 #{p.userId}；訂單 revision {p.revision}；本輪憑證事件 {p.proofEventId ?? "待確認"}</p>
           {p.status === "SUBMITTED" && <ReviewForm purchase={p} dto={dto} role={role} locked={operation.locked} onSubmit={reviewPurchase} />}

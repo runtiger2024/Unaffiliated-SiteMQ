@@ -45,7 +45,7 @@ export function canUseRenewalPoints(plans: AgentPlansDTO | null | undefined) {
   const r = plans?.renewal;
   return canBuy(plans, "YEARLY", true) && r?.isRenewal === true && r.canUsePoints === true && r.requiredPoints === 3600 && r.availablePoints != null && Number.isSafeInteger(r.availablePoints) && r.availablePoints >= 3600;
 }
-export const memberPointsNotice = "普通、活動與星星老闆回饋統一查看會員積分，來源分帳；運費折抵上限仍為 20%。續年可全額使用 3,600 點，不足則全額轉帳 NT$3,600，不部分折抵。凍結、提現中與已用積分不能重複使用；普通、活動與歷史點不因此變成可提現，到期不沒收積分。";
+export const memberPointsNotice = "普通、活動與星星老闆回饋統一查看會員積分，來源分帳；運費折抵上限仍為 20%。新續年僅可用合規星星回饋全額 3,600 點，不足則全額轉帳 NT$3,600，不部分折抵。凍結、提現中與已用積分不能重複使用；普通、活動與歷史點不因此變成可提現，到期不沒收積分。";
 export function purchaseInput(plans: AgentPlansDTO, code: AgentPlanCode, accepted: boolean, operationKey: string, paymentMethod: "BANK_TRANSFER" | "POINTS" = "BANK_TRANSFER"): AgentPurchaseInput {
   if (!canBuy(plans, code, accepted)) throw new Error("方案尚未開放或尚未同意條款，沒有送出訂單。");
   if (paymentMethod === "POINTS" && !canUseRenewalPoints(plans)) throw new Error("首次或積分不足／待確認不能用積分；請全額轉帳 NT$3,600，不部分折抵。");

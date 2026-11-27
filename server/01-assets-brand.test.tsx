@@ -50,7 +50,7 @@ describe("01 assets approved registry and live product JSX (synthetic, not remot
   it("actual reward and invite pages connect new decoration without moving amounts into image", () => {
     const reward = readFileSync(new URL("../client/src/pages/dashboard/AgentRewards.tsx", import.meta.url), "utf8");
     const invite = readFileSync(new URL("../client/src/pages/dashboard/InviteCampaign.tsx", import.meta.url), "utf8");
-    expect(reward).toContain('<BrandArtwork name="rewardLeaderboard" />');
+    expect(reward).toContain('<FeatureHero artwork="ledger"');
     expect(invite).toContain('<FeatureHero title="邀請有禮" artwork="inviteBanner"');
     expect(invite).toContain("{p.count} / {p.target}"); expect(invite).toContain("c.termsText");
   });

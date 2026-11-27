@@ -1,29 +1,89 @@
-.feature-page { --feature-ink: #5A3817; --feature-blue: #205080; max-width: 1160px; margin-inline: auto; min-width: 0; overflow-wrap: anywhere; }
-.feature-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 24px; border: 2px solid #5A3817; border-radius: 26px; background: #BFDBFE; color: #205080; box-shadow: 0 5px 0 #5A381712; }
-.feature-hero-copy { flex: 1 1 240px; min-width: 0; display: grid; gap: 10px; }
-.feature-hero h1 { margin: 0; font-size: 1.65rem; line-height: 1.4; font-weight: 900; color: #205080; }
-.feature-hero p { margin: 0; line-height: 1.7; }
-.feature-hero .feature-eyebrow { font-size: .8rem; font-weight: 800; color: #5A3817; }
-.feature-hero--banner { align-items: stretch; background: #FFF8D5; }
-.feature-hero--banner > .brand-artwork { flex-basis: 100%; }
-.feature-decoration { flex: 0 1 112px; width: 112px; max-width: 100%; display: block; padding: 8px; }
-.feature-decoration img { display: block; width: 100%; height: auto; max-height: 160px; object-fit: contain; }
-.feature-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; padding: 24px; border: 2px dashed #DBB77B; border-radius: 22px; background: #FFFDF3; }
+.feature-page { --feature-ink: #25354A; --feature-blue: #205080; max-width: 1200px; margin-inline: auto; min-width: 0; overflow-wrap: anywhere; }
+.feature-hero { display: flex; align-items: center; gap: 20px; padding: 24px; border: 1px solid #D6E6F5; border-radius: 20px; background: #EBF4FC; color: #25354A; }
+.feature-hero-copy { flex: 1 1 240px; min-width: 0; display: grid; gap: 8px; }
+.feature-hero h1 { margin: 0; font-size: clamp(1.5rem, 2.5vw, 2rem); line-height: 1.4; font-weight: 800; color: #205080; }
+.feature-hero p { margin: 0; line-height: 1.6; }
+.feature-hero .feature-eyebrow { font-size: 1rem; font-weight: 700; color: #205080; }
+.feature-decoration { flex: 0 0 112px; width: 112px; max-width: 100%; display: block; }
+.feature-decoration img { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; }
+.feature-hero--admin .feature-decoration { flex-basis: 72px; width: 72px; }
+.feature-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 16px; padding: 24px; border: 1px dashed #C4D9EC; border-radius: 16px; background: #F5F8FC; }
 .feature-empty > div { flex: 1 1 180px; min-width: 0; }
-.feature-page > section, .feature-page [data-slot='card'], .feature-page .feature-panel { border: 2px solid #DBC2A2; border-radius: 22px; background: #FFFFFF; box-shadow: 0 3px 0 #5A381708; }
-.feature-page > section { padding: 20px; }
-.feature-page > section:nth-of-type(3n+1) { border-top: 5px solid #BFDBFE; }
-.feature-page > section:nth-of-type(3n+2) { border-top: 5px solid #FEC0A2; }
-.feature-page > section:nth-of-type(3n) { border-top: 5px solid #FFDF39; }
-.feature-page h2, .feature-page h3 { color: #5A3817; }
-.feature-page :is(input:not([type='checkbox']):not([type='radio']), select, textarea) { max-width: 100%; min-width: 0; border-radius: 12px; }
-.feature-page :is(button, [role='button']) { white-space: normal; height: auto; min-height: 44px; line-height: 1.5; }
-.feature-page label { overflow-wrap: anywhere; }
-.feature-page fieldset { min-width: 0; border-radius: 18px; }
+.feature-page :is(button, [role='button']) { white-space: normal; height: auto; min-height: 44px; min-width: 44px; line-height: 1.5; }
+.feature-page :is(fieldset, label, section, article) { min-width: 0; overflow-wrap: anywhere; }
 .feature-page pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.feature-page :is(p, dd, dt, li) { overflow-wrap: anywhere; }
-.feature-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
-.feature-stats > div { padding: 18px; border: 2px solid #DBC2A2; border-radius: 20px; background: #FFF8D5; }
-.feature-stats > div:nth-child(3n+2) { background: #EBF4FC; }
-.feature-stats > div:nth-child(3n) { background: #FFF3E8; }
-@media (max-width: 480px) { .feature-hero { padding: 18px; gap: 10px; } .feature-hero-copy { flex-basis: 100%; } .feature-hero > .brand-artwork { max-width: 144px !important; } .feature-hero--banner > .brand-artwork { max-width: 100% !important; } .feature-page > section { padding: 16px; } }
+.feature-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 16px; }
+.feature-stats > div { padding: 20px; border: 1px solid #D6E6F5; border-radius: 16px; background: #FFFFFF; }
+
+/* These overrides are intentionally workspace-scoped and stronger than legacy BrandArtwork.css. */
+.starboss-workspace.feature-page { --sb-blue: #3D77A5; --sb-deep: #205080; --sb-line: #D6E6F5; --sb-tint: #EBF4FC; --sb-cream: #FFF3D9; --sb-ink: #25354A; background: #F5F8FC; color: var(--sb-ink); font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif; font-size: 1rem; line-height: 1.6; border-radius: 24px; padding: 24px; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+.starboss-workspace.feature-page > *, .starboss-workspace :is(article, section, label, fieldset, [data-slot='card-content'], [data-slot='card-header']) { min-width: 0; }
+.starboss-workspace.feature-page :is(.text-xs, .text-sm) { font-size: 1rem; line-height: 1.6; }
+.starboss-workspace.feature-page :is(h2, h3) { color: var(--sb-deep); }
+.starboss-workspace.feature-page h2 { font-size: 1.25rem; }
+.starboss-workspace.feature-page :is(section.feature-panel, .feature-two-column > section.subscription-panel, [data-slot='card']) { border: 1px solid var(--sb-line); border-radius: 20px; background: #FFFFFF; box-shadow: 0 2px 8px #20508006; }
+.starboss-workspace.feature-page [data-slot='card-header'] { background: transparent; border: 0; padding: 20px 20px 0; border-radius: 0; }
+.starboss-workspace.feature-page [data-slot='card-content'] { padding: 20px; }
+.starboss-workspace.feature-page .feature-section-title { padding-bottom: 0; border: 0; }
+.starboss-workspace.feature-page :is(.feature-form, fieldset:not(.feature-plain-fieldset), .feature-filter, .feature-control-group, .feature-form--warm) { border: 1px solid var(--sb-line); border-radius: 16px; background: var(--sb-tint); }
+.starboss-workspace.feature-page :is(.feature-record, .feature-data-grid > div, .feature-stat-list > div, .feature-source-balances dl > div, .feature-stats > div) { border: 1px solid var(--sb-line); background: white; border-radius: 16px; }
+.starboss-workspace.feature-page :is(.feature-notice, .feature-warning) { border: 1px solid #E6D7B3; border-radius: 12px; background: var(--sb-cream); color: var(--sb-ink); }
+.starboss-workspace.feature-page .feature-notice { display: flex; align-items: flex-start; gap: 10px; }
+.starboss-workspace.feature-page .feature-notice > svg { flex: 0 0 20px; margin-top: 3px; }
+.starboss-workspace.feature-page :is(input:not([type='checkbox']):not([type='radio']), select, textarea) { border: 1px solid #9AB8D2; color: var(--sb-ink); font-size: 1rem; }
+.starboss-workspace.feature-page :is(input[type='checkbox'], input[type='radio']) { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--sb-blue); }
+.starboss-workspace.feature-page label:has(> input:is([type='checkbox'], [type='radio'])) { min-height: 44px; padding-block: 8px; cursor: pointer; }
+.starboss-workspace.feature-page :is(button, [role='button'], a) { max-width: 100%; min-height: 44px; min-width: 44px; white-space: normal; height: auto; line-height: 1.5; }
+.starboss-workspace.feature-page a { display: inline-flex; align-items: center; }
+.starboss-workspace.feature-page [data-slot='button'].bg-primary { border: 1px solid var(--sb-blue); background: var(--sb-blue); color: white; box-shadow: none; }
+.starboss-workspace.feature-page [data-slot='button'].bg-primary:not(:disabled):hover { background: var(--sb-deep); }
+.starboss-workspace.feature-page [data-slot='button'][class~='border'] { border: 1px solid var(--sb-blue); background: white; color: var(--sb-deep); }
+.starboss-workspace :is(button, a, input, select, textarea, summary):focus-visible { outline: 3px solid #205080; outline-offset: 3px; }
+.starboss-workspace summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+.starboss-workspace .feature-summary-decoration { display: none; }
+.starboss-workspace .feature-stats dd { font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--sb-deep); }
+.starboss-workspace.feature-page .feature-source-balances dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.starboss-workspace.feature-page .feature-source-balances dl > div:nth-child(-n+3) { background: var(--sb-tint); }
+.starboss-workspace .feature-two-column { gap: 24px; }
+.starboss-workspace.feature-page .invitation-summary { margin: 0; }
+.starboss-workspace .invitation-summary dl { grid-template-columns: 1fr; }
+.starboss-workspace .invitation-summary dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-block: 10px; border-bottom: 1px solid var(--sb-line); }
+.starboss-workspace .invitation-summary dd { color: var(--sb-deep); font-size: 1.5rem; font-weight: 800; }
+.invitation-card-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.invitation-card-top .feature-decoration { flex-basis: 100px; width: 100px; }
+.invitation-code { display: block; padding: 20px 0; font-size: clamp(1.75rem, 3vw, 2.25rem); font-weight: 800; letter-spacing: .04em; color: #3D77A5; overflow-wrap: anywhere; }
+.invitation-actions { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
+.invitation-actions > :first-child { grid-column: 1 / -1; }
+.starboss-workspace.feature-page .invitation-rules { background: var(--sb-cream); border-color: #E6D7B3; }
+.invitation-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.invitation-stats [data-slot='card-content'] { display: grid; align-content: start; gap: 12px; }
+.invitation-stat-number { font-size: 2rem; color: #205080; font-weight: 800; font-variant-numeric: tabular-nums; }
+.invitation-record { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 16px; border: 1px solid #D6E6F5; border-radius: 16px; }
+.invitation-record strong { text-align: right; color: #205080; font-variant-numeric: tabular-nums; }
+.invitation-bind-controls { display: flex; flex-wrap: wrap; gap: 12px; }
+.invitation-bind-controls input { flex: 1 1 220px; }
+.starboss-workspace .subscription-plan { font-size: 2rem; font-weight: 800; color: var(--sb-deep); }
+.starboss-workspace .subscription-plan span { font-size: 1rem; font-weight: 500; }
+.starboss-workspace .subscription-payment { display: grid; gap: 12px; }
+.starboss-workspace .subscription-payment label { padding: 12px; border: 1px solid var(--sb-line); border-radius: 12px; background: white; }
+.starboss-workspace .subscription-payment label:has(:checked) { border-color: var(--sb-blue); background: var(--sb-tint); }
+.starboss-workspace .subscription-bank dl { display: grid; gap: 16px; }
+.starboss-workspace .subscription-bank dl > div { padding: 12px 0; border-bottom: 1px solid var(--sb-line); }
+.starboss-workspace .subscription-bank dd { font-weight: 700; color: var(--sb-deep); }
+.starboss-workspace .subscription-orders .feature-record { border-top: 4px solid #BFDBFE; }
+.starboss-workspace .subscription-orders .feature-record details { background: #F5F8FC; padding: 12px; border-radius: 12px; }
+@media (min-width: 1024px) { .starboss-workspace .subscription-overview { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: stretch; } .starboss-workspace .admin-rewards-columns { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); } }
+@media (max-width: 767px) { .starboss-workspace.feature-page { padding: 16px; border-radius: 16px; padding-bottom: max(16px, env(safe-area-inset-bottom)); } .starboss-workspace .feature-hero { padding: 16px; gap: 12px; } .starboss-workspace .feature-hero > .feature-decoration { width: 80px; flex-basis: 80px; } .starboss-workspace .feature-hero--admin > .feature-decoration { width: 64px; flex-basis: 64px; } .starboss-workspace .invitation-stats, .starboss-workspace.feature-page .feature-source-balances dl { grid-template-columns: 1fr; gap: 16px; } .starboss-workspace .feature-two-column { gap: 16px; } .starboss-workspace .invitation-record { grid-template-columns: minmax(0, 1fr) auto; gap: 12px; } .invitation-record > :first-child { grid-column: 1 / -1; } .starboss-workspace .invitation-actions { grid-template-columns: 1fr; } .starboss-workspace .invitation-bind-controls button { width: 100%; } .starboss-workspace.feature-page :is(section.feature-panel, [data-slot='card-content']) { padding: 16px; } }
+@media (max-width: 420px) { .starboss-workspace .feature-hero > .feature-decoration { width: 64px; flex-basis: 64px; } .starboss-workspace .feature-hero-copy { flex-basis: 160px; } }
+@media (prefers-reduced-motion: no-preference) { .starboss-workspace button:not(:disabled) { transition: transform 160ms cubic-bezier(.23,1,.32,1); } .starboss-workspace button:not(:disabled):active { transform: scale(.98); } }
+
+.starboss-workspace .withdrawal-money-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.starboss-workspace .withdrawal-money-grid > div { background: #F5F8FC; border-radius: 12px; padding: 12px; }
+.starboss-workspace .withdrawal-money-grid dd { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+@media (min-width: 1100px) { .starboss-workspace .withdrawal-money-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Legacy nth-of-type styles have high specificity; explicitly neutralize them in this series. */
+.starboss-workspace.feature-page section.feature-panel.subscription-panel:nth-of-type(n) { border: 1px solid var(--sb-line); background: #FFFFFF; border-radius: 20px; box-shadow: 0 2px 8px #20508006; }
+.starboss-workspace.feature-page [data-slot='card']:nth-of-type(n) [data-slot='card-header'] { background: transparent; border: 0; padding: 20px 20px 0; }
+.starboss-workspace.feature-page .feature-stats > div:nth-child(n) { background: #FFFFFF; border: 1px solid var(--sb-line); }
+.starboss-workspace .feature-hero .feature-eyebrow { font-size: 1rem; }

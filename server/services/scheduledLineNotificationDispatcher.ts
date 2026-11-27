@@ -2,20 +2,26 @@ import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { sendWarehouseQuoteLine, type QuoteLineResult } from './warehouseQuoteNotifications';
-import { AGENT_SUBSCRIPTION_MANAGER_LINE_EVENTS, activeAgentNotificationManagerPredicate } from './agentSubscriptionNotifications';
+import { AGENT_SUBSCRIPTION_MANAGER_LINE_EVENTS, AGENT_SUBSCRIPTION_LINE_EVENTS, AGENT_SUBSCRIPTION_APPROVAL_LINE_EVENT, activeAgentNotificationManagerPredicate } from './agentSubscriptionNotifications';
 
 export interface ScheduledLineJob {
   id: number; notificationId: number; ownerId: number; lineUserId: string; event: string;
   message: string; actionUrl: string | null; attempts: number; createdAt: Date; lockedAt: string;
 }
+/** Request path may claim only newly produced subscription notification IDs. */
+export interface ScheduledLineScope { notificationIds: number[] }
+function validateScope(scope?: ScheduledLineScope) {
+  if (scope && (!Array.isArray(scope.notificationIds) || scope.notificationIds.length < 1 || scope.notificationIds.length > 25 ||
+      scope.notificationIds.some(id => !Number.isSafeInteger(id) || id < 1 || id > 2147483647) || new Set(scope.notificationIds).size !== scope.notificationIds.length)) throw Error('SCHEDULED_LINE_SCOPE_INVALID');
+}
 export interface ScheduledLineStore {
   recoverUnknown(): Promise<number>;
-  claim(): Promise<ScheduledLineJob | null>;
+  claim(scope?: ScheduledLineScope): Promise<ScheduledLineJob | null>;
   recipient(ownerId: number): Promise<{ active: boolean; lineUserId: string | null; lineEnabled: boolean; manager?: boolean } | null>;
   stillCurrent(job: ScheduledLineJob): Promise<boolean>;
   finish(job: ScheduledLineJob, status: 'SENT' | 'RETRY' | 'SKIPPED' | 'UNKNOWN', reason: string, delaySeconds?: number): Promise<void>;
 }
-export const SCHEDULED_LINE_EVENTS = new Set(['status_pending', 'status_ocean_express', 'status_processing', 'status_customs_inspection', 'status_shipped', 'status_delivered', 'status_cancelled', 'status_returned', 'status_pending_payment', 'status_awaiting_review', 'fee_adjusted', 'mall_order', ...Array.from(AGENT_SUBSCRIPTION_MANAGER_LINE_EVENTS)]);
+export const SCHEDULED_LINE_EVENTS = new Set(['status_pending', 'status_ocean_express', 'status_processing', 'status_customs_inspection', 'status_shipped', 'status_delivered', 'status_cancelled', 'status_returned', 'status_pending_payment', 'status_awaiting_review', 'fee_adjusted', 'mall_order', ...Array.from(AGENT_SUBSCRIPTION_LINE_EVENTS)]);
 export function scheduledLineRetryKey(job: ScheduledLineJob): string {
   const raw = createHash('sha256').update(`notification-outbox\0${job.id}\0${job.notificationId}\0${job.ownerId}\0${job.event}`).digest('hex').slice(0, 32);
   return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-5${raw.slice(13, 16)}-a${raw.slice(17, 20)}-${raw.slice(20)}`;
@@ -23,6 +29,10 @@ export function scheduledLineRetryKey(job: ScheduledLineJob): string {
 function safeLink(job: ScheduledLineJob): boolean {
   if (AGENT_SUBSCRIPTION_MANAGER_LINE_EVENTS.has(job.event)) {
     const match = /^\/admin\/agent-subscriptions\?purchaseId=([1-9]\d*)$/.exec(job.actionUrl ?? '');
+    return !!match && Number.isSafeInteger(Number(match[1])) && Number(match[1]) <= 2147483647;
+  }
+  if (job.event === AGENT_SUBSCRIPTION_APPROVAL_LINE_EVENT) {
+    const match = /^\/dashboard\/agent-subscription\?purchaseId=([1-9]\d*)$/.exec(job.actionUrl ?? '');
     return !!match && Number.isSafeInteger(Number(match[1])) && Number(match[1]) <= 2147483647;
   }
   if (!job.actionUrl) return job.event !== 'mall_order';
@@ -41,14 +51,20 @@ export function createScheduledLineNotificationDispatcher(dependencies: {
   clock?: () => Date;
 }) {
   const now = () => dependencies.clock?.() ?? new Date();
-  return async (limit = 25) => {
+  return async (limit = 25, inputScope?: ScheduledLineScope) => {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error('SCHEDULED_LINE_BATCH_INVALID');
-    const result = { claimed: 0, sent: 0, retrying: 0, skipped: 0, unknown: 0, blocked: 0, recoveredUnknown: await dependencies.store.recoverUnknown() };
-    for (let n = 0; n < limit; n++) {
-      const job = await dependencies.store.claim(); if (!job) break; result.claimed++;
+    validateScope(inputScope);
+    const scope = inputScope ? { notificationIds: [...inputScope.notificationIds] } : undefined;
+    const remaining = scope ? new Set(scope.notificationIds) : null;
+    const result = { claimed: 0, sent: 0, retrying: 0, skipped: 0, unknown: 0, blocked: 0, recoveredUnknown: scope ? 0 : await dependencies.store.recoverUnknown() };
+    for (let n = 0; n < (scope ? Math.min(limit, scope.notificationIds.length) : limit); n++) {
+      if (remaining?.size === 0) break;
+      const job = await dependencies.store.claim(remaining ? { notificationIds: Array.from(remaining) } : undefined); if (!job) break; result.claimed++;
+      if (remaining && (!remaining.delete(job.notificationId) || !AGENT_SUBSCRIPTION_LINE_EVENTS.has(job.event))) throw Error('SCHEDULED_LINE_SCOPE_MISMATCH');
       try {
         const managerEvent = AGENT_SUBSCRIPTION_MANAGER_LINE_EVENTS.has(job.event);
-        if (!SCHEDULED_LINE_EVENTS.has(job.event) || !job.message.trim() || !safeLink(job) || !Number.isFinite(job.createdAt.getTime()) || managerEvent && /https?:\/\//i.test(job.message)) {
+        const subscriptionEvent = AGENT_SUBSCRIPTION_LINE_EVENTS.has(job.event);
+        if (!SCHEDULED_LINE_EVENTS.has(job.event) || !job.message.trim() || !safeLink(job) || !Number.isFinite(job.createdAt.getTime()) || subscriptionEvent && /https?:\/\//i.test(job.message)) {
           await dependencies.store.finish(job, 'SKIPPED', 'EVENT_LINK_OR_TIMESTAMP_INVALID'); result.skipped++; continue;
         }
         const recipient = await dependencies.store.recipient(job.ownerId);
@@ -58,9 +74,9 @@ export function createScheduledLineNotificationDispatcher(dependencies: {
         const config = await dependencies.configuration(job.event);
         if (!config.eventEnabled || !config.templateEnabled) { await dependencies.store.finish(job, 'SKIPPED', 'LINE_EVENT_OR_TEMPLATE_DISABLED'); result.skipped++; continue; }
         let message = job.message;
-        if (managerEvent && config.templateBody) {
+        if (subscriptionEvent && config.templateBody) {
           // Keep the immutable application number even if the edited template
-          // omits {{message}}. No image/external URL belongs in a manager push.
+          // omits {{message}}. No proof/external URL belongs in subscription text.
           if (/https?:\/\//i.test(config.templateBody)) { await dependencies.store.finish(job, 'SKIPPED', 'LINE_MANAGER_TEMPLATE_URL_INVALID'); result.skipped++; continue; }
           message = config.templateBody.includes('{{message}}') ? config.templateBody.replaceAll('{{message}}', job.message) : `${config.templateBody}\n${job.message}`;
         }
@@ -90,9 +106,11 @@ export function createPostgresScheduledLineStore(database: () => Promise<NodePgD
   const db = async () => { const d = await database(); if (!d) throw Error('LINE_OUTBOX_DATABASE_UNAVAILABLE'); return d; };
   return {
     async recoverUnknown() { const d = await db(); const rows = (await d.execute(sql`UPDATE notification_outbox SET status='UNKNOWN',"lockedAt"=NULL,"lastError"='LEASE_EXPIRED_ACCEPTANCE_UNKNOWN_NO_RESEND',"updatedAt"=now() WHERE status='SENDING' AND "lockedAt"<=now()-interval '5 minutes' RETURNING id`)).rows; return rows.length; },
-    async claim() {
+    async claim(scope) {
+      validateScope(scope);
+      const scoped = scope ? sql`AND "notificationId" IN (${sql.join(scope.notificationIds.map(id => sql`${id}`), sql`, `)}) AND event IN (${sql.join(Array.from(AGENT_SUBSCRIPTION_LINE_EVENTS).map(event => sql`${event}`), sql`, `)})` : sql``;
       const d = await db(); return d.transaction(async tx => {
-        const r = (await tx.execute(sql`SELECT * FROM notification_outbox WHERE status IN('PENDING','RETRY') AND "availableAt"<=now() ORDER BY "availableAt",id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
+        const r = (await tx.execute(sql`SELECT * FROM notification_outbox WHERE status IN('PENDING','RETRY') AND "availableAt"<=now() ${scoped} ORDER BY "availableAt",id LIMIT 1 FOR UPDATE SKIP LOCKED`)).rows[0];
         if (!r) return null;
         const claimed = (await tx.execute(sql`UPDATE notification_outbox SET status='SENDING',attempts=attempts+1,"lockedAt"=clock_timestamp(),"updatedAt"=now() WHERE id=${r.id} AND status IN('PENDING','RETRY') RETURNING *,to_char("lockedAt",'YYYY-MM-DD"T"HH24:MI:SS.US') AS locked_at_fence`)).rows[0];
         if (!claimed) throw Error('LINE_CLAIM_RESULT_UNKNOWN');

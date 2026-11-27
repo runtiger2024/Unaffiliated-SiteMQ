@@ -60,7 +60,7 @@ function ProfileContent() {
 function AgentProfileEntries() {
   const query = trpc.public.clientFeatures.useQuery(undefined, { retry: false });
   const flags = readNewClientFeatures(query.isError ? null : query.data);
-  return <Card className="mb-5 border-2 border-[#DBC2A2] bg-[#FFF8D5]"><CardContent className="flex flex-wrap items-center gap-5 p-5"><FeatureDecoration name="agentBadge" /><div className="min-w-0 flex-1 space-y-3"><h2 className="text-xl font-black text-[#205080]">邀請好友・賺積分</h2><p>分享會員編號或邀請連結，好友註冊並使用集運服務後，依規則回饋積分折運費。</p><p className="text-sm text-muted-foreground">提現須有星星老闆資格，且限有效期間的新推薦回饋；資格、年費與排行榜都在邀請中心查看。</p><Link href="/dashboard/referral" className="inline-flex min-h-12 items-center rounded-xl bg-[#3D77A5] px-5 py-3 font-bold text-white">查看邀請好友與積分</Link></div></CardContent></Card>;
+  return <Card className="mb-5 rounded-[20px] border border-[#D6E6F5] bg-[#EBF4FC]"><CardContent className="flex flex-wrap items-center gap-5 p-5"><FeatureDecoration name="invite" /><div className="min-w-0 flex-1 space-y-3"><h2 className="text-xl font-black text-[#205080]">邀請好友・賺積分</h2><p>分享會員編號或邀請連結，好友註冊並使用集運服務後，依規則回饋積分折運費。</p><p className="text-sm text-muted-foreground">提現須有星星老闆資格，且限有效期間的新推薦回饋；資格、年費與排行榜都在邀請中心查看。</p><Link href="/dashboard/referral" className="inline-flex min-h-12 items-center rounded-xl bg-[#3D77A5] px-5 py-3 font-bold text-white">查看邀請好友與積分</Link></div></CardContent></Card>;
 }
 
 // ─── Basic Profile Tab ───

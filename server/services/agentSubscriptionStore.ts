@@ -6,7 +6,8 @@ import type { AgentConfigVersion, AgentPurchase, AgentPeriod } from "../../share
 import { parseAgentConfig, parseAgentStage } from "./agentSubscriptionRules";
 import { createHash } from "node:crypto";
 import { createAnnualPointsSql } from "./annualPointsSql";
-import { enqueueAgentSubscriptionManagerNotification } from "./agentSubscriptionNotifications";
+import { enqueueAgentSubscriptionManagerNotification, enqueueAgentSubscriptionApprovalNotification } from "./agentSubscriptionNotifications";
+import { createDefaultScheduledLineNotificationDispatcher } from "./scheduledLineNotificationDispatcher";
 
 type DatabaseFactory = () => Promise<NodePgDatabase<any> | null>;
 type Row = Record<string, unknown>;
@@ -21,12 +22,17 @@ function readJSON<T>(value: unknown): T { return (typeof value === "string" ? JS
 /** Does not import startup/provider code and never auto-creates tables. All raw SQL is
  * parameterized. One draft namespace lock serializes config, receipts and member grants;
  * this intentionally favors safe correctness over high-volume throughput. */
-export function createPostgresAgentSubscriptionStore(getDatabase: DatabaseFactory): AgentSubscriptionStore {
+export function createPostgresAgentSubscriptionStore(getDatabase: DatabaseFactory, dispatchProduced: (notificationIds: number[]) => Promise<unknown> = async notificationIds => {
+  return createDefaultScheduledLineNotificationDispatcher(getDatabase)(Math.min(25, notificationIds.length), { notificationIds });
+}): AgentSubscriptionStore {
   return {
     async transaction<T>(work: (tx: AgentSubscriptionTransaction) => Promise<T>): Promise<T> {
       const db = await getDatabase(); if (!db) persistenceFailure();
+      const producedIds: number[] = [];
+      const produced = (ids: number[]) => producedIds.push(...ids);
+      let result: T;
       try {
-        return await db.transaction(async dbtx => {
+        result = await db.transaction(async dbtx => {
           async function query(statement: ReturnType<typeof sql>): Promise<Row[]> { const result = await dbtx.execute(statement); return result.rows as Row[]; }
           // A different namespace from the existing mall/payment/claim locks.
           await query(sql`SELECT pg_advisory_xact_lock(170725, 1)`);
@@ -45,7 +51,8 @@ export function createPostgresAgentSubscriptionStore(getDatabase: DatabaseFactor
           const annualPoints = createAnnualPointsSql(query, setting);
           let schemaChecked: boolean | undefined;
           const tx: AgentSubscriptionTransaction = {
-            enqueueManagerNotification: payload => enqueueAgentSubscriptionManagerNotification({ execute: async statement => ({ rows: await query(statement) }) }, payload),
+            enqueueManagerNotification: payload => enqueueAgentSubscriptionManagerNotification({ execute: async statement => ({ rows: await query(statement) }) }, payload, produced),
+            enqueueApprovalNotification: payload => enqueueAgentSubscriptionApprovalNotification({ execute: async statement => ({ rows: await query(statement) }) }, payload, produced),
             annualPointsProjection: annualPoints.project,
             reserveAnnualPoints: annualPoints.reserve,
             settleAnnualPoints: annualPoints.settle,
@@ -173,6 +180,14 @@ export function createPostgresAgentSubscriptionStore(getDatabase: DatabaseFactor
         // Missing tables, constraint failures or connection/commit uncertainty never produce success.
         persistenceFailure();
       }
+      // This boundary is after db.transaction resolves (COMMIT), never inside it.
+      // Reads and receipt/producer replay produce no IDs. Do not drain history,
+      // recover UNKNOWN, or turn a notification error into a repeat financial write.
+      if (producedIds.length) {
+        try { await dispatchProduced(Array.from(new Set(producedIds)).slice(0, 25)); }
+        catch { console.warn('[AgentSubscription LINE] Post-commit notification outcome unavailable; business receipt remains confirmed; no auto resend.'); }
+      }
+      return result;
     },
   };
 }
