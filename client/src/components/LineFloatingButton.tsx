@@ -1,6 +1,7 @@
 import { useRef, useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { clampFloatingLinePosition, floatingLinePosition } from "@/lib/floatingLinePosition";
+import { isAdminPresentation } from "@/lib/adminWebShell";
 
 const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
 
@@ -15,6 +16,7 @@ export default function LineFloatingButton() {
   const lineUrl = LINE_OFFICIAL_URL;
   const [location] = useLocation();
   const isQuotePage = location.split("?")[0] === "/quote";
+  const isManagement = isAdminPresentation(location, typeof navigator === "undefined" ? "" : navigator.userAgent);
 
   const btnRef = useRef<HTMLAnchorElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
@@ -63,7 +65,7 @@ export default function LineFloatingButton() {
     // Exactly one native anchor activation; keyboard and modifier behavior remain intact.
   }, [lineUrl]);
 
-  if (!pos) return null;
+  if (!pos || isManagement) return null;
 
   return (
     <a

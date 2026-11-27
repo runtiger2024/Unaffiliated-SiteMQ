@@ -129,6 +129,7 @@ export default function AdminDashboardLayout({
       <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#F6F8FC] px-4 py-8">
         <div className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
         <div className="relative flex w-full max-w-md flex-col items-center gap-6 rounded-[28px] border border-primary/10 bg-background/95 p-8 shadow-[0_20px_54px_rgba(32,62,170,0.12)] backdrop-blur">
+          <LanguageSwitcher variant="compact" className="absolute right-3 top-3" />
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><ShieldCheck className="h-7 w-7 text-primary" /></div>
           <div className="text-center"><p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · ADMIN</p><h1 className="mt-2 text-2xl font-black">請先登入管理後台</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">登入後將依帳號職務顯示可操作的管理模組。</p></div>
           <ManagementPasswordLogin />
@@ -230,7 +231,7 @@ function AdminDashboardContent({
       "/admin/unclaimed": Number(bc.pendingReview || 0),
     };
   }, [badgeCounts]);
-  const activeMenuItem = filteredMenuItems.find((item) => item.path === location) || menuItems.find((item) => item.path === location);
+  const activeMenuItem = filteredMenuItems.find((item) => item.path === location);
   const menuGroups = ADMIN_MENU_GROUPS.map(group => ({ ...group, items: filteredMenuItems.filter(item => (group.paths as readonly string[]).includes(item.path)) }));
   const sidebarMemory = useAdminSidebarMemory(adminSidebarKey(user?.id, user?.role), !permLoading && !permError && filteredMenuItems.length > 0, isCollapsed, openMobile);
 
@@ -268,6 +269,7 @@ function AdminDashboardContent({
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F6F8FC] px-4 py-8">
         <div className="flex w-full max-w-md flex-col items-center gap-4 rounded-[28px] border border-amber-200 bg-background p-8 text-center shadow-sm">
+          <LanguageSwitcher variant="compact" className="self-end" />
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100"><ShieldCheck className="h-7 w-7 text-amber-700" /></div>
           <h1 className="text-2xl font-black text-foreground">尚未取得管理權限</h1>
           <p className="leading-6 text-muted-foreground">此帳號沒有被指派可使用的管理模組。請聯絡系統管理員協助設定職務。</p>
@@ -352,12 +354,12 @@ function AdminDashboardContent({
               <DropdownMenuTrigger asChild>
                 <button className="flex w-full items-center gap-3 rounded-2xl border border-primary/10 bg-background/80 px-2 py-2 text-left transition-colors hover:bg-primary/[0.06] group-data-[collapsible=icon]:justify-center focus:outline-none">
                   <Avatar className="h-9 w-9 shrink-0 border border-primary/15">
-                    <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+                    <AvatarFallback data-language-skip="" className="bg-primary/10 text-xs font-bold text-primary">
                       {user?.name?.charAt(0).toUpperCase() || "A"}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
-                    <p className="text-sm font-medium truncate leading-none">
+                    <p data-language-skip={user?.name ? "" : undefined} className="text-sm font-medium truncate leading-none">
                       {user?.name || "管理員"}
                     </p>
                     <p className="text-xs text-muted-foreground truncate mt-1.5">
@@ -397,17 +399,15 @@ function AdminDashboardContent({
       </div>
 
       <SidebarInset>
-        {isMobile && (
           <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-primary/10 bg-background/95 px-2 backdrop-blur-xl">
             <div className="flex items-center gap-2">
-              <SidebarTrigger className="h-9 w-9 rounded-xl bg-primary/[0.06] text-primary" />
+              {isMobile && <SidebarTrigger className="h-9 w-9 rounded-xl bg-primary/[0.06] text-primary" />}
               <span className="font-bold tracking-tight text-foreground">
                 {activeMenuItem?.label ?? "管理"}
               </span>
             </div>
             <LanguageSwitcher variant="compact" />
           </div>
-        )}
         <main className="flex-1 p-4 md:p-6">{children}</main>
       </SidebarInset>
     </>

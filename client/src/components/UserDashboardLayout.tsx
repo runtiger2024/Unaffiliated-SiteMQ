@@ -1,6 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { LanguageSwitcher } from "@/components/LanguageSwitcher";
+import { LanguageSwitcher, LanguageMenuItems } from "@/components/LanguageSwitcher";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
   DropdownMenu,
@@ -53,31 +53,6 @@ import { useLocation } from "wouter";
 import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
 
-// ─── Language Menu Items ───
-function LanguageMenuItems() {
-  const { language, setLanguage } = useLanguage();
-  return (
-    <>
-      <DropdownMenuItem
-        onClick={() => setLanguage('zh-TW')}
-        className={`cursor-pointer ${language === 'zh-TW' ? 'font-semibold text-primary' : ''}`}
-      >
-        <span className="mr-2 text-sm">繁</span>
-        <span>繁體中文</span>
-        {language === 'zh-TW' && <span className="ml-auto text-primary">✓</span>}
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        onClick={() => setLanguage('zh-CN')}
-        className={`cursor-pointer ${language === 'zh-CN' ? 'font-semibold text-primary' : ''}`}
-      >
-        <span className="mr-2 text-sm">简</span>
-        <span>简体中文</span>
-        {language === 'zh-CN' && <span className="ml-auto text-primary">✓</span>}
-      </DropdownMenuItem>
-    </>
-  );
-}
-
 // ─── Login Screen ───
 function LoginScreen() {
   const pendingRefCode = typeof window !== "undefined" ? localStorage.getItem("pendingRefCode") || undefined : undefined;
@@ -88,6 +63,7 @@ function LoginScreen() {
       <div className="pointer-events-none absolute -left-24 top-0 h-72 w-72 rounded-full bg-primary/10 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-24 -right-20 h-80 w-80 rounded-full bg-primary/10 blur-3xl" />
       <div className="relative flex w-full max-w-md flex-col items-center gap-7 rounded-[28px] border border-primary/10 bg-background/95 p-7 shadow-[0_20px_54px_rgba(32,62,170,0.12)] backdrop-blur sm:p-9">
+        <LanguageSwitcher variant="compact" className="absolute right-3 top-3" />
         <div className="flex flex-col items-center gap-3">
           <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-11 w-auto object-contain" /></div>
           <p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · MEMBER</p>
@@ -366,15 +342,15 @@ function UserDashboardContent({
               <DropdownMenuTrigger asChild>
                 <button className="flex w-full items-center gap-3 rounded-2xl border border-primary/10 bg-background/80 px-2 py-2 text-left transition-colors hover:bg-primary/[0.06] group-data-[collapsible=icon]:justify-center focus:outline-none">
                   <Avatar className="h-9 w-9 shrink-0 border border-primary/15">
-                    <AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">
+                    <AvatarFallback data-language-skip="" className="bg-primary/10 text-xs font-bold text-primary">
                       {user?.name?.charAt(0).toUpperCase() || "U"}
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 min-w-0 group-data-[collapsible=icon]:hidden">
-                    <p className="text-sm font-medium truncate leading-none">
+                    <p data-language-skip={user?.name ? "" : undefined} className="text-sm font-medium truncate leading-none">
                       {user?.name || "用戶"}
                     </p>
-                    <p className="text-xs text-muted-foreground truncate mt-1.5">
+                    <p data-language-skip="" className="text-xs text-muted-foreground truncate mt-1.5">
                       {user?.email || ""}
                     </p>
                   </div>

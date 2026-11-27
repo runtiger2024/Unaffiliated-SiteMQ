@@ -438,7 +438,7 @@ function Navbar() {
           ) : (
             <Button size="sm" onClick={() => setShowLoginDialog(true)}>{t("會員登入")}</Button>
           )}
-          <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" onClick={() => setMobileOpen(!mobileOpen)}>
+          <Button variant="ghost" size="icon" className="md:hidden h-9 w-9" aria-label={mobileOpen ? "關閉導覽選單" : "開啟導覽選單"} aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>
             {mobileOpen ? (<X className="h-5 w-5" /> ): (<Menu className="h-5 w-5" />)}
           </Button>
         </div>

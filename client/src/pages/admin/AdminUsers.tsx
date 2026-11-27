@@ -17,6 +17,9 @@ import { toast } from "sonner";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
+// Keep touch targets and scrolling local to this page (dialog content is portalled).
+const usersDialogClassName = "w-[calc(100%-2rem)] max-h-[90dvh] overflow-y-auto p-4 sm:p-6 [&_input]:min-h-11 [&_textarea]:min-h-11 [&_[data-slot=button]]:min-h-11 [&_[data-slot=select-trigger]]:min-h-11 [&_[data-slot=select-trigger]]:w-full [&_[data-slot=tabs-trigger]]:min-h-11 [&_[data-slot=dialog-close]]:min-h-11 [&_[data-slot=dialog-close]]:min-w-11 [&_[data-slot=dialog-close]]:top-1 [&_[data-slot=dialog-close]]:right-1 [&_[data-slot=dialog-header]]:pr-10 [&_[data-slot=dialog-title]]:break-words";
+
 export default function AdminUsers() {
   return <AdminDashboardLayout><AdminUsersContent /></AdminDashboardLayout>;
 }
@@ -224,20 +227,20 @@ function AdminUsersContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">用戶管理</h1>
         <p className="text-muted-foreground">管理所有註冊用戶、會員等級和管理員角色</p>
       </div>
 
-      <div className="flex flex-wrap gap-3 items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center [&_button]:min-h-11 [&_button]:shrink-0">
         <WarehouseAccountDialog />
-        <div className="relative flex-1 min-w-[200px] max-w-md">
+        <div className="relative w-full min-w-0 sm:flex-1 sm:min-w-[200px] sm:max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input className="pl-9" placeholder="搜尋用戶名、Email 或會員編號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <Input className="min-h-11 pl-9" aria-label="搜尋用戶" placeholder="搜尋用戶名、Email 或會員編號..." value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
         </div>
         <Select value={hasLine} onValueChange={(v) => { setHasLine(v); setPage(1); }}>
-          <SelectTrigger className="w-[160px]">
+          <SelectTrigger className="min-h-11 w-full sm:w-[160px]" aria-label="LINE 綁定狀態">
             <SelectValue placeholder="LINE 綁定狀態" />
           </SelectTrigger>
           <SelectContent>
@@ -246,7 +249,7 @@ function AdminUsersContent() {
             <SelectItem value="no">未綁定 LINE</SelectItem>
           </SelectContent>
         </Select>
-        <Button variant="outline" className="gap-2 border-violet-400 text-violet-700 hover:bg-violet-50" onClick={() => setMergeOpen(true)}>
+        <Button variant="outline" className="w-full gap-2 border-violet-400 text-violet-700 hover:bg-violet-50 sm:w-auto" onClick={() => setMergeOpen(true)}>
           <GitMerge className="h-4 w-4" />
           帳號合併
         </Button>
@@ -258,11 +261,13 @@ function AdminUsersContent() {
         <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-8 text-center">
           <p className="font-medium text-destructive">無法載入會員列表</p>
           <p className="mt-1 text-sm text-muted-foreground">{listError?.message || "請確認網路連線後再試一次。"}</p>
-          <Button variant="outline" className="mt-4" onClick={() => refetchUsers()}>重新載入</Button>
+          <Button variant="outline" className="mt-4 min-h-11" onClick={() => refetchUsers()}>重新載入</Button>
         </div>
       ) : items.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="min-w-0 space-y-4">
+          <p className="text-xs text-muted-foreground sm:hidden">左右滑動表格查看完整資料與操作</p>
+          <div className="max-w-full overflow-x-auto rounded-lg border p-3" role="region" aria-label="會員列表（可左右捲動）" tabIndex={0}>
+          <table className="w-full min-w-[1100px] text-sm [&_th]:whitespace-nowrap [&_th]:pr-4 [&_td]:pr-4">
             <thead>
               <tr className="border-b text-left">
                 <th className="pb-2 font-medium text-muted-foreground">會員編號</th>
@@ -302,15 +307,16 @@ function AdminUsersContent() {
                   </td>
                   <td className="py-3 text-muted-foreground text-xs">{formatDateShort(u.createdAt)}</td>
                   <td className="py-3">
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" title="編輯用戶" onClick={() => openEdit(u)}>
+                    <div className="flex flex-nowrap gap-1 [&_button]:h-11 [&_button]:w-11 [&_button]:shrink-0">
+                      <Button variant="ghost" size="icon" className="h-11 w-11" title="編輯用戶" aria-label="編輯用戶" onClick={() => openEdit(u)}>
                         <Edit className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-emerald-600"
+                        className="h-11 w-11 text-emerald-600"
                         title="調整錢包餘額"
+                        aria-label="調整錢包餘額"
                         onClick={() => openWalletAdjust(u)}
                       >
                         <Wallet className="h-4 w-4" />
@@ -318,8 +324,9 @@ function AdminUsersContent() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-blue-600"
+                        className="h-11 w-11 text-blue-600"
                         title="模擬此用戶登入"
+                        aria-label="模擬此用戶登入"
                         onClick={() => impersonateMutation.mutate({ userId: u.id })}
                         disabled={impersonateMutation.isPending}
                       >
@@ -330,7 +337,8 @@ function AdminUsersContent() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8 text-purple-600"
+                          className="h-11 w-11 text-purple-600"
+                          aria-label="重新產生會員編號"
                           title={`重新產生會員編號${u.memberNo ? ` (目前: ${u.memberNo})` : ' (無編號)'}`}
                           onClick={() => {
                             if (confirm(`確定要重新產生會員編號？\n目前編號：${u.memberNo || '(無)'}\n新編號將自動指派 RP 開頭的編號。`)) {
@@ -345,8 +353,9 @@ function AdminUsersContent() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-amber-600"
-                        title="重設密碼為 8888"
+                        className="h-11 w-11 text-amber-600"
+                        title="重設隨機臨時密碼"
+                        aria-label="重設隨機臨時密碼"
                         onClick={() => setResetPasswordItem(u)}
                       >
                         <KeyRound className="h-4 w-4" />
@@ -354,8 +363,9 @@ function AdminUsersContent() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-red-600"
+                        className="h-11 w-11 text-red-600"
                         title="刪除帳號"
+                        aria-label="刪除帳號"
                         onClick={() => setDeleteItem(u)}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -366,7 +376,8 @@ function AdminUsersContent() {
               })}
             </tbody>
           </table>
-          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} />
+          </div>
+          <PaginationBar page={page} total={total} limit={20} onPageChange={setPage} className="flex-wrap gap-3 [&>div]:flex-wrap [&_button]:min-h-11 [&_button]:min-w-11 [&_button]:shrink-0" />
         </div>
       ) : (
         <div className="text-center py-20">
@@ -377,15 +388,15 @@ function AdminUsersContent() {
 
       {/* Edit User Dialog */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className={`${usersDialogClassName} sm:max-w-lg`}>
           <DialogHeader><DialogTitle>編輯用戶 - {editItem?.memberNo || editItem?.email}</DialogTitle></DialogHeader>
           {editItem?.memberNo && <p className="text-sm text-muted-foreground">會員編號：<span className="font-mono font-semibold text-primary">{editItem.memberNo}</span></p>}
 
           <Tabs defaultValue="basic" className="space-y-4">
-            <TabsList className="grid w-full grid-cols-3">
-              <TabsTrigger value="basic">基本資料</TabsTrigger>
-              <TabsTrigger value="level">會員等級</TabsTrigger>
-              <TabsTrigger value="roles">管理角色</TabsTrigger>
+            <TabsList className="grid h-auto w-full grid-cols-3 gap-1">
+              <TabsTrigger className="min-h-11 min-w-0 whitespace-normal break-words py-2" value="basic">基本資料</TabsTrigger>
+              <TabsTrigger className="min-h-11 min-w-0 whitespace-normal break-words py-2" value="level">會員等級</TabsTrigger>
+              <TabsTrigger className="min-h-11 min-w-0 whitespace-normal break-words py-2" value="roles">管理角色</TabsTrigger>
             </TabsList>
 
             {/* Basic Info Tab */}
@@ -451,7 +462,7 @@ function AdminUsersContent() {
                 </Select>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -479,7 +490,7 @@ function AdminUsersContent() {
             {/* Admin Roles Tab */}
             <TabsContent value="roles" className="space-y-4">
               <p className="text-xs text-muted-foreground">倉庫職務可指派給一般會員身份；僅勾選工作所需模組及倉庫範圍。</p>
-              <UserRoleAssignment userId={editItem.id} />
+              {editItem && <UserRoleAssignment userId={editItem.id} />}
             </TabsContent>
           </Tabs>
         </DialogContent>
@@ -487,7 +498,7 @@ function AdminUsersContent() {
 
       {/* Delete User Confirm Dialog */}
       <Dialog open={!!deleteItem} onOpenChange={(o) => { if (!o) { setDeleteItem(null); setExportedData(null); } }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={`${usersDialogClassName} sm:max-w-md`}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-red-600">
               <AlertTriangle className="h-5 w-5" />
@@ -551,7 +562,7 @@ function AdminUsersContent() {
 
       {/* Reset Password Confirm Dialog */}
       <Dialog open={!!resetPasswordItem} onOpenChange={(o) => !o && setResetPasswordItem(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={`${usersDialogClassName} sm:max-w-md`}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-amber-600">
               <KeyRound className="h-5 w-5" />
@@ -588,7 +599,7 @@ function AdminUsersContent() {
 
       {/* Wallet Adjust Dialog */}
       <Dialog open={!!walletItem} onOpenChange={(o) => { if (!o) { setWalletItem(null); setWalletForm({ amount: "", note: "", type: "add" }); } }}>
-        <DialogContent className="max-w-md">
+        <DialogContent className={`${usersDialogClassName} sm:max-w-md`}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Wallet className="h-5 w-5 text-emerald-600" />
@@ -608,7 +619,7 @@ function AdminUsersContent() {
                 <button
                   type="button"
                   onClick={() => setWalletForm(f => ({ ...f, type: "add" }))}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                  className={`min-h-11 flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
                     walletForm.type === "add"
                       ? "border-emerald-500 bg-emerald-50 text-emerald-700"
                       : "border-border hover:bg-muted/50"
@@ -620,7 +631,7 @@ function AdminUsersContent() {
                 <button
                   type="button"
                   onClick={() => setWalletForm(f => ({ ...f, type: "deduct" }))}
-                  className={`flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                  className={`min-h-11 flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
                     walletForm.type === "deduct"
                       ? "border-red-500 bg-red-50 text-red-700"
                       : "border-border hover:bg-muted/50"
@@ -682,7 +693,7 @@ function AdminUsersContent() {
       </Dialog>
       {/* Merge Accounts Dialog */}
       <Dialog open={mergeOpen} onOpenChange={(o) => { if (!o) { setMergeOpen(false); setMergeSourceSearch(""); setMergeTargetSearch(""); setMergeSourceUser(null); setMergeTargetUser(null); } }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className={`${usersDialogClassName} sm:max-w-lg`}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-violet-700">
               <GitMerge className="h-5 w-5" />
@@ -712,7 +723,7 @@ function AdminUsersContent() {
                   {(mergeSourceResults).length === 0 ? (
                     <p className="text-xs text-muted-foreground p-3">找不到符合的帳號</p>
                   ) : (mergeSourceResults).map((u: any) => (
-                    <button key={u.id} className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeSourceUser(u); setMergeSourceSearch(u.email || u.name || ""); }}>
+                    <button key={u.id} className="min-h-11 w-full break-words text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeSourceUser(u); setMergeSourceSearch(u.email || u.name || ""); }}>
                       <span className="font-medium">{u.name || "(無名稱)"}</span>
                       <span className="text-muted-foreground ml-2 text-xs">{u.email}</span>
                       <span className="text-primary ml-2 text-xs font-mono">{u.memberNo}</span>
@@ -723,13 +734,13 @@ function AdminUsersContent() {
               )}
               {mergeSourceUser && (
                 <div className="flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg p-2.5 text-sm">
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1 break-words">
                     <span className="font-medium text-red-800">{mergeSourceUser.name || "(無名稱)"}</span>
                     <span className="text-red-600 ml-2 text-xs">{mergeSourceUser.email}</span>
                     <span className="text-red-500 ml-2 text-xs font-mono">{mergeSourceUser.memberNo}</span>
                     {mergeSourceUser.lineUserId && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 rounded">LINE</span>}
                   </div>
-                  <button className="text-red-400 hover:text-red-600 text-xs" onClick={() => { setMergeSourceUser(null); setMergeSourceSearch(""); }}>✕</button>
+                  <button aria-label="清除來源帳號" className="min-h-11 min-w-11 shrink-0 text-red-400 hover:text-red-600 text-xs" onClick={() => { setMergeSourceUser(null); setMergeSourceSearch(""); }}>✕</button>
                 </div>
               )}
             </div>
@@ -751,7 +762,7 @@ function AdminUsersContent() {
                   {(mergeTargetResults).length === 0 ? (
                     <p className="text-xs text-muted-foreground p-3">找不到符合的帳號</p>
                   ) : (mergeTargetResults).map((u: any) => (
-                    <button key={u.id} className="w-full text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeTargetUser(u); setMergeTargetSearch(u.email || u.name || ""); }}>
+                    <button key={u.id} className="min-h-11 w-full break-words text-left px-3 py-2 hover:bg-muted/50 text-sm" onClick={() => { setMergeTargetUser(u); setMergeTargetSearch(u.email || u.name || ""); }}>
                       <span className="font-medium">{u.name || "(無名稱)"}</span>
                       <span className="text-muted-foreground ml-2 text-xs">{u.email}</span>
                       <span className="text-primary ml-2 text-xs font-mono">{u.memberNo}</span>
@@ -762,13 +773,13 @@ function AdminUsersContent() {
               )}
               {mergeTargetUser && (
                 <div className="flex items-center gap-2 bg-green-50 border border-green-200 rounded-lg p-2.5 text-sm">
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1 break-words">
                     <span className="font-medium text-green-800">{mergeTargetUser.name || "(無名稱)"}</span>
                     <span className="text-green-600 ml-2 text-xs">{mergeTargetUser.email}</span>
                     <span className="text-green-500 ml-2 text-xs font-mono">{mergeTargetUser.memberNo}</span>
                     {mergeTargetUser.lineUserId && <span className="ml-2 text-xs bg-green-100 text-green-700 px-1.5 rounded">LINE</span>}
                   </div>
-                  <button className="text-green-400 hover:text-green-600 text-xs" onClick={() => { setMergeTargetUser(null); setMergeTargetSearch(""); }}>✕</button>
+                  <button aria-label="清除目標帳號" className="min-h-11 min-w-11 shrink-0 text-green-400 hover:text-green-600 text-xs" onClick={() => { setMergeTargetUser(null); setMergeTargetSearch(""); }}>✕</button>
                 </div>
               )}
             </div>

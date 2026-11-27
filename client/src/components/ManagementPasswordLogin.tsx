@@ -25,6 +25,7 @@ export default function ManagementPasswordLogin() {
   };
   return (
     <form onSubmit={submit} className="w-full space-y-4" aria-label="管理員／倉庫登入">
+      <h2 className="text-lg font-bold">倉庫帳號登入</h2>
       <div className="space-y-2"><Label htmlFor="management-account">會員編號、帳號或 Email</Label><Input id="management-account" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} value={identifier} onChange={e => setIdentifier(e.target.value)} required maxLength={320} disabled={login.isPending} /></div>
       <div className="space-y-2"><Label htmlFor="management-password">密碼</Label><Input id="management-password" name="password" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required maxLength={128} disabled={login.isPending} /></div>
       {login.error && <p role="alert" className="text-sm text-destructive">{login.error.message}</p>}
