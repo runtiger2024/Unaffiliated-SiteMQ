@@ -21,7 +21,10 @@ describe('management-only customer support suppression',()=>{
     expect(s).toContain('倉庫帳號登入');
     expect(s).toContain('trpc.public.managementPasswordLogin.useMutation');
     expect(s).toContain('retry: false');
-    expect(s).toContain('window.location.assign(result.redirectTo)');
+    expect(s).toContain('verifiedManagementLanding(result, () => utils.client.auth.me.query(), identifier)');
+    expect(s).toContain('window.location.assign(landing)');
+    expect(s.indexOf('await verifiedManagementLanding')).toBeLessThan(s.indexOf('await resetWebSession()'));
+    expect(s.indexOf('await resetWebSession()')).toBeLessThan(s.indexOf('window.location.assign(landing)'));
     expect(s).toContain('type="password"');
     expect(s).toContain('identifier: identifier.trim(), password, clientType: "web"');
     expect(s).not.toMatch(/localStorage\.setItem\([^\n]*(?:password|token)/);

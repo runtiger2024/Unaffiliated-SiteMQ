@@ -12,10 +12,12 @@ import { sdk } from "./_core/sdk";
 import { completeAppOAuthState, getAppOAuthState } from "./services/appOAuthHandoff";
 import { exchangeLineTokenWithSingleTransportRetry } from "./services/lineOAuthTransport";
 import { isStagingMode } from "./_core/staging";
+import { adminLineCallbackHandler, isAdminLineCallback } from "./services/adminLineLogin";
 
 export const lineCallbackRouter = express.Router();
 
 lineCallbackRouter.get("/api/line/callback", async (req, res) => {
+  if (isAdminLineCallback(req)) return adminLineCallbackHandler(req, res);
   const code = req.query.code as string;
   const state = req.query.state as string;
   const error = req.query.error as string;

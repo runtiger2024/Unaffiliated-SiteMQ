@@ -23,6 +23,7 @@ import {brandArtworkAlias} from "../brandArtworkAliases";
 import { notificationOutboxScheduledHandler } from "../scheduled/notificationOutbox";
 import { completeStageRuntime } from "../services/completeStageSelection";
 import {loadStarBossRuntimeFromRender,STAR_BOSS_RUNTIME_MANIFEST_ENV} from "../services/privateStarBossRuntime";
+import { adminLineStartHandler } from "../services/adminLineLogin";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -108,6 +109,7 @@ export async function startServer(approvedBootstrap?:ApprovedCompleteStageBootst
   // Sinopac (豐收款) callback endpoints
   app.use(sinopacCallbackRouter);
   // LINE OAuth callback
+  app.get("/api/admin/line/start", adminLineStartHandler);
   app.use(lineCallbackRouter);
   // Google native OAuth callback: Google returns to HTTPS, then a short-lived handoff deep-links to App.
   app.use(googleCallbackRouter);

@@ -74,6 +74,7 @@ import { ADMIN_MENU_GROUPS, adminSidebarKey } from "@/lib/adminSidebarMemory";
 import { useAdminSidebarMemory } from "@/hooks/useAdminSidebarMemory";
 import { AgentPendingBadge } from "@/components/agentSubscription/PendingBadge";
 import ManagementPasswordLogin from "./ManagementPasswordLogin";
+import ManagementLineLogin from "./ManagementLineLogin";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
@@ -133,15 +134,7 @@ export default function AdminDashboardLayout({
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/15 bg-primary/[0.06]"><ShieldCheck className="h-7 w-7 text-primary" /></div>
           <div className="text-center"><p className="text-[11px] font-bold tracking-[0.16em] text-primary">RUN PIGGY · ADMIN</p><h1 className="mt-2 text-2xl font-black">請先登入管理後台</h1><p className="mt-2 text-sm leading-6 text-muted-foreground">登入後將依帳號職務顯示可操作的管理模組。</p></div>
           <ManagementPasswordLogin />
-          <Button
-            onClick={() => {
-              window.location.href = "/?showLogin=1";
-            }}
-            size="lg"
-            className="w-full rounded-xl py-6 font-bold shadow-lg shadow-primary/20"
-          >
-            其他會員／LINE 登入方式
-          </Button>
+          <ManagementLineLogin />
         </div>
       </div>
     );
