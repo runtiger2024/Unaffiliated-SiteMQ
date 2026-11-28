@@ -4,11 +4,12 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   user: { id: 1, role: "admin" } as any, grants: [] as string[],
-  scopes: { data: [{ id: 1, code: "SYNTH", name: "合成倉", isActive: true }, { id: 2, code: "OFF", name: "停用倉", isActive: false }], isLoading: false, isError: false, error: null as any },
+  authLoading: false, grantsLoading: false, grantsError: false, savePending: false,
+  scopes: { data: [{ id: 1, code: "SYNTH", name: "合成倉", isActive: true }, { id: 2, code: "OFF", name: "停用倉", isActive: false }] as any, isLoading: false, isFetching: false, isError: false, error: null as any },
   lookup: vi.fn(), save: vi.fn(), seed: vi.fn(), success: vi.fn(), error: vi.fn(), invalidate: vi.fn(), refetch: vi.fn(),
   options: {} as Record<string, any>, users: [] as any[], roles: [] as any[],
 }));
-vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: h.user, loading: false }) }));
+vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: h.user, loading: h.authLoading }) }));
 vi.mock("sonner", () => ({ toast: { success: h.success, error: h.error } }));
 vi.mock("@/components/AdminDashboardLayout", () => ({ default: ({ children }: any) => children }));
 vi.mock("@/pages/admin/v402WA/PermissionMatrixPanel", () => ({ PermissionMatrixPanel: () => null }));
@@ -20,13 +21,13 @@ vi.mock("@/lib/trpc", () => {
       if (key === "useUtils") return () => utils;
       const route = parts.join(".");
       if (key === "useQuery") return () => {
-        if (route === "adminRoles.myPermissions") return { data: h.grants, isLoading: false, isError: false };
+        if (route === "adminRoles.myPermissions") return { data: h.grants, isLoading: h.grantsLoading, isError: h.grantsError };
         if (route === "adminRoles.warehouseScopeOptions") return { ...h.scopes, refetch: h.refetch };
         if (route === "adminRoles.list") return { data: h.roles, isLoading: false, isError: false, refetch: h.refetch };
         if (route === "admin.users.list") return { data: { data: h.users, total: h.users.length }, isLoading: false, isError: false, refetch: h.refetch };
         return { data: [], isLoading: false, isError: false, refetch: h.refetch };
       };
-      if (key === "useMutation") return (options: any = {}) => { h.options[route] = options; return { isPending: false, mutate: (input: any) => route === "admin.users.provisionWarehouseAccount" ? h.save(input) : route === "warehouse.seedWarehouseRole" ? h.seed(input) : undefined }; };
+      if (key === "useMutation") return (options: any = {}) => { h.options[route] = options; return { isPending: route === "admin.users.provisionWarehouseAccount" && h.savePending, mutate: (input: any) => route === "admin.users.provisionWarehouseAccount" ? h.save(input) : route === "warehouse.seedWarehouseRole" ? h.seed(input) : undefined }; };
       return api([...parts, String(key)]);
     } });
   }
@@ -54,10 +55,13 @@ beforeAll(async () => {
 });
 beforeEach(() => {
   vi.clearAllMocks(); h.user = { id: 1, role: "admin" }; h.grants = []; h.options = {}; h.users = []; h.roles = [];
-  h.scopes.isError = false; h.scopes.isLoading = false; h.scopes.error = null;
+  h.authLoading = false; h.grantsLoading = false; h.grantsError = false; h.savePending = false;
+  h.scopes.isError = false; h.scopes.isLoading = false; h.scopes.isFetching = false; h.scopes.error = null;
+  h.scopes.data = [{ id: 1, code: "SYNTH", name: "合成倉", isActive: true }, { id: 2, code: "OFF", name: "停用倉", isActive: false }];
+  h.refetch.mockReset();
   h.lookup.mockResolvedValue({ id: 4, memberNo: "RP9000004", name: "原會員", role: "user", isActive: true });
 });
-afterEach(async () => { if (root) await act(async () => root.unmount()); root = undefined; host?.remove(); document.body.innerHTML = ""; });
+afterEach(async () => { if (root) await act(async () => { root.unmount(); await new Promise(resolve => setTimeout(resolve, 20)); }); root = undefined; host?.remove(); document.body.innerHTML = ""; });
 afterAll(() => { dom.window.close(); globals.forEach((descriptor, key) => { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete (globalThis as any)[key]; }); });
 async function mount(Component = AccountDialog) { host = document.createElement("div"); document.body.append(host); root = createRoot(host); await act(async () => root.render(<Component />)); }
 function button(text: string) { const value = Array.from(document.querySelectorAll("button")).find(el => el.textContent?.trim() === text); if (!value) throw Error("BUTTON_NOT_FOUND: " + text); return value; }
@@ -67,6 +71,23 @@ async function fill(id: string, value: string) { const el = document.getElementB
 async function open() { await mount(); await click(button("新增／沿用倉庫帳號")); }
 async function completeForm() { await fill("warehouse-account", "Synthetic-Worker"); await fill("warehouse-name", "合成員工"); await fill("warehouse-new-password", "synthetic-secret-123456"); await click(document.querySelector('[role="checkbox"][aria-label="SYNTH · 合成倉"]')!); }
 const saveButton = () => button("確認新增倉庫帳號");
+const scopeCheckbox = () => document.querySelector('[role="checkbox"][aria-label="SYNTH · 合成倉"]') as HTMLButtonElement;
+const inputValue = (id: string) => (document.getElementById(id) as HTMLInputElement).value;
+async function rerender() { await act(async () => root.render(<AccountDialog />)); }
+async function nativeClick(el: HTMLElement) { await act(async () => el.click()); }
+async function pointerActivate(el: HTMLElement) {
+  await act(async () => {
+    const allowFocus = el.dispatchEvent(new dom.window.MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
+    if (allowFocus) el.focus();
+    el.dispatchEvent(new dom.window.MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 }));
+    el.click();
+  });
+}
+async function key(el: HTMLElement, keyValue: string, code: string, type = "keydown") {
+  let allowed = false;
+  await act(async () => { allowed = el.dispatchEvent(new dom.window.KeyboardEvent(type, { key: keyValue, code, bubbles: true, cancelable: true })); });
+  return allowed;
+}
 describe("actual React DOM + real Radix warehouse employee dialog", () => {
   it("new employee tab is explicit and default, no RP field or lookup; submits normalized account and selected scope", async () => {
     await open(); expect(Array.from(document.querySelectorAll('[role="tab"]')).map(el => el.textContent)).toEqual(["新增倉庫員工（不需會員編號）", "沿用現有會員"]);
@@ -118,5 +139,101 @@ describe("actual roles and users page DOM integration", () => {
   it("users page includes new staff dialog while rendering legacy noRP account without automatic lookup or write", async () => {
     h.users = [{ id: 9, name: "runpiggy", piggyId: "runpiggy", memberNo: null, role: "user", loginMethod: "password", permissions: [], isActive: true, level: "", createdAt: new Date() }]; await mount(AdminUsers);
     expect(document.body.textContent).toContain("runpiggy"); expect(document.body.textContent).toContain("不會自動補號"); expect(button("新增／沿用倉庫帳號").disabled).toBe(false); expect(h.lookup).not.toHaveBeenCalled(); expect(h.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("targeted disabled-confirm diagnosis: real Radix and JSDOM", () => {
+  it.each(["label region", "label text node", "checkbox button"])("%s activation toggles once each direction, not twice", async target => {
+    await open(); await fill("warehouse-account", "randyrandy"); await fill("warehouse-name", "randy11111"); await fill("warehouse-new-password", "synthetic-12x");
+    const checkbox = scopeCheckbox(); const label = checkbox.closest("label")!;
+    let checkboxClicks = 0; checkbox.addEventListener("click", () => checkboxClicks++);
+    const activate = async () => {
+      if (target === "checkbox button") await nativeClick(checkbox);
+      else if (target === "label region") await nativeClick(label);
+      else {
+        const text = Array.from(label.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent?.includes("SYNTH"))!;
+        expect(text).toBeTruthy();
+        await act(async () => text.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true })));
+      }
+    };
+    await activate(); expect(checkboxClicks).toBe(1); expect(checkbox.getAttribute("aria-checked")).toBe("true"); expect(saveButton().disabled).toBe(false);
+    await activate(); expect(checkboxClicks).toBe(2); expect(checkbox.getAttribute("aria-checked")).toBe("false"); expect(saveButton().disabled).toBe(true);
+    expect(h.save).not.toHaveBeenCalled(); expect(h.lookup).not.toHaveBeenCalled();
+  });
+  it("active new Tab full pointer click and Enter/Space preserve all fields and scope; different Tab clears", async () => {
+    await open(); await completeForm();
+    const currentTab = document.querySelector('[role="tab"][data-state="active"]') as HTMLButtonElement;
+    await pointerActivate(currentTab);
+    await key(currentTab, "Enter", "Enter"); await key(currentTab, "Enter", "Enter", "keyup");
+    await key(currentTab, " ", "Space"); await key(currentTab, " ", "Space", "keyup");
+    expect(inputValue("warehouse-account")).toBe("Synthetic-Worker"); expect(inputValue("warehouse-name")).toBe("合成員工"); expect(inputValue("warehouse-new-password")).toBe("synthetic-secret-123456");
+    expect(scopeCheckbox().getAttribute("aria-checked")).toBe("true"); expect(saveButton().disabled).toBe(false);
+    await pointerActivate(Array.from(document.querySelectorAll('[role="tab"]'))[1] as HTMLButtonElement);
+    expect(inputValue("warehouse-account")).toBe(""); expect(inputValue("warehouse-name")).toBe(""); expect(inputValue("warehouse-new-password")).toBe(""); expect(scopeCheckbox().getAttribute("aria-checked")).toBe("false"); expect(button("確認設定原會員倉庫登入").disabled).toBe(true); expect(h.save).not.toHaveBeenCalled();
+  });
+  it("seven-character password disables; eight, nine and twelve enable with valid account/name/new mode and checked scope", async () => {
+    await open(); await fill("warehouse-account", "randyrandy"); await fill("warehouse-name", "randy11111"); await nativeClick(scopeCheckbox());
+    await fill("warehouse-new-password", "QA!2345"); expect(inputValue("warehouse-new-password").length).toBe(7); expect(saveButton().disabled).toBe(true);
+    expect(document.getElementById("warehouse-submit-status")!.textContent).toContain("7 字元，至少需要 8 字元");
+    await fill("warehouse-new-password", "QA!23456"); expect(inputValue("warehouse-new-password").length).toBe(8); expect(saveButton().disabled).toBe(false);
+    expect(document.getElementById("warehouse-submit-status")!.textContent).toContain("資料已填齊");
+    await fill("warehouse-new-password", "synthetic"); expect(inputValue("warehouse-new-password").length).toBe(9); expect(scopeCheckbox().getAttribute("aria-checked")).toBe("true"); expect(saveButton().disabled).toBe(false);
+    await fill("warehouse-new-password", "synthetic-12x"); expect(inputValue("warehouse-new-password").length).toBe(13); expect(saveButton().disabled).toBe(false);
+    await fill("warehouse-new-password", "synthetic12x"); expect(inputValue("warehouse-new-password").length).toBe(12); expect(saveButton().disabled).toBe(false); expect(h.save).not.toHaveBeenCalled();
+  });
+  it("Tab/Space with explicitly modeled browser defaults checks scope; input blur/composition retain eligibility", async () => {
+    await open(); await completeForm(); await nativeClick(scopeCheckbox()); expect(saveButton().disabled).toBe(true);
+    const password = document.getElementById("warehouse-new-password") as HTMLInputElement;
+    await act(async () => password.focus()); const tabAllowed = await key(password, "Tab", "Tab");
+    // JSDOM implements neither Tab focus navigation nor Space button activation.
+    // Model only uncancelled browser default actions; do not claim native-browser coverage.
+    if (tabAllowed) await act(async () => scopeCheckbox().focus());
+    expect(document.activeElement).toBe(scopeCheckbox());
+    const downAllowed = await key(scopeCheckbox(), " ", "Space"); const upAllowed = await key(scopeCheckbox(), " ", "Space", "keyup");
+    if (downAllowed && upAllowed) await nativeClick(scopeCheckbox());
+    expect(scopeCheckbox().getAttribute("aria-checked")).toBe("true"); expect(saveButton().disabled).toBe(false);
+    const name = document.getElementById("warehouse-name") as HTMLInputElement;
+    await fill("warehouse-name", ""); expect(saveButton().disabled).toBe(true);
+    await act(async () => {
+      name.focus(); name.dispatchEvent(new dom.window.CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(name, "合成員工");
+      name.dispatchEvent(new dom.window.InputEvent("input", { bubbles: true, inputType: "insertCompositionText", data: "合成員工", isComposing: true }));
+      name.dispatchEvent(new dom.window.CompositionEvent("compositionend", { bubbles: true, data: "合成員工" }));
+      name.dispatchEvent(new dom.window.InputEvent("input", { bubbles: true, inputType: "insertText", data: "合成員工", isComposing: false })); name.blur(); password.focus(); password.blur();
+    });
+    expect(inputValue("warehouse-name")).toBe("合成員工"); expect(inputValue("warehouse-new-password")).toBe("synthetic-secret-123456"); expect(saveButton().disabled).toBe(false); expect(h.save).not.toHaveBeenCalled();
+  });
+  it("scope stale invalid/loading/error blocks, valid cached background refetch does not; mocked retry recovers", async () => {
+    await open(); await completeForm();
+    h.scopes.data = [{ id: 1, code: "SYNTH", name: "合成倉", isActive: false }]; await rerender(); expect(saveButton().disabled).toBe(true);
+    h.scopes.data = [{ id: 1, code: "SYNTH", name: "合成倉", isActive: true }]; await rerender(); expect(scopeCheckbox().getAttribute("aria-checked")).toBe("true"); expect(saveButton().disabled).toBe(false);
+    h.scopes.isLoading = true; await rerender(); expect(saveButton().disabled).toBe(true); expect(document.body.textContent).toContain("載入倉庫中");
+    h.scopes.isLoading = false; h.scopes.isFetching = true; await rerender(); expect(saveButton().disabled).toBe(false);
+    h.scopes.isError = true; h.scopes.error = { data: { code: "FORBIDDEN" } }; await rerender(); expect(saveButton().disabled).toBe(true);
+    let resolve: any; h.refetch.mockImplementation(() => new Promise(r => { resolve = r; })); await nativeClick(button("重新讀取倉庫範圍")); expect(h.refetch).toHaveBeenCalledTimes(1); expect(saveButton().disabled).toBe(true);
+    await act(async () => resolve({ data: h.scopes.data })); h.scopes.isError = false; h.scopes.error = null; h.scopes.isFetching = false; await rerender(); expect(saveButton().disabled).toBe(false); expect(h.save).not.toHaveBeenCalled();
+  });
+  it("admin grants pending retains eligibility; auth pending closes dialog; delegated super_admin grants pending closes dialog", async () => {
+    await open(); await completeForm(); h.grantsLoading = true; await rerender(); expect(saveButton().disabled).toBe(false);
+    h.authLoading = true; await rerender(); expect(document.querySelector('[role="dialog"]')).toBeNull(); expect(button("新增／沿用倉庫帳號").disabled).toBe(true);
+    h.authLoading = false; h.grantsLoading = false; h.user = { id: 3, role: "user" }; h.grants = ["super_admin"]; await rerender(); await nativeClick(button("新增／沿用倉庫帳號")); await completeForm(); expect(saveButton().disabled).toBe(false);
+    h.grantsLoading = true; await rerender(); expect(document.querySelector('[role="dialog"]')).toBeNull(); expect(button("新增／沿用倉庫帳號").disabled).toBe(true); expect(h.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("eight-character submit feedback and unchanged guards", () => {
+  it("all empty gates have visible reasons; no secret value is displayed", async () => {
+    await open(); const status = () => document.getElementById("warehouse-submit-status")!.textContent!;
+    expect(status()).toContain("登入帳號須為"); expect(status()).toContain("請填寫員工姓名"); expect(status()).toContain("0 字元，至少需要 8 字元"); expect(status()).toContain("沒有讀到已選倉庫");
+    await completeForm(); await fill("warehouse-new-password", "QA!23456"); expect(saveButton().disabled).toBe(false); expect(status()).toContain("資料已填齊"); expect(status()).not.toContain("QA!23456");
+    await fill("warehouse-new-password", "x".repeat(129)); expect(saveButton().disabled).toBe(true); expect(status()).toContain("密碼不可超過 128 字元");
+    await fill("warehouse-new-password", "x".repeat(128)); expect(saveButton().disabled).toBe(false);
+  });
+  it("reuse accepts eight only after exact identity lookup and submits original identity", async () => {
+    await open(); await tab("reuse"); await completeForm(); await fill("warehouse-new-password", "QA!23456");
+    expect(button("確認設定原會員倉庫登入").disabled).toBe(true); expect(document.getElementById("warehouse-submit-status")!.textContent).toContain("核對會員");
+    await fill("warehouse-existing", "RP9000004"); await click(button("核對會員")); expect(button("確認設定原會員倉庫登入").disabled).toBe(false);
+    await click(button("確認設定原會員倉庫登入")); expect(h.save).toHaveBeenCalledWith({existingUserId:4, account:"synthetic-worker", name:"原會員", password:"QA!23456", warehouseIds:[1]});
+    await click(button("確認設定原會員倉庫登入")); expect(h.save).toHaveBeenCalledTimes(1);
   });
 });

@@ -11,7 +11,7 @@ export const warehouseAccountInput = z.object({
   existingUserId: z.number().int().positive().optional(),
   account: z.string().trim().toLowerCase().regex(/^[a-z][a-z0-9_-]{2,63}$/, "帳號需為 3–64 位英數字、底線或連字號"),
   name: z.string().trim().min(1).max(50),
-  password: z.string().min(12, "密碼至少 12 個字元").max(128),
+  password: z.string().min(8, "密碼至少 8 個字元").max(128),
   warehouseIds: z.array(z.number().int().positive()).min(1, "至少選擇一個倉庫").max(50),
 }).strict();
 export async function requireAccountManager(tx: any, actorId: number) {

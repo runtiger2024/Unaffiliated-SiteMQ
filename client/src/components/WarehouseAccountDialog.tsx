@@ -67,7 +67,18 @@ export default function WarehouseAccountDialog() {
   const validAccount = /^[a-z][a-z0-9_-]{2,63}$/.test(normalizedAccount);
   const validScope = !scopes.isLoading && !scopes.isError && ids.length > 0 && ids.length <= 50 && ids.every(id => scopes.data?.some(w => w.id === id && w.isActive));
   const validIdentity = mode === "new" || !!selected && selected.memberNo === memberNo.trim().toUpperCase();
-  const canSave = fullManager && !save.isPending && !lookupPending && validAccount && !!name.trim() && name.trim().length <= 50 && password.length >= 12 && password.length <= 128 && validScope && validIdentity;
+  // The button and its explanation use the same gates, so a disabled action is never silent.
+  const blockedReasons = [
+    !fullManager ? "目前登入帳號沒有新增倉庫帳號的權限，請使用完整系統管理員登入。" : null,
+    save.isPending ? "正在確認帳號設定結果，請勿重複送出。" : null,
+    lookupPending ? "正在核對會員，請等核對完成。" : null,
+    !validAccount ? "登入帳號須為 3–64 位，以英文字母開頭，只能使用英數字、底線或連字號。" : null,
+    !name.trim() ? "請填寫員工姓名。" : name.trim().length > 50 ? "員工姓名不可超過 50 字元。" : null,
+    password.length < 8 ? `頁面目前讀到的密碼為 ${password.length} 字元，至少需要 8 字元。` : password.length > 128 ? "密碼不可超過 128 字元。" : null,
+    !validScope ? scopes.isLoading ? "倉庫資料還在載入，請等載入完成。" : scopes.isError ? "倉庫資料讀取失敗，請按上方「重新讀取倉庫範圍」。" : ids.length === 0 ? "頁面目前沒有讀到已選倉庫，請選擇可操作的倉庫。" : ids.length > 50 ? "一次最多可選擇 50 個倉庫。" : "已選倉庫的資料已變更或停用，請重新讀取後再選擇。" : null,
+    !validIdentity ? "沿用會員前，請先按「核對會員」並確認 RP 編號。" : null,
+  ].filter((reason): reason is string => reason !== null);
+  const canSave = blockedReasons.length === 0;
   const submit = () => {
     if (!canSave || inFlight.current) return;
     // Reuse never falls back to creation, even if lookup fails or selection is invalidated.
@@ -84,9 +95,13 @@ export default function WarehouseAccountDialog() {
       {feedback && <p role="alert" className="text-sm text-destructive">{feedback}</p>}
       <div className="space-y-2"><Label htmlFor="warehouse-account">登入帳號</Label><Input id="warehouse-account" autoComplete="off" value={account} onChange={e => setAccount(e.target.value)} disabled={save.isPending} maxLength={64} /><p className="text-xs text-muted-foreground">3–64 位，以英文字母開頭，可用英數字、底線或連字號。</p>{account && !validAccount && <p className="text-sm text-destructive">登入帳號格式不符，請勿輸入空白或中文。</p>}</div>
       <div className="space-y-2"><Label htmlFor="warehouse-name">姓名</Label><Input id="warehouse-name" value={name} onChange={e => setName(e.target.value)} disabled={save.isPending} maxLength={50} /></div>
-      <div className="space-y-2"><Label htmlFor="warehouse-new-password">新密碼（至少 12 字元，請安全交付本人）</Label><Input id="warehouse-new-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} disabled={save.isPending} maxLength={128} /><p className="text-xs text-muted-foreground">不提供固定預設密碼，不顯示儲存內容。沿用會員時會更換該會員登入密碼，請先確認本人。</p></div>
+      <div className="space-y-2"><Label htmlFor="warehouse-new-password">新密碼（至少 8 字元，請安全交付本人）</Label><Input id="warehouse-new-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} disabled={save.isPending} maxLength={128} /><p className="text-xs text-muted-foreground">不提供固定預設密碼，不顯示儲存內容。沿用會員時會更換該會員登入密碼，請先確認本人。</p></div>
       <fieldset disabled={save.isPending}><legend className="mb-2 text-sm font-medium">可操作的倉庫範圍（至少選擇一個）</legend>{scopes.isError ? <div role="alert" className="text-sm text-destructive">{warehouseAccountError(scopes.error, "scopes")}<Button variant="outline" onClick={() => scopes.refetch()}>重新讀取倉庫範圍</Button></div> : scopes.isLoading ? <p role="status">載入倉庫中…</p> : !scopes.data?.some(w => w.isActive) ? <p role="status">沒有啟用的倉庫，請先由管理員設定。</p> : scopes.data.filter(w => w.isActive).map(w => <label key={w.id} className="flex min-h-11 items-center gap-2 py-2"><Checkbox aria-label={`${w.code} · ${w.name}`} checked={ids.includes(w.id)} onCheckedChange={checked => setIds(current => checked === true ? Array.from(new Set([...current, w.id])) : current.filter(id => id !== w.id))} />{w.code} · {w.name}</label>)}</fieldset>
-      <Button disabled={!canSave} onClick={submit}>{save.isPending ? "設定結果確認中…" : mode === "reuse" ? "確認設定原會員倉庫登入" : "確認新增倉庫帳號"}</Button>
+      <div id="warehouse-submit-status" role="status" aria-live="polite" className="rounded-md border p-3 text-sm">
+        {canSave ? <p className="text-primary">資料已填齊，可以{mode === "reuse" ? "設定原會員倉庫登入" : "新增倉庫帳號"}。</p> : <><p className="font-medium">目前無法送出：</p><ul className="mt-1 list-disc space-y-1 pl-5 text-muted-foreground">{blockedReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></>}
+      </div>
+      {!validScope && !scopes.isLoading && !scopes.isError && ids.length > 0 && <Button variant="outline" disabled={save.isPending || scopes.isFetching} onClick={() => scopes.refetch()}>重新讀取倉庫範圍</Button>}
+      <Button disabled={!canSave} aria-describedby="warehouse-submit-status" onClick={submit}>{save.isPending ? "設定結果確認中…" : mode === "reuse" ? "確認設定原會員倉庫登入" : "確認新增倉庫帳號"}</Button>
     </DialogContent></Dialog>
   </>;
 }
