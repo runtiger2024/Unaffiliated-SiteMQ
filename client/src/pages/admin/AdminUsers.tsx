@@ -231,6 +231,7 @@ function AdminUsersContent() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">用戶管理</h1>
         <p className="text-muted-foreground">管理所有註冊用戶、會員等級和管理員角色</p>
+        <p className="mt-1 text-xs text-muted-foreground">新增倉庫員工不需會員編號；沿用會員必須核對 RP 編號成功。既有無編號的 runpiggy 帳號不會自動補號、另建身份或提升權限。</p>
       </div>
 
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center [&_button]:min-h-11 [&_button]:shrink-0">
@@ -282,7 +283,7 @@ function AdminUsersContent() {
             </thead>
             <tbody>
               {items.map((u: any) => {
-                const isWarehouseWorker = u.loginMethod === "warehouse_password" || String(u.openId ?? "").startsWith("warehouse:");
+                const isWarehouseWorker = u.loginMethod === "warehouse_password" || String(u.openId ?? "").startsWith("warehouse:") || u.permissions?.some((p: string) => p === "warehouse_scan" || p === "warehouse_find");
                 return <tr key={u.id} className="border-b hover:bg-muted/50">
                   <td className="py-3 font-mono text-primary font-semibold">{u.memberNo || "-"}</td>
                   <td className="py-3">{u.name || "-"}</td>

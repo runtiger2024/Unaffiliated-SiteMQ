@@ -8,13 +8,12 @@
  */
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { adminProcedure, warehouseFindProcedure, router } from "../_core/trpc";
+import { adminProcedure, protectedProcedure, warehouseFindProcedure, router } from "../_core/trpc";
+import { seedWarehouseRole } from "../services/warehouseRoleSeed";
 import { sendLinePush, getSiteUrl } from "../linePush";
 import {
   getPackageById,
   getUserById,
-  createActivityLog,
-  upsertAdminRole,
   listPackageBoxes,
   getAdminUsersWithLine,
   getUserPermissions,
@@ -674,23 +673,8 @@ export const warehouseRouter = router({
 
   /**
    * 建立倉庫員工專屬角色
-   * - 自動建立「倉庫員工」角色，只包含 WAREHOUSE_SCAN + PACKAGES 權限
-   * - 若同名角色已存在則更新權限
+   * - 專用交易服務重新驗證完整管理員，不授權 delegated users/roles
+   * - 同名角色原設定原封不動；新模板僅含 warehouse_scan + warehouse_find
    */
-  seedWarehouseRole: adminProcedure
-    .mutation(async ({ ctx }) => {
-      const roleId = await upsertAdminRole({
-        name: "倉庫員工",
-        permissions: ["warehouse_scan", "packages"],
-        isActive: true,
-      });
-      await createActivityLog({
-        action: "SEED_WAREHOUSE_ROLE",
-        targetId: String(roleId),
-        details: JSON.stringify({ roleName: "倉庫員工", permissions: ["warehouse_scan", "packages"] }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
-      return { success: true, roleId, message: "倉庫員工角色建立/更新成功" };
-    }),
+  seedWarehouseRole: protectedProcedure.mutation(({ ctx }) => seedWarehouseRole(ctx.user.id)),
 });

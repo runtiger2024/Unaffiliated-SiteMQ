@@ -76,6 +76,9 @@ vi.mock("./db", () => ({
   getUserAdminRoles: () => { throw new Error("UNKNOWN_DB_USER_ROLES"); },
   listAdminRoleAssignments: () => { throw new Error("UNKNOWN_DB_ASSIGNMENTS"); },
 }));
+vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 99, role: "user" }, loading: false }) }));
+vi.mock("@/pages/admin/v402WA/core", () => ({ useWACurrent: () => () => true, useWASession: () => ({ epoch: 1 }), safeOperationError: () => "請確認權限後重試" }));
+vi.mock("@/pages/admin/v402WA/PermissionMatrixPanel", () => ({ PermissionMatrixPanel: () => null }));
 vi.mock("pg", () => ({ Pool: class { constructor() { throw new Error("REAL_DB_FORBIDDEN"); } } }));
 vi.mock("drizzle-orm/node-postgres", () => ({ drizzle: () => { throw new Error("REAL_DB_FORBIDDEN"); } }));
 vi.mock("react", async importOriginal => {
@@ -88,6 +91,7 @@ vi.mock("react", async importOriginal => {
 vi.mock("@/lib/trpc", () => ({ trpc: {
   useUtils: () => ({ adminRoles: { list: { invalidate: vi.fn() } } }),
   adminRoles: {
+    myPermissions: { useQuery: () => ({ data: io.grants, isLoading: false, isError: false }) },
     list: { useQuery: () => ({ data: io.roles, isLoading: false }) },
     warehouseScopeOptions: { useQuery: (_input: undefined, options: { enabled?: boolean }) => {
       io.uiOptions.push(options); return { data: io.warehouses, isLoading: io.scopeLoading, error: io.scopeError, refetch: vi.fn() };

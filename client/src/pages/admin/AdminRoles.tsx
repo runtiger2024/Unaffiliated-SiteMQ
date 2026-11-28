@@ -1,6 +1,8 @@
 import { useWACurrent } from "./v402WA/core";
 import { PermissionMatrixPanel } from "./v402WA/PermissionMatrixPanel";
 import { useWASession, safeOperationError } from "./v402WA/core";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { warehouseAccountError } from "@/components/WarehouseAccountDialog";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -35,12 +37,17 @@ const emptyForm: RoleForm = {
 
 function AdminRolesContent() {
   const waCurrent = useWACurrent();
+  const { user, loading: authLoading } = useAuth();
+  const grants = trpc.adminRoles.myPermissions.useQuery(undefined, { retry: false });
+  const canSeed = !authLoading && !!user && (user.role === "admin" || !grants.isLoading && !grants.isError && !!grants.data?.includes("super_admin"));
   const [editItem, setEditItem] = useState<RoleForm | null>(null);
   const [showDialog, setShowDialog] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [seedFeedback, setSeedFeedback] = useState("");
+  const [seedError, setSeedError] = useState(false);
 
   const utils = trpc.useUtils();
-  const { data: roles, isLoading } = trpc.adminRoles.list.useQuery();
+  const { data: roles, isLoading, isError, error: rolesError, refetch: refetchRoles } = trpc.adminRoles.list.useQuery(undefined, { retry: false });
 
   const scopeOptions = trpc.adminRoles.warehouseScopeOptions.useQuery(undefined, { enabled: showDialog });
   const originalScopes = roles?.find(role => role.id === editItem?.id)?.permissions ?? [];
@@ -48,11 +55,13 @@ function AdminRolesContent() {
   const unavailableScopes = selectedScopes.filter(p => !scopeOptions.data?.some(w => p === `warehouse_scope:${w.id}`));
 
   const seedWarehouseRoleMutation = trpc.warehouse.seedWarehouseRole.useMutation({
+    retry: false,
     onSuccess: (data) => { if (!waCurrent()) return;
+      setSeedFeedback(data.message); setSeedError(false);
       toast.success(data.message);
       utils.adminRoles.list.invalidate();
     },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
+    onError: (e) => { if (!waCurrent()) return; const message = warehouseAccountError(e, "seed"); setSeedFeedback(message); setSeedError(true); toast.error(message); },
   });
 
   const upsertMutation = trpc.adminRoles.upsert.useMutation({
@@ -127,8 +136,9 @@ function AdminRolesContent() {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            onClick={() => seedWarehouseRoleMutation.mutate()}
-            disabled={seedWarehouseRoleMutation.isPending}
+            onClick={() => { if (!canSeed || seedWarehouseRoleMutation.isPending) return; setSeedFeedback(""); seedWarehouseRoleMutation.mutate(); }}
+            disabled={!canSeed || seedWarehouseRoleMutation.isPending}
+            title={!canSeed ? "僅完整系統管理員可建立倉庫員工模板" : undefined}
             className="gap-2 text-primary border-primary/30 hover:bg-primary/10"
           >
             {seedWarehouseRoleMutation.isPending ? (
@@ -142,9 +152,13 @@ function AdminRolesContent() {
         </div>
       </div>
 
+      <p className="text-sm text-muted-foreground">倉庫員工模板僅完整系統管理員可建立。新模板只包含到貨入庫、倉庫查件，不含全站包裹管理；倉庫範圍需另行明確設定或透過新增員工指定。同名角色已存在時沿用原設定，不變更權限、倉庫範圍或啟停狀態。</p>
+      {seedFeedback && <p role={seedError ? "alert" : "status"} className={seedError ? "text-sm text-destructive" : "text-sm text-primary"}>{seedFeedback}</p>}
       <PermissionMatrixPanel/>
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+      ) : isError ? (
+        <div role="alert" className="rounded-lg border p-4"><p>{safeOperationError(rolesError)}</p><Button variant="outline" onClick={() => refetchRoles()}>重新讀取角色</Button></div>
       ) : !roles || roles.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center py-16">

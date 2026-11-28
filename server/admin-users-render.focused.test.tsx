@@ -192,8 +192,13 @@ describe("AdminUsers real React DOM / synthetic data only", () => {
     expect(m.calls).toEqual([{ route: "admin.users.mergeAccounts", payload: { sourceId: user.id, targetId: target.id } }]); healthy();
   });
   it("warehouse dialog and scope query failure remain guarded and never provision on render", async () => {
+    // The dialog now checks the authenticated manager before opening. Supply a
+    // real synthetic full-manager identity so this case still tests scope failure,
+    // not an unrelated anonymous access rejection. Production authorization stays on.
+    m.queries["auth.me"] = { data: { ...user, role: "admin" } };
+    m.queries["adminRoles.myPermissions"] = { data: ["super_admin"] };
     m.queries["adminRoles.warehouseScopeOptions"] = { isError: true, error: new Error("Synthetic scope failure") };
     await mount(); await click("新增／沿用倉庫帳號"); healthy(); expect(document.body.textContent).toContain("僅完整系統管理員可操作");
-    expect(document.body.textContent).toContain("倉庫範圍讀取失敗"); await click("確認新增倉庫帳號"); expect(m.calls).toEqual([]);
+    expect(document.body.textContent).toContain("倉庫範圍暫時無法讀取"); await click("確認新增倉庫帳號"); expect(m.calls).toEqual([]);
   });
 });

@@ -1,39 +1,92 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Checkbox } from "./ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "./ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 
+/** Only display known validation/authorization failures; never echo SQL or secrets. */
+export function warehouseAccountError(error: unknown, operation: "lookup" | "save" | "scopes" | "seed" = "save") {
+  const code = (error as { data?: { code?: string }; code?: string } | null)?.data?.code ?? (error as { code?: string } | null)?.code;
+  if (code === "UNAUTHORIZED") return "登入已失效，請重新登入後再操作。";
+  if (code === "FORBIDDEN") return operation === "scopes" ? "沒有讀取倉庫範圍的權限，請聯絡完整系統管理員。" : operation === "lookup" ? "沒有核對會員的權限，請聯絡完整系統管理員。" : operation === "seed" ? "只有啟用的完整系統管理員可建立倉庫員工角色；用戶或角色管理權限不足。" : "只有啟用的完整系統管理員可設定倉庫登入帳號；用戶或角色管理權限不足。";
+  if (code === "NOT_FOUND") return operation === "lookup" ? "找不到此會員編號，請確認 RP 編號；不會自動另建會員。" : "指定資料不存在，請重新核對會員及倉庫範圍。";
+  if (code === "CONFLICT") return operation === "seed" ? "角色資料已變更，請重新載入角色列表確認。" : "登入帳號已被使用，請沿用正確會員或改用其他帳號；不會另建重複身份。";
+  if (code === "BAD_REQUEST") return "輸入資料無效，請核對姓名、登入帳號、密碼及啟用的倉庫範圍；不可覆寫完整管理員。";
+  return operation === "lookup" ? "會員核對暫時無法完成，請重試；不會自動另建會員。" : operation === "scopes" ? "倉庫範圍暫時無法讀取，請重試。" : operation === "seed" ? "角色建立結果尚未確認，請重新載入角色列表後再試。" : "帳號設定結果尚未確認，請重新載入用戶列表確認；勿立即重複建立。";
+}
+
+type Mode = "new" | "reuse";
 export default function WarehouseAccountDialog() {
+  const { user, loading: authLoading } = useAuth();
+  const grants = trpc.adminRoles.myPermissions.useQuery(undefined, { retry: false });
+  const fullManager = !authLoading && !!user && (user.role === "admin" || !grants.isError && !grants.isLoading && !!grants.data?.includes("super_admin"));
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<Mode>("new");
   const [memberNo, setMemberNo] = useState("");
-  const [existingId, setExistingId] = useState<number | undefined>();
+  const [selected, setSelected] = useState<{ id: number; memberNo: string } | null>(null);
+  const [lookupPending, setLookupPending] = useState(false);
+  const [feedback, setFeedback] = useState("");
   const [account, setAccount] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [ids, setIds] = useState<number[]>([]);
+  const lookupTicket = useRef(0);
+  const inFlight = useRef(false);
+  const alive = useRef(true);
+  const currentActor = useRef(user?.id); currentActor.current = user?.id;
+  const attemptedActor = useRef<number | undefined>(undefined);
   const utils = trpc.useUtils();
-  const scopes = trpc.adminRoles.warehouseScopeOptions.useQuery(undefined, { enabled: open, retry: false });
+  const scopes = trpc.adminRoles.warehouseScopeOptions.useQuery(undefined, { enabled: open && fullManager, retry: false });
+  useEffect(() => { alive.current = true; return () => { alive.current = false; lookupTicket.current++; }; }, []);
+  const invalidateLookup = () => { lookupTicket.current++; setSelected(null); setLookupPending(false); };
+  const clear = () => { invalidateLookup(); setMemberNo(""); setPassword(""); setAccount(""); setName(""); setIds([]); setFeedback(""); };
+  useEffect(() => { lookupTicket.current++; setSelected(null); setPassword(""); setOpen(false); }, [fullManager, user?.id]);
   const save = trpc.admin.users.provisionWarehouseAccount.useMutation({ retry: false,
-    onSuccess: result => { setPassword(""); toast.success(`已${result.reusedIdentity ? "設定原會員" : "新增"}倉庫帳號：${result.memberNo ?? result.account}`); setOpen(false); utils.admin.users.list.invalidate(); },
-    onError: e => { setPassword(""); toast.error(e.message); },
+    onSuccess: result => { inFlight.current = false; if (!alive.current || attemptedActor.current !== currentActor.current || !fullManager) return; setPassword(""); toast.success(`已${result.reusedIdentity ? "設定原會員" : "新增"}倉庫帳號：${result.memberNo ?? result.account}`); setOpen(false); utils.admin.users.list.invalidate(); },
+    onError: error => { inFlight.current = false; if (!alive.current || attemptedActor.current !== currentActor.current || !fullManager) return; setPassword(""); const message = warehouseAccountError(error); setFeedback(message); toast.error(message); },
   });
   const lookup = async () => {
-    try { const row = await utils.admin.users.getByMemberNo.fetch({ memberNo }); setExistingId(row.id); setName(row.name ?? ""); toast.success(`已選擇原會員 ${row.memberNo}，不另建身份`); }
-    catch (e) { setExistingId(undefined); toast.error(e instanceof Error ? e.message : "找不到會員"); }
+    const normalized = memberNo.trim().toUpperCase();
+    if (!fullManager || mode !== "reuse" || !/^RP[0-9]+$/.test(normalized) || lookupPending) return;
+    const ticket = ++lookupTicket.current; setSelected(null); setLookupPending(true); setFeedback("");
+    try {
+      const row = await utils.admin.users.getByMemberNo.fetch({ memberNo: normalized });
+      if (!alive.current || ticket !== lookupTicket.current) return;
+      if (row.memberNo?.toUpperCase() !== normalized || row.isActive === false || row.role === "admin") { setFeedback("請選擇啟用的一般會員並確認 RP 編號；不可覆寫完整管理員。"); return; }
+      setSelected({ id: row.id, memberNo: normalized }); setName(row.name ?? "");
+      toast.success(`已選擇原會員 ${row.memberNo}，不另建身份`);
+    } catch (error) { if (alive.current && ticket === lookupTicket.current) setFeedback(warehouseAccountError(error, "lookup")); }
+    finally { if (alive.current && ticket === lookupTicket.current) setLookupPending(false); }
   };
-  return <><Button variant="outline" onClick={() => { setExistingId(undefined); setMemberNo(""); setPassword(""); setAccount(""); setName(""); setIds([]); setOpen(true); }}>新增／沿用倉庫帳號</Button>
-    <Dialog open={open} onOpenChange={value => { if (!save.isPending) { setOpen(value); setPassword(""); } }}><DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>設定不用 LINE 的倉庫登入帳號</DialogTitle></DialogHeader>
+  const normalizedAccount = account.trim().toLowerCase();
+  const validAccount = /^[a-z][a-z0-9_-]{2,63}$/.test(normalizedAccount);
+  const validScope = !scopes.isLoading && !scopes.isError && ids.length > 0 && ids.length <= 50 && ids.every(id => scopes.data?.some(w => w.id === id && w.isActive));
+  const validIdentity = mode === "new" || !!selected && selected.memberNo === memberNo.trim().toUpperCase();
+  const canSave = fullManager && !save.isPending && !lookupPending && validAccount && !!name.trim() && name.trim().length <= 50 && password.length >= 12 && password.length <= 128 && validScope && validIdentity;
+  const submit = () => {
+    if (!canSave || inFlight.current) return;
+    // Reuse never falls back to creation, even if lookup fails or selection is invalidated.
+    if (mode === "reuse" && !selected) return;
+    inFlight.current = true; attemptedActor.current = currentActor.current; setFeedback("");
+    save.mutate({ ...(mode === "reuse" ? { existingUserId: selected!.id } : {}), account: normalizedAccount, name: name.trim(), password, warehouseIds: ids });
+  };
+  return <><Button variant="outline" disabled={!fullManager} title={!fullManager ? "僅完整系統管理員可操作" : undefined} onClick={() => { clear(); setMode("new"); setOpen(true); }}>新增／沿用倉庫帳號</Button>
+    {!authLoading && !fullManager && <p className="text-xs text-muted-foreground">倉庫登入帳號由完整系統管理員設定；用戶管理權限不包含此授權。</p>}
+    <Dialog open={open} onOpenChange={value => { if (!save.isPending) { lookupTicket.current++; setLookupPending(false); setOpen(value); setPassword(""); } }}><DialogContent className="w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] overflow-y-auto [&_input]:min-h-11 [&_button]:min-h-11"><DialogHeader><DialogTitle>設定不用 LINE 的倉庫登入帳號</DialogTitle><DialogDescription>選擇新增員工或沿用會員，再明確指定倉庫作業範圍。</DialogDescription></DialogHeader>
       <p className="text-sm text-muted-foreground">僅完整系統管理員可操作。新帳號保留一般會員身份，僅新增到貨入庫、倉庫查件及指定倉庫範圍；可在原倉做開箱驗貨與海快報價，不授予全站包裹管理、集運單管理／核款或完整管理員權限。</p>
-      <div className="space-y-2"><Label htmlFor="warehouse-existing">已有會員？輸入會員編號後先核對</Label><div className="flex gap-2"><Input id="warehouse-existing" value={memberNo} onChange={e => { setMemberNo(e.target.value); setExistingId(undefined); }} disabled={save.isPending} /><Button variant="outline" onClick={lookup} disabled={!memberNo.trim() || save.isPending}>核對會員</Button></div>{existingId && <p className="text-sm text-primary">將沿用原會員身份，不建立第二個帳號。原有其他權限及職務不會撤銷，包含既有倉庫範圍；此操作不會將原會員縮減為最小權限，請先核對其既有授權。</p>}</div>
-      <div className="space-y-2"><Label htmlFor="warehouse-account">登入帳號</Label><Input id="warehouse-account" autoComplete="off" value={account} onChange={e => setAccount(e.target.value)} disabled={save.isPending} maxLength={64} /></div>
+      <Tabs value={mode} onValueChange={value => { if (save.isPending) return; clear(); setMode(value as Mode); }}><TabsList className="grid h-auto w-full grid-cols-2"><TabsTrigger value="new" disabled={save.isPending} className="min-h-11 whitespace-normal">新增倉庫員工（不需會員編號）</TabsTrigger><TabsTrigger value="reuse" disabled={save.isPending} className="min-h-11 whitespace-normal">沿用現有會員</TabsTrigger></TabsList></Tabs>
+      {mode === "new" ? <p className="text-sm text-muted-foreground">不需輸入 RP 會員編號，系統會自動產生；不會修改或補發舊 runpiggy 帳號的編號，也不會自動提升其權限。</p> : <div className="space-y-2"><Label htmlFor="warehouse-existing">現有 RP 會員編號（必須先核對成功）</Label><div className="flex gap-2"><Input id="warehouse-existing" placeholder="RP…" value={memberNo} onChange={e => { setMemberNo(e.target.value); invalidateLookup(); setFeedback(""); }} disabled={save.isPending} /><Button variant="outline" onClick={lookup} disabled={!/^RP[0-9]+$/i.test(memberNo.trim()) || save.isPending || lookupPending}>{lookupPending ? "核對中…" : "核對會員"}</Button></div>{selected && <p className="text-sm text-primary">將沿用原會員 {selected.memberNo}，不建立第二個帳號。原有其他權限及職務不會撤銷，包含既有倉庫範圍；此操作不會將原會員縮減為最小權限，請先核對其既有授權。</p>}</div>}
+      {feedback && <p role="alert" className="text-sm text-destructive">{feedback}</p>}
+      <div className="space-y-2"><Label htmlFor="warehouse-account">登入帳號</Label><Input id="warehouse-account" autoComplete="off" value={account} onChange={e => setAccount(e.target.value)} disabled={save.isPending} maxLength={64} /><p className="text-xs text-muted-foreground">3–64 位，以英文字母開頭，可用英數字、底線或連字號。</p>{account && !validAccount && <p className="text-sm text-destructive">登入帳號格式不符，請勿輸入空白或中文。</p>}</div>
       <div className="space-y-2"><Label htmlFor="warehouse-name">姓名</Label><Input id="warehouse-name" value={name} onChange={e => setName(e.target.value)} disabled={save.isPending} maxLength={50} /></div>
       <div className="space-y-2"><Label htmlFor="warehouse-new-password">新密碼（至少 12 字元，請安全交付本人）</Label><Input id="warehouse-new-password" type="password" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} disabled={save.isPending} maxLength={128} /><p className="text-xs text-muted-foreground">不提供固定預設密碼，不顯示儲存內容。沿用會員時會更換該會員登入密碼，請先確認本人。</p></div>
-      <fieldset disabled={save.isPending}><legend className="mb-2 text-sm font-medium">可操作的倉庫範圍</legend>{scopes.isError ? <p role="alert" className="text-sm text-destructive">倉庫範圍讀取失敗，請關閉後重試。</p> : scopes.isLoading ? <p role="status">載入倉庫中…</p> : scopes.data?.filter(w => w.isActive).map(w => <label key={w.id} className="flex items-center gap-2 py-2"><Checkbox checked={ids.includes(w.id)} onCheckedChange={checked => setIds(current => checked === true ? [...current, w.id] : current.filter(id => id !== w.id))} />{w.code} · {w.name}</label>)}</fieldset>
-      <Button disabled={save.isPending || !account || !name.trim() || password.length < 12 || !ids.length || !!memberNo.trim() && !existingId} onClick={() => save.mutate({ existingUserId: existingId, account, name, password, warehouseIds: ids })}>{save.isPending ? "設定結果確認中…" : existingId ? "確認設定原會員倉庫登入" : "確認新增倉庫帳號"}</Button>
+      <fieldset disabled={save.isPending}><legend className="mb-2 text-sm font-medium">可操作的倉庫範圍（至少選擇一個）</legend>{scopes.isError ? <div role="alert" className="text-sm text-destructive">{warehouseAccountError(scopes.error, "scopes")}<Button variant="outline" onClick={() => scopes.refetch()}>重新讀取倉庫範圍</Button></div> : scopes.isLoading ? <p role="status">載入倉庫中…</p> : !scopes.data?.some(w => w.isActive) ? <p role="status">沒有啟用的倉庫，請先由管理員設定。</p> : scopes.data.filter(w => w.isActive).map(w => <label key={w.id} className="flex min-h-11 items-center gap-2 py-2"><Checkbox aria-label={`${w.code} · ${w.name}`} checked={ids.includes(w.id)} onCheckedChange={checked => setIds(current => checked === true ? Array.from(new Set([...current, w.id])) : current.filter(id => id !== w.id))} />{w.code} · {w.name}</label>)}</fieldset>
+      <Button disabled={!canSave} onClick={submit}>{save.isPending ? "設定結果確認中…" : mode === "reuse" ? "確認設定原會員倉庫登入" : "確認新增倉庫帳號"}</Button>
     </DialogContent></Dialog>
   </>;
 }
