@@ -27,9 +27,14 @@ describe("V380：待補充包裹照片跨平台補件", () => {
   it("網站待補充表單提供照片上傳，並將圖片送交相同補件 API", () => {
     const packagesPage = read("../client/src/pages/dashboard/Packages.tsx");
 
-    expect(packagesPage).toContain("productImages: string[]");
-    expect(packagesPage).toContain("<ImageUpload value={claimInfoForm.productImages}");
-    expect(packagesPage).toContain("productImages: claimInfoForm.productImages");
-    expect(packagesPage).toContain("請至少提供一張商品照片或商品連結，供報關與計價確認");
+    // The live editor was extracted; assert its real connection rather than a
+    // dormant legacy form variable that is no longer the customer's entry point.
+    expect(packagesPage).toContain("<SupplementDialog");
+    const editor = read("../client/src/components/v402WP/SupplementDialog.tsx");
+    const controller = read("../client/src/lib/v402WP/controller.ts");
+    expect(editor).toContain("MemberPackageImageUpload");
+    expect(editor).toContain("trpc.packages.submitClaimInfo.useMutation");
+    expect(controller).toContain("productImages");
+    expect(controller).toContain("photoOrLinkRequired");
   });
 });

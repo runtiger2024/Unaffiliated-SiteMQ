@@ -8,7 +8,7 @@ import {packagesRouter} from './routers/admin/packages';
 import {adminRolesRouter} from './routers/adminRoles';
 import {warehouseExceptionsRouter} from './routers/warehouses';
 import {createWarehouseExceptionTx,appendWarehouseExceptionTx} from './services/warehouseExceptions';
-import {sqlFixture,seedClaimBase,seedClaimPackage} from '/home/ubuntu/reports/v402/tests/ba/sql-fixture';
+import {sqlFixture,seedClaimBase,seedClaimPackage} from './test-support/claimSqlFixture';
 const rpc=router({admin:router({packages:packagesRouter,warehouseExceptions:warehouseExceptionsRouter}),adminRoles:adminRolesRouter});
 function setup(){const f=sqlFixture();seedClaimBase(f);seedClaimPackage(f,1,'UNCLAIMED',0);seams.getDb.mockResolvedValue(f.db);seams.withTransaction.mockImplementation(f.transaction);seams.getPackageById.mockImplementation(async(id:number)=>{const [row]=await f.db.select().from((await import('../drizzle/schema')).packages).where((await import('drizzle-orm')).eq((await import('../drizzle/schema')).packages.id,id));return row;});seams.getUserPermissions.mockImplementation(async(id:number)=>JSON.parse((f.sqlite.prepare('select permissions from users where id=?').get(id) as any).permissions));return f;}
 function caller(id:number|null,role='user'){return rpc.createCaller({user:id?{id,role,email:null}:null,req:{headers:{}},res:{}} as any);}

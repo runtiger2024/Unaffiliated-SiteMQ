@@ -40,6 +40,8 @@ export default function AdminPackages() {
 }
 
 function AdminPackagesSession(){ const scope=useWASession(); return <AdminPackagesContent key={scope.epoch}/>; }
+const isActiveClaim = (pkg: any) => ["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(pkg?.status);
+const hasSource = (pkg: any) => pkg?.sourceOrderId != null || pkg?.sourceOrderItemId != null;
 export function AdminPackagesContent() {
   const waCurrent = useWACurrent();
   const [page, setPage] = useState(1);
@@ -49,6 +51,10 @@ export function AdminPackagesContent() {
 
   // Dialogs
   const [editItem, setEditItem] = useState<any>(null);
+  const editSubject = useRef<number | null>(null); editSubject.current = editItem?.id ?? null;
+  const editReadTicket = useRef(0);
+  const [claimPanelGeneration, setClaimPanelGeneration] = useState(0);
+  const [batchClaimSkipped, setBatchClaimSkipped] = useState<number[]>([]);
   const [viewItem, setViewItem] = useState<any>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [boxPkg, setBoxPkg] = useState<any>(null);
@@ -311,10 +317,11 @@ export function AdminPackagesContent() {
   });
 
   const batchUpdateMutation = trpc.admin.packages.batchUpdateStatus.useMutation({
-    onSuccess: (res) => { if (!waCurrent()) return;
+    onSuccess: (res, variables) => { if (!waCurrent()) return;
       toast.success(`已批量更新 ${res.updated} 個包裹狀態`);
       setBatchStatusOpen(false);
-      setSelectedIds(new Set());
+      setSelectedIds(previous => new Set(Array.from(previous).filter(id => !variables.ids.includes(id))));
+      void listRead.reload();
       utils.admin.packages.list.invalidate();
     },
     onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
@@ -368,7 +375,7 @@ export function AdminPackagesContent() {
     setSelectedIds(next);
   };
 
-  const openEdit = (pkg: any) => {
+  const setEditSnapshot = (pkg: any) => {
     setEditItem(pkg);
     setEditForm({
       trackingNumber: pkg.trackingNumber ?? "",
@@ -391,6 +398,24 @@ export function AdminPackagesContent() {
     setShowAssignSuggestions(false);
   };
 
+  const openEdit = async (candidate: any) => {
+    const ticket = ++editReadTicket.current;
+    try {
+      const pkg = await utils.admin.packages.getById.fetch({ id: candidate.id }, { staleTime: 0, retry: false });
+      if (!waCurrent() || ticket !== editReadTicket.current) return;
+      setEditSnapshot(pkg); setClaimPanelGeneration(g => g + 1);
+    } catch (failure) { if (waCurrent()) toast.error(safeOperationError(failure)); }
+  };
+  const refreshClaimPanels = async (id: number) => {
+    try {
+      const pkg = await utils.admin.packages.getById.fetch({ id }, { staleTime: 0, retry: false });
+      if (!waCurrent() || editSubject.current !== id) return;
+      setEditSnapshot(pkg); setClaimPanelGeneration(g => g + 1);
+    } catch (failure) {
+      if (waCurrent() && editSubject.current === id) { setEditItem(null); toast.error("操作已保存，但最新案件讀取失敗；請重新開啟案件確認，勿重送。"); }
+    }
+    if (waCurrent()) { await listRead.reload(); await utils.admin.packages.list.invalidate(); }
+  };
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -1037,23 +1062,25 @@ export function AdminPackagesContent() {
       </Dialog>
 
       {/* ─── Edit Dialog ─── */}
-      <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
+      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o) { editReadTicket.current++; editSubject.current = null; setEditItem(null); } }}>
         <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
           <DialogHeader><DialogTitle>編輯包裹 - {editItem?.trackingNumber}</DialogTitle></DialogHeader>
           <div className="space-y-4">
             {editItem && <PackageWarehouseInfo pkg={editItem} warehouses={warehouseRows} />}
+            {!isActiveClaim(editItem) && <>
+            {hasSource(editItem) && <p role="status" className="text-sm text-muted-foreground">採購來源包裹的商品、物流與貨態由採購／倉庫流程處理；此處僅補充照片、連結及倉庫備註。</p>}
             {editItem && editForm.status !== editItem.status && isReceiveStatus(editForm.status) && <>{warehouseControls("package-edit-receive-warehouse")}{warehouseBlock([editItem]) && <p role="alert" className="text-sm text-destructive">{warehouseBlock([editItem])}</p>}</>}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>物流編號</Label>
-                <Input value={editForm.trackingNumber} onChange={(e) => setEditForm(f => ({ ...f, trackingNumber: e.target.value }))} />
+                <Input disabled={hasSource(editItem)} value={editForm.trackingNumber} onChange={(e) => setEditForm(f => ({ ...f, trackingNumber: e.target.value }))} />
               </div>
               <div>
                 <Label>狀態</Label>
-                <Select value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
+                <Select disabled={hasSource(editItem)} value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+                    {Object.entries(STATUS_MAP).filter(([key]) => !["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
                       <SelectItem key={key} value={key}>{label}</SelectItem>
                     ))}
                   </SelectContent>
@@ -1062,16 +1089,16 @@ export function AdminPackagesContent() {
             </div>
             <div>
               <Label>商品名稱</Label>
-              <Input value={editForm.productName} onChange={(e) => setEditForm(f => ({ ...f, productName: e.target.value }))} />
+              <Input disabled={hasSource(editItem)} value={editForm.productName} onChange={(e) => setEditForm(f => ({ ...f, productName: e.target.value }))} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <Label>數量</Label>
-                <Input type="number" value={editForm.quantity} onChange={(e) => setEditForm(f => ({ ...f, quantity: e.target.value }))} />
+                <Input disabled={hasSource(editItem)} type="number" value={editForm.quantity} onChange={(e) => setEditForm(f => ({ ...f, quantity: e.target.value }))} />
               </div>
               <div>
                 <Label>型號/規格</Label>
-                <Input value={editForm.modelNumber} onChange={(e) => setEditForm(f => ({ ...f, modelNumber: e.target.value }))} />
+                <Input disabled={hasSource(editItem)} value={editForm.modelNumber} onChange={(e) => setEditForm(f => ({ ...f, modelNumber: e.target.value }))} />
               </div>
             </div>
             <div>
@@ -1080,11 +1107,11 @@ export function AdminPackagesContent() {
             </div>
             <div>
               <Label>規格說明</Label>
-              <Textarea value={editForm.spec} onChange={(e) => setEditForm(f => ({ ...f, spec: e.target.value }))} />
+              <Textarea disabled={hasSource(editItem)} value={editForm.spec} onChange={(e) => setEditForm(f => ({ ...f, spec: e.target.value }))} />
             </div>
             <div>
               <Label>備註</Label>
-              <Textarea value={editForm.note} onChange={(e) => setEditForm(f => ({ ...f, note: e.target.value }))} />
+              <Textarea disabled={hasSource(editItem)} value={editForm.note} onChange={(e) => setEditForm(f => ({ ...f, note: e.target.value }))} />
             </div>
             <div>
               <Label>倉庫備註</Label>
@@ -1103,8 +1130,14 @@ export function AdminPackagesContent() {
               <p className="text-xs text-muted-foreground mb-2">拍照上傳包裹入庫照片，客戶可在「我的包裹」中查看</p>
               <ImageUpload value={editWarehouseImages} onChange={setEditWarehouseImages} maxFiles={5} />
             </div>
-            {editItem && ["UNCLAIMED","PENDING_INFO","PENDING_REVIEW"].includes(editItem.status) && <ActiveClaimEditPanel key={editItem.id} packageId={editItem.id} onCompleted={()=>void listRead.reload()}/>}
-            {editItem && <div className="space-y-3"><h3 className="font-medium">指派包裹給會員</h3><ClaimActionPanel key={editItem.id} packageId={editItem.id} mode="assign" onCompleted={()=>void listRead.reload()}/></div>}
+            </>}
+            {editItem && isActiveClaim(editItem) && <>
+              <p role="status" className="text-sm">活動認領案件不可使用通用貨態更新。請先保存商品／照片證據，再以最新案件版本逐筆審核；待補件與待審核不可直接打包。</p>
+              <ActiveClaimEditPanel key={`edit:${editItem.id}:${editItem.claimInfoRevision}:${claimPanelGeneration}`} packageId={editItem.id} onCompleted={()=>refreshClaimPanels(editItem.id)}/>
+            </>}
+            {editItem && <div className="space-y-3"><h3 className="font-medium">{editItem.status === "PENDING_REVIEW" ? "計費審核與貨態" : "指派包裹給會員"}</h3>
+              {editItem.status === "PENDING_INFO" ? <p role="status" className="text-sm">已歸戶，等待會員補件；此階段只能安全修改證據，尚不可核准貨態或再次指派會員。</p> : <ClaimActionPanel key={`action:${editItem.id}:${editItem.status}:${editItem.claimInfoRevision}:${claimPanelGeneration}`} packageId={editItem.id} mode={editItem.status === "PENDING_REVIEW" ? "review" : "assign"} onCompleted={()=>refreshClaimPanels(editItem.id)}/>}
+            </div>}
             {editItem && <WarehouseExceptionPanel packageId={editItem.id} observedWarehouseId={selectedWarehouseId}/>}
 
             <DialogFooter className="flex justify-between sm:justify-between">
@@ -1119,7 +1152,7 @@ export function AdminPackagesContent() {
               </Button>
               <div className="flex gap-2">
                 <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                <Button onClick={() => {
+                {!isActiveClaim(editItem) && <Button onClick={() => {
                   const data: any = {};
                   if (editForm.trackingNumber !== editItem.trackingNumber) data.trackingNumber = editForm.trackingNumber;
                   if (editForm.productName !== (editItem.productName ?? "")) data.productName = editForm.productName;
@@ -1138,7 +1171,7 @@ export function AdminPackagesContent() {
                   catch (failure) { toast.error(failure instanceof Error ? failure.message : "請確認實際作業倉庫"); }
                 }} disabled={updateMutation.isPending || (editForm.status !== editItem?.status && isReceiveStatus(editForm.status) && !!warehouseBlock(editItem ? [editItem] : []))}>
                   {updateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}更新
-                </Button>
+                </Button>}
               </div>
             </DialogFooter>
           </div>
@@ -1150,11 +1183,13 @@ export function AdminPackagesContent() {
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>批量更新狀態</DialogTitle></DialogHeader>
           <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">將選取的 {selectedIds.size} 個包裹狀態更新為：</p>
+            <p className="text-sm text-muted-foreground">將選取的 {selectedIds.size} 個包裹核對後更新狀態：</p>
+            <p role="status" className="text-sm">活動認領案件不會批量變更貨態，會保留選取供逐筆計費審核；其餘合法包裹照常處理。</p>
+            {!!batchClaimSkipped.length && <p role="status" className="text-sm">需逐筆處理的活動案件：{batchClaimSkipped.join("、")}。請開啟各案件完成計費審核。</p>}
             <Select value={batchStatus} onValueChange={setBatchStatus}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+                {Object.entries(STATUS_MAP).filter(([key]) => !["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
                   <SelectItem key={key} value={key}>{label}</SelectItem>
                 ))}
               </SelectContent>
@@ -1164,16 +1199,25 @@ export function AdminPackagesContent() {
           <DialogFooter>
             <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
             <Button onClick={async () => {
-              const payload = { ids: Array.from(selectedIds), status: batchStatus };
-              if (!isReceiveStatus(batchStatus)) { batchUpdateMutation.mutate(payload); return; }
               setBatchWarehouseChecking(true);
               try {
-                // Selection may span pages: never infer hidden package bindings from the current list.
-                const bindings: WarehouseBinding[] = [];
-                for (const id of payload.ids) bindings.push(await utils.admin.packages.getById.fetch({ id }));
-                batchUpdateMutation.mutate(warehousePayload(payload, bindings));
-              } catch (failure) { toast.error(failure instanceof Error ? failure.message : "包裹倉庫資料讀取失敗，請重試"); }
-              finally { setBatchWarehouseChecking(false); }
+                // Selection may span pages: always preflight every id, for every target status.
+                const rows: any[] = [];
+                for (const id of Array.from(selectedIds)) {
+                  const row = await utils.admin.packages.getById.fetch({ id }, { staleTime: 0, retry: false });
+                  if (!waCurrent()) return;
+                  if (row?.id !== id) throw new Error("案件資料不符，請重新讀取");
+                  rows.push(row);
+                }
+                const active = rows.filter(isActiveClaim).map(row => row.id);
+                const legal = rows.filter(row => !isActiveClaim(row));
+                setBatchClaimSkipped(active);
+                if (active.length) toast.info(`${active.length} 個活動認領案件保留逐筆計費審核，不批量改貨態`);
+                if (!legal.length) return;
+                const payload = { ids: legal.map(row => row.id), status: batchStatus };
+                batchUpdateMutation.mutate(isReceiveStatus(batchStatus) ? warehousePayload(payload, legal) : payload);
+              } catch (failure) { if (waCurrent()) toast.error(failure instanceof Error ? failure.message : "包裹資料讀取失敗，請重試"); }
+              finally { if (waCurrent()) setBatchWarehouseChecking(false); }
             }} disabled={batchUpdateMutation.isPending || batchWarehouseChecking || (isReceiveStatus(batchStatus) && !warehouseReady)}>
               {batchUpdateMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
               {batchWarehouseChecking ? "核對包裹倉庫中…" : "確認更新"}
@@ -1213,7 +1257,9 @@ export function AdminPackagesContent() {
             <BoxManagement
               packageId={boxPkg.id}
               billingCategory={boxPkg.billingCategory || "general"}
-              onUpdate={() => utils.admin.packages.list.invalidate()}
+              status={boxPkg.status}
+              claimReviewStatus={boxPkg.claimReviewStatus}
+              onUpdate={() => { void listRead.reload(); void utils.admin.packages.list.invalidate(); }}
             />
           )}
         </DialogContent>
@@ -1226,10 +1272,14 @@ export function AdminPackagesContent() {
 function BoxManagement({
   packageId,
   billingCategory,
+  status,
+  claimReviewStatus,
   onUpdate,
 }: {
   packageId: number;
   billingCategory?: string;
+  status?: string;
+  claimReviewStatus?: string | null;
   onUpdate: () => void;
 }) {
   const waCurrent = useWACurrent();
@@ -1237,6 +1287,10 @@ function BoxManagement({
   const { data: boxes, isLoading } = trpc.packageBoxes.list.useQuery({ packageId });
   const { data: summary } = trpc.packageBoxes.summary.useQuery({ packageId });
 
+  const observedStatus = summary?.packageStatus ?? status;
+  const observedReview = summary?.claimReviewStatus ?? claimReviewStatus;
+  const pendingReview = !observedStatus || ["PENDING_INFO", "PENDING_REVIEW"].includes(observedStatus) || ["pending_info", "pending_review", "rejected"].includes(observedReview ?? "");
+  const nextBoxNumber = Math.max(0, ...(boxes ?? []).map(box => box.boxNumber)) + 1;
   // Dynamic category map from DB (synced with AdminRates)
   const { data: calcConfig } = trpc.calculator.config.useQuery();
   const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
@@ -1250,7 +1304,7 @@ function BoxManagement({
   // ─── Local state ───
   type BoxFormState = { length: string; width: string; height: string; weight: string; type: string; remark: string };
   // 預設 type 繼承包裹的 billingCategory，確保新增分箱計費類別一致
-  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: billingCategory || "general", remark: "" };
+  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: pendingReview ? "pending_review" : (summary?.billingCategory || billingCategory || "general"), remark: "" };
   const [showAddBox, setShowAddBox] = useState(false);
   const [newBox, setNewBox] = useState<BoxFormState>(emptyBoxForm);
   const [newBoxImages, setNewBoxImages] = useState<string[]>([]);
@@ -1259,7 +1313,9 @@ function BoxManagement({
 
   const invalidateAll = () => {
     utils.packageBoxes.list.invalidate();
-    utils.packageBoxes.summary.invalidate();
+    void utils.packageBoxes.summary.invalidate();
+    void utils.admin.packages.getById.invalidate({ id: packageId });
+    void utils.admin.packages.claimQueue.invalidate();
     onUpdate();
   };
 
@@ -1292,15 +1348,13 @@ function BoxManagement({
   });
 
   const handleAddBox = () => {
-    const nextBoxNum = (boxes?.length ?? 0) + 1;
     createMutation.mutate({
       packageId,
-      boxNumber: nextBoxNum,
       length: newBox.length ? parseFloat(newBox.length) : undefined,
       width: newBox.width ? parseFloat(newBox.width) : undefined,
       height: newBox.height ? parseFloat(newBox.height) : undefined,
       weight: newBox.weight ? parseFloat(newBox.weight) : undefined,
-      type: newBox.type || "general",
+      type: pendingReview ? "pending_review" : (newBox.type || "general"),
       remark: newBox.remark || undefined,
       warehouseImages: newBoxImages.length > 0 ? newBoxImages : undefined,
     });
@@ -1314,7 +1368,7 @@ function BoxManagement({
       width: box.width != null ? String(box.width) : "",
       height: box.height != null ? String(box.height) : "",
       weight: box.weight != null ? String(box.weight) : "",
-      type: box.type || "general",
+      type: pendingReview ? "pending_review" : (box.type || "general"),
       remark: box.remark || "",
     });
   };
@@ -1323,11 +1377,11 @@ function BoxManagement({
     updateMutation.mutate({
       id: boxId,
       packageId,
-      length: editBox.length ? parseFloat(editBox.length) : undefined,
-      width: editBox.width ? parseFloat(editBox.width) : undefined,
-      height: editBox.height ? parseFloat(editBox.height) : undefined,
-      weight: editBox.weight ? parseFloat(editBox.weight) : undefined,
-      type: editBox.type || "general",
+      length: editBox.length ? parseFloat(editBox.length) : null,
+      width: editBox.width ? parseFloat(editBox.width) : null,
+      height: editBox.height ? parseFloat(editBox.height) : null,
+      weight: editBox.weight ? parseFloat(editBox.weight) : null,
+      type: pendingReview ? "pending_review" : (editBox.type || "general"),
       remark: editBox.remark || undefined,
     });
   };
@@ -1335,11 +1389,12 @@ function BoxManagement({
   if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4 break-words [&_input]:min-w-0 [&_button]:max-w-full">
+      {pendingReview && <p role="status" className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">待審核計費：可以新增或修改分箱尺寸、重量與備註；計費類別由管理員審核後確認。</p>}
       {summary && (summary.totalBoxes > 0) && (
         <Card className="bg-muted/50">
           <CardContent className="p-4">
-            <div className="grid grid-cols-3 gap-4 text-center">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-4 text-center">
               <div>
                 <p className="text-2xl font-bold">{summary.totalBoxes}</p>
                 <p className="text-xs text-muted-foreground">總分箱數</p>
@@ -1371,7 +1426,7 @@ function BoxManagement({
                         <X className="h-3.5 w-3.5" />
                       </Button>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                       <div>
                         <Label className="text-xs">長 (cm)</Label>
                         <Input type="number" placeholder="長" value={editBox.length} onChange={(e) => setEditBox((p) => ({ ...p, length: e.target.value }))} />
@@ -1385,16 +1440,17 @@ function BoxManagement({
                         <Input type="number" placeholder="高" value={editBox.height} onChange={(e) => setEditBox((p) => ({ ...p, height: e.target.value }))} />
                       </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                       <div>
                         <Label className="text-xs">重量 (kg)</Label>
                         <Input type="number" placeholder="重量" value={editBox.weight} onChange={(e) => setEditBox((p) => ({ ...p, weight: e.target.value }))} />
                       </div>
                       <div>
                         <Label className="text-xs">計價類別</Label>
-                        <Select value={editBox.type || "general"} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
-                          <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                        <Select disabled={pendingReview} value={pendingReview ? "pending_review" : (editBox.type || "general")} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
+                          <SelectTrigger className="min-w-0 w-full min-h-9 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
                           <SelectContent>
+                            {pendingReview && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
                             {Object.entries(CATEGORY_MAP).map(([key, label]) => (
                               <SelectItem key={key} value={key}>{label}</SelectItem>
                             ))}
@@ -1417,12 +1473,12 @@ function BoxManagement({
                 ) : (
                   // ─── Display Mode ───
                   <>
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-3">
                         <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
                           <Badge variant="secondary" className="text-[10px]">
-                            {CATEGORY_MAP[box.type as string] || box.type || "一般"}
+                            {pendingReview || box.type === "pending_review" ? "待審核／未核價" : (CATEGORY_MAP[box.type as string] || box.type || "一般")}
                           </Badge>
                           {(box.length || box.width || box.height) && (
                             <span className="flex items-center gap-1">
@@ -1444,6 +1500,7 @@ function BoxManagement({
                       <div className="flex items-center gap-1">
                         <Button
                           variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                          aria-label={`編輯分箱 #${box.boxNumber}`}
                           onClick={() => handleStartEdit(box)}
                         >
                           <Edit className="h-3.5 w-3.5" />
@@ -1477,8 +1534,8 @@ function BoxManagement({
       {showAddBox ? (
         <Card className="border-dashed border-2">
           <CardContent className="p-4 space-y-3">
-            <p className="font-medium text-sm">新增分箱 #{(boxes?.length ?? 0) + 1}</p>
-            <div className="grid grid-cols-3 gap-2">
+            <p className="font-medium text-sm">新增分箱 #{nextBoxNumber}</p>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
               <div>
                 <Label className="text-xs">長 (cm)</Label>
                 <Input type="number" placeholder="長" value={newBox.length} onChange={(e) => setNewBox((p) => ({ ...p, length: e.target.value }))} />
@@ -1492,16 +1549,17 @@ function BoxManagement({
                 <Input type="number" placeholder="高" value={newBox.height} onChange={(e) => setNewBox((p) => ({ ...p, height: e.target.value }))} />
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
               <div>
                 <Label className="text-xs">重量 (kg)</Label>
                 <Input type="number" placeholder="重量" value={newBox.weight} onChange={(e) => setNewBox((p) => ({ ...p, weight: e.target.value }))} />
               </div>
               <div>
                 <Label className="text-xs">計價類別</Label>
-                <Select value={newBox.type || "general"} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
-                  <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                <Select disabled={pendingReview} value={pendingReview ? "pending_review" : (newBox.type || "general")} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
+                  <SelectTrigger className="min-w-0 w-full min-h-9 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
                   <SelectContent>
+                    {pendingReview && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
                     {Object.entries(CATEGORY_MAP).map(([key, label]) => (
                       <SelectItem key={key} value={key}>{label}</SelectItem>
                     ))}

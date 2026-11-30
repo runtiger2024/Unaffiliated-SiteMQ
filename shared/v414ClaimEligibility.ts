@@ -13,7 +13,7 @@ export type V414ClaimState = 'eligible' | 'pending' | 'read_failure' | 'permissi
 const positiveId = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 /** Conservative UI preflight only. The existing authorized, locked kernel remains final authority. */
 export function evaluateV414ClaimEligibility(input: {
-  mode: 'assign' | 'review'; row?: V414ClaimRow | null; read: V414ClaimRead;
+  mode: 'assign' | 'review' | 'edit'; row?: V414ClaimRow | null; read: V414ClaimRead;
   permission: V414ClaimPermission; warehouses: V414ClaimRead & { activeIds?: readonly number[] };
 }): { eligible: boolean; state: V414ClaimState; reasons: string[] } {
   const { mode, row, read, permission, warehouses } = input;
@@ -35,7 +35,7 @@ export function evaluateV414ClaimEligibility(input: {
       if (row.shipmentId !== null) reasons.push(positiveId(row.shipmentId) ? '此包裹已關聯集運單，不能執行歸戶或認領審核。' : '集運關聯尚未完整確認，暫不可操作。');
       if (row.sourceOrderId !== null || row.sourceOrderItemId !== null) reasons.push(positiveId(row.sourceOrderId) || positiveId(row.sourceOrderItemId) ? '此包裹有採購來源，不能使用認領指派或審核作業。' : '採購來源尚未完整確認，暫不可操作。');
       if (['SHIPPED', 'DELIVERED'].includes(String(row.status))) reasons.push('此包裹已出貨，不能再指派會員或變更認領。');
-      else if (mode === 'assign' ? !['UNCLAIMED', 'RECEIVED', 'ARRIVED'].includes(String(row.status)) : row.status !== 'PENDING_REVIEW') reasons.push('目前包裹狀態不適用此認領作業。');
+      else if (mode === 'assign' ? !['UNCLAIMED', 'RECEIVED', 'ARRIVED'].includes(String(row.status)) : mode === 'edit' ? !['UNCLAIMED', 'PENDING_INFO', 'PENDING_REVIEW'].includes(String(row.status)) : row.status !== 'PENDING_REVIEW') reasons.push('目前包裹狀態不適用此認領作業。');
       const revision = row.claimInfoRevision;
       if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 || revision > 2147483646) reasons.push('案件版本尚未確認，請重新讀取最新案件。');
       if (mode === 'assign') {

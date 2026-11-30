@@ -8,9 +8,10 @@ import { PackagePhotoGroups } from '@/components/PackagePhoto';
 import { assignClaimInput, reviewClaimInput } from '@shared/claimQueue';
 import { evaluateV414ClaimEligibility, type V414ClaimPermission } from '@shared/v414ClaimEligibility';
 import { createWAAttempt, claimReceiptMatches, requestKey, safeOperationError, useWARead, useWASession } from './core';
-export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: number; mode: 'assign' | 'review'; onCompleted?: () => void }) {
+import { ensureHttps, getSafeHttpUrl } from '@/lib/utils';
+export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: number; mode: 'assign' | 'review'; onCompleted?: () => void | Promise<void> }) {
   const utils = trpc.useUtils(); const scope = useWASession();
-  const snapshot = useWARead(`claim:${packageId}`, () => utils.admin.packages.getById.fetch({ id: packageId }));
+  const snapshot = useWARead(`claim:${packageId}:${mode}`, () => utils.admin.packages.getById.fetch({ id: packageId }, { staleTime: 0, retry: false }));
   const permissions = useWARead('claim:permissions', () => utils.adminRoles.myPermissions.fetch());
   const auth = trpc.auth.me.useQuery();
   const permission: V414ClaimPermission = permissions.failureKind || auth.isError ? 'failure'
@@ -56,7 +57,7 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
       const payload = mode === 'assign' ? assignClaimInput.parse({ packageId, userId: now.userId, reason: now.reason, warehouseId: now.row.warehouseId, requestId: requestKey(), expectedRevision: now.row.claimInfoRevision }) : reviewClaimInput.parse({ packageId, action: now.action, billingCategory: now.action === 'approve' ? now.category : undefined, rejectReason: now.action === 'reject' ? now.reason : undefined, requestId: requestKey(), expectedRevision: now.row.claimInfoRevision });
       if (mode === 'assign' && !now.targetReady) throw new Error();
       if (mode === 'review' && now.action === 'approve' && (!now.configReady || !(now.category in now.categories))) throw new Error();
-      attempt.current = createWAAttempt(payload, scope, value => { const r = value as { success?: boolean; packageId?: number; revision?: number }; return r?.success === true && r.packageId === packageId && Number.isSafeInteger(r.revision); });
+      attempt.current = createWAAttempt(payload, scope, value => { const r = value as { success?: boolean; packageId?: number; revision?: number }; return r?.success === true && r.packageId === packageId && r.revision === payload.expectedRevision + 1; });
       setPreviewMember(mode === 'assign' && now.selected ? Object.freeze({ id: now.selected.id, memberNo: now.selected.memberNo, name: now.selected.name }) : null);
       setPreview(payload); setError('');
     } catch { setError('請填妥原因、選取並確認可使用的會員或正式計費類別，並重新讀取案件。'); }
@@ -78,7 +79,7 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
     });
     render(n => n + 1); const success = await promise;
     if (!currentOperation() || attempt.current !== a) return; render(n => n + 1);
-    if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) onCompleted?.(); }
+    if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) await onCompleted?.(); }
   };
   const back = () => {
     const a = renderedAttempt;
@@ -89,7 +90,7 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
     const a = renderedAttempt; if (!a || a !== attempt.current || !currentOperation()) return;
     const p = a.confirm(async key => claimReceiptMatches(await utils.admin.packages.claimHistory.fetch({ packageId }, { staleTime: 0, retry: false }), key, packageId));
     render(n => n + 1); const success = await p; if (!currentOperation() || a !== attempt.current) return; render(n => n + 1);
-    if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) onCompleted?.(); }
+    if (success) { await snapshot.reload(); if (currentOperation() && a === attempt.current) await onCompleted?.(); }
   };
   const restartRejected = async () => {
     const a = renderedAttempt; if (!currentOperation() || !a || a !== attempt.current || a.state !== 'rejected') return;
@@ -97,9 +98,10 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
     if (!currentOperation() || a !== attempt.current || a.state !== 'rejected') return;
     a.invalidate(); attempt.current = null; setPreview(null); setPreviewMember(null);
   };
-  return <section aria-label={mode === 'assign' ? '認領指派作業' : '認領審核作業'} className="space-y-3">
+  return <section aria-label={mode === 'assign' ? '認領指派作業' : '認領審核作業'} className="min-w-0 space-y-3 break-words [&_fieldset]:min-w-0 [&_label]:block [&_label]:min-w-0 [&_input]:min-w-0 [&_input]:w-full [&_textarea]:min-w-0 [&_textarea]:w-full [&_select]:block [&_select]:w-full [&_select]:min-w-0 [&_select]:max-w-full [&_button]:max-w-full">
+    {mode === 'review' && <p className="text-sm">計費審核與貨態：選擇正式計費類別後，完成計費審核（ARRIVED）；駁回會退回補件（PENDING_INFO）。待審核不等於已核准，不可直接打包。</p>}
     <RecoverableSection phase={snapshot.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={snapshot.hasConfirmedData} failureKind={snapshot.failureKind} pending={snapshot.pending} onRetryRead={snapshot.reload} resourceLabel="認領詳情">
-      {row && <><p>物流編號：{row.trackingNumber} · 原倉：{row.warehouseId ?? '未提供'}</p><p>商品：{row.productName}</p><PackagePhotoGroups item={row}/></>}
+      {row && <><p>物流編號：{row.trackingNumber} · 原倉：{row.warehouseId ?? '未提供'} · 案件版本 {row.claimInfoRevision}</p><p>商品：{row.productName} · 數量 {row.quantity}</p><p>型號／規格：{row.modelNumber || '未提供'} · {row.spec || '未提供'}</p><p>商品連結：{getSafeHttpUrl(ensureHttps(row.productUrl)) ? <a href={getSafeHttpUrl(ensureHttps(row.productUrl))!} target="_blank" rel="noopener noreferrer" className="underline">查看商品連結</a> : '未提供有效商品連結'}</p><p>備註：{row.note || '未提供'}</p><PackagePhotoGroups item={row}/></>}
     </RecoverableSection>
     {!usable && <div aria-label="認領操作限制" role={['read_failure', 'permission_failure'].includes(eligibility.state) ? 'alert' : 'status'} className="rounded-lg border bg-muted/20 p-3 text-sm space-y-1">{eligibility.reasons.map(message => <p key={message}>{message}</p>)}{eligibility.eligible && <p>案件資料不符，請重新讀取最新案件。</p>}</div>}
     {/* Read-only recovery remains outside the non-interactive business fieldset. */}
@@ -117,8 +119,9 @@ export function ClaimActionPanel({ packageId, mode, onCompleted }: { packageId: 
         {members.failureKind && <p role="alert">會員搜尋暫時無法完成，請重試。</p>}
         {!members.pending && !members.failureKind && members.hasConfirmedData && members.value?.map(u => <Button type="button" key={u.id} disabled={!u.memberNo?.trim()} variant={userId === u.id ? 'default' : 'outline'} onClick={() => { const now = latest.current; if (!currentOperation() || !now.usable || attempt.current || now.search !== search || now.members.pending || now.members.failureKind || !now.members.hasConfirmedData || !now.members.value?.some(member => member.id === u.id && member.memberNo === u.memberNo) || !u.memberNo?.trim()) return; setUserId(u.id); }}>會員編號：{u.memberNo || '未提供'} · 姓名：{u.name || '未提供'}</Button>)}
         {selected && <p role={target.failureKind || target.hasConfirmedData && !targetReady ? 'alert' : 'status'}>{targetReady ? `已確認會員編號：${selected.memberNo}` : target.failureKind ? '選定會員暫時無法確認，請重新讀取。' : target.pending || !target.hasConfirmedData ? '正在確認選定會員是否可使用，暫不可預覽。' : '選定會員不可使用或資料已變更，請重新搜尋並選取。'}</p>}</> : <>
-        <label>審核動作<select aria-label="審核動作" value={action} onChange={e => setAction(e.target.value as 'approve' | 'reject')}><option value="approve">核准入庫 ARRIVED</option><option value="reject">要求重新補充</option></select></label>
-        <label>正式計費類別<select aria-label="正式計費類別" value={category} onChange={e => setCategory(e.target.value)}><option value="">請選擇</option>{Object.entries(categories).map(([key, c]) => <option key={key} value={key}>{(c as { name?: string }).name || key}</option>)}</select></label></>}
+        <label>審核動作<select aria-label="審核動作" value={action} onChange={e => { if (currentOperation() && latest.current.usable && !attempt.current) setAction(e.target.value as 'approve' | 'reject'); }}><option value="approve">完成計費審核 ARRIVED</option><option value="reject">要求重新補充 PENDING_INFO</option></select></label>
+        {action === 'approve' && <label>正式計費類別<select aria-label="正式計費類別" disabled={!latest.current.configReady} value={category} onChange={e => { if (currentOperation() && latest.current.usable && !attempt.current) setCategory(e.target.value); }}><option value="">請選擇</option>{Object.entries(categories).map(([key, c]) => <option key={key} value={key}>{(c as { name?: string }).name || key}</option>)}</select></label>}
+        {action === 'approve' && !latest.current.configReady && <p role="status">正在確認正式計費設定，未確認前不能核准。</p>}</>}
       <label>{mode === 'assign' ? '歸戶原因（必填）' : '會員可見補件原因（駁回必填，請勿填內部備註）'}<textarea aria-label="認領操作原因" className="border p-2 w-full" maxLength={500} value={reason} onChange={e => { if (currentOperation() && latest.current.usable && !attempt.current) setReason(e.target.value); }}/></label>
       <Button type="button" disabled={mode === 'assign' && !targetReady} onClick={prepare}>預覽認領操作</Button></>}
     </fieldset> : <div className="border rounded p-3 space-y-2"><h3>確認認領操作</h3><p>包裹：{row?.trackingNumber} · 原倉：{row?.warehouseId ?? '未提供'}</p><p>{mode === 'assign' ? `會員編號：${previewMember?.memberNo || '未提供'} · 姓名：${previewMember?.name || '未提供'}` : action === 'approve' ? `核准入庫，類別：${category}` : '退回補充資料'}</p><p>原因：{reason || '未填寫'}</p><p>成功不等於 LINE 已送達或已讀。</p>

@@ -24,7 +24,6 @@ import {
   createPackageBox,
   listPackageBoxes,
   updatePackageBox,
-  deletePackageBox,
   listPendingReviewPackages,
   listPackagesWithUrl,
   getUserById,
@@ -38,6 +37,10 @@ import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../../se
 import { createPackagesWithWarehouse, enrichPackageWarehouseIds, updatePackageAtWarehouse, updatePackagesAtWarehouse } from "../../services/warehouses";
 import { warehouseIdSchema } from "../../../shared/warehouse";
 import { assertSourcePackagePatch, deletePackageSourceSafe, hasPackageSource, updateAdminPackageSourceSafe } from "../../services/packageSourceSafety";
+import {
+  boxMeasurementCreateInput, boxMeasurementUpdateInput, boxMeasurementDeleteInput,
+  createBoxMeasurement, updateBoxMeasurement, deleteBoxMeasurement,
+} from "../../services/pkg-box-1130-measurements";
 
 async function assertConfiguredBillingCategory(category: string) {
   const setting = await getSettingByKey("rates_config");
@@ -312,7 +315,8 @@ export const packagesRouter = router({
         spec: z.string().optional(),
         status: z.string().optional(),
         warehouseRemark: z.string().optional(),
-        warehouseImages: z.array(z.string()).optional(),
+        productImages: z.array(z.string()).max(5).optional(),
+        warehouseImages: z.array(z.string()).max(5).optional(),
         warehouseThumbnails: z.array(z.string()).optional(),
         arrivedBoxesJson: z.any().optional(),
         totalCalculatedFee: z.number().optional(),
@@ -489,76 +493,21 @@ export const packagesRouter = router({
       .input(z.object({ packageId: z.number() }))
       .query(({ input }) => listPackageBoxes(input.packageId)),
 
+    // Keep the legacy admin/module gate and DTO, but share the transaction-time
+    // actor/scope/source/lifecycle checks, evidence audit and revision CAS kernel.
     create: adminProcedure
-      .input(
-        z.object({
-          packageId: z.number(),
-          boxNumber: z.number().min(1).optional(),
-          length: z.number().positive().optional(),
-          width: z.number().positive().optional(),
-          height: z.number().positive().optional(),
-          weight: z.number().positive().optional(),
-          type: z.string().max(64).optional(),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        const existingBoxes = await listPackageBoxes(input.packageId);
-        const boxNumber = input.boxNumber ?? existingBoxes.length + 1;
-        const type = await resolveBoxType(input.packageId, input.type);
-        const id = await createPackageBox({ ...input, boxNumber, type } as any);
-        // 同步 arrivedBoxesJson（含 CBM 計算）
-        await syncArrivedBoxesJson(input.packageId);
-        await createActivityLog({
-          action: "CREATE_BOX",
-          targetId: String(input.packageId),
-          details: JSON.stringify({ boxNumber }),
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
-        return { success: true, id };
-      }),
-
+      .input(boxMeasurementCreateInput)
+      .mutation(async ({ ctx, input }) => ({ success: true, id: await createBoxMeasurement(input, ctx.user) })),
     update: adminProcedure
-      .input(
-        z.object({
-          id: z.number(),
-          packageId: z.number(), // 需要 packageId 才能同步 arrivedBoxesJson
-          length: z.number().positive().optional(),
-          width: z.number().positive().optional(),
-          height: z.number().positive().optional(),
-          weight: z.number().positive().optional(),
-          type: z.string().max(64).optional(),
-        })
-      )
+      .input(boxMeasurementUpdateInput)
       .mutation(async ({ ctx, input }) => {
-        const { id, packageId, ...data } = input;
-        const type = await resolveBoxType(packageId, data.type);
-        await updatePackageBox(id, { ...data, type } as any);
-        // 同步 arrivedBoxesJson（含 CBM 計算）
-        await syncArrivedBoxesJson(packageId);
-        await createActivityLog({
-          action: "UPDATE_BOX",
-          targetId: String(id),
-          details: JSON.stringify(data),
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
+        await updateBoxMeasurement(input, ctx.user);
         return { success: true };
       }),
-
     delete: adminProcedure
-      .input(z.object({ id: z.number(), packageId: z.number() }))
+      .input(boxMeasurementDeleteInput)
       .mutation(async ({ ctx, input }) => {
-        await deletePackageBox(input.id);
-        // 同步 arrivedBoxesJson（含 CBM 計算）
-        await syncArrivedBoxesJson(input.packageId);
-        await createActivityLog({
-          action: "DELETE_BOX",
-          targetId: String(input.id),
-          details: "",
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
+        await deleteBoxMeasurement(input, ctx.user);
         return { success: true };
       }),
   }),

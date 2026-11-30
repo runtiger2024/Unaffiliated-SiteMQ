@@ -32,6 +32,14 @@ function parcel(id: number, extra: Record<string, unknown> = {}) {
     sourceOrderId: null, sourceOrderItemId: null, claimInfoRevision: 0, claimReviewStatus: null,
     updatedAt: at, createdAt: at, productImages: [`https://example.com/item-${id}.jpg`], ...extra };
 }
+function pricedLegacyParcel(id: number) {
+  // These original type tests represent priced legacy intake, not active claims.
+  // claimReviewStatus was already null; the missing billingCategory made the
+  // current evidence kernel correctly treat the incomplete fixture as pending.
+  return parcel(id, { billingCategory: "general", claimReviewStatus: null,
+    claimProof: null, claimRequestedAt: null, claimInfoSubmittedAt: null,
+    claimInfoReviewedAt: null, claimReviewedBy: null, claimPublicRejectReason: null });
+}
 const rates = {
   // Original v18 synthetic rates and thresholds are carried into the real current DTO.
   categories: { general: { name: "一般傢俱", weightRate: 22, volumeRate: 125, pricingMode: "sea_furniture" }, special_a: { name: "特殊傢俱A", weightRate: 32, volumeRate: 184, pricingMode: "sea_furniture" } },
@@ -202,7 +210,7 @@ describe("packages.claim", () => {
 });
 describe("packageBoxes.create with type", () => {
   it("should create a box with pricing category type", async () => {
-    loadParcel(parcel(50)); nextBoxId = 1;
+    loadParcel(pricedLegacyParcel(50)); nextBoxId = 1;
     const result = await createCaller(adminUser).packageBoxes.create({ packageId: 50, boxNumber: 1, length: 100, width: 50, height: 50, weight: 10, type: "special_a" });
     expect(result.id).toBe(1);
     // Original createPackageBox(type) -> actual tx insert, retains package ID and measurements.
@@ -212,14 +220,14 @@ describe("packageBoxes.create with type", () => {
     await expect(createCaller().packageBoxes.create({ packageId: 50, type: "special_a" })).rejects.toMatchObject({ code: "FORBIDDEN" }); expect(writes).toHaveLength(count);
   });
   it("should default type to general when not specified", async () => {
-    loadParcel(parcel(51)); nextBoxId = 2;
+    loadParcel(pricedLegacyParcel(51)); nextBoxId = 2;
     const result = await createCaller(adminUser).packageBoxes.create({ packageId: 51, boxNumber: 1, length: 50, width: 30, height: 30, weight: 5 });
     expect(result.id).toBe(2); expect(tableWrites(packageBoxes)[0].values).toMatchObject({ packageId: 51, type: "general" });
   });
 });
 describe("packageBoxes.update with type", () => {
   it("should update box type", async () => {
-    loadParcel(parcel(50)); seed(packageBoxes, [{ id: 1, packageId: 50, boxNumber: 1, length: 100, width: 50, height: 50, weight: 10, cbm: 0.25, type: "general", remark: null }]);
+    loadParcel(pricedLegacyParcel(50)); seed(packageBoxes, [{ id: 1, packageId: 50, boxNumber: 1, length: 100, width: 50, height: 50, weight: 10, cbm: 0.25, type: "general", remark: null }]);
     const caller = createCaller(adminUser); const result = await caller.packageBoxes.update({ id: 1, packageId: 50, type: "special_b" });
     expect(result.success).toBe(true);
     // Original updatePackageBox(1,type) -> real scoped id AND packageId update.
@@ -294,12 +302,12 @@ describe("shipments.create", () => {
 });
 describe("packageBoxes sync includes type", () => {
   it("should include type in arrivedBoxesJson when syncing", async () => {
-    loadParcel(parcel(60)); nextBoxId = 3;
+    loadParcel(pricedLegacyParcel(60)); nextBoxId = 3;
     seed(packageBoxes, [{ id: 1, packageId: 60, boxNumber: 1, length: 100, width: 50, height: 50, weight: 15, cbm: 0.25, type: "general", remark: null }]);
     await createCaller(adminUser).packageBoxes.create({ packageId: 60, boxNumber: 2, length: 80, width: 40, height: 40, weight: 15, type: "special_c" });
     // Original updatePackage(60,{arrivedBoxesJson:[general,special_c]}) ->
     // same true locked package write; source box IDs/order and status also checked.
-    expect(tableWrites(packages)).toEqual(expect.arrayContaining([expect.objectContaining({ params: [60], values: expect.objectContaining({ arrivedBoxesJson: expect.arrayContaining([expect.objectContaining({ type: "general" }), expect.objectContaining({ type: "special_c" })]) }) })]));
+    expect(tableWrites(packages)).toEqual(expect.arrayContaining([expect.objectContaining({ params: [60, 0], values: expect.objectContaining({ claimInfoRevision: 1, arrivedBoxesJson: expect.arrayContaining([expect.objectContaining({ type: "general" }), expect.objectContaining({ type: "special_c" })]) }) })]));
     expect(stored(packages)[0].arrivedBoxesJson.map((b: Row) => [b.boxNumber, b.type])).toEqual([[1, "general"], [2, "special_c"]]); expect(stored(packages)[0].status).toBe("RECEIVED"); expect(updatePackage).not.toHaveBeenCalled();
   });
 });

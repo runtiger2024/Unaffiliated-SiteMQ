@@ -79,7 +79,7 @@ export function supplementMode(
   if (pkg.shipmentId != null) return null;
   if (rules.canSubmitClaim) return "claim";
   if (!rules.canEdit) return null;
-  return pkg.status === "RECEIVED" ||
+  return ["RECEIVED", "ARRIVED", "PENDING_INFO", "PENDING_REVIEW"].includes(pkg.status) ||
     pkg.sourceOrderId != null ||
     pkg.sourceOrderItemId != null
     ? "evidence"
@@ -128,9 +128,10 @@ export function supplementMissing(
     (!validHttp(form.productUrl) || form.productUrl.length > 512)
   )
     missing.push("有效商品連結（最多 512 字）");
-  if (mode === "claim" && !form.productImages.length && !form.productUrl.trim())
+  const photoOrLink = packageSupplementRules(pkg).photoOrLinkRequired;
+  if (photoOrLink && !form.productImages.length && !form.productUrl.trim())
     missing.push("商品照片或商品連結（擇一）");
-  if (mode !== "claim" && !form.productImages.length)
+  if (!photoOrLink && !form.productImages.length)
     missing.push("至少 1 張商品照片");
   return missing;
 }
@@ -147,6 +148,7 @@ export function samePackageBase(a: SupplementPackage, b: SupplementPackage) {
   return (
     a.id === b.id &&
     a.userId === b.userId &&
+    a.status === b.status &&
     packageBase(a) === packageBase(b) &&
     a.claimInfoRevision === b.claimInfoRevision &&
     supplementMode(a) === supplementMode(b)

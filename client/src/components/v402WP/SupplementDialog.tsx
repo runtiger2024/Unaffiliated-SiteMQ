@@ -10,7 +10,7 @@ import {
 import { RecoverableSection } from "@/components/RecoverableSection";
 import { OperationFeedback } from "@/components/OperationFeedback";
 import { TrackingNumberCopy } from "@/components/TrackingNumberCopy";
-import { ImageUpload } from "@/components/ImageUpload";
+import { MemberPackageImageUpload } from "./MemberPackageImageUpload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -118,6 +118,8 @@ export function SupplementEditor({
   const [, render] = useState(0);
   const [preparing, setPreparing] = useState(false),
     [leave, setLeave] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadBusy = useRef(false);
   const update = trpc.packages.update.useMutation({ retry: false });
   const claim = trpc.packages.submitClaimInfo.useMutation({ retry: false });
   const mode = base ? supplementMode(base) : null;
@@ -200,7 +202,7 @@ export function SupplementEditor({
     setForm({ ...form, [field]: value });
   };
   const savedLeave = async (keep: boolean) => {
-    if (!current() || busy.current) return;
+    if (!current() || busy.current || uploadBusy.current) return;
     busy.current = true;
     try {
       if (draftScope && form && attempt?.controller.state !== "succeeded") {
@@ -224,7 +226,7 @@ export function SupplementEditor({
     }
   };
   const prepare = async () => {
-    if (!current() || busy.current || !base || !form || attempt) return;
+    if (!current() || busy.current || uploadBusy.current || !base || !form || attempt) return;
     const missing = supplementMissing(base, form);
     if (missing.length) {
       setMessage(`請補齊：${missing.join("、")}`);
@@ -286,6 +288,7 @@ export function SupplementEditor({
     if (
       !current() ||
       busy.current ||
+      uploadBusy.current ||
       !summary ||
       attempt ||
       !summary.controller.dispatch()
@@ -441,7 +444,7 @@ export function SupplementEditor({
                 未送出的照片與備註僅保留本次畫面，不存入草稿。商品型號與規格選填；不承諾審核時間。
               </p>
               <fieldset
-                disabled={!!attempt || preparing || busy.current}
+                disabled={!!attempt || preparing || busy.current || uploading}
                 className="space-y-3"
               >
                 {mode === "evidence" ? (
@@ -542,10 +545,12 @@ export function SupplementEditor({
                     onChange={e => patch("productUrl", e.target.value)}
                   />
                 </label>
-                <ImageUpload
+                <MemberPackageImageUpload
                   value={form.productImages}
                   onChange={images => patch("productImages", images)}
-                  maxFiles={5}
+                  isCurrent={current}
+                  disabled={!!attempt || preparing || busy.current}
+                  onBusyChange={value => { uploadBusy.current = value; setUploading(value); if (value) setSummary(null); }}
                 />
                 {mode !== "evidence" && (
                   <label className="block">
@@ -655,7 +660,7 @@ export function SupplementEditor({
                 !summary && (
                   <Button
                     onClick={() => void prepare()}
-                    disabled={preparing || missing.length > 0 || !!draft}
+                    disabled={preparing || uploading || missing.length > 0 || !!draft}
                   >
                     {preparing ? "正在確認資料…" : "查看送出摘要"}
                   </Button>
@@ -667,7 +672,7 @@ export function SupplementEditor({
             <Button
               variant="outline"
               onClick={() => setLeave(true)}
-              disabled={busy.current}
+              disabled={busy.current || uploading}
             >
               離開補件
             </Button>
@@ -675,14 +680,14 @@ export function SupplementEditor({
             <div role="group" aria-label="離開草稿選擇">
               <Button
                 onClick={() => void savedLeave(true)}
-                disabled={busy.current}
+                disabled={busy.current || uploading}
               >
                 保留草稿離開
               </Button>
               <Button
                 variant="outline"
                 onClick={() => void savedLeave(false)}
-                disabled={busy.current}
+                disabled={busy.current || uploading}
               >
                 不保留離開
               </Button>

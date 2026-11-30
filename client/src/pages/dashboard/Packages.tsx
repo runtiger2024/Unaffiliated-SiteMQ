@@ -1148,8 +1148,8 @@ export function PackagesContent() {
                               )}
                           </>
                         )}
-                        {/* RECEIVED: allow editing product URL and images only */}
-                        {!pkg.shipmentId && pkg.status === "RECEIVED" && (
+                        {/* Evidence only: preserve review, warehouse status and billing. */}
+                        {pkg.shipmentId == null && ["RECEIVED", "ARRIVED", "PENDING_REVIEW"].includes(pkg.status) && (
                           <Button
                             variant="ghost"
                             size="icon"
@@ -1163,9 +1163,7 @@ export function PackagesContent() {
                         )}
                         {/* PENDING_INFO: show fill-in info button */}
                         {pkg.status === "PENDING_INFO" &&
-                          !pkg.shipmentId &&
-                          pkg.sourceOrderId == null &&
-                          pkg.sourceOrderItemId == null && (
+                          pkg.shipmentId == null && (
                             <Button
                               variant="outline"
                               size="sm"

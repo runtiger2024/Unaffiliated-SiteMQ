@@ -110,7 +110,7 @@ export const packagesRouter = router({
         quantity: z.number().int().min(1).optional(),
         modelNumber: z.string().max(128).optional(),
         spec: z.string().max(256).optional(),
-        productImages: z.array(z.string().url("商品照片網址格式無效")).min(1, "至少需要 1 張商品照片").max(5, "商品照片最多 5 張").optional(),
+        productImages: z.array(z.string().url("商品照片網址格式無效")).max(5, "商品照片最多 5 張").optional(),
         note: z.string().max(500).optional(),
       }).strict()
     )

@@ -26,9 +26,15 @@ describe("V387 管理端無主認領審核證據", () => {
 
     expect(page).toContain('title="客戶商品照片" images={pkg.productImages}');
     expect(page).toContain('title="倉庫入庫照片" images={pkg.warehouseImages}');
-    expect(page).toContain('title="客戶商品照片" images={reviewPkg.productImages}');
-    expect(page).toContain('title="倉庫入庫照片" images={reviewPkg.warehouseImages}');
-    expect(page).toContain("尚無{title}");
+    const panel = read('client/src/pages/admin/v402WA/ClaimActionPanel.tsx');
+    const photos = read('client/src/components/PackagePhoto.tsx');
+    expect(page).toContain('packageId={reviewPkg.id} mode="review"');
+    expect(panel).toContain('<PackagePhotoGroups item={row}/>');
+    expect(photos).toContain("title: '商品照片'");
+    expect(photos).toContain("title: '倉庫入庫照片'");
+    expect(photos).toContain('尚未提供商品照片');
+    expect(photos).toContain('倉庫尚未提供入庫照片');
+    expect(page).toContain('<PackagePhotoGroups item={title.includes("客戶")?{productImages:safeImages}:{warehouseImages:safeImages}}/>');
     expect(page).toContain('target="_blank"');
     expect(page).toContain('rel="noopener noreferrer"');
   });
@@ -59,18 +65,24 @@ describe("V387 管理端無主認領審核證據", () => {
     expect(Object.keys(runtimeCategories)).toContain("special_equipment");
     expect(page).toContain("trpc.calculator.config.useQuery()");
     expect(page).toContain("calculatorConfig?.rates?.categories");
-    expect(page).toContain("billingCategoryKeys.map((categoryKey)");
+    const panel = read('client/src/pages/admin/v402WA/ClaimActionPanel.tsx');
+    expect(panel).toContain('Object.entries(categories).map(([key, c])');
+    expect(panel).toContain('config.value?.rates?.categories');
     expect(page).toContain("!calculatorConfigLoading");
     expect(page).toContain("!calculatorConfigError");
-    expect(page).toContain("disabled={reviewClaimMutation.isPending || !canApproveClaim}");
+    expect(panel).toContain('disabled={!latest.current.configReady}');
+    expect(panel).toContain('!now.configReady || !(now.category in now.categories)');
+    expect(panel).toContain('disabled={!previewMatches()}');
     expect(page).not.toContain('<SelectItem value="special_c">');
   });
 
   it("審核彈窗限制高度並讓證據區捲動，操作按鈕不會被大量證據遮住", () => {
     const page = read("client/src/pages/admin/AdminUnclaimed.tsx");
 
-    expect(page).toContain('className="max-w-lg max-h-[90vh] flex flex-col"');
-    expect(page).toContain('className="flex-1 min-h-0 space-y-4 overflow-y-auto pr-1"');
-    expect(page).toContain("<DialogFooter className=\"gap-2\">");
+    expect(page).toContain('<DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">');
+    expect(page).toContain('packageId={reviewPkg.id} mode="review"');
+    const panel = read('client/src/pages/admin/v402WA/ClaimActionPanel.tsx');
+    expect(panel).toContain('最後確認認領操作');
+    expect(panel).toContain('返回修改');
   });
 });

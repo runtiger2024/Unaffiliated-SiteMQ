@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { asc, eq, inArray, and, sql } from "drizzle-orm";
 import { packageClaimSubmissionReceipts, mallOrders, mallOrderItems, mallFulfillmentGroups, packages, type Package, type InsertPackage, type MallOrder, type MallOrderItem, type MallFulfillmentGroup } from "../../drizzle/schema";
 import { withTransaction, type getDb } from "../db";
+import { packageSupplementRules } from "../../shared/packageSupplement";
 
 type SourceTx = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "update" | "delete">;
 type SourcePackage = Pick<Package, "id" | "sourceOrderId" | "sourceOrderItemId">;
@@ -94,13 +95,19 @@ export async function updateMemberPackageSourceSafe(id: number, userId: number, 
     const pkg = await lockForUpdate(tx, id, userId);
     if(operation && pkg.updatedAt.toISOString()!==new Date(operation.expectedUpdatedAt).toISOString())throw new TRPCError({code:'CONFLICT',message:'包裹資料已更新，請重新讀取後再送出'});
     if (pkg.userId !== userId) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-    if (pkg.shipmentId) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
-    if (!["PENDING", "RECEIVED"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹目前無法由會員修改" });
+    if (pkg.shipmentId != null) throw new TRPCError({ code: "BAD_REQUEST", message: "已加入集運單的包裹無法修改" });
+    const rules = packageSupplementRules(pkg);
+    if (!rules.canEdit) throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹目前無法由會員修改" });
     assertSourcePackagePatch(pkg, data, true);
-    if (pkg.status === "RECEIVED") {
-      if (Object.entries(data).some(([key, value]) => value !== undefined && !["productUrl", "productImages"].includes(key))) throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹僅可補交商品照片與商品連結" });
-      const retainedImages = hasPackageSource(pkg) ? data.productImages ?? pkg.productImages : data.productImages;
-      if (!retainedImages?.length) throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹補交時至少需要保留 1 張商品照片" });
+    if (Object.entries(data).some(([key, value]) => value !== undefined && !rules.allowedFields.includes(key))) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "此包裹僅可補交商品照片與商品連結；實測、貨態與計費不變更" });
+    }
+    if (pkg.status === "PENDING" && data.productImages !== undefined && !data.productImages?.length) throw new TRPCError({ code: "BAD_REQUEST", message: "至少需要 1 張商品照片" });
+    if (pkg.status !== "PENDING" || hasPackageSource(pkg)) {
+      const retainedImages = data.productImages ?? pkg.productImages;
+      const retainedUrl = data.productUrl ?? pkg.productUrl;
+      if (rules.photosRequired && !retainedImages?.length) throw new TRPCError({ code: "BAD_REQUEST", message: "已入庫包裹補交時至少需要保留 1 張商品照片" });
+      if (rules.photoOrLinkRequired && !retainedImages?.length && !retainedUrl?.trim()) throw new TRPCError({ code: "BAD_REQUEST", message: "請至少保留 1 張商品照片或商品連結" });
     }
     if (pkg.claimInfoRevision >= 2147483647) throw new TRPCError({ code: 'CONFLICT', message: '包裹資料已更新，請聯絡客服確認' });
     const [updated] = await rawTx.update(packages).set({ ...data, claimInfoRevision: sql`${packages.claimInfoRevision}+1`,
