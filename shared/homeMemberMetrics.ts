@@ -1,7 +1,8 @@
+import { isShippablePackageStatus, type ShippablePackageStatusInput } from "./packageStatus";
 export type HomeMetric = { value: number | null; status: "ready" | "stale" };
 export type HomeMemberMetrics = { pendingInfo: HomeMetric; readyToShip: HomeMetric };
-export type HomePackagesQuery = { status: string; page: number; limit: number; noShipment?: boolean };
-export type HomePackageSummary = { id: number; status: string; shipmentId?: number | null; sourceOrderId?: unknown; sourceOrderItemId?: unknown };
+export type HomePackagesQuery = { status?: string; quickFilter?: "ready_to_ship"; page: number; limit: number; noShipment?: boolean };
+export type HomePackageSummary = ShippablePackageStatusInput & { id: number; sourceOrderId?: unknown; sourceOrderItemId?: unknown };
 export type HomePackagesLoader = (input: HomePackagesQuery) => Promise<unknown>;
 
 const stale = (): HomeMetric => ({ value: null, status: "stale" });
@@ -46,14 +47,10 @@ async function countPendingInfo(load: HomePackagesLoader): Promise<HomeMetric> {
 
 async function countReadyToShip(load: HomePackagesLoader): Promise<HomeMetric> {
   try {
-    const results = await Promise.all(["RECEIVED", "RETURNED"].map(async (status) => {
-      const page = readPage(await load({ status, noShipment: true, page: 1, limit: 1 }));
-      if (page.data.length > 1 || page.data.some((item) => item?.status !== status || item.shipmentId != null)) throw new Error("INVALID_METRIC_FILTER");
-      if (page.total > 0 && page.data.length === 0) throw new Error("INCOMPLETE_METRIC_PAGE");
-      return page.total;
-    }));
-    const total = results.reduce((sum, value) => sum + value, 0);
-    return Number.isSafeInteger(total) ? ready(total) : stale();
+    const page = readPage(await load({ quickFilter: "ready_to_ship", noShipment: true, page: 1, limit: 1 }));
+    if (page.data.length > 1 || page.data.some(item => !Number.isSafeInteger(item?.id) || item.id <= 0 || !isShippablePackageStatus(item))) throw new Error("INVALID_METRIC_FILTER");
+    if (page.total > 0 && page.data.length === 0) throw new Error("INCOMPLETE_METRIC_PAGE");
+    return ready(page.total);
   } catch {
     return stale();
   }

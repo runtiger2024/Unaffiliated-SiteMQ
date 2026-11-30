@@ -53,7 +53,7 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart }: {
         <p className="font-medium break-all">實際查詢單號：{state.pkg.trackingNumber}</p>
         <p>商品：{state.pkg.productName} · {state.pkg.quantity} 件</p>
         <p>原歸戶會員：{state.pkg.userName}{state.pkg.userMemberNo ? `（${state.pkg.userMemberNo}）` : "（會員編號未提供）"}；選圖不更改歸戶。</p>
-        <p>包裹狀態：{({ IN_TRANSIT: "已預報（待到貨）", RECEIVED: "已入庫", ARRIVED: "已到倉", IN_SHIPMENT: "已加入集運單", UNCLAIMED: "待認領", PENDING: "待處理", PENDING_REVIEW: "待審核" } as Record<string, string>)[state.pkg.status] ?? "狀態待確認"} · 原倉：{state.pkg.warehouseId ?? "未定倉"}</p>
+        <p>包裹狀態：{({ IN_TRANSIT: "已預報（待到貨）", RECEIVED: "已入庫", ARRIVED: "已入庫", IN_SHIPMENT: "已加入集運單", UNCLAIMED: "待認領", PENDING: "待處理", PENDING_REVIEW: "待審核" } as Record<string, string>)[state.pkg.status] ?? "狀態待確認"} · 原倉：{state.pkg.warehouseId ?? "未定倉"}</p>
       </section>}
       {blocked && <p role="alert" className="text-sm text-destructive">{blocked}</p>}
       {state.stage === "review" && state.pkg && <>

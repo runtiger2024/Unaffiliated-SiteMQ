@@ -1,3 +1,4 @@
+import { normalizePackageStatus, normalizePackageStatusWrite } from "../../shared/packageStatus";
 import { TRPCError } from "@trpc/server";
 import { asc, eq, inArray, and, sql } from "drizzle-orm";
 import { packageClaimSubmissionReceipts, mallOrders, mallOrderItems, mallFulfillmentGroups, packages, type Package, type InsertPackage, type MallOrder, type MallOrderItem, type MallFulfillmentGroup } from "../../drizzle/schema";
@@ -64,7 +65,7 @@ export function assertLockedPackageSource(context: PackageSourceContext, pkg: Pa
         item.progressStatus === "WAREHOUSE_ARRIVED" && (!item.warehouseArrivedAt || item.warehouseArrivedAt < item.chinaInTransitAt) ||
         item.directTwInTransitAt || item.deliveredTwAt) throw invalidSource();
     if (pkg.status !== "PENDING" && (!item.warehouseScannedAt || item.progressStatus !== "WAREHOUSE_ARRIVED" || !item.warehouseArrivedAt || item.warehouseScannedAt < item.warehouseArrivedAt)) throw invalidSource();
-    if (!["PENDING", "RECEIVED", "IN_SHIPMENT", "SHIPPED", "DELIVERED"].includes(pkg.status)) throw invalidSource();
+    if (!["PENDING", "RECEIVED", "IN_SHIPMENT", "SHIPPED", "DELIVERED"].includes(normalizePackageStatus(pkg.status))) throw invalidSource();
   }
 }
 export function assertSourcePackagePatch(pkg: Package, data: Partial<InsertPackage>, member = false): void {
@@ -120,6 +121,7 @@ export async function updateMemberPackageSourceSafe(id: number, userId: number, 
 }
 /** Non-receive admin edits retain legacy behavior, but mall parcels get transaction-time validation as well. */
 export async function updateAdminPackageSourceSafe(id: number, data: Partial<InsertPackage>): Promise<void> {
+  data = normalizePackageStatusWrite(data);
   await withTransaction(async (tx: SourceTx) => {
     const pkg = await lockForUpdate(tx, id);
     assertSourcePackagePatch(pkg, data);
@@ -136,7 +138,7 @@ export async function updateMemberClaimInfoSourceSafe(id:number,userId:number,da
   if(hasPackageSource(pkg))throw new TRPCError({code:'BAD_REQUEST',message:'採購包裹商品資料請聯絡客服確認'});
   if(pkg.claimInfoRevision!==operation.expectedRevision||pkg.claimInfoRevision>=2147483647)throw new TRPCError({code:'CONFLICT',message:'補件資料已更新，請重新讀取後再送出'});
   const at=new Date(),revision=pkg.claimInfoRevision+1;
-  await rawTx.update(packages).set({...data,claimInfoRevision:revision,claimInfoSubmittedAt:at,claimPublicRejectReason:null,updatedAt:at}).where(eq(packages.id,id));
+  await rawTx.update(packages).set({...normalizePackageStatusWrite(data),claimInfoRevision:revision,claimInfoSubmittedAt:at,claimPublicRejectReason:null,updatedAt:at}).where(eq(packages.id,id));
   await rawTx.insert(packageClaimSubmissionReceipts).values({packageId:id,userId,requestId:operation.requestId,payloadHash:operation.hash,resultRevision:revision,submittedAt:at});
   return {success:true,replayed:false,revision,submittedAt:at};
  });

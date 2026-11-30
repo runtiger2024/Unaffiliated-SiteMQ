@@ -68,7 +68,7 @@ import { toast } from "sonner";
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   IN_TRANSIT: { label: "已預報（待入庫）", color: "bg-blue-100 text-blue-700" },
   RECEIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
-  ARRIVED: { label: "已到倉", color: "bg-teal-100 text-teal-700" },
+  ARRIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
   IN_SHIPMENT: { label: "已加入集運單", color: "bg-purple-100 text-purple-700" },
   PENDING: { label: "待處理", color: "bg-gray-100 text-gray-600" },
   PENDING_INFO: { label: "待補充資訊", color: "bg-amber-100 text-amber-700" },

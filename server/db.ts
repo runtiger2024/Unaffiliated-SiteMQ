@@ -1,3 +1,5 @@
+import { shippablePackagePredicate } from "./services/packageStatus";
+import { normalizePackageStatus, normalizePackageStatusWrite, packageStatusFilterValues } from "../shared/packageStatus";
 import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -272,7 +274,7 @@ export async function listUsers(opts: { page: number; limit: number; search?: st
 // ─── Packages ───
 export async function createPackage(data: InsertPackage) {
   const db = await getDb(); if (!db) throw new Error("DB not available");
-  const [row] = await db.insert(packages).values(data).returning({ id: packages.id });
+  const [row] = await db.insert(packages).values(normalizePackageStatusWrite(data)).returning({ id: packages.id });
   return row.id;
 }
 
@@ -290,13 +292,13 @@ export type PackagesByUserListOptions = {
 
 function packagesByUserWhere(userId: number, opts?: PackagesByUserListOptions) {
   const conds = [eq(packages.userId, userId)];
-  if (opts?.status) conds.push(eq(packages.status, opts.status));
+  if (opts?.status) conds.push(inArray(packages.status, packageStatusFilterValues(opts.status)));
   if (opts?.noShipment) conds.push(isNull(packages.shipmentId));
   if (opts?.quickFilter === "pending_info") {
     conds.push(eq(packages.status, "PENDING_INFO"), isNull(packages.shipmentId),
       isNull(packages.sourceOrderId), isNull(packages.sourceOrderItemId));
   } else if (opts?.quickFilter === "ready_to_ship") {
-    conds.push(inArray(packages.status, ["RECEIVED", "RETURNED"]), isNull(packages.shipmentId));
+    conds.push(shippablePackagePredicate());
   }
   if(opts?.search) { const pattern=`%${escapeLiteralLike(opts.search.trim())}%`; conds.push(or(sql`${packages.trackingNumber} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.productName} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.modelNumber} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.spec} ILIKE ${pattern} ESCAPE '\\'`)!); }
   // Existing PostgreSQL timestamp is written as UTC by the established server convention; compare explicitly to Taiwan calendar boundaries.
@@ -327,7 +329,7 @@ export async function listPackagesByUser(userId: number, opts?: PackagesByUserLi
 export async function listAllPackages(opts: { page: number; limit: number; status?: string; search?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
-  if (opts.status) conds.push(eq(packages.status, opts.status));
+  if (opts.status) conds.push(inArray(packages.status, packageStatusFilterValues(opts.status)));
   if (opts.search) {
     const s = escapeLiteralLike(opts.search.trim());
     // Search by tracking number, product name, user name, or member number (case-insensitive)
@@ -353,6 +355,7 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
       warehouseImages: packages.warehouseImages,
       warehouseThumbnails: packages.warehouseThumbnails,
       status: packages.status,
+      billingCategory: packages.billingCategory,
       arrivedBoxesJson: packages.arrivedBoxesJson,
       totalCalculatedFee: packages.totalCalculatedFee,
       warehouseRemark: packages.warehouseRemark,
@@ -405,7 +408,7 @@ export async function listPackagesWithUrl(opts: { page: number; limit: number; s
 
 export async function updatePackage(id: number, data: Partial<InsertPackage>) {
   const db = await getDb(); if (!db) return;
-  await db.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
+  await db.update(packages).set({ ...normalizePackageStatusWrite(data), updatedAt: new Date() }).where(eq(packages.id, id));
 }
 
 export async function deletePackage(id: number) {
@@ -1606,7 +1609,7 @@ export async function getAdminDashboardStats() {
     lastMonthRevenue: Number(lastMonthRevenue[0]?.total ?? 0),
     // Distributions
     shipmentStatusDist: statusDist.map(s => ({ status: s.status, count: s.count })),
-    packageStatusDist: pkgStatusDist.map(s => ({ status: s.status, count: s.count })),
+    packageStatusDist: Array.from(pkgStatusDist.reduce((m, row) => { const status = normalizePackageStatus(row.status); m.set(status, (m.get(status) ?? 0) + Number(row.count)); return m; }, new Map<string, number>()), ([status, count]) => ({ status, count })),
     // Trends (last 30 days)
     dailyShipments: dailyShipments.map(d => ({ date: String(d.date), count: d.count })),
     dailyUsers: dailyUsers.map(d => ({ date: String(d.date), count: d.count })),

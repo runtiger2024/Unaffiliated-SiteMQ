@@ -1,3 +1,4 @@
+import { isShippablePackageStatus, normalizePackageStatusWrite } from "../../shared/packageStatus";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import {
@@ -178,7 +179,7 @@ export async function createPackagesWithWarehouse(rows: Array<InsertPackage & { 
     if(operation){const previous=await receipt.lockOperationReceipt(rawTx,operation.actorId,operation.kind,operation.key,operation.hash);if(previous){operation.replayed=true;return previous;}}
     await lockWarehouseConfiguration(tx);
     const warehouseRows = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
-    const resolved = rows.map(row => ({ ...row, warehouseId: resolveNewWarehouseSelection(warehouseRows, row.warehouseId ?? undefined) }));
+    const resolved = rows.map(row => ({ ...normalizePackageStatusWrite(row), warehouseId: resolveNewWarehouseSelection(warehouseRows, row.warehouseId ?? undefined) }));
     for (const id of Array.from(new Set(resolved.map(row => row.warehouseId)))) if (id !== null) await lockActiveWarehouse(tx, id);
     const inserted = await tx.insert(packages).values(resolved).returning({ id: packages.id });
     const ids=inserted.map(row=>row.id);
@@ -213,6 +214,7 @@ export async function createUnclaimedPackageAtWarehouse(data: InsertPackage & { 
 }
 /** Warehouse binding plus receive update is atomic; callbacks must use tx, not global getDb helpers. */
 export async function updatePackageAtWarehouse(id: number, requested: number | undefined, data: Partial<InsertPackage>, actor?: WarehouseActor, validate?: (pkg: Package) => void, afterUpdate?: (tx: any, pkg: Package) => Promise<void>): Promise<{ pkg: Package; warehouseId: number | null }> {
+  data = normalizePackageStatusWrite(data);
   return withTransaction(async (rawTx) => {
     const tx: WarehouseDb = rawTx;
     const discovered = await tx.select().from(packages).where(eq(packages.id, id)).limit(1);
@@ -248,7 +250,7 @@ export async function lockShipmentWarehousePackages(tx: WarehouseDb, ids: number
   const source = await lockPackageSourceParents(tx, discovered);
   if (expectedWarehouseId !== null) await lockActiveWarehouse(tx, expectedWarehouseId);
   const rows = await tx.select().from(packages).where(inArray(packages.id, ids)).orderBy(asc(packages.id)).for("update");
-  if (rows.length !== ids.length || rows.some(row => row.userId !== userId || row.shipmentId || !["RECEIVED", "RETURNED"].includes(row.status))) throw new TRPCError({ code: "CONFLICT", message: "部分包裹已更新或無法集運，請重新選擇" });
+  if (rows.length !== ids.length || rows.some(row => row.userId !== userId || !isShippablePackageStatus(row))) throw new TRPCError({ code: "CONFLICT", message: "部分包裹已更新或無法集運，請重新選擇" });
   for (const pkg of rows) assertLockedPackageSource(source, pkg);
   if (sameShipmentWarehouse(rows, requested) !== expectedWarehouseId) throw new TRPCError({ code: "CONFLICT", message: "包裹倉庫已更新，請重新選擇" });
   return rows;
@@ -262,6 +264,7 @@ export async function enrichPackageWarehouseIds<T extends { id: number }>(rows: 
 }
 
 export async function updatePackagesAtWarehouse(ids: number[], requested: number | undefined, data: Partial<InsertPackage>, actor: WarehouseActor): Promise<void> {
+  data = normalizePackageStatusWrite(data);
   await withTransaction(async (rawTx) => {
     const tx: WarehouseDb = rawTx;
     const discovered = await tx.select().from(packages).where(inArray(packages.id, ids));

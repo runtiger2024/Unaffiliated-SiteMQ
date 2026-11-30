@@ -1,3 +1,4 @@
+import { isShippablePackageStatus } from "../../shared/packageStatus";
 import { z } from "zod";
 import { pointsPreviewSchema, pointsSaveSchema, pointsReadbackSchema } from "../../shared/shipmentPoints";
 import { previewShipmentPoints, saveShipmentPoints, readShipmentPoints, readAvailablePoints, readPointsSettings, agentRewardPointsPreviewSchema, agentRewardPointsSaveSchema, agentRewardPointsReadbackSchema, previewShipmentAgentRewardPoints, saveShipmentAgentRewardPoints, readShipmentAgentRewardPoints } from "../services/shipmentPoints";
@@ -385,7 +386,7 @@ export const shipmentsRouter = router({
     .mutation(async ({ ctx, input }) => {
       const pkgs = await getPackagesByIds(input.packageIds);
       // Verify ownership and status
-      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
+      const validPkgs = pkgs.filter(p => p.userId === ctx.user.id && isShippablePackageStatus(p));
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "找不到可集運的包裹" });
       if (new Set(input.packageIds).size !== input.packageIds.length || validPkgs.length !== input.packageIds.length) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹無法集運，請重新選擇" });
       const warehouseId = sameShipmentWarehouse(validPkgs, input.warehouseId);
@@ -517,7 +518,7 @@ export const shipmentsRouter = router({
 
       // 1. Fetch and validate packages
       const pkgs = await getPackagesByIds(packageIds);
-      const validPkgs = pkgs.filter(p => p.userId === userId && (p.status === "RECEIVED" || p.status === "RETURNED") && !p.shipmentId);
+      const validPkgs = pkgs.filter(p => p.userId === userId && isShippablePackageStatus(p));
       if (validPkgs.length === 0) throw new TRPCError({ code: "BAD_REQUEST", message: "無可集運包裹" });
       if (new Set(packageIds).size !== packageIds.length || validPkgs.length !== packageIds.length) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹無法集運，請重新選擇" });
       const warehouseId = sameShipmentWarehouse(validPkgs, requestedWarehouseId);

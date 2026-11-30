@@ -3,13 +3,15 @@
  * 整合所有頁面中重複定義的 STATUS_MAP，統一維護
  */
 import { DEFAULT_BILLING_CATEGORY_LABELS, resolveBillingCategoryLabel } from "@shared/billingCategoryLabels";
+import { normalizePackageStatus } from "@shared/packageStatus";
 
 // ─── Package Status ───
 export const PACKAGE_STATUS_MAP: Record<string, { label: string; color: string }> = {
   IN_TRANSIT: { label: "已預報", color: "bg-blue-100 text-blue-700" },
   PENDING: { label: "待入庫", color: "bg-sky-100 text-sky-700" },
   RECEIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
-  ARRIVED: { label: "已到倉", color: "bg-teal-100 text-teal-700" },
+  // Historical read alias only; never offer ARRIVED as an independent target/filter.
+  ARRIVED: { label: "已入庫", color: "bg-green-100 text-green-700" },
   IN_SHIPMENT: { label: "集運中", color: "bg-amber-100 text-amber-700" },
   SHIPPED: { label: "已集運", color: "bg-amber-100 text-amber-700" },
   EXCEPTION: { label: "異常", color: "bg-red-100 text-red-700" },
@@ -18,6 +20,15 @@ export const PACKAGE_STATUS_MAP: Record<string, { label: string; color: string }
   PENDING_REVIEW: { label: "待審核計費", color: "bg-yellow-100 text-yellow-700" },
   RETURNED: { label: "已退回", color: "bg-gray-100 text-gray-700" },
 };
+
+export function packageStatusDistribution(rows: readonly { status: string; count: number }[]) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const status = normalizePackageStatus(row.status);
+    counts.set(status, (counts.get(status) ?? 0) + Number(row.count));
+  }
+  return Array.from(counts, ([status, value]) => ({ name: PACKAGE_STATUS_MAP[status]?.label ?? "狀態待確認", value }));
+}
 
 // ─── Shipment Status ───
 export const SHIPMENT_STATUS_MAP: Record<string, { label: string; color: string; step: number }> = {

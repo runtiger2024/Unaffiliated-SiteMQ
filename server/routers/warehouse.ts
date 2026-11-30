@@ -1,3 +1,4 @@
+import { normalizePackageStatus, packageStatusFilterValues } from "../../shared/packageStatus";
 /**
  * server/routers/warehouse.ts
  * ─────────────────────────────────────────────────────────────────────────────
@@ -21,7 +22,7 @@ import {
 } from "../db";
 import { getDb } from "../db";
 import { packages, users, activityLogs } from "../../drizzle/schema";
-import { eq, and, desc, gte, asc } from "drizzle-orm";
+import { eq, and, desc, gte, asc, inArray } from "drizzle-orm";
 import { logger } from "../utils/logger";
 import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../services/billingCategories";
 import { createUnclaimedPackageAtWarehouse, getSelectableWarehouses, getWarehouseById, updatePackageAtWarehouse } from "../services/warehouses";
@@ -129,7 +130,7 @@ export const warehouseRouter = router({
         UNCLAIMED: "待會員認領",
         IN_TRANSIT: "已預報（待入庫）",
         RECEIVED: "已入庫",
-        ARRIVED: "已到倉",
+        ARRIVED: "已入庫",
         IN_SHIPMENT: "已加入集運單",
         PENDING: "待處理",
         PENDING_INFO: "待補充資訊",
@@ -159,7 +160,7 @@ export const warehouseRouter = router({
           updatedAt: pkg.updatedAt,
         },
         message:
-          pkg.status === "RECEIVED"
+          normalizePackageStatus(pkg.status) === "RECEIVED"
             ? "⚠️ 此包裹已入庫，請勿重複操作"
             : pkg.shipmentId || ["IN_SHIPMENT", "SHIPPED", "DELIVERED", "CANCELLED", "LOST"].includes(pkg.status)
             ? "此包裹已有集運關聯或目前無法作業，不能重新入庫"
@@ -219,7 +220,7 @@ export const warehouseRouter = router({
       }
 
       // 防止重複入庫（除非強制）
-      if (pkg.status === "RECEIVED" && !input.forceIn) {
+      if (normalizePackageStatus(pkg.status) === "RECEIVED" && !input.forceIn) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `此包裹（${pkg.trackingNumber}）已入庫，若需重新標記請使用強制入庫`,
@@ -258,7 +259,7 @@ export const warehouseRouter = router({
 
       const binding = await updatePackageAtWarehouse(pkg.id, input.warehouseId, updateData, ctx.user, locked => {
         assertClaimedIntakePackage(locked);
-        if (locked.status === "RECEIVED" && !input.forceIn) throw new TRPCError({ code: "CONFLICT", message: "此包裹已入庫，請重新讀取" });
+        if (normalizePackageStatus(locked.status) === "RECEIVED" && !input.forceIn) throw new TRPCError({ code: "CONFLICT", message: "此包裹已入庫，請重新讀取" });
         if (locked.userId !== pkg.userId || locked.updatedAt.getTime() !== pkg.updatedAt.getTime()) throw new TRPCError({ code: "CONFLICT", message: "包裹資料已更新，請重新讀取後再入庫" });
       }, async (tx, locked) => {
         await assertWarehouseIntakeActor(tx, ctx.user.id, input.forceIn || input.userId !== undefined || input.billingCategory !== undefined);
@@ -374,7 +375,7 @@ export const warehouseRouter = router({
           .leftJoin(users, eq(packages.userId, users.id))
           .where(
             and(
-              eq(packages.status, "RECEIVED"),
+              inArray(packages.status, packageStatusFilterValues("RECEIVED")),
               input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
               gte(packages.updatedAt, todayStart)
             )
@@ -387,7 +388,7 @@ export const warehouseRouter = router({
           .from(packages)
           .where(
             and(
-              eq(packages.status, "RECEIVED"),
+              inArray(packages.status, packageStatusFilterValues("RECEIVED")),
               input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
               gte(packages.updatedAt, todayStart)
             )
@@ -400,7 +401,7 @@ export const warehouseRouter = router({
         .from(packages)
         .where(
           and(
-            eq(packages.status, "RECEIVED"),
+            inArray(packages.status, packageStatusFilterValues("RECEIVED")),
             input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
             gte(packages.updatedAt, todayStart)
           )
@@ -617,7 +618,7 @@ export const warehouseRouter = router({
         UNCLAIMED: "待會員認領",
         IN_TRANSIT: "已預報（待入庫）",
         RECEIVED: "已入庫",
-        ARRIVED: "已到倉",
+        ARRIVED: "已入庫",
         IN_SHIPMENT: "已加入集運單",
         PENDING_INFO: "待補充資訊",
         PENDING_REVIEW: "待審核",

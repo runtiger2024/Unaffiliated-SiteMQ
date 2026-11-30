@@ -114,7 +114,11 @@ describe("V310：跨平台會員功能旗標", () => {
       expect(calls).toContain("calculator.config");
       expect(calls).toContain("notifications.unreadCount");
       expect(calls).toContain("/api/v1/shipments?page=1&limit=100&sort=updated_desc");
-      expect(calls.filter(path => path.startsWith("/api/v1/packages?"))).toHaveLength(4);
+      const packageQueries = calls.filter(path => path.startsWith("/api/v1/packages?"));
+      expect(packageQueries).toHaveLength(3);
+      const readyQueries = packageQueries.map(path => new URL(path, 'https://fixture.invalid').searchParams).filter(params => params.get('quickFilter') === 'ready_to_ship');
+      expect(readyQueries).toHaveLength(1);
+      expect(readyQueries[0].has('status')).toBe(false);
       expect(home.getSnapshot()).toMatchObject({ account: "ready", profile: { id: 310, name: "測試會員" }, config, configStale: false, mallEnabled: true, loading: false, unread: 2, unreadStale: false, preference: "packages", error: "", summary: { pendingWarehouse: 0, pendingPayment: null, transporting: null, ongoing: null }, metrics: { pendingInfo: { value: 0, status: "ready" }, readyToShip: { value: 0, status: "ready" } } });
     } finally {
       home.dispose();

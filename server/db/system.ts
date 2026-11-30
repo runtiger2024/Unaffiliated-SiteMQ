@@ -1,3 +1,4 @@
+import { normalizePackageStatus } from "../../shared/packageStatus";
 import { eq, and, or, desc, asc, sql, count, gte, lte, isNotNull, ne } from "drizzle-orm";
 import {
   systemSettings,
@@ -541,7 +542,7 @@ export async function getAdminDashboardStats() {
     monthRevenue: Number(monthRevenue[0]?.total ?? 0),
     lastMonthRevenue: Number(lastMonthRevenue[0]?.total ?? 0),
     shipmentStatusDist: statusDist.map((s) => ({ status: s.status, count: s.count })),
-    packageStatusDist: pkgStatusDist.map((s) => ({ status: s.status, count: s.count })),
+    packageStatusDist: Array.from(pkgStatusDist.reduce((m, row) => { const status = normalizePackageStatus(row.status); m.set(status, (m.get(status) ?? 0) + Number(row.count)); return m; }, new Map<string, number>()), ([status, count]) => ({ status, count })),
     dailyShipments: dailyShipments.map((d) => ({ date: String(d.date), count: d.count })),
     dailyUsers: dailyUsers.map((d) => ({ date: String(d.date), count: d.count })),
     monthLinePushSent: linePushSent[0]?.count ?? 0,

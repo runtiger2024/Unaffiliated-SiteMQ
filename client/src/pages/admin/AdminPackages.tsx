@@ -32,6 +32,7 @@ import { Image as ImageIcon } from "lucide-react";
 
 
 import { PACKAGE_STATUS_MAP as STATUS_MAP } from "@/lib/statusMaps";
+import { normalizePackageStatus } from "@shared/packageStatus";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 
@@ -437,7 +438,7 @@ export function AdminPackagesContent() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button variant={!statusFilter ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(undefined); setPage(1); }}>全部</Button>
-          {Object.entries(STATUS_MAP).map(([key, { label }]) => (
+          {Object.entries(STATUS_MAP).filter(([key]) => key !== "ARRIVED").map(([key, { label }]) => (
             <Button key={key} variant={statusFilter === key ? "default" : "outline"} size="sm" onClick={() => { setStatusFilter(key); setPage(1); }}>{label}</Button>
           ))}
         </div>
@@ -1077,10 +1078,10 @@ export function AdminPackagesContent() {
               </div>
               <div>
                 <Label>狀態</Label>
-                <Select disabled={hasSource(editItem)} value={editForm.status} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
+                <Select disabled={hasSource(editItem)} value={normalizePackageStatus(editForm.status)} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {Object.entries(STATUS_MAP).filter(([key]) => !["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
+                    {Object.entries(STATUS_MAP).filter(([key]) => !["ARRIVED", "UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
                       <SelectItem key={key} value={key}>{label}</SelectItem>
                     ))}
                   </SelectContent>
@@ -1189,7 +1190,7 @@ export function AdminPackagesContent() {
             <Select value={batchStatus} onValueChange={setBatchStatus}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                {Object.entries(STATUS_MAP).filter(([key]) => !["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
+                {Object.entries(STATUS_MAP).filter(([key]) => !["ARRIVED", "UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
                   <SelectItem key={key} value={key}>{label}</SelectItem>
                 ))}
               </SelectContent>

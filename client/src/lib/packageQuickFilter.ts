@@ -1,4 +1,6 @@
-// Display-only helpers. SQL filtering and ownership stay on the server.
+import { isShippablePackageStatus, type ShippablePackageStatusInput } from "@shared/packageStatus";
+
+// Client selection mirrors the shared policy. SQL filtering and ownership stay on the server.
 export type PackageQuickFilter = "pending_info" | "ready_to_ship";
 export const PACKAGE_QUICK_FILTERS = [
   { value: undefined, label: "全部包裹", description: "查看所有包裹紀錄" },
@@ -10,8 +12,9 @@ export function applyPackageQuickFilter<T extends { page: number; status?: strin
   return { ...input, page: 1, status: undefined, quickFilter };
 }
 
-export function isPackageReadyToShip(pkg: { status?: string; shipmentId?: number | null } | null | undefined): boolean {
-  return !!pkg && (pkg.status === "RECEIVED" || pkg.status === "RETURNED") && pkg.shipmentId == null;
+type PackageShippingCandidate = Omit<ShippablePackageStatusInput, "status"> & { status?: string };
+export function isPackageReadyToShip(pkg: PackageShippingCandidate | null | undefined): boolean {
+  return !!pkg && typeof pkg.status === "string" && isShippablePackageStatus({ ...pkg, status: pkg.status });
 }
 
 export function visiblePackageSelection(selected: ReadonlySet<number>, visibleIds: readonly number[]) {
@@ -34,7 +37,7 @@ export function snapshotPackageShipmentSelection(pkg: { id: number; warehouseId?
 }
 
 // Missing/offscreen rows are not evidence of ineligibility. Use fresh getById results.
-export function invalidShipmentSelection(ids: readonly number[], rows: readonly ({ id: number; status?: string; shipmentId?: number | null; warehouseId?: number | null } | null | undefined)[], snapshots?: readonly PackageShipmentSelectionSnapshot[]) {
+export function invalidShipmentSelection(ids: readonly number[], rows: readonly (PackageShippingCandidate & { id: number; warehouseId?: number | null } | null | undefined)[], snapshots?: readonly PackageShipmentSelectionSnapshot[]) {
   return ids.filter((id, index) => rows[index]?.id !== id || !isPackageReadyToShip(rows[index]) ||
     (snapshots !== undefined && (snapshots[index]?.id !== id || snapshots[index].warehouseId !== (rows[index]?.warehouseId ?? null))));
 }

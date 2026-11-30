@@ -2,7 +2,7 @@ import type { PublicWarehouse } from "@shared/warehouse";
 import { publishSeaQuoteSchema, warehouseConfigSchema, type WarehouseConfig } from "@shared/warehouseOperations";
 
 export const warehouseStatusLabel = (status: string): string => ({
-  IN_TRANSIT: "已預報（待到貨）", RECEIVED: "已入庫", ARRIVED: "已到倉", IN_SHIPMENT: "已加入集運單",
+  IN_TRANSIT: "已預報（待到貨）", RECEIVED: "已入庫", ARRIVED: "已入庫", IN_SHIPMENT: "已加入集運單",
   UNCLAIMED: "待認領", PENDING: "待處理", PENDING_INFO: "待補資料", PENDING_REVIEW: "待審核",
   RETURNED: "已退回", LOST: "待查遺失", CANCELLED: "已取消", AUTHORIZED: "待開箱", IN_PROGRESS: "作業中",
   PAUSED: "異常暫停", COMPLETED: "已完成", AWAITING_ACCEPTANCE: "待客戶同意", ACCEPTED: "客戶已同意", SUPERSEDED: "已有新報價",

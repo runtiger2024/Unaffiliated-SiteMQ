@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { loadHomeMemberMetrics, type HomePackagesQuery } from "../shared/homeMemberMetrics";
 
 const record = (id: number, status = "PENDING_INFO", extra = {}) => ({ id, status, shipmentId: null, ...extra });
-const filtered = (query: HomePackagesQuery) => ({ data: [record(500, query.status)], total: query.status === "RECEIVED" ? 7 : 2 });
+const filtered = (_query: HomePackagesQuery) => ({ data: [record(500, "RECEIVED", { userId: 10, claimReviewStatus: null, billingCategory: "general" })], total: 9 });
 
 describe("V399 truthful home package metrics", () => {
-  it("uses full status totals and excludes either populated source binding", async () => {
+  it("uses one guarded ready total and excludes either populated source binding", async () => {
     const load = vi.fn(async (q: HomePackagesQuery) => q.status === "PENDING_INFO" ? { data: [record(1), record(2, undefined, { sourceOrderId: 9 }), record(3, undefined, { sourceOrderItemId: 0 })], total: 3 } : filtered(q));
     expect(await loadHomeMemberMetrics(load)).toEqual({ pendingInfo: { value: 1, status: "ready" }, readyToShip: { value: 9, status: "ready" } });
-    expect(load.mock.calls.filter(([q]) => q.status !== "PENDING_INFO").map(([q]) => q.noShipment)).toEqual([true, true]);
+    expect(load.mock.calls.filter(([q]) => q.quickFilter === "ready_to_ship").map(([q]) => q.noShipment)).toEqual([true]);
+    expect(load.mock.calls.filter(([q]) => q.status === "RECEIVED" || q.status === "ARRIVED")).toHaveLength(0);
   });
   it("reports known empty data as zero only with an explicit valid total", async () => {
     expect(await loadHomeMemberMetrics(async () => ({ data: [], total: 0 }))).toEqual({ pendingInfo: { value: 0, status: "ready" }, readyToShip: { value: 0, status: "ready" } });

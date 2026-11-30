@@ -19,6 +19,7 @@ vi.mock("./db", async (importOriginal) => {
   const orm = await import("drizzle-orm");
   const { PgDialect } = await import("drizzle-orm/pg-core");
   const schema = await import("../drizzle/schema");
+  const { normalizePackageStatus } = await import("../shared/packageStatus");
   const { ENV } = await import("./_core/env");
   const dialect = new PgDialect();
   const stamp = new Date("2026-11-26T10:00:00.000Z");
@@ -148,7 +149,7 @@ vi.mock("./db", async (importOriginal) => {
     },
   };
   const getDb = vi.fn(async () => db);
-  const bindings = { ...orm, ...schema, ENV, getDb };
+  const bindings = { ...orm, ...schema, ENV, getDb, normalizePackageStatus };
   const js = ts.transpileModule(declarations, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText;
   const helpers = new Function(...Object.keys(bindings), `${js}\nreturn {${names.join(",")}};`)(...Object.values(bindings));
   return { ...actual, ...helpers, getDb };

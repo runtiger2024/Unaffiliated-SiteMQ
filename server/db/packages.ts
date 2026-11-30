@@ -1,3 +1,4 @@
+import { normalizePackageStatus, normalizePackageStatusWrite, packageStatusFilterValues } from "../../shared/packageStatus";
 import { eq, and, desc, sql, like, or, count, isNull, inArray } from "drizzle-orm";
 import {
   packages,
@@ -12,7 +13,7 @@ import { getDb } from "./core";
 export async function createPackage(data: InsertPackage) {
   const db = await getDb();
   if (!db) throw new Error("DB not available");
-  const [row] = await db.insert(packages).values(data).returning({ id: packages.id });
+  const [row] = await db.insert(packages).values(normalizePackageStatusWrite(data)).returning({ id: packages.id });
   return row.id;
 }
 
@@ -39,7 +40,7 @@ export async function listPackagesByUser(
   const page = opts?.page ?? 1,
     limit = opts?.limit ?? 20;
   const conds = [eq(packages.userId, userId)];
-  if (opts?.status) conds.push(eq(packages.status, opts.status));
+  if (opts?.status) conds.push(inArray(packages.status, packageStatusFilterValues(opts.status)));
   if (opts?.noShipment) conds.push(isNull(packages.shipmentId));
   const [data, tot] = await Promise.all([
     db
@@ -63,7 +64,7 @@ export async function listAllPackages(opts: {
   const db = await getDb();
   if (!db) return { data: [], total: 0 };
   const conds: any[] = [];
-  if (opts.status) conds.push(eq(packages.status, opts.status));
+  if (opts.status) conds.push(inArray(packages.status, packageStatusFilterValues(opts.status)));
   if (opts.search) {
     const s = opts.search.trim();
     conds.push(
@@ -121,7 +122,7 @@ export async function updatePackage(id: number, data: Partial<InsertPackage>) {
   if (!db) return;
   await db
     .update(packages)
-    .set({ ...data, updatedAt: new Date() })
+    .set({ ...normalizePackageStatusWrite(data), updatedAt: new Date() })
     .where(eq(packages.id, id));
 }
 

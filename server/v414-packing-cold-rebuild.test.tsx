@@ -9,17 +9,19 @@ const member = vi.hoisted(() => ({ value: { id: 7, invoiceEmail: null as string 
 const io = vi.hoisted(() => ({
   create: vi.fn(), preview: vi.fn(), result: vi.fn(), navigate: vi.fn(), close: vi.fn(),
   shipmentInvalidate: vi.fn(), packageInvalidate: vi.fn(),
+  packageList: vi.fn(),
   success: vi.fn(), error: vi.fn(), info: vi.fn(),
 }));
 vi.mock("@/lib/trpc", () => ({ trpc: {
   useUtils: () => ({
-    packages: { list: { fetch: async () => ({ data: [{ id: 11, status: "RECEIVED" }] }), invalidate: io.packageInvalidate } },
+    packages: { list: { fetch: io.packageList, invalidate: io.packageInvalidate } },
     recipients: { list: { fetch: async () => [] } },
     shipments: { list: { invalidate: io.shipmentInvalidate } },
     operationResults: { get: { fetch: io.result } },
   }),
   auth: { emailVerifyStatus: { useQuery: () => ({ data: { emailVerified: true } }) } },
   public: { setting: { useQuery: () => ({ data: null }) } },
+  warehouseOperations: { getConfig: { useQuery: () => ({ data: { inspectionEnabled: false } }) } },
   shipments: {
     listServiceItems: { useQuery: () => ({ data: [] }) },
     preview: { useMutation: () => ({ mutateAsync: io.preview, isPending: false }) },
@@ -143,6 +145,7 @@ beforeEach(async () => {
   io.result.mockImplementation(() => { throw new Error("UNMOCKED_RESULT_FAIL_CLOSED"); });
   io.preview.mockResolvedValue({ totalCost: null, availablePoints: 0, packageCount: 1, breakdown: { mode: "sea_express", settlementVersion: 398, measurementStatus: "packing_required", requiresFinalPackingMeasurement: true, finalTotal: null }, remoteDelivery: { configRevision: revision, requiresConfirmation: false } });
   io.shipmentInvalidate.mockResolvedValue(undefined); io.packageInvalidate.mockResolvedValue(undefined);
+  io.packageList.mockResolvedValue({ data: [{ id: 11, userId: 7, status: "RECEIVED", claimReviewStatus: "approved", billingCategory: "general", shipmentId: null }] });
   const document = new HostDocument();
   const window = { document, Node: HostNode, Element: HostElement, HTMLElement: HostElement, HTMLIFrameElement: class extends HostElement {}, addEventListener() {}, removeEventListener() {}, location: { origin: "http://localhost", reload: () => { throw new Error("RELOAD_FORBIDDEN"); } }, getComputedStyle: () => ({}) };
   document.defaultView = window;
@@ -286,5 +289,29 @@ describe("V414 actual Wizard delivery Email and identity separation", () => {
   });
   it("missing helper projection is unreadable guidance, never guessed fallback", async () => {
     member.value.effectiveInvoiceEmail = undefined; await mount(wizard()); expect(container.textContent).toContain("暫時無法確認發票寄送 Email"); expect(container.textContent).not.toContain("新發票預設寄送至 identity@example.invalid"); expectNoWrites();
+  });
+});
+
+// 1130 status requirement changed: read alias is not shipment authority.
+// Existing recovery/idempotency assertions above are unchanged; only fixtures now supply
+// real owner/category/review fields and the existing optional inspection config boundary.
+describe("1130 actual Wizard package candidates use shared received/legacy review policy", () => {
+  it("canonical received and approved legacy are shown; unknown/pending legacy, placeholder category, foreign and bound rows are not selectable", async () => {
+    const base = { userId: 7, status: "RECEIVED", claimReviewStatus: "approved", billingCategory: "general", shipmentId: null };
+    io.packageList.mockResolvedValue({ data: [
+      { ...base, id: 11, productName: "新入庫合成件" },
+      { ...base, id: 12, productName: "歷史核准合成件", status: "ARRIVED" },
+      { ...base, id: 13, productName: "歷史未知不得選", status: "ARRIVED", claimReviewStatus: null },
+      { ...base, id: 14, productName: "待審不得選", status: "PENDING_REVIEW", claimReviewStatus: "pending_review" },
+      { ...base, id: 15, productName: "暫定類別不得選", billingCategory: "pending_review" },
+      { ...base, id: 16, productName: "非本人不得選", userId: 8 },
+      { ...base, id: 17, productName: "已綁定不得選", shipmentId: 0 },
+    ] });
+    await mount(<CreateShipmentWizard initialPackageIds={[]} disclaimerAgreedByUser onClose={io.close} />);
+    expect(container.textContent).toContain("新入庫合成件"); expect(container.textContent).toContain("歷史核准合成件");
+    for (const denied of ["歷史未知不得選", "待審不得選", "暫定類別不得選", "非本人不得選", "已綁定不得選"]) expect(container.textContent).not.toContain(denied);
+    const checkboxes = elements().filter(el => el.tagName === "INPUT" && props(el).type === "checkbox"); expect(checkboxes).toHaveLength(2);
+    await invoke(checkboxes[1], "onChange", { target: { checked: true } }); expect(container.textContent).toContain("1 已選");
+    expect(io.packageList).toHaveBeenCalledWith({ page: 1, limit: 100, status: "RECEIVED", noShipment: true }); expectNoWrites(); expect(io.preview).not.toHaveBeenCalled();
   });
 });

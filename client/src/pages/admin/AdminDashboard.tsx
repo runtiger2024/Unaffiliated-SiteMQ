@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useLocation } from "wouter";
 import { hasPermission } from "../../../../shared/permissions";
 import { trpc } from "@/lib/trpc";
+import { packageStatusDistribution } from "@/lib/statusMaps";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
@@ -35,15 +36,6 @@ const SHIPMENT_STATUS_LABELS: Record<string, string> = {
   DELIVERED: "已送達",
   COMPLETED: "已完成",
   CANCELLED: "已取消",
-  RETURNED: "已退回",
-};
-
-const PKG_STATUS_LABELS: Record<string, string> = {
-  PENDING: "待入庫",
-  RECEIVED: "已入庫",
-  SHIPPED: "已集運",
-  UNCLAIMED: "無人認領",
-  EXCEPTION: "異常",
   RETURNED: "已退回",
 };
 
@@ -286,10 +278,7 @@ function AdminDashboardContent() {
     value: s.count,
   }));
 
-  const pkgStatusData = (stats.packageStatusDist || []).map((s: any) => ({
-    name: PKG_STATUS_LABELS[s.status] || s.status,
-    value: s.count,
-  }));
+  const pkgStatusData = packageStatusDistribution(stats.packageStatusDist || []);
 
   // Fill in missing days for trend chart
   const dailyShipmentsMap = new Map((stats.dailyShipments || []).map((d: any) => [d.date, d.count]));

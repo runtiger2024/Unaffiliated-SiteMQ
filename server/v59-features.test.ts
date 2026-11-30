@@ -16,7 +16,7 @@ describe("V59：管理端建立包裹的入庫資訊", () => {
 
   it("管理端建立包裹預設為 RECEIVED", () => {
     const content = readFileSync(packagesRouterPath, "utf-8");
-    expect(content).toContain('status: z.string().default("RECEIVED")');
+    expect(content).toContain('status: z.string().transform(normalizePackageStatus).default("RECEIVED")');
     expect(readFileSync(adminPackagesPath, "utf-8")).toMatch(/status:\s*"RECEIVED"/);
   });
 

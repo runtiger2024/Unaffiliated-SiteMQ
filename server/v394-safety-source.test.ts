@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
-import type { TrpcContext } from "/home/ubuntu/piggy-code-review/server/_core/context.ts";
+import type { TrpcContext } from "./_core/context.ts";
 const m = vi.hoisted(() => {
   const blocked: (...args: any[]) => any = () => { throw new Error("UNSCRIPTED_DB_OR_PROVIDER_CALL"); };
   return {
@@ -17,13 +17,13 @@ const m = vi.hoisted(() => {
   };
 });
 // Absolute .ts paths are mandatory. Missing exports / unconfigured methods THROW, never importActual / fallback to DB.
-vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => m);
-vi.mock("/home/ubuntu/piggy-code-review/server/db/packages.ts", () => ({ findForecastedByTrackingNumber: m.findForecastedByTrackingNumber }));
-vi.mock("/home/ubuntu/piggy-code-review/server/linePush.ts", () => ({ sendLinePush: m.sendLinePush, getSiteUrl: m.getSiteUrl }));
-import { packagesRouter as memberRouter } from "/home/ubuntu/piggy-code-review/server/routers/packages.ts";
-import { packagesRouter as adminRouter } from "/home/ubuntu/piggy-code-review/server/routers/admin/packages.ts";
-import { lockShipmentWarehousePackages, updatePackageAtWarehouse, updatePackagesAtWarehouse, sameShipmentWarehouse } from "/home/ubuntu/piggy-code-review/server/services/warehouses.ts";
-import { packages, shipments } from "/home/ubuntu/piggy-code-review/drizzle/schema.ts";
+vi.mock("./db.ts", () => m);
+vi.mock("./db/packages.ts", () => ({ findForecastedByTrackingNumber: m.findForecastedByTrackingNumber }));
+vi.mock("./linePush.ts", () => ({ sendLinePush: m.sendLinePush, getSiteUrl: m.getSiteUrl }));
+import { packagesRouter as memberRouter } from "./routers/packages.ts";
+import { packagesRouter as adminRouter } from "./routers/admin/packages.ts";
+import { lockShipmentWarehousePackages, updatePackageAtWarehouse, updatePackagesAtWarehouse, sameShipmentWarehouse } from "./services/warehouses.ts";
+import { packages, shipments } from "../drizzle/schema.ts";
 
 type Row = Record<string, any>;
 const dialect = new PgDialect();
@@ -162,7 +162,7 @@ describe("V394 source member router actual transaction", () => {
     await memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), trackingNumber: "QA_NEW", quantity: 8, productName: "新名稱", modelNumber: "NEW", spec: "新規格", note: "備註" });
     expect(db.rows.packages[0]).toMatchObject({ trackingNumber: "QA_NEW", quantity: 8, productName: "新名稱", warehouseId: 1 });
     expect(db.calls).not.toContain("select:mall_orders");
-    db.rows.packages[0].status = "RECEIVED";
+    db.rows.packages[0].status = "RECEIVED"; db.rows.packages[0].productImages = [];
     await expect(memberRouter.createCaller(member).update({ id: 1, operationKey: `RBB_UPDATE_${db.commits}_${db.rollbacks}`, expectedUpdatedAt: db.rows.packages[0].updatedAt.toISOString(), productUrl: "https://example.invalid/p" })).rejects.toThrow("至少需要保留");
   });
   it("membership or shipment attachment changing before row lock rejects stale update", async () => {
@@ -262,7 +262,7 @@ describe("V394 source failclosed on actual source transaction", () => {
     await expect(db.transaction(tx => lockShipmentWarehousePackages(tx, [1], 10, 1, 1))).rejects.toMatchObject({ code: "CONFLICT" });
   });
   it.each(["OPEN", "COMPLETED"])("valid %s paid source can join shipment, after parent before package locks", async status => {
-    db.rows.mall_orders[0].status = status; db.rows.packages[0].status = "RECEIVED";
+    db.rows.mall_orders[0].status = status; db.rows.packages[0].status = "RECEIVED"; db.rows.packages[0].billingCategory = "general";
     await db.transaction(async tx => {
       await lockShipmentWarehousePackages(tx, [1], 10, 1, 1);
       const [shipment] = await tx.insert(shipments).values({ userId: 10, warehouseId: 1 }).returning();
@@ -273,10 +273,10 @@ describe("V394 source failclosed on actual source transaction", () => {
     expect(db.calls.indexOf("lock:mall_order_items")).toBeLessThan(db.calls.indexOf("lock:packages"));
   });
   it("all-null non-mall legacy RETURNED packages remain eligible; mixed warehouse rejects", async () => {
-    db.rows.packages = [legacyPackage({ warehouseId: null, status: "RETURNED" })];
+    db.rows.packages = [legacyPackage({ warehouseId: null, status: "RETURNED", billingCategory: "general" })];
     await expect(db.transaction(tx => lockShipmentWarehousePackages(tx, [1], 10, null))).resolves.toHaveLength(1);
     expect(db.calls).not.toContain("select:mall_orders");
-    db.rows.packages.push(legacyPackage({ id: 2, status: "RECEIVED", warehouseId: 1 }));
+    db.rows.packages.push(legacyPackage({ id: 2, status: "RECEIVED", warehouseId: 1, billingCategory: "general" }));
     await expect(db.transaction(tx => lockShipmentWarehousePackages(tx, [1, 2], 10, null))).rejects.toThrow("不同或尚未確認");
   });
 });
@@ -314,7 +314,7 @@ describe("V394 source admin actual router and warehouse transaction", () => {
   });
   it("admin operational photo/status-only update works without needless warehouse re-selection", async () => {
     await adminRouter.createCaller(admin).update({ id: 1, status: "ARRIVED", warehouseRemark: "測試實收" });
-    expect(db.rows.packages[0].status).toBe("ARRIVED");
+    expect(db.rows.packages[0].status).toBe("RECEIVED");
   });
   it("real warehouse helper rejects source user override, even if router was bypassed", async () => {
     await expect(updatePackageAtWarehouse(1, 1, { status: "RECEIVED", userId: 11 }, actor)).rejects.toMatchObject({ code: "BAD_REQUEST" });

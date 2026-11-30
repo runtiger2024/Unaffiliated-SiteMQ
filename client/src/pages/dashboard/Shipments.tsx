@@ -4,6 +4,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
 import { trpc } from "@/lib/trpc";
+import { isPackageReadyToShip } from "@/lib/packageQuickFilter";
 import { MemberShipmentCompletion } from "@/components/completionUI";
 import { SeaExpressPendingCreate, SeaExpressShipmentSummary ,} from "@/components/SeaExpressShipmentPacking";
 import { readPackingSnapshot } from "@shared/seaExpressPacking";
@@ -381,7 +382,9 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const inspectionSelection = inspectionAuthorized && inspectionConfig.data?.inspectionEnabled ? {packageIds:selectedPkgIds,expectedConfigRevision:inspectionConfig.data.revision,termsVersion:inspectionConfig.data.inspectionTermsVersion,authorized:true as const} : undefined;
   const previewSignature = JSON.stringify([selectedPkgIds, recipientData, selectedServices, shipRemoteResult, inspectionSelection, expectedProtectionConfig, liveProtectionSignature]);
   const signatureRef = useRef(previewSignature); signatureRef.current = previewSignature;
-  const availPkgs: any[] = useMemo(() => (availablePackages as PaginatedResponse<any> | undefined)?.data ?? [], [availablePackages]);
+  // RECEIVED read filters also contain legacy ARRIVED; display aliases alone never authorize selection.
+  const availPkgs: any[] = useMemo(() => ((availablePackages as PaginatedResponse<any> | undefined)?.data ?? [])
+    .filter(pkg => pkg.userId === session.accountId && isPackageReadyToShip(pkg)), [availablePackages, session.accountId]);
   const walletBalance = 0;
 
   const validCompanyInvoice = () => {
@@ -569,6 +572,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     <Checkbox
                       checked={selectedPkgIds.includes(pkg.id)}
                       onCheckedChange={checked => {
+                        if (!current() || packageRead.pending || packageRead.failureKind || !packageRead.hasConfirmedData || pkg.userId !== session.accountId || !isPackageReadyToShip(pkg)) return;
                         setSelectedPkgIds(prev => checked ? [...prev, pkg.id] : prev.filter(id => id !== pkg.id));
                       }}
                     />

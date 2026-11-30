@@ -110,7 +110,7 @@ export async function reviewClaimTx(tx:any,actorId:number,raw:unknown){
   await tx.update(packageBoxes).set({type:input.billingCategory}).where(eq(packageBoxes.packageId,pkg.id));
   const boxes=await tx.select().from(packageBoxes).where(eq(packageBoxes.packageId,pkg.id)).orderBy(asc(packageBoxes.boxNumber));
   const arrivedBoxesJson=boxes.map((b:any)=>({boxNumber:b.boxNumber,length:b.length,width:b.width,height:b.height,weight:b.weight,cbm:b.cbm,type:b.type}));
-  patch={...patch,status:'ARRIVED',claimReviewStatus:'approved',billingCategory:input.billingCategory,claimPublicRejectReason:null,...(boxes.length?{arrivedBoxesJson}:{})};
+  patch={...patch,status:'RECEIVED',claimReviewStatus:'approved',billingCategory:input.billingCategory,claimPublicRejectReason:null,...(boxes.length?{arrivedBoxesJson}:{})};
  }else patch={...patch,status:'PENDING_INFO',claimReviewStatus:'rejected',claimPublicRejectReason:input.rejectReason};
  return writeClaim(tx,pkg,actor.user,action,input.requestId,hash,patch,{billingCategory:input.action==='approve'?input.billingCategory:undefined,publicRejectReason:input.action==='reject'?input.rejectReason:undefined});
 }

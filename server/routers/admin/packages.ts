@@ -1,3 +1,4 @@
+import { normalizePackageStatus } from "../../../shared/packageStatus";
 /**
  * server/routers/admin/packages.ts
  * ─────────────────────────────────────────────────────────────────────────────
@@ -135,7 +136,7 @@ export const packagesRouter = router({
         productUrl: z.string().optional(),
         modelNumber: z.string().optional(),
         spec: z.string().optional(),
-        status: z.string().default("RECEIVED"),
+        status: z.string().transform(normalizePackageStatus).default("RECEIVED"),
         warehouseImages: z.array(z.string()).optional(),
         boxLength: z.number().positive().optional(),
         boxWidth: z.number().positive().optional(),
@@ -313,7 +314,7 @@ export const packagesRouter = router({
         productUrl: z.string().optional(),
         modelNumber: z.string().optional(),
         spec: z.string().optional(),
-        status: z.string().optional(),
+        status: z.string().transform(normalizePackageStatus).optional(),
         warehouseRemark: z.string().optional(),
         productImages: z.array(z.string()).max(5).optional(),
         warehouseImages: z.array(z.string()).max(5).optional(),
@@ -348,7 +349,7 @@ export const packagesRouter = router({
         if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "找不到指定會員，請以會員編號或姓名重新搜尋" });
       }
       if (data.billingCategory) await assertConfiguredBillingCategory(data.billingCategory);
-      const wasNotReceived = pkgBefore?.status !== "RECEIVED";
+      const wasNotReceived = normalizePackageStatus(pkgBefore.status) !== "RECEIVED";
       if (data.status === "RECEIVED" || data.status === "ARRIVED" || warehouseId !== undefined) {
         await updatePackageAtWarehouse(id, warehouseId, data, ctx.user);
       } else {
@@ -420,7 +421,7 @@ export const packagesRouter = router({
     .input(
       z.object({
         ids: z.array(z.number()).min(1).max(500),
-        status: z.string(),
+        status: z.string().transform(normalizePackageStatus),
         warehouseId: warehouseIdSchema.optional(),
       })
     )
@@ -431,7 +432,7 @@ export const packagesRouter = router({
       const isWarehouseReceive = ["RECEIVED", "ARRIVED"].includes(input.status) || input.warehouseId !== undefined;
       if (isWarehouseReceive) await updatePackagesAtWarehouse(input.ids, input.warehouseId, { status: input.status }, ctx.user);
       for (const pkg of pkgs) {
-        const wasNotReceived = pkg.status !== "RECEIVED";
+        const wasNotReceived = normalizePackageStatus(pkg.status) !== "RECEIVED";
         if (!isWarehouseReceive) await updateAdminPackageSourceSafe(pkg.id, { status: input.status });
         updated++;
         if (input.status === "RECEIVED" && wasNotReceived && pkg.userId) {

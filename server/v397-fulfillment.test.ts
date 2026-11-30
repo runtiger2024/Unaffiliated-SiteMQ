@@ -10,7 +10,7 @@ const io = vi.hoisted(() => ({
   getDb: vi.fn<() => never>(() => { throw new Error("UNMOCKED_DB_FORBIDDEN"); }),
   withTransaction: vi.fn<(<T>(fn: (tx: Tx) => Promise<T>) => Promise<T>)>(() => { throw new Error("UNSCRIPTED_TRANSACTION"); }),
 }));
-vi.mock("/home/ubuntu/piggy-code-review/server/db.ts", () => io);
+vi.mock("./db", () => io);
 import { fulfill, completeGroup } from "./services/mallFulfillment";
 import { updateItemProgress, mallItemProgressDTO, mallGroupProgressDTO } from "./services/mallProcurementProgress";
 import { updatePackageAtWarehouse, updatePackagesAtWarehouse } from "./services/warehouses";
@@ -359,9 +359,9 @@ describe("V397 actual warehouse scan and group completion", () => {
       assertLockedPackageSource(context, found[0]);
     })).rejects.toMatchObject({ code: "CONFLICT" });
   });
-  it("warehouse receive adapter cannot register ARRIVED or arbitrary shipment status", async () => {
+  it("legacy ARRIVED normalizes but still cannot bypass actual mall scan or jump shipment status", async () => {
     await arrive(); const before = structuredClone(db.rows);
-    await expect(updatePackageAtWarehouse(80, 7, { status: "ARRIVED" }, { id: 99 })).rejects.toThrow("任意跳轉");
+    await expect(updatePackageAtWarehouse(80, 7, { status: "ARRIVED" }, { id: 99 })).rejects.toThrow("實際倉庫掃碼");
     await expect(updatePackagesAtWarehouse([80], 7, { status: "SHIPPED" }, { id: 99 })).rejects.toThrow("任意跳轉");
     expect(db.rows).toEqual(before);
   });

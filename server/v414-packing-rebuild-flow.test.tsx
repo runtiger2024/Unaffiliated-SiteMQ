@@ -12,13 +12,14 @@ const io = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/trpc", () => ({ trpc: {
   useUtils: () => ({
-    packages: { list: { fetch: async () => ({ data: [{ id: 11, status: "RECEIVED" }] }), invalidate: io.packageInvalidate } },
+    packages: { list: { fetch: async () => ({ data: [{ id: 11, userId: 7, status: "RECEIVED", claimReviewStatus: "approved", billingCategory: "general", shipmentId: null }] }), invalidate: io.packageInvalidate } },
     recipients: { list: { fetch: async () => [] } },
     shipments: { list: { invalidate: io.shipmentInvalidate } },
     operationResults: { get: { fetch: io.result } },
   }),
   auth: { emailVerifyStatus: { useQuery: () => ({ data: { emailVerified: true } }) } },
   public: { setting: { useQuery: () => ({ data: null }) } },
+  warehouseOperations: { getConfig: { useQuery: () => ({ data: { inspectionEnabled: false } }) } },
   shipments: {
     listServiceItems: { useQuery: () => ({ data: [] }) },
     preview: { useMutation: () => ({ mutateAsync: io.preview, isPending: false }) },

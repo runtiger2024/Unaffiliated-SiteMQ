@@ -207,7 +207,7 @@ export function photoLookupBlock(input: {
   if (!input.pkg) return "找不到精確包裹；選圖不會建立或入庫未預報包裹，請核對後人工處理。";
   if (input.pkg.trackingNumber.trim().toUpperCase() !== input.trackingNo.trim().toUpperCase()) return "查詢回傳的是模糊匹配包裹，與候選單號不同，禁止入庫。";
   if (!Number.isSafeInteger(input.pkg.id) || input.pkg.id <= 0) return "包裹資料無效，請重新查詢。";
-  if (["RECEIVED", "ARRIVED"].includes(input.pkg.status)) return "此包裹已入庫／到倉，禁止重複入庫。";
+  if (["RECEIVED", "ARRIVED"].includes(input.pkg.status)) return "此包裹已入庫，禁止重複入庫。";
   if (input.pkg.shipmentId != null || input.pkg.status === "IN_SHIPMENT") return "此包裹已加入集運單，禁止重新入庫。";
   if (!["IN_TRANSIT", "PENDING", "PENDING_INFO", "PENDING_REVIEW"].includes(input.pkg.status)) return "此包裹目前狀態不允許選圖入庫，請人工核對。";
   if (input.pkg.warehouseId == null) return "包裹尚未定倉，須由管理員確認實物並指派；選圖不能代替定倉。";

@@ -495,7 +495,7 @@ export function PackagesContent() {
       : [];
   const total = current() && !listDenied && data ? data.total : 0;
 
-  // Selectable items: RECEIVED or RETURNED packages without shipmentId
+  // Shared status/review/category policy, including explicitly approved legacy ARRIVED only.
   const selectableItems = useMemo(
     () => items.filter(isPackageReadyToShip),
     [items]
@@ -914,7 +914,7 @@ export function PackagesContent() {
         </summary>
         <Select value={statusFilter ?? "all"} onValueChange={value => switchStatus(value === "all" ? undefined : value)}>
           <SelectTrigger aria-label="包裹狀態篩選" className="min-h-12"><SelectValue placeholder="選擇包裹狀態" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">不限狀態</SelectItem>{Object.entries(PACKAGE_STATUS_MAP).map(([key, { label }]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+          <SelectContent><SelectItem value="all">不限狀態</SelectItem>{Object.entries(PACKAGE_STATUS_MAP).filter(([key]) => key !== "ARRIVED").map(([key, { label }]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
         </Select>
       </details>
 
