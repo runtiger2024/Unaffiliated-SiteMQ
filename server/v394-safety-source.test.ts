@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, SQL } from "drizzle-orm";
+import { Column, getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { TrpcContext } from "./_core/context.ts";
+import { selectTrackingCandidate } from "../shared/trackingMatch.ts";
 const m = vi.hoisted(() => {
   const blocked: (...args: any[]) => any = () => { throw new Error("UNSCRIPTED_DB_OR_PROVIDER_CALL"); };
   return {
@@ -38,6 +39,7 @@ function legacyPackage(extra: Row = {}): Row { return sourcePackage({ sourceOrde
 class MemoryDb {
   rows: Record<string, Row[]> = {
     operation_receipts: [], package_claim_submission_receipts: [], admin_role_assignments: [], admin_roles: [], users: [{ id: 99, role: "admin", isActive: true, permissions: [] }, { id: 10, role: "user", isActive: true, permissions: [] }], packages: [sourcePackage()], warehouses: [{ ...warehouse }], shipments: [], activity_logs: [],
+    package_boxes: [], mall_skus: [],
     mall_orders: [{ id: 20, userId: 10, status: "OPEN", paymentStatus: "APPROVED" }],
     mall_fulfillment_groups: [{ id: 40, orderId: 20, deliveryMode: "WAREHOUSE", warehouseId: 1, warehouseSnapshot: { id: 1 }, status: "FULFILLED" }],
     mall_order_items: [{ id: 30, orderId: 20, groupId: 40, packageId: 1, warehouseId: 1, deliveryMode: "WAREHOUSE", quantity: 2, fulfilledAt: now, receivedBackAt: null, restockedAt: null, reservationReleasedAt: null, trackingNumber: "QA_SOURCE_TRACK", snapshot: { productName: "測試商品", skuCode: "QA_SKU", color: "藍", size: "大", style: "", warehouse: { id: 1 } } }],
@@ -51,7 +53,7 @@ class MemoryDb {
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
     const q = dialect.sqlToQuery(condition);
-    const expression = q.sql.replace(/"[^"]+"\."([^"]+)"/g, (_,field)=>`r[${JSON.stringify(field)}]`).replace(/\$(\d+)/g,(_,n)=>`p[${Number(n)-1}]`).replace(/\band\b/gi,"&&").replace(/(?<![<>!=])=(?!=)/g,"===").replace(/(r\["[^"]+"\])\s+in\s*\(([^)]+)\)/gi,"[$2].includes($1)");
+    const expression = q.sql.replace(/"[^"]+"\."([^"]+)"/g, (_,field)=>`r[${JSON.stringify(field)}]`).replace(/\$(\d+)/g,(_,n)=>`p[${Number(n)-1}]`).replace(/\band\b/gi,"&&").replace(/<>/g,"!==").replace(/(?<![<>!=])=(?!=)/g,"===").replace(/(r\["[^"]+"\])\s+in\s*\(([^)]+)\)/gi,"[$2].includes($1)");
     try { return !!Function("r","p",`return (${expression})`)(row,q.params); } catch { throw new Error(`UNSCRIPTED_SQL:${q.sql}`); }
   }
   select(projection?: Row) {
@@ -69,7 +71,11 @@ class MemoryDb {
           this.calls.push(`select:${table}`);
           let rows = this.table(table).filter(r => this.matches(r, condition));
           if (cap) rows = rows.slice(0, cap);
-          return Promise.resolve(rows.map(r => projection ? Object.fromEntries(Object.keys(projection).map(k => [k, r[k]])) : { ...r })).then(resolve, reject);
+          if (projection) this.calls.push(`project:${table}:${Object.keys(projection).join(",")}`);
+          return Promise.resolve(rows.map(r => projection ? Object.fromEntries(Object.entries(projection).map(([key, column]) => {
+            if (!(column instanceof Column) || getTableName(column.table) !== table) throw new Error(`UNSCRIPTED_PROJECTION:${table}:${key}`);
+            return [key, r[column.name]];
+          })) : { ...r })).then(resolve, reject);
         } catch (e) { return Promise.reject(e).then(resolve, reject); }
       },
     };
@@ -123,6 +129,11 @@ beforeEach(() => {
   m.getUserById.mockImplementation(async (id) => ({ id, isActive: true, lineUserId: null }));
   m.createActivityLog.mockImplementation(async () => undefined);
   m.listPackageBoxes.mockResolvedValue([]);
+  // DB lookup seam only: the actual router, intake service and source guards remain unmocked.
+  m.findForecastedByTrackingNumber.mockImplementation(async (trackingNumber, transaction) => {
+    if (transaction !== db) throw new Error("UNSCRIPTED_FORECAST_TRANSACTION");
+    return selectTrackingCandidate(db.rows.packages.filter(p => p.status === "PENDING").map(p => ({ ...p, trackingNumber: p.trackingNumber })), trackingNumber);
+  });
 });
 afterEach(() => {
   expect(m.getDb.mock.results.every(result => result.type === "return")).toBe(true);
@@ -293,6 +304,7 @@ describe("V394 source admin actual router and warehouse transaction", () => {
     expect(db.rows.packages).toEqual(before); expect(m.updatePackage).not.toHaveBeenCalled(); expect(m.createActivityLog).not.toHaveBeenCalled();
   });
   it("assignUser cannot change source ownership", async () => {
+    // @ts-expect-error Intentionally incomplete legacy DTO must still be rejected by the actual router.
     await expect(adminRouter.createCaller(admin).assignUser({ packageId: 1, userId: 11, warehouseId: 1 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(db.rows.packages[0].userId).toBe(10); expect(m.getUserById).not.toHaveBeenCalled();
   });
@@ -337,12 +349,57 @@ describe("V394 source admin actual router and warehouse transaction", () => {
     expect(db.rows.packages[0].userId).toBe(11); expect(m.createActivityLog).toHaveBeenCalled();
   });
   it("valid source matched forecast receive keeps purchased product even if admin form has different name", async () => {
-    await adminRouter.createCaller(admin).create({ matchForecastedId: 1, userId: 10, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "現場另一名稱", status: "PENDING" });
-    expect(db.rows.packages[0]).toMatchObject({ productName: "測試商品", status: "RECEIVED", sourceOrderItemId: 30 });
+    const before = structuredClone(db.rows);
+    await expect(adminRouter.createCaller(admin).create({ matchForecastedId: 1, matchForecastedUpdatedAt: before.packages[0].updatedAt.toISOString(), userId: 10, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "現場另一名稱", status: "PENDING" })).resolves.toEqual({ success: true, id: 1 });
+    expect(db.rows.packages).toEqual([{ ...before.packages[0], status: "RECEIVED", updatedAt: expect.any(Date) }]);
+    expect(db.rows.packages[0].updatedAt.getTime()).toBeGreaterThan(before.packages[0].updatedAt.getTime());
+    expect(db.rows.mall_orders).toEqual(before.mall_orders);
+    expect(db.rows.mall_fulfillment_groups).toEqual(before.mall_fulfillment_groups);
+    expect(db.rows.mall_order_items).toEqual(before.mall_order_items);
+    expect(db.rows.package_boxes).toEqual([]); expect(db.rows.activity_logs).toHaveLength(1);
+    expect(db.commits).toBe(1); expect(db.rollbacks).toBe(0);
+    expect(m.findForecastedByTrackingNumber).toHaveBeenCalledTimes(2);
+    expect(m.findForecastedByTrackingNumber.mock.calls).toEqual([["QA_SOURCE_TRACK", db], ["QA_SOURCE_TRACK", db]]);
+    expect(db.calls).toContain("project:packages:trackingNumber");
+    expect(db.calls).toContain("project:package_boxes:id");
+    const locks = ["mall_orders", "mall_fulfillment_groups", "mall_order_items", "warehouses", "packages"].map(table => db.calls.indexOf(`lock:${table}`));
+    expect(locks.every(index => index >= 0)).toBe(true);
+    expect(locks).toEqual([...locks].sort((a, b) => a - b));
   });
   it("matched source forecast rejects mismatch owner atomically", async () => {
-    await expect(adminRouter.createCaller(admin).create({ matchForecastedId: 1, userId: 11, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", status: "PENDING" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const before = structuredClone(db.rows);
+    await expect(adminRouter.createCaller(admin).create({ matchForecastedId: 1, matchForecastedUpdatedAt: before.packages[0].updatedAt.toISOString(), userId: 11, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", status: "PENDING" })).rejects.toMatchObject({ code: "CONFLICT", message: "選擇的會員與預報包裹歸戶不同，請重新確認會員與配對資料" });
     expect(db.rows.packages[0].status).toBe("PENDING");
+    expect(db.rows).toEqual(before); expect(db.commits).toBe(0); expect(db.rollbacks).toBe(1);
+    expect(db.calls).toContain("lock:mall_orders"); expect(db.calls).toContain("lock:packages");
+    expect(db.calls.some(call => /^(update|insert|delete):/.test(call))).toBe(false);
+  });
+  it("matched source forecast rejects a stale version without changing any row", async () => {
+    const before = structuredClone(db.rows);
+    await expect(adminRouter.createCaller(admin).create({ matchForecastedId: 1, matchForecastedUpdatedAt: "2025-12-31T23:59:59.999Z", userId: 10, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", status: "PENDING" })).rejects.toMatchObject({ code: "CONFLICT", message: "預報資料已更新，請重新查找配對後再入庫" });
+    expect(db.rows).toEqual(before); expect(db.commits).toBe(0); expect(db.rollbacks).toBe(1);
+    expect(db.calls).toContain("lock:mall_orders"); expect(db.calls).toContain("lock:packages");
+    expect(db.calls.some(call => /^(update|insert|delete):/.test(call))).toBe(false);
+  });
+  it("matched forecast receive still rejects a corrupt source ledger through the actual intake guard", async () => {
+    db.rows.mall_order_items[0].packageId = 999;
+    const before = structuredClone(db.rows);
+    await expect(adminRouter.createCaller(admin).create({ matchForecastedId: 1, userId: 10, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", status: "PENDING" })).rejects.toMatchObject({ code: "CONFLICT", message: "包裹與採購訂單資料不一致或已無法作業，請聯絡客服確認" });
+    expect(db.rows).toEqual(before); expect(db.commits).toBe(0); expect(db.rollbacks).toBe(1);
+    expect(db.calls).toContain("lock:mall_orders"); expect(db.calls).toContain("lock:packages");
+    expect(db.calls.some(call => /^(update|insert|delete):/.test(call))).toBe(false);
+  });
+  it("matched source receive cannot bypass supplier progress before warehouse arrival", async () => {
+    Object.assign(db.rows.mall_order_items[0], { skuId: 50, progressStatus: "CHINA_IN_TRANSIT", orderedAt: now, makingAt: now, chinaInTransitAt: now, warehouseArrivedAt: null, warehouseScannedAt: null });
+    db.rows.mall_skus = [{ id: 50 }];
+    db.rows.users[0].permissions = ["super_admin"];
+    const before = structuredClone(db.rows);
+    await expect(adminRouter.createCaller(admin).create({ matchForecastedId: 1, userId: 10, warehouseId: 1, trackingNumber: "QA_SOURCE_TRACK", productName: "測試商品", status: "PENDING" })).rejects.toMatchObject({ code: "BAD_REQUEST", message: "商品尚未登記中國到倉，不可跳掃碼入庫" });
+    expect(db.rows).toEqual(before); expect(db.commits).toBe(0); expect(db.rollbacks).toBe(1);
+    expect(db.calls.indexOf("lock:mall_skus")).toBeGreaterThan(db.calls.indexOf("lock:mall_order_items"));
+    expect(db.calls.indexOf("lock:warehouses")).toBeGreaterThan(db.calls.indexOf("lock:mall_skus"));
+    expect(db.calls).toContain("lock:packages");
+    expect(db.calls.some(call => /^(update|insert|delete):/.test(call))).toBe(false);
   });
   it("admin source delete rejects; batch delete preserves sources while deleting legacy", async () => {
     await expect(adminRouter.createCaller(admin).delete({ id: 1 })).rejects.toMatchObject({ code: "BAD_REQUEST" });

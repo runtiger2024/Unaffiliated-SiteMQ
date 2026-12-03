@@ -93,7 +93,9 @@ describe("V58：倉庫資訊與 LINE 浮動按鈕", () => {
 
 describe("V58：多分箱建立與管理", () => {
   it("包裹建立 procedure 接受 boxes 陣列並提供分箱 CRUD router", () => {
-    expect(packagesRouterSrc).toContain("boxes: z");
+    expect(packagesRouterSrc).toContain(".input(adminIntakeInput)");
+    const service = readFileSync(resolve(__dirname, "services/pkg-intake-1203.ts"), "utf-8");
+    expect(service).toContain("boxes: z.array(intakeBoxSchema).max(200).optional()");
     expect(packagesRouterSrc).toContain("boxes: router");
     expect(packagesRouterSrc).toContain("create:");
     expect(packagesRouterSrc).toContain("list:");
@@ -102,7 +104,8 @@ describe("V58：多分箱建立與管理", () => {
   it("包裹建立表單使用 createBoxes 並送出每箱尺寸、重量與計費類別", () => {
     expect(adminPackagesSrc).toContain("createBoxes");
     expect(adminPackagesSrc).toContain("emptyBox");
-    expect(adminPackagesSrc).toContain("boxes: createBoxes");
-    expect(adminPackagesSrc).toContain('type: b.type || "general"');
+    expect(adminPackagesSrc).toContain("boxes: activeCreateBoxes.flatMap(box => Array.from({ length: Number(box.qty) }");
+    expect(adminPackagesSrc).toContain('weight: Number(box.weight), type: box.type || "general"');
+    expect(adminPackagesSrc).toContain("await createMutation.mutateAsync(payload)");
   });
 });

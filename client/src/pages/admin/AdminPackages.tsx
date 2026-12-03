@@ -43,6 +43,16 @@ export default function AdminPackages() {
 function AdminPackagesSession(){ const scope=useWASession(); return <AdminPackagesContent key={scope.epoch}/>; }
 const isActiveClaim = (pkg: any) => ["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(pkg?.status);
 const hasSource = (pkg: any) => pkg?.sourceOrderId != null || pkg?.sourceOrderItemId != null;
+const intakeInteger = (value: string, max = 200) => value.trim() !== "" && Number.isSafeInteger(Number(value)) && Number(value) >= 1 && Number(value) <= max;
+const intakeMeasurementsError = (box: { length: string; width: string; height: string; weight: string }, requireWeight = true) => {
+  const dimensions = [box.length, box.width, box.height];
+  const positive = (value: string) => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) > 0;
+  if (!dimensions.every(value => value.trim() === "") && !dimensions.every(positive)) return "尺寸需全部留空，或長、寬、高全部為正數。";
+  if (requireWeight ? !positive(box.weight) : box.weight.trim() !== "" && !positive(box.weight)) return "每箱重量需為大於 0 的有效數字。";
+  return "";
+};
+const intakeFailureCode = (error: unknown) => (error as { data?: { code?: string }; code?: string } | null)?.data?.code ?? (error as { code?: string } | null)?.code;
+const intakeKnownRejection = (error: unknown) => ["BAD_REQUEST", "CONFLICT", "PRECONDITION_FAILED", "PRECONDITION_REQUIRED", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND"].includes(intakeFailureCode(error) ?? "");
 export function AdminPackagesContent() {
   const waCurrent = useWACurrent();
   const [page, setPage] = useState(1);
@@ -59,6 +69,7 @@ export function AdminPackagesContent() {
   const [viewItem, setViewItem] = useState<any>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [boxPkg, setBoxPkg] = useState<any>(null);
+  const [boxBusy, setBoxBusy] = useState(false);
 
   // Batch dialogs
   const [batchStatusOpen, setBatchStatusOpen] = useState(false);
@@ -80,17 +91,49 @@ export function AdminPackagesContent() {
     trackingNumber: string;
     productName: string | null;
     quantity: number | null;
+    productImages: string[] | null;
+    productUrl: string | null;
+    modelNumber: string | null;
+    spec: string | null;
     note: string | null;
     userId: number;
     userName: string | null;
     userEmail: string | null;
     memberNo: string | null;
+    updatedAt: Date | string;
+    sourceOrderId?: number | null;
+    sourceOrderItemId?: number | null;
   };
   const [forecastedMatch, setForecastedMatch] = useState<ForecastedMatch | null>(null);
   const [forecastedLoading, setForecastedLoading] = useState(false);
-  // null=尚未選擇, number=已選擇配對的 id, -1=已忽略
+  const [forecastedError, setForecastedError] = useState("");
+  const [createBusy, setCreateBusy] = useState(false);
+  const [createFailure, setCreateFailure] = useState("");
+  const [createUncertain, setCreateUncertain] = useState(false);
+  const createFlight = useRef(false);
+  const createGeneration = useRef(0);
+  const lookupTicket = useRef(0);
+  const memberTicket = useRef(0);
+  type IntakeContext = { generation: number; tracking: string; member: string; memberSearch: string };
+  const createCurrent = useRef({ open: false, tracking: "", member: "", memberSearch: "" });
+  const forecastContext = useRef<IntakeContext | null>(null);
+  const contextNow = (): IntakeContext => ({ generation: createGeneration.current, tracking: createCurrent.current.tracking.trim(), member: createCurrent.current.member, memberSearch: createCurrent.current.memberSearch });
+  const sameContext = (a: IntakeContext | null, b: IntakeContext) => !!a && a.generation === b.generation && a.tracking === b.tracking && a.member === b.member && a.memberSearch === b.memberSearch;
+  const currentContext = (context: IntakeContext) => waCurrent() && createCurrent.current.open && sameContext(context, contextNow());
+  // null=尚未選擇, number=精確配對 id, -1=拒絕配對（不可另建同物流）
   const [matchForecastedId, setMatchForecastedId] = useState<number | null>(null);
   const trackingDebounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const invalidateForecast = () => {
+    ++lookupTicket.current;
+    if (trackingDebounce.current) clearTimeout(trackingDebounce.current);
+    forecastContext.current = null;
+    setForecastedMatch(null); setMatchForecastedId(null); setForecastedError(""); setForecastedLoading(false);
+  };
+  useEffect(() => () => {
+    ++createGeneration.current; ++lookupTicket.current; ++memberTicket.current;
+    if (trackingDebounce.current) clearTimeout(trackingDebounce.current);
+    if (memberNoDebounce.current) clearTimeout(memberNoDebounce.current);
+  }, []);
 
   type BoxForm = { length: string; width: string; height: string; weight: string; type: string; qty: string };
   const emptyBox = (defaultType = "general"): BoxForm => ({ length: "", width: "", height: "", weight: "", type: defaultType, qty: "1" });
@@ -105,7 +148,7 @@ export function AdminPackagesContent() {
     productUrl: "",
     modelNumber: "",
     spec: "",
-    status: "PENDING",
+    status: "RECEIVED",
     billingCategory: "general", // 包裹層級計費類別（分箱預設值來源）
     boxLength: "",
     boxWidth: "",
@@ -128,6 +171,19 @@ export function AdminPackagesContent() {
   });
   const [editWarehouseImages, setEditWarehouseImages] = useState<string[]>([]);
   const [createWarehouseImages, setCreateWarehouseImages] = useState<string[]>([]);
+  createCurrent.current = { open: createOpen, tracking: createForm.trackingNumber, member: createForm.userId, memberSearch: memberNoSearch };
+  const changeCreateOpen = (open: boolean) => {
+    if (createFlight.current) return;
+    ++createGeneration.current; ++memberTicket.current;
+    createCurrent.current = { open, tracking: "", member: "", memberSearch: "" };
+    invalidateForecast();
+    if (memberNoDebounce.current) clearTimeout(memberNoDebounce.current);
+    setCreateOpen(open);
+    setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", billingCategory: "general", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
+    setCreateBoxes([emptyBox()]); setCreateWarehouseImages([]);
+    setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError(""); setMemberNoSearching(false); setMemberNoSuggestions([]); setShowSuggestions(false);
+    if (!createUncertain) setCreateFailure("");
+  };
 
   // 指派歸戶相關 state
   const [assignSearch, setAssignSearch] = useState("");
@@ -154,6 +210,9 @@ export function AdminPackagesContent() {
 
   // Search user by memberNo or name
   const searchUserByMemberNo = async (keyword: string) => {
+    const ticket = ++memberTicket.current;
+    const generation = createGeneration.current;
+    const current = () => waCurrent() && createCurrent.current.open && generation === createGeneration.current && ticket === memberTicket.current && createCurrent.current.memberSearch === keyword;
     if (!keyword.trim()) {
       setMemberNoResult(null);
       setMemberNoError("");
@@ -164,13 +223,15 @@ export function AdminPackagesContent() {
     setMemberNoSearching(true);
     setMemberNoError("");
     try {
-      const results = await utils.admin.users.searchByKeyword.fetch({ keyword: keyword.trim() });
-      if (!waCurrent()) return;
+      const results = await utils.admin.users.searchByKeyword.fetch({ keyword: keyword.trim() }, { staleTime: 0, retry: false });
+      if (!current()) return;
       if (results.length === 1) {
         // Exact match: auto-select
         const found = results[0];
+        invalidateForecast(); createCurrent.current.member = String(found.id);
         setMemberNoResult({ id: found.id, name: found.name || found.email || "", memberNo: found.memberNo || keyword.trim() });
         setCreateForm(f => ({ ...f, userId: String(found.id) }));
+        scheduleForecast();
         setMemberNoSuggestions([]);
         setShowSuggestions(false);
       } else if (results.length > 1) {
@@ -187,23 +248,28 @@ export function AdminPackagesContent() {
         setCreateForm(f => ({ ...f, userId: "" }));
       }
     } catch (err: any) {
+      if (!current()) return;
       setMemberNoResult(null);
       setMemberNoSuggestions([]);
       setShowSuggestions(false);
       setMemberNoError("搜尋失敗，請重試");
       setCreateForm(f => ({ ...f, userId: "" }));
     } finally {
-      setMemberNoSearching(false);
+      if (current()) setMemberNoSearching(false);
     }
   };
 
   const selectSuggestion = (user: { id: number; name: string | null; email: string | null; memberNo: string | null }) => {
+    if (createFlight.current || createUncertain) return;
+    ++memberTicket.current; invalidateForecast();
+    createCurrent.current.member = String(user.id); createCurrent.current.memberSearch = user.memberNo || user.name || "";
     setMemberNoResult({ id: user.id, name: user.name || user.email || "", memberNo: user.memberNo || "" });
     setMemberNoSearch(user.memberNo || user.name || "");
     setCreateForm(f => ({ ...f, userId: String(user.id) }));
     setMemberNoSuggestions([]);
     setShowSuggestions(false);
     setMemberNoError("");
+    scheduleForecast();
   };
 
   const listRead = useWARead(`admin-packages:${page}:${statusFilter ?? ''}:${search.trim()}`,()=>utils.admin.packages.list.fetch({page,limit:20,status:statusFilter,search:search.trim()||undefined}));
@@ -220,46 +286,87 @@ export function AdminPackagesContent() {
     return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
   }, [calcConfig]);
 
-  // 查詢預報包裹的函式
-  const lookupForecastedPackage = async (trackingNumber: string) => {
-    const trimmed = trackingNumber.trim();
-    if (!trimmed || trimmed.length < 3) {
+  // Every response belongs to one dialog, request, tracking number and member context.
+  const lookupForecastedPackage = async (context: IntakeContext) => {
+    const ticket = ++lookupTicket.current;
+    if (!context.tracking || !currentContext(context)) return;
+    const current = () => currentContext(context) && ticket === lookupTicket.current;
+    setForecastedLoading(true);
+    setForecastedError("");
+    try {
+      const result = await utils.admin.packages.lookupForecasted.fetch({ trackingNumber: context.tracking }, { staleTime: 0, retry: false });
+      if (!current()) return;
+      forecastContext.current = context;
+      setForecastedMatch(result ?? null);
+      setMatchForecastedId(null);
+    } catch (failure) {
+      if (!current()) return;
+      forecastContext.current = null;
       setForecastedMatch(null);
       setMatchForecastedId(null);
-      return;
-    }
-    setForecastedLoading(true);
-    try {
-      const result = await utils.admin.packages.lookupForecasted.fetch({ trackingNumber: trimmed });
-      if (!waCurrent()) return;
-      setForecastedMatch(result ?? null);
-      // 若找到配對且尚未選擇，重置選擇狀態（讓管理員重新選擇）
-      if (result) setMatchForecastedId(null);
-      else setMatchForecastedId(null);
-    } catch {
-      setForecastedMatch(null);
+      setForecastedError(`預報查詢失敗，尚不能確認是否有預報。${safeOperationError(failure)} 請重新查詢，勿直接另建。`);
     } finally {
-      setForecastedLoading(false);
+      if (current()) setForecastedLoading(false);
     }
   };
+  const scheduleForecast = () => {
+    const context = contextNow();
+    if (!context.tracking) return;
+    setForecastedLoading(true);
+    if (trackingDebounce.current) clearTimeout(trackingDebounce.current);
+    trackingDebounce.current = setTimeout(() => { void lookupForecastedPackage(context); }, 500);
+  };
 
-  const createMutation = trpc.admin.packages.create.useMutation({
-    onSuccess: (_, variables) => { if (!waCurrent()) return;
-      const isMatched = !!(variables as any).matchForecastedId;
-      toast.success(isMatched
-        ? `包裹已配對入庫！已直接歸屬至客戶【${forecastedMatch?.userName ?? "未知客戶"}】`
-        : "包裹已新增"
-      );
-      setCreateOpen(false);
-      setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", billingCategory: "general", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
-      setCreateBoxes([emptyBox()]);
-      setCreateWarehouseImages([]);
-      setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
-      setForecastedMatch(null); setMatchForecastedId(null);
-      utils.admin.packages.list.invalidate();
-    },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
-  });
+  const createMutation = trpc.admin.packages.create.useMutation({ retry: false });
+  const activeCreateBoxes = createBoxes.filter(box => Number(box.qty) > 1 || [box.length, box.width, box.height, box.weight].some(value => value.trim() !== ""));
+  const createBoxCount = activeCreateBoxes.reduce((total, box) => total + (intakeInteger(box.qty) ? Number(box.qty) : 0), 0);
+  const createBoxesError = createBoxes.some(box => !intakeInteger(box.qty)) ? "每種規格箱數需為 1–200 的整數，不可留空或輸入小數。" : createBoxCount > 200 ? "分箱合計不可超過 200 箱。" : activeCreateBoxes.map(box => intakeMeasurementsError(box)).find(Boolean) ?? "";
+  const submitIntake = async () => {
+    if (!waCurrent() || !createCurrent.current.open || createFlight.current || createUncertain) return;
+    const context = contextNow();
+    if (!sameContext(forecastContext.current, context) || forecastedLoading || forecastedError) { setCreateFailure("請先完成目前物流與會員的預報查詢，再確認入庫。"); return; }
+    if (forecastedMatch && matchForecastedId !== forecastedMatch.id) { setCreateFailure("已有此物流的預報，請確認並使用原預報；不可忽略後另建同物流包裹。"); return; }
+    const matched = forecastedMatch && matchForecastedId === forecastedMatch.id ? forecastedMatch : null;
+    if (!memberNoResult || Number(createForm.userId) !== memberNoResult.id || (matched && matched.userId !== memberNoResult.id)) { setCreateFailure("請確認有效的會員編號及預報原會員。"); return; }
+    if (!context.tracking || !createForm.productName.trim() || !intakeInteger(createForm.quantity, Number.MAX_SAFE_INTEGER)) { setCreateFailure("請填寫物流、商品名稱與正整數商品數量。"); return; }
+    if (createBoxesError) { setCreateFailure(createBoxesError); return; }
+    let payload: Parameters<typeof createMutation.mutateAsync>[0];
+    try {
+      if (matched && !(matched.updatedAt instanceof Date) && (typeof matched.updatedAt !== "string" || !matched.updatedAt.trim())) throw new Error("預報版本未確認，請重新查詢預報後再入庫。");
+      const matchedVersion = matched ? (matched.updatedAt instanceof Date ? matched.updatedAt : new Date(matched.updatedAt)) : null;
+      if (matchedVersion && !Number.isFinite(matchedVersion.getTime())) throw new Error("預報版本未確認，請重新查詢預報後再入庫。");
+      payload = warehousePayload({
+        userId: memberNoResult.id, trackingNumber: context.tracking, productName: createForm.productName.trim(), quantity: Number(createForm.quantity),
+        note: createForm.note || undefined, productUrl: createForm.productUrl || undefined, modelNumber: createForm.modelNumber || undefined, spec: createForm.spec || undefined,
+        status: "RECEIVED", warehouseImages: createWarehouseImages.length ? [...createWarehouseImages] : undefined,
+        matchForecastedId: matched?.id,
+        matchForecastedUpdatedAt: matchedVersion?.toISOString(),
+        ...(matched && !hasSource(matched) && createForm.productName.trim() !== (matched.productName ?? "").trim() ? { updateMatchedProductName: true } : {}),
+        boxes: activeCreateBoxes.flatMap(box => Array.from({ length: Number(box.qty) }, () => ({
+          length: box.length.trim() ? Number(box.length) : undefined, width: box.width.trim() ? Number(box.width) : undefined,
+          height: box.height.trim() ? Number(box.height) : undefined, weight: Number(box.weight), type: box.type || "general",
+        }))),
+      }, matched ? [matched] : undefined);
+    } catch (failure) { setCreateFailure(failure instanceof Error ? failure.message : "請確認實際作業倉庫"); return; }
+    createFlight.current = true; setCreateBusy(true); setCreateFailure("");
+    try {
+      const result = await createMutation.mutateAsync(payload);
+      if (!currentContext(context)) return;
+      if (!result?.success || !Number.isSafeInteger(result.id) || result.id <= 0 || (matched && result.id !== matched.id)) throw new Error("INTAKE_RESULT_UNCONFIRMED");
+      toast.success(matched ? `原預報 #${matched.id} 已配對入庫，商品照片保留於原包裹。` : "包裹已新增入庫");
+      createFlight.current = false; setCreateBusy(false); changeCreateOpen(false);
+      void listRead.reload(); void utils.admin.packages.list.invalidate();
+    } catch (failure) {
+      if (!currentContext(context)) return;
+      const known = intakeKnownRejection(failure);
+      setCreateUncertain(!known);
+      setCreateFailure(known ? `入庫未完成：${safeOperationError(failure)} 請重新查詢並確認原預報／會員，勿直接另建。` : "入庫結果尚未確認；可能已保存。請唯讀重新讀取包裹列表並核對物流，勿再次送出或另建。此表單已鎖定，確認結果後再重新開啟頁面。");
+      if (known) invalidateForecast();
+    } finally {
+      createFlight.current = false;
+      if (currentContext(context)) setCreateBusy(false);
+    }
+  };
 
   // 指派歸戶搜尋函式
   const searchUserForAssign = async (keyword: string) => {
@@ -425,7 +532,7 @@ export function AdminPackagesContent() {
           <h1 className="text-2xl font-bold tracking-tight">包裹管理</h1>
           <p className="text-muted-foreground text-sm">管理所有用戶的包裹，支援批量操作</p>
         </div>
-        <Button onClick={() => setCreateOpen(true)} className="gap-1.5">
+        <Button onClick={() => changeCreateOpen(true)} className="gap-1.5" disabled={createBusy}>
           <Plus className="h-4 w-4" /> 新增包裹
         </Button>
       </div>
@@ -572,16 +679,8 @@ export function AdminPackagesContent() {
       )}
 
       {/* ─── Create Package Dialog ─── */}
-      <Dialog open={createOpen} onOpenChange={(open) => {
-        setCreateOpen(open);
-        if (!open) {
-          setCreateForm({ userId: "", trackingNumber: "", productName: "", quantity: "1", note: "", productUrl: "", modelNumber: "", spec: "", status: "RECEIVED", billingCategory: "general", boxLength: "", boxWidth: "", boxHeight: "", boxWeight: "" });
-          setCreateBoxes([emptyBox(createForm.billingCategory || "general")]);
-          setCreateWarehouseImages([]);
-          setMemberNoSearch(""); setMemberNoResult(null); setMemberNoError("");
-        }
-      }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={createOpen} onOpenChange={changeCreateOpen}>
+        <DialogContent aria-describedby={undefined} showCloseButton={!createBusy} className="w-[calc(100%-2rem)] sm:max-w-2xl max-h-[90vh] overflow-y-auto min-w-0 break-words [overflow-wrap:anywhere] [&_figure]:max-w-full [&_input]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-11 [&_button]:py-2">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Package className="h-5 w-5" />
@@ -592,6 +691,8 @@ export function AdminPackagesContent() {
           {warehouseControls("package-create-warehouse")}
           {forecastedMatch && matchForecastedId === forecastedMatch.id && <PackageWarehouseInfo pkg={forecastedMatch} warehouses={warehouseRows} />}
           {warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined) && <p role="alert" className="text-sm text-destructive">{warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}</p>}
+          {createFailure && <div role="alert" className="space-y-2 rounded-lg border p-3 text-sm text-destructive"><p>{createFailure}</p>{createUncertain && <Button variant="outline" onClick={() => { void listRead.reload(); }}>唯讀重新讀取包裹列表</Button>}</div>}
+          <fieldset disabled={createBusy || createUncertain} className="min-w-0 space-y-3">
           {/* ─── 識別資訊 ─── */}
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
@@ -600,14 +701,19 @@ export function AdminPackagesContent() {
                 <div className="relative">
                   <Input
                     placeholder="輸入會員編號或姓名搜尋"
+                    aria-label="入庫會員搜尋"
                     value={memberNoSearch}
                     onChange={(e) => {
                       const v = e.target.value;
+                      ++memberTicket.current; invalidateForecast();
+                      createCurrent.current.memberSearch = v; createCurrent.current.member = "";
                       setMemberNoSearch(v);
                       setMemberNoResult(null);
                       setCreateForm(f => ({ ...f, userId: "" }));
+                      setMemberNoSearching(false); setMemberNoSuggestions([]); setShowSuggestions(false);
                       if (memberNoDebounce.current) clearTimeout(memberNoDebounce.current);
                       memberNoDebounce.current = setTimeout(() => searchUserByMemberNo(v), 400);
+                      scheduleForecast();
                     }}
                     onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                     onFocus={() => memberNoSuggestions.length > 0 && setShowSuggestions(true)}
@@ -641,16 +747,13 @@ export function AdminPackagesContent() {
                 <div className="relative">
                   <Input
                     placeholder="輸入物流編號"
+                    aria-label="入庫物流編號"
                     value={createForm.trackingNumber}
                     onChange={(e) => {
                       const v = e.target.value;
+                      invalidateForecast(); createCurrent.current.tracking = v;
                       setCreateForm(f => ({ ...f, trackingNumber: v }));
-                      // 清除之前的配對狀態
-                      setForecastedMatch(null);
-                      setMatchForecastedId(null);
-                      // debounce 查詢預報包裹
-                      if (trackingDebounce.current) clearTimeout(trackingDebounce.current);
-                      trackingDebounce.current = setTimeout(() => lookupForecastedPackage(v), 500);
+                      scheduleForecast();
                     }}
                   />
                   {forecastedLoading && (
@@ -658,29 +761,43 @@ export function AdminPackagesContent() {
                   )}
                 </div>
                 {/* 預報配對提示卡 */}
-                {forecastedMatch && matchForecastedId === null && (
-                  <div className="mt-2 rounded-lg border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-2">
-                    <div className="flex items-center gap-2">
-                      <span className="text-amber-600 dark:text-amber-400 text-xs font-bold">⚠️ 找到客戶預報記錄！</span>
-                    </div>
-                    <div className="text-xs space-y-0.5 text-foreground">
-                      <p><span className="text-muted-foreground">客戶：</span><span className="font-semibold">{forecastedMatch.userName ?? forecastedMatch.userEmail ?? `ID:${forecastedMatch.userId}`}</span>{forecastedMatch.memberNo && <span className="ml-1 text-muted-foreground">({forecastedMatch.memberNo})</span>}</p>
-                      <p><span className="text-muted-foreground">商品：</span>{forecastedMatch.productName ?? "未命名"}{forecastedMatch.quantity && forecastedMatch.quantity > 1 ? ` ×${forecastedMatch.quantity}` : ""}</p>
+                {!forecastedMatch && !forecastedLoading && !forecastedError && sameContext(forecastContext.current, contextNow()) && <p role="status" className="mt-2 text-sm">已完成目前物流與會員的查詢，未找到可配對預報；後端仍會再次檢查，避免重複新增。</p>}
+                {forecastedLoading && <p role="status" className="mt-2 text-sm">正在確認目前物流與會員的預報…</p>}
+                {forecastedError && <p role="alert" className="mt-2 text-sm text-destructive">{forecastedError}</p>}
+                <Button type="button" variant="outline" className="mt-2" disabled={forecastedLoading || !createForm.trackingNumber.trim()} onClick={() => { invalidateForecast(); void lookupForecastedPackage(contextNow()); }}>重新查詢預報</Button>
+                {forecastedMatch && (
+                  <section aria-label="原會員預報配對證據" className="mt-2 min-w-0 rounded-lg border-2 border-amber-400 bg-amber-50 dark:bg-amber-950/30 p-3 space-y-3">
+                    <p className="text-sm font-bold">找到原會員預報 #{forecastedMatch.id}</p>
+                    <div className="text-sm space-y-1 text-foreground break-words [overflow-wrap:anywhere]">
+                      <p>原會員：{forecastedMatch.userName ?? forecastedMatch.userEmail ?? `ID:${forecastedMatch.userId}`}（{forecastedMatch.memberNo ?? "未提供會員編號"}）</p>
+                      <p>原物流：{forecastedMatch.trackingNumber}</p>
+                      <p>商品名稱：{forecastedMatch.productName ?? "未命名"}</p>
+                      <p>商品數量：{forecastedMatch.quantity ?? 1}</p>
+                      {forecastedMatch.modelNumber && <p>型號：{forecastedMatch.modelNumber}</p>}
+                      {forecastedMatch.spec && <p>規格：{forecastedMatch.spec}</p>}
+                      {forecastedMatch.productUrl && /^https?:\/\//i.test(ensureHttps(forecastedMatch.productUrl)) && <a href={ensureHttps(forecastedMatch.productUrl)} target="_blank" rel="noopener noreferrer" className="block text-primary underline">原商品連結</a>}
                       {forecastedMatch.note && <p><span className="text-muted-foreground">備註：</span>{forecastedMatch.note}</p>}
                     </div>
-                    <div className="flex gap-2 pt-1">
+                    <PackagePhotoGroups item={{ productImages: forecastedMatch.productImages }} />
+                    <p className="text-sm leading-6">使用原預報入庫會保留會員商品照片、商品連結及規格。上方是商品照片，不是入庫照片；實物入庫照片請在下方另外上傳。</p>
+                    {matchForecastedId === null && <div className="flex flex-wrap gap-2 pt-1">
                       <Button
                         type="button"
-                        size="sm"
-                        className="h-7 text-xs bg-amber-500 hover:bg-amber-600 text-white flex-1"
+                        className="bg-amber-500 hover:bg-amber-600 text-white grow"
                         onClick={() => {
-                          // 選擇配對：自動填入客戶資訊並鎖定
+                          if (!sameContext(forecastContext.current, contextNow()) || !waCurrent()) return;
+                          ++memberTicket.current;
+                          if (memberNoDebounce.current) clearTimeout(memberNoDebounce.current);
+                          createCurrent.current.member = String(forecastedMatch.userId);
+                          createCurrent.current.memberSearch = forecastedMatch.memberNo ?? forecastedMatch.userName ?? "";
+                          forecastContext.current = contextNow();
                           setMatchForecastedId(forecastedMatch.id);
                           setCreateForm(f => ({
                             ...f,
                             userId: String(forecastedMatch.userId),
                             productName: forecastedMatch.productName ?? f.productName,
                             quantity: String(forecastedMatch.quantity ?? f.quantity),
+                            productUrl: forecastedMatch.productUrl ?? "", modelNumber: forecastedMatch.modelNumber ?? "", spec: forecastedMatch.spec ?? "",
                           }));
                           setMemberNoResult({
                             id: forecastedMatch.userId,
@@ -689,39 +806,28 @@ export function AdminPackagesContent() {
                           });
                           setMemberNoSearch(forecastedMatch.memberNo ?? forecastedMatch.userName ?? "");
                           setMemberNoError("");
+                          setMemberNoSearching(false); setMemberNoSuggestions([]); setShowSuggestions(false);
                         }}
                       >
-                        ✓ 使用此預報，直接入庫至客戶
+                        使用此預報入庫
                       </Button>
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
-                        className="h-7 text-xs flex-1"
+                        className="grow"
                         onClick={() => setMatchForecastedId(-1)}
                       >
-                        忽略，建立無主包裹
+                        不使用此預報
                       </Button>
-                    </div>
-                  </div>
-                )}
-                {/* 已選擇配對提示 */}
-                {forecastedMatch && matchForecastedId === forecastedMatch.id && (
-                  <div className="mt-2 rounded-lg border border-green-400 bg-green-50 dark:bg-green-950/30 p-2 flex items-center justify-between">
-                    <span className="text-xs text-green-700 dark:text-green-400 font-medium">
-                      ✓ 將配對至【{forecastedMatch.userName ?? forecastedMatch.userEmail}】的預報包裹，入庫後直接歸屬客戶
-                    </span>
-                    <button type="button" className="text-xs text-muted-foreground hover:text-foreground ml-2" onClick={() => setMatchForecastedId(null)}>取消</button>
-                  </div>
-                )}
-                {/* 已忽略預報提示 */}
-                {forecastedMatch && matchForecastedId === -1 && (
-                  <p className="text-xs text-muted-foreground mt-1">已忽略預報配對，將建立新的無主包裹</p>
+                    </div>}
+                    {matchForecastedId === forecastedMatch.id && <div className="space-y-2"><p className="text-sm text-green-700">將使用原預報 #{forecastedMatch.id} 配對入庫，保留商品照片，不另建同物流包裹。</p><Button type="button" variant="outline" onClick={invalidateForecast}>取消配對</Button></div>}
+                    {matchForecastedId === -1 && <p role="alert" className="text-sm text-destructive">已選擇不使用原預報；不可另建同物流包裹。請重新查詢並核對會員與物流，或取消入庫。</p>}
+                  </section>
                 )}
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
+              <div>
                 <Label>商品名稱 <span className="text-destructive">*</span></Label>
                 <Input placeholder="輸入商品名稱" value={createForm.productName} onChange={(e) => setCreateForm(f => ({ ...f, productName: e.target.value }))} />
               </div>
@@ -738,35 +844,37 @@ export function AdminPackagesContent() {
 
           {/* ─── 分箱規格（主要填寫區） ─── */}
           <div className="mt-4 rounded-lg border-2 border-primary/20 bg-primary/5 p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Box className="h-4 w-4 text-primary" />
                 <p className="text-sm font-semibold text-primary">分箱規格</p>
-                <span className="text-xs text-muted-foreground">（共 {createBoxes.length} 箱）</span>
+                <span className="text-sm text-muted-foreground">{createBoxes.length} 種規格，共新增 {createBoxCount} 箱（上限 200 箱）</span>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs"
+                disabled={createBoxes.length >= 200}
                 onClick={() => setCreateBoxes(b => [...b, emptyBox(createForm.billingCategory || "general")])}
               >
                 <Plus className="h-3 w-3 mr-1" />
-                新增第 {createBoxes.length + 1} 箱
+                新增一種規格
               </Button>
             </div>
+            {createBoxesError && <p role="alert" className="text-sm text-destructive">{createBoxesError}</p>}
             {/* 全域計費類別選擇器：設定後所有新增分箱預設繼承此類別 */}
-            <div className="flex items-center gap-2 bg-background rounded-md border border-border px-3 py-2">
-              <span className="text-xs text-muted-foreground whitespace-nowrap">預設計費類別：</span>
+            <div className="flex flex-wrap items-center gap-2 bg-background rounded-md border border-border px-3 py-2">
+              <span className="text-sm text-muted-foreground">預設計費類別：</span>
               <Select
                 value={createForm.billingCategory || "general"}
+                disabled={createBusy || createUncertain}
                 onValueChange={(v) => {
                   setCreateForm(f => ({ ...f, billingCategory: v }));
                   // 同步更新所有尚未個別修改的分箱類別
                   setCreateBoxes(b => b.map(bx => ({ ...bx, type: v })));
                 }}
               >
-                <SelectTrigger className="h-7 text-xs flex-1">
+                <SelectTrigger className="min-w-0 w-full min-h-11 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -775,12 +883,12 @@ export function AdminPackagesContent() {
                   ))}
                 </SelectContent>
               </Select>
-              <span className="text-xs text-muted-foreground whitespace-nowrap">（套用至所有分箱）</span>
+              <span className="text-sm text-muted-foreground">（套用至所有分箱）</span>
             </div>
             {createBoxes.map((box, idx) => (
               <div key={idx} className="bg-background rounded-md border border-border p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-muted-foreground">第 {idx + 1} 箱</span>
+                  <span className="text-sm font-medium text-muted-foreground">規格 {idx + 1}</span>
                   {createBoxes.length > 1 && (
                     <Button
                       type="button"
@@ -793,7 +901,7 @@ export function AdminPackagesContent() {
                     </Button>
                   )}
                 </div>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                   <div>
                     <Label className="text-xs text-muted-foreground">長 (cm)</Label>
                     <Input
@@ -819,7 +927,7 @@ export function AdminPackagesContent() {
                     />
                   </div>
                   <div>
-                    <Label className="text-xs text-muted-foreground">重量 (kg)</Label>
+                    <Label className="text-sm text-muted-foreground">每箱重量 (kg)</Label>
                     <Input
                       type="number" min="0" step="0.01" placeholder="kg"
                       value={box.weight}
@@ -831,9 +939,10 @@ export function AdminPackagesContent() {
                   <Label className="text-xs text-muted-foreground">類別</Label>
                   <Select
                     value={box.type || "general"}
+                    disabled={createBusy || createUncertain}
                     onValueChange={(v) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, type: v } : bx))}
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger className="min-w-0 w-full min-h-11 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -844,27 +953,29 @@ export function AdminPackagesContent() {
                   </Select>
                 </div>
                 <div className="col-span-4">
-                  <Label className="text-xs text-muted-foreground">此規格數量（筆）
-                    <span className="ml-1 text-primary font-medium">→ 送出時自動建立 {parseInt(box.qty) > 1 ? parseInt(box.qty) : 1} 筆相同規格分箱</span>
+                  <Label className="text-sm text-muted-foreground">相同尺寸分箱數量（箱）
+                    <span className="ml-1 text-primary font-medium">{intakeInteger(box.qty) ? `送出時建立 ${Number(box.qty)} 箱，每箱使用上述重量（不是總重量）` : "請輸入 1–200 整數"}</span>
                   </Label>
-                  <div className="flex items-center gap-2 mt-1">
+                  <div className="flex flex-wrap items-center gap-2 mt-1">
                     <button
                       type="button"
-                      onClick={() => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: String(Math.max(1, (parseInt(bx.qty) || 1) - 1)) } : bx))}
+                      aria-label={`規格 ${idx + 1} 減少箱數`}
+                      onClick={() => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: String(Math.max(1, (intakeInteger(bx.qty) ? Number(bx.qty) : 1) - 1)) } : bx))}
                       className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
                     >-</button>
                     <Input
-                      type="number" min="1" max="500"
+                      type="number" min="1" max="200" step="1" aria-label={`規格 ${idx + 1} 箱數`}
                       value={box.qty}
                       onChange={(e) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: e.target.value } : bx))}
                       className="h-7 text-sm text-center w-16"
                     />
                     <button
                       type="button"
-                      onClick={() => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: String(Math.min(500, (parseInt(bx.qty) || 1) + 1)) } : bx))}
+                      aria-label={`規格 ${idx + 1} 增加箱數`}
+                      onClick={() => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, qty: String(Math.min(200, (intakeInteger(bx.qty) ? Number(bx.qty) : 1) + 1)) } : bx))}
                       className="w-7 h-7 rounded border flex items-center justify-center text-sm hover:bg-muted font-bold"
                     >+</button>
-                    <span className="text-xs text-muted-foreground">筆（最多 500）</span>
+                    <span className="text-sm text-muted-foreground">箱（合計最多 200）</span>
                   </div>
                 </div>
               </div>
@@ -876,46 +987,15 @@ export function AdminPackagesContent() {
             <Label className="text-sm font-medium">入庫照片 <span className="text-xs text-muted-foreground font-normal">（選填）</span></Label>
             <ImageUpload value={createWarehouseImages} onChange={setCreateWarehouseImages} maxFiles={5} />
           </div>
+          </fieldset>
 
           <DialogFooter className="mt-4">
-            <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
+            <Button variant="outline" disabled={createBusy} onClick={() => changeCreateOpen(false)}>取消</Button>
             <Button
-              onClick={() => {
-                if (!createForm.userId || !memberNoResult) {
-                  toast.error("請輸入有效的會員編號");
-                  return;
-                }
-                if (!createForm.trackingNumber || !createForm.productName) {
-                  toast.error("請填寫必填欄位");
-                  return;
-                }
-                try { createMutation.mutate(warehousePayload({
-                  userId: parseInt(createForm.userId),
-                  trackingNumber: createForm.trackingNumber,
-                  productName: createForm.productName,
-                  quantity: parseInt(createForm.quantity) || 1,
-                  note: createForm.note || undefined,
-                  status: "RECEIVED",
-                  warehouseImages: createWarehouseImages.length > 0 ? createWarehouseImages : undefined,
-                  matchForecastedId: (matchForecastedId !== null && matchForecastedId > 0) ? matchForecastedId : undefined,
-                  boxes: createBoxes
-                    .filter(b => b.length || b.width || b.height || b.weight)
-                    .flatMap(b => {
-                      const count = Math.max(1, Math.min(500, parseInt(b.qty) || 1));
-                      return Array.from({ length: count }, () => ({
-                        length: b.length ? parseFloat(b.length) : undefined,
-                        width: b.width ? parseFloat(b.width) : undefined,
-                        height: b.height ? parseFloat(b.height) : undefined,
-                        weight: b.weight ? parseFloat(b.weight) : undefined,
-                        type: b.type || "general",
-                      }));
-                    }),
-                }, forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)); }
-                catch (failure) { toast.error(failure instanceof Error ? failure.message : "請確認實際作業倉庫"); }
-              }}
-              disabled={createMutation.isPending || !!warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}
+              onClick={submitIntake}
+              disabled={createBusy || createUncertain || forecastedLoading || !!forecastedError || !sameContext(forecastContext.current, contextNow()) || (!!forecastedMatch && matchForecastedId !== forecastedMatch.id) || !!createBoxesError || !!warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}
             >
-              {createMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
+              {createBusy && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
               <Package className="h-4 w-4 mr-1" />
               入庫
             </Button>
@@ -1246,20 +1326,22 @@ export function AdminPackagesContent() {
       </Dialog>
 
       {/* ─── Box Management Dialog ─── */}
-      <Dialog open={!!boxPkg} onOpenChange={(o) => { if (!o) setBoxPkg(null); }}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+      <Dialog open={!!boxPkg} onOpenChange={(o) => { if (!o && !boxBusy) setBoxPkg(null); }}>
+        <DialogContent aria-describedby={undefined} showCloseButton={!boxBusy} className="w-[calc(100%-2rem)] sm:max-w-2xl max-h-[80vh] overflow-y-auto min-w-0 [overflow-wrap:anywhere]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex flex-wrap items-center gap-2">
               <Box className="h-5 w-5" />
               分箱管理 - {boxPkg?.trackingNumber}
             </DialogTitle>
           </DialogHeader>
           {boxPkg && (
             <BoxManagement
+              key={boxPkg.id}
               packageId={boxPkg.id}
               billingCategory={boxPkg.billingCategory || "general"}
               status={boxPkg.status}
               claimReviewStatus={boxPkg.claimReviewStatus}
+              onBusyChange={setBoxBusy}
               onUpdate={() => { void listRead.reload(); void utils.admin.packages.list.invalidate(); }}
             />
           )}
@@ -1270,27 +1352,32 @@ export function AdminPackagesContent() {
 }
 
 // ─── Box Management Component (self-managed state) ───
+export { BoxManagement };
 function BoxManagement({
   packageId,
   billingCategory,
   status,
   claimReviewStatus,
   onUpdate,
+  onBusyChange,
 }: {
   packageId: number;
   billingCategory?: string;
   status?: string;
   claimReviewStatus?: string | null;
   onUpdate: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
-  const { data: boxes, isLoading } = trpc.packageBoxes.list.useQuery({ packageId });
-  const { data: summary } = trpc.packageBoxes.summary.useQuery({ packageId });
+  const boxesRead = trpc.packageBoxes.list.useQuery({ packageId }, { retry: false, refetchOnWindowFocus: false });
+  const summaryRead = trpc.packageBoxes.summary.useQuery({ packageId }, { retry: false, refetchOnWindowFocus: false });
+  const { data: boxes, isLoading } = boxesRead;
+  const { data: summary } = summaryRead;
 
   const observedStatus = summary?.packageStatus ?? status;
   const observedReview = summary?.claimReviewStatus ?? claimReviewStatus;
-  const pendingReview = !observedStatus || ["PENDING_INFO", "PENDING_REVIEW"].includes(observedStatus) || ["pending_info", "pending_review", "rejected"].includes(observedReview ?? "");
+  const pendingReview = !observedStatus || !summary?.billingCategory || summary.billingCategory === "pending_review" || ["PENDING_INFO", "PENDING_REVIEW"].includes(observedStatus) || ["pending_info", "pending_review", "rejected"].includes(observedReview ?? "");
   const nextBoxNumber = Math.max(0, ...(boxes ?? []).map(box => box.boxNumber)) + 1;
   // Dynamic category map from DB (synced with AdminRates)
   const { data: calcConfig } = trpc.calculator.config.useQuery();
@@ -1311,57 +1398,91 @@ function BoxManagement({
   const [newBoxImages, setNewBoxImages] = useState<string[]>([]);
   const [editingBoxId, setEditingBoxId] = useState<number | null>(null);
   const [editBox, setEditBox] = useState<BoxFormState>(emptyBoxForm);
+  const [quantity, setQuantity] = useState("1");
+  const [busy, setBusy] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
+  const [operationMessage, setOperationMessage] = useState("");
+  const flight = useRef(false);
+  const subject = useRef(packageId); subject.current = packageId;
+  const generation = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true; ++generation.current;
+    setShowAddBox(false); setEditingBoxId(null); setQuantity("1"); setNewBox(emptyBoxForm); setNewBoxImages([]);
+    setBusy(false); setReadOnly(false); setOperationMessage("");
+    return () => { alive.current = false; ++generation.current; };
+  }, [packageId]);
+  const current = (id: number, ticket: number) => alive.current && waCurrent() && subject.current === id && generation.current === ticket;
+  const existingCount = summary?.totalBoxes ?? boxes?.length ?? 0;
+  const remaining = Math.max(0, 200 - existingCount);
+  const revision = summary?.claimInfoRevision;
+  const readsReady = !!boxes && !!summary && !boxesRead.error && !summaryRead.error && !boxesRead.isFetching && !summaryRead.isFetching && Number.isSafeInteger(revision) && Number(revision) >= 0 && existingCount === boxes.length;
+  const newBoxError = !intakeInteger(quantity, remaining) ? `新增箱數需為 1–${remaining} 的整數，不可留空或輸入小數。` : intakeMeasurementsError(newBox);
+  const controlsDisabled = busy || readOnly || !readsReady;
 
-  const invalidateAll = () => {
-    utils.packageBoxes.list.invalidate();
-    void utils.packageBoxes.summary.invalidate();
-    void utils.admin.packages.getById.invalidate({ id: packageId });
-    void utils.admin.packages.claimQueue.invalidate();
-    onUpdate();
+  const readLatest = async () => {
+    if (flight.current || !waCurrent()) return;
+    const id = packageId, ticket = generation.current;
+    flight.current = true; setBusy(true); onBusyChange?.(true);
+    try {
+      const results = await Promise.all([boxesRead.refetch(), summaryRead.refetch()]);
+      if (!current(id, ticket)) return;
+      if (results.some(result => result.error)) throw new Error("READ_FAILED");
+      setOperationMessage(readOnly ? "已唯讀重新讀取；請核對最新箱號與箱數。原操作結果不可由箱數推定，請確認後關閉並重新開啟，不要盲目重送。" : "已重新讀取最新分箱資料。");
+    } catch { if (current(id, ticket)) setOperationMessage("重新讀取失敗；請稍後唯讀重查，勿重送操作。"); }
+    finally { flight.current = false; if (current(id, ticket)) { setBusy(false); onBusyChange?.(false); } }
   };
 
-  const createMutation = trpc.packageBoxes.create.useMutation({
-    onSuccess: () => { if (!waCurrent()) return;
-      toast.success("分箱已新增");
-      setShowAddBox(false);
-      setNewBox(emptyBoxForm);
-      setNewBoxImages([]);
-      invalidateAll();
-    },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
-  });
-
-  const updateMutation = trpc.packageBoxes.update.useMutation({
-    onSuccess: () => { if (!waCurrent()) return;
-      toast.success("分箱已更新");
-      setEditingBoxId(null);
-      invalidateAll();
-    },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
-  });
-
-  const deleteMutation = trpc.packageBoxes.delete.useMutation({
-    onSuccess: () => { if (!waCurrent()) return;
-      toast.success("分箱已刪除");
-      invalidateAll();
-    },
-    onError: (e) => { if (waCurrent()) toast.error(safeOperationError(e)); },
-  });
+  const createMutation = trpc.packageBoxes.create.useMutation({ retry: false });
+  const updateMutation = trpc.packageBoxes.update.useMutation({ retry: false });
+  const deleteMutation = trpc.packageBoxes.delete.useMutation({ retry: false });
+  const runBoxOperation = async (write: () => Promise<unknown>, success: string) => {
+    if (flight.current || controlsDisabled || !waCurrent()) return;
+    const id = packageId, ticket = generation.current;
+    flight.current = true; setBusy(true); onBusyChange?.(true); setOperationMessage("");
+    let saved = false;
+    try {
+      await write(); saved = true;
+      if (!current(id, ticket)) return;
+      setShowAddBox(false); setEditingBoxId(null); setNewBox(emptyBoxForm); setNewBoxImages([]); setQuantity("1");
+      await Promise.all([utils.packageBoxes.list.invalidate({ packageId: id }), utils.packageBoxes.summary.invalidate({ packageId: id }), utils.admin.packages.getById.invalidate({ id }), utils.admin.packages.claimQueue.invalidate()]);
+      if (!current(id, ticket)) return;
+      const latest = await Promise.all([boxesRead.refetch(), summaryRead.refetch()]);
+      if (!current(id, ticket)) return;
+      if (latest.some(result => result.error)) throw new Error("READ_FAILED_AFTER_SAVE");
+      toast.success(success); onUpdate();
+    } catch (failure) {
+      if (!current(id, ticket)) return;
+      setReadOnly(true);
+      setOperationMessage(saved ? "操作已保存，但最新分箱資料未讀取成功；請唯讀重新讀取，勿重送。" : intakeFailureCode(failure) === "CONFLICT" ? "分箱資料已被其他作業更新；此表單已鎖定。請唯讀重新讀取、核對箱數後再開啟，勿盲目重送。" : `分箱操作結果尚未確認或未完成：${safeOperationError(failure)} 請唯讀重新讀取、核對原操作，勿重送。`);
+    } finally {
+      flight.current = false;
+      if (current(id, ticket)) { setBusy(false); onBusyChange?.(false); }
+    }
+  };
 
   const handleAddBox = () => {
-    createMutation.mutate({
+    if (newBoxError || controlsDisabled || flight.current) return;
+    const payload = {
       packageId,
-      length: newBox.length ? parseFloat(newBox.length) : undefined,
-      width: newBox.width ? parseFloat(newBox.width) : undefined,
-      height: newBox.height ? parseFloat(newBox.height) : undefined,
-      weight: newBox.weight ? parseFloat(newBox.weight) : undefined,
+      quantity: Number(quantity), expectedRevision: revision!,
+      length: newBox.length.trim() ? Number(newBox.length) : undefined,
+      width: newBox.width.trim() ? Number(newBox.width) : undefined,
+      height: newBox.height.trim() ? Number(newBox.height) : undefined,
+      weight: Number(newBox.weight),
       type: pendingReview ? "pending_review" : (newBox.type || "general"),
       remark: newBox.remark || undefined,
-      warehouseImages: newBoxImages.length > 0 ? newBoxImages : undefined,
-    });
+      warehouseImages: newBoxImages.length > 0 ? [...newBoxImages] : undefined,
+    };
+    void runBoxOperation(async () => {
+      const result = await createMutation.mutateAsync(payload);
+      if (!result || !Number.isSafeInteger(result.id) || result.id <= 0) throw new Error("BOX_RESULT_UNCONFIRMED");
+      return result;
+    }, `已新增 ${payload.quantity} 箱相同尺寸分箱`);
   };
 
   const handleStartEdit = (box: any) => {
+    if (controlsDisabled || flight.current) return;
     setEditingBoxId(box.id);
     setShowAddBox(false);
     setEditBox({
@@ -1375,7 +1496,10 @@ function BoxManagement({
   };
 
   const handleSaveEdit = (boxId: number) => {
-    updateMutation.mutate({
+    if (controlsDisabled || flight.current) return;
+    const invalid = intakeMeasurementsError(editBox, false);
+    if (invalid) { setOperationMessage(invalid); return; }
+    const payload = {
       id: boxId,
       packageId,
       length: editBox.length ? parseFloat(editBox.length) : null,
@@ -1384,13 +1508,20 @@ function BoxManagement({
       weight: editBox.weight ? parseFloat(editBox.weight) : null,
       type: pendingReview ? "pending_review" : (editBox.type || "general"),
       remark: editBox.remark || undefined,
-    });
+    };
+    void runBoxOperation(async () => {
+      const result = await updateMutation.mutateAsync(payload);
+      if (!result?.success) throw new Error("BOX_RESULT_UNCONFIRMED");
+      return result;
+    }, "分箱已更新");
   };
 
   if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
 
   return (
-    <div className="min-w-0 space-y-4 break-words [&_input]:min-w-0 [&_button]:max-w-full">
+    <div className="min-w-0 space-y-4 break-words [overflow-wrap:anywhere] [&_input]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-11 [&_button]:py-2">
+      {operationMessage && <p role="alert" className="rounded-lg border p-3 text-sm leading-6">{operationMessage}</p>}
+      {(!readsReady || readOnly) && <div className="space-y-2"><p className="text-sm">分箱與版本資料未確認，或本次結果待核對；目前不可修改。</p><Button variant="outline" disabled={busy} onClick={readLatest}>唯讀重新讀取分箱</Button></div>}
       {pendingReview && <p role="status" className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">待審核計費：可以新增或修改分箱尺寸、重量與備註；計費類別由管理員審核後確認。</p>}
       {summary && (summary.totalBoxes > 0) && (
         <Card className="bg-muted/50">
@@ -1421,12 +1552,13 @@ function BoxManagement({
                 {editingBoxId === box.id ? (
                   // ─── Inline Edit Form ───
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                       <p className="font-medium text-sm">編輯分箱 #{box.boxNumber}</p>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setEditingBoxId(null)}>
+                      <Button variant="ghost" size="icon" className="h-6 w-6" disabled={busy} onClick={() => setEditingBoxId(null)}>
                         <X className="h-3.5 w-3.5" />
                       </Button>
                     </div>
+                    <fieldset disabled={controlsDisabled} className="min-w-0 space-y-3">
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                       <div>
                         <Label className="text-xs">長 (cm)</Label>
@@ -1443,15 +1575,15 @@ function BoxManagement({
                     </div>
                     <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
                       <div>
-                        <Label className="text-xs">重量 (kg)</Label>
+                        <Label className="text-sm">每箱重量 (kg)</Label>
                         <Input type="number" placeholder="重量" value={editBox.weight} onChange={(e) => setEditBox((p) => ({ ...p, weight: e.target.value }))} />
                       </div>
                       <div>
                         <Label className="text-xs">計價類別</Label>
-                        <Select disabled={pendingReview} value={pendingReview ? "pending_review" : (editBox.type || "general")} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
+                        <Select disabled={pendingReview || editBox.type === "pending_review" || controlsDisabled} value={pendingReview ? "pending_review" : (editBox.type || "general")} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
                           <SelectTrigger className="min-w-0 w-full min-h-9 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {pendingReview && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
+                            {(pendingReview || editBox.type === "pending_review") && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
                             {Object.entries(CATEGORY_MAP).map(([key, label]) => (
                               <SelectItem key={key} value={key}>{label}</SelectItem>
                             ))}
@@ -1463,10 +1595,12 @@ function BoxManagement({
                         <Input placeholder="選填" value={editBox.remark} onChange={(e) => setEditBox((p) => ({ ...p, remark: e.target.value }))} />
                       </div>
                     </div>
-                    <div className="flex gap-2 justify-end">
-                      <Button variant="outline" size="sm" onClick={() => setEditingBoxId(null)}>取消</Button>
-                      <Button size="sm" onClick={() => handleSaveEdit(box.id)} disabled={updateMutation.isPending}>
-                        {updateMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+                    </fieldset>
+                    {!!intakeMeasurementsError(editBox, false) && <p role="alert" className="text-sm text-destructive">{intakeMeasurementsError(editBox, false)}</p>}
+                    <div className="flex flex-wrap gap-2 justify-end">
+                      <Button variant="outline" size="sm" disabled={busy} onClick={() => setEditingBoxId(null)}>取消</Button>
+                      <Button size="sm" onClick={() => handleSaveEdit(box.id)} disabled={controlsDisabled || !!intakeMeasurementsError(editBox, false)}>
+                        {busy && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
                         儲存
                       </Button>
                     </div>
@@ -1502,15 +1636,23 @@ function BoxManagement({
                         <Button
                           variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-foreground"
                           aria-label={`編輯分箱 #${box.boxNumber}`}
+                          disabled={controlsDisabled}
                           onClick={() => handleStartEdit(box)}
                         >
                           <Edit className="h-3.5 w-3.5" />
                         </Button>
                         <Button
                           variant="ghost" size="icon" className="h-7 w-7 text-destructive"
+                          aria-label={`刪除分箱 #${box.boxNumber}`}
+                          disabled={controlsDisabled}
                           onClick={() => {
-                            if (confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
-                              deleteMutation.mutate({ id: box.id, packageId });
+                            if (!controlsDisabled && !flight.current && confirm(`確定刪除分箱 #${box.boxNumber}？`)) {
+                              const payload = { id: box.id, packageId };
+                              void runBoxOperation(async () => {
+                                const result = await deleteMutation.mutateAsync(payload);
+                                if (!result?.success) throw new Error("BOX_RESULT_UNCONFIRMED");
+                                return result;
+                              }, "分箱已刪除");
                             }
                           }}
                         >
@@ -1535,7 +1677,14 @@ function BoxManagement({
       {showAddBox ? (
         <Card className="border-dashed border-2">
           <CardContent className="p-4 space-y-3">
-            <p className="font-medium text-sm">新增分箱 #{nextBoxNumber}</p>
+            <p className="font-medium text-sm">批量新增相同尺寸分箱</p>
+            <fieldset disabled={controlsDisabled} className="min-w-0 space-y-3">
+            <div>
+              <Label htmlFor={`box-quantity-${packageId}`}>新增箱數（整數，最多剩餘 {remaining} 箱）</Label>
+              <Input id={`box-quantity-${packageId}`} aria-label="相同尺寸新增箱數" type="number" min="1" max={remaining} step="1" value={quantity} onChange={e => setQuantity(e.target.value)} />
+            </div>
+            <p role="status" className="text-sm leading-6">{intakeInteger(quantity, remaining) ? `一次送出新增 ${Number(quantity)} 箱；預計新增箱號 #${nextBoxNumber}–#${nextBoxNumber + Number(quantity) - 1}；總箱數 ${existingCount} → ${existingCount + Number(quantity)}（上限 200）。每箱皆為獨立分箱，使用相同尺寸及每箱重量。` : `請輸入有效整數箱數；目前 ${existingCount} 箱，上限 200 箱。`}</p>
+            {newBoxError && <p role="alert" className="text-sm text-destructive">{newBoxError}</p>}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
               <div>
                 <Label className="text-xs">長 (cm)</Label>
@@ -1552,12 +1701,12 @@ function BoxManagement({
             </div>
             <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
               <div>
-                <Label className="text-xs">重量 (kg)</Label>
+                <Label className="text-sm">每箱重量 (kg)，不是總重量</Label>
                 <Input type="number" placeholder="重量" value={newBox.weight} onChange={(e) => setNewBox((p) => ({ ...p, weight: e.target.value }))} />
               </div>
               <div>
                 <Label className="text-xs">計價類別</Label>
-                <Select disabled={pendingReview} value={pendingReview ? "pending_review" : (newBox.type || "general")} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
+                <Select disabled={pendingReview || controlsDisabled} value={pendingReview ? "pending_review" : (newBox.type || "general")} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
                   <SelectTrigger className="min-w-0 w-full min-h-9 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {pendingReview && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
@@ -1579,17 +1728,18 @@ function BoxManagement({
                 <ImageUpload value={newBoxImages} onChange={setNewBoxImages} maxFiles={8} label="上傳入庫照片" />
               </div>
             </div>
-            <div className="flex gap-2 justify-end">
-              <Button variant="outline" size="sm" onClick={() => { setShowAddBox(false); setNewBoxImages([]); setNewBox(emptyBoxForm); }}>取消</Button>
-              <Button size="sm" onClick={handleAddBox} disabled={createMutation.isPending}>
-                {createMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
+            </fieldset>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <Button variant="outline" size="sm" disabled={busy} onClick={() => { setShowAddBox(false); setNewBoxImages([]); setNewBox(emptyBoxForm); setQuantity("1"); }}>取消</Button>
+              <Button size="sm" onClick={handleAddBox} disabled={controlsDisabled || !!newBoxError}>
+                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
                 新增
               </Button>
             </div>
           </CardContent>
         </Card>
       ) : (
-        <Button variant="outline" className="w-full border-dashed" onClick={() => { setShowAddBox(true); setEditingBoxId(null); }}>
+        <Button variant="outline" className="w-full border-dashed" disabled={controlsDisabled || remaining === 0} onClick={() => { if (flight.current) return; setShowAddBox(true); setEditingBoxId(null); setQuantity("1"); setNewBox(emptyBoxForm); }}>
           <Plus className="h-4 w-4 mr-1" />新增分箱
         </Button>
       )}

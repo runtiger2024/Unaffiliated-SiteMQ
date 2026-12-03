@@ -8,6 +8,8 @@ import {
   users,
 } from "../../drizzle/schema";
 import { getDb } from "./core";
+import { TRPCError } from "@trpc/server";
+import { AmbiguousTrackingMatchError, selectTrackingCandidate } from "../../shared/trackingMatch";
 
 // ─── Packages ───
 export async function createPackage(data: InsertPackage) {
@@ -176,9 +178,9 @@ export async function claimPackage(packageId: number, userId: number) {
  * 查詢客戶已預報但尚未入庫的包裹（status=PENDING），用於入庫時自動配對
  * 回傳包裹資訊 + 用戶資訊（姓名、會員編號）
  */
-export async function findForecastedByTrackingNumber(trackingNumber: string) {
-  const db = await getDb();
-  if (!db) return null;
+export async function findForecastedByTrackingNumber(trackingNumber: string, transaction?: Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select">) {
+  const db = transaction ?? await getDb();
+  if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "暫時無法查詢預報包裹，請稍後重試" });
   const rows = await db
     .select({
       id: packages.id,
@@ -192,21 +194,23 @@ export async function findForecastedByTrackingNumber(trackingNumber: string) {
       productImages: packages.productImages,
       status: packages.status,
       userId: packages.userId,
+      warehouseId: packages.warehouseId,
       createdAt: packages.createdAt,
+      updatedAt: packages.updatedAt,
       userName: users.name,
       userEmail: users.email,
       memberNo: users.memberNo,
     })
     .from(packages)
     .leftJoin(users, eq(packages.userId, users.id))
-    .where(
-      and(
-        eq(packages.trackingNumber, trackingNumber.trim()),
-        eq(packages.status, "PENDING")
-      )
-    )
-    .limit(1);
-  return rows[0] ?? null;
+    .where(eq(packages.status, "PENDING"));
+  // No contains/digit extraction or LIMIT 1: canonical comparison must see all
+  // eligible candidates before deciding, including different owners/warehouses.
+  try { return selectTrackingCandidate(rows, trackingNumber); }
+  catch (error) {
+    if (error instanceof AmbiguousTrackingMatchError) throw new TRPCError({ code: "CONFLICT", message: error.message });
+    throw error;
+  }
 }
 
 export async function countNewForecastPackages() {

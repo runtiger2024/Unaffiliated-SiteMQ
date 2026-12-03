@@ -19,7 +19,10 @@ describe("AdminPackages - direct intake RECEIVED status", () => {
       "utf-8"
     );
     expect(content).toContain("const createMutation = trpc.admin.packages.create.useMutation(");
-    expect(content).toContain("createMutation.mutate({");
+    expect(content).toContain("await createMutation.mutateAsync(payload)");
+    const intakeSubmit = content.slice(content.indexOf("const submitIntake = async () =>"), content.indexOf("const searchUserForAssign = async"));
+    expect(intakeSubmit.length).toBeGreaterThan(0);
+    expect(intakeSubmit.match(/createMutation\.mutateAsync\(payload\)/g)).toHaveLength(1);
   });
 
   it("should submit RECEIVED status directly with the create request", () => {
@@ -35,8 +38,10 @@ describe("AdminPackages - direct intake RECEIVED status", () => {
       path.resolve(__dirname, "../client/src/pages/admin/AdminPackages.tsx"),
       "utf-8"
     );
-    expect(content).toContain("請輸入有效的會員編號");
-    expect(content).toContain("請填寫必填欄位");
+    expect(content).toContain("Number(createForm.userId) !== memberNoResult.id");
+    expect(content).toContain("matched.userId !== memberNoResult.id");
+    expect(content).toContain("請確認有效的會員編號及預報原會員。");
+    expect(content).toContain("請填寫物流、商品名稱與正整數商品數量。");
   });
 
   it("should show a success message after creating or forecast-matching the package", () => {
@@ -45,7 +50,8 @@ describe("AdminPackages - direct intake RECEIVED status", () => {
       "utf-8"
     );
     expect(content).toContain("包裹已新增");
-    expect(content).toContain("包裹已配對入庫");
+    expect(content).toContain("已配對入庫，商品照片保留於原包裹。");
+    expect(content).toContain("result.id !== matched.id");
   });
 });
 

@@ -214,7 +214,8 @@ describe("packageBoxes.create with type", () => {
     const result = await createCaller(adminUser).packageBoxes.create({ packageId: 50, boxNumber: 1, length: 100, width: 50, height: 50, weight: 10, type: "special_a" });
     expect(result.id).toBe(1);
     // Original createPackageBox(type) -> actual tx insert, retains package ID and measurements.
-    expect(tableWrites(packageBoxes)[0].values).toMatchObject({ packageId: 50, type: "special_a", length: 100, width: 50, height: 50, weight: 10, cbm: 0.25 });
+    expect(tableWrites(packageBoxes)[0].values).toHaveLength(1);
+    expect(tableWrites(packageBoxes)[0].values[0]).toMatchObject({ packageId: 50, type: "special_a", length: 100, width: 50, height: 50, weight: 10, cbm: 0.25 });
     expect(stored(packages)[0].status).toBe("RECEIVED");
     const count = writes.length;
     await expect(createCaller().packageBoxes.create({ packageId: 50, type: "special_a" })).rejects.toMatchObject({ code: "FORBIDDEN" }); expect(writes).toHaveLength(count);
@@ -222,7 +223,8 @@ describe("packageBoxes.create with type", () => {
   it("should default type to general when not specified", async () => {
     loadParcel(pricedLegacyParcel(51)); nextBoxId = 2;
     const result = await createCaller(adminUser).packageBoxes.create({ packageId: 51, boxNumber: 1, length: 50, width: 30, height: 30, weight: 5 });
-    expect(result.id).toBe(2); expect(tableWrites(packageBoxes)[0].values).toMatchObject({ packageId: 51, type: "general" });
+    expect(result.id).toBe(2); expect(tableWrites(packageBoxes)[0].values).toHaveLength(1);
+    expect(tableWrites(packageBoxes)[0].values[0]).toMatchObject({ packageId: 51, type: "general" });
   });
 });
 describe("packageBoxes.update with type", () => {

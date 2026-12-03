@@ -35,7 +35,7 @@ describe('1130 real admin caller unchanged guard and controlled claim delegation
     const input = method === 'create' ? { packageId: 1491, boxNumber: 1, weight: null } : method === 'update' ? { id: 123, packageId: 1491, length: null, width: null, height: null, weight: null } : { id: 123, packageId: 1491 };
     const service = { create: io.measureCreate, update: io.measureUpdate, delete: io.measureDelete }[method];
     expect(await (caller().boxes[method] as any)(input)).toEqual(method === 'create' ? { success: true, id: 123 } : { success: true });
-    expect(service).toHaveBeenCalledOnce(); expect(service).toHaveBeenCalledWith(input, { id: 11, role: 'admin', email: null }); noUnlockedBoxCrud();
+    expect(service).toHaveBeenCalledOnce(); expect(service).toHaveBeenCalledWith(method === 'create' ? { ...input, quantity: 1 } : input, { id: 11, role: 'admin', email: null }); noUnlockedBoxCrud();
   });
   it.each(['create', 'update', 'delete'] as const)('legacy boxes %s retains the original adminProcedure rejection before service delegation', async method => {
     const input = method === 'create' ? { packageId: 1491 } : { id: 123, packageId: 1491 };

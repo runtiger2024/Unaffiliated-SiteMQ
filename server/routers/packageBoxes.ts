@@ -5,7 +5,7 @@ import { listPackageBoxes, getPackageBoxesSummary, getPackageById, getUserAdminR
 import { ENV } from '../_core/env';
 import {
   boxMeasurementCreateInput, boxMeasurementUpdateInput, boxMeasurementDeleteInput,
-  createBoxMeasurement, updateBoxMeasurement, deleteBoxMeasurement,
+  createBoxMeasurements, updateBoxMeasurement, deleteBoxMeasurement,
 } from '../services/pkg-box-1130-measurements';
 export { assertBoxBelongsToPackage } from '../services/pkg-box-1130-measurements';
 
@@ -29,7 +29,7 @@ export const packageBoxesRouter = router({
   // Main packageBoxes paths are not registered in generic adminProcedure's module map.
   // Authentication here plus transaction-time actor/packages-or-scan + warehouse scope
   // in the dedicated service preserves full admins and authorized warehouse operators.
-  create: protectedProcedure.input(boxMeasurementCreateInput).mutation(async ({ ctx, input }) => ({ id: await createBoxMeasurement(input, ctx.user) })),
+  create: protectedProcedure.input(boxMeasurementCreateInput).mutation(async ({ ctx, input }) => createBoxMeasurements(input, ctx.user)),
   update: protectedProcedure.input(boxMeasurementUpdateInput).mutation(async ({ ctx, input }) => {
     await updateBoxMeasurement(input, ctx.user);
     return { success: true };

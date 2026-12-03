@@ -22,7 +22,6 @@ import {
   listAllPackages,
   getPackageById,
   getPackagesByIds,
-  createPackageBox,
   listPackageBoxes,
   updatePackageBox,
   listPendingReviewPackages,
@@ -35,7 +34,8 @@ import {
 import { findForecastedByTrackingNumber } from "../../db/packages";
 import { logger } from "../../utils/logger";
 import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../../services/billingCategories";
-import { createPackagesWithWarehouse, enrichPackageWarehouseIds, updatePackageAtWarehouse, updatePackagesAtWarehouse } from "../../services/warehouses";
+import { enrichPackageWarehouseIds, updatePackageAtWarehouse, updatePackagesAtWarehouse } from "../../services/warehouses";
+import { adminIntakeInput, createAdminIntake } from "../../services/pkg-intake-1203";
 import { warehouseIdSchema } from "../../../shared/warehouse";
 import { assertSourcePackagePatch, deletePackageSourceSafe, hasPackageSource, updateAdminPackageSourceSafe } from "../../services/packageSourceSafety";
 import {
@@ -104,10 +104,9 @@ export const packagesRouter = router({
     .query(async ({ input }) => {
       const forecasted = await findForecastedByTrackingNumber(input.trackingNumber.trim());
       if (!forecasted) return null;
-      const binding = await getPackageById(forecasted.id);
       return {
         id: forecasted.id,
-        warehouseId: binding?.warehouseId ?? null,
+        warehouseId: forecasted.warehouseId,
         trackingNumber: forecasted.trackingNumber,
         productName: forecasted.productName,
         quantity: forecasted.quantity,
@@ -121,154 +120,14 @@ export const packagesRouter = router({
         userEmail: forecasted.userEmail,
         memberNo: forecasted.memberNo,
         createdAt: forecasted.createdAt,
+        updatedAt: forecasted.updatedAt,
       };
     }),
 
   create: adminProcedure
-    .input(
-      z.object({
-        userId: z.number(),
-        warehouseId: warehouseIdSchema.optional(),
-        trackingNumber: z.string().min(1),
-        productName: z.string().min(1),
-        quantity: z.number().min(1).default(1),
-        note: z.string().optional(),
-        productUrl: z.string().optional(),
-        modelNumber: z.string().optional(),
-        spec: z.string().optional(),
-        status: z.string().transform(normalizePackageStatus).default("RECEIVED"),
-        warehouseImages: z.array(z.string()).optional(),
-        boxLength: z.number().positive().optional(),
-        boxWidth: z.number().positive().optional(),
-        boxHeight: z.number().positive().optional(),
-        boxWeight: z.number().positive().optional(),
-        boxes: z
-          .array(
-            z.object({
-              length: z.number().positive().optional(),
-              width: z.number().positive().optional(),
-              height: z.number().positive().optional(),
-              weight: z.number().positive().optional(),
-              type: z.string().optional(),
-            })
-          )
-          .optional(),
-        /**
-         * matchForecastedId: 若管理員選擇配對已預報包裹，傳入預報包裹的 id
-         * 此時 create 會改為 UPDATE 現有包裹（補充倉庫資訊、設為 RECEIVED）
-         * 而非 INSERT 新包裹，確保客戶預報資訊（商品名稱、圖片等）被保留
-         */
-        matchForecastedId: z.number().optional(),
-      })
-    )
+    .input(adminIntakeInput)
     .mutation(async ({ ctx, input }) => {
-      const { boxLength, boxWidth, boxHeight, boxWeight, boxes, matchForecastedId, ...packageData } = input;
-
-      // ─── 自動配對預報包裹：若管理員選擇配對，UPDATE 現有包裹而非 INSERT ───
-      let id: number;
-      let isMatchedForecast = false;
-
-      if (matchForecastedId) {
-        // 驗證預報包裹確實存在且狀態為 PENDING
-        const forecasted = await getPackageById(matchForecastedId);
-        if (!forecasted) {
-          throw new TRPCError({ code: "NOT_FOUND", message: "找不到對應的預報包裹，請重新確認" });
-        }
-        if (forecasted.status !== "PENDING") {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: `此預報包裹狀態為「${forecasted.status}」，無法配對入庫（僅限待入庫狀態）`,
-          });
-        }
-        if (forecasted.trackingNumber !== input.trackingNumber.trim()) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "物流單號與預報包裹不符，請確認後重試",
-          });
-        }
-        // 更新現有預報包裹：補充倉庫資訊、設為 RECEIVED，保留客戶填寫的商品資訊
-        await updatePackageAtWarehouse(matchForecastedId, input.warehouseId, {
-          status: "RECEIVED",
-          warehouseImages: packageData.warehouseImages ?? [],
-          warehouseRemark: packageData.note,
-          // 若管理員有填寫商品名稱且與預報不同，以管理員為準（管理員確認過實物）
-          ...(!hasPackageSource(forecasted) && packageData.productName && packageData.productName !== forecasted.productName
-            ? { productName: packageData.productName }
-            : {}),
-        }, ctx.user, locked => {
-          if (locked.status !== "PENDING" || locked.trackingNumber !== input.trackingNumber.trim()) throw new TRPCError({ code: "CONFLICT", message: "預報資料已更新，請重新配對" });
-          assertSourcePackagePatch(locked, { userId: input.userId });
-        });
-        id = matchForecastedId;
-        isMatchedForecast = true;
-        logger.info("AdminPackages", `配對預報包裹成功：packageId=${id}, trackingNumber=${input.trackingNumber}`);
-      } else {
-        // ─── 一般入庫：建立新包裹（捕捉 unique constraint 錯誤，回傳友善訊息）───
-        try {
-          [id] = await createPackagesWithWarehouse([{
-            ...packageData,
-            productUrl: normalizeUrl(packageData.productUrl),
-            warehouseImages: packageData.warehouseImages ?? [],
-          }]);
-        } catch (err: any) {
-          if (err instanceof TRPCError) throw err;
-          const msg: string = err?.message ?? "";
-          const code: string = String(err?.code ?? "");
-          // PostgreSQL/TiDB unique violation: error code 23505 或訊息含 duplicate/unique
-          const isDuplicate =
-            code === "23505" ||
-            /duplicate|unique|Duplicate entry/i.test(msg);
-          if (isDuplicate) {
-            throw new TRPCError({
-              code: "CONFLICT",
-              message: `此物流單號「${input.trackingNumber}」已存在，請確認是否重複入庫`,
-            });
-          }
-          logger.error("AdminPackages", "createPackage DB error", err);
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "入庫失敗，請稍後再試或聯繫系統管理員",
-          });
-        }
-      }
-
-      if (boxes && boxes.length > 0) {
-        for (let i = 0; i < boxes.length; i++) {
-          const b = boxes[i];
-          if (b.length || b.width || b.height || b.weight) {
-            await createPackageBox({
-              packageId: id,
-              boxNumber: i + 1,
-              length: b.length ?? null,
-              width: b.width ?? null,
-              height: b.height ?? null,
-              weight: b.weight ?? null,
-              type: b.type ?? "general",
-            } as any);
-          }
-        }
-        // 同步 arrivedBoxesJson：確保分箱資訊立即反映在包裹欄位上，不需管理員再次編輯
-        await syncArrivedBoxesJson(id);
-      } else if (boxLength || boxWidth || boxHeight || boxWeight) {
-        await createPackageBox({
-          packageId: id,
-          boxNumber: 1,
-          length: boxLength ?? null,
-          width: boxWidth ?? null,
-          height: boxHeight ?? null,
-          weight: boxWeight ?? null,
-          type: "general",
-        } as any);
-        // 同步 arrivedBoxesJson
-        await syncArrivedBoxesJson(id);
-      }
-      await createActivityLog({
-        action: "CREATE_PACKAGE",
-        targetId: String(id),
-        details: JSON.stringify({ trackingNumber: input.trackingNumber, userId: input.userId }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
+      const { id } = await createAdminIntake(input, ctx.user);
 
       // 如果管理端直接新增包裹且狀態為 RECEIVED，則推播通知客戶（包裹已入庫）
       console.log(`[LINE Push Debug] create: status=${input.status}, userId=${input.userId}`);

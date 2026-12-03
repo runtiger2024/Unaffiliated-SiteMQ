@@ -17,6 +17,8 @@ const fields = {
 export const boxMeasurementCreateInput = z.object({
   packageId: z.number().int().positive(), ...fields,
   boxNumber: fields.boxNumber.optional(), warehouseImages: z.array(z.string()).optional(),
+  quantity: z.number().int().min(1).max(200).default(1),
+  expectedRevision: z.number().int().min(0).max(2147483647).optional(),
 });
 export const boxMeasurementUpdateInput = z.object({
   id: z.number().int().positive(), packageId: z.number().int().positive(), ...fields,
@@ -54,7 +56,7 @@ export function boxMeasurementCbm(row: { length?: number | null; width?: number 
  * An empty warehouse patch retains its lifecycle/source guards; omitting actor avoids its receive audit.
  * The only audit here is a box evidence event in the same transaction as the revision and snapshot.
  */
-async function mutate<T>(packageId: number, actor: WarehouseActor, work: (tx: any, pkg: Package) => Promise<T>, action: string): Promise<T> {
+async function mutate<T>(packageId: number, actor: WarehouseActor, work: (tx: any, pkg: Package) => Promise<T>, action: string, expectedRevision?: number): Promise<T> {
   const routing = await getPackageById(packageId);
   if (!routing) throw new TRPCError({ code: 'NOT_FOUND', message: '包裹不存在' });
   let result!: T;
@@ -63,6 +65,10 @@ async function mutate<T>(packageId: number, actor: WarehouseActor, work: (tx: an
     assertBoxMeasurementsEditable(pkg);
     if (!Number.isSafeInteger(pkg.claimInfoRevision) || pkg.claimInfoRevision < 0 || pkg.claimInfoRevision >= 2147483647) {
       throw new TRPCError({ code: 'CONFLICT', message: '包裹資料已更新，請聯絡客服確認' });
+    }
+    // This callback sees the locked package, not the earlier routing/summary read.
+    if (expectedRevision !== undefined && expectedRevision !== pkg.claimInfoRevision) {
+      throw new TRPCError({ code: 'CONFLICT', message: '包裹資料已更新，請重新讀取後再新增分箱' });
     }
   }, async (tx, pkg) => {
     await assertWarehouseIntakeActor(tx, actor.id, false);
@@ -96,17 +102,32 @@ async function mutate<T>(packageId: number, actor: WarehouseActor, work: (tx: an
   return result;
 }
 
-export async function createBoxMeasurement(raw: z.input<typeof boxMeasurementCreateInput>, actor: WarehouseActor): Promise<number> {
+export async function createBoxMeasurements(raw: z.input<typeof boxMeasurementCreateInput>, actor: WarehouseActor): Promise<{ id: number; ids: number[]; count: number; claimInfoRevision: number }> {
   const input = boxMeasurementCreateInput.parse(raw);
   return mutate(input.packageId, actor, async (tx, pkg) => {
-    const { warehouseImages, boxNumber: requestedBoxNumber, ...data } = input;
-    const existing = await tx.select({ boxNumber: packageBoxes.boxNumber }).from(packageBoxes).where(eq(packageBoxes.packageId, input.packageId));
+    const { warehouseImages, boxNumber: requestedBoxNumber, quantity, expectedRevision, ...data } = input;
+    // Parent package is already locked; reserve and validate the entire range before inserting any box.
+    const existing = await tx.select({ boxNumber: packageBoxes.boxNumber }).from(packageBoxes).where(eq(packageBoxes.packageId, input.packageId)).for('update');
+    if (existing.length + quantity > 200) throw new TRPCError({ code: 'BAD_REQUEST', message: '每個包裹最多可新增至 200 箱，請確認現有分箱數量' });
     const boxNumber = requestedBoxNumber ?? Math.max(0, ...existing.map((b: any) => b.boxNumber)) + 1;
+    const lastBoxNumber = boxNumber + quantity - 1;
+    if (!Number.isSafeInteger(boxNumber) || boxNumber <= 0 || !Number.isSafeInteger(lastBoxNumber) || lastBoxNumber > 2147483647) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '分箱箱號超出可用範圍' });
+    }
+    if (existing.some((b: any) => b.boxNumber >= boxNumber && b.boxNumber <= lastBoxNumber)) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '新增分箱箱號與現有分箱重複，請重新讀取' });
+    }
     const type = boxMeasurementsPending(pkg) ? 'pending_review' : input.type ?? pkg.billingCategory ?? 'general';
-    const [row] = await tx.insert(packageBoxes).values({ ...data, boxNumber, type, cbm: boxMeasurementCbm(data) }).returning({ id: packageBoxes.id });
-    if (warehouseImages?.length) await tx.update(packages).set({ warehouseImages: [...(pkg.warehouseImages ?? []), ...warehouseImages] }).where(eq(packages.id, pkg.id));
-    return row.id;
-  }, 'CREATE_PACKAGE_BOX');
+    const cbm = boxMeasurementCbm(data);
+    const rows = await tx.insert(packageBoxes).values(Array.from({ length: quantity }, (_, i) => ({ ...data, boxNumber: boxNumber + i, type, cbm }))).returning({ id: packageBoxes.id });
+    if (warehouseImages?.length) await tx.update(packages).set({ warehouseImages: Array.from(new Set([...(pkg.warehouseImages ?? []), ...warehouseImages])) }).where(eq(packages.id, pkg.id));
+    const ids = rows.map((row: { id: number }) => row.id);
+    return { id: ids[0], ids, count: ids.length, claimInfoRevision: pkg.claimInfoRevision + 1 };
+  }, 'CREATE_PACKAGE_BOX', input.expectedRevision);
+}
+/** Legacy callers still receive a numeric id; omitted quantity retains the original single-box behavior. */
+export async function createBoxMeasurement(raw: z.input<typeof boxMeasurementCreateInput>, actor: WarehouseActor): Promise<number> {
+  return (await createBoxMeasurements(raw, actor)).id;
 }
 export async function updateBoxMeasurement(raw: z.input<typeof boxMeasurementUpdateInput>, actor: WarehouseActor): Promise<void> {
   const input = boxMeasurementUpdateInput.parse(raw);
