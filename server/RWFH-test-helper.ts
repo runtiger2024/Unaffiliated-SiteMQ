@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { z } from 'zod';
 import { webcrypto } from 'node:crypto';
 import * as alertDialogUi from '../client/src/components/ui/alert-dialog';
-const root = '/home/ubuntu/piggy-code-review';
+const root = resolve(__dirname, '..');
 // Explicit source allow-list and exact real UI boundary only. No provider, server DB or arbitrary require fallback.
 const sources = [
   'shared/logisticsTutorial.ts', 'shared/taiwanAddress.ts', 'shared/seaExpressServiceEntry.ts', 'shared/seaExpress.ts',

@@ -19,7 +19,7 @@ export function MemberWarehouseShareCard({ memberNo, memberReady, mode = 'inline
   const id = choice?.key === read.key ? choice.id : defaults.length === 1 ? defaults[0].id : null;
   const warehouse = rows.find(w => w.id === id) ?? null;
   useEffect(() => { if (read.hasConfirmedData && choice?.key !== read.key) setChoice({ key: read.key, id: defaults.length === 1 ? defaults[0].id : null, explicit: true ,}); }, [read.hasConfirmedData, read.key]);
-  const ownMember = memberReady && user?.id === read.scope.accountId ? memberNo : null;
+  const ownMember = memberReady && user?.id === read.scope.accountId && user?.memberNo === memberNo ? user.memberNo : null;
   const card = buildMemberWarehouseCard({ memberNo: ownMember, warehouse });
   const fields = selection?.key === read.key ? selection.fields : [...shareFields];
   const text = serializeSelectedFields(card, fields);

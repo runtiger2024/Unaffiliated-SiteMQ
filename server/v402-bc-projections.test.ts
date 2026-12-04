@@ -76,11 +76,11 @@ describe("BC pure public projections", () => {
     expect(shipmentCustomerGuidance({ status: "PENDING_PAYMENT", packingRequired: true }).action).toBe("NONE");
     expect(shipmentCustomerGuidance({ status: "AWAITING_REVIEW" }).memberInstruction).not.toContain("憑證已送出");
   });
-  it("member warehouse sharing preserves official recipient and excludes private fields", () => {
+  it("member warehouse sharing uses brand plus current member number and excludes private fields", () => {
     const w = { id: 3, code: "A", name: "正式倉", recipient: "正式收件人", phone: "00123", postalCode: "", address: "公開地址", isDefault: true, note: "SECRET" };
-    expect(warehouseRecipientForMember(w.recipient, "RP009")).toBe("正式收件人（RP009）");
+    expect(warehouseRecipientForMember(w.recipient, "RP009")).toBe("小跑豬+RP009");
     const card = buildMemberWarehouseCard({ memberNo: "RP009", warehouse: w }); expect(card.canExport).toBe(true);
-    expect(serializeSelectedFields(card, ["address", "memberNo", "postalCode", "recipient"])).toBe("會員編號：RP009\n收件人：正式收件人（RP009）\n地址：公開地址");
+    expect(serializeSelectedFields(card, ["address", "memberNo", "postalCode", "recipient"])).toBe("會員編號：RP009\n收件人：小跑豬+RP009\n地址：公開地址");
     expect(JSON.stringify(card)).not.toContain("SECRET"); expect(buildMemberWarehouseCard({ memberNo: null, warehouse: w }).values.recipient).toBeNull();
   });
   it("Cloudinary only derives confirmed unsigned versioned same file", () => {

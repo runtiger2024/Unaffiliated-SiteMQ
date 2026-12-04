@@ -40,7 +40,7 @@ describe("V58：倉庫資訊與 LINE 浮動按鈕", () => {
     expect(homeSrc).toContain('import { MemberWarehouseShareCard } from "@/components/MemberWarehouseShareCard"');
     expect(homeSrc).toContain('<MemberWarehouseShareCard memberNo={user?.memberNo} memberReady={isAuthenticated && user?.id === homeScope.accountId} />');
     expect(warehouseShareSrc).toContain("validWarehouses(await utils.client.warehouses.list.query())");
-    expect(warehouseShareSrc).toContain("const ownMember = memberReady && user?.id === read.scope.accountId ? memberNo : null");
+    expect(warehouseShareSrc).toContain("const ownMember = memberReady && user?.id === read.scope.accountId && user?.memberNo === memberNo ? user.memberNo : null");
     expect(warehouseShareSrc).toContain("const card = buildMemberWarehouseCard({ memberNo: ownMember, warehouse })");
     expect(warehouseShareSrc).toContain("{labels[field]}：{card.values[field]");
     expect(warehouseShareSrc).toContain("const usable = read.hasConfirmedData && !read.failureKind && !read.pending && !!warehouse");
@@ -58,11 +58,11 @@ describe("V58：倉庫資訊與 LINE 浮動按鈕", () => {
     const card = buildMemberWarehouseCard({ memberNo: "RPTEST58", warehouse });
     expect(card.canExport).toBe(true);
     expect(card.values).toEqual({
-      memberNo: "RPTEST58", recipient: "合成收件人（RPTEST58）",
+      memberNo: "RPTEST58", recipient: "小跑豬+RPTEST58",
       phone: warehouse.phone, postalCode: warehouse.postalCode, address: warehouse.address,
     });
     expect(serializeSelectedFields(card, shareFields)).toBe([
-      "會員編號：RPTEST58", "收件人：合成收件人（RPTEST58）",
+      "會員編號：RPTEST58", "收件人：小跑豬+RPTEST58",
       "電話：TEST-PHONE-V58", "郵遞區號：TEST-POSTAL", "地址：SYNTHETIC-ADDRESS-V58",
     ].join("\n"));
     expect(serializeSelectedFields(card, ["address"])).toBe("地址：SYNTHETIC-ADDRESS-V58");
@@ -75,7 +75,8 @@ describe("V58：倉庫資訊與 LINE 浮動按鈕", () => {
     expect(removed.canExport).toBe(false);
     expect(removed.values.address).toBeNull();
     expect(sameWarehouseCard(card, buildMemberWarehouseCard({ memberNo: "RPTEST58", warehouse: { ...warehouse } }))).toBe(true);
-    for (const change of [{ id: 59 }, { name: "另一合成倉庫" }, { recipient: "另一合成收件人" }, { phone: "TEST-PHONE-CHANGED" }, { postalCode: "TEST-POSTAL-CHANGED" }, { address: "SYNTHETIC-ADDRESS-CHANGED" }]) {
+    expect(sameWarehouseCard(card, buildMemberWarehouseCard({ memberNo: "RPTEST58", warehouse: { ...warehouse, recipient: "小跑豬+[您的姓名]" } }))).toBe(true);
+    for (const change of [{ id: 59 }, { name: "另一合成倉庫" }, { phone: "TEST-PHONE-CHANGED" }, { postalCode: "TEST-POSTAL-CHANGED" }, { address: "SYNTHETIC-ADDRESS-CHANGED" }]) {
       expect(sameWarehouseCard(card, buildMemberWarehouseCard({ memberNo: "RPTEST58", warehouse: { ...warehouse, ...change } }))).toBe(false);
     }
     expect(sameWarehouseCard(card, buildMemberWarehouseCard({ memberNo: "RPTEST59", warehouse }))).toBe(false);

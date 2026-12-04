@@ -3,6 +3,7 @@ import { createRWFRequire, RWFSourceHooks } from "./RWF-test-helper";
 import React from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as brand from "../shared/brandVisuals";
 import type { PublicWarehouse } from "../shared/warehouse";
 
-const root = "/home/ubuntu/piggy-code-review";
+const root = resolve(__dirname, "..");
 const warehouseA: PublicWarehouse = { id: 31, code: "QA_A", name: "測試收貨倉 A", recipient: "真收件人 A", phone: "QA電話 A", postalCode: "QA31", address: "真地址 A", isDefault: false };
 const warehouseB: PublicWarehouse = { id: 62, code: "QA_B", name: "測試收貨倉 B", recipient: "真收件人 B", phone: "QA電話 B", postalCode: "QA62", address: "真地址 B", isDefault: true };
 const photo = (row: number) => `https://offline.example.invalid/product-${row}.jpg`;
@@ -122,7 +123,7 @@ function fixture(options: { warehouses?: PublicWarehouse[]; loading?: boolean; e
 describe("V399 Dashboard 同一真預報表單選倉", () => {
   it("單一有效倉自選真 id、真地址與原會員識別，單筆 create 圖片 payload 完整", async () => {
     const h = fixture(); await h.openSingle(); await h.fillSingle(); await h.change("請貼上商品網址 https://...", "https://offline.example.invalid/item"); await h.change("例：220V/500W", "220V");
-    expect(h.text()).toContain("真地址 A"); expect(h.text()).toContain("真收件人 A"); expect(h.text()).toContain("RP399QA"); expect(h.text()).toContain("真會員等級"); expect(h.text()).toContain("包裹預報，三步完成"); expect(h.text()).toContain("每個分箱，分別量測");
+    expect(h.text()).toContain("真地址 A"); expect(h.text()).toContain("小跑豬+RP399QA"); expect(h.text()).toContain("RP399QA"); expect(h.text()).toContain("真會員等級"); expect(h.text()).toContain("包裹預報，三步完成"); expect(h.text()).toContain("每個分箱，分別量測");
     await h.submit(false);
     expect(h.mutateAsync).toHaveBeenCalledTimes(1);
     expect(h.mutateAsync.mock.calls[0][0]).toEqual({ operationKey: expect.stringMatching(/^[A-Za-z0-9_-]{8,128}$/), trackingNumber: "", productName: "真商品名稱", quantity: 1, modelNumber: undefined, spec: "220V", productUrl: "https://offline.example.invalid/item", productImages: [photo(1), photo(2)], remark: undefined, warehouseId: 31 });

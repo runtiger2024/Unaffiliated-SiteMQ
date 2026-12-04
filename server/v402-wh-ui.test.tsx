@@ -267,7 +267,7 @@ describe("WH true warehouse card", () => {
     const output = vi
       .mocked(navigator.clipboard.writeText)
       .mock.calls.at(-1)![0];
-    expect(output).toContain("正式收件人（RP0011）");
+    expect(output).toContain("收件人：小跑豬+RP0011");
     expect(output).not.toContain("郵遞區號");
     expect(output).not.toContain("LOCAL");
   });

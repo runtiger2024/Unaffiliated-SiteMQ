@@ -4,7 +4,8 @@ export type ShareField = typeof shareFields[number];
 export interface MemberWarehouseCard { warehouseId: number | null; warehouseName: string | null; values: Record<ShareField, string | null>; canExport: boolean }
 const clean = (v: unknown): string | null => typeof v === "string" && v.trim() && !/[\u0000-\u001f\u007f]/.test(v) ? v.trim() : null;
 export function warehouseRecipientForMember(recipient: string, memberNo: string | null | undefined): string | null {
-  const official = clean(recipient), member = clean(memberNo); return official && member ? `${official}（${member}）` : null;
+  const official = clean(recipient), member = clean(memberNo);
+  return official && member ? `小跑豬+${member}` : null;
 }
 /** Accept only currently authorized memberNo and selected public warehouse; no profile/admin spreads. */
 export function buildMemberWarehouseCard(input: { memberNo: string | null | undefined; warehouse: PublicWarehouse | null }): MemberWarehouseCard {
