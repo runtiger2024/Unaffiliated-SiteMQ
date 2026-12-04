@@ -39,7 +39,7 @@ vi.mock("@/components/AdminDashboardLayout", () => ({ default: ({ children }: { 
 vi.mock("@/lib/trpc", () => {
   const endpoint = (path: string): any => new Proxy({}, { get: (_, key: string) => {
     if (key === "useQuery") return () => ({ data: path.endsWith("selectableWarehouses") || path.endsWith("adminList") ? state.rows : path === "admin.packages.list" ? { data: state.packages, total: state.packages.length } : path.endsWith("scanLookup") ? state.lookup : undefined, isLoading: false, isPending: false, error: state.fail && path.endsWith("selectableWarehouses") ? { message: "讀取失敗" } : null, refetch: state.refresh });
-    if (key === "useMutation") return (options: any) => { state.options[path] = options; return { mutate: state.mutations[path] ??= vi.fn(), isPending: false }; };
+    if (key === "useMutation") return (options: any) => { state.options[path] = options; const mutate = state.mutations[path] ??= vi.fn(); return { mutate, mutateAsync: mutate, isPending: false }; };
     if (key === "fetch") return (input: any) => {
       if (path === ".admin.packages.list") return Promise.resolve({ data: state.packages, total: state.total ?? state.packages.length, page: input.page, limit: 20 });
       if (path === ".admin.users.searchByKeyword") return Promise.resolve([{ id: 7, name: "測試會員", memberNo: "TEST" }]);
@@ -115,23 +115,28 @@ describe("actual web callbacks send safe payloads", () => {
   });
   it("ordinary editing a RECEIVED package does not send warehouseId or receive status", async () => {
     state.packages = [{ ...pkg, status: "RECEIVED" }];
-    let root = await settle(AdminPackagesContent); nodes(root).find(n => n.props.title === "編輯")!.props.onClick(); root = tree(AdminPackagesContent);
+    state.fetch.mockResolvedValue({ ...pkg, status: "RECEIVED" });
+    let root = await settle(AdminPackagesContent); await nodes(root).find(n => n.props.title === "編輯")!.props.onClick(); root = await settle(AdminPackagesContent);
     button(root, "更新").props.onClick();
     expect(state.mutations["admin.packages.update"]).toHaveBeenCalledWith({ id: 82 });
   });
   it("admin create receive carries selected warehouse; matching sole-warehouse legacy keeps it absent", async () => {
+    state.mutations["admin.packages.create"] = vi.fn().mockResolvedValueOnce({ success: true, id: 183 }).mockResolvedValueOnce({ success: true, id: 82 });
     let root = await settle(AdminPackagesContent);
+    nodes(root).find(n => n.props.onClick && text(n.props.children).trim() === "新增包裹")!.props.onClick(); root = tree(AdminPackagesContent);
     input(root, "輸入會員編號或姓名搜尋", "TEST"); await vi.advanceTimersByTimeAsync(400); root = await settle(AdminPackagesContent);
-    input(root, "輸入物流編號", "TESTNEW"); input(root, "輸入商品名稱", "新包裹"); root = tree(AdminPackagesContent);
-    component(root, "WarehouseOperationPicker").props.onChange(43); root = tree(AdminPackagesContent); button(root, "入庫").props.onClick();
+    input(root, "輸入物流編號", "TESTNEW"); input(root, "輸入商品名稱", "新包裹"); await vi.advanceTimersByTimeAsync(500); root = await settle(AdminPackagesContent);
+    component(root, "WarehouseOperationPicker").props.onChange(43); root = tree(AdminPackagesContent); await button(root, "入庫").props.onClick();
     expect(state.mutations["admin.packages.create"]).toHaveBeenCalledWith(expect.objectContaining({ warehouseId: 43, status: "RECEIVED" }));
-    state.rows = [second]; state.forecast = { ...pkg, warehouseId: null, userEmail: null, memberNo: "TEST", note: null };
+    state.rows = [second]; state.forecast = { ...pkg, warehouseId: null, userEmail: null, memberNo: "TEST", note: null, updatedAt: "2026-11-01T00:00:00.000Z" };
+    root = await settle(AdminPackagesContent);
+    nodes(root).find(n => n.props.onClick && text(n.props.children).trim() === "新增包裹")!.props.onClick(); root = tree(AdminPackagesContent);
     input(root, "輸入物流編號", "TEST82"); await vi.advanceTimersByTimeAsync(500); root = await settle(AdminPackagesContent);
-    button(root, "✓ 使用此預報，直接入庫至客戶").props.onClick(); root = tree(AdminPackagesContent); button(root, "入庫").props.onClick();
+    button(root, "使用此預報入庫").props.onClick(); root = tree(AdminPackagesContent); await button(root, "入庫").props.onClick();
     const legacy = state.mutations["admin.packages.create"].mock.calls[1][0]; expect(legacy.matchForecastedId).toBe(82); expect(legacy).not.toHaveProperty("warehouseId");
   });
   it("single status receive validates and sends selected warehouse", async () => {
-    let root = await settle(AdminPackagesContent); nodes(root).find(n => n.props.title === "編輯")!.props.onClick(); root = tree(AdminPackagesContent);
+    let root = await settle(AdminPackagesContent); await nodes(root).find(n => n.props.title === "編輯")!.props.onClick(); root = await settle(AdminPackagesContent);
     nodes(root).find(n => n.props.value === "PENDING" && n.props.onValueChange)!.props.onValueChange("RECEIVED"); root = tree(AdminPackagesContent);
     component(root, "WarehouseOperationPicker").props.onChange(43); root = tree(AdminPackagesContent); button(root, "更新").props.onClick();
     expect(state.mutations["admin.packages.update"]).toHaveBeenCalledWith({ id: 82, status: "RECEIVED", warehouseId: 43 });

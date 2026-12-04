@@ -57,6 +57,9 @@ export function WarehouseOperationPicker({ warehouses, value, onChange, loading 
 }) {
   const selected = autoSelectSole ? operationWarehouseId(warehouses, value) : warehouses.find(row => row.id === value)?.id ?? null;
   const row = warehouses.find(row => row.id === selected);
+  if (autoSelectSole && !loading && !error && warehouses.length === 1 && row) {
+    return <p className="min-w-0 break-words text-sm leading-6 text-muted-foreground" aria-label="目前作業倉庫">作業倉：{row.name}</p>;
+  }
   return <div className="min-w-0 space-y-2 rounded-lg border p-3">
     <label htmlFor={id} className="block text-sm font-medium">實際作業倉庫（入庫必填）</label>
     <select id={id} className="min-h-11 w-full min-w-0 rounded-md border bg-background px-3 text-sm" value={selected ?? ""} disabled={disabled || loading || error || !warehouses.length} onChange={event => onChange(event.target.value ? Number(event.target.value) : null)}>

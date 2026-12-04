@@ -26,6 +26,7 @@ import { eq, and, desc, gte, asc, inArray } from "drizzle-orm";
 import { logger } from "../utils/logger";
 import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../services/billingCategories";
 import { createUnclaimedPackageAtWarehouse, getSelectableWarehouses, getWarehouseById, updatePackageAtWarehouse } from "../services/warehouses";
+import { getActorSelectableWarehouses } from "../services/warehouseSelectableScope";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 import { assertClaimedIntakePackage, assertWarehouseIntakeActor, literalTrackingWhere, replaceWarehouseIntakeBoxes, singleTrackingCandidate, warehouseIntakeBoxesSchema, warehouseMemberKeywordSchema, warehouseMemberWhere, warehouseTrackingSchema } from "../services/warehouseIntake";
 
@@ -104,7 +105,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
 }
 
 export const warehouseRouter = router({
-  selectableWarehouses: warehouseFindProcedure.query(() => getSelectableWarehouses()),
+  selectableWarehouses: warehouseFindProcedure.query(({ ctx }) => getActorSelectableWarehouses(ctx.user.id)),
   /**
    * 根據物流單號查找包裹（掃碼後的確認步驟）
    * 回傳包裹基本資訊 + 會員資訊 + 目前狀態

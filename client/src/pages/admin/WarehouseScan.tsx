@@ -1,4 +1,5 @@
-import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
+import "./warehouse-intake-mobile.css";
+import { FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { singleCameraTracking, warehouseStatusLabel, warehouseUiMessage, intakeBoxesMessage, intakeBoxesHaveChanges, expandIntakeBoxes } from "@/lib/warehouseUi";
 import { useWACurrent } from "./v402WA/core";
@@ -310,7 +311,7 @@ function ConfirmDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
-      <DialogContent className="feature-page max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="feature-page warehouse-intake-dialog max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="feature-wrap flex items-center gap-2">
             <Package className="h-5 w-5 text-primary" />
@@ -530,7 +531,7 @@ function ConfirmDialog({
                     </div>
                   </div>
                   {/* 全域計費類別選擇器：選擇後同步所有分箱 type */}
-                  {canCorrect && <div className="flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
+                  {canCorrect && <div className="warehouse-box-category flex items-center gap-2 p-2 rounded-lg bg-muted/40 border">
                     <span className="text-xs text-muted-foreground shrink-0">全部分箱計費類別：</span>
                     <Select
                       value={billingCategory || ""}
@@ -549,7 +550,7 @@ function ConfirmDialog({
                       </SelectContent>
                     </Select>
                   </div>}
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                  <div className="warehouse-box-list space-y-2 max-h-48 overflow-y-auto pr-1">
                     {boxes.map((box, idx) => (
                       <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
                         <p className="text-xs font-medium text-muted-foreground">第 {box.boxNo} 箱</p>
@@ -789,7 +790,7 @@ function UnregisteredDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel(); }}>
-      <DialogContent className="feature-page max-w-md max-h-[90vh] overflow-y-auto">
+      <DialogContent className="feature-page warehouse-intake-dialog max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="feature-wrap flex items-center gap-2">
             <Package className="h-5 w-5 text-amber-500" />
@@ -881,7 +882,7 @@ function UnregisteredDialog({
                 </div>
               </div>
             </div>
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+            <div className="warehouse-box-list space-y-2 max-h-48 overflow-y-auto pr-1">
               {boxes.map((box, idx) => (
                 <div key={box.boxNo} className="border rounded-lg p-3 bg-muted/20 space-y-2">
                   <p className="text-xs font-medium text-muted-foreground">第 {box.boxNo} 箱</p>
@@ -1031,17 +1032,17 @@ export function WarehouseScanContent() {
   );
 
   const utils = trpc.useUtils();
-  const warehouseQuery = trpc.warehouse.selectableWarehouses.useQuery();
+  const warehouseQuery = trpc.warehouse.selectableWarehouses.useQuery(undefined, { staleTime: 0, retry: false });
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<number | null>(null);
   const warehouseRows = warehouseQuery.data ?? [];
-  const warehouseReady = !!warehouseQuery.data && !warehouseQuery.isLoading && !warehouseQuery.error;
+  const warehouseReady = !!warehouseQuery.data && !warehouseQuery.isLoading && !warehouseQuery.isFetching && !warehouseQuery.isPlaceholderData && warehouseQuery.isFetchedAfterMount !== false && !warehouseQuery.error;
   const warehousePayload = <T extends object>(payload: T, pkg?: { warehouseId: number | null }) =>
     warehouseOperationPayload(payload, warehouseRows, selectedWarehouseId, pkg ? [pkg] : undefined, warehouseReady);
   const warehouseBlock = (pkg?: { warehouseId: number | null }): string | null => {
     try { warehousePayload({}, pkg); return null; }
     catch (error) { return error instanceof Error ? error.message : "請確認實際作業倉庫"; }
   };
-  const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={warehouseQuery.isLoading} error={!!warehouseQuery.error} disabled={scanInMutation.isPending || createAndScanInMutation.isPending} />;
+  const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={!warehouseReady && !warehouseQuery.error} error={!!warehouseQuery.error} disabled={scanInMutation.isPending || createAndScanInMutation.isPending} />;
 
   // ─── 連續入庫模式閃爍 ───
   const showBulkResult = useCallback((success: boolean, message: string) => {
@@ -1418,33 +1419,34 @@ export function WarehouseScanContent() {
   );
 
   return (
-    <div className="feature-page space-y-6">
+    <div className="feature-page warehouse-intake-page space-y-4">
       {/* 連續入庫模式閃爍提示 */}
       <BulkResultFlash result={bulkResult} />
 
       {lookupResult?.found && lookupResult.pkg && warehouseBlock(lookupResult.pkg) && <WarehouseExceptionPanel packageId={lookupResult.pkg.id} observedWarehouseId={selectedWarehouseId}/>}
-      {/* 頁面標題 */}
-      <FeatureHero title="到貨入庫" description="掃描包裹物流條碼，核對作業倉、會員與每箱實測後完成入庫。未預報到貨維持待認領，不直接歸戶。">
+      <header className="space-y-1">
+        <h1 className="text-xl font-bold">到貨入庫</h1>
+        <p className="text-sm text-muted-foreground">拍下或選取物流條碼照片，核對後入庫。</p>
+      </header>
+      {warehouseReady && warehouseRows.length === 1 && (selectedWarehouseId === null || selectedWarehouseId === warehouseRows[0].id) ? warehouseControls("scan-operation-warehouse") : (
+        <section className="feature-panel space-y-3">
+          <h2 className="feature-section-title font-bold">確認實際作業倉</h2>
+          {warehouseControls("scan-operation-warehouse")}
+          {warehouseQuery.error && <Button variant="outline" onClick={() => void warehouseQuery.refetch()}>重新讀取倉庫</Button>}
+        </section>
+      )}
+      <WarehousePhotoScan
+        warehouses={{ ready: warehouseReady, warehouseIds: warehouseRows.map(row => row.id), selectedWarehouseId }}
+        disabled={scanInMutation.isPending || createAndScanInMutation.isPending || confirmOpen || unregisteredOpen}
+        onStart={() => {
+          // Photo-derived values NEVER go through handleScanResult/bulkScanAndIn.
+          stopCamera();
+          bulkModeRef.current = false;
+          setBulkMode(false);
+        }}
+      />
 
-        {/* 連續入庫模式切換 */}
-        <div className={`flex items-center gap-2 px-3 py-2 rounded-lg border transition-colors ${
-          bulkMode ? "bg-amber-50 border-amber-200" : "bg-muted/40 border-border"
-        }`}>
-          <Zap className={`h-4 w-4 ${bulkMode ? "text-amber-600" : "text-muted-foreground"}`} />
-          <span className={`text-sm font-medium ${bulkMode ? "text-amber-700" : "text-muted-foreground"}`}>
-            連續入庫模式
-          </span>
-          <Switch
-            checked={bulkMode}
-            onCheckedChange={handleBulkModeChange}
-          />
-        </div>
-      </FeatureHero>
 
-      <section className="feature-panel space-y-4"><h2 className="feature-section-title font-bold">先確認實際作業倉</h2>{warehouseControls("scan-operation-warehouse")}
-      {warehouseQuery.error && <Button variant="outline" onClick={() => void warehouseQuery.refetch()}>重新讀取倉庫</Button>}
-      <p className="text-sm leading-6 text-muted-foreground">舊包裹尚未登記所屬倉庫時，須先核對實物位置。<a href="/admin/warehouses" className="text-primary underline">前往確認舊包裹倉庫</a></p>
-      </section>
       {/* 連續入庫模式說明 */}
       {bulkMode && (
         <div className="flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-700">
@@ -1459,8 +1461,8 @@ export function WarehouseScanContent() {
       {/* ── 全螢幕相機覆蓋層 ── */}
       {fullscreenOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black flex flex-col"
-          style={{ touchAction: "none" }}
+          className="warehouse-camera-overlay"
+          role="dialog" aria-label="物流條碼相機掃描" aria-modal="true"
         >
           {/* 視頻全螢幕填滿 */}
           <video
@@ -1483,7 +1485,7 @@ export function WarehouseScanContent() {
             <div className="absolute right-0 bg-black/50" style={{ top: '30%', height: '35%', width: '8%' }} />
 
             {/* 掃描框四角 */}
-            <div className="absolute" style={{ top: '30%', left: '8%', width: '92%', height: '35%' }}>
+            <div className="absolute" style={{ top: '30%', left: '8%', width: '84%', height: '35%' }}>
               <div className="absolute top-0 left-0 w-8 h-8 border-t-[3px] border-l-[3px] border-white rounded-tl" />
               <div className="absolute top-0 right-0 w-8 h-8 border-t-[3px] border-r-[3px] border-white rounded-tr" />
               <div className="absolute bottom-0 left-0 w-8 h-8 border-b-[3px] border-l-[3px] border-white rounded-bl" />
@@ -1494,7 +1496,7 @@ export function WarehouseScanContent() {
           </div>
 
           {/* 頂部工具列 */}
-          <div className="absolute top-0 left-0 right-0 flex items-center justify-between px-4 pt-safe-top pb-3 bg-gradient-to-b from-black/70 to-transparent">
+          <div className="warehouse-camera-header bg-gradient-to-b from-black/70 to-transparent">
             <div className="feature-wrap flex items-center gap-2">
               <ScanLine className="h-5 w-5 text-white" />
               <span className="text-white font-medium text-sm">到貨入庫 · {warehouseRows.find(row => row.id === (selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : null)))?.name ?? "未選倉"}</span>
@@ -1507,14 +1509,15 @@ export function WarehouseScanContent() {
             </div>
             <button
               onClick={stopCamera}
-              className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+              aria-label="關閉相機掃描"
+              className="warehouse-camera-close rounded-full bg-white/20 flex items-center justify-center text-white hover:bg-white/30 transition-colors"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
           {/* 掃描框說明文字 */}
-          <div className="absolute left-0 right-0 text-center" style={{ top: 'calc(30% + 35% + 12px)' }}>
+          <div className="warehouse-camera-hint text-center">
             <span role="status" className="text-white/80 text-sm">{cameraHint}</span>
           </div>
 
@@ -1527,13 +1530,13 @@ export function WarehouseScanContent() {
 
           {/* 最後掃描結果 */}
           {lastScannedDisplay && (
-            <div className="absolute bottom-24 left-4 right-4 bg-black/80 text-white text-sm px-4 py-2.5 rounded-xl font-mono text-center">
+            <div className="warehouse-camera-result bg-black/80 text-white text-sm px-4 py-2.5 rounded-xl font-mono text-center">
               已辨識：{lastScannedDisplay}（請核對入庫結果）
             </div>
           )}
 
           {/* 底部：手動輸入 */}
-          <div className="absolute bottom-0 left-0 right-0 px-4 pb-safe-bottom pb-6 bg-gradient-to-t from-black/80 to-transparent pt-8">
+          <div className="warehouse-camera-footer bg-gradient-to-t from-black/80 to-transparent">
             <button
               onClick={() => {
                 stopCamera();
@@ -1561,6 +1564,11 @@ export function WarehouseScanContent() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
+          <div className="warehouse-intake-mode flex items-center gap-2 rounded-lg border p-3">
+            <Zap className="h-4 w-4 shrink-0" />
+            <label htmlFor="warehouse-bulk-mode" className="text-sm font-medium">連續入庫模式</label>
+            <Switch id="warehouse-bulk-mode" checked={bulkMode} onCheckedChange={handleBulkModeChange} />
+          </div>
           {/* 相機狀態提示 */}
           <div className="flex flex-col items-center justify-center gap-4 py-6 text-center">
             {cameraActive ? (
@@ -1645,16 +1653,6 @@ export function WarehouseScanContent() {
         </CardContent>
       </Card>
 
-      <WarehousePhotoScan
-        warehouses={{ ready: warehouseReady, warehouseIds: warehouseRows.map(row => row.id), selectedWarehouseId }}
-        disabled={scanInMutation.isPending || createAndScanInMutation.isPending || confirmOpen || unregisteredOpen}
-        onStart={() => {
-          // Photo-derived values NEVER go through handleScanResult/bulkScanAndIn.
-          stopCamera();
-          bulkModeRef.current = false;
-          setBulkMode(false);
-        }}
-      />
 
       {/* 今日入庫紀錄 */}
       <Card>
@@ -1728,7 +1726,7 @@ export function WarehouseScanContent() {
                         {item.productName}
                       </span>
                       {item.userName && (
-                        <span className="text-xs text-muted-foreground shrink-0">
+                        <span className="warehouse-intake-history-member text-xs text-muted-foreground">
                           · {item.userName}
                           {item.userMemberNo && ` (${item.userMemberNo})`}
                         </span>
@@ -1784,8 +1782,8 @@ export function WarehouseScanContent() {
 export default function WarehouseScan() {
   return (
     <AdminDashboardLayout>
-      <WarehouseExceptionPanel/>
       <WAPageScope><WarehouseScanContent /></WAPageScope>
+      <WarehouseExceptionPanel/>
     </AdminDashboardLayout>
   );
 }

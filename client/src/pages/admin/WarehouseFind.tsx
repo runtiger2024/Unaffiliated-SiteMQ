@@ -15,10 +15,10 @@ import { Input } from "@/components/ui/input";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { warehouseCompletionTrpc } from "@/components/warehouseOperations/completionTrpc";
 import { Separator } from "@/components/ui/separator";
-import { trpc } from "@/lib/trpc";
 import { ensureHttps } from "@/lib/utils";
 import { warehouseUiMessage, warehouseStatusLabel } from "@/lib/warehouseUi";
 import { billingCategoryLabel } from "@/lib/statusMaps";
+import { useSoleWarehouseContext } from "@/lib/soleWarehouseContext";
 import {
   AlertCircle,
   Box,
@@ -38,7 +38,7 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 // ─── 狀態顏色對應 ───
@@ -189,54 +189,58 @@ export default function WarehouseFind() {
 function ScopedWarehouseFind() {
   const [input, setInput] = useState("");
   const [searchValue, setSearchValue] = useState("");
-  const [enabled, setEnabled] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const [warehouseId, setWarehouseId] = useState(0), [page, setPage] = useState(1), [pickedId, setPickedId] = useState(0);
+  const [page, setPage] = useState(1), [pickedId, setPickedId] = useState(0);
   const [field, setField] = useState<"all" | "memberNo" | "name" | "tracking">("all");
   const warehouses = warehouseCompletionTrpc.warehouseCompletion.warehouses.useQuery(undefined, { staleTime: 0, retry: false });
+  const context = useSoleWarehouseContext(warehouses);
+  const { warehouseId } = context;
   const utils = warehouseCompletionTrpc.useUtils();
-  useEffect(() => () => { void utils.warehouseCompletion.searchPackages.reset(); void utils.warehouseCompletion.warehouses.reset(); }, []);
-  const { data, isFetching, error, refetch } = warehouseCompletionTrpc.warehouseCompletion.searchPackages.useQuery(
+  // Keep the authenticated query observer/API; only explicitly requested data
+  // may enter the ticket-bound view below (not cached or late observer data).
+  const searchQuery = warehouseCompletionTrpc.warehouseCompletion.searchPackages.useQuery(
     { warehouseId, keyword: searchValue, field, page, limit: 20 },
-    {
-      enabled: enabled && warehouseId > 0 && searchValue.trim().length > 0,
-      retry: false,
-      staleTime: 0,
-    }
+    { enabled: false, retry: false, staleTime: 0 }
   );
+  type SearchData = Awaited<ReturnType<typeof utils.warehouseCompletion.searchPackages.fetch>>;
+  const [result, setResult] = useState<{ ticket: object; fetching: boolean; data?: SearchData; error?: unknown } | null>(null);
+  const request = useRef(0), alive = useRef(true), current = useRef(context);
+  current.current = context;
+  useEffect(() => { alive.current = true; inputRef.current?.focus(); return () => { alive.current = false; request.current++; void utils.warehouseCompletion.searchPackages.reset(); void utils.warehouseCompletion.warehouses.reset(); }; }, []);
+  const activeSearch = !!result && result.ticket === context.ticket && warehouseId > 0;
+  const isFetching = activeSearch && result.fetching;
+  const error = activeSearch ? result.error : null;
+  const data = activeSearch && result.data?.warehouse.id === warehouseId ? result.data : undefined;
 
-  // 自動聚焦輸入框
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  const handleSearch = useCallback(() => {
+  const runSearch = async (keyword: string, nextPage = 1) => {
+    if (!alive.current || !warehouseId || !keyword.trim()) return;
+    const ticket = context.ticket, sequence = ++request.current;
+    setSearchValue(keyword); setPage(nextPage); setPickedId(0);
+    setResult({ ticket, fetching: true });
+    const isCurrent = () => alive.current && sequence === request.current && current.current.ticket === ticket;
+    try {
+      await utils.warehouseCompletion.searchPackages.cancel();
+      if (!isCurrent()) return;
+      const response = keyword === searchValue && nextPage === page
+        ? await searchQuery.refetch({ cancelRefetch: true, throwOnError: true }).then(r => r.data!)
+        : await utils.warehouseCompletion.searchPackages.fetch({ warehouseId, keyword, field, page: nextPage, limit: 20 }, { staleTime: 0 });
+      if (isCurrent()) setResult({ ticket, fetching: false, data: response });
+    } catch (error) { if (isCurrent()) setResult({ ticket, fetching: false, error }); }
+  };
+  const handleSearch = () => {
     const trimmed = input.trim();
-    if (!trimmed || !warehouseId) {
-      toast.error("請選作業倉，並輸入會員編號、姓名或物流單號");
-      return;
-    }
-    setSearchValue(trimmed);
-    setEnabled(true);
-    setPage(1); setPickedId(0);
-    // 若搜尋值相同則手動 refetch
-    if (trimmed === searchValue) {
-      refetch();
-    }
-  }, [input, searchValue, refetch, warehouseId]);
-
+    if (!trimmed || !warehouseId) { toast.error("請選作業倉，並輸入會員編號、姓名或物流單號"); return; }
+    void runSearch(trimmed);
+  };
+  const clearResults = () => { request.current++; void utils.warehouseCompletion.searchPackages.cancel(); setResult(null); setPickedId(0); setPage(1); };
   const handleClear = () => {
-    setInput("");
-    setSearchValue("");
-    setEnabled(false);
-    setPickedId(0); setPage(1);
-    inputRef.current?.focus();
+    clearResults(); setInput(""); setSearchValue(""); inputRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") handleSearch();
   };
-  const pkg = enabled && !error ? data?.data.find((row: {id: number}) => row.id === pickedId) ?? null : null;
+  const pkg = activeSearch && !error ? data?.data.find((row: {id: number}) => row.id === pickedId) ?? null : null;
 
   return (
     <AdminDashboardLayout>
@@ -247,10 +251,15 @@ function ScopedWarehouseFind() {
         {/* ── 搜尋列 ── */}
         <Card className="border-border/60">
           <CardContent className="pt-5 pb-5">
-            <div className="flex flex-wrap gap-3 mb-3"><label>作業倉<select aria-label="查件作業倉" className="ml-2 min-h-11 rounded border" value={warehouseId} onChange={e => { setWarehouseId(Number(e.target.value)); setEnabled(false); setPickedId(0); }}><option value={0}>請選擇作業倉</option>{warehouses.data?.map(w => <option key={w.id} value={w.id}>{w.name}（{w.code}）</option>)}</select></label><label>查詢方式<select aria-label="查詢方式" className="ml-2 min-h-11 rounded border" value={field} onChange={e => { setField(e.target.value as typeof field); setEnabled(false); setPickedId(0); }}><option value="all">會員／物流一起查</option><option value="memberNo">會員編號</option><option value="name">會員姓名</option><option value="tracking">物流單號</option></select></label></div>
+            <div className="flex min-w-0 flex-wrap gap-3 mb-3">
+              {context.sole ? <p className="min-w-0 break-words" aria-label="查件目前作業倉">作業倉：{context.sole.name}</p> : <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2">作業倉<select aria-label="查件作業倉" className="min-w-0 max-w-full min-h-11 rounded border" value={warehouseId} disabled={!context.ready || context.options.length === 0} onChange={e => { context.selectWarehouse(Number(e.target.value)); clearResults(); }}><option value={0}>請選擇作業倉</option>{context.options.map(w => <option key={w.id} value={w.id}>{w.name}（{w.code}）</option>)}</select></label>}
+              <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2">查詢方式<select aria-label="查詢方式" className="min-w-0 max-w-full min-h-11 rounded border" value={field} onChange={e => { setField(e.target.value as typeof field); clearResults(); }}><option value="all">會員／物流一起查</option><option value="memberNo">會員編號</option><option value="name">會員姓名</option><option value="tracking">物流單號</option></select></label>
+            </div>
+            {!context.ready && !warehouses.error && <p role="status">正在確認可作業倉…</p>}
+            {context.ready && context.options.length === 0 && <p role="alert">目前沒有可作業倉。</p>}
             {warehouses.error && <p role="alert">{warehouseUiMessage(warehouses.error)}</p>}
             <div className="feature-actions">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                 <Input
                   ref={inputRef}
@@ -276,7 +285,7 @@ function ScopedWarehouseFind() {
               </div>
               <Button
                 onClick={handleSearch}
-                disabled={isFetching || !input.trim()}
+                disabled={!warehouseId || isFetching || !input.trim()}
                 className="h-11 px-6 gap-2"
               >
                 {isFetching ? (
@@ -303,7 +312,7 @@ function ScopedWarehouseFind() {
         )}
 
         {/* ── 錯誤 ── */}
-        {error && !isFetching && (
+        {!!error && !isFetching && (
           <Card className="border-red-500/30 bg-red-500/5">
             <CardContent className="pt-5 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-red-400 mt-0.5 flex-shrink-0" />
@@ -316,7 +325,7 @@ function ScopedWarehouseFind() {
         )}
 
         {/* ── 找不到 ── */}
-        {enabled && data && data.data.length === 0 && !error && !isFetching && (
+        {activeSearch && data && data.data.length === 0 && !error && !isFetching && (
           <Card className="border-amber-500/30 bg-amber-500/5">
             <CardContent className="pt-5 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
@@ -328,7 +337,7 @@ function ScopedWarehouseFind() {
           </Card>
         )}
 
-        {enabled && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full h-auto whitespace-normal text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="feature-actions"><Button variant="outline" disabled={page <= 1} onClick={() => { setPage(p => p - 1); setPickedId(0); }}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => { setPage(p => p + 1); setPickedId(0); }}>下一頁</Button></div></CardContent></Card>}
+        {activeSearch && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full h-auto whitespace-normal text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="feature-actions"><Button variant="outline" disabled={page <= 1} onClick={() => void runSearch(searchValue, page - 1)}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => void runSearch(searchValue, page + 1)}>下一頁</Button></div></CardContent></Card>}
         {/* ── 查詢結果 ── */}
         {pkg && !isFetching && (
           <div className="space-y-5">

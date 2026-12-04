@@ -392,8 +392,8 @@ function AdminDashboardContent({
       </div>
 
       <SidebarInset>
-          <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-primary/10 bg-background/95 px-2 backdrop-blur-xl">
-            <div className="flex items-center gap-2">
+          <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-primary/10 bg-background/95 px-2 backdrop-blur-xl" style={location.startsWith("/admin/warehouse-") ? { height: "auto", minHeight: 56, flexWrap: "wrap", gap: 8, paddingBlock: 8 } : undefined}>
+            <div className="flex min-w-0 items-center gap-2" style={location.startsWith("/admin/warehouse-") ? { flex: "1 1 8rem", overflowWrap: "anywhere" } : undefined}>
               {isMobile && <SidebarTrigger className="h-9 w-9 rounded-xl bg-primary/[0.06] text-primary" />}
               <span className="font-bold tracking-tight text-foreground">
                 {activeMenuItem?.label ?? "管理"}
