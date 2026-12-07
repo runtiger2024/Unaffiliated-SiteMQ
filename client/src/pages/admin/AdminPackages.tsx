@@ -1,4 +1,5 @@
 import { ActiveClaimEditPanel } from "./v402WA/ActiveClaimEditPanel";
+import { PendingInformationPanel, canRequestInformation } from "./v402WA/PendingInformationPanel";
 import { useWACurrent } from "./v402WA/core";
 import { ClaimActionPanel } from "./v402WA/ClaimActionPanel";
 import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
@@ -64,6 +65,9 @@ export function AdminPackagesContent() {
   const [editItem, setEditItem] = useState<any>(null);
   const editSubject = useRef<number | null>(null); editSubject.current = editItem?.id ?? null;
   const editReadTicket = useRef(0);
+  const [pendingInfoLocked, setPendingInfoLocked] = useState(false);
+  const pendingInfoLock = useRef(false);
+  const lockPendingInfo = (locked: boolean) => { if (locked) ++editReadTicket.current; pendingInfoLock.current = locked; setPendingInfoLocked(locked); };
   const [claimPanelGeneration, setClaimPanelGeneration] = useState(0);
   const [batchClaimSkipped, setBatchClaimSkipped] = useState<number[]>([]);
   const [viewItem, setViewItem] = useState<any>(null);
@@ -484,6 +488,7 @@ export function AdminPackagesContent() {
   };
 
   const setEditSnapshot = (pkg: any) => {
+    lockPendingInfo(false);
     setEditItem(pkg);
     setEditForm({
       trackingNumber: pkg.trackingNumber ?? "",
@@ -507,10 +512,11 @@ export function AdminPackagesContent() {
   };
 
   const openEdit = async (candidate: any) => {
+    if (pendingInfoLock.current) return;
     const ticket = ++editReadTicket.current;
     try {
       const pkg = await utils.admin.packages.getById.fetch({ id: candidate.id }, { staleTime: 0, retry: false });
-      if (!waCurrent() || ticket !== editReadTicket.current) return;
+      if (!waCurrent() || ticket !== editReadTicket.current || pendingInfoLock.current) return;
       setEditSnapshot(pkg); setClaimPanelGeneration(g => g + 1);
     } catch (failure) { if (waCurrent()) toast.error(safeOperationError(failure)); }
   };
@@ -520,7 +526,7 @@ export function AdminPackagesContent() {
       if (!waCurrent() || editSubject.current !== id) return;
       setEditSnapshot(pkg); setClaimPanelGeneration(g => g + 1);
     } catch (failure) {
-      if (waCurrent() && editSubject.current === id) { setEditItem(null); toast.error("操作已保存，但最新案件讀取失敗；請重新開啟案件確認，勿重送。"); }
+      if (waCurrent() && editSubject.current === id) { lockPendingInfo(false); setEditItem(null); toast.error("操作已保存，但最新案件讀取失敗；請重新開啟案件確認，勿重送。"); }
     }
     if (waCurrent()) { await listRead.reload(); await utils.admin.packages.list.invalidate(); }
   };
@@ -1143,25 +1149,25 @@ export function AdminPackagesContent() {
       </Dialog>
 
       {/* ─── Edit Dialog ─── */}
-      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o) { editReadTicket.current++; editSubject.current = null; setEditItem(null); } }}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o && !pendingInfoLock.current) { editReadTicket.current++; editSubject.current = null; setEditItem(null); } }}>
+        <DialogContent showCloseButton={!pendingInfoLocked} className="max-w-lg max-h-[80vh] overflow-y-auto">
           <DialogHeader><DialogTitle>編輯包裹 - {editItem?.trackingNumber}</DialogTitle></DialogHeader>
           <div className="space-y-4">
             {editItem && <PackageWarehouseInfo pkg={editItem} warehouses={warehouseRows} />}
-            {!isActiveClaim(editItem) && <>
+            {!isActiveClaim(editItem) && <fieldset disabled={pendingInfoLocked} className="min-w-0 space-y-4">
             {hasSource(editItem) && <p role="status" className="text-sm text-muted-foreground">採購來源包裹的商品、物流與貨態由採購／倉庫流程處理；此處僅補充照片、連結及倉庫備註。</p>}
             {editItem && editForm.status !== editItem.status && isReceiveStatus(editForm.status) && <>{warehouseControls("package-edit-receive-warehouse")}{warehouseBlock([editItem]) && <p role="alert" className="text-sm text-destructive">{warehouseBlock([editItem])}</p>}</>}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
               <div>
                 <Label>物流編號</Label>
                 <Input disabled={hasSource(editItem)} value={editForm.trackingNumber} onChange={(e) => setEditForm(f => ({ ...f, trackingNumber: e.target.value }))} />
               </div>
               <div>
                 <Label>狀態</Label>
-                <Select disabled={hasSource(editItem)} value={normalizePackageStatus(editForm.status)} onValueChange={(v) => setEditForm(f => ({ ...f, status: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select disabled={hasSource(editItem) || pendingInfoLocked} value={normalizePackageStatus(editForm.status)} onValueChange={(v) => { if (!pendingInfoLock.current) setEditForm(f => ({ ...f, status: v })); }}>
+                  <SelectTrigger className="w-full min-w-0 h-auto min-h-9 whitespace-normal [&_[data-slot=select-value]]:whitespace-normal"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {Object.entries(STATUS_MAP).filter(([key]) => !["ARRIVED", "UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"].includes(key)).map(([key, { label }]) => (
+                    {Object.entries(STATUS_MAP).filter(([key]) => !["ARRIVED", "UNCLAIMED", "PENDING_REVIEW"].includes(key) && (key !== "PENDING_INFO" || canRequestInformation(editItem))).map(([key, { label }]) => (
                       <SelectItem key={key} value={key}>{label}</SelectItem>
                     ))}
                   </SelectContent>
@@ -1211,7 +1217,8 @@ export function AdminPackagesContent() {
               <p className="text-xs text-muted-foreground mb-2">拍照上傳包裹入庫照片，客戶可在「我的包裹」中查看</p>
               <ImageUpload value={editWarehouseImages} onChange={setEditWarehouseImages} maxFiles={5} />
             </div>
-            </>}
+            </fieldset>}
+            {editItem && !isActiveClaim(editItem) && editForm.status === "PENDING_INFO" && <PendingInformationPanel key={`pending-info:${editItem.id}:${editItem.claimInfoRevision}`} packageId={editItem.id} expectedRevision={editItem.claimInfoRevision} onLockChange={lockPendingInfo} onCompleted={() => refreshClaimPanels(editItem.id)} />}
             {editItem && isActiveClaim(editItem) && <>
               <p role="status" className="text-sm">活動認領案件不可使用通用貨態更新。請先保存商品／照片證據，再以最新案件版本逐筆審核；待補件與待審核不可直接打包。</p>
               <ActiveClaimEditPanel key={`edit:${editItem.id}:${editItem.claimInfoRevision}:${claimPanelGeneration}`} packageId={editItem.id} onCompleted={()=>refreshClaimPanels(editItem.id)}/>
@@ -1228,12 +1235,13 @@ export function AdminPackagesContent() {
                 } else if (editItem.shipmentId) {
                   toast.error("已加入集運單的包裹請先從集運單中移除");
                 }
-              }} disabled={deletePackageMutation.isPending}>
+              }} disabled={deletePackageMutation.isPending || pendingInfoLocked}>
                 {deletePackageMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}刪除
               </Button>
               <div className="flex gap-2">
-                <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-                {!isActiveClaim(editItem) && <Button onClick={() => {
+                <DialogClose asChild><Button variant="outline" disabled={pendingInfoLocked}>取消</Button></DialogClose>
+                {!isActiveClaim(editItem) && editForm.status !== "PENDING_INFO" && <Button onClick={() => {
+                  if (pendingInfoLock.current || editForm.status === "PENDING_INFO") return;
                   const data: any = {};
                   if (editForm.trackingNumber !== editItem.trackingNumber) data.trackingNumber = editForm.trackingNumber;
                   if (editForm.productName !== (editItem.productName ?? "")) data.productName = editForm.productName;

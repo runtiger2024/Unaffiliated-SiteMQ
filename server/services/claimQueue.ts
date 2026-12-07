@@ -9,6 +9,9 @@ import { lockActiveWarehouse, lockWarehouseConfiguration, resolveExistingWarehou
 import { persistentActor, requireFullActor } from './adminPermissionMatrix';
 import { canonicalRequestHash } from './operationReceipts';
 import { isConfiguredBillingCategory } from './billingCategories';
+import { z } from 'zod';
+export const requestInformationInput = z.object({ packageId:z.number().int().positive(), requestId:claimRequestIdSchema, expectedRevision:revisionSchema }).strict();
+const requestInformationAction = 'REQUEST_PACKAGE_INFORMATION';
 export function claimStagePredicate(stage:keyof typeof stagePredicates) {return stagePredicates[stage]();}
 const stagePredicates={
  unclaimed:()=>and(or(eq(packages.status,'UNCLAIMED'),and(eq(packages.userId,0),inArray(packages.status,['RECEIVED','ARRIVED']))),isNull(packages.shipmentId),isNull(packages.sourceOrderId),isNull(packages.sourceOrderItemId)),
@@ -56,7 +59,7 @@ export async function getClaimQueue(input:ClaimQueueInput){return queryClaimQueu
 export async function getClaimHistory(packageId:number,actorId:number){
  const db=await database(),actor=await persistentActor(db,actorId),full=actor.full||actor.permissions.includes('logs');
  const [pkg]=await db.select({id:packages.id}).from(packages).where(eq(packages.id,packageId));if(!pkg)throw new TRPCError({code:'NOT_FOUND',message:'包裹不存在'});
- const events=await db.select().from(activityLogs).where(and(eq(activityLogs.targetId,String(packageId)),inArray(activityLogs.action,[...claimActions]))).orderBy(asc(activityLogs.createdAt),asc(activityLogs.id));
+ const events=await db.select().from(activityLogs).where(and(eq(activityLogs.targetId,String(packageId)),inArray(activityLogs.action,[...claimActions,requestInformationAction]))).orderBy(asc(activityLogs.createdAt),asc(activityLogs.id));
  const line=events.length?await db.select({id:linePushLogs.id,claimActivityId:linePushLogs.claimActivityId,userId:linePushLogs.userId,status:linePushLogs.status,createdAt:linePushLogs.createdAt}).from(linePushLogs).where(and(eq(linePushLogs.packageId,packageId),inArray(linePushLogs.claimActivityId,events.map(e=>e.id)))).orderBy(asc(linePushLogs.createdAt),asc(linePushLogs.id)):[];
  const notifications=(await queryClaimNotifications(db,[packageId])).get(packageId)??[];
  return {packageId,fullAudit:full,events:events.map(e=>full?e:{id:e.id,action:e.action,createdAt:e.createdAt}),line:line.map(l=>full?l:{id:l.id,claimActivityId:l.claimActivityId,status:l.status,createdAt:l.createdAt}),notifications,notificationState:line.length?'recorded':'unknown'};
@@ -79,7 +82,7 @@ export async function lockClaimPackage(tx:any,id:number,requested?:number,requir
  return pkg;
 }
 async function priorActivity(tx:any,pkg:Package,actorId:number,requestId:string,action:string,hash:string){
- const rows=await tx.select().from(activityLogs).where(and(eq(activityLogs.targetId,String(pkg.id)),eq(activityLogs.userId,actorId),inArray(activityLogs.action,[...claimActions,'UPDATE_CLAIM_PACKAGE'])));
+ const rows=await tx.select().from(activityLogs).where(and(eq(activityLogs.targetId,String(pkg.id)),eq(activityLogs.userId,actorId),inArray(activityLogs.action,[...claimActions,'UPDATE_CLAIM_PACKAGE',requestInformationAction])));
  for(const row of rows){let d:any;try{d=JSON.parse(row.details??'');}catch{continue;}if(d?.requestId!==requestId)continue;
  if(row.action!==action||d.requestHash!==hash)throw new TRPCError({code:'CONFLICT',message:'同一操作內容已不同，請查看原結果'});
  return {...d.result,success:true,replayed:true,activityId:row.id};}return null;
@@ -91,6 +94,18 @@ async function writeClaim(tx:any,pkg:Package,actor:any,action:string,requestId:s
  const [event]=await tx.insert(activityLogs).values({action,targetId:String(pkg.id),userId:actor.id,userEmail:actor.email??'',createdAt:at,details:JSON.stringify({requestId,requestHash:hash,fromStatus:pkg.status,toStatus:patch.status??pkg.status,fromUserId:pkg.userId,toUserId:patch.userId??pkg.userId,warehouseId:pkg.warehouseId,revision,...detail,result})}).returning({id:activityLogs.id});
  return {...result,success:true,replayed:false,activityId:event.id};
 }
+/** Single ordinary owned package only. Never an assign/review bypass or a financial reset. */
+export async function requestInformationTx(tx:any,actorId:number,raw:unknown){
+ const input=requestInformationInput.parse(raw),actor=await requireFullActor(tx,actorId),pkg=await lockClaimPackage(tx,input.packageId),hash=canonicalRequestHash(input);
+ if(pkg.warehouseId==null)throw new TRPCError({code:'BAD_REQUEST',message:'包裹尚未確認原倉，請先經既有倉庫流程確認'});
+ const previous=await priorActivity(tx,pkg,actorId,input.requestId,requestInformationAction,hash);if(previous)return previous;
+ checkRevision(pkg,input.expectedRevision);
+ if(!['PENDING','RECEIVED','ARRIVED'].includes(pkg.status)||pkg.userId<=0||pkg.claimReviewStatus!=null&&pkg.claimReviewStatus!=='approved')throw new TRPCError({code:'PRECONDITION_FAILED',message:'僅已歸戶且無集運關聯的一般包裹可標記待補充資訊；活動案件請使用原補件或審核流程'});
+ const [owner]=await tx.select({id:users.id,isActive:users.isActive}).from(users).where(eq(users.id,pkg.userId));
+ if(!owner?.isActive)throw new TRPCError({code:'PRECONDITION_FAILED',message:'包裹會員不存在或已停用，請先確認原歸戶'});
+ return writeClaim(tx,pkg,actor.user,requestInformationAction,input.requestId,hash,{status:'PENDING_INFO',claimReviewStatus:'pending_info',claimRequestedAt:new Date(),claimInfoSubmittedAt:null,claimInfoReviewedAt:null,claimReviewedBy:null,claimPublicRejectReason:null});
+}
+export async function requestInformation(actorId:number,input:unknown){return withTransaction(tx=>requestInformationTx(tx,actorId,input));}
 export async function assignClaimTx(tx:any,actorId:number,raw:unknown){
  const input=assignClaimInput.parse(raw),actor=await requireFullActor(tx,actorId),pkg=await lockClaimPackage(tx,input.packageId,input.warehouseId,true),hash=canonicalRequestHash(input);
  const previous=await priorActivity(tx,pkg,actorId,input.requestId,'ASSIGN_PACKAGE_USER',hash);if(previous)return previous;

@@ -10,7 +10,7 @@ import {
   warehouseInputs, type PublicWarehouse, type WarehouseDTO, type WarehouseInputs,
 } from "../../shared/warehouse";
 import { getDb, withTransaction } from "../db";
-import { assertLockedPackageSource, assertSourcePackagePatch, hasPackageSource, lockPackageSourceParents } from "./packageSourceSafety";
+import { assertLockedPackageSource, assertSourcePackagePatch, assertOrdinaryAdminPackagePatch, hasPackageSource, lockPackageSourceParents } from "./packageSourceSafety";
 import { recordMallWarehouseScan } from "./mallProcurementProgress";
 import { sortedSkus } from "./mallCore";
 import { assertClaimedIntakePackage, assertWarehouseIntakeActor, replaceWarehouseIntakeBoxes, warehouseTrackingSchema, type WarehouseIntakeBox } from "./warehouseIntake";
@@ -233,6 +233,8 @@ export async function updatePackageAtWarehouse(id: number, requested: number | u
     const warehouseId = resolveExistingWarehouseSelection(pkg, warehouseRows, requested);
     if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED", "LOST"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "包裹已有集運關聯或無法入庫" });
     if (data.status === "RECEIVED") assertClaimedIntakePackage(pkg);
+    // Dedicated measurement callbacks apply their own locked claim evidence rules.
+    if (!validate) assertOrdinaryAdminPackagePatch(pkg, data);
     validate?.(pkg);
     const { warehouseId: ignoredWarehouseId, ...safeData } = data;
     if (source.items.get(pkg.sourceOrderItemId ?? -1)?.progressStatus != null && safeData.status !== undefined && safeData.status !== pkg.status && safeData.status !== "RECEIVED") throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹不得任意跳轉狀態，請使用實際掃碼入庫流程" });
@@ -283,6 +285,7 @@ export async function updatePackagesAtWarehouse(ids: number[], requested: number
       resolveExistingWarehouseSelection(pkg, warehouseRows, requested);
       if (pkg.shipmentId || ["SHIPPED", "IN_SHIPMENT", "DELIVERED", "CANCELLED", "LOST"].includes(pkg.status)) throw new TRPCError({ code: "BAD_REQUEST", message: "部分包裹已有集運關聯或無法入庫" });
       if (data.status === "RECEIVED") assertClaimedIntakePackage(pkg);
+      assertOrdinaryAdminPackagePatch(pkg, data);
     }
     const { warehouseId: ignoredWarehouseId, ...safeData } = data;
     if (rows.some(pkg => source.items.get(pkg.sourceOrderItemId ?? -1)?.progressStatus != null && safeData.status !== undefined && safeData.status !== pkg.status && safeData.status !== "RECEIVED")) throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹不得批次任意跳轉狀態" });

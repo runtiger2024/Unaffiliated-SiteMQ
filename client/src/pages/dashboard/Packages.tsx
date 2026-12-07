@@ -611,7 +611,7 @@ export function PackagesContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <AlertDialog open={mixedDialog} onOpenChange={setMixedDialog}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>計費類型需確認</AlertDialogTitle><AlertDialogDescription>{BILLING_MODE_CONFLICT_MESSAGE}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogAction>我知道了</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -619,7 +619,7 @@ export function PackagesContent() {
           <p className="text-muted-foreground">
             管理您的所有包裹</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
           <Button
             variant="outline"
             onClick={() => setShowClaim(true)}
@@ -891,7 +891,7 @@ export function PackagesContent() {
         className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-3"
       >
         <Select value={statusFilter ? "status" : quickFilter ?? "all"} onValueChange={value => switchQuickFilter(value === "all" ? undefined : value as PackageQuickFilter)}>
-          <SelectTrigger aria-label="全部包裹、待補件或可集運" className="min-h-12 font-semibold"><SelectValue placeholder="選擇包裹篩選" /></SelectTrigger>
+          <SelectTrigger aria-label="全部包裹、待補件或可集運" className="h-auto min-h-12 w-full min-w-0 whitespace-normal font-semibold [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue placeholder="選擇包裹篩選" /></SelectTrigger>
           <SelectContent>
             {statusFilter ? <SelectItem value="status" disabled>依狀態：{PACKAGE_STATUS_MAP[statusFilter]?.label ?? "待確認"}</SelectItem> : null}
             {PACKAGE_QUICK_FILTERS.map(filter => <SelectItem key={filter.label} value={filter.value ?? "all"}>{filter.label}</SelectItem>)}
@@ -913,7 +913,7 @@ export function PackagesContent() {
             : ""}
         </summary>
         <Select value={statusFilter ?? "all"} onValueChange={value => switchStatus(value === "all" ? undefined : value)}>
-          <SelectTrigger aria-label="包裹狀態篩選" className="min-h-12"><SelectValue placeholder="選擇包裹狀態" /></SelectTrigger>
+          <SelectTrigger aria-label="包裹狀態篩選" className="h-auto min-h-12 w-full min-w-0 whitespace-normal [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue placeholder="選擇包裹狀態" /></SelectTrigger>
           <SelectContent><SelectItem value="all">不限狀態</SelectItem>{Object.entries(PACKAGE_STATUS_MAP).filter(([key]) => key !== "ARRIVED").map(([key, { label }]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
         </Select>
       </details>
@@ -1026,7 +1026,7 @@ export function PackagesContent() {
                   className={`hover:shadow-sm transition-all ${isSelected ? "ring-2 ring-primary/50 bg-primary/5" : ""}`}
                 >
                   <CardContent className="p-4">
-                    <div className="flex items-start gap-3">
+                    <div className="flex min-w-0 flex-wrap items-start gap-3">
                       {/* Checkbox for selectable packages */}
                       {isSelectable && (
                         <div className="pt-1 shrink-0">
@@ -1042,7 +1042,7 @@ export function PackagesContent() {
                         candidates={packagePhotoCandidates(pkg)}
                         expandable
                       />
-                      <div className="flex-1 min-w-0">
+                      <div className="flex-1 min-w-0 basis-[min(100%,10rem)] [overflow-wrap:anywhere]">
                         <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <Package className="h-4 w-4 text-muted-foreground shrink-0" />
                           <span className="font-medium">
@@ -1108,7 +1108,7 @@ export function PackagesContent() {
                           </p>
                         ) : null}
                       </div>
-                      <div className="flex gap-1 shrink-0">
+                      <div className="flex min-w-0 max-w-full flex-wrap gap-1 shrink-0">
                         <Button
                           variant="ghost"
                           size="icon"

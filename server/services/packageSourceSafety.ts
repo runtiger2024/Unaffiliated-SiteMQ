@@ -79,6 +79,13 @@ export function assertSourcePackagePatch(pkg: Package, data: Partial<InsertPacka
     throw new TRPCError({ code: "BAD_REQUEST", message: "採購包裹不可更改歸戶、倉庫或訂單商品與物流資料，請由採購訂單流程處理" });
   }
 }
+/** Recheck under the package lock; stale ordinary forms must never overwrite active claims. */
+export function assertOrdinaryAdminPackagePatch(pkg: Package, data: Partial<InsertPackage>): void {
+  const active = ["UNCLAIMED", "PENDING_INFO", "PENDING_REVIEW"];
+  if (active.includes(pkg.status) || ["pending_info", "pending_review", "rejected"].includes(pkg.claimReviewStatus ?? "") || data.status !== undefined && active.includes(data.status)) {
+    throw new TRPCError({ code: "PRECONDITION_REQUIRED", message: "包裹已進入補件或認領審核流程，請重新讀取並使用單筆專用作業" });
+  }
+}
 export async function lockForUpdate(tx: SourceTx, id: number, userId?: number): Promise<Package> {
   const found = await tx.select().from(packages).where(eq(packages.id, id)).limit(1);
   if (!found.length || userId !== undefined && found[0].userId !== userId) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
@@ -125,6 +132,7 @@ export async function updateAdminPackageSourceSafe(id: number, data: Partial<Ins
   await withTransaction(async (tx: SourceTx) => {
     const pkg = await lockForUpdate(tx, id);
     assertSourcePackagePatch(pkg, data);
+    assertOrdinaryAdminPackagePatch(pkg, data);
     if (hasPackageSource(pkg) && data.status !== undefined && data.status !== pkg.status) throw new TRPCError({ code: "BAD_REQUEST", message: "商城來源包裹狀態須由實際掃碼或集運履約流程更新" });
     await tx.update(packages).set({ ...data, updatedAt: new Date() }).where(eq(packages.id, id));
   });

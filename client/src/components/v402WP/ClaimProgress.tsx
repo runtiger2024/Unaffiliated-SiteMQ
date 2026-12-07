@@ -14,6 +14,8 @@ export function ClaimProgress({ pkg }: { pkg: SupplementPackage }) {
       <p className="font-semibold">{state}</p>
       <p>送審時間：{date(pkg.claimInfoSubmittedAt)}</p>
       <p>審核時間：{date(pkg.claimInfoReviewedAt)}</p>
+      {pkg.status === "PENDING_INFO" && <p>請先補充商品資訊並送審；審核通過前不可付款或打包集運。</p>}
+      {pkg.status === "PENDING_REVIEW" && <p>資料已送審；審核通過前不可付款或打包集運。</p>}
       {pkg.status === "PENDING_INFO" &&
         pkg.claimReviewStatus === "rejected" && (
           <p>

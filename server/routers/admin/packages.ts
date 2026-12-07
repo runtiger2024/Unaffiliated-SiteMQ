@@ -70,6 +70,7 @@ import { claimQueueInput, assignClaimInput, reviewClaimInput } from '../../../sh
 import { claimRequestIdSchema, revisionSchema } from '../../../shared/packageSupplement';
 import { assignClaim, reviewClaim as reviewClaimAtomic, getClaimQueue, getClaimHistory, editActiveClaim } from '../../services/claimQueue';
 export const packagesRouter = router({
+  requestInformation: adminProcedure.input(z.object({packageId:z.number().int().positive(),requestId:claimRequestIdSchema,expectedRevision:revisionSchema}).strict()).mutation(async ({ctx,input})=>(await import('../../services/claimQueue')).requestInformation(ctx.user.id,input)),
   claimQueue: adminProcedure.input(claimQueueInput).query(({input})=>getClaimQueue(input)),
   claimHistory: adminProcedure.input(z.object({packageId:z.number().int().positive()}).strict()).query(({ctx,input})=>getClaimHistory(input.packageId,ctx.user.id)),
   list: adminProcedure
@@ -197,6 +198,7 @@ export const packagesRouter = router({
         if (!requestId || expectedRevision===undefined) throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'請更新管理應用程式後重新操作'});
         return editActiveClaim(ctx.user.id,id,{...data,...(warehouseId!==undefined?{warehouseId}:{})},{requestId,expectedRevision});
       }
+      if (data.status && ['UNCLAIMED','PENDING_INFO','PENDING_REVIEW'].includes(data.status)) throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'待補充資訊請使用單筆補件操作；認領與審核須使用專用流程'});
       const isOwnerCorrection = data.userId !== undefined && data.userId !== pkgBefore.userId;
       if (isOwnerCorrection) {
         const { requireFullActor }=await import('../../services/adminPermissionMatrix');
@@ -285,6 +287,7 @@ export const packagesRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      if (['UNCLAIMED','PENDING_INFO','PENDING_REVIEW'].includes(input.status)) throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'待補充資訊、認領與審核不可批次改狀態，請使用單筆專用流程'});
       const pkgs = await getPackagesByIds(input.ids);
       if(pkgs.some(p=>['UNCLAIMED','PENDING_INFO','PENDING_REVIEW'].includes(p.status)))throw new TRPCError({code:'PRECONDITION_REQUIRED',message:'活動認領案件請使用專用指派或審核流程'});
       let updated = 0;

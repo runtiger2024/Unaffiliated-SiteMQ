@@ -16,10 +16,19 @@ import { warehouseRouter } from "./routers/warehouse";
 import { seedWarehouseRole } from "./services/warehouseRoleSeed";
 import { provisionWarehouseAccount } from "./services/warehouseAccountProvisioning";
 let root = "", tools = "", pool: Pool, db: ReturnType<typeof drizzle>;
+const connectedClients = new Set<any>();
 const localEnv = { PATH: "/usr/bin:/bin", LANG: "C.UTF-8" };
 const pg = (command: string, args: string[]) => execFileSync(join(tools, command), args, { env: localEnv, encoding: "utf8", timeout: 30000 });
 async function cleanup() {
-  try { if (pool) await pool.end(); }
+  try {
+    if (pool) {
+      // Pool removal precedes the underlying Client end event in pg 8.x.
+      // Register before end(), then drain every owned socket before pg_ctl stop.
+      const ended = Array.from(connectedClients, client => client.connection.stream.destroyed
+        ? Promise.resolve() : new Promise<void>(resolve => client.once("end", resolve)));
+      await pool.end(); await Promise.all(ended);
+    }
+  }
   finally {
     if (root && existsSync(`${root}/data/postmaster.pid`)) pg("pg_ctl", ["-D", `${root}/data`, "-m", "fast", "-w", "stop"]);
     if (root && existsSync(`${root}/data/postmaster.pid`)) throw Error("OWNED_PG17_STILL_RUNNING_NO_DELETE");
@@ -47,6 +56,7 @@ beforeAll(async () => {
     pg("initdb", ["-D", `${root}/data`, "-U", "ubuntu", "-A", "trust", "--no-locale", "--encoding=UTF8"]);
     pg("pg_ctl", ["-D", `${root}/data`, "-l", `${root}/postgres.log`, "-o", `-k ${root}/socket -p 55461 -c listen_addresses=''`, "-w", "start"]);
     pool = new Pool({ host: `${root}/socket`, port: 55461, user: "ubuntu", database: "postgres", max: 12, connectionTimeoutMillis: 2000 });
+    pool.on("connect", client => connectedClients.add(client));
     expect((await pool.query("SHOW listen_addresses")).rows[0].listen_addresses).toBe("");
     expect((await pool.query("SHOW server_version")).rows[0].server_version).toMatch(/^17\./);
     db = drizzle(pool); h.db.mockResolvedValue(db);
