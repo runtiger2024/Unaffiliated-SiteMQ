@@ -1,0 +1,148 @@
+.warehouse-overview {
+  min-width: 0;
+  width: 100%;
+  color: #203050;
+  overflow-wrap: anywhere;
+}
+.warehouse-overview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.warehouse-overview-controls label {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.warehouse-overview-controls select {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid #cdd8e9;
+  border-radius: 0.75rem;
+  padding: 0.6rem;
+  background: #fff;
+  color: #203050;
+  min-height: 44px;
+  font: inherit;
+}
+.warehouse-overview button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.6rem 1rem;
+  white-space: normal;
+  border: 1px solid #cdd8e9;
+  border-radius: 0.75rem;
+  color: #244697;
+  background: #fff;
+  font: inherit;
+}
+.warehouse-overview button:focus-visible,
+.warehouse-overview select:focus-visible {
+  outline: 3px solid #426bd0;
+  outline-offset: 3px;
+}
+.warehouse-overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+.warehouse-overview-card {
+  min-width: 0;
+  border: 1px solid #dce5f2;
+  background: #fff;
+  border-radius: 1rem;
+  padding: 1rem;
+  box-shadow: 0 4px 18px rgb(32 62 170 / 5%);
+}
+.warehouse-overview-card h2 {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+  line-height: 1.6;
+}
+.warehouse-overview-card p {
+  line-height: 1.7;
+}
+.warehouse-overview-notice {
+  background: #edf3ff;
+  color: #244697;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.75rem;
+  font-weight: 600;
+}
+.warehouse-overview-caption,
+.warehouse-overview-history time {
+  color: #596b87;
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+.warehouse-overview-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.warehouse-overview-metrics div {
+  min-width: 0;
+  border-radius: 0.75rem;
+  background: #f6f8fc;
+  padding: 0.75rem;
+}
+.warehouse-overview-metrics dt {
+  color: #596b87;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.warehouse-overview-metrics dd {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.warehouse-overview-measurement {
+  border-top: 1px solid #dce5f2;
+  padding-top: 0.75rem;
+}
+.warehouse-overview-measurement h3 {
+  font-weight: 600;
+}
+.warehouse-overview-volume {
+  font-weight: 700;
+}
+.warehouse-overview-history {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+.warehouse-overview-history li {
+  min-width: 0;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #e6ecf5;
+}
+.warehouse-overview-history li:last-child {
+  border-bottom: 0;
+}
+.warehouse-overview-tracking {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.warehouse-overview-empty {
+  padding: 1rem 0;
+  text-align: center;
+}
+.warehouse-overview-empty img {
+  width: 5rem;
+  height: 5rem;
+  object-fit: contain;
+  margin: 0 auto 0.5rem;
+}
+@media (min-width: 64rem) {
+  .warehouse-overview-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}

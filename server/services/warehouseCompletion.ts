@@ -11,6 +11,15 @@ import { assertNoUnresolvedPaymentRefund } from "./paymentRefund";
 import { decimalUnits, unitsDecimal } from "../../shared/mallV397Pricing";
 import { lockSeaExpressFinancialContext } from "./seaExpressFinancialGuard";
 import { hasOriginalReviewedShipmentPayment } from "./shipmentDeparturePayment";
+import { z } from "zod";
+import { warehouseShelfLocationSchema } from "./warehouseIntake";
+export const warehouseShelfSearchInput = warehousePackageSearchInput.extend({
+  keyword: z.string().trim().max(128).default(""),
+  shelfKeyword: z.string().refine(v => !new RegExp("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", "u").test(v), "貨架關鍵字不可含控制字元").transform(v => v.trim()).refine(v => Array.from(v).length <= 80, "貨架關鍵字最多 80 個字元").default(""),
+  shelfFilter: z.enum(["all", "filled", "empty"]).default("all"),
+  shelfExact: warehouseShelfLocationSchema.optional(),
+  after: z.object({ createdAt: z.string().datetime(), id: z.number().int().positive() }).strict().optional(),
+}).strict().refine(v => !!v.keyword || !!v.shelfKeyword || !!v.shelfExact || v.shelfFilter !== "all", "請輸入查詢字詞或選擇貨架篩選");
 function fail(message: string, code: "FORBIDDEN" | "CONFLICT" | "PRECONDITION_FAILED" | "NOT_FOUND" | "SERVICE_UNAVAILABLE" = "PRECONDITION_FAILED"): never { throw new TRPCError({ code, message }); }
 const parse = <T>(v: unknown): T => (typeof v === "string" ? JSON.parse(v) : v) as T;
 const digest = (v: unknown) => proofPayloadHash(v);
@@ -39,25 +48,31 @@ export async function authorizeWarehouseCompletion(tx: Tx, actorId: number, ware
   return { user, full, permissions, warehouse };
 }
 /** Literal %, _ and backslash remain search text, never wildcard syntax. */
-export function warehousePackageSearchWhere(input: ReturnType<typeof warehousePackageSearchInput.parse>) {
+export function warehousePackageSearchWhere(input: ReturnType<typeof warehousePackageSearchInput.parse> & { shelfKeyword?: string; shelfFilter?: "all" | "filled" | "empty"; shelfExact?: string }) {
   const p = `%${escapeLiteralLike(input.keyword)}%`;
   const tracking = sql`${packages.trackingNumber} ILIKE ${p} ESCAPE '\\'`;
   const member = sql`${users.memberNo} ILIKE ${p} ESCAPE '\\'`;
   const name = sql`${users.name} ILIKE ${p} ESCAPE '\\'`;
-  return and(eq(packages.warehouseId, input.warehouseId), input.field === "tracking" ? tracking : input.field === "memberNo" ? member : input.field === "name" ? name : sql`(${tracking} OR ${member} OR ${name})`);
+  const filled = sql`NULLIF(BTRIM(${packages.shelfLocation}), '') IS NOT NULL`;
+  return and(eq(packages.warehouseId, input.warehouseId), input.keyword ? input.field === "tracking" ? tracking : input.field === "memberNo" ? member : input.field === "name" ? name : sql`(${tracking} OR ${member} OR ${name})` : undefined,
+    input.shelfKeyword ? sql`${packages.shelfLocation} ILIKE ${`%${escapeLiteralLike(input.shelfKeyword)}%`} ESCAPE '\\'` : undefined,
+    input.shelfFilter === "filled" ? filled : input.shelfFilter === "empty" ? sql`NULLIF(BTRIM(${packages.shelfLocation}), '') IS NULL` : undefined,
+    input.shelfExact === undefined ? undefined : eq(packages.shelfLocation, input.shelfExact));
 }
 async function queryPackages(tx: Tx, actorId: number, raw: unknown) {
-  const input = warehousePackageSearchInput.parse(raw);
+  const input = warehouseShelfSearchInput.parse(raw);
   const actor = await authorizeWarehouseCompletion(tx, actorId, input.warehouseId);
   const where = warehousePackageSearchWhere(input);
   const selection = { id: packages.id, warehouseId: packages.warehouseId, trackingNumber: packages.trackingNumber, productName: packages.productName, quantity: packages.quantity, status: packages.status, userId: packages.userId, shipmentId: packages.shipmentId, warehouseRemark: packages.warehouseRemark, shelfLocation: packages.shelfLocation, warehouseImages: packages.warehouseImages, warehouseThumbnails: packages.warehouseThumbnails, productImages: packages.productImages, arrivedBoxesJson: packages.arrivedBoxesJson, billingCategory: packages.billingCategory, modelNumber: packages.modelNumber, spec: packages.spec, productUrl: packages.productUrl, note: packages.note, createdAt: packages.createdAt, updatedAt: packages.updatedAt, userName: users.name, userMemberNo: users.memberNo };
-  const data = await tx.select({ ...selection, shipmentNo: shipments.shipmentNo }).from(packages).leftJoin(users, eq(packages.userId, users.id)).leftJoin(shipments, and(eq(packages.shipmentId, shipments.id), eq(packages.warehouseId, shipments.warehouseId))).where(where).orderBy(desc(packages.createdAt), asc(packages.id)).limit(input.limit).offset((input.page - 1) * input.limit);
+  const pageWhere = input.after ? and(where, sql`(${packages.createdAt} < ${new Date(input.after.createdAt)} OR (${packages.createdAt} = ${new Date(input.after.createdAt)} AND ${packages.id} > ${input.after.id}))`) : where;
+  const data = await tx.select({ ...selection, shipmentNo: shipments.shipmentNo }).from(packages).leftJoin(users, eq(packages.userId, users.id)).leftJoin(shipments, and(eq(packages.shipmentId, shipments.id), eq(packages.warehouseId, shipments.warehouseId))).where(pageWhere).orderBy(desc(packages.createdAt), asc(packages.id)).limit(input.limit).offset(input.after ? 0 : (input.page - 1) * input.limit);
   const totals = await tx.select({ count: count() }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where);
+  const suggestions = await tx.selectDistinct({ location: packages.shelfLocation }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(and(where, sql`NULLIF(BTRIM(${packages.shelfLocation}), '') IS NOT NULL`)).orderBy(asc(packages.shelfLocation)).limit(20);
   const boxes = data.length ? await tx.select().from(packageBoxes).where(inArray(packageBoxes.packageId, data.map((r: {id: number}) => r.id))).orderBy(asc(packageBoxes.packageId), asc(packageBoxes.boxNumber), asc(packageBoxes.id)) : [];
   // Transaction-time scope already locked. No lookup by member returning a different warehouse.
   const total = Number(totals[0]?.count ?? 0);
   const rows: WarehousePackageSearchRow[] = data.map((r: any) => ({ ...r, userName: r.userName ?? "待會員認領", userMemberNo: r.userMemberNo ?? "", userEmail: "", userPhone: "", warehouseImages: r.warehouseImages ?? [], warehouseThumbnails: r.warehouseThumbnails ?? [], productImages: r.productImages ?? [], boxes: boxes.filter((b: any) => b.packageId === r.id) }));
-  return { data: rows, total, page: input.page, limit: input.limit, hasMore: input.page * input.limit < total, warehouse: { id: Number(actor.warehouse.id), code: String(actor.warehouse.code), name: String(actor.warehouse.name) } };
+  return { data: rows, total, page: input.page, limit: input.limit, hasMore: input.page * input.limit < total, shelfSuggestions: suggestions.map((r: { location: string }) => r.location), nextCursor: data.length ? { createdAt: data.at(-1).createdAt.toISOString(), id: data.at(-1).id } : null, warehouse: { id: Number(actor.warehouse.id), code: String(actor.warehouse.code), name: String(actor.warehouse.name) } };
 }
 async function q(tx: Tx, statement: ReturnType<typeof sql>): Promise<any[]> { return (await tx.execute(statement)).rows; }
 async function ready(tx: Tx) {

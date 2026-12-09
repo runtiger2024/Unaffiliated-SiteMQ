@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   receive: vi.fn(), receiveAsync: vi.fn(), create: vi.fn(), upload: vi.fn(), lookupFetch: vi.fn(),
   query: vi.fn(), decode: vi.fn(), invalidate: vi.fn(), refetch: vi.fn(),
   getUserMedia: vi.fn(), stopTrack: vi.fn(), detect: vi.fn(), toastError: vi.fn(),
+  snapshot: vi.fn(), snapshotCancel: vi.fn(), savedAck: null as any,
 }));
 vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 9001, role: "warehouse", permissions: [] } }) }));
 vi.mock("@/pages/admin/v402WA/core", () => ({ useWACurrent: () => () => true }));
@@ -19,13 +20,27 @@ vi.mock("@/pages/admin/v402WA/PageScope", () => ({ WAPageScope: ({ children }: a
 vi.mock("@/components/AdminDashboardLayout", () => ({ default: ({ children }: any) => children }));
 vi.mock("@/components/WarehouseExceptionPanel", () => ({ WarehouseExceptionPanel: () => <aside data-testid="exception-section">合成異常案件區</aside> }));
 vi.mock("@/components/brand/FeatureArtwork", () => ({ FeatureEmpty: ({ children }: any) => <div>{children}</div> }));
+vi.mock("@/components/warehouseOverview/WarehouseOverview", () => ({
+  WarehouseOverview: ({ controlledWarehouseId }: { controlledWarehouseId: number | null }) => {
+    expect([null, ...h.rows.map(row => row.id)]).toContain(controlledWarehouseId);
+    if (h.loading || h.fetching || h.placeholder || !h.fetched || h.error) expect(controlledWarehouseId).toBeNull();
+    return <aside data-testid="controlled-overview" data-warehouse-id={controlledWarehouseId ?? "none"} />;
+  },
+}));
 vi.mock("sonner", () => ({ toast: { error: h.toastError, success: vi.fn(), info: vi.fn() } }));
 vi.mock("barcode-detector/ponyfill", () => ({ BarcodeDetector: class { detect = h.detect; } }));
 vi.mock("@/lib/warehousePhotoScan", async original => ({ ...await original<any>(), scanLocalPhoto: h.decode }));
 vi.mock("@/lib/trpc", () => {
-  const utils = { warehouse: { scanLookup: { fetch: h.lookupFetch }, todayHistory: { invalidate: h.invalidate } } };
+  const utils = { warehouse: { scanLookup: { fetch: (input: any, options?: any) => {
+    expect(h.rows.map(row => row.id)).toContain(input.warehouseId);
+    if (options) expect(options).toEqual({ staleTime: 0 });
+    return h.lookupFetch({ trackingNo: input.trackingNo });
+  } }, intakeSnapshot: { fetch: h.snapshot, cancel: h.snapshotCancel }, todayHistory: { invalidate: h.invalidate } } };
   const query = (route: string, input?: any, options?: any) => {
-    h.query(route, input, options);
+    if (route === "warehouse.scanLookup") {
+      if (options?.enabled) expect(h.rows.map(row => row.id)).toContain(input.warehouseId);
+      h.query(route, { trackingNo: input.trackingNo }, options);
+    } else h.query(route, input, options);
     if (route === "warehouse.selectableWarehouses") return { data: h.rows, isLoading: h.loading, isFetching: h.fetching, isPlaceholderData: h.placeholder, isFetchedAfterMount: h.fetched, error: h.error, refetch: h.refetch };
     if (route === "warehouse.scanLookup") return { data: options?.enabled ? h.lookupResult : undefined, isLoading: false, error: null };
     if (route === "warehouse.todayHistory") return { data: { data: [], total: 0 }, isLoading: false };
@@ -80,7 +95,14 @@ beforeEach(() => {
   vi.clearAllMocks(); h.rows = [{ ...warehouse }]; h.loading = false; h.fetching = false; h.placeholder = false; h.fetched = true; h.error = null;
   h.lookupResult = { found: true, pkg: { ...pkg }, message: "已找到合成包裹，請人工核對" };
   h.lookupFetch.mockImplementation(async () => h.lookupResult);
-  h.receiveAsync.mockResolvedValue({ success: true, message: "合成入庫回應" });
+  h.savedAck = null;
+  h.receiveAsync.mockImplementation(async input => h.savedAck = { success: true, packageId: input.packageId, warehouseId: input.warehouseId, shelfLocation: input.shelfLocation ?? null, committedAt: "2026-12-09T01:00:00.000Z", message: "合成入庫回應" });
+  h.snapshotCancel.mockResolvedValue(undefined);
+  h.snapshot.mockImplementation(async (input, options) => {
+    expect(options).toEqual({ staleTime: 0 }); expect(h.snapshotCancel).toHaveBeenCalledWith(input);
+    expect(input).toEqual({ packageId: h.savedAck.packageId, warehouseId: h.savedAck.warehouseId, committedAt: h.savedAck.committedAt });
+    return { ...pkg, id: input.packageId, warehouseId: input.warehouseId, status: "RECEIVED", shelfLocation: h.savedAck.shelfLocation, updatedAt: new Date(input.committedAt), sourceConfirmed: true };
+  });
   h.getUserMedia.mockResolvedValue({ getTracks: () => [{ stop: h.stopTrack }] });
   h.detect.mockResolvedValue([]);
   h.decode.mockResolvedValue({ metadata: { mime: "image/png", width: 320, height: 240, orientation: 1 }, candidates: [{ trackingNo: pkg.trackingNumber, format: "QR_CODE" }], rejectedCodes: 0 });

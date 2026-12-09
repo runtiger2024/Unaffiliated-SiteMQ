@@ -1,3 +1,5 @@
+import { AdditionalServices } from '@/components/AdditionalServices';
+import { serviceSettingPriceText } from '@shared/additionalServiceDisplay';
 import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
 import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict ,} from "@shared/billingModeConflict";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction ,} from "@/components/ui/alert-dialog";
@@ -64,7 +66,7 @@ export function Timeline({ shipment, pending = false ,}: { shipment: TimelineDis
   const display = shipmentTimelineDisplay(shipment);
   return (<section aria-label="物流進度" className="space-y-3 py-2">
     <p className="text-sm">目前狀態：{shipmentDisplayLabel(shipment.status, pending)}</p>
-    <div className="flex gap-3 overflow-x-auto">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return (<div key={stage.status} className={`shrink-0 rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>); })}</div>
+    <div className="flex flex-wrap gap-3">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return (<div key={stage.status} className={`min-w-0 max-w-full rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>); })}</div>
     <h4 className="text-sm font-medium">物流歷程</h4>
     {display.events.length ? (<ol className="space-y-2">{display.events.map(event => (<li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{formatShipmentInstant(event.occurredAt) ?? "未提供"}</time>{event.publicReason && <span>{event.publicReason}</span>}</li>))}</ol> ): (<p className="text-sm text-muted-foreground">尚無可顯示的物流歷程，請依目前狀態查看進度。</p>)}
     {["RETURNED", "CANCELLED"].includes(shipment.status) ? (<p className="text-sm">此集運單已退回或取消，請到包裹清單確認後續安排。</p> ): null}
@@ -259,8 +261,8 @@ export function ShipmentsContent() {
 
       {/* Detail Dialog */}
       <Dialog open={viewId !== null} onOpenChange={o => !o && setViewId(null)}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-[42rem] sm:max-w-[42rem] min-w-0 max-h-[90dvh] overflow-y-auto p-4 sm:p-6 [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-w-[44px] [&>[data-slot=dialog-close]]:min-h-[44px] [&>[data-slot=dialog-close]]:flex [&>[data-slot=dialog-close]]:items-center [&>[data-slot=dialog-close]]:justify-center">
+          <DialogHeader className="pr-[44px]"><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           <RecoverableSection phase={detailRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={detailRead.hasConfirmedData} pending={detailRead.pending} failureKind={detailRead.failureKind} onRetryRead={detailRead.reload} resourceLabel="集運單詳情" resetKey={`${session.epoch}:${viewId}`}>
             {detail && (<ShipmentDetail key={`${session.epoch}:${viewId}`} detail={detail} />)}
           </RecoverableSection>
@@ -367,7 +369,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const { data: serviceItemsData } = trpc.shipments.listServiceItems.useQuery();
   const dynamicServiceItems = useMemo(() => (serviceItemsData ?? []).map(item => ({
     ...item, id: String(item.id),
-    price: item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? null : Number(item.price ?? 0),
+    price: item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? null : item.price,
     protection: readTransportProtectionConfig(item.protection),
     description: item.description ?? "", remark: item.remark ?? undefined,
   })), [serviceItemsData]);
@@ -693,11 +695,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                           <span className="text-sm font-medium">{svc.name}</span>
                           {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? (
                             <span className="text-xs font-semibold text-primary">{svc.protection ? protectionRateText(svc.protection) : "保障設定待確認"}</span>
-                          ) : svc.price > 0 ? (
-                            <span className="text-xs font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded">+NT$ {svc.price.toLocaleString()}</span>
-                          ) : (
-                            <span className="text-xs text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">需另行報價</span>
-                          )}
+                          ) : (<span className="text-xs font-semibold text-primary">{serviceSettingPriceText(svc)}</span>)}
                         </div>
                         {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && svc.protection ? <div className="text-xs mt-2 space-y-1"><p>{PROTECTION_BASIS_TEXT}</p><p>保障／賠付標準（版本 {svc.protection.termsVersion}）</p><p className="whitespace-pre-wrap">{svc.protection.termsText}</p></div> : null}
                         {svc.pricingBasis !== "BASIC_FREIGHT_PERCENTAGE" && svc.description && svc.description !== `NT$ ${svc.price}` && (
@@ -799,7 +797,10 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
             {/* Selected Additional Services */}
             {(() => {
-              const selectedSvcList = dynamicServiceItems.filter((svc: any) => selectedServices[svc.id]?.selected);
+              const selectedSvcList = dynamicServiceItems.filter((svc: any) => selectedServices[svc.id]?.selected).map(svc => {
+                const trusted = preview.additionalServiceItems?.find(item => item.id === svc.id);
+                return trusted && !trusted.transportProtection ? { ...svc, name: trusted.name, price: trusted.price, description: trusted.description, remark: trusted.remark } : svc;
+              });
               if (selectedSvcList.length === 0) return null;
               return (
                 <div className="border rounded-lg overflow-hidden">
@@ -821,7 +822,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                               )}
                             </div>
                             <span className="text-sm font-mono font-semibold flex-shrink-0">
-                              {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? (protectionSnapshot ? `NT$ ${(protectionSnapshot.feeMoneyCents / 100).toLocaleString("zh-TW")}` : "待確認") : svc.price > 0 ? (`+NT$ ${svc.price.toLocaleString()}` ): (<span className="text-amber-600 text-xs">另行報價</span>)}
+                              {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" ? (protectionSnapshot ? `NT$ ${(protectionSnapshot.feeMoneyCents / 100).toLocaleString("zh-TW")}` : "待確認") : serviceSettingPriceText(svc)}
                             </span>
                           </div>
                           {svc.pricingBasis === "BASIC_FREIGHT_PERCENTAGE" && protectionSnapshot ? <div className="text-xs space-y-1"><p>{PROTECTION_BASIS_TEXT}</p><p>本次保障／賠付標準（版本 {protectionSnapshot.config.termsVersion}）</p><p className="whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p></div> : null}
@@ -1139,16 +1140,17 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
   };
   const handlePrintPdf = () => { if (!current()) return; const win = window.open("", "_blank", "width=800,height=700"); if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗。"); return; } win.document.write(wsFeeHtml(summary, meta, new Date())); win.document.close(); win.focus(); setTimeout(() => { if (current()) win.print(); else win.close(); }, 300); };
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5 [overflow-wrap:anywhere] [&>*]:min-w-0">
       <Timeline pending={readPackingSnapshot(detail.breakdownJson)?.pending} shipment={{ ...detail, statusEvents: (detail as ShipmentDetail & { statusEvents?: unknown }).statusEvents ,}} />
       <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
       <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
+      <AdditionalServices rows={detail.additionalServiceDisplay} raw={detail.additionalServices} />
       {readPackingSnapshot(detail.breakdownJson)?.pending === true && features.value?.seaExpressQuoteEnabled === true && !features.failureKind ? <a className="inline-flex min-h-11 items-center underline" href={`/dashboard/sea-express-quote?shipmentId=${detail.id}`}>海快報價確認</a> : null}
       {protectionSnapshot ? <section className="rounded border p-4 space-y-2" aria-label="本單運輸保障條款"><h4>{protectionSnapshot.name}・本單保障／賠付標準</h4>{!savedProtection(detail.breakdownJson) ? <p>保障費待確認；只保存本單所選條款，現在不是零元。</p> : null}<p className="text-sm">條款版本 {protectionSnapshot.config.termsVersion}・{protectionRateText(protectionSnapshot.config)}</p><p className="text-sm">{PROTECTION_BASIS_TEXT}</p><p className="text-sm whitespace-pre-wrap">{protectionSnapshot.config.termsText}</p><p className="text-xs text-muted-foreground">只讀本單保存快照，不以今日設定取代。</p></section> : null}
 
       <LogisticsInfo shipment={detail} pending={pending} />
       {/* Basic Info */}
-      <div className="grid grid-cols-2 gap-3 text-sm border rounded-lg p-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm border rounded-lg p-4 [&>*]:min-w-0">
         <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono">{detail.shipmentNo}</span></div>
         <div><span className="text-muted-foreground">狀態：</span>
           <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
@@ -1162,13 +1164,13 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
         </div>
         <div><span className="text-muted-foreground">收件人：</span>{detail.recipientName}</div>
         <div><span className="text-muted-foreground">電話：</span>{detail.phone}</div>
-        <div className="col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
-        {detail.trackingNumberTW && (<div className="col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>)}
+        <div className="sm:col-span-2"><span className="text-muted-foreground">地址：</span>{detail.shippingAddress}</div>
+        {detail.trackingNumberTW && (<div className="sm:col-span-2"><span className="text-muted-foreground">台灣物流編號：</span>{detail.trackingNumberTW}</div>)}
       </div>
 
       {/* Physical Stats */}
       {(detail.totalWeight || detail.totalCai || detail.packageCount) && (
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 [&>*]:min-w-0">
           <div className="text-center p-3 bg-muted/50 rounded-lg">
             <p className="text-lg font-bold">{detail.totalWeight ?? 0} kg</p>
             <p className="text-xs text-muted-foreground">總重量</p>
@@ -1185,7 +1187,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
       )}
 
       <FeeSummary summary={summary} /><FeeDocumentMeta meta={meta} />
-      <div className="flex gap-2"><Button variant="outline" disabled={pdfGenerating} onClick={() => { void handleDownloadFeePdf(); }}>下載費用明細 PDF</Button><Button variant="outline" onClick={handlePrintPdf}>列印費用明細</Button></div>
+      <div className="flex flex-wrap gap-2 [&>button]:min-w-0 [&>button]:max-w-full"><Button variant="outline" disabled={pdfGenerating} onClick={() => { void handleDownloadFeePdf(); }}>下載費用明細 PDF</Button><Button variant="outline" onClick={handlePrintPdf}>列印費用明細</Button></div>
       {/* Packages */}
       {(detail.packages?.length ?? 0) > 0 && (
         <div className="border rounded-lg p-4">
@@ -1193,7 +1195,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
           <div className="space-y-3">
             {detail.packages?.map((pkg: any) => (
               <div key={pkg.id} className="p-3 bg-muted/50 rounded-lg">
-                <div className="flex items-center gap-2 text-sm">
+                <div className="flex flex-wrap items-center gap-2 text-sm [&>span]:min-w-0 [&>span]:max-w-full">
                   <Package className="h-4 w-4 text-muted-foreground shrink-0" />
                   <span className="font-medium">{pkg.productName || "未命名"}</span>
                   <span className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</span>
@@ -1206,7 +1208,7 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
                       分箱明細（{pkg.arrivedBoxesJson.length} 箱）
                     </div>
                     {pkg.arrivedBoxesJson.map((box: any, idx: number) => (
-                      <div key={idx} className="flex items-center gap-3 text-xs text-muted-foreground">
+                      <div key={idx} className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground [&>span]:min-w-0 [&>span]:max-w-full">
                         <span className="font-medium text-foreground">{shipmentBoxNoFor(pkg.id, Number(box.boxNumber ?? box.boxNo ?? idx + 1)) || `第 ${box.boxNumber || idx + 1} 箱`}</span>
                         {(box.length || box.width || box.height) && (
                           <span className="flex items-center gap-0.5">
@@ -1248,27 +1250,27 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
   const canSelect = selectMode && CANCELLABLE.includes(s.status);
   return (
     <Card className={selected ? "ring-2 ring-primary" : ""}>
-      <CardContent className="p-4">
-        <div className="flex items-start justify-between gap-4">
+      <CardContent className="p-4 [overflow-wrap:anywhere]">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           {canSelect && (
             <Checkbox checked={selected} onCheckedChange={onToggleSelect} className="mt-1 shrink-0" />
           )}
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 basis-full sm:basis-0 min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <ShipmentIcon status={s.status} pending={readPackingSnapshot(s.breakdownJson)?.pending} />
-              <span className="font-medium font-mono text-sm">{s.shipmentNo}</span>
+              <span className="min-w-0 max-w-full font-medium font-mono text-sm">{s.shipmentNo}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
                 {shipmentDisplayLabel(s.status, readPackingSnapshot(s.breakdownJson)?.pending)}
               </span>
             </div>
             <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
-            <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground mt-1">
               <span>{formatDateShort(s.createdAt)}</span>
               <span>{feeSummaryForShipment(s, readPackingSnapshot(s.breakdownJson)?.pending === true).total === null ? "費用待確認" : `本單費用 NT$ ${feeSummaryForShipment(s, false).total?.toLocaleString()}`}</span>
               {s.packageCount ? <span>{s.packageCount} 件</span> : null}
             </div>
           </div>
-          <div className="flex gap-1 shrink-0">
+          <div className="flex flex-wrap min-w-0 max-w-full gap-1">
             <Button variant="ghost" size="icon" className="h-12 w-12" aria-label="查看集運單詳情" onClick={onView}>
               <Eye className="h-4 w-4" />
             </Button>

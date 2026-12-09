@@ -17,6 +17,16 @@ vi.mock("../client/src/components/warehouseOperations/completionTrpc", () => ({
 }));
 vi.mock("../client/src/components/AdminDashboardLayout", () => ({ default: ({ children }: any) => <main>{children}</main> }));
 vi.mock("../client/src/components/brand/FeatureArtwork", () => ({ FeatureHero: ({ title, description }: any) => <header>{title}{description}</header>, FeatureEmpty: ({ children }: any) => <aside>{children}</aside> }));
+vi.mock("../client/src/lib/trpc", () => {
+  const utils = { warehouse: { shelfSearch: { cancel: async () => h.reset(), reset: async () => h.reset(), fetch: () => { throw Error("UNSCRIPTED_SHELF_SEARCH"); } } } };
+  return { trpc: { useUtils: () => utils } };
+});
+vi.mock("../client/src/components/warehouseOverview/WarehouseOverview", () => ({
+  WarehouseOverview: ({ controlledWarehouseId }: { controlledWarehouseId: number | null }) => {
+    expect([null, ...(h.warehouses.data ?? []).map((row: any) => row.id)]).toContain(controlledWarehouseId);
+    return <aside data-testid="controlled-overview" data-warehouse-id={controlledWarehouseId ?? "none"} />;
+  },
+}));
 const A = { id: 41, name: "合成A倉", code: "A", isDefault: false };
 const fresh = (data: any) => ({ data, error: null, isError: false, isLoading: false, isPending: false, isFetching: false, isPlaceholderData: false, isFetchedAfterMount: true });
 const results = (shelfLocation: string | null) => ({ warehouse: { id: 41 }, total: 1, page: 1, hasMore: false, data: [{ id: 1, trackingNumber: "SYN-SHELF-1209", userId: 12, userMemberNo: "RP900012", userName: "合成會員", userEmail: null, userPhone: null, productName: "合成貨架包裹", quantity: 1, status: "RECEIVED", shelfLocation, billingCategory: null, modelNumber: null, spec: null, warehouseRemark: "原備註保留", note: null, productUrl: null, shipmentId: null, boxes: [], warehouseImages: [], productImages: [], createdAt: new Date("2026-12-09T00:00:00Z"), updatedAt: new Date("2026-12-09T00:00:00Z") }] });

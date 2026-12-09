@@ -11,8 +11,10 @@ const h = vi.hoisted(() => ({
   history: [] as any[], scope: 1, receive: vi.fn(), receiveAsync: vi.fn(), create: vi.fn(),
   upload: vi.fn(), lookup: vi.fn(), decode: vi.fn(), invalidate: vi.fn(),
   media: vi.fn(), stop: vi.fn(), detect: vi.fn(), errorToast: vi.fn(), successToast: vi.fn(),
+  infoToast: vi.fn(),
   frames: new Map<number, FrameRequestCallback>(), nextFrame: 0,
   receiveOptions: null as any, createOptions: null as any,
+  snapshot: vi.fn(), snapshotCancel: vi.fn(), savedAck: null as any,
 }));
 vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({ user: { id: 9001, role: "warehouse", permissions: [] } }) }));
 vi.mock("@/pages/admin/v402WA/core", async () => {
@@ -29,11 +31,18 @@ vi.mock("@/pages/admin/v402WA/core", async () => {
 vi.mock("@/components/AdminDashboardLayout", () => ({ default: ({ children }: any) => children }));
 vi.mock("@/components/WarehouseExceptionPanel", () => ({ WarehouseExceptionPanel: () => <aside>合成異常區</aside> }));
 vi.mock("@/components/brand/FeatureArtwork", () => ({ FeatureEmpty: ({ children }: any) => <div>{children}</div> }));
-vi.mock("sonner", () => ({ toast: { error: h.errorToast, success: h.successToast, info: vi.fn() } }));
+vi.mock("@/components/warehouseOverview/WarehouseOverview", () => ({
+  WarehouseOverview: ({ controlledWarehouseId }: { controlledWarehouseId: number | null }) => {
+    expect([null, ...h.rows.map(row => row.id)]).toContain(controlledWarehouseId);
+    if (h.loading || h.fetching || h.error) expect(controlledWarehouseId).toBeNull();
+    return <aside data-testid="controlled-overview" data-warehouse-id={controlledWarehouseId ?? "none"} />;
+  },
+}));
+vi.mock("sonner", () => ({ toast: { error: h.errorToast, success: h.successToast, info: h.infoToast } }));
 vi.mock("barcode-detector/ponyfill", () => ({ BarcodeDetector: class { detect = h.detect; } }));
 vi.mock("@/lib/warehousePhotoScan", async original => ({ ...await original<any>(), scanLocalPhoto: h.decode }));
 vi.mock("@/lib/trpc", () => {
-  const utils = { warehouse: { scanLookup: { fetch: h.lookup }, todayHistory: { invalidate: h.invalidate } } };
+  const utils = { warehouse: { scanLookup: { fetch: h.lookup }, intakeSnapshot: { fetch: h.snapshot, cancel: h.snapshotCancel }, todayHistory: { invalidate: h.invalidate } } };
   function api(parts: string[] = []): any {
     return new Proxy({}, { get(_target, key) {
       if (key === "useUtils") return () => utils;
@@ -83,7 +92,14 @@ beforeEach(() => {
   vi.clearAllMocks(); h.frames.clear(); h.rows = [warehouse]; h.loading = false; h.fetching = false; h.error = null; h.scope = 1;
   h.result = { found: true, pkg: { ...pkg }, message: "已找到合成包裹，請核對" }; h.history = [];
   h.lookup.mockImplementation(async () => h.result); h.decode.mockResolvedValue(rasterResult);
-  h.receiveAsync.mockResolvedValue({ success: true, message: "合成入庫成功" });
+  h.savedAck = null;
+  h.receiveAsync.mockImplementation(async input => intakeAck(input));
+  h.snapshotCancel.mockResolvedValue(undefined);
+  h.snapshot.mockImplementation(async (input, options) => {
+    expect(options).toEqual({ staleTime: 0 }); expect(h.snapshotCancel).toHaveBeenCalledWith(input);
+    expect(input).toEqual({ packageId: h.savedAck.packageId, warehouseId: h.savedAck.warehouseId, committedAt: h.savedAck.committedAt });
+    return { ...pkg, id: input.packageId, warehouseId: input.warehouseId, status: "RECEIVED", shelfLocation: h.savedAck.shelfLocation, updatedAt: new Date(input.committedAt), sourceConfirmed: true };
+  });
   h.media.mockResolvedValue({ getTracks: () => [{ stop: h.stop }] }); h.detect.mockResolvedValue([]);
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   vi.stubGlobal("fetch", vi.fn(() => { throw Error("REAL_NETWORK_FORBIDDEN"); }));
@@ -115,6 +131,10 @@ async function camera() {
   expect(document.querySelector(".warehouse-camera-overlay")).toBeTruthy();
 }
 function noWrite() { expect(h.receive).not.toHaveBeenCalled(); expect(h.receiveAsync).not.toHaveBeenCalled(); expect(h.create).not.toHaveBeenCalled(); expect(h.upload).not.toHaveBeenCalled(); }
+
+function intakeAck(input: { packageId: number; warehouseId: number; shelfLocation?: string }) {
+  return h.savedAck = { success: true, packageId: input.packageId, warehouseId: input.warehouseId, shelfLocation: input.shelfLocation ?? h.result.pkg?.shelfLocation ?? null, committedAt: "2026-12-09T01:00:00.000Z", message: "合成入庫成功" };
+}
 
  describe("1209 real ReactDOM camera-first and shared album flow (offline)", () => {
   it("orders camera, device photo recognition, then today's intake and keeps sole-warehouse compact", async () => {
@@ -166,7 +186,7 @@ describe("1209 real ReactDOM optional shelf payload and truthful summaries", () 
     h.result.pkg.shelfLocation = "原A-01"; await mount(); await manualQuery(); expect(shelf().value).toBe("原A-01"); expect(shelf().placeholder).toBe("例如：A區-03"); expect(shelf().maxLength).toBe(160);
     await fill(shelf(), "  A區-03  "); expect(document.querySelector('.warehouse-shelf-summary')?.textContent).toContain("A區-03"); await click(button("確認入庫"));
     expect(h.receive).toHaveBeenCalledOnce(); const payload = h.receive.mock.calls[0][0]; expect(payload.shelfLocation).toBe("A區-03"); expect(payload.packageId).toBe(pkg.id); expect(h.create).not.toHaveBeenCalled();
-    await act(async () => h.receiveOptions.onSuccess({ success: true, message: "合成保存成功" }, payload)); expect(h.successToast).toHaveBeenCalledWith(expect.stringContaining("貨架位置：A區-03"));
+    await act(async () => h.receiveOptions.onSuccess(intakeAck(payload), payload)); expect(h.successToast).toHaveBeenCalledWith("已入庫，貨架位置 A區-03 已保存"); expect(h.successToast).toHaveBeenCalledOnce(); expect(h.snapshot).toHaveBeenCalledOnce(); expect(document.querySelector('[data-intake-phase="confirmed"]')?.textContent).toContain("貨架位置 A區-03 已保存");
   });
   it.each([null, "原A-01"])("normal empty shelf omits property and preserves original %s", async original => {
     h.result.pkg.shelfLocation = original; await mount(); await manualQuery(); await fill(shelf(), "   "); await click(button("確認入庫")); expect(h.receive.mock.calls[0][0]).not.toHaveProperty("shelfLocation");
@@ -177,7 +197,7 @@ describe("1209 real ReactDOM optional shelf payload and truthful summaries", () 
     expect(h.create).toHaveBeenCalledOnce(); const payload = h.create.mock.calls[0][0];
     if (value.trim()) expect(payload.shelfLocation).toBe("B區-09"); else expect(payload).not.toHaveProperty("shelfLocation");
     expect(payload).not.toHaveProperty("userId"); expect(payload.trackingNumber).toBe(pkg.trackingNumber); expect(h.receive).not.toHaveBeenCalled();
-    await act(async () => h.createOptions.onSuccess({ success: true, message: "合成待認領保存" }, payload)); expect(h.successToast).toHaveBeenCalledWith(expect.stringContaining("貨架位置："));
+    await act(async () => h.createOptions.onSuccess({ success: true, message: "合成待認領保存" }, payload)); expect(h.infoToast).toHaveBeenCalledWith("伺服器已回覆到貨登記；包裹待認領，尚未入庫。貨架保存請查件確認，不可重送。"); expect(h.successToast).not.toHaveBeenCalled(); expect(h.snapshot).not.toHaveBeenCalled(); expect(document.querySelector('[data-intake-phase="confirmed"]')).toBeNull();
   });
   it("photo review initializes shelf, editing drops consent, trimmed shelf travels on original scanIn and appears in done summary", async () => {
     h.result.pkg.shelfLocation = "原A-01"; await mount(); await reviewPhoto(); expect(shelf().value).toBe("原A-01"); await checkPhoto(); await fill(shelf(), "  A區-03  ");

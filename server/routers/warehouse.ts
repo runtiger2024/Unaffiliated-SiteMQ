@@ -29,6 +29,8 @@ import { createUnclaimedPackageAtWarehouse, getSelectableWarehouses, getWarehous
 import { getActorSelectableWarehouses } from "../services/warehouseSelectableScope";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
 import { assertClaimedIntakePackage, assertWarehouseIntakeActor, literalTrackingWhere, replaceWarehouseIntakeBoxes, singleTrackingCandidate, warehouseIntakeBoxesSchema, warehouseMemberKeywordSchema, warehouseMemberWhere, warehouseShelfLocationSchema, warehouseTrackingSchema } from "../services/warehouseIntake";
+import { withTransaction } from "../db";
+import { authorizeWarehouseCompletion, warehouseCompletionService, warehouseShelfSearchInput } from "../services/warehouseCompletion";
 
 async function assertConfiguredBillingCategory(category: string) {
   const setting = await getSettingByKey("rates_config");
@@ -42,8 +44,7 @@ async function assertConfiguredBillingCategory(category: string) {
 }
 
 // ─── 根據物流單號精確或模糊查找包裹（含會員資訊）───
-async function findPackageByTrackingNo(trackingNo: string) {
-  const db = await getDb();
+async function findPackageByTrackingNo(trackingNo: string, warehouseId: number, db: any) {
   if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "倉庫資料暫時無法讀取，請稍後重試" });
 
   // 先精確查找
@@ -70,7 +71,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
     })
     .from(packages)
     .leftJoin(users, eq(packages.userId, users.id))
-    .where(eq(packages.trackingNumber, trackingNo.trim()))
+    .where(and(eq(packages.warehouseId, warehouseId), eq(packages.trackingNumber, trackingNo.trim())))
     .limit(1);
 
   if (exact.length > 0) return exact[0];
@@ -99,7 +100,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
     })
     .from(packages)
     .leftJoin(users, eq(packages.userId, users.id))
-    .where(literalTrackingWhere(trackingNo))
+    .where(and(eq(packages.warehouseId, warehouseId), literalTrackingWhere(trackingNo)))
     .orderBy(desc(packages.createdAt))
     .limit(2);
 
@@ -108,6 +109,16 @@ async function findPackageByTrackingNo(trackingNo: string) {
 
 export const warehouseRouter = router({
   selectableWarehouses: warehouseFindProcedure.query(({ ctx }) => getActorSelectableWarehouses(ctx.user.id)),
+  shelfSearch: protectedProcedure.input(warehouseShelfSearchInput).query(({ ctx, input }) => warehouseCompletionService.searchPackages(ctx.user.id, input)),
+  intakeSnapshot: protectedProcedure.input(z.object({ warehouseId: warehouseIdSchema, packageId: z.number().int().positive(), committedAt: z.string().datetime() }).strict()).query(({ ctx, input }) => withTransaction(async tx => {
+    await authorizeWarehouseCompletion(tx, ctx.user.id, input.warehouseId);
+    const [pkg] = await tx.select({ id: packages.id, warehouseId: packages.warehouseId, status: packages.status, shelfLocation: packages.shelfLocation, updatedAt: packages.updatedAt, shipmentId: packages.shipmentId }).from(packages).where(and(eq(packages.id, input.packageId), eq(packages.warehouseId, input.warehouseId))).for("share");
+    if (!pkg) return null;
+    const logs = await tx.select({ details: activityLogs.details }).from(activityLogs).where(and(eq(activityLogs.action, "SCAN_IN_PACKAGE"), eq(activityLogs.userId, ctx.user.id), eq(activityLogs.targetId, String(input.packageId)), gte(activityLogs.createdAt, new Date(input.committedAt)))).orderBy(desc(activityLogs.id)).limit(1);
+    let sourceConfirmed = false;
+    try { const evidence = JSON.parse(logs[0]?.details ?? "null"); sourceConfirmed = evidence?.warehouseId === input.warehouseId && (evidence.shelfLocation ?? null) === pkg.shelfLocation; } catch { /* malformed audit is not success proof */ }
+    return { ...pkg, sourceConfirmed };
+  })),
   /**
    * 根據物流單號查找包裹（掃碼後的確認步驟）
    * 回傳包裹基本資訊 + 會員資訊 + 目前狀態
@@ -116,10 +127,16 @@ export const warehouseRouter = router({
     .input(
       z.object({
         trackingNo: warehouseTrackingSchema,
+        warehouseId: warehouseIdSchema.optional(),
       })
     )
-    .query(async ({ input }) => {
-      const pkg = await findPackageByTrackingNo(input.trackingNo);
+    .query(async ({ ctx, input }) => {
+      const selectable = await getActorSelectableWarehouses(ctx.user.id);
+      const warehouseId = input.warehouseId ?? (selectable.length === 1 ? selectable[0].id : undefined);
+      if (!warehouseId || !selectable.some(w => w.id === warehouseId)) throw new TRPCError({ code: "FORBIDDEN", message: "請明確選擇您目前有權查看的作業倉" });
+      return withTransaction(async tx => {
+      await authorizeWarehouseCompletion(tx, ctx.user.id, warehouseId);
+      const pkg = await findPackageByTrackingNo(input.trackingNo, warehouseId, tx);
 
       if (!pkg) {
         return {
@@ -172,6 +189,7 @@ export const warehouseRouter = router({
             ? "此包裹待會員認領或資料審核，請使用待會員認領工作池"
             : "✅ 包裹已找到，確認後可執行入庫",
       };
+      });
     }),
 
   /**
@@ -338,6 +356,7 @@ export const warehouseRouter = router({
         success: true,
         packageId: pkg.id,
         warehouseId: binding.warehouseId,
+        committedAt: (updateData.updatedAt as Date).toISOString(),
         shelfLocation: input.shelfLocation ?? binding.pkg.shelfLocation ?? null,
         trackingNumber: pkg.trackingNumber,
         productName: pkg.productName,
@@ -351,14 +370,17 @@ export const warehouseRouter = router({
   todayHistory: warehouseFindProcedure
     .input(
       z.object({
-        page: z.number().min(1).default(1),
-        limit: z.number().min(1).max(100).default(50),
+        page: z.number().int().min(1).max(100000).default(1),
+        limit: z.number().int().min(1).max(100).default(50),
         warehouseId: warehouseIdSchema.optional(),
       })
     )
-    .query(async ({ input }) => {
-      const db = await getDb();
-      if (!db) return { data: [], total: 0 };
+    .query(async ({ ctx, input }) => {
+      const selectable = await getActorSelectableWarehouses(ctx.user.id);
+      const warehouseId = input.warehouseId ?? (selectable.length === 1 ? selectable[0].id : undefined);
+      if (!warehouseId || !selectable.some(w => w.id === warehouseId)) throw new TRPCError({ code: "FORBIDDEN", message: "請明確選擇您目前有權查看的作業倉" });
+      return withTransaction(async db => {
+      await authorizeWarehouseCompletion(db, ctx.user.id, warehouseId);
 
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
@@ -385,7 +407,7 @@ export const warehouseRouter = router({
           .where(
             and(
               inArray(packages.status, packageStatusFilterValues("RECEIVED")),
-              input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
+              eq(packages.warehouseId, warehouseId),
               gte(packages.updatedAt, todayStart)
             )
           )
@@ -398,7 +420,7 @@ export const warehouseRouter = router({
           .where(
             and(
               inArray(packages.status, packageStatusFilterValues("RECEIVED")),
-              input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
+              eq(packages.warehouseId, warehouseId),
               gte(packages.updatedAt, todayStart)
             )
           ),
@@ -411,7 +433,7 @@ export const warehouseRouter = router({
         .where(
           and(
             inArray(packages.status, packageStatusFilterValues("RECEIVED")),
-            input.warehouseId === undefined ? undefined : eq(packages.warehouseId, input.warehouseId),
+            eq(packages.warehouseId, warehouseId),
             gte(packages.updatedAt, todayStart)
           )
         );
@@ -424,6 +446,7 @@ export const warehouseRouter = router({
           uniqueMembers: uniqueMemberCount.length,
         },
       };
+      });
     }),
 
   /**
@@ -560,10 +583,14 @@ export const warehouseRouter = router({
   findByTracking: warehouseFindProcedure
     .input(z.object({
       trackingNo: warehouseTrackingSchema,
+      warehouseId: warehouseIdSchema.optional(),
     }))
-    .query(async ({ input }) => {
-      const db = await getDb();
-      if (!db) return { found: false as const, pkg: null, message: "資料庫連線失敗" };
+    .query(async ({ ctx, input }) => {
+      const selectable = await getActorSelectableWarehouses(ctx.user.id);
+      const warehouseId = input.warehouseId ?? (selectable.length === 1 ? selectable[0].id : undefined);
+      if (!warehouseId || !selectable.some(w => w.id === warehouseId)) throw new TRPCError({ code: "FORBIDDEN", message: "請明確選擇您目前有權查看的作業倉" });
+      return withTransaction(async db => {
+      await authorizeWarehouseCompletion(db, ctx.user.id, warehouseId);
 
       const selectFields = {
         id: packages.id,
@@ -598,7 +625,7 @@ export const warehouseRouter = router({
         .select(selectFields)
         .from(packages)
         .leftJoin(users, eq(packages.userId, users.id))
-        .where(eq(packages.trackingNumber, input.trackingNo.trim()))
+        .where(and(eq(packages.warehouseId, warehouseId), eq(packages.trackingNumber, input.trackingNo.trim())))
         .limit(1);
 
       let row: (typeof exactRows)[number] | null = exactRows[0] ?? null;
@@ -609,7 +636,7 @@ export const warehouseRouter = router({
           .select(selectFields)
           .from(packages)
           .leftJoin(users, eq(packages.userId, users.id))
-          .where(literalTrackingWhere(input.trackingNo))
+          .where(and(eq(packages.warehouseId, warehouseId), literalTrackingWhere(input.trackingNo)))
           .orderBy(desc(packages.createdAt))
           .limit(2);
         row = singleTrackingCandidate(fuzzyRows);
@@ -624,7 +651,8 @@ export const warehouseRouter = router({
       }
 
       // 查找分筱資訊
-      const boxes = await listPackageBoxes(row.id);
+      const { packageBoxes } = await import("../../drizzle/schema");
+      const boxes = await db.select().from(packageBoxes).where(eq(packageBoxes.packageId, row.id));
 
       const STATUS_LABELS: Record<string, string> = {
         PENDING: "待處理",
@@ -670,7 +698,7 @@ export const warehouseRouter = router({
           userEmail: row.userEmail ?? "",
           userMemberNo: row.userMemberNo ?? "",
           userPhone: row.userPhone ?? "",
-          boxes: boxes.map(b => ({
+          boxes: boxes.map((b: typeof packageBoxes.$inferSelect) => ({
             id: b.id,
             boxNumber: b.boxNumber,
             length: b.length,
@@ -684,6 +712,7 @@ export const warehouseRouter = router({
         },
         message: `已找到包裹「${row.trackingNumber}」`,
       };
+      });
     }),
 
   /**

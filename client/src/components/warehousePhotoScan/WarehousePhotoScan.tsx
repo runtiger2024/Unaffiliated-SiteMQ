@@ -5,6 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { trpc } from "@/lib/trpc";
 import { useWACurrent } from "@/pages/admin/v402WA/core";
 import { createPhotoScanController, type PhotoScanState, type PhotoWarehouseContext } from "./controller";
+import { IntakeFeedback } from "./IntakeFeedback";
+import { toast } from "sonner";
+import "@/pages/admin/warehouse-intake-mobile.css";
 
 // Scoped ordinary CSS also works when an older WebView cannot parse utility CSS.
 // Keep text scalable and controls visible: wrap rather than clip horizontal overflow.
@@ -53,15 +56,16 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart, albu
   const controller = useRef<ReturnType<typeof createPhotoScanController> | null>(null);
   if (!controller.current) controller.current = createPhotoScanController({
     current: () => live.current.current(), warehouses: () => live.current.warehouses,
-    lookup: trackingNo => live.current.utils.warehouse.scanLookup.fetch({ trackingNo }),
+    lookup: trackingNo => live.current.utils.warehouse.scanLookup.fetch({ trackingNo, warehouseId: live.current.warehouses.selectedWarehouseId ?? (live.current.warehouses.warehouseIds.length === 1 ? live.current.warehouses.warehouseIds[0] : undefined) }, { staleTime: 0 }),
     receive: input => live.current.receive.mutateAsync(input),
-    changed: setState, completed: () => { void live.current.utils.warehouse.todayHistory.invalidate(); },
+    snapshot: async input => { await live.current.utils.warehouse.intakeSnapshot.cancel(input); return live.current.utils.warehouse.intakeSnapshot.fetch(input, { staleTime: 0 }); },
+    changed: next => { setState(next); if (next.stage === "done") toast.success(next.message); }, completed: () => { void live.current.utils.warehouse.todayHistory.invalidate(); },
   });
   const scan = controller.current;
   useEffect(() => { scan.activate(); return () => scan.dispose(); }, [scan]);
   useEffect(() => { scan.warehouseChanged(); }, [scan, warehouses.ready, warehouses.selectedWarehouseId, warehouses.warehouseIds.join(",")]);
-  const isBusy = () => disabled || ["decoding", "lookup", "submitting"].includes(scan.state.stage);
-  const busy = disabled || ["decoding", "lookup", "submitting"].includes(state.stage);
+  const isBusy = () => disabled || ["decoding", "lookup", "submitting", "checking"].includes(scan.state.stage);
+  const busy = disabled || ["decoding", "lookup", "submitting", "checking"].includes(state.stage);
   useEffect(() => {
     if (!albumHandle) return;
     const handle: WarehousePhotoScanHandle = { openAlbum(beforeOpen) {
@@ -74,6 +78,7 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart, albu
     albumHandle.current = handle;
     return () => { if (albumHandle.current === handle) albumHandle.current = null; };
   }, [albumHandle, disabled, scan]);
+  const confirmedHere = state.confirmedScope === `${warehouses.ready}:${warehouses.selectedWarehouseId}:${warehouses.warehouseIds.join(",")}`;
   const blocked = state.stage === "review" ? scan.block : null;
   const selectFile = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget ?? event.target;
@@ -97,7 +102,7 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart, albu
         <p>PNG／JPG／WebP 靜態圖片，單張 10 MB、2,400 萬像素內。方向依圖片資訊讀取，再依比例縮小辨識。HEIC／HEIF 不支援。照片僅於本機記憶體處理，不上傳、不保存；選圖與連續入庫模式無關，絕不自動入庫。</p>
         <p>選取設備相簿圖片（非入庫證據）。「上傳照片入庫」只開啟設備選圖，不會將照片上傳伺服器；「拍照辨識入庫」會請求後置相機，實際入口依設備支援而定。</p>
       </details>
-      {state.message && <p role="status" className="text-sm break-words">{busy && <Loader2 className="inline h-4 w-4 animate-spin mr-2" />}{state.message}</p>}
+      {["submitting", "checking", "done", "unknown"].includes(state.stage) ? <IntakeFeedback state={{ phase: state.stage === "done" ? (confirmedHere ? "confirmed" : "unknown") : state.stage as "submitting" | "checking" | "unknown", message: state.stage === "done" && !confirmedHere ? "作業倉已變更，請重新查件核對；不顯示前一倉成功紀錄。" : state.message }} /> : state.message && <p role="status" className="text-sm break-words">{busy && <Loader2 className="inline h-4 w-4 animate-spin mr-2" />}{state.message}</p>}
       {state.result && <p className="text-xs text-muted-foreground">圖片資訊：{state.result.metadata.mime} · {state.result.metadata.width} × {state.result.metadata.height} px · 圖片方向 {state.result.metadata.orientation}。{state.result.rejectedCodes > 0 && `已排除 ${state.result.rejectedCodes} 個非物流候選碼（不開啟網址）。`}</p>}
       {!!state.result?.candidates.length && <fieldset disabled={busy} className="photo-candidates space-y-2">
         <legend className="text-sm font-medium">辨識結果尚未核對；請選一個物流單號查詢</legend>
@@ -108,7 +113,7 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart, albu
         <input id="photo-manual-tracking" className="block w-full min-h-11 rounded-md border bg-background px-3 font-mono text-sm" value={manual} maxLength={80} disabled={busy} onChange={event => setManual(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); if (!event.nativeEvent.isComposing) manualLookup(); } }} />
         <Button type="button" variant="outline" className="photo-action" disabled={busy || !manual.trim()} onClick={manualLookup}>人工單號查詢（不入庫）</Button>
       </div>
-      {state.pkg && <section aria-label="選圖包裹核對" className="photo-review space-y-2 rounded-md border p-3 text-sm">
+      {state.pkg && (state.stage !== "done" || confirmedHere) && <section aria-label="選圖包裹核對" className="photo-review space-y-2 rounded-md border p-3 text-sm">
         <p className="font-medium break-all">實際查詢單號：{state.pkg.trackingNumber}</p>
         <p>商品：{state.pkg.productName} · {state.pkg.quantity} 件</p>
         <p>原歸戶會員：{state.pkg.userName}{state.pkg.userMemberNo ? `（${state.pkg.userMemberNo}）` : "（會員編號未提供）"}；選圖不更改歸戶。</p>

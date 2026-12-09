@@ -6,10 +6,13 @@ import type { PhotoScanResult } from "../client/src/lib/warehousePhotoScan";
 
 // Use the dedicated DOM tool dependency without installing or changing web dependencies.
 const { JSDOM } = createRequire(import.meta.url)(new URL("../../tools/warehouse-ui/node_modules/jsdom", import.meta.url).pathname);
-const h = vi.hoisted(() => ({ scan: vi.fn(), lookup: vi.fn(), receive: vi.fn(), invalidate: vi.fn(), onStart: vi.fn(), active: true }));
+const h = vi.hoisted(() => ({ scan: vi.fn(), lookup: vi.fn(), receive: vi.fn(), invalidate: vi.fn(), onStart: vi.fn(), snapshot: vi.fn(), cancel: vi.fn(), active: true }));
 vi.mock("@/pages/admin/v402WA/core", () => ({ useWACurrent: () => () => h.active }));
 vi.mock("@/lib/trpc", () => ({ trpc: {
-  useUtils: () => ({ warehouse: { scanLookup: { fetch: h.lookup }, todayHistory: { invalidate: h.invalidate } } }),
+  useUtils: () => ({ warehouse: { scanLookup: { fetch: (input: any, options: any) => {
+    expect(input.warehouseId).toBe(props.warehouses.selectedWarehouseId); expect(options).toEqual({ staleTime: 0 });
+    return h.lookup({ trackingNo: input.trackingNo });
+  } }, intakeSnapshot: { fetch: h.snapshot, cancel: h.cancel }, todayHistory: { invalidate: h.invalidate } } }),
   warehouse: { scanIn: { useMutation: () => ({ mutateAsync: h.receive }) } },
 } }));
 // Only the device raster boundary is synthetic. Keep the actual controller, React hooks,
@@ -35,10 +38,17 @@ beforeAll(async () => {
   ({ WarehousePhotoScan: Photo } = await import("../client/src/components/warehousePhotoScan/WarehousePhotoScan"));
 });
 beforeEach(() => {
-  for (const mock of [h.scan, h.lookup, h.receive, h.invalidate, h.onStart]) mock.mockReset();
+  for (const mock of [h.scan, h.lookup, h.receive, h.invalidate, h.onStart, h.snapshot, h.cancel]) mock.mockReset();
   h.active = true; h.scan.mockResolvedValue(result());
   h.lookup.mockImplementation(async ({ trackingNo: tracking }: { trackingNo: string }) => ({ found: true, pkg: { ...pkg, trackingNumber: tracking }, message: "已找到合成包裹，尚未入庫" }));
-  h.receive.mockResolvedValue({ success: true, message: "合成入庫成功" });
+  const committedAt = "2026-12-09T01:00:00.000Z";
+  h.receive.mockResolvedValue({ success: true, packageId: pkg.id, warehouseId: 7, shelfLocation: null, committedAt, message: "合成入庫成功" });
+  h.cancel.mockResolvedValue(undefined);
+  h.snapshot.mockImplementation(async (input, options) => {
+    expect(input).toEqual({ packageId: pkg.id, warehouseId: 7, committedAt });
+    expect(options).toEqual({ staleTime: 0 }); expect(h.cancel).toHaveBeenCalledWith(input);
+    return { ...pkg, status: "RECEIVED", shelfLocation: null, sourceConfirmed: true, updatedAt: new Date(committedAt) };
+  });
   props = { warehouses: { ready: true, warehouseIds: [7, 8], selectedWarehouseId: 7 }, disabled: false, onStart: h.onStart };
   submit = vi.fn(); host = document.createElement("div"); document.body.append(host); root = createRoot(host);
   vi.stubGlobal("fetch", vi.fn(() => { throw Error("ALL_NETWORK_FORBIDDEN"); }));

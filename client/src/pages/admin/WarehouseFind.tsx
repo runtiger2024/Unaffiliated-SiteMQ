@@ -9,6 +9,7 @@
 import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { Badge } from "@/components/ui/badge";
+import { WarehouseOverview } from "@/components/warehouseOverview/WarehouseOverview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -40,6 +41,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import "./warehouse-intake-mobile.css";
 
 // ─── 狀態顏色對應 ───
 const STATUS_COLORS: Record<string, string> = {
@@ -192,6 +195,10 @@ function ScopedWarehouseFind() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1), [pickedId, setPickedId] = useState(0);
   const [field, setField] = useState<"all" | "memberNo" | "name" | "tracking">("all");
+  const [shelfKeyword, setShelfKeyword] = useState("");
+  const [shelfFilter, setShelfFilter] = useState<"all" | "filled" | "empty">("all");
+  const [shelfExact, setShelfExact] = useState("");
+  const shelfUtils = trpc.useUtils();
   const warehouses = warehouseCompletionTrpc.warehouseCompletion.warehouses.useQuery(undefined, { staleTime: 0, retry: false });
   const context = useSoleWarehouseContext(warehouses);
   const { warehouseId } = context;
@@ -202,39 +209,42 @@ function ScopedWarehouseFind() {
     { warehouseId, keyword: searchValue, field, page, limit: 20 },
     { enabled: false, retry: false, staleTime: 0 }
   );
-  type SearchData = Awaited<ReturnType<typeof utils.warehouseCompletion.searchPackages.fetch>>;
+  type SearchData = Awaited<ReturnType<typeof utils.warehouseCompletion.searchPackages.fetch>> & { shelfSuggestions?: string[] };
   const [result, setResult] = useState<{ ticket: object; fetching: boolean; data?: SearchData; error?: unknown } | null>(null);
   const request = useRef(0), alive = useRef(true), current = useRef(context);
   current.current = context;
-  useEffect(() => { alive.current = true; inputRef.current?.focus(); return () => { alive.current = false; request.current++; void utils.warehouseCompletion.searchPackages.reset(); void utils.warehouseCompletion.warehouses.reset(); }; }, []);
+  useEffect(() => { alive.current = true; inputRef.current?.focus(); return () => { alive.current = false; request.current++; void utils.warehouseCompletion.searchPackages.reset(); void shelfUtils.warehouse.shelfSearch.cancel(); void shelfUtils.warehouse.shelfSearch.reset(); void utils.warehouseCompletion.warehouses.reset(); }; }, []);
+  useEffect(() => { setShelfKeyword(""); setShelfFilter("all"); setShelfExact(""); }, [context.ticket]);
   const activeSearch = !!result && result.ticket === context.ticket && warehouseId > 0;
   const isFetching = activeSearch && result.fetching;
   const error = activeSearch ? result.error : null;
   const data = activeSearch && result.data?.warehouse.id === warehouseId ? result.data : undefined;
 
   const runSearch = async (keyword: string, nextPage = 1) => {
-    if (!alive.current || !warehouseId || !keyword.trim()) return;
+    if (!alive.current || !warehouseId || (!keyword.trim() && !shelfKeyword.trim() && !shelfExact && shelfFilter === "all")) return;
     const ticket = context.ticket, sequence = ++request.current;
     setSearchValue(keyword); setPage(nextPage); setPickedId(0);
     setResult({ ticket, fetching: true });
     const isCurrent = () => alive.current && sequence === request.current && current.current.ticket === ticket;
     try {
       await utils.warehouseCompletion.searchPackages.cancel();
+      await shelfUtils.warehouse.shelfSearch.cancel();
       if (!isCurrent()) return;
-      const response = keyword === searchValue && nextPage === page
-        ? await searchQuery.refetch({ cancelRefetch: true, throwOnError: true }).then(r => r.data!)
+      const response = shelfKeyword.trim() || shelfExact || shelfFilter !== "all"
+        ? await shelfUtils.warehouse.shelfSearch.fetch({ warehouseId, keyword, field, page: nextPage, limit: 20, shelfKeyword: shelfKeyword.trim(), shelfFilter, ...(shelfExact ? { shelfExact } : {}) }, { staleTime: 0 })
         : await utils.warehouseCompletion.searchPackages.fetch({ warehouseId, keyword, field, page: nextPage, limit: 20 }, { staleTime: 0 });
       if (isCurrent()) setResult({ ticket, fetching: false, data: response });
     } catch (error) { if (isCurrent()) setResult({ ticket, fetching: false, error }); }
   };
   const handleSearch = () => {
     const trimmed = input.trim();
-    if (!trimmed || !warehouseId) { toast.error("請選作業倉，並輸入會員編號、姓名或物流單號"); return; }
+    if (new RegExp("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", "u").test(shelfKeyword) || Array.from(shelfKeyword.trim()).length > 80) { toast.error("貨架關鍵字最多 80 個字元，且不可含控制字元"); return; }
+    if (!warehouseId || (!trimmed && !shelfKeyword.trim() && !shelfExact && shelfFilter === "all")) { toast.error("請選作業倉，並輸入查詢字詞或選擇貨架篩選"); return; }
     void runSearch(trimmed);
   };
-  const clearResults = () => { request.current++; void utils.warehouseCompletion.searchPackages.cancel(); setResult(null); setPickedId(0); setPage(1); };
+  const clearResults = () => { request.current++; void utils.warehouseCompletion.searchPackages.cancel(); void shelfUtils.warehouse.shelfSearch.cancel(); setResult(null); setPickedId(0); setPage(1); };
   const handleClear = () => {
-    clearResults(); setInput(""); setSearchValue(""); inputRef.current?.focus();
+    clearResults(); setInput(""); setSearchValue(""); setShelfKeyword(""); setShelfFilter("all"); setShelfExact(""); inputRef.current?.focus();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -244,7 +254,7 @@ function ScopedWarehouseFind() {
 
   return (
     <AdminDashboardLayout>
-      <div className="feature-page min-w-0 break-words space-y-6">
+      <div className="feature-page warehouse-find-page min-w-0 break-words space-y-6">
         {/* ── 頁首 ── */}
         <FeatureHero title="倉庫查件" description="用會員編號、姓名或物流單號查詢本倉全部包裹。先選作業倉，再選一件核對照片與原箱；查件不會入庫或更正歸戶。" />
 
@@ -285,7 +295,7 @@ function ScopedWarehouseFind() {
               </div>
               <Button
                 onClick={handleSearch}
-                disabled={!warehouseId || isFetching || !input.trim()}
+                disabled={!warehouseId || isFetching || (!input.trim() && !shelfKeyword.trim() && !shelfExact && shelfFilter === "all")}
                 className="h-11 px-6 gap-2"
               >
                 {isFetching ? (
@@ -295,6 +305,13 @@ function ScopedWarehouseFind() {
                 )}
                 查詢
               </Button>
+            </div>
+            <div className="warehouse-shelf-search">
+              <label>貨架位置關鍵字（獨立搜尋）<Input aria-label="貨架位置關鍵字" placeholder="例如：A區-03，可搭配會員或物流查詢" value={shelfKeyword} maxLength={160} onKeyDown={handleKeyDown} onChange={e => { setShelfKeyword(e.target.value); setShelfExact(""); clearResults(); }} /></label>
+              <label>貨架篩選<select aria-label="貨架篩選" value={shelfFilter} onChange={e => { setShelfFilter(e.target.value as typeof shelfFilter); setShelfExact(""); clearResults(); }}><option value="all">全部位置</option><option value="filled">已填位置</option><option value="empty">未填位置</option></select></label>
+              {shelfExact && <p>精確位置：{shelfExact}<Button variant="outline" onClick={() => { setShelfExact(""); clearResults(); }}>取消精確位置</Button></p>}
+              {!!data?.shelfSuggestions?.length && <div role="group" aria-label="本倉精確貨架位置建議"><p>本倉符合條件的位置（最多 20 個；不是只查當頁）</p>{data.shelfSuggestions.map((location: string) => <Button key={location} variant="outline" onClick={() => { setShelfExact(location); clearResults(); }}>{location}</Button>)}</div>}
+              <p>貨架與會員／物流條件同時成立才顯示。%、_ 及反斜線只按文字搜尋。</p>
             </div>
             <p className="text-xs text-muted-foreground mt-2.5 flex items-center gap-1.5">
               <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
@@ -331,7 +348,7 @@ function ScopedWarehouseFind() {
               <AlertCircle className="w-5 h-5 text-amber-400 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="font-medium text-amber-400">找不到包裹</p>
-                <p className="text-sm text-muted-foreground mt-1">本倉沒有符合的包裹，請核對會員編號、姓名或物流單號。</p>
+                <p className="text-sm text-muted-foreground mt-1">本倉沒有符合的包裹，請核對會員、物流及貨架條件。</p>
               </div>
             </CardContent>
           </Card>
@@ -584,6 +601,7 @@ function ScopedWarehouseFind() {
             </div>
           </FeatureEmpty>
         )}
+        <WarehouseOverview controlledWarehouseId={context.ready && warehouseId ? warehouseId : null} />
       </div>
     </AdminDashboardLayout>
   );

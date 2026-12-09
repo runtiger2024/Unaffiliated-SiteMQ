@@ -18,6 +18,7 @@ import * as warehouseInput from "../shared/warehouse";
 import * as completionInput from "../shared/shipmentCompletion";
 import * as proofInput from "../shared/paymentProof";
 import * as publicReasons from "../shared/shipmentCustomerGuidance";
+import * as additionalServiceDisplay from "../shared/additionalServiceDisplay";
 import * as freshnessInput from "../shared/shipmentFreshness";
 import { shipmentBusinessError, shipmentDateInput } from "../shared/shipmentStatusEdit";
 
@@ -110,6 +111,10 @@ function fixture(value?: unknown) {
   const invoice = write("invoice");
   const logger = { error: vi.fn() };
   const warehouses = { assertShipmentWarehouseBinding: vi.fn(async () => undefined), enrichShipmentWarehouseIds: vi.fn(async (rows: unknown) => rows) };
+  const additionalServices = load("server/services/shipmentAdditionalServices.ts", {
+    "@trpc/server": { TRPCError }, "drizzle-orm": orm, "../../drizzle/schema": schema,
+    "../db": db, "../../shared/additionalServiceDisplay": additionalServiceDisplay,
+  });
   const admin = load("server/routers/admin/shipments.ts", {
     zod: { z }, "@trpc/server": { TRPCError }, "../../_core/trpc": trpc, xlsx: {},
     "../../linePush": { sendLinePush: line }, "../../services/autoInvoice": { autoIssueShipmentInvoice: invoice },
@@ -125,6 +130,7 @@ function fixture(value?: unknown) {
     "../../services/adminShipmentWaiting": {}, "../../../shared/shipmentCustomerGuidance": publicReasons,
     "../../services/v414ShipmentPriceAdjustment": {}, "../../services/referralRewardPoints": rewardMath,
     "../../../shared/shipmentStatusEdit": { shipmentBusinessError, shipmentDateInput },
+    "../../services/shipmentAdditionalServices": additionalServices,
   }).shipmentsRouter;
   const ctx: any = { user: { id: 7, role: "user", email: "offline@example.test" }, req: { headers: {} }, res: {} };
   return {

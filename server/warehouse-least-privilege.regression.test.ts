@@ -63,7 +63,7 @@ beforeAll(async () => {
   pg('pg_ctl', ['-D', `${root}/data`, '-l', `${root}/postgres.log`, '-o', `-k ${socket} -p 55451 -c listen_addresses=''`, '-w', 'start']); started = true;
   pool = new Pool({ host: socket, port: 55451, user: 'ubuntu', database: 'postgres' }); db = drizzle(pool);
   expect((await pool.query('SHOW listen_addresses')).rows[0].listen_addresses).toBe('');
-  for (const table of [s.users, s.shipments, s.packages, s.warehouses, s.payments, s.invoices, s.bankTransfers, s.notifications, s.notificationOutbox, s.shipmentStatusEvents, s.adminRoles, s.adminRoleAssignments, s.activityLogs]) await pool.query(syntheticTable(table));
+  for (const table of [s.users, s.shipments, s.packages, s.packageBoxes, s.warehouses, s.payments, s.invoices, s.bankTransfers, s.notifications, s.notificationOutbox, s.shipmentStatusEvents, s.adminRoles, s.adminRoleAssignments, s.activityLogs]) await pool.query(syntheticTable(table));
   await pool.query(`ALTER TABLE public.users ALTER COLUMN "createdAt" SET DEFAULT now(), ALTER COLUMN "updatedAt" SET DEFAULT now()`);
   await pool.query(readFileSync(new URL('./drafts/warehouse-operations-minimal.sql', import.meta.url), 'utf8'));
   h.getDb.mockImplementation(async () => db); h.transaction.mockImplementation(async fn => db.transaction(fn));
@@ -78,7 +78,7 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => { if (pool) await pool.end(); if (started) { pg('pg_ctl', ['-D', `${root}/data`, '-m', 'fast', '-w', 'stop']); started = false; console.log('LEAST_PRIVILEGE_PG17_STOPPED'); } });
 beforeEach(async () => {
-  await pool.query('TRUNCATE warehouse_operations,users,shipments,packages,warehouses,payments,invoices,bank_transfers,notifications,notification_outbox,shipment_status_events,admin_roles,admin_role_assignments,activity_logs RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE warehouse_operations,users,shipments,packages,package_boxes,warehouses,payments,invoices,bank_transfers,notifications,notification_outbox,shipment_status_events,admin_roles,admin_role_assignments,activity_logs RESTART IDENTITY CASCADE');
   await pool.query(`INSERT INTO users(id,role,"isActive","memberNo",permissions) VALUES(10,'user',true,'RP6000010','[]'),(30,'admin',true,'RP6000030','[]'),(20,'user',true,'RP6000020','["shipments","warehouse_scope:2"]');
     INSERT INTO warehouses(id,code,name,recipient,phone,address,"postalCode","isActive") VALUES(2,'LOCAL','合成原倉','合成','0000','local only','000',true),(3,'OTHER','合成別倉','合成','0000','local only','000',true);
     INSERT INTO shipments(id,"userId","warehouseId","shipmentNo",status,revision,"packageCount","pointsUsed","pointsDiscount") VALUES(100,10,2,'LH20261127001','PENDING_PAYMENT',1,2,0,0);

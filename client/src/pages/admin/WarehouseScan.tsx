@@ -7,6 +7,8 @@ import { WAPageScope } from "./v402WA/PageScope";
 import { WarehouseExceptionPanel } from "@/components/WarehouseExceptionPanel";
 import { WarehousePhotoScan, type WarehousePhotoScanHandle } from "@/components/warehousePhotoScan/WarehousePhotoScan";
 import { shelfLocationPayload } from "@/components/warehousePhotoScan/controller";
+import { WarehouseOverview } from "@/components/warehouseOverview/WarehouseOverview";
+import { IntakeFeedback, confirmsIntake, intakeSavedMessage, type IntakeFeedbackState, type IntakeAck } from "@/components/warehousePhotoScan/IntakeFeedback";
 /*
  * WarehouseScan.tsx
  * ─────────────────────────────────────────────────────────────────────────────
@@ -190,6 +192,7 @@ interface ConfirmDialogProps {
   isLoading: boolean;
   warehouseControls: React.ReactNode;
   warehouseBlock: string | null;
+  feedbackState?: IntakeFeedbackState | null;
 }
 
 function ConfirmDialog({
@@ -201,6 +204,7 @@ function ConfirmDialog({
   isLoading,
   warehouseControls,
   warehouseBlock,
+  feedbackState,
 }: ConfirmDialogProps) {
   const waCurrent = useWACurrent();
   const [remark, setRemark] = useState("");
@@ -678,6 +682,7 @@ function ConfirmDialog({
           </div>
         )}
 
+        <IntakeFeedback state={feedbackState ?? null} />
         {boxesBlock && <p role="alert" className="text-sm text-destructive">{boxesBlock}</p>}
         {photoPreview && !uploadingPhoto && !photoUrl && <p role="alert" className="text-sm text-destructive">照片尚未成功保存；請移除照片後繼續，或重新選取照片。</p>}
         <DialogFooter className="gap-2">
@@ -1047,26 +1052,39 @@ export function WarehouseScanContent() {
   const [lookupTrackingNo, setLookupTrackingNo] = useState<string | null>(null);
   // 未預報包裹 Dialog 狀態
   const [unregisteredOpen, setUnregisteredOpen] = useState(false);
+  const [feedback, setFeedback] = useState<IntakeFeedbackState | null>(null);
+  const attempts = useRef(new Set<number>()), createAttempts = useRef(new Set<string>());
+  const operationEpoch = useRef(0);
+  const createOperation = useRef<{ epoch: number; scope: string; trackingNumber: string } | null>(null);
+  const operation = useRef<{ epoch: number; scope: string; packageId: number; warehouseId: number; shelfLocation?: string } | null>(null);
 
   // tRPC
   // ✅ 修復：enabled 改用 bulkMode state（ref 不觸發重新 render，useQuery 的 enabled 不會更新）
-  const { data: lookupResult, isLoading: lookupLoading } = trpc.warehouse.scanLookup.useQuery(
-    { trackingNo: lookupTrackingNo ?? "" },
-    { enabled: !!lookupTrackingNo && !bulkMode, retry: 1 }
-  );
+
 
   const utils = trpc.useUtils();
   const warehouseQuery = trpc.warehouse.selectableWarehouses.useQuery(undefined, { staleTime: 0, retry: false });
   const [selectedWarehouseId, setSelectedWarehouseId] = useState<number | null>(null);
   const warehouseRows = warehouseQuery.data ?? [];
   const warehouseReady = !!warehouseQuery.data && !warehouseQuery.isLoading && !warehouseQuery.isFetching && !warehouseQuery.isPlaceholderData && warehouseQuery.isFetchedAfterMount !== false && !warehouseQuery.error;
+  const { data: lookupResult, isLoading: lookupLoading } = trpc.warehouse.scanLookup.useQuery(
+    { trackingNo: lookupTrackingNo ?? "", warehouseId: selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : undefined) },
+    { enabled: !!lookupTrackingNo && !bulkMode && warehouseReady && (warehouseRows.length === 1 || selectedWarehouseId !== null), retry: 1 }
+  );
+  const scopeSignature = `${warehouseReady}:${selectedWarehouseId}:${warehouseRows.map(row => row.id).join(",")}`;
+  const liveScope = useRef(scopeSignature);
+  liveScope.current = scopeSignature;
+  const visibleFeedback = feedback?.phase === "confirmed" && operation.current?.scope !== scopeSignature ? null : feedback;
+  const checking = feedback?.phase === "checking" || feedback?.phase === "submitting";
   const warehousePayload = <T extends object>(payload: T, pkg?: { warehouseId: number | null }) =>
     warehouseOperationPayload(payload, warehouseRows, selectedWarehouseId, pkg ? [pkg] : undefined, warehouseReady);
   const warehouseBlock = (pkg?: { warehouseId: number | null }): string | null => {
+    if (pkg && attempts.current.has((pkg as { id?: number }).id ?? 0)) return "此包裹已送出，結果須查件確認；不可重送。";
+    if (!pkg && lookupTrackingNo && createAttempts.current.has(lookupTrackingNo)) return "此到貨登記已送出，請查件確認；不可重送。";
     try { warehousePayload({}, pkg); return null; }
     catch (error) { return error instanceof Error ? error.message : "請確認實際作業倉庫"; }
   };
-  const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={!warehouseReady && !warehouseQuery.error} error={!!warehouseQuery.error} disabled={scanInMutation.isPending || createAndScanInMutation.isPending} />;
+  const warehouseControls = (id: string) => <WarehouseOperationPicker id={id} warehouses={warehouseRows} value={selectedWarehouseId} onChange={setSelectedWarehouseId} loading={!warehouseReady && !warehouseQuery.error} error={!!warehouseQuery.error} disabled={checking || scanInMutation.isPending || createAndScanInMutation.isPending} />;
 
   // ─── 連續入庫模式閃爍 ───
   const showBulkResult = useCallback((success: boolean, message: string) => {
@@ -1083,24 +1101,30 @@ export function WarehouseScanContent() {
 
   // ─── scanIn mutation ───
   const scanInMutation = trpc.warehouse.scanIn.useMutation({
-    onSuccess: (data, variables) => { if (!waCurrent()) return;
-      playBeep("success");
-      triggerFlash("success");
-      if (bulkModeRef.current) {
-        showBulkResult(true, warehouseUiMessage(data.message,"已確認入庫，請核對今日紀錄。"));
-      } else {
-        const shelf = (variables as { shelfLocation?: string }).shelfLocation ?? (lookupResult?.pkg as { shelfLocation?: string | null } | undefined)?.shelfLocation;
-        toast.success(`${warehouseUiMessage(data.message,"到貨紀錄已保存，請核對最新狀態。")} 貨架位置：${shelf || "未填"}`);
-        setConfirmOpen(false);
-        setLookupTrackingNo(null);
-        setLastScannedDisplay(null);
-        lastScannedRef.current = null;
-      }
-      utils.warehouse.todayHistory.invalidate();
-      cooldownRef.current = true;
-      setTimeout(() => { cooldownRef.current = false; }, 1500);
+    onSuccess: async (data, variables) => {
+      const op = operation.current;
+      const current = () => !!op && waCurrent() && op.epoch === operationEpoch.current && op.scope === liveScope.current;
+      if (!current() || op!.packageId !== variables.packageId || op!.warehouseId !== variables.warehouseId) return;
+      const unknown = () => setFeedback({ phase: "unknown", message: "入庫與貨架保存結果未知，待確認；不可重送，請查件核對。" });
+      if (data.success !== true || !data.committedAt) { unknown(); return; }
+      setFeedback({ phase: "checking", message: "伺服器已回覆，正在查詢新紀錄；尚未確認入庫與貨架保存。" });
+      try {
+        const input = { packageId: op!.packageId, warehouseId: op!.warehouseId, committedAt: data.committedAt };
+        await utils.warehouse.intakeSnapshot.cancel(input);
+        if (!current()) return;
+        const snapshot = await utils.warehouse.intakeSnapshot.fetch(input, { staleTime: 0 });
+        if (!current()) return;
+        if (!confirmsIntake(data as IntakeAck, snapshot, op!)) { unknown(); return; }
+        const message = intakeSavedMessage(snapshot.shelfLocation, op!.shelfLocation !== undefined);
+        setFeedback({ phase: "confirmed", message }); toast.success(message); playBeep("success");
+        setConfirmOpen(false); setLookupTrackingNo(null); setLastScannedDisplay(null); lastScannedRef.current = null;
+        void utils.warehouse.todayHistory.invalidate();
+      } catch { if (current()) unknown(); }
     },
     onError: (err) => { if (!waCurrent()) return;
+      const op = operation.current;
+      if (!op || op.epoch !== operationEpoch.current || op.scope !== liveScope.current) return;
+      setFeedback({ phase: "unknown", message: "請求遭拒或結果未知，待確認；不可重送，請查件核對。" });
       playBeep("error");
       triggerFlash("error");
       if (bulkModeRef.current) {
@@ -1116,9 +1140,10 @@ export function WarehouseScanContent() {
   // ─── createAndScanIn mutation（未預報包裹）───
   const createAndScanInMutation = trpc.warehouse.createAndScanIn.useMutation({
     onSuccess: (data, variables) => { if (!waCurrent()) return;
-      playBeep("success");
-      triggerFlash("success");
-      toast.success(`${warehouseUiMessage(data.message,"到貨紀錄已保存，請核對最新狀態。")} 貨架位置：${(variables as { shelfLocation?: string }).shelfLocation || "未填"}`);
+      const op = createOperation.current;
+      if (!op || op.epoch !== operationEpoch.current || op.scope !== liveScope.current || op.trackingNumber !== variables.trackingNumber) return;
+      const message = "伺服器已回覆到貨登記；包裹待認領，尚未入庫。貨架保存請查件確認，不可重送。";
+      setFeedback({ phase: "unknown", message }); toast.info(message);
       setUnregisteredOpen(false);
       setLookupTrackingNo(null);
       setLastScannedDisplay(null);
@@ -1128,6 +1153,9 @@ export function WarehouseScanContent() {
       setTimeout(() => { cooldownRef.current = false; }, 1500);
     },
     onError: (err) => { if (!waCurrent()) return;
+      const op = createOperation.current;
+      if (!op || op.epoch !== operationEpoch.current || op.scope !== liveScope.current) return;
+      setFeedback({ phase: "unknown", message: "到貨登記遭拒或结果未知，待確認；不可重送，請查件核對。" });
       playBeep("error");
       triggerFlash("error");
       toast.error(warehouseUiMessage(err));
@@ -1153,7 +1181,7 @@ export function WarehouseScanContent() {
     const ticket = bulkEpochRef.current;
     try {
       // 直接呼叫 tRPC query（不透過 useQuery hook）
-      const result = await utils.warehouse.scanLookup.fetch({ trackingNo });
+      const result = await utils.warehouse.scanLookup.fetch({ trackingNo, warehouseId: selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : undefined) });
       if (!currentRef.current() || ticket !== bulkEpochRef.current || !bulkModeRef.current) return;
       if (!result.found || !result.pkg) {
         playBeep("error");
@@ -1164,8 +1192,9 @@ export function WarehouseScanContent() {
         return;
       }
       if (!["IN_TRANSIT", "PENDING"].includes(result.pkg.status)) throw new Error("包裹已入庫、待認領或已加入集運，不能使用連續入庫。請關閉連續模式核對。");
-      // 自動入庫
-      scanInMutation.mutate(warehouseOperationPayload({ packageId: result.pkg.id }, warehouseRows, selectedWarehouseId, [result.pkg], warehouseReady));
+      // Recognition never sends receive. Explicit human confirmation remains required.
+      bulkModeRef.current = false; setBulkMode(false);
+      setLookupTrackingNo(trackingNo); setConfirmOpen(true);
     } catch (err: any) {
       if (!currentRef.current() || ticket !== bulkEpochRef.current || !bulkModeRef.current) return;
       playBeep("error");
@@ -1179,7 +1208,8 @@ export function WarehouseScanContent() {
 
   // ─── 處理掃碼結果（使用 ref 讀取最新狀態，避免 stale closure）───
   const handleScanResult = useCallback((trackingNo: string) => {
-    if (!trackingNo || scanInMutation.isPending || createAndScanInMutation.isPending || confirmOpen || unregisteredOpen) return;
+    if (!trackingNo || checking || scanInMutation.isPending || createAndScanInMutation.isPending || confirmOpen || unregisteredOpen) return;
+    setFeedback(null);
     setLastScannedDisplay(trackingNo);
     lastScannedRef.current = trackingNo;
 
@@ -1192,7 +1222,7 @@ export function WarehouseScanContent() {
       setLookupTrackingNo(trackingNo);
       setConfirmOpen(true);
     }
-  }, [bulkScanAndIn, scanInMutation.isPending, createAndScanInMutation.isPending, confirmOpen, unregisteredOpen]);
+  }, [bulkScanAndIn, checking, scanInMutation.isPending, createAndScanInMutation.isPending, confirmOpen, unregisteredOpen]);
 
   // ─── RAF ref（全螢幕掃描用）───
   const rafRef = useRef<number | null>(null);
@@ -1388,8 +1418,8 @@ export function WarehouseScanContent() {
 
   // ─── 確認入庫（一般模式）───
   const handleConfirm = (remark: string, photoUrl?: string, boxes?: BoxInfo[], userId?: number, billingCategory?: string, ownerChangeReason?: string, shelfLocation?: string) => {
-    if (!lookupResult?.pkg) return;
-    try { scanInMutation.mutate(warehousePayload({
+    if (!lookupResult?.pkg || checking || scanInMutation.isPending || attempts.current.has(lookupResult.pkg.id)) return;
+    try { const payload = warehousePayload({
       packageId: lookupResult.pkg.id,
       ...shelfLocationPayload(shelfLocation),
       warehouseRemark: remark || undefined,
@@ -1398,12 +1428,19 @@ export function WarehouseScanContent() {
       userId: userId || undefined,
       ownerChangeReason: ownerChangeReason || undefined,
       billingCategory: billingCategory || undefined,
-    }, lookupResult.pkg)); }
+    }, lookupResult.pkg);
+      operation.current = { epoch: ++operationEpoch.current, scope: scopeSignature, packageId: payload.packageId, warehouseId: payload.warehouseId!, ...shelfLocationPayload(shelfLocation) };
+      attempts.current.add(payload.packageId);
+      setFeedback({ phase: "submitting", message: "正在保存入庫與貨架位置；尚未確認成功。" });
+      scanInMutation.mutate(payload);
+    }
     catch (error) { toast.error(error instanceof Error ? error.message : "請確認實際作業倉庫"); }
   };
 
   // ─── 取消確認 ───
   const handleCancel = () => {
+    ++operationEpoch.current;
+    setFeedback(prev => prev?.phase === "submitting" || prev?.phase === "checking" ? { phase: "unknown", message: "已取消等待；上一筆結果待確認，不可重送，請查件核對。" } : null);
     setConfirmOpen(false);
     setLookupTrackingNo(null);
     setLastScannedDisplay(null);
@@ -1422,8 +1459,8 @@ export function WarehouseScanContent() {
     userId?: number;
     billingCategory?: string;
   }) => {
-    if (!lookupTrackingNo) return;
-    try { createAndScanInMutation.mutate(warehousePayload({
+    if (!lookupTrackingNo || checking || createAndScanInMutation.isPending || createAttempts.current.has(lookupTrackingNo)) return;
+    try { const payload = warehousePayload({
       trackingNumber: lookupTrackingNo,
       ...shelfLocationPayload(data.shelfLocation),
       productName: data.productName,
@@ -1431,12 +1468,13 @@ export function WarehouseScanContent() {
       warehouseRemark: data.remark || undefined,
       photoUrl: data.photoUrl || undefined,
       boxes: expandBoxes(data.boxes),
-    })); }
+    }); createOperation.current = { epoch: ++operationEpoch.current, scope: scopeSignature, trackingNumber: lookupTrackingNo }; createAttempts.current.add(lookupTrackingNo); createAndScanInMutation.mutate(payload); }
     catch (error) { toast.error(error instanceof Error ? error.message : "請確認實際作業倉庫"); }
   };
 
   // ─── 未預報包裹取消 ───
   const handleUnregisteredCancel = () => {
+    ++operationEpoch.current;
     setUnregisteredOpen(false);
     setLookupTrackingNo(null);
     setLastScannedDisplay(null);
@@ -1450,7 +1488,7 @@ export function WarehouseScanContent() {
     bulkModeRef.current = v;
     setBulkMode(v);
     if (v) {
-      toast.info("連續入庫模式已開啟：掃碼後將自動入庫，不再彈出確認視窗");
+      toast.info("連續辨識模式已開啟：只查詢單號，每件仍須人工確認，不會自動入庫");
       setConfirmOpen(false);
       setLookupTrackingNo(null);
     }
@@ -1469,6 +1507,8 @@ export function WarehouseScanContent() {
   useEffect(() => {
     stopCamera();
     ++bulkEpochRef.current;
+    ++operationEpoch.current;
+    setFeedback(prev => prev?.phase === "submitting" || prev?.phase === "checking" ? { phase: "unknown", message: "作業倉已變更；上一筆結果待確認，不可重送，請查件核對。" } : null);
     setConfirmOpen(false);
     setUnregisteredOpen(false);
     setLookupTrackingNo(null);
@@ -1481,10 +1521,12 @@ export function WarehouseScanContent() {
     setBulkMode(false);
   };
 
-  const { data: historyData, isLoading: historyLoading } = trpc.warehouse.todayHistory.useQuery(
-    { page: 1, limit: 30 },
-    { refetchInterval: 30000 }
+  const historyQuery = trpc.warehouse.todayHistory.useQuery(
+    { page: 1, limit: 30, warehouseId: selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : undefined) },
+    { enabled: warehouseReady && (warehouseRows.length === 1 || selectedWarehouseId !== null), staleTime: 0, refetchInterval: 30000 }
   );
+  const historyLoading = historyQuery.isLoading;
+  const historyData = warehouseReady && !historyQuery.isFetching && !historyQuery.isPlaceholderData && historyQuery.isFetchedAfterMount !== false && !historyQuery.error ? historyQuery.data : undefined;
 
   return (
     <div className="feature-page warehouse-intake-page space-y-4">
@@ -1496,6 +1538,7 @@ export function WarehouseScanContent() {
         <h1 className="text-xl font-bold">到貨入庫</h1>
         <p className="text-sm text-muted-foreground">拍下或選取物流條碼照片，核對後入庫。</p>
       </header>
+      {!fullscreenOpen && !confirmOpen && <IntakeFeedback state={visibleFeedback} />}
       {warehouseReady && warehouseRows.length === 1 && (selectedWarehouseId === null || selectedWarehouseId === warehouseRows[0].id) ? warehouseControls("scan-operation-warehouse") : (
         <section className="feature-panel space-y-3">
           <h2 className="feature-section-title font-bold">確認實際作業倉</h2>
@@ -1509,7 +1552,7 @@ export function WarehouseScanContent() {
           <Zap className="h-4 w-4 mt-0.5 shrink-0" />
           <div>
             <span className="font-medium">連續入庫模式已啟用</span>
-            <span className="ml-1">— 掃碼後自動入庫，成功播雙音上升、失敗播低音雙響。如需拍照請關閉連續入庫模式。</span>
+            <span className="ml-1">— 只辨識與查詢，每件仍須人工核對確認，不會自動入庫。</span>
           </div>
         </div>
       )}
@@ -1593,6 +1636,7 @@ export function WarehouseScanContent() {
 
           {/* 底部：手動輸入 */}
           <div className="warehouse-camera-footer bg-gradient-to-t from-black/80 to-transparent">
+            <IntakeFeedback state={visibleFeedback} />
             <button type="button" aria-controls="photo-album-file" onClick={() => photoScanRef.current?.openAlbum(stopForPhoto)} className="w-full py-3 rounded-xl bg-white/15 text-white text-sm font-medium">
               <ImagePlus className="h-4 w-4" /> 從相簿選圖辨識
             </button>
@@ -1626,7 +1670,7 @@ export function WarehouseScanContent() {
           <div className="warehouse-intake-mode flex items-center gap-2 rounded-lg border p-3">
             <Zap className="h-4 w-4 shrink-0" />
             <label htmlFor="warehouse-bulk-mode" className="text-sm font-medium">連續入庫模式</label>
-            <Switch id="warehouse-bulk-mode" checked={bulkMode} onCheckedChange={handleBulkModeChange} />
+            <Switch id="warehouse-bulk-mode" checked={bulkMode} disabled={checking} onCheckedChange={handleBulkModeChange} />
           </div>
           {/* 相機狀態提示 */}
           <div className="flex flex-col items-center justify-center gap-4 py-6 text-center">
@@ -1771,7 +1815,7 @@ export function WarehouseScanContent() {
             <FeatureEmpty><p className="text-sm">今日尚無入庫紀錄</p></FeatureEmpty>
           ) : (
             <div className="space-y-2">
-              {historyData.data.map((item) => (
+              {historyData.data.map((item: { id: number; trackingNumber: string; quantity: number; productName: string; userName: string | null; userMemberNo: string | null; updatedAt: Date; shelfLocation: string | null }) => (
                 <div
                   key={item.id}
                   className="flex items-center gap-3 p-3 rounded-lg bg-muted/40 hover:bg-muted/60 transition-colors"
@@ -1812,6 +1856,8 @@ export function WarehouseScanContent() {
         </CardContent>
       </Card>
 
+      <WarehouseOverview controlledWarehouseId={warehouseReady ? selectedWarehouseId ?? (warehouseRows.length === 1 ? warehouseRows[0].id : null) : null} />
+
       {/* 確認入庫 Dialog（一般模式） */}
       {!bulkMode && (
         <ConfirmDialog
@@ -1821,7 +1867,8 @@ export function WarehouseScanContent() {
           message={lookupResult?.message ?? "查詢中..."}
           onConfirm={handleConfirm}
           onCancel={handleCancel}
-          isLoading={scanInMutation.isPending || lookupLoading}
+          feedbackState={visibleFeedback}
+          isLoading={checking || scanInMutation.isPending || lookupLoading}
           warehouseControls={warehouseControls("scan-confirm-warehouse")}
           warehouseBlock={lookupResult?.pkg ? warehouseBlock(lookupResult.pkg) : "請先完成包裹查詢"}
         />

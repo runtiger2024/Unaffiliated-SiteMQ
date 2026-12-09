@@ -42,6 +42,7 @@ const pgBin = process.env.PIGGY_LOCAL_PG17_BIN ?? '/home/ubuntu/reports/warehous
 const safeEnv = { HOME: '/home/ubuntu', PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: `${pgBin}/../lib`, LANG: 'C.UTF-8' };
 const pg = (cmd: string, args: string[]) => execFileSync(`${pgBin}/${cmd}`, args, { env: safeEnv, encoding: 'utf8', timeout: 30000 });
 let pool: Pool | undefined, db: ReturnType<typeof drizzle>, root = '', socket = '', started = false;
+const ownedClientClosed: Promise<void>[] = [];
 const trace: string[] = [];
 const tables = [s.users, s.warehouses, s.packages, s.packageBoxes, s.activityLogs, s.adminRoles, s.adminRoleAssignments, s.mallOrders, s.mallOrderItems, s.mallFulfillmentGroups,
   s.systemSettings, s.packageClaimSubmissionReceipts, s.linePushLogs, s.shipments, s.wallets, s.transactions, s.payments];
@@ -108,7 +109,12 @@ async function blockedReady(tx: any) {
 }
 async function cleanup() {
   h.db = null; h.staleRead = null;
-  try { await pool?.end(); } finally {
+  try {
+    await pool?.end();
+    // pg-pool may resolve end() before the client's socket emits its actual end.
+    // Do not stop PostgreSQL while any owned connection is still closing.
+    await Promise.all(ownedClientClosed);
+  } finally {
     if (started) { pg('pg_ctl', ['-D', `${root}/data`, '-m', 'fast', '-w', 'stop']); started = false; copyFileSync(`${root}/postgres.log`, `${base}/postgres-last.log`); }
     if (root && existsSync(`${root}/data/postmaster.pid`)) throw Error('OWNED_PENDING1207_PG17_STILL_RUNNING');
     if (socket) rmSync(socket, { recursive: true, force: true }); if (root) rmSync(root, { recursive: true, force: true });
@@ -137,6 +143,9 @@ describe.skipIf(process.env.PENDING1207_LOCAL_PG_QA !== '1')('pending-info-1207 
       pg('initdb', ['-D', `${root}/data`, '-U', 'ubuntu', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
       pg('pg_ctl', ['-D', `${root}/data`, '-l', `${root}/postgres.log`, '-o', `-k ${socket} -p ${port} -c listen_addresses=''`, '-w', 'start']); started = true;
       pool = new Pool({ host: socket, port, user: 'ubuntu', database: 'postgres', ssl: false, max: 4, options: '-c statement_timeout=10000 -c lock_timeout=3000', connectionTimeoutMillis: 3000 });
+      pool.on('connect', client => {
+        ownedClientClosed.push(new Promise<void>(resolve => client.once('end', resolve)));
+      });
       expect((await pool.query('SHOW listen_addresses')).rows[0].listen_addresses).toBe('');
       for (const table of tables) await pool.query(ddl(table));
       await pool.query('CREATE UNIQUE INDEX pending1207_receipt_unique ON package_claim_submission_receipts ("packageId", "userId", "requestId")');

@@ -1,3 +1,4 @@
+import { serializeShipmentServiceItem, serializeShipmentServiceSelection } from './services/shipmentServiceSerializer';
 import { Router, type Request } from "express";
 import { TRPCError } from "@trpc/server";
 import type { User } from "../drizzle/schema";
@@ -360,7 +361,7 @@ appApiRouter.post("/api/v1/shipments/preview", async (req, res) => {
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     const preview = await caller.preview({ packageIds, warehouseId: input.warehouseId, deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim() || undefined, selectedServiceIds,
-      shippingAddress: input.shippingAddress, expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection, inspectionSelection: inspection.data });
+      shippingAddress: input.shippingAddress, expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection, inspectionSelection: inspection.data, expectedProtectionConfig: input.expectedProtectionConfig });
     ok(res, preview);
   } catch (error: any) {
     if (error instanceof TRPCError && error.code === "BAD_REQUEST" && error.cause) return fail(res, 400, "BAD_REQUEST", "費用預覽資料無效，請重新確認收件地址與派送地區");
@@ -371,7 +372,7 @@ appApiRouter.get("/api/v1/service-items", async (req, res) => {
   try {
     const caller = shipmentsRouter.createCaller({ user: (req as any).appUser, req, res } as any);
     const rows = await caller.listServiceItems() as Array<{ id: number | string; name?: string; price?: string | number; description?: string | null; remark?: string | null; isActive?: boolean }>;
-    ok(res, rows.filter((row) => row.isActive !== false).map((row) => ({ id: String(row.id), name: row.name || "未命名服務", price: Number(row.price) || 0, description: row.description || null, remark: row.remark || null })));
+    ok(res, rows.filter((row) => row.isActive !== false).map(serializeShipmentServiceItem));
   } catch (error: any) {
     return fail(res, 400, "BAD_REQUEST", error?.message || "無法載入附加服務");
   }
@@ -387,7 +388,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
   } catch { return fail(res, 503, "SERVICE_UNAVAILABLE", "發票寄送 Email 暫時無法讀取，請稍後再試"); }
   const requestKey = typeof req.headers["idempotency-key"] === "string" ? req.headers["idempotency-key"].trim() : "";
   const packageIds = Array.isArray(input.packageIds) ? Array.from(new Set<number>(input.packageIds as number[])) : [];
-  const additionalServices = input.additionalServices && typeof input.additionalServices === "object" && !Array.isArray(input.additionalServices) ? Object.fromEntries(Object.keys(input.additionalServices).filter((id) => /^[1-9]\d*$/.test(id)).map((id) => [id, true])) : {};
+  const additionalServices = serializeShipmentServiceSelection(input.additionalServices);
   const supportedPaymentMethods = ["TRANSFER", "WALLET", "ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS", "NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS", "SINOPAC_CREDIT", "SINOPAC_VACC"] as const;
   if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestKey)) return fail(res, 400, "BAD_REQUEST", "Idempotency-Key 格式無效");
   if (!input.disclaimerAgreed) return fail(res, 400, "BAD_REQUEST", "請同意免責聲明才能建立集運單");
@@ -430,7 +431,7 @@ appApiRouter.post("/api/v1/shipments", async (req, res) => {
       recipientName: input.recipientName.trim(), phone: input.phone.trim(), shippingAddress: input.shippingAddress.trim(), idNumber: input.idNumber.trim(),
       taxId: companyInvoice.taxId || undefined, invoiceTitle: companyInvoice.invoiceTitle || undefined, note: input.note?.trim(), carrierType: input.carrierType?.trim(),
       deliveryLocationRate, deliveryLocationName: input.deliveryLocationName?.trim(), additionalServices, paymentMethod: input.paymentMethod, packageIds, warehouseId: input.warehouseId, usePoints,
-      expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection, inspectionSelection: inspection.data, protectionSelectionId:input.protectionSelectionId,
+      expectedRemoteRevision: input.expectedRemoteRevision, remoteSelection: input.remoteSelection, inspectionSelection: inspection.data, protectionSelectionId:input.protectionSelectionId, expectedProtectionConfig: input.expectedProtectionConfig,
       disclaimerAgreed: true, appRequestKey: requestKey, origin,
     });
     const appPaymentHandoff = created.ecpayResult ? paymentHandoff(user.id, "ecpay", created.ecpayResult) : created.newebpayResult ? paymentHandoff(user.id, "newebpay", created.newebpayResult) : null;

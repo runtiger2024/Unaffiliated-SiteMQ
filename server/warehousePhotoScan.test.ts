@@ -7,13 +7,15 @@ function raster(name: string): ScanRaster { return { ...JSON.parse(readFileSync(
 const fixtureFile = (name: string, type: string) => ({ name, type, size: readFileSync(root + name).length, arrayBuffer: async () => Uint8Array.from(readFileSync(root + name)).buffer }) as File;
 const pkg: PhotoPackage = { id: 41, trackingNumber: "SF123456789012", status: "IN_TRANSIT", warehouseId: 7, shipmentId: null, productName: "合成貨物", quantity: 1, userName: "合成會員", userMemberNo: "QA01" };
 const deferred = <T,>() => { let resolve!: (v: T) => void; return { promise: new Promise<T>(r => { resolve = r; }), resolve: (v: T) => resolve(v) }; };
+const committedAt = "2026-12-09T01:00:00.000Z";
 function controller(options: { receive?: () => Promise<{ success: boolean; message: string }>; lookup?: () => Promise<{ found: boolean; pkg: PhotoPackage | null; message: string }> } = {}) {
   let state: PhotoScanState, active = true, warehouses = { ready: true, warehouseIds: [7, 8], selectedWarehouseId: 7 as number | null };
-  const receive = vi.fn(options.receive ?? (async () => ({ success: true, message: "合成入庫成功" })));
+  const receive = vi.fn(options.receive ?? (async () => ({ success: true, packageId: pkg.id, warehouseId: 7, committedAt, shelfLocation: null, message: "合成入庫成功" })));
   const lookup = vi.fn(options.lookup ?? (async () => ({ found: true, pkg: { ...pkg }, message: "已找到" })));
+  const snapshot = vi.fn(async () => ({ ...pkg, status: "RECEIVED", shelfLocation: null, sourceConfirmed: true, updatedAt: new Date(committedAt) }));
   const completed = vi.fn();
-  const c = createPhotoScanController({ current: () => active, warehouses: () => warehouses, scan: async file => ({ metadata: inspectPhoto(new Uint8Array(await file.arrayBuffer()), file.type, file.name), ...decodePhotoRaster(raster(file.name)) }), lookup, receive, changed: value => { state = value; }, completed });
-  return { c, receive, lookup, completed, get state() { return state!; }, set active(v: boolean) { active = v; }, set warehouses(v: typeof warehouses) { warehouses = v; } };
+  const c = createPhotoScanController({ current: () => active, warehouses: () => warehouses, scan: async file => ({ metadata: inspectPhoto(new Uint8Array(await file.arrayBuffer()), file.type, file.name), ...decodePhotoRaster(raster(file.name)) }), lookup, receive, snapshot, changed: value => { state = value; }, completed });
+  return { c, receive, lookup, snapshot, completed, get state() { return state!; }, set active(v: boolean) { active = v; }, set warehouses(v: typeof warehouses) { warehouses = v; } };
 }
 describe("warehouse photo real decoders and image validation", () => {
   it.each(["qr.png", "qr.jpg", "qr.webp"])("decodes actual QR raster from %s using installed jsQR", name => {
@@ -52,6 +54,7 @@ describe("photo controller real decode + explicit query + guarded mutation", () 
     await h.c.choose(pkg.trackingNumber); expect(h.lookup).toHaveBeenCalledWith(pkg.trackingNumber); await h.c.confirm(); expect(h.receive).not.toHaveBeenCalled();
     h.c.acknowledge(true); await Promise.all([h.c.confirm(), h.c.confirm()]);
     expect(h.receive).toHaveBeenCalledTimes(1); expect(h.receive).toHaveBeenCalledWith({ packageId: 41, warehouseId: 7 });
+    expect(h.snapshot).toHaveBeenCalledWith({ packageId: 41, warehouseId: 7, committedAt });
     expect(h.state.stage).toBe("done"); expect(h.completed).toHaveBeenCalledTimes(1);
     h.c.reset(); await h.c.manualLookup(pkg.trackingNumber); h.c.acknowledge(true); await h.c.confirm(); expect(h.receive).toHaveBeenCalledTimes(1); expect(h.c.block).toContain("已送出");
   });

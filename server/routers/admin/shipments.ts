@@ -1,3 +1,4 @@
+import { readShipmentAdditionalServiceDisplays } from '../../services/shipmentAdditionalServices';
 /**
  * server/routers/admin/shipments.ts
  * ─────────────────────────────────────────────────────────────────────────────
@@ -109,8 +110,10 @@ export const shipmentsRouter = router({
         getUserById(shipment.userId),
         listShipmentStatusEvents(input.id),
       ]);
+      const [additionalServiceDisplay] = await readShipmentAdditionalServiceDisplays([shipment.additionalServices]);
       return {
         ...shipment,
+        additionalServiceDisplay,
         proofReview: await shipmentProofReview(input.id),
         ...toAdminShipmentOwner({
           userId: shipment.userId,
@@ -144,7 +147,9 @@ export const shipmentsRouter = router({
           current.push(box);
           boxesByShipmentId.set(box.shipmentId, current);
         }
-        return shipmentsData.map((shipment) => ({
+        const displays = await readShipmentAdditionalServiceDisplays(shipmentsData.map(s => s.additionalServices));
+        return shipmentsData.map((shipment, index) => ({
+          additionalServiceDisplay: displays[index],
           ...shipment,
           ...toAdminShipmentOwner({
             userId: shipment.userId,

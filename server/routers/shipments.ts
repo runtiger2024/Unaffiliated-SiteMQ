@@ -1,3 +1,4 @@
+import { readShipmentAdditionalServiceDisplays, assertLockedAdditionalServiceSnapshots } from '../services/shipmentAdditionalServices';
 import { isShippablePackageStatus } from "../../shared/packageStatus";
 import { z } from "zod";
 import { pointsPreviewSchema, pointsSaveSchema, pointsReadbackSchema } from "../../shared/shipmentPoints";
@@ -356,8 +357,10 @@ export const shipmentsRouter = router({
       const fresh = await readShipmentFreshness(await database(),[shipment]);
       const safeEvents = statusEvents.map(customerShipmentEvent);
       const publicShipment = publicShipmentRow(fresh.data[0]);
+      const [additionalServiceDisplay] = await readShipmentAdditionalServiceDisplays([shipment.additionalServices]);
       return {
         ...publicShipment,
+        additionalServiceDisplay,
         feeDocument: publicShipment.customerFeeDocument,
         proofReview, packages:packages.map(p => { const { note, warehouseRemark, exceptionNote, claimProof, adminNote, sourceOrderId, sourceOrderItemId, ...safe } = p as any; return {...safe,sourceOrderId:null,sourceOrderItemId:null}; }),
         shipmentBoxes:shipmentBoxes.map(box=>({...box,remark:null})),ecpayInfo,sinopacInfo,statusEvents:safeEvents,completion:{...completion,completedBy:null,completedByRole:null},
@@ -544,7 +547,6 @@ export const shipmentsRouter = router({
         additionalServiceItems = resolveShipmentAdditionalServices(selectedIds, await listServiceItems(), await readProtectionServiceContext());
         assertExpectedProtectionConfig(additionalServiceItems, input.expectedProtectionConfig);
       }
-      shipmentData.additionalServices = cleanShipmentAdditionalServices(input.additionalServices, additionalServiceItems);
       delete (shipmentData as Record<string, unknown>).expectedProtectionConfig;
 
       const inspectionSnapshot = await originalInspectionSnapshot(await database(), inspectionSelection, validPkgs.map(p => p.id), userId);
@@ -552,6 +554,9 @@ export const shipmentsRouter = router({
       const calcResult = calculateShipmentCost(
         validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems,
       );
+
+      shipmentData.additionalServices = cleanShipmentAdditionalServices(input.additionalServices, additionalServiceItems.filter(service => /^[1-9]\d*$/.test(service.id)),
+        calcResult.breakdown.transportProtectionService ? calcResult.breakdown.transportProtectionService.feeMoneyCents / 100 : null);
 
       // Sea express source manifests never constitute trusted final packing.
       // Keep a payable-null draft; no wallet/points debit, provider or payment/invoice record.
@@ -568,6 +573,7 @@ export const shipmentsRouter = router({
           assertPackagesHaveCustomsEvidence(lockedPackages);
           assertSeaSourcesUnchanged(seaContext, lockedPackages);
           await assertLockedProtectionSelection(_tx, additionalServiceItems);
+        await assertLockedAdditionalServiceSnapshots(_tx, additionalServiceItems);
           const lockedInspection = await originalInspectionSnapshot(_tx, inspectionSelection, lockedPackages.map(p => p.id), userId);
           if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
           const warehouse = warehouseId === null ? null : await getWarehouseById(warehouseId, _tx);
@@ -647,6 +653,7 @@ export const shipmentsRouter = router({
         const lockedInspection = await originalInspectionSnapshot(_tx, inspectionSelection, lockedPackages.map(p => p.id), userId);
         if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
         await assertLockedProtectionSelection(_tx, additionalServiceItems);
+        await assertLockedAdditionalServiceSnapshots(_tx, additionalServiceItems);
         if (additionalServiceItems.some(service => service.transportProtection)) {
           const lockedCalc = calculateShipmentCost(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
           if (lockedCalc.totalCost !== calcResult.totalCost || JSON.stringify((lockedCalc.breakdown as any).transportProtectionService) !== JSON.stringify(calcResult.breakdown.transportProtectionService)) throw new TRPCError({code:"CONFLICT",message:"基本運費或保障費已更新，請重新預覽"});

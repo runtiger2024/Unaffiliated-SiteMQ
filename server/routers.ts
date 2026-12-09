@@ -19,6 +19,7 @@ import { memberLevelsRouter } from "./routers/memberLevels";
 import { adminRolesRouter } from "./routers/adminRoles";
 import { impersonateRouter } from "./routers/impersonate";
 import { packageBoxesRouter } from "./routers/packageBoxes";
+import { warehouseOverviewRouter } from "./routers/warehouseOverview";
 import { warehouseRouter } from "./routers/warehouse";
 import { memberSummaryRouter } from "./routers/memberSummary";
 import { warehousesRouter } from "./routers/warehouses";
@@ -67,6 +68,7 @@ export function createApplicationRouter(runtime=completeStageRuntime) { return r
   adminRoles: adminRolesRouter,
   impersonate: impersonateRouter,
   packageBoxes: packageBoxesRouter,
+  warehouseOverview: warehouseOverviewRouter,
   warehouse: warehouseRouter,
   warehouses: warehousesRouter,
   mall: mallRouter,

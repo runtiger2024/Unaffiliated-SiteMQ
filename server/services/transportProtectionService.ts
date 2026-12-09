@@ -5,13 +5,13 @@ import { systemSettings, shipmentServiceItems } from '../../drizzle/schema';
 import { readNewClientFeatures } from '../../shared/newClientFeatures';
 import { TRANSPORT_PROTECTION_SETTING, readTransportProtectionConfig, reservedProtectionServiceId, type TransportProtectionConfig, type TransportProtectionSelection } from '../../shared/transportProtectionService';
 import type { WarehouseDb } from './warehouses';
-export type ShipmentAdditionalService = { id: string; name: string; price: number; transportProtection?: TransportProtectionSelection };
+export type ShipmentAdditionalService = { id: string; name: string; price: number; description?: string | null; remark?: string | null; transportProtection?: TransportProtectionSelection };
 export type ProtectionServiceContext = { config: TransportProtectionConfig | null; reservedId: number | null; enabled: boolean };
 export async function readProtectionServiceContext(): Promise<ProtectionServiceContext> {
   const [stored, flags] = await Promise.all([getSettingByKey(TRANSPORT_PROTECTION_SETTING), getSettingByKey('feature_config')]);
   return { config: readTransportProtectionConfig(stored), reservedId: reservedProtectionServiceId(stored), enabled: readNewClientFeatures(flags).transportProtectionServiceEnabled };
 }
-export function resolveShipmentAdditionalServices(ids: readonly string[], items: readonly { id: number; name: string; price: unknown; isActive?: boolean }[], context: ProtectionServiceContext): ShipmentAdditionalService[] {
+export function resolveShipmentAdditionalServices(ids: readonly string[], items: readonly { id: number; name: string; price: unknown; description?: string | null; remark?: string | null; isActive?: boolean }[], context: ProtectionServiceContext): ShipmentAdditionalService[] {
   if (ids.length > 50 || new Set(ids).size !== ids.length || ids.some(id => !/^[1-9]\d*$/.test(id))) throw new TRPCError({ code: 'BAD_REQUEST', message: '附加服務選取無效，請重新選擇' });
   return ids.map(id => {
     const item = items.find(row => String(row.id) === id);
@@ -22,7 +22,7 @@ export function resolveShipmentAdditionalServices(ids: readonly string[], items:
     }
     const price = Number(item.price);
     if (!Number.isFinite(price) || price < 0) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '附加服務費用待確認' });
-    return { id, name: item.name, price };
+    return { id, name: item.name, price, description: item.description ?? null, remark: item.remark ?? null };
   });
 }
 export function assertExpectedProtectionConfig(selected: readonly ShipmentAdditionalService[], expected: unknown): void {
@@ -37,12 +37,15 @@ export async function memberShipmentServiceItems() {
     ? { ...item, price: null, pricingBasis: 'BASIC_FREIGHT_PERCENTAGE' as const, protection: context.config, description: `純基本運費的 ${context.config.rateBps / 100}%；保障費四捨五入至元`, remark: context.config.termsText }
     : { ...item, pricingBasis: 'FIXED' as const, protection: null });
 }
-export function cleanShipmentAdditionalServices(raw: Record<string, unknown> | undefined, resolved: readonly ShipmentAdditionalService[]) {
+export function cleanShipmentAdditionalServices(raw: Record<string, unknown> | undefined, resolved: readonly ShipmentAdditionalService[], protectionAmount: number | null = null) {
   return Object.fromEntries(resolved.map(service => {
     const value = raw?.[service.id];
     const note = value && typeof value === 'object' && typeof (value as { note?: unknown }).note === 'string' ? String((value as { note: string }).note).slice(0, 500) : '';
     // Never spread client price/name/rate/base/snapshot fields into the saved record.
-    return [service.id, { selected: true, note }];
+    return [service.id, { selected: true, note, id: service.id, name: service.name, description: service.description ?? null,
+      remark: service.transportProtection?.config.termsText ?? service.remark ?? null,
+      price: service.transportProtection ? protectionAmount : service.price,
+      pricingBasis: service.transportProtection ? 'BASIC_FREIGHT_PERCENTAGE' : 'FIXED' }];
   }));
 }
 export async function assertLockedProtectionSelection(tx: WarehouseDb, selected: readonly ShipmentAdditionalService[]): Promise<void> {

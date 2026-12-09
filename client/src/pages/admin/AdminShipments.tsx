@@ -1,3 +1,4 @@
+import { AdditionalServices } from '@/components/AdditionalServices';
 import { useWACurrent } from "./v402WA/core";
 import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
 import { ShipmentFreshness, PublicReasonSelect } from "./v402WA/ShipmentDisplay";
@@ -967,23 +968,7 @@ function AdminShipmentsContent() {
                 </div>
               )}
 
-              {/* Additional Services */}
-              {detail.additionalServices && Object.keys(detail.additionalServices).length > 0 && (
-                <div className="border rounded-lg p-3">
-                  <h4 className="font-medium text-sm mb-3 flex items-center gap-1.5">
-                    <Wrench className="h-4 w-4 text-primary" />
-                    附加服務
-                  </h4>
-                  <div className="space-y-2">
-                    {Object.entries(detail.additionalServices).map(([key, svc]: [string, any]) => (
-                      <div key={key} className="flex items-start gap-2 p-2 bg-muted/30 rounded">
-                        <span className="text-xs font-medium bg-primary/10 text-primary px-2 py-0.5 rounded">{svc.name || key}</span>
-                        {svc.note && <span className="text-xs text-muted-foreground">{svc.note}</span>}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <AdditionalServices rows={detail.additionalServiceDisplay} raw={detail.additionalServices} />
 
               {/* Packages Detail */}
               {detail.packages?.length > 0 && (

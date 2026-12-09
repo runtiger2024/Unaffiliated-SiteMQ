@@ -209,8 +209,8 @@ describe.skipIf(process.env.INTAKE1209_LOCAL_PG_QA !== "1")("1209 original tRPC 
   });
   it("scanLookup/findByTracking/customer detail/todayHistory/authoritative find show nullable saved location", async () => {
     await caller().scanIn({ packageId: 1, warehouseId: 1, shelfLocation: " A區北牆 1層 " });
-    expect(await caller().scanLookup({ trackingNo: "SYN-1209-1" })).toMatchObject({ found: true, pkg: { shelfLocation: "A區北牆 1層" } });
-    expect(await caller().findByTracking({ trackingNo: "1209-1" })).toMatchObject({ found: true, pkg: { shelfLocation: "A區北牆 1層" } });
+    expect(await caller().scanLookup({ trackingNo: "SYN-1209-1", warehouseId: 1 })).toMatchObject({ found: true, pkg: { shelfLocation: "A區北牆 1層" } });
+    expect(await caller().findByTracking({ trackingNo: "1209-1", warehouseId: 1 })).toMatchObject({ found: true, pkg: { shelfLocation: "A區北牆 1層" } });
     expect((await caller().todayHistory({ warehouseId: 1 })).data[0]).toMatchObject({ shelfLocation: "A區北牆 1層" });
     const member = packagesRouter.createCaller({ user: { id: 10, role: "user" }, req: { headers: {} }, res: {} } as any);
     expect(await member.getById({ id: 1 })).toMatchObject({ shelfLocation: "A區北牆 1層" });

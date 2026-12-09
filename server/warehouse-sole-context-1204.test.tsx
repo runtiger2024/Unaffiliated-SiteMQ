@@ -14,6 +14,17 @@ vi.mock("../client/src/components/warehouseOperations/completionTrpc", () => ({ 
 } }));
 vi.mock("../client/src/components/AdminDashboardLayout", () => ({ default: ({ children }: any) => <main>{children}</main> }));
 vi.mock("../client/src/components/brand/FeatureArtwork", () => ({ FeatureHero: ({ title, description }: any) => <header>{title}{description}</header>, FeatureEmpty: ({ children }: any) => <aside>{children}</aside> }));
+vi.mock("../client/src/lib/trpc", () => {
+  const utils = { warehouse: { shelfSearch: { cancel: async () => h.reset(), reset: async () => h.reset(), fetch: () => { throw Error("UNSCRIPTED_SHELF_SEARCH"); } } } };
+  return { trpc: { useUtils: () => utils } };
+});
+vi.mock("../client/src/components/warehouseOverview/WarehouseOverview", () => ({
+  WarehouseOverview: ({ controlledWarehouseId }: { controlledWarehouseId: number | null }) => {
+    expect([null, ...(h.warehouses.data ?? []).map((row: any) => row.id)]).toContain(controlledWarehouseId);
+    if (h.warehouses.isLoading || h.warehouses.isFetching || h.warehouses.error || h.warehouses.isPlaceholderData || h.warehouses.isFetchedAfterMount === false) expect(controlledWarehouseId).toBeNull();
+    return <aside data-testid="controlled-overview" data-warehouse-id={controlledWarehouseId ?? "none"} />;
+  },
+}));
 const A = { id: 41, name: "合成A倉", code: "A", isDefault: false }, B = { id: 62, name: "合成B倉", code: "B", isDefault: true };
 const fresh = (data: any) => ({ data, error: null, isError: false, isLoading: false, isPending: false, isFetching: false, isPlaceholderData: false, isFetchedAfterMount: true });
 const detailData = (warehouseId = A.id, shipmentId = 101, task: any = null) => ({ warehouseId, shipmentId, shipmentNo: `SYN-${shipmentId}`, shipmentRevision: 7, task, boxCount: 1 });
