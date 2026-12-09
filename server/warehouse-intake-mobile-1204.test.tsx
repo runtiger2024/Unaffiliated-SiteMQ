@@ -210,14 +210,14 @@ describe("1204 real mounted WarehouseScanContent mobile intake", () => {
     expect(select?.disabled).toBe(true); expect(host.querySelector('[aria-label="目前作業倉庫"]')).toBeNull();
     expect(h.query).toHaveBeenCalledWith("warehouse.selectableWarehouses", undefined, { staleTime: 0, retry: false }); noReceive();
   });
-  it("compact sole-warehouse header and photo card precede camera controls in actual DOM", async () => {
+  it("compact sole-warehouse header and camera controls precede photo card in actual DOM", async () => {
     await mount(); const page = host.querySelector(".warehouse-intake-page")!;
     expect(page.querySelector("header h1")?.textContent).toBe("到貨入庫");
     expect(page.querySelector('header')?.textContent).not.toContain(warehouse.address);
     expect(page.querySelector('[aria-label="目前作業倉庫"]')?.textContent).toContain(warehouse.name);
     expect(page.querySelector("select")).toBeNull();
     const photo = page.querySelector(".warehouse-photo-scan")!;
-    expect(photo).toBeTruthy(); expect(photo.compareDocumentPosition(button("開啟相機掃描")) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(photo).toBeTruthy(); expect(button("開啟相機掃描").compareDocumentPosition(photo) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("false");
     expect(h.getUserMedia).not.toHaveBeenCalled(); noReceive();
   });

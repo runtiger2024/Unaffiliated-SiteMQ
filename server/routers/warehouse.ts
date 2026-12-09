@@ -28,7 +28,7 @@ import { getBillingCategoryOptions, isConfiguredBillingCategory } from "../servi
 import { createUnclaimedPackageAtWarehouse, getSelectableWarehouses, getWarehouseById, updatePackageAtWarehouse } from "../services/warehouses";
 import { getActorSelectableWarehouses } from "../services/warehouseSelectableScope";
 import { publicWarehouse, warehouseIdSchema } from "../../shared/warehouse";
-import { assertClaimedIntakePackage, assertWarehouseIntakeActor, literalTrackingWhere, replaceWarehouseIntakeBoxes, singleTrackingCandidate, warehouseIntakeBoxesSchema, warehouseMemberKeywordSchema, warehouseMemberWhere, warehouseTrackingSchema } from "../services/warehouseIntake";
+import { assertClaimedIntakePackage, assertWarehouseIntakeActor, literalTrackingWhere, replaceWarehouseIntakeBoxes, singleTrackingCandidate, warehouseIntakeBoxesSchema, warehouseMemberKeywordSchema, warehouseMemberWhere, warehouseShelfLocationSchema, warehouseTrackingSchema } from "../services/warehouseIntake";
 
 async function assertConfiguredBillingCategory(category: string) {
   const setting = await getSettingByKey("rates_config");
@@ -58,6 +58,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
       userId: packages.userId,
       shipmentId: packages.shipmentId,
       warehouseRemark: packages.warehouseRemark,
+      shelfLocation: packages.shelfLocation,
       arrivedBoxesJson: packages.arrivedBoxesJson,
       createdAt: packages.createdAt,
       updatedAt: packages.updatedAt,
@@ -86,6 +87,7 @@ async function findPackageByTrackingNo(trackingNo: string) {
       userId: packages.userId,
       shipmentId: packages.shipmentId,
       warehouseRemark: packages.warehouseRemark,
+      shelfLocation: packages.shelfLocation,
       arrivedBoxesJson: packages.arrivedBoxesJson,
       createdAt: packages.createdAt,
       updatedAt: packages.updatedAt,
@@ -156,6 +158,7 @@ export const warehouseRouter = router({
           warehouseId: pkg.warehouseId,
           warehouse: pkg.warehouseId === null ? null : await getWarehouseById(pkg.warehouseId).then(row => row ? publicWarehouse(row) : null),
           warehouseRemark: pkg.warehouseRemark ?? "",
+          shelfLocation: pkg.shelfLocation ?? null,
           arrivedBoxesJson: pkg.arrivedBoxesJson ?? [],
           createdAt: pkg.createdAt,
           updatedAt: pkg.updatedAt,
@@ -183,6 +186,7 @@ export const warehouseRouter = router({
         packageId: z.number().int().positive(),
         warehouseId: warehouseIdSchema.optional(),
         warehouseRemark: z.string().max(500).optional(),
+        shelfLocation: warehouseShelfLocationSchema.optional(),
         forceIn: z.boolean().default(false), // 強制入庫（即使已入庫也重新標記）
         photoUrl: z.string().url().optional(), // 入庫照片 S3 URL
         boxes: warehouseIntakeBoxesSchema.optional(), // 單物流多箱，量測未知保留空值
@@ -243,6 +247,7 @@ export const warehouseRouter = router({
       if (input.warehouseRemark !== undefined) {
         updateData.warehouseRemark = input.warehouseRemark;
       }
+      if (input.shelfLocation !== undefined) updateData.shelfLocation = input.shelfLocation;
       // 預報包裹的歸戶只有完整管理員可更正，並必須保留原因。
       if (isOwnerCorrection) {
         updateData.userId = input.userId;
@@ -263,7 +268,7 @@ export const warehouseRouter = router({
         if (normalizePackageStatus(locked.status) === "RECEIVED" && !input.forceIn) throw new TRPCError({ code: "CONFLICT", message: "此包裹已入庫，請重新讀取" });
         if (locked.userId !== pkg.userId || locked.updatedAt.getTime() !== pkg.updatedAt.getTime()) throw new TRPCError({ code: "CONFLICT", message: "包裹資料已更新，請重新讀取後再入庫" });
       }, async (tx, locked) => {
-        await assertWarehouseIntakeActor(tx, ctx.user.id, input.forceIn || input.userId !== undefined || input.billingCategory !== undefined);
+        await assertWarehouseIntakeActor(tx, ctx.user.id, input.forceIn || input.userId !== undefined || input.billingCategory !== undefined, locked.warehouseId);
         if (isOwnerCorrection) {
           const [targetUser] = await tx.select({ id: users.id, isActive: users.isActive }).from(users).where(eq(users.id, input.userId!));
           if (!targetUser?.isActive) throw new TRPCError({ code: "BAD_REQUEST", message: "指定會員已停用或不存在，請重新搜尋" });
@@ -275,6 +280,7 @@ export const warehouseRouter = router({
             userId: locked.userId, correctedUserId: isOwnerCorrection ? input.userId : undefined,
             ownerChangeReason: isOwnerCorrection ? input.ownerChangeReason?.trim() : undefined,
             previousStatus: locked.status, warehouseId: locked.warehouseId,
+            shelfLocation: input.shelfLocation ?? locked.shelfLocation ?? null,
             warehouseRemark: input.warehouseRemark ?? "", operator: ctx.user.email }),
         });
       });
@@ -332,6 +338,7 @@ export const warehouseRouter = router({
         success: true,
         packageId: pkg.id,
         warehouseId: binding.warehouseId,
+        shelfLocation: input.shelfLocation ?? binding.pkg.shelfLocation ?? null,
         trackingNumber: pkg.trackingNumber,
         productName: pkg.productName,
         message: `✅ 包裹「${pkg.trackingNumber}」已成功入庫`,
@@ -368,6 +375,7 @@ export const warehouseRouter = router({
             status: packages.status,
             userId: packages.userId,
             warehouseId: packages.warehouseId,
+            shelfLocation: packages.shelfLocation,
             updatedAt: packages.updatedAt,
             userName: users.name,
             userMemberNo: users.memberNo,
@@ -455,6 +463,7 @@ export const warehouseRouter = router({
         productName: z.string().max(256).default("未知商品"),
         quantity: z.number().int().min(1).default(1),
         warehouseRemark: z.string().max(500).optional(),
+        shelfLocation: warehouseShelfLocationSchema.optional(),
         photoUrl: z.string().url().optional(),
         userId: z.number().int().positive().optional(), // 舊版相容欄位；不可直接指定
         billingCategory: z.string().max(64).optional(), // 舊版相容欄位；認領審核後才設定
@@ -478,6 +487,7 @@ export const warehouseRouter = router({
         status: "UNCLAIMED",
         userId: 0,
         warehouseRemark: input.warehouseRemark ?? "",
+        shelfLocation: input.shelfLocation,
         billingCategory: null,
         arrivedBoxesJson: null, // 同交易從逐箱量測建立（含 CBM）
         warehouseImages: input.photoUrl ? [input.photoUrl] : null,
@@ -513,6 +523,7 @@ export const warehouseRouter = router({
       return {
         success: true,
         packageId: newPkgId,
+        shelfLocation: input.shelfLocation ?? null,
         trackingNumber: input.trackingNumber,
         message: `✅ 未預報包裹「${input.trackingNumber}」已留存到倉證據，已進入待會員認領與計價審核工作池`,
       };
@@ -564,6 +575,7 @@ export const warehouseRouter = router({
         userId: packages.userId,
         shipmentId: packages.shipmentId,
         warehouseRemark: packages.warehouseRemark,
+      shelfLocation: packages.shelfLocation,
         warehouseImages: packages.warehouseImages,
         warehouseThumbnails: packages.warehouseThumbnails,
         productImages: packages.productImages,
@@ -642,6 +654,7 @@ export const warehouseRouter = router({
           warehouseId: row.warehouseId,
           warehouse: row.warehouseId === null ? null : await getWarehouseById(row.warehouseId).then(warehouse => warehouse ? publicWarehouse(warehouse) : null),
           warehouseRemark: row.warehouseRemark ?? "",
+          shelfLocation: row.shelfLocation ?? null,
           warehouseImages: (row.warehouseImages as string[] | null) ?? [],
           warehouseThumbnails: (row.warehouseThumbnails as string[] | null) ?? [],
           productImages: (row.productImages as string[] | null) ?? [],

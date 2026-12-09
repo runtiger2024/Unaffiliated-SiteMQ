@@ -32,7 +32,7 @@ export const packagesRouter = router({
     .query(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.id);
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      return customerPackage(pkg);
+      return { ...customerPackage(pkg), shelfLocation: pkg.shelfLocation };
     }),
 
   create: protectedProcedure

@@ -1,37 +1,54 @@
 import { photoLookupBlock, scanLocalPhoto, trackingCandidate, type PhotoLookupPackage, type PhotoScanResult } from "../../lib/warehousePhotoScan";
 
-export type PhotoPackage = PhotoLookupPackage & { productName: string; quantity: number; userName: string; userMemberNo: string; warehouseRemark?: string };
+export type PhotoPackage = PhotoLookupPackage & { productName: string; quantity: number; userName: string; userMemberNo: string; warehouseRemark?: string; shelfLocation?: string | null; userId?: number; claimReviewStatus?: string | null };
 export type PhotoWarehouseContext = { ready: boolean; warehouseIds: readonly number[]; selectedWarehouseId: number | null };
 export type PhotoScanState = {
   stage: "idle" | "decoding" | "candidates" | "lookup" | "review" | "submitting" | "done" | "unknown";
-  result: PhotoScanResult | null; trackingNo: string; pkg: PhotoPackage | null; acknowledged: boolean; message: string;
+  result: PhotoScanResult | null; trackingNo: string; pkg: PhotoPackage | null; acknowledged: boolean; message: string; shelfLocation?: string;
 };
+/** Empty input is omitted, never a request to clear an existing package location. */
+export function shelfLocationPayload(value?: string): { shelfLocation?: string } {
+  const shelfLocation = value?.trim();
+  if (!shelfLocation) return {};
+  if (Array.from(shelfLocation).length > 80) throw new Error("貨架位置最多 80 個字元。");
+  return { shelfLocation };
+}
 export function createPhotoScanController(deps: {
   current: () => boolean;
   warehouses: () => PhotoWarehouseContext;
   scan?: (file: File) => Promise<PhotoScanResult>;
   lookup: (trackingNo: string) => Promise<{ found: boolean; pkg: PhotoPackage | null; message: string }>;
-  receive: (input: { packageId: number; warehouseId: number }) => Promise<{ success: boolean; message: string }>;
+  receive: (input: { packageId: number; warehouseId: number; shelfLocation?: string }) => Promise<{ success: boolean; message: string }>;
   changed: (state: PhotoScanState) => void;
   completed: () => void;
 }) {
-  const initial = (): PhotoScanState => ({ stage: "idle", result: null, trackingNo: "", pkg: null, acknowledged: false, message: "" });
+  const initial = (): PhotoScanState => ({ stage: "idle", result: null, trackingNo: "", pkg: null, acknowledged: false, message: "", shelfLocation: "" });
   let state = initial(), epoch = 0, alive = true;
+  const warehouseKey = () => { const w = deps.warehouses(); return `${w.ready}:${w.selectedWarehouseId}:${w.warehouseIds.join(",")}`; };
+  let contextKey = warehouseKey();
   const attempts = new Set<number>();
   const current = (ticket = epoch) => alive && ticket === epoch && deps.current();
   const locked = () => state.stage === "submitting";
   const publish = (next: Partial<PhotoScanState>) => { state = { ...state, ...next }; if (current()) deps.changed(state); };
-  const block = () => photoLookupBlock({ trackingNo: state.trackingNo, pkg: state.pkg, ...deps.warehouses(), ready: deps.warehouses().ready && state.stage === "review", attempted: !!state.pkg && attempts.has(state.pkg.id) });
+  const block = () => {
+    const existing = photoLookupBlock({ trackingNo: state.trackingNo, pkg: state.pkg, ...deps.warehouses(), ready: deps.warehouses().ready && state.stage === "review", attempted: !!state.pkg && attempts.has(state.pkg.id) });
+    if (existing) return existing;
+    if (state.pkg && !["IN_TRANSIT", "PENDING"].includes(state.pkg.status)) return "待補資訊或待審核包裹不能透過照片入庫，請沿原審核流程處理。";
+    if (state.pkg?.userId != null && state.pkg.userId <= 0) return "包裹尚未確認原歸戶會員，不能透過照片入庫。";
+    if (["pending_info", "pending_review", "rejected"].includes(state.pkg?.claimReviewStatus ?? "")) return "包裹尚未完成認領審核，請沿原認領流程處理。";
+    if (Array.from(state.shelfLocation?.trim() ?? "").length > 80) return "貨架位置最多 80 個字元。";
+    return null;
+  };
   async function lookup(raw: string) {
     if (!current() || locked()) return;
     const trackingNo = trackingCandidate(raw);
     if (!trackingNo) { publish({ message: "請輸入 6–80 字元、至少 6 位數字的物流單號；不接受網址、任意 QR 文字或識別資料。" }); return; }
     const ticket = ++epoch;
-    publish({ stage: "lookup", trackingNo, pkg: null, acknowledged: false, message: "正在查詢真包裹，尚未入庫。" });
+    publish({ stage: "lookup", trackingNo, pkg: null, shelfLocation: "", acknowledged: false, message: "正在查詢真包裹，尚未入庫。" });
     try {
       const result = await deps.lookup(trackingNo);
       if (!current(ticket)) return;
-      publish({ stage: "review", pkg: result.found ? result.pkg : null, message: result.message });
+      publish({ stage: "review", pkg: result.found ? result.pkg : null, shelfLocation: result.found ? result.pkg?.shelfLocation ?? "" : "", message: result.message });
     } catch { if (current(ticket)) publish({ stage: "review", pkg: null, message: "包裹查詢失敗；未入庫，請重新查詢。" }); }
   }
   return {
@@ -53,18 +70,27 @@ export function createPhotoScanController(deps: {
     },
     manualLookup: lookup,
     acknowledge(value: boolean) { if (current() && !locked()) publish({ acknowledged: value && state.stage === "review" && !block() }); },
-    warehouseChanged() { if (current() && !locked()) publish({ acknowledged: false }); },
+    setShelfLocation(value: string) { if (current() && state.stage === "review" && !locked()) publish({ shelfLocation: value, acknowledged: false }); },
+    warehouseChanged() {
+      const nextKey = warehouseKey();
+      if (!current() || nextKey === contextKey) return;
+      contextKey = nextKey;
+      ++epoch; // Ignore decode/lookup/receive responses from the old warehouse context.
+      if (locked()) publish({ stage: "unknown", pkg: null, shelfLocation: "", acknowledged: false, message: "作業倉已變更；上一筆送出結果未確認，不可重送，請查詢核對。" });
+      else publish({ pkg: state.pkg ? { ...state.pkg, shelfLocation: null } : null, shelfLocation: "", acknowledged: false, ...(state.stage === "decoding" || state.stage === "lookup" ? { stage: "candidates" as const, pkg: null, message: "作業倉已變更，請重新選圖或查詢核對。" } : {}) });
+    },
     async confirm() {
       if (!current() || locked() || state.stage !== "review" || !state.acknowledged || block() || !state.pkg) return;
       const ticket = epoch, pkg = state.pkg, warehouses = deps.warehouses();
       const warehouseId = warehouses.selectedWarehouseId ?? warehouses.warehouseIds[0];
+      const location = shelfLocationPayload(state.shelfLocation);
       attempts.add(pkg.id); // Set BEFORE the request: no double-click or unknown-result resend.
       publish({ stage: "submitting", acknowledged: false, message: "已明確確認，正在送出既有入庫請求。" });
       try {
-        const result = await deps.receive({ packageId: pkg.id, warehouseId });
+        const result = await deps.receive({ packageId: pkg.id, warehouseId, ...location });
         if (!current(ticket)) return;
         if (result.success !== true) { publish({ stage: "unknown", message: "入庫結果未確認；不可重送，請核對最新包裹狀態。" }); return; }
-        publish({ stage: "done", message: result.message });
+        publish({ stage: "done", pkg: { ...pkg, shelfLocation: location.shelfLocation ?? pkg.shelfLocation ?? null }, message: result.message });
         deps.completed();
       } catch { if (current(ticket)) publish({ stage: "unknown", message: "請求失敗或結果未知；不可重送，請核對最新包裹狀態及權限。" }); }
     },

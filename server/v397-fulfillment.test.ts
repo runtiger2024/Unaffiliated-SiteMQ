@@ -40,7 +40,7 @@ function warehouse(): Warehouse {
   return { ...warehouseSnapshot, isActive: true, isDefault: true, revision: 1, createdAt: origin, updatedAt: origin };
 }
 function parcel(fields: Partial<Package> = {}): Package {
-  return { id: 80, userId: 10, trackingNumber: "TEST_TRACK_CN", productName: "測試商品", quantity: 2, note: "商城送倉預報", productUrl: null, modelNumber: "TEST_SKU50", spec: "藍／大", productImages: [], warehouseImages: null, warehouseThumbnails: null, status: "PENDING", arrivedBoxesJson: null, totalCalculatedFee: null, warehouseRemark: null, claimProof: null, exceptionStatus: null, exceptionNote: null, billingCategory: null, claimReviewStatus: null, shipmentId: null, warehouseId: 7, sourceOrderId: 1, sourceOrderItemId: 30, createdAt: origin, updatedAt: origin, ...fields };
+  return { id: 80, userId: 10, trackingNumber: "TEST_TRACK_CN", productName: "測試商品", quantity: 2, note: "商城送倉預報", productUrl: null, modelNumber: "TEST_SKU50", spec: "藍／大", productImages: [], warehouseImages: null, warehouseThumbnails: null, status: "PENDING", arrivedBoxesJson: null, totalCalculatedFee: null, warehouseRemark: null, shelfLocation: null, claimProof: null, exceptionStatus: null, exceptionNote: null, billingCategory: null, claimReviewStatus: null, shipmentId: null, warehouseId: 7, sourceOrderId: 1, sourceOrderItemId: 30, createdAt: origin, updatedAt: origin, ...fields };
 }
 /** Strict SQL-aware in-memory adapter for actual Drizzle service calls; no DB/provider fallback. */
 class MemoryTx {

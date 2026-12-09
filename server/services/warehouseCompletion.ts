@@ -18,7 +18,7 @@ type Tx = any;
 export interface WarehousePackageSearchRow {
  id: number; warehouseId: number; trackingNumber: string; productName: string | null; quantity: number; status: string; userId: number; shipmentId: number | null;
  shipmentNo: string | null;
- warehouseRemark: string | null; warehouseImages: string[]; warehouseThumbnails: string[]; productImages: string[]; arrivedBoxesJson: unknown;
+ shelfLocation?: string | null; warehouseRemark: string | null; warehouseImages: string[]; warehouseThumbnails: string[]; productImages: string[]; arrivedBoxesJson: unknown;
  billingCategory: string | null; modelNumber: string | null; spec: string | null; productUrl: string | null; note: string | null;
  createdAt: Date; updatedAt: Date; userName: string; userMemberNo: string; userEmail: string; userPhone: string;
  boxes: { id: number; boxNumber: number; length: number | null; width: number | null; height: number | null; weight: number | null; cbm: number | null; type: string; remark: string | null }[];
@@ -50,7 +50,7 @@ async function queryPackages(tx: Tx, actorId: number, raw: unknown) {
   const input = warehousePackageSearchInput.parse(raw);
   const actor = await authorizeWarehouseCompletion(tx, actorId, input.warehouseId);
   const where = warehousePackageSearchWhere(input);
-  const selection = { id: packages.id, warehouseId: packages.warehouseId, trackingNumber: packages.trackingNumber, productName: packages.productName, quantity: packages.quantity, status: packages.status, userId: packages.userId, shipmentId: packages.shipmentId, warehouseRemark: packages.warehouseRemark, warehouseImages: packages.warehouseImages, warehouseThumbnails: packages.warehouseThumbnails, productImages: packages.productImages, arrivedBoxesJson: packages.arrivedBoxesJson, billingCategory: packages.billingCategory, modelNumber: packages.modelNumber, spec: packages.spec, productUrl: packages.productUrl, note: packages.note, createdAt: packages.createdAt, updatedAt: packages.updatedAt, userName: users.name, userMemberNo: users.memberNo };
+  const selection = { id: packages.id, warehouseId: packages.warehouseId, trackingNumber: packages.trackingNumber, productName: packages.productName, quantity: packages.quantity, status: packages.status, userId: packages.userId, shipmentId: packages.shipmentId, warehouseRemark: packages.warehouseRemark, shelfLocation: packages.shelfLocation, warehouseImages: packages.warehouseImages, warehouseThumbnails: packages.warehouseThumbnails, productImages: packages.productImages, arrivedBoxesJson: packages.arrivedBoxesJson, billingCategory: packages.billingCategory, modelNumber: packages.modelNumber, spec: packages.spec, productUrl: packages.productUrl, note: packages.note, createdAt: packages.createdAt, updatedAt: packages.updatedAt, userName: users.name, userMemberNo: users.memberNo };
   const data = await tx.select({ ...selection, shipmentNo: shipments.shipmentNo }).from(packages).leftJoin(users, eq(packages.userId, users.id)).leftJoin(shipments, and(eq(packages.shipmentId, shipments.id), eq(packages.warehouseId, shipments.warehouseId))).where(where).orderBy(desc(packages.createdAt), asc(packages.id)).limit(input.limit).offset((input.page - 1) * input.limit);
   const totals = await tx.select({ count: count() }).from(packages).leftJoin(users, eq(packages.userId, users.id)).where(where);
   const boxes = data.length ? await tx.select().from(packageBoxes).where(inArray(packageBoxes.packageId, data.map((r: {id: number}) => r.id))).orderBy(asc(packageBoxes.packageId), asc(packageBoxes.boxNumber), asc(packageBoxes.id)) : [];
@@ -212,7 +212,7 @@ export function createWarehouseCompletionService(deps: WarehouseCompletionDepend
       if (s.warehouseId !== input.warehouseId) fail("找不到此倉的集運單", "NOT_FOUND");
       await ready(tx);
       const original = await subject(tx, s, input.warehouseId); const t = await task(tx, s.id); if (t) assertSnapshot(t, s, original);
-      return { shipmentId: s.id, shipmentNo: s.shipmentNo ?? "", warehouseId: s.warehouseId, shipmentRevision: s.revision, task: t, boxCount: original.boxes.length };
+      return { shipmentId: s.id, shipmentNo: s.shipmentNo ?? "", warehouseId: s.warehouseId, shipmentRevision: s.revision, task: t, boxCount: original.boxes.length, packages: original.parcels.map((p: any) => ({ packageId: p.id, trackingNumber: p.trackingNumber, shelfLocation: p.shelfLocation ?? null })) };
     }),
     receipt: (actorId: number, raw: unknown) => deps.transaction(async tx => {
       const input = pickingReceiptInput.parse(raw); const s = await lockShipmentRow(tx, input.shipmentId);

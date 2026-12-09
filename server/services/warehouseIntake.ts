@@ -4,6 +4,12 @@ import { z } from "zod";
 import { packageBoxes, packages, users, type Package } from "../../drizzle/schema";
 import { escapeLiteralLike } from "../../shared/packageSupplement";
 
+/** Free-form address, not a shelf registry. Reject controls before trimming. */
+export const warehouseShelfLocationSchema = z.string()
+  .refine(value => !new RegExp("[\\p{Cc}\\p{Cf}\\u2028\\u2029]", "u").test(value), "貨架位置不可含控制字元")
+  .transform(value => value.trim())
+  .pipe(z.string().min(1, "貨架位置不可為空")
+    .refine(value => Array.from(value).length <= 80, "貨架位置最多 80 個字元"));
 export const warehouseTrackingSchema = z.string().trim().min(1, "物流單號不可為空").max(128);
 export const warehouseMemberKeywordSchema = z.string().trim().min(1, "請輸入會員編號或姓名").max(100);
 export const warehouseIntakeBoxSchema = z.object({
@@ -61,10 +67,13 @@ export async function replaceWarehouseIntakeBoxes(tx: any, packageId: number, ra
 }
 
 /** Persistent permissions are read in the same transaction, not taken from request claims. */
-export async function assertWarehouseIntakeActor(tx: any, actorId: number, needsFullAdmin: boolean): Promise<void> {
+export async function assertWarehouseIntakeActor(tx: any, actorId: number, needsFullAdmin: boolean, warehouseId?: number | null): Promise<void> {
   const { persistentActor } = await import("./adminPermissionMatrix");
   const actor = await persistentActor(tx, actorId);
   if (needsFullAdmin ? !actor.full : !actor.full && !actor.permissions.some(permission => ["warehouse_scan", "packages"].includes(permission))) {
     throw new TRPCError({ code: "FORBIDDEN", message: "入庫或更正權限已變更，請重新登入並確認職務" });
+  }
+  if (!actor.full && warehouseId != null && !actor.permissions.includes(`warehouse_scope:${warehouseId}`)) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "您目前沒有此倉的入庫權限，請重新確認職務" });
   }
 }

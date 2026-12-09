@@ -70,6 +70,7 @@ beforeAll(async()=>{
  const server=(await pool.query("SELECT current_database() db,current_user usr,host(inet_server_addr()) host,inet_server_port() port,current_setting('server_version_num')::int ver")).rows[0];expect(server).toEqual({db:"v414_rebuild",usr:"v414_qa",host:"127.0.0.1",port:55414,ver:170009});evidence.server=server;
  await pool.query(`CREATE SCHEMA "${SCHEMA}"`);created=true;
  await pool.query(readFileSync("/home/ubuntu/reports/v414/rebuild-20261120/proof-price/PG17_FIXTURE.sql","utf8"));
+  await pool.query('ALTER TABLE packages ADD COLUMN "shelfLocation" varchar(80)');
  // Synthetic extra fixture tables exactly mirror existing application column types. No application DDL file changed.
  await pool.query(`CREATE TABLE wallets(id serial PRIMARY KEY,"userId" integer UNIQUE NOT NULL,balance numeric(12,2) NOT NULL DEFAULT 0,points numeric(12,2) NOT NULL DEFAULT 0,"createdAt" timestamp NOT NULL DEFAULT now(),"updatedAt" timestamp NOT NULL DEFAULT now());
  CREATE TABLE transactions(id serial PRIMARY KEY,"walletId" integer NOT NULL,amount real NOT NULL,type varchar(32) NOT NULL,status varchar(32) NOT NULL DEFAULT 'pending',description text,"relatedType" varchar(32),"relatedId" integer,"proofImage" text,"taxId" varchar(32),"invoiceTitle" varchar(128),"invoiceNumber" varchar(64),"invoiceDate" timestamp,"invoiceRandomCode" varchar(16),"invoiceStatus" varchar(32),"pointsChange" real NOT NULL DEFAULT 0,"createdAt" timestamp NOT NULL DEFAULT now(),"updatedAt" timestamp NOT NULL DEFAULT now());

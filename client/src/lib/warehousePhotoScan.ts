@@ -1,5 +1,7 @@
 import jsQR from "jsqr";
 import { BarcodeFormat, BinaryBitmap, ChecksumException, DecodeHintType, FormatException, HybridBinarizer, MultiFormatReader, NotFoundException, RGBLuminanceSource } from "@zxing/library";
+import { decodeLinearPhoto } from "./warehousePhotoLinearDecoder";
+import { photoCanvas } from "./warehousePhotoBrowserDecoder";
 
 /** Local-only: never uploads, opens QR URLs, or writes package state. */
 export const PHOTO_SCAN_LIMITS = Object.freeze({ bytes: 10 * 1024 * 1024, pixels: 24_000_000, edge: 12_000, decodeEdge: 1600, codes: 12 });
@@ -67,7 +69,7 @@ export function inspectPhoto(bytes: Uint8Array, declaredMime = "", name = ""): P
       if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd7)) continue;
       const len = uint(bytes, at, 2);
       if (len < 2 || at + len > bytes.length) invalid();
-      if (marker === 0xe1) orientation = exifOrientation(bytes, at + 2, at + len);
+      if (marker === 0xe1 && ascii(bytes, at + 2, 6) === "Exif\0\0") orientation = exifOrientation(bytes, at + 2, at + len);
       if ([0xc0, 0xc1, 0xc2].includes(marker)) { height = uint(bytes, at + 3, 2); width = uint(bytes, at + 5, 2); }
       at += len;
     }
@@ -113,24 +115,53 @@ export function decodePhotoRaster(image: ScanRaster): Pick<PhotoScanResult, "can
   assertPhotoDimensions(image.width, image.height);
   if (Math.max(image.width, image.height) > PHOTO_SCAN_LIMITS.decodeEdge || image.data.length !== image.width * image.height * 4)
     throw new PhotoScanError("解碼影像必須先依比例縮小至單邊 1,600 px。");
+  return decodeNativePhotoRaster(image);
+}
+/** Original-resolution browser path. 1D samples <=12M; 2D work <=12M pixels, one tile at a time. */
+export function decodeNativePhotoRaster(image: ScanRaster): Pick<PhotoScanResult, "candidates" | "rejectedCodes"> {
+  assertPhotoDimensions(image.width, image.height);
+  if (image.data.length !== image.width * image.height * 4) invalid();
   const codes = new Map<string, PhotoCode>(), rejected = new Set<string>();
   const record = (raw: string, format: string) => {
     const trackingNo = trackingCandidate(raw);
-    if (trackingNo) codes.set(trackingNo, { trackingNo, format, source: "photo" });
+    if (trackingNo) {
+      // Same text in several symbologies is one candidate; retain the first verified format.
+      if (!codes.has(trackingNo)) codes.set(trackingNo, { trackingNo, format, source: "photo" });
+    }
     else rejected.add(raw);
     if (codes.size + rejected.size > PHOTO_SCAN_LIMITS.codes) throw new PhotoScanError("照片含太多不同碼，請裁出單一物流標籤後重新選取。");
   };
-  // Some multi-QR finder patterns confuse a full-frame jsQR read. Overlapping
-  // full-height/full-width strips retain entire labels, then masking finds more.
-  const qrTiles = [image];
-  if (image.width >= 160 && image.height >= 160) {
-    const width = Math.ceil(image.width * .6), height = Math.ceil(image.height * .6);
-    for (const x of [0, image.width - width]) qrTiles.push(cropRaster(image, x, 0, width, image.height));
-    for (const y of [0, image.height - height]) qrTiles.push(cropRaster(image, 0, y, image.width, height));
+  decodeLinearPhoto(image, record);
+  const scale = Math.min(1, 960 / Math.max(image.width, image.height));
+  const overview = scale === 1 ? image : resizeRaster(image, scale);
+  // Store coordinates, not all tile pixel buffers. Include native detail crops after overview.
+  const plans: Array<{ image: ScanRaster; x: number; y: number; width: number; height: number }> = [
+    { image: overview, x: 0, y: 0, width: overview.width, height: overview.height },
+  ];
+  if (overview.width >= 160 && overview.height >= 160) {
+    const width = Math.ceil(overview.width * .6), height = Math.ceil(overview.height * .6);
+    for (const x of [0, overview.width - width]) plans.push({ image: overview, x, y: 0, width, height: overview.height });
+    for (const y of [0, overview.height - height]) plans.push({ image: overview, x: 0, y, width: overview.width, height });
   }
-  for (const tile of qrTiles) {
+  if (scale < 1) {
+    const width = Math.min(800, image.width), height = Math.min(800, image.height);
+    for (let iy = 0; iy < 3; iy++) for (let ix = 0; ix < 4; ix++)
+      plans.push({ image, x: Math.round((image.width - width) * ix / 3), y: Math.round((image.height - height) * iy / 2), width, height });
+  }
+  const hints = new Map<DecodeHintType, unknown>([
+    [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.DATA_MATRIX, BarcodeFormat.QR_CODE, BarcodeFormat.AZTEC, BarcodeFormat.PDF_417]],
+    [DecodeHintType.TRY_HARDER, true],
+  ]);
+  const reader = new MultiFormatReader(); reader.setHints(hints);
+  let work = 0;
+  for (const plan of plans) {
+    const area = plan.width * plan.height;
+    if (work + area > 12_000_000) break;
+    work += area;
+    const tile = cropRaster(plan.image, plan.x, plan.y, plan.width, plan.height);
     const qrPixels = new Uint8ClampedArray(tile.data);
     for (let i = 0; i <= PHOTO_SCAN_LIMITS.codes; i++) {
+      if (i > 0) { if (work + area > 12_000_000) break; work += area; }
       const qr = jsQR(qrPixels, tile.width, tile.height, { inversionAttempts: "attemptBoth" });
       if (!qr) break;
       record(qr.data, "QR_CODE");
@@ -139,20 +170,15 @@ export function decodePhotoRaster(image: ScanRaster): Pick<PhotoScanResult, "can
       const top = Math.max(0, Math.floor(Math.min(...points.map(p => p.y))) - 5), bottom = Math.min(tile.height, Math.ceil(Math.max(...points.map(p => p.y))) + 5);
       for (let y = top; y < bottom; y++) qrPixels.fill(255, (y * tile.width + left) * 4, (y * tile.width + right) * 4);
     }
-  }
-  const hints = new Map<DecodeHintType, unknown>([
-    [DecodeHintType.POSSIBLE_FORMATS, [BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.EAN_13, BarcodeFormat.EAN_8]],
-    [DecodeHintType.TRY_HARDER, true],
-  ]);
-  const reader = new MultiFormatReader(); reader.setHints(hints);
-  const read = (raster: ScanRaster) => {
-    const luminance = new Uint8ClampedArray(raster.width * raster.height);
+    if (work + area > 12_000_000) break;
+    work += area;
+    const luminance = new Uint8ClampedArray(area);
     for (let i = 0; i < luminance.length; i++) {
-      const at = i * 4, alpha = raster.data[at + 3] / 255;
-      luminance[i] = (raster.data[at] * .299 + raster.data[at + 1] * .587 + raster.data[at + 2] * .114) * alpha + 255 * (1 - alpha);
+      const at = i * 4, alpha = tile.data[at + 3] / 255;
+      luminance[i] = (tile.data[at] * .299 + tile.data[at + 1] * .587 + tile.data[at + 2] * .114) * alpha + 255 * (1 - alpha);
     }
     try {
-      const result = reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(luminance, raster.width, raster.height))));
+      const result = reader.decodeWithState(new BinaryBitmap(new HybridBinarizer(new RGBLuminanceSource(luminance, tile.width, tile.height))));
       record(result.getText(), BarcodeFormat[result.getBarcodeFormat()]);
     } catch (error) {
       if (error instanceof PhotoScanError) throw error;
@@ -160,42 +186,33 @@ export function decodePhotoRaster(image: ScanRaster): Pick<PhotoScanResult, "can
       if (!(error instanceof NotFoundException || error instanceof ChecksumException || error instanceof FormatException))
         throw new PhotoScanError("本機條碼解碼器執行失敗，請改用手動輸入。");
     } finally { reader.reset(); }
-  };
-  // Four orientations + overlapping quadrants bound CPU and find common side-by-side/stacked labels.
-  let rotated = image;
-  for (let turn = 0; turn < 4; turn++) {
-    read(rotated);
-    if (rotated.width >= 160 && rotated.height >= 160) {
-      const width = Math.ceil(rotated.width * .6), height = Math.ceil(rotated.height * .6);
-      for (const x of [0, rotated.width - width]) for (const y of [0, rotated.height - height]) read(cropRaster(rotated, x, y, width, height));
-    }
-    if (turn < 3) rotated = rotateRaster(rotated);
   }
   return { candidates: Array.from(codes.values()), rejectedCodes: rejected.size };
 }
-/** The browser applies EXIF orientation (including mirror) exactly once via from-image. */
+function resizeRaster(image: ScanRaster, scale: number): ScanRaster {
+  const width = Math.max(1, Math.round(image.width * scale)), height = Math.max(1, Math.round(image.height * scale));
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const at = (Math.min(image.height - 1, Math.floor(y / scale)) * image.width + Math.min(image.width - 1, Math.floor(x / scale))) * 4;
+    data.set(image.data.subarray(at, at + 4), (y * width + x) * 4);
+  }
+  return { width, height, data };
+}
+/** Neutralize EXIF in the blob; apply source orientation once to stored pixels in either browser path. */
 export async function scanLocalPhoto(file: File): Promise<PhotoScanResult> {
   if (file.size > PHOTO_SCAN_LIMITS.bytes) throw new PhotoScanError("單張掃碼圖片上限為 10 MB。");
-  const metadata = inspectPhoto(new Uint8Array(await file.arrayBuffer()), file.type, file.name);
-  if (typeof createImageBitmap !== "function") throw new PhotoScanError("此瀏覽器不支援方向安全的本機圖片解碼，請改用較新瀏覽器或手動輸入。");
-  let bitmap: ImageBitmap;
-  try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
-  catch { throw new PhotoScanError("瀏覽器無法讀取此圖片，請轉成 PNG／JPG 或手動輸入。"); }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const metadata = inspectPhoto(bytes, file.type, file.name);
   let canvas: HTMLCanvasElement | undefined;
   try {
-    assertPhotoDimensions(bitmap.width, bitmap.height);
-    const swapped = metadata.orientation >= 5;
-    if (bitmap.width !== (swapped ? metadata.height : metadata.width) || bitmap.height !== (swapped ? metadata.width : metadata.height))
-      throw new PhotoScanError("瀏覽器未正確套用圖片方向，請先轉正並匯出 PNG 再選取。");
-    const scale = Math.min(1, PHOTO_SCAN_LIMITS.decodeEdge / Math.max(bitmap.width, bitmap.height));
-    canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas = await photoCanvas(bytes, metadata);
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new PhotoScanError("無法建立本機解碼畫布，請手動輸入單號。");
-    context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return { metadata, ...decodePhotoRaster(context.getImageData(0, 0, canvas.width, canvas.height)) };
-  } finally { bitmap.close(); if (canvas) { canvas.width = 0; canvas.height = 0; } }
+    return { metadata, ...decodeNativePhotoRaster(context.getImageData(0, 0, canvas.width, canvas.height)) };
+  } catch (error) {
+    if (error instanceof PhotoScanError) throw error;
+    throw new PhotoScanError(error instanceof Error ? error.message : "本機圖片解碼失敗，請手動輸入單號。");
+  } finally { if (canvas) { canvas.width = 0; canvas.height = 0; } }
 }
 
 export type PhotoLookupPackage = { id: number; trackingNumber: string; status: string; warehouseId: number | null; shipmentId?: number | null };

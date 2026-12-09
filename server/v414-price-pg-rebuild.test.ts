@@ -99,6 +99,7 @@ beforeAll(async () => {
   await pool.query(`CREATE SCHEMA "${SCHEMA}"`); created = true;
   expect((await pool.query("SELECT current_schema() AS schema, current_setting('search_path') AS path")).rows[0]).toEqual({ schema: SCHEMA, path: SCHEMA });
   await pool.query(readFileSync(`${REPORT}/PG17_FIXTURE.sql`, "utf8"));
+  await pool.query('ALTER TABLE packages ADD COLUMN "shelfLocation" varchar(80)');
   await pool.query(`CREATE TABLE "${SCHEMA}".qa_write_trace (id serial PRIMARY KEY, table_name text NOT NULL, operation text NOT NULL, row_id int NOT NULL, txid bigint NOT NULL);
     CREATE FUNCTION "${SCHEMA}".qa_trace() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN INSERT INTO "${SCHEMA}".qa_write_trace(table_name,operation,row_id,txid) VALUES(TG_TABLE_NAME,TG_OP,NEW.id,txid_current()); RETURN NEW; END $$;`);
   for (const table of tableNames.slice(0, 9)) await pool.query(`CREATE TRIGGER qa_trace AFTER INSERT OR UPDATE ON "${SCHEMA}"."${table}" FOR EACH ROW EXECUTE FUNCTION "${SCHEMA}".qa_trace()`);

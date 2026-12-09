@@ -244,7 +244,7 @@ function ScopedWarehouseFind() {
 
   return (
     <AdminDashboardLayout>
-      <div className="feature-page space-y-6">
+      <div className="feature-page min-w-0 break-words space-y-6">
         {/* ── 頁首 ── */}
         <FeatureHero title="倉庫查件" description="用會員編號、姓名或物流單號查詢本倉全部包裹。先選作業倉，再選一件核對照片與原箱；查件不會入庫或更正歸戶。" />
 
@@ -268,7 +268,7 @@ function ScopedWarehouseFind() {
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder="輸入 RP 會員編號、姓名或物流單號（支援掃描器）"
-                  className="pl-10 pr-10 h-11 text-base font-mono"
+                  className="pl-10 pr-12 h-11 text-base font-mono"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
@@ -277,7 +277,7 @@ function ScopedWarehouseFind() {
                   <button
                     aria-label="清除物流單號"
                     onClick={handleClear}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 min-h-[44px] w-11 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -337,7 +337,7 @@ function ScopedWarehouseFind() {
           </Card>
         )}
 
-        {activeSearch && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full h-auto whitespace-normal text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="feature-actions"><Button variant="outline" disabled={page <= 1} onClick={() => void runSearch(searchValue, page - 1)}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => void runSearch(searchValue, page + 1)}>下一頁</Button></div></CardContent></Card>}
+        {activeSearch && data && !error && !isFetching && data.data.length > 0 && <Card><CardContent className="pt-5 space-y-3"><h2>本倉符合 {data.total} 件 · 第 {data.page} 頁</h2><p>請選一件查看照片與原箱，沒有自動替您挑件。</p>{data.data.map(row => <Button className="w-full min-w-0 h-auto whitespace-normal break-all text-left justify-start" variant="outline" key={row.id} onClick={() => setPickedId(row.id)}>{row.trackingNumber} · {row.userMemberNo || "待認領"} {row.userName} · {row.productName} · {warehouseStatusLabel(row.status)}</Button>)}<div className="feature-actions"><Button variant="outline" disabled={page <= 1} onClick={() => void runSearch(searchValue, page - 1)}>上一頁</Button><Button variant="outline" disabled={!data.hasMore} onClick={() => void runSearch(searchValue, page + 1)}>下一頁</Button></div></CardContent></Card>}
         {/* ── 查詢結果 ── */}
         {pkg && !isFetching && (
           <div className="space-y-5">
@@ -361,7 +361,7 @@ function ScopedWarehouseFind() {
                   <div className="feature-wrap flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs text-muted-foreground mb-1">物流單號</p>
-                      <p className="font-mono font-semibold text-lg tracking-wide">{pkg.trackingNumber}</p>
+                      <p className="font-mono font-semibold text-lg tracking-wide break-all">{pkg.trackingNumber}</p>
                     </div>
                     <Badge
                       variant="outline"
@@ -379,6 +379,10 @@ function ScopedWarehouseFind() {
                     <div>
                       <p className="text-xs text-muted-foreground mb-0.5">數量</p>
                       <p className="font-medium">{pkg.quantity}</p>
+                    </div>
+                    <div className="min-w-0 col-span-2">
+                      <p className="text-xs text-muted-foreground mb-0.5">貨架位置</p>
+                      <p className="font-medium break-words" aria-label="包裹貨架位置">{pkg.shelfLocation || "尚未填寫"}</p>
                     </div>
                     {pkg.billingCategory && (
                       <div>

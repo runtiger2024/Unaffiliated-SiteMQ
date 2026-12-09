@@ -386,6 +386,7 @@ CREATE TABLE "packages" (
 	"arrivedBoxesJson" json,
 	"totalCalculatedFee" real,
 	"warehouseRemark" text,
+	"shelfLocation" varchar(80),
 	"claimProof" text,
 	"exceptionStatus" varchar(32),
 	"exceptionNote" text,

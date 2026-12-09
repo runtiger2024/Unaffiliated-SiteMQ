@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type RefObject } from "react";
 import { ImagePlus, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,11 +34,14 @@ const mobilePhotoStyles = `
 .warehouse-photo-scan .photo-consent span { flex: 1 1 0%; min-width: 0; }
 .warehouse-photo-scan .photo-help summary { min-height: 44px; padding: 10px 0; line-height: 1.5; cursor: pointer; }
 .warehouse-photo-scan .photo-help p + p { margin-top: 8px; }
+.warehouse-photo-scan .photo-shelf { display: block; min-width: 0; }
+.warehouse-photo-scan .photo-shelf input { display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; height: auto; padding: 10px 12px; line-height: 1.5; }
 `;
 
+export type WarehousePhotoScanHandle = { openAlbum: (beforeOpen?: () => void) => boolean };
 /** Separate from camera/bulk: only this controller can initiate photo-derived receive. */
-export function WarehousePhotoScan({ warehouses, disabled = false, onStart }: {
-  warehouses: PhotoWarehouseContext; disabled?: boolean; onStart: () => void;
+export function WarehousePhotoScan({ warehouses, disabled = false, onStart, albumHandle }: {
+  warehouses: PhotoWarehouseContext; disabled?: boolean; onStart: () => void; albumHandle?: RefObject<WarehousePhotoScanHandle | null>;
 }) {
   const current = useWACurrent(), utils = trpc.useUtils();
   const receive = trpc.warehouse.scanIn.useMutation();
@@ -59,6 +62,18 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart }: {
   useEffect(() => { scan.warehouseChanged(); }, [scan, warehouses.ready, warehouses.selectedWarehouseId, warehouses.warehouseIds.join(",")]);
   const isBusy = () => disabled || ["decoding", "lookup", "submitting"].includes(scan.state.stage);
   const busy = disabled || ["decoding", "lookup", "submitting"].includes(state.stage);
+  useEffect(() => {
+    if (!albumHandle) return;
+    const handle: WarehousePhotoScanHandle = { openAlbum(beforeOpen) {
+      if (isBusy() || !albumInput.current) return false;
+      beforeOpen?.();
+      // Do not await or remount: native picker needs this same click gesture.
+      albumInput.current.click();
+      return true;
+    } };
+    albumHandle.current = handle;
+    return () => { if (albumHandle.current === handle) albumHandle.current = null; };
+  }, [albumHandle, disabled, scan]);
   const blocked = state.stage === "review" ? scan.block : null;
   const selectFile = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget ?? event.target;
@@ -98,9 +113,14 @@ export function WarehousePhotoScan({ warehouses, disabled = false, onStart }: {
         <p>商品：{state.pkg.productName} · {state.pkg.quantity} 件</p>
         <p>原歸戶會員：{state.pkg.userName}{state.pkg.userMemberNo ? `（${state.pkg.userMemberNo}）` : "（會員編號未提供）"}；選圖不更改歸戶。</p>
         <p>包裹狀態：{({ IN_TRANSIT: "已預報（待到貨）", RECEIVED: "已入庫", ARRIVED: "已入庫", IN_SHIPMENT: "已加入集運單", UNCLAIMED: "待認領", PENDING: "待處理", PENDING_REVIEW: "待審核" } as Record<string, string>)[state.pkg.status] ?? "狀態待確認"} · 原倉：{state.pkg.warehouseId ?? "未定倉"}</p>
+        <p>貨架位置：{state.stage === "done" ? state.pkg.shelfLocation || "未填" : state.shelfLocation?.trim() || state.pkg.shelfLocation || "未填（選填）"}</p>
       </section>}
       {blocked && <p role="alert" className="text-sm text-destructive">{blocked}</p>}
       {state.stage === "review" && state.pkg && <>
+        <label className="photo-shelf text-sm">貨架位置
+          <input aria-label="貨架位置" placeholder="例如：A區-03" className="rounded-md border bg-background" value={state.shelfLocation ?? ""} maxLength={160} disabled={busy} onChange={event => scan.setShelfLocation(event.target.value)} />
+        </label>
+        <p className="text-xs text-muted-foreground">位置可選填；留白不會清除原有位置，不需要先建立貨架。</p>
         <label className="photo-consent flex items-start gap-2 text-sm leading-6">
           <input type="checkbox" className="mt-1" checked={state.acknowledged} disabled={busy || !!blocked} onChange={event => scan.acknowledge(event.target.checked)} />
           <span>我已現場核對實物物流標籤、原歸戶會員及實際同倉位置。設備／客戶照片只用於辨識，不是倉庫到貨或入庫證據。</span>

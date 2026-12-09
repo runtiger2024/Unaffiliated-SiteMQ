@@ -40,3 +40,10 @@
 .warehouse-intake-dialog button:not([role='switch']) { min-height: 44px; min-width: 44px; }
 .warehouse-intake-dialog > [data-slot='dialog-close'] { top: 12px; right: 12px; display: flex; align-items: center; justify-content: center; }
 .warehouse-camera-overlay { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.warehouse-intake-dialog .warehouse-shelf-field { display: block; min-width: 0; max-width: 100%; line-height: 1.5; }
+.warehouse-shelf-field input { display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 44px; height: auto; padding: 10px 12px; line-height: 1.5; }
+.warehouse-shelf-summary { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-wrap: break-word; }
+.warehouse-camera-footer { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.warehouse-camera-footer button { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; width: 100%; min-width: 0; max-width: 100%; height: auto; padding: 12px; overflow-wrap: anywhere; }
+.warehouse-camera-footer button svg { flex: 0 0 auto; }
+.warehouse-intake-page .warehouse-today-history [data-slot='card-content'] > div > div { flex-wrap: wrap; min-width: 0; }

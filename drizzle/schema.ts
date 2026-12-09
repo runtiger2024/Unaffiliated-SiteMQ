@@ -208,6 +208,7 @@ export const packages = pgTable(
     arrivedBoxesJson: json("arrivedBoxesJson").$type<any[]>(),
     totalCalculatedFee: real("totalCalculatedFee"),
     warehouseRemark: text("warehouseRemark"),
+    shelfLocation: varchar("shelfLocation", { length: 80 }),
     claimProof: text("claimProof"),
     exceptionStatus: varchar("exceptionStatus", { length: 32 }),
     exceptionNote: text("exceptionNote"),

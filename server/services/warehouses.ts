@@ -13,7 +13,7 @@ import { getDb, withTransaction } from "../db";
 import { assertLockedPackageSource, assertSourcePackagePatch, assertOrdinaryAdminPackagePatch, hasPackageSource, lockPackageSourceParents } from "./packageSourceSafety";
 import { recordMallWarehouseScan } from "./mallProcurementProgress";
 import { sortedSkus } from "./mallCore";
-import { assertClaimedIntakePackage, assertWarehouseIntakeActor, replaceWarehouseIntakeBoxes, warehouseTrackingSchema, type WarehouseIntakeBox } from "./warehouseIntake";
+import { assertClaimedIntakePackage, assertWarehouseIntakeActor, replaceWarehouseIntakeBoxes, warehouseShelfLocationSchema, warehouseTrackingSchema, type WarehouseIntakeBox } from "./warehouseIntake";
 
 export type WarehouseDb = Pick<NonNullable<Awaited<ReturnType<typeof getDb>>>, "select" | "insert" | "update" | "execute">;
 export interface WarehouseActor { id: number; email?: string | null }
@@ -190,6 +190,7 @@ export async function createPackagesWithWarehouse(rows: Array<InsertPackage & { 
 /** Unreported intake stays unclaimed; tracking/boxes/evidence/audit commit together. */
 export async function createUnclaimedPackageAtWarehouse(data: InsertPackage & { warehouseId?: number | null }, actor: WarehouseActor, boxes?: WarehouseIntakeBox[]): Promise<number> {
   const trackingNumber = warehouseTrackingSchema.parse(data.trackingNumber);
+  const shelfLocation = data.shelfLocation == null ? null : warehouseShelfLocationSchema.parse(data.shelfLocation);
   try {
     return await withTransaction(async rawTx => {
       const tx: WarehouseDb = rawTx;
@@ -197,13 +198,14 @@ export async function createUnclaimedPackageAtWarehouse(data: InsertPackage & { 
       await lockWarehouseConfiguration(tx);
       const warehouseRows = await tx.select().from(warehouses).orderBy(asc(warehouses.id));
       const warehouseId = resolveNewWarehouseSelection(warehouseRows, data.warehouseId ?? undefined);
+      await assertWarehouseIntakeActor(rawTx, actor.id, false, warehouseId);
       if (warehouseId !== null) await lockActiveWarehouse(tx, warehouseId);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`warehouse:intake:${trackingNumber}`}))`);
       const [existing] = await tx.select({ id: packages.id }).from(packages).where(eq(packages.trackingNumber, trackingNumber)).limit(1);
       if (existing) throw new TRPCError({ code: "CONFLICT", message: "此物流單號已存在，請重新查找，不可重複建立入庫" });
-      const [row] = await tx.insert(packages).values({ ...data, trackingNumber, warehouseId, status: "UNCLAIMED", userId: 0, billingCategory: null, arrivedBoxesJson: null }).returning({ id: packages.id });
+      const [row] = await tx.insert(packages).values({ ...data, trackingNumber, warehouseId, shelfLocation, status: "UNCLAIMED", userId: 0, billingCategory: null, arrivedBoxesJson: null }).returning({ id: packages.id });
       if (boxes !== undefined) await replaceWarehouseIntakeBoxes(rawTx, row.id, boxes, true);
-      await audit(tx, actor, "CREATE_AND_SCAN_IN", row.id, { trackingNumber, warehouseId, assignedUserId: null, note: "未預報包裹，等待會員認領與計價審核" });
+      await audit(tx, actor, "CREATE_AND_SCAN_IN", row.id, { trackingNumber, warehouseId, shelfLocation, assignedUserId: null, note: "未預報包裹，等待會員認領與計價審核" });
       return row.id;
     });
   } catch (error) {
@@ -241,7 +243,7 @@ export async function updatePackageAtWarehouse(id: number, requested: number | u
     if (safeData.status === "RECEIVED") await recordMallWarehouseScan(rawTx, source, pkg, actor?.id, warehouseId, validate !== undefined);
     await tx.update(packages).set({ ...safeData, updatedAt: new Date() }).where(eq(packages.id, id));
     if (afterUpdate) await afterUpdate(rawTx, pkg);
-    if (actor) await audit(tx, actor, "RECEIVE_PACKAGE_WAREHOUSE", id, { warehouseId, previousStatus: pkg.status });
+    if (actor) await audit(tx, actor, "RECEIVE_PACKAGE_WAREHOUSE", id, { warehouseId, previousStatus: pkg.status, shelfLocation: safeData.shelfLocation ?? pkg.shelfLocation ?? null });
     return { pkg, warehouseId };
   });
 }

@@ -359,6 +359,7 @@ export async function listAllPackages(opts: { page: number; limit: number; statu
       arrivedBoxesJson: packages.arrivedBoxesJson,
       totalCalculatedFee: packages.totalCalculatedFee,
       warehouseRemark: packages.warehouseRemark,
+      shelfLocation: packages.shelfLocation,
       claimProof: packages.claimProof,
       exceptionStatus: packages.exceptionStatus,
       exceptionNote: packages.exceptionNote,
