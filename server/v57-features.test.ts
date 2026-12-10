@@ -35,7 +35,7 @@ describe("V57：建立包裹時保留分箱規格", () => {
     const rows = intakeBoxes(adminIntakeInput.parse({ ...base, boxes: [{ length: 100, width: 50, height: 40, weight: 8, type: "special_a" }, { weight: 3 }] }));
     expect(rows).toEqual([
       { boxNumber: 1, length: 100, width: 50, height: 40, weight: 8, cbm: 0.2, type: "special_a" },
-      { boxNumber: 2, length: null, width: null, height: null, weight: 3, cbm: null, type: "general" },
+      { boxNumber: 2, length: null, width: null, height: null, weight: 3, cbm: null, type: "pending_review" },
     ]);
   });
 

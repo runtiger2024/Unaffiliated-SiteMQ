@@ -54,7 +54,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   for (const key of Object.keys(records) as (keyof typeof records)[]) records[key] = [];
-  h.rows = rows.map(row => ({ ...row })); h.summary = { totalBoxes: 1, totalWeight: 5, totalCbm: 0.006, claimInfoRevision: 7, packageStatus: 'PENDING_REVIEW', claimReviewStatus: 'pending_review', billingCategory: 'general' };
+  h.rows = rows.map(row => ({ ...row })); h.summary = { totalBoxes: 1, totalWeight: 5, totalCbm: 0.006, claimInfoRevision: 7, packageStatus: 'PENDING_REVIEW', claimReviewStatus: 'pending_review', billingCategory: 'general', canEditBillingCategory: false };
   h.refetchBoxes.mockReset().mockImplementation(async () => ({ data: h.rows })); h.refetchSummary.mockReset().mockImplementation(async () => ({ data: h.summary }));
   h.utils = { packageBoxes: { list: { invalidate: vi.fn() }, summary: { invalidate: vi.fn() } }, admin: { packages: { getById: { invalidate: vi.fn() }, claimQueue: { invalidate: vi.fn() } } } };
   await resetWebSession(11);
@@ -75,7 +75,7 @@ describe('pkg-box-1130 exact BoxManagement production component / real React DOM
     expect(records.create).toHaveLength(1); expect(records.create[0]).toMatchObject({ packageId: 1491, length: 12, width: 20, height: 30, weight: 8 });
     expect(Object.keys(records.create[0]).some(k => ['status', 'billingCategory', 'userId', 'shipmentId', 'claimReviewStatus', 'claimReviewedBy', 'totalCalculatedFee'].includes(k))).toBe(false);
     expect(records.create[0].warehouseImages).toBeUndefined();
-    expect(records.create[0].type).toBe('pending_review');
+    expect(records.create[0]).not.toHaveProperty('type');
     expect(records.create[0].boxNumber).toBeUndefined();
     expect(records.create[0]).toMatchObject({ quantity: 1, expectedRevision: 7 });
     expect(h.refetchBoxes).toHaveBeenCalledOnce(); expect(h.refetchSummary).toHaveBeenCalledOnce();
@@ -84,12 +84,12 @@ describe('pkg-box-1130 exact BoxManagement production component / real React DOM
     const editButton = host.querySelector<HTMLButtonElement>('[aria-label="編輯分箱 #1"]')!; await act(async () => editButton.click());
     for (const placeholder of ['長','寬','高','重量']) await fill(placeholder, '');
     await click('儲存');
-    expect(records.update[0]).toMatchObject({length:null,width:null,height:null,weight:null,type:'pending_review'});
+    expect(records.update[0]).toMatchObject({length:null,width:null,height:null,weight:null});
   });
   it('inline editing retains box/package identity and cancel performs no mutation', async () => {
     const editButton = host.querySelector<HTMLButtonElement>('[aria-label="編輯分箱 #1"]')!; await act(async () => editButton.click());
     expect(host.textContent).toContain('編輯分箱 #1'); await fill('重量', '9'); await click('儲存');
-    expect(records.update).toHaveLength(1); expect(records.update[0]).toMatchObject({ id: 11, packageId: 1491, weight: 9, type: 'pending_review' });
+    expect(records.update).toHaveLength(1); expect(records.update[0]).toMatchObject({ id: 11, packageId: 1491, weight: 9, expectedRevision: 7 });
     await click('新增分箱'); await click('取消'); expect(records.create).toEqual([]);
   });
 });

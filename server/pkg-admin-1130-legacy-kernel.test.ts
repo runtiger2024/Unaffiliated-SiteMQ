@@ -53,14 +53,14 @@ describe('1130 legacy admin boxes actual caller / generated SQL / synthetic SQLi
     const c = caller();
     const created = await c.create({ packageId: 1491, length: 10, width: 20, height: 30, weight: 7, type: 'special_a' });
     expect(created).toEqual({ success: true, id: 123 });
-    expect(boxes(f).map(b => b.type)).toEqual(['pending_review', 'pending_review']);
+    expect(boxes(f).map(b => b.type)).toEqual(['general', 'special_a']);
     expect(row(f)).toMatchObject({ ...before, arrivedBoxesJson: expect.any(String), updatedAt: expect.any(String), claimInfoRevision: 5 });
-    expect(JSON.parse(row(f).arrivedBoxesJson)[1]).toMatchObject({ boxNumber: 8, type: 'pending_review', cbm: 0.006 });
+    expect(JSON.parse(row(f).arrivedBoxesJson)[1]).toMatchObject({ boxNumber: 8, type: 'special_a', cbm: 0.006 });
     expect(await c.update({ id: created.id, packageId: 1491, length: 20, width: 20, height: 30, weight: 8, type: 'special_b' })).toEqual({ success: true });
     expect(row(f).claimInfoRevision).toBe(6);
     await unchanged(f, () => f.transaction(tx => reviewClaimTx(tx, 1, { packageId: 1491, action: 'approve', billingCategory: 'general', requestId: 'legacy1130_stale_review', expectedRevision: 4 })), 'CONFLICT');
     expect(await c.update({ id: created.id, packageId: 1491, length: null, width: null, height: null, weight: null })).toEqual({ success: true });
-    expect(JSON.parse(row(f).arrivedBoxesJson)[1]).toMatchObject({ length: null, width: null, height: null, weight: null, cbm: null, type: 'pending_review' });
+    expect(JSON.parse(row(f).arrivedBoxesJson)[1]).toMatchObject({ length: null, width: null, height: null, weight: null, cbm: null, type: 'special_b' });
     expect(await c.delete({ id: created.id, packageId: 1491 })).toEqual({ success: true });
     expect(row(f)).toMatchObject({ ...before, arrivedBoxesJson: expect.any(String), updatedAt: expect.any(String), claimInfoRevision: 8 });
     expect(new Date(row(f).updatedAt).getTime()).toBeGreaterThan(new Date(before.updatedAt).getTime());

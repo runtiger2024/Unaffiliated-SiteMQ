@@ -22,7 +22,7 @@ import { updatePackageAtWarehouse } from './services/warehouses';
 import { reviewClaimTx } from './services/claimQueue';
 import { assertBoxMeasurementsEditable, boxMeasurementCbm, boxMeasurementUpdateInput } from './services/pkg-box-1130-measurements';
 const routes = router({ packageBoxes: packageBoxesRouter });
-const base = '/home/ubuntu/reports/pkg-fix-20261130/tests/box-fix-01';
+const base = '/home/ubuntu/reports/package-pricing-20261210-1113/tests/box1130-local';
 const tools = '/home/ubuntu/reports/warehouse-fix-20261127-1452/tests/pg17-toolchain/installed';
 const safeEnv = { HOME: '/home/ubuntu', PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: `${tools}/lib`, LANG: 'C.UTF-8' };
 const pg = (cmd: string, args: string[]) => execFileSync(`${tools}/bin/${cmd}`, args, { env: safeEnv, encoding: 'utf8' });
@@ -111,14 +111,14 @@ describe.skipIf(process.env.BOX1130_LOCAL_PG_QA !== '1')('pkg-box-1130 actual tR
       console.log('BOX1130_PG17_STOPPED_CLEANED');
     }
   });
-  it.each([['PENDING_REVIEW', 'pending_review'], ['PENDING_INFO', 'pending_info'], ['PENDING_INFO', 'rejected']])('CRUD %s preserves lifecycle/fees/ownership, pending-only types, same-TX audit + review CAS invalidation', async (status, claimReviewStatus) => localTest(async tx => {
+  it.each([['PENDING_REVIEW', 'pending_review'], ['PENDING_INFO', 'pending_info'], ['PENDING_INFO', 'rejected']])('CRUD %s preserves lifecycle/fees/ownership, selected types, same-TX audit + review CAS invalidation', async (status, claimReviewStatus) => localTest(async tx => {
     const before = await pkg(tx);
     const { id } = await caller().create({ packageId: 1491, length: 10, width: 20, height: 30, weight: 7, type: 'general', warehouseImages: ['synthetic-after'] });
     let current = await pkg(tx); expect(current).toMatchObject({ ...before, arrivedBoxesJson: expect.any(Array), updatedAt: expect.any(Date), claimInfoRevision: 5, warehouseImages: ['synthetic-before', 'synthetic-after'] });
     expect(current.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
-    expect(current.arrivedBoxesJson).toEqual([{ boxNumber: 1, length: 10, width: 20, height: 30, weight: 7, cbm: expect.closeTo(0.006, 6), type: 'pending_review' }]);
+    expect(current.arrivedBoxesJson).toEqual([{ boxNumber: 1, length: 10, width: 20, height: 30, weight: 7, cbm: expect.closeTo(0.006, 6), type: 'general' }]);
     await caller().update({ id, packageId: 1491, length: 20, width: 20, height: 30, weight: 8, type: 'special_a' });
-    current = await pkg(tx); expect(current.claimInfoRevision).toBe(6); expect(current.arrivedBoxesJson[0]).toMatchObject({ type: 'pending_review', weight: 8, cbm: expect.closeTo(0.012, 6) });
+    current = await pkg(tx); expect(current.claimInfoRevision).toBe(6); expect(current.arrivedBoxesJson[0]).toMatchObject({ type: 'special_a', weight: 8, cbm: expect.closeTo(0.012, 6) });
     await unchanged(() => tx.transaction(inner => reviewClaimTx(inner, 30, { packageId: 1491, action: 'approve', billingCategory: 'general', requestId: 'box1130-stale-review-0001', expectedRevision: 4 })), 'CONFLICT');
     await caller().update({ id, packageId: 1491, length: null, width: null, height: null, weight: null });
     expect((await pkg(tx)).arrivedBoxesJson[0]).toMatchObject({ length: null, width: null, height: null, cbm: null, weight: null });
@@ -170,11 +170,11 @@ describe.skipIf(process.env.BOX1130_LOCAL_PG_QA !== '1')('pkg-box-1130 actual tR
     await caller().create({ packageId: 1491 }); expect((await pkg(tx)).arrivedBoxesJson.map((b: any) => b.boxNumber)).toEqual([5, 6]);
     const r = await caller().create({ packageId: 1492 }); const [box] = await tx.select().from(s.packageBoxes).where(eq(s.packageBoxes.id, r.id)); expect(box.type).toBe('special_a');
   }));
-  it('pending status overrides a legacy general billing category without mutating the package fee/category', async () => localTest(async tx => {
+  it('pending status retains legacy general and saves selected special_a without mutating fee/category', async () => localTest(async tx => {
     await tx.insert(s.packageBoxes).values({ packageId: 1491, boxNumber: 7, type: 'general' });
     await caller().create({ packageId: 1491, type: 'special_a' });
     expect((await pkg(tx)).billingCategory).toBe('general');
-    expect((await pkg(tx)).arrivedBoxesJson.map((b: any) => b.type)).toEqual(['pending_review', 'pending_review']);
+    expect((await pkg(tx)).arrivedBoxesJson.map((b: any) => b.type)).toEqual(['general', 'special_a']);
     expect((await pkg(tx)).totalCalculatedFee).toBe(123.5);
   }, { billingCategory: 'general' }));
   it('valid mall source locks order/group/item before warehouse/package, remains unchanged, and changed owner/reverse linkage fails closed', async () => localTest(async tx => {

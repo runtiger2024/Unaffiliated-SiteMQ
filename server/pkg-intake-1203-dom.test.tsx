@@ -40,7 +40,7 @@ async function openIntake() { await render(<AdminPackagesContent />); await clic
 async function tracking(value = 'SF5165080151171') { await fill('[aria-label="入庫物流編號"]', value); await debounce(); }
 async function openBatch(props: any = {}) { await render(<BoxManagement packageId={1510} status="PENDING_REVIEW" claimReviewStatus="pending_review" onUpdate={vi.fn()} {...props} />); await click('新增分箱'); }
 async function batchWeight(value = '8') { await fill('input[placeholder="重量"]', value); }
-function resetBoxes(count = 48) { h.boxes = Array.from({ length: count }, (_, i) => ({ id: i + 1, packageId: 1510, boxNumber: i + 1, length: 10, width: 20, height: 30, weight: 5, cbm: 0.006, type: 'pending_review', remark: null })); h.summary = { totalBoxes: count, totalWeight: count * 5, totalCbm: count * 0.006, claimInfoRevision: 7, packageStatus: 'PENDING_REVIEW', claimReviewStatus: 'pending_review', billingCategory: 'general' }; }
+function resetBoxes(count = 48) { h.boxes = Array.from({ length: count }, (_, i) => ({ id: i + 1, packageId: 1510, boxNumber: i + 1, length: 10, width: 20, height: 30, weight: 5, cbm: 0.006, type: 'pending_review', remark: null })); h.summary = { totalBoxes: count, totalWeight: count * 5, totalCbm: count * 0.006, claimInfoRevision: 7, packageStatus: 'PENDING_REVIEW', claimReviewStatus: 'pending_review', billingCategory: 'general', canEditBillingCategory: false }; }
 beforeAll(async () => {
   dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://127.0.0.1:4311/', pretendToBeVisual: true });
   saved.set('DocumentFragment', Object.getOwnPropertyDescriptor(globalThis, 'DocumentFragment')); Object.defineProperty(globalThis, 'DocumentFragment', { configurable: true, value: dom.window.DocumentFragment });
@@ -156,15 +156,15 @@ describe('1203 actual intake React + Radix DOM / isolated tRPC contracts', () =>
   });
 });
 describe('1203 actual batch BoxManagement React + real Radix Select / offline single mutation', () => {
-  it('pending_review category never enables pricing even if other summary statuses say RECEIVED', async () => {
-    h.summary.packageStatus = 'RECEIVED'; h.summary.claimReviewStatus = null; h.summary.billingCategory = 'pending_review'; await openBatch(); expect((host.querySelector('[data-slot="select-trigger"]') as HTMLButtonElement).disabled).toBe(true); await batchWeight(); await click('新增'); expect(h.create.mock.calls[0][0].type).toBe('pending_review');
+  it('scan-only capability never enables category selection even when package is received', async () => {
+    h.summary.packageStatus = 'RECEIVED'; h.summary.claimReviewStatus = null; h.summary.billingCategory = 'pending_review'; await openBatch(); expect((host.querySelector('[data-slot="select-trigger"]') as HTMLButtonElement).disabled).toBe(true); await batchWeight(); await click('新增'); expect(h.create.mock.calls[0][0]).not.toHaveProperty('type');
   });
-  it('48 +40 preview is #49–#88, total88, each weight8, revision7, pending category locked; one request even two immediate clicks', async () => {
+  it('48 +40 preview is #49–#88, total88, each weight8, revision7, scan-only category locked; one request even two immediate clicks', async () => {
     await openBatch(); expect((document.querySelector('[aria-label="相同尺寸新增箱數"]') as HTMLInputElement).value).toBe('1');
     await fill('[aria-label="相同尺寸新增箱數"]', '40'); await batchWeight(); expect(host.textContent).toContain('#49–#88'); expect(host.textContent).toContain('48 → 88'); expect(host.textContent).toContain('不是總重量');
     expect((host.querySelector('[data-slot="select-trigger"]') as HTMLButtonElement).disabled).toBe(true);
     const flight = deferred(); h.create.mockReturnValueOnce(flight.promise); await act(async () => { button('新增').click(); button('新增').click(); }); await drain();
-    expect(h.create).toHaveBeenCalledTimes(1); expect(h.create.mock.calls[0][0]).toMatchObject({ packageId: 1510, quantity: 40, expectedRevision: 7, weight: 8, type: 'pending_review' }); expect(h.create.mock.calls[0][0]).not.toHaveProperty('boxNumber');
+    expect(h.create).toHaveBeenCalledTimes(1); expect(h.create.mock.calls[0][0]).toMatchObject({ packageId: 1510, quantity: 40, expectedRevision: 7, weight: 8 }); expect(h.create.mock.calls[0][0]).not.toHaveProperty('boxNumber');
     expect((host.querySelector('[aria-label="編輯分箱 #1"]') as HTMLButtonElement).disabled).toBe(true); expect((host.querySelector('[aria-label="刪除分箱 #1"]') as HTMLButtonElement).disabled).toBe(true);
     flight.resolve({ id: 49 }); await drain(); expect(h.boxRead).toHaveBeenCalledTimes(1); expect(h.summaryRead).toHaveBeenCalledTimes(1);
   });
@@ -191,7 +191,7 @@ describe('1203 actual batch BoxManagement React + real Radix Select / offline si
   it('editing and deleting use the same mutex and preserve null clear semantics', async () => {
     await render(<BoxManagement packageId={1510} onUpdate={vi.fn()} />); await act(async () => (host.querySelector('[aria-label="編輯分箱 #1"]') as HTMLButtonElement).click()); await drain();
     for (const placeholder of ['長', '寬', '高', '重量']) await fill(`input[placeholder="${placeholder}"]`, ''); const flight = deferred(); h.update.mockReturnValueOnce(flight.promise); await act(async () => { button('儲存').click(); button('儲存').click(); (host.querySelector('[aria-label="刪除分箱 #2"]') as HTMLButtonElement).click(); }); await drain();
-    expect(h.update).toHaveBeenCalledTimes(1); expect(h.update.mock.calls[0][0]).toMatchObject({ id: 1, packageId: 1510, length: null, width: null, height: null, weight: null, type: 'pending_review' }); expect(h.delete).not.toHaveBeenCalled(); flight.resolve({ success: true }); await drain();
+    expect(h.update).toHaveBeenCalledTimes(1); expect(h.update.mock.calls[0][0]).toMatchObject({ id: 1, packageId: 1510, length: null, width: null, height: null, weight: null, expectedRevision: 7 }); expect(h.update.mock.calls[0][0]).not.toHaveProperty('type'); expect(h.delete).not.toHaveBeenCalled(); flight.resolve({ success: true }); await drain();
   });
   it('missing revision blocks mutations and late completion after package switch cannot publish or invalidate', async () => {
     h.summary.claimInfoRevision = undefined; await render(<BoxManagement packageId={1510} onUpdate={vi.fn()} />); expect(button('新增分箱').disabled).toBe(true); h.summary.claimInfoRevision = 7;

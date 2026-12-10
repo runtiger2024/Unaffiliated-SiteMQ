@@ -38,7 +38,7 @@ vi.mock("sonner", () => ({ toast: { error: state.toastError, success: vi.fn(), i
 vi.mock("@/components/AdminDashboardLayout", () => ({ default: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/lib/trpc", () => {
   const endpoint = (path: string): any => new Proxy({}, { get: (_, key: string) => {
-    if (key === "useQuery") return () => ({ data: path.endsWith("selectableWarehouses") || path.endsWith("adminList") ? state.rows : path === "admin.packages.list" ? { data: state.packages, total: state.packages.length } : path.endsWith("scanLookup") ? state.lookup : undefined, isLoading: false, isPending: false, error: state.fail && path.endsWith("selectableWarehouses") ? { message: "讀取失敗" } : null, refetch: state.refresh });
+    if (key === "useQuery") return () => ({ data: path === "calculator.config" ? { rates: { categories: { general: { name: "一般傢俱" }, special_a: { name: "特殊傢俱" } } } } : path.endsWith("selectableWarehouses") || path.endsWith("adminList") ? state.rows : path === "admin.packages.list" ? { data: state.packages, total: state.packages.length } : path.endsWith("scanLookup") ? state.lookup : undefined, isLoading: false, isFetching: false, isError: false, isPending: false, error: state.fail && path.endsWith("selectableWarehouses") ? { message: "讀取失敗" } : null, refetch: state.refresh });
     if (key === "useMutation") return (options: any) => { state.options[path] = options; const mutate = state.mutations[path] ??= vi.fn(); return { mutate, mutateAsync: mutate, isPending: false }; };
     if (key === "fetch") return (input: any) => {
       if (path === ".admin.packages.list") return Promise.resolve({ data: state.packages, total: state.total ?? state.packages.length, page: input.page, limit: 20 });

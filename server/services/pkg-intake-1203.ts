@@ -13,6 +13,7 @@ import { recordMallWarehouseScan } from "./mallProcurementProgress";
 import { sortedSkus } from "./mallCore";
 import { assertClaimedIntakePackage } from "./warehouseIntake";
 import { lockActiveWarehouse, lockWarehouseConfiguration, resolveExistingWarehouseSelection, resolveNewWarehouseSelection, type WarehouseActor } from "./warehouses";
+import { packagePricingTypeSchema, PENDING_PACKAGE_PRICING, validatePackagePricingType } from "./pkg-pricing-1210-selection";
 
 const measurement = z.number().finite().positive();
 export const intakeBoxSchema = z.object({ length: measurement.optional(), width: measurement.optional(), height: measurement.optional(), weight: measurement.optional(), type: z.string().trim().min(1).max(32).optional() })
@@ -23,6 +24,7 @@ export const intakeBoxSchema = z.object({ length: measurement.optional(), width:
   });
 export const adminIntakeInput = z.object({
   userId: z.number().int().nonnegative(), warehouseId: warehouseIdSchema.optional(),
+  billingCategory: packagePricingTypeSchema.optional(),
   trackingNumber: z.string().trim().min(1).max(128).refine(v => !!canonicalTrackingNumber(v), "請輸入完整物流單號"),
   productName: z.string().trim().min(1).max(256), quantity: z.number().int().min(1).default(1),
   note: z.string().optional(), productUrl: z.string().optional(), modelNumber: z.string().max(128).optional(), spec: z.string().optional(),
@@ -46,7 +48,7 @@ export function intakeBoxes(input: Pick<AdminIntakeInput, "boxes" | "boxLength" 
   const raw = input.boxes ?? (legacy ? [{ length: input.boxLength, width: input.boxWidth, height: input.boxHeight, weight: input.boxWeight }] : []);
   return z.array(intakeBoxSchema).max(200).parse(raw).map((box, i) => ({
     boxNumber: i + 1, length: box.length ?? null, width: box.width ?? null, height: box.height ?? null, weight: box.weight ?? null,
-    cbm: box.length !== undefined ? Number((box.length * box.width! * box.height! / 1_000_000).toFixed(6)) : null, type: box.type ?? "general",
+    cbm: box.length !== undefined ? Number((box.length * box.width! * box.height! / 1_000_000).toFixed(6)) : null, type: box.type ?? PENDING_PACKAGE_PRICING,
   }));
 }
 export function assertForecastIntake(pkg: Package, input: AdminIntakeInput) {
@@ -72,7 +74,8 @@ export function forecastIntakePatch(pkg: Package, input: AdminIntakeInput): Part
 const conflict = () => new TRPCError({ code: "CONFLICT", message: "此物流單號已存在，請重新查找並配對原預報包裹，不可另建近似單號" });
 /** Only this finite admin intake path: package/boxes/snapshot/audit are one transaction. */
 export async function createAdminIntake(raw: AdminIntakeInput, actor: WarehouseActor): Promise<{ id: number; isMatchedForecast: boolean }> {
-  const input = adminIntakeInput.parse(raw), boxes = intakeBoxes(input);
+  const input = adminIntakeInput.parse(raw);
+  let boxes = intakeBoxes(input);
   try {
     return await withTransaction(async tx => {
       const authority = await persistentActor(tx, actor.id);
@@ -94,6 +97,15 @@ export async function createAdminIntake(raw: AdminIntakeInput, actor: WarehouseA
       const current = await findForecastedByTrackingNumber(input.trackingNumber, tx);
       if ((current?.id ?? null) !== (fresh?.id ?? null)) throw conflict();
       let id: number, warehouseId: number | null;
+      const selectTypes = async (defaultType: string) => {
+        if (input.billingCategory !== undefined) await validatePackagePricingType(tx, authority, input.billingCategory);
+        const selected = [];
+        for (let i = 0; i < boxes.length; i++) {
+          const type = input.boxes?.[i]?.type ?? input.billingCategory ?? defaultType;
+          selected.push({ ...boxes[i], type: await validatePackagePricingType(tx, authority, type) });
+        }
+        boxes = selected;
+      };
       if (fresh) {
         const [pkg]: Package[] = await tx.select().from(packages).where(eq(packages.id, fresh.id)).for("update");
         if (!pkg) throw conflict();
@@ -110,9 +122,12 @@ export async function createAdminIntake(raw: AdminIntakeInput, actor: WarehouseA
         warehouseId = resolveExistingWarehouseSelection(pkg, warehouseRows, input.warehouseId);
         if (!authority.full && !authority.permissions.includes(`warehouse_scope:${warehouseId}`)) throw new TRPCError({ code: "FORBIDDEN", message: "沒有原包裹倉庫的作業權限" });
         // Never append/recreate a second set of intake boxes over existing measurements.
-        const existingBoxes = await tx.select({ id: packageBoxes.id }).from(packageBoxes).where(eq(packageBoxes.packageId, pkg.id));
+        const existingBoxes = await tx.select({ id: packageBoxes.id }).from(packageBoxes).where(eq(packageBoxes.packageId, pkg.id)).for("update");
         if (boxes.length && existingBoxes.length) throw new TRPCError({ code: "CONFLICT", message: "原預報已有分箱量測，請確認既有箱資料後使用分箱編輯，不可重複入庫建立箱" });
+        if (input.billingCategory !== undefined && existingBoxes.length) throw new TRPCError({ code: "CONFLICT", message: "原預報已有分箱，請先保留原箱資料入庫，再使用計價類別專用編輯同步修改" });
+        await selectTypes(pkg.billingCategory ?? PENDING_PACKAGE_PRICING);
         const patch = forecastIntakePatch(pkg, input);
+        if (input.billingCategory !== undefined) patch.billingCategory = input.billingCategory;
         assertSourcePackagePatch(pkg, patch);
         await recordMallWarehouseScan(tx, source, pkg, actor.id, warehouseId, true);
         await tx.update(packages).set({ ...patch, updatedAt: new Date() }).where(eq(packages.id, pkg.id));
@@ -123,6 +138,7 @@ export async function createAdminIntake(raw: AdminIntakeInput, actor: WarehouseA
         const all = await tx.select({ trackingNumber: packages.trackingNumber }).from(packages);
         try { if (selectTrackingCandidate(all, input.trackingNumber)) throw conflict(); }
         catch (error) { if (error instanceof AmbiguousTrackingMatchError) throw conflict(); throw error; }
+        await selectTypes(PENDING_PACKAGE_PRICING);
         const { boxes: _boxes, boxLength: _l, boxWidth: _w, boxHeight: _h, boxWeight: _weight, matchForecastedId: _match, matchForecastedUpdatedAt: _at, updateMatchedProductName: _name, ...data } = input;
         const [row] = await tx.insert(packages).values({ ...data, warehouseId, productUrl: data.productUrl && !/^https?:\/\//i.test(data.productUrl) ? `https://${data.productUrl}` : data.productUrl,
           warehouseImages: data.warehouseImages ? Array.from(new Set(data.warehouseImages)) : [] }).returning({ id: packages.id });
@@ -133,7 +149,8 @@ export async function createAdminIntake(raw: AdminIntakeInput, actor: WarehouseA
         await tx.update(packages).set({ arrivedBoxesJson: boxes }).where(eq(packages.id, id));
       }
       await tx.insert(activityLogs).values({ action: "CREATE_PACKAGE", targetId: String(id), userId: actor.id, userEmail: actor.email ?? "",
-        details: JSON.stringify({ trackingNumber: input.trackingNumber, userId: input.userId, warehouseId, matchedForecast: !!fresh, boxes: boxes.length, updateMatchedProductName: input.updateMatchedProductName === true }) });
+        details: JSON.stringify({ trackingNumber: input.trackingNumber, userId: input.userId, warehouseId, matchedForecast: !!fresh, boxes: boxes.length,
+          billingCategory: input.billingCategory, pricingSelectionOnly: input.billingCategory !== undefined || !!input.boxes?.some(box => box.type !== undefined), updateMatchedProductName: input.updateMatchedProductName === true }) });
       return { id, isMatchedForecast: !!fresh };
     });
   } catch (error) {

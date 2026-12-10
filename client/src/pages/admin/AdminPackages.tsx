@@ -281,7 +281,13 @@ export function AdminPackagesContent() {
   useEffect(()=>{setSelectedIds(new Set());},[search,statusFilter]);
   useEffect(()=>{ if(data && page > Math.max(1,Math.ceil(data.total/20))) setPage(Math.max(1,Math.ceil(data.total/20))); },[data,page]);
   // Dynamic category map from DB (synced with AdminRates)
-  const { data: calcConfig } = trpc.calculator.config.useQuery();
+  const intakeCategoryRead = trpc.calculator.config.useQuery(undefined, { retry: false });
+  const calcConfig = intakeCategoryRead.data;
+  const configuredIntakeCategories = useMemo<Record<string, string>>(() => {
+    const cats = calcConfig?.rates?.categories as Record<string, { name: string }> | undefined;
+    return cats ? Object.fromEntries(Object.entries(cats).filter(([key, value]) => key.length <= 32 && key !== "pending_review" && typeof value?.name === "string" && value.name.trim()).map(([key, value]) => [key, value.name])) : {};
+  }, [calcConfig]);
+  const intakeCategoriesReady = !intakeCategoryRead.isFetching && !intakeCategoryRead.isError && Object.keys(configuredIntakeCategories).length > 0;
   const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
     const cats = (calcConfig?.rates)?.categories as Record<string, { name: string }> | undefined;
     if (cats && Object.keys(cats).length > 0) {
@@ -334,6 +340,7 @@ export function AdminPackagesContent() {
     if (!memberNoResult || Number(createForm.userId) !== memberNoResult.id || (matched && matched.userId !== memberNoResult.id)) { setCreateFailure("請確認有效的會員編號及預報原會員。"); return; }
     if (!context.tracking || !createForm.productName.trim() || !intakeInteger(createForm.quantity, Number.MAX_SAFE_INTEGER)) { setCreateFailure("請填寫物流、商品名稱與正整數商品數量。"); return; }
     if (createBoxesError) { setCreateFailure(createBoxesError); return; }
+    if (!intakeCategoriesReady || !Object.hasOwn(configuredIntakeCategories, createForm.billingCategory) || activeCreateBoxes.some(box => !Object.hasOwn(configuredIntakeCategories, box.type))) { setCreateFailure("請重新讀取費率設定，並選擇有效的計價類別後入庫。"); return; }
     let payload: Parameters<typeof createMutation.mutateAsync>[0];
     try {
       if (matched && !(matched.updatedAt instanceof Date) && (typeof matched.updatedAt !== "string" || !matched.updatedAt.trim())) throw new Error("預報版本未確認，請重新查詢預報後再入庫。");
@@ -343,6 +350,7 @@ export function AdminPackagesContent() {
         userId: memberNoResult.id, trackingNumber: context.tracking, productName: createForm.productName.trim(), quantity: Number(createForm.quantity),
         note: createForm.note || undefined, productUrl: createForm.productUrl || undefined, modelNumber: createForm.modelNumber || undefined, spec: createForm.spec || undefined,
         status: "RECEIVED", warehouseImages: createWarehouseImages.length ? [...createWarehouseImages] : undefined,
+        billingCategory: createForm.billingCategory,
         matchForecastedId: matched?.id,
         matchForecastedUpdatedAt: matchedVersion?.toISOString(),
         ...(matched && !hasSource(matched) && createForm.productName.trim() !== (matched.productName ?? "").trim() ? { updateMatchedProductName: true } : {}),
@@ -873,7 +881,7 @@ export function AdminPackagesContent() {
               <span className="text-sm text-muted-foreground">預設計費類別：</span>
               <Select
                 value={createForm.billingCategory || "general"}
-                disabled={createBusy || createUncertain}
+                disabled={createBusy || createUncertain || !intakeCategoriesReady}
                 onValueChange={(v) => {
                   setCreateForm(f => ({ ...f, billingCategory: v }));
                   // 同步更新所有尚未個別修改的分箱類別
@@ -884,13 +892,14 @@ export function AdminPackagesContent() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(CATEGORY_MAP).map(([k, label]) => (
+                  {Object.entries(configuredIntakeCategories).map(([k, label]) => (
                     <SelectItem key={k} value={k} className="text-xs">{label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               <span className="text-sm text-muted-foreground">（套用至所有分箱）</span>
             </div>
+            {!intakeCategoriesReady && <div className="space-y-2"><p role="alert" className="text-sm">計價類別尚未讀取成功，請重新讀取費率設定。</p><Button type="button" variant="outline" disabled={createBusy || intakeCategoryRead.isFetching} onClick={() => intakeCategoryRead.refetch()}>重新讀取入庫計價類別</Button></div>}
             {createBoxes.map((box, idx) => (
               <div key={idx} className="bg-background rounded-md border border-border p-3 space-y-2">
                 <div className="flex items-center justify-between">
@@ -945,14 +954,14 @@ export function AdminPackagesContent() {
                   <Label className="text-xs text-muted-foreground">類別</Label>
                   <Select
                     value={box.type || "general"}
-                    disabled={createBusy || createUncertain}
+                    disabled={createBusy || createUncertain || !intakeCategoriesReady}
                     onValueChange={(v) => setCreateBoxes(b => b.map((bx, i) => i === idx ? { ...bx, type: v } : bx))}
                   >
                     <SelectTrigger className="min-w-0 w-full min-h-11 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {Object.entries(CATEGORY_MAP).map(([k, label]) => (
+                      {Object.entries(configuredIntakeCategories).map(([k, label]) => (
                         <SelectItem key={k} value={k} className="text-xs">{label}</SelectItem>
                       ))}
                     </SelectContent>
@@ -999,7 +1008,7 @@ export function AdminPackagesContent() {
             <Button variant="outline" disabled={createBusy} onClick={() => changeCreateOpen(false)}>取消</Button>
             <Button
               onClick={submitIntake}
-              disabled={createBusy || createUncertain || forecastedLoading || !!forecastedError || !sameContext(forecastContext.current, contextNow()) || (!!forecastedMatch && matchForecastedId !== forecastedMatch.id) || !!createBoxesError || !!warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}
+              disabled={createBusy || createUncertain || !intakeCategoriesReady || !Object.hasOwn(configuredIntakeCategories, createForm.billingCategory) || forecastedLoading || !!forecastedError || !sameContext(forecastContext.current, contextNow()) || (!!forecastedMatch && matchForecastedId !== forecastedMatch.id) || !!createBoxesError || !!warehouseBlock(forecastedMatch && matchForecastedId === forecastedMatch.id ? [forecastedMatch] : undefined)}
             >
               {createBusy && <Loader2 className="h-4 w-4 animate-spin mr-1" />}
               <Package className="h-4 w-4 mr-1" />
@@ -1226,6 +1235,7 @@ export function AdminPackagesContent() {
             {editItem && <div className="space-y-3"><h3 className="font-medium">{editItem.status === "PENDING_REVIEW" ? "計費審核與貨態" : "指派包裹給會員"}</h3>
               {editItem.status === "PENDING_INFO" ? <p role="status" className="text-sm">已歸戶，等待會員補件；此階段只能安全修改證據，尚不可核准貨態或再次指派會員。</p> : <ClaimActionPanel key={`action:${editItem.id}:${editItem.status}:${editItem.claimInfoRevision}:${claimPanelGeneration}`} packageId={editItem.id} mode={editItem.status === "PENDING_REVIEW" ? "review" : "assign"} onCompleted={()=>refreshClaimPanels(editItem.id)}/>}
             </div>}
+            {editItem && <Button type="button" variant="outline" disabled={pendingInfoLocked} onClick={() => { if (!pendingInfoLock.current) { setEditItem(null); setBoxPkg(editItem); } }}>調整包裹／分箱計價類別</Button>}
             {editItem && <WarehouseExceptionPanel packageId={editItem.id} observedWarehouseId={selectedWarehouseId}/>}
 
             <DialogFooter className="flex justify-between sm:justify-between">
@@ -1346,7 +1356,7 @@ export function AdminPackagesContent() {
             <BoxManagement
               key={boxPkg.id}
               packageId={boxPkg.id}
-              billingCategory={boxPkg.billingCategory || "general"}
+              billingCategory={boxPkg.billingCategory ?? undefined}
               status={boxPkg.status}
               claimReviewStatus={boxPkg.claimReviewStatus}
               onBusyChange={setBoxBusy}
@@ -1388,19 +1398,20 @@ function BoxManagement({
   const pendingReview = !observedStatus || !summary?.billingCategory || summary.billingCategory === "pending_review" || ["PENDING_INFO", "PENDING_REVIEW"].includes(observedStatus) || ["pending_info", "pending_review", "rejected"].includes(observedReview ?? "");
   const nextBoxNumber = Math.max(0, ...(boxes ?? []).map(box => box.boxNumber)) + 1;
   // Dynamic category map from DB (synced with AdminRates)
-  const { data: calcConfig } = trpc.calculator.config.useQuery();
+  const categoryRead = trpc.calculator.config.useQuery(undefined, { retry: false });
+  const calcConfig = categoryRead.data;
   const CATEGORY_MAP = useMemo<Record<string, string>>(() => {
-    const cats = (calcConfig?.rates)?.categories as Record<string, { name: string }> | undefined;
-    if (cats && Object.keys(cats).length > 0) {
-      return Object.fromEntries(Object.entries(cats).map(([k, v]) => [k, v.name]));
-    }
-    return { general: "一般傢俱", special_a: "特殊傢俱A", special_b: "特殊傢俱B", special_c: "特殊傢俱C (電器類)" };
+    const cats = calcConfig?.rates?.categories as Record<string, { name: string }> | undefined;
+    return cats ? Object.fromEntries(Object.entries(cats).filter(([key, value]) => key.length <= 32 && key !== "pending_review" && typeof value?.name === "string" && value.name.trim()).map(([key, value]) => [key, value.name])) : {};
   }, [calcConfig]);
+  const categoriesReady = !categoryRead.isFetching && !categoryRead.isError && Object.keys(CATEGORY_MAP).length > 0;
+  const canEditCategory = (summary as (typeof summary & { canEditBillingCategory?: boolean }))?.canEditBillingCategory === true;
+  const validCategory = (value: string) => value === "pending_review" || Object.hasOwn(CATEGORY_MAP, value);
 
   // ─── Local state ───
   type BoxFormState = { length: string; width: string; height: string; weight: string; type: string; remark: string };
   // 預設 type 繼承包裹的 billingCategory，確保新增分箱計費類別一致
-  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: pendingReview ? "pending_review" : (summary?.billingCategory || billingCategory || "general"), remark: "" };
+  const emptyBoxForm: BoxFormState = { length: "", width: "", height: "", weight: "", type: summary?.billingCategory && Object.hasOwn(CATEGORY_MAP, summary.billingCategory) ? summary.billingCategory : "pending_review", remark: "" };
   const [showAddBox, setShowAddBox] = useState(false);
   const [newBox, setNewBox] = useState<BoxFormState>(emptyBoxForm);
   const [newBoxImages, setNewBoxImages] = useState<string[]>([]);
@@ -1410,6 +1421,8 @@ function BoxManagement({
   const [busy, setBusy] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [operationMessage, setOperationMessage] = useState("");
+  const [packageCategory, setPackageCategory] = useState("pending_review");
+  const [changingPackageCategory, setChangingPackageCategory] = useState(false);
   const flight = useRef(false);
   const subject = useRef(packageId); subject.current = packageId;
   const generation = useRef(0);
@@ -1418,6 +1431,7 @@ function BoxManagement({
     alive.current = true; ++generation.current;
     setShowAddBox(false); setEditingBoxId(null); setQuantity("1"); setNewBox(emptyBoxForm); setNewBoxImages([]);
     setBusy(false); setReadOnly(false); setOperationMessage("");
+    setChangingPackageCategory(false); setPackageCategory("pending_review");
     return () => { alive.current = false; ++generation.current; };
   }, [packageId]);
   const current = (id: number, ticket: number) => alive.current && waCurrent() && subject.current === id && generation.current === ticket;
@@ -1453,6 +1467,7 @@ function BoxManagement({
       await write(); saved = true;
       if (!current(id, ticket)) return;
       setShowAddBox(false); setEditingBoxId(null); setNewBox(emptyBoxForm); setNewBoxImages([]); setQuantity("1");
+      setChangingPackageCategory(false);
       await Promise.all([utils.packageBoxes.list.invalidate({ packageId: id }), utils.packageBoxes.summary.invalidate({ packageId: id }), utils.admin.packages.getById.invalidate({ id }), utils.admin.packages.claimQueue.invalidate()]);
       if (!current(id, ticket)) return;
       const latest = await Promise.all([boxesRead.refetch(), summaryRead.refetch()]);
@@ -1470,7 +1485,7 @@ function BoxManagement({
   };
 
   const handleAddBox = () => {
-    if (newBoxError || controlsDisabled || flight.current) return;
+    if (newBoxError || controlsDisabled || flight.current || (canEditCategory && (!categoriesReady || !validCategory(newBox.type)))) return;
     const payload = {
       packageId,
       quantity: Number(quantity), expectedRevision: revision!,
@@ -1478,7 +1493,7 @@ function BoxManagement({
       width: newBox.width.trim() ? Number(newBox.width) : undefined,
       height: newBox.height.trim() ? Number(newBox.height) : undefined,
       weight: Number(newBox.weight),
-      type: pendingReview ? "pending_review" : (newBox.type || "general"),
+      ...(canEditCategory ? { type: newBox.type } : {}),
       remark: newBox.remark || undefined,
       warehouseImages: newBoxImages.length > 0 ? [...newBoxImages] : undefined,
     };
@@ -1498,7 +1513,7 @@ function BoxManagement({
       width: box.width != null ? String(box.width) : "",
       height: box.height != null ? String(box.height) : "",
       weight: box.weight != null ? String(box.weight) : "",
-      type: pendingReview ? "pending_review" : (box.type || "general"),
+      type: box.type || "pending_review",
       remark: box.remark || "",
     });
   };
@@ -1507,6 +1522,7 @@ function BoxManagement({
     if (controlsDisabled || flight.current) return;
     const invalid = intakeMeasurementsError(editBox, false);
     if (invalid) { setOperationMessage(invalid); return; }
+    if (canEditCategory && editBox.type !== boxes?.find(box => box.id === boxId)?.type && (!categoriesReady || !validCategory(editBox.type))) { setOperationMessage("計價類別尚未確認，請重新讀取費率設定。"); return; }
     const payload = {
       id: boxId,
       packageId,
@@ -1514,7 +1530,8 @@ function BoxManagement({
       width: editBox.width ? parseFloat(editBox.width) : null,
       height: editBox.height ? parseFloat(editBox.height) : null,
       weight: editBox.weight ? parseFloat(editBox.weight) : null,
-      type: pendingReview ? "pending_review" : (editBox.type || "general"),
+      expectedRevision: revision!,
+      ...(canEditCategory && editBox.type !== boxes?.find(box => box.id === boxId)?.type ? { type: editBox.type } : {}),
       remark: editBox.remark || undefined,
     };
     void runBoxOperation(async () => {
@@ -1530,7 +1547,21 @@ function BoxManagement({
     <div className="min-w-0 space-y-4 break-words [overflow-wrap:anywhere] [&_input]:min-w-0 [&_button]:max-w-full [&_button]:whitespace-normal [&_button]:h-auto [&_button]:min-h-11 [&_button]:py-2">
       {operationMessage && <p role="alert" className="rounded-lg border p-3 text-sm leading-6">{operationMessage}</p>}
       {(!readsReady || readOnly) && <div className="space-y-2"><p className="text-sm">分箱與版本資料未確認，或本次結果待核對；目前不可修改。</p><Button variant="outline" disabled={busy} onClick={readLatest}>唯讀重新讀取分箱</Button></div>}
-      {pendingReview && <p role="status" className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">待審核計費：可以新增或修改分箱尺寸、重量與備註；計費類別由管理員審核後確認。</p>}
+      {pendingReview && <p role="status" className="rounded-lg border bg-amber-50 p-3 text-sm text-amber-900">待補件／待審核：管理員可先選定分箱計價類別；包裹仍須完成補件與審核，才可付款或申請集運。</p>}
+      {readsReady && !canEditCategory && <p role="status" className="text-sm">目前帳號可處理分箱量測；調整計價類別需有包裹管理權限的人員操作。</p>}
+      {canEditCategory && !categoriesReady && <div className="space-y-2"><p role="alert" className="text-sm">費率設定尚未確認，暫不可選定新類別。</p><Button variant="outline" disabled={busy || categoryRead.isFetching} onClick={() => categoryRead.refetch()}>重新讀取計價類別</Button></div>}
+      {canEditCategory && <section className="rounded-lg border p-3 space-y-3" aria-label="包裹計價類別調整">
+        <p className="text-sm">單箱可在下方編輯類別。若全部分箱使用同一類別，可一次調整整個包裹；已核定費用不會重新計算。</p>
+        {!changingPackageCategory ? <Button variant="outline" disabled={controlsDisabled || !categoriesReady} onClick={() => { setPackageCategory(summary?.billingCategory && Object.hasOwn(CATEGORY_MAP, summary.billingCategory) ? summary.billingCategory : "pending_review"); setChangingPackageCategory(true); }}>調整整個包裹計價類別</Button> : <>
+          <Label>全部分箱使用的計價類別</Label>
+          <Select value={packageCategory} disabled={controlsDisabled || !categoriesReady} onValueChange={setPackageCategory}>
+            <SelectTrigger aria-label="整個包裹計價類別" className="w-full min-w-0 h-auto min-h-11 data-[size=default]:h-auto [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:flex-1 [&>[data-slot=select-value]]:line-clamp-none [&>[data-slot=select-value]]:whitespace-normal [&>[data-slot=select-value]]:break-words [&>[data-slot=select-value]]:text-left"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="pending_review">待審核／未核價</SelectItem>{Object.entries(CATEGORY_MAP).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+          </Select>
+          <p role="status" className="text-sm">確認後將更新包裹及目前 {existingCount} 箱的類別；不改貨態、審核結果或既有費用。</p>
+          <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => setChangingPackageCategory(false)}>取消類別調整</Button><Button disabled={controlsDisabled || !categoriesReady || packageCategory === "pending_review" || !validCategory(packageCategory)} onClick={() => { if (!canEditCategory || !categoriesReady || packageCategory === "pending_review" || !validCategory(packageCategory)) return; const payload = { id: packageId, billingCategory: packageCategory, expectedRevision: revision! }; void runBoxOperation(async () => { const result = await utils.client.admin.packages.update.mutate(payload); if (!result?.success) throw new Error("CATEGORY_RESULT_UNCONFIRMED"); }, "包裹與分箱計價類別已保存"); }}>確認更新全部分箱類別</Button></div>
+        </>}
+      </section>}
       {summary && (summary.totalBoxes > 0) && (
         <Card className="bg-muted/50">
           <CardContent className="p-4">
@@ -1588,10 +1619,11 @@ function BoxManagement({
                       </div>
                       <div>
                         <Label className="text-xs">計價類別</Label>
-                        <Select disabled={pendingReview || editBox.type === "pending_review" || controlsDisabled} value={pendingReview ? "pending_review" : (editBox.type || "general")} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
-                          <SelectTrigger className="min-w-0 w-full min-h-9 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
+                        <Select disabled={!canEditCategory || !categoriesReady || controlsDisabled} value={editBox.type || "pending_review"} onValueChange={(v) => setEditBox((p) => ({ ...p, type: v }))}>
+                          <SelectTrigger className="min-w-0 w-full min-h-9 h-auto data-[size=default]:h-auto [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:flex-1 [&>[data-slot=select-value]]:line-clamp-none [&>[data-slot=select-value]]:whitespace-normal [&>[data-slot=select-value]]:break-words [&>[data-slot=select-value]]:text-left"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {(pendingReview || editBox.type === "pending_review") && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
+                            <SelectItem value="pending_review">待審核／未核價</SelectItem>
+                            {editBox.type !== "pending_review" && !Object.hasOwn(CATEGORY_MAP, editBox.type) && <SelectItem value={editBox.type} disabled>原類別（請重新選擇）</SelectItem>}
                             {Object.entries(CATEGORY_MAP).map(([key, label]) => (
                               <SelectItem key={key} value={key}>{label}</SelectItem>
                             ))}
@@ -1621,7 +1653,7 @@ function BoxManagement({
                         <Badge variant="outline" className="font-mono">#{box.boxNumber}</Badge>
                         <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm text-muted-foreground">
                           <Badge variant="secondary" className="text-[10px]">
-                            {pendingReview || box.type === "pending_review" ? "待審核／未核價" : (CATEGORY_MAP[box.type as string] || box.type || "一般")}
+                            {!box.type || box.type === "pending_review" ? "待審核／未核價" : (CATEGORY_MAP[box.type as string] || "原類別（請確認費率設定）")}
                           </Badge>
                           {(box.length || box.width || box.height) && (
                             <span className="flex items-center gap-1">
@@ -1714,10 +1746,10 @@ function BoxManagement({
               </div>
               <div>
                 <Label className="text-xs">計價類別</Label>
-                <Select disabled={pendingReview || controlsDisabled} value={pendingReview ? "pending_review" : (newBox.type || "general")} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
-                  <SelectTrigger className="min-w-0 w-full min-h-9 h-auto [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue /></SelectTrigger>
+                <Select disabled={!canEditCategory || !categoriesReady || controlsDisabled} value={newBox.type || "pending_review"} onValueChange={(v) => setNewBox((p) => ({ ...p, type: v }))}>
+                  <SelectTrigger className="min-w-0 w-full min-h-9 h-auto data-[size=default]:h-auto [&>[data-slot=select-value]]:block [&>[data-slot=select-value]]:min-w-0 [&>[data-slot=select-value]]:flex-1 [&>[data-slot=select-value]]:line-clamp-none [&>[data-slot=select-value]]:whitespace-normal [&>[data-slot=select-value]]:break-words [&>[data-slot=select-value]]:text-left"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {pendingReview && <SelectItem value="pending_review">待審核／未核價</SelectItem>}
+                    <SelectItem value="pending_review">待審核／未核價</SelectItem>
                     {Object.entries(CATEGORY_MAP).map(([key, label]) => (
                       <SelectItem key={key} value={key}>{label}</SelectItem>
                     ))}
@@ -1739,7 +1771,7 @@ function BoxManagement({
             </fieldset>
             <div className="flex flex-wrap gap-2 justify-end">
               <Button variant="outline" size="sm" disabled={busy} onClick={() => { setShowAddBox(false); setNewBoxImages([]); setNewBox(emptyBoxForm); setQuantity("1"); }}>取消</Button>
-              <Button size="sm" onClick={handleAddBox} disabled={controlsDisabled || !!newBoxError}>
+              <Button size="sm" onClick={handleAddBox} disabled={controlsDisabled || !!newBoxError || (canEditCategory && (!categoriesReady || !validCategory(newBox.type)))}>
                 {busy && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />}
                 新增
               </Button>

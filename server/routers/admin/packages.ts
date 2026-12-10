@@ -23,7 +23,6 @@ import {
   getPackageById,
   getPackagesByIds,
   listPackageBoxes,
-  updatePackageBox,
   listPendingReviewPackages,
   listPackagesWithUrl,
   getUserById,
@@ -40,7 +39,7 @@ import { warehouseIdSchema } from "../../../shared/warehouse";
 import { assertSourcePackagePatch, deletePackageSourceSafe, hasPackageSource, updateAdminPackageSourceSafe } from "../../services/packageSourceSafety";
 import {
   boxMeasurementCreateInput, boxMeasurementUpdateInput, boxMeasurementDeleteInput,
-  createBoxMeasurement, updateBoxMeasurement, deleteBoxMeasurement,
+  createBoxMeasurement, updateBoxMeasurement, deleteBoxMeasurement, setPackageBillingCategory,
 } from "../../services/pkg-box-1130-measurements";
 
 async function assertConfiguredBillingCategory(category: string) {
@@ -191,6 +190,14 @@ export const packagesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const { id, warehouseId, ownerChangeReason, requestId, expectedRevision, ...data } = input;
       if (data.productUrl) data.productUrl = normalizeUrl(data.productUrl);
+      if (data.billingCategory !== undefined) {
+        if (expectedRevision === undefined) throw new TRPCError({ code: 'PRECONDITION_REQUIRED', message: '請重新讀取包裹版本後調整計價類別' });
+        if (requestId !== undefined || ownerChangeReason !== undefined || Object.entries(data).some(([key, value]) => key !== 'billingCategory' && value !== undefined)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '計價類別請單獨保存，不可同時更改貨態、歸戶、照片或費用' });
+        }
+        await setPackageBillingCategory({ packageId: id, billingCategory: data.billingCategory, expectedRevision, ...(warehouseId !== undefined ? { warehouseId } : {}) }, ctx.user);
+        return { success: true };
+      }
       const pkgBefore = await getPackageById(id);
       if (!pkgBefore) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
       assertSourcePackagePatch(pkgBefore, { ...data, ...(warehouseId !== undefined ? { warehouseId } : {}) });
@@ -209,22 +216,11 @@ export const packagesRouter = router({
         const targetUser = await getUserById(data.userId!);
         if (!targetUser) throw new TRPCError({ code: "NOT_FOUND", message: "找不到指定會員，請以會員編號或姓名重新搜尋" });
       }
-      if (data.billingCategory) await assertConfiguredBillingCategory(data.billingCategory);
       const wasNotReceived = normalizePackageStatus(pkgBefore.status) !== "RECEIVED";
       if (data.status === "RECEIVED" || data.status === "ARRIVED" || warehouseId !== undefined) {
         await updatePackageAtWarehouse(id, warehouseId, data, ctx.user);
       } else {
         await updateAdminPackageSourceSafe(id, data);
-      }
-      // 若更新了 billingCategory，同步更新所有分箱的 type
-      if (data.billingCategory) {
-        const boxes = await listPackageBoxes(id);
-        for (const box of boxes) {
-          await updatePackageBox(box.id, { type: data.billingCategory } as any);
-        }
-        if (boxes.length > 0) {
-          await syncArrivedBoxesJson(id);
-        }
       }
       await createActivityLog({
         action: "UPDATE_PACKAGE",

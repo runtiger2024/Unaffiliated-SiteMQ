@@ -22,7 +22,7 @@ import { router } from './_core/trpc';
 import { canonicalTrackingNumber, selectTrackingCandidate } from '../shared/trackingMatch';
 import { adminIntakeInput, intakeBoxes } from './services/pkg-intake-1203';
 const routes = router({ admin: router({ packages: packagesRouter }) });
-const base = '/home/ubuntu/reports/pkg-intake-20261203-1646/notes/intake-collision-qa';
+const base = '/home/ubuntu/reports/package-pricing-20261210-1113/tests/intake1203-local';
 const pgBin = process.env.PIGGY_LOCAL_PG17_BIN ?? '/home/ubuntu/reports/warehouse-fix-20261127-1452/tests/pg17-toolchain/installed/bin';
 const safeEnv = { HOME: '/home/ubuntu', PATH: '/usr/bin:/bin', LD_LIBRARY_PATH: `${pgBin}/../lib`, LANG: 'C.UTF-8' };
 const pg = (cmd: string, args: string[]) => execFileSync(`${pgBin}/${cmd}`, args, { env: safeEnv, encoding: 'utf8' });
@@ -213,7 +213,7 @@ describe.skipIf(process.env.INTAKE1203_LOCAL_PG_QA !== '1')('intake-1203 real tR
   it('new unmatched create handles zero/empty measurements and prevents canonical-equivalent replays', async () => localTest(async tx => {
     const result = await caller().create(input({ matchForecastedId: undefined, trackingNumber: 'SYNTHETIC-NEW-1', boxes: [{}, { length: 10, width: 20, height: 30 }] }));
     const [created] = await tx.select().from(s.packages).where(eq(s.packages.id, result.id));
-    expect(created.arrivedBoxesJson).toEqual([{ boxNumber: 1, length: null, width: null, height: null, weight: null, cbm: null, type: 'general' }, { boxNumber: 2, length: 10, width: 20, height: 30, weight: null, cbm: expect.closeTo(0.006, 6), type: 'general' }]);
+    expect(created.arrivedBoxesJson).toEqual([{ boxNumber: 1, length: null, width: null, height: null, weight: null, cbm: null, type: 'pending_review' }, { boxNumber: 2, length: 10, width: 20, height: 30, weight: null, cbm: expect.closeTo(0.006, 6), type: 'pending_review' }]);
     await unchanged(() => caller().create(input({ matchForecastedId: undefined, trackingNumber: '順豐 SYNTHETIC-NEW-1', boxes: [{}] })), 'CONFLICT');
   }));
   it('allows a new unmatched suffixed package beside base forecast/received rows and preserves both', async () => localTest(async tx => {

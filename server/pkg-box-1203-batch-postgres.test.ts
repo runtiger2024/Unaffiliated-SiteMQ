@@ -153,13 +153,13 @@ describe.skipIf(process.env.BOX1203_LOCAL_PG_QA !== '1')('pkg-box-1203 actual tR
     const rows = await boxes(tx), current = await pkg(tx);
     expect(rows.map((b: any) => b.id)).toEqual(result.ids);
     expect(rows.map((b: any) => b.boxNumber)).toEqual(Array.from({ length: 45 }, (_, i) => i + 1));
-    expect(rows.every((b: any) => b.length === 10 && b.width === 20 && b.height === 30 && b.weight === 7 && b.type === 'pending_review' && b.remark === measurements.remark)).toBe(true);
+    expect(rows.every((b: any) => b.length === 10 && b.width === 20 && b.height === 30 && b.weight === 7 && b.type === 'general' && b.remark === measurements.remark)).toBe(true);
     expect(rows.every((b: any) => Math.abs(b.cbm - 0.006) < 0.000001)).toBe(true);
     expect(current).toMatchObject({ ...before, arrivedBoxesJson: expect.any(Array), updatedAt: expect.any(Date), claimInfoRevision: 5,
       warehouseImages: ['synthetic-before', 'synthetic-after', 'synthetic-final'] });
     expect(current.updatedAt.getTime()).toBeGreaterThan(before.updatedAt.getTime());
     expect(current.arrivedBoxesJson).toHaveLength(45);
-    expect(current.arrivedBoxesJson[44]).toMatchObject({ boxNumber: 45, length: 10, width: 20, height: 30, weight: 7, type: 'pending_review' });
+    expect(current.arrivedBoxesJson[44]).toMatchObject({ boxNumber: 45, length: 10, width: 20, height: 30, weight: 7, type: 'general' });
     const logs = await tx.select().from(s.activityLogs); expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ action: 'CREATE_PACKAGE_BOX', targetId: '1491', userId: 30 });
     expect(JSON.parse(logs[0].details)).toMatchObject({ boxes: 45, previousRevision: 4, revision: 5, evidenceOnly: true, fromStatus: 'PENDING_REVIEW', toStatus: 'PENDING_REVIEW' });
@@ -182,13 +182,13 @@ describe.skipIf(process.env.BOX1203_LOCAL_PG_QA !== '1')('pkg-box-1203 actual tR
   it.each([0, -1, 1.5, 201])('rejects quantity %s before SQL and retains all rows/audits/revision/photos', async quantity => localTest(async () => {
     await unchanged(() => caller().create({ packageId: 1491, quantity, expectedRevision: 4, warehouseImages: ['synthetic-forbidden'] }), 'BAD_REQUEST');
   }));
-  it('48 existing + 45 creates 93 distinct sequential boxes and coerces all pending legacy types', async () => localTest(async tx => {
+  it('48 existing + 45 preserves prior general and saves selected special_a without changing lifecycle', async () => localTest(async tx => {
     await seedBoxes(tx, Array.from({ length: 48 }, (_, i) => i + 1));
     const result = await caller().create({ packageId: 1491, quantity: 45, expectedRevision: 4, ...measurements, type: 'special_a' });
     expect(result.count).toBe(45); expect(result.claimInfoRevision).toBe(5);
     const rows = await boxes(tx); expect(rows).toHaveLength(93);
     expect(rows.map((b: any) => b.boxNumber)).toEqual(Array.from({ length: 93 }, (_, i) => i + 1));
-    expect(rows.every((b: any) => b.type === 'pending_review')).toBe(true);
+    expect(rows.slice(0, 48).every((b: any) => b.type === 'general')).toBe(true); expect(rows.slice(48).every((b: any) => b.type === 'special_a')).toBe(true);
     expect(rows.slice(48).map((b: any) => b.id)).toEqual(result.ids);
     expect((await pkg(tx)).arrivedBoxesJson).toHaveLength(93);
     expect((await tx.select().from(s.activityLogs))).toHaveLength(1);
@@ -259,16 +259,16 @@ describe.skipIf(process.env.BOX1203_LOCAL_PG_QA !== '1')('pkg-box-1203 actual tR
     const before = await boxes(tx);
     await caller().update({ id: result.ids[20], packageId: 1491, weight: 9, type: 'special_a' });
     const updated = await boxes(tx); expect(updated.filter((b: any) => b.id !== result.ids[20])).toEqual(before.filter((b: any) => b.id !== result.ids[20]));
-    expect(updated[20]).toMatchObject({ weight: 9, type: 'pending_review' }); expect((await pkg(tx)).claimInfoRevision).toBe(6);
+    expect(updated[20]).toMatchObject({ weight: 9, type: 'special_a' }); expect((await pkg(tx)).claimInfoRevision).toBe(6);
     await caller().delete({ id: result.ids[20], packageId: 1491 });
     expect(await boxes(tx)).toEqual(updated.filter((b: any) => b.id !== result.ids[20]));
     const current = await pkg(tx); expect(current.claimInfoRevision).toBe(7); expect(current.arrivedBoxesJson).toHaveLength(44);
     expect((await tx.select().from(s.activityLogs)).map((row: any) => row.action)).toEqual(['CREATE_PACKAGE_BOX', 'UPDATE_PACKAGE_BOX', 'DELETE_PACKAGE_BOX']);
   }));
-  it.each([['PENDING_INFO', 'pending_info'], ['PENDING_INFO', 'rejected'], ['PENDING_REVIEW', 'pending_review']])('pending %s/%s forces every existing/new type to pending_review without lifecycle/fee changes', async (status, claimReviewStatus) => localTest(async tx => {
+  it.each([['PENDING_INFO', 'pending_info'], ['PENDING_INFO', 'rejected'], ['PENDING_REVIEW', 'pending_review']])('pending %s/%s preserves prior general and explicit special_a without lifecycle/fee changes', async (status, claimReviewStatus) => localTest(async tx => {
     await seedBoxes(tx, [1, 4]); const before = await pkg(tx);
     await caller().create({ packageId: 1491, quantity: 45, expectedRevision: 4, ...measurements, type: 'special_a' });
-    expect((await boxes(tx)).every((b: any) => b.type === 'pending_review')).toBe(true);
+    const selected = await boxes(tx); expect(selected.slice(0, 2).every((b: any) => b.type === 'general')).toBe(true); expect(selected.slice(2).every((b: any) => b.type === 'special_a')).toBe(true);
     expect(await pkg(tx)).toMatchObject({ ...before, arrivedBoxesJson: expect.any(Array), claimInfoRevision: 5, updatedAt: expect.any(Date) });
   }, { status, claimReviewStatus, billingCategory: 'general' }));
   it.each([31, 32])('persistent packages/scan + warehouse scope actor %s can batch create', async id => localTest(async () => {

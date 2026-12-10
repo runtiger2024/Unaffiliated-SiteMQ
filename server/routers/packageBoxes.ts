@@ -8,6 +8,7 @@ import {
   createBoxMeasurements, updateBoxMeasurement, deleteBoxMeasurement,
 } from '../services/pkg-box-1130-measurements';
 export { assertBoxBelongsToPackage } from '../services/pkg-box-1130-measurements';
+import { canEditBoxBillingCategory } from '../services/pkg-pricing-1210-selection';
 
 async function assertCanReadPackageBoxes(user: { id: number; role: string; email?: string | null }, packageId: number) {
   const pkg = await getPackageById(packageId);
@@ -24,7 +25,8 @@ export const packageBoxesRouter = router({
   }),
   summary: protectedProcedure.input(z.object({ packageId: z.number().int().positive() })).query(async ({ ctx, input }) => {
     const pkg = await assertCanReadPackageBoxes(ctx.user, input.packageId);
-    return { ...(await getPackageBoxesSummary(input.packageId)), packageStatus: pkg.status, claimReviewStatus: pkg.claimReviewStatus, billingCategory: pkg.billingCategory, claimInfoRevision: pkg.claimInfoRevision };
+    const canEditBillingCategory = await canEditBoxBillingCategory(ctx.user.id, pkg.warehouseId);
+    return { ...(await getPackageBoxesSummary(input.packageId)), packageStatus: pkg.status, claimReviewStatus: pkg.claimReviewStatus, billingCategory: pkg.billingCategory, claimInfoRevision: pkg.claimInfoRevision, canEditBillingCategory };
   }),
   // Main packageBoxes paths are not registered in generic adminProcedure's module map.
   // Authentication here plus transaction-time actor/packages-or-scan + warehouse scope
