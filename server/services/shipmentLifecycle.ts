@@ -156,8 +156,10 @@ import { payments, shipments, shipmentStatusEvents, type InsertShipment, type Sh
 import type { ShipmentTx } from "./shipmentCompletion";
 import { validateShipmentStatusSources, persistShipmentNotification } from "./shipmentCompletion";
 import { validateShipmentPublicReason, type ShipmentPublicReasonCode } from "../../shared/shipmentCustomerGuidance";
-export interface ShipmentWriteOptions { expectedRevision?: number; expectedStatus?: string; actorUserId?: number; source?: string; reason?: string | null; publicReasonCode?: ShipmentPublicReasonCode }
-export function assertShipmentPatchAllowed(before: Shipment, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): void {
+import { readShipmentCashFundingTx, assertFullCashPaidEvidence } from "./cashWalletFunding";
+import { cashShipmentFingerprint } from "./cashWalletMath";
+export interface ShipmentWriteOptions { expectedRevision?: number; expectedStatus?: string; actorUserId?: number; source?: string; reason?: string | null; publicReasonCode?: ShipmentPublicReasonCode; cashPaidOperationId?: string }
+export function assertShipmentPatchAllowed(before: Shipment, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}, verifiedFullCash = false): void {
   const points = savedPointsSnapshot(before);
   if (points && (data.totalCost !== undefined && data.totalCost !== before.totalCost || data.pointsUsed !== undefined && data.pointsUsed !== before.pointsUsed || data.pointsDiscount !== undefined && data.pointsDiscount !== before.pointsDiscount || data.breakdownJson !== undefined && pointsStable(data.breakdownJson) !== pointsStable(before.breakdownJson) || data.userId !== undefined && data.userId !== before.userId || data.paymentMethod !== undefined && data.paymentMethod !== before.paymentMethod)) throw new TRPCError({code:"CONFLICT",message:"POINTS_FINANCIAL_SNAPSHOT_IMMUTABLE"});
   if (options.expectedRevision !== undefined && before.revision !== options.expectedRevision || options.expectedStatus !== undefined && before.status !== options.expectedStatus) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
@@ -165,7 +167,8 @@ export function assertShipmentPatchAllowed(before: Shipment, data: Partial<Inser
   if (protectedKeys.some(k => data[k] !== undefined)) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_COMPLETION_FIELDS_IMMUTABLE" });
   if (before.completedAt && Object.keys(data).some(k => ["status", "totalCost", "paymentProof", "paymentMethod", "paymentSurcharge", "warehouseId", "sourceOrderId", "sourceOrderItemId", "userId", "trackingNumberTW", "containerDate", "loadingDate"].includes(k))) throw new TRPCError({ code: "CONFLICT", message: "SHIPMENT_ALREADY_COMPLETED" });
   const verifiedPaymentFlow = before.status === "PENDING_PAYMENT" && data.status === "PENDING" && typeof data.paymentProof === "string" && /^(MANUAL:|ECPAY:|NEWEBPAY:|SINOPAC:)/.test(data.paymentProof);
-  if (data.status !== undefined && !canTransitionShipmentStatus(before.status, data.status) && !verifiedPaymentFlow) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_STATUS_TRANSITION_INVALID" });
+  const cashPaymentFlow = verifiedFullCash && before.status === "PENDING_PAYMENT" && data.status === "PENDING" && data.paymentProof === undefined;
+  if (data.status !== undefined && !canTransitionShipmentStatus(before.status, data.status) && !verifiedPaymentFlow && !cashPaymentFlow) throw new TRPCError({ code: "BAD_REQUEST", message: "SHIPMENT_STATUS_TRANSITION_INVALID" });
 }
 export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Partial<InsertShipment>, options: ShipmentWriteOptions = {}): Promise<{ before: Shipment; after: Shipment; statusChanged: boolean }> {
   const [before] = await tx.select().from(shipments).where(eq(shipments.id, id)).for("update");
@@ -175,7 +178,21 @@ export async function updateShipmentLocked(tx: ShipmentTx, id: number, data: Par
     const lockedPayments = await tx.select().from(payments).where(and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,id))).orderBy(asc(payments.id)).for("update");
     lockedPayments.forEach(assertNoUnresolvedPaymentRefund);
   }
-  assertShipmentPatchAllowed(before, data, options);
+  const cashPayments = await tx.select().from(payments).where(and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,id))).orderBy(asc(payments.id)).for("update");
+  const prospective = options.cashPaidOperationId ? { ...before, status: "PENDING", revision: before.revision + 1 } : before;
+  const cashFunding = await readShipmentCashFundingTx(tx, prospective, cashPayments);
+  let verifiedFullCash = false;
+  if (cashFunding.kind !== "NONE") {
+    if (cashShipmentFingerprint({ ...before, ...data } as Shipment) !== cashShipmentFingerprint(before)) throw new TRPCError({code:"CONFLICT",message:"CASH_FINANCIAL_SNAPSHOT_IMMUTABLE"});
+    if (options.cashPaidOperationId) {
+      if (data.status !== "PENDING" || before.status !== "PENDING_PAYMENT" || options.source !== "cash_wallet" || cashFunding.kind !== "CASH_FULL" || cashFunding.operationId !== options.cashPaidOperationId || cashFunding.appliedRevision !== before.revision + 1 || cashPayments.length !== 1) throw new TRPCError({code:"CONFLICT",message:"CASH_FULL_TRANSITION_AUTHORITY_REQUIRED"});
+      const cashEvents = await tx.select().from(shipmentStatusEvents).where(eq(shipmentStatusEvents.shipmentId,id));
+      assertFullCashPaidEvidence({shipment:prospective,payment:cashPayments[0],funding:cashFunding,events:cashEvents});
+      verifiedFullCash = true;
+    }
+    if (cashFunding.kind === "CASH_FULL" && data.paymentProof !== undefined) throw new TRPCError({code:"CONFLICT",message:"CASH_FULL_TRANSFER_PROOF_FORBIDDEN"});
+  } else if (options.cashPaidOperationId) throw new TRPCError({code:"CONFLICT",message:"CASH_FULL_TRANSITION_AUTHORITY_REQUIRED"});
+  assertShipmentPatchAllowed(before, data, options, verifiedFullCash);
   if (!Number.isSafeInteger(before.revision) || before.revision < 1) throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   const statusChanged = data.status !== undefined && data.status !== before.status;
   let publicReasonCode:ShipmentPublicReasonCode|null=null;

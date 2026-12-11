@@ -1,10 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { eq, inArray } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { getTableConfig } from "drizzle-orm/pg-core";
 import type { TrpcContext } from "./_core/context";
+import { cashNoneFixture05State, installCashNoneFixture05, cashNoneFixture05Rows, removeCashNoneFixture05 } from "./fixtures/cashNoneFixture1211";
 const io = vi.hoisted(() => ({ db: null as any, forbidden: (..._: any[]): never => { throw new Error("PROVIDER_OR_UNCONFIGURED_DB_FORBIDDEN"); } }));
 // Actual business router and SQL services. Only public DB connection/read helpers
 // are redirected to this new disposable loopback database. No generic DB URL.
@@ -23,10 +24,13 @@ vi.mock("./db/shipments", () => ({ getShipmentPackagesByShipmentIds: io.forbidde
 import { shipmentsRouter } from "./routers/admin/shipments";
 import { router } from "./_core/trpc";
 import { shipments, packages, payments, warehouses, users, activityLogs } from "../drizzle/schema";
-const EXACT_URL = "postgresql://ubuntu@127.0.0.1:55627/status_synthetic";
+// No arbitrary URL override: only this helper's new, exclusively owned test cluster.
+const ISOLATED_CASH_FIXTURE_05 = process.env.STATUS_CASH_FIXTURE_05_ISOLATED === "1";
+const EXACT_URL = ISOLATED_CASH_FIXTURE_05 ? "postgresql://ubuntu@127.0.0.1:55705/status_fixture_05" : "postgresql://ubuntu@127.0.0.1:55627/status_synthetic";
 const SCHEMA = "status_router_synthetic";
 let pool: Pool, db: ReturnType<typeof drizzle>;
 let created = false;
+const cashNone05 = cashNoneFixture05State();
 const tables = ["shipments", "packages", "payments", "warehouses", "users", "shipment_status_events", "notifications", "notification_outbox", "activity_logs", "invoices", "bank_transfers", "payment_proof_events"];
 const at = new Date("2026-11-24T00:00:00Z");
 const frozen = { reportTitle: "SYNTHETIC original sea", packages: [], subtotal: 38450, minChargeDiff: 0, surcharges: [], finalTotal: 38450, levelInfo: {}, warehouseSnapshot: { id: 1 } };
@@ -39,14 +43,19 @@ describe("PG17 actual admin router / Drizzle / lifecycle isolated synthetic sche
   beforeAll(async () => {
     if (process.env.STATUS_LOCAL_PG_QA !== "1") throw new Error("STATUS_LOCAL_PG_QA=1_REQUIRED_WITH_OWNED_PG17_AT_127.0.0.1:55627/status_synthetic");
     if (process.env.DATABASE_URL) throw new Error("ONLY_EXPLICIT_DISPOSABLE_LOCAL_PG_ALLOWED");
-    pool = new Pool({ connectionString: EXACT_URL, ssl: false, max: 4, options: `-c search_path=${SCHEMA} -c statement_timeout=10000 -c lock_timeout=3000`, connectionTimeoutMillis: 2000 });
+    pool = new Pool({ connectionString: EXACT_URL, ssl: false, max: 4, options: `-c search_path=${SCHEMA},public -c statement_timeout=10000 -c lock_timeout=3000`, connectionTimeoutMillis: 2000 });
     const info = (await pool.query("SELECT current_database() AS db,current_user AS usr,host(inet_server_addr()) AS host,inet_server_port() AS port,current_setting('server_version_num')::int AS version")).rows[0];
+    if (ISOLATED_CASH_FIXTURE_05) {
+      expect(info).toEqual({ db: "status_fixture_05", usr: "ubuntu", host: "127.0.0.1", port: 55705, version: 170009 });
+    } else {
     expect(info).toEqual({ db: "status_synthetic", usr: "ubuntu", host: "127.0.0.1", port: 55627, version: 170009 });
+    }
     await pool.query(`CREATE SCHEMA "${SCHEMA}"`); created = true;
     await pool.query(readFileSync(new URL("./fixtures/warehouse-status-synthetic.sql", import.meta.url), "utf8"));
     // Current warehouse columns from the actual schema; no guessed application columns.
     const config = getTableConfig(warehouses);
     await pool.query(`CREATE TABLE warehouses (${config.columns.map(c => `"${c.name}" ${c.getSQLType()}${c.name === "id" ? " PRIMARY KEY" : ""}`).join(",")})`);
+    await installCashNoneFixture05(pool, SCHEMA, cashNone05);
     db = drizzle(pool); io.db = db;
   });
   beforeEach(async () => {
@@ -57,7 +66,22 @@ describe("PG17 actual admin router / Drizzle / lifecycle isolated synthetic sche
     await db.insert(packages).values(Array.from({ length: 5 }, (_, i) => ({ id: 91454 + i, trackingNumber: `SYNTHETIC-PG-PARCEL-${i}`, productName: "Synthetic", userId: 9100, warehouseId: 1, shipmentId: 9667, status: "SHIPPED" })));
     await db.insert(payments).values({ id: 9182, merchantTradeNo: "SYNTHETIC-PAID-STATUS", userId: 9100, relatedType: "shipment", relatedId: 9667, amount: "38450.00", paymentMethod: "transfer", status: "paid", paymentDate: at });
   });
-  afterAll(async () => { io.db = null; if (pool) { try { if (created) await pool.query(`DROP SCHEMA "${SCHEMA}" CASCADE`); } finally { await pool.end(); } } });
+  afterEach(async () => { if (cashNone05.cash) expect(Object.values(await cashNoneFixture05Rows(pool)).every(rows => rows.length === 0)).toBe(true); });
+  afterAll(async () => { io.db = null; if (pool) { try { await removeCashNoneFixture05(pool, cashNone05); if (created) await pool.query(`DROP SCHEMA "${SCHEMA}" CASCADE`); } finally { await pool.end(); } } });
+  it("exact public cash DDL keeps all seven FKs, checks and immutability; NONE fixture forbids cash writes", async () => {
+    const before = await cashNoneFixture05Rows(pool);
+    expect(Object.values(before).every(rows => rows.length === 0)).toBe(true);
+    const fks = (await pool.query("SELECT n.nspname||'.'||c.relname AS parent,k.confdeltype FROM pg_constraint k JOIN pg_class c ON c.oid=k.confrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE k.conrelid='public.cash_wallet_operations'::regclass AND k.contype='f' ORDER BY k.conname")).rows;
+    expect(fks).toHaveLength(7);
+    expect(fks.every(fk => fk.confdeltype === "r")).toBe(true);
+    expect(fks.map(fk => fk.parent).sort()).toEqual(["public.users", "public.users", "public.wallets", "public.shipments", "public.payments", "public.transactions", "public.cash_wallet_operations"].sort());
+    const checks = (await pool.query("SELECT conname FROM pg_constraint WHERE conrelid='public.cash_wallet_operations'::regclass AND contype='c' ORDER BY conname")).rows;
+    expect(checks.map(row => row.conname)).toEqual(["cash_ops_amount_balance_check", "cash_ops_credit_transfer_check", "cash_ops_json_check", "cash_ops_key_hash_check", "cash_ops_kind_fields_check", "cash_ops_positive_ids_check"]);
+    await expect(pool.query("INSERT INTO public.cash_wallet_operations(id) VALUES ('11111111-1111-4111-8111-111111111111')")).rejects.toThrow("CASH_FIXTURE_NONE_WRITES_FORBIDDEN");
+    await expect(pool.query("TRUNCATE public.cash_wallet_operations")).rejects.toThrow("CASH_OPERATION_IMMUTABLE");
+    await call({ status: "SHIPPED" });
+    expect(await cashNoneFixture05Rows(pool)).toEqual(before);
+  });
   it.each(["CUSTOMS_INSPECTION", "SHIPPED"])("legal %s persists exact one status event and notification, no money/date/source mutation", async status => { const before = await snapshot(); await call({ status }); const after = await snapshot(); expect(after.shipments[0]).toMatchObject({ status, revision: 5, totalCost: 38450, loadingDate: null, containerDate: at, originalFee: null, feeAdjustNote: "original fee note", breakdownJson: frozen }); expect(after.payments).toEqual(before.payments); expect(after.packages).toEqual(before.packages); expect(after.shipment_status_events).toHaveLength(1); expect(after.notifications).toHaveLength(1); });
   it.each(["DELIVERED", "PENDING", "PENDING_PAYMENT", "AWAITING_REVIEW", "OCEAN_EXPRESS", "CANCELLED", "RETURNED", "BOGUS"])("illegal %s changes zero rows", async status => unchanged(() => call({ status }), "SHIPMENT_STATUS_TRANSITION_INVALID"));
   it("same PROCESSING no-op never overwrites containerDate or increments revision", async () => { const before = await snapshot(); await call({ status: "PROCESSING" }); const after = await snapshot(); expect(after.shipments).toEqual(before.shipments); expect(after.payments).toEqual(before.payments); expect(after.shipment_status_events).toEqual([]); });

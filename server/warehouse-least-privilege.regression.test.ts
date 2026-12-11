@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { eq } from 'drizzle-orm';
@@ -28,7 +29,7 @@ import { createSeaSettlementContext, pendingSeaSettlement } from './services/sea
 import { normalizeRateConfig, DEFAULT_RATE_CONFIG } from './services/pricing';
 import { defaultWarehouseConfig } from '../shared/warehouseOperations';
 
-const base = '/home/ubuntu/reports/warehouse-fix-20261127-1452/tests/least-privilege';
+const base = '/home/ubuntu/reports/login-cash-wallet-20261211-1855/tests/legacy-cash-fixture-map-06';
 const tools = '/home/ubuntu/reports/warehouse-fix-20261127-1452/tests/pg17-toolchain/installed';
 let pool: Pool, db: ReturnType<typeof drizzle>, started = false, root: string, socket: string;
 const pg = (cmd: string, args: string[]) => execFileSync(`${tools}/bin/${cmd}`, args, { env: { ...process.env, LD_LIBRARY_PATH: `${tools}/lib` }, encoding: 'utf8' });
@@ -60,11 +61,25 @@ beforeAll(async () => {
   mkdirSync(base, { recursive: true }); root = mkdtempSync(`${base}/pg17-newstaff-`); socket = mkdtempSync('/tmp/warehouse-lp-');
   expect(pg('postgres', ['--version']).trim()).toBe('postgres (PostgreSQL) 17.9');
   pg('initdb', ['-D', `${root}/data`, '-U', 'ubuntu', '-A', 'trust', '--no-locale', '--encoding=UTF8']);
-  pg('pg_ctl', ['-D', `${root}/data`, '-l', `${root}/postgres.log`, '-o', `-k ${socket} -p 55451 -c listen_addresses=''`, '-w', 'start']); started = true;
-  pool = new Pool({ host: socket, port: 55451, user: 'ubuntu', database: 'postgres' }); db = drizzle(pool);
+  pg('pg_ctl', ['-D', `${root}/data`, '-l', `${root}/postgres.log`, '-o', `-k ${socket} -p 55806 -c listen_addresses=''`, '-w', 'start']); started = true;
+  pool = new Pool({ host: socket, port: 55806, user: 'ubuntu', database: 'postgres' }); db = drizzle(pool);
   expect((await pool.query('SHOW listen_addresses')).rows[0].listen_addresses).toBe('');
   for (const table of [s.users, s.shipments, s.packages, s.packageBoxes, s.warehouses, s.payments, s.invoices, s.bankTransfers, s.notifications, s.notificationOutbox, s.shipmentStatusEvents, s.adminRoles, s.adminRoleAssignments, s.activityLogs]) await pool.query(syntheticTable(table));
   await pool.query(`ALTER TABLE public.users ALTER COLUMN "createdAt" SET DEFAULT now(), ALTER COLUMN "updatedAt" SET DEFAULT now()`);
+  // These two previously-unused FK targets use the complete real migration schema,
+  // not syntheticTable's nullable approximation. All five cash parent tables exist.
+  const initialSchema = readFileSync(new URL('../drizzle/0000_polite_captain_stacy.sql', import.meta.url), 'utf8');
+  for (const name of ['wallets', 'transactions']) {
+    const ddl = initialSchema.match(new RegExp(`CREATE TABLE "${name}" \\([\\s\\S]*?\\n\\);`))?.[0];
+    if (!ddl) throw new Error(`MISSING_REAL_SYNTHETIC_SCHEMA:${name}`);
+    await pool.query(ddl.replace(`CREATE TABLE "${name}"`, `CREATE TABLE public."${name}"`));
+  }
+  for (const ddl of initialSchema.matchAll(/CREATE INDEX "transactions_[^"]+" ON "transactions"[^;]+;/g)) await pool.query(ddl[0].replace(' ON "transactions"', ' ON public."transactions"'));
+  const cashDDL = readFileSync('/home/ubuntu/reports/login-cash-wallet-20261211-1855/drafts/cash-wallet-public-qualified-20261211.sql', 'utf8');
+  expect(createHash('sha256').update(cashDDL).digest('hex')).toBe('66179cfed976db454ec045e7166edc03f83a422d81b2cb5e726922eea251d2d2');
+  await pool.query(cashDDL); // Exact reviewed DDL, ONLY this freshly initdb'd socket cluster.
+  expect((await pool.query("SELECT count(*)::integer AS count FROM pg_constraint WHERE conrelid='public.cash_wallet_operations'::regclass AND contype='f'")).rows[0].count).toBe(7);
+  expect((await pool.query("SELECT count(*)::integer AS count FROM pg_trigger WHERE tgrelid='public.cash_wallet_operations'::regclass AND NOT tgisinternal")).rows[0].count).toBe(2);
   await pool.query(readFileSync(new URL('./drafts/warehouse-operations-minimal.sql', import.meta.url), 'utf8'));
   h.getDb.mockImplementation(async () => db); h.transaction.mockImplementation(async fn => db.transaction(fn));
   h.package.mockImplementation(async id => (await db.select().from(s.packages).where(eq(s.packages.id, id)))[0]);
@@ -78,7 +93,21 @@ beforeAll(async () => {
 }, 30000);
 afterAll(async () => { if (pool) await pool.end(); if (started) { pg('pg_ctl', ['-D', `${root}/data`, '-m', 'fast', '-w', 'stop']); started = false; console.log('LEAST_PRIVILEGE_PG17_STOPPED'); } });
 beforeEach(async () => {
-  await pool.query('TRUNCATE warehouse_operations,users,shipments,packages,package_boxes,warehouses,payments,invoices,bank_transfers,notifications,notification_outbox,shipment_status_events,admin_roles,admin_role_assignments,activity_logs RESTART IDENTITY CASCADE');
+  // NONE fixtures must remain genuinely empty. Never disable the cash immutable
+  // triggers: TRUNCATE ... CASCADE would attempt to truncate the protected ledger.
+  expect((await pool.query('SELECT * FROM public.cash_wallet_operations')).rowCount).toBe(0);
+  await pool.query('BEGIN');
+  try {
+    // Preserve the original warehouse-only TRUNCATE reset; its existing DELETE
+    // guard is append-only. No CASCADE, and no cash-table TRUNCATE or bypass.
+    await pool.query('TRUNCATE public.warehouse_operations');
+    for (const name of ['activity_logs', 'admin_role_assignments', 'admin_roles', 'shipment_status_events', 'notification_outbox', 'notifications', 'bank_transfers', 'invoices', 'payments', 'package_boxes', 'packages', 'shipments', 'warehouses', 'transactions', 'wallets', 'users']) await pool.query(`DELETE FROM public."${name}"`);
+    for (const table of [s.users, s.shipments, s.packages, s.packageBoxes, s.warehouses, s.payments, s.invoices, s.bankTransfers, s.notifications, s.notificationOutbox, s.shipmentStatusEvents, s.adminRoles, s.adminRoleAssignments, s.activityLogs, s.wallets, s.transactions]) {
+      const c = getTableConfig(table);
+      for (const col of c.columns.filter(col => col.getSQLType() === 'serial')) await pool.query('SELECT setval(pg_get_serial_sequence($1, $2), 1, false)', [`public.${c.name}`, col.name]);
+    }
+    await pool.query('COMMIT');
+  } catch (error) { await pool.query('ROLLBACK'); throw error; }
   await pool.query(`INSERT INTO users(id,role,"isActive","memberNo",permissions) VALUES(10,'user',true,'RP6000010','[]'),(30,'admin',true,'RP6000030','[]'),(20,'user',true,'RP6000020','["shipments","warehouse_scope:2"]');
     INSERT INTO warehouses(id,code,name,recipient,phone,address,"postalCode","isActive") VALUES(2,'LOCAL','合成原倉','合成','0000','local only','000',true),(3,'OTHER','合成別倉','合成','0000','local only','000',true);
     INSERT INTO shipments(id,"userId","warehouseId","shipmentNo",status,revision,"packageCount","pointsUsed","pointsDiscount") VALUES(100,10,2,'LH20261127001','PENDING_PAYMENT',1,2,0,0);
@@ -88,6 +117,11 @@ beforeEach(async () => {
   const context = createSeaSettlementContext(packages, rates, 0, 1)!;
   await pool.query('UPDATE shipments SET "breakdownJson"=$1 WHERE id=100', [JSON.stringify(pendingSeaSettlement(context).breakdown)]);
   await pool.query(readFileSync(new URL('./drafts/warehouse-operations-initial-config.sql', import.meta.url), 'utf8'));
+});
+afterEach(async () => {
+  expect((await pool.query('SELECT * FROM public.cash_wallet_operations')).rowCount).toBe(0);
+  expect((await pool.query('SELECT * FROM public.wallets')).rowCount).toBe(0);
+  expect((await pool.query('SELECT * FROM public.transactions')).rowCount).toBe(0);
 });
 
 describe('newstaffprobe real local PG17 minimum warehouse grants with unchanged real routers', () => {

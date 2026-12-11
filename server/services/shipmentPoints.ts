@@ -33,6 +33,8 @@ async function eligible(tx: ShipmentTx, row: Shipment) {
   const sea = isV398SeaExpressSnapshot(row.breakdownJson) ? await lockSeaExpressFinancialContext(tx, row.id, { role: "MEMBER", id: row.userId }) : null;
   const rows = await readProofFinancialRows(tx, row, true);
   const history = await tx.select().from(paymentProofEvents).where(eq(paymentProofEvents.shipmentId, row.id)).orderBy(asc(paymentProofEvents.id)).for("update");
+  const { readShipmentCashFundingTx } = await import("./cashWalletFunding");
+  if ((await readShipmentCashFundingTx(tx,row,rows.payments)).kind !== "NONE") reject("已使用現金抵用，不能再變更本單積分折抵", "PRECONDITION_FAILED");
   // Selection is deliberately before ANY proof/transfer or external intent. Nothing is repaired.
   if (!shipmentProofEligibility(row, rows, history, "SUBMITTED", Boolean(sea)).allowed || row.paymentProof || row.paymentProofUploadedAt || history.length || rows.transfers.length || rows.intents.length || rows.payments.length !== 1 || exactPoints(row.paymentSurcharge ?? "0") !== "0.00") reject("POINTS_FINANCIAL_GUARD", "PRECONDITION_FAILED");
   if (!sea) {

@@ -10,7 +10,8 @@ import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { adminProcedure, router } from "../../_core/trpc";
 import bcrypt from "bcryptjs";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+import { assertMembersHaveNoCashForMergeTx, LEGACY_CASH_DISABLED_MESSAGE } from "../../services/legacyCashIsolation";
 import { sendEmail, buildAdminResetPasswordHtml } from "../../services/email";
 import crypto from "node:crypto";
 import { warehouseAccountInput, provisionWarehouseAccount, requireAccountManager } from "../../services/warehouseAccountProvisioning";
@@ -22,11 +23,6 @@ import {
   getDb,
   generateMemberNo,
   getOrCreateWallet,
-  atomicAddBalance,
-  atomicDeductBalance,
-  atomicAddPoints,
-  createTransaction,
-  createNotification,
   createActivityLog,
   getUserByMemberNo,
   searchUserByKeyword,
@@ -42,6 +38,7 @@ import {
   furnitureOrders as furnitureOrdersSchema,
   wallets,
   transactions as transactionsSchema,
+  activityLogs,
 } from "../../../drizzle/schema";
 
 export const usersRouter = router({
@@ -115,46 +112,8 @@ export const usersRouter = router({
         note: z.string().min(1, "請填寫調整原因"),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      const { userId, amount, note } = input;
-      const user = await getUserById(userId);
-      if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
-      const wallet = await getOrCreateWallet(userId);
-      const absAmount = Math.abs(amount).toFixed(2);
-      let updatedWallet;
-      if (amount > 0) {
-        updatedWallet = await atomicAddBalance(wallet.id, absAmount);
-      } else {
-        updatedWallet = await atomicDeductBalance(wallet.id, absAmount);
-        if (!updatedWallet)
-          throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法扣款" });
-      }
-      const balanceBefore = wallet.balance;
-      const balanceAfter = updatedWallet!.balance;
-      await createTransaction({
-        walletId: wallet.id,
-        type: "ADMIN_ADJUST",
-        amount: amount.toFixed(2),
-        status: "COMPLETED",
-        description: `管理員調整：${note}`,
-        balanceBefore: String(balanceBefore),
-        balanceAfter: String(balanceAfter),
-      });
-      await createNotification({
-        userId,
-        title: amount > 0 ? "錢包餘額增加" : "錢包餘額調整",
-        message: `管理員已調整您的錢包餘額 ${amount > 0 ? "+" : ""}NT$${amount.toLocaleString()}。原因：${note}`,
-        type: "wallet",
-        link: "/dashboard/wallet",
-      });
-      await createActivityLog({
-        action: "ADJUST_WALLET",
-        targetId: String(userId),
-        details: JSON.stringify({ amount, note, balanceBefore, balanceAfter }),
-        userId: ctx.user.id,
-        userEmail: ctx.user.email ?? "",
-      });
-      return { success: true, newBalance: balanceAfter };
+    .mutation(() => {
+      throw new TRPCError({ code: "FORBIDDEN", message: LEGACY_CASH_DISABLED_MESSAGE });
     }),
 
   delete: adminProcedure
@@ -289,56 +248,58 @@ export const usersRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
+      await db.transaction(async tx => {
+        // Cash owner/ledger may never be migrated by the historical merge.
+        // This guard and every following write share the original cash mutexes.
+        await assertMembersHaveNoCashForMergeTx(tx, [input.sourceId, input.targetId]);
       // 1. Transfer packages
-      await db
+      await tx
         .update(packagesSchema)
         .set({ userId: input.targetId, updatedAt: new Date() })
         .where(eq(packagesSchema.userId, input.sourceId));
       // 2. Transfer shipments
-      await db
+      await tx
         .update(shipmentsSchema)
         .set({ userId: input.targetId, updatedAt: new Date() })
         .where(eq(shipmentsSchema.userId, input.sourceId));
       // 3. Transfer recipients
-      await db
+      await tx
         .update(recipients)
         .set({ userId: input.targetId })
         .where(eq(recipients.userId, input.sourceId));
       // 4. Transfer notifications
-      await db
+      await tx
         .update(notificationsSchema)
         .set({ userId: input.targetId })
         .where(eq(notificationsSchema.userId, input.sourceId));
       // 5. Preserve activity logs under their original actor/owner.
       // Historical audit records must never be rewritten to the target account.
       // 6. Transfer furnitureOrders
-      await db
+      await tx
         .update(furnitureOrdersSchema)
         .set({ userId: input.targetId })
         .where(eq(furnitureOrdersSchema.userId, input.sourceId));
       // 7. Merge wallets
-      const sourceWallets = await db
+      const sourceWallets = await tx
         .select()
         .from(wallets)
         .where(eq(wallets.userId, input.sourceId))
         .limit(1);
-      const targetWallet = await getOrCreateWallet(input.targetId);
+      const targetWallet = await getOrCreateWallet(input.targetId, tx);
       if (sourceWallets.length > 0 && sourceWallets[0]) {
         const srcWallet = sourceWallets[0];
-        await db
+        await tx
           .update(transactionsSchema)
           .set({ walletId: targetWallet.id })
           .where(eq(transactionsSchema.walletId, srcWallet.id));
-        const srcBalance = parseFloat(srcWallet.balance ?? "0");
         const srcPoints = parseFloat(srcWallet.points ?? "0");
-        if (srcBalance > 0) await atomicAddBalance(targetWallet.id, srcBalance.toFixed(2));
-        if (srcPoints > 0) await atomicAddPoints(targetWallet.id, srcPoints.toFixed(2));
-        await db.delete(wallets).where(eq(wallets.id, srcWallet.id));
+        if (srcPoints > 0) await tx.update(wallets).set({ points: sql`${wallets.points} + ${srcPoints.toFixed(2)}`, updatedAt: new Date() }).where(eq(wallets.id, targetWallet.id));
+        await tx.delete(wallets).where(eq(wallets.id, srcWallet.id));
       }
       // 8. Delete source user
-      await db.delete(users).where(eq(users.id, input.sourceId));
+      await tx.delete(users).where(eq(users.id, input.sourceId));
 
-      await createActivityLog({
+      await tx.insert(activityLogs).values({
         action: "MERGE_ACCOUNTS",
         targetId: String(input.targetId),
         details: JSON.stringify({
@@ -353,6 +314,7 @@ export const usersRouter = router({
         }),
         userId: ctx.user.id,
         userEmail: ctx.user.email ?? "",
+      });
       });
       return {
         success: true,

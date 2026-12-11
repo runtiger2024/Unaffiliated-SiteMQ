@@ -21,6 +21,10 @@ import * as publicReasons from "../shared/shipmentCustomerGuidance";
 import * as additionalServiceDisplay from "../shared/additionalServiceDisplay";
 import * as freshnessInput from "../shared/shipmentFreshness";
 import { shipmentBusinessError, shipmentDateInput } from "../shared/shipmentStatusEdit";
+import * as cashSchema from "../drizzle/cashWalletSchema";
+import * as cashMath from "./services/cashWalletMath";
+import * as proofEligibility from "./services/v414ProofEligibility";
+import * as proofHistory from "./services/paymentProofHistory";
 
 const root = resolve(import.meta.dirname, "..");
 /** Execute complete current route source, not a copied handler or regex.
@@ -41,6 +45,68 @@ function load(relative: string, imports: Record<string, unknown>) {
   return module.exports;
 }
 
+/** Legacy cases have no cash APPLY/RELEASE or cash events. Model only those
+ * empty tables; real funding/integration code decides NONE, never a fake paid
+ * qualification. All writes, raw SQL and unmodeled imports fail explicitly. */
+function cashNoneFixture(shipmentId: number) {
+  const reads: Array<{ table: string; sql: string; params: unknown[] }> = [];
+  const denied: string[] = [];
+  const deny = (operation: string): never => {
+    denied.push(operation);
+    throw Error(`CASH_FIXTURE_SIDE_EFFECT_FORBIDDEN:${operation}`);
+  };
+  const emptyTables = new Map<unknown, string>([
+    [schema.payments, "payments"],
+    [cashSchema.cashWalletOperations, "cash_wallet_operations"],
+    [schema.shipmentStatusEvents, "shipment_status_events"],
+  ]);
+  const tx = {
+    select: vi.fn(() => {
+      let table: unknown;
+      let scoped = false;
+      const query = {
+        from: (target: unknown) => {
+          if (!emptyTables.has(target)) deny("unmodeled_table");
+          table = target;
+          return query;
+        },
+        where: (condition: orm.SQL) => {
+          const q = new PgDialect().sqlToQuery(orm.sql`SELECT * FROM ${table as orm.SQLWrapper} WHERE ${condition}`);
+          const expected = table === schema.payments ? ["shipment", shipmentId] : table === cashSchema.cashWalletOperations ? [shipmentId, "SHIPMENT_APPLY", "SHIPMENT_RELEASE"] : [shipmentId];
+          if (!emptyTables.has(table) || JSON.stringify(q.params) !== JSON.stringify(expected)) deny("unmodeled_scope");
+          scoped = true;
+          reads.push({ table: emptyTables.get(table)!, ...q });
+          return query;
+        },
+        orderBy: (..._columns: unknown[]) => query,
+        for: (lock: string) => {
+          if (lock !== "update" && lock !== "share") deny("unmodeled_lock");
+          return query;
+        },
+        then: (fulfilled: (rows: never[]) => unknown, rejected?: (error: unknown) => unknown) => {
+          if (!scoped) deny("unscoped_read");
+          return Promise.resolve([] as never[]).then(fulfilled, rejected);
+        },
+      };
+      return query;
+    }),
+    insert: vi.fn(() => deny("insert")), update: vi.fn(() => deny("update")),
+    delete: vi.fn(() => deny("delete")), execute: vi.fn(() => deny("execute")),
+    transaction: vi.fn(() => deny("transaction")),
+  };
+  const funding = load("server/services/cashWalletFunding.ts", {
+    "drizzle-orm": orm, "../../drizzle/schema": schema,
+    "../../drizzle/cashWalletSchema": cashSchema,
+    "./v414ProofEligibility": proofEligibility, "./cashWalletMath": cashMath,
+  });
+  const integration = load("server/services/cashFundingIntegration.ts", {
+    "@trpc/server": { TRPCError }, "drizzle-orm": orm,
+    "../../drizzle/schema": schema, "./paymentProofHistory": proofHistory,
+    "./cashWalletFunding": funding,
+  });
+  return { tx, reads, denied, funding, integration };
+}
+
 function fixture(value?: unknown) {
   if (arguments.length === 0) value = { enableReferral: true, referrerPoints: "10.99", refereePoints: "10.99", pointsPerShipment: "10.99" };
   const state = {
@@ -51,6 +117,7 @@ function fixture(value?: unknown) {
     balances: new Map([[107, "3.25"], [109, "8.99"]]),
     writes: [] as Array<{ kind: string; args: any[] }>,
   };
+  const cash = cashNoneFixture(state.shipment.id);
   const write = (kind: string) => vi.fn(async (...args: any[]) => { state.writes.push({ kind, args }); return 1; });
   const chain = { from: () => chain, where: () => chain, limit: async () => [state.lookupSelf ? state.user : state.referrer] };
   const policyQueries: Array<{ sql: string; params: unknown[] }> = [];
@@ -95,6 +162,7 @@ function fixture(value?: unknown) {
     "./shipmentCompletion": {}, "../../shared/shipmentCustomerGuidance": publicReasons,
     "../../shared/shipmentFreshness": freshnessInput,
     "./shipmentPointsMath": pointsMath,
+    "./cashWalletFunding": cash.funding, "./cashWalletMath": cashMath,
   });
   const statusWriter = vi.fn(async (_tx: unknown, _id: number, patch: any) => {
     state.writes.push({ kind: "status", args: [patch] });
@@ -135,6 +203,7 @@ function fixture(value?: unknown) {
   const ctx: any = { user: { id: 7, role: "user", email: "offline@example.test" }, req: { headers: {} }, res: {} };
   return {
     state, db, statusWriter, warehouses, logger, line, invoice, database, policyTx, policyQueries,
+    cash,
     caller: referral.createCaller(ctx), anonymous: referral.createCaller({ ...ctx, user: null }),
     admin: admin.createCaller({ ...ctx, user: { ...ctx.user, id: 88, role: "admin" } }),
     nonAdmin: admin.createCaller(ctx),
@@ -322,5 +391,74 @@ describe("real admin.shipments.updateStatus caller: reward guard never blocks co
     await expect(h.admin.updateStatus({ id: 11, expectedRevision: 0 })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(h.nonAdmin.updateStatus({ id: 11, status: "DELIVERED" })).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(h.state.writes).toEqual([]);
+  });
+});
+
+describe("cash NONE fixture: real read authority and explicit side-effect denial", () => {
+  it("real funding reader derives NONE only from scoped empty cash operation/event tables", async () => {
+    const h = fixture();
+    await expect(h.cash.funding.readShipmentCashFundingTx(h.cash.tx, h.state.shipment, [])).resolves.toEqual({ kind: "NONE", feeCents: "10000", transferCents: "10000" });
+    expect(h.cash.reads.map(row => row.table)).toEqual(["cash_wallet_operations", "shipment_status_events"]);
+    expect(h.cash.reads[0].params).toEqual([11, "SHIPMENT_APPLY", "SHIPMENT_RELEASE"]);
+    expect(h.cash.reads[1].params).toEqual([11]);
+    expect(h.cash.reads.every(row => row.sql.startsWith("SELECT * FROM "))).toBe(true);
+    expect(h.cash.denied).toEqual([]);
+    expect(h.state.writes).toEqual([]);
+  });
+  it("real cash integration preserves NONE without manufacturing original paid qualification", async () => {
+    const h = fixture();
+    await expect(h.cash.integration.assertOriginalCashPaidTx(h.cash.tx, h.state.shipment)).resolves.toEqual({ kind: "NONE", feeCents: "10000", transferCents: "10000" });
+    expect(h.cash.reads.map(row => row.table)).toEqual(["payments", "cash_wallet_operations", "shipment_status_events"]);
+    expect(h.cash.reads[0].params).toEqual(["shipment", 11]);
+    expect(h.cash.denied).toEqual([]);
+    expect(h.financial()).toEqual([]);
+    expect(h.db.getOrCreateWallet).not.toHaveBeenCalled();
+  });
+  it("original caller rewards and committed delivery remain unchanged with the real cash boundary", async () => {
+    const h = fixture();
+    await expect(h.caller.useCode({ code: "RP009" })).resolves.toMatchObject({ success: true, pointsEarned: 0 });
+    h.state.user.referrerId = 9;
+    await expect(h.admin.updateStatus({ id: 11, status: "DELIVERED", expectedRevision: 3 })).resolves.toEqual({ success: true });
+    expect(h.state.writes.map(row => row.kind)).toEqual(["profile", "status", "activity"]);
+    expect(h.financial()).toEqual([]);
+    expect(h.cash.denied).toEqual([]);
+    expect(h.line).not.toHaveBeenCalled();
+    expect(h.invoice).not.toHaveBeenCalled();
+  });
+  it.each(["insert", "update", "delete", "execute", "transaction"] as const)("rejects synthetic cash transaction %s rather than silently accepting a side effect", operation => {
+    const cash = cashNoneFixture(11);
+    expect(() => cash.tx[operation]()).toThrow(`CASH_FIXTURE_SIDE_EFFECT_FORBIDDEN:${operation}`);
+    expect(cash.denied).toEqual([operation]);
+    expect(cash.reads).toEqual([]);
+  });
+  it("rejects every table outside the narrowly modeled NONE read tables", () => {
+    const cash = cashNoneFixture(11);
+    expect(() => cash.tx.select().from(schema.wallets)).toThrow("CASH_FIXTURE_SIDE_EFFECT_FORBIDDEN:unmodeled_table");
+    expect(cash.denied).toEqual(["unmodeled_table"]);
+    expect(cash.reads).toEqual([]);
+  });
+  it("rejects a mismatched shipment read scope instead of returning empty evidence", () => {
+    const cash = cashNoneFixture(11);
+    expect(() => cash.tx.select().from(schema.shipmentStatusEvents).where(orm.eq(schema.shipmentStatusEvents.shipmentId, 12))).toThrow("CASH_FIXTURE_SIDE_EFFECT_FORBIDDEN:unmodeled_scope");
+    expect(cash.denied).toEqual(["unmodeled_scope"]);
+    expect(cash.reads).toEqual([]);
+  });
+  it("rejects an unscoped empty-table read", async () => {
+    const cash = cashNoneFixture(11);
+    await expect(Promise.resolve(cash.tx.select().from(schema.payments))).rejects.toThrow("CASH_FIXTURE_SIDE_EFFECT_FORBIDDEN:unscoped_read");
+    expect(cash.denied).toEqual(["unscoped_read"]);
+    expect(cash.reads).toEqual([]);
+  });
+  it("rejects an unmodeled lock instead of broadening cash transaction access", () => {
+    const cash = cashNoneFixture(11);
+    expect(() => cash.tx.select().from(schema.payments).for("exclusive")).toThrow("CASH_FIXTURE_SIDE_EFFECT_FORBIDDEN:unmodeled_lock");
+    expect(cash.denied).toEqual(["unmodeled_lock"]);
+    expect(cash.reads).toEqual([]);
+  });
+  it("real integration cannot dynamically import the application DB even for a legacy receipt path", async () => {
+    const cash = cashNoneFixture(11);
+    await expect(cash.integration.assertLegacyCashReceiptUploadAllowed({ relatedType: "shipment", relatedId: 11 }, {}, 7)).rejects.toThrow("UNMODELED_IMPORT_FORBIDDEN:../db");
+    expect(cash.reads).toEqual([]);
+    expect(cash.denied).toEqual([]);
   });
 });

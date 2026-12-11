@@ -36,6 +36,7 @@ import { readShipmentFreshness } from "../services/shipmentFreshness";
 import { customerShipmentEvent, shipmentCustomerGuidance } from "../../shared/shipmentCustomerGuidance";
 import { paymentProofReceipt } from "../services/paymentProofReceipt";
 import { publicShipmentRow } from "../services/publicShipmentProjection";
+import { readCashFundingProjection } from "../services/cashFundingProjection";
 import { v402CentralAddressFields, resolveV402CentralDelivery, readV402CentralDeliveryOptions } from "../services/v402CentralDelivery";
 import { shipmentCreateRequestHash, readShipmentCreateReplay, lockShipmentCreateReplay, shipmentCreateReplayResult } from "../services/v402ShipmentCreateReceipt";
 
@@ -358,9 +359,11 @@ export const shipmentsRouter = router({
       const safeEvents = statusEvents.map(customerShipmentEvent);
       const publicShipment = publicShipmentRow(fresh.data[0]);
       const [additionalServiceDisplay] = await readShipmentAdditionalServiceDisplays([shipment.additionalServices]);
+      const cashFunding = await readCashFundingProjection(await database(),shipment.id,ctx.user.id);
       return {
         ...publicShipment,
         additionalServiceDisplay,
+        cashFunding,
         feeDocument: publicShipment.customerFeeDocument,
         proofReview, packages:packages.map(p => { const { note, warehouseRemark, exceptionNote, claimProof, adminNote, sourceOrderId, sourceOrderItemId, ...safe } = p as any; return {...safe,sourceOrderId:null,sourceOrderItemId:null}; }),
         shipmentBoxes:shipmentBoxes.map(box=>({...box,remark:null})),ecpayInfo,sinopacInfo,statusEvents:safeEvents,completion:{...completion,completedBy:null,completedByRole:null},

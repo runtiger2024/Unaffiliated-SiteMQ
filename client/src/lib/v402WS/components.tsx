@@ -61,8 +61,8 @@ export function ProofReviewView({ review }: { review: PaymentProofReview }) {
     {review.history.length ? (<ol className="space-y-3">{review.history.filter(event => eventLabels[event.eventType]).map(event => (<li key={event.id}><p>{eventLabels[event.eventType]}：{formatShipmentInstant(event.originalSubmittedAt ?? event.createdAt) ?? "時間未提供"}</p>{event.reasonCode && event.customerReason && (<p>{event.customerReason}</p>)}{event.proofUrl && /^https:\/\//.test(event.proofUrl) && (<PackagePhoto candidates={[{ uri: event.proofUrl, kind: "product", caption: "付款憑證原件" ,},]} className="max-w-xs" />)}</li>))}</ol> ): (<p>較早憑證紀錄未提供。</p>)}
   </section>);
 }
-export function ShipmentProofPanel(props: { id: number; revision: number; paymentMethod: string | null; packingPending: boolean ;}) { const session = useWSSession(); return <ScopedProofPanel key={`${session.epoch}:${props.id}`} {...props} />; }
-export function ScopedProofPanel({ id, revision, paymentMethod, packingPending ,}: { id: number; revision: number; paymentMethod: string | null; packingPending: boolean ;}) {
+export function ShipmentProofPanel(props: { id: number; revision: number; paymentMethod: string | null; packingPending: boolean; blocked?:boolean; onLock?:(locked:boolean)=>void ;}) { const session = useWSSession(); return <ScopedProofPanel key={`${session.epoch}:${props.id}`} {...props} />; }
+export function ScopedProofPanel({ id, revision, paymentMethod, packingPending,blocked=false,onLock ,}: { id: number; revision: number; paymentMethod: string | null; packingPending: boolean; blocked?:boolean; onLock?:(locked:boolean)=>void ;}) {
   const utils = trpc.useUtils(); const session = useWSSession();
   const progress = useWSRead(`shipment-proof:${id}`, () => utils.shipments.paymentProgress.fetch({ id }), true, value => value.asOf);
   const latest = useWSRead(`shipment-proof-conditions:${id}`, () => utils.shipments.getById.fetch({ id }), true, value => value.dataReadAt);
@@ -71,6 +71,8 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending ,
   const restored = useRef<ReturnType<typeof restoreProofAttempt> | null>(null);
   const [state, setState] = useState<|"not_sent" | "submitting" | "succeeded" | "rejected" | "unknown" | "checking">("not_sent");
   const [file, setFile] = useState<File | null>(null); const [error, setError] = useState("");
+  const lockCallback=useRef(onLock);lockCallback.current=onLock;
+  useEffect(()=>{lockCallback.current?.(["submitting","unknown","checking"].includes(state));},[state]);
   useEffect(() => {
     alive.current = true;
     try {
@@ -85,13 +87,13 @@ export function ScopedProofPanel({ id, revision, paymentMethod, packingPending ,
   }, [id, session.epoch]);
   const identity = useRef(`${session.accountId}:${session.epoch}:${id}`); identity.current = `${session.accountId}:${session.epoch}:${id}`;
   const current = () => alive.current && identity.current === `${session.accountId}:${session.epoch}:${id}` && isCurrentWebSession(session);
-  const conditions: ProofConditions = { id, expectedRevision: latest.value?.revision ?? revision, expectedProofEventId: progress.value?.proofEventId ?? null, canSubmitProof: latest.value?.proofReview?.canSubmitProof === true && progress.value?.canSubmitProof === true && latest.value.proofReview.proofEventId === progress.value.proofEventId, paymentMethod, packingPending ,};
+  const conditions: ProofConditions = { id, expectedRevision: latest.value?.revision ?? revision, expectedProofEventId: progress.value?.proofEventId ?? null, canSubmitProof: !blocked && latest.value?.proofReview?.canSubmitProof === true && progress.value?.canSubmitProof === true && latest.value.proofReview.proofEventId === progress.value.proofEventId, paymentMethod, packingPending ,};
   const submit = async () => {
-    if (!current() || lock.current || state !== "not_sent" || !file) return;
+    if (blocked || !current() || lock.current || state !== "not_sent" || !file) return;
     if (!["image/jpeg", "image/png", "image/heic"].includes(file.type) || file.size > 5 * 1024 * 1024) { setError("請使用5MB以內的JPEG、PNG或HEIC圖片。"); return; }
     try { attempt.current = createProofAttempt(conditions, newWSKey(), session, current); } catch { setError("請重新讀取本單付款資格後再試。"); return; }
     if (!attempt.current.prepare()) { setError("無法保存原送出查詢紀錄，照片與憑證尚未送出。"); return; }
-    lock.current = true; setState("submitting"); setError("");
+    lock.current = true; lockCallback.current?.(true); setState("submitting"); setError("");
     try {
       const body = new FormData(); body.append("file", file);
       const response = await fetch("/api/upload", { method: "POST", body, credentials: "include" ,}); const uploaded = await response.json();

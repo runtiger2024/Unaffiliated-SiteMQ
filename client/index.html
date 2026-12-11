@@ -132,10 +132,22 @@
       })();
     </script>
     <script type="module" src="/src/main.tsx" onerror="window.__recoverRunPiggyModule && window.__recoverRunPiggyModule()"></script>
-    <script
-      defer
-      src="%VITE_ANALYTICS_ENDPOINT%/umami"
-      data-website-id="%VITE_ANALYTICS_WEBSITE_ID%"></script>
+    <script>
+      (function () {
+        var endpoint = "%VITE_ANALYTICS_ENDPOINT%";
+        var websiteId = "%VITE_ANALYTICS_WEBSITE_ID%";
+        if (!endpoint || !websiteId || endpoint.indexOf("%VITE_") !== -1 || websiteId.indexOf("%VITE_") !== -1) return;
+        try {
+          var url = new URL(endpoint.replace(/\/+$/, "") + "/umami", window.location.origin);
+          if (url.protocol !== "https:" && url.origin !== window.location.origin) return;
+          var script = document.createElement("script");
+          script.defer = true;
+          script.src = url.href;
+          script.setAttribute("data-website-id", websiteId);
+          document.head.appendChild(script);
+        } catch (_error) { /* analytics is optional */ }
+      })();
+    </script>
     <!-- Service Worker Registration -->
     <script>
       if ('serviceWorker' in navigator) {

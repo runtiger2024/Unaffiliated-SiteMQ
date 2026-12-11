@@ -127,7 +127,7 @@ const ALL_MENU_ITEMS = [
   { icon: ShoppingBag, label: "採購商城", path: "/mall", requiresWallet: false, badgeKey: null },
   { icon: ShoppingCart, label: "購物車", path: "/mall/cart", requiresWallet: false, badgeKey: null },
   { icon: Package, label: "商城訂單", path: "/mall/orders", requiresWallet: false, badgeKey: null },
-  { icon: Wallet, label: "錢包", path: "/dashboard/wallet", requiresWallet: true, badgeKey: null },
+  { icon: Wallet, label: "現金錢包", path: "/dashboard/wallet", requiresWallet: true, badgeKey: null },
   { icon: Gift, label: "邀請有禮", path: "/dashboard/invite-campaign", requiresWallet: false, badgeKey: null },
   { icon: Users, label: "收件人", path: "/dashboard/recipients", requiresWallet: false, badgeKey: null },
   { icon: Sofa, label: "傢俱代購", path: "/dashboard/furniture", requiresWallet: false, badgeKey: null },
@@ -196,9 +196,10 @@ function UserDashboardContent({
   const isMobile = useIsMobile();
 
   // 與 iOS／Android 共用同一份最小化功能旗標，避免各端自行解析完整營運設定。
-  const { data: clientFeatures, isError: featureError } = trpc.public.clientFeatures.useQuery();
+  const { data: clientFeatures, isLoading: clientFeaturesLoading, isError: featureError } = trpc.public.clientFeatures.useQuery();
   const walletEnabled = clientFeatures?.walletEnabled === true;
   const furnitureEnabled = clientFeatures?.furnitureEnabled !== false;
+  const featureRoutePending = (location.startsWith("/dashboard/wallet") || location.startsWith("/dashboard/furniture")) && (clientFeaturesLoading || (!clientFeatures && !featureError));
 
   // 紅點提醒計數（每 60 秒刷新一次）
   const { data: badgeCounts } = trpc.notifications.badgeCounts.useQuery(undefined, {
@@ -228,9 +229,12 @@ function UserDashboardContent({
   const activeMenuItem = menuItems.find((item) => item.path === location);
 
   useEffect(() => {
+    // An unread feature flag is not a confirmed disabled route. A failed read
+    // retains the existing fail-closed wallet redirect after loading finishes.
+    if (clientFeaturesLoading || (!clientFeatures && !featureError)) return;
     const disabledRoute = (!walletEnabled && location.startsWith("/dashboard/wallet")) || (!furnitureEnabled && location.startsWith("/dashboard/furniture"));
     if (disabledRoute) setLocation("/dashboard");
-  }, [furnitureEnabled, location, setLocation, walletEnabled]);
+  }, [clientFeatures, clientFeaturesLoading, featureError, furnitureEnabled, location, setLocation, walletEnabled]);
 
   useEffect(() => {
     if (isCollapsed) setIsResizing(false);
@@ -418,7 +422,7 @@ function UserDashboardContent({
             <LanguageSwitcher variant="compact" />
           </div>
         )}
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+        <main className="flex-1 p-4 md:p-6">{featureRoutePending ? <p role="status">正在讀取功能設定…</p> : children}</main>
       </SidebarInset>
     </>
   );

@@ -1,6 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq, getTableName, SQL } from "drizzle-orm";
+import { pgTable, PgDialect } from "drizzle-orm/pg-core";
+import { cashWalletOperations } from "../drizzle/cashWalletSchema";
+import { shipmentStatusEvents } from "../drizzle/schema";
+import { readShipmentCashFundingTx } from "./services/cashWallet";
 import { proofPayloadHash } from "./services/paymentProofHistory";
 import { hasOriginalReviewedShipmentPayment } from "./services/shipmentDeparturePayment";
 import { hasFullManualShipmentPayment, hasFullOriginalShipmentPayment } from "./services/shipmentCompletion";
@@ -36,10 +39,12 @@ class MemoryTx {
     users: [{ id: 9100, lineUserId: null }, { id: 9090, role: "admin", isActive: true, permissions: [] }],
     admin_roles: [], admin_role_assignments: [], shipment_boxes: [],
     shipment_status_events: [], notifications: [], notification_outbox: [], activity_logs: [], invoices: [], bank_transfers: [], payment_proof_events: [],
+    // Genuine empty cash read fixture: NONE comes from the real funding reader, never a callback stub.
+    cash_wallet_operations: [],
   };
   picking: Row | null = null; rawQueries: string[] = []; taskQueryFailure = false;
   writes: string[] = []; locks: string[] = []; active = false; failTable = "";
-  table(t: any) { const name = getTableName(t); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSCRIPTED_TABLE:${name}`); return name; }
+  table(t: any) { const name = getTableName(t); if (name === "cash_wallet_operations" && t !== cashWalletOperations) throw new Error(`UNSCRIPTED_TABLE:${name}`); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSCRIPTED_TABLE:${name}`); return name; }
   matches(row: Row, condition?: SQL) {
     if (!condition) return true;
     const q = dialect.sqlToQuery(condition);
@@ -54,6 +59,7 @@ class MemoryTx {
     return q;
   }
   mutation(name: string, run: () => Row[]) {
+    if (name === "cash_wallet_operations") throw new Error("READ_ONLY_CASH_TABLE");
     let result: Row[] | undefined;
     const execute = () => { if (!this.active) throw new Error("WRITE_OUTSIDE_TRANSACTION"); if (result) return structuredClone(result); if (this.failTable === name) throw new Error("SYNTHETIC_LATE_FAILURE"); this.writes.push(name); result = run(); return structuredClone(result); };
     return { returning: () => Promise.resolve().then(execute), then: (resolve: any, reject: any) => Promise.resolve().then(execute).then(resolve, reject) };
@@ -186,5 +192,47 @@ describe("original reviewed PENDING departure compatibility actual router", () =
   });
   it("original APPROVED event cannot authorize dispatch without an actual payment row", async () => {
     originalReviewShape(15); mem.rows.payments = []; await rejectedDeparture("尚未取得原核款證據");
+  });
+});
+
+afterEach(() => {
+  expect(mem.rows.cash_wallet_operations).toEqual([]);
+  expect(mem.writes).not.toContain("cash_wallet_operations");
+});
+
+describe("strict NONE cash read fixture for the original warehouse router", () => {
+  it("real cashWallet reader sees no cash operations and preserves the original status events", async () => {
+    originalReviewShape(15);
+    const before = structuredClone(mem.rows);
+    const funding = await readShipmentCashFundingTx(mem as any, mem.rows.shipments[0] as any, mem.rows.payments as any);
+    expect(funding).toEqual({ kind: "NONE", feeCents: "3845000", transferCents: "3845000" });
+    expect(await mem.select().from(shipmentStatusEvents).where(eq(shipmentStatusEvents.shipmentId, 9667))).toEqual(before.shipment_status_events);
+    expect(mem.rows).toEqual(before);
+    expect(mem.writes).toEqual([]);
+    expect(mem.locks).toEqual([]);
+  });
+  it("only the genuine cash table is accepted; unknown and same-name substitutes still throw", async () => {
+    expect(await mem.select().from(cashWalletOperations)).toEqual([]);
+    expect(() => mem.select().from(pgTable("cash_wallet_operations", {}))).toThrow("UNSCRIPTED_TABLE:cash_wallet_operations");
+    expect(() => mem.select().from(pgTable("unknown_cash_table", {}))).toThrow("UNSCRIPTED_TABLE:unknown_cash_table");
+    expect(mem.writes).toEqual([]);
+  });
+  it.each(["insert", "update"])("cash %s remains forbidden inside a real Memory transaction", async kind => {
+    const before = structuredClone(mem.rows);
+    await expect(mem.transaction(async (tx: MemoryTx) => {
+      if (kind === "insert") await tx.insert(cashWalletOperations).values({});
+      else await tx.update(cashWalletOperations).set({ amountCents: 1n }).where(eq(cashWalletOperations.shipmentId, 9667));
+    })).rejects.toThrow("READ_ONLY_CASH_TABLE");
+    expect(mem.rows).toEqual(before);
+    expect(mem.writes).toEqual([]);
+    expect(mem.active).toBe(false);
+  });
+  it("an orphan cash event fails real funding validation rather than being hidden as NONE", async () => {
+    originalReviewShape(15);
+    mem.rows.shipment_status_events.push({ id: 804, shipmentId: 9667, action: "CASH_APPLIED" });
+    const before = structuredClone(mem.rows);
+    await expect(readShipmentCashFundingTx(mem as any, mem.rows.shipments[0] as any, mem.rows.payments as any)).rejects.toThrow("CASH_FUNDING_EVIDENCE_INVALID");
+    expect(mem.rows).toEqual(before);
+    expect(mem.writes).toEqual([]);
   });
 });

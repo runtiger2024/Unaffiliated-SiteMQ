@@ -4,7 +4,7 @@ import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "../_core/cookies";
 import { publicProcedure, protectedProcedure, router, createRateLimitedProtectedProcedure, createRateLimitedProcedure } from "../_core/trpc";
-import { updateUserProfile, getOrCreateWallet, getDb, getUserById, getUserByEmail } from "../db";
+import { updateUserProfile, getOrCreateWallet, getDb, getUserById, getUserByEmail, getUserByPasswordEmail } from "../db";
 import { users } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 import { sendEmail, buildVerifyEmailHtml, buildForgotPasswordHtml } from "../services/email";
@@ -241,9 +241,9 @@ export const authRouter = router({
     }))
     .mutation(async ({ input }) => {
       const email = input.email.trim().toLowerCase();
-      const user = await getUserByEmail(email);
+      const user = await getUserByPasswordEmail(email);
       // Always return success to prevent email enumeration
-      if (!user || !user.passwordHash) {
+      if (!user?.isActive || !user.passwordHash) {
         return { success: true };
       }
       const db = await getDb();
@@ -315,7 +315,7 @@ export const authRouter = router({
       const user = await getUserById(ctx.user.id);
       if (!user) throw new TRPCError({ code: "NOT_FOUND", message: "用戶不存在" });
       if (!user.passwordHash) {
-        throw new TRPCError({ code: "BAD_REQUEST", message: "此帳號尚未設定密碼，請使用忘記密碼功能設定" });
+        throw new TRPCError({ code: "BAD_REQUEST", message: "此帳號尚未設定登入密碼，請沿用原本的 LINE、Apple 或 Google 登入方式，或聯絡客服協助；忘記密碼只適用於已設定密碼的帳號" });
       }
       const valid = await bcrypt.compare(input.currentPassword, user.passwordHash);
       if (!valid) {

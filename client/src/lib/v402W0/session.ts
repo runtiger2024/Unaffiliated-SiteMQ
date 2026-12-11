@@ -34,7 +34,7 @@ export function isPrivateWebQuery(query: { queryKey: readonly unknown[] }) {
   const head = query.queryKey[0];
   const parts = Array.isArray(head) ? head : [head];
   const root = parts[0];
-  if (['agentSubscriptions', 'packages', 'shipments', 'notifications', 'onboarding', 'operationResults', 'admin', 'adminRoles', 'warehouse', 'warehouses', 'recipients', 'wallet', 'payments', 'invoices', 'profile', 'impersonate'].includes(String(root))) return true;
+  if (['cashWallet', 'agentSubscriptions', 'packages', 'shipments', 'notifications', 'onboarding', 'operationResults', 'admin', 'adminRoles', 'warehouse', 'warehouses', 'recipients', 'wallet', 'payments', 'invoices', 'profile', 'impersonate'].includes(String(root))) return true;
   return root === 'mall' && ['cart', 'orders', 'order', 'paymentInfo', 'wishlist', 'wishlistEntry'].includes(String(parts[1]));
 }
 const SESSION_SIGNAL = 'runpiggy_v402_session_reset';

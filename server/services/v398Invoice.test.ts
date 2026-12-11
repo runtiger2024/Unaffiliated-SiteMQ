@@ -3,6 +3,7 @@ import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ShipmentTx } from "./shipmentCompletion";
+import { executeSeaFinancialMemoryQuery } from "./seaFinancialMemoryExecute.test-adapter";
 import type { Shipment } from "../../drizzle/schema";
 // Bounded fake adapted from the foundation guard suite; caller assertions here are new.
 const mocks = vi.hoisted(() => {
@@ -43,6 +44,8 @@ class Memory {
   readonly execution = new AsyncLocalStorage<boolean>();
   afterRead?: (table: string) => Promise<void>;
   private tail = Promise.resolve();
+  execute(query: SQL) { return executeSeaFinancialMemoryQuery(this, query); }
+  constructor() { this.rows.cash_wallet_operations = []; this.rows.system_settings = []; }
   table(t: Table) { const name = getTableName(t); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSUPPORTED_TABLE:${name}`); return name; }
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
@@ -106,7 +109,7 @@ beforeEach(() => {
   snapshot = record(JSON.parse(JSON.stringify({ ...result.breakdown, warehouseSnapshot: { id: 1, code: "TEST", name: "測試倉", recipient: "TEST", phone: "TEST", postalCode: "", address: "TEST" }, packingVerification: { source: "warehouse_admin", actorUserId: 90, warehouseId: 1, measuredAt: "2026-11-17T00:00:00.000Z", note: "實測終包", confirmedRevision: 2 } })));
   memory.rows.shipments = [{ id: 1, shipmentNo: "TEST-SHIP", userId: 10, revision: 2, warehouseId: 1, packageCount: 2, totalCost: result.totalCost, totalWeight: result.totalActualWeight, totalCbm: result.totalCbm, totalCai: result.totalVolumetricCai, breakdownJson: snapshot, status: "PENDING_PAYMENT", completedAt: null, deliveredAt: null, transactionId: null, paymentSurcharge: "0", pointsUsed: "0", pointsDiscount: "0", paymentProof: null, paymentProofUploadedAt: null, invoiceNumber: null, invoiceDate: null, invoiceStatus: null }];
   mocks.db.getShipmentById.mockImplementation((...args: unknown[]) => Promise.resolve(structuredClone(memory.rows.shipments.find(r => r.id === args[0]) ?? null)));
-  mocks.db.getUserById.mockResolvedValue({ id: 10, email: "invoice@example.invalid", defaultTaxId: "", defaultInvoiceTitle: "會員預設" });
+  mocks.db.getUserById.mockResolvedValue({ id: 10, email: "invoice@example.invalid", invoiceEmail: null, defaultTaxId: "", defaultInvoiceTitle: "會員預設" });
   mocks.db.getInvoiceByOrderId.mockImplementation((...args: unknown[]) => Promise.resolve(structuredClone(memory.rows.invoices.find(r => r.orderId === args[0]) ?? null)));
   mocks.db.getInvoiceById.mockImplementation((...args: unknown[]) => Promise.resolve(structuredClone(memory.rows.invoices.find(r => r.id === args[0]) ?? null)));
   mocks.db.getSettingByKey.mockImplementation((...args: unknown[]) => {
@@ -133,7 +136,17 @@ function invoiceIntent() { return record(memory.rows.shipment_status_events.find
 function pendingSnapshot() { snapshot.measurementStatus = "packing_required"; snapshot.finalTotal = null; readyRow().totalCost = null; }
 function legacyInvoiceWriter() {
   mocks.db.createInvoice.mockImplementation((...args: unknown[]) => { const row = { id: 50, ...structuredClone(record(args[0])) }; memory.rows.invoices.push(row); return Promise.resolve(50); });
-  mocks.issue.mockResolvedValue({ code: 0, invoice_number: "LEGACY123", invoice_time: 1794873600 });
+  mocks.issue.mockImplementation(() => {
+    if (memory.execution.getStore()) throw new Error("PROVIDER_INSIDE_TRANSACTION");
+    const original = memory.rows.invoices.find(row => record(row.amegoResponse ?? {}).piggyOriginalIssueV1 !== undefined);
+    if (original) {
+      expect(memory.active).toBe(false);
+      expect(memory.calls.filter(call => call === "write:invoices")).toEqual(["write:invoices"]);
+      expect(original).toMatchObject({ status: "error", invoiceNumber: null, invoiceDate: null, amegoResponse: { piggyOriginalIssueV1: { state: "DISPATCHING" } } });
+      expect(mocks.db.createInvoice).not.toHaveBeenCalled();
+    }
+    return Promise.resolve({ code: 0, invoice_number: "LEGACY123", invoice_time: 1794873600 });
+  });
 }
 describe("V398 customer invoice actual caller", () => {
   it("clean env and exact unmocked DB/provider throw", () => { expect(process.env.DATABASE_URL).toBeUndefined(); expect(process.env.V394_TEST_DATABASE_URL).toBeUndefined(); expect(() => mocks.db.getDb()).toThrow("FORBIDDEN"); expect(() => mocks.provider()).toThrow("FORBIDDEN"); });
@@ -187,7 +200,7 @@ describe("V398 automatic invoice and legacy boundaries", () => {
   it("disabled auto no intent/provider", async () => { mocks.db.getSettingByKey.mockResolvedValue({ value: false }); expect(await autoIssueShipmentInvoice(autoInput)).toBeNull(); expect(memory.rows.invoices).toEqual([]); noProviderOrLegacyWrite(); });
   it.each([{ finalTotal: 88 }, { mode: "sea_furniture", settlementVersion: 398 }, { mode: "sea_express", settlementVersion: 397 }])("legacy customer %j amount/items unchanged", async breakdown => { readyRow().breakdownJson = breakdown; legacyInvoiceWriter(); expect(await caller().issue(issueInput)).toMatchObject({ success: true }); expect(mocks.issue).toHaveBeenCalledWith(expect.objectContaining({ items: issueInput.items })); expect(memory.rows.invoices[0]).toMatchObject({ totalAmount: "516", items: issueInput.items }); });
   it("unrelated customer delegates without DB guard", async () => { legacyInvoiceWriter(); const { shipmentId: _id, ...input } = issueInput; expect(await caller().issue({ ...input, orderId: "MANUAL-LEGACY" })).toMatchObject({ success: true }); expect(mocks.db.withTransaction).not.toHaveBeenCalled(); });
-  it.each([{ finalTotal: 88 }, { mode: "sea_furniture", settlementVersion: 398 }])("legacy auto %j rounded amount/logistics item unchanged", async breakdown => { readyRow().breakdownJson = breakdown; legacyInvoiceWriter(); expect(await autoIssueShipmentInvoice({ ...autoInput, amount: 123.6 })).toMatchObject({ code: 0 }); expect(memory.rows.invoices[0]).toMatchObject({ totalAmount: "124", items: [{ description: "理貨費", quantity: 1, unitPrice: 124, amount: 124 }] }); expect(mocks.db.withTransaction).not.toHaveBeenCalled(); });
+  it.each([{ finalTotal: 88 }, { mode: "sea_furniture", settlementVersion: 398 }])("legacy auto %j rounded amount/logistics item unchanged", async breakdown => { readyRow().breakdownJson = breakdown; legacyInvoiceWriter(); expect(await autoIssueShipmentInvoice({ ...autoInput, amount: 123.6 })).toMatchObject({ code: 0 }); expect(memory.rows.invoices[0]).toMatchObject({ totalAmount: "124", items: [{ description: "理貨費", quantity: 1, unitPrice: 124, amount: 124 }] }); expect(mocks.db.withTransaction).toHaveBeenCalledTimes(2); expect(memory.commits).toBe(2); expect(memory.rows.invoices).toHaveLength(1); expect(mocks.db.createInvoice).not.toHaveBeenCalled(); expect(memory.calls.filter(c => c === "write:invoices")).toHaveLength(2); });
   it("topup no shipment guard/no mall name", async () => { legacyInvoiceWriter(); expect(await autoIssueTopupInvoice({ userId: 10, amount: 100.6, orderId: "TOPUP-TEST" })).toMatchObject({ code: 0 }); expect(memory.rows.invoices[0]).toMatchObject({ totalAmount: "101", items: [{ description: "錢包儲值", quantity: 1, unitPrice: 101, amount: 101 }] }); expect(mocks.db.getShipmentById).not.toHaveBeenCalled(); expect(mocks.db.withTransaction).not.toHaveBeenCalled(); });
 });
 

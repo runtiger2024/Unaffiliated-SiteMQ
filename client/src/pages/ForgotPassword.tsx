@@ -44,11 +44,15 @@ export default function ForgotPassword() {
           </div>
           <CardTitle className="text-2xl text-white">忘記密碼</CardTitle>
           <CardDescription className="text-slate-400">
-            輸入您的 Email，我們將發送密碼重設連結
+            請輸入已設定密碼的登入 Email，以申請密碼重設連結。
           </CardDescription>
         </CardHeader>
 
         <CardContent>
+          <p className="mb-5 text-slate-400 text-sm">
+            原使用 LINE、Apple 或 Google 且未設定密碼，請沿用原本的登入方式。
+            發票寄送 Email 不等於登入 Email；此功能不會建立登入密碼或合併帳號。
+          </p>
           {submitted ? (
             <div className="text-center space-y-6">
               <div className="flex justify-center">
@@ -57,18 +61,18 @@ export default function ForgotPassword() {
                 </div>
               </div>
               <div className="space-y-2">
-                <p className="text-white font-medium">重設連結已發送</p>
+                <p className="text-white font-medium">密碼重設申請已受理</p>
                 <p className="text-slate-400 text-sm">
-                  若此 Email 已在系統中註冊，您將在幾分鐘內收到密碼重設郵件。
+                  若此登入 Email 已設定密碼，您將收到密碼重設郵件。
                 </p>
                 <p className="text-slate-500 text-xs">
                   請檢查垃圾郵件資料夾，連結有效期為 2 小時。
                 </p>
               </div>
-              <Link href="/">
+              <Link href="/?showLogin=1">
                 <Button variant="outline" className="w-full border-slate-600 text-slate-300 hover:bg-slate-700">
                   <ArrowLeft className="h-4 w-4 mr-2" />
-                  返回首頁
+                  返回登入
                 </Button>
               </Link>
             </div>
@@ -103,10 +107,10 @@ export default function ForgotPassword() {
               </Button>
 
               <div className="text-center">
-                <Link href="/">
+                <Link href="/?showLogin=1">
                   <button type="button" className="text-slate-400 hover:text-slate-300 text-sm transition-colors">
                     <ArrowLeft className="h-3 w-3 inline mr-1" />
-                    返回首頁
+                    返回登入
                   </button>
                 </Link>
               </div>

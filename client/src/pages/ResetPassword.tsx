@@ -39,8 +39,8 @@ export default function ResetPassword() {
     e.preventDefault();
     setValidationError("");
 
-    if (password.length < 6) {
-      setValidationError("密碼長度至少需要 6 個字元");
+    if (password.length < 8) {
+      setValidationError("密碼長度至少需要 8 個字元");
       return;
     }
     if (password !== confirmPassword) {
@@ -117,7 +117,7 @@ export default function ResetPassword() {
                 <div className="relative">
                   <Input
                     type={showPassword ? "text" : "password"}
-                    placeholder="請輸入新密碼（至少 6 個字元）"
+                    placeholder="請輸入新密碼（至少 8 個字元）"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required

@@ -153,12 +153,14 @@ describe("AdminUsers real React DOM / synthetic data only", () => {
     await act(async () => document.querySelector<HTMLButtonElement>('[role="checkbox"]')!.click());
     expect(m.calls.at(-1)).toEqual({ route: "adminRoles.remove", payload: { userId: user.id, roleId: 77 } });
   });
-  it("wallet keeps amount/reason validation and signed exact API payload", async () => {
-    await mount(); await click("調整錢包餘額"); await click("確認調整"); expect(m.calls).toEqual([]);
-    await fill('input[type="number"]', "0"); await fill("textarea", "理由"); await click("確認調整"); expect(m.calls).toEqual([]);
-    await fill('input[type="number"]', "12.5"); await fill("textarea", " "); await click("確認調整"); expect(m.calls).toEqual([]);
-    await fill("textarea", " 合成更正 "); await click("扣減餘額"); await click("確認調整");
-    expect(m.calls).toEqual([{ route: "admin.users.adjustWallet", payload: { userId: user.id, amount: -12.5, note: "合成更正" } }]); healthy();
+  it("wallet removes arbitrary cash edits and links to original overpayment source verification without a financial mutation", async () => {
+    await mount(); healthy();
+    expect(host.querySelector('button[title="調整錢包餘額"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    const sourceLink = host.querySelector<HTMLAnchorElement>('a[aria-label="溢繳來源核對"]');
+    expect(sourceLink).toBeTruthy(); expect(sourceLink!.getAttribute("href")).toBe("/admin/wallet");
+    expect(sourceLink!.getAttribute("title")).toBe("溢繳來源核對");
+    expect(m.calls).toEqual([]); expect(m.calls.some(call => call.route === "admin.users.adjustWallet")).toBe(false);
   });
   it("delete and password reset still require their confirmation dialogs and retain IDs", async () => {
     await mount(); await click("刪除帳號"); healthy(); expect(m.calls).toEqual([]); expect(document.body.textContent).toContain("此操作無法復原");

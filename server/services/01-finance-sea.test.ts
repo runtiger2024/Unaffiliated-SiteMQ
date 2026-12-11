@@ -2,12 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { ShipmentTx } from "./shipmentCompletion";
+import { executeSeaFinancialMemoryQuery } from "./seaFinancialMemoryExecute.test-adapter";
 import type { Shipment } from "../../drizzle/schema";
 const mocks = vi.hoisted(() => {
   const fail = (..._args: unknown[]): never => { throw new Error("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); };
   return { capture: vi.fn(), anchor: vi.fn(), fail, db: { withTransaction: vi.fn(fail), getDb: vi.fn(fail), getUserPermissions: vi.fn(fail), getSettingByKey: vi.fn(fail), atomicDeductBalance: vi.fn(fail) }, pool: vi.fn(fail), provider: vi.fn(fail) };
 });
-vi.mock("./agentRewardBusinessBridge", async () => ({ ...await vi.importActual("./agentRewardBusinessBridge"), captureShipmentAgentRewardPayment: mocks.capture, captureShipmentPrivatePurchaseAnchor: mocks.anchor }));
+// The original caller now invokes the referral orchestrator, not its B-only
+// child. This callback spy tests the real caller's same-TX junction; it does
+// not claim a B qualification, grant permissions, or replace funding reads.
+vi.mock("./ordinaryReferralRewardBusinessBridge", async () => ({ ...await vi.importActual("./ordinaryReferralRewardBusinessBridge"), captureShipmentReferralRewardPayment: mocks.capture }));
+vi.mock("./agentRewardBusinessBridge", async () => ({ ...await vi.importActual("./agentRewardBusinessBridge"), captureShipmentPrivatePurchaseAnchor: mocks.anchor }));
 vi.mock("../db", () => mocks.db);
 vi.mock("../db.ts", () => mocks.db);
 vi.mock("../db/shipments", () => ({ getShipmentPackagesByShipmentIds: mocks.fail }));
@@ -31,6 +36,8 @@ class Memory {
   calls: string[] = []; active = false; failAt: string | null = null; commits = 0; rollbacks = 0;
   afterRead?: (table: string) => Promise<void>;
   private tail = Promise.resolve();
+  execute(query: SQL) { return executeSeaFinancialMemoryQuery(this, query); }
+  constructor() { this.rows.cash_wallet_operations = []; }
   table(t: Table) { const name = getTableName(t); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSUPPORTED_TABLE:${name}`); return name; }
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
@@ -85,7 +92,12 @@ function ref(reservation: SeaPaymentReservation): SeaPaymentReference { return {
 async function paid() { const r = value(await reserve()); await approveSeaExpressPayment(ref(r), provider, { kind: "verified_provider", providerTradeNo: "MOCK-TRADE", amount: 516 }); return r; }
 beforeEach(() => {
   for (const mock of Object.values(mocks.db)) mock.mockReset().mockImplementation(mocks.fail);
-  mocks.capture.mockReset().mockResolvedValue({ state: "OFF" }); mocks.anchor.mockReset().mockResolvedValue({ state: "OFF" }); mocks.pool.mockClear(); mocks.provider.mockReset().mockImplementation(mocks.fail); memory = new Memory();
+  mocks.capture.mockReset().mockImplementation(async (...args: Parameters<typeof import("./ordinaryReferralRewardBusinessBridge").captureShipmentReferralRewardPayment>) => {
+    const original = await vi.importActual<typeof import("./ordinaryReferralRewardBusinessBridge")>("./ordinaryReferralRewardBusinessBridge");
+    const result = await original.captureShipmentReferralRewardPayment(...args);
+    expect(result).toMatchObject({ state: "DECIDED", decision: { branch: "NONE", ownerId: null, points: 0, rewardId: null, sourceId: null } });
+    return result;
+  }); mocks.anchor.mockReset().mockResolvedValue({ state: "OFF" }); mocks.pool.mockClear(); mocks.provider.mockReset().mockImplementation(mocks.fail); memory = new Memory();
   memory.rows.packages = [1, 2].map(id => ({ id, userId: 10, warehouseId: 1, shipmentId: 1, status: "IN_SHIPMENT", trackingNumber: `TEST-${id}`, productName: "TEST", billingCategory: "express", sourceOrderId: null, sourceOrderItemId: null, arrivedBoxesJson: [{ boxNumber: 1, type: "express", weight: 4 }] }));
   const rates = normalizeRateConfig({ ...DEFAULT_RATE_CONFIG, categories: { ...DEFAULT_RATE_CONFIG.categories, express: { name: "海快", description: "", pricingMode: "sea_express", weightRate: 52, volumeRate: 52 } }, seaExpress: { ...DEFAULT_RATE_CONFIG.seaExpress, minimumCharge: 0 } });
   const context = createSeaSettlementContext(memory.rows.packages as unknown as Parameters<typeof createSeaSettlementContext>[0], rates, 0, 1);

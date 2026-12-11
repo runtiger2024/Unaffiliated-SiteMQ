@@ -94,7 +94,9 @@ async function evidenceReason(tx: ShipmentTx, row: Shipment): Promise<ShipmentCo
   const transfers = paymentIds.length ? await tx.select().from(bankTransfers).where(inArray(bankTransfers.paymentId, paymentIds)).orderBy(asc(bankTransfers.id)).for("update") : [];
   const audits = paymentIds.length ? await tx.select().from(activityLogs).where(and(eq(activityLogs.action, "UPDATE_PAYMENT_STATUS"), inArray(activityLogs.targetId, paymentIds.map(String)))).orderBy(asc(activityLogs.id)).for("share") : [];
   const proofs = await readProofHistory(tx,{kind:"SHIPMENT",id:row.id});
-  if (!hasFullManualShipmentPayment(row, paid, transfers, audits) && !hasFullOriginalShipmentPayment(row,paid,proofs)) return "PAYMENT_EVIDENCE_REQUIRED";
+  const { assertOriginalCashPaidTx } = await import("./cashFundingIntegration");
+  const cashFunding = await assertOriginalCashPaidTx(tx,row,paid,transfers,proofs);
+  if (cashFunding.kind === "NONE" && !hasFullManualShipmentPayment(row, paid, transfers, audits) && !hasFullOriginalShipmentPayment(row,paid,proofs)) return "PAYMENT_EVIDENCE_REQUIRED";
   const discovered = await tx.select().from(packages).where(eq(packages.shipmentId, row.id)).orderBy(asc(packages.id));
   const source = await lockPackageSourceParents(tx, discovered);
   const [warehouse] = row.warehouseId === null ? [] : await tx.select().from(warehouses).where(eq(warehouses.id, row.warehouseId)).for("share");

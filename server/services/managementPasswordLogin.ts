@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { getUserByLoginIdentifier, getUserPermissions } from "../db";
+import { getUserByLoginIdentifier, getUserByPasswordEmail, getUserPermissions } from "../db";
 import { checkRateLimit, getClientIp } from "../_core/rateLimiter";
 import { ALL_PERMISSIONS } from "../../shared/permissions";
 
@@ -22,13 +22,15 @@ export async function authenticateManagementPassword(
   const ip = getClientIp(req);
   const normalized = identifier.trim().toLowerCase();
   // IP-wide budget prevents bypass by cycling through different accounts.
-  const ipRate = checkRateLimit(`managementPassword:ip:${ip}`, 20, 60_000);
+  const ipRate = checkRateLimit(`${requireManagement ? "managementPassword" : "memberPassword"}:ip:${ip}`, requireManagement ? 20 : 5, 60_000);
   const accountRate = checkRateLimit(`managementPassword:account:${ip}:${normalized}`, 5, 60_000);
   if (!ipRate.allowed || !accountRate.allowed) {
     throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "登入嘗試次數過多，請稍後再試" });
   }
   const denied = () => new TRPCError({ code: "UNAUTHORIZED", message: "帳號、密碼或管理權限無效，請聯絡系統管理員確認" });
-  const user = await getUserByLoginIdentifier(identifier);
+  const user = !requireManagement && normalized.includes("@")
+    ? await getUserByPasswordEmail(normalized)
+    : await getUserByLoginIdentifier(identifier);
   if (!user?.isActive || !user.passwordHash) throw denied();
   if (!await bcrypt.compare(password, user.passwordHash)) throw denied();
   const permissions = await getUserPermissions(user.id);

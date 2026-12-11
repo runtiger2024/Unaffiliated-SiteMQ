@@ -203,9 +203,9 @@ describe("drizzle.config.ts - SSL configuration", () => {
   });
 });
 
-// ─── 7. AdminWallet.tsx - manual adjustment and search ───────────────────
+// ─── 7. AdminWallet.tsx - source reconciliation and search ────────────────
 describe("AdminWallet.tsx - enhanced features", () => {
-  it("should have manual wallet adjustment feature", async () => {
+  it("should expose original overpayment reconciliation, never arbitrary cash adjustment", async () => {
     const fs = await import("fs");
     const path = await import("path");
     const walletContent = fs.readFileSync(
@@ -213,9 +213,18 @@ describe("AdminWallet.tsx - enhanced features", () => {
       "utf-8"
     );
 
-    expect(walletContent).toContain("adjustWallet");
-    expect(walletContent).toContain("手動調整餘額");
-    expect(walletContent).toContain("SlidersHorizontal");
+    expect(walletContent).not.toContain("adjustWallet");
+    expect(walletContent).not.toContain("手動調整餘額");
+    expect(walletContent).not.toContain("SlidersHorizontal");
+    expect(walletContent).toContain("<AdminCashOverpayment1211");
+    expect(walletContent).toContain("utils.cashWallet.previewOverpayment.fetch(input, { staleTime: 0 })");
+    expect(walletContent).toContain("trpc.cashWallet.creditOverpayment.useMutation");
+    expect(walletContent).toContain("creditOverpayment.mutateAsync(input)");
+    expect(walletContent).toContain("utils.cashWallet.adminOperationReceipt.fetch(input");
+    expect(walletContent).toContain("舊現金通用調整與儲值核款入口已停用");
+    expect(walletContent).toContain("點數規則與開關不變");
+    expect(walletContent).toContain("trpc.admin.transactions.list.useQuery");
+    expect(walletContent).toContain('tx.status === "PENDING" && tx.type === "WITHDRAWAL"');
   });
 
   it("should have search functionality", async () => {

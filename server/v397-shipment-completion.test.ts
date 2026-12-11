@@ -4,6 +4,9 @@ import { getTableName, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Shipment, Payment, Package, ShipmentBox, ActivityLog, BankTransfer, User } from "../drizzle/schema";
 import type { ShipmentTx } from "./services/shipmentCompletion";
+import { shipmentStatusEvents, wallets } from "../drizzle/schema";
+import { cashWalletOperations } from "../drizzle/cashWalletSchema";
+import { readShipmentCashFundingTx } from "./services/cashWalletFunding";
 const io = vi.hoisted(() => ({
   getDb: vi.fn<() => Promise<never>>(() => Promise.reject(new Error("UNCONFIGURED_DB_MOCK"))),
   getUserPermissions: vi.fn<(id: number) => Promise<string[]>>(() => Promise.reject(new Error("UNCONFIGURED_PERMISSION_MOCK"))),
@@ -48,6 +51,10 @@ class Memory {
         case "payments": return this.paid;
         case "payment_proof_events": return this.proofs;
         case "bank_transfers": return this.transfers;
+        // 合成舊單沒有 cash 操作；真 cash read 仍執行，未知表及任何 cash write 仍拒絕。
+        case "cash_wallet_operations": return [];
+        // 初始事件為空；只投影原交易已寫入的事件，沿用 writes 的鎖/回滾語義。
+        case "shipment_status_events": return this.writes.filter(w => w.table === table).map(w => ({ id: 501, ...w.data }));
         case "activity_logs": return this.audits;
         case "packages": return this.parcels;
         case "shipment_boxes": return this.boxes;
@@ -178,4 +185,39 @@ describe("actual dedicated tRPC member/admin completion procedures", () => {
   });
   it("actual completionInfo reports payment evidence missing to UI", async () => { mem.paid = []; const v = await routes.createCaller(ctx(user)).shipments.completionInfo({ shipmentId: 71 }); expect(v).toMatchObject({ revision: 8, canComplete: false, ineligibleReason: "PAYMENT_EVIDENCE_REQUIRED" }); });
   it("completion event does not overwrite true delivery timestamp in timeline", () => { const t = buildShipmentTimeline("DELIVERED", null, [{ status: "DELIVERED", createdAt: delivered, action: "STATUS_CHANGE" }, { status: "DELIVERED", createdAt: at, action: "CONFIRM_COMPLETE" }]); expect(t.find(x => x.key === "DELIVERED")?.occurredAt).toEqual(delivered); });
+});
+
+describe("V397 synthetic legacy NONE cash read fixture safety", () => {
+  it("real funding read uses empty cash operations and shipment-scoped original events without writes", async () => {
+    expect(await readShipmentCashFundingTx(mem.tx(), mem.current, mem.paid)).toEqual({ kind: "NONE", feeCents: "10000", transferCents: "10000" });
+    expect(mem.queries.find(q => q.sql.includes('"cash_wallet_operations"'))).toMatchObject({ params: [71, "SHIPMENT_APPLY", "SHIPMENT_RELEASE"] });
+    expect(mem.queries.find(q => q.sql.includes('"shipment_status_events"'))).toMatchObject({ params: [71] });
+    expect(mem.writes).toEqual([]);
+    expect(mem.paid).toEqual([payment]);
+  });
+  it("committed completion events remain visible to the real read and never create cash writes", async () => {
+    await confirmShipmentComplete(input, actor);
+    const before = [...mem.writes];
+    const events = await mem.select().from(shipmentStatusEvents);
+    expect(events).toEqual([{ id: 501, ...mem.writes[1].data }]);
+    expect(await readShipmentCashFundingTx(mem.tx(), mem.current, mem.paid)).toEqual({ kind: "NONE", feeCents: "10000", transferCents: "10000" });
+    expect(mem.writes).toEqual(before);
+    expect(mem.writes.filter(w => w.table.startsWith("cash_wallet"))).toEqual([]);
+  });
+  it("event read shares the original transaction rollback rather than retaining a phantom event", async () => {
+    mem.failTable = "notifications";
+    await expect(confirmShipmentComplete(input, actor)).rejects.toThrow("MOCK_WRITE_FAILED_notifications");
+    expect(await mem.select().from(shipmentStatusEvents)).toEqual([]);
+    expect(mem.current).toEqual(row);
+    expect(mem.writes).toEqual([]);
+  });
+  it("unconfigured non-cash tables still fail closed", async () => {
+    await expect(Promise.resolve(mem.select().from(wallets))).rejects.toThrow("UNCONFIGURED_SELECT_wallets");
+    expect(mem.writes).toEqual([]);
+  });
+  it("cash inserts and updates remain forbidden in the legacy Memory transaction", () => {
+    expect(() => mem.insert(cashWalletOperations).values({})).toThrow("UNCONFIGURED_INSERT_cash_wallet_operations");
+    expect(() => mem.update(cashWalletOperations)).toThrow("UNCONFIGURED_UPDATE_TABLE");
+    expect(mem.writes).toEqual([]);
+  });
 });

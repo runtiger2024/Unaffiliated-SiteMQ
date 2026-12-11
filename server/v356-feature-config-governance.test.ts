@@ -22,9 +22,9 @@ describe("V356：跨平台功能旗標治理", () => {
     expect(parseClientPaymentFeatureFlags({ onlinePaymentsEnabled: true, newebpayEnabled: true })).toMatchObject({ newebpayEnabled: true });
   });
 
-  it("設定失敗時隱藏新服務並保護積分使用、代採購與社群直接路由，不恢復現金錢包", () => {
-    // The user replaced the old native cash-wallet screen with the public points-only centre.
-    // Its constant navigation label is not permission to mount points IO or enable cash payments.
+  it("我的錢包導向 /wallet；設定失敗仍保護積分、代採購與社群，不以點數開關授權現金", () => {
+    // The authorised wallet has independent TWD and POINTS sections.
+    // Its constant navigation label never authorises points IO or cash payments.
     const profile = mobileSource("app/profile.tsx");
     const wallet = mobileSource("app/wallet.tsx");
     const furniture = mobileSource("app/furniture.tsx");
@@ -34,13 +34,19 @@ describe("V356：跨平台功能旗標治理", () => {
     expect(pointsGate({ pointsEnabled: "true", walletEnabled: true })).toBe(false);
     expect(pointsGate({ pointsEnabled: false, walletEnabled: true })).toBe(false);
     expect(pointsGate({ pointsEnabled: true, walletEnabled: false })).toBe(true);
-    expect(profile).toContain("['積分中心','/wallet']");
-    expect(profile).not.toContain('label="我的錢包"');
+    expect(profile).toContain("['我的錢包','/wallet']");
+    expect(profile).not.toContain("['積分中心','/wallet']");
+    expect(wallet).toContain('title="我的錢包"');
     expect(profile).toContain("readNewClientFeatures(flags.error || flags.loading ? null : flags.value)");
     expect(profile).toContain("!flags.error && !flags.loading && flags.value?.pointsEnabled === true");
     expect(profile).toContain("!flags.error && flags.value?.furnitureEnabled === true");
     expect(profile).toContain("!flags.error && flags.value?.communityEnabled === true");
-    expect(wallet).toContain("if (scope && !flags.error && pointsGate(flags.value)) return <EnabledPointsCenter");
+    expect(wallet).toContain("scope && !flags.error && !flags.loading && pointsGate(flags.value) ? <PointsSection");
+    expect(wallet).toContain("<CashWalletSection");
+    expect(wallet).toContain("scope={scope}");
+    expect(wallet).toContain("memberApi.points({ scope: ticket })");
+    expect(wallet).toContain("memberApi.pointsLedger(page, { scope: ticket })");
+    expect(wallet).toContain("積分未開放不影響現金錢包");
     expect(wallet).toContain("title=\"積分服務待確認\"");
     expect(furniture).toContain("if (scope && !flags.error && flags.value?.furnitureEnabled === true) return <EnabledFurniture");
     expect(notes).toContain("if (scope && !flags.error && flags.value?.communityEnabled === true) return <EnabledNotes");

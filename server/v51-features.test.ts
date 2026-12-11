@@ -53,7 +53,7 @@ vi.mock("./db", async (importOriginal) => {
   const getDb = vi.fn(async () => syntheticDb);
   const source = readFileSync(new URL("./db.ts", import.meta.url), "utf8");
   const parsed = ts.createSourceFile("db.ts", source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
-  const names = ["getUserById", "getUserByEmail", "getUserAdminRoles", "getUserPermissions", "getAdminUsersWithLine"];
+  const names = ["getUserById", "getUserByEmail", "getUserByPasswordEmail", "getUserAdminRoles", "getUserPermissions", "getAdminUsersWithLine"];
   const declarations = names.map(name => {
     const nodes = parsed.statements.filter(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
     if (nodes.length !== 1) throw new Error(`V51_CURRENT_DB_DECLARATION_MISSING:${name}`);
@@ -209,6 +209,8 @@ describe("emailPasswordLogin rate limit error message", () => {
     const ctx = createGuestContext();
     const caller = appRouter.createCaller(ctx);
     // Use a non-existent email to get NOT_FOUND (not rate limit)
+    // Current password identity lookup fails closed before contact-email help.
+    planRead({ table: users, fields: null, condition: and(sql`LOWER(BTRIM(${users.email})) = ${"nonexistent-xyz-v51@example.com"}`, sql`${users.passwordHash} IS NOT NULL AND ${users.passwordHash} <> ''`), limit: 2, rows: [] });
     planRead({ table: users, fields: null, condition: sql`LOWER(${users.email}) = ${"nonexistent-xyz-v51@example.com"}`, limit: 1, rows: [] });
     await expect(
       caller.public.emailPasswordLogin({
@@ -220,13 +222,19 @@ describe("emailPasswordLogin rate limit error message", () => {
     // contract named by this case with a valid, public synthetic bcrypt vector.
     const email = "v51-password-fixture@example.test";
     const row = { id: 999, openId: "email:v51-fixture", email, loginMethod: "email", isActive: true, passwordHash: "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy" };
+    // A distinct synthetic IP isolates the original five-attempt password vector
+    // from the preceding absent-email attempt; the real IP limiter stays active.
+    const passwordCtx = createGuestContext();
+    passwordCtx.req = { ...passwordCtx.req, ip: "192.0.2.51" } as TrpcContext["req"];
+    const passwordCaller = appRouter.createCaller(passwordCtx);
     for (let attempt = 1; attempt <= 6; attempt++) {
-      planRead({ table: users, fields: null, condition: sql`LOWER(${users.email}) = ${email}`, limit: 1, rows: [row] });
-      const result = caller.public.emailPasswordLogin({ email, password: "wrongpassword" });
+      if (attempt <= 5) planRead({ table: users, fields: null, condition: and(sql`LOWER(BTRIM(${users.email})) = ${email}`, sql`${users.passwordHash} IS NOT NULL AND ${users.passwordHash} <> ''`), limit: 2, rows: [row] });
+      const result = passwordCaller.public.emailPasswordLogin({ email, password: "wrongpassword" });
       await expect(result).rejects.toMatchObject({ code: attempt <= 5 ? "UNAUTHORIZED" : "TOO_MANY_REQUESTS" });
       await expect(result).rejects.toThrow(attempt < 5 ? `還有 ${5 - attempt} 次嘗試機會` : attempt === 5 ? "已達到最大嘗試次數" : "登入嘗試次數過多");
     }
     expect(ctx.res.cookie).not.toHaveBeenCalled();
+    expect(passwordCtx.res.cookie).not.toHaveBeenCalled();
     expectReadsComplete(7);
   });
 
@@ -286,5 +294,47 @@ describe("getAdminUsersWithLine (db helper)", () => {
     planRead({ table: adminRoleAssignments, fields: ["userId"], rows: [] });
     expect(await getAdminUsersWithLine()).toEqual([]);
     expectReadsComplete(7);
+  });
+});
+
+// ─── Cash compatibility: real route, complete payload, no DB/provider seam ───
+describe("wallet.deposit cash contract", () => {
+  it.each([999, 999999])("forbids full legacy deposit for member %s before any DB lookup", async id => {
+    const ctx = createUserContext({ id });
+    const caller = appRouter.createCaller(ctx);
+    const payload = {
+      amount: "100.00", paymentMethod: "BANK_TRANSFER",
+      proofImageBase64: "SYNTHETIC_ONLY_NOT_A_BANK_PROOF", note: "synthetic contract input",
+      origin: "https://example.invalid", taxId: "12345678", invoiceTitle: "SYNTHETIC ONLY",
+    };
+    const before = structuredClone(payload);
+    await expect(caller.wallet.deposit(payload)).rejects.toMatchObject({
+      code: "FORBIDDEN",
+      message: "現金錢包僅接受客服核對原集運單的溢繳結轉，請聯絡客服；此儲值入口已停用",
+    });
+    expect(payload).toEqual(before);
+    expectReadsComplete(0);
+    expect(ctx.res.cookie).not.toHaveBeenCalled();
+  });
+
+  it("retains guest authentication rejection and invalid amount validation", async () => {
+    await expect(appRouter.createCaller(createGuestContext()).wallet.deposit({ amount: "100.00" }))
+      .rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    const caller = appRouter.createCaller(createUserContext());
+    for (const amount of ["", "0", "-1", "NaN"]) {
+      await expect(caller.wallet.deposit({ amount })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    }
+    expectReadsComplete(0);
+  });
+});
+
+describe("admin.users.adjustWallet cash contract", () => {
+  it("even an administrator cannot arbitrarily add or subtract cash", async () => {
+    const caller = appRouter.createCaller(createAdminContext());
+    for (const amount of [100, -100]) {
+      await expect(caller.admin.users.adjustWallet({ userId: 999, amount, note: "SYNTHETIC ONLY" }))
+        .rejects.toMatchObject({ code: "FORBIDDEN", message: "舊儲值、提款及一般現金調整入口已停用；溢繳請至 /admin/wallet 核對原集運單收款來源" });
+    }
+    expectReadsComplete(0);
   });
 });

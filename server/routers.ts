@@ -36,8 +36,10 @@ import {warehouseCompletionRouter} from "./routers/warehouseCompletion";
 import { warehouseOperationsRouter } from "./routers/warehouseOperations";
 import { transportProtectionServiceRouter } from "./routers/transportProtectionService";
 import { transportProtectionDraftRouter } from "./routers/transportProtectionDraft";
+import { cashWalletRouter } from "./routers/cashWallet";
+import { installCashWalletIntegration } from "./services/cashWalletComposition";
 
-export function createApplicationRouter(runtime=completeStageRuntime) { return router({
+export function createApplicationRouter(runtime=completeStageRuntime) { installCashWalletIntegration(); return router({
   ...runtime.routers,
   paymentRefundCompletion:paymentRefundCompletionRouter,
   warehouseCompletion:warehouseCompletionRouter,
@@ -51,6 +53,7 @@ export function createApplicationRouter(runtime=completeStageRuntime) { return r
   auth: authRouter,
   packages: packagesRouter,
   shipments: shipmentsRouter,
+  cashWallet: cashWalletRouter,
   wallet: walletRouter,
   recipients: recipientsRouter,
   notifications: notificationsRouter,

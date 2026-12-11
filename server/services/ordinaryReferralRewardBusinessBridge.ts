@@ -8,6 +8,7 @@ import { ordinaryReferralBindingColumnExists, readOrdinaryReferralPolicy, qualif
 import { referralRewardConfig, newReferralRewardPoints } from "./referralRewardPoints";
 import { exactPointsBalance, pointsHash } from "./shipmentPointsMath";
 import { proofPayloadHash } from "./paymentProofHistory";
+import { readFullCashOriginalHookAuthority, type OriginalPaidHookPayment } from "./cashFundingHooks";
 
 const fail = (message: string): never => { throw new TRPCError({ code: "PRECONDITION_FAILED", message }); };
 const one = (rows: Record<string, unknown>[]) => rows.length === 1 ? rows[0] : fail("ORDINARY_REFERRAL_WRITE_READBACK_REQUIRED");
@@ -15,11 +16,12 @@ const iso = (v: unknown) => { const d = v instanceof Date ? v : new Date(String(
 export const referralRewardDecisionKey = "referral_reward_origin_v1";
 interface Decision {
   version: 1; branch: "B" | "ORDINARY_CONSUME_ONLY" | "NONE"; identityHash: string;
-  ownerId: number | null; customerId: number; paymentId: number; proofEventId: number;
+  ownerId: number | null; customerId: number; paymentId: number; proofEventId: number | null;
+  cashOperationId?: string; cashRequestHash?: string;
   occurredAt: string; splitHash: string; configHash: string; bindingReference: string | null;
   points: number; rewardId: number | null; sourceId: string | null;
 }
-export type OriginalReferralPayment = { paymentId: number; proofEventId: number; occurredAt: Date; actorId: number | null; originalReceipt: "CONFIRMED" };
+export type OriginalReferralPayment = OriginalPaidHookPayment;
 async function decision(tx: RewardBusinessTx, row: Shipment): Promise<Decision | null> {
   const r = (await tx.execute(sql`SELECT "userId",metadata,action FROM shipment_status_events WHERE "shipmentId"=${row.id} AND "dedupeKey"=${referralRewardDecisionKey} FOR UPDATE`)).rows[0];
   if (!r) return null;
@@ -27,6 +29,7 @@ async function decision(tx: RewardBusinessTx, row: Shipment): Promise<Decision |
   if (Number(r.userId) !== row.userId || r.action !== "REFERRAL_REWARD_DECIDED" || d.version !== 1 || d.customerId !== row.userId ||
     !["B", "ORDINARY_CONSUME_ONLY", "NONE"].includes(d.branch) || !/^[a-f0-9]{64}$/.test(d.identityHash) ||
     !Number.isSafeInteger(d.points) || d.points < 0 || !Number.isFinite(Date.parse(d.occurredAt)) ||
+    (d.proofEventId === null && (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(d.cashOperationId ?? "") || !/^[a-f0-9]{64}$/.test(d.cashRequestHash ?? ""))) ||
     (d.branch === "ORDINARY_CONSUME_ONLY" && (!Number.isSafeInteger(d.rewardId) || !d.ownerId || !d.bindingReference || !d.points))) return fail("ORDINARY_REFERRAL_DECISION_INVALID");
   return d;
 }
@@ -39,24 +42,29 @@ async function event(tx: RewardBusinessTx, row: Shipment, key: string, action: s
  * B qualification is checked BEFORE financial gates, so B OFF or zero points never falls back.
  * All SQL, cap reservation, receipt and B service execute in the supplied parent transaction. */
 export async function captureShipmentReferralRewardPayment(tx: RewardBusinessTx, row: Shipment, input: OriginalReferralPayment) {
+  if (input.kind === "CASH_FULL") await readFullCashOriginalHookAuthority(tx, row, input);
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
   const customer = (await tx.execute(sql`SELECT "referrerId" FROM users WHERE id=${row.userId} FOR SHARE`)).rows[0];
   const ownerId = customer?.referrerId ? Number(customer.referrerId) : null;
-  const identityHash = pointsHash({ shipmentId: row.id, customerId: row.userId, ownerId, paymentId: input.paymentId, proofEventId: input.proofEventId, occurredAt: iso(input.occurredAt), actorId: input.actorId });
+  const cashIdentity = input.kind === "CASH_FULL" ? { cashOperationId: input.cashOperationId, cashRequestHash: input.cashRequestHash } : {};
+  const identityHash = pointsHash({ shipmentId: row.id, customerId: row.userId, ownerId, paymentId: input.paymentId, proofEventId: input.proofEventId, occurredAt: iso(input.occurredAt), actorId: input.actorId, ...cashIdentity });
   const prior = await decision(tx, row);
   if (prior) { if (prior.identityHash !== identityHash) return fail("REFERRAL_REWARD_ORIGIN_IDENTITY_MISMATCH"); return { state: "REPLAYED" as const, decision: prior }; }
   const p = one((await tx.execute(sql`SELECT * FROM payments WHERE id=${input.paymentId} AND "relatedId"=${row.id} AND "relatedType"='shipment' FOR UPDATE`)).rows);
-  if (input.originalReceipt !== "CONFIRMED" || !Number.isSafeInteger(input.proofEventId) || input.proofEventId < 1 || Number(p.userId) !== row.userId || p.status !== "paid" || !p.paymentDate || iso(p.paymentDate) !== iso(input.occurredAt) || exactRewardMoneyCents(p.refundAmount ?? "0") !== 0) fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
+  if (input.originalReceipt !== "CONFIRMED" || Number(p.userId) !== row.userId || p.status !== "paid" || !p.paymentDate || iso(p.paymentDate) !== iso(input.occurredAt) || exactRewardMoneyCents(p.refundAmount ?? "0") !== 0) fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
+  if (input.kind !== "CASH_FULL") {
+  if (!Number.isSafeInteger(input.proofEventId) || input.proofEventId < 1) fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
   const proof = one((await tx.execute(sql`SELECT * FROM payment_proof_events WHERE id=${input.proofEventId} AND "shipmentId"=${row.id} FOR SHARE`)).rows);
   if (proof.eventType !== "APPROVED" || proof.actorUserId !== input.actorId || !proof.operationKey || typeof proof.requestHash !== "string" || !/^[a-f0-9]{64}$/.test(proof.requestHash) || iso(proof.createdAt) !== iso(input.occurredAt)) fail("REWARD_ORIGINAL_APPROVED_PROOF_REQUIRED");
   if (input.actorId === null) {
     const gateway = p.paymentGateway, trade = gateway === "ecpay" ? p.ecpayTradeNo : gateway === "newebpay" ? p.newebpayTradeNo : gateway === "sinopac" ? p.sinopacPayToken : null;
     if (!trade || !["ecpay", "newebpay", "sinopac"].includes(String(gateway)) || proof.operationKey !== `service:provider_paid:${p.id}` || proof.requestHash !== proofPayloadHash({ type: "APPROVED", paymentId: Number(p.id), evidence: { kind: "verified_provider", providerTradeNo: trade, amount: unitsDecimal(BigInt(exactRewardMoneyCents(p.amount)), 2) } })) fail("REWARD_ORIGINAL_PROVIDER_SYSTEM_RECEIPT_REQUIRED");
   } else if (!Number.isSafeInteger(input.actorId) || input.actorId < 1) fail("REWARD_ORIGINAL_APPROVED_ACTOR_REQUIRED");
+  }
   const split = readShipmentRewardSplit(row);
   if (split && exactRewardMoneyCents(p.amount) !== split.totalMoneyCents + exactRewardMoneyCents(row.paymentSurcharge ?? "0")) fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
   const policy = await readOrdinaryReferralPolicy(tx);
-  const d: Decision = { version: 1, branch: "NONE", identityHash, ownerId, customerId: row.userId, paymentId: input.paymentId, proofEventId: input.proofEventId, occurredAt: iso(input.occurredAt), splitHash: pointsHash(split), configHash: pointsHash(policy), bindingReference: null, points: 0, rewardId: null, sourceId: null };
+  const d: Decision = { version: 1, branch: "NONE", identityHash, ownerId, customerId: row.userId, paymentId: input.paymentId, proofEventId: input.proofEventId, ...cashIdentity, occurredAt: iso(input.occurredAt), splitHash: pointsHash(split), configHash: pointsHash(policy), bindingReference: null, points: 0, rewardId: null, sourceId: null };
   if (ownerId && ownerId !== row.userId && split && policy.policyStartsAt && d.occurredAt >= policy.policyStartsAt) {
     const binding = await readQualifiedRewardReferralBinding(tx, row.userId, ownerId, d.occurredAt, policy.policyStartsAt);
     if (binding) {

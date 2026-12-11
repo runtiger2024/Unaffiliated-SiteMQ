@@ -1,5 +1,6 @@
-import {beforeAll,afterAll,beforeEach,describe,it,expect,vi} from 'vitest';
+import {beforeAll,afterAll,beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {accessSync,constants,mkdirSync,mkdtempSync,existsSync,readFileSync,rmSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {isAbsolute,join} from 'node:path';
@@ -32,6 +33,34 @@ async function cleanup(){
  }
 }
 function syntheticTable(table:any){const c=getTableConfig(table);return `CREATE TABLE public."${c.name}" (${c.columns.map(col=>{const type=col.getSQLType();const safe=type==='serial'?'serial':/^(role|payment_|bank_|invoice_|line_)/.test(type)?'text':type;return `"${col.name}" ${safe}${col.primary?' PRIMARY KEY':''}`;}).join(',')})`;}
+// New FK dependencies mirror drizzle/schema.ts exactly; no balance, transaction or cash evidence is seeded.
+const syntheticCashDependencies=`
+CREATE TABLE public.wallets (
+ id serial PRIMARY KEY, "userId" integer NOT NULL UNIQUE,
+ balance numeric(12,2) NOT NULL DEFAULT '0', points numeric(12,2) NOT NULL DEFAULT '0',
+ "createdAt" timestamp NOT NULL DEFAULT now(), "updatedAt" timestamp NOT NULL DEFAULT now()
+);
+CREATE TABLE public.transactions (
+ id serial PRIMARY KEY, "walletId" integer NOT NULL, amount real NOT NULL,
+ type varchar(32) NOT NULL, status varchar(32) NOT NULL DEFAULT 'pending', description text,
+ "relatedType" varchar(32), "relatedId" integer, "proofImage" text, "taxId" varchar(32),
+ "invoiceTitle" varchar(128), "invoiceNumber" varchar(64), "invoiceDate" timestamp,
+ "invoiceRandomCode" varchar(16), "invoiceStatus" varchar(32), "pointsChange" real NOT NULL DEFAULT 0,
+ "createdAt" timestamp NOT NULL DEFAULT now(), "updatedAt" timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX "transactions_walletId_idx" ON public.transactions("walletId");
+CREATE INDEX "transactions_status_idx" ON public.transactions(status);
+CREATE INDEX "transactions_walletId_createdAt_idx" ON public.transactions("walletId","createdAt");
+CREATE INDEX "transactions_type_status_idx" ON public.transactions(type,status);
+`;
+function syntheticCashDDL(){
+ const ddl=readFileSync(new URL('../../drafts/cash-wallet-public-qualified-20261211.sql',import.meta.url),'utf8');
+ expect(createHash('sha256').update(ddl).digest('hex')).toBe('66179cfed976db454ec045e7166edc03f83a422d81b2cb5e726922eea251d2d2');
+ return ddl;
+}
+async function assertNoSyntheticCashWrites(){
+ for(const table of ['cash_wallet_operations','wallets','transactions'])expect((await pool.query(`SELECT count(*)::integer n FROM public.${table}`)).rows[0].n).toBe(0);
+}
 const member={id:10,role:'MEMBER' as const},staff={id:20,role:'STAFF' as const},admin={id:30,role:'ADMIN' as const};
 const packed=[{id:'F1',packingUnit:'final_packed_unit' as const,measurementStatus:'measured' as const,length:20,width:20,height:20,weight:5,sources:[{packageId:1,sourceBoxNumber:1},{packageId:2,sourceBoxNumber:1}]}];
 function harness(){const sends:any[]=[];const worker=createScheduledLineNotificationDispatcher({store:createPostgresScheduledLineStore(async()=>db),configuration:async()=>({credential:'synthetic',siteUrl:'https://synthetic.invalid',eventEnabled:true,templateEnabled:true,externalEffectsAllowed:true}),send:async input=>{sends.push(input);expect((await pool.query("SELECT key FROM public.warehouse_operations WHERE kind='RECEIPT' AND dto->'receipt'->>'kind'='QUOTE'")).rowCount).toBeGreaterThan(0);return {state:'ACCEPTED',reason:'PROVIDER_ACCEPTED_NOT_DELIVERED'};}});const dispatch=vi.fn(async ids=>worker(ids.length,{notificationIds:ids,warehouseQuotes:true}));const store=createPostgresWarehouseOperationsStore(async()=>db,dispatch),service=createWarehouseOperationsService(store);const files=new Map<string,Buffer>(),object={providerName:'fakeprovider-only',readiness:()=>[],assertPrivate:async()=>{},put:async(k:string,b:Uint8Array)=>{files.set(k,Buffer.from(b));},get:async(k:string)=>files.get(k)!,delete:async()=>{throw Error('NO_DELETE');}};return{service,store,sends,dispatch,worker,photos:createWarehousePhotoService(store,object,createWarehousePhotoIntent(async()=>db))};}
@@ -51,6 +80,8 @@ beforeAll(async()=>{
   expect((await pool.query('SHOW listen_addresses')).rows[0].listen_addresses).toBe('');
   expect((await pool.query('SHOW server_version')).rows[0].server_version).toBe('17.9');db=drizzle(pool);
   for(const t of [schema.users,schema.shipments,schema.packages,schema.warehouses,schema.payments,schema.invoices,schema.bankTransfers,schema.notifications,schema.notificationOutbox,schema.shipmentStatusEvents,schema.adminRoles,schema.adminRoleAssignments])await pool.query(syntheticTable(t));
+  await pool.query(syntheticCashDependencies);
+  await pool.query(syntheticCashDDL());
   await pool.query(`ALTER TABLE public.notification_outbox ALTER COLUMN status SET DEFAULT 'PENDING', ALTER COLUMN attempts SET DEFAULT 0, ALTER COLUMN "availableAt" SET DEFAULT now(), ALTER COLUMN "createdAt" SET DEFAULT now(), ALTER COLUMN "updatedAt" SET DEFAULT now()`);
   await pool.query('CREATE UNIQUE INDEX synthetic_notice_unique ON public.notification_outbox("notificationId")');
   await pool.query(readFileSync(new URL('./drafts/warehouse-operations-minimal.sql',import.meta.url),'utf8'));
@@ -58,7 +89,16 @@ beforeAll(async()=>{
  }catch(error){try{await cleanup();}catch(cleanupError){console.error('WAREHOUSE_PG17_CLEANUP_FAILED',cleanupError);}throw error;}
 },30000);
 afterAll(async()=>{await cleanup();},30000);
+beforeEach(async()=>{
+ // The exact cash DDL forbids TRUNCATE, including FK CASCADE from the original reset.
+ // Rebuild ONLY this owned synthetic cluster's already-asserted-empty table and function;
+ // never disable the immutable triggers or weaken the original reset/safety assertions.
+ await assertNoSyntheticCashWrites();
+ await pool.query('DROP TABLE public.cash_wallet_operations; DROP FUNCTION public.cash_wallet_operations_immutable()');
+});
 beforeEach(async()=>{await pool.query('TRUNCATE public.warehouse_operations,public.users,public.shipments,public.packages,public.warehouses,public.payments,public.invoices,public.bank_transfers,public.notifications,public.notification_outbox,public.shipment_status_events,public.admin_roles,public.admin_role_assignments RESTART IDENTITY CASCADE');await pool.query(`INSERT INTO public.users(id,role,"isActive","memberNo",permissions,"lineUserId","notificationPrefs") VALUES(10,'user',true,'RP6000010','[]','synthetic-line-owner','{}'),(20,'user',true,'RP6000020','["shipments","warehouse_scan","warehouse_scope:2"]',null,'{}'),(30,'admin',true,'RP6000030','[]',null,'{}'),(11,'user',true,'RP6000011','[]',null,'{}'); INSERT INTO public.warehouses(id,code,name,recipient,phone,address,"postalCode","isActive") VALUES(2,'SYNTH','合成倉','合成','0000','synthetic only','000',true); INSERT INTO public.shipments(id,"userId","warehouseId","shipmentNo",status,revision,"packageCount","pointsUsed","pointsDiscount") VALUES(100,10,2,'LH20261127001','PENDING_PAYMENT',1,2,0,0); INSERT INTO public.packages(id,"userId","warehouseId","shipmentId",status,"trackingNumber","productName","billingCategory","arrivedBoxesJson") VALUES(1,10,2,100,'IN_SHIPMENT','SYNTH-1','synthetic','express','[{"boxNumber":1,"type":"express","weight":2}]'),(2,10,2,100,'IN_SHIPMENT','SYNTH-2','synthetic','express','[{"boxNumber":1,"type":"express","weight":2}]')`);const packages=(await db.select().from(schema.packages));const rates=normalizeRateConfig({...DEFAULT_RATE_CONFIG,categories:{...DEFAULT_RATE_CONFIG.categories,express:{name:'海快',description:'',pricingMode:'sea_express',weightRate:55,volumeRate:55}}});const context=createSeaSettlementContext(packages,rates,0,1)!;await pool.query('UPDATE public.shipments SET "breakdownJson"=$1 WHERE id=100',[JSON.stringify(pendingSeaSettlement(context).breakdown)]);await pool.query(readFileSync(new URL('./drafts/warehouse-operations-initial-config.sql',import.meta.url),'utf8'));});
+beforeEach(async()=>{await pool.query(syntheticCashDDL());});
+afterEach(async()=>{await assertNoSyntheticCashWrites();});
 describe('real isolated PG17 warehouse one-table flow, synthetic/fakeprovider only',()=>{
  it('exact member/full number search, staff scope and lifecycle no-write guard',async()=>{const h=harness();expect((await h.service.adminSearch(staff,{query:'RP6000010'})).rows[0].shipmentNo).toBe('LH20261127001');await pool.query(`UPDATE public.users SET permissions='["shipments","warehouse_scope:3"]' WHERE id=20`);expect((await h.service.adminSearch(staff,{query:'LH20261127001'})).rows).toHaveLength(0);await expect(publish(h)).rejects.toMatchObject({code:'FORBIDDEN'});expect((await pool.query('SELECT * FROM public.payments')).rowCount).toBe(0);});
  it('quote commit then current-only LINE dispatch; same receipt never resends, acceptance only creates pending transfer',async()=>{const h=harness();await pool.query(`INSERT INTO public.notifications("userId",message,link) VALUES(10,'history','/dashboard/shipments');INSERT INTO public.notification_outbox("notificationId","userId","lineUserId",event,message,status,"availableAt") VALUES(1,10,'synthetic-line-owner','fee_adjusted','history','PENDING',now())`);const r=await publish(h);expect(h.sends).toHaveLength(1);expect((await pool.query('SELECT status FROM public.notification_outbox WHERE id=1')).rows[0].status).toBe('PENDING');expect((await pool.query('SELECT * FROM public.payments')).rowCount).toBe(0);expect(await publish(h)).toEqual(r);expect(h.sends).toHaveLength(1);const q=r.result;const accept=()=>h.service.acceptQuote(member,{operationKey:'synthetic_accept_0001',shipmentId:100,expectedRevision:q.shipmentRevision,quoteRevision:q.quoteRevision,digest:q.digest,explicitlyAccepted:true});const accepted=await accept();expect(await accept()).toEqual(accepted);expect((await pool.query('SELECT status,"paymentMethod",amount FROM public.payments')).rows).toEqual([{status:'pending',paymentMethod:'transfer',amount:(q.totalMoneyCents/100).toFixed(2)}]);expect((await pool.query('SELECT * FROM public.invoices')).rowCount).toBe(0);});

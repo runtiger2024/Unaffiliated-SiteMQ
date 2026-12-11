@@ -1,34 +1,45 @@
 import { TRPCError } from "@trpc/server";
 import { and, asc, eq } from "drizzle-orm";
-import { payments, bankTransfers, invoices } from "../../drizzle/schema";
+import { payments } from "../../drizzle/schema";
 import { paymentOperation, type ProofReason } from "../../shared/paymentProof";
 import { withTransaction, database, assertUploadUrls, type Tx } from "./mallCore";
 import { lockShipmentRow } from "./shipmentCompletion";
 import { updateShipmentLocked } from "./shipmentLifecycle";
-import { lockSeaExpressFinancialContext, type SeaFinancialActor, type SeaFinancialContext } from "./seaExpressFinancialGuard";
+import { lockSeaExpressFinancialContext, type SeaFinancialActor } from "./seaExpressFinancialGuard";
 import { assertSeaSettlementReady } from "./seaExpressSettlement";
 import { validateSeaProofIdentity } from "./seaExpressShipmentFinancial";
 import { appendProofEvent, captureLegacyProof, checkProofAttempt, currentProofEvent, readProofHistory, projectProofReview, proofConflict } from "./paymentProofHistory";
-import { readProofFinancialRows, shipmentProofEligibility } from "./v414ProofEligibility";
+import { readProofFinancialRows, shipmentProofEligibility, hasExternalPaymentEvidence } from "./v414ProofEligibility";
+import { assertCashTransferEvidence } from "./cashWalletFunding";
 export interface ShipmentProofInput { id: number; submissionKey?: string; operationKey?: string; expectedRevision?: number; expectedProofEventId?: number | null; proofUrl?: string; reasonCode?: ProofReason; customerReason?: string }
+function mixedApproved(financial: Awaited<ReturnType<typeof readProofFinancialRows>>, history: Awaited<ReturnType<typeof readProofHistory>>): boolean {
+  const p = financial.payments[0], t = financial.transfers[0];
+  return !!p && !!t && p.status === "paid" && history.some(e => e.eventType === "APPROVED" && Number.isSafeInteger(e.actorUserId) && e.actorUserId! > 0 && /^[a-f0-9]{64}$/.test(e.requestHash) && e.actorUserId === t.reviewedBy && e.createdAt.getTime() === p.paymentDate?.getTime() && e.createdAt.getTime() === t.reviewedAt?.getTime());
+}
 async function context(tx: Tx, id: number, actor: SeaFinancialActor) {
   const sea = await lockSeaExpressFinancialContext(tx, id, actor);
   const shipment = sea?.shipment ?? await lockShipmentRow(tx, id);
   const ownerId = actor.role === "MEMBER" ? actor.id : actor.userId;
   if (shipment.userId !== ownerId) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+  const financial = await readProofFinancialRows(tx, shipment, true);
+  const funding = financial.cashFunding!;
+  if (funding.kind === "CASH_FULL") proofConflict();
+  if (funding.kind === "MIXED") {
+    const p = financial.payments[0];
+    if (!p || financial.payments.length !== 1 || hasExternalPaymentEvidence(p)) proofConflict();
+    assertCashTransferEvidence({ shipment, payment: p, transfers: financial.transfers, funding, phase: p.status === "paid" ? "APPROVED" : "PENDING" });
+  }
   if (!sea) {
     assertSeaSettlementReady(shipment);
-    const p = await tx.select().from(payments).where(and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,shipment.id))).orderBy(asc(payments.id)).for("update");
-    const inv = await tx.select().from(invoices).where(eq(invoices.shipmentId,shipment.id)).orderBy(asc(invoices.id)).for("update");
-    const transfers = p[0] ? await tx.select().from(bankTransfers).where(eq(bankTransfers.paymentId,p[0].id)).orderBy(asc(bankTransfers.id)).for("update") : [];
-    if(p.length > 1 || p.some(row => row.userId !== shipment.userId || row.paymentMethod !== "transfer" || Number(row.amount) !== shipment.totalCost || row.status !== "pending" || !!row.paymentDate || !!row.refundAmount) || inv.length || transfers.length > 1 || transfers.some(row => row.userId !== shipment.userId || !["pending","reviewing"].includes(row.status))) proofConflict();
+    const { payments: p, invoices: inv, transfers } = financial;
+    if (funding.kind === "NONE" && (p.length > 1 || p.some(row => row.userId !== shipment.userId || row.paymentMethod !== "transfer" || Number(row.amount) !== shipment.totalCost || row.status !== "pending" || !!row.paymentDate || !!row.refundAmount) || inv.length || transfers.length > 1 || transfers.some(row => row.userId !== shipment.userId || !["pending","reviewing"].includes(row.status)))) proofConflict();
   }
-  return { shipment, sea };
+  return { shipment, sea, financial };
 }
 /** Caller chooses submit/reject/start, NOT a logistics transition or refund. */
 export async function writeShipmentProof(input: ShipmentProofInput, actor: SeaFinancialActor, action: "SUBMITTED" | "REJECTED" | "REVIEW_STARTED") {
   return withTransaction(async (tx: Tx) => {
-    const { shipment, sea } = await context(tx, input.id, actor);
+    const { shipment, sea, financial } = await context(tx, input.id, actor);
     const actorId = actor.role === "VERIFIED_PROVIDER" ? 0 : actor.id;
     if (!actorId || action !== "SUBMITTED" && actor.role !== "STAFF") throw new TRPCError({ code: "FORBIDDEN", message: "無權限操作" });
     const scope = { kind: "SHIPMENT" as const, id: shipment.id };
@@ -38,8 +49,8 @@ export async function writeShipmentProof(input: ShipmentProofInput, actor: SeaFi
     const attempt = checkProofAttempt(history, key ?? "", payload, actorId, shipment.revision, input.expectedRevision, input.expectedProofEventId);
     // Replay still passes canonical sea identity, terminal paid evidence is never inferred from status.
     if (sea) await validateSeaProofIdentity(sea, attempt.prior !== null);
+    if (financial.cashFunding?.kind === "MIXED" && financial.payments[0].status === "paid" && !mixedApproved(financial, history)) proofConflict();
     if (attempt.prior) return { success: true as const, id: shipment.id, status: shipment.status, revision: shipment.revision, proofEventId: currentProofEvent(history)?.id ?? null, operation: paymentOperation("REPLAYED") };
-    const financial = await readProofFinancialRows(tx, shipment, true);
     if (!shipmentProofEligibility(shipment, financial, history, action, !!sea).allowed) proofConflict();
     if (shipment.completedAt || shipment.invoiceNumber || shipment.invoiceStatus || shipment.paymentMethod !== "TRANSFER") proofConflict();
     if (action === "SUBMITTED" ? shipment.status !== "PENDING_PAYMENT" : shipment.status !== "AWAITING_REVIEW" || !shipment.paymentProof) proofConflict();
@@ -63,11 +74,20 @@ export async function shipmentProofReview(id: number, userId?: number) {
   if (!shipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
   const history = await readProofHistory(db, { kind: "SHIPMENT", id });
   const paymentRows = await db.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, id))).orderBy(asc(payments.id));
-  const approved = history.some(e => e.eventType === "APPROVED") || paymentRows.length === 1 && paymentRows[0].status === "paid" && !!paymentRows[0].paymentDate;
+  let approved = history.some(e => e.eventType === "APPROVED") || paymentRows.length === 1 && paymentRows[0].status === "paid" && !!paymentRows[0].paymentDate;
   let notPayable = false;
   let seaIdentityValidated = false;
   let financial = await readProofFinancialRows(db, shipment);
   try {
+    const funding = financial.cashFunding!;
+    if (funding.kind === "CASH_FULL") { approved = false; notPayable = true; }
+    if (funding.kind === "MIXED") {
+      const p = financial.payments[0];
+      if (!p || hasExternalPaymentEvidence(p)) proofConflict();
+      assertCashTransferEvidence({ shipment, payment: p, transfers: financial.transfers, funding, phase: p.status === "paid" ? "APPROVED" : "PENDING" });
+      approved = mixedApproved(financial, history);
+      if (p.status === "paid" && !approved) proofConflict();
+    }
     const settlement = assertSeaSettlementReady(shipment);
     if (settlement && shipment.status === "PENDING_PAYMENT" && !approved) {
       // Canonical frozen/source/intent identity cannot be inferred by an unlocked GET.

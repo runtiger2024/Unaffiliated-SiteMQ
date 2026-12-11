@@ -11,6 +11,9 @@ import type { ShipmentTx } from "./shipmentCompletion";
 import { lockPackageSourceParents, assertLockedPackageSource } from "./packageSourceSafety";
 import { returnShipmentAgentRewardSpend } from "./agentRewardBusinessBridge";
 import { expireShipmentOrdinaryReferralReward } from "./ordinaryReferralRewardBusinessBridge";
+import { readShipmentCashFundingTx } from "./cashWalletFunding";
+import { releaseShipmentCashTx } from "./cashWalletRelease";
+import { assertSeaCashCancellationIntentsTx } from "./seaExpressFinancialGuard";
 
 // Actor and scope are server-owned; never accepted from a cancellation DTO.
 export type CancellationActor = { role: "MEMBER" | "STAFF"; id: number };
@@ -46,7 +49,8 @@ async function lockedBlock(tx: ShipmentTx, row: Shipment): Promise<string | null
   if (invoiceRows.some(invoice => invoice.invoiceNumber || invoice.status !== "error")) return "集運單已開立發票或正在開票，無法直接取消，請聯絡客服";
   if (transfers.some(transfer => transfer.userId !== row.userId || !["pending", "reviewing", "rejected"].includes(transfer.status))) return blockedPayment;
   // Provider payment links can still settle after a local cancellation. Do not cancel an active or uncertain external intent.
-  if (paymentRows.some(payment => payment.status === "pending" && (payment.paymentMethod !== "transfer" || hasExternalPaymentEvidence(payment))) || intents.some(event => !event.metadata || (event.metadata as { state?: string }).state !== "NOT_SENT")) return blockedDispatch;
+  if (paymentRows.some(payment => payment.status === "pending" && (payment.paymentMethod !== "transfer" || hasExternalPaymentEvidence(payment)))) return blockedDispatch;
+  if (intents.some(event => !event.metadata || (event.metadata as { state?: string }).state !== "NOT_SENT") && !await assertSeaCashCancellationIntentsTx(tx,row,paymentRows,intents)) return blockedDispatch;
   return null;
 }
 
@@ -85,8 +89,17 @@ export async function cancelShipments(request: CancellationRequest, actor: Cance
     }
     for (const id of ids) if (!locked.some(row => row.id === id && (actor.role === "STAFF" || row.userId === actor.id))) skip(id, "NOT_FOUND", request.single ? "集運單不存在" : "找不到可取消的集運單");
     // Validate the entire batch before any local mutation. Lock/update in deterministic ID order.
+    const cashContexts = new Map<number, { paymentRows: typeof payments.$inferSelect[]; funding: Awaited<ReturnType<typeof readShipmentCashFundingTx>> }>();
+    for (const { row } of eligible) {
+      const paymentRows = await tx.select().from(payments).where(and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,row.id))).orderBy(asc(payments.id)).for("update");
+      const funding = await readShipmentCashFundingTx(tx,row,paymentRows);
+      if (funding.kind !== "NONE" && (funding.kind !== "MIXED" || funding.releaseOperationId)) throw new TRPCError({code:"CONFLICT",message:"CASH_CANCEL_EVIDENCE_INVALID"});
+      cashContexts.set(row.id,{paymentRows,funding});
+    }
+    const walletOwners = Array.from(new Set(eligible.map(v => v.row.userId))).sort((a,b)=>a-b);
+    if (walletOwners.length) await tx.select().from(wallets).where(inArray(wallets.userId,walletOwners)).orderBy(asc(wallets.userId)).for("update");
     for (const { row, parcels } of eligible) {
-      await updateShipmentLocked(tx, row.id, { status: request.finalStatus ?? "CANCELLED", ...(request.finalStatus === "RETURNED" ? {returnReason:request.reason!.trim()} : {}), ...(actor.role === "STAFF" ? { adminNote: `取消原因: ${request.reason!.trim()}` } : {}) }, { expectedRevision: row.revision, expectedStatus: row.status, actorUserId: actor.id, source: request.source, ...(request.publicReasonCode ? { publicReasonCode: request.publicReasonCode } : {}) });
+      const cancelledWrite = await updateShipmentLocked(tx, row.id, { status: request.finalStatus ?? "CANCELLED", ...(request.finalStatus === "RETURNED" ? {returnReason:request.reason!.trim()} : {}), ...(actor.role === "STAFF" ? { adminNote: `取消原因: ${request.reason!.trim()}` } : {}) }, { expectedRevision: row.revision, expectedStatus: row.status, actorUserId: actor.id, source: request.source, ...(request.publicReasonCode ? { publicReasonCode: request.publicReasonCode } : {}) });
       const released = await tx.update(packages).set({ shipmentId: null, status: "RECEIVED", updatedAt: new Date() }).where(and(inArray(packages.id, parcels.map(parcel => parcel.id)), eq(packages.shipmentId, row.id), eq(packages.userId, row.userId))).returning({ id: packages.id });
       if (released.length !== parcels.length) throw new TRPCError({ code: "CONFLICT", message: "包裹綁定已變動，取消未完成" });
       savedPointsSnapshot(row);
@@ -102,6 +115,12 @@ export async function cancelShipments(request: CancellationRequest, actor: Cance
         if (!credited || exactPoints(credited.points) !== unitsDecimal(decimalUnits(wallet.points,2,10)+decimalUnits(pointsString,2,10),2) || credited.balance !== wallet.balance) throw new TRPCError({ code: "CONFLICT", message: "積分紀錄待核對，取消未完成" });
         const ledger = await tx.insert(transactions).values({ walletId: wallet.id, type: "POINTS_EARN", amount: 0, pointsChange: points, description: `取消集運單退還積分: ${row.shipmentNo}`, relatedType: "shipment", relatedId: row.id, status: "COMPLETED" }).returning();
         if (ledger.length !== 1 || ledger[0].pointsChange !== points || ledger[0].amount !== 0) throw new TRPCError({code:"CONFLICT",message:"積分退回紀錄保存失敗"});
+      }
+      const cash = cashContexts.get(row.id)!;
+      if (cash.funding.kind !== "NONE") {
+        const cashRelease = await releaseShipmentCashTx({tx,shipment:row,payments:cash.paymentRows,funding:cash.funding,actor,cancellation:{expectedRevision:row.revision,finalStatus:request.finalStatus??"CANCELLED",evidenceReference:`CONFIRMED:shipment_cancel:${row.id}:revision:${row.revision}`}});
+        const finalFunding = await readShipmentCashFundingTx(tx,cancelledWrite.after,cash.paymentRows);
+        if (!cashRelease.released || finalFunding.kind === "NONE" || finalFunding.releaseOperationId !== cashRelease.operationId) throw new TRPCError({code:"CONFLICT",message:"CASH_RELEASE_EVIDENCE_INVALID"});
       }
       result.cancelled.push(row.id);
     }

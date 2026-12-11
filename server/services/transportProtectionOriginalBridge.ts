@@ -11,6 +11,7 @@ import { readPaymentRefundJournal, type RefundIntent } from './paymentRefund';
 import {resolveFrozenProtectionAllocation} from './transportProtectionAllocationFreeze';
 import {bindProtectionOperationsAuthority} from './transportProtectionOperationalEvidence';
 import {createProtectionOperationsAuthorityAdapters} from './transportProtectionOperationsStore';
+import {readFullCashOriginalHookAuthority,type FullCashOriginalHookPayment} from './cashFundingHooks';
 function deny(message:string):never {throw new TRPCError({code:'PRECONDITION_FAILED',message});}
 /** No flag write. Only existing original server snapshot binds a candidate selection. */
 export function originalProtectionSelection(row:Shipment):string|null {
@@ -57,12 +58,22 @@ async function selected(tx:RewardBusinessTx,row:Shipment) {
  if(!current||!isDeepStrictEqual(current,s.freight))deny('PROTECTION_ORIGINAL_FREIGHT_CHANGED');
  return {candidate,state,selection:s};
 }
-export async function captureOriginalProtectionPayment(tx:RewardBusinessTx,row:Shipment,paymentId:number,proofEventId:number) {
+export async function captureOriginalProtectionPayment(tx:RewardBusinessTx,row:Shipment,paymentId:number,proofEventId:number|FullCashOriginalHookPayment) {
  const c=await selected(tx,row);if(!c)return {state:'OFF' as const};
+ const cash=typeof proofEventId !== 'number' ? proofEventId : null;
+ if(cash){if(cash.paymentId!==paymentId)deny('PROTECTION_ORIGINAL_CASH_PAYMENT_REQUIRED');await readFullCashOriginalHookAuthority(tx,row,cash);}
  const [p]=await tx.select().from(payments).where(eq(payments.id,paymentId)).for('update');
+ let sourceEventId:string;
+ if(cash){
+  if(!p||p.relatedId!==row.id||p.relatedType!=='shipment'||p.userId!==row.userId||p.status!=='paid'||!p.paymentDate||p.paymentDate.getTime()!==cash.occurredAt.getTime())deny('PROTECTION_ORIGINAL_CASH_PAYMENT_REQUIRED');
+  sourceEventId=`protection_freight_cash_${cash.cashOperationId}`;
+ }else{
+ if(typeof proofEventId!=='number')deny('PROTECTION_ORIGINAL_APPROVED_PAYMENT_REQUIRED');
  const [proof]=await tx.select().from(paymentProofEvents).where(eq(paymentProofEvents.id,proofEventId));
  if(!p||p.relatedId!==row.id||p.relatedType!=='shipment'||p.userId!==row.userId||p.status!=='paid'||!p.paymentDate||!proof||proof.shipmentId!==row.id||proof.eventType!=='APPROVED'||proof.createdAt.getTime()!==p.paymentDate.getTime())deny('PROTECTION_ORIGINAL_APPROVED_PAYMENT_REQUIRED');
- const sourceEventId=`protection_freight_${proof.id}`;
+ sourceEventId=`protection_freight_${proof.id}`;
+ }
+ if(!p?.paymentDate)deny('PROTECTION_ORIGINAL_APPROVED_PAYMENT_REQUIRED');
  const event={sourceEventId,selectionId:c.selection.id,occurredAt:p.paymentDate.toISOString(),kind:'FREIGHT_PAYMENT' as const,causeId:`payment_${p.id}`,paymentEventId:sourceEventId,units:c.selection.freight.units.filter(u=>u.cashFreightCents>0).map(u=>({unitId:u.unitId,cashCents:u.cashFreightCents})),serviceFeeCents:0,caseId:null};
  return recordProtectionFinancialEvent(c.candidate,sourceEventId,{resolve:async()=>event});
 }

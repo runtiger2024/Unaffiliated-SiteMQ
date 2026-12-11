@@ -1,6 +1,7 @@
 import { shippablePackagePredicate } from "./services/packageStatus";
 import { normalizePackageStatus, normalizePackageStatusWrite, packageStatusFilterValues } from "../shared/packageStatus";
 import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { TRPCError } from "@trpc/server";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import {
@@ -870,26 +871,10 @@ export async function updateTransaction(id: number, data: any) {
 /** Atomically claim a pending wallet transaction, adjust its wallet, and approve it. */
 export async function approveWalletTransaction(id: number) {
   return withTransaction(async (tx) => {
-    const [claimed] = await tx.update(transactions)
-      .set({ status: "PROCESSING", updatedAt: new Date() })
-      .where(and(eq(transactions.id, id), eq(transactions.status, "PENDING")))
-      .returning();
-    if (!claimed) throw new Error("TRANSACTION_NOT_PENDING");
-    const amount = Math.abs(Number(claimed.amount)).toFixed(2);
-    let wallet: typeof wallets.$inferSelect | null = null;
-    if (claimed.type === "WITHDRAWAL") {
-      const [updated] = await tx.update(wallets).set({ balance: sql`${wallets.balance} - ${amount}`, updatedAt: new Date() } as any)
-        .where(and(eq(wallets.id, claimed.walletId), gte(wallets.balance, amount))).returning();
-      if (!updated) throw new Error("INSUFFICIENT_WALLET_BALANCE");
-      wallet = updated;
-    } else if (claimed.type === "DEPOSIT") {
-      const [updated] = await tx.update(wallets).set({ balance: sql`${wallets.balance} + ${amount}`, updatedAt: new Date() } as any)
-        .where(eq(wallets.id, claimed.walletId)).returning();
-      if (!updated) throw new Error("WALLET_NOT_FOUND");
-      wallet = updated;
-    }
-    const [transaction] = await tx.update(transactions).set({ status: "APPROVED", updatedAt: new Date() }).where(eq(transactions.id, id)).returning();
-    return { transaction, wallet };
+    // Fail closed under the original durable transaction/row claim, regardless
+    // of walletEnabled. Cash projections are immutable, never re-approved here.
+    const { approveLegacyTransactionTx } = await import("./services/legacyCashIsolation");
+    return approveLegacyTransactionTx(tx, id);
   });
 }
 
@@ -1757,7 +1742,20 @@ export async function getInvoiceStats() {
 
 // ─── Payments (付款) ───
 export async function createPayment(data: InsertPayment) {
+  const { assertLegacyTopupPaymentAllowed } = await import("./services/legacyCashIsolation");
+  assertLegacyTopupPaymentAllowed(data);
   const db = await getDb(); if (!db) throw new Error("DB not available");
+  if (data.relatedType === "shipment" && Number.isSafeInteger(data.relatedId) && data.relatedId! > 0) {
+    return db.transaction(async tx => {
+      const { lockShipmentRow } = await import("./services/shipmentCompletion");
+      const shipment = await lockShipmentRow(tx, data.relatedId!);
+      if (shipment.userId !== data.userId) throw new Error("PAYMENT_OWNER_MISMATCH");
+      const { assertNoCashGatewayTx } = await import("./services/cashFundingIntegration");
+      await assertNoCashGatewayTx(tx, shipment);
+      const [row] = await tx.insert(payments).values(data).returning({ id: payments.id });
+      return row.id;
+    });
+  }
   const [row] = await db.insert(payments).values(data).returning({ id: payments.id });
   return row.id;
 }
@@ -1786,6 +1784,8 @@ export async function updatePayment(id: number, data: Partial<InsertPayment>, or
   const db = await getDb(); if (!db) throw new Error("DB not available");
   const { assertNoUnresolvedPaymentRefund, mergeOriginalPaymentResponse } = await import("./services/paymentWriterSafety");
   const routing = await getPaymentById(id); if (!routing) throw new Error("PAYMENT_NOT_FOUND");
+  const { assertLegacyTopupPaymentAllowed } = await import("./services/legacyCashIsolation");
+  assertLegacyTopupPaymentAllowed(routing);
   await db.transaction(async tx => {
     let originalShipment:typeof shipments.$inferSelect|null=null;
     if (routing.relatedType === "shipment" && routing.relatedId !== null) {
@@ -1794,6 +1794,22 @@ export async function updatePayment(id: number, data: Partial<InsertPayment>, or
     }
     const [p] = await tx.select().from(payments).where(eq(payments.id,id)).for("update");
     if (!p || p.relatedType !== routing.relatedType || p.relatedId !== routing.relatedId) throw new Error("PAYMENT_PARENT_CHANGED");
+    assertLegacyTopupPaymentAllowed(p);
+    if (originalShipment) {
+      // Cash proof approval/full-cash callbacks write directly in their canonical
+      // transaction; this generic compatibility updater may not create authority.
+      const { readShipmentCashFundingTx } = await import("./services/cashWalletFunding");
+      const ps = await tx.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, originalShipment.id))).orderBy(asc(payments.id)).for("update");
+      const funding = await readShipmentCashFundingTx(tx, originalShipment, ps);
+      if (funding.kind !== "NONE") {
+        const changes = Object.entries(data).some(([key, value]) => value !== undefined && (value instanceof Date ? value.getTime() !== (p[key as keyof typeof p] instanceof Date ? (p[key as keyof typeof p] as Date).getTime() : NaN) : value !== p[key as keyof typeof p]));
+        if (originalProviderPaid || changes) {
+          const { TRPCError } = await import("@trpc/server");
+          throw new TRPCError({ code: "FORBIDDEN", message: "已有現金抵用，付款變更請使用原集運單憑證核款入口" });
+        }
+        return; // True no-op: never manufacture updatedAt/provider/audit evidence.
+      }
+    }
     assertNoUnresolvedPaymentRefund(p);
     if (data.relatedId !== undefined && data.relatedId !== p.relatedId || data.relatedType !== undefined && data.relatedType !== p.relatedType || data.userId !== undefined && data.userId !== p.userId) throw new Error("PAYMENT_IDENTITY_IMMUTABLE");
     const [saved]=await tx.update(payments).set({ ...data, ...(data.ecpayResponse === undefined ? {} : {ecpayResponse:mergeOriginalPaymentResponse(p,data.ecpayResponse)}), ...(originalProviderPaid&&p.status==="paid"&&p.paymentDate?{paymentDate:p.paymentDate}:{}),updatedAt:new Date() }).where(eq(payments.id,id)).returning();
@@ -1875,6 +1891,23 @@ export async function getBankTransferById(id: number) {
 
 export async function updateBankTransfer(id: number, data: Partial<InsertBankTransfer>) {
   const db = await getDb(); if (!db) return;
+  const [routing]=await db.select().from(bankTransfers).where(eq(bankTransfers.id,id)).limit(1);
+  if(!routing)return;
+  const [payment]=routing.paymentId ? await db.select().from(payments).where(eq(payments.id,routing.paymentId)).limit(1) : [];
+  if(payment?.relatedType==="wallet_topup")throw new TRPCError({code:"FORBIDDEN",message:"不提供儲值核款"});
+  if(payment?.relatedType==="shipment"&&payment.relatedId!=null) {
+    await db.transaction(async tx=>{
+      const {lockShipmentRow}=await import("./services/shipmentCompletion");
+      const {assertNoCashGatewayTx}=await import("./services/cashFundingIntegration");
+      const row=await lockShipmentRow(tx,payment.relatedId!);
+      if(row.userId!==payment.userId||row.userId!==routing.userId)throw new TRPCError({code:"CONFLICT",message:"銀行憑證原單不符"});
+      await assertNoCashGatewayTx(tx,row);
+      const [current]=await tx.select().from(bankTransfers).where(eq(bankTransfers.id,id)).for("update");
+      if(!current||current.paymentId!==routing.paymentId||current.userId!==routing.userId)throw new TRPCError({code:"CONFLICT",message:"銀行憑證原單已變更"});
+      await tx.update(bankTransfers).set({...data,updatedAt:new Date()}).where(eq(bankTransfers.id,id));
+    });
+    return;
+  }
   await db.update(bankTransfers).set({ ...data, updatedAt: new Date() }).where(eq(bankTransfers.id, id));
 }
 
@@ -2428,6 +2461,20 @@ export async function getUserByEmail(email: string) {
     .where(sql`LOWER(${users.email}) = ${normalizedEmail}`)
     .limit(1);
   return result[0] ?? null;
+}
+
+/** Password authentication may select only a unique credential-bearing identity.
+ * A contact-email duplicate without a password is never merged or modified.
+ * Two password identities remain ambiguous, including an inactive identity. */
+export async function getUserByPasswordEmail(email: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const normalizedEmail = email.trim().toLowerCase();
+  const rows = await db.select().from(users).where(and(
+    sql`LOWER(BTRIM(${users.email})) = ${normalizedEmail}`,
+    sql`${users.passwordHash} IS NOT NULL AND ${users.passwordHash} <> ''`,
+  )).limit(2);
+  return rows.length === 1 ? rows[0] : null;
 }
 
 /**

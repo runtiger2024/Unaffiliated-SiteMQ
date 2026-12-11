@@ -11,6 +11,7 @@ import { appendTrustedAgentRewardFact, bindDirectAgentRewardInvitation, createPo
 import { readQualifiedRewardReferralBinding } from "./rewardReferralBinding";
 import { pointsHash, pointsObject, savedPointsSnapshot, validatePointsConfig } from "./shipmentPointsMath";
 import { assertAgentRewardRedemptionPolicy } from "./agentRewardRedemptionPolicy";
+import { readFullCashOriginalHookAuthority, type FullCashOriginalHookPayment, type OriginalPaidHookPayment } from "./cashFundingHooks";
 
 type DB = NodePgDatabase<any>;
 export type RewardBusinessTx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -87,7 +88,8 @@ const businessReceiptKey = (kind: string, eventId: string) => `shipment_reward_$
 const internalActor = (id: number) => ({ id, role: "ADMIN" as const });
 /** Only NEW original APPROVED receipt generated in the caller's locked TX. Missing exact split
  * declines this new reward, without invalidating legacy approval. Never called on replay/backfill. */
-export async function captureShipmentAgentRewardPayment(tx: RewardBusinessTx, row: Shipment, input: { paymentId: number; proofEventId: number; occurredAt: Date; actorId: number | null; originalReceipt: "CONFIRMED" }) {
+export async function captureShipmentAgentRewardPayment(tx: RewardBusinessTx, row: Shipment, input: OriginalPaidHookPayment) {
+  if (input.kind === "CASH_FULL") await readFullCashOriginalHookAuthority(tx, row, input);
   if (!(await agentRewardBusinessReady(tx))) return { state: "OFF" as const };
   const split = readShipmentRewardSplit(row);
   if (!split) return { state: "REWARD_REJECTED" as const, reason: "EXACT_MAIN_SHIPPING_SPLIT_REQUIRED" };
@@ -95,7 +97,12 @@ export async function captureShipmentAgentRewardPayment(tx: RewardBusinessTx, ro
   const config = rewardConfigSchema.safeParse(parse(configRows[0]?.value));
   if (!config.success || !config.data.policyStartsAt || input.occurredAt.getTime() < Date.parse(config.data.policyStartsAt)) return { state: "REWARD_REJECTED" as const, reason: "NEW_POLICY_NOT_CONFIGURED_OR_NOT_STARTED" };
   const [p] = await tx.select().from(payments).where(and(eq(payments.id,input.paymentId),eq(payments.relatedId,row.id),eq(payments.relatedType,"shipment"))).for("update");
-  if (input.originalReceipt !== "CONFIRMED" || !Number.isSafeInteger(input.proofEventId) || input.proofEventId < 1 || !p || p.userId !== row.userId || p.status !== "paid" || !p.paymentDate || p.paymentDate.getTime() !== input.occurredAt.getTime() || p.refundAmount || exactRewardMoneyCents(p.amount) !== split.totalMoneyCents + exactRewardMoneyCents(row.paymentSurcharge ?? "0")) return fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
+  if (input.originalReceipt !== "CONFIRMED" || !p || p.userId !== row.userId || p.status !== "paid" || !p.paymentDate || p.paymentDate.getTime() !== input.occurredAt.getTime() || (input.kind === "CASH_FULL" ? exactRewardMoneyCents(p.refundAmount ?? "0") !== 0 : !!p.refundAmount) || exactRewardMoneyCents(p.amount) !== split.totalMoneyCents + exactRewardMoneyCents(row.paymentSurcharge ?? "0")) return fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
+  if (input.kind === "CASH_FULL") {
+    // Cash uses the existing SYSTEM reward receipt path, never a fabricated review actor.
+    if (!(await tx.execute(sql`SELECT to_regclass('agent_reward_system_receipts') AS system_receipts`)).rows[0]?.system_receipts) return fail("REWARD_SYSTEM_RECEIPT_SCHEMA_REQUIRED");
+  } else {
+  if (!Number.isSafeInteger(input.proofEventId) || input.proofEventId < 1) return fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
   const [proof] = await tx.select().from(paymentProofEvents).where(and(eq(paymentProofEvents.id,input.proofEventId),eq(paymentProofEvents.shipmentId,row.id))).for("share");
   if (!proof || proof.eventType !== "APPROVED" || proof.actorUserId !== input.actorId || !proof.operationKey || !proof.requestHash || proof.createdAt.getTime() !== input.occurredAt.getTime()) return fail("REWARD_ORIGINAL_APPROVED_PROOF_REQUIRED");
   if (input.actorId === null) {
@@ -106,14 +113,16 @@ export async function captureShipmentAgentRewardPayment(tx: RewardBusinessTx, ro
     const { proofPayloadHash } = await import("./paymentProofHistory");
     if (!trade || !["ecpay", "newebpay", "sinopac"].includes(gateway ?? "") || proof.operationKey !== `service:provider_paid:${p.id}` || proof.requestHash !== proofPayloadHash({ type: "APPROVED", paymentId: p.id, evidence: { kind: "verified_provider", providerTradeNo: trade, amount: unitsDecimal(BigInt(exactRewardMoneyCents(p.amount)), 2) } })) return fail("REWARD_ORIGINAL_PROVIDER_SYSTEM_RECEIPT_REQUIRED");
   } else if (!Number.isSafeInteger(input.actorId) || input.actorId < 1) return fail("REWARD_ORIGINAL_APPROVED_ACTOR_REQUIRED");
+  }
   const [customer] = await tx.select({ referrerId: users.referrerId }).from(users).where(eq(users.id,row.userId)).for("share");
   if (!customer?.referrerId || customer.referrerId === row.userId) return { state: "NO_DIRECT_INVITATION" as const };
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
   const binding = await readQualifiedRewardReferralBinding(tx,row.userId,customer.referrerId,input.occurredAt.toISOString(),config.data.policyStartsAt);
   if (!binding) return {state:"REWARD_REJECTED" as const,reason:"TRUSTED_NEW_REFERRAL_BINDING_REQUIRED"};
-  const orderKey=shipmentRewardOrderKey(row.id),eventId=`shipment_paid_${input.proofEventId}`;
+  const orderKey=shipmentRewardOrderKey(row.id),eventId=input.kind === "CASH_FULL" ? `shipment_cash_paid_${input.cashOperationId}` : `shipment_paid_${input.proofEventId}`;
+  const evidenceReference = input.kind === "CASH_FULL" ? `CONFIRMED:cash_wallet_operations:${input.cashOperationId}:payment:${p.id}:hash:${input.cashRequestHash}` : `CONFIRMED:payment_proof_events:${input.proofEventId}:payment:${p.id}`;
   await bindDirectAgentRewardInvitation(tx,row.userId,orderKey,binding);
-  await appendTrustedAgentRewardFact(tx,{kind:"MAIN_SHIPPING_CONFIRMED",eventId,orderKey,customerId:row.userId,occurredAt:input.occurredAt.toISOString(),paidMainShippingMoneyCents:split.mainShippingMoneyCents,subscriptionEvidenceReliable:true,bindingEvidence:binding,evidenceReference:`CONFIRMED:payment_proof_events:${input.proofEventId}:payment:${p.id}`});
+  await appendTrustedAgentRewardFact(tx,{kind:"MAIN_SHIPPING_CONFIRMED",eventId,orderKey,customerId:row.userId,occurredAt:input.occurredAt.toISOString(),paidMainShippingMoneyCents:split.mainShippingMoneyCents,subscriptionEvidenceReliable:true,bindingEvidence:binding,evidenceReference});
   const receipt=await sameTxService(tx,input.occurredAt,input.actorId===null?row.userId:undefined).adminRecordPayment(internalActor(input.actorId??row.userId),{operationKey:businessReceiptKey("paid",eventId),eventId});
   return {state:"CAPTURED_PENDING" as const,source:receipt.result};
 
@@ -219,33 +228,69 @@ export async function returnShipmentAgentRewardSpend(tx:RewardBusinessTx,row:Shi
 
 /** No names/clientsubject are converted into identity. This anchor contains ORIGINAL owner,
  * order and new APPROVED receipt only; private review remains blocked until authoritative proof. */
-export async function captureShipmentPrivatePurchaseAnchor(tx:RewardBusinessTx,row:Shipment,input:{paymentId:number;proofEventId:number;occurredAt:Date}){
+export async function captureShipmentPrivatePurchaseAnchor(tx:RewardBusinessTx,row:Shipment,input:{kind?:"ORIGINAL_TRANSFER";paymentId:number;proofEventId:number;occurredAt:Date}|FullCashOriginalHookPayment){
+  if(input.kind === "CASH_FULL") await readFullCashOriginalHookAuthority(tx,row,input);
   const settings=await tx.select().from(systemSettings).where(eq(systemSettings.key,"feature_config")).for("share");
   const f=parse<Record<string,unknown>>(settings[0]?.value)??{};
   if(f.privateVerificationSourceAnchorApproved!==true)return {state:"OFF" as const};
   const ready=(await tx.execute(sql`SELECT to_regclass('private_verification_purchase_anchors') AS anchors, to_regclass('private_verification_claim_facts') AS facts`)).rows[0];
-  if(!ready||Object.values(ready).some(v=>!v))return {state:"UNKNOWN" as const,reason:"PRIVATE_SOURCE_SCHEMA_REQUIRED"};
+  if(!ready||Object.values(ready).some(v=>!v)){
+    if(input.kind === "CASH_FULL") return fail("PRIVATE_SOURCE_SCHEMA_REQUIRED");
+    return {state:"UNKNOWN" as const,reason:"PRIVATE_SOURCE_SCHEMA_REQUIRED"};
+  }
   const purchaseReference=shipmentRewardOrderKey(row.id);
+  if(input.kind === "CASH_FULL"){
+    // Old anchor proof_event_id is an integer. Use an original business event's JSON,
+    // never put a UUID, zero, or cash-paid event integer into that proof column.
+    const legacy=(await tx.execute(sql`SELECT owner_id,payment_id,proof_event_id FROM private_verification_purchase_anchors WHERE purchase_reference=${purchaseReference} AND shipment_id=${row.id} FOR SHARE`)).rows;
+    if(legacy.length)return fail("PRIVATE_CASH_PURCHASE_ANCHOR_MISMATCH");
+    const metadata={version:1,kind:"CASH_FULL",purchaseReference,ownerId:row.userId,shipmentId:row.id,paymentId:input.paymentId,proofEventId:null,cashOperationId:input.cashOperationId,cashRequestHash:input.cashRequestHash,occurredAt:input.occurredAt.toISOString(),evidenceReference:`CONFIRMED:cash_wallet_operations:${input.cashOperationId}:payment:${input.paymentId}:hash:${input.cashRequestHash}`};
+    const prior=(await tx.execute(sql`SELECT * FROM shipment_status_events WHERE "shipmentId"=${row.id} AND "dedupeKey"='private_purchase_cash_v1' FOR UPDATE`)).rows;
+    if(prior.length){
+      if(prior.length!==1||Number(prior[0].shipmentId)!==row.id||Number(prior[0].userId)!==row.userId||prior[0].source!=="private_purchase"||prior[0].action!=="CASH_PRIVATE_PURCHASE_ANCHORED"||prior[0].dedupeKey!=="private_purchase_cash_v1"||new Date(String(prior[0].createdAt)).getTime()!==input.occurredAt.getTime()||!Number.isSafeInteger(Number(prior[0].shipmentRevision))||Number(prior[0].shipmentRevision)>row.revision||pointsHash(parse(prior[0].metadata))!==pointsHash(metadata))return fail("PRIVATE_CASH_PURCHASE_ANCHOR_MISMATCH");
+    }else{
+      const saved=(await tx.execute(sql`INSERT INTO shipment_status_events("shipmentId","userId","previousStatus",status,source,"actorUserId",action,"dedupeKey","shipmentRevision","createdAt",metadata) VALUES(${row.id},${row.userId},${row.status},${row.status},'private_purchase',NULL,'CASH_PRIVATE_PURCHASE_ANCHORED','private_purchase_cash_v1',${row.revision},${input.occurredAt},${JSON.stringify(metadata)}::json) RETURNING *`)).rows;
+      if(saved.length!==1||!Number.isSafeInteger(Number(saved[0].id))||Number(saved[0].id)<1||Number(saved[0].shipmentId)!==row.id||Number(saved[0].userId)!==row.userId||saved[0].source!=="private_purchase"||saved[0].action!=="CASH_PRIVATE_PURCHASE_ANCHORED"||saved[0].dedupeKey!=="private_purchase_cash_v1"||Number(saved[0].shipmentRevision)!==row.revision||new Date(String(saved[0].createdAt)).getTime()!==input.occurredAt.getTime()||pointsHash(parse(saved[0].metadata))!==pointsHash(metadata))return fail("PRIVATE_CASH_PURCHASE_ANCHOR_READBACK_REQUIRED");
+    }
+    return {state:"PENDING_AUTHORITATIVE_SOURCE_PROOF" as const,purchaseReference};
+  }
   await tx.execute(sql`INSERT INTO private_verification_purchase_anchors(purchase_reference,owner_id,shipment_id,payment_id,proof_event_id,original_confirmed_at,evidence_reference) VALUES (${purchaseReference},${row.userId},${row.id},${input.paymentId},${input.proofEventId},${input.occurredAt.toISOString()}::timestamptz,${`CONFIRMED:payment_proof_events:${input.proofEventId}`})`);
   return {state:"PENDING_AUTHORITATIVE_SOURCE_PROOF" as const,purchaseReference};
 }
+export type ShipmentPrivateSourceProofBinding = {caseId:string;purchaseReference:string;ownerId:number;paymentId:number} & (
+  {kind?:"ORIGINAL_TRANSFER";proofEventId:number;cashOperationId?:never;cashRequestHash?:never} |
+  {kind:"CASH_FULL";proofEventId:null;cashOperationId:string;cashRequestHash:string}
+);
 export interface ShipmentPrivateSourceProofProvider {
   /** Resolve authenticated original evidence; never construct this from admin form identity. */
-  resolve(tx:RewardBusinessTx,input:{caseId:string;purchaseReference:string;ownerId:number;paymentId:number;proofEventId:number}):Promise<{caseId:string;purchaseReference:string;ownerId:number;paymentId:number;proofEventId:number;verifiedSubjectKey:string;claimant:unknown;purchaser:unknown;termsVersion:string;evidenceReference:string;verifiedAt:string}>;
+  resolve(tx:RewardBusinessTx,input:ShipmentPrivateSourceProofBinding):Promise<ShipmentPrivateSourceProofBinding & {verifiedSubjectKey:string;claimant:unknown;purchaser:unknown;termsVersion:string;evidenceReference:string;verifiedAt:string}>;
 }
 /** INTERNAL manual source-proof junction: caller holds original shipment + claim case locks.
  * Review is not an identity waiver: provider-attested claimant/purchaser HMAC must match. */
 export async function captureShipmentPrivateClaimPurchase(tx:RewardBusinessTx,row:Shipment,caseId:string,crypto:import("./privateVerificationObjects").PrivacyCrypto,provider:ShipmentPrivateSourceProofProvider){
   const purchaseReference=shipmentRewardOrderKey(row.id);
   const anchor=(await tx.execute(sql`SELECT owner_id,payment_id,proof_event_id FROM private_verification_purchase_anchors WHERE purchase_reference=${purchaseReference} AND shipment_id=${row.id} FOR SHARE`)).rows[0];
+  const cashAnchors=(await tx.execute(sql`SELECT * FROM shipment_status_events WHERE "shipmentId"=${row.id} AND "dedupeKey"='private_purchase_cash_v1' FOR SHARE`)).rows;
+  let binding:ShipmentPrivateSourceProofBinding;
+  if(cashAnchors.length){
+    const a=cashAnchors[0],m=parse<Record<string,unknown>>(a.metadata);
+    if(anchor||cashAnchors.length!==1||Number(a.userId)!==row.userId||a.source!=="private_purchase"||a.action!=="CASH_PRIVATE_PURCHASE_ANCHORED"||m.version!==1||m.kind!=="CASH_FULL"||m.purchaseReference!==purchaseReference||m.ownerId!==row.userId||m.shipmentId!==row.id||m.proofEventId!==null||typeof m.cashOperationId!=="string"||typeof m.cashRequestHash!=="string"||m.evidenceReference!==`CONFIRMED:cash_wallet_operations:${m.cashOperationId}:payment:${m.paymentId}:hash:${m.cashRequestHash}`)return fail("PRIVATE_CASH_PURCHASE_ANCHOR_MISMATCH");
+    const paidAt=new Date(String(m.occurredAt));
+    if(!Number.isFinite(paidAt.getTime())||new Date(String(a.createdAt)).getTime()!==paidAt.getTime()||!Number.isSafeInteger(Number(a.shipmentRevision))||Number(a.shipmentRevision)>row.revision)return fail("PRIVATE_CASH_PURCHASE_ANCHOR_MISMATCH");
+    await readFullCashOriginalHookAuthority(tx,row,{kind:"CASH_FULL",paymentId:Number(m.paymentId),proofEventId:null,cashOperationId:m.cashOperationId,cashRequestHash:m.cashRequestHash,occurredAt:paidAt,actorId:null,originalReceipt:"CONFIRMED"});
+    binding={caseId,purchaseReference,ownerId:row.userId,paymentId:Number(m.paymentId),kind:"CASH_FULL",proofEventId:null,cashOperationId:m.cashOperationId,cashRequestHash:m.cashRequestHash};
+  }else{
+    if(!anchor||Number(anchor.owner_id)!==row.userId)return fail("PRIVATE_ORIGINAL_CASE_PURCHASE_OWNER_REQUIRED");
+    binding={caseId,purchaseReference,ownerId:row.userId,paymentId:Number(anchor.payment_id),proofEventId:Number(anchor.proof_event_id)};
+  }
   const claim=(await tx.execute(sql`SELECT owner_id,dto FROM private_verification_entities WHERE kind='APPLICATION' AND id=${caseId} FOR UPDATE`)).rows[0];
-  if(!anchor||!claim||Number(anchor.owner_id)!==row.userId||Number(claim.owner_id)!==row.userId)return fail("PRIVATE_ORIGINAL_CASE_PURCHASE_OWNER_REQUIRED");
+  if(!claim||Number(claim.owner_id)!==row.userId)return fail("PRIVATE_ORIGINAL_CASE_PURCHASE_OWNER_REQUIRED");
   const claimDTO=parse<{claimReference:string;purchaseReference:string;ownerId:number}>(claim.dto);
   if(claimDTO.purchaseReference!==purchaseReference||claimDTO.ownerId!==row.userId||!claimDTO.claimReference)return fail("PRIVATE_CASE_PURCHASE_BINDING_REQUIRED");
-  const evidence=await provider.resolve(tx,{caseId,purchaseReference,ownerId:row.userId,paymentId:Number(anchor.payment_id),proofEventId:Number(anchor.proof_event_id)});
+  const evidence=await provider.resolve(tx,binding);
   const {identityInput}=await import("../../shared/privateVerification");
   const claimant=identityInput.parse(evidence.claimant),purchaser=identityInput.parse(evidence.purchaser);
-  if(evidence.caseId!==caseId||evidence.purchaseReference!==purchaseReference||evidence.ownerId!==row.userId||evidence.paymentId!==Number(anchor.payment_id)||evidence.proofEventId!==Number(anchor.proof_event_id)||!evidence.evidenceReference||!Number.isFinite(Date.parse(evidence.verifiedAt))||Date.parse(evidence.verifiedAt)>Date.now()||!evidence.verifiedSubjectKey||crypto.fingerprint(claimant.country,claimant.identityNumber)!==evidence.verifiedSubjectKey||crypto.fingerprint(purchaser.country,purchaser.identityNumber)!==evidence.verifiedSubjectKey)return fail("PRIVATE_AUTHORITATIVE_SUBJECT_MISMATCH");
+  if(evidence.caseId!==caseId||evidence.purchaseReference!==purchaseReference||evidence.ownerId!==row.userId||evidence.paymentId!==binding.paymentId||evidence.proofEventId!==binding.proofEventId||(binding.kind==="CASH_FULL"&&(evidence.kind!=="CASH_FULL"||evidence.cashOperationId!==binding.cashOperationId||evidence.cashRequestHash!==binding.cashRequestHash))||!evidence.evidenceReference||!Number.isFinite(Date.parse(evidence.verifiedAt))||Date.parse(evidence.verifiedAt)>Date.now()||!evidence.verifiedSubjectKey||crypto.fingerprint(claimant.country,claimant.identityNumber)!==evidence.verifiedSubjectKey||crypto.fingerprint(purchaser.country,purchaser.identityNumber)!==evidence.verifiedSubjectKey)return fail("PRIVATE_AUTHORITATIVE_SUBJECT_MISMATCH");
   const {appendTrustedVerificationClaimFact}=await import("./privateVerificationClaims");
   await appendTrustedVerificationClaimFact(tx,crypto,{ownerId:row.userId,claimReference:claimDTO.claimReference,purchaseReference,termsVersion:evidence.termsVersion,evidenceReference:evidence.evidenceReference,claimant,purchaser});
   return {state:"SOURCE_PROOF_CAPTURED" as const};

@@ -25,11 +25,9 @@ import {
   listAllTransactions,
   getTransactionById,
   updateTransaction,
-  getOrCreateWallet,
+  approveWalletTransaction,
+  withTransaction,
   getWalletById,
-  atomicAddBalance,
-  atomicDeductBalance,
-  createTransaction,
   getUserById,
   getUsersByIds,
   createNotification,
@@ -62,7 +60,10 @@ import { issueMallInvoice, retryMallInvoiceSameKey, markMallInvoiceNotSent } fro
 import { isMallInvoiceKey, mallOrderIdFromKey, voidMallInvoice, allowanceMallInvoice, mallInvoiceFinanceState } from "../../services/mallInvoiceAdjustments";
 import { issueV398SeaInvoice, resolveV398InvoiceShipment, assertLegacyInvoiceAdjustmentAllowed } from "../../services/v398Invoice";
 import { eq } from "drizzle-orm";
-import { payments as paymentTable, type Payment, type BankTransfer } from "../../../drizzle/schema";
+import { assertLegacyTopupPaymentAllowed, lockLegacyFinancePaymentTx, CASH_ORIGINAL_PROOF_REQUIRED_MESSAGE } from "../../services/legacyCashIsolation";
+import { updateShipmentLocked } from "../../services/shipmentLifecycle";
+import { assertNoUnresolvedPaymentRefund } from "../../services/paymentWriterSafety";
+import { payments as paymentTable, bankTransfers as transferTable, activityLogs, type Payment, type BankTransfer } from "../../../drizzle/schema";
 import {
   approveSeaExpressPayment,
   withSeaExpressFinancialTransaction,
@@ -90,6 +91,9 @@ export async function updateSeaFinancePayment(
           payment.merchantTradeNo !== routing.merchantTradeNo ||
           payment.paymentMethod !== routing.paymentMethod || payment.paymentGateway !== routing.paymentGateway)
         throw new TRPCError({ code: "CONFLICT", message: "SEA_FINANCE_PAYMENT_IDENTITY_MISMATCH" });
+      if (context.cashFunding.kind !== "NONE") {
+        throw new TRPCError({ code: "FORBIDDEN", message: CASH_ORIGINAL_PROOF_REQUIRED_MESSAGE });
+      }
       const transfer = context.transfers[0];
       if (context.transfers.length > 1 || routingTransfer && (!transfer ||
           transfer.id !== routingTransfer.id || transfer.paymentId !== routingTransfer.paymentId ||
@@ -159,86 +163,18 @@ export const financeRouter = router({
     approve: adminProcedure
       .input(z.object({ id: z.number() }))
       .mutation(async ({ ctx, input }) => {
-        const tx = await getTransactionById(input.id);
-        if (!tx) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
-        if (tx.status !== "PENDING")
-          throw new TRPCError({ code: "BAD_REQUEST", message: `交易狀態為 ${tx.status}，無法核准` });
-
-        if (tx.type === "WITHDRAWAL") {
-          const absAmount = Math.abs(tx.amount).toFixed(2);
-          const updated = await atomicDeductBalance(tx.walletId, absAmount);
-          if (!updated)
-            throw new TRPCError({ code: "BAD_REQUEST", message: "用戶錢包餘額不足，無法核准提現" });
+        const existing = await getTransactionById(input.id);
+        if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
+        let approved: Awaited<ReturnType<typeof approveWalletTransaction>>;
+        try {
+          approved = await approveWalletTransaction(input.id);
+        } catch (error) {
+          if (error instanceof Error && error.message === "TRANSACTION_NOT_PENDING")
+            throw new TRPCError({ code: "BAD_REQUEST", message: "交易不存在或已被其他管理員處理" });
+          throw error;
         }
-
-        if (tx.type === "DEPOSIT") {
-          const absAmount = Math.abs(tx.amount).toFixed(2);
-          const updated = await atomicAddBalance(tx.walletId, absAmount);
-          if (!updated)
-            throw new TRPCError({
-              code: "INTERNAL_SERVER_ERROR",
-              message: "錢包餘額更新失敗，請重試",
-            });
-        }
-
-        await updateTransaction(input.id, { status: "APPROVED" });
-        await createActivityLog({
-          action: "APPROVE_TRANSACTION",
-          targetId: String(input.id),
-          details: `type:${tx.type} amount:${tx.amount}`,
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
-
-        if (tx.type === "DEPOSIT") {
-          const wallet = await getWalletById(tx.walletId);
-          if (wallet?.userId) {
-            autoIssueTopupInvoice({
-              userId: wallet.userId,
-              amount: Math.abs(Number(tx.amount)),
-              orderId: `TOPUP-${input.id}`,
-              overrideTaxId: tx.taxId ?? undefined,
-              overrideInvoiceTitle: tx.invoiceTitle ?? undefined,
-            }).catch((err) => logger.error("AutoInvoice", "DEPOSIT 自動開立失敗", err));
-          }
-        }
-
-        if (tx.type === "DEPOSIT" || tx.type === "WITHDRAWAL") {
-          const wallet = await getWalletById(tx.walletId);
-          if (wallet) {
-            if (tx.type === "DEPOSIT") {
-              await createNotification({
-                userId: wallet.userId,
-                title: "儲値審核通過",
-                message: `您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過，目前錢包餘額為 NT$${Number(wallet.balance).toLocaleString()}。`,
-                type: "wallet",
-                link: "/dashboard/wallet",
-              });
-              try {
-                const userRecord = await getUserById(wallet.userId);
-                if (userRecord?.lineUserId) {
-                  const lineMsg = `【小跑豬家具專線】儲值審核通過\n\n您的儲值申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`;
-                  await sendLinePush({
-                    lineUserId: userRecord.lineUserId,
-                    message: lineMsg,
-                    event: "deposit_approved",
-                    actionUrl: "/dashboard/wallet",
-                  });
-                }
-              } catch (lineErr) {
-                logger.error("LINE Push", "Deposit approval notification failed", lineErr);
-              }
-            } else {
-              await createNotification({
-                userId: wallet.userId,
-                title: "提款申請已核准",
-                message: `您的提款申請 NT$${Math.abs(Number(tx.amount)).toLocaleString()} 已核准處理。`,
-                type: "wallet",
-                link: "/dashboard/wallet",
-              });
-            }
-          }
-        }
+        const tx = approved.transaction;
+        await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
         return { success: true };
       }),
 
@@ -249,7 +185,6 @@ export const financeRouter = router({
         if (!tx) throw new TRPCError({ code: "NOT_FOUND", message: "交易記錄不存在" });
         if (tx.status !== "PENDING")
           throw new TRPCError({ code: "BAD_REQUEST", message: `交易狀態為 ${tx.status}，無法拒絕` });
-
         await updateTransaction(input.id, { status: "REJECTED", note: input.reason });
         await createActivityLog({
           action: "REJECT_TRANSACTION",
@@ -654,6 +589,7 @@ export const financeRouter = router({
         const payment = await getPaymentById(input.id);
         if (!payment) throw new TRPCError({ code: "NOT_FOUND", message: "找不到付款記錄" });
 
+        assertLegacyTopupPaymentAllowed(payment);
         const sea = await updateSeaFinancePayment(payment,
           { role: "STAFF", id: ctx.user.id, userId: payment.userId }, input.status);
         if (sea.handled) {
@@ -662,31 +598,30 @@ export const financeRouter = router({
           return { success: true, ...(sea.value.replayed ? { skipped: true } : {}) };
         }
 
-        // 冪等性檢查：已是 paid 且要改為 paid，跳過
-        if (payment.status === "paid" && input.status === "paid") {
-          return { success: true, skipped: true };
-        }
-
-        await updatePayment(input.id, { status: input.status as any, paymentDate: input.status === "paid" ? new Date() : undefined });
-        await createActivityLog({
-          action: "UPDATE_PAYMENT_STATUS",
-          targetId: String(input.id),
-          details: `status:${input.status}`,
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
+        const committed = await withTransaction(async tx => {
+          const locked = await lockLegacyFinancePaymentTx(tx, payment);
+          assertNoUnresolvedPaymentRefund(locked);
+          if (locked.status === "paid" && input.status === "paid") return { skipped: true, shipment: null };
+          await tx.update(paymentTable).set({ status: input.status, paymentDate: input.status === "paid" ? new Date() : undefined, updatedAt: new Date() }).where(eq(paymentTable.id, locked.id));
+          await tx.insert(activityLogs).values({ action: "UPDATE_PAYMENT_STATUS", targetId: String(locked.id), details: `status:${input.status}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+          let shipment = null;
+          if (input.status === "paid" && locked.relatedType === "shipment" && locked.relatedId) {
+            const { lockShipmentRow } = await import("../../services/shipmentCompletion");
+            shipment = await lockShipmentRow(tx, locked.relatedId);
+            if (["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(shipment.status)) {
+              await updateShipmentLocked(tx, shipment.id, { status: "PENDING", paymentProof: `MANUAL:${ctx.user.email}`, paymentProofUploadedAt: new Date() });
+            }
+          }
+          return { skipped: false, shipment };
         });
+        if (committed.skipped) return { success: true, skipped: true };
 
         // 當手動標記為「已付款」時，觸發後續業務邏輯
         if (input.status === "paid") {
           // 如果是集運單付款，更新集運單狀態並自動開立發票
           if (payment.relatedType === "shipment" && payment.relatedId && payment.userId) {
-            const shipment = await getShipmentById(payment.relatedId);
+            const shipment = committed.shipment;
             if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW" || shipment.status === "PENDING")) {
-              await updateShipment(payment.relatedId, {
-                status: "PENDING",
-                paymentProof: `MANUAL:${ctx.user.email}`,
-                paymentProofUploadedAt: new Date(),
-              } as any);
               await createNotification({
                 userId: payment.userId,
                 title: "集運單付款確認",
@@ -718,14 +653,7 @@ export const financeRouter = router({
             }
           }
 
-          // 如果是錢包儲值，自動開立儲值發票
-          if (payment.relatedType === "wallet_topup" && payment.userId) {
-            autoIssueTopupInvoice({
-              userId: payment.userId,
-              amount: Math.abs(Number(payment.amount)),
-              orderId: `TOPUP-MANUAL-${input.id}`,
-            }).catch((err) => logger.error("AutoInvoice", "手動標記儲值發票失敗", err));
-          }
+
         }
 
         return { success: true };
@@ -757,6 +685,7 @@ export const financeRouter = router({
         if (transfer.paymentId) {
           const routingPayment = await getPaymentById(transfer.paymentId);
           if (routingPayment) {
+            assertLegacyTopupPaymentAllowed(routingPayment);
             const sea = await updateSeaFinancePayment(routingPayment,
               { role: "STAFF", id: ctx.user.id, userId: transfer.userId }, "paid", transfer);
             if (sea.handled) {
@@ -766,54 +695,30 @@ export const financeRouter = router({
             }
           }
         }
-        if (transfer.status === "approved") {
-          return { success: true, message: "該轉帳已經核准過" };
-        }
-        if (transfer.status === "rejected") {
-          throw new TRPCError({ code: "BAD_REQUEST", message: "該轉帳已被拒絕，無法核准" });
-        }
-        await updateBankTransfer(input.id, { status: "approved" });
+        await withTransaction(async tx => {
+          // Routing is not authority: cash APPLY and this legacy review serialize
+          // on the original parent before any transfer/payment/audit writes.
+          if (transfer.paymentId) {
+            const routingPayment = await getPaymentById(transfer.paymentId);
+            if (!routingPayment) throw new TRPCError({ code: "NOT_FOUND" });
+            const lockedPayment = await lockLegacyFinancePaymentTx(tx, routingPayment);
+            assertNoUnresolvedPaymentRefund(lockedPayment);
+          }
+          const [lockedTransfer] = await tx.select().from(transferTable).where(eq(transferTable.id, input.id)).for("update");
+          if (!lockedTransfer || lockedTransfer.paymentId !== transfer.paymentId || lockedTransfer.userId !== transfer.userId) throw new TRPCError({ code: "CONFLICT", message: "LEGACY_TRANSFER_IDENTITY_CHANGED" });
+          if (lockedTransfer.status === "approved") return;
+          if (lockedTransfer.status === "rejected") throw new TRPCError({ code: "BAD_REQUEST", message: "該轉帳已被拒絕，無法核准" });
+          await tx.update(transferTable).set({ status: "approved", updatedAt: new Date() }).where(eq(transferTable.id, input.id));
+          if (lockedTransfer.paymentId) await tx.update(paymentTable).set({ status: "paid", paymentDate: new Date(), updatedAt: new Date() }).where(eq(paymentTable.id, lockedTransfer.paymentId));
+          await tx.insert(activityLogs).values({ action: "APPROVE_TRANSFER", targetId: String(input.id), details: `amount:${lockedTransfer.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
+        });
         if (transfer.paymentId) {
-          await updatePayment(transfer.paymentId, { status: "paid" as any, paymentDate: new Date() });
           const payment = await getPaymentById(transfer.paymentId);
-          if (payment?.relatedType === "wallet_topup" && payment.userId) {
-            const wallet = await getOrCreateWallet(payment.userId);
-            await atomicAddBalance(wallet.id, String(payment.amount));
-            autoIssueTopupInvoice({
-              userId: payment.userId,
-              amount: Math.abs(Number(payment.amount)),
-              orderId: `TOPUP-TRANSFER-${input.id}`,
-            }).catch((err) =>
-              logger.error("AutoInvoice", "TOPUP TRANSFER 自動開立失敗", err)
-            );
-          } else if (
-            payment?.relatedType === "shipment" &&
-            payment.userId &&
-            payment.relatedId
-          ) {
+          if (payment?.relatedType === "shipment" && payment.userId && payment.relatedId) {
             const shipment = await getShipmentById(payment.relatedId);
-            if (shipment) {
-              autoIssueShipmentInvoice({
-                userId: payment.userId,
-                shipmentId: shipment.id,
-                shipmentNo: shipment.shipmentNo ?? "",
-                amount: Math.abs(Number(payment.amount)),
-                paymentMethod: "BANK_TRANSFER",
-                overrideTaxId: shipment.taxId ?? undefined,
-                overrideInvoiceTitle: shipment.invoiceTitle ?? undefined,
-              }).catch((err) =>
-                logger.error("AutoInvoice", "SHIPMENT TRANSFER 自動開立失敗", err)
-              );
-            }
+            if (shipment) autoIssueShipmentInvoice({ userId: payment.userId, shipmentId: shipment.id, shipmentNo: shipment.shipmentNo ?? "", amount: Math.abs(Number(payment.amount)), paymentMethod: "BANK_TRANSFER", overrideTaxId: shipment.taxId ?? undefined, overrideInvoiceTitle: shipment.invoiceTitle ?? undefined }).catch(err => logger.error("AutoInvoice", "SHIPMENT TRANSFER 自動開立失敗", err));
           }
         }
-        await createActivityLog({
-          action: "APPROVE_TRANSFER",
-          targetId: String(input.id),
-          details: `amount:${transfer.amount}`,
-          userId: ctx.user.id,
-          userEmail: ctx.user.email ?? "",
-        });
         return { success: true };
       }),
 

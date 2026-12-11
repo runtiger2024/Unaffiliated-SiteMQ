@@ -214,7 +214,7 @@ function LoginDialog({ open, onClose ,}: { open: boolean; onClose: () => void ;}
 
         {mode === "login" && (
           <p className="rounded-lg bg-blue-50 px-3 py-2 text-center text-xs leading-5 text-blue-900">
-            使用 Apple 或 LINE 建立的會員，若已設定登入密碼，也可用同一個 Email 在此登入。
+            這裡只適用於已設定登入 Email 與密碼的會員。原本使用 LINE、Apple 或 Google 且未設定密碼，請沿用原登入方式；發票寄送 Email 不會自動成為登入帳號。
           </p>
         )}
 

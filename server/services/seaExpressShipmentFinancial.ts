@@ -3,12 +3,19 @@ import { and, eq } from "drizzle-orm";
 import { shipmentStatusEvents } from "../../drizzle/schema";
 import { approveSeaExpressPayment, withSeaExpressFinancialTransaction, type SeaFinancialActor, type SeaPaymentReference, type SeaFinancialContext } from "./seaExpressFinancialGuard";
 import { updateShipmentLocked } from "./shipmentLifecycle";
+import { assertCashTransferEvidence } from "./cashWalletFunding";
+import { hasExternalPaymentEvidence } from "./v414ProofEligibility";
 
 function refuse(message: string): never { throw new TRPCError({ code: "CONFLICT", message }); }
 function record(value: unknown): Record<string, unknown> { return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 
 export async function validateSeaProofIdentity(c: SeaFinancialContext, replay = false) {
   const p = c.payments[0];
+  if (c.cashFunding.kind === "CASH_FULL") refuse("SEA_FULL_CASH_PROOF_FORBIDDEN");
+  if (c.cashFunding.kind === "MIXED") {
+    if (!p || p.merchantTradeNo !== `TRANSFER-${c.shipment.shipmentNo}` || hasExternalPaymentEvidence(p) || p.status === "paid" && !replay) refuse("SEA_CASH_PROOF_IDENTITY_MISMATCH");
+    assertCashTransferEvidence({ shipment: c.shipment, payment: p, transfers: c.transfers, funding: c.cashFunding, phase: p.status === "paid" ? "APPROVED" : "PENDING" });
+  }
   if(!replay && c.invoices.length)refuse("SEA_PROOF_CANONICAL_TRANSFER_REQUIRED");
   if (!["PENDING_PAYMENT", "AWAITING_REVIEW", "PENDING"].includes(c.shipment.status) || c.shipment.paymentMethod !== "TRANSFER" || c.shipment.completedAt || c.payments.length !== 1 || !p || p.paymentMethod !== "transfer" || !["pending", "paid"].includes(p.status) || p.status === "pending" && p.paymentDate || p.refundAmount || c.transfers.length > 1) refuse("SEA_PROOF_CANONICAL_TRANSFER_REQUIRED");
   const events = await c.tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId, c.shipment.id), eq(shipmentStatusEvents.dedupeKey, `sea_fin_payment_${p.id}`))).for("update");
@@ -16,6 +23,7 @@ export async function validateSeaProofIdentity(c: SeaFinancialContext, replay = 
     if (p.status !== "pending" || p.paymentDate || p.merchantTradeNo !== `TRANSFER-${c.shipment.shipmentNo}` || c.transfers.length || p.ecpayTradeNo || p.newebpayTradeNo || p.sinopacPayToken || p.ecpayResponse || p.newebpayResponse || p.sinopacResponse) refuse("SEA_PROOF_UNRESERVED_PAYMENT");
   } else {
     const event = events[0], intent = record(event.metadata);
+    if (["cashOperationId", "cashRequestHash", "cashPaidEventId", "cashPaidAt"].some(k => k in intent)) refuse("SEA_FULL_CASH_PROOF_FORBIDDEN");
     if (events.length !== 1 || event.action !== "SEA_FINANCIAL_INTENT" || event.userId !== c.identity.userId || intent.version !== 398 || intent.kind !== "payment" || intent.recordId !== p.id || intent.key !== p.merchantTradeNo || intent.gateway !== "transfer" || !(intent.state === "RESERVED" && p.status === "pending" || replay && intent.state === "PAID" && p.status === "paid" && !!p.paymentDate) || p.paymentGateway !== "transfer" || (Object.keys(c.identity) as Array<keyof typeof c.identity>).some(key => intent[key] !== c.identity[key]) || c.transfers.some(t => t.paymentId !== p.id || !( ["pending", "reviewing"].includes(t.status) || replay && t.status === "approved" && !!t.reviewedAt && !!t.reviewedBy))) refuse("SEA_PROOF_INTENT_IDENTITY_MISMATCH");
   }
 }
@@ -42,7 +50,9 @@ export function assertLegacyShipmentRetryAllowed(shipmentId: number, actor: SeaF
 export async function approveSeaExpressShipment(shipmentId: number, actor: SeaFinancialActor, expectedRevision?: number, proofReview?: { operationKey?: string; expectedProofEventId?: number | null }) {
   const checked = await withSeaExpressFinancialTransaction({ relatedType: "shipment", relatedId: shipmentId }, actor, async c => {
     const p = c.payments[0];
+    if (c.cashFunding.kind === "CASH_FULL") refuse("SEA_FULL_CASH_PROOF_FORBIDDEN");
     if (c.payments.length !== 1 || !p || p.paymentMethod !== "transfer") refuse("SEA_BATCH_MANUAL_TRANSFER_REQUIRED");
+    if (c.cashFunding.kind === "MIXED") assertCashTransferEvidence({ shipment: c.shipment, payment: p, transfers: c.transfers, funding: c.cashFunding, phase: p.status === "paid" ? "APPROVED" : "PENDING" });
     const reference: SeaPaymentReference = { ...c.identity, paymentId: p.id, merchantTradeNo: p.merchantTradeNo, gateway: "transfer" };
     return { reference, transferId: c.transfers[0]?.id };
   });

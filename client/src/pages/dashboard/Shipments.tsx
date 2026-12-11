@@ -50,6 +50,9 @@ import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon, typ
 import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
 import { httpProductUrl } from "@/lib/packagePhotoDisplay";
 import { applyRecipient1211, useRecipient1211Save } from "@/lib/recipient1211";
+import { CashShipmentPayPanel1211 } from "@/components/CashShipmentPayPanel1211";
+import { cashMoney1211 } from "@/components/cashWallet1211";
+import type { CashApplyResult } from "@shared/cashWallet";
 const shipmentIcons = { warehouse: Warehouse, container: Container, ship: Ship, inspection: Search, truck: Truck, delivery: Home, clock: Clock ,};
 function ShipmentIcon({ status, pending = false ,}: { status: string; pending?: boolean ;}) { const Icon = shipmentIcons[shipmentDisplayIcon(status, pending)]; return (<Icon className="h-5 w-5 text-primary shrink-0" aria-label={shipmentDisplayLabel(status, pending)} />); }
 // ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
@@ -91,6 +94,7 @@ export function ShipmentsContent() {
   const [selectMode, setSelectMode] = useState(false);
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [disclaimerAgreed, setDisclaimerAgreed] = useState(false);
+  const [cashLockedIds, setCashLockedIds] = useState<number[]>([]);
 
   // utils must be declared BEFORE useEffect so the closure can call invalidate()
   const utils = trpc.useUtils();
@@ -239,7 +243,7 @@ export function ShipmentsContent() {
               </Button>
               <Button
                 variant="destructive" size="sm"
-                disabled={selectedIds.length === 0 || batchCancelMutation.isPending || list.pending}
+                disabled={selectedIds.length === 0 || batchCancelMutation.isPending || list.pending || selectedIds.some(id=>cashLockedIds.includes(id))}
                 onClick={() => {
                   if (confirm(`確定要批量取消 ${selectedIds.length} 筆集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。`)) {
                     batchCancelMutation.mutate({ ids: selectedIds });
@@ -256,7 +260,7 @@ export function ShipmentsContent() {
 
       {/* Shipment List */}
       <RecoverableSection phase={list.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={list.hasConfirmedData} pending={list.pending} failureKind={list.failureKind} onRetryRead={list.reload} resourceLabel="集運單" resetKey={`${session.epoch}:${statusFilter}:${sort}:${page}`}>
-        {items.length ? (<div className="space-y-3">{items.map(s => (<ShipmentCard key={s.id} shipment={s} onView={() => setViewId(s.id)} onCancel={() => { if (!list.pending && confirm("確定取消此集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />))}</div> ): (<div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>)}
+        {items.length ? (<div className="space-y-3">{items.map(s => (<ShipmentCard key={s.id} shipment={s} cancelLocked={cashLockedIds.includes(s.id)} onView={() => setViewId(s.id)} onCancel={() => { if (!cashLockedIds.includes(s.id) && !list.pending && confirm("確定取消此集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />))}</div> ): (<div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>)}
       </RecoverableSection>
       {total !== undefined && (<PaginationBar page={page} total={total} limit={20} onPageChange={next => { if (!list.pending) setPage(next); }} />)}
 
@@ -265,7 +269,7 @@ export function ShipmentsContent() {
         <DialogContent className="w-[calc(100vw-2rem)] max-w-[42rem] sm:max-w-[42rem] min-w-0 max-h-[90dvh] overflow-y-auto p-4 sm:p-6 [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-w-[44px] [&>[data-slot=dialog-close]]:min-h-[44px] [&>[data-slot=dialog-close]]:flex [&>[data-slot=dialog-close]]:items-center [&>[data-slot=dialog-close]]:justify-center">
           <DialogHeader className="pr-[44px]"><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           <RecoverableSection phase={detailRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={detailRead.hasConfirmedData} pending={detailRead.pending} failureKind={detailRead.failureKind} onRetryRead={detailRead.reload} resourceLabel="集運單詳情" resetKey={`${session.epoch}:${viewId}`}>
-            {detail && (<ShipmentDetail key={`${session.epoch}:${viewId}`} detail={detail} />)}
+            {detail && (<ShipmentDetail key={`${session.epoch}:${viewId}`} detail={detail} cashLocked={cashLockedIds.includes(detail.id)} onCashLock={locked=>setCashLockedIds(ids=>locked ? Array.from(new Set([...ids,detail.id])) : ids.filter(id=>id!==detail.id))} onCashRefresh={()=>{void detailRead.reload();void list.reload();}} />)}
           </RecoverableSection>
         </DialogContent>
       </Dialog>
@@ -1122,7 +1126,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 }
 
 // ─── Shipment Detail Component ───
-export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
+export function ShipmentDetail({ detail, cashLocked=false, onCashLock, onCashRefresh }: { detail: ShipmentDetail; cashLocked?:boolean; onCashLock?:(locked:boolean)=>void; onCashRefresh?:()=>void }) {
   const { t } = useLanguage();
   const shipmentBoxNoFor = (packageId: number, sourceBoxNumber: number) => detail.shipmentBoxes?.find(box => box.packageId === packageId && box.sourceBoxNumber === sourceBoxNumber)?.shipmentBoxNo;
   const session = useWSSession(); const alive = useRef(true); const busy = useRef(false);
@@ -1136,6 +1140,20 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
   const identity = useRef(detail.id); identity.current = detail.id;
   const current = () => alive.current && identity.current === detail.id && isCurrentWebSession(session);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, [session.epoch, detail.id]);
+  const [cashAttemptLocked,setCashAttemptLocked]=useState(cashLocked);
+  const [proofAttemptLocked,setProofAttemptLocked]=useState(false);
+  const cashFunding=detail.cashFunding;
+  const cashFundingCurrent=cashFunding?.shipmentId===detail.id && cashFunding.userId===session.accountId && cashFunding.revision===detail.revision;
+  const lockCash=(locked:boolean)=>{if(current()){setCashAttemptLocked(locked);onCashLock?.(locked);}};
+  const refreshCash=async(result:CashApplyResult)=>{
+    if(!current())return;
+    onCashRefresh?.();void utils.cashWallet.invalidate();void utils.shipments.paymentProgress.invalidate({id:detail.id});
+    try {
+      const fresh=await utils.shipments.getById.fetch({id:detail.id},{staleTime:0,retry:false});
+      const f=fresh.cashFunding;
+      if(current() && fresh.userId===session.accountId && f.kind!=="NONE" && f.operationId===result.operationId && f.paymentId===result.paymentId && f.feeCents===result.feeCents && f.cashCents===result.cashAppliedCents && f.transferCents===result.remainingTransferCents && f.revision===fresh.revision && fresh.revision>=result.revision) {lockCash(false);onCashRefresh?.();}
+    } catch { /* The original operation key stays locked until authoritative reads match. */ }
+  };
   const handleDownloadFeePdf = async () => {
     if (!current() || busy.current || !pdfContentRef.current) return;
     busy.current = true; setPdfGenerating(true); setExportedAt(new Date());
@@ -1197,7 +1215,12 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
       )}
 
       <FeeSummary summary={summary} /><FeeDocumentMeta meta={meta} />
-      <div className="flex flex-wrap gap-2 [&>button]:min-w-0 [&>button]:max-w-full"><Button variant="outline" disabled={pdfGenerating} onClick={() => { void handleDownloadFeePdf(); }}>下載費用明細 PDF</Button><Button variant="outline" onClick={handlePrintPdf}>列印費用明細</Button></div>
+      {cashFundingCurrent && cashFunding.kind!=="NONE" ? <section className="rounded-lg border p-4 space-y-2" aria-label="本單現金付款明細"><p>原應收：{cashMoney1211(cashFunding.feeCents)}</p><p>現金抵用：{cashMoney1211(cashFunding.cashCents)}</p><p>{cashFunding.releaseOperationId ? "取消後現金已退回錢包" : cashFunding.kind==="CASH_FULL" ? "本單已使用現金全額付款，不需轉帳或上傳轉帳憑證" : `剩餘應轉帳：${cashMoney1211(cashFunding.transferCents)}；憑證仍須人工核款`}</p></section> : null}
+      {features.value?.walletEnabled===true ? <CashShipmentPayPanel1211 shipmentId={detail.id} revision={detail.revision} shipmentStatus={detail.status} packingPending={pending} writeEnabled={!features.failureKind && cashFundingCurrent && cashFunding.kind==="NONE" && !cashAttemptLocked && !cashLocked && !proofAttemptLocked} invalidationKey={JSON.stringify([detail.revision,detail.totalCost,detail.pointsUsed,detail.pointsDiscount,detail.proofReview.proofEventId,detail.cashFunding])} onLock={lockCash} onApplied={result=>{void refreshCash(result);}} /> : null}
+      {/* Cash confirmation can rerender beneath a native double-click. Its
+          second click must not become an unrelated export; keyboard/single
+          clicks remain available once the original cash result is resolved. */}
+      <div className="flex flex-wrap gap-2 [&>button]:min-w-0 [&>button]:max-w-full"><Button variant="outline" disabled={pdfGenerating || cashAttemptLocked || cashLocked} onClick={event => { if (event.detail > 1) return; void handleDownloadFeePdf(); }}>下載費用明細 PDF</Button><Button variant="outline" disabled={cashAttemptLocked || cashLocked} onClick={event => { if (event.detail > 1) return; handlePrintPdf(); }}>列印費用明細</Button></div>
       {/* Packages */}
       {(detail.packages?.length ?? 0) > 0 && (
         <div className="border rounded-lg p-4">
@@ -1240,7 +1263,8 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
         </div>
       )}
 
-      <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending} />
+      {cashAttemptLocked || cashLocked ? <p role="status">現金操作結果確認中，請查詢原操作收據；暫停轉帳與憑證送出。</p> : null}
+      {cashFundingCurrent && cashFunding.kind==="CASH_FULL" ? null : <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending || !cashFundingCurrent} blocked={cashAttemptLocked || cashLocked} onLock={setProofAttemptLocked} />}
       <div ref={pdfContentRef} aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[760px] bg-white p-8 text-slate-900"><h2>小跑豬集運單費用明細</h2><FeeDocumentMeta meta={meta} exportedAt={exportedAt ?? undefined} /><FeeSummary summary={summary} /></div>
       <p className="text-xs text-muted-foreground">
         建立日期：{new Date(detail.createdAt).toLocaleString("zh-TW")}
@@ -1250,8 +1274,9 @@ export function ShipmentDetail({ detail }: { detail: ShipmentDetail }) {
 }
 
 // ─── Shipment Card ───
-function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect, bankInfo ,}: {
+function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect, bankInfo, cancelLocked=false ,}: {
   shipment: any; onView: () => void; onCancel: () => void;
+  cancelLocked?:boolean;
   selectMode?: boolean; selected?: boolean; onToggleSelect?: () => void;
   bankInfo?: any;
 }) {
@@ -1285,7 +1310,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
               <Eye className="h-4 w-4" />
             </Button>
             {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT", "OCEAN_EXPRESS",].includes(s.status) && (
-              <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="取消集運單" onClick={onCancel}>
+              <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="取消集運單" disabled={cancelLocked} onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
               </Button>
             )}

@@ -3,7 +3,7 @@ import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import {
   listPublishedNews, getNewsById, listActiveFaqs, getStaticContent,
   getSettingByKey, createQuote, getDb,
-  upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId, getUserByEmail,
+  upsertUser, getUserByReferralCode, updateUserProfile, getUserByOpenId, getUserByEmail, getUserByPasswordEmail,
   createUserExternalIdentity, getUserByExternalIdentity, touchUserExternalIdentity,
   createActivityLog, getWarehousePasswordUser,
   isWarehousePasswordUser, mustChangeWarehousePassword, completeWarehousePasswordChange,
@@ -586,11 +586,27 @@ export const publicRouter = router({
     }))
     .mutation(async ({ input, ctx }) => {
       const email = input.email.trim().toLowerCase();
+      // Count every attempt before identity lookup, including unknown and LINE-only accounts.
+      const clientIp = getClientIp(ctx.req as any);
+      const rlKey = `emailPasswordLogin:${clientIp}:${email}`;
+      const rl = checkRateLimit(rlKey, 5, 60 * 1000);
+      const ipRate = checkRateLimit(`emailPasswordLogin:ip:${clientIp}`, 5, 60 * 1000);
+      if (!rl.allowed || !ipRate.allowed) {
+        const resetInSec = Math.ceil((Math.max(rl.resetAt, ipRate.resetAt) - Date.now()) / 1000);
+        throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: `登入嘗試次數過多，請 ${resetInSec} 秒後再試（建議使用忘記密碼功能）` });
+      }
       // Email 是會員的聯絡與帳戶識別資料，不能假設每位設定過 Email 的會員
       // 都是以 `email:` 為 openId 建立。Apple／LINE 會員設定密碼後也應能登入。
-      const user = await getUserByEmail(email);
+      const user = await getUserByPasswordEmail(email);
       if (!user) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "此 Email 尚未註冊，請先建立帳號" });
+        const contact = await getUserByEmail(email);
+        // Contact lookup is for help only; never authenticates or merges an identity.
+        if (!contact) throw new TRPCError({ code: "NOT_FOUND", message: "此 Email 尚未註冊，請先建立帳號" });
+        if (!contact.passwordHash) {
+          const provider = contact.loginMethod === "apple" ? "Apple" : contact.loginMethod === "line" ? "LINE" : "原本的登入方式";
+          throw new TRPCError({ code: "BAD_REQUEST", message: `此帳號尚未設定 Email 密碼，請使用 ${provider} 登入，或聯絡客服協助。` });
+        }
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "此 Email 的登入資料需要客服核對，請沿用原本的登入方式或使用會員編號於 App 登入" });
       }
       if (!user.isActive) {
         throw new TRPCError({ code: "UNAUTHORIZED", message: "帳號無法登入，請聯絡客服" });
@@ -603,17 +619,6 @@ export const publicRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: `此帳號尚未設定 Email 密碼，請使用 ${provider} 登入後再設定，或聯絡客服協助。` });
       }
 
-      // Rate limit: max 5 attempts per IP per minute
-      const clientIp = getClientIp(ctx.req as any);
-      const rlKey = `emailPasswordLogin:${clientIp}:${email}`;
-      const rl = checkRateLimit(rlKey, 5, 60 * 1000);
-      if (!rl.allowed) {
-        const resetInSec = Math.ceil((rl.resetAt - Date.now()) / 1000);
-        throw new TRPCError({
-          code: "TOO_MANY_REQUESTS",
-          message: `登入嘗試次數過多，請 ${resetInSec} 秒後再試（建議使用忘記密碼功能）`,
-        });
-      }
       const valid = await bcrypt.compare(input.password, user.passwordHash);
       if (!valid) {
         const remaining = rl.remaining;

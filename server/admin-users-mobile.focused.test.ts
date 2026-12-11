@@ -87,7 +87,12 @@ describe("AdminUsers actual Chromium responsive regression", () => {
       await page.getByRole("tab", { name: "管理角色" }).click(); await assertDialog(page, width);
       await page.screenshot({ path: path.join(report, `users-${width}-edit.png`), fullPage: true });
       await page.getByRole("button", { name: "Close", exact: true }).click();
-      for (const action of ["調整錢包餘額", "刪除帳號", "重設隨機臨時密碼", "帳號合併"]) {
+      expect(await page.getByRole("button", { name: "調整錢包餘額", exact: true }).count()).toBe(0);
+      const sourceLink = page.getByRole("link", { name: "溢繳來源核對", exact: true });
+      expect(await sourceLink.getAttribute("href")).toBe("/admin/wallet");
+      const sourceBounds = await sourceLink.boundingBox();
+      expect(sourceBounds.width).toBeGreaterThanOrEqual(44); expect(sourceBounds.height).toBeGreaterThanOrEqual(44);
+      for (const action of ["刪除帳號", "重設隨機臨時密碼", "帳號合併"]) {
         await page.getByRole("button", { name: action, exact: true }).click(); await assertDialog(page, width);
         if (action === "帳號合併") await page.screenshot({ path: path.join(report, `users-${width}-merge.png`), fullPage: true });
         await page.getByRole("button", { name: "取消", exact: true }).click();

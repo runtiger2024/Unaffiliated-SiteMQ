@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getTableName, SQL } from "drizzle-orm";
-import { PgDialect } from "drizzle-orm/pg-core";
+import { eq, getTableColumns, getTableName, sql, SQL } from "drizzle-orm";
+import { integer, pgTable, PgDialect } from "drizzle-orm/pg-core";
 import type { ShipmentTx } from "./shipmentCompletion";
+import { executeSeaFinancialMemoryQuery } from "./seaFinancialMemoryExecute.test-adapter";
+import { seedSeaFinancialCashFixture } from "./seaFinancialCashFixture.test-adapter";
+import { readShipmentCashFundingTx } from "./cashWalletFunding";
+import { cashWalletOperations } from "../../drizzle/cashWalletSchema";
 import type { Payment, Shipment } from "../../drizzle/schema";
 const mocks = vi.hoisted(() => {
   const fail = (..._args: unknown[]): never => { throw new Error("UNMOCKED_DB_OR_PROVIDER_FORBIDDEN"); };
@@ -47,25 +51,30 @@ class Memory {
   calls: string[] = []; active = false; failAt: string | null = null; commits = 0; rollbacks = 0;
   afterRead?: (table: string) => Promise<void>;
   private tail = Promise.resolve();
-  table(t: Table) { const name = getTableName(t); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSUPPORTED_TABLE:${name}`); return name; }
+  columns = new Map<string, Record<string, string>>();
+  execute(query: SQL) { return executeSeaFinancialMemoryQuery(this, query); }
+  constructor() { this.rows.cash_wallet_operations = []; this.rows.system_settings = []; }
+  table(t: Table) { const name = getTableName(t); if (!Object.hasOwn(this.rows, name)) throw new Error(`UNSUPPORTED_TABLE:${name}`); this.columns.set(name, Object.fromEntries(Object.entries(getTableColumns(t)).map(([key, column]) => [column.name, key]))); return name; }
+  column(table: string, column: string) { return this.columns.get(table)?.[column] ?? (column === "settingKey" ? "key" : column); }
   matches(row: Row, condition?: SQL): boolean {
     if (!condition) return true;
     const query = dialect.sqlToQuery(condition);
     const expression = query.sql.startsWith("(") && query.sql.endsWith(")") ? query.sql.slice(1, -1) : query.sql;
-    return expression.split(/\s+and\s+/i).every(raw => {
+    return expression.split(/\s+and\s+/i).map(raw => {
       const clause = raw.trim();
-      const eq = /^"[^"]+"\."([^"]+)" = \$(\d+)$/.exec(clause);
-      if (eq) return normalize(row[eq[1]]) === normalize(query.params[Number(eq[2]) - 1]);
-      const nul = /^"[^"]+"\."([^"]+)" is null$/i.exec(clause);
-      if (nul) return row[nul[1]] === null;
-      const includes = /^"[^"]+"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
-      if (includes) return includes[2].split(",").some(part => { const p = /^\s*\$(\d+)\s*$/.exec(part); if (!p) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[includes[1]]) === normalize(query.params[Number(p[1]) - 1]); });
+      const eq = /^"([^"]+)"\."([^"]+)" = \$(\d+)$/.exec(clause);
+      if (eq) return normalize(row[this.column(eq[1], eq[2])]) === normalize(query.params[Number(eq[3]) - 1]);
+      const nul = /^"([^"]+)"\."([^"]+)" is null$/i.exec(clause);
+      if (nul) return row[this.column(nul[1], nul[2])] === null;
+      const includes = /^"([^"]+)"\."([^"]+)" in \(([^)]+)\)$/i.exec(clause);
+      if (includes) return includes[3].split(",").some(part => { const p = /^\s*\$(\d+)\s*$/.exec(part); if (!p) throw new Error("UNSUPPORTED_IN_SQL"); return normalize(row[this.column(includes[1], includes[2])]) === normalize(query.params[Number(p[1]) - 1]); });
       throw new Error(`UNSUPPORTED_SQL:${clause}`);
-    });
+    }).every(Boolean);
   }
   select(projection?: Row) {
     let name = "", condition: SQL | undefined, limit: number | undefined;
     const chain = { from: (t: Table) => { name = this.table(t); return chain; }, where: (sql: SQL) => { condition = sql; return chain; }, orderBy: (..._args: unknown[]) => chain, limit: (n: number) => { limit = n; return chain; }, for: (mode: string) => { if (!this.active || !["update", "share"].includes(mode)) throw new Error("MOCK_LOCK_OUTSIDE_TRANSACTION"); this.calls.push(`lock:${name}:${mode}`); return chain; }, then: (resolve: (rows: Row[]) => unknown, reject: (error: unknown) => unknown) => Promise.resolve().then(async () => {
+      this.matches({}, condition); // Validate SQL even when there are no rows.
       const rows = structuredClone(this.rows[name].filter(row => this.matches(row, condition)).slice(0, limit)); this.calls.push(`read:${name}`); await this.afterRead?.(name);
       return projection ? rows.map(row => Object.fromEntries(Object.keys(projection).map(key => [key, row[key]]))) : rows;
     }).then(resolve, reject) };
@@ -203,4 +212,59 @@ describe("Integrated callback invoice evidence contract",()=>{
  ])("malformed callback invoice result %# persists UNKNOWN not issued",async response=>{
   const r=await paid();mocks.db.getSettingByKey.mockImplementation((key:string)=>{if(["auto_invoice_enabled","auto_invoice_on_shipment"].includes(key))return Promise.resolve({value:true});if(key==="invoice_default_carrier_type")return Promise.resolve({value:"1"});throw new Error("UNMOCKED_SETTING");});mocks.db.getUserById.mockResolvedValue({id:10,name:"TEST"});mocks.invoice.mockResolvedValue(response);await issueSeaCallbackInvoice(ref(r));expect(memory.rows.invoices[0].status).toBe("error");expect(record(memory.rows.shipment_status_events.find(e=>e.action==="SEA_FINANCIAL_INTENT"&&record(e.metadata).kind==="invoice")?.metadata).state).toBe("UNKNOWN");await expect(issueSeaCallbackInvoice(ref(r))).rejects.toThrow();expect(mocks.invoice).toHaveBeenCalledTimes(1);
  });
+});
+
+describe("cash funding callback adapter regression contract", () => {
+  it("unknown table and unsupported SQL still throw rather than return empty", async () => {
+    const unknown = pgTable("unknown_unsupported_callback_table", { id: integer("id") });
+    expect(() => memory.select().from(unknown)).toThrow("UNSUPPORTED_TABLE:unknown_unsupported_callback_table");
+    await expect(Promise.resolve(memory.select().from(cashWalletOperations).where(sql`${cashWalletOperations.shipmentId} > ${0}`))).rejects.toThrow("UNSUPPORTED_SQL");
+    memory.rows.cash_wallet_operations = [{ shipmentId: 1, kind: "SHIPMENT_APPLY" }];
+    await expect(Promise.resolve(memory.select().from(cashWalletOperations).where(sql`${cashWalletOperations.shipmentId} > ${0}`))).rejects.toThrow("UNSUPPORTED_SQL");
+    await expect(memory.transaction(async () => memory.execute(sql`SELECT unsupported_callback_adapter_query()`))).rejects.toThrow("UNSUPPORTED_EXECUTE_SQL");
+    assertNoEffects();
+  });
+  it("actual reader returns exact NONE only after reading the empty new table", async () => {
+    const before = structuredClone(memory.rows);
+    expect(await readShipmentCashFundingTx(memory as unknown as ShipmentTx, readyRow(), [])).toEqual({ kind: "NONE", feeCents: "51600", transferCents: "51600" });
+    expect(memory.calls).toEqual(["read:cash_wallet_operations", "read:shipment_status_events"]);
+    expect(memory.rows).toEqual(before);
+    assertNoEffects();
+  });
+  it.each([false, true])("valid cash operation is visible to actual reader (full=%s)", async full => {
+    const fixture = seedSeaFinancialCashFixture(memory.rows, full);
+    memory.rows.cash_wallet_operations.push({ ...structuredClone(memory.rows.cash_wallet_operations[0]), id: "22222222-2222-4222-8222-222222222222", shipmentId: 2 });
+    memory.rows.cash_wallet_operations.push({ ...structuredClone(memory.rows.cash_wallet_operations[0]), id: "33333333-3333-4333-8333-333333333333", kind: "OVERPAYMENT_CREDIT" });
+    const before = structuredClone(memory.rows);
+    const funding = await readShipmentCashFundingTx(memory as unknown as ShipmentTx, readyRow(), [fixture.payment]);
+    expect(funding).toMatchObject({ kind: full ? "CASH_FULL" : "MIXED", operationId: fixture.operationId, requestHash: fixture.requestHash, feeCents: fixture.feeCents, cashCents: fixture.cashCents, transferCents: fixture.transferCents });
+    expect(memory.calls).toContain("read:cash_wallet_operations");
+    expect(memory.rows).toEqual(before);
+    assertNoEffects();
+  });
+  it("actual reader rejects unavailable cash table/read and invalid evidence without NONE fallback", async () => {
+    delete memory.rows.cash_wallet_operations;
+    await expect(readShipmentCashFundingTx(memory as unknown as ShipmentTx, readyRow(), [])).rejects.toThrow("UNSUPPORTED_TABLE:cash_wallet_operations");
+    memory.rows.cash_wallet_operations = [];
+    memory.afterRead = async table => { if (table === "cash_wallet_operations") throw new Error("CASH_CALLBACK_READ_FAILED"); };
+    await expect(readShipmentCashFundingTx(memory as unknown as ShipmentTx, readyRow(), [])).rejects.toThrow("CASH_CALLBACK_READ_FAILED");
+    memory.afterRead = undefined;
+    const fixture = seedSeaFinancialCashFixture(memory.rows, true);
+    record(memory.rows.cash_wallet_operations[0].evidence).requestHash = "c".repeat(64);
+    await expect(readShipmentCashFundingTx(memory as unknown as ShipmentTx, readyRow(), [fixture.payment])).rejects.toThrow("CASH_FUNDING_EVIDENCE_INVALID");
+    assertNoEffects();
+  });
+  it("cash operation update matches snake_case and rolls back real invalid evidence", async () => {
+    const fixture = seedSeaFinancialCashFixture(memory.rows, false), before = structuredClone(memory.rows);
+    await expect(memory.transaction(async () => {
+      const rows = await memory.update(cashWalletOperations).set({ balanceAfterCents: BigInt(0) }).where(eq(cashWalletOperations.shipmentId, 1)).returning();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].balanceAfterCents).toBe(BigInt(0));
+      await expect(readShipmentCashFundingTx(memory as unknown as ShipmentTx, readyRow(), [fixture.payment])).rejects.toThrow("CASH_FUNDING_EVIDENCE_INVALID");
+      throw new Error("ROLLBACK_CASH_CALLBACK_FIXTURE");
+    })).rejects.toThrow("ROLLBACK_CASH_CALLBACK_FIXTURE");
+    expect(memory.rows).toEqual(before);
+    expect(memory.calls).toContain("write:cash_wallet_operations");
+    expect(mocks.pool).not.toHaveBeenCalled();
+  });
 });

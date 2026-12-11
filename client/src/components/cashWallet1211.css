@@ -1,0 +1,164 @@
+.cash1211 {
+  min-width: 0;
+  max-width: 100%;
+  padding: 1rem;
+  border: 1px solid #c9dfef;
+  border-radius: 1rem;
+  background: #fff;
+  color: #213f55;
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.cash1211 *,
+.cash1211 *::before,
+.cash1211 *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.cash1211 h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.cash1211 h3 {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.cash1211 p {
+  margin-block: 0.5rem;
+}
+.cash1211 button,
+.cash1211 a,
+.cash1211-label,
+.cash1211-confirm {
+  min-height: 44px;
+  min-width: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cash1211 button,
+.cash1211 a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid #93c3e3;
+  border-radius: 0.75rem;
+  background: #eaf5fc;
+  color: #155c89;
+  text-align: center;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.cash1211 button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.cash1211 :focus-visible {
+  outline: 3px solid #1878b6;
+  outline-offset: 3px;
+}
+.cash1211 input:not([type="checkbox"]) {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.625rem;
+  border: 1px solid #93c3e3;
+  border-radius: 0.5rem;
+  font: inherit;
+}
+.cash1211-label {
+  display: flex;
+  align-items: center;
+}
+.cash1211-confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.625rem;
+  cursor: pointer;
+}
+.cash1211 input[type="checkbox"] {
+  flex: 0 0 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+.cash1211-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.cash1211-amount {
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+.cash1211-money,
+.cash1211-amount {
+  font-variant-numeric: tabular-nums;
+}
+.cash1211-ledger {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.cash1211-ledger li {
+  padding-block: 1rem;
+  border-block-end: 1px solid #dceaf3;
+}
+.cash1211-preview,
+.cash1211-result {
+  margin-block: 1rem;
+  padding: 0.875rem;
+  background: #eef7fc;
+  border-radius: 0.75rem;
+}
+.cash1211-notice {
+  padding: 0.875rem;
+  background: #fff5dc;
+  border: 1px solid #ead5a5;
+  border-radius: 0.75rem;
+}
+.cash1211-breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
+.cash1211-breakdown dt {
+  font-weight: 600;
+}
+.cash1211-breakdown dd {
+  margin: 0 0 0.5rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (min-width: 48rem) {
+  .cash1211-breakdown {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+  }
+}
+/* Keep real enlarged text readable in narrow parent dialogs. Only spacing,
+   not text size or content, is reduced; the clickable label remains 44px. */
+@media (max-width: 480px) {
+  .cash1211 {
+    padding: 12px;
+  }
+  .cash1211-preview,
+  .cash1211-result {
+    padding: 8px;
+  }
+  .cash1211 button,
+  .cash1211 a {
+    padding: 10px 12px;
+  }
+  .cash1211-confirm {
+    gap: 12px;
+  }
+  .cash1211 input[type="checkbox"] {
+    flex-basis: 20px;
+    width: 20px;
+    height: 20px;
+  }
+}

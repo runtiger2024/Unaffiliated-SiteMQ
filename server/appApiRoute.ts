@@ -33,6 +33,7 @@ import { registerAgentSubscriptionAppRoutes } from "./routers/agentSubscriptions
 import { registerCompleteStageAppRoutes } from "./routers/completeStageApp";
 import { appRouter } from "./routers";
 import { publicRouter } from "./routers/public";
+import { registerCashWalletAppRoutes } from "./routers/cashWalletApp";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -121,6 +122,7 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 // Registered after the existing authenticated /api/v1 guard; no new auth or payment.
 registerAgentSubscriptionAppRoutes(appApiRouter, { ok, callerError }, context => appRouter.createCaller(context).agentSubscriptions);
 registerCompleteStageAppRoutes(appApiRouter, { ok, callerError });
+registerCashWalletAppRoutes(appApiRouter, { ok, callerError });
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;

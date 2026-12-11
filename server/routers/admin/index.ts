@@ -44,7 +44,7 @@ import { enrichTransferReviews, readTransferReceipt, transferReceiptInput, claim
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
   listAllTransactions, getTransactionById, updateTransaction, approveWalletTransaction,
-  getOrCreateWallet, getWalletById, atomicAddBalance,
+  getWalletById,
   getUserById, getUsersByIds, createNotification, createActivityLog,
   listInvoices, getInvoiceById, updateInvoice, createInvoice,
   createInvoiceAllowance, listInvoiceAllowances, getInvoiceStats,
@@ -135,27 +135,6 @@ export const adminRouter = router({
         }
         const tx = approved.transaction;
         await createActivityLog({ action: "APPROVE_TRANSACTION", targetId: String(input.id), details: `type:${tx.type} amount:${tx.amount}`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
-        if (tx.type === "DEPOSIT") {
-          const wallet = await getWalletById(tx.walletId);
-          if (wallet?.userId) {
-            autoIssueTopupInvoice({ userId: wallet.userId, amount: Math.abs(Number(tx.amount)), orderId: `TOPUP-${input.id}`, overrideTaxId: tx.taxId ?? undefined, overrideInvoiceTitle: tx.invoiceTitle ?? undefined })
-              .catch(err => logger.error("AutoInvoice", "DEPOSIT 自動開立失敗", err));
-          }
-        }
-        if (tx.type === "DEPOSIT" || tx.type === "WITHDRAWAL") {
-          const wallet = await getWalletById(tx.walletId);
-          if (wallet) {
-            if (tx.type === "DEPOSIT") {
-              await createNotification({ userId: wallet.userId, title: "儲値審核通過", message: `您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過，目前錢包餘額為 NT$${Number(wallet.balance).toLocaleString()}。`, type: "wallet", link: "/dashboard/wallet" });
-              try {
-                const u = await getUserById(wallet.userId);
-                if (u?.lineUserId) await sendLinePush({ lineUserId: u.lineUserId, message: `【小跑豬家具專線】儲値審核通過\n\n您的儲値申請 NT$${Number(tx.amount).toLocaleString()} 已審核通過。\n目前錢包餘額：NT$${Number(wallet.balance).toLocaleString()}\n\n請登入系統查看詳情。`, event: "deposit_approved", actionUrl: "/dashboard/wallet" });
-              } catch (e) { logger.error("LINE Push", "Deposit approval notification failed", e); }
-            } else {
-              await createNotification({ userId: wallet.userId, title: "提款申請已核准", message: `您的提款申請 NT$${Math.abs(Number(tx.amount)).toLocaleString()} 已核准處理。`, type: "wallet", link: "/dashboard/wallet" });
-            }
-          }
-        }
         return { success: true };
       }),
     reject: adminProcedure

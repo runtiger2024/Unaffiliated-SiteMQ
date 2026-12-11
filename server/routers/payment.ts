@@ -18,6 +18,8 @@ import { assertLegacySeaReceiptUploadAllowed } from "../services/seaExpressPayme
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { and, eq } from "drizzle-orm";
 import { payments, shipmentStatusEvents } from "../../drizzle/schema";
+import { reserveOriginalCashTransfer } from "../services/cashTransferIntegration";
+import { assertLegacyCashReceiptUploadAllowed } from "../services/cashFundingIntegration";
 import {
   approveSeaExpressPayment, assertSeaFinancialAmount, finishSeaExpressPaymentIntent,
   readSeaExpressPaymentReference, reserveSeaExpressPayment, withSeaExpressFinancialTransaction,
@@ -329,6 +331,9 @@ export const paymentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if(input.protectionSelectionId){const {withTransaction}=await import("../db");const {lockShipmentRow}=await import("../services/shipmentCompletion");const {assertOriginalProtectionCheckout}=await import("../services/transportProtectionOriginalBridge");if(input.relatedType!=="shipment"||input.relatedId==null)throw new TRPCError({code:"BAD_REQUEST"});await withTransaction(async tx=>{const row=await lockShipmentRow(tx,input.relatedId!);if(row.userId!==ctx.user.id)throw new TRPCError({code:"FORBIDDEN"});await assertOriginalProtectionCheckout(tx,row,input.protectionSelectionId!);});}
+      if(input.relatedType==="wallet_topup")throw new TRPCError({code:"FORBIDDEN",message:"現金錢包請由客服核對原集運单的溢繳結轉"});
+      const originalCash=await reserveOriginalCashTransfer(input,ctx.user.id);
+      if(originalCash.handled)return originalCash.value;
       const merchantTradeNo = generateTradeNo();
 
       const reserved = input.relatedType === "shipment" && input.relatedId == null
@@ -386,7 +391,10 @@ export const paymentRouter = router({
       // Resolve payment -> shipment for routing only; V398 rechecks both locked rows
       // and refuses this old upload entry before storage. Use shipments.submitProof.
       const payment = transfer.paymentId == null ? null : await getPaymentById(transfer.paymentId);
-      if (payment) await assertLegacySeaReceiptUploadAllowed(payment, transfer, { role: "MEMBER", id: ctx.user.id });
+      if (payment) {
+        await assertLegacyCashReceiptUploadAllowed(payment,transfer,ctx.user.id);
+        await assertLegacySeaReceiptUploadAllowed(payment, transfer, { role: "MEMBER", id: ctx.user.id });
+      }
 
       const buffer = Buffer.from(input.imageBase64, "base64");
       const ext = input.fileName.split(".").pop() || "jpg";

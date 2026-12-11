@@ -4,6 +4,10 @@ import { getTableName, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Shipment, Payment, Package, ShipmentBox, ActivityLog, BankTransfer, User } from "../drizzle/schema";
 import type { ShipmentTx } from "./services/shipmentCompletion";
+import { pgTable } from "drizzle-orm/pg-core";
+import { shipmentStatusEvents } from "../drizzle/schema";
+import { cashWalletOperations } from "../drizzle/cashWalletSchema";
+import { readShipmentCashFundingTx } from "./services/cashWalletFunding";
 const io = vi.hoisted(() => ({
   getDb: vi.fn<() => Promise<never>>(() => Promise.reject(new Error("UNCONFIGURED_DB_MOCK"))),
   getUserPermissions: vi.fn<(id: number) => Promise<string[]>>(() => Promise.reject(new Error("UNCONFIGURED_PERMISSION_MOCK"))),
@@ -42,6 +46,7 @@ class Memory {
   tail: Promise<void> = Promise.resolve();
   select = (_fields?: unknown) => {
     let table = "";
+    let sourceTable: PgTable | undefined;
     const result = () => {
       switch (table) {
         case "shipments": return [this.current];
@@ -54,10 +59,19 @@ class Memory {
         case "warehouses": return [{ id: 2, isActive: true }];
         case "system_settings": return [];
         case "users": return [{ lineUserId: this.lineUserId }];
+        // The legacy fixture has no cash operations; this is a real empty table,
+        // not a fallback for unknown tables or a stubbed funding callback.
+        case "cash_wallet_operations":
+          if (sourceTable !== cashWalletOperations) throw new Error(`UNCONFIGURED_SELECT_${table}`);
+          return [];
+        case "shipment_status_events":
+          if (sourceTable !== shipmentStatusEvents) throw new Error(`UNCONFIGURED_SELECT_${table}`);
+          // Project the original same-tx write journal, including rollback state.
+          return this.writes.filter(w => w.table === table).map(w => ({ id: 501, reason: null, ...w.data }));
         default: throw new Error(`UNCONFIGURED_SELECT_${table}`);
       }
     };
-    const query = { from: (t: PgTable) => { table = getTableName(t); return query; }, where: (_s: SQL) => { this.queries.push(new PgDialect().sqlToQuery(_s)); return query; }, orderBy: (..._s: unknown[]) => query, limit: (_n: number) => query, for: (mode: string) => { this.locks.push(`${table}:${mode}`); return query; }, then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve().then(result).then(resolve, reject) };
+    const query = { from: (t: PgTable) => { table = getTableName(t); sourceTable = t; return query; }, where: (_s: SQL) => { this.queries.push(new PgDialect().sqlToQuery(_s)); return query; }, orderBy: (..._s: unknown[]) => query, limit: (_n: number) => query, for: (mode: string) => { this.locks.push(`${table}:${mode}`); return query; }, then: (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve().then(result).then(resolve, reject) };
     return query;
   };
   update = (t: PgTable) => {
@@ -177,4 +191,33 @@ describe("actual dedicated tRPC member/admin completion procedures", () => {
   });
   it("actual completionInfo reports payment evidence missing to UI", async () => { mem.paid = []; const v = await routes.createCaller(ctx(user)).shipments.completionInfo({ shipmentId: 71 }); expect(v).toMatchObject({ revision: 8, canComplete: false, ineligibleReason: "PAYMENT_EVIDENCE_REQUIRED" }); });
   it("completion event does not overwrite true delivery timestamp in timeline", () => { const t = buildShipmentTimeline("DELIVERED", null, [{ status: "DELIVERED", createdAt: delivered, action: "STATUS_CHANGE" }, { status: "DELIVERED", createdAt: at, action: "CONFIRM_COMPLETE" }]); expect(t.find(x => x.key === "DELIVERED")?.occurredAt).toEqual(delivered); });
+});
+
+describe("legacy NONE cash fixture reads real tables only, never cash writes", () => {
+  it("actual funding reader sees empty cash table and original persisted completion event", async () => {
+    expect(await readShipmentCashFundingTx(mem.tx(), mem.current, mem.paid)).toEqual({ kind: "NONE", feeCents: "10000", transferCents: "10000" });
+    expect(mem.queries.find(q => q.sql.includes('"cash_wallet_operations"'))).toMatchObject({ params: [71, "SHIPMENT_APPLY", "SHIPMENT_RELEASE"] });
+    expect(mem.queries.find(q => q.sql.includes('"shipment_status_events"'))).toMatchObject({ params: [71] });
+    expect(mem.writes).toEqual([]);
+    await confirmShipmentComplete(input, actor);
+    const writes = structuredClone(mem.writes);
+    expect(await mem.select().from(shipmentStatusEvents)).toEqual([{ id: 501, reason: null, ...mem.writes[1].data }]);
+    expect(await readShipmentCashFundingTx(mem.tx(), mem.current, mem.paid)).toMatchObject({ kind: "NONE" });
+    expect(mem.writes).toEqual(writes);
+    expect(mem.writes.some(w => w.table === "cash_wallet_operations")).toBe(false);
+  });
+  it("unknown and same-name substitute tables still throw; insert/update cash remain refused", async () => {
+    for (const name of ["legacy_unconfigured_table", "cash_wallet_operations", "shipment_status_events"]) {
+      await expect(Promise.resolve(mem.select().from(pgTable(name, {})))).rejects.toThrow(`UNCONFIGURED_SELECT_${name}`);
+    }
+    expect(() => mem.insert(cashWalletOperations).values({})).toThrow("UNCONFIGURED_INSERT_cash_wallet_operations");
+    expect(() => mem.update(cashWalletOperations)).toThrow("UNCONFIGURED_UPDATE_TABLE");
+    expect(mem.writes).toEqual([]);
+  });
+  it("status events are not discarded: malformed cash event cannot degrade to NONE", async () => {
+    mem.writes.push({ table: "shipment_status_events", data: { shipmentId: 71, userId: 9, status: "DELIVERED", source: "cash_wallet", action: "CASH_APPLIED", createdAt: at, metadata: {} } });
+    const writes = structuredClone(mem.writes);
+    await expect(readShipmentCashFundingTx(mem.tx(), mem.current, mem.paid)).rejects.toThrow("CASH_FUNDING_EVIDENCE_INVALID");
+    expect(mem.writes).toEqual(writes);
+  });
 });
