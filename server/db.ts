@@ -286,7 +286,7 @@ export async function getPackageById(id: number) {
 
 export type PackagesByUserListOptions = {
   status?: string; page?: number; limit?: number; noShipment?: boolean;
-  quickFilter?: "pending_info" | "ready_to_ship";
+  quickFilter?: "pending_info" | "ready_to_ship" | "pending_receipt" | "received";
   search?: string; dateFrom?: string; dateTo?: string;
 };
 
@@ -299,6 +299,15 @@ function packagesByUserWhere(userId: number, opts?: PackagesByUserListOptions) {
       isNull(packages.sourceOrderId), isNull(packages.sourceOrderItemId));
   } else if (opts?.quickFilter === "ready_to_ship") {
     conds.push(shippablePackagePredicate());
+  } else if (opts?.quickFilter === "pending_receipt") {
+    conds.push(eq(packages.status, "PENDING"), isNull(packages.shipmentId));
+  } else if (opts?.quickFilter === "received") {
+    // Receipt is not shipping authorization: unpriced packages may be received.
+    // Legacy ARRIVED requires explicit approval; active/unknown/rejected claims stay out.
+    conds.push(isNull(packages.shipmentId), or(
+      and(eq(packages.status, "RECEIVED"), or(isNull(packages.claimReviewStatus), eq(packages.claimReviewStatus, "approved"))),
+      and(eq(packages.status, "ARRIVED"), eq(packages.claimReviewStatus, "approved")),
+    )!);
   }
   if(opts?.search) { const pattern=`%${escapeLiteralLike(opts.search.trim())}%`; conds.push(or(sql`${packages.trackingNumber} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.productName} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.modelNumber} ILIKE ${pattern} ESCAPE '\\'`,sql`${packages.spec} ILIKE ${pattern} ESCAPE '\\'`)!); }
   // Existing PostgreSQL timestamp is written as UTC by the established server convention; compare explicitly to Taiwan calendar boundaries.

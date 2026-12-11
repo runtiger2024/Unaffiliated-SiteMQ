@@ -1,9 +1,11 @@
 import { isShippablePackageStatus, type ShippablePackageStatusInput } from "@shared/packageStatus";
 
 // Client selection mirrors the shared policy. SQL filtering and ownership stay on the server.
-export type PackageQuickFilter = "pending_info" | "ready_to_ship";
+export type PackageQuickFilter = "pending_receipt" | "received" | "pending_info" | "ready_to_ship";
 export const PACKAGE_QUICK_FILTERS = [
   { value: undefined, label: "全部包裹", description: "查看所有包裹紀錄" },
+  { value: "pending_receipt", label: "待入庫", description: "已預報、尚未實收的包裹" },
+  { value: "received", label: "已入庫", description: "已實收、資訊完整且尚未綁定集運單；不等同可集運" },
   { value: "pending_info", label: "待補件", description: "尚未集運、可由您補充資訊的包裹（不含商城採購）" },
   { value: "ready_to_ship", label: "可集運", description: "已入庫或已退回，且尚未綁定集運單的包裹" },
 ] as const;

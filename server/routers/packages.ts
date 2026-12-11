@@ -24,7 +24,7 @@ import { recordFirstPrealert } from '../services/memberOnboarding';
 import { requestMemberClaim, submitMemberClaim } from '../services/claimQueue';
 export const packagesRouter = router({
   list: protectedProcedure
-    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), noShipment: z.boolean().optional(), quickFilter: z.enum(["pending_info", "ready_to_ship"]).optional(),...packageSearchFields }).refine(assertDateRange,"日期範圍無效"))
+    .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), noShipment: z.boolean().optional(), quickFilter: z.enum(["pending_info", "ready_to_ship", "pending_receipt", "received"]).optional(),...packageSearchFields }).refine(assertDateRange,"日期範圍無效"))
     .query(async ({ ctx, input }) => {const result=await listPackagesByUser(ctx.user.id,input);return {...result,data:result.data.map(customerPackage)};}),
 
   getById: protectedProcedure

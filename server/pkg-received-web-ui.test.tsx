@@ -107,17 +107,20 @@ describe("received package actual ReactDOM UI, synthetic offline boundary", () =
   it("member list shows both raw statuses as received with one canonical filter; unapproved legacy and pending review have no selection", async () => {
     h.rows = [base(1, { status: "ARRIVED" }), base(2), base(3, { status: "ARRIVED", claimReviewStatus: null }), base(4, { status: "PENDING_REVIEW", claimReviewStatus: "pending_review" })];
     await render(<PackagesContent />);
-    const options = Array.from(box.querySelectorAll("option")); expect(options.filter(n => n.textContent === "已入庫")).toHaveLength(1); expect(options.some(n => n.value === "ARRIVED")).toBe(false); expect(box.textContent).not.toContain("已到倉");
+    // One canonical received option per entry: main quickFilter and original status Select.
+    const selects = Array.from(box.querySelectorAll("select")); expect(selects).toHaveLength(2);
+    expect(selects.map(select => Array.from(select.options).filter(n => n.textContent === "已入庫").map(n => n.value))).toEqual([["received"], ["RECEIVED"]]);
+    const options = Array.from(box.querySelectorAll("option")); expect(options.some(n => n.value === "ARRIVED")).toBe(false); expect(box.textContent).not.toContain("已到倉");
     for (const id of [1, 2]) expect(box.querySelector(`[aria-label="勾選包裹 SYNTHETIC-${id}"]`)).not.toBeNull();
     for (const id of [3, 4]) expect(box.querySelector(`[aria-label="勾選包裹 SYNTHETIC-${id}"]`)).toBeNull();
     await act(async () => { (box.querySelector('[aria-label="勾選或取消本頁可集運包裹"]') as HTMLInputElement).click(); await drain(); });
-    expect(box.textContent).toContain("已選 2 個包裹"); expect(h.update).not.toHaveBeenCalled();
+    expect(box.textContent).toContain("已選 2 筆包裹"); expect(h.update).not.toHaveBeenCalled();
   });
   it("fresh legacy review downgrade blocks selected package before disclaimer or wizard without clearing selection", async () => {
     h.rows = [base(1, { status: "ARRIVED" })]; await render(<PackagesContent />);
     await act(async () => { (box.querySelector('[aria-label="勾選包裹 SYNTHETIC-1"]') as HTMLInputElement).click(); await drain(); });
     h.row = base(1, { status: "ARRIVED", claimReviewStatus: "pending_review" }); await click("打包回台灣 (1)");
-    expect(h.error).toHaveBeenCalledWith(expect.stringContaining("1 已不可集運")); expect(box.textContent).toContain("已選 1 個包裹"); expect(box.textContent).not.toContain("WIZARD:"); expect(box.textContent).not.toContain("同意並繼續");
+    expect(h.error).toHaveBeenCalledWith(expect.stringContaining("1 已不可集運")); expect(box.textContent).toContain("已選 1 筆包裹"); expect(box.textContent).not.toContain("WIZARD:"); expect(box.textContent).not.toContain("同意並繼續");
   });
   it("admin filter and edit/batch target lists offer received once; legacy note edit retains raw status until an explicit target changes", async () => {
     h.rows = [base(1, { status: "ARRIVED" }), base(2)]; h.row = h.rows[0]; await render(<AdminPackagesContent />);

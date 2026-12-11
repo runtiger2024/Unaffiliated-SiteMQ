@@ -65,7 +65,14 @@ import { MeasurementGuide } from "@/components/MeasurementGuide";
 import { ImageUpload } from "@/components/ImageUpload";
 
 import { StatusBadge, PaginationBar } from "@/components/StatusBadge";
-import { PACKAGE_STATUS_MAP } from "@/lib/statusMaps";
+import {
+  CLIENT_PACKAGE_STATUS_MAP,
+  clientPackageStatus,
+  clientPackageBoxes,
+  clientPackageBoxLabel,
+  declaredProductQuantityLabel,
+  hasCompletePackageReceipt,
+} from "@/lib/packageClientDisplay";
 import { useBillingCategoryLabel } from "@/hooks/useBillingCategoryLabel";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
 import {
@@ -103,6 +110,21 @@ import {
   packageSearchError,
   newPackageOperationKey,
 } from "@/lib/v402WP/controller";
+
+// Keep inconsistent legacy review data out of the completed-information display.
+// This is not shipping authority; selection still uses the existing shared policy.
+function ClientClaimProgress({ pkg }: { pkg: Parameters<typeof ClaimProgress>[0]["pkg"] }) {
+  if (["RECEIVED", "ARRIVED"].includes(pkg.status) && !hasCompletePackageReceipt(pkg)) {
+    return (
+      <section aria-label="補件進度" className="rounded-lg border p-3 text-sm space-y-1">
+        <p className="font-semibold">{clientPackageStatus(pkg).label}</p>
+        <p>資訊尚未完成；請確認補件與審核進度，不可付款或打包集運。</p>
+        {pkg.claimReviewStatus === "rejected" && <p>需補充原因：{pkg.claimPublicRejectReason?.trim() || "請補充資料；詳細原因請聯絡客服。"}</p>}
+      </section>
+    );
+  }
+  return <ClaimProgress pkg={pkg} />;
+}
 
 export default function Packages() {
   const { user, loading, sessionScope } = useAuth();
@@ -177,6 +199,10 @@ export function PackagesContent() {
     if (current()) setListInput(prev => applyPackageQuickFilter(prev, value));
   };
   const switchStatus = (status: string | undefined) => {
+    if (["PENDING", "RECEIVED", "ARRIVED"].includes(status ?? "")) {
+      switchQuickFilter(status === "PENDING" ? "pending_receipt" : "received");
+      return;
+    }
     if (current())
       setListInput(prev => ({
         ...prev,
@@ -306,8 +332,8 @@ export function PackagesContent() {
   useEffect(() => {
     const url = new URL(window.location.href);
     const filter = url.searchParams.get("quickFilter");
-    if (filter === "pending_info" || filter === "ready_to_ship") {
-      switchQuickFilter(filter);
+    if (PACKAGE_QUICK_FILTERS.some(option => option.value === filter)) {
+      switchQuickFilter(filter as PackageQuickFilter);
       url.searchParams.delete("quickFilter");
       window.history.replaceState(
         window.history.state,
@@ -494,6 +520,8 @@ export function PackagesContent() {
       ? (data?.data.filter(pkg => pkg.userId === sessionScope.accountId) ?? [])
       : [];
   const total = current() && !listDenied && data ? data.total : 0;
+  const viewBoxes = clientPackageBoxes(viewPkg?.arrivedBoxesJson);
+  const statusSelectValue = statusFilter ?? (quickFilter === "pending_receipt" ? "PENDING" : quickFilter === "received" ? "RECEIVED" : "all");
 
   // Shared status/review/category policy, including explicitly approved legacy ARRIVED only.
   const selectableItems = useMemo(
@@ -611,7 +639,7 @@ export function PackagesContent() {
   };
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-6 pb-32">
       <AlertDialog open={mixedDialog} onOpenChange={setMixedDialog}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>計費類型需確認</AlertDialogTitle><AlertDialogDescription>{BILLING_MODE_CONFLICT_MESSAGE}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogAction>我知道了</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -890,31 +918,32 @@ export function PackagesContent() {
         aria-label="包裹快速篩選"
         className="rounded-xl border border-primary/20 bg-primary/5 p-3 space-y-3"
       >
-        <Select value={statusFilter ? "status" : quickFilter ?? "all"} onValueChange={value => switchQuickFilter(value === "all" ? undefined : value as PackageQuickFilter)}>
-          <SelectTrigger aria-label="全部包裹、待補件或可集運" className="h-auto min-h-12 w-full min-w-0 whitespace-normal font-semibold [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue placeholder="選擇包裹篩選" /></SelectTrigger>
-          <SelectContent>
-            {statusFilter ? <SelectItem value="status" disabled>依狀態：{PACKAGE_STATUS_MAP[statusFilter]?.label ?? "待確認"}</SelectItem> : null}
+        <Select value={statusFilter === "SHIPPED" ? "shipped" : statusFilter ? "status" : quickFilter ?? "all"} onValueChange={value => value === "shipped" ? switchStatus("SHIPPED") : switchQuickFilter(value === "all" ? undefined : value as PackageQuickFilter)}>
+          <SelectTrigger aria-label="全部包裹、待入庫、已入庫、待補件、可集運或已集運" className="h-auto data-[size=default]:h-auto min-h-12 w-full min-w-0 whitespace-normal font-semibold [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue placeholder="選擇包裹篩選" /></SelectTrigger>
+          <SelectContent className="min-w-0 w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-w-0 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:block [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words">
+            {statusFilter && statusFilter !== "SHIPPED" ? <SelectItem value="status" disabled>依狀態：{CLIENT_PACKAGE_STATUS_MAP[statusFilter]?.label ?? "待確認"}</SelectItem> : null}
             {PACKAGE_QUICK_FILTERS.map(filter => <SelectItem key={filter.label} value={filter.value ?? "all"}>{filter.label}</SelectItem>)}
+            <SelectItem value="shipped">已集運</SelectItem>
           </SelectContent>
         </Select>
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {statusFilter
-            ? PACKAGE_STATUS_MAP[statusFilter]?.label
+            ? CLIENT_PACKAGE_STATUS_MAP[statusFilter]?.label
             : PACKAGE_QUICK_FILTERS.find(filter => filter.value === quickFilter)
                 ?.description}
-          {!listDenied && data ? `・共 ${total} 個包裹` : ""}
+          {!listDenied && data ? `・共 ${total} 筆包裹` : ""}
         </p>
       </section>
       <details className="space-y-2">
         <summary className="cursor-pointer text-sm text-muted-foreground min-h-10 flex items-center">
           依狀態篩選
           {statusFilter
-            ? `：${PACKAGE_STATUS_MAP[statusFilter]?.label ?? statusFilter}`
+            ? `：${CLIENT_PACKAGE_STATUS_MAP[statusFilter]?.label ?? statusFilter}`
             : ""}
         </summary>
-        <Select value={statusFilter ?? "all"} onValueChange={value => switchStatus(value === "all" ? undefined : value)}>
-          <SelectTrigger aria-label="包裹狀態篩選" className="h-auto min-h-12 w-full min-w-0 whitespace-normal [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue placeholder="選擇包裹狀態" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">不限狀態</SelectItem>{Object.entries(PACKAGE_STATUS_MAP).filter(([key]) => key !== "ARRIVED").map(([key, { label }]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
+        <Select value={statusSelectValue} onValueChange={value => switchStatus(value === "all" ? undefined : value)}>
+          <SelectTrigger aria-label="包裹狀態篩選" className="h-auto data-[size=default]:h-auto min-h-12 w-full min-w-0 whitespace-normal [&_[data-slot=select-value]]:block [&_[data-slot=select-value]]:line-clamp-none [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:whitespace-normal [&_[data-slot=select-value]]:break-words"><SelectValue placeholder="選擇包裹狀態" /></SelectTrigger>
+          <SelectContent className="min-w-0 w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)] [&_[data-slot=select-item]]:min-w-0 [&_[data-slot=select-item]]:whitespace-normal [&_[data-slot=select-item]>span:last-child]:block [&_[data-slot=select-item]>span:last-child]:min-w-0 [&_[data-slot=select-item]>span:last-child]:break-words"><SelectItem value="all">不限狀態</SelectItem>{Object.entries(CLIENT_PACKAGE_STATUS_MAP).filter(([key]) => key !== "ARRIVED").map(([key, { label }]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectContent>
         </Select>
       </details>
 
@@ -929,8 +958,8 @@ export function PackagesContent() {
           />
           <span className="text-sm text-muted-foreground">
             {selectedIds.size > 0
-              ? `已選 ${selectedIds.size} 個包裹（含其他頁／篩選；本頁 ${pageSelection.count} 個）`
-              : `本頁 ${selectableItems.length} 個包裹可集運`}
+              ? `已選 ${selectedIds.size} 筆包裹（含其他頁／篩選；本頁 ${pageSelection.count} 筆）`
+              : `本頁 ${selectableItems.length} 筆包裹可集運`}
           </span>
           {selectedIds.size > 0 && (
             <Button
@@ -1020,6 +1049,8 @@ export function PackagesContent() {
             {items.map((pkg: any) => {
               const isSelectable = isPackageReadyToShip(pkg);
               const isSelected = selectedIds.has(pkg.id);
+              const displayStatus = clientPackageStatus(pkg);
+              const boxes = clientPackageBoxes(pkg.arrivedBoxesJson);
               return (
                 <Card
                   key={pkg.id}
@@ -1049,10 +1080,9 @@ export function PackagesContent() {
                             {pkg.productName || "未命名商品"}
                           </span>
                           <span
-                            className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${PACKAGE_STATUS_MAP[pkg.status]?.color ?? "bg-gray-100 text-gray-700"}`}
+                            className={`text-xs px-2 py-0.5 rounded-full shrink-0 ${displayStatus.color}`}
                           >
-                            {PACKAGE_STATUS_MAP[pkg.status]?.label ??
-                              "狀態更新中"}
+                            {displayStatus.label}
                           </span>
                           {pkg.isOverweight && (
                             <span className="text-xs px-1.5 py-0.5 rounded bg-red-100 text-red-700 flex items-center gap-0.5">
@@ -1072,9 +1102,10 @@ export function PackagesContent() {
                           recordKey={`list-${pkg.id}`}
                           dataScope={sessionScope}
                         />
-                        <ClaimProgress pkg={pkg} />
+                        <ClientClaimProgress pkg={pkg} />
                         <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1.5 flex-wrap">
-                          <span>數量：{pkg.quantity}</span>
+                          <span>{clientPackageBoxLabel(boxes)}</span>
+                          <span>{declaredProductQuantityLabel(pkg.quantity)}</span>
                           {pkg.weight && (
                             <span className="flex items-center gap-0.5">
                               <Weight className="h-3 w-3" />
@@ -1101,10 +1132,9 @@ export function PackagesContent() {
                             商品連結
                           </a>
                         )}
-                        {pkg.arrivedBoxesJson?.length > 0 ? (
+                        {boxes ? (
                           <p className="text-xs text-muted-foreground mt-2">
-                            已入庫 {pkg.arrivedBoxesJson.length}{" "}
-                            箱・照片與分箱請查看詳情
+                            照片與分箱請查看詳情
                           </p>
                         ) : null}
                       </div>
@@ -1238,6 +1268,7 @@ export function PackagesContent() {
         page={page}
         total={total}
         limit={20}
+        className="min-w-0 flex-wrap justify-start gap-3 [&>span]:w-full [&>div]:min-w-0 [&>div]:max-w-full [&>div]:flex-wrap [&_button]:min-h-[44px] [&_button]:min-w-[44px] [&_button]:scroll-mb-40"
         onPageChange={setPage}
       />
       {/* Disclaimer Dialog for Shipment */}
@@ -1374,9 +1405,9 @@ export function PackagesContent() {
 
       {/* View Detail Dialog */}
       <Dialog open={viewId !== null} onOpenChange={o => !o && setViewId(null)}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>包裹詳情</DialogTitle>
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg max-h-[85vh] overflow-y-auto [&>[data-slot=dialog-close]]:z-10 [&>[data-slot=dialog-close]]:min-h-[44px] [&>[data-slot=dialog-close]]:min-w-[44px]">
+          <DialogHeader className="min-w-0 pr-12">
+            <DialogTitle className="min-w-0 break-words text-left">包裹詳情</DialogTitle>
           </DialogHeader>
           <RecoverableSection
             resourceLabel="包裹詳情"
@@ -1391,7 +1422,7 @@ export function PackagesContent() {
           >
             {viewPkg && (
               <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="grid min-w-0 grid-cols-1 gap-3 text-sm [overflow-wrap:anywhere] sm:grid-cols-2">
                   <div>
                     <TrackingNumberCopy
                       value={viewPkg.trackingNumber}
@@ -1402,10 +1433,9 @@ export function PackagesContent() {
                   <div>
                     <span className="text-muted-foreground">狀態：</span>
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full ${PACKAGE_STATUS_MAP[viewPkg.status]?.color ?? ""}`}
+                      className={`text-xs px-2 py-0.5 rounded-full ${clientPackageStatus(viewPkg).color}`}
                     >
-                      {PACKAGE_STATUS_MAP[viewPkg.status]?.label ??
-                        "狀態更新中"}
+                      {clientPackageStatus(viewPkg).label}
                     </span>
                   </div>
                   <div>
@@ -1413,8 +1443,10 @@ export function PackagesContent() {
                     {viewPkg.productName || "未命名"}
                   </div>
                   <div>
-                    <span className="text-muted-foreground">數量：</span>
-                    {viewPkg.quantity}
+                    {declaredProductQuantityLabel(viewPkg.quantity)}
+                  </div>
+                  <div>
+                    {clientPackageBoxLabel(viewBoxes)}
                   </div>
                 </div>
                 {httpProductUrl(viewPkg.productUrl) ? (
@@ -1432,23 +1464,21 @@ export function PackagesContent() {
                     尚未提供有效的商品連結
                   </p>
                 )}
-                <ClaimProgress pkg={viewPkg} />
+                <ClientClaimProgress pkg={viewPkg} />
                 <PackagePhotoGroups item={viewPkg} />
                 {/* 分箱明細 */}
-                {viewPkg.arrivedBoxesJson &&
-                  Array.isArray(viewPkg.arrivedBoxesJson) &&
-                  viewPkg.arrivedBoxesJson.length > 0 && (
+                {viewBoxes && (
                     <div className="bg-muted/50 rounded-lg p-3 space-y-2">
                       <div className="flex items-center gap-1.5 text-sm font-medium">
                         <Boxes className="h-4 w-4 text-primary" />
-                        分箱明細（{viewPkg.arrivedBoxesJson.length} 箱）
+                        分箱明細（{viewBoxes.length} 箱）
                       </div>
                       <div className="space-y-1.5">
-                        {viewPkg.arrivedBoxesJson.map(
+                        {viewBoxes.map(
                           (box: any, idx: number) => (
                             <div
                               key={idx}
-                              className="flex items-center gap-4 text-sm text-muted-foreground bg-background rounded px-3 py-2"
+                              className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 break-words text-sm text-muted-foreground bg-background rounded px-3 py-2"
                             >
                               <span className="font-medium text-foreground min-w-[4rem]">
                                 第 {box.boxNumber || idx + 1} 箱

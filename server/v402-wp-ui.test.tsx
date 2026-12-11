@@ -545,7 +545,9 @@ describe("WP true package list", () => {
       search: "001Ab",
       dateFrom: "2026-01-01",
     });
-    button(get(), "待補件").onClick();
+    const quickSelect = get().find((n: any) => n.type === "select" && content(n).includes("待補件"));
+    expect(get().some((n: any) => n.type === "option" && n.props.value === "pending_info" && content(n) === "待補件")).toBe(true);
+    quickSelect.props.onValueChange("pending_info");
     get();
     expect(h.queries.at(-1).input).toMatchObject({
       quickFilter: "pending_info",
@@ -578,7 +580,7 @@ describe("WP true package list", () => {
     expect(text(get())).toContain("測試桌");
     h.listError = true;
     expect(text(get())).toContain("測試桌");
-    expect(text(get())).toContain("共 61 個包裹");
+    expect(text(get())).toContain("共 61 筆包裹");
     button(get(), "重新整理").onClick();
     expect(h.refetch).toHaveBeenCalledOnce();
     expect(h.create).not.toHaveBeenCalled();
