@@ -49,6 +49,7 @@ import { shipmentPreviewFailure, type ShipmentPreviewFailure ,} from "@/lib/ship
 import { shipmentTimelineDisplay, shipmentDisplayLabel, shipmentDisplayIcon, type TimelineDisplayInput ,} from "@/lib/shipmentTimelineDisplay";
 import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
 import { httpProductUrl } from "@/lib/packagePhotoDisplay";
+import { applyRecipient1211, useRecipient1211Save } from "@/lib/recipient1211";
 const shipmentIcons = { warehouse: Warehouse, container: Container, ship: Ship, inspection: Search, truck: Truck, delivery: Home, clock: Clock ,};
 function ShipmentIcon({ status, pending = false ,}: { status: string; pending?: boolean ;}) { const Icon = shipmentIcons[shipmentDisplayIcon(status, pending)]; return (<Icon className="h-5 w-5 text-primary shrink-0" aria-label={shipmentDisplayLabel(status, pending)} />); }
 // ADDITIONAL_SERVICES is now fetched from backend (admin.serviceItems.list)
@@ -211,7 +212,7 @@ export function ShipmentsContent() {
         {/* Create Shipment Dialog */}
         <Button onClick={() => setShowDisclaimer(true)}><Plus className="h-4 w-4 mr-1" />{t("建立集運單")}</Button>
         <Dialog open={showCreate} onOpenChange={o => { setShowCreate(o); }} key={showCreate ? `wizard-${preSelectedPkgIds.join("-")}` : "wizard-closed"}>
-          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-0">
+          <DialogContent className="w-[calc(100vw-2rem)] max-w-[42rem] sm:max-w-[42rem] min-w-0 max-h-[90dvh] overflow-y-auto p-0 [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-w-[44px] [&>[data-slot=dialog-close]]:min-h-[44px] [&>[data-slot=dialog-close]]:flex [&>[data-slot=dialog-close]]:items-center [&>[data-slot=dialog-close]]:justify-center">
             <DialogTitle className="sr-only">{t("建立集運單")}</DialogTitle>
             <DialogDescription className="sr-only">選擇包裹並填寫收件人資訊以建立集運單</DialogDescription>
             <CreateShipmentWizard onClose={() => { setShowCreate(false); setPreSelectedPkgIds([]); }} initialPackageIds={preSelectedPkgIds} disclaimerAgreedByUser={true} />
@@ -353,6 +354,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const availablePackages = packageRead.value;
   const recipientRead = useWSRead("create-recipients", () => utils.recipients.list.fetch());
   const recipients = recipientRead.value;
+  const recipientSave = useRecipient1211Save(recipientData, recipientRead.reload);
   const { data: bankSetting } = trpc.public.setting.useQuery({ key: "bank_info" ,});
   // These channels remain hidden regardless of returned config; this release adds no payment channel.
   const ecpayEnabled = false, walletEnabled = false, newebpayEnabled = false, sinopacEnabled = false;
@@ -496,29 +498,24 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
   const totalPayableWithFee = finalPayable + paymentGatewaySurcharge;
 
   const fillFromRecipient = (recipientId: string) => {
-    const r = (recipients as Recipient[] | undefined)?.find((r: Recipient) => String(r.id) === recipientId);
+    if (!current() || recipientRead.pending || recipientRead.failureKind || !recipientRead.hasConfirmedData) return;
+    const r = (recipients as Recipient[] | undefined)?.find((r: Recipient) => String(r.id) === recipientId && r.userId === session.accountId);
     if (!r) return;
-    setRecipientData(prev => ({
-      ...prev,
-      recipientName: r.name || "",
-      phone: r.phone || "",
-      shippingAddress: r.address || "",
-      idNumber: r.idNumber || "",
-    }));
-    // 快速填入後自動觸發偏遠地區偵測
-    if (r.address) {
-      handleAddressChange(r.address);
-    }
+    setRecipientData(prev => ({ ...prev, ...applyRecipient1211(r) }));
+    // Even the same address must discard a previous manual delivery choice and
+    // automatically resolve through a fresh AddressInput, never a saved fee.
+    handleAddressChange(r.address || "");
+    setAddressRetry(previous => previous + 1);
   };
 
   const handleAddressChange = (addr: string) => { previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(null); setDeliveryRate(0); setDeliveryLocationName(""); setRecipientData(prev => ({ ...prev, shippingAddress: addr })); };
 
   return (
-    <div>
+    <div className="min-w-0 w-full max-w-full [overflow-wrap:anywhere]">
       <AlertDialog open={mixedDialog} onOpenChange={setMixedDialog}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>計費類型需確認</AlertDialogTitle><AlertDialogDescription>{BILLING_MODE_CONFLICT_MESSAGE}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogAction>我知道了</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>
       {/* Invoice delivery default and identity verification are independent. */}
       {user && (
-        <div className="mx-6 mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">
+        <div className="mx-6 mt-4 flex flex-wrap items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-3 py-2.5">
           <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <p className="text-xs font-medium text-amber-800 dark:text-amber-300">發票寄送 Email</p>
@@ -532,7 +529,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
       {/* Wizard Header */}
       <div className="px-6 pt-6 pb-4 border-b">
         <h2 className="text-lg font-bold">{t("建立集運單")}</h2>
-        <div className="flex items-center gap-2 mt-3">
+        <div className="flex flex-wrap items-center gap-2 mt-3 min-w-0">
           {(["packages", "recipient", "preview", "confirm"] as WizardStep[]).map((s, i) => {
             const labels = ["選擇包裹", "收件資訊", "費用預覽", "確認付款"];
             const isActive = ["packages", "recipient", "preview", "confirm"].indexOf(step) >= i;
@@ -548,7 +545,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                     {labels[i]}
                   </span>
                 </div>
-                {i < 3 && (<div className={`w-6 sm:w-10 h-0.5 mx-1 ${isActive && !isCurrent ? "bg-primary/30" : "bg-muted"}`} />)}
+                {i < 3 && (<div className={`w-3 sm:w-6 h-0.5 mx-1 ${isActive && !isCurrent ? "bg-primary/30" : "bg-muted"}`} />)}
               </div>
             );
           })}
@@ -621,16 +618,29 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 {previewError.failure.recovery === "retry" && (<Button type="button" variant="outline" disabled={previewMutation.isPending} onClick={() => { void goToPreview(); }}>重試費用預覽</Button>)}
               </div>
             </section>)}
-            <h3 className="font-semibold flex items-center gap-2">
-              <Truck className="h-4 w-4 text-primary" />
-              收件人資訊
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
+              <h3 className="font-semibold flex items-center gap-2 min-w-0">
+                <Truck className="h-4 w-4 text-primary shrink-0" />
+                收件人資訊
+              </h3>
+              <Button type="button" variant="outline" disabled={recipientSave.disabled} onClick={recipientSave.save} className="min-h-[44px] h-auto min-w-[44px] max-w-full whitespace-normal break-words rounded-lg border-primary/30 text-primary hover:bg-primary/5 px-3 py-2">
+                {recipientSave.phase === "saving" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : recipientSave.savedCurrent ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <Plus className="h-4 w-4 shrink-0" />}
+                <span className="min-w-0">設定為常用收件人</span>
+              </Button>
+            </div>
+            {recipientSave.savedCurrent && <p role="status" className="text-sm text-primary">已保存為常用收件人，未變更預設收件人。</p>}
+            {recipientSave.savedPrevious && <p role="status" className="text-sm text-primary">先前送出的收件資料已保存；目前表單內容不同，尚未保存。</p>}
+            {["unknown", "checking"].includes(recipientSave.phase) && <section role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm text-amber-950">
+              <p>保存結果尚未確認，請勿重複新增。僅能重新讀取本人清單，確認剛才送出的完整收件資料；找不到也不會自動重送。</p>
+              <Button type="button" variant="outline" disabled={recipientSave.phase === "checking"} onClick={recipientSave.confirm} className="min-h-[44px] h-auto max-w-full whitespace-normal break-words rounded-lg px-3 py-2">{recipientSave.phase === "checking" ? "確認中…" : "重新確認保存結果"}</Button>
+            </section>}
 
-            {(recipients as Recipient[] | undefined)?.length && (
+            {Boolean((recipients as Recipient[] | undefined)?.length) && (
               <div>
-                <Label className="text-xs text-muted-foreground">快速填入常用收件人</Label>
-                <select className="w-full border rounded-md px-3 py-2 text-sm bg-background mt-1" onChange={e => {
+                <Label htmlFor="shipment-recipient1211" className="text-xs text-muted-foreground">快速填入常用收件人</Label>
+                <select id="shipment-recipient1211" aria-label="快速填入常用收件人" disabled={recipientRead.pending || !!recipientRead.failureKind || !recipientRead.hasConfirmedData} className="w-full min-w-0 min-h-[44px] border rounded-md px-3 py-2 text-sm bg-background mt-1" defaultValue="" onChange={e => {
                   if (e.target.value) fillFromRecipient(e.target.value);
+                  e.target.value = "";
                 }}>
                   <option value="">選擇常用收件人...</option>
                   {(recipients as Recipient[]).map((r: Recipient) => (
@@ -640,7 +650,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
               <div>
                 <Label>收件人姓名 *</Label>
                 <Input aria-label="集運收件人姓名" value={recipientData.recipientName} onChange={e => setRecipientData(prev => ({ ...prev, recipientName: e.target.value ,}))} required />
@@ -659,14 +669,14 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <MapPin className="h-3.5 w-3.5" />
                 收件地址 * {" "}<span className="text-xs text-muted-foreground font-normal">（自動判別偏遠地區）</span>
               </Label>
-              <AddressInput key={addressRetry} shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create:${addressRetry}`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
+              <AddressInput className="min-w-0 max-w-full [&_label]:min-w-0 [&_label]:max-w-full [&_input]:min-w-0 [&_input]:w-full [&_button]:min-w-0 [&_button]:max-w-full [&_button]:min-h-[44px] [&_button]:h-auto [&_button]:whitespace-normal" key={addressRetry} shipmentDelivery value={recipientData.shippingAddress} scopeKey={`${session.epoch}:create:${addressRetry}`} onAddressChange={handleAddressChange} onRemoteDetected={result => { if (!current()) return; previewTurn.current++; setConfirmedPreview(null); setPreviewError(null); setShipRemoteResult(result); setDeliveryRate(result?.fee ?? 0); setDeliveryLocationName(result?.label ?? ""); }} required />
             </div>
             <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3 space-y-3">
               <p className="text-sm font-medium text-blue-900">企業發票資料（自然人免填）</p>
               <p className="text-xs text-blue-800">只有需要開立公司發票時才填寫；統一編號須為 8 碼數字，並需同時填寫公司抬頭。</p>
-              <div className="grid grid-cols-2 gap-3">
-                <div><Label>公司統一編號</Label><Input value={recipientData.taxId} inputMode="numeric" maxLength={8} placeholder="8 碼（選填）" onChange={e => setRecipientData(prev => ({ ...prev, taxId: e.target.value ,}))} /></div>
-                <div><Label>公司發票抬頭</Label><Input value={recipientData.invoiceTitle} placeholder="企業選填" onChange={e => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value ,}))} /></div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div><Label htmlFor="shipment-taxId1211">公司統一編號</Label><Input id="shipment-taxId1211" aria-label="公司統一編號" value={recipientData.taxId} inputMode="numeric" maxLength={8} placeholder="8 碼（選填）" onChange={e => setRecipientData(prev => ({ ...prev, taxId: e.target.value ,}))} /></div>
+                <div><Label htmlFor="shipment-invoiceTitle1211">公司發票抬頭</Label><Input id="shipment-invoiceTitle1211" aria-label="公司發票抬頭" value={recipientData.invoiceTitle} placeholder="企業選填" onChange={e => setRecipientData(prev => ({ ...prev, invoiceTitle: e.target.value ,}))} /></div>
               </div>
             </div>
 
@@ -727,11 +737,11 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 
             <div><Label>{t("備註")}</Label><Textarea value={recipientData.note} onChange={e => setRecipientData(prev => ({ ...prev, note: e.target.value }))} placeholder="其他需求或注意事項" /></div>
 
-            <div className="flex justify-between gap-2 pt-2">
-              <Button variant="outline" onClick={() => setStep("packages")}>
+            <div className="flex flex-wrap justify-between gap-2 pt-2 min-w-0">
+              <Button variant="outline" className="min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal" onClick={() => setStep("packages")}>
                 <ArrowLeft className="h-4 w-4 mr-1" /> 上一步
               </Button>
-              <Button onClick={goToPreview} disabled={previewMutation.isPending || !shipRemoteResult || submitState !== "not_sent"}>
+              <Button className="min-h-[44px] h-auto min-w-0 max-w-full whitespace-normal" onClick={goToPreview} disabled={previewMutation.isPending || !shipRemoteResult || submitState !== "not_sent"}>
                 {previewMutation.isPending ? (<Loader2 className="h-4 w-4 animate-spin mr-1" /> ): (<Calculator className="h-4 w-4 mr-1" />)}
                 預覽費用 <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
