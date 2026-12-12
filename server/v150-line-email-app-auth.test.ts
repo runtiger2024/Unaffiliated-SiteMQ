@@ -12,7 +12,9 @@ const handoff = source("./services/appOAuthHandoff.ts");
 const appApi = source("./appApiRoute.ts");
 const login = source("../../app/app/login.tsx");
 const appClient = source("../../app/src/api/client.ts");
-const emailSetup = source("../../app/app/email-setup.tsx");
+// The actual route renders InvoiceEmailForm imported directly from this production
+// module. Read both real sources; do not replace the current App with an old route.
+const emailSetup = source("../../app/app/email-setup.tsx") + source("../../app/src/lib/member/components.tsx");
 const completion = source("../../app/src/auth/oauthCompletion.ts");
 const callbackRules = source("../../app/src/lib/member/rules.ts");
 

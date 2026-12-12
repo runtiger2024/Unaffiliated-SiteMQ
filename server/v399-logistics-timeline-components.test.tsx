@@ -8,6 +8,18 @@ import * as display from "../client/src/lib/shipmentTimelineDisplay";
 import { formatShipmentInstant, reliableInstant } from "../shared/shipmentFreshness";
 import { customerShipmentEvent } from "../shared/shipmentCustomerGuidance";
 import { buildCustomerShipmentTimeline, buildShipmentTimeline } from "./services/shipmentLifecycle";
+// Transpile the exact pure native modules under their own target, without making
+// the Web project's older compiler target compile the unrelated App type graph.
+function realPureModule(path: string, dependencies: Record<string, unknown> = {}) {
+  const code = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const module = { exports: {} as Record<string, any> };
+  const require = (name: string) => { if (!Object.prototype.hasOwnProperty.call(dependencies, name)) throw new Error("UNEXPECTED_NATIVE_PURE_IMPORT"); return dependencies[name]; };
+  runInNewContext(code, { module, exports: module.exports, require, Date });
+  return module.exports;
+}
+const nativeFreshness = realPureModule(fileURLToPath(new URL("../../app/src/lib/shipping/shared/shipmentFreshness.ts", import.meta.url)));
+const nativeReliableInstant = nativeFreshness.reliableInstant;
+const nativeShipmentTimelineDisplay = realPureModule(fileURLToPath(new URL("../../app/src/lib/shipping/shipmentTimelineDisplay.ts", import.meta.url)), { "./shared/shipmentFreshness": nativeFreshness }).shipmentTimelineDisplay;
 function realFunction(path: string, name: string, extras: Record<string, unknown>) {
   const text = readFileSync(path, "utf8"); const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const fn = parsed.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === name);
@@ -21,7 +33,9 @@ function text(node: any): string { if (Array.isArray(node)) return node.map(text
 const icons = { warehouse: "Warehouse", container: "Container", ship: "Ship", inspection: "Inspection", truck: "Truck", delivery: "Home", clock: "Clock" };
 const web = realFunction(fileURLToPath(new URL("../client/src/pages/dashboard/Shipments.tsx", import.meta.url)), "Timeline", { shipmentIcons: icons, formatShipmentInstant });
 const detailPath = fileURLToPath(new URL("../../app/src/lib/shipping/detail.tsx", import.meta.url));
-const appCard = realFunction(detailPath, "ShipmentTimelineCard", { s: {}, reliableInstant, View: "View", Text: "Text", AccordionCard: "AccordionCard", TrackingCopy: "TrackingCopy" });
+// Keep the original no-native-I/O primitive boundary, but inject the exact pure
+// functions imported by the current production card, never a rewritten timeline.
+const appCard = realFunction(detailPath, "ShipmentTimelineCard", { s: {}, compact: {}, shipmentTimelineDisplay: nativeShipmentTimelineDisplay, reliableInstant: nativeReliableInstant, View: "View", Text: "Text", ScrollView: "ScrollView", HelpHeading: "HelpHeading", AccordionCard: "AccordionCard", TrackingCopy: "TrackingCopy" });
 const appOverview = realFunction(detailPath, "ShipmentDetailOverview", { ShipmentTimelineCard: appCard, DetailStateCard: "DetailStateCard" });
 // Feed unchanged original events through the exact safe projection used by getById; never hand-create timeline rows.
 const app = ({ item }: { item: { status: string; statusEvents?: ReturnType<typeof event>[] } }) => appOverview({ shipment: { ...item, shipmentTimeline: buildCustomerShipmentTimeline(item.status, (item.statusEvents ?? []).map((row, index) => customerShipmentEvent({ id: index + 1, ...row }))) }, state: "unknown" });

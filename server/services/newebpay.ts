@@ -176,14 +176,7 @@ export async function createNewebpayFormHtml(options: CreateNewebpayOrderOptions
   const tradeInfo = encryptAES(tradeInfoStr, config.hashKey, config.hashIV);
   const tradeSha = buildTradeSha(tradeInfo, config.hashKey, config.hashIV);
 
-  // DEBUG LOG: 印出實際送出的參數，方便對照藍新規格確認問題
-  console.log("[NewebPay DEBUG] MerchantID:", config.merchantId);
-  console.log("[NewebPay DEBUG] Mode:", config.mode);
-  console.log("[NewebPay DEBUG] GatewayURL:", config.gatewayUrl);
-  console.log("[NewebPay DEBUG] HashKey length:", config.hashKey.length, "| HashIV length:", config.hashIV.length);
-  console.log("[NewebPay DEBUG] TradeInfo raw string:", tradeInfoStr);
-  console.log("[NewebPay DEBUG] TradeInfo encrypted:", tradeInfo.substring(0, 50) + "...");
-  console.log("[NewebPay DEBUG] TradeSha:", tradeSha);
+  // Transaction plaintext, signature and merchant material must never enter logs.
 
   // 建立 HTML Form（藍新要求以 POST 方式提交至 gateway）
   // 使用唯一 ID 避免多次呼叫衝突

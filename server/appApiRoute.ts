@@ -34,6 +34,8 @@ import { registerCompleteStageAppRoutes } from "./routers/completeStageApp";
 import { appRouter } from "./routers";
 import { publicRouter } from "./routers/public";
 import { registerCashWalletAppRoutes } from "./routers/cashWalletApp";
+import { registerShipmentCashierAppRoutes } from "./routers/shipmentCashierApp";
+import { assertNativeTransferEnabled } from "./services/shipmentCashier";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -123,6 +125,7 @@ appApiRouter.use("/api/v1", async (req, res, next) => {
 registerAgentSubscriptionAppRoutes(appApiRouter, { ok, callerError }, context => appRouter.createCaller(context).agentSubscriptions);
 registerCompleteStageAppRoutes(appApiRouter, { ok, callerError });
 registerCashWalletAppRoutes(appApiRouter, { ok, callerError });
+registerShipmentCashierAppRoutes(appApiRouter, { ok, callerError });
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;
@@ -476,6 +479,7 @@ appApiRouter.post("/api/v1/shipments/:id/proof", async (req, res) => {
   if (!input.success) return fail(res, 400, "BAD_REQUEST", "付款憑證資料不完整或檔案無效，請重新讀取本單後操作");
   try {
     const user = (req as any).appUser;
+    await assertNativeTransferEnabled();
     const caller = shipmentsRouter.createCaller({ user, req, res } as any);
     ok(res, await submitV402CentralProof(id, user.id, input.data, proof => caller.submitProof(proof as Parameters<typeof caller.submitProof>[0])));
   } catch (error: any) {

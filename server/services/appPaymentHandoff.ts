@@ -37,9 +37,12 @@ function sign(payload: string, secret: string) {
   return crypto.createHmac("sha256", secret).update(payload).digest("base64url");
 }
 
-function validateForm(actionUrl: string, fields: Record<string, string>) {
+function validateForm(gateway: AppPaymentGateway, actionUrl: string, fields: Record<string, string>) {
   const url = new URL(actionUrl);
-  if (url.protocol !== "https:" || !url.hostname) throw new Error("付款網址無效");
+  const hosts = gateway === "ecpay" ? ["payment.ecpay.com.tw", "payment-stage.ecpay.com.tw"] : gateway === "newebpay" ? ["core.newebpay.com", "ccore.newebpay.com"] : [];
+  const path = gateway === "ecpay" ? "/Cashier/AioCheckOut/V5" : "/MPG/mpg_gateway";
+  if (url.protocol !== "https:" || !hosts.includes(url.hostname) || url.pathname !== path || url.port || url.username || url.password || url.search || url.hash) throw new Error("付款網址無效");
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) throw new Error("付款表單欄位無效");
   const entries = Object.entries(fields);
   if (!entries.length || entries.length > MAX_FIELDS) throw new Error("付款表單欄位無效");
   for (const [name, value] of entries) {
@@ -55,7 +58,7 @@ export function createAppPaymentHandoff(
   now = Date.now()
 ) {
   if (!Number.isSafeInteger(input.userId) || input.userId < 1) throw new Error("付款使用者無效");
-  validateForm(input.actionUrl, input.fields);
+  validateForm(input.gateway, input.actionUrl, input.fields);
   const payload: SignedAppPaymentHandoff = {
     version: 1,
     gateway: input.gateway,
@@ -84,7 +87,7 @@ export function verifyAppPaymentHandoff(token: string, secret = ENV.cookieSecret
   if (payload.version !== 1 || !["ecpay", "newebpay"].includes(payload.gateway) || !Number.isSafeInteger(payload.userId) || payload.userId < 1 || !Number.isFinite(payload.expiresAt) || payload.expiresAt <= now) {
     throw new Error("付款連結已過期或無效");
   }
-  validateForm(payload.actionUrl, payload.fields);
+  validateForm(payload.gateway, payload.actionUrl, payload.fields);
   return { gateway: payload.gateway, actionUrl: payload.actionUrl, fields: payload.fields, expiresAt: payload.expiresAt };
 }
 
