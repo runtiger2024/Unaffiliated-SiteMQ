@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { Router } from "express";
 import { verifyAppPaymentHandoff } from "./services/appPaymentHandoff";
+import { prepareNewebpayHandoff } from "./services/newebpayHandoff";
 
 export const appPaymentHandoffRouter = Router();
 
@@ -8,11 +9,19 @@ const escapeHtml = (value: string) => value.replace(/[&<>'"]/g, (character) => (
   "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
 })[character] ?? character);
 
-appPaymentHandoffRouter.get("/api/app-payment-handoff/:token", (req, res) => {
+appPaymentHandoffRouter.get("/api/app-payment-handoff/:token", async (req, res) => {
   try {
+    if (req.method !== "GET") {
+      return res.set("Allow", "GET").set("Cache-Control", "no-store, private").status(405).end();
+    }
     const handoff = verifyAppPaymentHandoff(req.params.token);
+    const fields = handoff.gateway === "newebpay"
+      ? await prepareNewebpayHandoff(handoff.actionUrl, handoff.fields)
+      : handoff.fields;
+    // Configuration reads must not extend an already expired handoff token.
+    verifyAppPaymentHandoff(req.params.token);
     const nonce = crypto.randomBytes(16).toString("base64");
-    const inputs = Object.entries(handoff.fields)
+    const inputs = Object.entries(fields)
       .map(([name, value]) => `<input type="hidden" name="${escapeHtml(name)}" value="${escapeHtml(value)}">`)
       .join("");
     res.set({

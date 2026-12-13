@@ -61,11 +61,20 @@ export function decryptAES(encryptedData: string, hashKey: string, hashIV: strin
   Buffer.from(hashKey, "utf8").copy(keyBuf);
   Buffer.from(hashIV, "utf8").copy(ivBuf);
 
+  if (!/^[a-fA-F0-9]+$/.test(encryptedData) || encryptedData.length % 32 !== 0) {
+    throw new Error("NEWEBPAY_CIPHER_INVALID");
+  }
   const decipher = crypto.createDecipheriv("aes-256-cbc", keyBuf, ivBuf);
-  decipher.setAutoPadding(true);
-  let decrypted = decipher.update(encryptedData, "hex", "utf8");
-  decrypted += decipher.final("utf8");
-  return decrypted.trim();
+  // Provider callbacks may use its legacy 32-byte padding. Validate every tail
+  // byte explicitly; disabling Node's 16-byte unpadding must not disable checks.
+  decipher.setAutoPadding(false);
+  const padded = Buffer.concat([decipher.update(Buffer.from(encryptedData, "hex")), decipher.final()]);
+  const padding = padded[padded.length - 1];
+  if (!padding || padding > 32 || padding > padded.length ||
+      !padded.subarray(-padding).every(value => value === padding)) {
+    throw new Error("NEWEBPAY_PADDING_INVALID");
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(padded.subarray(0, -padding));
 }
 
 // ─── SHA256 產生 TradeSha ───
@@ -87,13 +96,10 @@ export function verifyTradeSha(tradeInfo: string, tradeSha: string, hashKey: str
   }
 }
 
-// ─── 將物件轉換為 URL query string（藍新規格：純 key=value 格式，不做 URL 編碼）───
-// 重要：藍新規格明確要求不對 key/value 做 encodeURIComponent，
-// 否則 ReturnURL 中的 :// 會被編碼為 %3A%2F%2F，導致 TradeSha 驗證失敗（MPG03009）
+// NDNF 4.1.1: http form encoding precedes AES and SHA. Never concatenate raw
+// values: an ampersand, plus sign or URL query must remain inside its own field.
 function toQueryString(params: Record<string, string | number>): string {
-  return Object.keys(params)
-    .map((k) => `${k}=${String(params[k])}`)
-    .join("&");
+  return new URLSearchParams(Object.entries(params).map(([key, value]) => [key, String(value)])).toString();
 }
 
 // ─── 付款方式參數 ───
@@ -224,64 +230,51 @@ export async function parseNewebpayCallback(body: Record<string, string>): Promi
   cvsPaymentNo?: string;
   cvsExpireDate?: string;
   raw: any;
+  validationError?: "signature" | "decode" | "payload";
 }> {
   const config = await getNewebpayConfig();
 
-  const { Status, MerchantID, TradeInfo, TradeSha } = body;
-
-  if (!TradeInfo || !TradeSha) {
-    return {
-      isValid: false,
-      status: "FAIL",
-      merchantOrderNo: "",
-      tradeNo: "",
-      amt: 0,
-      paymentType: "",
-      payTime: "",
-      raw: body,
-    };
+  const invalid = (validationError: "signature" | "decode" | "payload") => ({
+    isValid: false,
+    status: typeof body?.Status === "string" && /^[A-Z0-9_]{1,32}$/.test(body.Status) ? body.Status : "FAIL",
+    merchantOrderNo: "", tradeNo: "", amt: 0, paymentType: "", payTime: "",
+    raw: {}, validationError,
+  });
+  const { Status, MerchantID, TradeInfo, TradeSha } = body ?? {};
+  // Do not decrypt or return transaction identity from unauthenticated input.
+  if (typeof TradeInfo !== "string" || typeof TradeSha !== "string" ||
+      !/^[a-fA-F0-9]{64}$/.test(TradeSha) ||
+      !verifyTradeSha(TradeInfo, TradeSha, config.hashKey, config.hashIV)) {
+    return invalid("signature");
   }
-
-  // 驗證 TradeSha
-  const isValid = verifyTradeSha(TradeInfo, TradeSha, config.hashKey, config.hashIV);
-
-  // 無論 TradeSha 是否驗證成功，都嘗試解密 TradeInfo 取得訂單資訊
-  // 原因：ReturnURL 需要 MerchantOrderNo 來查找付款記錄並更新狀態
-  // 即使 TradeSha 驗證失敗（如 HashKey/HashIV 設定錯誤），也要嘗試解密以取得訂單號
-  let tradeData: any = {};
+  let tradeData: any;
   try {
-    const decrypted = decryptAES(TradeInfo, config.hashKey, config.hashIV);
-    tradeData = JSON.parse(decrypted);
-  } catch (e) {
-    console.error("[NewebPay] 解密 TradeInfo 失敗:", e);
+    tradeData = JSON.parse(decryptAES(TradeInfo, config.hashKey, config.hashIV));
+  } catch {
+    return invalid("decode");
   }
-
-  const result = tradeData.Result || tradeData;
-  const merchantOrderNo = result.MerchantOrderNo || "";
-
-  if (!isValid) {
-    console.error("[NewebPay] TradeSha 驗證失敗，可能是 HashKey/HashIV 設定錯誤");
-    console.error("[NewebPay] body.Status:", Status, "| MerchantOrderNo:", merchantOrderNo, "| TradeInfo prefix:", TradeInfo?.substring(0, 20));
-    return {
-      isValid: false,
-      status: Status || "FAIL",  // 保留 body.Status，讓 ReturnURL handler 可以判斷
-      merchantOrderNo,            // 即使驗證失敗，也回傳解密後的訂單號（用於查找記錄）
-      tradeNo: result.TradeNo || "",
-      amt: parseInt(result.Amt || "0", 10),
-      paymentType: result.PaymentType || "",
-      payTime: result.PayTime || "",
-      raw: tradeData,
-    };
+  const record = (value: unknown): value is Record<string, any> =>
+    !!value && typeof value === "object" && !Array.isArray(value);
+  if (!record(tradeData)) return invalid("payload");
+  const result = "Result" in tradeData ? tradeData.Result : tradeData;
+  if (!record(result) || typeof Status !== "string" ||
+      !/^[A-Z0-9_]{1,32}$/.test(Status) || tradeData.Status !== Status ||
+      MerchantID !== config.merchantId ||
+      (tradeData.MerchantID !== undefined && tradeData.MerchantID !== config.merchantId) ||
+      (result.MerchantID !== undefined && result.MerchantID !== config.merchantId) ||
+      typeof result.MerchantOrderNo !== "string" ||
+      !/^[A-Za-z0-9_]{1,30}$/.test(result.MerchantOrderNo)) return invalid("payload");
+  const amtText = String(result.Amt ?? "");
+  const amt = Number(amtText);
+  if (!/^[0-9]+$/.test(amtText) || !Number.isSafeInteger(amt) || amt < 1 ||
+      (Status === "SUCCESS" && (typeof result.TradeNo !== "string" || !result.TradeNo))) {
+    return invalid("payload");
   }
-
   return {
-    isValid: true,
-    status: Status,
-    merchantOrderNo,
-    tradeNo: result.TradeNo || "",
-    amt: parseInt(result.Amt || "0", 10),
-    paymentType: result.PaymentType || "",
-    payTime: result.PayTime || "",
+    isValid: true, status: Status, merchantOrderNo: result.MerchantOrderNo,
+    tradeNo: typeof result.TradeNo === "string" ? result.TradeNo : "", amt,
+    paymentType: typeof result.PaymentType === "string" ? result.PaymentType : "",
+    payTime: typeof result.PayTime === "string" ? result.PayTime : "",
     bankCode: result.BankCode,
     vAccount: result.CodeNo || result.Account,
     cvsPaymentNo: result.CodeNo,

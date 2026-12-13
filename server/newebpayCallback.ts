@@ -180,12 +180,16 @@ export const newebpayCallbackRouter = Router();
 newebpayCallbackRouter.post("/api/newebpay/notify", async (req, res) => {
   try {
     const body = req.body as Record<string, string>;
-    console.log("[NewebPay Notify]", JSON.stringify(body));
+    logger.info("NewebPay Notify", "callback received", {
+      status: typeof body.Status === "string" && /^[A-Z0-9_]{1,32}$/.test(body.Status) ? body.Status : "INVALID",
+      tradeInfoLength: typeof body.TradeInfo === "string" ? body.TradeInfo.length : 0,
+      tradeShaLength: typeof body.TradeSha === "string" ? body.TradeSha.length : 0,
+    });
 
     const parsed = await parseNewebpayCallback(body);
 
     if (!parsed.isValid) {
-      console.error("[NewebPay Notify] TradeSha 驗證失敗");
+      logger.error("NewebPay Notify", "callback rejected", { reason: parsed.validationError ?? "invalid" });
       return res.send("FAIL");
     }
 
@@ -262,6 +266,7 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
       merchantOrderNo: parsed.merchantOrderNo,
       tradeNo: parsed.tradeNo,
       amt: parsed.amt,
+      validationError: parsed.validationError,
     });
 
     const merchantOrderNo = parsed.merchantOrderNo;
@@ -278,37 +283,19 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
 
     const isShipment = payment?.relatedType === "shipment";
 
-    // 取得前端網址（用於組成完整 redirect URL）
-    // 優先從付款記錄中取得儲存的 frontendOrigin（最可靠）
-    // 藍新 ReturnURL 是瀏覽器端 POST 請求，不能使用相對路徑，必須組成完整 URL
-    const origin = (() => {
-      // 1. 從付款記錄取得儲存的前端 origin（最可靠）
-      if (payment?.frontendOrigin) return payment.frontendOrigin;
-      // 2. fallback: 從 Referer header 取得前端網址
-      //    注意：藍新 POST ReturnURL 時，Referer 可能是藍新付款頁面的 URL，不是前端網址
-      const referer = req.headers.referer || req.headers.origin as string;
-      if (referer) {
-        try {
-          const u = new URL(referer);
-          // 只接受非藍新自己的域名（過濾掉 newebpay.com 等付款頁面的 origin）
-          if (!u.hostname.includes("newebpay.com") && !u.hostname.includes("spgateway.com")) {
-            return u.origin;
-          }
-        } catch {}
-      }
-      // 3. fallback: 從 X-Forwarded-Host 或 Host 推導（不可靠，前後端分離部署時會得到後端自己的 host）
-      // 不再使用此方法，因為前後端分離部署時會得到後端自己的 host
-      return "";
-    })();
-
-    const buildUrl = (path: string) => origin ? `${origin}${path}` : path;
+    // Only our two existing official origins may receive transaction redirects.
+    // Referer/Origin are caller-controlled, including on invalid callbacks.
+    const origin = ["https://run-piggy.com", "https://runpiggy-api.onrender.com"]
+      .includes(payment?.frontendOrigin ?? "") ? payment!.frontendOrigin! : "https://run-piggy.com";
+    const buildUrl = (path: string) => `${origin}${path}`;
 
     if (parsed.status === "SUCCESS" && parsed.isValid) {
       // 僅在 TradeSha 簽章驗證成功時同步更新訂單狀態（內含冪等性保護）。
       if (payment) {
         await handleNewebpaySuccess(payment, parsed);
       } else {
-        logger.error("NewebPay Return", `body.Status=SUCCESS 但找不到付款記錄 (merchantOrderNo=${merchantOrderNo})，無法更新訂單狀態`);
+        logger.error("NewebPay Return", "authenticated callback has no matching payment");
+        return res.redirect(buildUrl("/payment/result?status=error&gateway=newebpay&type=shipment"));
       }
 
       if (isShipment) {
@@ -327,6 +314,6 @@ newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
     }
   } catch (e) {
     console.error("[NewebPay Return Redirect] Error:", e);
-    res.redirect("/payment/result?status=error&gateway=newebpay");
+    res.redirect("https://run-piggy.com/payment/result?status=error&gateway=newebpay");
   }
 });
