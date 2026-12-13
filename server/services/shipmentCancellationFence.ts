@@ -109,12 +109,7 @@ export function shipmentInvoiceState(
       i.status !== "voided")
   )
     return "UNKNOWN";
-  if (
-    voidProof.state === "CONFIRMED" &&
-    i.status === "voided" &&
-    confirmedShipmentInvoiceVoid(voidProof.result, i)
-  )
-    return "VOIDED";
+  if (confirmedShipmentCancellationVoid(i)) return "VOIDED";
   if (voidProof.id) return "VOID_PENDING";
   if (
     (row.invoiceNumber && row.invoiceNumber !== i.invoiceNumber) ||
@@ -180,6 +175,35 @@ export function confirmedShipmentInvoiceVoid(
       (Array.isArray(row.wait) && row.wait.length === 0)) &&
     (row.allowance === undefined ||
       (Array.isArray(row.allowance) && row.allowance.length === 0))
+  );
+}
+/** Persisted original-void receipt, shared with refund eligibility. No status-text authority. */
+export function confirmedShipmentCancellationVoid(
+  invoice: Invoice,
+  requestKey?: string
+): boolean {
+  const proof = object(
+    object(invoice.amegoResponse).shipmentCancellationVoidV1
+  );
+  const merchant = /^AMEGO:(\d{8}):shipment-v1$/.exec(
+    String(proof.merchantIdentity)
+  );
+  const seller = object(object(proof.result).data).seller_identifier;
+  return (
+    invoice.status === "voided" &&
+    proof.version === 1 &&
+    proof.state === "CONFIRMED" &&
+    typeof proof.id === "string" &&
+    !!proof.id &&
+    proof.invoiceId === invoice.id &&
+    proof.orderId === invoice.orderId &&
+    proof.invoiceNumber === invoice.invoiceNumber &&
+    typeof proof.requestKey === "string" &&
+    !!proof.requestKey &&
+    (requestKey === undefined || proof.requestKey === requestKey) &&
+    !!merchant &&
+    (seller === undefined || seller === merchant[1]) &&
+    confirmedShipmentInvoiceVoid(proof.result, invoice)
   );
 }
 const finalization = new WeakMap<

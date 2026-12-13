@@ -1,0 +1,12 @@
+import ts from "typescript";
+import path from "node:path";
+const root = process.cwd();
+const config = ts.readConfigFile("tsconfig.json", ts.sys.readFile);
+const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root);
+const owned = ["server/services/shipmentCancellationReview.ts", "server/services/shipmentCancellationFence.ts", "server/shipmentCancellationSync.test.ts"].map(file => path.join(root, file));
+const program = ts.createProgram(Array.from(new Set([...parsed.fileNames, ...owned])), { ...parsed.options, incremental: false, noEmit: true });
+const diagnostics = ts.getPreEmitDiagnostics(program);
+const format = diagnostic => ({ file: diagnostic.file ? path.relative(root, diagnostic.file.fileName) : null, code: diagnostic.code, line: diagnostic.file ? diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start || 0).line + 1 : null, message: ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n") });
+const ownDiagnostics = diagnostics.filter(diagnostic => diagnostic.file && owned.includes(diagnostic.file.fileName));
+console.log(JSON.stringify({ ownedFiles: owned, ownedDiagnostics: ownDiagnostics.map(format), otherDiagnosticCount: diagnostics.length - ownDiagnostics.length, allDiagnostics: diagnostics.map(format) }, null, 2));
+process.exitCode = ownDiagnostics.length ? 1 : 0;

@@ -1,3 +1,6 @@
+import { CancellationReviewCard } from "./AdminCancellationWorkspace";
+import { AdminShipmentRefundPanel } from "./AdminShipmentRefundPanel";
+import { cancellationDisplayLabels } from "@shared/shipmentCancellationDisplay";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,15 +21,16 @@ import {
   saveActionKey,
   type ActionScope,
   type CancellationAPI,
+  type CancellationAdminAPI,
   type CancellationView,
 } from "./contracts";
 
 export const cancellationStateLabel: Record<CancellationView["state"], string> =
   {
     NONE: "尚無取消申請",
-    PENDING_REVIEW: "取消申請待審核",
-    PAYMENT_CHECK_REQUIRED: "取消意向已保留，原付款待核對",
-    VOID_PENDING: "原發票作廢結果待確認，尚未完成取消",
+    PENDING_REVIEW: cancellationDisplayLabels.PENDING_REVIEW,
+    PAYMENT_CHECK_REQUIRED: cancellationDisplayLabels.PAYMENT_CHECK_REQUIRED,
+    VOID_PENDING: cancellationDisplayLabels.VOID_PENDING,
     CANCELLED: "本單已取消",
     REJECTED: "取消申請已駁回",
   };
@@ -37,19 +41,21 @@ const invoiceLabel: Record<CancellationView["invoiceStatus"], string> = {
   VOIDED: "原票已作廢",
   UNKNOWN: "原票狀態待核對",
 };
-export function CancellationStatus({ value }: { value: CancellationView }) {
+export function CancellationStatus({ value, refundLabel }: { value: CancellationView; refundLabel?: string }) {
   return (
     <div className="space-y-2" aria-live="polite">
       <p className="font-semibold">{cancellationStateLabel[value.state]}</p>
+      {value.state === "PENDING_REVIEW" && <p>取消申請待審核；尚未完成取消。</p>}
+      {value.state === "VOID_PENDING" && <p>原發票作廢結果待確認；尚未完成取消。</p>}
       <p>
         原付款：{value.paid ? "已付款（取消不抹除原付款）" : "依原付款紀錄核對"}
       </p>
       <p>發票：{invoiceLabel[value.invoiceStatus]}</p>
       <p>
         退款：
-        {value.refundStatus === "MANUAL_REVIEW"
+        {refundLabel ?? (value.refundStatus === "MANUAL_REVIEW"
           ? "待人工核對處理；尚未自動退款"
-          : "不需退款"}
+          : "依原付款與退款紀錄核對；取消不代表已退款")}
       </p>
       {value.reason && (
         <p className="whitespace-pre-wrap">申請原因：{value.reason}</p>
@@ -64,6 +70,8 @@ type Props = {
   admin?: boolean;
   blocked?: boolean;
   onChanged?: () => void;
+  reviewAPI?: CancellationAdminAPI;
+  refundLabel?: string;
 };
 export function ShipmentCancellationPanel(props: Props) {
   const scope = useSyncExternalStore(
@@ -81,12 +89,16 @@ export function ShipmentCancellationPanel(props: Props) {
   };
   if (scope.accountId === null) return null;
   return (
+    <>
     <ShipmentCancellationContent
       key={`${scope.accountId}:${scope.epoch}:${props.shipmentId}:${props.admin}`}
       {...props}
       scope={scope}
       api={api}
+      reviewAPI={props.admin ? { ...api, queue: input => utils.client.admin.shipments.cancellationQueue.query(input), review: input => utils.client.admin.shipments.reviewCancellation.mutate(input) } : undefined}
     />
+    {props.admin && <AdminShipmentRefundPanel key={`refund:${scope.accountId}:${scope.epoch}:${props.shipmentId}`} shipmentId={props.shipmentId} onChanged={props.onChanged}/>}
+    </>
   );
 }
 export function ShipmentCancellationContent(
@@ -104,6 +116,7 @@ export function ShipmentCancellationContent(
     scope.accountId!,
     id
   );
+  const viewSignature = useRef<string | null>(null);
   const [view, setView] = useState<CancellationView | null>(null),
     [busy, setBusy] = useState(false);
   const [unknown, setUnknown] = useState(false),
@@ -114,7 +127,12 @@ export function ShipmentCancellationContent(
   const current = () => alive.current && isCurrentWebSession(scope);
   const accept = (value: CancellationView, fromRequest = false) => {
     if (!current() || value.shipmentId !== id) return false;
+    const signature = `${value.revision}:${value.state}:${value.requestKey}`;
+    const changed = viewSignature.current !== null && viewSignature.current !== signature;
+    const firstFinalized = viewSignature.current === null && value.state === "CANCELLED";
+    viewSignature.current = signature;
     setView(value);
+    if (!fromRequest && (changed || firstFinalized)) latest.current.onChanged?.();
     // requestKey is server-generated, not the client operationKey. Adopt only
     // this original shipment's server request; unknown never dispatches another POST.
     if (originalKey.current && value.requestKey && !requestIdentity.current) {
@@ -248,12 +266,17 @@ export function ShipmentCancellationContent(
       aria-busy={busy}
     >
       <h3 className="font-bold">
-        {props.admin ? "代提出取消／原單狀態" : "取消與退款狀態"}
+        {props.admin ? "取消狀態與管理審核" : "取消與退款狀態"}
       </h3>
       <p>
         原集運單：{props.shipmentNo}（#{id}）
       </p>
-      {view && <CancellationStatus value={view} />}
+      {view && (props.admin && props.reviewAPI && view.requestKey && ["PENDING_REVIEW", "VOID_PENDING", "PAYMENT_CHECK_REQUIRED"].includes(view.state) ? <CancellationReviewCard
+        key={`${id}:${view.requestKey}`} value={view} scope={scope} api={props.reviewAPI}
+        onOpenShipment={() => { /* Already on this exact original shipment. */ }}
+        inline refundLabel={props.refundLabel}
+        onChanged={() => { void refresh(); latest.current.onChanged?.(); }}
+      /> : <CancellationStatus value={view} refundLabel={props.refundLabel} />)}
       {unknown && (
         <p role="status">
           取消操作待確認；只查詢同一原單與原申請，不重複送出。

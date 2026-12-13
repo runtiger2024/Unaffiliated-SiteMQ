@@ -1,3 +1,4 @@
+import { readShipmentCancellationDisplays } from "../../services/shipmentCancellationDisplay";
 import { readShipmentAdditionalServiceDisplays } from '../../services/shipmentAdditionalServices';
 /**
  * server/routers/admin/shipments.ts
@@ -105,7 +106,7 @@ export const shipmentsRouter = router({
     )
     .query(async ({ input }) => {
       const result = input.sort === "waiting_oldest" ? await listAdminShipments(input) : await listAllShipments(input);
-      return { ...result, data: await enrichShipmentWarehouseIds(result.data) };
+      return { ...result, data: await readShipmentCancellationDisplays(await enrichShipmentWarehouseIds(result.data)) };
     }),
 
   getById: adminProcedure
@@ -121,7 +122,7 @@ export const shipmentsRouter = router({
       ]);
       const [additionalServiceDisplay] = await readShipmentAdditionalServiceDisplays([shipment.additionalServices]);
       return {
-        ...shipment,
+        ...(await readShipmentCancellationDisplays([shipment]))[0],
         additionalServiceDisplay,
         proofReview: await shipmentProofReview(input.id),
         ...toAdminShipmentOwner({
@@ -157,7 +158,8 @@ export const shipmentsRouter = router({
           boxesByShipmentId.set(box.shipmentId, current);
         }
         const displays = await readShipmentAdditionalServiceDisplays(shipmentsData.map(s => s.additionalServices));
-        return shipmentsData.map((shipment, index) => ({
+        const displayed = await readShipmentCancellationDisplays(shipmentsData);
+        return displayed.map((shipment, index) => ({
           additionalServiceDisplay: displays[index],
           ...shipment,
           ...toAdminShipmentOwner({

@@ -50,7 +50,7 @@ export function AdminCancellationWorkspace(props: Props) {
 export function AdminCancellationWorkspaceContent(
   props: Props & { scope: ActionScope; api: CancellationAdminAPI }
 ) {
-  const [open, setOpen] = useState(false),
+  const [open, setOpen] = useState(true),
     [rows, setRows] = useState<CancellationView[]>([]),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -83,6 +83,7 @@ export function AdminCancellationWorkspaceContent(
       if (current()) setBusy(false);
     }
   };
+  useEffect(() => { void reload(); }, [props.scope.accountId, props.scope.epoch]);
   return (
     <section className={actionPanelClass} aria-label="管理取消申請工作區">
       <Button
@@ -134,6 +135,8 @@ export function AdminCancellationWorkspaceContent(
 
 export function CancellationReviewCard(props: {
   value: CancellationView;
+  inline?: boolean;
+  refundLabel?: string;
   scope: ActionScope;
   api: CancellationAdminAPI;
   onOpenShipment: (id: number) => void;
@@ -291,8 +294,8 @@ export function CancellationReviewCard(props: {
       <h4 className="font-semibold">
         原單 {label}（#{id}）
       </h4>
-      <CancellationStatus value={value} />
-      <Button
+      <CancellationStatus value={value} refundLabel={props.refundLabel} />
+      {props.inline ? <p>正在審核此原單的取消申請。核准不代表已完成取消或退款。</p> : <Button
         variant="outline"
         className={actionButtonClass}
         onClick={() => {
@@ -300,7 +303,7 @@ export function CancellationReviewCard(props: {
         }}
       >
         查看原集運單
-      </Button>
+      </Button>}
       {unknown && (
         <p role="status">原審核待確認，現在只查詢狀態，不重送審核。</p>
       )}
@@ -332,7 +335,7 @@ export function CancellationReviewCard(props: {
               disabled={busy}
               onClick={() => void review("CHECK")}
             >
-              CHECK・查核原付款／原票結果
+              查核原付款／發票作廢結果
             </Button>
           )}
         <Button

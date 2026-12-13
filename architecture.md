@@ -20,10 +20,12 @@ Web的 checkoutOptions／checkoutReceipt／checkout RPC 與 App的既有REST呼�
 
 已付款申請管理審核；APPROVE／REJECT／CHECK沿原申請key與revision。原票作廢先持久預留、出鎖最多一次外送；code0只代表受理。以原號、order、buyer、稅額與總額核對原票，查詢確認C0501／A0501且status99及wait空才完成本地取消。未知可查原票，不盲重送，不憑本地voided跳過確認。既有折讓或身份不符留人工核對。
 
-取消不抹除已付款、不自動退款入錢包；已付cash-full／mixed不套未付預留釋放。原積分／代理資產返還及未完成推薦回饋失效沿原交易服務，保持單次與回滾。
+已核准待確認的原票增加有界補查與交易內重核，不依賴另找人工 CHECK 入口；主要狀態使用同一取消投影，取消處理中不得冒充可安排出貨。補查只查原票，不能重送作廢或退款。
+
+退款沿原付款的持久單次 journal 擴充藍新信用卡，商店／原商店訂單／藍新交易／金額嚴格綁定，管理員明確確認後才送原路退授權或退刷；未知只重查，付款與取消狀態分離。取消不抹除已付款、不自行轉入錢包；已付cash-full／mixed不套未付預留釋放。原積分／代理資產返還及未完成推薦回饋失效沿原交易服務，保持單次與回滾。
 
 ## 隔離驗收與發布
 
-本輪在reports下隔離候選修改，正式repo保持原藍新修復基線09d3，通過相關單元、真本機PG17.9、兩端完整非增量TypeScript、production build及有界版面檢查後才套用。測試環境不傳正式DSN／provider憑證，不操作正式訂單或發票。
+本輪在reports下獨立複製候選修改，正式repo保持fc1f69de基線並保全09d3藍新修復，通過相關單元、真本機PG17.9、兩端完整非增量TypeScript、production build及有界版面檢查後才套用。測試環境不傳正式DSN／provider憑證，不操作正式訂單或發票。
 
 沿原canonical main檢查點與原GitHub鏡像，保留歷史、非force；Render沿原main自動部署，不另送重複部署。核對同commit建置、原服務exact live、雙origin頁面與全JS／CSS及13公開DTO、匿名權限守衛。網站完成後才發布本輪公開四組OTA，原生真機及真付款未操作，不冒稱已驗。

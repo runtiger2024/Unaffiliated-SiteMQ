@@ -1,3 +1,6 @@
+import { shipmentDetailIdFromSearch } from "./v402WA/shipmentDeepLink";
+import { ShipmentPrimaryStatus, ShipmentCancellationSummary } from "@/components/shipmentActions/ShipmentPrimaryStatus";
+import { shipmentPrimaryStatus } from "@shared/shipmentCancellationDisplay";
 import { AdminCancellationWorkspace } from "@/components/shipmentActions/AdminCancellationWorkspace";
 import { ShipmentCancellationPanel } from "@/components/shipmentActions/ShipmentCancellationPanel";
 import { AdditionalServices } from '@/components/AdditionalServices';
@@ -46,7 +49,7 @@ function AdminShipmentsContent() {
   const [hasProofFilter, setHasProofFilter] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
   const [editMode, setEditMode] = useState<"logistics" | "price">("logistics");
-  const [viewId, setViewId] = useState<number | null>(null);
+  const [viewId, setViewId] = useState<number | null>(() => typeof window === "undefined" ? null : shipmentDetailIdFromSearch(window.location.search));
   const [printId, setPrintId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState({
     status: "", adminNote: "", totalCost: "", totalWeight: "", totalCbm: "",
@@ -517,7 +520,7 @@ function AdminShipmentsContent() {
                   <td className="py-3">{s.recipientName}</td>
                   <td className="py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
-                      {STATUS_MAP[s.status]?.label ?? s.status}
+                      <ShipmentPrimaryStatus row={s} fallback={STATUS_MAP[s.status]?.label ?? s.status} />
                     </span>
                     {s.completedAt && <p className="mt-1 text-xs font-semibold text-primary">已確認收貨 · 首次{ s.completedByRole === "MEMBER" ? "會員" : "工作人員" } {s.completedBy ?? "未提供"} · {formatDate(s.completedAt)}</p>}
                   </td>
@@ -689,8 +692,10 @@ function AdminShipmentsContent() {
             <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
           ) : detail && !["unauthenticated","forbidden","not_found"].includes(detailRead.failureKind??"") ? (
             <div className="space-y-4">
+              <ShipmentPrimaryStatus row={detail} fallback={STATUS_MAP[detail.status]?.label ?? detail.status} className="rounded px-3 py-2" />
+              <ShipmentCancellationSummary row={detail}/>
               <ShipmentFreshness row={detail}/>
-              <ShipmentCancellationPanel key={`admin-cancel-${detail.id}`} admin shipmentId={detail.id} shipmentNo={detail.shipmentNo} onChanged={() => { void refreshShipmentReads(); }} />
+              <ShipmentCancellationPanel key={`admin-cancel-${detail.id}`} admin shipmentId={detail.id} shipmentNo={detail.shipmentNo} refundLabel={detail.cancellation?.refundLabel} onChanged={() => { void refreshShipmentReads(); }} />
               <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
               <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void refreshShipmentReads(); }} />
               {/* Basic Info */}
@@ -700,7 +705,7 @@ function AdminShipmentsContent() {
                   <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono font-medium">{detail.shipmentNo}</span></div>
                   <div><span className="text-muted-foreground">狀態：</span>
                     <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
-                      {STATUS_MAP[detail.status]?.label ?? detail.status}
+                      <ShipmentPrimaryStatus row={detail} fallback={STATUS_MAP[detail.status]?.label ?? detail.status} />
                     </span>
                   </div>
                   <div><span className="text-muted-foreground">建立時間：</span>{detail.createdAt ? new Date(detail.createdAt).toLocaleString("zh-TW") : "-"}</div>
@@ -1413,7 +1418,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "4px", fontSize: "11px", color: "#444", marginTop: "6px", background: "#f5f5f5", padding: "6px 10px", borderRadius: "4px" }}>
           <span>集運單號：<strong style={{ color: "#111" }}>{detail.shipmentNo || "-"}</strong></span>
-          <span>狀態：<strong style={{ color: "#111" }}>{STATUS_LABEL[detail.status] || detail.status}</strong></span>
+          <span>狀態：<strong style={{ color: "#111" }}>{shipmentPrimaryStatus(detail, STATUS_LABEL[detail.status] || detail.status)}</strong></span>
           <span>建立日期：<strong style={{ color: "#111" }}>{formatDateShort(detail.createdAt)}</strong></span>
           <span>裝櫃日期：<strong style={{ color: "#111" }}>{detail.loadingDate ? formatDateShort(detail.loadingDate) : "-"}</strong></span>
         </div>
@@ -1818,7 +1823,7 @@ function BatchPrintCustomsDialog({ open, onOpenChange, details, loading }: {
                         #{idx + 1} &nbsp; 集運單：{detail.shipmentNo}
                       </span>
                       <span style={{ fontSize: "11px", color: "#666" }}>
-                        狀態：{detail.status === "PENDING" ? "已審核" : detail.status === "PROCESSING" ? "已裝櫃" : detail.status === "SHIPPED" ? "派送中" : detail.status === "DELIVERED" ? "已送達" : detail.status}
+                        狀態：{shipmentPrimaryStatus(detail, STATUS_MAP[detail.status]?.label ?? detail.status)}
                       </span>
                     </div>
 

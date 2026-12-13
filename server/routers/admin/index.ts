@@ -40,6 +40,7 @@ import { transferProofOperation } from "../../services/transferProofOperations";
 import { lineLogInput, lineOutboxInput, listSafeLinePushLogs, listSafeLineOutbox } from "../../services/lineDiagnostics";
 import { readShipmentFreshness } from "../../services/shipmentFreshness";
 import { database } from "../../services/mallCore";
+import { readAdminShipmentRefund, refundAdminShipmentPayment, checkAdminShipmentRefund } from "../../services/adminShipmentRefund";
 import { enrichTransferReviews, readTransferReceipt, transferReceiptInput, claimUpdateReceipt, claimUpdateReceiptInput } from "../../services/v402CFReads";
 // ─── Finance procedures (inline to avoid router property access issues) ───
 import {
@@ -309,6 +310,23 @@ export const adminRouter = router({
 
   // ─── Payments ───
   payments: router({
+    shipmentRefundStatus: adminProcedure
+      .input(z.object({ shipmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict())
+      .query(({ ctx, input }) => readAdminShipmentRefund(input.shipmentId, ctx.user.id)),
+    refundShipment: adminProcedure
+      .input(z.object({
+        shipmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+        paymentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+        expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+        expectedRefundedAmount: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/),
+        amount: z.string().regex(/^\d{1,10}(?:\.\d{1,2})?$/),
+        operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+        confirmed: z.literal(true),
+      }).strict())
+      .mutation(({ ctx, input }) => refundAdminShipmentPayment(input, ctx.user.id)),
+    checkShipmentRefund: adminProcedure
+      .input(z.object({ shipmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), paymentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/).optional() }).strict())
+      .mutation(({ ctx, input }) => checkAdminShipmentRefund(input, ctx.user.id)),
     list: adminProcedure.input(z.object({ page: z.number().default(1), limit: z.number().default(20), status: z.string().optional(), relatedType: z.string().optional(), search: z.string().optional(), startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() })).query(({ input }) => listPayments(input)),
     getById: adminProcedure.input(z.object({ id: z.number() })).query(({ input }) => getPaymentById(input.id)),
     updateStatus: adminProcedure

@@ -1,3 +1,4 @@
+import { hasPrimaryCancellation, shipmentPrimaryStatus, type ShipmentCancellationDisplay } from "@shared/shipmentCancellationDisplay";
 import { useEffect, useRef, useState } from "react";
 import { trpc } from "../trpc";
 import { Button } from "@/components/ui/button";
@@ -42,8 +43,8 @@ export function wsFeeHtml(summary: CustomerFeeSummary, meta: CustomerFeeDocument
   return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>費用明細</title><style>body{font-family:"Microsoft JhengHei",sans-serif;padding:24px;color:#203eaa}table{width:100%;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #ddd;text-align:left}</style></head><body><h1>小跑豬費用明細</h1>${feeDocumentLines(meta, exportedAt).map(line => `<p>${escapeFeeHtml(line)}</p>`).join("")}<table>${summary.rows.map(row => `<tr><th>${escapeFeeHtml(row.label)}${row.includedInTotal ? "" : "（未含）"}</th><td>${moneyText(row.amount)}</td></tr>`).join("")}</table><p>${summary.phase === "estimate" ? "預估合計" : "本單費用"}：${moneyText(summary.total)}</p><p>${escapeFeeHtml(summary.notice)}</p></body></html>`;
 }
 export { estimateFeeSummary, estimateFeeDocument, shipmentFeeDocument };
-export function LogisticsInfo({ shipment, pending = false ,}: { shipment: { status: string; logisticsLastChangedAt?: unknown; logisticsLastChangeKind?: string | null; dataReadAt?: unknown; customerGuidance?: ReturnType<typeof shipmentCustomerGuidance>; trackingNumberTW?: string | null; completedAt?: Date | string | null ;}; pending?: boolean ;}) {
-  const guidance = pending ? shipmentCustomerGuidance({ status: shipment.status, packingRequired: true ,}) : (shipment.customerGuidance ?? shipmentCustomerGuidance({ status: shipment.status, trackingNumber: shipment.trackingNumberTW, completedAt: shipment.completedAt ,}));
+export function LogisticsInfo({ shipment, pending = false ,}: { shipment: { status: string; cancellation?: ShipmentCancellationDisplay; logisticsLastChangedAt?: unknown; logisticsLastChangeKind?: string | null; dataReadAt?: unknown; customerGuidance?: ReturnType<typeof shipmentCustomerGuidance>; trackingNumberTW?: string | null; completedAt?: Date | string | null ;}; pending?: boolean ;}) {
+  const guidance = hasPrimaryCancellation(shipment) ? { currentWork: shipmentPrimaryStatus(shipment, "取消進度待核對"), memberInstruction: shipment.status === "CANCELLED" ? "本次集運已取消，款項及退款請依原紀錄另行核對。" : "取消尚未完成，請查詢本單取消進度；原付款及退款分開核對。" } : pending ? shipmentCustomerGuidance({ status: shipment.status, packingRequired: true ,}) : (shipment.customerGuidance ?? shipmentCustomerGuidance({ status: shipment.status, trackingNumber: shipment.trackingNumberTW, completedAt: shipment.completedAt ,}));
   return (<section aria-label="物流摘要" className="space-y-1 text-sm">
     <p>物流最後異動：{formatShipmentInstant(shipment.logisticsLastChangedAt) ?? "未提供"}{shipment.logisticsLastChangeKind === "CONFIRM_COMPLETE" && "（已確認收貨）"}</p>
     <p>目前作業：{guidance.currentWork}</p><p>小提示：{guidance.memberInstruction}</p>

@@ -40,6 +40,7 @@ import {
   CANCELLATION_ACTION,
   cancellationActive,
   cancellationJournal,
+  confirmedShipmentCancellationVoid,
   confirmedShipmentInvoiceVoid,
   latestCancellation,
   object,
@@ -398,15 +399,14 @@ async function saveResult(
     .where(eq(shipmentStatusEvents.id, event.id));
   return result;
 }
-export function getShipmentCancellation(
+export async function getShipmentCancellation(
   shipmentId: number,
-  actor: CancellationActor
+  actor: CancellationActor,
+  adapter: ShipmentCancellationInvoiceAdapter = provider
 ): Promise<CancellationView> {
   if (!Number.isSafeInteger(shipmentId) || shipmentId < 1)
-    return Promise.reject(new TRPCError({ code: "BAD_REQUEST" }));
-  return withTransaction(async (tx: ShipmentTx) =>
-    view(await context(tx, shipmentId, actor))
-  );
+    throw new TRPCError({ code: "BAD_REQUEST" });
+  return reconcileShipmentCancellationRead(shipmentId, actor, adapter);
 }
 export async function submitShipmentCancellation(
   input: SubmitShipmentCancellationInput,
@@ -479,6 +479,7 @@ const fingerprint = (i: Invoice) =>
     i.userId,
     i.orderId,
     i.invoiceNumber,
+    i.invoiceDate,
     i.buyerIdentifier,
     i.buyerName,
     i.salesAmount,
@@ -497,6 +498,216 @@ function merchantFor(i: Invoice): string | null {
   } catch {
     return null;
   }
+}
+const SYNC_LOOKUP_DEADLINE_MS = 5_000;
+const SYNC_LOOKUP_COOLDOWN_MS = 30_000;
+
+async function hasUnresolvedAllowance(tx: ShipmentTx, invoiceId: number) {
+  const allowances = await tx
+    .select()
+    .from(invoiceAllowances)
+    .where(eq(invoiceAllowances.invoiceId, invoiceId))
+    .for("update");
+  return allowances.some(a => a.status !== "voided");
+}
+/** Approval belongs to the persisted scoped staff actor, never the status reader. */
+async function readApproval(tx: ShipmentTx, c: Context) {
+  const latest = c.latest;
+  if (
+    !latest ||
+    latest.journal.decision !== "APPROVE" ||
+    !cancellationActive(latest.journal.state) ||
+    latest.journal.actorRole !== "STAFF" ||
+    latest.event.actorUserId !== latest.journal.actorId ||
+    latest.event.userId !== c.row.userId ||
+    latest.event.shipmentId !== c.row.id
+  )
+    return null;
+  const approver: CancellationActor = {
+    role: "STAFF",
+    id: latest.journal.actorId,
+  };
+  try {
+    await authorize(tx, c.row, approver);
+    return approver;
+  } catch (error) {
+    if (error instanceof TRPCError && error.code === "FORBIDDEN") return null;
+    throw error;
+  }
+}
+function originalReadIntent(c: Context) {
+  const j = c.latest?.journal,
+    invoice = c.ledger[0];
+  if (
+    !j ||
+    c.ledger.length !== 1 ||
+    !invoice ||
+    !["VOID_PENDING", "VOIDED"].includes(c.invoiceStatus) ||
+    invoice.orderId !== `SH-${c.row.shipmentNo}` ||
+    !invoice.invoiceNumber ||
+    !invoice.invoiceDate ||
+    invoice.id !== j.invoiceId ||
+    !j.voidId ||
+    !j.merchantIdentity
+  )
+    return null;
+  const proof = object(
+    object(invoice.amegoResponse).shipmentCancellationVoidV1
+  );
+  if (
+    proof.version !== 1 ||
+    proof.id !== j.voidId ||
+    proof.invoiceId !== invoice.id ||
+    proof.orderId !== invoice.orderId ||
+    proof.invoiceNumber !== invoice.invoiceNumber ||
+    proof.requestKey !== j.requestKey ||
+    proof.merchantIdentity !== j.merchantIdentity ||
+    merchantFor(invoice) !== j.merchantIdentity ||
+    !["UNKNOWN", "CONFIRMED"].includes(proof.state)
+  )
+    return null;
+  return { invoice, proof, identity: j.merchantIdentity };
+}
+async function boundedOriginalLookup(
+  adapter: ShipmentCancellationInvoiceAdapter,
+  orderId: string,
+  identity: string
+): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => adapter.lookup(orderId, identity)),
+      new Promise<null>(resolve => {
+        timer = setTimeout(() => resolve(null), SYNC_LOOKUP_DEADLINE_MS);
+      }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+async function reconcileShipmentCancellationRead(
+  shipmentId: number,
+  reader: CancellationActor,
+  adapter: ShipmentCancellationInvoiceAdapter
+): Promise<CancellationView> {
+  // Commit a durable lease under the same shipment mutex before any external read.
+  const prepared = await withTransaction(async (tx: ShipmentTx) => {
+    const c = await context(tx, shipmentId, reader);
+    const intent = originalReadIntent(c);
+    if (!intent || physicalBlock(c.row)) return { done: view(c) };
+    if (await hasUnresolvedAllowance(tx, intent.invoice.id))
+      return { done: view(c) };
+    const approver = await readApproval(tx, c);
+    if (!approver) return { done: view(c) };
+    const sync = object(intent.proof.sync),
+      now = Date.now();
+    if (typeof sync.nextAttemptAt === "number" && sync.nextAttemptAt > now)
+      return { done: view(c) };
+    const token = randomUUID();
+    await tx
+      .update(invoices)
+      .set({
+        amegoResponse: {
+          ...object(intent.invoice.amegoResponse),
+          shipmentCancellationVoidV1: {
+            ...intent.proof,
+            sync: {
+              token,
+              startedAt: now,
+              nextAttemptAt: now + SYNC_LOOKUP_COOLDOWN_MS,
+            },
+          },
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(invoices.id, intent.invoice.id));
+    return { c, intent, approver, token };
+  });
+  if ("done" in prepared) return prepared.done!;
+  // Query only the original order under its frozen merchant. Never discover or resend VOID.
+  const result = confirmedShipmentCancellationVoid(
+    prepared.intent.invoice,
+    prepared.c.latest!.journal.requestKey
+  )
+    ? prepared.intent.proof.result
+    : await boundedOriginalLookup(
+        adapter,
+        prepared.intent.invoice.orderId,
+        prepared.intent.identity
+      );
+  return withTransaction(async (tx: ShipmentTx) => {
+    const c = await context(tx, shipmentId, reader),
+      intent = originalReadIntent(c);
+    if (
+      !intent ||
+      c.row.revision !== prepared.c.row.revision ||
+      c.latest?.event.id !== prepared.c.latest?.event.id ||
+      c.latest?.journal.requestKey !== prepared.c.latest?.journal.requestKey ||
+      fingerprint(intent.invoice) !== fingerprint(prepared.intent.invoice) ||
+      intent.proof.id !== prepared.intent.proof.id ||
+      intent.identity !== prepared.intent.identity ||
+      object(intent.proof.sync).token !== prepared.token ||
+      physicalBlock(c.row)
+    )
+      return view(c);
+    const approver = await readApproval(tx, c);
+    if (!approver || approver.id !== prepared.approver.id) return view(c);
+    if (await hasUnresolvedAllowance(tx, intent.invoice.id)) return view(c);
+    const seller = object(object(result).data).seller_identifier;
+    const confirmed =
+      (seller === undefined ||
+        seller === shipmentMerchantBan(intent.identity)) &&
+      confirmedShipmentInvoiceVoid(result, intent.invoice);
+    const evidence = {
+      ...intent.proof,
+      state: confirmed ? "CONFIRMED" : "UNKNOWN",
+      result,
+      sync: { ...object(intent.proof.sync), finishedAt: Date.now() },
+    };
+    await tx
+      .update(invoices)
+      .set({
+        status: confirmed ? "voided" : intent.invoice.status,
+        amegoResponse: {
+          ...object(intent.invoice.amegoResponse),
+          shipmentCancellationVoidV1: evidence,
+        },
+        errorMessage: confirmed ? null : "原發票作廢結果未知，只可查詢原票",
+        updatedAt: new Date(),
+      })
+      .where(eq(invoices.id, intent.invoice.id));
+    if (!confirmed || c.uncertainPayment)
+      return view(await context(tx, shipmentId, reader));
+    await finalizeReviewedShipmentCancellationTx(
+      tx,
+      c.row,
+      c.latest!.journal.requestKey,
+      approver,
+      c.latest!.journal.reviewReason ?? c.latest!.journal.customerReason
+    );
+    await tx
+      .update(shipments)
+      .set({
+        invoiceStatus: "voided",
+        invoiceNumber: intent.invoice.invoiceNumber,
+        invoiceDate: intent.invoice.invoiceDate,
+        updatedAt: new Date(),
+      })
+      .where(eq(shipments.id, shipmentId));
+    const j: CancellationJournal = { ...c.latest!.journal, state: "CANCELLED" };
+    delete j.result;
+    const row = await lockShipmentRow(tx, shipmentId);
+    const event = await journal(
+      tx,
+      row,
+      approver,
+      `cancel_v1_sync_${prepared.token}`,
+      j
+    );
+    return saveResult(tx, c, event, j);
+  });
 }
 export async function reviewShipmentCancellation(
   input: ReviewShipmentCancellationInput,
@@ -867,7 +1078,12 @@ export async function reviewShipmentCancellation(
       // Mirror update and cancellation live in the same provider-confirmed local transaction.
       await tx
         .update(shipments)
-        .set({ invoiceStatus: "voided", updatedAt: new Date() })
+        .set({
+          invoiceStatus: "voided",
+          invoiceNumber: invoice.invoiceNumber,
+          invoiceDate: invoice.invoiceDate,
+          updatedAt: new Date(),
+        })
         .where(eq(shipments.id, c.row.id));
     } else await bump(tx, c.row);
     const row = await lockShipmentRow(tx, c.row.id),

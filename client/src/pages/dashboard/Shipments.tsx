@@ -1,3 +1,5 @@
+import { ShipmentPrimaryStatus, ShipmentCancellationSummary } from "@/components/shipmentActions/ShipmentPrimaryStatus";
+import { hasPrimaryCancellation, shipmentPrimaryStatus } from "@shared/shipmentCancellationDisplay";
 import { AdditionalServices } from '@/components/AdditionalServices';
 import { serviceSettingPriceText } from '@shared/additionalServiceDisplay';
 import { CustomerFilterSelect } from "@/components/CustomerFilterSelect";
@@ -68,10 +70,10 @@ export default function Shipments() {
 }
 
 function SessionShipments() { const session = useWSSession(); return session.accountId === null ? (<p>請登入後查看本人集運單。</p> ): (<ShipmentsContent key={`${session.accountId}:${session.epoch}`} />); }
-export function Timeline({ shipment, pending = false ,}: { shipment: TimelineDisplayInput; pending?: boolean ;}) {
+export function Timeline({ shipment, pending = false ,}: { shipment: TimelineDisplayInput & { cancellation?: import("@shared/shipmentCancellationDisplay").ShipmentCancellationDisplay }; pending?: boolean ;}) {
   const display = shipmentTimelineDisplay(shipment);
   return (<section aria-label="物流進度" className="space-y-3 py-2">
-    <p className="text-sm">目前狀態：{shipmentDisplayLabel(shipment.status, pending)}</p>
+    <p className="text-sm">目前狀態：{shipmentPrimaryStatus(shipment, shipmentDisplayLabel(shipment.status, pending))}</p>
     <div className="flex flex-wrap gap-3">{display.stages.map(stage => { const Icon = shipmentIcons[stage.icon]; return (<div key={stage.status} className={`min-w-0 max-w-full rounded-lg border px-3 py-2 text-center ${stage.current ? "border-primary bg-primary/5 text-primary" : "text-muted-foreground"}`} aria-label={`${stage.label}，${stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}`}><Icon className="w-5 h-5 mx-auto" /><p className="text-xs mt-1">{stage.label}</p><p className="text-xs mt-1">{stage.current ? "目前狀態" : stage.recorded ? "已有紀錄" : "尚無紀錄"}</p></div>); })}</div>
     <h4 className="text-sm font-medium">物流歷程</h4>
     {display.events.length ? (<ol className="space-y-2">{display.events.map(event => (<li key={event.key} className="text-sm flex flex-wrap gap-2"><span>{event.label}</span><time dateTime={event.occurredAt} className="text-muted-foreground">{formatShipmentInstant(event.occurredAt) ?? "未提供"}</time>{event.publicReason && <span>{event.publicReason}</span>}</li>))}</ol> ): (<p className="text-sm text-muted-foreground">尚無可顯示的物流歷程，請依目前狀態查看進度。</p>)}
@@ -1136,6 +1138,7 @@ export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, o
   const session = useWSSession(); const alive = useRef(true); const busy = useRef(false);
   const [pdfGenerating, setPdfGenerating] = useState(false); const [exportedAt, setExportedAt] = useState<Date | null>(null); const pdfContentRef = useRef<HTMLDivElement>(null);
   const pending = readPackingSnapshot(detail.breakdownJson)?.pending === true || detail.proofReview?.displayState === "NOT_PAYABLE" || ["packing_required", "unavailable"].includes(detail.customerFeeSummary?.phase ?? "");
+  const cancellationActive = hasPrimaryCancellation(detail);
   const summary = feeSummaryForShipment(detail, pending);
   const protectionSnapshot = savedProtectionTerms(detail.breakdownJson);
   const utils = trpc.useUtils();
@@ -1175,6 +1178,7 @@ export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, o
   const handlePrintPdf = () => { if (!current()) return; const win = window.open("", "_blank", "width=800,height=700"); if (!win) { toast.error("無法開啟列印視窗，請允許彈出視窗。"); return; } win.document.write(wsFeeHtml(summary, meta, new Date())); win.document.close(); win.focus(); setTimeout(() => { if (current()) win.print(); else win.close(); }, 300); };
   return (
     <div className="min-w-0 space-y-5 [overflow-wrap:anywhere] [&>*]:min-w-0">
+      <div className="space-y-2" aria-live="polite"><ShipmentPrimaryStatus row={detail} fallback={shipmentDisplayLabel(detail.status, pending)} className="rounded px-3 py-2" /><ShipmentCancellationSummary row={detail}/></div>
       <Timeline pending={readPackingSnapshot(detail.breakdownJson)?.pending} shipment={{ ...detail, statusEvents: (detail as ShipmentDetail & { statusEvents?: unknown }).statusEvents ,}} />
       <MemberShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
       <SeaExpressShipmentSummary breakdown={detail.breakdownJson} />
@@ -1188,7 +1192,7 @@ export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, o
         <div><span className="text-muted-foreground">集運單號：</span><span className="font-mono">{detail.shipmentNo}</span></div>
         <div><span className="text-muted-foreground">狀態：</span>
           <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[detail.status]?.color ?? ""}`}>
-            {shipmentDisplayLabel(detail.status, readPackingSnapshot(detail.breakdownJson)?.pending)}
+            <ShipmentPrimaryStatus row={detail} fallback={shipmentDisplayLabel(detail.status, readPackingSnapshot(detail.breakdownJson)?.pending)} />
           </span>
           {detail.status === "PROCESSING" && (detail as any).containerDate && (
             <span className="ml-1.5 text-xs text-muted-foreground">
@@ -1220,11 +1224,11 @@ export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, o
         </div>
       )}
 
-      <ShipmentPaymentPanel shipmentId={detail.id} shipmentNo={detail.shipmentNo} blocked={cashAttemptLocked || cashLocked || proofAttemptLocked} onLock={setPaymentAttemptLocked} onChanged={onCashRefresh} />
+      <ShipmentPaymentPanel shipmentId={detail.id} shipmentNo={detail.shipmentNo} blocked={cancellationActive || cashAttemptLocked || cashLocked || proofAttemptLocked} onLock={setPaymentAttemptLocked} onChanged={onCashRefresh} />
       <FeeSummary summary={summary} /><FeeDocumentMeta meta={meta} />
-      <ShipmentCancellationPanel shipmentId={detail.id} shipmentNo={detail.shipmentNo} blocked={cashAttemptLocked || cashLocked || proofAttemptLocked} onChanged={onCashRefresh} />
+      <ShipmentCancellationPanel shipmentId={detail.id} shipmentNo={detail.shipmentNo} refundLabel={detail.cancellation?.refundLabel} blocked={cashAttemptLocked || cashLocked || proofAttemptLocked} onChanged={onCashRefresh} />
       {cashFundingCurrent && cashFunding.kind!=="NONE" ? <section className="rounded-lg border p-4 space-y-2" aria-label="本單現金付款明細"><p>原應收：{cashMoney1211(cashFunding.feeCents)}</p><p>現金抵用：{cashMoney1211(cashFunding.cashCents)}</p><p>{cashFunding.releaseOperationId ? "取消後現金已退回錢包" : cashFunding.kind==="CASH_FULL" ? "本單已使用現金全額付款，不需轉帳或上傳轉帳憑證" : `剩餘應轉帳：${cashMoney1211(cashFunding.transferCents)}；憑證仍須人工核款`}</p></section> : null}
-      {features.value?.walletEnabled===true ? <CashShipmentPayPanel1211 shipmentId={detail.id} revision={detail.revision} shipmentStatus={detail.status} packingPending={pending} writeEnabled={!features.failureKind && cashFundingCurrent && cashFunding.kind==="NONE" && !cashAttemptLocked && !cashLocked && !proofAttemptLocked && !paymentAttemptLocked} invalidationKey={JSON.stringify([detail.revision,detail.totalCost,detail.pointsUsed,detail.pointsDiscount,detail.proofReview.proofEventId,detail.cashFunding])} onLock={lockCash} onApplied={result=>{void refreshCash(result);}} /> : null}
+      {features.value?.walletEnabled===true ? <CashShipmentPayPanel1211 shipmentId={detail.id} revision={detail.revision} shipmentStatus={detail.status} packingPending={pending} writeEnabled={!cancellationActive && !features.failureKind && cashFundingCurrent && cashFunding.kind==="NONE" && !cashAttemptLocked && !cashLocked && !proofAttemptLocked && !paymentAttemptLocked} invalidationKey={JSON.stringify([detail.revision,detail.totalCost,detail.pointsUsed,detail.pointsDiscount,detail.proofReview.proofEventId,detail.cashFunding])} onLock={lockCash} onApplied={result=>{void refreshCash(result);}} /> : null}
       {/* Cash confirmation can rerender beneath a native double-click. Its
           second click must not become an unrelated export; keyboard/single
           clicks remain available once the original cash result is resolved. */}
@@ -1273,7 +1277,7 @@ export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, o
 
       {cashAttemptLocked || cashLocked ? <p role="status">現金操作結果確認中，請查詢原操作收據；暫停轉帳與憑證送出。</p> : null}
       <div id={`shipment-proof-${detail.id}`}>
-      {cashFundingCurrent && cashFunding.kind==="CASH_FULL" ? null : <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending || !cashFundingCurrent} blocked={cashAttemptLocked || cashLocked || paymentAttemptLocked} onLock={setProofAttemptLocked} />}
+      {cashFundingCurrent && cashFunding.kind==="CASH_FULL" ? null : <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending || !cashFundingCurrent} blocked={cancellationActive || cashAttemptLocked || cashLocked || paymentAttemptLocked} onLock={setProofAttemptLocked} />}
       </div>
       <div ref={pdfContentRef} aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[760px] bg-white p-8 text-slate-900"><h2>小跑豬集運單費用明細</h2><FeeDocumentMeta meta={meta} exportedAt={exportedAt ?? undefined} /><FeeSummary summary={summary} /></div>
       <p className="text-xs text-muted-foreground">
@@ -1305,7 +1309,7 @@ export function ShipmentCard({ shipment: s, onView, onPay, onCancel, selectMode,
               <ShipmentIcon status={s.status} pending={readPackingSnapshot(s.breakdownJson)?.pending} />
               <span className="min-w-0 max-w-full font-medium font-mono text-sm">{s.shipmentNo}</span>
               <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_MAP[s.status]?.color ?? "bg-gray-100 text-gray-700"}`}>
-                {shipmentDisplayLabel(s.status, readPackingSnapshot(s.breakdownJson)?.pending)}
+                <ShipmentPrimaryStatus row={s} fallback={shipmentDisplayLabel(s.status, readPackingSnapshot(s.breakdownJson)?.pending)} />
               </span>
             </div>
             <p className="text-sm text-muted-foreground">收件人：{s.recipientName} | {s.phone}</p>
@@ -1331,7 +1335,8 @@ export function ShipmentCard({ shipment: s, onView, onPay, onCancel, selectMode,
         </div>
         <LogisticsInfo shipment={s} pending={readPackingSnapshot(s.breakdownJson)?.pending} />
         {readPackingSnapshot(s.breakdownJson)?.pending && (<SeaExpressShipmentSummary breakdown={s.breakdownJson} />)}
-        {["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(s.status) && <ShipmentPaymentCTA shipmentId={s.id} onOpen={onPay} />}
+        <ShipmentCancellationSummary row={s}/>
+        {!hasPrimaryCancellation(s) && ["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(s.status) && <ShipmentPaymentCTA shipmentId={s.id} onOpen={onPay} />}
         {expanded && (
           <div className="mt-3 pt-3 border-t">
             <Timeline pending={readPackingSnapshot(s.breakdownJson)?.pending} shipment={s} />

@@ -537,14 +537,15 @@ describe("管理取消申請工作區", () => {
         onChanged={changed}
       />
     );
-    expect(adminAPI.queue).not.toHaveBeenCalled();
-    await click("取消申請・展開");
+    expect(adminAPI.queue).toHaveBeenCalledOnce();
+    expect(adminAPI.queue).toHaveBeenCalledWith({ limit: 50 });
+    expect(button("取消申請・收起")).toBeDefined();
     expect(text()).toContain("原發票作廢結果待確認");
     expect(text()).toContain("客戶原因");
     expect(button("核對並核准取消")).toBeUndefined();
     await click("查看原集運單");
     expect(open).toHaveBeenCalledWith(51);
-    await click("CHECK・查核原付款／原票結果");
+    await click("查核原付款／發票作廢結果");
     expect(adminAPI.review).toHaveBeenCalledOnce();
     expect(adminAPI.review.mock.calls[0][0]).toMatchObject({
       shipmentId: 51,
@@ -583,7 +584,8 @@ describe("管理取消申請工作區", () => {
         onOpenShipment={vi.fn()}
       />
     );
-    await click("取消申請・展開");
+    expect(adminAPI.queue).toHaveBeenCalledOnce();
+    expect(button("取消申請・收起")).toBeDefined();
     await click("核對並核准取消");
     expect(adminAPI.review).not.toHaveBeenCalled();
     const group = container.querySelector('[aria-label="原單取消審核確認"]')!;

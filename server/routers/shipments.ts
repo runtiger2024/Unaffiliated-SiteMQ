@@ -1,3 +1,4 @@
+import { readShipmentCancellationDisplays } from "../services/shipmentCancellationDisplay";
 import { readShipmentAdditionalServiceDisplays, assertLockedAdditionalServiceSnapshots } from '../services/shipmentAdditionalServices';
 import { isShippablePackageStatus } from "../../shared/packageStatus";
 import { z } from "zod";
@@ -318,7 +319,8 @@ export const shipmentsRouter = router({
       const rows = await db.select().from(shipmentTable).where(filter).orderBy(...shipmentListOrderBy(input.sort)).limit(input.limit).offset((input.page-1)*input.limit);
       const [total] = await db.select({count:count()}).from(shipmentTable).where(filter);
       const fresh = await readShipmentFreshness(db, rows);
-      return {data:fresh.data.map(publicShipmentRow),total:total.count,page:input.page,limit:input.limit,hasMore:input.page*input.limit < total.count,dataReadAt:fresh.dataReadAt};
+      const displayed = await readShipmentCancellationDisplays(fresh.data, db);
+      return {data:displayed.map(publicShipmentRow),total:total.count,page:input.page,limit:input.limit,hasMore:input.page*input.limit < total.count,dataReadAt:fresh.dataReadAt};
     }),
 
   getById: protectedProcedure
@@ -369,7 +371,8 @@ export const shipmentsRouter = router({
       const completion = await getShipmentCompletion({ shipmentId:input.id }, { id:ctx.user.id,role:"MEMBER" });
       const fresh = await readShipmentFreshness(await database(),[shipment]);
       const safeEvents = statusEvents.map(customerShipmentEvent);
-      const publicShipment = publicShipmentRow(fresh.data[0]);
+      const [displayed] = await readShipmentCancellationDisplays(fresh.data);
+      const publicShipment = publicShipmentRow(displayed);
       const [additionalServiceDisplay] = await readShipmentAdditionalServiceDisplays([shipment.additionalServices]);
       const cashFunding = await readCashFundingProjection(await database(),shipment.id,ctx.user.id);
       return {

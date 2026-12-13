@@ -312,3 +312,20 @@ export async function createNewebpayOrder(options: CreateNewebpayOrderParams): P
     clientBackUrl: options.clientBackUrl,
   });
 }
+
+// Never called by checkout, callbacks, shipment cancellation or process startup.
+async function originalNewebpayRefundProvider() {
+  const { createNewebpayRefundProvider } = await import("./newebpayRefund");
+  return createNewebpayRefundProvider(await getNewebpayConfig(), { async post(url, params) {
+    const r = await fetch(url, { method: "POST", redirect: "error", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params).toString(), signal: AbortSignal.timeout(15000) });
+    return { ok: r.ok, raw: await r.text() };
+  } });
+}
+export async function queryOriginalNewebpayCredit(identity: import("./newebpayRefund").NewebpayRefundIdentity) {
+  assertExternalEffectAllowed("藍新原信用卡退款查證");
+  return (await originalNewebpayRefundProvider()).query(identity);
+}
+export async function refundOriginalNewebpayCredit(identity: import("./newebpayRefund").NewebpayRefundIdentity, amountMoneyCents: number, metadata: import("./newebpayRefund").NewebpayRefundMetadata) {
+  assertExternalEffectAllowed("藍新原信用卡退授權或退款");
+  return (await originalNewebpayRefundProvider()).dispatch(identity, amountMoneyCents, metadata);
+}

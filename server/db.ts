@@ -1848,6 +1848,7 @@ export async function listPayments(opts: { page: number; limit: number; status?:
       relatedId: payments.relatedId,
       amount: payments.amount,
       paymentMethod: payments.paymentMethod,
+      paymentGateway: payments.paymentGateway,
       status: payments.status,
       ecpayTradeNo: payments.ecpayTradeNo,
       paymentDate: payments.paymentDate,
