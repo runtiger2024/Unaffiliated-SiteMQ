@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({ setting: vi.fn(), guard: vi.fn() }));
 vi.mock("./db", () => ({ getSettingByKey: mocks.setting }));
 vi.mock("./_core/env", () => ({ ENV: { cookieSecret: "synthetic-handoff-secret-only" } }));
 vi.mock("./_core/staging", () => ({ assertExternalEffectAllowed: mocks.guard }));
+// The separate original-payment PG suite covers the database cancellation fence.
+vi.mock("./services/appPaymentHandoffFence", () => ({ assertOriginalPaymentHandoff: async () => undefined }));
 import { appPaymentHandoffRouter } from "./appPaymentHandoffRoute";
 import { prepareNewebpayHandoff } from "./services/newebpayHandoff";
 import { buildTradeSha, decryptAES, encryptAES } from "./services/newebpay";

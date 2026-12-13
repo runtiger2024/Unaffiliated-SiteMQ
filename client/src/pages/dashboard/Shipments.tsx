@@ -51,6 +51,8 @@ import { PackagePhoto, PackagePhotoGroups } from "@/components/PackagePhoto";
 import { httpProductUrl } from "@/lib/packagePhotoDisplay";
 import { applyRecipient1211, useRecipient1211Save } from "@/lib/recipient1211";
 import { CashShipmentPayPanel1211 } from "@/components/CashShipmentPayPanel1211";
+import { ShipmentPaymentPanel, ShipmentPaymentCTA } from "@/components/shipmentActions/ShipmentPaymentPanel";
+import { ShipmentCancellationPanel } from "@/components/shipmentActions/ShipmentCancellationPanel";
 import { cashMoney1211 } from "@/components/cashWallet1211";
 import type { CashApplyResult } from "@shared/cashWallet";
 const shipmentIcons = { warehouse: Warehouse, container: Container, ship: Ship, inspection: Search, truck: Truck, delivery: Home, clock: Clock ,};
@@ -85,6 +87,8 @@ export function ShipmentsContent() {
   const session = useWSSession();
   const [showCreate, setShowCreate] = useState(false);
   const [viewId, setViewId] = useState<number | null>(null);
+  const [focusPayment, setFocusPayment] = useState(false);
+  const openPayment = (id: number) => { setFocusPayment(true); setViewId(id); };
   const [proofUploading, setProofUploading] = useState(false);
   const proofInputRef = useRef<HTMLInputElement>(null);
   const searchString = useSearch();
@@ -113,6 +117,7 @@ export function ShipmentsContent() {
     }
     const shipmentId = Number(params.get("shipmentId"));
     if (Number.isSafeInteger(shipmentId) && shipmentId > 0) {
+      setFocusPayment(params.get("pay") === "1");
       setViewId(shipmentId);
       navigate("/dashboard/shipments", { replace: true });
     }
@@ -125,7 +130,6 @@ export function ShipmentsContent() {
   const data = list.value;
   const detailRead = useWSRead(`shipment:${viewId}`, () => utils.shipments.getById.fetch({ id: viewId! }), viewId !== null, value => value.dataReadAt);
   const detail = detailRead.value;
-  const cancelMutation = trpc.shipments.cancel.useMutation({ onSuccess: () => { if (!isCurrentWebSession(session)) return; toast.success("集運單取消結果已更新，請查看包裹安排。"); void list.reload(); void utils.packages.list.invalidate(); }, onError: e => { if (isCurrentWebSession(session)) toast.error(safeOperationError(e)); } ,});
   const batchCancelMutation = trpc.shipments.batchCancel.useMutation({ onSuccess: result => { if (!isCurrentWebSession(session)) return; toast.success(`本次已取消 ${result.cancelled.length} 筆，未取消 ${result.skipped.length} 筆；請查看最新紀錄。`); setSelectedIds([]); setSelectMode(false); void list.reload(); void utils.packages.list.invalidate(); }, onError: e => { if (isCurrentWebSession(session)) toast.error(safeOperationError(e)); } ,});
   const items = data?.data ?? [];
   const total = data?.total;
@@ -260,7 +264,7 @@ export function ShipmentsContent() {
 
       {/* Shipment List */}
       <RecoverableSection phase={list.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={list.hasConfirmedData} pending={list.pending} failureKind={list.failureKind} onRetryRead={list.reload} resourceLabel="集運單" resetKey={`${session.epoch}:${statusFilter}:${sort}:${page}`}>
-        {items.length ? (<div className="space-y-3">{items.map(s => (<ShipmentCard key={s.id} shipment={s} cancelLocked={cashLockedIds.includes(s.id)} onView={() => setViewId(s.id)} onCancel={() => { if (!cashLockedIds.includes(s.id) && !list.pending && confirm("確定取消此集運單？取消後包裹會回到已入倉，已提交的匯款憑證會保留；取消不代表退款或付款撤銷，若已實際匯款，請聯絡客服核對款項。")) cancelMutation.mutate({ id: s.id }); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />))}</div> ): (<div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>)}
+        {items.length ? (<div className="space-y-3">{items.map(s => (<ShipmentCard key={s.id} shipment={s} cancelLocked={cashLockedIds.includes(s.id)} onView={() => { setFocusPayment(false); setViewId(s.id); }} onPay={openPayment} onCancel={() => { setFocusPayment(false); setViewId(s.id); }} selectMode={selectMode && !list.pending} selected={selectedIds.includes(s.id)} onToggleSelect={() => toggleSelect(s.id)} bankInfo={bankInfoForList} />))}</div> ): (<div className="text-center py-10"><p>{statusFilter ? "目前篩選沒有符合的集運單" : "目前沒有集運單紀錄"}</p><Button variant="outline" onClick={() => navigate("/dashboard/packages")}>前往包裹清單</Button></div>)}
       </RecoverableSection>
       {total !== undefined && (<PaginationBar page={page} total={total} limit={20} onPageChange={next => { if (!list.pending) setPage(next); }} />)}
 
@@ -269,7 +273,7 @@ export function ShipmentsContent() {
         <DialogContent className="w-[calc(100vw-2rem)] max-w-[42rem] sm:max-w-[42rem] min-w-0 max-h-[90dvh] overflow-y-auto p-4 sm:p-6 [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-w-[44px] [&>[data-slot=dialog-close]]:min-h-[44px] [&>[data-slot=dialog-close]]:flex [&>[data-slot=dialog-close]]:items-center [&>[data-slot=dialog-close]]:justify-center">
           <DialogHeader className="pr-[44px]"><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           <RecoverableSection phase={detailRead.hasConfirmedData ? "refresh" : "initial"} hasConfirmedData={detailRead.hasConfirmedData} pending={detailRead.pending} failureKind={detailRead.failureKind} onRetryRead={detailRead.reload} resourceLabel="集運單詳情" resetKey={`${session.epoch}:${viewId}`}>
-            {detail && (<ShipmentDetail key={`${session.epoch}:${viewId}`} detail={detail} cashLocked={cashLockedIds.includes(detail.id)} onCashLock={locked=>setCashLockedIds(ids=>locked ? Array.from(new Set([...ids,detail.id])) : ids.filter(id=>id!==detail.id))} onCashRefresh={()=>{void detailRead.reload();void list.reload();}} />)}
+            {detail && (<ShipmentDetail key={`${session.epoch}:${viewId}`} focusPayment={focusPayment} detail={detail} cashLocked={cashLockedIds.includes(detail.id)} onCashLock={locked=>setCashLockedIds(ids=>locked ? Array.from(new Set([...ids,detail.id])) : ids.filter(id=>id!==detail.id))} onCashRefresh={()=>{void detailRead.reload();void list.reload();}} />)}
           </RecoverableSection>
         </DialogContent>
       </Dialog>
@@ -1126,7 +1130,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
 }
 
 // ─── Shipment Detail Component ───
-export function ShipmentDetail({ detail, cashLocked=false, onCashLock, onCashRefresh }: { detail: ShipmentDetail; cashLocked?:boolean; onCashLock?:(locked:boolean)=>void; onCashRefresh?:()=>void }) {
+export function ShipmentDetail({ detail, focusPayment=false, cashLocked=false, onCashLock, onCashRefresh }: { detail: ShipmentDetail; focusPayment?:boolean; cashLocked?:boolean; onCashLock?:(locked:boolean)=>void; onCashRefresh?:()=>void }) {
   const { t } = useLanguage();
   const shipmentBoxNoFor = (packageId: number, sourceBoxNumber: number) => detail.shipmentBoxes?.find(box => box.packageId === packageId && box.sourceBoxNumber === sourceBoxNumber)?.shipmentBoxNo;
   const session = useWSSession(); const alive = useRef(true); const busy = useRef(false);
@@ -1142,6 +1146,8 @@ export function ShipmentDetail({ detail, cashLocked=false, onCashLock, onCashRef
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, [session.epoch, detail.id]);
   const [cashAttemptLocked,setCashAttemptLocked]=useState(cashLocked);
   const [proofAttemptLocked,setProofAttemptLocked]=useState(false);
+  const [paymentAttemptLocked,setPaymentAttemptLocked]=useState(false);
+  useEffect(() => { if (!focusPayment) return; const node = document.getElementById(`shipment-payment-${detail.id}`); node?.scrollIntoView?.({ block: "nearest" }); node?.focus(); }, [focusPayment, detail.id]);
   const cashFunding=detail.cashFunding;
   const cashFundingCurrent=cashFunding?.shipmentId===detail.id && cashFunding.userId===session.accountId && cashFunding.revision===detail.revision;
   const lockCash=(locked:boolean)=>{if(current()){setCashAttemptLocked(locked);onCashLock?.(locked);}};
@@ -1214,9 +1220,11 @@ export function ShipmentDetail({ detail, cashLocked=false, onCashLock, onCashRef
         </div>
       )}
 
+      <ShipmentPaymentPanel shipmentId={detail.id} shipmentNo={detail.shipmentNo} blocked={cashAttemptLocked || cashLocked || proofAttemptLocked} onLock={setPaymentAttemptLocked} onChanged={onCashRefresh} />
       <FeeSummary summary={summary} /><FeeDocumentMeta meta={meta} />
+      <ShipmentCancellationPanel shipmentId={detail.id} shipmentNo={detail.shipmentNo} blocked={cashAttemptLocked || cashLocked || proofAttemptLocked} onChanged={onCashRefresh} />
       {cashFundingCurrent && cashFunding.kind!=="NONE" ? <section className="rounded-lg border p-4 space-y-2" aria-label="本單現金付款明細"><p>原應收：{cashMoney1211(cashFunding.feeCents)}</p><p>現金抵用：{cashMoney1211(cashFunding.cashCents)}</p><p>{cashFunding.releaseOperationId ? "取消後現金已退回錢包" : cashFunding.kind==="CASH_FULL" ? "本單已使用現金全額付款，不需轉帳或上傳轉帳憑證" : `剩餘應轉帳：${cashMoney1211(cashFunding.transferCents)}；憑證仍須人工核款`}</p></section> : null}
-      {features.value?.walletEnabled===true ? <CashShipmentPayPanel1211 shipmentId={detail.id} revision={detail.revision} shipmentStatus={detail.status} packingPending={pending} writeEnabled={!features.failureKind && cashFundingCurrent && cashFunding.kind==="NONE" && !cashAttemptLocked && !cashLocked && !proofAttemptLocked} invalidationKey={JSON.stringify([detail.revision,detail.totalCost,detail.pointsUsed,detail.pointsDiscount,detail.proofReview.proofEventId,detail.cashFunding])} onLock={lockCash} onApplied={result=>{void refreshCash(result);}} /> : null}
+      {features.value?.walletEnabled===true ? <CashShipmentPayPanel1211 shipmentId={detail.id} revision={detail.revision} shipmentStatus={detail.status} packingPending={pending} writeEnabled={!features.failureKind && cashFundingCurrent && cashFunding.kind==="NONE" && !cashAttemptLocked && !cashLocked && !proofAttemptLocked && !paymentAttemptLocked} invalidationKey={JSON.stringify([detail.revision,detail.totalCost,detail.pointsUsed,detail.pointsDiscount,detail.proofReview.proofEventId,detail.cashFunding])} onLock={lockCash} onApplied={result=>{void refreshCash(result);}} /> : null}
       {/* Cash confirmation can rerender beneath a native double-click. Its
           second click must not become an unrelated export; keyboard/single
           clicks remain available once the original cash result is resolved. */}
@@ -1264,7 +1272,9 @@ export function ShipmentDetail({ detail, cashLocked=false, onCashLock, onCashRef
       )}
 
       {cashAttemptLocked || cashLocked ? <p role="status">現金操作結果確認中，請查詢原操作收據；暫停轉帳與憑證送出。</p> : null}
-      {cashFundingCurrent && cashFunding.kind==="CASH_FULL" ? null : <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending || !cashFundingCurrent} blocked={cashAttemptLocked || cashLocked} onLock={setProofAttemptLocked} />}
+      <div id={`shipment-proof-${detail.id}`}>
+      {cashFundingCurrent && cashFunding.kind==="CASH_FULL" ? null : <ShipmentProofPanel key={`${session.epoch}:${detail.id}`} id={detail.id} revision={detail.revision} paymentMethod={detail.paymentMethod} packingPending={pending || !cashFundingCurrent} blocked={cashAttemptLocked || cashLocked || paymentAttemptLocked} onLock={setProofAttemptLocked} />}
+      </div>
       <div ref={pdfContentRef} aria-hidden="true" className="pointer-events-none fixed left-[-10000px] top-0 w-[760px] bg-white p-8 text-slate-900"><h2>小跑豬集運單費用明細</h2><FeeDocumentMeta meta={meta} exportedAt={exportedAt ?? undefined} /><FeeSummary summary={summary} /></div>
       <p className="text-xs text-muted-foreground">
         建立日期：{new Date(detail.createdAt).toLocaleString("zh-TW")}
@@ -1274,8 +1284,8 @@ export function ShipmentDetail({ detail, cashLocked=false, onCashLock, onCashRef
 }
 
 // ─── Shipment Card ───
-function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onToggleSelect, bankInfo, cancelLocked=false ,}: {
-  shipment: any; onView: () => void; onCancel: () => void;
+export function ShipmentCard({ shipment: s, onView, onPay, onCancel, selectMode, selected, onToggleSelect, bankInfo, cancelLocked=false ,}: {
+  shipment: any; onView: () => void; onPay: (id: number) => void; onCancel: () => void;
   cancelLocked?:boolean;
   selectMode?: boolean; selected?: boolean; onToggleSelect?: () => void;
   bankInfo?: any;
@@ -1310,7 +1320,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
               <Eye className="h-4 w-4" />
             </Button>
             {["AWAITING_REVIEW", "PENDING", "PENDING_PAYMENT", "OCEAN_EXPRESS",].includes(s.status) && (
-              <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="取消集運單" disabled={cancelLocked} onClick={onCancel}>
+              <Button variant="ghost" size="icon" className="h-12 w-12 text-destructive" aria-label="查看本單取消與申請資格" disabled={cancelLocked} onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
               </Button>
             )}
@@ -1321,7 +1331,7 @@ function ShipmentCard({ shipment: s, onView, onCancel, selectMode, selected, onT
         </div>
         <LogisticsInfo shipment={s} pending={readPackingSnapshot(s.breakdownJson)?.pending} />
         {readPackingSnapshot(s.breakdownJson)?.pending && (<SeaExpressShipmentSummary breakdown={s.breakdownJson} />)}
-        {["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(s.status) && (<Button variant="outline" onClick={onView}>查看本單付款與憑證資格</Button>)}
+        {["PENDING_PAYMENT", "AWAITING_REVIEW"].includes(s.status) && <ShipmentPaymentCTA shipmentId={s.id} onOpen={onPay} />}
         {expanded && (
           <div className="mt-3 pt-3 border-t">
             <Timeline pending={readPackingSnapshot(s.breakdownJson)?.pending} shipment={s} />

@@ -91,4 +91,11 @@ export function verifyAppPaymentHandoff(token: string, secret = ENV.cookieSecret
   return { gateway: payload.gateway, actionUrl: payload.actionUrl, fields: payload.fields, expiresAt: payload.expiresAt };
 }
 
+/** Server-only identity for the original-payment fence; never trust an unverified payload. */
+export function verifyAppPaymentHandoffOwner(token: string, secret = ENV.cookieSecret, now = Date.now()): number {
+  verifyAppPaymentHandoff(token, secret, now);
+  const payload = decode(token.split(".")[0]) as SignedAppPaymentHandoff;
+  return payload.userId;
+}
+
 export const appPaymentHandoffTtlMs = HANDOFF_TTL_MS;

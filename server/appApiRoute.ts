@@ -36,6 +36,7 @@ import { publicRouter } from "./routers/public";
 import { registerCashWalletAppRoutes } from "./routers/cashWalletApp";
 import { registerShipmentCashierAppRoutes } from "./routers/shipmentCashierApp";
 import { assertNativeTransferEnabled } from "./services/shipmentCashier";
+import { registerShipmentCancellationAppRoutes } from "./routers/shipmentCancellationApp";
 
 const appApiRouter = Router();
 const ok = (res: any, data: unknown, meta: Record<string, unknown> = {}) => res.json({ data, error: null, meta });
@@ -126,6 +127,7 @@ registerAgentSubscriptionAppRoutes(appApiRouter, { ok, callerError }, context =>
 registerCompleteStageAppRoutes(appApiRouter, { ok, callerError });
 registerCashWalletAppRoutes(appApiRouter, { ok, callerError });
 registerShipmentCashierAppRoutes(appApiRouter, { ok, callerError });
+registerShipmentCancellationAppRoutes(appApiRouter, { ok, callerError });
 
 appApiRouter.get("/api/v1/me", async (req, res) => {
   const u = (req as any).appUser;

@@ -65,6 +65,7 @@ import { listAdminShipments } from "../../services/adminShipmentWaiting";
 import { shipmentPublicReasonCodes } from "../../../shared/shipmentCustomerGuidance";
 import { adjustShipmentPriceLocked, assertPriceSurvivesReal } from "../../services/v414ShipmentPriceAdjustment";
 import { shipmentBusinessError, shipmentDateInput } from "../../../shared/shipmentStatusEdit";
+import { getShipmentCancellation, submitShipmentCancellation, reviewShipmentCancellation, listShipmentCancellationReviews } from "../../services/shipmentCancellationReview";
 
 // Kept as a void-returning guard so legacy code remains type-checked while the
 // endpoint is blocked at runtime in favour of auditable cancellation.
@@ -73,6 +74,14 @@ function rejectPermanentShipmentDeletion(): void {
 }
 
 export const shipmentsRouter = router({
+  cancellationStatus: adminProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict())
+    .query(({ ctx, input }) => getShipmentCancellation(input.id, { role: "STAFF", id: ctx.user.id })),
+  cancellationQueue: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(100).default(50) }).strict())
+    .query(({ ctx, input }) => listShipmentCancellationReviews({ role: "STAFF", id: ctx.user.id }, input)),
+  requestCancellation: adminProcedure.input(z.object({ shipmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), reason: z.string().trim().min(1).max(500) }).strict())
+    .mutation(({ ctx, input }) => submitShipmentCancellation(input, { role: "STAFF", id: ctx.user.id })),
+  reviewCancellation: adminProcedure.input(z.object({ shipmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), requestKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), decision: z.enum(["APPROVE", "REJECT", "CHECK"]), reason: z.string().trim().min(1).max(500) }).strict())
+    .mutation(({ ctx, input }) => reviewShipmentCancellation(input, { role: "STAFF", id: ctx.user.id })),
   confirmSeaExpressPacking: adminProcedure.input(confirmSeaExpressPackingSchema)
     .mutation(({ ctx, input }) => confirmSeaExpressPacking(input, { id: ctx.user.id, email: ctx.user.email })),
   confirmComplete: adminProcedure.input(shipmentCompletionInputSchema)

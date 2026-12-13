@@ -313,6 +313,8 @@ export const financeRouter = router({
           if (!routingShipment) throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
           // STAFF is from the authenticated admin procedure, not client data.
           // The supplied userId is only an identity assertion, never new ownership.
+          const {withTransaction}=await import('../../db');const {assertShipmentCancellationOpenTx}=await import('../../services/shipmentCancellationFence');
+          await withTransaction(tx=>assertShipmentCancellationOpenTx(tx,seaShipmentId!));
           const sea = await issueV398SeaInvoice({
             relatedType: "shipment", relatedId: seaShipmentId, amount: totalAmount,
             orderId: input.orderId, buyerIdentifier: input.buyerIdentifier,
@@ -331,8 +333,8 @@ export const financeRouter = router({
           const routing=await getShipmentById(seaShipmentId);if(!routing)throw new TRPCError({code:'NOT_FOUND'});
           if(input.userId!==undefined&&input.userId!==routing.userId)throw new TRPCError({code:'CONFLICT',message:'INVOICE_OWNER_MISMATCH'});
           const {issueOriginalShipmentInvoice}=await import('../../services/originalShipmentInvoice');
-          const saved=await issueOriginalShipmentInvoice({orderId:input.orderId,userId:routing.userId,shipmentId:seaShipmentId,buyerIdentifier:input.buyerIdentifier||'0000000000',buyerName:input.buyerName||'消費者',buyerEmail:input.buyerEmail||null,carrierType:input.carrierType||null,carrierId:input.carrierId||null,npoban:input.npoban||null,salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(totalAmount),items:input.items},async()=>{
-            const result=await issueInvoice({...input,carrierId1:input.carrierId,carrierId2:input.carrierId});const accepted=isAmegoSuccess(result);
+          const saved=await issueOriginalShipmentInvoice({orderId:input.orderId,userId:routing.userId,shipmentId:seaShipmentId,buyerIdentifier:input.buyerIdentifier||'0000000000',buyerName:input.buyerName||'消費者',buyerEmail:input.buyerEmail||null,carrierType:input.carrierType||null,carrierId:input.carrierId||null,npoban:input.npoban||null,salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(totalAmount),items:input.items},async(merchantIdentity)=>{
+            const result=await issueInvoice({...input,carrierId1:input.carrierId,carrierId2:input.carrierId},merchantIdentity);const accepted=isAmegoSuccess(result);
             return {status:accepted?'issued':'error',invoiceNumber:accepted?(result?.invoice_number??null):null,invoiceDate:accepted?new Date():null,randomNumber:accepted?(result?.random_number??null):null,amegoResponse:result,errorMessage:accepted?null:(result?.msg||'ORIGINAL_INVOICE_RESULT_UNKNOWN')};
           });
           if(saved.status!=='issued')throw new TRPCError({code:'CONFLICT',message:'原發票結果未知；查原單，不重開'});
@@ -395,6 +397,7 @@ export const financeRouter = router({
         if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
         if (isMallInvoiceKey(invoice.orderId) || input.orderId !== undefined)
           return voidMallInvoice(ctx.user.id, { invoiceId: input.id, orderId: input.orderId, expectedRevision: input.expectedRevision, reason: input.reason });
+        if (invoice.shipmentId != null || /^SH-/i.test(invoice.orderId)) throw new TRPCError({code:"CONFLICT",message:"請從原集運單取消審核入口作廢；須核對原票並由provider確認後完成取消"});
         await assertLegacyInvoiceAdjustmentAllowed(invoice, { role: "STAFF", id: ctx.user.id, userId: invoice.userId ?? 0 });
         if (invoice.status === "voided")
           throw new TRPCError({ code: "BAD_REQUEST", message: "發票已經作廢" });

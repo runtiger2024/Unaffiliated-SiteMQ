@@ -121,6 +121,8 @@ import {
 } from "./services/seaExpressSettlement";
 import { lockShipmentRow } from "./services/shipmentCompletion";
 import { captureWarehouseOriginalProviderPaidTx } from "./services/warehouseCompletion";
+import { CANCELLATION_ACTION } from "./services/shipmentCancellationFence";
+import { encryptAES, buildTradeSha } from "./services/newebpay";
 const SCHEMA = "app_cashier_synthetic_1213";
 const SHIPMENT_NO = "LH202612130001";
 const ORIGINAL_NO = `TRANSFER-${SHIPMENT_NO}`;
@@ -1269,18 +1271,19 @@ describe("App cashier actual service + REST + existing money/funding/source/paid
     expect(io.calls).toBe(1);
   });
   it("handoff rendering escape/CSP/expiry/reopen are pure render with no new payment", async () => {
+    await db.update(payments).set({ paymentGateway: "ecpay", paymentMethod: "credit_card" }).where(eq(payments.id, 101));
     const signed = createAppPaymentHandoff({
       userId: 11,
-      gateway: "newebpay",
-      actionUrl: "https://core.newebpay.com/MPG/mpg_gateway",
-      fields: { TradeInfo: '<script>"&' },
+      gateway: "ecpay",
+      actionUrl: "https://payment.ecpay.com.tw/Cashier/AioCheckOut/V5",
+      fields: { MerchantTradeNo: ORIGINAL_NO, TotalAmount: "1000", ItemName: '<script>"&' },
     });
     const before = await snapshot();
     for (let n = 0; n < 2; n++) {
       const r = await fetch(`${origin}/api/app-payment-handoff/${signed}`);
       expect(r.status).toBe(200);
       expect(r.headers.get("content-security-policy")).toContain(
-        "form-action https://core.newebpay.com/MPG/mpg_gateway;"
+        "form-action https://payment.ecpay.com.tw/Cashier/AioCheckOut/V5;"
       );
       expect(await r.text()).toContain("&lt;script&gt;&quot;&amp;");
     }
@@ -1293,6 +1296,50 @@ describe("App cashier actual service + REST + existing money/funding/source/paid
     ).toThrow();
     expect(await snapshot()).toEqual(before);
     expect(io.calls).toBe(0);
+  });
+  it.each(["owner", "amount", "number", "provider", "paid", "cancelled", "physical"])("signed legacy handoff rejects mismatched or unavailable original %s, zero writes", async kind => {
+    await db.update(payments).set({ paymentGateway: "ecpay", paymentMethod: "credit_card", ...(kind === "paid" ? { status: "paid", paymentDate: new Date() } : {}), ...(kind === "provider" ? { paymentGateway: "newebpay" } : {}) }).where(eq(payments.id, 101));
+    if (kind === "cancelled") await db.update(shipments).set({ status: "CANCELLED" }).where(eq(shipments.id, 1));
+    if (kind === "physical") await db.update(shipments).set({ loadingDate: new Date() }).where(eq(shipments.id, 1));
+    const signed = createAppPaymentHandoff({ userId: kind === "owner" ? 12 : 11, gateway: "ecpay", actionUrl: "https://payment.ecpay.com.tw/Cashier/AioCheckOut/V5", fields: { MerchantTradeNo: kind === "number" ? "NOT_THE_ORIGINAL" : ORIGINAL_NO, TotalAmount: kind === "amount" ? "999" : "1000" } });
+    const before = await snapshot();
+    const response = await fetch(`${origin}/api/app-payment-handoff/${signed}`);
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain('id="payment-form"');
+    expect(await snapshot()).toEqual(before);
+    expect(io.calls).toBe(0);
+  });
+  it("real signed NewebPay original is verified against the persisted payment before JIT; tampered SHA is refused", async () => {
+    await db.update(payments).set({ paymentGateway: "newebpay", paymentMethod: "credit_card", merchantTradeNo: "RPSYNTHETIC01" }).where(eq(payments.id, 101));
+    const key = "SYNTHETICabcdefghijklmnopqrstuvw", iv = "SYNTHETICabcdefg";
+    const plain = "MerchantID=SYNTHETIC&RespondType=JSON&TimeStamp=1&Version=2.0&MerchantOrderNo=RPSYNTHETIC01&Amt=1000&ItemDesc=SYNTHETIC&ReturnURL=https%3A%2F%2Frun-piggy.com%2Fapi%2Fnewebpay%2Freturn&NotifyURL=https%3A%2F%2Frun-piggy.com%2Fapi%2Fnewebpay%2Fnotify&CREDIT=1";
+    const TradeInfo = encryptAES(plain, key, iv), fields = { MerchantID: "SYNTHETIC", Version: "2.0", TradeInfo, TradeSha: buildTradeSha(TradeInfo, key, iv) };
+    const before = await snapshot();
+    for (const tamper of [false, true]) {
+      const signed = createAppPaymentHandoff({ userId: 11, gateway: "newebpay", actionUrl: "https://core.newebpay.com/MPG/mpg_gateway", fields: { ...fields, ...(tamper ? { TradeSha: "0".repeat(64) } : {}) } });
+      expect((await fetch(`${origin}/api/app-payment-handoff/${signed}`)).status).toBe(tamper ? 400 : 200);
+    }
+    expect(await snapshot()).toEqual(before);
+    expect(io.calls).toBe(0);
+  });
+  it("READY original reopens once without provider IO; modified original form and active cancellation never hand off, but original receipt remains queryable", async () => {
+    const result = await shipmentCheckout(1, 11, await input("ecpay"));
+    expect(result.state).toBe("ready");
+    const path = result.appPaymentHandoff!.url;
+    expect((await fetch(origin + path)).status).toBe(200);
+    const original = verifyAppPaymentHandoff(decodeURIComponent(path.split("/").at(-1)!));
+    const altered = createAppPaymentHandoff({ userId: 11, ...original, fields: { ...original.fields, CheckMacValue: "OTHER_SIGNATURE" } });
+    expect((await fetch(`${origin}/api/app-payment-handoff/${altered}`)).status).toBe(400);
+    await db.insert(shipmentStatusEvents).values({ shipmentId: 1, userId: 11, status: "PENDING_PAYMENT", source: "shipment_cancel_review", action: CANCELLATION_ACTION, shipmentRevision: 3, dedupeKey: "synthetic_cancel_fence_original", metadata: { shipmentCancellationV1: { version: 1, requestKey: "synthetic-original-request", state: "PAYMENT_CHECK_REQUIRED", customerReason: "合成取消", paid: false, operationHash: "synthetic", actorId: 11, actorRole: "MEMBER" } } });
+    const before = await snapshot();
+    expect((await fetch(origin + path)).status).toBe(400);
+    const receipt = await shipmentCheckoutReceipt(1, 11, KEY);
+    expect(receipt).toMatchObject({ paymentId: 101, operationKey: KEY, state: "unknown" });
+    expect(receipt.appPaymentHandoff).toBeUndefined();
+    const options = await shipmentCheckoutOptions(1, 11);
+    expect(options).toMatchObject({ payable: false, operation: { paymentId: 101, operationKey: KEY, state: "unknown" } });
+    expect(await snapshot()).toEqual(before);
+    expect(io.calls).toBe(1);
   });
   it.each([
     "https://attacker.invalid/MPG/mpg_gateway",

@@ -56,6 +56,8 @@ import { originalRemoteSnapshot } from "../services/completeStageRemote";
 import { buildTransportProtectionSnapshot, protectionFeeLabel } from "../../shared/transportProtectionService";
 import { transportProtectionConfigSchema } from "../../shared/transportProtectionSchemas";
 import { memberShipmentServiceItems, readProtectionServiceContext, resolveShipmentAdditionalServices, cleanShipmentAdditionalServices, assertLockedProtectionSelection, assertExpectedProtectionConfig, type ShipmentAdditionalService } from "../services/transportProtectionService";
+import { shipmentCheckoutOptions, shipmentCheckoutReceipt, shipmentCheckout } from "../services/shipmentCashier";
+import { getShipmentCancellation, submitShipmentCancellation } from "../services/shipmentCancellationReview";
 // Generate unique trade number for ECPay
 function generateTradeNo() {
   const now = new Date();
@@ -284,6 +286,16 @@ export function calculateShipmentCost(
 }
 
 export const shipmentsRouter = router({
+  checkoutOptions: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict())
+    .query(({ ctx, input }) => shipmentCheckoutOptions(input.id, ctx.user.id)),
+  checkoutReceipt: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), key: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/) }).strict())
+    .query(({ ctx, input }) => shipmentCheckoutReceipt(input.id, ctx.user.id, input.key)),
+  checkout: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), method: z.enum(["ecpay", "newebpay"]), expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), confirmationToken: z.string().regex(/^[a-f0-9]{64}$/), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/) }).strict())
+    .mutation(({ ctx, input }) => shipmentCheckout(input.id, ctx.user.id, input)),
+  cancellationStatus: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict())
+    .query(({ ctx, input }) => getShipmentCancellation(input.id, { role: "MEMBER", id: ctx.user.id })),
+  requestCancellation: protectedProcedure.input(z.object({ shipmentId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), reason: z.string().trim().min(1).max(500) }).strict())
+    .mutation(({ ctx, input }) => submitShipmentCancellation(input, { role: "MEMBER", id: ctx.user.id })),
   pointsPreview: protectedProcedure.input(pointsPreviewSchema).mutation(({ctx,input}) => previewShipmentPoints(input,ctx.user.id)),
   savePoints: protectedProcedure.input(pointsSaveSchema).mutation(({ctx,input}) => saveShipmentPoints(input,ctx.user.id)),
   pointsReadback: protectedProcedure.input(pointsReadbackSchema).query(({ctx,input}) => readShipmentPoints(input,ctx.user.id)),

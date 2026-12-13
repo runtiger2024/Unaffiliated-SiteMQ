@@ -36,6 +36,8 @@ export const invoiceRouter = router({
       // An SH key without shipmentId is routing only, not a way around ownership.
       const shipmentId = await resolveV398InvoiceShipment(input);
       if (shipmentId !== undefined) {
+        const {withTransaction}=await import('../db');const {assertShipmentCancellationOpenTx}=await import('../services/shipmentCancellationFence');
+        await withTransaction(tx=>assertShipmentCancellationOpenTx(tx,shipmentId));
         const sea = await issueV398SeaInvoice({
           relatedType: "shipment", relatedId: shipmentId, amount: totalAmount,
           orderId: input.orderId, buyerIdentifier: input.buyerIdentifier,
@@ -53,8 +55,8 @@ export const invoiceRouter = router({
 
       if (shipmentId !== undefined) {
         const {issueOriginalShipmentInvoice}=await import('../services/originalShipmentInvoice');
-        const saved=await issueOriginalShipmentInvoice({orderId:input.orderId,userId:ctx.user.id,shipmentId,buyerIdentifier:input.buyerIdentifier||'0000000000',buyerName:input.buyerName||'消費者',buyerEmail:input.buyerEmail||null,carrierType:input.carrierType||null,carrierId:input.carrierId||null,npoban:input.npoban||null,salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(totalAmount),items:input.items},async()=>{
-          const result=await issueInvoice({...input});
+        const saved=await issueOriginalShipmentInvoice({orderId:input.orderId,userId:ctx.user.id,shipmentId,buyerIdentifier:input.buyerIdentifier||'0000000000',buyerName:input.buyerName||'消費者',buyerEmail:input.buyerEmail||null,carrierType:input.carrierType||null,carrierId:input.carrierId||null,npoban:input.npoban||null,salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(totalAmount),items:input.items},async(merchantIdentity)=>{
+          const result=await issueInvoice({...input},merchantIdentity);
           return {status:result.code===0?'issued':'error',invoiceNumber:result.code===0?result.invoice_number:null,invoiceDate:result.code===0?new Date(result.invoice_time*1000):null,randomNumber:result.code===0?result.random_number:null,amegoResponse:result,errorMessage:result.code===0?null:result.msg};
         });
         return {id:saved.id,success:saved.status==='issued',invoiceNumber:saved.invoiceNumber,message:saved.errorMessage??'原發票開立結果已保存'};
@@ -106,6 +108,7 @@ export const invoiceRouter = router({
       if (!invoice) throw new TRPCError({ code: "NOT_FOUND", message: "發票不存在" });
       // 所有權檢查：只允許作廢自己的發票
       if (invoice.userId !== ctx.user.id) throw new TRPCError({ code: "FORBIDDEN", message: "無權限作廢此發票" });
+      if (invoice.shipmentId != null || /^SH-/i.test(invoice.orderId)) throw new TRPCError({code:"FORBIDDEN",message:"集運發票須從原集運單提出取消申請，由管理端審核並確認作廢"});
       if (!invoice.invoiceNumber) throw new TRPCError({ code: "BAD_REQUEST", message: "發票編號不存在，無法作廢" });
 
       await assertLegacyInvoiceAdjustmentAllowed(invoice, { role: "MEMBER", id: ctx.user.id });

@@ -44,6 +44,7 @@ import {
   verifyAppPaymentHandoff,
   type AppPaymentGateway,
 } from "./appPaymentHandoff";
+import { assertShipmentCancellationOpenTx } from "./shipmentCancellationFence";
 
 const SLOT = "app_cashier_v1_original_payment";
 const ACTION = "APP_CASHIER_INTENT";
@@ -231,7 +232,7 @@ async function context(tx: ShipmentTx, shipmentId: number, actorId: number) {
           )
         )
     : [];
-  return { s, rows, history, event: events[0] ?? null, parcels, numberRows };
+  return { tx, s, rows, history, event: events[0] ?? null, parcels, numberRows };
 }
 type Context = Awaited<ReturnType<typeof context>>;
 const intentIdentityHash = (i: Omit<Intent, "identityHash">) =>
@@ -524,6 +525,8 @@ async function originalResult(
   assertNoUnresolvedPaymentRefund(p);
   const paid =
     p.status === "paid" && hasFullOriginalShipmentPayment(c.s, [p], c.history);
+  let cancellationOpen = true;
+  try { await assertShipmentCancellationOpenTx(c.tx, c.s.id); } catch { cancellationOpen = false; }
   const unchanged =
     c.s.revision === i.revision &&
     fingerprint(c) === i.sourceHash &&
@@ -538,7 +541,7 @@ async function originalResult(
     !hasExternalPaymentEvidence(p);
   const state = paid
     ? "paid"
-    : unchanged && i.state === "READY" && i.form
+    : cancellationOpen && unchanged && i.state === "READY" && i.form
       ? "ready"
       : "unknown";
   const r: CheckoutResult = {
@@ -594,6 +597,8 @@ async function quote(
     r.reason = "請查看原付款結果，勿重複付款";
     return r;
   }
+  try { await assertShipmentCancellationOpenTx(tx, c.s.id); }
+  catch { r.reason = "本單取消申請處理中，請先查看取消進度"; return r; }
   let reason: string | null;
   try {
     reason = onlineReason(c);

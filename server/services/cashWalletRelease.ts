@@ -10,6 +10,7 @@ import {
 import { cashWalletOperations } from "../../drizzle/cashWalletSchema";
 import type { ShipmentTx } from "./shipmentCompletion";
 import { cancellationBlockReason } from "./shipmentLifecycle";
+import { shipmentInvoiceState } from "./shipmentCancellationFence";
 import { readProofFinancialRows } from "./v414ProofEligibility";
 import {
   readShipmentCashFundingTx,
@@ -89,6 +90,9 @@ export async function releaseShipmentCashTx(input: {
   const block = cancellationBlockReason({
     ...s,
     paymentStatus: p?.status,
+    invoiceNumber: null,
+    invoiceDate: null,
+    invoiceStatus: null,
     allowUnapprovedProof: true,
   });
   if (
@@ -98,7 +102,7 @@ export async function releaseShipmentCashTx(input: {
     !["pending", "failed", "expired"].includes(p.status) ||
     p.paymentDate ||
     decimalToCashCents(p.refundAmount ?? "0") !== BigInt(0) ||
-    financial.invoices.length ||
+    shipmentInvoiceState(s, financial.invoices) !== "NONE" ||
     financial.transfers.some(
       t => t.status === "approved" || t.reviewedBy || t.reviewedAt
     ) ||

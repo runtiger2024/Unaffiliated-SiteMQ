@@ -44,14 +44,22 @@ export async function getAmegoServerTime(): Promise<AmegoServerTime> {
   const response = await fetch(`${AMEGO_API_BASE}/json/time`, {
     headers: { Accept: "application/json" },
   });
-  if (!response.ok) throw new Error(`光茂伺服器時間查詢失敗（HTTP ${response.status}）`);
+  if (!response.ok)
+    throw new Error(`光茂伺服器時間查詢失敗（HTTP ${response.status}）`);
 
-  const data = await response.json() as { timestamp?: unknown; text?: unknown };
+  const data = (await response.json()) as {
+    timestamp?: unknown;
+    text?: unknown;
+  };
   const timestamp = Number(data.timestamp);
   if (!Number.isInteger(timestamp) || timestamp <= 0) {
     throw new Error("光茂伺服器時間回應格式不正確");
   }
-  return { timestamp, text: typeof data.text === "string" ? data.text : undefined, source: "amego" };
+  return {
+    timestamp,
+    text: typeof data.text === "string" ? data.text : undefined,
+    source: "amego",
+  };
 }
 
 async function getAmegoRequestTime(): Promise<string> {
@@ -82,7 +90,9 @@ async function getAmegoConfig() {
     getSettingByKey("amego_api_key"),
   ]);
   if (!companyBan?.value || !appKey?.value) {
-    throw new Error("光茂發票 API 尚未設定，請至管理後台「發票設定 → API 設定」填入統一編號和 App Key");
+    throw new Error(
+      "光茂發票 API 尚未設定，請至管理後台「發票設定 → API 設定」填入統一編號和 App Key"
+    );
   }
   return {
     companyBan: String(companyBan.value),
@@ -94,10 +104,15 @@ async function getAmegoConfig() {
  * 發送 Amego API 請求
  * 使用 form-urlencoded + MD5 簽名認證（官方規格）
  */
-async function amegoRequest(endpoint: string, body: any, expectedCompanyBan?: string) {
+async function amegoRequest(
+  endpoint: string,
+  body: any,
+  expectedCompanyBan?: string
+) {
   assertExternalEffectAllowed("電子發票 API");
   const { companyBan, appKey } = await getAmegoConfig();
-  if (expectedCompanyBan !== undefined && companyBan !== expectedCompanyBan) throw new Error("MALL_MERCHANT_CHANGED: 必須使用原商城發票商家，禁止切換");
+  if (expectedCompanyBan !== undefined && companyBan !== expectedCompanyBan)
+    throw new Error("MALL_MERCHANT_CHANGED: 必須使用原商城發票商家，禁止切換");
   const url = `${AMEGO_API_BASE}${endpoint}`;
 
   // 1. 將 body 轉為 JSON 字串
@@ -135,12 +150,17 @@ async function amegoRequest(endpoint: string, body: any, expectedCompanyBan?: st
     data = await response.json();
   } catch {
     const text = await response.text().catch(() => "");
-    throw new Error(`光茂 API 回應非 JSON（HTTP ${response.status}）：${text.slice(0, 200)}`);
+    throw new Error(
+      `光茂 API 回應非 JSON（HTTP ${response.status}）：${text.slice(0, 200)}`
+    );
   }
 
   // 記錄 API 回應供除錯
   if (data?.code !== 0 && data?.code !== undefined) {
-    console.warn(`[Amego] ${endpoint} 回應 code=${data.code} msg=${data.msg}`, JSON.stringify(body).slice(0, 300));
+    console.warn(
+      `[Amego] ${endpoint} 回應 code=${data.code} msg=${data.msg}`,
+      JSON.stringify(body).slice(0, 300)
+    );
   }
 
   return data;
@@ -179,16 +199,117 @@ export interface IssueInvoiceParams {
   mainRemark?: string;
 }
 
-export async function issueInvoice(params: IssueInvoiceParams) {
+export async function issueInvoice(
+  params: IssueInvoiceParams,
+  merchantIdentity?: string
+) {
+  if (/^SH-/i.test(params.orderId)) {
+    const { withTransaction } = await import("../db");
+    const { shipments, invoices, payments } = await import(
+      "../../drizzle/schema"
+    );
+    const { eq, and, asc } = await import("drizzle-orm");
+    const { assertShipmentCancellationOpenTx } = await import(
+      "./shipmentCancellationFence"
+    );
+    const { object } = await import("./shipmentCancellationFence");
+    const configured =
+      merchantIdentity ?? (await getShipmentInvoiceMerchantIdentity());
+    await withTransaction(async tx => {
+      const [row] = await tx
+        .select()
+        .from(shipments)
+        .where(eq(shipments.shipmentNo, params.orderId.slice(3)))
+        .for("update");
+      if (!row) throw new Error("ORIGINAL_SHIPMENT_INVOICE_PARENT_REQUIRED");
+      await assertShipmentCancellationOpenTx(tx, row.id);
+      const ledger = await tx
+        .select()
+        .from(invoices)
+        .where(eq(invoices.shipmentId, row.id))
+        .orderBy(asc(invoices.id))
+        .for("update");
+      if (
+        ledger.length !== 1 ||
+        ledger[0].orderId !== params.orderId ||
+        ledger[0].userId !== row.userId
+      )
+        throw new Error("ORIGINAL_SHIPMENT_INVOICE_RESERVATION_REQUIRED");
+      const invoice = ledger[0],
+        response = object(invoice.amegoResponse),
+        issue = object(response.piggyOriginalIssueV1);
+      if (issue.state !== undefined) {
+        if (issue.state !== "DISPATCHING" || !issue.merchantIdentity)
+          throw new Error("ORIGINAL_SHIPMENT_INVOICE_NOT_DISPATCHABLE");
+        if (merchantIdentity && merchantIdentity !== issue.merchantIdentity)
+          throw new Error("ORIGINAL_SHIPMENT_MERCHANT_CHANGED");
+        merchantIdentity = issue.merchantIdentity;
+      } else {
+        // Existing sea invoice intent is already reserved by its canonical writer.
+        const { isV398SeaExpressSnapshot } = await import(
+          "./seaExpressSettlement"
+        );
+        if (
+          !isV398SeaExpressSnapshot(row.breakdownJson) ||
+          invoice.invoiceNumber ||
+          invoice.invoiceDate ||
+          invoice.status !== "error"
+        )
+          throw new Error("ORIGINAL_SHIPMENT_INVOICE_INTENT_REQUIRED");
+        const ps = await tx
+          .select()
+          .from(payments)
+          .where(
+            and(
+              eq(payments.relatedType, "shipment"),
+              eq(payments.relatedId, row.id)
+            )
+          )
+          .orderBy(asc(payments.id))
+          .for("update");
+        const { assertOriginalCashPaidTx } = await import(
+          "./cashFundingIntegration"
+        );
+        const funding = await assertOriginalCashPaidTx(tx, row, ps);
+        if (funding.kind === "NONE") {
+          const { hasFullOriginalShipmentPayment } = await import(
+            "./shipmentCompletion"
+          );
+          const { readProofHistory } = await import("./paymentProofHistory");
+          if (
+            !hasFullOriginalShipmentPayment(
+              row,
+              ps,
+              await readProofHistory(tx, { kind: "SHIPMENT", id: row.id })
+            )
+          )
+            throw new Error("ORIGINAL_SHIPMENT_PAID_EVIDENCE_REQUIRED");
+        }
+        merchantIdentity = configured;
+        await tx
+          .update(invoices)
+          .set({
+            amegoResponse: {
+              ...response,
+              shipmentMerchantIdentityV1: {
+                version: 1,
+                merchantIdentity: configured,
+              },
+            },
+            updatedAt: new Date(),
+          })
+          .where(eq(invoices.id, invoice.id));
+      }
+    });
+  }
   const totalAmount = params.items.reduce((sum, item) => sum + item.amount, 0);
 
   // 稅額計算：
   //   - 打統編（B2B）：TaxAmount = TotalAmount - Round(TotalAmount / 1.05)
   //   - 不打統編（B2C）：SalesAmount = TotalAmount, TaxAmount = 0
-  const hasTaxId = !!params.buyerIdentifier && params.buyerIdentifier !== "0000000000";
-  const taxAmount = hasTaxId
-    ? totalAmount - Math.round(totalAmount / 1.05)
-    : 0;
+  const hasTaxId =
+    !!params.buyerIdentifier && params.buyerIdentifier !== "0000000000";
+  const taxAmount = hasTaxId ? totalAmount - Math.round(totalAmount / 1.05) : 0;
   const salesAmount = totalAmount - taxAmount;
 
   const body: any = {
@@ -197,7 +318,7 @@ export async function issueInvoice(params: IssueInvoiceParams) {
     BuyerName: params.buyerName || "消費者",
     BuyerEmailAddress: params.buyerEmail || "",
     MainRemark: params.mainRemark || "",
-    ProductItem: params.items.map((item) => ({
+    ProductItem: params.items.map(item => ({
       Description: item.description,
       Quantity: item.quantity,
       UnitPrice: item.unitPrice,
@@ -259,17 +380,27 @@ export async function issueInvoice(params: IssueInvoiceParams) {
     body.NPOBAN = params.npoban;
   }
 
-  return amegoRequest("/json/f0401", body);
+  return amegoRequest(
+    "/json/f0401",
+    body,
+    merchantIdentity ? shipmentMerchantBan(merchantIdentity) : undefined
+  );
 }
 
 // ─── 作廢發票 ───
 export async function voidInvoice(invoiceNumbers: string[]) {
-  return amegoRequest("/json/f0501", invoiceNumbers.map((n) => ({ CancelInvoiceNumber: n })));
+  return amegoRequest(
+    "/json/f0501",
+    invoiceNumbers.map(n => ({ CancelInvoiceNumber: n }))
+  );
 }
 
 // ─── 發票狀態查詢 ───
 export async function getInvoiceStatus(invoiceNumbers: string[]) {
-  return amegoRequest("/json/invoice_status", invoiceNumbers.map((n) => ({ InvoiceNumber: n })));
+  return amegoRequest(
+    "/json/invoice_status",
+    invoiceNumbers.map(n => ({ InvoiceNumber: n }))
+  );
 }
 
 // ─── 發票查詢（依訂單編號或發票號碼）───
@@ -284,17 +415,41 @@ export async function queryInvoice(type: "order" | "invoice", id: string) {
 }
 
 /** Mall only: frozen merchant and exact totals, never the legacy logistics tax calculator. */
-export async function issueMallInvoiceExact(payload: MallInvoiceIntentPayload): Promise<unknown> {
-  return amegoRequest("/json/f0401", mallInvoiceBody(payload), merchantBan(payload.merchantIdentity));
+export async function issueMallInvoiceExact(
+  payload: MallInvoiceIntentPayload
+): Promise<unknown> {
+  return amegoRequest(
+    "/json/f0401",
+    mallInvoiceBody(payload),
+    merchantBan(payload.merchantIdentity)
+  );
 }
-export async function queryMallInvoiceExact(orderKey: string, merchantIdentity: string): Promise<unknown> {
-  if (!/^MALL-[1-9]\d*$/.test(orderKey)) throw new Error("MALL_IDENTITY_INVALID");
-  return amegoRequest("/json/invoice_query", { type: "order", order_id: orderKey }, merchantBan(merchantIdentity));
+export async function queryMallInvoiceExact(
+  orderKey: string,
+  merchantIdentity: string
+): Promise<unknown> {
+  if (!/^MALL-[1-9]\d*$/.test(orderKey))
+    throw new Error("MALL_IDENTITY_INVALID");
+  return amegoRequest(
+    "/json/invoice_query",
+    { type: "order", order_id: orderKey },
+    merchantBan(merchantIdentity)
+  );
 }
-export async function voidMallInvoiceExact(numbers: string[], merchantIdentity: string): Promise<unknown> {
-  return amegoRequest("/json/f0501", numbers.map(CancelInvoiceNumber => ({ CancelInvoiceNumber })), merchantBan(merchantIdentity));
+export async function voidMallInvoiceExact(
+  numbers: string[],
+  merchantIdentity: string
+): Promise<unknown> {
+  return amegoRequest(
+    "/json/f0501",
+    numbers.map(CancelInvoiceNumber => ({ CancelInvoiceNumber })),
+    merchantBan(merchantIdentity)
+  );
 }
-export async function allowanceMallInvoiceExact(body: MallAllowanceBody, merchantIdentity: string): Promise<unknown> {
+export async function allowanceMallInvoiceExact(
+  body: MallAllowanceBody,
+  merchantIdentity: string
+): Promise<unknown> {
   return amegoRequest("/json/g0401", [body], merchantBan(merchantIdentity));
 }
 
@@ -331,10 +486,9 @@ export interface IssueAllowanceParams {
 
 export async function issueAllowance(params: IssueAllowanceParams) {
   const totalAmount = params.items.reduce((sum, item) => sum + item.amount, 0);
-  const hasTaxId = !!params.buyerIdentifier && params.buyerIdentifier !== "0000000000";
-  const taxAmount = hasTaxId
-    ? totalAmount - Math.round(totalAmount / 1.05)
-    : 0;
+  const hasTaxId =
+    !!params.buyerIdentifier && params.buyerIdentifier !== "0000000000";
+  const taxAmount = hasTaxId ? totalAmount - Math.round(totalAmount / 1.05) : 0;
 
   // 折讓 API 接受陣列格式
   return amegoRequest("/json/g0401", [
@@ -344,7 +498,7 @@ export async function issueAllowance(params: IssueAllowanceParams) {
       BuyerIdentifier: params.buyerIdentifier || "0000000000",
       BuyerName: params.buyerName || "消費者",
       AllowanceType: 2, // 2: 一般折讓
-      ProductItem: params.items.map((item) => ({
+      ProductItem: params.items.map(item => ({
         OriginalDescription: item.description,
         Quantity: item.quantity,
         UnitPrice: item.unitPrice,
@@ -361,7 +515,10 @@ export async function issueAllowance(params: IssueAllowanceParams) {
 
 // ─── 作廢折讓 ───
 export async function voidAllowance(allowanceNumbers: string[]) {
-  return amegoRequest("/json/g0501", allowanceNumbers.map((n) => ({ CancelAllowanceNumber: n })));
+  return amegoRequest(
+    "/json/g0501",
+    allowanceNumbers.map(n => ({ CancelAllowanceNumber: n }))
+  );
 }
 
 // ─── 手機條碼查詢 ───
@@ -385,7 +542,8 @@ export function isAmegoSuccess(result: any): boolean {
 export function isAmegoAllowanceSuccess(result: any): boolean {
   if (result?.code !== 0) return false;
   // 折讓回應可能是 data 陣列或直接物件
-  if (Array.isArray(result?.data) && result.data[0]?.allowance_number) return true;
+  if (Array.isArray(result?.data) && result.data[0]?.allowance_number)
+    return true;
   if (result?.data?.allowance_number) return true;
   // 舊版回應格式
   if (result?.AllowanceNumber) return true;
@@ -394,8 +552,49 @@ export function isAmegoAllowanceSuccess(result: any): boolean {
 
 // ─── 從折讓回應中取得折讓號碼 ───
 export function getAllowanceNumber(result: any): string | null {
-  if (Array.isArray(result?.data) && result.data[0]?.allowance_number) return result.data[0].allowance_number;
+  if (Array.isArray(result?.data) && result.data[0]?.allowance_number)
+    return result.data[0].allowance_number;
   if (result?.data?.allowance_number) return result.data.allowance_number;
   if (result?.AllowanceNumber) return result.AllowanceNumber;
   return null;
+}
+
+/** Logistics identity is deliberately separate from Mall orders/intents. Never persist keys. */
+export function shipmentMerchantBan(identity: string): string {
+  const match = /^AMEGO:(\d{8}):shipment-v1$/.exec(identity);
+  if (!match) throw new Error("ORIGINAL_SHIPMENT_MERCHANT_IDENTITY_REQUIRED");
+  return match[1];
+}
+export async function getShipmentInvoiceMerchantIdentity(): Promise<string> {
+  const setting = await getSettingByKey("amego_company_ban");
+  const ban = String(setting?.value ?? "");
+  if (!/^\d{8}$/.test(ban))
+    throw new Error("ORIGINAL_SHIPMENT_MERCHANT_IDENTITY_REQUIRED");
+  return `AMEGO:${ban}:shipment-v1`;
+}
+export function queryShipmentInvoiceExact(
+  orderId: string,
+  merchantIdentity: string
+): Promise<unknown> {
+  return amegoRequest(
+    "/json/invoice_query",
+    { type: "order", order_id: orderId },
+    shipmentMerchantBan(merchantIdentity)
+  );
+}
+export function voidShipmentInvoiceExact(
+  invoiceNumber: string,
+  merchantIdentity: string,
+  reason: string
+): Promise<unknown> {
+  return amegoRequest(
+    "/json/f0501",
+    [
+      {
+        CancelInvoiceNumber: invoiceNumber,
+        CancelReason: Array.from(reason).slice(0, 20).join(""),
+      },
+    ],
+    shipmentMerchantBan(merchantIdentity)
+  );
 }

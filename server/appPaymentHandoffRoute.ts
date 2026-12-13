@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import { Router } from "express";
-import { verifyAppPaymentHandoff } from "./services/appPaymentHandoff";
+import { verifyAppPaymentHandoff, verifyAppPaymentHandoffOwner } from "./services/appPaymentHandoff";
 import { prepareNewebpayHandoff } from "./services/newebpayHandoff";
+import { assertOriginalPaymentHandoff } from "./services/appPaymentHandoffFence";
 
 export const appPaymentHandoffRouter = Router();
 
@@ -15,6 +16,7 @@ appPaymentHandoffRouter.get("/api/app-payment-handoff/:token", async (req, res) 
       return res.set("Allow", "GET").set("Cache-Control", "no-store, private").status(405).end();
     }
     const handoff = verifyAppPaymentHandoff(req.params.token);
+    await assertOriginalPaymentHandoff(handoff, verifyAppPaymentHandoffOwner(req.params.token));
     const fields = handoff.gateway === "newebpay"
       ? await prepareNewebpayHandoff(handoff.actionUrl, handoff.fields)
       : handoff.fields;

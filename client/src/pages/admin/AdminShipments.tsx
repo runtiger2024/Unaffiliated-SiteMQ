@@ -1,3 +1,5 @@
+import { AdminCancellationWorkspace } from "@/components/shipmentActions/AdminCancellationWorkspace";
+import { ShipmentCancellationPanel } from "@/components/shipmentActions/ShipmentCancellationPanel";
 import { AdditionalServices } from '@/components/AdditionalServices';
 import { useWACurrent } from "./v402WA/core";
 import { useWARead, useWASession, safeOperationError } from "./v402WA/core";
@@ -269,6 +271,8 @@ function AdminShipmentsContent() {
         )}
       </div>
 
+      <AdminCancellationWorkspace onOpenShipment={setViewId} onChanged={() => { void refreshShipmentReads(); }} />
+
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -538,9 +542,9 @@ function AdminShipmentsContent() {
                         variant="ghost" size="icon"
                         className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
                         onClick={() => {
-                          setReasonAction({ kind: "cancel", ids: [s.id], label: s.shipmentNo, batch: false });
+                          setViewId(s.id);
                         }}
-                        title="取消並釋放包裹"
+                        title="查看原單取消／申請資格"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -678,7 +682,7 @@ function AdminShipmentsContent() {
 
       {/* Detail Dialog */}
       <Dialog open={viewId !== null} onOpenChange={(o) => { if (!o) { setViewId(null); setEditingNote(false); } }}>
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] [&>*]:min-w-0">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           <RecoverableSection phase={detailRead.hasConfirmedData?"refresh":"initial"} hasConfirmedData={detailRead.hasConfirmedData} failureKind={detailRead.failureKind} pending={detailRead.pending} onRetryRead={detailRead.reload} resourceLabel="集運詳情"><span/></RecoverableSection>
           {detailLoading ? (
@@ -686,6 +690,7 @@ function AdminShipmentsContent() {
           ) : detail && !["unauthenticated","forbidden","not_found"].includes(detailRead.failureKind??"") ? (
             <div className="space-y-4">
               <ShipmentFreshness row={detail}/>
+              <ShipmentCancellationPanel key={`admin-cancel-${detail.id}`} admin shipmentId={detail.id} shipmentNo={detail.shipmentNo} onChanged={() => { void refreshShipmentReads(); }} />
               <StaffShipmentCompletion key={detail.id} shipmentId={detail.id} shipmentNo={detail.shipmentNo} status={detail.status} />
               <SeaExpressPackingEditor key={`${detail.id}-${detail.revision}`} shipmentId={detail.id} revision={detail.revision} warehouseId={detail.warehouseId} breakdown={detail.breakdownJson} onConfirmed={() => { toast.success("倉庫終包量測已覆核，請核對正式金額"); void refreshShipmentReads(); }} />
               {/* Basic Info */}
