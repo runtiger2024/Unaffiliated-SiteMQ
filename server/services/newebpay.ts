@@ -329,3 +329,13 @@ export async function refundOriginalNewebpayCredit(identity: import("./newebpayR
   assertExternalEffectAllowed("藍新原信用卡退授權或退款");
   return (await originalNewebpayRefundProvider()).dispatch(identity, amountMoneyCents, metadata);
 }
+
+/** Read-only original CREDIT query, including orders with no local TradeNo. */
+export async function queryOriginalNewebpayPayment(identity: import('./newebpayPaymentQuery').NewebpayPaymentIdentity) {
+  assertExternalEffectAllowed('藍新原付款查核');
+  const { createNewebpayPaymentQueryProvider } = await import('./newebpayPaymentQuery');
+  return createNewebpayPaymentQueryProvider(await getNewebpayConfig(), { async post(url, params) {
+    const response = await fetch(url, { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params).toString(), signal: AbortSignal.timeout(15000) });
+    return { ok: response.ok, raw: await response.text() };
+  } }).query(identity);
+}

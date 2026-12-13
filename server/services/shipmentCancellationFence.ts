@@ -14,6 +14,8 @@ import type {
   CancellationView,
 } from "../../shared/shipmentCancellation";
 import { decimalUnits } from "../../shared/mallV397Pricing";
+import type { ProviderClosureEvidence } from "../../shared/shipmentCancellation";
+import type { NewebpayPaymentQueryResult } from "./newebpayPaymentQuery";
 
 export const CANCELLATION_ACTION = "SHIPMENT_CANCEL_V1";
 export type CancellationJournal = {
@@ -31,6 +33,17 @@ export type CancellationJournal = {
   voidId?: string;
   merchantIdentity?: string;
   result?: CancellationView;
+  paymentCheck?: CancellationView["paymentCheck"];
+  unpaidPayment?: {
+    version: 1;
+    paymentId: number;
+    paymentHash: string;
+    identityHash: string;
+    query: NewebpayPaymentQueryResult;
+    providerClosure?: ProviderClosureEvidence;
+    actorId: number;
+    requestKey: string;
+  };
 };
 export const object = (v: unknown): Record<string, any> =>
   v !== null && typeof v === "object" && !Array.isArray(v)
@@ -454,6 +467,95 @@ export async function withCancellationFinalizationTx<T>(
           code: "CONFLICT",
           message: "CANCELLATION_ORIGINAL_PAID_EVIDENCE_REQUIRED",
         });
+    }
+  } else {
+    const { payments, paymentProofEvents } = await import(
+      "../../drizzle/schema"
+    );
+    const { and } = await import("drizzle-orm");
+    const ps = await tx
+      .select()
+      .from(payments)
+      .where(
+        and(
+          eq(payments.relatedType, "shipment"),
+          eq(payments.relatedId, row.id)
+        )
+      )
+      .orderBy(asc(payments.id))
+      .for("update");
+    const proofs = await tx
+      .select()
+      .from(paymentProofEvents)
+      .where(eq(paymentProofEvents.shipmentId, row.id));
+    if (
+      ps.some(
+        p =>
+          p.status === "paid" ||
+          p.status === "refunded" ||
+          p.paymentDate ||
+          Number(p.refundAmount ?? 0) !== 0
+      ) ||
+      proofs.some(p => p.eventType === "APPROVED")
+    )
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "UNPAID_CANCELLATION_HAS_PAYMENT",
+      });
+    if (ps.some(p => p.paymentMethod !== "transfer")) {
+      const {
+        originalUnpaidIdentityTx,
+        unpaidHash,
+        unpaidReleaseAllowed,
+        validProviderClosure,
+      } = await import("./shipmentUnpaidPayment");
+      const receipt = latest.journal.unpaidPayment;
+      const original = await originalUnpaidIdentityTx(
+        tx,
+        row,
+        ps,
+        await readCancellationEventsTx(tx, row.id)
+      );
+      // The snapshot before TradeNo discovery may omit TradeNo. Compare the frozen
+      // identity excluding that one discovered field, then bind it to the query.
+      const beforeIdentity = { ...original };
+      delete beforeIdentity.tradeNo;
+      if (
+        !receipt ||
+        receipt.version !== 1 ||
+        ps.length !== 1 ||
+        ps[0].status !== "expired" ||
+        receipt.paymentId !== ps[0].id ||
+        receipt.paymentHash !== unpaidHash(ps[0]) ||
+        ![unpaidHash(original), unpaidHash(beforeIdentity)].includes(
+          receipt.identityHash
+        ) ||
+        receipt.requestKey !== requestKey ||
+        receipt.actorId !== latest.journal.actorId ||
+        receipt.query.merchantId !== original.merchantId ||
+        receipt.query.mode !== original.mode ||
+        receipt.query.merchantTradeNo !== ps[0].merchantTradeNo ||
+        receipt.query.tradeNo !== ps[0].newebpayTradeNo ||
+        receipt.query.amountMoneyCents !== original.amountMoneyCents ||
+        receipt.query.closeStatus !== "0" ||
+        receipt.query.backStatus !== "0" ||
+        !/^[a-f0-9]{64}$/.test(receipt.query.responseHash) ||
+        !Number.isFinite(Date.parse(receipt.query.checkedAt)) ||
+        Math.abs(Date.now() - Date.parse(receipt.query.checkedAt)) > 60000 ||
+        (receipt.providerClosure &&
+          !validProviderClosure(receipt.providerClosure, new Date())) ||
+        !unpaidReleaseAllowed(receipt.query, receipt.providerClosure)
+      )
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "UNPAID_CANCELLATION_ORIGINAL_CLOSURE_REQUIRED",
+        });
+      if (receipt.providerClosure) {
+        const { authorizeNewebpayRefundAdmin } = await import(
+          "./newebpayRefundAdmin"
+        );
+        await authorizeNewebpayRefundAdmin(tx, row, latest.journal.actorId);
+      }
     }
   }
   const ledger = await tx

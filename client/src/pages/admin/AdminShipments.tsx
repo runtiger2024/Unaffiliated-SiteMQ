@@ -685,7 +685,7 @@ function AdminShipmentsContent() {
 
       {/* Detail Dialog */}
       <Dialog open={viewId !== null} onOpenChange={(o) => { if (!o) { setViewId(null); setEditingNote(false); } }}>
-        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] [&>*]:min-w-0">
+        <DialogContent className="w-[calc(100vw-2rem)] max-w-lg min-w-0 max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] [&>*]:min-w-0 [&>[data-slot=dialog-close]]:min-h-11 [&>[data-slot=dialog-close]]:min-w-11">
           <DialogHeader><DialogTitle>集運單詳情</DialogTitle></DialogHeader>
           <RecoverableSection phase={detailRead.hasConfirmedData?"refresh":"initial"} hasConfirmedData={detailRead.hasConfirmedData} failureKind={detailRead.failureKind} pending={detailRead.pending} onRetryRead={detailRead.reload} resourceLabel="集運詳情"><span/></RecoverableSection>
           {detailLoading ? (

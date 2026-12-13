@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
+import type {
+  CancellationPaymentCheck,
+  ProviderClosureEvidence,
+} from "@shared/shipmentCancellation";
 import {
   getWebSession,
   isCurrentWebSession,
@@ -21,6 +26,19 @@ import {
   type CancellationAdminAPI,
   type CancellationView,
 } from "./contracts";
+
+type PaymentCheckView = CancellationView & {
+  paymentCheck?: CancellationPaymentCheck;
+  canCheckNewebpay?: boolean;
+};
+const paymentCheckLabels: Record<CancellationPaymentCheck["outcome"], string> =
+  {
+    UNPAID_TERMINAL: "原付款已確定終止且未付款",
+    PAID: "原付款已付款，回已付款取消審核",
+    PENDING: "原付款仍待確認，保留原包裹綁定",
+    NOT_FOUND: "尚無可確認的原付款結果，保留原包裹綁定",
+    UNKNOWN: "原付款結果不明，保留原包裹綁定",
+  };
 
 type Props = { onOpenShipment: (id: number) => void; onChanged?: () => void };
 export function AdminCancellationWorkspace(props: Props) {
@@ -83,7 +101,9 @@ export function AdminCancellationWorkspaceContent(
       if (current()) setBusy(false);
     }
   };
-  useEffect(() => { void reload(); }, [props.scope.accountId, props.scope.epoch]);
+  useEffect(() => {
+    void reload();
+  }, [props.scope.accountId, props.scope.epoch]);
   return (
     <section className={actionPanelClass} aria-label="管理取消申請工作區">
       <Button
@@ -143,16 +163,25 @@ export function CancellationReviewCard(props: {
   onChanged: () => void;
 }) {
   const [value, setValue] = useState(props.value),
-    [decision, setDecision] = useState<"APPROVE" | "REJECT" | null>(null);
+    [decision, setDecision] = useState<
+      "APPROVE" | "REJECT" | "CHECK" | "CLOSURE" | null
+    >(null);
+  const [closureReference, setClosureReference] = useState(""),
+    [closureConfirmedAt, setClosureConfirmedAt] = useState(""),
+    [closureEvidence, setClosureEvidence] = useState(""),
+    [closureAttested, setClosureAttested] = useState(false),
+    [closureUnknown, setClosureUnknown] = useState(false);
   const [reason, setReason] = useState(""),
     [busy, setBusy] = useState(false),
     [unknown, setUnknown] = useState(false),
+    [mustRefresh, setMustRefresh] = useState(false),
     [error, setError] = useState("");
   const latest = useRef(props);
   latest.current = props;
   const alive = useRef(true),
     flight = useRef(false),
-    pendingKey = useRef<string | null>(null);
+    pendingKey = useRef<string | null>(null),
+    closurePendingKey = useRef<string | null>(null);
   const id = props.value.shipmentId,
     requestKey = props.value.requestKey;
   const storageKey = actionStorageKey(
@@ -160,6 +189,65 @@ export function CancellationReviewCard(props: {
     props.scope.accountId!,
     id
   );
+  const closureStorageKey = actionStorageKey(
+    `review-closure-${requestKey ?? "none"}`,
+    props.scope.accountId!,
+    id
+  );
+  const paymentCheck = (value as PaymentCheckView).paymentCheck;
+  const canCheckNewebpay =
+    (value as PaymentCheckView).canCheckNewebpay !== false;
+  const canRecordClosure =
+    value.state === "PAYMENT_CHECK_REQUIRED" &&
+    canCheckNewebpay &&
+    !!paymentCheck &&
+    ["PENDING", "NOT_FOUND", "UNKNOWN"].includes(paymentCheck.outcome);
+  const closureDate = new Date(closureConfirmedAt);
+  const closureValid =
+    closureReference.trim().length >= 4 &&
+    closureReference.trim().length <= 200 &&
+    !!closureConfirmedAt &&
+    Number.isFinite(closureDate.getTime()) &&
+    closureEvidence.trim().length >= 30 &&
+    closureEvidence.trim().length <= 1000 &&
+    closureAttested &&
+    !!reason.trim();
+  const clearPending = () => {
+    const normalCleared = clearActionKey(storageKey);
+    const closureCleared = clearActionKey(closureStorageKey);
+    if (normalCleared) {
+      pendingKey.current = null;
+      setUnknown(false);
+    }
+    if (closureCleared) {
+      closurePendingKey.current = null;
+      setClosureUnknown(false);
+    }
+  };
+  const clearOperation = (closure: boolean) => {
+    if (!clearActionKey(closure ? closureStorageKey : storageKey)) return;
+    if (closure) {
+      closurePendingKey.current = null;
+      setClosureUnknown(false);
+    } else {
+      pendingKey.current = null;
+      setUnknown(false);
+    }
+  };
+  const reconcileStatus = (fresh: CancellationView) => {
+    if (
+      ["CANCELLED", "REJECTED"].includes(fresh.state) ||
+      (fresh.state === "PENDING_REVIEW" && fresh.paid)
+    ) {
+      clearPending();
+      return;
+    }
+    // GET is read-only. Only an exact receipt proves the lost CHECK completed;
+    // older servers without a receipt must leave the operation locked.
+    const receipt = (fresh as PaymentCheckView).paymentCheck?.operationKey;
+    if (receipt && receipt === pendingKey.current) clearOperation(false);
+    if (receipt && receipt === closurePendingKey.current) clearOperation(true);
+  };
   const current = () => alive.current && isCurrentWebSession(props.scope);
   useEffect(() => {
     setValue(props.value);
@@ -169,8 +257,11 @@ export function CancellationReviewCard(props: {
     try {
       pendingKey.current = readActionKey(storageKey);
       if (pendingKey.current) setUnknown(true);
+      closurePendingKey.current = readActionKey(closureStorageKey);
+      if (closurePendingKey.current) setClosureUnknown(true);
     } catch {
       setUnknown(true);
+      setClosureUnknown(true);
       setError("審核查詢紀錄無法讀取，請只查詢原單狀態。");
     }
     return () => {
@@ -190,13 +281,9 @@ export function CancellationReviewCard(props: {
         return;
       }
       setValue(fresh);
-      if (
-        ["CANCELLED", "REJECTED"].includes(fresh.state) &&
-        clearActionKey(storageKey)
-      ) {
-        pendingKey.current = null;
-        setUnknown(false);
-      }
+      setDecision(null);
+      setMustRefresh(false);
+      reconcileStatus(fresh);
       latest.current.onChanged();
     } catch {
       if (current())
@@ -207,76 +294,130 @@ export function CancellationReviewCard(props: {
     }
   };
   const review = async (action: "APPROVE" | "REJECT" | "CHECK") => {
+    const checkingPayment =
+      action === "CHECK" &&
+      value.state === "PAYMENT_CHECK_REQUIRED" &&
+      canCheckNewebpay;
+    const recordingClosure = checkingPayment && decision === "CLOSURE";
+    const operationStorageKey = recordingClosure
+      ? closureStorageKey
+      : storageKey;
     if (
       !current() ||
       flight.current ||
+      closurePendingKey.current ||
+      closureUnknown ||
       pendingKey.current ||
       unknown ||
+      mustRefresh ||
       !requestKey ||
-      (action !== "CHECK" && (!decision || !reason.trim())) ||
+      (action !== "CHECK" && (decision !== action || !reason.trim())) ||
+      (checkingPayment &&
+        ((!recordingClosure && decision !== "CHECK") || !reason.trim())) ||
+      (recordingClosure && (!canRecordClosure || !closureValid)) ||
+      (action === "CHECK" &&
+        !["VOID_PENDING", "PAYMENT_CHECK_REQUIRED"].includes(value.state)) ||
       (value.state === "VOID_PENDING" && action !== "CHECK") ||
       (action !== "CHECK" && value.state !== "PENDING_REVIEW")
     )
       return;
     try {
-      const saved = readActionKey(storageKey);
+      const saved = readActionKey(operationStorageKey);
       if (saved) {
-        pendingKey.current = saved;
-        setUnknown(true);
+        if (recordingClosure) {
+          closurePendingKey.current = saved;
+          setClosureUnknown(true);
+        } else {
+          pendingKey.current = saved;
+          setUnknown(true);
+        }
         return;
       }
     } catch {
       setUnknown(true);
+      if (recordingClosure) setClosureUnknown(true);
       setError("尚未送出：審核查詢紀錄無法儲存。");
       return;
     }
     const key = newActionKey();
-    if (!saveActionKey(storageKey, key)) {
+    if (!saveActionKey(operationStorageKey, key)) {
       setError("尚未送出：無法保存原審核查詢紀錄。");
       return;
     }
-    pendingKey.current = key;
+    if (recordingClosure) {
+      closurePendingKey.current = key;
+      setClosureUnknown(true);
+    } else {
+      pendingKey.current = key;
+      setUnknown(true);
+    }
     flight.current = true;
     setBusy(true);
-    setUnknown(true);
     setError("");
     setDecision(null);
     try {
-      const fresh = await latest.current.api.review({
+      const input: Parameters<CancellationAdminAPI["review"]>[0] & {
+        providerClosure?: ProviderClosureEvidence;
+      } = {
         shipmentId: id,
         requestKey,
         expectedRevision: value.revision,
         operationKey: key,
         decision: action,
         reason:
-          action === "CHECK"
-            ? "查核原付款與原票處理結果，不重複作廢"
+          action === "CHECK" && !checkingPayment
+            ? "只查核原發票作廢處理結果，不重複作廢、不送退款"
             : reason.trim(),
-      });
+        ...(recordingClosure
+          ? {
+              providerClosure: {
+                reference: closureReference.trim(),
+                confirmedAt: closureDate.toISOString(),
+                evidence: closureEvidence.trim(),
+                scope: "ALL_PAYMENT_SESSIONS" as const,
+                confirmed: true as const,
+              },
+            }
+          : {}),
+      };
+      const fresh = await latest.current.api.review(input);
       if (!current()) return;
       if (fresh.shipmentId !== id || fresh.requestKey !== requestKey) {
         setError("審核結果與原申請不符，請只查詢原單。");
         return;
       }
       setValue(fresh);
-      if (clearActionKey(storageKey)) {
-        pendingKey.current = null;
-        setUnknown(false);
+      // The authoritative response acknowledges this operation even when the
+      // payment remains unresolved. A later CHECK needs fresh human confirmation
+      // and a new key; neither status reads nor queue refreshes dispatch CHECK.
+      clearOperation(recordingClosure);
+      reconcileStatus(fresh);
+      try {
+        const status = await latest.current.api.status({ id });
+        if (
+          current() &&
+          status.shipmentId === id &&
+          status.requestKey === requestKey
+        ) {
+          setValue(status);
+          reconcileStatus(status);
+        }
+      } catch {
+        if (current())
+          setError(
+            "本次審核已收到回覆，但原單狀態暫時無法更新；可只查詢原單狀態。"
+          );
       }
-      // Always refresh the original status and the queue after CHECK / review.
-      const status = await latest.current.api.status({ id });
-      if (
-        current() &&
-        status.shipmentId === id &&
-        status.requestKey === requestKey
-      )
-        setValue(status);
       if (current()) latest.current.onChanged();
     } catch (e) {
       if (current()) {
-        if (isDefiniteRejection(e) && clearActionKey(storageKey)) {
-          pendingKey.current = null;
-          setUnknown(false);
+        if (isDefiniteRejection(e) && clearActionKey(operationStorageKey)) {
+          if (recordingClosure) {
+            closurePendingKey.current = null;
+            setClosureUnknown(false);
+          } else pendingKey.current = null;
+          setUnknown(!!pendingKey.current);
+          setMustRefresh(true);
           setError("本次審核未受理，請先重新查詢原單狀態。");
         } else setError("審核結果待確認；請只查詢原申請，勿再次核准或作廢。");
       }
@@ -290,30 +431,89 @@ export function CancellationReviewCard(props: {
     <article
       className="min-w-0 rounded-lg border bg-background p-[12px] sm:p-4 space-y-3 [overflow-wrap:anywhere]"
       aria-label={`取消申請 ${label}`}
+      aria-busy={busy}
     >
       <h4 className="font-semibold">
         原單 {label}（#{id}）
       </h4>
       <CancellationStatus value={value} refundLabel={props.refundLabel} />
-      {props.inline ? <p>正在審核此原單的取消申請。核准不代表已完成取消或退款。</p> : <Button
-        variant="outline"
-        className={actionButtonClass}
-        onClick={() => {
-          if (current()) props.onOpenShipment(id);
-        }}
-      >
-        查看原集運單
-      </Button>}
-      {unknown && (
+      {paymentCheck && (
+        <div
+          className="min-w-0 space-y-2 whitespace-pre-wrap [overflow-wrap:anywhere]"
+          aria-live="polite"
+          aria-label="藍新原付款查核結果"
+        >
+          <p className="font-semibold">
+            {paymentCheckLabels[paymentCheck.outcome]}
+          </p>
+          <p>{paymentCheck.message}</p>
+          <p>查核時間：{paymentCheck.checkedAt}</p>
+          {canRecordClosure && (
+            <>
+              <p>
+                查無交易或未付款不代表付款頁已終止。若尚未取得藍新對所有原付款入口的關閉確認，請勿登錄或勾選。
+              </p>
+              <Button
+                variant="outline"
+                className={actionButtonClass}
+                disabled={busy || mustRefresh || unknown || closureUnknown}
+                onClick={() => {
+                  if (
+                    !current() ||
+                    pendingKey.current ||
+                    closurePendingKey.current ||
+                    unknown ||
+                    closureUnknown
+                  )
+                    return;
+                  setReason("");
+                  setClosureReference("");
+                  setClosureConfirmedAt("");
+                  setClosureEvidence("");
+                  setClosureAttested(false);
+                  setDecision("CLOSURE");
+                }}
+              >
+                已取得藍新關閉確認
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      {value.state === "CANCELLED" && (
+        <p role="status">本單已取消，包裹已恢復「已入庫」，可重新下單。</p>
+      )}
+      {value.state === "PAYMENT_CHECK_REQUIRED" && (
+        <p>
+          尚未完成取消；原付款結果未明前，保留原單與包裹綁定，不可重新使用包裹。
+        </p>
+      )}
+      {value.state === "VOID_PENDING" && (
+        <p>此入口只查核原發票作廢結果，不執行藍新原付款查核，也不送退款。</p>
+      )}
+      {props.inline ? (
+        <p>正在審核此原單的取消申請。核准不代表已完成取消或退款。</p>
+      ) : (
+        <Button
+          variant="outline"
+          className={actionButtonClass}
+          onClick={() => {
+            if (current()) props.onOpenShipment(id);
+          }}
+        >
+          查看原集運單
+        </Button>
+      )}
+      {(unknown || closureUnknown) && (
         <p role="status">原審核待確認，現在只查詢狀態，不重送審核。</p>
       )}
       {error && <p role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        {!unknown && value.state === "PENDING_REVIEW" && (
+        {!unknown && !closureUnknown && value.state === "PENDING_REVIEW" && (
           <>
             <Button
               className={actionButtonClass}
-              disabled={busy}
+              disabled={busy || mustRefresh}
               onClick={() => setDecision("APPROVE")}
             >
               核對並核准取消
@@ -321,7 +521,7 @@ export function CancellationReviewCard(props: {
             <Button
               variant="outline"
               className={actionButtonClass}
-              disabled={busy}
+              disabled={busy || mustRefresh}
               onClick={() => setDecision("REJECT")}
             >
               駁回申請
@@ -329,10 +529,30 @@ export function CancellationReviewCard(props: {
           </>
         )}
         {!unknown &&
-          ["VOID_PENDING", "PAYMENT_CHECK_REQUIRED"].includes(value.state) && (
+          !closureUnknown &&
+          canCheckNewebpay &&
+          value.state === "PAYMENT_CHECK_REQUIRED" && (
             <Button
               className={actionButtonClass}
-              disabled={busy}
+              disabled={busy || mustRefresh}
+              onClick={() => {
+                if (!current()) return;
+                setReason("");
+                setDecision("CHECK");
+              }}
+            >
+              查核藍新原付款並取消
+            </Button>
+          )}
+        {!unknown &&
+          !closureUnknown &&
+          (value.state === "VOID_PENDING" ||
+            (value.state === "PAYMENT_CHECK_REQUIRED" &&
+              !canCheckNewebpay)) && (
+            <Button
+              className={actionButtonClass}
+              disabled={busy || mustRefresh}
+              aria-label="查核原發票作廢結果"
               onClick={() => void review("CHECK")}
             >
               查核原付款／發票作廢結果
@@ -347,46 +567,209 @@ export function CancellationReviewCard(props: {
           只查詢原單取消狀態
         </Button>
       </div>
-      {decision && !unknown && value.state === "PENDING_REVIEW" && (
-        <div
-          className="rounded-lg border border-destructive/40 p-[10px] sm:p-3 space-y-3"
-          role="group"
-          aria-label="原單取消審核確認"
-        >
-          <p className="font-bold">
-            {decision === "APPROVE" ? "核准" : "駁回"}前核對：原單 {label}（#
-            {id}）
-          </p>
-          <p>原申請原因：{value.reason ?? "未提供"}</p>
-          <p>核准須先完成原票作廢確認，才可完成取消；退款仍需人工核對。</p>
-          <label htmlFor={`review-reason-${id}`}>核對與審核原因（必填）</label>
-          <Textarea
-            id={`review-reason-${id}`}
-            value={reason}
-            maxLength={500}
-            className="min-h-24 px-[10px]"
-            onChange={e => setReason(e.target.value)}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              className={actionButtonClass}
-              disabled={busy || !reason.trim()}
-              onClick={() => void review(decision)}
-            >
-              {decision === "APPROVE"
-                ? "確認核准此原單取消"
-                : "確認駁回此原單申請"}
-            </Button>
-            <Button
-              variant="outline"
-              className={actionButtonClass}
-              onClick={() => setDecision(null)}
-            >
-              返回核對
-            </Button>
+      {decision === "CHECK" &&
+        !unknown &&
+        !closureUnknown &&
+        canCheckNewebpay &&
+        value.state === "PAYMENT_CHECK_REQUIRED" && (
+          <div
+            className="min-w-0 rounded-lg border border-primary/40 bg-primary/5 p-[10px] sm:p-3 space-y-3 [overflow-wrap:anywhere]"
+            role="group"
+            aria-label="藍新原付款查核與取消確認"
+          >
+            <p className="font-bold">
+              查核前核對：原單 {label}（#{id}）
+            </p>
+            <p>
+              原申請原因：{value.customerReason ?? value.reason ?? "未提供"}
+            </p>
+            <p>只查核藍新原付款，不送退款，也不建立新付款。</p>
+            <p>
+              僅原付款已確定終止且未付款、無開票／實體出貨時，才取消原單並將包裹恢復「已入庫」，可重新下單。
+            </p>
+            <p>
+              結果不明時保留原單與包裹綁定，不宣稱取消成功；若查到有付款，回已付款取消審核，不在此直接取消或退款。
+            </p>
+            <label className="block" htmlFor={`payment-check-reason-${id}`}>
+              原付款核對原因（必填）
+            </label>
+            <Textarea
+              id={`payment-check-reason-${id}`}
+              value={reason}
+              maxLength={500}
+              required
+              className="min-h-24 min-w-0 px-[10px] whitespace-pre-wrap [overflow-wrap:anywhere]"
+              onChange={e => setReason(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                className={actionButtonClass}
+                disabled={busy || mustRefresh || !reason.trim()}
+                onClick={() => void review("CHECK")}
+              >
+                確認查核此原付款並依結果取消
+              </Button>
+              <Button
+                variant="outline"
+                className={actionButtonClass}
+                disabled={busy}
+                onClick={() => setDecision(null)}
+              >
+                返回，不送出查核
+              </Button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      {decision === "CLOSURE" &&
+        canRecordClosure &&
+        !unknown &&
+        !closureUnknown && (
+          <div
+            className="min-w-0 rounded-lg border border-primary/40 bg-primary/5 p-[10px] sm:p-3 space-y-3 [overflow-wrap:anywhere]"
+            role="group"
+            aria-label="登錄藍新人工關閉確認依據"
+          >
+            <p className="font-bold">
+              登錄前核對：原單 {label}（#{id}）
+            </p>
+            <p>
+              原申請原因：{value.customerReason ?? value.reason ?? "未提供"}
+            </p>
+            <p>
+              這是人工核對取得的藍新確認依據，不是 API
+              自動關閉付款。尚未取得藍新完整關閉確認，請不要勾選或送出。
+            </p>
+            <p>
+              僅完整管理員可登錄。伺服器仍會再查官方原交易；若已付款、退款結果不符、原付款未確定終止或有開票／實體出貨，均不在此直接取消。查核不送退款；結果不明仍保留原單與包裹綁定。
+            </p>
+            <label className="block" htmlFor={`closure-reference-${id}`}>
+              藍新客服案件／書面確認編號（必填）
+            </label>
+            <Textarea
+              id={`closure-reference-${id}`}
+              required
+              minLength={4}
+              maxLength={200}
+              value={closureReference}
+              rows={2}
+              className="min-h-24 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
+              onChange={e => setClosureReference(e.target.value)}
+            />
+            <label className="block" htmlFor={`closure-confirmed-at-${id}`}>
+              藍新確認時間（本地時間，必填）
+            </label>
+            <Input
+              id={`closure-confirmed-at-${id}`}
+              type="datetime-local"
+              required
+              value={closureConfirmedAt}
+              className="min-h-11 min-w-0"
+              onChange={e => setClosureConfirmedAt(e.target.value)}
+            />
+            <label className="block" htmlFor={`closure-evidence-${id}`}>
+              藍新確認內容（必填 30～1000 字）
+            </label>
+            <Textarea
+              id={`closure-evidence-${id}`}
+              required
+              minLength={30}
+              maxLength={1000}
+              value={closureEvidence}
+              className="min-h-24 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
+              onChange={e => setClosureEvidence(e.target.value)}
+            />
+            <label className="block" htmlFor={`closure-reason-${id}`}>
+              原付款核對與登錄原因（必填）
+            </label>
+            <Textarea
+              id={`closure-reason-${id}`}
+              required
+              maxLength={500}
+              value={reason}
+              className="min-h-24 min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]"
+              onChange={e => setReason(e.target.value)}
+            />
+            <label
+              className="flex min-h-11 items-start gap-2 whitespace-normal [overflow-wrap:anywhere]"
+              htmlFor={`closure-attestation-${id}`}
+            >
+              <input
+                id={`closure-attestation-${id}`}
+                type="checkbox"
+                required
+                checked={closureAttested}
+                className="mt-1 h-5 w-5 shrink-0 accent-primary"
+                onChange={e => setClosureAttested(e.target.checked)}
+              />
+              <span>
+                藍新已確認原商店訂單所有舊付款頁、銀行3D驗證及同單號付款均已關閉，不會再成功扣款；不是僅查無交易或顧客口頭未付款
+              </span>
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                className={actionButtonClass}
+                disabled={busy || mustRefresh || !closureValid}
+                onClick={() => void review("CHECK")}
+              >
+                登錄關閉依據並查核取消
+              </Button>
+              <Button
+                variant="outline"
+                className={actionButtonClass}
+                disabled={busy}
+                onClick={() => setDecision(null)}
+              >
+                返回，不登錄關閉依據
+              </Button>
+            </div>
+          </div>
+        )}
+      {decision &&
+        (decision === "APPROVE" || decision === "REJECT") &&
+        !unknown &&
+        !closureUnknown &&
+        value.state === "PENDING_REVIEW" && (
+          <div
+            className="rounded-lg border border-destructive/40 p-[10px] sm:p-3 space-y-3"
+            role="group"
+            aria-label="原單取消審核確認"
+          >
+            <p className="font-bold">
+              {decision === "APPROVE" ? "核准" : "駁回"}前核對：原單 {label}（#
+              {id}）
+            </p>
+            <p>原申請原因：{value.reason ?? "未提供"}</p>
+            <p>核准須先完成原票作廢確認，才可完成取消；退款仍需人工核對。</p>
+            <label htmlFor={`review-reason-${id}`}>
+              核對與審核原因（必填）
+            </label>
+            <Textarea
+              id={`review-reason-${id}`}
+              value={reason}
+              maxLength={500}
+              className="min-h-24 px-[10px]"
+              onChange={e => setReason(e.target.value)}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Button
+                className={actionButtonClass}
+                disabled={busy || mustRefresh || !reason.trim()}
+                onClick={() => void review(decision)}
+              >
+                {decision === "APPROVE"
+                  ? "確認核准此原單取消"
+                  : "確認駁回此原單申請"}
+              </Button>
+              <Button
+                variant="outline"
+                className={actionButtonClass}
+                onClick={() => setDecision(null)}
+              >
+                返回核對
+              </Button>
+            </div>
+          </div>
+        )}
     </article>
   );
 }

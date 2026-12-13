@@ -1812,10 +1812,24 @@ export async function updatePayment(id: number, data: Partial<InsertPayment>, or
     }
     assertNoUnresolvedPaymentRefund(p);
     if (data.relatedId !== undefined && data.relatedId !== p.relatedId || data.relatedType !== undefined && data.relatedType !== p.relatedType || data.userId !== undefined && data.userId !== p.userId) throw new Error("PAYMENT_IDENTITY_IMMUTABLE");
+    // Recheck under the original locks: a stale failure/information callback may
+    // have read pending before a verified success committed. Preserve ALL evidence.
+    if (data.status === "pending" || data.status === "failed" || data.status === "expired") {
+      if (p.status === "paid" || p.paymentDate) return;
+      if (originalShipment) {
+        const { paymentProofEvents } = await import("../drizzle/schema");
+        const [approved] = await tx.select({ id: paymentProofEvents.id }).from(paymentProofEvents).where(and(eq(paymentProofEvents.shipmentId, originalShipment.id), eq(paymentProofEvents.eventType, "APPROVED"), eq(paymentProofEvents.operationKey, `service:provider_paid:${p.id}`), isNull(paymentProofEvents.actorUserId))).limit(1);
+        if (approved) return;
+      }
+    }
     const [saved]=await tx.update(payments).set({ ...data, ...(data.ecpayResponse === undefined ? {} : {ecpayResponse:mergeOriginalPaymentResponse(p,data.ecpayResponse)}), ...(originalProviderPaid&&p.status==="paid"&&p.paymentDate?{paymentDate:p.paymentDate}:{}),updatedAt:new Date() }).where(eq(payments.id,id)).returning();
     if(originalProviderPaid&&originalShipment){
       const {captureTrustedOriginalProviderPaidTx}=await import("./services/originalProviderPayment");
-      await captureTrustedOriginalProviderPaidTx(tx,originalShipment,saved,originalProviderPaid,{newPendingToPaid:p.status==="pending"&&!p.paymentDate&&!p.refundAmount&&saved.status==="paid"&&!!saved.paymentDate&&!originalShipment.completedAt&&!originalShipment.deliveredAt});
+      await captureTrustedOriginalProviderPaidTx(tx,originalShipment,saved,originalProviderPaid,{newPendingToPaid:p.status==="pending"&&!p.paymentDate&&!p.refundAmount&&saved.status==="paid"&&!!saved.paymentDate&&!originalShipment.completedAt&&!originalShipment.deliveredAt&&!["CANCELLED","RETURNED"].includes(originalShipment.status)});
+      if (["CANCELLED","RETURNED"].includes(originalShipment.status)) {
+        const { recordCancelledOriginalPaymentTx } = await import("./services/shipmentCancellationLatePayment");
+        await recordCancelledOriginalPaymentTx(tx,originalShipment,saved,originalProviderPaid);
+      }
     }
   });
 }

@@ -21,6 +21,9 @@ appPaymentHandoffRouter.get("/api/app-payment-handoff/:token", async (req, res) 
       ? await prepareNewebpayHandoff(handoff.actionUrl, handoff.fields)
       : handoff.fields;
     // Configuration reads must not extend an already expired handoff token.
+    // Recheck AFTER the asynchronous prepare: cancellation may have acquired the
+    // original shipment mutex while merchant settings were being read.
+    await assertOriginalPaymentHandoff(handoff, verifyAppPaymentHandoffOwner(req.params.token));
     verifyAppPaymentHandoff(req.params.token);
     const nonce = crypto.randomBytes(16).toString("base64");
     const inputs = Object.entries(fields)

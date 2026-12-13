@@ -55,6 +55,17 @@ import {
   shipmentMerchantBan,
   voidShipmentInvoiceExact,
 } from "./amego";
+import {
+  originalUnpaidIdentityTx,
+  unpaidHash,
+  unpaidReleaseAllowed,
+  validProviderClosure,
+} from "./shipmentUnpaidPayment";
+import type {
+  NewebpayPaymentIdentity,
+  NewebpayPaymentQueryResult,
+} from "./newebpayPaymentQuery";
+import { queryOriginalNewebpayPayment } from "./newebpay";
 export type {
   CancellationActor,
   CancellationView,
@@ -268,6 +279,10 @@ async function context(
     uncertainPayment,
     invoiceStatus,
     latest: latestCancellation(events),
+    cashInvalid,
+    unresolvedIntent,
+    ts,
+    proofs,
   };
 }
 type Context = Awaited<ReturnType<typeof context>>;
@@ -323,6 +338,14 @@ function view(c: Context): CancellationView {
     paid: c.paid || j?.paid === true,
     invoiceStatus: c.invoiceStatus,
     refundStatus: c.paid || j?.paid ? "MANUAL_REVIEW" : "NOT_REQUIRED",
+    ...(j?.paymentCheck ? { paymentCheck: j.paymentCheck } : {}),
+    canCheckNewebpay:
+      state === "PAYMENT_CHECK_REQUIRED" &&
+      c.ps.some(
+        p =>
+          p.paymentGateway === "newebpay" &&
+          ["credit_card", "newebpay_credit"].includes(p.paymentMethod)
+      ),
   };
 }
 function opKey(
@@ -712,10 +735,23 @@ async function reconcileShipmentCancellationRead(
 export async function reviewShipmentCancellation(
   input: ReviewShipmentCancellationInput,
   actor: CancellationActor,
-  adapter = provider
+  adapter = provider,
+  paymentAdapter: ShipmentCancellationPaymentAdapter = {
+    query: queryOriginalNewebpayPayment,
+  }
 ): Promise<CancellationView> {
   validate(input, actor);
   if (actor.role !== "STAFF") fail("客戶不能審核或作廢發票", "FORBIDDEN");
+  if (input.providerClosure && input.decision !== "CHECK")
+    fail("藍新關閉確認只能用於原付款查核", "BAD_REQUEST");
+  if (input.decision === "CHECK") {
+    const checked = await checkUnpaidNewebpayCancellation(
+      input,
+      actor,
+      paymentAdapter
+    );
+    if (checked) return checked;
+  }
   const operationHash = hash(["REVIEW", actor, input]),
     key = opKey(input, actor);
   // Legacy merchant discovery is read-only and outside locks; freeze only after a full ledger identity match.
@@ -1141,5 +1177,282 @@ export async function listShipmentCancellationReviews(
       if (out.length >= limit) break;
     }
     return out;
+  });
+}
+
+export interface ShipmentCancellationPaymentAdapter {
+  query(identity: NewebpayPaymentIdentity): Promise<NewebpayPaymentQueryResult>;
+}
+const unpaidContextHash = (c: Context) =>
+  unpaidHash([c.row, c.ps, c.ledger, c.events, c.ts, c.proofs]);
+
+/** External IO is outside locks; every owner/scope/version/financial row is rechecked
+ * under the original mutex before any write. No Cancel/Close/VOID/refund is sent here. */
+async function checkUnpaidNewebpayCancellation(
+  input: ReviewShipmentCancellationInput,
+  actor: CancellationActor,
+  adapter: ShipmentCancellationPaymentAdapter
+): Promise<CancellationView | null> {
+  const operationHash = hash(["REVIEW", actor, input]),
+    key = opKey(input, actor);
+  const prepared = await withTransaction(async (tx: ShipmentTx) => {
+    const c = await context(tx, input.shipmentId, actor),
+      prior = replay(c, key, operationHash);
+    if (prior) return { replayed: prior };
+    if (c.row.revision !== input.expectedRevision) fail("REVISION_CONFLICT");
+    const old = c.latest?.journal;
+    if (
+      !old ||
+      old.requestKey !== input.requestKey ||
+      old.state !== "PAYMENT_CHECK_REQUIRED" ||
+      c.paid ||
+      old.paid ||
+      !c.ps.some(
+        p =>
+          p.paymentGateway === "newebpay" &&
+          ["credit_card", "newebpay_credit"].includes(p.paymentMethod)
+      )
+    ) {
+      if (input.providerClosure)
+        fail("此原單不適用未付款關閉確認", "BAD_REQUEST");
+      return { skip: true };
+    }
+    const physical = physicalBlock(c.row);
+    if (physical) fail(physical, "BAD_REQUEST");
+    if (
+      c.cashInvalid ||
+      c.unresolvedIntent ||
+      c.ts.length ||
+      c.proofs.some(p => p.eventType === "APPROVED")
+    )
+      fail("原付款仍有其他帳務或核款待核對，不會釋回包裹");
+    if (input.providerClosure) {
+      if (!validProviderClosure(input.providerClosure, new Date()))
+        fail("請填寫藍新完整書面關閉依據與有效確認時間", "BAD_REQUEST");
+      const { authorizeNewebpayRefundAdmin } = await import(
+        "./newebpayRefundAdmin"
+      );
+      await authorizeNewebpayRefundAdmin(tx, c.row, actor.id);
+    }
+    let identity: Awaited<ReturnType<typeof originalUnpaidIdentityTx>> | null =
+      null;
+    try {
+      identity = await originalUnpaidIdentityTx(tx, c.row, c.ps, c.events);
+    } catch {
+      /* Keep an actionable UNKNOWN receipt, never relax original identity. */
+    }
+    return { fingerprint: unpaidContextHash(c), identity };
+  });
+  if ("replayed" in prepared) return prepared.replayed!;
+  if ("skip" in prepared) return null;
+  let result: NewebpayPaymentQueryResult | null = null;
+  if (prepared.identity) {
+    try {
+      result = await adapter.query(prepared.identity);
+    } catch {
+      /* network/config unknown */
+    }
+  }
+  return withTransaction(async (tx: ShipmentTx) => {
+    const c = await context(tx, input.shipmentId, actor),
+      prior = replay(c, key, operationHash);
+    if (prior) return prior;
+    if (
+      c.row.revision !== input.expectedRevision ||
+      unpaidContextHash(c) !== prepared.fingerprint
+    )
+      fail("原付款或取消申請已變動，請重新讀取原單", "CONFLICT");
+    const old = c.latest!.journal,
+      now = new Date();
+    let verified = false;
+    if (prepared.identity && result) {
+      const identity = await originalUnpaidIdentityTx(
+        tx,
+        c.row,
+        c.ps,
+        c.events
+      );
+      verified =
+        unpaidHash(identity) === unpaidHash(prepared.identity) &&
+        result.merchantId === identity.merchantId &&
+        result.mode === identity.mode &&
+        result.merchantTradeNo === identity.merchantTradeNo &&
+        result.amountMoneyCents === identity.amountMoneyCents &&
+        (!identity.tradeNo || result.tradeNo === identity.tradeNo) &&
+        /^[a-f0-9]{64}$/.test(result.responseHash) &&
+        Number.isFinite(Date.parse(result.checkedAt)) &&
+        Math.abs(now.getTime() - Date.parse(result.checkedAt)) <= 60000;
+    }
+    if (input.providerClosure) {
+      const { authorizeNewebpayRefundAdmin } = await import(
+        "./newebpayRefundAdmin"
+      );
+      await authorizeNewebpayRefundAdmin(tx, c.row, actor.id);
+      const requestedAt = c.events.find(
+        e => cancellationJournal(e)?.requestKey === old.requestKey
+      )?.createdAt;
+      if (
+        !requestedAt ||
+        !validProviderClosure(input.providerClosure, now) ||
+        Date.parse(input.providerClosure.confirmedAt) < requestedAt.getTime()
+      )
+        fail(
+          "藍新關閉確認時間須在本次取消申請之後，請核對原案件",
+          "BAD_REQUEST"
+        );
+    }
+    let j: CancellationJournal = {
+      ...old,
+      operationHash,
+      actorId: actor.id,
+      actorRole: actor.role,
+      reviewReason: input.reason.trim(),
+      state: "PAYMENT_CHECK_REQUIRED",
+    };
+    delete j.result;
+    const safe =
+      verified &&
+      result &&
+      result.tradeNo &&
+      /^\d{1,20}$/.test(result.tradeNo) &&
+      ["UNPAID", "FAILED", "CANCELLED", "PAID", "REFUNDED"].includes(
+        result.outcome
+      );
+    let savedPayment = c.ps[0];
+    if (safe) {
+      [savedPayment] = await tx
+        .update(payments)
+        .set({ newebpayTradeNo: result!.tradeNo, updatedAt: now })
+        .where(eq(payments.id, savedPayment.id))
+        .returning();
+    }
+    if (safe && result!.outcome === "PAID") {
+      [savedPayment] = await tx
+        .update(payments)
+        .set({ status: "paid", paymentDate: now, updatedAt: now })
+        .where(eq(payments.id, savedPayment.id))
+        .returning();
+      const { captureWarehouseOriginalProviderPaidTx } = await import(
+        "./warehouseCompletion"
+      );
+      await captureWarehouseOriginalProviderPaidTx(tx, c.row, savedPayment, {
+        gateway: "newebpay",
+        merchantTradeNo: savedPayment.merchantTradeNo,
+        providerTradeNo: result!.tradeNo!,
+        amount: savedPayment.amount,
+      });
+      j = {
+        ...j,
+        paid: true,
+        state: "PENDING_REVIEW",
+        paymentCheck: {
+          outcome: "PAID",
+          checkedAt: now.toISOString(),
+          message:
+            "藍新已確認原付款成功，已保存原款；請改用已付款取消審核，不會自動刷退。",
+        },
+      };
+      delete j.decision;
+    } else {
+      const release =
+        !!safe &&
+        result!.closeStatus === "0" &&
+        result!.backStatus === "0" &&
+        unpaidReleaseAllowed(result!, input.providerClosure) &&
+        c.invoiceStatus === "NONE";
+      j.paymentCheck = {
+        outcome: release
+          ? "UNPAID_TERMINAL"
+          : !safe
+            ? result?.outcome === "NOT_FOUND" && verified
+              ? "NOT_FOUND"
+              : "UNKNOWN"
+            : "PENDING",
+        checkedAt: now.toISOString(),
+        message: release
+          ? "原付款終止依據已核對；取消後包裹恢復已入庫，可重新下單。"
+          : !prepared.identity
+            ? "原付款身分或原表單資料不完整，請財務核對；未取消、未釋回包裹。"
+            : result?.outcome === "REFUNDED"
+              ? "藍新原交易有退款紀錄，請財務核對原款；未釋回包裹。"
+              : c.invoiceStatus !== "NONE"
+                ? "原發票尚待核對，不能走未開票取消；未釋回包裹。"
+                : result?.outcome === "UNPAID" || result?.outcome === "FAILED"
+                  ? "藍新目前未付款／未授權成功，但未證明舊付款頁及銀行3D驗證已關閉。請先取得藍新書面關閉確認，再登錄依據；包裹仍保留在原單。"
+                  : result?.outcome === "NOT_FOUND"
+                    ? "藍新查無原交易；查無紀錄不代表付款入口已關閉，請核對原交易，包裹仍保留在原單。"
+                    : "藍新原交易結果尚未確認，請稍後重新查核；未取消、未釋回包裹。",
+      };
+      if (release) {
+        if (input.providerClosure) {
+          const closureAt = Date.parse(input.providerClosure.confirmedAt);
+          if (
+            closureAt <
+            c.events
+              .filter(e => e.action === "APP_CASHIER_INTENT")
+              .at(-1)!
+              .createdAt.getTime()
+          )
+            fail("關閉依據早於原付款，不能取消");
+        }
+        [savedPayment] = await tx
+          .update(payments)
+          .set({ status: "expired", updatedAt: now })
+          .where(eq(payments.id, savedPayment.id))
+          .returning();
+        j = {
+          ...j,
+          paid: false,
+          decision: "APPROVE",
+          state: "PAYMENT_CHECK_REQUIRED",
+          unpaidPayment: {
+            version: 1,
+            paymentId: savedPayment.id,
+            paymentHash: unpaidHash(savedPayment),
+            identityHash: unpaidHash(prepared.identity),
+            query: result!,
+            ...(input.providerClosure
+              ? { providerClosure: input.providerClosure }
+              : {}),
+            actorId: actor.id,
+            requestKey: old.requestKey,
+          },
+        };
+      }
+    }
+    if (j.paymentCheck) j.paymentCheck.operationKey = input.operationKey;
+    const row = await bump(tx, c.row),
+      event = await journal(tx, row, actor, key, j);
+    await tx
+      .insert(activityLogs)
+      .values({
+        action: "CHECK_ORIGINAL_NEWEBPAY_CANCELLATION",
+        targetId: String(row.id),
+        userId: actor.id,
+        userEmail: "",
+        details: JSON.stringify({
+          shipmentNo: row.shipmentNo,
+          paymentId: savedPayment.id,
+          outcome: j.paymentCheck?.outcome,
+          providerClosureReference: input.providerClosure?.reference ?? null,
+          checkedAt: now.toISOString(),
+          responseHash: verified ? result?.responseHash : null,
+        }),
+      });
+    if (j.unpaidPayment && j.paymentCheck?.outcome === "UNPAID_TERMINAL") {
+      await finalizeReviewedShipmentCancellationTx(
+        tx,
+        row,
+        j.requestKey,
+        actor,
+        input.reason.trim()
+      );
+      j.state = "CANCELLED";
+      await tx
+        .update(shipmentStatusEvents)
+        .set({ metadata: { shipmentCancellationV1: j } })
+        .where(eq(shipmentStatusEvents.id, event.id));
+    }
+    return saveResult(tx, c, event, j);
   });
 }
