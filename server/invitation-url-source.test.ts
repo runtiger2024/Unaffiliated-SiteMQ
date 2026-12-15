@@ -69,6 +69,7 @@ function coinProfile(code: string, binding: any = null) {
  const mod=load("server/services/piggyCoins.ts",{
   "./piggyCoinsNewcomer":{},"drizzle-orm":orm,"node:crypto":{},"./piggyCoinsDailyBudget":{},"../db":{getDb:forbidden},"./adminPermissionMatrix":{},"./piggyCoinsFunding":{},"./piggyCoinsRules":{readPiggyCoinRulesTx:vi.fn(async()=>rules),ambassadorApplicationActive,coinIso:(v:any)=>new Date(v).toISOString()},"../_core/env":{ENV:{appUrl:"https://run-piggy.com/configured?discard=1#discard"}},"./piggyCoins/ranking":{}
   ,"./piggyCoinsAdminRead":{readCoinReferralSourcesTx:forbidden}
+  ,"./piggyCoinsAdminAdjust":{readCoinAdminAccountsTx:forbidden,readCoinAdminAccountTx:forbidden,adminAdjustPiggyCoinsTx:forbidden}
  });
  return {read:()=>mod.piggyCoinsQueryTx(tx,9,"referralProfile"),tx,forbidden};
 }

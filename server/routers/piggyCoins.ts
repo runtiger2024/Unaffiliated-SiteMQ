@@ -7,6 +7,7 @@ import {
   type PiggyCoinDb,
 } from "../services/piggyCoins";
 import { saveCoinRulesSchema } from "../services/piggyCoinsRules";
+import { adminCoinAccountsSchema, adminCoinAccountSchema, adminCoinAdjustSchema } from "../services/piggyCoinsAdminAdjust";
 const requestId = z
   .string()
   .min(8)
@@ -54,6 +55,9 @@ export function createPiggyCoinsRouter(database?: PiggyCoinDb) {
       database
     );
   return router({
+    adminAccounts: protectedProcedure.input(adminCoinAccountsSchema).query(({ ctx, input }) => query(ctx.user.id, "adminAccounts", input, true)),
+    adminAccount: protectedProcedure.input(adminCoinAccountSchema).query(({ ctx, input }) => query(ctx.user.id, "adminAccount", input, true)),
+    adminAdjust: protectedProcedure.input(adminCoinAdjustSchema).mutation(({ ctx, input }) => mutate(ctx.user.id, "adminAdjust", input, true)),
     adminReferralSources: protectedProcedure.input(z.object({ month, status: z.enum(["PENDING", "AWARDED", "EXPIRED"]).optional(), limit: z.number().int().min(1).max(100).optional() }).strict().optional()).query(({ ctx, input }) => query(ctx.user.id, "adminReferralSources", input ?? {}, true)),
     activityAllocations: protectedProcedure.query(({ctx})=>query(ctx.user.id,"activityAllocations")),
     adminDailySources: protectedProcedure.input(z.object({userId:z.number().int().positive()}).strict()).query(({ctx,input})=>query(ctx.user.id,"adminDailySources",input,true)),

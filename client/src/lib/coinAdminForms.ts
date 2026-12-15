@@ -159,6 +159,7 @@ export const coinKindLabel = (kind: string) =>
     REDEEM: "兌換扣幣",
     REFUND: "退回小豬幣",
     ADJUSTMENT: "帳務調整",
+    ADMIN_ADJUST: "帳務調整",
   })[kind] ?? "小豬幣收支";
 export const coinStatusLabel = (status: string) =>
   ({

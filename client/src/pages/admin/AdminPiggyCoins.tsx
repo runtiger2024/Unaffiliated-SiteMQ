@@ -20,9 +20,11 @@ import {
 } from "@/lib/adminPolicyControls";
 import { toast } from "sonner";
 import { CoinProgramAdmin } from "@/components/CoinProgramAdmin";
+import { CoinManualAdjustmentAdmin } from "@/components/CoinManualAdjustmentAdmin";
 import {
   CoinReadAdmin,
   CoinActivityAllocationAdmin,
+  useCoinAdminPullRefresh,
 } from "@/components/CoinOperationsAdmin";
 import {
   saveActivityDraft,
@@ -476,14 +478,22 @@ function AdminPiggyCoinsContent({
     allocate.isPending ||
     !!auth.error ||
     !current();
+  const pull = useCoinAdminPullRefresh(async () => {
+    const results = await Promise.allSettled([
+      rules.refetch(), shop.refetch(), tasks.refetch(),
+    ]);
+    if (results.some(result => result.status === "rejected" || result.value?.error))
+      throw Error("資料讀取未確認");
+  }, disabled || rules.isFetching || shop.isFetching || tasks.isFetching);
   return (
-    <div className="space-y-6 p-4 md:p-6 max-w-6xl mx-auto">
+    <div {...pull.handlers} className="space-y-6 p-4 md:p-6 max-w-6xl mx-auto">
       <header>
         <h1 className="text-2xl font-bold">小豬幣管理</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           10 幣折 NT$1，僅供折抵；不與既有積分或可提款餘額合併。
         </p>
       </header>
+      <CoinManualAdjustmentAdmin />
       <Card id="ambassador">
         <CardHeader><CardTitle>推廣大使申請設定</CardTitle></CardHeader>
         <CardContent className="space-y-3">
@@ -690,19 +700,6 @@ function AdminPiggyCoinsContent({
         />
       )}
       {shop.error && <p role="alert">兌換目錄讀取失敗，請重新讀取。</p>}
-      <Button
-        variant="outline"
-        disabled={
-          busy || rules.isFetching || shop.isFetching || tasks.isFetching
-        }
-        onClick={() => {
-          void rules.refetch();
-          void shop.refetch();
-          void tasks.refetch();
-        }}
-      >
-        重新讀取活動與兌換設定
-      </Button>
       <CoinReadAdmin />
       <Card>
         <CardHeader>

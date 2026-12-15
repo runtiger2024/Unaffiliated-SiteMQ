@@ -29,6 +29,7 @@ import {
 import { ENV } from "../_core/env";
 import { readCoinReferralSourcesTx } from "./piggyCoinsAdminRead";
 import { readAutomaticCoinRankingTx } from "./piggyCoins/ranking";
+import { readCoinAdminAccountsTx, readCoinAdminAccountTx, adminAdjustPiggyCoinsTx } from "./piggyCoinsAdminAdjust";
 export type PiggyCoinDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 async function dbRequired() {
   const db = await getDb();
@@ -56,6 +57,8 @@ export async function piggyCoinsQueryTx(
   name: string,
   input: any = {}
 ): Promise<any> {
+  if (name === "adminAccounts") return readCoinAdminAccountsTx(tx, actorId, input);
+  if (name === "adminAccount") return readCoinAdminAccountTx(tx, actorId, input);
   if (name === "adminReferralSources") return readCoinReferralSourcesTx(tx, actorId, input);
   if(name === "activityAllocations") return {items:(await tx.execute(sql`SELECT id,result->'snapshot' AS allocation FROM piggy_coin_receipts r WHERE actor_id=${actorId} AND operation='daily.reserve' AND result->>'purpose'='SOCIAL_ACTIVITY' AND NOT EXISTS(SELECT 1 FROM piggy_coin_submissions s WHERE s.details->>'dailyReservationId'=r.id::text) ORDER BY created_at DESC LIMIT 100`)).rows};
   if(name === "adminDailySources") {
@@ -155,10 +158,12 @@ export async function piggyCoinsQueryTx(
         id: r.id,
         deltaCoins: Number(r.delta_coins),
         balanceCoins: Number(r.balance_coins),
-        kind: r.kind,
+        kind: r.kind === "ADMIN_ADJUST" ? "ADJUSTMENT" : r.kind,
         businessKey: r.business_key,
         createdAt: coinIso(r.created_at),
-        metadata: r.metadata,
+        metadata: r.kind === "ADMIN_ADJUST"
+          ? { note: r.metadata?.note, balanceBeforeCoins: r.metadata?.balanceBeforeCoins }
+          : r.metadata,
       })),
     };
   }
@@ -316,6 +321,7 @@ export async function piggyCoinsMutationTx(
   name: string,
   input: any
 ): Promise<any> {
+  if (name === "adminAdjust") return adminAdjustPiggyCoinsTx(tx, actorId, input);
   if (name === "useItem" && typeof input.inventoryId === "string")
     input = { ...input, inventoryId: input.inventoryId.toLowerCase() };
   const { requestId, ...payload } = input;
