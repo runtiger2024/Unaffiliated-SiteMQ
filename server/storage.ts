@@ -1,6 +1,6 @@
 /**
  * File storage using Cloudinary v2.
- * Replaces the Manus S3 proxy with Cloudinary upload API.
+ * Uses the Cloudinary upload API.
  * Credentials priority: DB settings > ENV vars
  * DB keys: cloudinary_cloud_name, cloudinary_api_key, cloudinary_api_secret
  * ENV vars: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET

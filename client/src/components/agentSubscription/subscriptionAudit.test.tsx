@@ -1,4 +1,4 @@
-// Current 星星老闆 UI expectations; original byte-exact version and failure retained outside product source.
+// 星星老闆介面文案回歸測試；保留原有安全斷言。
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";

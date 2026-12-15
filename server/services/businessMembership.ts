@@ -63,6 +63,7 @@ export function createBusinessMembershipService(deps: MembershipDependencies) {
     await tx.execute(sql`INSERT INTO business_membership_receipts(actor_id,kind,operation_key,request_hash,dto) VALUES(${actor.id},${kind},${key},${hash(input)},${JSON.stringify(dto)}::jsonb)`);return dto;
   }
   async function spending(tx:Tx,ownerId:number,config:MembershipConfig,at:string):Promise<MembershipApplication['spending']|null> {
+    if(config.spendingBasis==='SINGLE_BASIC_FREIGHT_V2')return {amountCents:0,fromAt:at,throughAt:at,evidenceReference:'SINGLE_BASIC_FREIGHT_V2:NO_PREPURCHASE_SPENDING_REQUIREMENT'};
     if(config.spendingLookbackDays===null || config.spendingBasis!=='DELIVERED_SHIPMENT_PAID_TOTAL_V1')return null;
     const fromAt=new Date(Date.parse(at)-config.spendingLookbackDays*86400000).toISOString();
     // Explicit versioned basis selected by admin: delivered, completed original shipment,
@@ -83,11 +84,16 @@ export function createBusinessMembershipService(deps: MembershipDependencies) {
       const old=await previous(tx,actor,'CONFIG',input.operationKey,input);if(old)return old;
       const current=await catalog(tx);if(current.version!==input.expectedVersion)fail('MEMBERSHIP_CONFIG_CAS_CONFLICT','CONFLICT');
       if(input.config.revision===null && current.version>0)fail('MEMBERSHIP_REVISION_REQUIRED');
+      const effectiveAt=input.config.effectiveAt===undefined?current.config.effectiveAt:input.config.effectiveAt;
+      if(current.config.effectiveAt&&(!effectiveAt||Date.parse(effectiveAt)!==Date.parse(current.config.effectiveAt)))fail('MEMBERSHIP_EFFECTIVE_AT_IMMUTABLE');
+      if(input.config.enabled&&!effectiveAt)fail('MEMBERSHIP_EFFECTIVE_AT_REQUIRED');
+      if(!current.config.effectiveAt&&effectiveAt&&Date.parse(effectiveAt)<Date.parse(now()))fail('MEMBERSHIP_NO_RETROACTIVE_EFFECT');
+      const config:MembershipConfig={...input.config,...(effectiveAt===undefined?{}:{effectiveAt:current.config.effectiveAt??(effectiveAt?new Date(effectiveAt).toISOString():null)})};
       if(input.config.revision){const existed=await rows(tx,sql`SELECT revision FROM business_membership_versions WHERE revision=${input.config.revision}`);if(existed.length)fail('MEMBERSHIP_REVISION_IMMUTABLE','CONFLICT');}
       const version=current.version+1;
-      const changed=await rows(tx,sql`UPDATE business_membership_config SET version=${version},dto=${JSON.stringify(input.config)}::jsonb WHERE id=1 AND version=${current.version} RETURNING version`);if(changed.length!==1)fail('MEMBERSHIP_CONFIG_CAS_CONFLICT','CONFLICT');
-      if(input.config.revision)await tx.execute(sql`INSERT INTO business_membership_versions(revision,version,dto,actor_id) VALUES(${input.config.revision},${version},${JSON.stringify(input.config)}::jsonb,${actor.id})`);
-      return receipt(tx,actor,'CONFIG',input.operationKey,input,{version,config:input.config});
+      const changed=await rows(tx,sql`UPDATE business_membership_config SET version=${version},dto=${JSON.stringify(config)}::jsonb WHERE id=1 AND version=${current.version} RETURNING version`);if(changed.length!==1)fail('MEMBERSHIP_CONFIG_CAS_CONFLICT','CONFLICT');
+      if(input.config.revision)await tx.execute(sql`INSERT INTO business_membership_versions(revision,version,dto,actor_id) VALUES(${input.config.revision},${version},${JSON.stringify(config)}::jsonb,${actor.id})`);
+      return receipt(tx,actor,'CONFIG',input.operationKey,input,{version,config});
     });},
     mine:(actor:MembershipActor)=>transaction(actor,async tx=>{const c=await catalog(tx),at=now(),all=await applications(tx,actor.id);const active=all.find(a=>isActive(a,at));return {accountId:actor.id,application:active??all[0]??null,active:!!active,spending:await spending(tx,actor.id,c.config,at),serverNow:at} satisfies MembershipMine;}),
     apply:(actor:MembershipActor,raw:z.input<typeof applyMembershipSchema>)=>{const input=applyMembershipSchema.parse(raw);return transaction(actor,async tx=>{
@@ -95,8 +101,9 @@ export function createBusinessMembershipService(deps: MembershipDependencies) {
       const c=await catalog(tx);if(!c.config.enabled || c.config.revision!==input.configRevision)fail('MEMBERSHIP_PLAN_NOT_AVAILABLE');
       if(input.noticeVersion!==c.notice.version)fail('MEMBERSHIP_NOTICE_CHANGED_READ_AGAIN');
       if(c.config.annualFeeCents!>0 && !c.bank)fail('MEMBERSHIP_BANK_NOT_CONFIGURED');
-      const at=now(),all=await applications(tx,actor.id);if(all.some(a=>['AWAITING_PROOF','SUBMITTED'].includes(a.status)||a.status==='APPROVED'&&!!a.endsAt&&at<a.endsAt))fail('MEMBERSHIP_EXISTING_APPLICATION','CONFLICT');
-      const spend=await spending(tx,actor.id,c.config,at);if(!spend||spend.amountCents<c.config.spendingThresholdCents!)fail('MEMBERSHIP_SPENDING_NOT_ELIGIBLE');
+      const at=now();if(c.config.effectiveAt&&Date.parse(at)<Date.parse(c.config.effectiveAt))fail('MEMBERSHIP_PLAN_NOT_EFFECTIVE');
+      const all=await applications(tx,actor.id);if(all.some(a=>['AWAITING_PROOF','SUBMITTED'].includes(a.status)||a.status==='APPROVED'&&!!a.endsAt&&at<a.endsAt))fail('MEMBERSHIP_EXISTING_APPLICATION','CONFLICT');
+      const spend=await spending(tx,actor.id,c.config,at);if(!spend||c.config.spendingBasis!=='SINGLE_BASIC_FREIGHT_V2'&&spend.amountCents<c.config.spendingThresholdCents!)fail('MEMBERSHIP_SPENDING_NOT_ELIGIBLE');
       // Config revision is immutable; termsText stays in the existing application snapshot.
       // Client only supplies acknowledgement and versions, never trusted text or timestamps.
       const a:MembershipApplication={id:randomUUID(),accountId:actor.id,version:1,status:'AWAITING_PROOF',snapshot:c.config,

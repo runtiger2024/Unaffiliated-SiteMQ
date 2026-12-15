@@ -1,4 +1,4 @@
-// Dedicated current-name regression; legacy test file remains immutable.
+// 星星老闆名稱回歸測試；原有測試檔案保持唯讀。
 import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {describe,it,expect,vi} from 'vitest';
 import {SourceBalances,ContributionGroups,LeaderboardRows,WithdrawalSummary} from './RewardsPresentation';import {PurchaseSummary} from './Presentation';import {canReview,currentProof,reviewInput,moneyText,parseDecimal,OperationController,type SavedOperation} from './model';import {RewardOperationController,canApply,withdrawalInput,type RewardSavedOperation} from './rewardsModel';
 import {defaultAgentConfig,type AgentPurchase,type AgentAdminConfigDTO,type CurrentAgentProof} from '@shared/agentSubscription';import type * as D from '@shared/agentRewards';

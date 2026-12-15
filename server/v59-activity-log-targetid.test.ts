@@ -1,11 +1,11 @@
 /**
- * V59 - activity_logs.targetId 超長問題修復測試
+ * V59 - activity_logs.targetId 長度限制回歸測試
  *
  * 問題：批量操作（batchDelete/batchApprove/batchUpdateStatus）將所有 ID 用逗號串接後
  * 存入 targetId 欄位，當 ID 數量多時超過 varchar(64) 限制，導致 INSERT 失敗。
  *
- * 修復：
- * 1. Schema：targetId 欄位長度從 varchar(64) 擴大為 varchar(512)
+ * 長度與截斷保護要求：
+ * 1. Schema：targetId 欄位應支援 varchar(512)，避免原 varchar(64) 長度限制
  * 2. 後端：所有 ids.join(",") 加入 .slice(0, 500) 截斷保護
  */
 

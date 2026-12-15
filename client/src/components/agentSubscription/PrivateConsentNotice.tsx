@@ -17,7 +17,7 @@ export function PrivateConsentNotice({ policy, checked, onChange, disabled = fal
     <label htmlFor={`${id}-checkbox`} className="flex items-start gap-3">
       <input id={`${id}-checkbox`} type="checkbox" className="mt-1 h-5 w-5 shrink-0" checked={checked}
         disabled={disabled || policy?.state !== 'APPROVED'} onChange={event => onChange(event.target.checked)} />
-      <span>我已閱讀上述蒐集用途、保存期限與權利說明，同意提供本輪身分文件與本人銀行證明，交由獲授權人員人工核對。</span>
+      <span>我已閱讀上述蒐集用途、保存期限與權利說明，同意提供本次申請的身分文件與本人銀行證明，交由獲授權人員人工核對。</span>
     </label>
   </section>;
 }

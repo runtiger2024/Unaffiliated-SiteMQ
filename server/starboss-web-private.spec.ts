@@ -1,4 +1,4 @@
-// Batch01 current decorative contract; original safety assertions retained.
+// 私有文件介面裝飾契約測試；保留原有安全斷言。
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
@@ -108,8 +108,8 @@ describe('03 actual private verification pages SSR with synthetic hook transport
     expect(html).toContain('本人銀行證明');
     expect(html.match(/type="file"/g)).toHaveLength(3);
     expect(html).toContain('JPEG／PNG／PDF，至多5MB');
-    expect(html).toContain('等待人工審核');
-    expectDisabledButton(html, '送出本輪完整文件等待人工審核');
+    expect(html).toContain('提交完整文件送審');
+    expectDisabledButton(html, '提交完整文件送審');
     expectPrivateSSRLocked(html);
   });
 
@@ -125,14 +125,14 @@ describe('03 actual private verification pages SSR with synthetic hook transport
     };
     const html = renderToStaticMarkup(React.createElement(PrivateVerification));
     expect(html).toContain('data-brand-artwork="private"');
-    expect(html.match(/授權讀取當輪私有文件/g)).toHaveLength(2);
-    const readButtons = Array.from(html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)).filter(match => match[2].includes('授權讀取當輪私有文件'));
+    expect(html.match(/授權讀取本次申請的私有文件/g)).toHaveLength(2);
+    const readButtons = Array.from(html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)).filter(match => match[2].includes('授權讀取本次申請的私有文件'));
     for (const button of readButtons) expect(button[1]).toMatch(/\bdisabled=""/);
     for (const url of privateUrls) expect(html).not.toContain(url);
     expect(html).not.toContain('private.invalid');
     expect(html).not.toContain('・APPROVED');
     expect(html.match(/type="file"/g)).toHaveLength(3);
-    expectDisabledButton(html, '送出本輪完整文件等待人工審核');
+    expectDisabledButton(html, '提交完整文件送審');
     expectPrivateSSRLocked(html);
   });
 

@@ -1,4 +1,4 @@
-// Current 星星老闆 UI expectations; original byte-exact version and failure retained outside product source.
+// 星星老闆介面文案回歸測試；保留原有安全斷言。
 import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {describe,it,expect,vi} from 'vitest';
 import {SourceBalances,ContributionGroups,LeaderboardRows,WithdrawalSummary} from './RewardsPresentation';import {PurchaseSummary} from './Presentation';import {canReview,currentProof,reviewInput,moneyText,parseDecimal,OperationController,type SavedOperation} from './model';import {RewardOperationController,canApply,withdrawalInput,type RewardSavedOperation} from './rewardsModel';
 import {defaultAgentConfig,type AgentPurchase,type AgentAdminConfigDTO,type CurrentAgentProof} from '@shared/agentSubscription';import type * as D from '@shared/agentRewards';

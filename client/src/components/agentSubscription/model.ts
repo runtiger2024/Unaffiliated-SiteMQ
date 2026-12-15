@@ -82,7 +82,7 @@ export function canReview(p: AgentPurchase, dto: AgentAdminConfigDTO | null | un
 export function reviewInput(p: AgentPurchase, dto: AgentAdminConfigDTO, role: string, decision: "APPROVE" | "REJECT",
   form: { received: string; bankReference: string; reason: string; proofChecked: boolean; bankChecked: boolean }, operationKey: string, proof?: CurrentAgentProof | null): AgentReviewInput {
   const points = p.payment?.method === "POINTS";
-  if (!canReview(p, dto, role, proof) || !form.proofChecked) throw new Error("請先讀取並核對本輪申請事件或真憑證；尚未開放或沒有管理權限時不能審核。");
+  if (!canReview(p, dto, role, proof) || !form.proofChecked) throw new Error("請先讀取並核對本次申請事件或原付款憑證；尚未開放或沒有管理權限時不能審核。");
   const received = parseDecimal(form.received);
   if (!points && decision === "APPROVE" && (!form.bankChecked || received !== p.snapshot.moneyCents)) throw new Error("核准前請獨立確認銀行全額入帳，金額必須等於此訂單應收金額。");
   return reviewAgentPurchaseInput.parse({ operationKey, purchaseId: p.id, expectedRevision: p.revision, expectedProofEventId: p.proofEventId,
@@ -167,7 +167,7 @@ export function errorMessage(error: unknown): string {
   const code = typeof error === "object" && error !== null && "data" in error ? (error as { data?: { code?: string } }).data?.code : undefined;
   const map: Record<string, string> = { FORBIDDEN: "此帳號沒有操作權限，沒有完成變更。", UNAUTHORIZED: "請先登入，沒有完成變更。",
     CONFLICT: "價格、版本或憑證狀態已更新，請重新讀取後確認。", PRECONDITION_FAILED: "這項功能尚未開放或資料尚未準備完成，沒有完成變更。",
-    NOT_FOUND: "找不到此筆資料或尚未整合訂閱接口，沒有完成變更。", BAD_REQUEST: "資料不完整，請核對價格、條款及憑證。" };
+    NOT_FOUND: "找不到此筆資料或訂閱服務尚未準備完成，沒有完成變更。", BAD_REQUEST: "資料不完整，請核對價格、條款及憑證。" };
   return code && map[code] ? map[code] : error instanceof Error && /[\u3400-\u9fff]/.test(error.message) ? error.message : "資料待確認，請稍後再讀取，不會將此次結果視為成功。";
 }
 const definitiveCodes = new Set(["FORBIDDEN", "UNAUTHORIZED", "CONFLICT", "PRECONDITION_FAILED", "NOT_FOUND", "BAD_REQUEST"]);

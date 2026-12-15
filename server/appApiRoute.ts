@@ -114,7 +114,7 @@ appApiRouter.post("/api/auth/native/login", async (req, res) => {
   try {
     const caller = publicRouter.createCaller({ user: null, req, res });
     return ok(res, await caller.memberPasswordLogin(req.body));
-  } catch (error) { return callerError(res, error, "登入結果暂時無法確認，請勿重複送出"); }
+  } catch (error) { return callerError(res, error, "登入結果暫時無法確認，請勿重複送出"); }
 });
 
 appApiRouter.use("/api/v1", async (req, res, next) => {

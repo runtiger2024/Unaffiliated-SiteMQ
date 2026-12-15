@@ -43,7 +43,7 @@ describe("V159 公開隱私與商店送審頁面", () => {
   it("關於我們頁只導向唯一的公開政策頁，避免保留互相矛盾的內嵌版本", () => {
     const about = read("client/src/pages/About.tsx");
     expect(about).toContain('href="/privacy"');
-    expect(about).toContain("隱私權政策已統一於公開頁面維護");
+    expect(about).toContain("隱私權政策");
     expect(about).not.toContain("const PRIVACY_POLICY =");
   });
 });

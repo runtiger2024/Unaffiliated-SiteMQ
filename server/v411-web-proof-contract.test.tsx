@@ -287,7 +287,7 @@ async function ackAndSubmit(reject=false){
   const box=nodes().find((n:any)=>n.type==='input'&&n.props.type==='checkbox'&&typeof n.props.onChange==='function');
   expect(box).toBeTruthy();box.props.onChange({target:{checked:true}});host.flush();
   if(reject){nodes().find((n:any)=>n.props['aria-label']==='付款憑證退回原因').props.onChange({target:{value:'合成測試憑證資料不符'}});host.flush();}
-  const submit=btn(reject?'確認退回憑證':'確認本輪核款'); click(submit);submit.props.onClick();await flush();
+  const submit=btn(reject?'確認退回憑證':'確認這筆核款'); click(submit);submit.props.onClick();await flush();
 }
 function seedSecond(){
  memory.rows.shipments.push({...structuredClone(memory.rows.shipments[0]),id:2,shipmentNo:'SYNTHETIC-SECOND'});
@@ -334,7 +334,7 @@ describe('V411 web-proof true React reconciler + actual tRPC router/service (off
  it('list approval opens latest proof before manual confirmation and sends full DTO exactly once',async()=>{
    await mount();expect(reads()).toHaveLength(0);click(title('審核通過'));await flush();
    expect(reads().length).toBeGreaterThan(0);expect(writes()).toHaveLength(0);expect(nodes().find((n:any)=>n.type==='img'&&n.props.alt==='目前付款憑證').props.src).toBe(proof);
-   expect(btn('確認本輪核款').props.disabled).toBe(true);await ackAndSubmit();
+   expect(btn('確認這筆核款').props.disabled).toBe(true);await ackAndSubmit();
    expect(writes()).toHaveLength(1);expect(Object.keys(writes()[0].input).sort()).toEqual(['expectedRevision','id','proofReview','status']);
    expect(writes()[0].input).toMatchObject({id:1,status:'PENDING',expectedRevision:2,proofReview:{expectedRevision:2,expectedProofEventId:1}});
    expect(memory.rows.payments[0].status).toBe('paid');expect(memory.rows.payment_proof_events.map(e=>e.eventType)).toEqual(['SUBMITTED','APPROVED']);expect(reads().length).toBeGreaterThan(1);
@@ -359,7 +359,7 @@ describe('V411 web-proof true React reconciler + actual tRPC router/service (off
    seedSecond();await mount();click(btn('批量操作'));click(btn('全選本頁 (2)'));click(btn('逐張核對 (2)'));await flush();
    expect(reads().map(c=>c.input.id)).toEqual([1]);expect(writes()).toHaveLength(0);expect(text()).toContain('不代表批量審核成功');
    click(btn('審核通過'));await ackAndSubmit();expect(writes()).toHaveLength(1);click(btn('下一張（不會自動核款）'));await flush();
-   expect(reads().at(-1)?.input.id).toBe(2);expect(writes()).toHaveLength(1);expect(btn('確認本輪核款')).toBeUndefined();click(btn('審核通過'));await ackAndSubmit();
+   expect(reads().at(-1)?.input.id).toBe(2);expect(writes()).toHaveLength(1);expect(btn('確認這筆核款')).toBeUndefined();click(btn('審核通過'));await ackAndSubmit();
    expect(writes()).toHaveLength(2);expect(proofOf(writes()[1].input).expectedProofEventId).toBe(2);expect(memory.rows.shipments.map(r=>r.status)).toEqual(['PENDING','PENDING']);expect(ui.calls.map(c=>c.path)).not.toContain('admin.shipments.batchApprove');expect(ui.toasts.success).not.toHaveBeenCalled();
  });
  it('batch missing proof or failed latest read stays disabled without writes',async()=>{
@@ -382,7 +382,7 @@ describe('V411 web-proof true React reconciler + actual tRPC router/service (off
  it('stale server version rejects/rolls back, no retry; new explicit latest review only',async()=>{
    await mount();click(title('審核通過'));await flush();memory.rows.shipments[0].revision=3;const before=structuredClone(memory.rows);await ackAndSubmit();
    expect(memory.rows).toEqual(before);expect(writes()).toHaveLength(1);expect(btn('審核通過').props.disabled).toBe(true);expect(text()).toContain('資料已更新');
-   ui.failRead=true;click(btn('重新核對本輪'));await flush();expect(btn('審核通過').props.disabled).toBe(true);ui.failRead=false;click(btn('重新核對本輪'));await flush();
+   ui.failRead=true;click(btn('重新核對憑證'));await flush();expect(btn('審核通過').props.disabled).toBe(true);ui.failRead=false;click(btn('重新核對憑證'));await flush();
    expect(writes()).toHaveLength(1);click(btn('審核通過'));await ackAndSubmit();expect(writes()).toHaveLength(2);expect(writes()[1].input.expectedRevision).toBe(3);expect(memory.rows.shipments[0].status).toBe('PENDING');
  });
  it('changed proof event conflicts with rollback rather than mock always success',async()=>{
@@ -414,7 +414,7 @@ describe('V411 web-proof true React reconciler + actual tRPC router/service (off
    nodes().find((n:any)=>n.type==='input'&&n.props.type==='checkbox'&&n.props.onChange).props.onChange({target:{checked:true}});host.flush();
    memory.rows.shipments[0].revision=3;memory.rows.payment_proof_events.push({...structuredClone(memory.rows.payment_proof_events[0]),id:6,operationKey:'synthetic_refreshed_round'});
    click(btn('更新目前憑證（只讀）'));await flush();expect(writes()).toHaveLength(0);
-   expect(btn('確認本輪核款').props.disabled).toBe(true);await ackAndSubmit();expect(writes()[0].input).toMatchObject({expectedRevision:3,proofReview:{expectedProofEventId:6}});
+   expect(btn('確認這筆核款').props.disabled).toBe(true);await ackAndSubmit();expect(writes()[0].input).toMatchObject({expectedRevision:3,proofReview:{expectedProofEventId:6}});
  });
  it('legacy current proof reads null event identity and sends existing canonical DTO, never fabricates proof client-side',async()=>{
    memory.rows.payment_proof_events=[];await mount();click(title('審核通過'));await flush();await ackAndSubmit();

@@ -1,0 +1,24 @@
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, it, vi } from 'vitest';
+vi.mock('wouter', () => ({ useLocation: () => ['/quote'] }));
+vi.mock('@/lib/adminWebShell', () => ({ isAdminPresentation: () => false }));
+import LineFloatingButton from '../src/components/LineFloatingButton';
+import { floatingLinePositionStore, WEB_LINE_STORAGE_KEY } from '../src/lib/floatingLinePositionStore';
+const flush = async () => { await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }); };
+it('實際浮鈕 mount 保原 SVG 與 64px 外觀，設備記收合且旋轉位置 clamp', async () => {
+  localStorage.clear(); const container = document.createElement('div'); document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => { root.render(<LineFloatingButton />); }); await flush();
+  const anchor = container.querySelector('a')!; expect(anchor.getAttribute('href')).toBe('https://lin.ee/Z7Tv87f'); expect(anchor.className).toContain('w-16 h-16'); expect(container.querySelector('svg')).toBeTruthy();
+  await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="收合 LINE 浮鈕"]')!.click()); await flush(); await floatingLinePositionStore.flush();
+  expect(container.querySelector('a')).toBeNull(); expect(container.querySelector('button[aria-label="展開 LINE 浮鈕"]')).toBeTruthy();
+  const raw = JSON.parse(localStorage.getItem(WEB_LINE_STORAGE_KEY)!); expect(raw.collapsed).toBe(true); expect(Object.keys(raw).sort()).toEqual(['collapsed', 'schema', 'side', 'xRatio', 'yRatio']);
+  Object.defineProperty(window, 'innerWidth', { value: 320, configurable: true }); Object.defineProperty(window, 'innerHeight', { value: 300, configurable: true });
+  await act(async () => { window.dispatchEvent(new window.Event('orientationchange')); }); await flush();
+  const handle = container.querySelector<HTMLButtonElement>('button[aria-label="展開 LINE 浮鈕"]')!;
+  expect(Number.parseFloat(handle.style.left)).toBeLessThanOrEqual(256); expect(Number.parseFloat(handle.style.top)).toBeLessThanOrEqual(148);
+  await act(async () => handle.click()); await flush(); expect(container.querySelector('a')).toBeTruthy(); await floatingLinePositionStore.flush(); expect(JSON.parse(localStorage.getItem(WEB_LINE_STORAGE_KEY)!).collapsed).toBe(false);
+  await act(async () => root.unmount()); const second = createRoot(container); await act(async () => second.render(<LineFloatingButton />)); await flush(); expect(container.querySelector('a')).toBeTruthy();
+  await act(async () => second.unmount()); container.remove();
+});

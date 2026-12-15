@@ -118,7 +118,7 @@ export const menuItems = [
   { icon: Link2, label: "商品連結一覽", path: "/admin/product-links", perm: "packages" },
 ];
 
-// Candidate navigation archive only. Historical routes and records are retained.
+// 僅封存導覽入口；歷史路徑與紀錄仍保留。
 const archivedAdminPaths = new Set(["/admin/agent-subscriptions", "/admin/agent-rewards", "/admin/private-verification", "/admin/invite-campaigns", "/admin/furniture", "/admin/notes", "/admin/referrals"]);
 const strictAdminPaths = new Set(["/admin/payment-refund-completion", "/admin/transport-protection-operations", "/admin/agent-subscriptions", "/admin/agent-rewards", "/admin/private-verification", "/admin/invite-campaigns", "/admin/transport-protection", "/admin/transport-protection-candidate"]);
 

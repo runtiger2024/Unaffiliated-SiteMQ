@@ -1,4 +1,4 @@
-export type MatrixCell = '未授予'|'具入口資格／仍須條件核驗'|'本輪未開放'|'尚未核實';
+export type MatrixCell = '未授予'|'具入口資格／仍須條件核驗'|'目前未開放'|'尚未核實';
 export const permissionMatrixActions = [
  {id:'find',label:'查件',any:['warehouse_find','warehouse_scan','packages'],legacy:true,extraConditions:'查件不代表入庫或歸戶',availability:'existing'},
  {id:'scan',label:'一般入庫',any:['warehouse_scan','packages'],legacy:true,extraConditions:'同倉、狀態、來源、鎖內重查；商城另有履約授權',availability:'existing'},
@@ -11,9 +11,9 @@ export const permissionMatrixActions = [
  {id:'invoice',label:'商城開票',any:['invoices'],legacy:false,extraConditions:'invoices／super_admin 獨立 grant；票面與核款再驗',availability:'existing'},
  {id:'mall_fulfillment',label:'商城履約',any:['mall_orders'],legacy:false,extraConditions:'另外須階段 warehouse_scan／shipments、warehouse_scope、啟用帳號與持久化授權',availability:'existing'},
  {id:'cost',label:'私有成本',any:['mall_costs'],legacy:false,extraConditions:'不繼承一般 admin 通行；不回成本值',availability:'existing'},
- {id:'disabled',label:'退款、錢包／點數／優惠券／刷卡／虛擬帳號',any:[],legacy:false,extraConditions:'本輪不開放',availability:'closed'},
+ {id:'disabled',label:'退款、錢包／點數／優惠券／刷卡／虛擬帳號',any:[],legacy:false,extraConditions:'目前未開放',availability:'closed'},
 ] as const;
 export function matrixCell(grants:readonly string[],enabled:boolean,action:typeof permissionMatrixActions[number],legacy=false):MatrixCell {
- if(action.availability==='closed')return '本輪未開放';
+ if(action.availability==='closed')return '目前未開放';
  return enabled&&(grants.includes('super_admin')||(action.legacy&&legacy)||action.any.some(p=>grants.includes(p)))?'具入口資格／仍須條件核驗':'未授予';
 }

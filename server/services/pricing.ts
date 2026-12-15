@@ -313,17 +313,19 @@ export function applyMembershipFreightPricing(input: {
   const effectiveDiscountBps=Math.max(pricing.ordinaryDiscountBps,pricing.benefit.discountBps);
   const roundedDiscount=(bps:number)=>Number((BigInt(input.eligibleMainCents)*BigInt(bps)+5000n)/10000n);
   const rule=readIntegerCheckoutRule(pricing.integerCheckoutRule);
-  const qualifiedDiscountBps=rule&&input.eligibleMainCents<500000?pricing.ordinaryDiscountBps:effectiveDiscountBps;
+  const minimumEligibleMainCents=pricing.benefit.minimumEligibleMainCents??(rule?500000:0);
+  if(!Number.isSafeInteger(minimumEligibleMainCents)||minimumEligibleMainCents<0)throw new Error('MEMBERSHIP_FROZEN_THRESHOLD_INVALID');
+  const qualifiedDiscountBps=input.eligibleMainCents<minimumEligibleMainCents?pricing.ordinaryDiscountBps:effectiveDiscountBps;
   const ordinaryMainDiscountCents=roundedDiscount(pricing.ordinaryDiscountBps);
   // Preserve the original ordinary-tier entitlement. Only the additional BETTER
   // membership reduction is rounded down to a whole TWD on newly stamped quotes.
-  const candidate=rule?floorWholeTwdDiscountCents(input.eligibleMainCents,qualifiedDiscountBps):roundedDiscount(effectiveDiscountBps);
+  const candidate=rule?floorWholeTwdDiscountCents(input.eligibleMainCents,qualifiedDiscountBps):roundedDiscount(qualifiedDiscountBps);
   const additional=rule?Math.max(0,Math.floor((candidate-ordinaryMainDiscountCents)/100)*100):candidate-ordinaryMainDiscountCents;
   const effectiveMainDiscountCents=ordinaryMainDiscountCents+additional;
   const additionalDiscountCents=effectiveMainDiscountCents-ordinaryMainDiscountCents;
   const payableShippingCents=input.legacyDiscountedShippingCents-additionalDiscountCents;
   if(payableShippingCents<0)throw new Error('MEMBERSHIP_MAIN_SPLIT_INVALID');
-  return {version:1 as const,unit:'TWD_CENTS' as const,eligibleMainCents:input.eligibleMainCents,ordinaryDiscountBps:pricing.ordinaryDiscountBps,effectiveDiscountBps:qualifiedDiscountBps,ordinaryMainDiscountCents,effectiveMainDiscountCents,additionalDiscountCents,payableShippingCents,benefit:pricing.benefit,...(rule?{integerCheckoutRule:rule,minimumEligibleMainCents:500000}:{})};
+  return {version:1 as const,unit:'TWD_CENTS' as const,eligibleMainCents:input.eligibleMainCents,ordinaryDiscountBps:pricing.ordinaryDiscountBps,effectiveDiscountBps:qualifiedDiscountBps,ordinaryMainDiscountCents,effectiveMainDiscountCents,additionalDiscountCents,payableShippingCents,benefit:pricing.benefit,...(rule?{integerCheckoutRule:rule,minimumEligibleMainCents}:{})};
 }
 /** Exact conversion for original server-computed monetary values, not client inputs. */
 export function membershipPricingCents(value:number):number {

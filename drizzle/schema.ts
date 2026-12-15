@@ -28,7 +28,7 @@ import type { MallItemProgressStatus, ShipmentCompletionActorRole } from "../sha
 import type { MallInvoiceIntentPayload, MallInvoiceIntentState } from "../shared/mallV397Invoice";
 import type { WarehouseSnapshot } from "../shared/warehouse";
 
-// 大改版候選擴充；正式 DDL 需另行授權及結構驗收。
+// 匯出會員資格、付款憑證、商城折抵與小豬幣資料結構。
 export * from "./extensions/membership";
 export * from "./extensions/proofTracking";
 export * from "./extensions/mall-deductions";

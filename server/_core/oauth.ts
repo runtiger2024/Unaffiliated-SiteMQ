@@ -1,6 +1,6 @@
 /**
  * OAuth routes placeholder.
- * Manus OAuth has been removed. Authentication is handled by:
+ * Authentication is handled by:
  *  - LINE OAuth: /api/line/callback (server/lineCallback.ts)
  *  - Google / Apple native identity verification: server/services/*AppAuth.ts
  */

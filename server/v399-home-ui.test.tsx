@@ -93,7 +93,7 @@ describe("V399 H 網站首頁真TSX離線互動", () => {
     const h = fixture({ guest: true }); h.rate({ categories: h.config.rates.categories, categoryOrder: ["sea", "general"], seaRules: h.config.rates.seaExpress, minimumCharge: 375, constants: h.config.rates.constants }); expect(h.text()).not.toContain("QA海快"); await h.press("查看分類費率");
     for (const value of ["NT$ 55/kg", "8,500", "25 kg", "NT$ 80", "NT$ 375", "查看完整規則", "NT$130/材", "等於 12kg 不加收", "9000", "實報實銷", "非必收"]) expect(h.text()).toContain(value);
     expect(h.text()).toMatch(/實重低於 12 {1,2}kg 加 NT\$ 80；海快整筆低消 NT\$ 375。/);
-    // 2026-11-21 14:48: returned description is visible again for every category.
+    // 各分類均顯示服務回傳的說明。
     expect(h.text()).toContain(`可運內容：${h.config.rates.categories.sea.description}`); expect(h.text()).toContain('材積欄位NT$999/材'); expect(h.text()).toContain('海快以材積重／實重 kg 計費'); expect(h.text()).not.toContain("0.5"); expect(h.nodes().filter(value => value?.type === "details").length).toBeGreaterThan(0);
   });
   it("enabled false 海快分類無可用價格，0值正常顯示且不硬寫家具公式", async () => {

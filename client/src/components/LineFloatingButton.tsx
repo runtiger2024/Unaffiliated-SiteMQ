@@ -1,6 +1,11 @@
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { clampFloatingLinePosition, floatingLinePosition } from "@/lib/floatingLinePosition";
+import { floatingLinePositionStore } from '@/lib/floatingLinePositionStore';
+import { findLineModalHost, lineModalFixedOrigin } from '@/lib/floatingLineModalHost';
+import { subscribeWebSession } from '@/lib/v402W0/session';
+import { Button } from '@/components/ui/button';
 import { isAdminPresentation } from "@/lib/adminWebShell";
 
 const LINE_OFFICIAL_URL = "https://lin.ee/Z7Tv87f";
@@ -18,9 +23,15 @@ export default function LineFloatingButton() {
   const isQuotePage = location.split("?")[0] === "/quote";
   const isManagement = isAdminPresentation(location, typeof navigator === "undefined" ? "" : navigator.userAgent);
 
+  const device = useSyncExternalStore(floatingLinePositionStore.subscribe, floatingLinePositionStore.getSnapshot, floatingLinePositionStore.getSnapshot);
+  const pointRef = useRef<{ x: number; y: number } | null>(null);
   const btnRef = useRef<HTMLAnchorElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
   const dragging = useRef(false);
+  const pointerId = useRef<number | null>(null);
+  const [dragActive, setDragActive] = useState(false);
+  const [mount, setMount] = useState<{ host: HTMLElement; x: number; y: number } | null>(null);
+  const hostRef = useRef<HTMLElement | null>(null);
   const startOffset = useRef({ x: 0, y: 0 });
   const moved = useRef(false);
 
@@ -28,19 +39,72 @@ export default function LineFloatingButton() {
     return clampFloatingLinePosition(x, y, window.innerWidth, window.innerHeight, isQuotePage);
   }, [isQuotePage]);
 
-  useEffect(() => {
-    const reposition = () => {
-      const bounds = floatingLinePosition(window.innerWidth, window.innerHeight, isQuotePage);
-      setPos(current => current ? clamp(current.x, current.y) : { x: bounds.initialX, y: bounds.initialY });
-    };
-    reposition();
-    window.addEventListener("resize", reposition);
-    return () => window.removeEventListener("resize", reposition);
+  const cancelDrag = useCallback(() => {
+    const id = pointerId.current;
+    dragging.current = false; pointerId.current = null; moved.current = true;
+    if (id !== null && btnRef.current?.hasPointerCapture(id)) btnRef.current.releasePointerCapture(id);
+    setDragActive(false);
+  }, []);
+
+  const reposition = useCallback(() => {
+    if (dragging.current) return;
+    const bounds = floatingLinePosition(window.innerWidth, window.innerHeight, isQuotePage);
+    const snapshot = floatingLinePositionStore.getSnapshot(), saved = snapshot.dock;
+    const next = snapshot.hasStoredDock ? clamp((saved.xRatio ?? (saved.edge === 'left' ? 0 : 1)) * bounds.maxX, saved.ratio * bounds.maxY) : { x: bounds.initialX, y: bounds.initialY };
+    pointRef.current = next; setPos(next);
   }, [clamp, isQuotePage]);
 
+  useEffect(() => {
+    void floatingLinePositionStore.hydrate();
+    reposition();
+  }, [reposition, device.dock, device.hasStoredDock]);
+
+  useEffect(() => {
+    cancelDrag(); reposition();
+    if (isManagement) { hostRef.current = null; setMount(null); return; }
+    let frame: number | null = null;
+    let disposed = false;
+    const hasHostMotion = (host: HTMLElement) => {
+      for (let node: HTMLElement | null = host; node; node = node.parentElement) {
+        if (node.getAnimations?.().some(animation => animation.pending || animation.playState === 'running')) return true;
+      }
+      return false;
+    };
+    const nextFrame = () => {
+      if (!disposed && frame === null) frame = window.requestAnimationFrame(() => { frame = null; detect(); });
+    };
+    const detect = () => {
+      if (disposed) return;
+      const host = findLineModalHost(document) ?? document.body;
+      if (hostRef.current !== host) { cancelDrag(); hostRef.current = host; }
+      const origin = lineModalFixedOrigin(host);
+      setMount(previous => previous?.host === host && previous.x === origin.x && previous.y === origin.y ? previous : { host, ...origin });
+      // CSS motion changes computed geometry without mutating style/class attributes.
+      // Follow only the active host/ancestors, then stop after its final frame.
+      if (hasHostMotion(host)) nextFrame();
+    };
+    const motionEvents = ['animationstart', 'animationend', 'animationcancel', 'transitionrun', 'transitionend', 'transitioncancel'] as const;
+    const onMotion = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || (!target.contains(hostRef.current) && !target.matches('dialog, [role="dialog"], [role="alertdialog"], [data-slot="sheet-content"], [data-slot="drawer-content"]'))) return;
+      detect(); nextFrame(); // End/cancel may remove the containing block on the next style update.
+    };
+    const reflow = () => { cancelDrag(); reposition(); detect(); };
+    detect();
+    const observer = new MutationObserver(detect);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'role', 'data-state', 'data-slot', 'aria-hidden', 'hidden', 'inert', 'style', 'class'] });
+    motionEvents.forEach(name => document.addEventListener(name, onMotion, true));
+    window.addEventListener('resize', reflow);
+    window.addEventListener('orientationchange', reflow);
+    const unsubscribe = subscribeWebSession(reflow);
+    return () => { disposed = true; observer.disconnect(); if (frame !== null) window.cancelAnimationFrame(frame); motionEvents.forEach(name => document.removeEventListener(name, onMotion, true)); window.removeEventListener('resize', reflow); window.removeEventListener('orientationchange', reflow); unsubscribe(); cancelDrag(); };
+  }, [cancelDrag, reposition, location, isManagement]);
+
   const onPointerDown = useCallback((e: React.PointerEvent) => {
-    if (!btnRef.current || !pos) return;
+    if (!btnRef.current || !pos || dragging.current || e.button !== 0) return;
     dragging.current = true;
+    pointerId.current = e.pointerId;
+    setDragActive(true);
     moved.current = false;
     startOffset.current = {
       x: e.clientX - pos.x,
@@ -51,23 +115,37 @@ export default function LineFloatingButton() {
   }, [pos]);
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragging.current) return;
+    if (!dragging.current || pointerId.current !== e.pointerId) return;
     moved.current = true;
     const newX = e.clientX - startOffset.current.x;
     const newY = e.clientY - startOffset.current.y;
-    setPos(clamp(newX, newY));
+    const next = clamp(newX, newY); pointRef.current = next; setPos(next);
     e.preventDefault();
   }, [clamp]);
 
   const onPointerUp = useCallback((e: React.PointerEvent) => {
-    dragging.current = false;
+    if (!dragging.current || pointerId.current !== e.pointerId) return;
+    dragging.current = false; pointerId.current = null; setDragActive(false);
     if (btnRef.current?.hasPointerCapture(e.pointerId)) btnRef.current.releasePointerCapture(e.pointerId);
+    const current = pointRef.current;
+    if (moved.current && current) {
+      const bounds = floatingLinePosition(window.innerWidth, window.innerHeight, isQuotePage);
+      floatingLinePositionStore.setDock({ edge: current.x < bounds.maxX / 2 ? 'left' : 'right', ratio: bounds.maxY ? current.y / bounds.maxY : 0, xRatio: bounds.maxX ? current.x / bounds.maxX : 0, hidden: false });
+    }
     // Exactly one native anchor activation; keyboard and modifier behavior remain intact.
-  }, [lineUrl]);
+    reposition();
+  }, [isQuotePage, reposition]);
 
-  if (!pos || isManagement) return null;
+  if (!pos || !mount || isManagement) return null;
 
-  return (
+  const setCollapsed = (hidden: boolean) => {
+    const bounds = floatingLinePosition(window.innerWidth, window.innerHeight, isQuotePage);
+    floatingLinePositionStore.setDock({ edge: pos.x < bounds.maxX / 2 ? 'left' : 'right', ratio: bounds.maxY ? pos.y / bounds.maxY : 0, xRatio: bounds.maxX ? pos.x / bounds.maxX : 0, hidden });
+  };
+  if (device.dock.hidden && !dragActive) return createPortal(<Button variant="outline" aria-label="展開 LINE 浮鈕" onClick={() => setCollapsed(false)} style={{ position: 'fixed', left: pos.x - mount.x, top: pos.y - mount.y, zIndex: 9999, minWidth: 44, minHeight: 44 }}>LINE</Button>, mount.host);
+  return createPortal(
+    <>
+    <Button variant="outline" aria-label="收合 LINE 浮鈕" onClick={() => setCollapsed(true)} style={{ position: 'fixed', left: pos.x - mount.x, top: Math.max(0, pos.y - 44) - mount.y, zIndex: 9999, minWidth: 44, minHeight: 44 }}>收合</Button>
     <a
       ref={btnRef}
       href={lineUrl}
@@ -77,16 +155,16 @@ export default function LineFloatingButton() {
       aria-label="LINE 官方帳號"
       onClick={(e) => {
         // Prevent default click if dragged
-        if (moved.current) e.preventDefault();
+        if (moved.current && e.detail !== 0) e.preventDefault();
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={() => { dragging.current = false; moved.current = true; }}
+      onPointerCancel={cancelDrag}
       style={{
         position: "fixed",
-        left: pos.x,
-        top: pos.y,
+        left: pos.x - mount.x,
+        top: pos.y - mount.y,
         zIndex: 9999,
         touchAction: "none",
         cursor: dragging.current ? "grabbing" : "grab",
@@ -114,5 +192,6 @@ export default function LineFloatingButton() {
         />
       </svg>
     </a>
+    </>, mount.host
   );
 }

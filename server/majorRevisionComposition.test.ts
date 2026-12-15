@@ -4,7 +4,7 @@ import { appRouter } from './routers';
 import * as schema from '../drizzle/schema';
 
 /** Composition checks are not a replacement for authenticated HTTP/PG acceptance. */
-describe('大改版主層組合', () => {
+describe('業務模組主層組合', () => {
  it('registers actual new domain procedures on the application router', () => {
   const names = Object.keys(appRouter._def.procedures);
   for (const name of ['piggyCoins.summary','piggyCoins.rules','piggyCoins.activities','piggyCoins.task','piggyCoins.ledger','piggyCoins.referralProfile','piggyCoins.bind','piggyCoins.adminSaveRules','businessMembership.publicConfig','businessMembership.myStatus','businessMembership.createApplication','proofTracking.pending','proofTracking.receipt','proofTracking.mark','mall.deductionQuote','mall.deductionConfirm','mall.deductionReceipt']) expect(names, name).toContain(name);

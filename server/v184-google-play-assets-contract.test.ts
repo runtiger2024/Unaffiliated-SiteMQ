@@ -32,14 +32,14 @@ describe("V184 Google Play 商店素材契約", () => {
     expect(draft).toContain("https://run-piggy.com/account-deletion");
   });
 
-  it("提供尺寸正確的 Play 圖示與 Feature Graphic 候選檔", () => {
+  it("提供尺寸正確的 Play 圖示與 Feature Graphic 檔案", () => {
     expect(existsSync(icon)).toBe(true);
     expect(existsSync(featureGraphic)).toBe(true);
     expect(pngDimensions(icon)).toEqual({ width: 512, height: 512 });
     expect(pngDimensions(featureGraphic)).toEqual({ width: 1024, height: 500 });
   });
 
-  it("提供五張不含個資的 9:16 客戶端畫面截圖候選檔", () => {
+  it("提供五張不含個資的 9:16 客戶端畫面截圖檔案", () => {
     expect(screenshots).toHaveLength(5);
     for (const screenshot of screenshots) {
       expect(existsSync(screenshot)).toBe(true);

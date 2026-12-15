@@ -1,7 +1,7 @@
 /**
  * V61 - 計費類別同步至分箱 type 測試
  *
- * 驗證修復：
+ * 計費類別同步要求：
  * 1. reviewClaim approve 時，所有分箱 type 應同步更新為 billingCategory
  * 2. admin/packages update 若包含 billingCategory，應同步更新分箱 type
  * 3. BoxManagement emptyBoxForm.type 應繼承包裹的 billingCategory

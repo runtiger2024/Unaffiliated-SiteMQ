@@ -12,6 +12,7 @@ import { Crown, Loader2, Plus, Edit, Trash2, Star, Shield, Zap, Gift } from "luc
 import { useState } from "react";
 import { toast } from "sonner";
 import { BusinessMembershipAdmin } from "./BusinessMembershipAdmin";
+import { isArchivedNeutralGoldLevel } from "@shared/legacyMemberLevel";
 
 export default function AdminMemberLevels() {
   return <AdminDashboardLayout><AdminMemberLevelsContent /></AdminDashboardLayout>;
@@ -51,6 +52,7 @@ function AdminMemberLevelsContent() {
 
   const utils = trpc.useUtils();
   const { data: levels, isLoading } = trpc.memberLevels.adminList.useQuery();
+  const visibleLevels = levels?.filter(level => !isArchivedNeutralGoldLevel(level));
 
   const upsertMutation = trpc.memberLevels.upsert.useMutation({
     onSuccess: () => {
@@ -128,7 +130,7 @@ function AdminMemberLevelsContent() {
 
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
-      ) : !levels || levels.length === 0 ? (
+      ) : !visibleLevels || visibleLevels.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center py-16">
             <Crown className="h-12 w-12 text-muted-foreground/30 mb-4" />
@@ -138,7 +140,7 @@ function AdminMemberLevelsContent() {
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {levels.map((level: any) => (
+          {visibleLevels.map((level: any) => (
             <Card key={level.id} className={`relative ${!level.isActive ? "opacity-60" : ""}`}>
               <CardHeader className="pb-3">
                 <div className="flex items-center justify-between">

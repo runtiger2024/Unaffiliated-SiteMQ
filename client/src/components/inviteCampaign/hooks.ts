@@ -4,7 +4,7 @@ import type { router } from '../../../../server/_core/trpc';
 import type { createInviteCampaignRouter } from '../../../../server/routers/inviteCampaign';
 import { campaignReceiptInput } from '@shared/inviteCampaign';
 import { trpc } from '@/lib/trpc';
-/** Reuses the existing authenticated provider; integrator mounts this exact namespace. */
+/** 使用既有已驗證的 provider 與原服務命名空間。 */
 type CampaignRoot = ReturnType<typeof router<{ inviteCampaign: ReturnType<typeof createInviteCampaignRouter> }>>;
 export const campaignTrpc = trpc as unknown as ReturnType<typeof createTRPCReact<CampaignRoot>>;
 export const campaignQueryOptions = { retry: false as const, refetchOnWindowFocus: false };

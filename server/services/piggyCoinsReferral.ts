@@ -11,7 +11,7 @@ export async function capturePiggyCoinReferralPaymentTx(tx:PiggyCoinTx,row:any,i
  // Existing original COIN binding owns its policy branch forever, including disabled NEW operations.
  const policy=await readPiggyCoinRulesTx(tx);
  const paidAt=new Date(input.occurredAt).toISOString();
- if(!policy.enabled||!policy.effectiveAt||paidAt<policy.effectiveAt||new Date(binding.referred_at)>input.occurredAt)return true;
+ if(new Date(binding.referred_at)>input.occurredAt)return true;
  const customer=(await tx.execute(sql`SELECT "referrerId" FROM users WHERE id=${row.userId} FOR SHARE`)).rows[0];if(Number(customer?.referrerId)!==Number(binding.owner_id))return coinFail("COIN_REFERRAL_BINDING_IDENTITY_REQUIRED");
  const old=(await tx.execute(sql`SELECT * FROM piggy_coin_referral_sources WHERE shipment_id=${row.id} FOR UPDATE`)).rows[0];
  if(old){if(old.origin_identity_hash!==identityHash)return coinFail("COIN_REFERRAL_ORIGIN_MISMATCH","CONFLICT");return true;}
@@ -24,7 +24,9 @@ export async function capturePiggyCoinReferralPaymentTx(tx:PiggyCoinTx,row:any,i
    const quotes=saved.quote.rewards.referralCoins.map((coins:number)=>({coins,multiplierBps:10000,benefit:saved.quote.referrerBenefit}));
    metadata={version:2,unit:"COIN_V1",bases:saved.quote.rewards.referralCaps,quotes,quotesHash:coinHash(quotes),dailyQuote:saved};
  }else{
-   // Prior accepted policy and snapshots are not repriced by the new candidate.
+   if(policy.dailyRewards&&(!policy.dailyRewards.effectiveAt||new Date(canonical.createdAt).getTime()>=Date.parse(policy.dailyRewards.effectiveAt)))return true;
+   if(!policy.enabled||!policy.effectiveAt||paidAt<policy.effectiveAt)return true;
+   // Prior accepted policy and snapshots are not repriced by the new policy.
    const quotes=[];for(const baseCoins of bases)quotes.push(await quoteMembershipReferral(tx as any,{ownerId:Number(binding.owner_id),at:input.occurredAt,unit:"COIN_V1",baseCoins,ordinaryMultiplierBps:10000}));
    metadata={version:1,unit:"COIN_V1",bases,quotes,quotesHash:coinHash(quotes)};
  }

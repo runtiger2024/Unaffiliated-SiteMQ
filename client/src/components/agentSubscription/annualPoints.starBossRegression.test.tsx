@@ -1,4 +1,4 @@
-// Dedicated current-name regression; legacy test file remains immutable.
+// 星星老闆名稱回歸測試；原有測試檔案保持唯讀。
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';

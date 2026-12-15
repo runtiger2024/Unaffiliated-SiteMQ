@@ -321,7 +321,7 @@ export const warehouseRouter = router({
             });
           }
         } catch (err) {
-          logger.error("LINE Push", "揃碼入庫 LINE 通知失敗", err);
+          logger.error("LINE Push", "掃碼入庫 LINE 通知失敗", err);
         }
       }
       // 發送 LINE 通知給管理員
@@ -577,7 +577,7 @@ export const warehouseRouter = router({
 
   /**
    * 包裹查找（倉庫查找功能）
-   * - 根據物流單號查找包裹，回傳包裹完整資料包含入庫照片、商品照片、會員資訊、分筱資訊
+   * - 根據物流單號查找包裹，回傳包裹完整資料包含入庫照片、商品照片、會員資訊、分箱資訊
    * - 權限：warehouse_find 或 warehouse_scan 或 packages 或 admin
    */
   findByTracking: warehouseFindProcedure
@@ -650,7 +650,7 @@ export const warehouseRouter = router({
         };
       }
 
-      // 查找分筱資訊
+      // 查找分箱資訊
       const { packageBoxes } = await import("../../drizzle/schema");
       const boxes = await db.select().from(packageBoxes).where(eq(packageBoxes.packageId, row.id));
 

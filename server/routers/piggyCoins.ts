@@ -54,6 +54,7 @@ export function createPiggyCoinsRouter(database?: PiggyCoinDb) {
       database
     );
   return router({
+    adminReferralSources: protectedProcedure.input(z.object({ month, status: z.enum(["PENDING", "AWARDED", "EXPIRED"]).optional(), limit: z.number().int().min(1).max(100).optional() }).strict().optional()).query(({ ctx, input }) => query(ctx.user.id, "adminReferralSources", input ?? {}, true)),
     activityAllocations: protectedProcedure.query(({ctx})=>query(ctx.user.id,"activityAllocations")),
     adminDailySources: protectedProcedure.input(z.object({userId:z.number().int().positive()}).strict()).query(({ctx,input})=>query(ctx.user.id,"adminDailySources",input,true)),
     adminAllocateActivity: protectedProcedure.input(z.object({requestId,userId:z.number().int().positive(),activityId:z.string().min(1).max(64),commitmentKey:z.string().min(8).max(60).regex(/^[A-Za-z0-9_:./-]+$/),basisReceiptId:z.string().uuid(),evidence}).strict()).mutation(({ctx,input})=>mutate(ctx.user.id,"adminAllocateActivity",input,true)),
@@ -71,6 +72,7 @@ export function createPiggyCoinsRouter(database?: PiggyCoinDb) {
             id: z.string().uuid().optional(),
             requestId: requestId.optional(),
             admin: z.boolean().optional(),
+            activityId: z.literal("ambassador_launch").optional(),
           })
           .optional()
       )

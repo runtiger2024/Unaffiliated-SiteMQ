@@ -1,0 +1,46 @@
+import React from "react";
+import { createRequire } from "node:module";
+const { act, create } = createRequire(import.meta.url)("../../app/node_modules/react-test-renderer");
+type ReactTestRenderer = any;
+import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+const h = vi.hoisted(() => ({ user: {id:101,memberNo:"RP101",referralCode:"OLD101"} as any, query:vi.fn(), write:vi.fn(), share:vi.fn(), success:vi.fn(), error:vi.fn(), mutate:vi.fn() }));
+vi.mock("@/_core/hooks/useAuth", () => ({ useAuth: () => ({user:h.user}) }));
+vi.mock("@/contexts/LanguageContext", () => ({useLanguage:()=>({t:(v:string)=>v})}));
+vi.mock("sonner", () => ({toast:{success:h.success,error:h.error}}));
+vi.mock("wouter", () => ({Link:({children,...p}:any)=><a {...p}>{children}</a>}));
+vi.mock("@/components/UserDashboardLayout", () => ({default:({children}:any)=><main>{children}</main>}));
+vi.mock("@/components/brand/FeatureArtwork", () => ({FeatureDecoration:()=>null,FeatureHero:({children,title}:any)=><header>{title}{children}</header>,FeatureEmpty:({children}:any)=><section>{children}</section>}));
+vi.mock("@/components/agentSubscription/MemberSummary", () => ({MemberSummary:()=>null}));
+vi.mock("@/components/MemberWarehouseShareCard", () => ({MemberWarehouseShareCard:()=>null}));
+vi.mock("@/components/MemberOnboarding", () => ({MemberOnboardingEntry:()=>null}));
+vi.mock("@/components/v402WH/NotificationChannels", () => ({NotificationChannels:()=>null}));
+vi.mock("@/components/ui/tabs", () => ({Tabs:({children}:any)=><div>{children}</div>,TabsContent:({children,value}:any)=>value==="profile"?<div>{children}</div>:null,TabsList:()=>null,TabsTrigger:()=>null}));
+vi.mock("@/lib/trpc", () => {
+ const result=(name:string)=>({data:name==="getMyCode"?{memberNo:h.user?.memberNo,referralCode:h.user?.memberNo,totalRewards:0}:name==="getConfig"?{enableReferral:true}:name==="myReferrer"?null:name==="myRewards"||name==="myReferredUsers"?[]:name==="getStatus"?{linked:false}:name==="current"?{levelState:"default"}:{},isLoading:false,isError:false,refetch:vi.fn()});
+ const procedure=(name:string)=>({useQuery:()=>result(name),useMutation:()=>({isPending:false,mutate:h.mutate,mutateAsync:h.mutate})});
+ const domain=new Proxy({}, {get:(_t,p)=>procedure(String(p))});
+ return {trpc:{referral:domain,public:domain,auth:domain,line:domain,memberSummary:domain,useUtils:()=>({client:{referral:{getShareLink:{query:h.query}},agentSubscriptions:{getMyStatus:{query:vi.fn()}}},auth:{me:{invalidate:vi.fn(),setData:vi.fn()}},referral:{myReferrer:{invalidate:vi.fn()}}})}};
+});
+vi.mock("@/components/CustomerFilterSelect", () => ({CustomerFilterSelect:()=>null}));
+import Referral from "../client/src/pages/dashboard/Referral";
+import Profile from "../client/src/pages/dashboard/Profile";
+import {resetWebSession} from "../client/src/lib/v402W0/session";
+let tree:ReactTestRenderer;
+const deferred=()=>{let resolve!:(v:any)=>void,reject!:(e:any)=>void;const promise=new Promise<any>((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
+const buttons=(label:string)=>tree.root.findAllByType("button").filter((n:any)=>n.children.join("").includes(label));
+const text=()=>JSON.stringify(tree.toJSON());
+async function mount(Component:React.ComponentType){await act(async()=>{tree=create(<Component/>);});}
+beforeEach(async()=>{(globalThis as any).IS_REACT_ACT_ENVIRONMENT=true;vi.clearAllMocks();h.user={id:101,memberNo:"RP101",referralCode:"OLD101"};h.query.mockResolvedValue({code:"RP101",link:"https://run-piggy.com/?ref=RP101"});h.write.mockResolvedValue(undefined);vi.stubGlobal("window",{location:{origin:"https://run-piggy.com"}});vi.stubGlobal("navigator",{clipboard:{writeText:h.write},share:h.share});await resetWebSession(101);});
+afterEach(async()=>{if(tree)await act(async()=>tree.unmount());vi.unstubAllGlobals();});
+describe.each([["推薦好友",Referral],["個人資料帳號資訊",Profile]] as const)("%s真實分享入口",(_name,Component)=>{
+ it("分享按鈕直接複製本人服務URL且無重複複製邀請按鈕",async()=>{await mount(Component);expect(buttons("分享邀請連結")).toHaveLength(1);expect(buttons("複製邀請連結")).toHaveLength(0);await act(async()=>{await buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});expect(h.query).toHaveBeenCalledWith({origin:"https://run-piggy.com"});expect(h.write).toHaveBeenCalledOnce();expect(h.write).toHaveBeenCalledWith("https://run-piggy.com/?ref=RP101");expect(h.share).not.toHaveBeenCalled();expect(h.mutate).not.toHaveBeenCalled();expect(h.success).toHaveBeenCalledOnce();});
+ it("同tick雙按及會員編號複製共用同步鎖",async()=>{await mount(Component);const d=deferred();h.write.mockReturnValue(d.promise);const copy=buttons("分享邀請連結")[0].props.onClick;let a:Promise<void>,b:Promise<void>;act(()=>{a=copy();b=copy();});expect(h.write).toHaveBeenCalledOnce();await act(async()=>{d.resolve(undefined);await a!;await b!;});});
+ it("剪貼簿拒絕呈現失敗提示且可再試",async()=>{await mount(Component);h.write.mockRejectedValueOnce(Error("denied"));await act(async()=>{await buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});expect(h.error).toHaveBeenCalledWith(expect.stringContaining("暫時無法複製"));expect(h.success).not.toHaveBeenCalled();await act(async()=>{await buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});expect(h.write).toHaveBeenCalledTimes(2);expect(h.success).toHaveBeenCalledOnce();});
+ it.each(["https://evil.invalid/?ref=RP101","https://run-piggy.com/register?ref=RP101","https://run-piggy.com/?ref=RP102","https://run-piggy.com/?ref=RP101&ref=RP102","https://run-piggy.com/?ref=RP101#other"])("拒絕不可信或來源不符URL %s",async link=>{h.query.mockResolvedValue({code:"RP101",link});await mount(Component);expect(buttons("分享邀請連結")[0].props.disabled).toBe(true);await act(async()=>{await buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});expect(h.write).not.toHaveBeenCalled();});
+ it("分享API失敗不使用猜測URL",async()=>{h.query.mockRejectedValue(Error("offline"));await mount(Component);expect(buttons("分享邀請連結")[0].props.disabled).toBe(true);expect(h.write).not.toHaveBeenCalled();});
+ it("會員編號與邀請連結同tick共用鎖",async()=>{await mount(Component);const d=deferred();h.write.mockReturnValue(d.promise);const share=buttons("分享邀請連結")[0].props.onClick;const code=tree.root.findAllByType("button").find((n:any)=>n.props["aria-label"]==="複製會員編號"||n.children.join("").includes("複製會員編號"))!.props.onClick;act(()=>{share();code();});expect(h.write).toHaveBeenCalledOnce();await act(async()=>{d.resolve(undefined);});});
+ it("切帳後舊剪貼簿失敗遲回無提示，新帳可獨立複製",async()=>{await mount(Component);const d=deferred();h.write.mockReturnValueOnce(d.promise);let pending:Promise<void>;act(()=>{pending=buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});await act(async()=>{h.user={id:102,memberNo:"RP102"};h.query.mockResolvedValue({code:"RP102",link:"https://run-piggy.com/?ref=RP102"});await resetWebSession(102);});await act(async()=>{await buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});expect(h.write).toHaveBeenLastCalledWith("https://run-piggy.com/?ref=RP102");h.success.mockClear();await act(async()=>{d.reject(Error("late"));await pending!;});expect(h.success).not.toHaveBeenCalled();expect(h.error).not.toHaveBeenCalled();});
+ it("資料讀取失敗後由既有重讀入口恢復",async()=>{h.query.mockRejectedValueOnce(Error("offline"));await mount(Component);expect(buttons("分享邀請連結")[0].props.disabled).toBe(true);h.query.mockResolvedValue({code:"RP101",link:"https://run-piggy.com/?ref=RP101"});const reload=buttons(Component===Referral?"重新讀取紀錄":"重新讀取邀請連結")[0];await act(async()=>{await reload.props.onClick();});await act(async()=>{await buttons("分享邀請連結")[0].props.onClick();});expect(h.write).toHaveBeenCalledWith("https://run-piggy.com/?ref=RP101");});
+ it("切帳後舊share API遲回不複製舊帳URL",async()=>{const d=deferred();h.query.mockReturnValueOnce(d.promise);await mount(Component);await act(async()=>{h.user={id:102,memberNo:"RP102"};h.query.mockResolvedValue({code:"RP102",link:"https://run-piggy.com/?ref=RP102"});await resetWebSession(102);});await act(async()=>{d.resolve({code:"RP101",link:"https://run-piggy.com/?ref=RP101"});});await act(async()=>{await buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});expect(h.write).toHaveBeenCalledOnce();expect(h.write).toHaveBeenCalledWith("https://run-piggy.com/?ref=RP102");});
+ it("卸載後成功遲回不顯示已複製",async()=>{await mount(Component);const d=deferred();h.write.mockReturnValue(d.promise);let pending:Promise<void>;act(()=>{pending=buttons("分享邀請連結")[0].props.onClick({preventDefault:vi.fn(),stopPropagation:vi.fn()});});await act(async()=>tree.unmount());await act(async()=>{d.resolve(undefined);await pending!;});expect(h.success).not.toHaveBeenCalled();});
+});

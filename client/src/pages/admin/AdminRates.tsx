@@ -45,7 +45,7 @@ interface OversizedTier {
 
 // ─── Preset color palette for category cards ───
 const PRESET_COLORS: Record<string, { label: string; bg: string; text: string; border: string; dot: string; preview: string }> = {
-  blue:   { label: "蓝色",   bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500",   preview: "#3b82f6" },
+  blue:   { label: "藍色",   bg: "bg-blue-50 dark:bg-blue-950/30",     text: "text-blue-700 dark:text-blue-300",     border: "border-blue-200 dark:border-blue-800",     dot: "bg-blue-500",   preview: "#3b82f6" },
   amber:  { label: "琥珀黃", bg: "bg-amber-50 dark:bg-amber-950/30",   text: "text-amber-700 dark:text-amber-300",   border: "border-amber-200 dark:border-amber-800",   dot: "bg-amber-500",  preview: "#f59e0b" },
   purple: { label: "紫色",   bg: "bg-purple-50 dark:bg-purple-950/30", text: "text-purple-700 dark:text-purple-300", border: "border-purple-200 dark:border-purple-800", dot: "bg-purple-500", preview: "#a855f7" },
   red:    { label: "紅色",   bg: "bg-red-50 dark:bg-red-950/30",       text: "text-red-700 dark:text-red-300",       border: "border-red-200 dark:border-red-800",       dot: "bg-red-500",    preview: "#ef4444" },
@@ -692,7 +692,7 @@ function AdminRatesContent() {
           )}
           <div className="mt-3 p-2.5 rounded bg-blue-50 text-blue-700 text-xs flex items-start gap-1.5">
             <Info className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-            <span>家具計費方式：每件商品分別計算「總重量 × 公斤單價」和「總材積 × 材積單價」，取兩者較高者為該件運費。只有在編輯品類中明確選擇海快模式，才採最後出貨包的海快規則；不依名称或 ID 猜測。品類順序即為前台顯示順序。</span>
+            <span>家具計費方式：每件商品分別計算「總重量 × 公斤單價」和「總材積 × 材積單價」，取兩者較高者為該件運費。只有在編輯品類中明確選擇海快模式，才採最後出貨包的海快規則；不依名稱或 ID 猜測。品類順序即為前台顯示順序。</span>
           </div>
         </CardContent>
       </Card>
@@ -1346,7 +1346,7 @@ export function RemoteAddressRuleEditor({ drafts, fee, disabled, supported, onCh
               </div>
               <div>
                 <Label htmlFor={`${prefix}-district`}>鄉鎮市區 *</Label>
-                <Input id={`${prefix}-district`} required value={draft.rule.district} maxLength={128} onChange={e => update(index, "district", e.target.value)} className="mt-1" placeholder="官方行政區名称" />
+                <Input id={`${prefix}-district`} required value={draft.rule.district} maxLength={128} onChange={e => update(index, "district", e.target.value)} className="mt-1" placeholder="官方行政區名稱" />
               </div>
             </div>
             <div>

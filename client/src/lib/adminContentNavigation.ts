@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export const ADMIN_SETTINGS_TABS = ['company', 'warehouse', 'bank', 'announcement', 'logistics_tutorial', 'procurement', 'member', 'features', 'smtp', 'disclaimer', 'wallet_disclaimer', 'fee_reasons', 'cloudinary', 'push_templates', 'payment_api'] as const;
+export const ADMIN_SETTINGS_TABS = ['company', 'warehouse', 'bank', 'announcement', 'logistics_tutorial', 'procurement', 'member', 'features', 'smtp', 'disclaimer', 'wallet_disclaimer', 'fee_reasons', 'cloudinary', 'push_templates', 'ranking', 'payment_api'] as const;
 export const ADMIN_STATIC_CONTENT_TABS = ['about', 'contact', 'shipping_guide', 'terms'] as const;
 
 /** Known local tab IDs only: a fragment is never interpreted as a URL. */
@@ -31,6 +31,10 @@ export function useAdminContentTab(allowed: readonly string[], fallback: string)
 
 export const ADMIN_CONTENT_OWNERS = [
   { key: 'announcement', label: '首頁即時公告', path: '/admin/settings#announcement', permission: 'settings', owner: 'admin.settings.upsert · announcement（專用文件 schema）' },
+  { key: 'ranking', label: '榜單核對', path: '/admin/settings#ranking', permission: 'settings', owner: 'piggyCoins.ranking（唯讀帳本核算；無人工調名次或倍率）' },
+  { key: 'bank', label: '收款銀行資訊', path: '/admin/settings#bank', permission: 'settings', owner: 'admin.settings · bank_info（原銀行轉帳收款資訊）' },
+  { key: 'payment_proof', label: '付款憑證通知與付款提醒', path: '/admin/line-settings#push', permission: 'line_settings', owner: '原 LINE 事件開關；付款憑證審核仍在集運單與核款流程' },
+  { key: 'line_logs', label: 'LINE 通知查核', path: '/admin/line-settings#logs', permission: 'line_settings', owner: '原通知診斷；不重送未知通知' },
   { key: 'news', label: '新聞與公告文章', path: '/admin/news', permission: 'news', owner: 'admin.news（文章資料，不覆寫首頁公告）' },
   { key: 'faqs', label: 'FAQ 問答', path: '/admin/faq', permission: 'faq', owner: 'admin.faqs（問答／排序／啟用）' },
   { key: 'static_content', label: '靜態頁與服務條款', path: '/admin/static-content', permission: 'settings', owner: 'admin.staticContent · about/contact/shipping_guide/terms' },

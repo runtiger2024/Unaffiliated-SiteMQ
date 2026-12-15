@@ -58,6 +58,7 @@ import { normalizeStoredHomeAnnouncement } from "../../services/homeAnnouncement
 import { assertUnifiedRemoteSettingsWrite } from "../../services/remoteDeliverySettings";
 import { LOGISTICS_TUTORIAL_KEY } from "../../../shared/logisticsTutorial";
 import { readLogisticsTutorial, saveLogisticsTutorial } from "../../services/logisticsTutorial";
+import { isLineNotificationEvent, LINE_NOTIFICATION_EVENTS } from '../../../shared/lineNotificationEvents';
 import { validateAdminMemberSettings } from "../../../shared/adminReferralSettings";
 
 export const contentRouter = router({
@@ -663,7 +664,7 @@ export const contentRouter = router({
     list: adminProcedure.query(async () => {
       const stored = await listLinePushTemplates() as Array<{ event: string; title: string; body: string; isAdminTarget?: boolean; isEnabled?: boolean }>;
       const byEvent = new Map(stored.map((item) => [item.event, item]));
-      return Object.keys(DEFAULT_PUSH_SETTINGS).map((event) => byEvent.get(event) ?? ({ event, title: PUSH_EVENT_LABELS[event as keyof typeof PUSH_EVENT_LABELS], body: "{{message}}", isAdminTarget: event.endsWith("_admin"), isEnabled: true }));
+      return LINE_NOTIFICATION_EVENTS.map(({ key: event }) => byEvent.get(event) ?? ({ event, title: PUSH_EVENT_LABELS[event as keyof typeof PUSH_EVENT_LABELS], body: "{{message}}", isAdminTarget: event.endsWith("_admin"), isEnabled: true }));
     }),
 
     upsert: adminProcedure
@@ -677,6 +678,7 @@ export const contentRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        if (!isLineNotificationEvent(input.event)) throw new TRPCError({ code: "BAD_REQUEST", message: "此通知事件未開放編輯" });
         await upsertLinePushTemplate(input);
         await createActivityLog({
           action: "UPSERT_PUSH_TEMPLATE",
@@ -691,6 +693,7 @@ export const contentRouter = router({
     delete: adminProcedure
       .input(z.object({ event: z.string().min(1) }))
       .mutation(async ({ ctx, input }) => {
+        if (!isLineNotificationEvent(input.event)) throw new TRPCError({ code: "BAD_REQUEST", message: "此通知事件未開放編輯" });
         await deleteLinePushTemplate(input.event);
         await createActivityLog({
           action: "DELETE_PUSH_TEMPLATE",

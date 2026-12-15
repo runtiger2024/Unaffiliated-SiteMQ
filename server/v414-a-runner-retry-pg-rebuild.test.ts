@@ -1,4 +1,4 @@
-// Original 29 contracts retained from pinned old test; original test is NOT executed.
+// 原有 29 項契約回歸測試；不執行歷史測試檔案。
 import { beforeAll, beforeEach, afterEach, afterAll, describe, expect, it } from 'vitest';
 import { Client } from 'pg';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, existsSync, readdirSync } from 'node:fs';

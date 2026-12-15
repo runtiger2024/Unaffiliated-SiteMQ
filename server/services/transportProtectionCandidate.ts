@@ -55,7 +55,7 @@ export interface ProtectionCandidateAdapters {
   lossEvidence?: { resolve(selection: ProtectionSelection, unitIds: string[], tx: ProtectionCandidateTransaction): Promise<ProtectionTrustedLossEvidence | null> };
 }
 function ownSelection(state: ProtectionCandidateState, a: ProtectionCandidateActor, selectionId: string): ProtectionSelection {
-  const s = state.selections.find(x=>x.id===selectionId); if (!s || a.role !== "ADMIN" && s.ownerId !== a.id) fail("FORBIDDEN", "無权讀取本筆保障選用。"); return s;
+  const s = state.selections.find(x=>x.id===selectionId); if (!s || a.role !== "ADMIN" && s.ownerId !== a.id) fail("FORBIDDEN", "無權讀取本筆保障選用。"); return s;
 }
 function ownCase(state: ProtectionCandidateState, a: ProtectionCandidateActor, caseId: string): ProtectionCandidateCase {
   const c = state.cases.find(x=>x.id===caseId); if (!c || a.role !== "ADMIN" && c.ownerId !== a.id) fail("FORBIDDEN", "無權讀取本筆保障案件。"); return c;
@@ -160,7 +160,7 @@ export function createProtectionCandidateService(store: ProtectionCandidateStore
       const input=protectionCandidateCaseInput.parse(raw);
       return mutate(a,"CASE",input,async(s,tx)=> {
         const selection=ownSelection(s,a,input.selectionId);
-        if(selection.ownerId!==a.id || selection.state!=="SERVICE_PAYMENT_CONFIRMED") fail("CONFLICT","仅本人已确认服务核款的案件可送交审查。");
+        if(selection.ownerId!==a.id || selection.state!=="SERVICE_PAYMENT_CONFIRMED") fail("CONFLICT","僅本人已確認服務核款的案件可送交審查。");
         if(s.cases.some(c=>c.selectionId===selection.id&&c.status!=="REJECTED")) fail("DUPLICATE_PROTECTION","已有未結案件，請補充原案件，不能重複提交。");
         if(new Set(input.lostUnitIds).size!==input.lostUnitIds.length || input.lostUnitIds.some(u=>!selection.freight.units.some(x=>x.unitId===u))) fail("UNKNOWN_SOURCE","遺失終包不符原核定主運費。");
         const current=balances(s,selection); if(!current.some(x=>input.lostUnitIds.includes(x.unitId)&&x.available>BigInt(0))) fail("CONFLICT","未有可審查的已付主運費；退款及取消須保留原因果。");
@@ -235,7 +235,7 @@ export async function recordProtectionFinancialEvent(tx:ProtectionCandidateTrans
   if(e.kind==="FREIGHT_PAYMENT") {
     if(selection.state==="CANCELLED" || e.paymentEventId!==e.sourceEventId || !e.units.length) fail("CONFLICT","運費核款因果不完整或原單已取消。");
   } else if(e.kind==="SERVICE_PAYMENT") {
-    if(selection.state!=="SELECTED_PENDING_PAYMENT" || e.units.length || e.paymentEventId!==e.sourceEventId || e.serviceFeeCents!==selection.feeCents) fail("CONFLICT","保障服务费核款必须精确对应原服务价格快照。");
+    if(selection.state!=="SELECTED_PENDING_PAYMENT" || e.units.length || e.paymentEventId!==e.sourceEventId || e.serviceFeeCents!==selection.feeCents) fail("CONFLICT","保障服務費核款必須精確對應原服務價格快照。");
     await protectionServiceLine(tx,selection.ownerId,selection.id,options);
     selection.servicePaymentEventId=e.sourceEventId; selection.serviceFeePaidCents=e.serviceFeeCents; selection.state="SERVICE_PAYMENT_CONFIRMED";
   } else if(["REFUND_RESERVED","REFUND_CONFIRMED","REFUND_RELEASED"].includes(e.kind)) {
@@ -249,7 +249,7 @@ export async function recordProtectionFinancialEvent(tx:ProtectionCandidateTrans
     }
     if(e.kind!=="REFUND_RESERVED") {
       const reservation=state.financialEvents.find(x=>x.selectionId===e.selectionId&&x.kind==="REFUND_RESERVED"&&x.causeId===e.causeId);
-      if(!reservation || reservation.paymentEventId!==e.paymentEventId || canonical(reservation.units)!==canonical(e.units) || instant(e.occurredAt)<instant(reservation.occurredAt) || state.financialEvents.some(x=>x.selectionId===e.selectionId&&["REFUND_CONFIRMED","REFUND_RELEASED"].includes(x.kind)&&x.causeId===e.causeId)) fail("CONFLICT","退款結果不符原保留或已完成；未知结果不能释放保留。");
+      if(!reservation || reservation.paymentEventId!==e.paymentEventId || canonical(reservation.units)!==canonical(e.units) || instant(e.occurredAt)<instant(reservation.occurredAt) || state.financialEvents.some(x=>x.selectionId===e.selectionId&&["REFUND_CONFIRMED","REFUND_RELEASED"].includes(x.kind)&&x.causeId===e.causeId)) fail("CONFLICT","退款結果不符原保留或已完成；未知結果不能釋放保留。");
     }
   } else if(e.kind==="CANCELLED") {
     if(e.units.length || e.paymentEventId!==null || selection.state==="CANCELLED") fail("CONFLICT","取消不能虛構退款或重複取消。");
@@ -272,7 +272,7 @@ export async function recordProtectionFinancialEvent(tx:ProtectionCandidateTrans
  * It does NOT execute charge. Default OFF and expiry/reprice/cancellation guards remain required. */
 export async function protectionServiceLine(tx:ProtectionCandidateTransaction,ownerId:number,selectionId:string,options:ProtectionCandidateAdapters={}) {
   const state=await tx.readState(), s=ownSelection(state,{id:ownerId,role:"CUSTOMER"},selectionId);
-  if(options.enabled!==true || !options.authorization || !options.freight || s.state!=="SELECTED_PENDING_PAYMENT") fail("RULES_NOT_CONFIGURED","保障付款候選未開放或已處理。");
+  if(options.enabled!==true || !options.authorization || !options.freight || s.state!=="SELECTED_PENDING_PAYMENT") fail("RULES_NOT_CONFIGURED","保障付款草案未開放或已處理。");
   const p=policy(state); if(!p || p.digest!==s.policy.digest) fail("CONFLICT","條款已更新，原選用不可計價。");
   const a=await options.authorization.resolve(s.approval.authorization.reference,tx);
   if(!authorizationValid(a,p,s.approval.adminId,(options.now?.()??new Date()).getTime()) || digest(a)!==digest(s.approval.authorization)) fail("FORBIDDEN","書面批准已失效。");

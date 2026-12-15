@@ -13,7 +13,7 @@ export async function transferProofOperation(input:TransferProofInput,actor:{id:
   input=transferProofOperationSchema.parse(input);
   const db=await database();
   const [routing]=await db.select().from(bankTransfers).where(eq(bankTransfers.id,input.id));
-  if(!routing || actor.role === "MEMBER" && routing.userId !== actor.id)throw new TRPCError({code:"NOT_FOUND",message:"转帳記錄不存在"});
+  if(!routing || actor.role === "MEMBER" && routing.userId !== actor.id)throw new TRPCError({code:"NOT_FOUND",message:"轉帳記錄不存在"});
   if(actor.role !== "STAFF" && action !== "SUBMITTED")throw new TRPCError({code:"FORBIDDEN"});
   const [routingPayment]=routing.paymentId ? await db.select().from(payments).where(eq(payments.id,routing.paymentId)) : [];
   if(routing.paymentId && !routingPayment)proofConflict();

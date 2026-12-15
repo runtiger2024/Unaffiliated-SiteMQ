@@ -17,7 +17,7 @@ vi.mock('../../../app/src/auth/tokenStore', () => ({ tokenStore: {
   takeAndClear: (...args: any[]) => state.tokens.takeAndClear(...args),
 } }));
 vi.mock('../../../app/src/lib/packages/nativeDrafts', () => ({}));
-// The shared registry is parent-owned and concurrently integrated; not part of this module fixture.
+// 共用 registry 不屬於此模組的測試資料；測試僅隔離其匯入邊界。
 vi.mock('../routers', async () => { const { router } = await import('../_core/trpc'); return { appRouter: router({}) }; });
 // Only inject the DB boundary; all SQL/transactions/locks execute on isolated PG17.
 vi.mock('./mallCore', async importOriginal => ({ ...await importOriginal<any>(), database: async () => state.db }));

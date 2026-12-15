@@ -29,7 +29,7 @@ vi.mock("./services/amego", () => ({
     return match[1];
   },
 }));
-// Exactly the out-of-round referral/protection effects isolated by the original PG test.
+// 僅隔離原 PostgreSQL 測試範圍外的推薦與運輸保障副作用。
 // The tested review service, context, identity, cancellation, fence, lifecycle, original-paid
 // validator, receipt writer, package source locks, audit and notification writers are REAL.
 vi.mock("./services/agentRewardBusinessBridge", () => ({

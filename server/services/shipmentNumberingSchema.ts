@@ -64,8 +64,8 @@ export async function ensureProductionShipmentNumberingSchema(): Promise<void> {
   if (process.env.NODE_ENV !== "production" || process.env.STAGING_MODE === "true") return;
 
   const db = await getDb();
-  if (!db) throw new Error("Production DB unavailable; shipment numbering schema cannot be verified");
+  if (!db) throw new Error("正式資料庫無法連線，無法驗證集運單編號資料結構");
 
   await db.transaction(tx => applyShipmentNumberingSchemaStatements(statement => tx.execute(sql.raw(statement))));
-  console.log("[V381] Shipment numbering schema is present and verified.");
+  console.log("[V381] 集運單編號資料結構已確認。");
 }

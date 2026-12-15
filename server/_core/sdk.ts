@@ -1,6 +1,6 @@
 /**
  * Self-contained JWT session manager.
- * Replaces the Manus OAuth SDK with a standalone jose-based implementation.
+ * Standalone jose-based implementation.
  * No external OAuth service required — works with any deployment (Render, etc.).
  */
 import { SignJWT, jwtVerify } from "jose";

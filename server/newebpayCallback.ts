@@ -99,7 +99,7 @@ async function handleNewebpaySuccess(payment: Payment, parsed: NewebpayParsed) {
     logger.info("NewebPay Success", `付款記錄已更新為 paid`);
   }
 
-  // 如果是錢包儲值，原子加値（已為 paid 時跳過，避免重複加値）
+  // 如果是錢包儲值，原子加值（已為 paid 時跳過，避免重複加值）
   if (!alreadyPaid && payment.relatedType === "wallet_topup" && payment.userId) {
     const wallet = await getOrCreateWallet(payment.userId);
     const balanceBefore = wallet.balance;
@@ -135,7 +135,7 @@ async function handleNewebpaySuccess(payment: Payment, parsed: NewebpayParsed) {
     });
     // 接受 PENDING_PAYMENT 狀態（正常流程）
     // 也接受 AWAITING_REVIEW 狀態（對於歷史訂單的相容性處理）
-    // 也接受 PENDING 狀態（安全幾何性：避免 NotifyURL 與 ReturnURL 競爭條件）
+    // 也接受 PENDING 狀態（併發安全：避免 NotifyURL 與 ReturnURL 競爭條件）
     if (shipment && (shipment.status === "PENDING_PAYMENT" || shipment.status === "AWAITING_REVIEW" || shipment.status === "PENDING")) {
       // 只有在 paymentProof 尚未設定為 NEWEBPAY 時才更新（避免重複寫入）
       const alreadyMarked = shipment.paymentProof?.startsWith("NEWEBPAY:");
@@ -244,7 +244,7 @@ newebpayCallbackRouter.post("/api/newebpay/notify", async (req, res) => {
 });
 
 // ─── 前端付款結果頁面重導（ReturnURL）─── 藍新以 POST 重導前端
-// ⚠️ 重要：ReturnURL 同正處理訂單狀態更新，不能僅依賴 NotifyURL
+// ⚠️ 重要：ReturnURL 同步處理訂單狀態更新，不能僅依賴 NotifyURL
 // （NotifyURL 為藍新伺服器端非同步通知，可能延遲或在本機環境無法到達）
 newebpayCallbackRouter.post("/api/newebpay/return", async (req, res) => {
   try {

@@ -31,6 +31,7 @@ import { Link } from "wouter";
 import { AGENT_PROFILE_ENTRIES, readNewClientFeatures } from "@shared/newClientFeatures";
 import { MemberSummary } from "@/components/agentSubscription/MemberSummary";
 import { FeatureDecoration } from "@/components/brand/FeatureArtwork";
+import { useInvitationCopy } from "@/lib/useInvitationCopy";
 
 export default function Profile() {
   return (<UserDashboardLayout><ProfileContent /></UserDashboardLayout>);
@@ -69,14 +70,8 @@ function BasicProfileTab() {
   const { user } = useAuth();
   const shareScope = useWHSession();
   const utils = trpc.useUtils();
-  const [copying, setCopying] = useState(false);
-  const copyText = async (value: string | null | undefined, success: string) => {
-    if (!value || copying || !isCurrentWebSession(shareScope)) return;
-    setCopying(true);
-    try { await navigator.clipboard.writeText(value); if (isCurrentWebSession(shareScope)) toast.success(success); }
-    catch { if (isCurrentWebSession(shareScope)) toast.error("無法複製，請長按或選取內容複製。"); }
-    finally { setCopying(false); }
-  };
+  const invitation = useInvitationCopy(user);
+  const { copying, copyText } = invitation;
   const [form, setForm] = useState({
     name: "",
     phone: "",
@@ -233,14 +228,12 @@ function BasicProfileTab() {
                     </Button>
                     <Button
                       variant="outline" size="sm" className="px-3"
-                      title="複製邀請連結" disabled={copying}
-                      onClick={() => {
-                        const code = user.memberNo || user.referralCode;
-                        if (code) void copyText(`${window.location.origin}/?ref=${encodeURIComponent(code)}`, "邀請連結已複製，可分享給好友");
-                      }}
+                      title="分享邀請連結" disabled={copying || !invitation.link}
+                      onClick={invitation.copyInvitation}
                     >
-                      複製邀請連結
+                      分享邀請連結
                     </Button>
+                    {!invitation.link && <Button variant="outline" size="sm" className="px-3" disabled={copying} onClick={() => void invitation.reload()}>重新讀取邀請連結</Button>}
                   </>
                 )}
               </div>

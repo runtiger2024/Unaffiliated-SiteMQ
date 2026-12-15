@@ -6,9 +6,10 @@ import * as realMoney from '../shared/money';
 
 function load(state='UNKNOWN', present=true) {
   let current=true, cursor=0; const slots:any[]=[];
-  const mutate=vi.fn(async()=>({state:'COMPLETED'})); const refetch=vi.fn(async()=>({}));
+  const full={orderId:77,paymentId:9,returnId:8,operationKey:'original_refund_77',originalOperationKey:'original_payment_77',gateway:'newebpay',amountCents:'18500',retryAllowed:false,success:true,completedAt:'2026-12-15T00:00:00.000Z',settledAt:'2026-12-15T00:00:00.000Z'};
+  const mutate=vi.fn(async()=>({...full,state:'COMPLETED'})); const refetch=vi.fn(async()=>({}));
   const hooks={useRef:(v:any)=>{const i=cursor++;return slots[i]??(slots[i]={current:v});},useState:(v:any)=>{const i=cursor++;if(!(i in slots))slots[i]=v;return [slots[i],(x:any)=>{slots[i]=x}];},createElement:(type:any,props:any,...children:any[])=>({type,props:props??{},children})};
-  const query={data:{amountCents:'18500',refund:present?{state,returnId:8,operationKey:'original_refund_77'}:null},isLoading:false,error:null,refetch};
+  const query={data:{...full,refund:present?{...full,state}:null},isLoading:false,error:null,refetch};
   const imports:any={react:hooks,'@/lib/money':realMoney,'@/lib/trpc':{trpc:{useUtils:()=>({client:{mallAdmin:{refundOriginalReceipt:{mutate}}}}),mallAdmin:{refundOriginalStatus:{useQuery:()=>query}}}},'@/components/ui/button':{Button:'button'},'@/components/ui/textarea':{Textarea:'textarea'},'@/lib/v402W0/session':{getWebSession:()=>({epoch:1}),isCurrentWebSession:()=>current}};
   const path=new URL('../client/src/pages/admin/v394/MallOriginalRefundStatus.tsx',import.meta.url).pathname;
   const code=ts.transpileModule(readFileSync(path,'utf8'),{fileName:path,compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;

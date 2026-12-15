@@ -236,7 +236,7 @@ function cartFixture(ids: number[], price = "80.04", token = "v414_offline_price
 
 function latestScope(h: ReturnType<typeof harness>) { return h.state.calls.filter(c => c.name === "query:cart").at(-1)?.input; }
 
-describe("V414 Checkout stability rebuild / actual React19 effects", () => {
+describe("V414 結帳穩定性：實際 React19 effects", () => {
   it("subset settles through repeated fields, blur, review and parent rerenders", async () => {
     // Negative-control runner creates only this report flag; every assertion is
     // identical, and only compiled owned Checkout source reverts the old const.

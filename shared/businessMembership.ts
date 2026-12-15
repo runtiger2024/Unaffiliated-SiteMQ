@@ -8,13 +8,14 @@ export const membershipAcknowledgementText = '我已閱讀並同意本版服務�
 const integer = (min = 0, max = Number.MAX_SAFE_INTEGER) => z.number().int().min(min).max(max);
 export const membershipConfigSchema = z.object({
   schemaVersion: z.literal(1), revision: z.string().trim().min(1).max(80).nullable(), enabled: z.boolean(),
+  effectiveAt: z.string().datetime({ offset: true }).nullable().optional(),
   annualFeeCents: integer().nullable(), spendingThresholdCents: integer().nullable(),
   discountBps: integer(0, 10000).nullable(), referralMultiplierBps: integer(10000, 1000000).nullable(),
   validityDays: integer(1, 3660).nullable(), termsText: z.string().trim().min(1).max(20000).nullable(),
   spendingLookbackDays: integer(1, 3660).nullable(),
-  spendingBasis: z.literal('DELIVERED_SHIPMENT_PAID_TOTAL_V1').nullable(),
+  spendingBasis: z.enum(['DELIVERED_SHIPMENT_PAID_TOTAL_V1', 'SINGLE_BASIC_FREIGHT_V2']).nullable(),
 }).strict().superRefine((v, ctx) => {
-  if (v.enabled) for (const [key, value] of Object.entries(v)) if (value === null) ctx.addIssue({ code: 'custom', path: [key], message: '啟用前必須完成設定' });
+  if (v.enabled) for (const [key, value] of Object.entries(v)) if (key !== 'effectiveAt' && !(key === 'spendingLookbackDays' && v.spendingBasis === 'SINGLE_BASIC_FREIGHT_V2') && value === null) ctx.addIssue({ code: 'custom', path: [key], message: '啟用前必須完成設定' });
 });
 export type MembershipConfig = z.infer<typeof membershipConfigSchema>;
 export const emptyMembershipConfig: MembershipConfig = { schemaVersion: 1, revision: null, enabled: false,
@@ -28,8 +29,10 @@ export const proofMembershipSchema = z.object({ operationKey, applicationId: z.s
   amountCents: integer(), accountLast5: z.string().regex(/^\d{5}$/), transferredAt: z.string().datetime({ offset: true }),
   imageBase64: z.string().min(4).max(7000000), mime: z.enum(['image/jpeg', 'image/png']), }).strict();
 export const approveMembershipSchema = z.object({ operationKey, applicationId: z.string().uuid(), expectedVersion: integer(1),
-  decision: z.enum(['APPROVE', 'REJECT']), bankReference: z.string().trim().min(8).max(128),
-  confirmedAmountCents: integer(), note: z.string().trim().min(1).max(1000) }).strict();
+  decision: z.enum(['APPROVE', 'REJECT']), bankReference: z.string().trim().max(128),
+  confirmedAmountCents: integer(), note: z.string().trim().min(1).max(1000) }).strict().superRefine((v, ctx) => {
+  if (v.decision === 'APPROVE' && v.bankReference.length < 8) ctx.addIssue({ code: 'custom', path: ['bankReference'], message: '核款須提供銀行唯一入款流水' });
+});
 export type BankInstructions = { bankName: string; account: string; holder: string; branch?: string };
 export type MembershipConsent = { acceptedTerms: true; acknowledgedNotice: true; acceptedAt: string;
   configRevision: string; configVersion: number; termsVersion: string;

@@ -292,7 +292,7 @@ describe("V414 actual Wizard delivery Email and identity separation", () => {
   });
 });
 
-// 1130 status requirement changed: read alias is not shipment authority.
+// 1130 狀態契約：讀取別名不能作為集運單權威狀態。
 // Existing recovery/idempotency assertions above are unchanged; only fixtures now supply
 // real owner/category/review fields and the existing optional inspection config boundary.
 describe("1130 actual Wizard package candidates use shared received/legacy review policy", () => {

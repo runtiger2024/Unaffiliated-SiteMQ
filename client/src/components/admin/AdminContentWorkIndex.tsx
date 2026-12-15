@@ -1,11 +1,12 @@
 import { trpc } from '@/lib/trpc';
 import { visibleAdminContentOwners } from '@/lib/adminContentNavigation';
+import { visibleAdminPolicyOwners } from '@/lib/adminPolicyNavigation';
 
 /** Navigation and ownership explanation only. No content or financial writer. */
-export function AdminContentWorkIndex() {
+export function AdminContentWorkIndex({ role }: { role?: string } = {}) {
   const permissionRead = trpc.adminRoles.myPermissions.useQuery(undefined, { retry: 2 });
   if (permissionRead.isLoading || permissionRead.isError || permissionRead.isFetching || !permissionRead.data) return null;
-  const items = visibleAdminContentOwners(permissionRead.data);
+  const items = [...visibleAdminContentOwners(permissionRead.data), ...visibleAdminPolicyOwners(permissionRead.data, role)];
   if (!items.length) return null;
   return <details className="rounded-2xl border border-blue-100 bg-blue-50/50 p-4">
     <summary className="cursor-pointer text-sm font-medium text-primary">內容工作索引與設定來源</summary>

@@ -1,11 +1,22 @@
 import { z } from "zod";
 import { router, adminProcedure, protectedProcedure, publicProcedure } from "../_core/trpc";
+import { getDb } from "../db";
+import { TRPCError } from "@trpc/server";
+import { archiveUnusedGoldSchema, archiveUnusedGoldTx } from "../services/legacyMemberLevel";
 import {
   listMemberLevels, getMemberLevelById, upsertMemberLevel, deleteMemberLevel,
   getUserLevelStats, evaluateUserLevel, updateUserProfile, createActivityLog,
 } from "../db";
 
 export const memberLevelsRouter = router({
+  archiveUnusedGold: protectedProcedure
+    .input(archiveUnusedGoldSchema)
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "暫時無法保存會員等級" });
+      return db.transaction(tx => archiveUnusedGoldTx(tx, ctx.user.id, input));
+    }),
+
   // Public: list active levels
   list: publicProcedure.query(() => listMemberLevels(false)),
 

@@ -65,7 +65,7 @@ export function mallInvoiceFormatSupported(payload: MallInvoiceIntentPayload): b
   return cents > 0 && cents % 100 === 0 && cents <= 999999999999;
 }
 export function mallInvoiceBody(payload: MallInvoiceIntentPayload) {
-  if (!mallInvoiceFormatSupported(payload)) throw new Error("FINANCE_REQUIRED: 小數發票總额尚無可靠支持，不得湊整數");
+  if (!mallInvoiceFormatSupported(payload)) throw new Error("FINANCE_REQUIRED: 小數發票總額尚無可靠支持，不得湊整數");
   return { OrderId: payload.orderKey, BuyerIdentifier: payload.buyerIdentifier, BuyerName: payload.buyerName, BuyerEmailAddress: payload.buyerEmail ?? "", ProductItem: payload.items.map(i => ({ Description: i.description, Quantity: i.quantity, UnitPrice: i.unitPrice, Amount: i.amount, TaxType: 1 })), TaxType: 1, TaxRate: "0.05", SalesAmount: payload.salesAmount, TaxAmount: payload.taxAmount, TotalAmount: payload.totalAmount, FreeTaxSalesAmount: "0", ZeroTaxSalesAmount: "0", DetailVat: 1, DetailAmountRound: 0, ...(payload.buyerIdentifier === "0000000000" && payload.buyerEmail ? { CarrierType: "amego", CarrierId1: payload.buyerEmail, CarrierId2: payload.buyerEmail } : {}) };
 }
 export function record(value: unknown): Record<string, unknown> | null { return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }

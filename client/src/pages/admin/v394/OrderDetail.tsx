@@ -27,10 +27,10 @@ export function OrderDetail({ id, back }: { id: number; back: () => void }) {
   };
   return <div className="space-y-5">
     <Button variant="outline" className={actionClass} onClick={back}>返回訂單列表</Button>
-    {query.isLoading ? <Loading label="載入訂單詳情" /> : query.error ? <Failure message="資料暫時無法取得，請只重新讀取。" retry={() => void query.refetch()} /> : query.data ? <OrderDetailView key={id} order={query.data} refresh={refresh} /> : null}
+    {query.isLoading ? <Loading label="載入訂單詳情" /> : query.error ? <Failure message="資料暫時無法取得，請只重新讀取。" retry={() => void query.refetch()} /> : query.data ? <OrderDetailView key={id} order={query.data} refresh={refresh} reading={query.isFetching} /> : null}
   </div>;
 }
-export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; refresh: () => Promise<void> }) {
+export function OrderDetailView({ order, refresh, reading=false }: { order: MallAdminOrderDTO; refresh: () => Promise<void>; reading?:boolean }) {
   const zero=useMallZeroFulfillment(order,true);
   const scope=getWebSession();const invoiceLock=useRef(false);const [invoiceUnknown,setInvoiceUnknown]=useState(false);
   const [invoiceConfirm, setInvoiceConfirm] = useState(false);
@@ -39,7 +39,8 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
   const actor = trpc.auth.me.useQuery(undefined, { retry: false });
   const detailAccess = mallDetailReadAccess(actor.data, permissions.data, scope.accountId,
     !actor.isLoading && !actor.isFetching && !actor.error && !permissions.isLoading && !permissions.isFetching && !permissions.error);
-  const financeAllowed = !permissions.error && !permissions.isLoading && !!permissions.data?.some(grant => grant === "invoices" || grant === "super_admin");
+  const returnAllowed = !reading && !actor.isLoading && !actor.isFetching && !actor.error && !permissions.isLoading && !permissions.isFetching && !permissions.error && !!actor.data?.isActive && actor.data.id===scope.accountId && (actor.data.role === "admin" || !!permissions.data?.some(grant=>grant === "super_admin" || grant === "mall_orders"));
+  const financeAllowed = !reading && !actor.isLoading && !actor.isFetching && !actor.error && !!actor.data?.isActive && actor.data.id===scope.accountId && !permissions.error && !permissions.isLoading && !permissions.isFetching && !!permissions.data?.some(grant => grant === "invoices" || grant === "super_admin");
   const unresolved = ["ISSUING", "ERROR"].includes(order.invoiceStatus);
   const invoiceMutation = trpc.mallAdmin.issueInvoice.useMutation({
     onSuccess: async result => {
@@ -73,9 +74,9 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
       <p className="text-sm text-muted-foreground">BASE 全額核准與所有附加費確定、補款核准後，伺服器自動保留完整訂單開票意圖。外部未確認不撤銷已核款結果；請核對下方發票與操作紀錄。</p>
       <div className="grid items-start gap-4 lg:grid-cols-2">{order.payments.map(payment => <PaymentReview key={payment.id} payment={payment} refresh={refresh} campaign={order.items.some(i=>!!i.snapshot.campaign)} />)}</div>
     </section>
-    {zeroPaymentCandidate(order) && <ZeroFulfillmentNotice state={zero.data} loading={zero.isLoading} error={zero.isError}/>}
+    {zeroPaymentCandidate(order) && <ZeroFulfillmentNotice state={zero.data} loading={zero.isLoading || zero.isFetching} error={zero.isError}/>}
     <PurchaseDetail orderId={order.id} management />
-    <MallReturnWorkflow order={order} refresh={refresh} />
+    <MallReturnWorkflow order={order} refresh={refresh} reviewAllowed={returnAllowed} />
     {detailAccess.refund ? order.payments.filter(p => p.purpose === "BASE" && ["APPROVED", "REFUNDED"].includes(p.status)).map(p => <MallOriginalRefundStatus key={`refund-${order.id}-${p.id}`} orderId={order.id} paymentId={p.id} returns={order.returns} refresh={refresh} />) : <p className="text-sm">原退款查核須目前有效的完整財務管理員；倉庫履約不代查或派送退款。</p>}
     {order.items.some(i=>!!i.snapshot.campaign)&&<MallCampaignEvidence order={order} refresh={refresh}/>}
     <section className="space-y-4"><h3 className="text-lg font-semibold">配送分組與逐品項進度</h3>{order.groups.map(group => <FulfillmentGroup key={`${group.id}-${group.revision}-${order.revision}`} order={order} group={group} refresh={refresh} />)}</section>
@@ -108,7 +109,7 @@ export function MallInvoiceFinance({ order, refresh }: { order: MallAdminOrderDT
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");const [voidUnknown,setVoidUnknown]=useState(false);const voidLock=useRef(false);
   const mutation = trpc.admin.invoices.void.useMutation({
-    onSuccess: async result => {voidLock.current=false;if(!isCurrentWebSession(scope))return;result.success ? toast.success("發票已確認作廢") : toast.info("作廢未確認；保留原狀態，只查詢原申請。");if(!result.success)setVoidUnknown(true);setVoidOpen(false);try{const values=await Promise.all([refresh(),query.refetch()]);if(values[1].error)throw values[1].error;}catch{if(isCurrentWebSession(scope))setError("已取得處理回覆；發票資料暫时無法更新，請只重讀。");}},
+    onSuccess: async result => {voidLock.current=false;if(!isCurrentWebSession(scope))return;result.success ? toast.success("發票已確認作廢") : toast.info("作廢未確認；保留原狀態，只查詢原申請。");if(!result.success)setVoidUnknown(true);setVoidOpen(false);try{const values=await Promise.all([refresh(),query.refetch()]);if(values[1].error)throw values[1].error;}catch{if(isCurrentWebSession(scope))setError("已取得處理回覆；發票資料暫時無法更新，請只重讀。");}},
     onError: async () => {voidLock.current=false;if(isCurrentWebSession(scope)){setVoidUnknown(true);setVoidOpen(false);setError("尚未確認作廢結果，請只查看原發票狀態，勿重複申請。");}},
   });
   const data = query.data;
@@ -126,7 +127,7 @@ export function MallInvoiceFinance({ order, refresh }: { order: MallAdminOrderDT
       {["UNKNOWN", "SENDING"].includes(data.intentState ?? "") && <p>結果不明，只同步原單；查無或超期不代表未開票。</p>}
       {["NOT_SENT", "REJECTED"].includes(data.intentState ?? "") && <p>有未送出／可靠拒絕紀錄。須由財務使用原 key 與意圖版本的受控流程，不以此頁的狀態同步重送。</p>}
       {data.intentState === "FINANCE_REQUIRED" && <p>需財務處理；不修改應收款湊整數、不盲目開票。</p>}
-      <p className="text-sm">已確認折讓：{money(data.confirmedAllowanceAmount)}。本頁不提供退款；逐项折讓需完整原品項來源及商城專用接口，不能自由填品名。</p>
+      <p className="text-sm">已確認折讓：{money(data.confirmedAllowanceAmount)}。本頁不提供退款；逐項折讓需完整原品項來源及商城專用接口，不能自由填品名。</p>
       {data.voidState && <p>作廢處理狀態：{data.voidState}</p>}
       {data.invoiceId && data.invoiceStatus === "ISSUED" && !voidUnknown && <Button className={actionClass} variant="outline" disabled={mutation.isPending} onClick={() => setVoidOpen(true)}>{["PENDING", "UNKNOWN"].includes(data.voidState ?? "") ? "查詢原作廢結果" : "財務申請整張作廢"}</Button>}
       {voidOpen && <div className="space-y-3"><label className="block text-sm">作廢原因<Textarea value={reason} onChange={event => setReason(event.target.value)} disabled={mutation.isPending} maxLength={1000} /></label><p className="text-sm">二次確認原發票及原因；結果不明保留原申請，不重開、不退款。</p><div className="flex gap-3"><Button className={actionClass} disabled={mutation.isPending || !reason.trim()} onClick={submit}>確認財務處理</Button><Button className={actionClass} variant="outline" disabled={mutation.isPending} onClick={() => setVoidOpen(false)}>返回核對</Button></div></div>}

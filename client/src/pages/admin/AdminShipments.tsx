@@ -567,7 +567,7 @@ function AdminShipmentsContent() {
         </div>
       )}
 
-      <p className="text-xs">物流時間缺少可靠資料時顯未提供；資料讀取不代表物流異動。</p>
+      <p className="text-xs">物流時間缺少可靠資料時顯示「未提供」；資料讀取不代表物流異動。</p>
       {/* Edit Dialog */}
       <Dialog open={!!editItem} onOpenChange={(o) => !o && setEditItem(null)}>
         <DialogContent className="max-w-lg">
@@ -956,7 +956,7 @@ function AdminShipmentsContent() {
                       if (bd?.deliveryFee != null && bd.deliveryFee > 0) rows.push({ label: "配送費用", value: `NT$ ${formatMoney(bd.deliveryFee)}` });
                       if (bd?.additionalServicesFee != null && bd.additionalServicesFee > 0) rows.push({ label: "加值服務費", value: `NT$ ${formatMoney(bd.additionalServicesFee)}` });
                       if (bd?.totalCost != null) rows.push({ label: "小計", value: `NT$ ${formatMoney(bd.totalCost)}`, highlight: true });
-                      if (bd?.pointsDiscount != null && bd.pointsDiscount > 0) rows.push({ label: "積分折抄", value: `-NT$ ${formatMoney(bd.pointsDiscount)}` });
+                      if (bd?.pointsDiscount != null && bd.pointsDiscount > 0) rows.push({ label: "積分折抵", value: `-NT$ ${formatMoney(bd.pointsDiscount)}` });
                       if (bd?.finalPayable != null) rows.push({ label: "實付金額", value: `NT$ ${formatMoney(bd.finalPayable)}`, highlight: true });
                       if (rows.length === 0 && detail.totalCost) rows.push({ label: "總費用", value: `NT$ ${formatMoney(detail.totalCost)}`, highlight: true });
                       return rows.map((r, i) => (
@@ -1447,7 +1447,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
             </tr>
           )}
           <tr>{cell("收件地址", { bg: true, bold: true })}{cell(detail.shippingAddress || "-", { colSpan: 3 })}</tr>
-          {detail.invoiceTitle && <tr>{cell("發票抄頭", { bg: true, bold: true })}{cell(detail.invoiceTitle, { colSpan: 3 })}</tr>}
+          {detail.invoiceTitle && <tr>{cell("發票抬頭", { bg: true, bold: true })}{cell(detail.invoiceTitle, { colSpan: 3 })}</tr>}
           {detail.note && <tr>{cell("客戶備註", { bg: true, bold: true })}{cell(detail.note, { colSpan: 3 })}</tr>}
           {detail.adminNote && <tr>{cell("管理備註", { bg: true, bold: true })}{cell(detail.adminNote, { colSpan: 3 })}</tr>}
         </tbody>
@@ -1491,7 +1491,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
               {hcell("物流編號", { w: "120px" })}
               {hcell("商品名稱")}
               {hcell("數量", { w: "36px", center: true })}
-              {hcell("筱號", { w: "36px", center: true })}
+              {hcell("箱號", { w: "36px", center: true })}
               {hcell("尺寸 (cm)", { w: "110px" })}
               {hcell("重量", { w: "55px", center: true })}
               {hcell("計費方式", { w: "60px" })}
@@ -1535,9 +1535,9 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
             <tbody>
               {bd.baseFreight != null && <tr>{cell("基本運費", { bg: true, bold: true })}{cell(`NT$ ${formatMoney(bd.baseFreight)}`, { right: true })}</tr>}
               {bd.deliveryFee != null && bd.deliveryFee > 0 && <tr>{cell("配送費用", { bg: true, bold: true })}{cell(`NT$ ${formatMoney(bd.deliveryFee)}`, { right: true })}</tr>}
-              {bd.additionalServicesFee != null && bd.additionalServicesFee > 0 && <tr>{cell("加値服務費", { bg: true, bold: true })}{cell(`NT$ ${formatMoney(bd.additionalServicesFee)}`, { right: true })}</tr>}
+              {bd.additionalServicesFee != null && bd.additionalServicesFee > 0 && <tr>{cell("加值服務費", { bg: true, bold: true })}{cell(`NT$ ${formatMoney(bd.additionalServicesFee)}`, { right: true })}</tr>}
               {bd.totalCost != null && <tr style={{ borderTop: "2px solid #333" }}>{cell("小計", { bg: true, bold: true })}{cell(`NT$ ${formatMoney(bd.totalCost)}`, { right: true })}</tr>}
-              {bd.pointsDiscount != null && Number(bd.pointsDiscount) > 0 && <tr>{cell("積分折抄", { bg: true, bold: true })}{cell(`-NT$ ${formatMoney(bd.pointsDiscount)}`, { right: true })}</tr>}
+              {bd.pointsDiscount != null && Number(bd.pointsDiscount) > 0 && <tr>{cell("積分折抵", { bg: true, bold: true })}{cell(`-NT$ ${formatMoney(bd.pointsDiscount)}`, { right: true })}</tr>}
               {detail.feeAdjustNote && <tr>{cell("調整備註", { bg: true, bold: true })}{cell(detail.feeAdjustNote, { right: false })}</tr>}
               <tr style={{ background: "#fff3cd" }}>
                 {cell("實付金額", { bold: true })}
@@ -1553,7 +1553,7 @@ function ShipmentPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
       {/* Payment Info */}
       {detail.paymentMethod && (
         <div style={{ fontSize: "11px", color: "#555", marginBottom: "10px", padding: "5px 8px", background: "#f9f9f9", border: "1px solid #eee", borderRadius: "3px" }}>
-          付款方式：{detail.paymentMethod === "TRANSFER" ? "銀行轉帳" : detail.paymentMethod === "WALLET" ? "錢包付款" : detail.paymentMethod === "ECPAY_CREDIT" ? "信用卡（綠界）" : detail.paymentMethod === "ECPAY_ATM" ? "ATM（綠界）" : detail.paymentMethod === "ECPAY_CVS" ? "超商代缴（綠界）" : detail.paymentMethod === "NEWEBPAY_CREDIT" ? "信用卡（藍新）" : detail.paymentMethod === "NEWEBPAY_VACC" ? "ATM（藍新）" : detail.paymentMethod === "NEWEBPAY_CVS" ? "超商代缴（藍新）" : detail.paymentMethod}
+          付款方式：{detail.paymentMethod === "TRANSFER" ? "銀行轉帳" : detail.paymentMethod === "WALLET" ? "錢包付款" : detail.paymentMethod === "ECPAY_CREDIT" ? "信用卡（綠界）" : detail.paymentMethod === "ECPAY_ATM" ? "ATM（綠界）" : detail.paymentMethod === "ECPAY_CVS" ? "超商代繳（綠界）" : detail.paymentMethod === "NEWEBPAY_CREDIT" ? "信用卡（藍新）" : detail.paymentMethod === "NEWEBPAY_VACC" ? "ATM（藍新）" : detail.paymentMethod === "NEWEBPAY_CVS" ? "超商代繳（藍新）" : detail.paymentMethod}
           {detail.invoiceNumber && <span style={{ marginLeft: "16px" }}>發票號：{detail.invoiceNumber}</span>}
         </div>
       )}
@@ -1596,7 +1596,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontFamily: "monospace", fontSize: "11px", verticalAlign: "middle" }}>{pkg.trackingNumber || "-"}</td> : null}
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "12px", verticalAlign: "middle" }}>{pkg.productName || "未命名"}</td> : null}
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "12px", verticalAlign: "middle" }}>{pkg.quantity ?? 1}</td> : null}
-          <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>筱{boxIdx + 1}</td>
+          <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>箱{boxIdx + 1}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px" }}>{box.length && box.width && box.height ? `${box.length}×${box.width}×${box.height}` : "-"}</td>
           <td style={{ border: "1px solid #ccc", padding: "5px 8px", textAlign: "center", fontSize: "11px" }}>{box.weight ? `${box.weight} kg` : "-"}</td>
           {boxIdx === 0 ? <td rowSpan={boxes.length} style={{ border: "1px solid #ccc", padding: "5px 8px", fontSize: "11px", wordBreak: "break-all", verticalAlign: "middle" }}>{pkg.productUrl || "-"}</td> : null}
@@ -1651,7 +1651,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
             {cell("統一編號", { bg: true, bold: true })}{cell(detail.taxId || "-")}
           </tr>
           {detail.invoiceTitle && (
-            <tr>{cell("發票抄頭", { bg: true, bold: true })}{cell(detail.invoiceTitle, { colSpan: 3 })}</tr>
+            <tr>{cell("發票抬頭", { bg: true, bold: true })}{cell(detail.invoiceTitle, { colSpan: 3 })}</tr>
           )}
           <tr>{cell("進口地址", { bg: true, bold: true })}{cell(detail.shippingAddress || "-", { colSpan: 3 })}</tr>
         </tbody>
@@ -1695,7 +1695,7 @@ function CustomsPrintContent({ detail, pkgs }: { detail: any; pkgs: any[] }) {
               {hcell("物流編號", { w: "120px" })}
               {hcell("品名 / 詳細說明")}
               {hcell("數量", { w: "36px", center: true })}
-              {hcell("筱號", { w: "36px", center: true })}
+              {hcell("箱號", { w: "36px", center: true })}
               {hcell("尺寸 L×W×H (cm)", { w: "110px" })}
               {hcell("重量 (kg)", { w: "65px", center: true })}
               {hcell("商品連結", { w: "140px" })}

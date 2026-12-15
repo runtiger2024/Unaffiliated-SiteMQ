@@ -1206,7 +1206,7 @@ it("原發票準備DB故障仍保原付款核款，不假零或重扣", async ()
   }
 });
 // Product acceptance red test: require a real original-provider refund entry; never relax bank-proof guards.
-it("需求8完整線上原金流退款與原debit單次退還尚未安全接通（保留FAIL）", async () => {
+it("線上原金流退款與原 debit 單次退還：安全整合未完成時維持失敗", async () => {
   const f = await fixture();
   await funded(f);
   const i = await input(f, "newebpay");

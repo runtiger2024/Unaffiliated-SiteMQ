@@ -56,7 +56,7 @@ export async function applyShipmentLifecycleSchemaStatements(execute: StatementE
 export async function ensureProductionShipmentLifecycleSchema(): Promise<void> {
   if (process.env.NODE_ENV !== "production" || process.env.STAGING_MODE === "true") return;
   const db = await getDb();
-  if (!db) throw new Error("Production DB unavailable; shipment lifecycle schema cannot be verified");
+  if (!db) throw new Error("正式資料庫無法連線，無法驗證集運單狀態與通知資料結構");
   await db.transaction((tx) => applyShipmentLifecycleSchemaStatements((statement) => tx.execute(sql.raw(statement))));
-  console.log("[V384] Shipment lifecycle and notification outbox schema is present and verified.");
+  console.log("[V384] 集運單狀態與通知佇列資料結構已確認。");
 }

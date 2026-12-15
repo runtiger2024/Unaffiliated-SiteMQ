@@ -1,13 +1,13 @@
 /**
  * 藍新金流（NewebPay）MPG 幕前支付服務
- * 文件版本：V3.0 - 修復付款跳轉問題
+ * 文件版本：V3.0
  * 支援：信用卡一次付清（CREDIT）、ATM 轉帳（VACC）、超商代碼（CVS）
  *
- * 修復項目：
- * 1. toQueryString 移除不必要的排序，藍新規格不要求 key 排序
- * 2. CreateNewebpayOrderOptions 新增獨立 notifyUrl 參數，不再從 returnUrl 推導
+ * 串接規格：
+ * 1. toQueryString 不排序參數；藍新規格不要求 key 排序
+ * 2. CreateNewebpayOrderOptions 的 notifyUrl 獨立提供，不從 returnUrl 推導
  * 3. createNewebpayOrder 包裝函式直接接受 returnUrl + notifyUrl，避免字串替換邏輯
- * 4. HashKey/HashIV 長度驗證，確保 AES-256-CBC 金鑰正確
+ * 4. 驗證 HashKey/HashIV 長度，確保 AES-256-CBC 金鑰正確
  */
 import crypto from "crypto";
 import { getSettingByKey } from "../db";

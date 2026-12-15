@@ -57,7 +57,8 @@ import { originalRemoteSnapshot } from "../services/completeStageRemote";
 import { buildTransportProtectionSnapshot, protectionFeeLabel } from "../../shared/transportProtectionService";
 import { transportProtectionConfigSchema } from "../../shared/transportProtectionSchemas";
 import { memberShipmentServiceItems, readProtectionServiceContext, resolveShipmentAdditionalServices, cleanShipmentAdditionalServices, assertLockedProtectionSelection, assertExpectedProtectionConfig, type ShipmentAdditionalService } from "../services/transportProtectionService";
-import { shipmentCheckoutOptions, shipmentCheckoutReceipt, shipmentCheckout } from "../services/shipmentCashier";
+import { shipmentCheckoutOptions, shipmentCheckoutReceipt, shipmentCheckout, shipmentItemQuote, shipmentItemConfirm, shipmentItemReceipt } from "../services/shipmentCashier";
+import { readShipmentCouponInventory } from "./shipmentCouponInventoryApp";
 import { getShipmentCancellation, submitShipmentCancellation } from "../services/shipmentCancellationReview";
 // Generate unique trade number for ECPay
 function generateTradeNo() {
@@ -298,12 +299,22 @@ export function calculateShipmentCost(
   };
 }
 
+const shipmentBenefitSubject = z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict();
+const shipmentSeaFunding = z.object({ coins: z.number().int().nonnegative().max(9_000_000_000_000).optional(), inventoryId: z.string().uuid().optional(), cashCents: z.string().regex(/^(0|[1-9]\d{0,11})$/).optional() }).strict();
 export const shipmentsRouter = router({
-  checkoutOptions: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict())
-    .query(({ ctx, input }) => shipmentCheckoutOptions(input.id, ctx.user.id)),
+  benefitInventory: protectedProcedure.input(shipmentBenefitSubject)
+    .query(({ ctx, input }) => readShipmentCouponInventory(input.id, ctx.user.id)),
+  benefitQuote: protectedProcedure.input(shipmentBenefitSubject.extend({ inventoryId: z.string().uuid() }).strict())
+    .mutation(({ ctx, input }) => shipmentItemQuote(input.id, ctx.user.id, input.inventoryId)),
+  benefitConfirm: protectedProcedure.input(shipmentBenefitSubject.extend({ inventoryId: z.string().uuid(), expectedRevision: z.number().int().positive(), confirmationToken: z.string().regex(/^[a-f0-9]{64}$/), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/) }).strict())
+    .mutation(({ ctx, input }) => shipmentItemConfirm(input.id, ctx.user.id, { inventoryId: input.inventoryId, expectedRevision: input.expectedRevision, confirmationToken: input.confirmationToken, operationKey: input.operationKey })),
+  benefitReceipt: protectedProcedure.input(shipmentBenefitSubject.extend({ key: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/).optional() }).strict())
+    .query(({ ctx, input }) => shipmentItemReceipt(input.id, ctx.user.id, input.key)),
+  checkoutOptions: protectedProcedure.input(shipmentBenefitSubject.extend({ seaFunding: shipmentSeaFunding.optional() }).strict())
+    .query(({ ctx, input }) => shipmentCheckoutOptions(input.id, ctx.user.id, input.seaFunding)),
   checkoutReceipt: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), key: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/) }).strict())
     .query(({ ctx, input }) => shipmentCheckoutReceipt(input.id, ctx.user.id, input.key)),
-  checkout: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), method: z.enum(["ecpay", "newebpay"]), expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), confirmationToken: z.string().regex(/^[a-f0-9]{64}$/), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/) }).strict())
+  checkout: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), method: z.enum(["transfer", "ecpay", "newebpay"]), seaFunding: shipmentSeaFunding.optional(), expectedRevision: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), confirmationToken: z.string().regex(/^[a-f0-9]{64}$/), operationKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/) }).strict())
     .mutation(({ ctx, input }) => shipmentCheckout(input.id, ctx.user.id, input)),
   cancellationStatus: protectedProcedure.input(z.object({ id: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }).strict())
     .query(({ ctx, input }) => getShipmentCancellation(input.id, { role: "MEMBER", id: ctx.user.id })),
@@ -520,7 +531,7 @@ export const shipmentsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if(input.protectionSelectionId)throw new TRPCError({code:"PRECONDITION_FAILED",message:"保障候選未批准收費；請先核定原主運費，未選用不影響原集運"});
+      if(input.protectionSelectionId)throw new TRPCError({code:"PRECONDITION_FAILED",message:"保障草案未批准收費；請先核定原主運費，未選用不影響原集運"});
       const { packageIds, warehouseId: requestedWarehouseId, paymentMethod, usePoints, inspectionSelection, disclaimerAgreed, origin: inputOrigin, taxId, invoiceTitle, expectedRemoteRevision, remoteSelection, ...shipmentData } = input;
       if (usePoints > 0) throw new TRPCError({code:"PRECONDITION_FAILED",message:"請先建立並核定費用，再使用已核價積分選點流程"});
       let companyInvoice: { taxId: string; invoiceTitle: string };
@@ -727,7 +738,7 @@ export const shipmentsRouter = router({
             amount: String(-finalPayable),
             balanceBefore: wallet.balance,
             balanceAfter: String(Number(wallet.balance) - finalPayable),
-            description: `支付集運單: ${shipmentNo}`,
+            description: `支付運費：${shipmentNo}`,
             status: "COMPLETED",
           }, _tx);
         }
@@ -790,7 +801,7 @@ export const shipmentsRouter = router({
       await createNotification({
         userId,
         title: "集運單已建立",
-        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付完成付款" : isNewebpay ? "請透過藍新金流完成付款" : "請完成付款"}`,
+        message: `您的集運單 ${shipmentNo} 已建立，${isWalletPay ? "已通過錢包付款，等待審核" : isEcpay ? "請透過綠界支付運費" : isNewebpay ? "請透過藍新金流支付運費" : "請完成付款"}`,
         type: "SHIPMENT",
         link: `/dashboard/shipments?shipmentId=${id}`,
       }).catch(() => logger.error("Shipment", "建立成功但通知未更新"));
@@ -859,7 +870,7 @@ export const shipmentsRouter = router({
             BANK_TRANSFER: "銀行轉帳",
             ECPAY_CREDIT: "信用卡",
             ECPAY_ATM: "ATM轉帳",
-            ECPAY_CVS: "超商代缴",
+            ECPAY_CVS: "超商代繳",
           };
           const payLabel = paymentMethodLabel[paymentMethod] || paymentMethod || "未知";
           const adminMsg = [
@@ -949,7 +960,7 @@ export const shipmentsRouter = router({
           const sinopacOrder = await createSinopacOrder({
             orderNo: merchantTradeNo,
             amount: finalPayableWithFee,
-            prdtName: `小跨豬集運單 ${shipmentNo} x${validPkgs.length}件`,
+            prdtName: `小跑豬集運單 ${shipmentNo} x${validPkgs.length}件`,
             payType: sinopacMethodMap[paymentMethod],
             returnUrl: `${origin}/payment-result?gateway=sinopac&shipmentNo=${shipmentNo}`,
             backendUrl: `${origin}/api/sinopac/notify`,

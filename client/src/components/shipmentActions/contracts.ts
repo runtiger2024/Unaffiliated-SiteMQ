@@ -14,6 +14,12 @@ export type CheckoutResult = {
   appPaymentHandoff?: { gateway: Gateway; url: string };
   replayed: boolean;
 };
+export type SeaFundingInput = { inventoryId?: string; coins?: number; cashCents?: string };
+export type SeaFundingPreview = {
+  input: SeaFundingInput;
+  requestedItems: Array<{ inventoryId: string; title: string }>;
+  itemDiscountCents: string; coinDiscountCents: string; cashCents: string; netCents: string;
+};
 export type CheckoutOptions = {
   shipmentId: number;
   revision: number;
@@ -31,18 +37,20 @@ export type CheckoutOptions = {
     feeCents: string;
     totalCents: string;
   }>;
+  seaPreview?: SeaFundingPreview;
   // Discovery is metadata only. Never navigate using this field.
   operation?: Omit<CheckoutResult, "appPaymentHandoff"> | null;
 };
 export type CheckoutInput = {
   id: number;
-  method: Gateway;
+  method: "transfer" | Gateway;
+  seaFunding?: SeaFundingInput;
   expectedRevision: number;
   confirmationToken: string;
   operationKey: string;
 };
 export type PaymentAPI = {
-  options(input: { id: number }): Promise<CheckoutOptions>;
+  options(input: { id: number; seaFunding?: SeaFundingInput }): Promise<CheckoutOptions>;
   receipt(input: {
     id: number;
     key: string;

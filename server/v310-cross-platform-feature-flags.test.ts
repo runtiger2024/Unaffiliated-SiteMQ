@@ -79,7 +79,7 @@ describe("V310：跨平台會員功能旗標", () => {
   });
 
   it("V319：已停用錢包時，客戶端首頁不得發送錢包請求或以單一摘要失敗遮蔽會員首頁", async () => {
-    // 舊 piggy-mobile-full 不存在；以下直接執行本輪公開 app 真首頁引用的 controller/API。
+    // 直接執行公開 App 首頁引用的 controller/API。
     const homeSource = readFileSync(resolve(process.cwd(), "../app/app/index.tsx"), "utf8");
     const controllerSource = readFileSync(resolve(process.cwd(), "../app/src/lib/engagement/home.ts"), "utf8");
     const nativeSource = readFileSync(resolve(process.cwd(), "../app/src/lib/engagement/native.ts"), "utf8");

@@ -55,7 +55,7 @@ export function allocateAnnualPoints(ordinary: number, sources: RewardSource[], 
 }
 export function transitionAnnualSource(raw: RewardSource, allocation: AnnualPointAllocation, ownerId: number, action: "RESERVE" | "CONSUME" | "RETURN"): RewardSource {
   const s = structuredClone(validateRewardSource(raw));
-  if (s.id !== allocation.sourceId || s.ownerId !== ownerId || annualSourceIdentity(s) !== allocation.identityHash || s.pointValueMoneyCents !== 100 || !s.releasedAt) annualPointsFail("年費回饋来源身分或版本不符");
+  if (s.id !== allocation.sourceId || s.ownerId !== ownerId || annualSourceIdentity(s) !== allocation.identityHash || s.pointValueMoneyCents !== 100 || !s.releasedAt) annualPointsFail("年費回饋來源身分或版本不符");
   const q = annualInt(allocation.points); if (!q) annualPointsFail("年費分配不可為零");
   if (action === "RESERVE") {
     if (s.recoveryDuePointQty || s.availablePointQty < q) annualPointsFail("回饋來源可用點數已變更");

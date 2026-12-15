@@ -29,7 +29,7 @@ vi.mock("./services/amego", () => ({
     return match[1];
   },
 }));
-// Out-of-round referral/protection effects only. Cancellation, lifecycle, paid evidence,
+// 僅隔離測試範圍外的推薦與運輸保障副作用；取消、生命週期、付款證據，
 // source locks, funding, cash balance/ledger/audit and notification persistence are REAL.
 vi.mock("./services/agentRewardBusinessBridge", () => ({
   returnShipmentAgentRewardSpend: async () => false,

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
+import { ShipmentBenefitPanel } from "./ShipmentBenefitPanel";
+import { SeaBenefitSelection } from "./SeaBenefitSelection";
 import {
   getWebSession,
   isCurrentWebSession,
@@ -22,6 +24,7 @@ import {
   type CheckoutOptions,
   type CheckoutResult,
   type Gateway,
+  type SeaFundingInput,
   type PaymentAPI,
 } from "./contracts";
 
@@ -76,9 +79,13 @@ export function ShipmentPaymentContent(
     [reading, setReading] = useState(false);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState("");
-  const [method, setMethod] = useState<Gateway | null>(null),
+  const benefitLock = useRef(false);
+  const [benefitLocked, setBenefitLocked] = useState(false);
+  const lockBenefit = (locked: boolean) => { benefitLock.current = locked; setBenefitLocked(locked); };
+  const [method, setMethod] = useState<"transfer" | Gateway | null>(null),
     [confirming, setConfirming] = useState(false);
   const [storageBlocked, setStorageBlocked] = useState(false);
+  const [storedBenefit, setStoredBenefit] = useState(false);
   const current = () => alive.current && isCurrentWebSession(scope);
   const adoptKey = (value: string) => {
     operationKey.current = value;
@@ -98,13 +105,15 @@ export function ShipmentPaymentContent(
     }
     return true;
   };
-  const refreshOptions = async () => {
+  const refreshOptions = async (seaFunding?: SeaFundingInput) => {
     if (!current() || lookupFlight.current || flight.current) return;
     lookupFlight.current = true;
     setReading(true);
     setError("");
     try {
-      const value = await latest.current.api.options({ id });
+      setConfirming(false);
+      setMethod(null);
+      const value = await latest.current.api.options({ id, ...(seaFunding ? { seaFunding } : {}) });
       if (!current()) return;
       if (value.shipmentId !== id) throw new Error("wrong shipment");
       setOptions(value);
@@ -127,8 +136,10 @@ export function ShipmentPaymentContent(
         if (original.state === "paid") clearActionKey(storageKey);
       }
     } catch {
-      if (current())
+      if (current()) {
+        setOptions(null);
         setError("暫時無法讀取原單付款；可重新查詢，不會另建付款。");
+      }
     } finally {
       lookupFlight.current = false;
       if (current()) setReading(false);
@@ -139,6 +150,7 @@ export function ShipmentPaymentContent(
     try {
       const saved = readActionKey(storageKey);
       if (saved) adoptKey(saved);
+      setStoredBenefit(window.localStorage.getItem(`runpiggy_shipment_benefit_v1_${scope.accountId}_${id}`) !== null);
     } catch {
       setStorageBlocked(true);
       setError(
@@ -153,6 +165,7 @@ export function ShipmentPaymentContent(
   const locked =
     !options ||
     reading ||
+    benefitLocked ||
     storageBlocked ||
     (!!key && result?.state !== "paid");
   useEffect(() => {
@@ -172,6 +185,7 @@ export function ShipmentPaymentContent(
       popup?.close();
       return;
     }
+    if (value.method === "transfer") { popup?.close(); return; }
     const url =
       value.state === "ready" &&
       value.appPaymentHandoff?.gateway === value.method
@@ -243,6 +257,7 @@ export function ShipmentPaymentContent(
       operationKey.current ||
       storageBlocked ||
       latest.current.blocked ||
+      benefitLock.current ||
       !confirming ||
       !snapshot?.payable ||
       !snapshot.confirmationToken ||
@@ -281,6 +296,7 @@ export function ShipmentPaymentContent(
         expectedRevision: snapshot.revision,
         confirmationToken: snapshot.confirmationToken,
         operationKey: original,
+        ...(snapshot.seaPreview ? { seaFunding: snapshot.seaPreview.input } : {}),
       });
       if (!current()) {
         popup?.close();
@@ -313,6 +329,7 @@ export function ShipmentPaymentContent(
   const selected = options?.options.find(o => o.id === method);
   const transfer =
     !key &&
+    !benefitLocked &&
     options?.transferEnabled &&
     options.options.some(o => o.id === "transfer");
   return (
@@ -330,6 +347,8 @@ export function ShipmentPaymentContent(
       <p className="text-sm">
         只處理本單原付款。關閉付款頁或返回本站不代表已付款，結果以伺服器原付款紀錄為準。
       </p>
+      {!key && !storageBlocked && options && (storedBenefit || options.payable && options.pointsEnabled) && !options.seaPreview ? <ShipmentBenefitPanel shipmentId={id} scope={scope} blocked={props.blocked || busy || reading || !options.payable || !options.pointsEnabled} onLock={lockBenefit} onChanged={() => { lockBenefit(false); void refreshOptions(); latest.current.onChanged?.(); }} /> : null}
+      {!key && !storageBlocked && options?.seaPreview ? <SeaBenefitSelection id={id} scope={scope} preview={options.seaPreview} disabled={busy || reading || !!props.blocked} onPreview={refreshOptions} /> : null}
       <div aria-live="polite">
         {result?.state === "paid" ? (
           <p className="font-semibold">本單原付款已確認付款，請勿再次支付。</p>
@@ -374,16 +393,16 @@ export function ShipmentPaymentContent(
               disabled={busy || reading || props.blocked}
               onClick={() => void checkOriginal(true)}
             >
-              繼續原信用卡付款
+              {result.method === "transfer" ? "查看原轉帳付款資料" : "繼續原信用卡付款"}
             </Button>
           )}
         </div>
       )}
-      {!key && !storageBlocked && options?.payable && !props.blocked && (
+      {!key && !storageBlocked && !benefitLocked && options?.payable && !props.blocked && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             {options.options
-              .filter(o => o.id !== "transfer")
+              .filter(o => o.id !== "transfer" || !!options.seaPreview)
               .map(o => (
                 <Button
                   key={o.id}
@@ -391,7 +410,7 @@ export function ShipmentPaymentContent(
                   variant={method === o.id ? "default" : "outline"}
                   disabled={busy || reading}
                   onClick={() => {
-                    setMethod(o.id as Gateway);
+                    setMethod(o.id);
                     setConfirming(true);
                   }}
                 >
@@ -429,7 +448,7 @@ export function ShipmentPaymentContent(
         variant="outline"
         className={actionButtonClass}
         disabled={busy || reading}
-        onClick={() => void refreshOptions()}
+        onClick={() => void refreshOptions(options?.seaPreview?.input)}
       >
         重新讀取本單付款資格
       </Button>

@@ -31,7 +31,7 @@ export function defaultAgentConfig(): AgentConfigVersion {
     minimumPoints: 1000, commissionBps: 100, settlementPolicy: "B_ELIGIBLE_SOURCES", cashEligibilityPolicy: "NOT_READY",
     termsVersion: "draft-b-1", termsText: "小跑豬代理訂閱尚未開放。首次年費採全額銀行轉帳；曾經核准代理期間者可主動續年，會員可用積分足額時可全額折抵年費，不足則全額轉帳，不做部分折抵。經人工核准後才開始資格；不自動續扣。歷史積分與活動贈點可折抵運費及本年費續期，但不可提領，團購購物金不能轉現。僅新規則明確標示可提領的代理回饋，搭配有效代理期間、積分門檻及身分與本人銀行審核，才可能申請提現。同一筆回饋不能同時折抵與提領，凍結額不可折抵；資格到期不沒收積分，已受理案件保留。獨立帳本、私有身分資料、本人銀行、稅務及實際匯款流程尚未接通，目前不能申請提現。" } };
 }
-export const adminSaveAgentConfigInput = z.object({ operationKey: operationKeySchema, expectedRevision: safeInt, config: agentConfigSchema.refine(v => v.settlementPolicy === "B_ELIGIBLE_SOURCES", { message: "本次已確認僅新規則可提領星星老闆回饋，不能改為歷史積分全部提領或未決政策", path: ["settlementPolicy"] }) }).strict();
+export const adminSaveAgentConfigInput = z.object({ operationKey: operationKeySchema, expectedRevision: safeInt, config: agentConfigSchema.refine(v => v.settlementPolicy === "B_ELIGIBLE_SOURCES", { message: "僅新規則明確允許提領的星星老闆回饋可申請提領；不得改為歷史積分全額提領或尚未確認的政策", path: ["settlementPolicy"] }) }).strict();
 export const createAgentPurchaseInput = z.object({ operationKey: operationKeySchema, expectedRevision: safeInt,
   planCode: z.enum(agentPlanCodes), expectedMoneyCents: safeInt.min(1), acceptedTermsVersion: z.string().min(1).max(80), paymentMethod: z.enum(["BANK_TRANSFER", "POINTS"]).optional() }).strict();
 export const submitAgentProofInput = z.object({ operationKey: operationKeySchema, purchaseId: positiveIdSchema,

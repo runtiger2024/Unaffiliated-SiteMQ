@@ -287,7 +287,7 @@ function AdminUnclaimedContent() {
                       <tbody>
                         {filtered.map((pkg: any) => (
                           <tr key={pkg.id} className="border-b last:border-0 hover:bg-muted/20">
-                            <td className="px-4 py-3 font-mono text-xs" title="物流編號已遮碼，變完整編號才能認領">{maskTrackingNumber(pkg.trackingNumber)}</td>
+                            <td className="px-4 py-3 font-mono text-xs" title="物流編號已遮碼，須提供完整編號才能認領">{maskTrackingNumber(pkg.trackingNumber)}</td>
                             <td className="px-4 py-3">{pkg.productName || "未知商品"}</td>
                             <td className="px-4 py-3 text-muted-foreground text-xs">
                               {pkg.createdAt ? new Date(pkg.createdAt).toLocaleDateString("zh-TW") : "-"}

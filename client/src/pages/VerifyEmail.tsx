@@ -40,7 +40,7 @@ export default function VerifyEmail() {
       verifyMutation.mutate({ token: t });
     } else {
       setStatus("error");
-      setErrorMsg("驗證連結無效，缺少 token 參數");
+      setErrorMsg("驗證連結不完整，請重新開啟驗證郵件中的連結");
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

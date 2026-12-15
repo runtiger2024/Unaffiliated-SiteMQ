@@ -15,7 +15,7 @@ vi.mock("@/lib/trpc", () => ({ trpc: {
   useUtils: () => ({ client: { agentSubscriptions: { adminPendingCount: { query: async () => ({ applications: 0, proofs: 0, total: 0 }) } } } }),
 } }));
 // Render the actual layout and its map/filter/navigation props, while removing DOM-only context plumbing.
-// The original two-group order was superseded by the user's eight coloured, collapsible work categories.
+// 側邊欄依八個具色彩識別的可收合工作分類組織。
 vi.mock("@/components/ui/sidebar", () => {
   const section = ({ children, className, id, hidden }: { children?: React.ReactNode; className?: string; id?: string; hidden?: boolean }) => <div className={className} id={id} hidden={hidden}>{children}</div>;
   return { Sidebar: section, SidebarContent: section, SidebarFooter: section, SidebarGroup: section, SidebarGroupContent: section, SidebarGroupLabel: section, SidebarHeader: section, SidebarInset: section, SidebarMenu: section, SidebarMenuItem: section, SidebarProvider: section, SidebarTrigger: () => null,

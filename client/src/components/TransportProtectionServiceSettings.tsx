@@ -12,7 +12,7 @@ import { readProtectionMultipliers } from '../lib/transportProtectionTerms';
 import type { TransportProtectionConfig } from '@shared/transportProtectionService';
 import { toast } from 'sonner';
 
-/** Replaces the existing component at AdminServiceItems; it creates no route or customer candidate page. */
+/** AdminServiceItems 使用此設定元件；不建立新路徑或會員頁面。 */
 export function TransportProtectionServiceSettings() {
   const { user, sessionScope, isCurrentSession } = useAuth();
   const utils = trpc.useUtils();

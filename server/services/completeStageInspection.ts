@@ -15,7 +15,7 @@ export async function originalInspectionSnapshot(tx:Executor, selection:z.infer<
   return buildInspectionSnapshot(config,selection,packageIds,ownerId,new Date().toISOString());
 }
 export function appendOriginalInspectionService(existing:{id:string;name:string;price:number}[], snapshot:InspectionSnapshot|null) {
-  if(existing.some(s=>s.id==='warehouse-inspection'))throw new TRPCError({code:'BAD_REQUEST',message:'逐包開箱须使用本人原package授權，不可當整單附加服務重複收費'});
+  if(existing.some(s=>s.id==='warehouse-inspection'))throw new TRPCError({code:'BAD_REQUEST',message:'逐包開箱須使用本人原package授權，不可當整單附加服務重複收費'});
   return snapshot?[...existing,inspectionSeaService(snapshot)]:existing;
 }
 export const saveOriginalInspection = persistShipmentInspectionInTransaction;

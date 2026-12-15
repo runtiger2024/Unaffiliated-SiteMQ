@@ -218,7 +218,7 @@ function OverviewSession({
     <div className="warehouse-overview" aria-label="倉庫作業總覽">
       <div className="warehouse-overview-controls">
         {warehouses === null && !scopeError ? (
-          <p role="status">正在確認授權倉库…</p>
+          <p role="status">正在確認授權倉庫…</p>
         ) : denied ? (
           <p role="alert">無法確認目前倉庫權限，舊資料已清除。</p>
         ) : warehouses?.length === 0 ? (

@@ -1,6 +1,6 @@
 import { resolveSeaExpressRules, type SeaExpressRules } from "./seaExpress";
 
-export const SEA_PACKING_NOTICE = "海快待打包核對：来源箱不是最後外箱；倉庫覆核最後外箱長寬高及含包材整包總實重後才可付款或開票。";
+export const SEA_PACKING_NOTICE = "海快待打包核對：來源箱不是最後外箱；倉庫覆核最後外箱長寬高及含包材整包總實重後才可付款或開票。";
 export interface PackingSource { packageId: number; sourceBoxNumber: number; category: string; weight: number | null; productName: string; trackingNumber: string }
 export interface PackingDraft { id: string; length: string; width: string; height: string; weight: string; sourceKeys: string[] }
 export interface ConfirmPackingInput { shipmentId: number; expectedRevision: number; warehouseId?: number; note: string; packedUnits: Array<{ id: string; packingUnit: "final_packed_unit"; measurementStatus: "measured"; length: number; width: number; height: number; weight: number; sources: Array<{ packageId: number; sourceBoxNumber: number }> }> }
@@ -45,7 +45,7 @@ export function buildConfirmPackingInput(shipmentId: number, expectedRevision: n
       if (!Number.isFinite(value) || value <= 0) throw new Error("請填實測最後外箱及含包材整包總實重；不可使用來源外箱代填。");
       return [key, value];
     }));
-    const allocated = draft.sourceKeys.map(key => { const source = byKey.get(key); if (!source || used.has(key)) throw new Error("來源箱须恰好分配一次，不可跨單或重複。"); used.add(key); return source; });
+    const allocated = draft.sourceKeys.map(key => { const source = byKey.get(key); if (!source || used.has(key)) throw new Error("來源箱須恰好分配一次，不可跨單或重複。"); used.add(key); return source; });
     if (!allocated.length || allocated.some(source => source.category !== allocated[0].category)) throw new Error("每個終包需同一海快類別來源，不可混類。");
     if (measurement.weight < allocated.reduce((sum, source) => sum + (source.weight ?? 0), 0)) throw new Error("含包材整包總實重不可低於來源總實重。");
     return { id, packingUnit: "final_packed_unit" as const, measurementStatus: "measured" as const, length: measurement.length, width: measurement.width, height: measurement.height, weight: measurement.weight, sources: allocated.map(({ packageId, sourceBoxNumber }) => ({ packageId, sourceBoxNumber })) };

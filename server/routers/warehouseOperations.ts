@@ -13,10 +13,10 @@ function actor(user: { id: number; role: string }, staff = false): WarehouseActo
 /** Role/active/module/warehouse scope re-read inside the transaction; body cannot name an actor. */
 export function createWarehouseOperationsRouter(service: WarehouseOperationsService, photos?: ReturnType<typeof createWarehousePhotoService>) {
  return router({
-  adminUploadPhoto: protectedProcedure.input(warehousePhotoUploadSchema).mutation(({ctx,input}) => { if(!photos) throw new Error("倉庫照片store/provider未接線"); return photos.upload(actor(ctx.user,true),input); }),
-  adminGetPhoto: protectedProcedure.input(warehousePhotoReadSchema).query(({ctx,input}) => { if(!photos) throw new Error("倉庫照片store/provider未接線");return photos.read(actor(ctx.user,true),input); }),
-  getMyPhoto: protectedProcedure.input(warehousePhotoReadSchema).query(({ctx,input}) => { if(!photos) throw new Error("倉庫照片store/provider未接線");return photos.read({id:ctx.user.id,role:"MEMBER"},input); }),
-  adminGetPhotoUploadReceipt:protectedProcedure.input(z.object({shipmentId:z.number().int().positive(),operationKey:z.string().regex(/^[A-Za-z0-9_-]{16,120}$/)}).strict()).query(({ctx,input})=>{if(!photos)throw new Error('照片收據未接線');return photos.receipt(actor(ctx.user,true),input);}),
+  adminUploadPhoto: protectedProcedure.input(warehousePhotoUploadSchema).mutation(({ctx,input}) => { if(!photos) throw new Error("倉庫照片儲存服務尚未設定"); return photos.upload(actor(ctx.user,true),input); }),
+  adminGetPhoto: protectedProcedure.input(warehousePhotoReadSchema).query(({ctx,input}) => { if(!photos) throw new Error("倉庫照片儲存服務尚未設定");return photos.read(actor(ctx.user,true),input); }),
+  getMyPhoto: protectedProcedure.input(warehousePhotoReadSchema).query(({ctx,input}) => { if(!photos) throw new Error("倉庫照片儲存服務尚未設定");return photos.read({id:ctx.user.id,role:"MEMBER"},input); }),
+  adminGetPhotoUploadReceipt:protectedProcedure.input(z.object({shipmentId:z.number().int().positive(),operationKey:z.string().regex(/^[A-Za-z0-9_-]{16,120}$/)}).strict()).query(({ctx,input})=>{if(!photos)throw new Error('照片上傳結果查詢服務尚未設定');return photos.receipt(actor(ctx.user,true),input);}),
   getConfig: protectedProcedure.query(({ctx}) => service.getConfig(actor(ctx.user))),
   getMyDetail: protectedProcedure.input(D.warehouseSubjectSchema).query(({ctx,input}) => service.getDetail({id:ctx.user.id,role:"MEMBER"}, input)),
   adminSearch: protectedProcedure.input(D.warehouseSearchSchema).query(({ctx,input}) => service.adminSearch(actor(ctx.user,true), input)),

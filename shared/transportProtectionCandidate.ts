@@ -82,7 +82,7 @@ export interface ProtectionCandidateState {
 }
 export const emptyProtectionCandidateState = (): ProtectionCandidateState => ({ version: 1, policies: [], approvals: [], selections: [], cases: [], financialEvents: [], receipts: [] });
 export const PROTECTION_CANDIDATE_COPY = {
-  title: "運輸遺失保障・候選設定", off: "預設關閉。未經書面商品批准、正式設定及驗收，不收費、不實際補償。",
+  title: "運輸遺失保障・草案設定", off: "預設關閉。未經書面商品批准、正式設定及驗收，不收費、不實際補償。",
   scope: "僅限該單已付主運費，不包含商品價值；積分折抵不當現金補償。",
   voluntary: "逐單自願選用，不預選；未選用仍保有法律及原運送契約的既有責任。",
   manual: "遺失證據、退款及取消須對帳，補償待人工確認，不會自動付款。",

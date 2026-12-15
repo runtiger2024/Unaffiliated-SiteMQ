@@ -62,14 +62,14 @@ export function AdminAgentSubscriptionsContent({ accountId, role }: { accountId:
     </SubscriptionPanel>
     {dto && <ConfigEditor key={dto.revision} dto={dto} role={role} locked={operation.locked} onSave={saveConfig} />}
     <SubscriptionPanel title="人工核款與補件">
-      <ReadNotice>銀行申請须核對本輪真截圖、快照應收額與銀行實際入帳；積分申請核對真實申請事件與已鎖定點數，不需銀行憑證。一鍵通過後由伺服器同一交易核款／消耗積分並自動開通或接續星星老闆期間；不改管理角色，不自動續扣。未知結果只查原收據，不能重送。</ReadNotice>
+      <ReadNotice>銀行申請須核對本次申請的原轉帳憑證、快照應收額與銀行實際入帳；積分申請核對真實申請事件與已鎖定點數，不需銀行憑證。一鍵通過後由伺服器同一交易核款／消耗積分並自動開通或接續星星老闆期間；不改管理角色，不自動續扣。未知結果只查原收據，不能重送。</ReadNotice>
       <label className="flex flex-wrap items-center gap-3 text-sm">訂單狀態<select className="rounded-lg border bg-white px-3 py-2" value={filter} onChange={event => { setFilter(event.target.value as typeof filter); setBeforeId(undefined); }}>
         <option value="SUBMITTED">待人工審核</option><option value="AWAITING_PROOF">等待憑證</option><option value="REJECTED">退回補件</option><option value="APPROVED">已核准</option><option value="ALL">全部狀態</option>
       </select></label>
       {list.isLoading ? <ReadNotice>正在讀取待審資料…</ReadNotice> : list.error || !list.data ? <ReadNotice>訂單資料待確認，不能視為沒有待審案件。{list.error ? errorMessage(list.error) : ""}</ReadNotice> :
         list.data.length === 0 ? <FeatureEmpty artwork="admin"><p>此頁目前沒有符合篩選的訂單。</p></FeatureEmpty> : <div className="space-y-5">{list.data.map(p => <article key={`${p.id}:${p.revision}:${p.proofEventId}`} className="feature-record space-y-4 p-4">
           <PurchaseSummary purchase={p} />
-          <p className="text-xs text-slate-600">會員識別 #{p.userId}；訂單 revision {p.revision}；本輪憑證事件 {p.proofEventId ?? "待確認"}</p>
+          <p className="text-xs text-slate-600">會員識別 #{p.userId}；訂單 revision {p.revision}；本次申請的憑證事件 {p.proofEventId ?? "待確認"}</p>
           {p.status === "SUBMITTED" && <ReviewForm purchase={p} dto={dto} role={role} locked={operation.locked} onSubmit={reviewPurchase} />}
         </article>)}</div>}
       <div className="flex flex-wrap gap-2">{beforeId && <Button variant="outline" onClick={() => setBeforeId(undefined)}>回到最新案件</Button>}
@@ -127,15 +127,15 @@ export function ReviewForm({ purchase, dto, role, locked, onSubmit }: { purchase
     } catch (e) { setError(errorMessage(e)); }
   }
   return <div className="space-y-3">
-    {points ? <ReadNotice>{currentPointsApplication(purchase) ? `真實積分申請 #${purchase.id}／版本 ${purchase.revision}／事件 #${purchase.proofEventId}，已鎖定 ${pointsText(purchase.payment!.points)}；不需轉帳截圖或銀行流水。` : "積分申請事件、版本或鎖定點數待確認，不能核准或退回。"}</ReadNotice> : !ref ? <ReadNotice>{evidence.isFetching ? "正在讀取本輪真憑證…" : "本輪憑證或版本待確認，不能核准或退回。"} 不以猜測網址或會員本機圖片替代。{evidence.error ? errorMessage(evidence.error) : ""}</ReadNotice> :
-      <div className="space-y-2"><p className="text-sm">本輪憑證事件 #{ref.eventId}（圖片不代表銀行實際入帳）</p><a href={ref.url} target="_blank" rel="noopener noreferrer" className="text-sm underline">開啟本輪真憑證原圖</a><img src={ref.url} alt={`訂單 ${purchase.id} 本輪轉帳憑證`} className="max-h-80 max-w-full rounded-xl border object-contain" /></div>}
-    {!points && <Button size="sm" variant="outline" disabled={locked || evidence.isFetching} onClick={() => { setForm(f => ({ ...f, proofChecked: false, bankChecked: false })); void evidence.refetch(); }}>重新取得本輪憑證</Button>}
+    {points ? <ReadNotice>{currentPointsApplication(purchase) ? `真實積分申請 #${purchase.id}／版本 ${purchase.revision}／事件 #${purchase.proofEventId}，已鎖定 ${pointsText(purchase.payment!.points)}；不需轉帳截圖或銀行流水。` : "積分申請事件、版本或鎖定點數待確認，不能核准或退回。"}</ReadNotice> : !ref ? <ReadNotice>{evidence.isFetching ? "正在讀取本次申請的原付款憑證…" : "本次申請的憑證或版本待確認，不能核准或退回。"} 不以猜測網址或會員本機圖片替代。{evidence.error ? errorMessage(evidence.error) : ""}</ReadNotice> :
+      <div className="space-y-2"><p className="text-sm">本次申請的憑證事件 #{ref.eventId}（圖片不代表銀行實際入帳）</p><a href={ref.url} target="_blank" rel="noopener noreferrer" className="text-sm underline">查看原付款憑證</a><img src={ref.url} alt={`訂單 ${purchase.id} 本次申請的轉帳憑證`} className="max-h-80 max-w-full rounded-xl border object-contain" /></div>}
+    {!points && <Button size="sm" variant="outline" disabled={locked || evidence.isFetching} onClick={() => { setForm(f => ({ ...f, proofChecked: false, bankChecked: false })); void evidence.refetch(); }}>重新取得本次申請的憑證</Button>}
     {!stageDeclared(dto) && <ReadNotice>金融階段或收費開關尚未開放，不會核准星星老闆資格。</ReadNotice>}
     {error && <ReadNotice>{error}</ReadNotice>}
     <fieldset disabled={locked || !ready} className="space-y-3 rounded-xl bg-slate-50 p-4">
-      <legend className="px-1 text-sm font-bold">{points ? "核對積分申請與鎖定點數" : "核對此輪憑證與銀行入帳"}</legend>
+      <legend className="px-1 text-sm font-bold">{points ? "核對積分申請與鎖定點數" : "核對本次申請的憑證與銀行入帳"}</legend>
       <p className="text-sm font-bold">應收全額：{moneyText(purchase.snapshot.moneyCents)}（訂單快照，不使用目前方案價）</p>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.proofChecked} onChange={e => setForm(f => ({ ...f, proofChecked: e.target.checked }))} />{points ? "我已核對申請 ID、版本、真實事件與鎖定 3,600 點。" : "我已檢視本輪真憑證，且事件識別與訂單相符。"}</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.proofChecked} onChange={e => setForm(f => ({ ...f, proofChecked: e.target.checked }))} />{points ? "我已核對申請 ID、版本、真實事件與鎖定 3,600 點。" : "我已檢視本次申請的原付款憑證，且事件識別與訂單相符。"}</label>
       {!points && <><label className="block text-sm">實際入帳金額（NT$，請人工輸入）<Input inputMode="decimal" value={form.received} onChange={e => setForm(f => ({ ...f, received: e.target.value }))} /></label>
       <label className="block text-sm">銀行核款識別（不可重複使用）<Input value={form.bankReference} onChange={e => setForm(f => ({ ...f, bankReference: e.target.value }))} maxLength={128} /></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.bankChecked} onChange={e => setForm(f => ({ ...f, bankChecked: e.target.checked }))} />我已從銀行紀錄獨立確認全額入帳，非僅查看圖片。</label></>}

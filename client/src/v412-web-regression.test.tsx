@@ -155,10 +155,10 @@ describe('V412 actual batch original row read', () => {
 async function financialReady() {
   await mount(<ShipmentReviewPanel id={5} onChanged={vi.fn()} />);
   expect(h.utils.client.admin.shipments.updateStatus.mutate).not.toHaveBeenCalled();
-  click(button('審核通過')); await flush(); expect(button('確認本輪核款').props.disabled).toBe(true);
+  click(button('審核通過')); await flush(); expect(button('確認這筆核款').props.disabled).toBe(true);
   const ack = nodes().find((n: any) => n.type === 'input' && n.props.type === 'checkbox');
   ack.props.onChange({ target: { checked: true } }); host.flush(); await flush();
-  return button('確認本輪核款');
+  return button('確認這筆核款');
 }
 describe('V412 real financial review remains deliberate and original-scoped', () => {
   it('approval still requires bank/proof acknowledgement and exact revision/event identity, rapid click writes once', async () => {
@@ -180,7 +180,7 @@ describe('V412 real financial review remains deliberate and original-scoped', ()
   });
   it.each(['unmount', 'account'])('late financial receipt cannot call completion after %s', async kind => {
     const api = h.utils.client.admin.shipments; const gate = deferred<any>(); const done = vi.fn(); api.updateStatus.mutate.mockRejectedValue(Error('lost')); api.proofReceipt.query.mockReturnValue(gate.promise);
-    await financialReady(); await mount(<ShipmentReviewPanel id={5} onChanged={done} />); click(button('確認本輪核款')); await flush();
+    await financialReady(); await mount(<ShipmentReviewPanel id={5} onChanged={done} />); click(button('確認這筆核款')); await flush();
     if (kind === 'account') await resetWebSession(22); else host.unmount(); gate.resolve({ state: 'confirmed', eventType: 'APPROVED', proofEventId: 21 }); await flush(); expect(done).not.toHaveBeenCalled(); expect(api.updateStatus.mutate).toHaveBeenCalledOnce();
   });
 });

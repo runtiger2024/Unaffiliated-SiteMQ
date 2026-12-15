@@ -135,7 +135,7 @@ export function createAgentSubscriptionService(store: AgentSubscriptionStore, cl
       return { businessCapability: "AGENT_SUBSCRIPTION", ...state, periods, checkedAt, timeZone: "Asia/Taipei", configRevision: config.revision,
         minimumPoints: config.config.minimumPoints, settlementPolicy: config.config.settlementPolicy,
         rewardPoints: projection.balances, memberPoints: projection.balances, renewal: await renewal(tx, actor.id, ready, caps, config, projection), capabilities: caps,
-        message: "會員積分分來源合併顯示；舊點與活動點不可提領，運費原20%上限不變。足额積分僅供年度續期；人工核准與實名審核不同。" };
+        message: "會員積分分來源合併顯示；舊點與活動點不可提領，運費原20%上限不變。足額積分僅供年度續期；人工核准與實名審核不同。" };
     }); },
     async adminGetConfig(actor: AgentActor): Promise<AgentAdminConfigDTO> { return read(actor, async tx => ({ ...await tx.readConfig(), stage: await tx.readStage(), draftOnly: true,
       message: "僅保存方案草稿；啟用仍須通過獨立金融 stage 與資料結構審核，這裡不會變更功能開關。" }), true); },

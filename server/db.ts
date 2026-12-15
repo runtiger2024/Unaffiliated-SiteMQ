@@ -2269,7 +2269,7 @@ export async function listLinePushLogs(opts: { page?: number; limit?: number; st
   return { data: rows, total: totalRows[0]?.count ?? 0 };
 }
 
-// ─── Admin: List All Referral Rewards (修復 userId=0 bug) ───
+// ─── 管理端：查詢全部推薦獎勵 ───
 export async function listAllReferralRewards(opts: { page: number; limit: number; status?: string }) {
   const db = await getDb(); if (!db) return { data: [], total: 0 };
   const page = Math.max(1, Math.floor(opts.page));
@@ -2302,7 +2302,7 @@ export async function listAllReferralRewards(opts: { page: number; limit: number
   ]);
   return { data, total: tot[0]?.count ?? 0 };
 }
-// ─── Admin: Get User By MemberNo (精確查詢，修復搜尋 limit=5 問題) ───
+// ─── 管理端：依會員編號精確查詢會員 ───
 export async function getUserByMemberNo(memberNo: string) {
   const db = await getDb(); if (!db) return null;
   // Normalize to uppercase to handle case-insensitive input (e.g. "rp1079241" -> "RP1079241")

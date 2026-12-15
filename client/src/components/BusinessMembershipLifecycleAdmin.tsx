@@ -8,11 +8,19 @@ import type {
   MembershipLifecycleReceipt,
   MembershipLifecycleList,
 } from "../../../shared/businessMembershipLifecycle";
+import {
+  disableMembershipSchema,
+  requestMembershipRefundSchema,
+  reviewMembershipRefundSchema,
+  recordMembershipBankEvidenceSchema,
+  completeMembershipRefundSchema,
+} from "../../../shared/businessMembershipLifecycle";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { formatMoneyCents } from "@/lib/money";
+import { useCoinAdminPullRefresh } from "./CoinOperationsAdmin";
 const api = (
   trpc as unknown as {
     businessMembership: CreateTRPCReact<BusinessMembershipRouter, unknown>;
@@ -30,18 +38,28 @@ const stateLabels = {
 export function BusinessMembershipLifecycleAdmin({
   accountId,
   onInspect,
+  beforeOperation,
+  pullBlocked,
+  pullBlockedRef,
 }: {
   accountId: number;
   onInspect: (a: MembershipApplication) => void;
+  beforeOperation: () => Promise<void>;
+  pullBlocked?: () => boolean;
+  pullBlockedRef?: { current: (() => boolean) | null };
 }) {
   const scope = useRef(getWebSession()),
     alive = useRef(true),
-    lock = useRef(false);
+    lock = useRef(false),
+    pendingRef = useRef<Pending | null>(null);
   const current = () =>
     alive.current &&
     isCurrentWebSession(scope.current) &&
     scope.current.accountId === accountId;
   const storageKey = `runpiggy_membership_lifecycle_receipt_v1_${accountId}`;
+  const bankStorageKey = storageKey + "_bank";
+  const bankPendingRef = useRef<Pending | null>(null);
+  const [bankPending, setBankPending] = useState<Pending | null>(null);
   const [search, setSearch] = useState(""),
     [filter, setFilter] = useState<"ALL" | keyof typeof stateLabels>("ALL"),
     [offset, setOffset] = useState(0);
@@ -59,6 +77,8 @@ export function BusinessMembershipLifecycleAdmin({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [message, setMessage] = useState("");
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const list = api.adminLifecycle.useQuery(
     { search, state: filter, offset, limit: 25 },
     { retry: false, refetchOnWindowFocus: false }
@@ -76,9 +96,28 @@ export function BusinessMembershipLifecycleAdmin({
     },
     { enabled: false, retry: false }
   );
+  const bankReceipt = api.lifecycleReceipt.useQuery(
+    {
+      kind: "BANK_EVIDENCE",
+      operationKey: bankPending?.operationKey ?? "not_a_real_operation_key",
+    },
+    { enabled: false, retry: false }
+  );
   useEffect(() => {
     alive.current = true;
     try {
+      const bankRaw = sessionStorage.getItem(bankStorageKey);
+      if (bankRaw) {
+        const b = JSON.parse(bankRaw);
+        if (
+          b.accountId !== accountId ||
+          b.kind !== "BANK_EVIDENCE" ||
+          !/^[-A-Za-z0-9_]{16,128}$/.test(b.operationKey)
+        )
+          throw new Error();
+        bankPendingRef.current = b;
+        setBankPending(b);
+      }
       const raw = sessionStorage.getItem(storageKey);
       if (raw) {
         const p = JSON.parse(raw);
@@ -94,6 +133,7 @@ export function BusinessMembershipLifecycleAdmin({
           !/^[-A-Za-z0-9_]{16,128}$/.test(p.operationKey)
         )
           throw new Error();
+        pendingRef.current = p;
         setPending(p);
       }
     } catch {
@@ -107,13 +147,22 @@ export function BusinessMembershipLifecycleAdmin({
     };
   }, [accountId, storageKey]);
   function accept(p: Pending, r: MembershipLifecycleReceipt) {
-    if (!current()) return;
+    if (!current() || pendingRef.current?.operationKey !== p.operationKey)
+      return;
+    if (r.kind !== p.kind || r.operationKey !== p.operationKey) {
+      setError("原操作收據不符，保留操作鎖並停止寫入");
+      return;
+    }
+    const selected = selectedRef.current;
+    const resultApplicationId =
+      r.result?.application?.id ?? r.result?.refund?.applicationId;
+    const matches = selected?.application.id === resultApplicationId;
     if (
       r.kind !== p.kind ||
       r.operationKey !== p.operationKey ||
       r.state !== "CONFIRMED"
     ) {
-      if (r.result?.refund && selected) {
+      if (r.result?.refund && selected && matches) {
         setSelected({ ...selected, refund: r.result.refund });
         if (r.result.refund.completionOperation)
           setBankReference(r.result.refund.completionOperation.bankReference);
@@ -123,32 +172,41 @@ export function BusinessMembershipLifecycleAdmin({
     }
     sessionStorage.removeItem(storageKey);
     if (sessionStorage.getItem(storageKey)) throw new Error("原操作鎖無法清除");
+    pendingRef.current = null;
     setPending(null);
     setMessage(
       r.result?.refund?.state === "COMPLETED"
         ? "原銀行退款證據已確認；僅停用商業權益，不更改會員帳號或歷史交易。"
         : "原操作收據已確認"
     );
-    if (r.result?.application && selected)
+    if (r.result?.application && selected && matches)
       setSelected({
         ...selected,
         application: r.result.application,
         refund: r.result.refund ?? selected.refund,
       });
-    else if (r.result?.refund && selected)
+    else if (r.result?.refund && selected && matches)
       setSelected({ ...selected, refund: r.result.refund });
     void list.refetch();
   }
   const blocked =
     busy ||
     !!pending ||
+    !!bankPending ||
     !loaded ||
     storageFailed ||
     !!list.error ||
     list.isFetching ||
     !list.data;
   async function run(kind: Kind, decision?: "APPROVE" | "REJECT") {
-    if (blocked || lock.current || !selected || !current()) return;
+    if (
+      blocked ||
+      pendingRef.current ||
+      lock.current ||
+      !selected ||
+      !current()
+    )
+      return;
     if (
       (kind === "DISABLE" ||
         kind === "REFUND_REQUEST" ||
@@ -173,9 +231,56 @@ export function BusinessMembershipLifecycleAdmin({
     setBusy(true);
     setError("");
     try {
+      await beforeOperation();
+      if (!current()) return;
+      const base = {
+        operationKey: p.operationKey,
+        applicationId: a.id,
+        expectedVersion: a.version,
+        reason,
+      };
+      if (kind === "DISABLE") disableMembershipSchema.parse(base);
+      else if (kind === "REFUND_REQUEST")
+        requestMembershipRefundSchema.parse({
+          ...base,
+          evidenceReference: evidence,
+        });
+      else {
+        if (!r) throw new Error("缺少原退費申請");
+        if (kind === "REFUND_REVIEW")
+          reviewMembershipRefundSchema.parse({
+            operationKey: p.operationKey,
+            refundId: r.id,
+            expectedVersion: r.version,
+            decision: decision!,
+            reason,
+          });
+        else if (kind === "BANK_EVIDENCE")
+          recordMembershipBankEvidenceSchema.parse({
+            operationKey: p.operationKey,
+            refundId: r.id,
+            bankReference,
+            originalBankReference: r.source.bankReference,
+            amountCents: r.amountCents,
+            accountLast5: r.source.accountLast5,
+            statementSha256: statement,
+            settledAt,
+            reason,
+          });
+        else
+          completeMembershipRefundSchema.parse({
+            operationKey: p.operationKey,
+            refundId: r.id,
+            expectedVersion: r.version,
+            bankReference,
+          });
+      }
+      if (sessionStorage.getItem(storageKey))
+        throw new Error("已有原操作待確認，請查原收據");
       sessionStorage.setItem(storageKey, JSON.stringify(p));
       if (sessionStorage.getItem(storageKey) !== JSON.stringify(p))
         throw new Error("操作鎖保存失敗，未送出");
+      pendingRef.current = p;
       setPending(p);
       let result: MembershipLifecycleReceipt;
       if (kind === "DISABLE")
@@ -233,6 +338,45 @@ export function BusinessMembershipLifecycleAdmin({
       if (current()) setBusy(false);
     }
   }
+  async function acceptBankReceipt(
+    p: Pending,
+    result: MembershipLifecycleReceipt
+  ) {
+    if (!current() || bankPendingRef.current?.operationKey !== p.operationKey)
+      return;
+    if (
+      result.kind !== "BANK_EVIDENCE" ||
+      result.operationKey !== p.operationKey ||
+      result.state !== "CONFIRMED"
+    ) {
+      setMessage("原銀行證據登錄結果待確認，僅查原證據收據，不得重送。");
+      return;
+    }
+    sessionStorage.removeItem(bankStorageKey);
+    if (sessionStorage.getItem(bankStorageKey))
+      throw new Error("原銀行證據操作鎖無法清除");
+    bankPendingRef.current = null;
+    setBankPending(null);
+    setMessage("原待確認退款的銀行證據已保存，請查原退款操作收據完成核實。");
+  }
+  async function reconcileBankEvidence() {
+    if (!bankPending || lock.current || !current()) return;
+    lock.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await beforeOperation();
+      if (!current()) return;
+      const result = await bankReceipt.refetch();
+      if (result.error) throw result.error;
+      if (result.data) await acceptBankReceipt(bankPending, result.data);
+    } catch (e) {
+      if (current()) setError(String(e));
+    } finally {
+      lock.current = false;
+      if (current()) setBusy(false);
+    }
+  }
   async function savePendingBankEvidence() {
     if (
       !pending ||
@@ -243,6 +387,7 @@ export function BusinessMembershipLifecycleAdmin({
       lock.current ||
       !current() ||
       storageFailed ||
+      bankPendingRef.current ||
       list.error ||
       list.isFetching
     )
@@ -253,8 +398,33 @@ export function BusinessMembershipLifecycleAdmin({
     setBusy(true);
     setError("");
     try {
-      const result = await bank.mutateAsync({
+      await beforeOperation();
+      if (!current()) return;
+      recordMembershipBankEvidenceSchema.parse({
         operationKey: p.operationKey + "_bank",
+        refundId: r.id,
+        bankReference,
+        originalBankReference: r.source.bankReference,
+        amountCents: r.amountCents,
+        accountLast5: r.source.accountLast5,
+        statementSha256: statement,
+        settledAt,
+        reason,
+      });
+      const b: Pending = {
+        accountId,
+        kind: "BANK_EVIDENCE",
+        operationKey: p.operationKey + "_bank",
+      };
+      if (sessionStorage.getItem(bankStorageKey))
+        throw new Error("已有原銀行證據待確認");
+      sessionStorage.setItem(bankStorageKey, JSON.stringify(b));
+      if (sessionStorage.getItem(bankStorageKey) !== JSON.stringify(b))
+        throw new Error("原銀行證據操作鎖無法保存，未送出");
+      bankPendingRef.current = b;
+      setBankPending(b);
+      const result = await bank.mutateAsync({
+        operationKey: b.operationKey,
         refundId: r.id,
         bankReference,
         originalBankReference: r.source.bankReference,
@@ -264,12 +434,7 @@ export function BusinessMembershipLifecycleAdmin({
         settledAt: new Date(settledAt).toISOString(),
         reason,
       });
-      if (current())
-        setMessage(
-          result.state === "CONFIRMED"
-            ? "原待確認退款的銀行證據已保存，請查原操作收據完成核實。"
-            : "原證據待確認，不可變更原操作識別。"
-        );
+      await acceptBankReceipt(b, result);
     } catch (e) {
       if (current()) setError(String(e));
     } finally {
@@ -283,12 +448,18 @@ export function BusinessMembershipLifecycleAdmin({
     setBusy(true);
     setError("");
     try {
+      await beforeOperation();
+      if (!current()) return;
       const r =
         pending.kind === "REFUND_COMPLETE"
           ? await reconcileComplete.mutateAsync({
               operationKey: pending.operationKey,
             })
-          : (await receipt.refetch()).data;
+          : await (async () => {
+              const result = await receipt.refetch();
+              if (result.error) throw result.error;
+              return result.data;
+            })();
       if (r) accept(pending, r);
     } catch (e) {
       if (current()) setError(String(e));
@@ -299,8 +470,21 @@ export function BusinessMembershipLifecycleAdmin({
   }
   const a = selected?.application,
     r = selected?.refund;
+  // The bubbled Card and section read different queries; each original hook
+  // awaits its own burst. Share only the busy guard, never receipt authority.
+  const ownPullBlocked = () => busy || lock.current || !loaded || !current() || list.isFetching;
+  if (pullBlockedRef) pullBlockedRef.current = ownPullBlocked;
+  useEffect(() => () => {
+    if (pullBlockedRef) pullBlockedRef.current = null;
+  }, [pullBlockedRef]);
+  const pull = useCoinAdminPullRefresh(async () => {
+    if (ownPullBlocked() || pullBlocked?.()) return;
+    const result = await list.refetch();
+    if (result?.error) throw result.error;
+  }, ownPullBlocked() || !!pullBlocked?.());
   return (
     <section
+      {...pull.handlers}
       className="min-w-0 space-y-4 border rounded p-3 sm:p-4 [overflow-wrap:anywhere] [&_button]:max-w-full [&_button]:h-auto [&_button]:shrink [&_input]:min-w-0 [&_textarea]:min-w-0"
       aria-label="商業會員生命週期管理"
     >
@@ -343,13 +527,6 @@ export function BusinessMembershipLifecycleAdmin({
             ))}
           </select>
         </Label>
-        <Button
-          variant="outline"
-          disabled={busy}
-          onClick={() => void list.refetch()}
-        >
-          重新核對名單
-        </Button>
       </div>
       {list.error ? (
         <p role="alert">名單讀取失敗，停止寫入：{list.error.message}</p>
@@ -424,7 +601,11 @@ export function BusinessMembershipLifecycleAdmin({
             <Textarea
               value={reason}
               onChange={e => setReason(e.target.value)}
-              disabled={pending?.kind==='REFUND_COMPLETE'?busy||storageFailed||!!list.error||list.isFetching:blocked}
+              disabled={
+                pending?.kind === "REFUND_COMPLETE"
+                  ? busy || storageFailed || !!list.error || list.isFetching
+                  : blocked
+              }
             />
           </Label>
           <Label className="block">
@@ -527,7 +708,8 @@ export function BusinessMembershipLifecycleAdmin({
                         !/^[a-f0-9]{64}$/.test(statement) ||
                         bankReference.length < 8 ||
                         !Number.isFinite(Date.parse(settledAt)) ||
-                        reason.trim().length < 8
+                        reason.trim().length < 8 ||
+                        !!bankPending
                       }
                       onClick={() =>
                         void (pending?.kind === "REFUND_COMPLETE"
@@ -566,6 +748,18 @@ export function BusinessMembershipLifecycleAdmin({
             onClick={() => void reconcile()}
           >
             查原操作收據／原退款證據
+          </Button>
+        </div>
+      ) : null}
+      {bankPending ? (
+        <div role="status">
+          原銀行證據登錄待確認：{bankPending.operationKey}。不得更換識別重送。
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => void reconcileBankEvidence()}
+          >
+            查原銀行證據登錄收據
           </Button>
         </div>
       ) : null}

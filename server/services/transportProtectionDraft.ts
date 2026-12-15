@@ -328,7 +328,7 @@ export function transitionProtectionApplicationLocally(current: ProtectionLocalA
 /** Retained guard for callers of the old pure-local functions without a store adapter.
  * Durable draft management below uses its separate transactional store, never this guard. */
 export function requireProtectionPersistence(): never {
-  return fail("PERSISTENCE_UNAVAILABLE", "保障草案尚未接可靠持久化；本機編輯及展示申請沒有存入正式資料，不能顯示儲存或申請成功。");
+  return fail("PERSISTENCE_UNAVAILABLE", "保障草案尚未具備可靠儲存服務；本機編輯及展示申請未存入正式資料，不能視為儲存或申請成功。");
 }
 
 // Durable draft management boundary, separate from the retained synthetic arithmetic above.
@@ -420,7 +420,7 @@ export function createProtectionDraftService(store: ProtectionDraftStore, option
       // No trusted operational quote adapter/product authorization is integrated in this stage.
       // Customer amounts/totalCost are deliberately not accepted and UNKNOWN is never zero.
       return { state: "UNKNOWN", feeCents: null, preview: null, canOffer: false, canCharge: false,
-        message: "正式主運費與合法商品授權尚未接入，目前只能預覽條款；未知費用不是零元，不能加購。" };
+        message: "主運費與商品授權尚未確認，目前只能預覽條款；未知費用不是零元，不能加購。" };
     },
     async adminCreateSyntheticPreview(actor: ProtectionActor, raw: unknown) {
       checkActor(actor, true); const input = protectionSyntheticPreviewInput.parse(raw);

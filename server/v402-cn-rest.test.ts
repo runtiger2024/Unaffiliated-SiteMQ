@@ -1,4 +1,4 @@
-// CN-owned copy of original V402 P REST assertions; originals unchanged. Current new imports mapped only.
+// REST 契約回歸測試；保留原 V402 P 斷言與原有匯入邊界。
 import { describe, expect, it, vi } from 'vitest';
 import { Router } from 'express';
 import { initTRPC, TRPCError } from '@trpc/server';

@@ -72,7 +72,7 @@ describe('WN real Notifications TSX with actual common components', () => {
   it('unauthenticated cannot dispatch own notification reads and logout hides memory', async () => { h.account = null; render(); expect(h.api.list).not.toHaveBeenCalled(); h.account = { id: 11 }; render(); await settle(); await resetWebSession(); h.account = null; render(); expect(text()).not.toContain('完整第二行'); });
 });
 
-describe('WN closure real notification page unknown controls', () => {
+describe('WN 通知頁面：實際元件的未知狀態控制', () => {
   it('visible after timed-out restore retains unknown banner and disables row actions through refresh', async () => {
     render(); await settle(); button('刪除通知 通知1').props.onClick(); await settle();
     h.api.list.mockResolvedValue(page([{ ...row(1, true), visibilityRevision: 2 }], { unread: 0 }));

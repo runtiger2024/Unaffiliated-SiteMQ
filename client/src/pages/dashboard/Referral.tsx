@@ -1,9 +1,10 @@
 import { referralQualificationNotice, starBossQualification } from "@/lib/starBossPresentation";
 import { useWHRead, useWHSession } from "@/lib/v402WH/useWHRead";
 import { readNewClientFeatures } from "@shared/newClientFeatures";
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { isCurrentWebSession } from "@/lib/v402W0/session";
-import { validatedInvitationLink, invitationPointsLabel } from "@shared/referralInvitationPresentation";
+import { invitationPointsLabel } from "@shared/referralInvitationPresentation";
+import { useInvitationCopy } from "@/lib/useInvitationCopy";
 import { Link } from "wouter";
 import { FeatureHero, FeatureEmpty, FeatureDecoration } from "@/components/brand/FeatureArtwork";
 import { MemberSummary } from "@/components/agentSubscription/MemberSummary";
@@ -21,7 +22,6 @@ import { Copy, Share2, Users, UserCheck, RefreshCw } from "lucide-react";
 
 export default function Referral() {
   const [inputCode, setInputCode] = useState("");
-  const origin = useMemo(() => window.location.origin, []);
   const { user } = useAuth();
   const scope = useWHSession(), utils = trpc.useUtils();
   const featureQuery = trpc.public.clientFeatures.useQuery(undefined, { retry: false });
@@ -30,13 +30,12 @@ export default function Referral() {
   const status = !scope.accountId || !flags.agentSubscriptionEnabled || qualificationRead.pending || qualificationRead.failureKind ? null : qualificationRead.value;
   const qualifies = starBossQualification(status).active;
   const codeQuery = trpc.referral.getMyCode.useQuery();
-  const linkQuery = trpc.referral.getShareLink.useQuery({ origin });
+  const invitation = useInvitationCopy(user);
   const rewardsQuery = trpc.referral.myRewards.useQuery();
   const referrerQuery = trpc.referral.myReferrer.useQuery();
   const referredQuery = trpc.referral.myReferredUsers.useQuery();
   const configQuery = trpc.referral.getConfig.useQuery();
   const myCode = codeQuery.isError || codeQuery.isLoading ? undefined : codeQuery.data;
-  const shareLink = linkQuery.isError || linkQuery.isLoading ? undefined : linkQuery.data;
   const rewards = rewardsQuery.isError || rewardsQuery.isLoading ? undefined : rewardsQuery.data;
   const myReferrer = referrerQuery.isError || referrerQuery.isLoading ? undefined : referrerQuery.data;
   const myReferredUsers = referredQuery.isError || referredQuery.isLoading ? undefined : referredQuery.data;
@@ -61,31 +60,13 @@ export default function Referral() {
   });
   const memberNo = myCode?.memberNo || user?.memberNo || "";
   const referralCode = myCode?.referralCode || memberNo;
-  const invitationLink = shareLink?.code === referralCode ? validatedInvitationLink(shareLink.link, referralCode, origin) : null;
-  const shareLock = useRef(false), live = useRef(false);
+  const invitationLink = invitation.link;
+  const live = useRef(false);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, [scope.accountId, scope.epoch]);
   const current = () => live.current && !!scope.accountId && user?.id === scope.accountId && isCurrentWebSession(scope);
   const handleCopyCode = async () => {
-    if (!current() || shareLock.current || !referralCode || isLoading || codeQuery.isError) return;
-    shareLock.current = true;
-    try { await navigator.clipboard.writeText(referralCode); if (current()) toast.success("會員編號已複製到剪貼簿"); }
-    catch { if (current()) toast.error("無法複製，請長按會員編號手動複製"); }
-    finally { shareLock.current = false; }
-  };
-  const handleCopyLink = async () => {
-    if (!current() || shareLock.current || !invitationLink) return;
-    shareLock.current = true;
-    try { await navigator.clipboard.writeText(invitationLink); if (current()) toast.success("邀請連結已複製到剪貼簿"); }
-    catch { if (current()) toast.error("無法複製，請再試一次"); }
-    finally { shareLock.current = false; }
-  };
-  const handleShare = async () => {
-    if (!current() || shareLock.current || !invitationLink) return;
-    if (!navigator.share) { await handleCopyLink(); return; }
-    shareLock.current = true;
-    try { await navigator.share({ title: "小跑豬物流 - 邀請好友", text: `使用我的會員編號 ${referralCode} 加入小跑豬物流，一起分享便利的集運服務。`, url: invitationLink }); }
-    catch (error) { if (current() && !(error instanceof DOMException && error.name === "AbortError")) toast.error("分享未完成，您也可以複製邀請連結"); }
-    finally { shareLock.current = false; }
+    if (!current() || !referralCode || isLoading || codeQuery.isError) return;
+    await invitation.copyText(referralCode, "會員編號已複製到剪貼簿");
   };
   const canBind = !!scope.accountId && myReferrer === null && referralConfig?.enableReferral === true && !bindingUnknown && !bindingConfirmed && !useCodeMutation.isPending;
   function bind() {
@@ -93,7 +74,7 @@ export default function Referral() {
     bindLock.current = true;
     useCodeMutation.mutate({ code: inputCode.trim() });
   }
-  function reload() { void codeQuery.refetch(); void linkQuery.refetch(); void rewardsQuery.refetch(); void referrerQuery.refetch(); void referredQuery.refetch(); void configQuery.refetch(); }
+  function reload() { void codeQuery.refetch(); void invitation.reload(); void rewardsQuery.refetch(); void referrerQuery.refetch(); void referredQuery.refetch(); void configQuery.refetch(); }
 
   return <UserDashboardLayout><div className="feature-page starboss-workspace space-y-6">
     <FeatureHero artwork={null} title="邀請好友・賺積分" description="分享便利的集運服務，好友核款且集運完成後依規則回饋整數積分。">
@@ -105,9 +86,8 @@ export default function Referral() {
         <p className="text-muted-foreground">好友點連結註冊時會帶入您的會員編號；也能手動輸入會員編號綁定。</p>
         <p className="invitation-code font-mono" aria-live="polite">{isLoading ? "讀取中…" : codeQuery.isError || !referralCode ? "會員編號待確認" : referralCode}</p>
         <div className="invitation-actions">
-          <Button onClick={handleCopyCode} disabled={!referralCode || isLoading || codeQuery.isError || !scope.accountId}><Copy aria-hidden="true" />複製會員編號</Button>
-          <Button variant="outline" onClick={handleShare} disabled={!invitationLink || !scope.accountId}><Share2 aria-hidden="true" />分享給好友</Button>
-          <Button variant="outline" onClick={handleCopyLink} disabled={!invitationLink || !scope.accountId}><Copy aria-hidden="true" />複製邀請連結</Button>
+          <Button onClick={handleCopyCode} disabled={invitation.copying || !referralCode || isLoading || codeQuery.isError || !scope.accountId}><Copy aria-hidden="true" />複製會員編號</Button>
+          <Button variant="outline" onClick={invitation.copyInvitation} disabled={invitation.copying || !invitationLink || !scope.accountId}><Share2 aria-hidden="true" />分享邀請連結</Button>
         </div>
         {!invitationLink && <p role="status" className="mt-3 text-muted-foreground">邀請連結待確認，確認前暫時無法分享。</p>}
       </CardContent></Card>

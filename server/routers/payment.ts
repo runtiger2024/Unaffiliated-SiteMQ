@@ -351,7 +351,7 @@ export const paymentRouter = router({
     }))
     .mutation(async ({ ctx, input }) => {
       if(input.protectionSelectionId){const {withTransaction}=await import("../db");const {lockShipmentRow}=await import("../services/shipmentCompletion");const {assertOriginalProtectionCheckout}=await import("../services/transportProtectionOriginalBridge");if(input.relatedType!=="shipment"||input.relatedId==null)throw new TRPCError({code:"BAD_REQUEST"});await withTransaction(async tx=>{const row=await lockShipmentRow(tx,input.relatedId!);if(row.userId!==ctx.user.id)throw new TRPCError({code:"FORBIDDEN"});await assertOriginalProtectionCheckout(tx,row,input.protectionSelectionId!);});}
-      if(input.relatedType==="wallet_topup")throw new TRPCError({code:"FORBIDDEN",message:"現金錢包請由客服核對原集運单的溢繳結轉"});
+      if(input.relatedType==="wallet_topup")throw new TRPCError({code:"FORBIDDEN",message:"現金錢包請由客服核對原集運單的溢繳結轉"});
       if(input.seaFunding && !input.seaOperationKey)throw new TRPCError({code:"BAD_REQUEST",message:"SEA_FUNDING_ORIGINAL_OPERATION_REQUIRED"});
       const originalCash=input.seaFunding ? {handled:false} as const : await reserveOriginalCashTransfer(input,ctx.user.id);
       if(originalCash.handled)return originalCash.value;

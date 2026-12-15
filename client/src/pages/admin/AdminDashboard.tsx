@@ -210,7 +210,7 @@ function NewMemberTrendChart({
               位新會員
               {peakDay.users > 0 && (
                 <span className="ml-2">
-                  峰値日：{peakDay.label} ({peakDay.users} 位)
+                  峰值日：{peakDay.label} ({peakDay.users} 位)
                 </span>
               )}
             </p>

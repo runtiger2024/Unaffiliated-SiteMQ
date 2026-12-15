@@ -416,7 +416,7 @@ export function AdminCashOverpayment1211({
         response.result.kind !== "OVERPAYMENT_CREDIT"
       )
         setMessage(
-          "原收據查无／仍 UNKNOWN，不代表未入帳。原 actor、key 與來源持續鎖定；不能重送或自行清除。"
+          "原收據查無／仍 UNKNOWN，不代表未入帳。原 actor、key 與來源持續鎖定；不能重送或自行清除。"
         );
       else accept(response.result, original);
     } catch (error) {
@@ -586,7 +586,7 @@ export function AdminCashOverpayment1211({
               </dd>
             </div>
             <div>
-              <dt>收款帳戶穩定 scope／银行唯一序號</dt>
+              <dt>收款帳戶穩定 scope／銀行唯一序號</dt>
               <dd>
                 {review.input.source.bankAccountScope} ／{" "}
                 {review.input.source.receiptReference}
@@ -674,7 +674,7 @@ export function AdminCashOverpayment1211({
                 />
                 <span>
                   我已完整核對原 owner、來源、銀行實收、原應收
-                  D、已退、客戶同意與舊入帳，确认無重複；此筆只結轉一次，送出後不明只查原收據，不換
+                  D、已退、客戶同意與舊入帳，確認無重複；此筆只結轉一次，送出後不明只查原收據，不換
                   key 重送。
                 </span>
               </label>

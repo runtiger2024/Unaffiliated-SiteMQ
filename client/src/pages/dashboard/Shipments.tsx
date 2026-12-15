@@ -541,7 +541,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
         <h2 className="text-lg font-bold">{t("建立集運單")}</h2>
         <div className="flex flex-wrap items-center gap-2 mt-3 min-w-0">
           {(["packages", "recipient", "preview", "confirm"] as WizardStep[]).map((s, i) => {
-            const labels = ["選擇包裹", "收件資訊", "費用預覽", "確認付款"];
+            const labels = ["選擇包裹", "收件資訊", "費用預覽", "確認集運"];
             const isActive = ["packages", "recipient", "preview", "confirm"].indexOf(step) >= i;
             const isCurrent = step === s;
             return (
@@ -894,7 +894,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 <ArrowLeft className="h-4 w-4 mr-1" /> 上一步
               </Button>
               <Button onClick={() => setStep("confirm")}>
-                確認付款 <ArrowRight className="h-4 w-4 ml-1" />
+                確認集運 <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
             </div>
           </div>
@@ -905,7 +905,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
           <div className="space-y-4">
             <h3 className="font-semibold flex items-center gap-2">
               <Wallet className="h-4 w-4 text-primary" />
-              確認付款
+              確認集運
             </h3>
 
             {/* Payment Method */}
@@ -1120,7 +1120,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                  ["ECPAY_CREDIT", "ECPAY_ATM", "ECPAY_CVS"].includes(paymentMethod) ? "前往綠界付款" :
                  ["NEWEBPAY_CREDIT", "NEWEBPAY_VACC", "NEWEBPAY_CVS",].includes(paymentMethod) ? "前往藍新付款" :
                  ["SINOPAC_CREDIT", "SINOPAC_VACC"].includes(paymentMethod) ? "前往豐收款付款" :
-                 "提交訂單"}
+                 "建立集運單"}
               </Button>
             </div>
           </div>

@@ -26,10 +26,14 @@ import { readAdminStarBossFeatureConfig, withoutNewClientFeatureEntries } from '
 import { createAdminStarBossFeatureSaveController } from '@/lib/adminStarBossFeatureSave';
 import { useAuth } from '@/_core/hooks/useAuth';
 import { ADMIN_SETTINGS_TABS, useAdminContentTab } from '@/lib/adminContentNavigation';
+import { AdminCoinRankingPanel } from '@/components/admin/AdminCoinRankingPanel';
+import { createContentSettingSaveController } from '@/lib/contentSettingSave';
+import { LINE_NOTIFICATION_EVENT_LABELS } from '@shared/lineNotificationEvents';
 import { AdminContentWorkIndex } from '@/components/admin/AdminContentWorkIndex';
 
 export default function AdminSettings() {
-  return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
+  const scope = useWHSession();
+  return <AdminDashboardLayout><AdminSettingsContent key={`${scope.accountId}:${scope.epoch}`} /></AdminDashboardLayout>;
 }
 
 // ─── Setting Section Component ───
@@ -84,12 +88,35 @@ function AdminSettingsContent() {
   });
 
   const [bankInfo, setBankInfo] = useState({
-    bankName: "第一銀行 (007)",
-    branch: "台南分行",
-    account: "60110066477",
-    holder: "跑得快國際貿易",
+    bankName: "",
+    branch: "",
+    account: "",
+    holder: "",
     swiftCode: "",
   });
+
+  const contentReady = !authLoading && !authError && !!user && user.id === featureScope.accountId
+    && !isLoading && !settingsError && !settingsFetching && Array.isArray(allSettings);
+  const bankSave = useMemo(() => createContentSettingSaveController(), [featureScope.epoch]);
+  const [, redrawBank] = useState(0);
+  const [bankMessage, setBankMessage] = useState("");
+  useEffect(() => () => bankSave.invalidate(), [bankSave]);
+  const saveBank = async () => {
+    if (!contentReady || upsertMutation.isPending || featureWriteLock.current) return;
+    if (![bankInfo.bankName, bankInfo.account, bankInfo.holder].every(value => typeof value === 'string' && value.trim())) { setBankMessage('請填寫銀行名稱、帳號與戶名。'); return; }
+    const pending = bankSave.save(contentReady, { bank_info: bankInfo }, (key, value) => utils.client.admin.settings.upsert.mutate({ key, value, category: 'payment' }));
+    redrawBank(n => n + 1);
+    const result = await pending;
+    if (!bankSave.isCurrent() || result === 'ignored') return;
+    setBankMessage(result === 'saved' ? '銀行帳戶已儲存。' : '尚未確認保存結果，請核對目前銀行帳戶，勿重送。');
+    redrawBank(n => n + 1);
+    if (result === 'saved') void utils.admin.settings.list.invalidate();
+  };
+  const confirmBank = async () => {
+    const ok = await bankSave.confirm(async key => (await utils.client.admin.settings.get.query({ key }))?.value);
+    if (!bankSave.isCurrent()) return;
+    setBankMessage(ok ? '已核對目前銀行帳戶與原送出內容相同。' : '目前銀行帳戶尚未確認，請聯繫管理員核對；不得重送。'); redrawBank(n => n + 1);
+  };
 
   const [announcement, setAnnouncement] = useState<HomeAnnouncementSetting>(emptyAnnouncementEditor());
   const announcementScope = useWHSession();
@@ -99,6 +126,7 @@ function AdminSettingsContent() {
   const [, redrawAnnouncement] = useState(0);
   useEffect(() => { setAnnouncementMessage(""); setCheckedAnnouncement(null); return () => announcementController.invalidate(); }, [announcementController]);
   const saveAnnouncement = async () => {
+    if (!contentReady || !announcementController.isCurrent()) return;
     const promise = announcementController.save(announcement, value => utils.client.admin.settings.upsert.mutate({ key: "announcement", value, category: "display" }));
     redrawAnnouncement(n => n + 1);
     const result = await promise;
@@ -251,7 +279,7 @@ function AdminSettingsContent() {
         <p className="text-muted-foreground text-sm mt-1">管理系統各項配置參數，所有設定修改後即時生效</p>
       </div>
 
-      <AdminContentWorkIndex />
+      <AdminContentWorkIndex role={featureAdmin ? user?.role : undefined} />
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="grid grid-cols-4 lg:grid-cols-8 h-auto">
           <TabsTrigger value="company" className="text-xs gap-1"><Building2 className="h-3.5 w-3.5" />公司資訊</TabsTrigger>
@@ -259,7 +287,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="bank" className="text-xs gap-1"><Landmark className="h-3.5 w-3.5" />銀行帳戶</TabsTrigger>
           <TabsTrigger value="announcement" className="text-xs gap-1"><Megaphone className="h-3.5 w-3.5" />公告管理</TabsTrigger>
           <TabsTrigger value="logistics_tutorial" className="text-xs gap-1"><FileText className="h-3.5 w-3.5" />物流教學</TabsTrigger>
-          <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />偐信代購</TabsTrigger>
+          <TabsTrigger value="procurement" className="text-xs gap-1"><ShoppingBag className="h-3.5 w-3.5" />傢俱代購</TabsTrigger>
           <TabsTrigger value="member" className="text-xs gap-1"><Shield className="h-3.5 w-3.5" />會員設定</TabsTrigger>
           <TabsTrigger value="features" className="text-xs gap-1"><CreditCard className="h-3.5 w-3.5" />功能設定</TabsTrigger>
           <TabsTrigger value="smtp" className="text-xs gap-1"><Mail className="h-3.5 w-3.5" />Email 設定</TabsTrigger>
@@ -267,6 +295,7 @@ function AdminSettingsContent() {
           <TabsTrigger value="wallet_disclaimer" className="text-xs gap-1"><Wallet className="h-3.5 w-3.5" />儲值聲明</TabsTrigger>
           <TabsTrigger value="fee_reasons" className="text-xs gap-1"><Settings className="h-3.5 w-3.5" />費用調整原因</TabsTrigger>
           <TabsTrigger value="cloudinary" className="text-xs gap-1"><Cloud className="h-3.5 w-3.5" />Cloudinary</TabsTrigger>
+          <TabsTrigger value="ranking" className="text-xs gap-1"><ShieldCheck className="h-3.5 w-3.5" />榜單核對</TabsTrigger>
           <TabsTrigger value="push_templates" className="text-xs gap-1"><MessageSquare className="h-3.5 w-3.5" />LINE 推播模板</TabsTrigger>
           <TabsTrigger value="payment_api" className="text-xs gap-1"><Zap className="h-3.5 w-3.5" />金流 API 設定</TabsTrigger>
         </TabsList>
@@ -397,9 +426,11 @@ function AdminSettingsContent() {
                 </SettingField>
               </div>
               <div className="flex justify-end">
-                <Button onClick={() => saveSection("bank_info", bankInfo, "payment")} disabled={upsertMutation.isPending} className="gap-2">
+                <Button onClick={() => void saveBank()} disabled={!contentReady || bankSave.state !== "idle" || upsertMutation.isPending} className="gap-2">
                   {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存銀行帳戶
                 </Button>
+                {bankSave.state === "unknown" && <Button variant="outline" onClick={() => void confirmBank()}>核對目前銀行帳戶</Button>}
+                <p role="status">{bankMessage}</p>
               </div>
             </CardContent>
           </Card>
@@ -422,13 +453,15 @@ function AdminSettingsContent() {
               {checkedAnnouncement && <aside aria-label="目前公告核對預覽" className="rounded-xl border p-3"><h3>目前已讀取公告（草稿保留在上方）</h3><HomeAnnouncementContent announcement={checkedAnnouncement} /></aside>}
               {announcementController.state === "unknown" && <Button variant="outline" onClick={() => void confirmAnnouncement()}>核對目前公告</Button>}
               <div className="flex justify-end">
-                <Button onClick={() => void saveAnnouncement()} disabled={announcementController.state !== "idle"} className="gap-2">
+                <Button onClick={() => void saveAnnouncement()} disabled={!contentReady || announcementController.state !== "idle"} className="gap-2">
                   {upsertMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}儲存公告設定
                 </Button>
               </div>
             </CardContent>
           </Card>
         </TabsContent>
+
+        <TabsContent value="ranking"><AdminCoinRankingPanel /></TabsContent>
 
         <TabsContent value="logistics_tutorial"><Card><CardContent className="pt-6"><LogisticsTutorialEditor /></CardContent></Card></TabsContent>
 
@@ -507,8 +540,8 @@ function AdminSettingsContent() {
             <CardContent className="space-y-3">
               {(!featureSettingsReady || featureSaveController.state === 'unknown') && <div role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{featureSaveController.state === 'unknown' ? '尚未確認保存結果，禁止重送；請讀取目前設定核對。' : '目前功能設定待確認，暫時不能修改。'}<Button type="button" variant="outline" size="sm" className="ml-2" disabled={!featureAdmin || featureWriteLock.current || upsertMutation.isPending || featureRead.pending || featureSaveController.state === 'saving'} onClick={() => void reloadFeatureSettings()}>重新讀取</Button></div>}
               {NEW_CLIENT_FEATURES.map(({ key, label }) => <div key={key} className="flex items-center justify-between gap-4 rounded-xl border p-3"><div><Label htmlFor={'feature-' + key}>{key === 'agentSubscriptionEnabled' ? label : starBossFeatureLabel(key, label)}</Label><p className="mt-1 text-xs text-muted-foreground">{key === 'agentSubscriptionEnabled' ? '單一主開關：切換時連動三入口草稿。本人明確由關閉改為開啟並保存時，同次啟用積分；關閉只關主／排行／提現，不關全站積分。禁止新訂閱、新合資格推薦與新回饋／提現，不回溯補發；歷史查詢、原案件人工處理及退款返還保留。' : key.startsWith('agent') ? '主開關開啟時，此子入口才可生效；可單獨關閉限制使用。' : key === 'seaExpressQuoteEnabled' ? '入口位於原集運單詳情' : key === 'transportProtectionServiceEnabled' ? '入口位於建立集運的附加服務' : '會員邀請活動入口'}</p></div><Switch id={'feature-' + key} aria-label={key === 'agentSubscriptionEnabled' ? label : starBossFeatureLabel(key, label)} checked={featureConfig[key] === true} disabled={!featureSettingsReady || featureBusy || (key.startsWith('agent') && key !== 'agentSubscriptionEnabled' && featureConfig.agentSubscriptionEnabled !== true)} onCheckedChange={value => { if (!featureSettingsReady || featureBusy || featureWriteLock.current || typeof value !== 'boolean') return; if (key === 'agentSubscriptionEnabled') setMasterAction(value); setFeatureConfig(previous => ({ ...previous, ...(key === 'agentSubscriptionEnabled' ? agentMasterEntryPatch(value) : { [key]: value }) })); }} /></div>)}
-              <p className="text-xs text-muted-foreground">發布與初始化仍主開關關閉、points 未啟用；只有本人管理員明確 false→true 的本次保存會開啟 pointsEnabled。此處不修改金融／schema／business／provider 核准、transferEnabled、錢包或 member_config.enableReferral。原積分開關目前關閉時，續年積分與運費折抵仍不可用；運費另需原轉帳開關及每點 NT$1、20% 上限政策。新推薦回饋比例請至 <a className="underline" href="/admin/agent-rewards">星星老闆回饋管理的直推回饋比例設定（commissionBps）</a> 調整；新政策／觀察期未確認時仍拒絕／等待。</p>
-              <p className="text-xs text-muted-foreground">舊版保障草案、候選及文件對帳頁不再提供會員入口。</p>
+              <p className="text-xs text-muted-foreground">主開關預設關閉、points 未啟用；只有本人管理員明確 false→true 的本次保存會開啟 pointsEnabled。此處不修改金融／schema／business／provider 核准、transferEnabled、錢包或 member_config.enableReferral。原積分開關目前關閉時，續年積分與運費折抵仍不可用；運費另需原轉帳開關及每點 NT$1、20% 上限政策。新推薦回饋比例請至 <a className="underline" href="/admin/agent-rewards">星星老闆回饋管理的直推回饋比例設定（commissionBps）</a> 調整；新政策／觀察期未確認時仍拒絕／等待。</p>
+              <p className="text-xs text-muted-foreground">保障草案、版本核准及文件對帳頁僅供管理端核對，不提供會員入口。</p>
               <Button type="button" disabled={!featureSettingsReady || featureBusy} onClick={saveNewFeatureSettings}>儲存新功能開關</Button>
             </CardContent>
           </Card>
@@ -612,7 +645,7 @@ function AdminSettingsContent() {
                 <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
                   <div className="space-y-1">
                     <Label className="text-sm font-medium">啟用綠界支付</Label>
-                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲値頁面將隱藏所有綠界付款選項，管理端側欄也將隱藏「金流設定」項目</p>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲值頁面將隱藏所有綠界付款選項，管理端側欄也將隱藏「金流設定」項目</p>
                   </div>
                   <Switch
                     checked={featureConfig.ecpayEnabled !== false}
@@ -622,7 +655,7 @@ function AdminSettingsContent() {
                 {featureConfig.ecpayEnabled === false && (
                   <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 text-red-700 text-sm">
                     <Info className="h-4 w-4 shrink-0 mt-0.5" />
-                    <p>綠界支付已關閉。客戶端集運單和錢包儲値頁面將不顯示綠界付款選項，管理端側欄也將隱藏「金流設定」項目。即使客戶端嘗試呼叫綠界 API，後端也會拒絕處理。</p>
+                    <p>綠界支付已關閉。客戶端集運單和錢包儲值頁面將不顯示綠界付款選項，管理端側欄也將隱藏「金流設定」項目。即使客戶端嘗試呼叫綠界 API，後端也會拒絕處理。</p>
                   </div>
                 )}
                 <div className="flex justify-end">
@@ -743,13 +776,13 @@ function AdminSettingsContent() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-lg flex items-center gap-2"><CreditCard className="h-5 w-5 text-purple-600" />豐收款功能開關</CardTitle>
-                <CardDescription>一鍵開啟或關閉永豐銀行豐收款付款選項，包含信用卡、號號轉帳</CardDescription>
+                <CardDescription>一鍵開啟或關閉永豐銀行豐收款付款選項，包含信用卡、帳號轉帳</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between p-4 rounded-lg border bg-muted/30">
                   <div className="space-y-1">
                     <Label className="text-sm font-medium">啟用豐收款</Label>
-                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲値頁面將隱藏所有豐收款付款選項</p>
+                    <p className="text-xs text-muted-foreground">關閉後，客戶端集運單和錢包儲值頁面將隱藏所有豐收款付款選項</p>
                   </div>
                   <Switch
                     checked={featureConfig.sinopacEnabled === true}
@@ -759,7 +792,7 @@ function AdminSettingsContent() {
                 {!featureConfig.sinopacEnabled && (
                   <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 text-amber-700 text-sm">
                     <Info className="h-4 w-4 shrink-0 mt-0.5" />
-                    <p>豐收款已關閉。客戶端集運單和錢包儲値頁面將不顯示豐收款付款選項。即使客戶端嘗試呼叫豐收款 API，後端也會拒絕處理。</p>
+                    <p>豐收款已關閉。客戶端集運單和錢包儲值頁面將不顯示豐收款付款選項。即使客戶端嘗試呼叫豐收款 API，後端也會拒絕處理。</p>
                   </div>
                 )}
                 <div className="flex justify-end">
@@ -797,7 +830,7 @@ function AdminSettingsContent() {
                   <div>
                     <p className="font-medium mb-1">手續費計算說明</p>
                     <p>手續費 = 原始金額 × 手續費率，四捨五入至整數。例如：NT$1,000 × 2% = NT$20，客戶實際付款 NT$1,020。</p>
-                    <p className="mt-1">此費率適用於：集運單豐收款支付、錢包儲値豐收款支付。</p>
+                    <p className="mt-1">此費率適用於：集運單豐收款支付、錢包儲值豐收款支付。</p>
                   </div>
                 </div>
                 <div className="flex justify-end">
@@ -873,15 +906,15 @@ function AdminSettingsContent() {
                   <Switch aria-label="啟用一般推薦碼分享與綁定" checked={memberSettingsReady && memberConfig.enableReferral === true} disabled={!memberSettingsReady || upsertMutation.isPending} onCheckedChange={(v) => setMemberConfig(c => ({ ...c, enableReferral: v }))} />
                   <div>
                     <Label className="text-sm font-medium">啟用一般推薦碼分享與綁定</Label>
-                    <p className="text-xs text-muted-foreground">member_config.enableReferral 只有布林 true 允許一般分享／綁碼。普通新回饋還須 pointsEnabled、既有金融／schema 核准、新欄位及統一政策起點；本輪正式金融開關仍關閉。關閉不清除原綁定與積分，也不阻擋既受理來源維護；可與星星分享並存。</p>
+                    <p className="text-xs text-muted-foreground">member_config.enableReferral 只有布林 true 允許一般分享／綁碼。普通新回饋還須 pointsEnabled、既有金融／schema 核准、新欄位及統一政策起點；正式金融開關仍關閉。關閉不清除原綁定與積分，也不阻擋既受理來源維護；可與星星分享並存。</p>
                   </div>
                 </div>
-                <p className="text-xs text-amber-700 mb-4">註冊不贈點，不補發歷史。普通僅原綁定時合格的新客、可靠主運費真正核款預留 pending，真確認完成才入點；任何完成前成功退款（含部分退款）取消該單預留。普通／歷史積分僅折運費，不付年費或提現。原資格合格星星同單優先只走 <a href="/admin/agent-rewards" className="underline">星星老闆直推比例（commissionBps）</a>，即使 B 為 0 也不另送普通平額。</p>
+                <p className="text-xs text-amber-700 mb-4">註冊不贈點，不補發歷史。一般會員推薦回饋僅限原綁定時符合資格的新客；可信主運費核款確認後先預留積分，集運服務確認完成後才入帳；任何完成前成功退款（含部分退款）取消該單預留。普通／歷史積分僅折運費，不付年費或提現。原資格合格星星同單優先只走 <a href="/admin/agent-rewards" className="underline">星星老闆直推比例（commissionBps）</a>，即使 B 為 0 也不另送普通平額。</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                    <SettingField label="推薦者平額積分（歷史欄位）" description="member_config.referrerPoints；旧發點已停用，不參與新星星老闆回饋">
+                    <SettingField label="推薦者平額積分（歷史欄位）" description="member_config.referrerPoints；舊發點已停用，不參與新星星老闆回饋">
                       <Input type="number" min="0" step="1" value={memberConfig.referrerPoints} onChange={(e) => setMemberConfig(v => ({ ...v, referrerPoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="被推薦者平額積分（歷史欄位）" description="member_config.refereePoints；旧發點已停用，不承諾新用戶贈點">
+                    <SettingField label="被推薦者平額積分（歷史欄位）" description="member_config.refereePoints；舊發點已停用，不承諾新用戶贈點">
                       <Input type="number" min="0" step="1" value={memberConfig.refereePoints} onChange={(e) => setMemberConfig(v => ({ ...v, refereePoints: e.target.value }))} />
                     </SettingField>
                     <SettingField label="普通每筆服務完成積分" description="member_config.pointsPerShipment；核款並真完成才入點，整數平額，0／未設定不發，無 100／50 預設">
@@ -890,7 +923,7 @@ function AdminSettingsContent() {
                     <SettingField label="普通推薦者個人月總上限" description="maxMonthlyReferralPoints；Asia/Taipei 各新客合計，pending＋credited 占額，expired 釋放；0／缺值不限，正小數 floor0 是零上限">
                       <Input type="number" min="0" step="1" value={memberConfig.maxMonthlyReferralPoints} onChange={(e) => setMemberConfig(v => ({ ...v, maxMonthlyReferralPoints: e.target.value }))} />
                     </SettingField>
-                    <SettingField label="集運推薦每月門檻（歷史欄位）" description="member_config.monthlyMaxPoints；旧writer已停止，0／未設定不會啟用發點，不參與新回饋">
+                    <SettingField label="集運推薦每月門檻（歷史欄位）" description="member_config.monthlyMaxPoints；舊writer已停止，0／未設定不會啟用發點，不參與新回饋">
                       <Input type="number" min="0" step="1" value={memberConfig.monthlyMaxPoints} onChange={(e) => setMemberConfig(v => ({ ...v, monthlyMaxPoints: e.target.value }))} />
                     </SettingField>
                   </div>
@@ -1047,7 +1080,7 @@ function SmtpSettingsTab() {
               <Input
                 value={smtpConfig.fromName}
                 onChange={(e) => setSmtpConfig(v => ({ ...v, fromName: e.target.value }))}
-                placeholder="小跡豬家具專線"
+                placeholder="小跑豬家具專線"
               />
             </SettingField>
           </div>
@@ -1095,7 +1128,7 @@ function SmtpSettingsTab() {
             <ol className="list-decimal list-inside space-y-1">
               <li>登入 Google 帳號，前往《帳戶設定》 → 《安全性》</li>
               <li>開啟《兩步驗證》</li>
-              <li>前往《應用程式密碼》，生成一組密碼</li>
+              <li>前往《應用程式密碼》，產生一組密碼</li>
               <li>將應用程式密碼填入上方《登入密碼》欄位</li>
               <li>SMTP 伺服器：<code className="bg-muted px-1 rounded">smtp.gmail.com</code>，連接埠：587</li>
             </ol>
@@ -1568,30 +1601,11 @@ function CloudinarySettingsTab() {
 }
 
 // ─── Push Templates Tab Component ───
-const LINE_PUSH_EVENT_LABELS: Record<string, string> = {
-  package_received: "包裹入庫通知",
-  package_status_changed: "包裹狀態變更",
-  shipment_created: "集運單建立",
-  shipment_status_changed: "集運單狀態變更",
-  shipment_arrived: "集運單抵台",
-  shipment_delivered: "集運單已送達",
-  payment_received: "付款確認通知",
-  payment_rejected: "付款退回通知",
-  wallet_topup: "錢包儲值通知",
-  wallet_deduct: "錢包扣款通知",
-  wallet_admin_adjust: "錢包管理員調整",
-  claim_review_approved: "認領審核通過",
-  claim_review_rejected: "認領審核退回",
-  overdue_reminder: "逾期未付款提醒",
-  agent_application_admin: "星星老闆申請（管理員）",
-  agent_payment_proof_admin: "星星老闆費用憑證（管理員）",
-  agent_subscription_approved: "星星老闆資格核准（客戶）",
-  broadcast: "廣播訊息",
-};
+const LINE_PUSH_EVENT_LABELS = LINE_NOTIFICATION_EVENT_LABELS;
 
 function PushTemplatesTab() {
   const utils = trpc.useUtils();
-  const { data: templates, isLoading } = trpc.admin.pushTemplates.list.useQuery();
+  const { data: templates, isLoading, isError, isFetching } = trpc.admin.pushTemplates.list.useQuery(undefined, { retry: false });
   const [editingEvent, setEditingEvent] = useState<string | null>(null);
   const [editForm, setEditForm] = useState({ title: "", body: "", isAdminTarget: false, isEnabled: true });
 
@@ -1613,18 +1627,19 @@ function PushTemplatesTab() {
   });
 
   const handleEdit = (event: string) => {
+    if (isError || isFetching || !templates) return;
     const existing = (templates)?.find((t: any) => t.event === event);
     setEditForm({
       title: existing?.title ?? "",
-      body: existing?.body ?? "",
-      isAdminTarget: existing?.isAdminTarget ?? false,
+      body: existing?.body ?? "{{message}}",
+      isAdminTarget: existing?.isAdminTarget ?? event.endsWith("_admin"),
       isEnabled: existing?.isEnabled ?? true,
     });
     setEditingEvent(event);
   };
 
   const handleSave = () => {
-    if (!editingEvent) return;
+    if (!editingEvent || isError || isFetching || !templates) return;
     if (!editForm.title.trim() || !editForm.body.trim()) {
       toast.error("請填寫標題和內容");
       return;
@@ -1633,6 +1648,8 @@ function PushTemplatesTab() {
   };
 
   if (isLoading) return <div className="flex justify-center py-10"><Loader2 className="h-6 w-6 animate-spin" /></div>;
+
+  if (isError || !templates) return <p role="alert">推播模板讀取未確認，請重新讀取後再編輯。</p>;
 
   const templateMap = new Map((templates ?? []).map((t: any) => [t.event, t]));
 
@@ -1646,7 +1663,7 @@ function PushTemplatesTab() {
         <CardContent>
           <div className="text-xs text-muted-foreground mb-3 p-2 bg-muted rounded-lg">
             <p className="font-medium mb-1">可用變數說明：</p>
-            <p>{'{{userName}}'} - 會員姓名 &nbsp;|&nbsp; {'{{memberNo}}'} - 會員編號 &nbsp;|&nbsp; {'{{amount}}'} - 金額 &nbsp;|&nbsp; {'{{status}}'} - 狀態 &nbsp;|&nbsp; {'{{trackingNo}}'} - 追蹤號</p>
+            <p>{'{{message}}'} - 原事件通知完整內容；請保留此變數以顯示原付款、憑證與狀態資訊。</p>
           </div>
           <div className="space-y-2">
             {Object.entries(LINE_PUSH_EVENT_LABELS).map(([event, label]) => {
@@ -1708,11 +1725,11 @@ function PushTemplatesTab() {
                   placeholder="例：【小跑豬】包裹已入庫"
                 />
               </SettingField>
-              <SettingField label="推播內容" description="可使用 {{userName}}、{{memberNo}}、{{amount}} 等變數">
+              <SettingField label="推播內容" description="可使用 {{message}} 保留原事件完整內容">
                 <Textarea
                   value={editForm.body}
                   onChange={(e) => setEditForm(v => ({ ...v, body: e.target.value }))}
-                  placeholder="例：親愛的 {{userName}} 您好，您的包裹已入庫..."
+                  placeholder="{{message}}"
                   rows={4}
                 />
               </SettingField>

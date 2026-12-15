@@ -9,7 +9,7 @@ vi.mock('./db',()=>seams);
 vi.mock('./linePush',()=>({sendLinePush:()=>{throw new Error('BA_PG_PROVIDER_FORBIDDEN');}}));
 import {queryClaimQueue,requestMemberClaimTx,submitMemberClaimTx,reviewClaimTx,assignClaimTx} from './services/claimQueue';
 import {createWarehouseExceptionTx,appendWarehouseExceptionTx} from './services/warehouseExceptions';
-/** Parent-only execution artifact. This owner never runs Pool or runner. No production DB fallback, no DDL/migration. */
+/** PostgreSQL 驗收測試；僅由驗收程序啟動 Pool 與 runner，不回退正式資料庫，不執行 DDL 或資料移轉。 */
 export function authorizedBaQa(value:string|undefined){if(!value)throw new Error('Dedicated isolated QA target required');const u=new URL(value);if(!['postgres:','postgresql:'].includes(u.protocol)||u.hostname!=='127.0.0.1'||u.port!=='5432'||u.pathname!=='/v394_qa'||u.search||u.hash)throw new Error('Refused non-isolated target');return value;}
 describe.skipIf(process.env.V402_POSTGRES_QA!=='1')('V402 BA parent-only actual PostgreSQL fixture',()=>{
  it('applied FK/checks; complete SQL queue; true rowlock competition; audit/event/receipt rollback; finally cleanup',async()=>{

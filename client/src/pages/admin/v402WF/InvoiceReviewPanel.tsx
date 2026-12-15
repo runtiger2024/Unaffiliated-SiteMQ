@@ -66,7 +66,7 @@ export function InvoiceReviewPanel({ invoiceId, onChanged }: { invoiceId: number
   return <div className="space-y-4">
     <RecoverableSection resourceLabel="發票原資料核對" phase={review.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={review.hasConfirmedData} failureKind={review.failureKind} pending={review.pending} onRetryRead={review.reload} resetKey={review.fullKey}>
       {data && <>
-        <h3 className="font-semibold">核對与處理 · {data.originalFace.orderKey}</h3>
+        <h3 className="font-semibold">核對與處理 · {data.originalFace.orderKey}</h3>
         <p>{data.invoiceNumber ? `原發票號碼：${data.invoiceNumber}` : '發票號碼尚未確認'}</p><p>開立時間：{data.invoiceDate ? new Date(data.invoiceDate).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '未提供'}</p>
         <div className="grid gap-2 sm:grid-cols-2"><p>原統編：{data.originalFace.buyerIdentifier && !/^0+$/.test(data.originalFace.buyerIdentifier) ? data.originalFace.buyerIdentifier : '未提供'}</p><p>原抬頭：{data.originalFace.buyerName || '未提供'}</p><p>原 Email：{data.originalFace.buyerEmail || '未提供'}</p><p>含稅：{decimalLabel(data.originalFace.totalAmount)}</p><p>未稅：{decimalLabel(data.originalFace.salesAmount)}</p><p>稅額：{decimalLabel(data.originalFace.taxAmount)}</p></div>
         <h4 className="font-medium">原票面品項（不可編輯）</h4>

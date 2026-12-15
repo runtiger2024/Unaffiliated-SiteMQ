@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "incremental": false, "target": "ES2020" },
+  "files": [],
+  "include": [
+    "../src/pages/admin/AdminPiggyCoins.tsx",
+    "../src/pages/admin/BusinessMembershipAdmin.tsx",
+    "../src/lib/adminPolicyControls.ts",
+    "./policy-admin.test.tsx",
+    "./adminPolicyControls.test.ts",
+    "./policy-admin-dom.setup.ts",
+    "./vitest.policy-admin.config.ts"
+  ],
+  "exclude": ["../../node_modules"]
+}

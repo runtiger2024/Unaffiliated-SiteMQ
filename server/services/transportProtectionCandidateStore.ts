@@ -16,13 +16,13 @@ export async function protectionCandidateTransaction(dbtx: Pick<NodePgDatabase<a
   const query = async (q: ReturnType<typeof sql>) => (await dbtx.execute(q)).rows as Record<string, unknown>[];
   await query(sql`SELECT pg_advisory_xact_lock(181025, 107)`);
   const catalog = (await query(sql`SELECT to_regclass('transport_protection_candidate_state') AS state`))[0];
-  if (!catalog?.state) throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障候選資料結構未配置。");
+  if (!catalog?.state) throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障草案資料結構未配置。");
   let revision: number | null = null;
   return {
     async authenticate(actor) {
       const row = (await query(sql`SELECT id, role, "isActive" FROM users WHERE id = ${actor.id} FOR SHARE`))[0];
       if (!row || row.isActive !== true || (row.role === "admin" ? "ADMIN" : "CUSTOMER") !== actor.role)
-        throw new ProtectionDraftError("FORBIDDEN", "保障候選帳號權限已變更。");
+        throw new ProtectionDraftError("FORBIDDEN", "保障草案帳號權限已變更。");
     },
     async assertNoPendingBankBatch(selectionId, caseId) {
       // Original parent locks, when required, are already held before this candidate aggregate.
@@ -39,17 +39,17 @@ export async function protectionCandidateTransaction(dbtx: Pick<NodePgDatabase<a
     },
     async readState() {
       const row = (await query(sql`SELECT revision, dto FROM transport_protection_candidate_state WHERE id = 1 FOR UPDATE`))[0];
-      if (!row || !Number.isSafeInteger(Number(row.revision))) throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障候選資料未初始化。");
+      if (!row || !Number.isSafeInteger(Number(row.revision))) throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障草案資料未初始化。");
       revision = Number(row.revision);
       const state = (typeof row.dto === "string" ? JSON.parse(row.dto) : row.dto) as ProtectionCandidateState;
       if (state.version !== 1 || ![state.policies,state.approvals,state.selections,state.cases,state.financialEvents,state.receipts].every(Array.isArray))
-        throw new ProtectionDraftError("SNAPSHOT_INVALID", "保障候選歷程不完整。");
+        throw new ProtectionDraftError("SNAPSHOT_INVALID", "保障草案歷程不完整。");
       return structuredClone(state);
     },
     async saveState(state) {
-      if (revision === null) throw new ProtectionDraftError("CONFLICT", "請先鎖定讀取保障候選資料。");
+      if (revision === null) throw new ProtectionDraftError("CONFLICT", "請先鎖定讀取保障草案資料。");
       const row = (await query(sql`UPDATE transport_protection_candidate_state SET revision = revision + 1, dto = ${JSON.stringify(state)}::jsonb WHERE id = 1 AND revision = ${revision} RETURNING revision`))[0];
-      if (!row || Number(row.revision) !== revision + 1) throw new ProtectionDraftError("CONFLICT", "保障候選交易版本衝突。");
+      if (!row || Number(row.revision) !== revision + 1) throw new ProtectionDraftError("CONFLICT", "保障草案交易版本衝突。");
       revision++;
     },
   };
@@ -57,11 +57,11 @@ export async function protectionCandidateTransaction(dbtx: Pick<NodePgDatabase<a
 export function createPostgresProtectionCandidateStore(getDb: () => Promise<NodePgDatabase<any> | null>): ProtectionCandidateStore {
   return { async transaction(work) {
     try {
-      const db = await getDb(); if (!db) throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障候選資料庫未配置。");
+      const db = await getDb(); if (!db) throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障草案資料庫未配置。");
       return await db.transaction(async tx => work(await protectionCandidateTransaction(tx)));
     } catch (error) {
       if (error instanceof ProtectionDraftError) throw error;
-      throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障候選保存結果待確認，請查原操作，不得換識別重送。");
+      throw new ProtectionDraftError("PERSISTENCE_UNAVAILABLE", "保障草案保存結果待確認，請查原操作，不得換識別重送。");
     }
   } };
 }

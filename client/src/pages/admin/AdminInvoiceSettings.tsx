@@ -300,7 +300,7 @@ export default function AdminInvoiceSettings() {
                 <li>自動開立發票需先完成 API 設定並測試連線成功</li>
                 <li>測試環境下的發票不會實際開立，請切換至正式環境後再啟用</li>
                 <li>發票開立失敗時，系統將記錄錯誤，可至「發票管理」頁面手動重試</li>
-                <li>錢包付款集運單不重複開立（充值時已開立），避免重複發票</li>
+                <li>錢包付款集運單不重複開立（儲值時已開立），避免重複發票</li>
               </ul>
             </div>
           </TabsContent>

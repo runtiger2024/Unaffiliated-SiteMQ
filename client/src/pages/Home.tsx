@@ -434,7 +434,7 @@ function Navbar() {
             <Download className="h-3.5 w-3.5" /> 下載 App
           </Button>
           {isAuthenticated ? (
-            <Button size="sm" onClick={() => setLocation("/dashboard")}>進入面板 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
+            <Button size="sm" onClick={() => setLocation("/dashboard")}>進入會員中心 <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
           ) : (
             <Button size="sm" onClick={() => setShowLoginDialog(true)}>{t("會員登入")}</Button>
           )}

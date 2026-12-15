@@ -1,4 +1,4 @@
-import { isNewVoucherAccount, newcomerVoucherPolicyTx } from "./piggyCoinsNewcomer";
+import { isRegistrationVoucherCohort, newcomerVoucherPolicyTx } from "./piggyCoinsNewcomer";
 import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { dailyPolicyTx, requireDailyActivityReservationTx, reserveDailyActivityTx } from "./piggyCoinsDailyBudget";
@@ -18,12 +18,16 @@ import {
 import {
   readPiggyCoinRulesTx,
   requireActivePiggyRulesTx,
+  requireActiveAmbassadorRulesTx,
+  ambassadorApplicationActive,
   normalizePiggyPostUrl,
   coinSubmissionDto,
   coinIso,
   saveCoinRulesSchema,
+  validateCoinPolicyActivation,
 } from "./piggyCoinsRules";
 import { ENV } from "../_core/env";
+import { readCoinReferralSourcesTx } from "./piggyCoinsAdminRead";
 import { readAutomaticCoinRankingTx } from "./piggyCoins/ranking";
 export type PiggyCoinDb = NonNullable<Awaited<ReturnType<typeof getDb>>>;
 async function dbRequired() {
@@ -52,6 +56,7 @@ export async function piggyCoinsQueryTx(
   name: string,
   input: any = {}
 ): Promise<any> {
+  if (name === "adminReferralSources") return readCoinReferralSourcesTx(tx, actorId, input);
   if(name === "activityAllocations") return {items:(await tx.execute(sql`SELECT id,result->'snapshot' AS allocation FROM piggy_coin_receipts r WHERE actor_id=${actorId} AND operation='daily.reserve' AND result->>'purpose'='SOCIAL_ACTIVITY' AND NOT EXISTS(SELECT 1 FROM piggy_coin_submissions s WHERE s.details->>'dailyReservationId'=r.id::text) ORDER BY created_at DESC LIMIT 100`)).rows};
   if(name === "adminDailySources") {
     await requireFullActor(tx as any,actorId);
@@ -122,10 +127,11 @@ export async function piggyCoinsQueryTx(
       ? sql`AND to_char(created_at AT TIME ZONE 'Asia/Taipei','YYYY-MM')=${input.month}`
       : sql``;
     const id = input.id ? sql`AND id=${input.id}::uuid` : sql``;
+    const activity = input.activityId ? sql`AND activity_id=${input.activityId}` : sql``;
     return {
       items: (
         await tx.execute(
-          sql`SELECT * FROM piggy_coin_submissions WHERE ${owner} ${month} ${id} ORDER BY created_at DESC LIMIT 100`
+          sql`SELECT * FROM piggy_coin_submissions WHERE ${owner} ${month} ${id} ${activity} ORDER BY created_at DESC LIMIT 100`
         )
       ).rows.map(coinSubmissionDto),
     };
@@ -219,7 +225,7 @@ export async function piggyCoinsQueryTx(
         !base.password &&
         code
       ) {
-        base.pathname = "/register";
+        base.pathname = "/";
         base.search = "";
         base.hash = "";
         base.searchParams.set("ref", code);
@@ -231,6 +237,7 @@ export async function piggyCoinsQueryTx(
       code,
       shareUrl,
       ambassadorStatus: p?.ambassador_status ?? "NONE",
+      ambassadorApplication: { enabled: ambassadorApplicationActive(rules), disabledReason: ambassadorApplicationActive(rules) ? null : "推廣大使申請尚未開放，可先填寫並保留申請資料。" },
       phrase: p?.phrase ?? null,
       binding: b ? { mode: b.mode, referredAt: coinIso(b.referred_at) } : null,
       newcomerEligibility: {
@@ -328,7 +335,7 @@ export async function piggyCoinsMutationTx(
       if(name === "adminAllocateActivity") {
         await requireFullActor(tx,actorId);
         if(!await dailyPolicyTx(tx)) return coinFail("COIN_DAILY_POLICY_REQUIRED");
-        const policy=await requireActivePiggyRulesTx(tx);
+        const policy=await readPiggyCoinRulesTx(tx);
         const activity=policy.activities.find((a:any)=>a.id===input.activityId);
         if(!activity?.enabled || !activity.verifiedEvent || activity.id==='ambassador_launch') return coinFail("COIN_TASK_VERIFIED_EVENT_NOT_CONFIGURED");
         await persistentActor(tx,input.userId);
@@ -336,6 +343,7 @@ export async function piggyCoinsMutationTx(
         return {...allocation,allocatedBy:actorId,evidence:input.evidence,ruleRevision:policy.revision};
       }
       if (name === "adminSaveRules") {
+        await requireFullActor(tx,actorId);
         const p = saveCoinRulesSchema.parse(input),
           old = await readPiggyCoinRulesTx(tx);
         if (old.revision !== p.expectedRevision)
@@ -347,15 +355,20 @@ export async function piggyCoinsMutationTx(
         if (
           !old.effectiveAt &&
           p.effectiveAt &&
-          Date.parse(p.effectiveAt) < Date.now() - 5000
+          Date.parse(p.effectiveAt) < Date.now()
         )
           return coinFail("COIN_POLICY_NO_RETROACTIVE_EFFECT");
+        const configPatch: Record<string, unknown> = {};
+        if (p.ambassador) configPatch.ambassador = { version: 1, ...validateCoinPolicyActivation(p.ambassador,old.ambassador,"COIN_AMBASSADOR") };
+        if (p.dailyRewards) configPatch.dailyRewards = { version: 2, ...validateCoinPolicyActivation(p.dailyRewards,old.dailyRewards,"COIN_DAILY") };
+        if (p.newcomerVouchers) configPatch.newcomerVouchers = { version: 1, voucherCount: 5, moneyCents: 10000, ...validateCoinPolicyActivation(p.newcomerVouchers,old.newcomer.registrationVouchers,"COIN_NEWCOMER") };
         const activities = p.activities ?? old.activities;
         if (
           new Set(activities.map((a: any) => a.id)).size !== activities.length
         )
           return coinFail("COIN_ACTIVITY_IDS_UNIQUE");
         for (const a of activities) {
+          if (a.id === "ambassador_launch") return coinFail("COIN_AMBASSADOR_SEPARATE_POLICY_REQUIRED");
           if (a.enabled && !a.verifiedEvent)
             return coinFail("COIN_VERIFIED_EVENT_REQUIRED");
           const fixed: any = {
@@ -371,7 +384,7 @@ export async function piggyCoinsMutationTx(
             return coinFail("COIN_ANSWER_CAP_50");
         }
         await tx.execute(
-          sql`UPDATE piggy_coin_policy SET revision=revision+1,enabled=${p.enabled},effective_at=${p.effectiveAt}::timestamptz,config=config || ${JSON.stringify({ activities })}::jsonb,updated_by=${actorId},updated_at=now() WHERE id=1`
+          sql`UPDATE piggy_coin_policy SET revision=revision+1,enabled=${p.enabled},effective_at=${p.effectiveAt}::timestamptz,config=config || ${JSON.stringify({ ...configPatch, activities })}::jsonb,updated_by=${actorId},updated_at=now() WHERE id=1`
         );
         for (const c of p.shop ?? []) {
           if (c.kind === "MANUAL_ITEM" && c.fulfillment !== "MANUAL")
@@ -455,7 +468,8 @@ export async function piggyCoinsMutationTx(
             receiptId,
             metadata: { ownerId: Number(owner.id), ruleRevision: p.revision },
           });
-          if (!isNewVoucherAccount(u.createdAt, await newcomerVoucherPolicyTx(tx))) {
+          const voucherPolicy = await newcomerVoucherPolicyTx(tx);
+          if (voucherPolicy?.enabled !== false && !isRegistrationVoucherCohort(u.createdAt,voucherPolicy)) {
             // Preserve old-policy promises; new registration no longer grants an uncapped card.
             await insertInventory(
               tx,
@@ -482,7 +496,12 @@ export async function piggyCoinsMutationTx(
         const amb = name === "applyAmbassador";
         const allocated = !amb ? (await tx.execute(sql`SELECT result FROM piggy_coin_receipts WHERE actor_id=${actorId} AND request_id=${`daily:reserve:activity:${requestId}`} AND operation='daily.reserve' FOR SHARE`)).rows[0]?.result : null;
         const frozenActivity = allocated?.snapshot?.activitySnapshot;
-        const p = frozenActivity ? await readPiggyCoinRulesTx(tx) : await requireActivePiggyRulesTx(tx);
+        const rules = await readPiggyCoinRulesTx(tx);
+        const daily = !amb ? await dailyPolicyTx(tx) : null;
+        if (!amb && !allocated && rules.dailyRewards && !daily) return coinFail("COIN_DAILY_POLICY_REQUIRED");
+        const p = amb ? await requireActiveAmbassadorRulesTx(tx) : frozenActivity || daily ? rules : await requireActivePiggyRulesTx(tx);
+        const priorAmbassador = amb ? (await tx.execute(sql`SELECT * FROM piggy_coin_submissions WHERE user_id=${actorId} AND activity_id='ambassador_launch' FOR UPDATE`)).rows[0] : null;
+        if (priorAmbassador && (priorAmbassador.status !== "REJECTED" || Number(priorAmbassador.periods_paid) !== 0)) return coinFail("COIN_AMBASSADOR_ALREADY_APPLIED", "CONFLICT");
         const activity = amb
           ? {
               id: "ambassador_launch",
@@ -495,7 +514,7 @@ export async function piggyCoinsMutationTx(
           : frozenActivity?.id === input.activityId ? frozenActivity : p.activities.find((a: any) => a.id === input.activityId);
         if (!activity?.enabled || !activity.verifiedEvent)
           return coinFail("COIN_TASK_VERIFIED_EVENT_NOT_CONFIGURED");
-        const dailyReservationId = !amb && (allocated || await dailyPolicyTx(tx))
+        const dailyReservationId = !amb && (allocated || daily)
           ? await requireDailyActivityReservationTx(tx, actorId, requestId, activity.id, activity.coins, activity.periods)
           : null;
         let canonical = input.url
@@ -514,11 +533,10 @@ export async function piggyCoinsMutationTx(
             )
           )
             return coinFail("COIN_AMBASSADOR_CONTENT_MINIMUM_REQUIRED");
+          const host = canonical ? new URL(canonical).hostname.toLowerCase().replace(/^www\./, "") : "";
           if (
             canonical &&
-            !/(?:pixnet\.net|youtube\.com|tiktok\.com|xiaohongshu\.com)\//.test(
-              canonical
-            )
+            !(["youtube.com", "tiktok.com", "xiaohongshu.com"].includes(host) || /^[a-z0-9-]+\.pixnet\.net$/.test(host))
           )
             return coinFail("COIN_AMBASSADOR_PLATFORM_NOT_ALLOWED");
         }
@@ -526,12 +544,12 @@ export async function piggyCoinsMutationTx(
           canonical &&
           (
             await tx.execute(
-              sql`SELECT id FROM piggy_coin_submissions WHERE canonical_url=${canonical} FOR UPDATE`
+              sql`SELECT id FROM piggy_coin_submissions WHERE canonical_url=${canonical} ${priorAmbassador ? sql`AND id<>${priorAmbassador.id}::uuid` : sql``} FOR UPDATE`
             )
           ).rows[0]
         )
           return coinFail("COIN_POST_ALREADY_SUBMITTED", "CONFLICT");
-        const id = randomUUID();
+        const id = priorAmbassador?.id ?? randomUUID();
         if (amb) {
           const phrase = input.phrase.toUpperCase();
           await tx.execute(
@@ -545,12 +563,15 @@ export async function piggyCoinsMutationTx(
           if (check.ambassador_status !== "PENDING" || check.phrase !== phrase)
             return coinFail("COIN_AMBASSADOR_ALREADY_APPLIED", "CONFLICT");
         }
-        await tx.execute(
+        if (priorAmbassador) {
+          await tx.execute(sql`UPDATE piggy_coin_submissions SET canonical_url=${canonical},evidence=${input.evidence ?? ""},status='PENDING',rule_revision=${p.revision},details=${JSON.stringify({wordCount:input.wordCount??null,durationSeconds:input.durationSeconds??null,verifiedEvent:activity.verifiedEvent,phrase:input.phrase.toUpperCase(),previousApplications:[...(priorAmbassador.details?.previousApplications??[]),{url:priorAmbassador.canonical_url,evidence:priorAmbassador.evidence,ruleRevision:Number(priorAmbassador.rule_revision),details:{...priorAmbassador.details,previousApplications:undefined},reviewedBy:priorAmbassador.reviewed_by,verificationEvidence:priorAmbassador.verification_evidence,updatedAt:coinIso(priorAmbassador.updated_at)}]})}::jsonb,reviewed_by=NULL,verification_evidence=NULL,updated_at=now() WHERE id=${id}::uuid AND status='REJECTED' AND periods_paid=0`);
+        } else await tx.execute(
           sql`INSERT INTO piggy_coin_submissions(id,user_id,activity_id,canonical_url,evidence,coins,periods,rule_revision,details) VALUES(${id}::uuid,${actorId},${activity.id},${canonical},${input.evidence ?? ""},${activity.coins},${activity.periods},${p.revision},${JSON.stringify({ wordCount: input.wordCount ?? null, durationSeconds: input.durationSeconds ?? null, verifiedEvent: activity.verifiedEvent, phrase: amb ? input.phrase.toUpperCase() : null, ...(dailyReservationId ? { dailyReservationId } : {}) })}::jsonb)`
         );
         return { submissionId: id, status: "PENDING" };
       }
       if (name === "adminReview" || name === "adminVerifyDue") {
+        await requireFullActor(tx, actorId);
         const r = (
           await tx.execute(
             sql`SELECT * FROM piggy_coin_submissions WHERE id=${input.submissionId}::uuid FOR UPDATE`

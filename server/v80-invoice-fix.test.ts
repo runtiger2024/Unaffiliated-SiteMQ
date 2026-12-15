@@ -217,7 +217,7 @@ describe("CarrierType 內部代碼對應 Amego API 代碼", () => {
 
   it("舊版直接傳 '1' 給 Amego API 會導致載具類別應為6碼錯誤（已修復）", () => {
     // 舊版錯誤：直接傳 "1" 給 Amego API
-    // 新版修復：透過 CARRIER_TYPE_MAP 轉換為 "amego"
+    // 載具格式要求：透過 CARRIER_TYPE_MAP 將舊值轉換為 "amego"
     const oldValue = "1";
     const newValue = CARRIER_TYPE_MAP[oldValue] || oldValue;
     expect(newValue).toBe("amego");

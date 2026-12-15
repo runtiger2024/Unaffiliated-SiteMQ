@@ -714,7 +714,7 @@ export function createAgentRewardsService(
               a.earnedAt.localeCompare(b.earnedAt) || a.id.localeCompare(b.id)
           );
         if (sum(sources.map(s => s.availablePointQty)) < input.pointQty)
-          error("可提領来源不足，斷訂／舊點不可提領");
+          error("可提領來源不足，斷訂／舊點不可提領");
         const gross = multiply(input.pointQty, config.pointValueMoneyCents),
           snapshot = await safety().verifyForWithdrawal(a.id, gross, now());
         safetyCheck(snapshot, a.id, gross, now());
@@ -892,7 +892,7 @@ export function createAgentRewardsService(
           )
             error("銀行結果artifact與全額對帳不符");
           if (c.bankReference && c.bankReference !== artifact.bankReference)
-            error("未知案件必須核對原银行reference，禁止新付款", "CONFLICT");
+            error("未知案件必須核對原銀行reference，禁止新付款", "CONFLICT");
           await tx.reserveBankReference(
             artifact.bankReference,
             c.id,
@@ -923,7 +923,7 @@ export function createAgentRewardsService(
                 s.eligibility !== "ELIGIBLE_COMMISSION" ||
                 s.reservedPointQty < alloc.pointQty
               )
-                error("凍結来源無法全額對帳");
+                error("凍結來源無法全額對帳");
               s.reservedPointQty -= alloc.pointQty;
               s.paidPointQty = sum([s.paidPointQty, alloc.pointQty]);
               await tx.saveSource(s);

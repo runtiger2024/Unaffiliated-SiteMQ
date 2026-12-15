@@ -35,7 +35,7 @@ export async function readMallCampaignState(db:Reader):Promise<CampaignState|nul
 export function campaignPriceSnapshot(state:CampaignState,selection:MallCampaignSelection,skuId:number,at:Date):MallCampaignPriceSnapshot{
  const c=state.configs.find(c=>c.id===selection.campaignId);if(!c)refuse('找不到活動');campaignConfigSchema.parse(c);
  if(c.revision!==selection.expectedRevision||c.termsVersion!==selection.termsVersion)refuse('活動mapping、價格或條款已變更');
- if(c.status!=='OPEN'||!c.startsAt||!c.endsAt||at.getTime()<Date.parse(c.startsAt)||at.getTime()>=Date.parse(c.endsAt)||!c.skuIds.includes(skuId))refuse('活动未開放或SKU未映射');
+ if(c.status!=='OPEN'||!c.startsAt||!c.endsAt||at.getTime()<Date.parse(c.startsAt)||at.getTime()>=Date.parse(c.endsAt)||!c.skuIds.includes(skuId))refuse('活動未開放或SKU未映射');
  return {campaignId:c.id,revision:c.revision,termsVersion:c.termsVersion,termsDigest:digest(c.termsText),mappingDigest:digest([...c.skuIds].sort((a,b)=>a-b)),priceMoneyCents:c.priceMoneyCents,endsAt:c.endsAt};
 }
 export function assertCampaignSplit(lines:readonly {skuId:number;quantity:number}[],selection?:MallCampaignSelection){if(selection&&(lines.length!==1||lines[0].quantity!==1))refuse('活動須分單，每期跨SKU及配送方式限一件');}
@@ -94,7 +94,7 @@ export async function assertMallCampaignReturnPolicy(tx:CampaignSqlExecutor&Read
  if(!await mallCampaignStage(tx))return;
  await assertMallCampaignSchema(tx);
  const rows=await tx.execute(sql`SELECT event_id FROM invite_campaign_facts WHERE order_key=${`MALL-${orderId}`} AND kind='OUTBOUND' LIMIT 1`);
- if(rows.rows.length)refuse('活動商品已海外出庫，不提供退貨或出庫前取消；請保留出庫歷史並走业务異常覆核');
+ if(rows.rows.length)refuse('活動商品已海外出庫，不提供退貨或出庫前取消；請保留出庫歷史並走業務異常覆核');
 }
 /** Real manual full BASE approval already owns order/payment/proof locks. EXTRA never enters this fact. */
 export async function captureMallCampaignPaid(tx:CampaignSqlExecutor&Reader,input:{orderId:number;ownerId:number;paymentId:number;proofEventId:number;paidMoneyCents:number;occurredAt:Date;bankEvidenceReference?:string}){

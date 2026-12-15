@@ -554,10 +554,10 @@ export function ItemProgressActions({ order, group, grants, zeroVerified = false
       if (matching()) setError("原請求結果暫時無法確認，結果仍待確認，勿重複送出。");
     } finally { flight.current = false; if (current()) setSending(false); }
   };
-  if (!group.items.some(item => item.progress?.status)) return <p className="text-sm text-muted-foreground">歷史品項缺新貨態证據，不開放任意遷移；沿用既有追蹤與來源核對。</p>;
+  if (!group.items.some(item => item.progress?.status)) return <p className="text-sm text-muted-foreground">歷史品項缺新貨態證據，不開放任意遷移；沿用既有追蹤與來源核對。</p>;
   return <section className="space-y-3 rounded-xl border border-primary/20 p-4" aria-label="逐品項分批貨態登記">
     <h4 className="font-semibold">逐品項相鄰貨態／分批登記</h4>
-    <p className="text-sm text-muted-foreground">只操作選取的完整品項，不拆同一品項數量；伺服器再驗權限、付款、revision、證據、來源同倉。未接妥接口或衝突會拒絕，不假跳態。</p>
+    <p className="text-sm text-muted-foreground">只操作選取的完整品項，不拆同一品項數量；伺服器再驗權限、付款、revision、證據、來源同倉。服務不支援或資料衝突時會拒絕，不會略過貨態。</p>
     <label className="block text-sm">下一步<select className="mt-1 min-h-11 w-full rounded-lg border bg-background px-3" value={target} disabled={locked} onChange={event => { const parsed = mallItemProgressSchema.safeParse(event.target.value); if (parsed.success && path.includes(parsed.data) && parsed.data !== "ORDERED" && change()) { setTarget(parsed.data); setSelected([]); } }}>{path.filter(status => status !== "ORDERED").map(status => <option value={status} key={status}>{progressLabels[status]}</option>)}</select></label>
     {block && <p className="text-sm text-muted-foreground">{block}</p>}
     <fieldset disabled={locked || !!block} className="space-y-2"><legend className="text-sm font-semibold">符合相鄰步驟的品項</legend>{allowed.length ? allowed.map(item => <Check key={item.id} label={`${item.snapshot.productName} · ${item.snapshot.skuCode} · ${item.quantity} 件`} checked={selected.includes(item.id)} onChange={checked => { if (change()) setSelected(current => checked ? [...current.filter(id => id !== item.id), item.id] : current.filter(id => id !== item.id)); }} />) : <p className="text-sm">沒有可採用此步驟的品項；不略過中間貨態。</p>}

@@ -14,9 +14,9 @@ import { IntakeFeedback, confirmsIntake, intakeSavedMessage, type IntakeFeedback
  * ─────────────────────────────────────────────────────────────────────────────
  * 倉庫端到貨入庫頁面（V7 - 全螢幕 + barcode-detector WASM）
  *
- * 架構改進：
+ * 架構說明：
  * 1. 全螢幕相機覆蓋層（position: fixed; inset: 0）— 類原生 App 體驗
- * 2. 改用 barcode-detector（ZXing-C++ WASM）取代 @zxing/browser
+ * 2. 使用 barcode-detector（ZXing-C++ WASM）進行物流條碼辨識
  *    - 直接傳入 HTMLVideoElement，不需要手動 Canvas 操作
  *    - 避免 object-fit:cover 座標偏移問題
  *    - ZXing-C++ 比純 JS 版本快 3-5 倍
@@ -327,7 +327,7 @@ function ConfirmDialog({
           </DialogTitle>
         </DialogHeader>
 
-        {/* ✅ 修復：pkg 為 null 時顯示 loading，而非空白 */}
+        {/* pkg 為 null 時顯示 loading，而非空白 */}
         {!pkg && isLoading && (
           <div className="flex flex-col items-center justify-center py-10 gap-3 text-muted-foreground">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -1026,7 +1026,7 @@ export function WarehouseScanContent() {
   currentRef.current = waCurrent;
   const photoScanRef = useRef<WarehousePhotoScanHandle | null>(null);
 
-  // ✅ 關鍵修復：用 ref 管理掃碼狀態，避免 stale closure
+  // 用 ref 管理掃碼狀態，避免 stale closure
   const scanningRef = useRef(false);
   const cooldownRef = useRef(false);
   const lastScannedRef = useRef<string | null>(null);
@@ -1059,7 +1059,7 @@ export function WarehouseScanContent() {
   const operation = useRef<{ epoch: number; scope: string; packageId: number; warehouseId: number; shelfLocation?: string } | null>(null);
 
   // tRPC
-  // ✅ 修復：enabled 改用 bulkMode state（ref 不觸發重新 render，useQuery 的 enabled 不會更新）
+  // enabled 使用 bulkMode state（ref 不觸發重新 render，useQuery 的 enabled 不會更新）
 
 
   const utils = trpc.useUtils();
@@ -1155,7 +1155,7 @@ export function WarehouseScanContent() {
     onError: (err) => { if (!waCurrent()) return;
       const op = createOperation.current;
       if (!op || op.epoch !== operationEpoch.current || op.scope !== liveScope.current) return;
-      setFeedback({ phase: "unknown", message: "到貨登記遭拒或结果未知，待確認；不可重送，請查件核對。" });
+      setFeedback({ phase: "unknown", message: "到貨登記遭拒或結果未知，待確認；不可重送，請查件核對。" });
       playBeep("error");
       triggerFlash("error");
       toast.error(warehouseUiMessage(err));
@@ -1216,7 +1216,7 @@ export function WarehouseScanContent() {
     if (bulkModeRef.current) {
       bulkScanAndIn(trackingNo);
     } else {
-      // ✅ 修復：先設定查詢單號，再開啟 Dialog
+      // 先設定查詢單號，再開啟 Dialog
       // useQuery 會自動發起查詢，等 lookupResult 回來後再顯示內容
       // Dialog 開啟時顯示 loading spinner 而非空白
       setLookupTrackingNo(trackingNo);

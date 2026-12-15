@@ -6,7 +6,7 @@ import { isConfiguredBillingCategory } from './billingCategories';
 import { getDb } from '../db';
 import { persistentActor } from './adminPermissionMatrix';
 
-/** package_boxes.type remains varchar(32); no schema change in this repair. */
+/** package_boxes.type remains varchar(32); no schema change. */
 export const packagePricingTypeSchema = z.string().trim().min(1, '請選擇計價類別').max(32, '計價類別代碼最多32字元，請調整後台配置代碼');
 export const PENDING_PACKAGE_PRICING = 'pending_review';
 export type PackagePricingAuthority = { full: boolean; permissions: readonly string[] };

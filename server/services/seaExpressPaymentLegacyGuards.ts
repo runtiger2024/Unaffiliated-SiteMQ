@@ -27,7 +27,7 @@ function lockedPayment(c: SeaFinancialContext, expected: Payment): Payment {
   return p;
 }
 
-/** No controlled refund intent exists in this iteration, including for a valid
+/** No controlled refund intent is supported, including for a valid
  * full paid V398 payment. Refuse AFTER the common trusted-packing/identity guard
  * but BEFORE any legacy refund provider or mutation. All non-V398 paths delegate. */
 export function assertLegacySeaRefundAllowed(payment: Payment, actor: SeaFinancialActor) {

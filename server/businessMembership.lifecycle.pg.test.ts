@@ -1,5 +1,5 @@
 import { beforeAll,afterAll,describe,it,expect } from 'vitest';
-import { readFileSync,writeFileSync } from 'node:fs';
+import { readFileSync,writeFileSync,realpathSync,statSync } from 'node:fs';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import express from 'express';
@@ -8,11 +8,20 @@ import { createTRPCProxyClient,httpBatchLink } from '@trpc/client';
 import superjson from 'superjson';
 import { createBusinessMembershipService } from './services/businessMembership';
 import { createBusinessMembershipRouter } from './routers/businessMembership';
+import { applyMembershipFreightPricing } from './services/pricing';
+import { INTEGER_CHECKOUT_RULE } from './services/integerCheckoutPricing';
 import { resolveMembershipBenefits } from './services/businessMembershipBenefits';
 import { emptyMembershipConfig,membershipNotice,type MembershipApplication } from '../shared/businessMembership';
 import type { Server } from 'node:http';
 if(process.env.DATABASE_URL)throw new Error('NO_GENERIC_DATABASE_URL');
 const url='postgresql://membership_lifecycle@127.0.0.1:56583/membership_lifecycle_synthetic';
+if(url!=='postgresql://membership_lifecycle@127.0.0.1:56583/membership_lifecycle_synthetic')throw new Error('MEMBERSHIP_LIFECYCLE_EXACT_URL_REQUIRED');
+const ownedRoot=new URL('../../',import.meta.url).pathname.replace(/\/$/,'');
+const ownedData=process.env.MEMBERSHIP_TEST_PGDATA??'',ownedMarker=process.env.MEMBERSHIP_TEST_OWNER_MARKER??'';
+const ownedRun=ownedData.slice((ownedRoot+'/evidence/').length).replace(/\/pgdata$/,'');
+if(!ownedData.startsWith(ownedRoot+'/evidence/')||!/^membership-integration-[a-z0-9_-]+$/.test(ownedRun)||ownedData!==ownedRoot+'/evidence/'+ownedRun+'/pgdata'||realpathSync(ownedData)!==ownedData||statSync(ownedData).uid!==process.getuid?.()||ownedMarker!==ownedRoot+'/evidence/'+ownedRun+'/owner.marker'||readFileSync(ownedMarker,'utf8').trim()!==`membership-synthetic run=${ownedRun} uid=${process.getuid?.()} data=${ownedData}`)throw new Error('MEMBERSHIP_LIFECYCLE_OWNED_RUNNER_REQUIRED');
+const ownedFixtures=new URL('../../integration-0113/membership-lifecycle/',import.meta.url).pathname.replace(/\/$/,'');
+if(realpathSync(ownedFixtures)!==ownedRoot+'/integration-0113/membership-lifecycle'||statSync(ownedFixtures).uid!==process.getuid?.())throw new Error('MEMBERSHIP_LIFECYCLE_OWNED_FIXTURES_REQUIRED');
 const pool=new Pool({connectionString:url,max:3}),db=drizzle(pool);
 let at=new Date('2026-12-15T00:00:00Z'),server:Server,port:number;
 const makeService=()=>createBusinessMembershipService({getDatabase:async()=>db,now:()=>at,uploadProof:async()=>({url:'https://synthetic.invalid/original-proof.png'})});
@@ -20,10 +29,11 @@ const service=makeService(),router=createBusinessMembershipRouter(service);
 const ctx=(id:number|null,role='user')=>({user:id?{id,role,email:'session-not-authority@synthetic.invalid'}:null,req:{headers:{}},res:{}} as any);
 const admin=router.createCaller(ctx(9,'admin')),member=router.createCaller(ctx(1)),other=router.createCaller(ctx(2));
 const key=(s:string)=>`membership_lifecycle_${s}`;
-const config={...emptyMembershipConfig,revision:'lifecycle-v1',enabled:true,annualFeeCents:360000,spendingThresholdCents:0,discountBps:100,referralMultiplierBps:10000,validityDays:365,termsText:'合成原條款與法定退款例外，不自動續扣',spendingLookbackDays:365,spendingBasis:'DELIVERED_SHIPMENT_PAID_TOTAL_V1' as const};
+const config={...emptyMembershipConfig,revision:'lifecycle-v1',enabled:true,effectiveAt:at.toISOString(),annualFeeCents:360000,spendingThresholdCents:0,discountBps:100,referralMultiplierBps:10000,validityDays:365,termsText:'合成原條款與法定退款例外，不自動續扣',spendingLookbackDays:365,spendingBasis:'DELIVERED_SHIPMENT_PAID_TOTAL_V1' as const};
 const apps:MembershipApplication[]=[];
 async function paid(id:number){const owner=router.createCaller(ctx(id));let a=(await owner.createApplication({operationKey:key(`apply_${id}`),configRevision:'lifecycle-v1',acceptedTerms:true,acknowledgedNotice:true,noticeVersion:membershipNotice.version})).result!.application!;a=(await owner.submitProof({operationKey:key(`proof_${id}`),applicationId:a.id,expectedVersion:a.version,amountCents:360000,accountLast5:String(10000+id),transferredAt:at.toISOString(),imageBase64:Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0,0,0,0,0,id]).toString('base64'),mime:'image/png'})).result!.application!;return (await admin.review({operationKey:key(`approve_${id}`),applicationId:a.id,expectedVersion:a.version,decision:'APPROVE',bankReference:`ORIGINAL-ANNUAL-BANK-${id}`,confirmedAmountCents:360000,note:'原唯一銀行年費流水與精確金額核對'})).result!.application!;}
 beforeAll(async()=>{
+ expect((await pool.query("SELECT current_database() AS db,current_user AS role,host(inet_server_addr()) AS host,inet_server_port() AS port,current_setting('fsync') AS fsync,current_setting('full_page_writes') AS full_page_writes,current_setting('synchronous_commit') AS synchronous_commit")).rows[0]).toEqual({db:'membership_lifecycle_synthetic',role:'membership_lifecycle',host:'127.0.0.1',port:56583,fsync:'on',full_page_writes:'on',synchronous_commit:'on'});
  expect((await pool.query('SHOW server_version')).rows[0].server_version).toMatch(/^17\.12/);
  await pool.query(`CREATE TABLE users(id integer PRIMARY KEY,role text,email text,"isActive" boolean);INSERT INTO users SELECT n,CASE WHEN n=9 THEN 'admin' ELSE 'user' END,'synthetic-'||n||'@invalid',true FROM generate_series(1,9)n;
  CREATE TABLE system_settings("settingKey" text PRIMARY KEY,value jsonb);INSERT INTO system_settings VALUES('bank_info','{"bankName":"SYNTHETIC","account":"NOT-PAYABLE","holder":"SYNTHETIC ONLY"}');
@@ -36,7 +46,7 @@ beforeAll(async()=>{
  await admin.saveConfig({operationKey:key('config'),expectedVersion:0,config});
  for(let id=1;id<=5;id++)apps.push(await paid(id));
  const initial=await admin.adminLifecycle({});writeFileSync(new URL('../../integration-0113/membership-lifecycle/api-fixture.json',import.meta.url),JSON.stringify({adminConfig:await admin.adminConfig(),adminApplications:await admin.adminApplications(),adminLifecycle:initial},null,2)+'\n');
- const app=express();app.use('/api/trpc',createExpressMiddleware({router,createContext:({req})=>ctx(req.headers.authorization==='Bearer admin-synthetic'?9:req.headers.authorization==='Bearer member-synthetic'?1:null)}));
+ const app=express();app.use('/api/trpc',createExpressMiddleware({router,createContext:({req})=>ctx(req.headers.authorization==='Bearer admin-synthetic'?9:req.headers.authorization==='Bearer member-synthetic'?1:req.headers.authorization==='Bearer new-member-synthetic'?6:null)}));
  server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});port=(server.address() as any).port;
 },30000);
 afterAll(async()=>{if(server)await new Promise<void>(resolve=>server.close(()=>resolve()));await pool.end();});
@@ -114,5 +124,24 @@ describe.sequential('membership lifecycle true PostgreSQL17.12 + product service
  it('uses database clock by default and does not backfill absent legacy consent',async()=>{
   const realClock=createBusinessMembershipService({getDatabase:async()=>db,uploadProof:async()=>{throw new Error('not called');}});const before=Date.now();const list=await realClock.adminLifecycle({id:9},{});expect(Date.parse(list.serverNow)).toBeGreaterThanOrEqual(before-1000);expect(Date.parse(list.serverNow)).toBeLessThanOrEqual(Date.now()+1000);
   await pool.query("UPDATE business_membership_applications SET dto=dto-'consent' WHERE id=$1",[apps[4].id]);const legacy=(await admin.adminLifecycle({search:apps[4].id})).items[0].application;expect(legacy.consent).toBeUndefined();expect(legacy.snapshot.termsText).toBe(config.termsText);at=new Date('2027-11-15T00:00:00Z');writeFileSync(new URL('../../integration-0113/membership-lifecycle/api-fixture-mixed.json',import.meta.url),JSON.stringify(await admin.adminLifecycle({}),null,2)+'\n');
+ });
+
+ it('new single basic freight version has no enrollment spend, freezes adjustable threshold, and leaves legacy evidence untouched via true HTTP',async()=>{
+  const old=(await pool.query('SELECT id,dto FROM business_membership_applications ORDER BY id')).rows;
+  const userBefore=(await pool.query('SELECT * FROM users ORDER BY id')).rows,paidBefore=(await pool.query('SELECT * FROM payments ORDER BY id')).rows;
+  const cfg={...config,revision:'single-basic-freight-v2',effectiveAt:config.effectiveAt,spendingThresholdCents:500000,spendingBasis:'SINGLE_BASIC_FREIGHT_V2' as const,spendingLookbackDays:null};
+  const current=await admin.adminConfig();await admin.saveConfig({operationKey:key('new_plan_save'),expectedVersion:current.version,config:cfg});
+  const client=createTRPCProxyClient<typeof router>({links:[httpBatchLink({url:`http://127.0.0.1:${port}/api/trpc`,transformer:superjson,headers:()=>({authorization:'Bearer new-member-synthetic'})})]});
+  const input={operationKey:key('new_plan_apply'),configRevision:cfg.revision,acceptedTerms:true as const,acknowledgedNotice:true as const,noticeVersion:membershipNotice.version};
+  const first=await client.createApplication.mutate(input);expect(await client.createApplication.mutate(input)).toEqual(first);
+  let a=first.result!.application!;expect(a.accountId).toBe(6);expect(a.spending.amountCents).toBe(0);expect(a.snapshot.spendingBasis).toBe('SINGLE_BASIC_FREIGHT_V2');expect(a.consent!.noticeVersion).toBe(membershipNotice.version);
+  a=(await client.submitProof.mutate({operationKey:key('new_plan_proof'),applicationId:a.id,expectedVersion:a.version,amountCents:360000,accountLast5:'10006',transferredAt:at.toISOString(),imageBase64:Buffer.from([137,80,78,71,13,10,26,10,0,0,0,0,0,0,0,0,6]).toString('base64'),mime:'image/png'})).result!.application!;
+  a=(await admin.review({operationKey:key('new_plan_approve'),applicationId:a.id,expectedVersion:a.version,decision:'APPROVE',bankReference:'ORIGINAL-ANNUAL-BANK-6',confirmedAmountCents:360000,note:'人工核對本人銀行原年費證據'})).result!.application!;
+  expect(Date.parse(a.endsAt!)-Date.parse(a.startsAt!)).toBe(365*86400000);const benefit=(await resolveMembershipBenefits(db,{ownerId:6,at}))!;expect(benefit.minimumEligibleMainCents).toBe(500000);
+  const run=(main:number)=>applyMembershipFreightPricing({eligibleMainCents:main,legacyDiscountedShippingCents:main,ordinaryDiscountRate:1,pricing:{version:1,unit:'TWD_CENTS',ordinaryDiscountBps:0,benefit,integerCheckoutRule:INTEGER_CHECKOUT_RULE}})!;
+  expect(run(499999).additionalDiscountCents).toBe(0);expect(run(500000).additionalDiscountCents).toBe(5000);expect(run(555500).additionalDiscountCents).toBe(5500);
+  await admin.saveConfig({operationKey:key('new_plan_next'),expectedVersion:current.version+1,config:{...cfg,revision:'single-basic-freight-next',spendingThresholdCents:600000}});
+  expect((await resolveMembershipBenefits(db,{ownerId:6,at}))!.minimumEligibleMainCents).toBe(500000);expect((await pool.query('SELECT id,dto FROM business_membership_applications WHERE owner_id<>6 ORDER BY id')).rows).toEqual(old);
+  expect((await pool.query('SELECT * FROM users ORDER BY id')).rows).toEqual(userBefore);expect((await pool.query('SELECT * FROM payments ORDER BY id')).rows).toEqual(paidBefore);await expect(client.adminConfig.query()).rejects.toThrow();
  });
 });

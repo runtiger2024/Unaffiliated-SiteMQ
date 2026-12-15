@@ -6,7 +6,7 @@
  *   沒有觸發 autoIssueShipmentInvoice
  * - batchApprove 同樣缺少發票開立邏輯
  *
- * 修復：
+ * 審核通過與開票的一致性要求：
  * - updateStatus: AWAITING_REVIEW → PENDING 時觸發 autoIssueShipmentInvoice
  * - batchApprove: 每筆審核通過後觸發 autoIssueShipmentInvoice
  */

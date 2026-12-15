@@ -19,7 +19,7 @@ import {createAnnualPrivateClaims,isAnnualPrivateReference} from '../services/pr
 import {createManualPrivateRetentionCleanup,manualRetentionCleanupInput,type ManualPrivateRetentionCleanup} from '../services/privateManualRetentionCleanup';
 const actor=(user:{id:number;role:string},admin=false):D.PrivacyActor=>{if(admin&&user.role!=='admin')throw new TRPCError({code:'FORBIDDEN',message:'沒有私密審核管理權限'});return {id:user.id,role:user.role==='admin'?'ADMIN':'MEMBER'};};
 export function createPrivateVerificationRouter(service:PrivateVerificationService,cleanup?:PrivateCleanupOperations,sourceProof?:(actorId:number,input:{applicationId:string})=>Promise<unknown>,manualRetention?:ManualPrivateRetentionCleanup){return router({
-  adminCaptureSourceProof:protectedProcedure.input(D.privacyApplicationInput).mutation(({ctx,input})=>{actor(ctx.user,true);if(!sourceProof)throw new TRPCError({code:"PRECONDITION_FAILED",message:"可信source未接線"});return sourceProof(ctx.user.id,input);}),
+  adminCaptureSourceProof:protectedProcedure.input(D.privacyApplicationInput).mutation(({ctx,input})=>{actor(ctx.user,true);if(!sourceProof)throw new TRPCError({code:"PRECONDITION_FAILED",message:"可信核實來源服務尚未設定"});return sourceProof(ctx.user.id,input);}),
   getDocumentPolicy:protectedProcedure.query(()=>service.getDocumentPolicy()),
   adminRetentionBacklog:protectedProcedure.input(D.privacyListInput.optional()).query(({ctx,input})=>service.adminRetentionBacklog(actor(ctx.user,true),input)),
   getMyStatus:protectedProcedure.query(({ctx})=>service.getMyStatus(actor(ctx.user))),
@@ -37,10 +37,10 @@ export function createPrivateVerificationRouter(service:PrivateVerificationServi
   adminReviewApplication:protectedProcedure.input(D.reviewVerificationInput).mutation(({ctx,input})=>service.adminReviewApplication(actor(ctx.user,true),input)),
   adminRecordTaxReview:protectedProcedure.input(D.taxReviewInput).mutation(({ctx,input})=>service.adminRecordTaxReview(actor(ctx.user,true),input)),
   adminRecordBankArtifact:protectedProcedure.input(D.bankArtifactInput).mutation(({ctx,input})=>service.adminRecordBankArtifact(actor(ctx.user,true),input)),
-  adminCleanupStatus:protectedProcedure.query(({ctx})=>{const a=actor(ctx.user,true);if(!cleanup)throw new TRPCError({code:'PRECONDITION_FAILED',message:'cleanup control not wired'});return cleanup.adminStatus(a);}),
-  adminConfigureCleanup:protectedProcedure.input(cleanupScheduleInput).mutation(({ctx,input})=>{const a=actor(ctx.user,true);if(!cleanup)throw new TRPCError({code:'PRECONDITION_FAILED',message:'cleanup control not wired'});return cleanup.adminConfigure(a,input);}),
-  adminRunRetentionCleanup:protectedProcedure.input(manualRetentionCleanupInput).mutation(({ctx,input})=>{const a=actor(ctx.user,true);if(!manualRetention)throw new TRPCError({code:'PRECONDITION_FAILED',message:'manual retention not wired'});return manualRetention.run(a,input);}),
-  adminGetRetentionCleanupReceipt:protectedProcedure.input(D.privacyReceiptInput).query(({ctx,input})=>{const a=actor(ctx.user,true);if(!manualRetention)throw new TRPCError({code:'PRECONDITION_FAILED',message:'manual retention not wired'});return manualRetention.receipt(a,input);}),
+  adminCleanupStatus:protectedProcedure.query(({ctx})=>{const a=actor(ctx.user,true);if(!cleanup)throw new TRPCError({code:'PRECONDITION_FAILED',message:'文件清理管理服務尚未設定'});return cleanup.adminStatus(a);}),
+  adminConfigureCleanup:protectedProcedure.input(cleanupScheduleInput).mutation(({ctx,input})=>{const a=actor(ctx.user,true);if(!cleanup)throw new TRPCError({code:'PRECONDITION_FAILED',message:'文件清理管理服務尚未設定'});return cleanup.adminConfigure(a,input);}),
+  adminRunRetentionCleanup:protectedProcedure.input(manualRetentionCleanupInput).mutation(({ctx,input})=>{const a=actor(ctx.user,true);if(!manualRetention)throw new TRPCError({code:'PRECONDITION_FAILED',message:'文件保存期限清理服務尚未設定'});return manualRetention.run(a,input);}),
+  adminGetRetentionCleanupReceipt:protectedProcedure.input(D.privacyReceiptInput).query(({ctx,input})=>{const a=actor(ctx.user,true);if(!manualRetention)throw new TRPCError({code:'PRECONDITION_FAILED',message:'文件保存期限清理服務尚未設定'});return manualRetention.receipt(a,input);}),
 });}
 export interface PrivateRuntimeOptions {cleanup?:CleanupSchedulerConfiguration;identityProvider?:IdentityProviderConfiguration;manualIdentity?:PrivateManualIdentityConfiguration;}
 export function createDefaultPrivateVerificationRuntime(dependencies:Partial<PrivateVerificationDependencies>={},options:PrivateRuntimeOptions={}) {

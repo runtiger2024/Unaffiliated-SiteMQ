@@ -1,14 +1,14 @@
 /**
- * V65 測試：searchUnclaimedPackages 和 claimPackage 的查詢條件修復
+ * V65 測試：searchUnclaimedPackages 和 claimPackage 的無主包裹查詢條件
  *
  * 問題背景：
  *   管理端「無主包裹」頁面建立的包裹，userId 可能不是 0（可能是虛擬用戶帳號的 id），
  *   但 status 一定是 'UNCLAIMED'。
  *   原本的 searchUnclaimedPackages 只查 userId=0，導致這類包裹無法被客戶搜尋到。
  *
- * 修復：
- *   searchUnclaimedPackages 改為 userId=0 OR status='UNCLAIMED'
- *   claimPackage WHERE 條件改為 userId=0 OR status='UNCLAIMED'
+ * 搜尋與認領的一致性要求：
+ *   searchUnclaimedPackages 應涵蓋 userId=0 OR status='UNCLAIMED'
+ *   claimPackage WHERE 條件應涵蓋 userId=0 OR status='UNCLAIMED'
  */
 
 import { describe, it, expect, vi, beforeEach } from "vitest";

@@ -43,7 +43,7 @@ export function BankTransferTab() {
   return <div className="space-y-3">
     <label>轉帳狀態<select aria-label="轉帳狀態" value={status} onChange={e => { setStatus(e.target.value); setPage(1); }}><option value="all">全部</option><option value="pending">待審核</option><option value="reviewing">審核中</option><option value="approved">已核准</option><option value="rejected">已拒絕</option></select></label>
     <label>排序<select aria-label="銀行轉帳排序" value={sort} onChange={e => { setSort(e.target.value === 'waiting_oldest' ? 'waiting_oldest' : 'created_desc'); setPage(1); }}><option value="created_desc">建立時間（新到舊）</option><option value="waiting_oldest">等待最久優先（未知時間最後）</option></select></label>
-    <p role="status">轉帳須先讀取完整本輪條件並二次確認，不會直接核准；海快保留集運憑證受控入口。無可靠關聯的歷史付款保持唯讀。</p>
+    <p role="status">轉帳須先讀取本次申請的完整條件並二次確認，不會直接核准；海快保留集運憑證受控入口。無可靠關聯的歷史付款保持唯讀。</p>
     <RecoverableSection resourceLabel="銀行轉帳申請" phase={list.hasConfirmedData ? 'refresh' : 'initial'} hasConfirmedData={list.hasConfirmedData} failureKind={list.failureKind} pending={list.pending} onRetryRead={list.reload} resetKey={list.fullKey}>
       {!list.value?.data.length && <p>尚無轉帳紀錄</p>}
       {list.value?.data.map(t => <Card key={t.id}><CardContent className="p-4 flex flex-wrap gap-3 justify-between"><div><h3>轉帳 #{t.id} <Badge variant="outline">{TRANSFER_STATUS_MAP[t.status]?.label || '待核對'}</Badge></h3><p>金額：{decimalLabel(t.amount)} · 帳號末五碼：{t.accountLast5 || '未提供'}</p><p>{formatDate(t.createdAt)}</p></div><Button variant="outline" onClick={() => setSelected(t.id)}>查看原轉帳紀錄</Button></CardContent></Card>)}

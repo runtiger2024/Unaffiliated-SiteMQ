@@ -51,7 +51,7 @@ export function TransferReviewPanel({ id, onChanged }: { id: number; onChanged: 
         : await client.admin.transfers.reject.mutate(rejectSchema.parse({ ...common, reasonCode, customerReason: reason.trim() }));
       if (!current() || attempt.current !== own) return;
       own.settle(result); if (own.state === 'succeeded') releaseFinancialAttempt('transfer', id, detail.scope);
-      setMessage(operationMessage(result, decision === 'APPROVED' ? '本次轉帳核對已確認，發票結果須另行核對。' : '本次转帳憑證已退回，請查看原紀錄。'));
+      setMessage(operationMessage(result, decision === 'APPROVED' ? '本次轉帳核對已確認，發票結果須另行核對。' : '本次轉帳憑證已退回，請查看原紀錄。'));
       if (operationEvidence(result)) { await detail.reload(); if (current()) await onChanged(); }
     } catch (error) {
       if (current() && attempt.current === own) {
@@ -77,17 +77,17 @@ export function TransferReviewPanel({ id, onChanged }: { id: number; onChanged: 
         {row.reviewEntry === 'SHIPMENT_CANONICAL' && <p>海快只由集運憑證受控入口核款；轉帳入口不提供拒絕或繞過金融核對。</p>}
         {row.reviewEntry !== 'SHIPMENT_CANONICAL' && <><p>只按原轉帳條件核對；不新增錢包、退款或發票操作。</p>
           {!allowed && <p role="status">缺少完整核對條件或目前不可處理，請重新讀取；不會直接變更款項。</p>}
-          <Button disabled={!allowed || state !== 'not_sent'} onClick={() => { setDecision('APPROVED'); setAcknowledged(false); }}>核准本輪轉帳</Button>
-          <Button variant="destructive" disabled={!allowed || state !== 'not_sent'} onClick={() => { setDecision('REJECTED'); setAcknowledged(false); }}>退回本輪轉帳</Button></>}
+          <Button disabled={!allowed || state !== 'not_sent'} onClick={() => { setDecision('APPROVED'); setAcknowledged(false); }}>核准這筆轉帳</Button>
+          <Button variant="destructive" disabled={!allowed || state !== 'not_sent'} onClick={() => { setDecision('REJECTED'); setAcknowledged(false); }}>退回這筆轉帳</Button></>}
       </>}
     </RecoverableSection>
     {decision && state === 'not_sent' && <div role="group" aria-label="轉帳二次確認" className="space-y-3 border p-3">
       <p>再次確認這筆轉帳與原憑證；本次核款不承諾發票結果。</p>
       {decision === 'REJECTED' && <><select aria-label="轉帳退回類別" value={reasonCode} onChange={e => setReasonCode(e.target.value as ProofReason)}><option value="UNREADABLE">憑證不清晰</option><option value="DETAIL_MISMATCH">資料不符</option><option value="OTHER">其他</option></select><Textarea aria-label="轉帳退回原因" value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></>}
       <label><input type="checkbox" checked={acknowledged} onChange={e => setAcknowledged(e.target.checked)} />已核對本筆轉帳與原憑證</label>
-      <Button disabled={!allowed || !acknowledged || (decision === 'REJECTED' && !reason.trim())} onClick={() => void submit()}>確認{decision === 'APPROVED' ? '本輪轉帳核准' : '本輪轉帳退回'}</Button><Button variant="ghost" onClick={() => setDecision(null)}>取消轉帳核對</Button>
+      <Button disabled={!allowed || !acknowledged || (decision === 'REJECTED' && !reason.trim())} onClick={() => void submit()}>確認{decision === 'APPROVED' ? '這筆轉帳核准' : '這筆轉帳退回'}</Button><Button variant="ghost" onClick={() => setDecision(null)}>取消轉帳核對</Button>
     </div>}
-    {state === 'rejected' && <Button onClick={async () => { const own = attempt.current; const latest = await detail.reload(); if (current() && attempt.current === own && latest) { own?.invalidate(); attempt.current = null; setDecision(null); setAcknowledged(false); tick(v => v + 1); } }}>重新核對轉帳本輪</Button>}
+    {state === 'rejected' && <Button onClick={async () => { const own = attempt.current; const latest = await detail.reload(); if (current() && attempt.current === own && latest) { own?.invalidate(); attempt.current = null; setDecision(null); setAcknowledged(false); tick(v => v + 1); } }}>重新核對轉帳</Button>}
     {state !== 'not_sent' && <OperationFeedback operationIdentity={attempt.current} onViewRecord={() => { if (current()) void detail.reload(); }} state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={confirm} successLabel="原轉帳操作已有結果；發票另行核對。" />}
     {message && <p role="status">{message}</p>}
     {row?.reviewEntry === 'SHIPMENT_CANONICAL' && row.shipmentId && state === 'not_sent' && !detail.pending && !detail.failureKind && <ShipmentReviewPanel key={`${detail.scope.epoch}:${row.shipmentId}`} id={row.shipmentId} onChanged={async () => { await detail.reload(); await onChanged(); }} />}

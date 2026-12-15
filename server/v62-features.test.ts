@@ -47,24 +47,24 @@ describe("V62: admin.users.mergeAccounts procedure", () => {
   });
 
   it("transfers packages from source to target", () => {
-    // After static import refactor: schema.packages is aliased as packagesSchema
+    // schema.packages 的匯入別名為 packagesSchema。
     expect(adminContent).toContain("packagesSchema");
     expect(adminContent).toContain("userId: input.targetId");
   });
 
   it("transfers shipments from source to target", () => {
-    // After static import refactor: schema.shipments is aliased as shipmentsSchema
+    // schema.shipments 的匯入別名為 shipmentsSchema。
     expect(adminContent).toContain("shipmentsSchema");
   });
 
   it("transfers recipients from source to target", () => {
-    // After static import refactor: schema.recipients is imported as 'recipients'
+    // schema.recipients 匯入為 'recipients'。
     expect(adminContent).toContain("recipients");
     expect(adminContent).toContain("userId: input.targetId");
   });
 
   it("transfers notifications from source to target", () => {
-    // After static import refactor: schema.notifications is aliased as notificationsSchema
+    // schema.notifications 的匯入別名為 notificationsSchema。
     expect(adminContent).toContain("notificationsSchema");
   });
 
@@ -88,13 +88,13 @@ describe("V62: admin.users.mergeAccounts procedure", () => {
   });
 
   it("transfers transactions from source wallet to target wallet", () => {
-    // After static import refactor: schema.transactions is aliased as transactionsSchema
+    // schema.transactions 的匯入別名為 transactionsSchema。
     expect(adminContent).toContain("transactionsSchema");
     expect(adminContent).toContain("walletId: targetWallet.id");
   });
 
   it("deletes source user after merge", () => {
-    // After static import refactor: users table imported directly as 'users'
+    // users 資料表直接匯入為 'users'。
     expect(mergeContent).toContain("await tx.delete(users).where(eq(users.id, input.sourceId))");
     const guard = mergeContent.indexOf("await assertMembersHaveNoCashForMergeTx(tx,");
     const deleteSource = mergeContent.indexOf("await tx.delete(users).where(eq(users.id, input.sourceId))");

@@ -28,7 +28,7 @@ export async function assertOriginalCashPaidTx(tx: ShipmentTx, shipment: Shipmen
 /** Canonical parent mutex: gateway re-routing must not race an APPLY. */
 export async function assertNoCashGatewayTx(tx: ShipmentTx, shipment: Shipment): Promise<void> {
   const ps = await tx.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipment.id))).orderBy(asc(payments.id)).for("update");
-  if ((await readShipmentCashFundingTx(tx, shipment, ps)).kind !== "NONE") throw new TRPCError({ code: "CONFLICT", message: "已使用現金抵用，請依本單剩餘金額完成銀行转帳，不可改用其他金流" });
+  if ((await readShipmentCashFundingTx(tx, shipment, ps)).kind !== "NONE") throw new TRPCError({ code: "CONFLICT", message: "已使用現金抵用，請依本單剩餘金額完成銀行轉帳，不可改用其他金流" });
 }
 
 /** Pre-upload check only. The generic bank-transfer writer independently rechecks under the same parent mutex. */

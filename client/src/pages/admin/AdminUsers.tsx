@@ -496,7 +496,7 @@ function AdminUsersContent() {
               ) : (
                 <div className="space-y-2">
                   <p className="text-amber-700 font-medium">建議先備份資料</p>
-                  <p className="text-amber-600 text-xs">匹出集運單與交易記錄為 CSV，方便日後查帳</p>
+                  <p className="text-amber-600 text-xs">匯出集運單與交易記錄為 CSV，方便日後查帳</p>
                   <Button
                     variant="outline"
                     size="sm"

@@ -79,6 +79,6 @@ describe('V411 synthetic abbreviated Taitung true Web preview and CAS recovery',
   for(const [label,value] of [['集運收件人姓名','本機測試'],['集運收件人電話','0900000000'],['集運收件人身分證字號','A123456789']])render(el).find((n:any)=>n.props['aria-label']===label).props.onChange({target:{value}});
   render(el).find((n:any)=>n.type==='textarea'&&n.props.name==='address').props.onChange({target:{value:address}});await detect(el);
   const btn=button(render(el),'預覽費用');expect(btn.props.disabled).toBe(false);btn.props.onClick();await flush();
-  expect(h.preview).toHaveBeenCalledWith(expect.objectContaining({shippingAddress:address,deliveryLocationRate:7000,expectedRemoteRevision:revision,remoteSelection:{source:'auto',address,expectedRevision:revision}}));expect(button(render(el),'確認付款')).toBeTruthy();expect(h.create).not.toHaveBeenCalled();
+  expect(h.preview).toHaveBeenCalledWith(expect.objectContaining({shippingAddress:address,deliveryLocationRate:7000,expectedRemoteRevision:revision,remoteSelection:{source:'auto',address,expectedRevision:revision}}));expect(button(render(el),'確認集運')).toBeTruthy();expect(h.create).not.toHaveBeenCalled();
  });
 });

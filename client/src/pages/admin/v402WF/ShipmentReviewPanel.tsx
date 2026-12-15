@@ -78,17 +78,17 @@ export function ShipmentReviewPanel({ id, onChanged, initialDecision }: { id: nu
         <p>目前版本：{shipment.revision ?? '未提供'} · 憑證輪次：{proof?.proofEventId === null ? '原憑證（無事件編號）' : proof?.proofEventId ?? '未提供'}</p>
         {proofUrl && <><img src={proofUrl} alt="目前付款憑證" className="max-h-64 max-w-full rounded border object-contain" /><a href={proofUrl} target="_blank" rel="noopener noreferrer" className="underline">查看原付款憑證</a></>}
         {proof?.history.map(event => <div key={event.id} className="border-t py-2 text-sm"><p>{({ SUBMITTED: '憑證送審', LEGACY_CAPTURE: '原憑證紀錄', REVIEW_STARTED: '開始核對', APPROVED: '核准', REJECTED: '退回' } as Record<string, string>)[event.eventType] || '付款紀錄'} · {event.createdAt ? new Date(event.createdAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }) : '時間未提供'}</p>{event.customerReason && <p>{event.customerReason}</p>}</div>)}
-        {!allowed && <p role="status">目前不可核款或退憑證，請更新後核對；缺少核對条件不會送出。</p>}
+        {!allowed && <p role="status">目前不可核款或退憑證，請更新後核對；缺少核對條件不會送出。</p>}
         <div className="flex flex-wrap gap-2"><Button disabled={!allowed || state !== 'not_sent'} onClick={() => { if (current()) { setDecision('APPROVED'); setAcknowledged(false); } }}>審核通過</Button><Button variant="destructive" disabled={!allowed || state !== 'not_sent'} onClick={() => { if (current()) { setDecision('REJECTED'); setAcknowledged(false); } }}>退回憑證</Button></div>
       </>}
     </RecoverableSection>
     <ReadFreshness lastFetchedAt={detail.lastFetchedAt} pending={detail.pending} failed={!!detail.failureKind} />
-    {state === 'rejected' && <Button variant="outline" onClick={async () => { const own = attempt.current; const latest = await detail.reload(); if (current() && attempt.current === own && latest) { own?.invalidate(); attempt.current = null; setDecision(null); setAcknowledged(false); setMessage('請按最新原資料再次核對，不會自動送出。'); tick(v => v + 1); } }}>重新核對本輪</Button>}
+    {state === 'rejected' && <Button variant="outline" onClick={async () => { const own = attempt.current; const latest = await detail.reload(); if (current() && attempt.current === own && latest) { own?.invalidate(); attempt.current = null; setDecision(null); setAcknowledged(false); setMessage('請按最新原資料再次核對，不會自動送出。'); tick(v => v + 1); } }}>重新核對憑證</Button>}
     {decision && state === 'not_sent' && <div className="space-y-3 rounded-lg border p-3" role="group" aria-label="二次確認核款">
-      <p>{decision === 'APPROVED' ? '請核對原憑證與全額入帳後，確認本輪核款。' : '請填寫可公開給會員的退回原因。'}</p>
+      <p>{decision === 'APPROVED' ? '請核對原憑證與全額入帳後，確認這筆核款。' : '請填寫可公開給會員的退回原因。'}</p>
       {decision === 'REJECTED' && <><label>退回類別<select aria-label="退回類別" value={reasonCode} onChange={e => setReasonCode(e.target.value as ProofReason)}><option value="UNREADABLE">憑證不清晰</option><option value="DETAIL_MISMATCH">資料不符</option><option value="OTHER">其他</option></select></label><Textarea aria-label="付款憑證退回原因" value={reason} maxLength={500} onChange={e => setReason(e.target.value)} /></>}
       <label className="flex gap-2"><input type="checkbox" checked={acknowledged} onChange={e => { acknowledgedRound.current = e.target.checked ? round : null; setAcknowledged(e.target.checked); }} />已核對這筆款項與原憑證</label>
-      <Button disabled={!acknowledged || !allowed || (decision === 'REJECTED' && !reason.trim())} onClick={() => void submit()}>確認{decision === 'APPROVED' ? '本輪核款' : '退回憑證'}</Button><Button variant="ghost" onClick={() => setDecision(null)}>取消</Button>
+      <Button disabled={!acknowledged || !allowed || (decision === 'REJECTED' && !reason.trim())} onClick={() => void submit()}>確認{decision === 'APPROVED' ? '這筆核款' : '退回憑證'}</Button><Button variant="ghost" onClick={() => setDecision(null)}>取消</Button>
     </div>}
     {state !== 'not_sent' && <OperationFeedback operationIdentity={attempt.current} onViewRecord={() => { if (current()) void detail.reload(); }} state={state} pending={state === 'submitting' || state === 'checking'} onConfirmResult={confirm} successLabel="原操作已有結果，請查看紀錄；不代表發票已開立。" />}
     {message && <p role="status">{message}</p>}

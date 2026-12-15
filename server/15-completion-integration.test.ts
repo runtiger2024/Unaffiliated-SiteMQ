@@ -21,7 +21,7 @@ describe('15 central actual API and controlled singleton, no server/native/remot
  it('startup is explicit configured runtime, no automatic new schema or second singleton',()=>{
   const source=readFileSync(new URL('./_core/index.ts',import.meta.url),'utf8'),runtime=readFileSync(new URL('./services/completeStageRuntime.ts',import.meta.url),'utf8');
   const loader=readFileSync(new URL('./services/privateStarBossRuntime.ts',import.meta.url),'utf8'),selection=readFileSync(new URL('./services/completeStageSelection.ts',import.meta.url),'utf8'),bootstrap=readFileSync(new URL('./services/completeStageBootstrap.ts',import.meta.url),'utf8'),privateBootstrap=readFileSync(new URL('./services/privateStarBossBootstrap.ts',import.meta.url),'utf8'),catalog=readFileSync(new URL('./services/productionStartupCatalog.ts',import.meta.url),'utf8');
-  // 唯一相容變更：啟動先讀真 Render loader，只有受信候選可供原 central selector；不是自動啟用。
+  // 啟動時先讀取 Render loader；僅受信設定可供原 central selector 使用，不會自動啟用。
   expect(source).toContain('from "../services/privateStarBossRuntime"');
   expect(source).toMatch(/let selectedBootstrap=approvedBootstrap;\s*if\(!selectedBootstrap\)\{\s*const controlled=await loadStarBossRuntimeFromRender\(process.env\);\s*if\(controlled.state==='CONFIGURED_CANDIDATE'\)selectedBootstrap=controlled.bootstrap;/);
   expect(source).toContain('configureApplicationRouter(selectedBootstrap)');

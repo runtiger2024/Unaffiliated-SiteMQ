@@ -18,7 +18,7 @@ export default function Wallet() {
 }
 export function WalletContent() {
   const { user, sessionScope } = useAuth();
-  // Layout/route rollout gate is parent's responsibility. Cash never depends on
+  // Layout and route gates are controlled by the containing page. Cash never depends on
   // pointsEnabled. This page mounts no deposit/withdraw/payment writer.
   if (
     !user ||

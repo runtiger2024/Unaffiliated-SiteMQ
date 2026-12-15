@@ -241,7 +241,7 @@ export default function PaymentResult() {
                 onClick={handleGoHome}
               >
                 <Home className="w-4 h-4" />
-                返回商店首頁
+                返回首頁
               </Button>
             </div>
           </div>
@@ -336,7 +336,7 @@ export default function PaymentResult() {
               onClick={handleGoHome}
             >
               <Home className="w-4 h-4" />
-              返回商店首頁
+              返回首頁
             </Button>
 
             {/* 查看訂單（次要按鈕） */}

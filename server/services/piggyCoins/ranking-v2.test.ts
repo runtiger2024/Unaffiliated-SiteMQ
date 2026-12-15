@@ -3,7 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import { maskCoinNickname, readAutomaticCoinRankingTx, safePublicLineAvatar } from "./ranking";
 
 const valid = "https://profile.line-scdn.net/opaque_image-token/large";
-describe("LINE ranking projection migrated from V2 to V2.2 (original saved in review)", () => {
+describe("LINE 排名投影：V2 至 V2.2", () => {
   it("accepts only documented HTTPS LINE profile image and thumbnails", () => {
     expect(safePublicLineAvatar(valid)).toBe(valid);
     expect(safePublicLineAvatar("https://profile.line-scdn.net/opaque_image-token")).toBeTruthy();

@@ -377,7 +377,7 @@ export function createMallCheckoutRefundService(
       r &&
       (r.returnId !== data.returnId || r.operationKey !== data.operationKey)
     )
-      fail("MALL_REFUND_ONLY_ORIGINAL_KEY: 禁止换key重送退款", "CONFLICT");
+      fail("MALL_REFUND_ONLY_ORIGINAL_KEY: 禁止更換key重送退款", "CONFLICT");
     return { order, p, i, ret, r };
   }
   async function validate(

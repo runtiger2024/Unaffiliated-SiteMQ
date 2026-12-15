@@ -53,7 +53,7 @@ export function ProtectionCaseSummary({ value }: { value: ProtectionDraftCase })
     <p>費用：{protectionMoney(value.feeCents)}；運單參照未核實。條款 {value.termsVersion}，版本 {value.revision}。</p>
     <p>未開放／未承保／未要求付款。{value.assessment?.state === "UNSUPPORTED_PARTIAL_CONTENT" ? "部分商品內容範圍未定義，不支援試算。" : value.assessment?.estimate ? `合成資料運費損失上限 ${protectionMoney(value.assessment.estimate.maximumAdditionalLossCents)}（非商品賠付）` : "退款、賠付與運費損失待確認，不代表零元。"}</p>
     <details><summary>條款快照與不可變歷程</summary><p className="whitespace-pre-wrap">{value.termsText}</p>{value.events.map(e => <div key={e.id} className="mt-3 border-t pt-2"><p>{new Date(e.occurredAt).toLocaleString("zh-TW")}・{PROTECTION_APPLICATION_STATUS_LABELS[e.status]}・{e.customerReason}</p>
-      <p>私有附件metadata：{e.documentMetadata.length ? e.documentMetadata.map(d => `${d.documentId}（${d.mime}）`).join("、") : "無"}</p></div>)}</details>
+      <p>私有附件資訊：{e.documentMetadata.length ? e.documentMetadata.map(d => `${d.documentId}（${d.mime}）`).join("、") : "無"}</p></div>)}</details>
   </article>;
 }
 export default function TransportProtectionDraft() {

@@ -7,7 +7,7 @@ export async function dailyPolicyTx(tx: PiggyCoinTx, at = new Date()) {
   if (!(await tx.execute(sql`SELECT to_regclass('piggy_coin_policy') AS ready`)).rows[0]?.ready) return null;
   const p = (await tx.execute(sql`SELECT config FROM piggy_coin_policy WHERE id=1 FOR SHARE`)).rows[0];
   const c = p?.config?.dailyRewards;
-  if (!c || c.version !== 2 || !c.effectiveAt || !Number.isFinite(Date.parse(c.effectiveAt))) return null;
+  if (!c || c.version !== 2 || c.enabled === false || !c.effectiveAt || !Number.isFinite(Date.parse(c.effectiveAt))) return null;
   return at.getTime() >= Date.parse(c.effectiveAt) ? c : null;
 }
 /** Activation does not reprice old orders. Existing quote remains authoritative after disable. */
@@ -68,6 +68,7 @@ async function reserveQuoteVersionTx(tx: PiggyCoinTx, row: any, at:Date, revisio
   }
   if(prior && dailyBasisMatches(prior.quote.basis,basis)) return prior;
   if(prior && !revisionReason) return coinFail("COIN_DAILY_COMMITTED_QUOTE_IMMUTABLE", "CONFLICT");
+  if(!await dailyPolicyTx(tx,at)) return coinFail("COIN_DAILY_POLICY_REQUIRED");
   if(basis.budgetMainCents===null) return coinFail("COIN_DAILY_ORIGINAL_QUALIFIED_BUDGET_BASIS_REQUIRED");
   if(prior) {
     await assertUnusedQuoteTx(tx,row);
@@ -108,6 +109,7 @@ export async function reserveDailyCostTx(tx: PiggyCoinTx, input: { actorId: numb
   const prior = (await tx.execute(sql`SELECT actor_id,request_id FROM piggy_coin_receipts WHERE operation='daily.reserve' AND result->>'sourceKey'=${input.sourceKey} FOR UPDATE`)).rows;
   if (prior.some(r => Number(r.actor_id) !== input.actorId || r.request_id !== key)) return coinFail("COIN_DAILY_SOURCE_IDENTITY_CONFLICT", "CONFLICT");
   return coinReceiptTx(tx, input.actorId, key, "daily.reserve", input, async () => {
+    if(!await dailyPolicyTx(tx)) return coinFail("COIN_DAILY_POLICY_REQUIRED");
     const basis = (await tx.execute(sql`SELECT result FROM piggy_coin_receipts WHERE id=${input.basisReceiptId}::uuid AND operation='daily.basis' FOR SHARE`)).rows[0]?.result;
     if (basis?.version !== DAILY_REWARD_VERSION) return coinFail("COIN_DAILY_BASIS_RECEIPT_REQUIRED");
     if(Number(basis.ownerId)!==input.actorId) return coinFail("COIN_DAILY_BASIS_OWNER_REQUIRED");

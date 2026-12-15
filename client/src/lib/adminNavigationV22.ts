@@ -1,4 +1,5 @@
 import { ADMIN_MENU_GROUPS } from './adminSidebarMemory';
+import { adminPolicySearchTerms } from './adminPolicyNavigation';
 
 export const ADMIN_NAV_ALIASES: Readonly<Record<string, string>> = {
   '/admin': '首頁 工作台 待辦 總覽',
@@ -25,7 +26,7 @@ export const ADMIN_NAV_ALIASES: Readonly<Record<string, string>> = {
 };
 export function adminNavigationMatches(item: { label: string; path: string }, query: string): boolean {
   const terms = query.trim().toLocaleLowerCase('zh-TW').split(/\s+/).filter(Boolean);
-  const haystack = `${item.label} ${item.path} ${ADMIN_NAV_ALIASES[item.path] ?? ''}`.toLocaleLowerCase('zh-TW');
+  const haystack = `${item.label} ${item.path} ${ADMIN_NAV_ALIASES[item.path] ?? ''} ${adminPolicySearchTerms(item.path)}`.toLocaleLowerCase('zh-TW');
   return terms.every(term => haystack.includes(term));
 }
 /** Receives already-authorized entries only. Never joins permissions or revives archives. */

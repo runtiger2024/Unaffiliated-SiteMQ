@@ -20,7 +20,7 @@ vi.mock("./services/amego", () => ({
     return match[1];
   },
 }));
-// Out-of-round referral/protection effects only. Original provider proof capture,
+// 僅隔離測試範圍外的推薦與運輸保障副作用；保留原付款證據擷取，
 // cancellation lifecycle, source locks, payment/refund guards and late events stay real.
 vi.mock("./services/agentRewardBusinessBridge", async original => ({
   ...await original<any>(), returnShipmentAgentRewardSpend: async () => false,

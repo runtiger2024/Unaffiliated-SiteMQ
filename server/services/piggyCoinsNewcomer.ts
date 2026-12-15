@@ -2,19 +2,22 @@ import { sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { coinFail, coinReceiptTx, lockPiggyCoins, type PiggyCoinTx } from "./piggyCoinsFunding";
 
-/** Separate activation from the historical ambassador policy. Only the reviewed additive
- * migration sets this server timestamp; reads/login/binding never activate or backfill it. */
+/** Separate activation from ambassador rewards; reads never activate or backfill vouchers. */
 export async function newcomerVoucherPolicyTx(tx: PiggyCoinTx) {
   const has = (await tx.execute(sql`SELECT to_regclass('piggy_coin_policy') AS policy`)).rows[0]?.policy;
   if (!has) return null;
   const row = (await tx.execute(sql`SELECT config->'newcomerVouchers' AS policy FROM piggy_coin_policy WHERE id=1`)).rows[0];
   const p = row?.policy;
   if (!p) return null;
-  if (p.version !== 1 || p.voucherCount !== 5 || p.moneyCents !== 10000 || typeof p.effectiveAt !== "string" || !Number.isFinite(Date.parse(p.effectiveAt))) return coinFail("COIN_NEWCOMER_POLICY_INVALID");
-  return p as { version: 1; voucherCount: 5; moneyCents: 10000; effectiveAt: string };
+  if (p.version !== 1 || p.voucherCount !== 5 || p.moneyCents !== 10000 || p.enabled !== undefined && typeof p.enabled !== "boolean" || !(p.effectiveAt === null && p.enabled === false || typeof p.effectiveAt === "string" && Number.isFinite(Date.parse(p.effectiveAt)))) return coinFail("COIN_NEWCOMER_POLICY_INVALID");
+  return p as { version: 1; voucherCount: 5; moneyCents: 10000; enabled?: boolean; effectiveAt: string | null };
+}
+/** The registration cohort never falls back to historical ambassador cards when switched off. */
+export function isRegistrationVoucherCohort(createdAt: Date | string, policy: Awaited<ReturnType<typeof newcomerVoucherPolicyTx>>) {
+  return !!policy?.effectiveAt && Date.parse(policy.effectiveAt) <= Date.now() && new Date(createdAt).getTime() >= Date.parse(policy.effectiveAt);
 }
 export function isNewVoucherAccount(createdAt: Date | string, policy: Awaited<ReturnType<typeof newcomerVoucherPolicyTx>>) {
-  return !!policy && Date.parse(policy.effectiveAt) <= Date.now() && new Date(createdAt).getTime() >= Date.parse(policy.effectiveAt);
+  return policy?.enabled !== false && isRegistrationVoucherCohort(createdAt, policy);
 }
 /** SERVER ONLY: invoked on a confirmed INSERT, inside that exact account transaction.
  * Not a login sweep, claim endpoint or referral reward. Stable receipt + original voucher keys
@@ -24,7 +27,11 @@ export async function grantNewcomerVouchersTx(tx: PiggyCoinTx, userId: number) {
   const policy = await newcomerVoucherPolicyTx(tx);
   if (!policy) return null;
   const user = (await tx.execute(sql`SELECT "createdAt" FROM users WHERE id=${userId} FOR UPDATE`)).rows[0];
-  if (!user || !isNewVoucherAccount(user.createdAt, policy)) return null;
+  if (!user || !isRegistrationVoucherCohort(user.createdAt, policy)) return null;
+  if (policy.enabled === false) {
+    const prior = (await tx.execute(sql`SELECT id FROM piggy_coin_receipts WHERE actor_id=${userId} AND request_id=${`newcomer-registration:${userId}`} FOR UPDATE`)).rows[0];
+    if (!prior) return null;
+  }
   return coinReceiptTx(tx, userId, `newcomer-registration:${userId}`, "newcomer.registration", { policyVersion: 1, effectiveAt: policy.effectiveAt }, async () => {
     // Never clone pre-existing promised vouchers or silently repair a partial historic grant.
     const prior = (await tx.execute(sql`SELECT id FROM piggy_coin_inventory WHERE user_id=${userId} AND business_key LIKE ${`newcomer:${userId}:voucher:%`}`)).rows;

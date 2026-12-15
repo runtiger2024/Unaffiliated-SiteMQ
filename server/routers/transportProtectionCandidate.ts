@@ -13,7 +13,7 @@ function actor(user:{id:number;role:string},admin=false):ProtectionCandidateActo
 }
 async function call<T>(fn:()=>Promise<T>):Promise<T> {
   try{return await fn();}catch(error){
-    if(error instanceof ZodError) throw new TRPCError({code:"BAD_REQUEST",message:"保障候選輸入不正確。",cause:error});
+    if(error instanceof ZodError) throw new TRPCError({code:"BAD_REQUEST",message:"保障草案輸入不正確。",cause:error});
     if(!(error instanceof ProtectionDraftError)) throw error;
     const code=error.code==="FORBIDDEN"?"FORBIDDEN":error.code==="CONFLICT"||error.code==="DUPLICATE_PROTECTION"?"CONFLICT":error.code==="PERSISTENCE_UNAVAILABLE"?"SERVICE_UNAVAILABLE":error.code==="UNKNOWN_SOURCE"||error.code==="RULES_NOT_CONFIGURED"?"PRECONDITION_FAILED":"BAD_REQUEST";
     throw new TRPCError({code,message:error.message,cause:error});

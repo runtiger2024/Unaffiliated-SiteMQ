@@ -1,5 +1,5 @@
 import { rbfAdvisoryLock, rbfRemoteSelection, rbfProofConditions, rbfShipmentCaller, rbfProofUrl, rbfTransferReviewInput } from "./RBF-recovery-helper";
-// Integration replay of the immutable independent QA. Only fixture setup and non-blocking contender scheduling are repaired. Security expectations are retained; mounted admin writers are also exercised.
+// 獨立金融整合回歸測試；保留安全期望，並驗證管理端實際寫入入口。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getTableName, SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";

@@ -158,7 +158,7 @@ export default function About() {
 
             <TabsContent value="privacy" className="max-w-none">
               <div className="rounded-[22px] border border-primary/20 bg-primary/5 p-6 text-center shadow-sm sm:p-8">
-                <h2 className="text-xl font-bold text-foreground">隱私權政策已統一於公開頁面維護</h2>
+                <h2 className="text-xl font-bold text-foreground">隱私權政策</h2>
                 <p className="mx-auto mt-3 max-w-2xl leading-7 text-muted-foreground">請前往隱私權政策頁，查看最新的資料處理、帳號與資料刪除說明。</p>
                 <Link href="/privacy" className="mt-5 inline-flex rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90">
                   查看隱私權政策

@@ -59,7 +59,7 @@ export function buildInspectionSnapshot(config: D.WarehouseConfig, selection: z.
 export function inspectionSeaService(snapshot: D.InspectionSnapshot) { return { id: "warehouse-inspection", name: `開箱驗貨（${snapshot.quantity}原包×NT$${snapshot.unitMoneyCents / 100}）`, price: snapshot.totalMoneyCents / 100 }; }
 export function createWarehouseOperationsService(store: WarehouseOperationsStore, now = () => new Date()) {
  async function run<T>(actor: WarehouseActor, shipmentId: number | null, fn: (tx: WarehouseOperationsTx) => Promise<T>, permission?: "shipments" | "warehouse_scan" | "service_items", requireReady = true) {
-  return store.transaction(shipmentId, async tx => { await tx.authenticate(actor, tx.subject?.shipment.warehouseId, permission); if (requireReady && !await tx.ready()) fail("倉庫作業schema尚未驗收，拒絕寫入", "SERVICE_UNAVAILABLE"); return fn(tx); });
+  return store.transaction(shipmentId, async tx => { await tx.authenticate(actor, tx.subject?.shipment.warehouseId, permission); if (requireReady && !await tx.ready()) fail("倉庫作業資料結構尚未確認，無法寫入", "SERVICE_UNAVAILABLE"); return fn(tx); });
  }
  async function mutate<T>(actor: WarehouseActor, shipmentId: number | null, kind: z.infer<typeof D.warehouseReceiptSchema>["kind"], input: { operationKey: string }, fn: (tx: WarehouseOperationsTx) => Promise<T>, permission?: "shipments" | "warehouse_scan" | "service_items"): Promise<D.WarehouseReceipt<T>> {
   return run(actor, shipmentId, async tx => {
@@ -71,7 +71,7 @@ export function createWarehouseOperationsService(store: WarehouseOperationsStore
  }
  return {
   getConfig(actor: WarehouseActor) { return run(actor, null, async tx => await tx.ready() ? tx.config() : D.defaultWarehouseConfig(), undefined, false); },
-  adminSearch(actor: WarehouseActor, raw: z.infer<typeof D.warehouseSearchSchema>) { const input = D.warehouseSearchSchema.parse(raw); if (actor.role === "MEMBER") fail("未授倉庫查詢權限", "FORBIDDEN"); return run(actor, null, async tx => { if (!tx.search) fail("倉庫搜尋store未接線", "SERVICE_UNAVAILABLE"); return tx.search(actor, input); }, "shipments", false); },
+  adminSearch(actor: WarehouseActor, raw: z.infer<typeof D.warehouseSearchSchema>) { const input = D.warehouseSearchSchema.parse(raw); if (actor.role === "MEMBER") fail("未授倉庫查詢權限", "FORBIDDEN"); return run(actor, null, async tx => { if (!tx.search) fail("倉庫搜尋服務尚未設定", "SERVICE_UNAVAILABLE"); return tx.search(actor, input); }, "shipments", false); },
   adminSaveConfig(actor: WarehouseActor, raw: z.infer<typeof D.warehouseSaveConfigSchema>) { const input = D.warehouseSaveConfigSchema.parse(raw); if (actor.role !== "ADMIN") fail("只有管理員可改價格條款", "FORBIDDEN"); return mutate(actor, null, "CONFIG", input, async tx => { const c = await tx.config(); if (c.revision !== input.expectedRevision) fail("CONFIG_REVISION_CONFLICT", "CONFLICT"); if ((input.config.inspectionTerms !== c.inspectionTerms || input.config.inspectionUnitMoneyCents !== c.inspectionUnitMoneyCents) && input.config.inspectionTermsVersion === c.inspectionTermsVersion) fail("改價／改條款須新版本"); const saved = { ...input.config, revision: c.revision + 1 }; await tx.saveConfig(saved, c.revision); return saved; }, "service_items"); },
   getDetail(actor: WarehouseActor, input: z.infer<typeof D.warehouseSubjectSchema>) { const p = D.warehouseSubjectSchema.parse(input); return run(actor, p.shipmentId, async tx => {
    const s = subject(tx, actor), ready = await tx.ready(), context = readSeaSettlementContext(s.shipment.breakdownJson);
@@ -96,7 +96,7 @@ export function createWarehouseOperationsService(store: WarehouseOperationsStore
    if (input.resealed) task.resealedAt = task.updatedAt;
    if (input.action === "START") { if (old.status !== "AUTHORIZED" || !task.beforePhotoRefs.length) fail("開始前需原包開箱前照片"); task.status = "IN_PROGRESS"; }
    if (input.action === "EVIDENCE" && old.status !== "IN_PROGRESS" && old.status !== "PAUSED") fail("尚未開始作業");
-   if (input.action === "STOP") { if (old.status !== "IN_PROGRESS" || !input.reason) fail("异常停止須原因與進行中任務"); task.status = "PAUSED"; task.exceptionReason = input.reason; task.resolutionReason = null; }
+   if (input.action === "STOP") { if (old.status !== "IN_PROGRESS" || !input.reason) fail("異常停止須原因與進行中任務"); task.status = "PAUSED"; task.exceptionReason = input.reason; task.resolutionReason = null; }
    if (input.action === "RESOLVE") { if (actor.role !== "ADMIN" || old.status !== "PAUSED" || !input.reason || !task.resealedAt || !task.afterPhotoRefs.length) fail("異常須客服管理員具理由與重封證據覆核"); task.resolutionReason = input.reason; task.status = "IN_PROGRESS"; }
    if (input.action === "COMPLETE") { if (old.status !== "IN_PROGRESS" || task.exceptionReason && !task.resolutionReason || !task.beforePhotoRefs.length || !task.itemPhotoRefs.length || !task.afterPhotoRefs.length || !task.resealedAt) fail("缺逐包before/items/after／重封或異常未解，不可完工"); task.status = "COMPLETED"; }
    if (input.action === "CANCEL") { if (old.status !== "AUTHORIZED" || task.beforePhotoRefs.length || task.itemPhotoRefs.length || task.afterPhotoRefs.length || !input.reason) fail("開始／產生證據後不可取消"); task.status = "CANCELLED"; task.resolutionReason = input.reason; }
