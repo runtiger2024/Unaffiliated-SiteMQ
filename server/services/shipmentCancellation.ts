@@ -39,6 +39,7 @@ import { expireShipmentOrdinaryReferralReward } from "./ordinaryReferralRewardBu
 import { readShipmentCashFundingTx } from "./cashWalletFunding";
 import { releaseShipmentCashTx } from "./cashWalletRelease";
 import { assertSeaCashCancellationIntentsTx } from "./seaExpressFinancialGuard";
+import { refundShipmentCheckoutCoinsTx } from "./shipmentCashier";
 import {
   shipmentInvoiceState,
   hasCancellationFinalizationAuthority,
@@ -561,6 +562,8 @@ export async function cancelShipmentsTx(
           message: "CASH_RELEASE_EVIDENCE_INVALID",
         });
     }
+    await refundShipmentCheckoutCoinsTx(tx, row, cancelledWrite.after, actor.id,
+      `CONFIRMED:shipment_cancel:${row.id}:revision:${row.revision}`);
     result.cancelled.push(row.id);
   }
   if (actor.role === "STAFF")

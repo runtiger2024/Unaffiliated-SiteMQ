@@ -263,8 +263,9 @@ describe("App cashier actual service + REST + existing money/funding/source/paid
       usr: "ubuntu",
       host: "127.0.0.1",
       port: Number(target.port),
-      version: 170009,
+      version: expect.any(Number),
     });
+    expect([170009,170012]).toContain(info.version);
     console.info("CASHIER_SYNTHETIC_PG17_ADMITTED", JSON.stringify(info));
     await pool.query(`CREATE SCHEMA "${SCHEMA}"`);
     created = true;
@@ -274,6 +275,7 @@ describe("App cashier actual service + REST + existing money/funding/source/paid
         "utf8"
       )
     );
+    await pool.query(readFileSync(new URL("../../drafts/coin-precision-numeric.sql", import.meta.url), "utf8"));
     // Exact existing cash table definition only, relocated to this private synthetic schema; no migration/public objects.
     const cashDDL = readFileSync(
       new URL(

@@ -14,6 +14,7 @@ import { assetlinksRouter } from "../assetlinksRoute";
 import { appleAppSiteAssociationRouter } from "../appleAppSiteAssociationRoute";
 import { appApiRouter } from "../appApiRoute";
 import { appPaymentHandoffRouter } from "../appPaymentHandoffRoute";
+import { mallPaymentHttpRouter } from "../routers/mallPaymentHttp";
 import { appRouter,configureApplicationRouter } from "../routers";
 import type {ApprovedCompleteStageBootstrap} from "../services/completeStageBootstrap";
 import { createContext } from "./context";
@@ -120,6 +121,7 @@ export async function startServer(approvedBootstrap?:ApprovedCompleteStageBootst
   app.use(appleAppSiteAssociationRouter);
   // Short-lived signed browser form handoff for native ECPay and NewebPay checkout.
   app.use(appPaymentHandoffRouter);
+  app.use(mallPaymentHttpRouter);
   app.use(appApiRouter);
   // External, token-protected cron drains durable LINE notification jobs. This
   // sits before SPA/static fallthrough and contains no in-process timer.

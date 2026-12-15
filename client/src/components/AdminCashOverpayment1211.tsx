@@ -1,3 +1,4 @@
+import { formatMoneyCents } from "@/lib/money";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { PiggyBank, ShieldCheck } from "lucide-react";
@@ -51,7 +52,7 @@ export function formatOverpaymentCents(value: string | null): string {
   const n = BigInt(value),
     sign = n < BigInt("0") ? "−" : "",
     magnitude = n < BigInt("0") ? -n : n;
-  return `${sign}NT$ ${(magnitude / BigInt("100")).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${(magnitude % BigInt("100")).toString().padStart(2, "0")}`;
+  return `${sign}NT$ ${formatMoneyCents(magnitude)}`;
 }
 export const ADMIN_CASH_JOURNAL_KEY = "runpiggy-admin-cash-overpayment-1211-v1";
 const journalRowSchema = z

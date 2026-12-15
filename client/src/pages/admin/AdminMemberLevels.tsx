@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Crown, Loader2, Plus, Edit, Trash2, Star, Shield, Zap, Gift } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { BusinessMembershipAdmin } from "./BusinessMembershipAdmin";
 
 export default function AdminMemberLevels() {
   return <AdminDashboardLayout><AdminMemberLevelsContent /></AdminDashboardLayout>;
@@ -114,13 +116,15 @@ function AdminMemberLevelsContent() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight">會員等級管理</h1>
           <p className="text-muted-foreground">設定會員等級、升級門檻和等級權益</p>
         </div>
         <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增等級</Button>
       </div>
+
+      <BusinessMembershipAdmin />
 
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
@@ -164,7 +168,7 @@ function AdminMemberLevelsContent() {
                 <div className="grid grid-cols-2 gap-2">
                   <div className="bg-muted/50 rounded-lg p-2">
                     <p className="text-xs text-muted-foreground">升級門檻</p>
-                    <p className="font-medium">{level.minShipments} 單 / ${level.minSpending}</p>
+                    <p className="font-medium">{level.minShipments} 單 / ${formatMoney(level.minSpending)}</p>
                   </div>
                   <div className="bg-muted/50 rounded-lg p-2">
                     <p className="text-xs text-muted-foreground">運費折扣</p>

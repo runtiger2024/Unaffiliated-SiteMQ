@@ -6,6 +6,7 @@ import { adminProcedure, router } from '../_core/trpc';
 import { database } from '../services/mallCore';
 import { systemSettings, shipmentServiceItems } from '../../drizzle/schema';
 import { TRANSPORT_PROTECTION_SETTING, readTransportProtectionConfig, reservedProtectionServiceId } from '../../shared/transportProtectionService';
+import { assertTransportProtectionAdmin } from '../services/transportProtectionAdminAccess';
 const saveSchema = z.object({
   expectedConfig: transportProtectionConfigSchema.nullable(),
   name: z.string().trim().min(1).max(128), rateBps: z.number().int().min(0).max(10000),
@@ -13,17 +14,21 @@ const saveSchema = z.object({
 }).strict();
 export const transportProtectionServiceRouter = router({
   adminGet: adminProcedure.query(async ({ ctx }) => {
-    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可設定運輸保障' });
-    const db = await database();
-    const [setting] = await db.select().from(systemSettings).where(eq(systemSettings.key, TRANSPORT_PROTECTION_SETTING));
-    const id = reservedProtectionServiceId(setting);
-    const item = id ? (await db.select().from(shipmentServiceItems).where(eq(shipmentServiceItems.id, id)))[0] ?? null : null;
-    return { config: readTransportProtectionConfig(setting), serviceItem: item, invalid: !!setting && !readTransportProtectionConfig(setting) };
-  }),
-  adminSave: adminProcedure.input(saveSchema).mutation(async ({ ctx, input }) => {
-    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可設定運輸保障' });
     const db = await database();
     return db.transaction(async tx => {
+      await assertTransportProtectionAdmin(tx, ctx.user.id);
+      await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${TRANSPORT_PROTECTION_SETTING}))`);
+      const [setting] = await tx.select().from(systemSettings).where(eq(systemSettings.key, TRANSPORT_PROTECTION_SETTING));
+      const config = readTransportProtectionConfig(setting);
+      const id = reservedProtectionServiceId(setting);
+      const item = id ? (await tx.select().from(shipmentServiceItems).where(eq(shipmentServiceItems.id, id)))[0] ?? null : null;
+      return { config, serviceItem: item, invalid: !!setting && (!config || !item) };
+    });
+  }),
+  adminSave: adminProcedure.input(saveSchema).mutation(async ({ ctx, input }) => {
+    const db = await database();
+    return db.transaction(async tx => {
+      await assertTransportProtectionAdmin(tx, ctx.user.id);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${TRANSPORT_PROTECTION_SETTING}))`);
       const [setting] = await tx.select().from(systemSettings).where(eq(systemSettings.key, TRANSPORT_PROTECTION_SETTING)).for('update');
       const previous = readTransportProtectionConfig(setting);
@@ -44,9 +49,9 @@ export const transportProtectionServiceRouter = router({
     });
   }),
   adminSetActive: adminProcedure.input(z.object({ expectedConfig: transportProtectionConfigSchema, expectedIsActive: z.boolean(), isActive: z.boolean() }).strict()).mutation(async ({ ctx, input }) => {
-    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可設定運輸保障' });
     const db = await database();
     return db.transaction(async tx => {
+      await assertTransportProtectionAdmin(tx, ctx.user.id);
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${TRANSPORT_PROTECTION_SETTING}))`);
       const [setting] = await tx.select().from(systemSettings).where(eq(systemSettings.key, TRANSPORT_PROTECTION_SETTING)).for('update');
       const config = readTransportProtectionConfig(setting);

@@ -28,6 +28,12 @@ import type { MallItemProgressStatus, ShipmentCompletionActorRole } from "../sha
 import type { MallInvoiceIntentPayload, MallInvoiceIntentState } from "../shared/mallV397Invoice";
 import type { WarehouseSnapshot } from "../shared/warehouse";
 
+// 大改版候選擴充；正式 DDL 需另行授權及結構驗收。
+export * from "./extensions/membership";
+export * from "./extensions/proofTracking";
+export * from "./extensions/mall-deductions";
+export * from "./extensions/piggyCoins";
+
 // ─── Enums ───
 export const roleEnum = pgEnum("role", ["user", "admin"]);
 export const broadcastTargetTypeEnum = pgEnum("broadcast_target_type", ["all", "specific", "level"]);
@@ -272,7 +278,10 @@ export const shipments = pgTable(
     completedBy: integer("completedBy").references(() => users.id, { onDelete: "restrict" }),
     completedByRole: varchar("completedByRole", { length: 16 }).$type<ShipmentCompletionActorRole>(),
     completionRequestKey: varchar("completionRequestKey", { length: 128 }),
-    totalCost: real("totalCost"),
+    // Candidate only: unconstrained numeric preserves legacy real::text values,
+    // including non-cent historical residue. New COIN_V1 uses immutable cents
+    // snapshots and verifies exact numeric text readback in the same transaction.
+    totalCost: numeric("totalCost", { mode: "number" }),
     totalWeight: real("totalWeight").default(0),
     totalCbm: real("totalCbm").default(0),
     totalCai: real("totalCai").default(0),
@@ -1304,7 +1313,7 @@ export const mallPayments = pgTable("mall_payments", {
   foreignKey({ name: "mallPayments_group_order_fk", columns: [t.groupId, t.orderId], foreignColumns: [mallFulfillmentGroups.id, mallFulfillmentGroups.orderId] }).onDelete("restrict"),
   foreignKey({ name: "mallPayments_quote_order_group_fk", columns: [t.quoteId, t.orderId, t.groupId], foreignColumns: [mallExtraChargeQuotes.id, mallExtraChargeQuotes.orderId, mallExtraChargeQuotes.groupId] }).onDelete("restrict"),
   check("mallPayments_purpose_check", sql`(${t.purpose} = 'BASE' AND ${t.groupId} IS NULL AND ${t.quoteId} IS NULL) OR (${t.purpose} = 'EXTRA' AND ${t.groupId} IS NOT NULL AND ${t.quoteId} IS NOT NULL)`),
-  mallMoneyCheck("mallPayments_amount_check", t.amount, true), mallStateCheck("mallPayments_status_check", t.status, ["PENDING", "REVIEWING", "APPROVED", "REJECTED", "REFUNDED"]),
+  check("mallPayments_amount_check", sql`${t.amount} <= 999999999999.99 AND (${t.amount} > 0 OR (${t.amount} = 0 AND ${t.purpose} = 'BASE' AND ${t.note} IS NOT NULL AND ${t.note} = 'MALL_INTERNAL_FUNDING_NO_BANK_TRANSFER'))`), mallStateCheck("mallPayments_status_check", t.status, ["PENDING", "REVIEWING", "APPROVED", "REJECTED", "REFUNDED"]),
   check("mallPayments_currency_check", sql`${t.currency} = 'TWD'`), check("mallPayments_bankLastFive_check", sql`${t.bankLastFive} IS NULL OR ${t.bankLastFive} ~ '^[0-9]{5}$'`),
   check("mallPayments_proof_check", sql`${t.status} <> 'REVIEWING' OR (${t.proofUrl} IS NOT NULL AND ${t.submittedAt} IS NOT NULL)`),
   check("mallPayments_review_check", sql`${t.status} NOT IN ('APPROVED','REJECTED','REFUNDED') OR (${t.reviewedAt} IS NOT NULL)`),

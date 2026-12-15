@@ -75,21 +75,30 @@ export const adminProcedure = t.procedure.use(
       throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
     }
 
+    // Session claims never grant management rights. Re-read the persisted active actor
+    // before the legacy full-admin/owner bypass or delegated module rules.
+    const { getDb } = await import("../db");
+    const { persistentActor } = await import("../services/adminPermissionMatrix");
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "暫時無法確認管理權限" });
+    const actor = await persistentActor(db, ctx.user.id);
+    const currentUser = actor.user;
+
     // Private costs never inherit generic admin/owner bypass. Explicit mall_costs or super_admin only.
     if (requiredAdminPermission(opts.path) === "mall_costs") {
       const { getUserPermissions } = await import("../db");
       const permissions = await getUserPermissions(ctx.user.id);
       if (!permissions.includes("super_admin") && !permissions.includes("mall_costs")) throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
-      return next({ ctx: { ...ctx, user: ctx.user } });
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
     // Owner always has full access (check by email)
-    if (ctx.user.email && ENV.adminEmail && ctx.user.email === ENV.adminEmail) {
-      return next({ ctx: { ...ctx, user: ctx.user } });
+    if (currentUser.email && ENV.adminEmail && currentUser.email === ENV.adminEmail) {
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
 
-    // Allow access if user.role is 'admin'
-    if (ctx.user.role === 'admin') {
-      return next({ ctx: { ...ctx, user: ctx.user } });
+    // Existing full-admin authority comes from the persisted user, never a captured session.
+    if (currentUser.role === 'admin') {
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
 
     // 職務帳號僅能進入其角色包含的模組；未知管理程序預設拒絕。
@@ -97,7 +106,7 @@ export const adminProcedure = t.procedure.use(
     const permissions = await getUserPermissions(ctx.user.id);
     const required = requiredAdminPermission((opts as any).path);
     if (permissions.includes("super_admin") || (required && permissions.includes(required))) {
-      return next({ ctx: { ...ctx, user: ctx.user } });
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
 
     throw new TRPCError({ code: "FORBIDDEN", message: NOT_ADMIN_ERR_MSG });
@@ -114,12 +123,19 @@ export const warehouseFindProcedure = t.procedure.use(
     if (!ctx.user) {
       throw new TRPCError({ code: 'UNAUTHORIZED', message: UNAUTHED_ERR_MSG });
     }
-    // Owner / full admin always pass
-    if (ctx.user.email && ENV.adminEmail && ctx.user.email === ENV.adminEmail) {
-      return next({ ctx: { ...ctx, user: ctx.user } });
+    // Re-read active persisted identity before full-admin/owner bypass. Transaction-time
+    // warehouse scope and intake guards remain unchanged in the original services.
+    const { getDb } = await import('../db');
+    const { persistentActor } = await import('../services/adminPermissionMatrix');
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'SERVICE_UNAVAILABLE', message: '暫時無法確認倉庫權限' });
+    const actor = await persistentActor(db, ctx.user.id);
+    const currentUser = actor.user;
+    if (currentUser.email && ENV.adminEmail && currentUser.email === ENV.adminEmail) {
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
-    if (ctx.user.role === 'admin') {
-      return next({ ctx: { ...ctx, user: ctx.user } });
+    if (currentUser.role === 'admin') {
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
     // Check role-based permissions (lazy import to avoid circular deps)
     const { getUserPermissions } = await import('../db');
@@ -131,7 +147,7 @@ export const warehouseFindProcedure = t.procedure.use(
         perms.includes('warehouse_scan') ||
         perms.includes('packages'))
     ) {
-      return next({ ctx: { ...ctx, user: ctx.user } });
+      return next({ ctx: { ...ctx, user: currentUser } });
     }
     throw new TRPCError({ code: 'FORBIDDEN', message: NOT_ADMIN_ERR_MSG });
   }),

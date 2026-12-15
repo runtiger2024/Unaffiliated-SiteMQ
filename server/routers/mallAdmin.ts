@@ -16,18 +16,73 @@ import { z } from "zod";
 import { proofKeySchema } from "../../shared/paymentProof";
 import { paymentProofReceipt } from "../services/paymentProofReceipt";
 import { mallCampaignEvidenceReceipt } from "../services/mallCampaignReceipt";
+import { mallCheckoutPayments } from "../services/mallCheckoutPayment";
+import { mallRefundInputs } from "../services/mallCheckoutRefund";
+import { mallPurchaseDetail } from "../services/mallPurchaseDetail";
 export const mallAdminRouter = router({
-  campaignEvidenceReceipt:adminProcedure.input(z.object({orderId:z.number().int().positive(),operationKey:proofKeySchema}).strict()).query(({ctx,input})=>mallCampaignEvidenceReceipt(ctx.user.id,input.orderId,input.operationKey)),
-  recordCampaignEvidence:adminProcedure.input(mallAdminInputs.recordCampaignEvidence).mutation(({ctx,input})=>fulfillment.recordCampaignEvidence(ctx.user.id,input)),
+  purchaseDetail: adminProcedure.input(mallAdminInputs.order).query(({ctx,input})=>mallPurchaseDetail(ctx.user.id,input.id,true)),
+  refundOriginalStatus: adminProcedure
+    .input(mallRefundInputs.status)
+    .query(({ ctx, input }) =>
+      mallCheckoutPayments.refundStatus(ctx.user.id, input)
+    ),
+  refundOriginal: adminProcedure
+    .input(mallRefundInputs.create)
+    .mutation(({ ctx, input }) =>
+      mallCheckoutPayments.refundOriginal(ctx.user.id, input)
+    ),
+  refundOriginalReceipt: adminProcedure
+    .input(mallRefundInputs.receipt)
+    .mutation(({ ctx, input }) =>
+      mallCheckoutPayments.refundReceipt(ctx.user.id, input)
+    ),
+  campaignEvidenceReceipt: adminProcedure
+    .input(
+      z
+        .object({
+          orderId: z.number().int().positive(),
+          operationKey: proofKeySchema,
+        })
+        .strict()
+    )
+    .query(({ ctx, input }) =>
+      mallCampaignEvidenceReceipt(
+        ctx.user.id,
+        input.orderId,
+        input.operationKey
+      )
+    ),
+  recordCampaignEvidence: adminProcedure
+    .input(mallAdminInputs.recordCampaignEvidence)
+    .mutation(({ ctx, input }) =>
+      fulfillment.recordCampaignEvidence(ctx.user.id, input)
+    ),
   ...mallProductAdminProcedures,
-  reviewReceipt: adminProcedure.input(z.object({paymentId:z.number().int().positive(),key:proofKeySchema}).strict()).query(({ctx,input})=>paymentProofReceipt(ctx.user.id,{kind:"MALL_PAYMENT",id:input.paymentId},input.key,true)),
-  promotions: adminProcedure.input(mallAdminInputs.promotions)
+  reviewReceipt: adminProcedure
+    .input(
+      z
+        .object({ paymentId: z.number().int().positive(), key: proofKeySchema })
+        .strict()
+    )
+    .query(({ ctx, input }) =>
+      paymentProofReceipt(
+        ctx.user.id,
+        { kind: "MALL_PAYMENT", id: input.paymentId },
+        input.key,
+        true
+      )
+    ),
+  promotions: adminProcedure
+    .input(mallAdminInputs.promotions)
     .query(({ ctx, input }) => pricing.promotions(ctx.user.id, input)),
-  savePromotion: adminProcedure.input(mallAdminInputs.savePromotion)
+  savePromotion: adminProcedure
+    .input(mallAdminInputs.savePromotion)
     .mutation(({ ctx, input }) => pricing.savePromotion(ctx.user.id, input)),
-  updateItemProgress: adminProcedure.input(mallAdminInputs.updateItemProgress)
+  updateItemProgress: adminProcedure
+    .input(mallAdminInputs.updateItemProgress)
     .mutation(({ ctx, input }) => updateItemProgress(ctx.user.id, input)),
-  itemProgressResult: adminProcedure.input(mallAdminInputs.updateItemProgress)
+  itemProgressResult: adminProcedure
+    .input(mallAdminInputs.updateItemProgress)
     .query(({ ctx, input }) => itemProgressResult(ctx.user.id, input)),
   products: adminProcedure
     .input(mallAdminInputs.products)
@@ -72,13 +127,12 @@ export const mallAdminRouter = router({
     ),
   reviewReturn: adminProcedure
     .input(mallAdminInputs.reviewReturn)
-    .mutation(({}): Promise<MallReturnDTO> =>
-      Promise.resolve(denyMallRefundWorkflowAsReturn())
-    ),
+    .mutation(({ctx,input}) => returns.reviewReturn(ctx.user.id,input)),
   recordRefund: adminProcedure
     .input(mallAdminInputs.recordRefund)
-    .mutation(({}): Promise<MallReturnDTO> =>
-      Promise.resolve(denyMallRefundWorkflowAsReturn())
+    .mutation(
+      ({}): Promise<MallReturnDTO> =>
+        Promise.resolve(denyMallRefundWorkflowAsReturn())
     ),
   settings: adminProcedure
     .input(mallAdminInputs.settings)

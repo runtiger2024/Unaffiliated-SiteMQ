@@ -3,7 +3,7 @@ import { getTableColumns, getTableName } from "drizzle-orm";
 import { spawnSync } from "node:child_process";
 import * as schema from "../drizzle/schema";
 import type { Database, Tx } from "./services/mallCore";
-const tables=[schema.users,schema.mallOrders,schema.mallOrderItems,schema.mallPayments,schema.mallFulfillmentGroups,schema.mallExtraChargeQuotes,schema.mallInvoiceIntents,schema.invoices,schema.mallSkuCosts,schema.packages,schema.shipments,schema.shipmentStatusEvents,schema.paymentProofEvents,schema.activityLogs,schema.mallReturns,schema.mallOrderEvents,schema.notifications,schema.notificationOutbox,schema.systemSettings,schema.warehouses,schema.bankTransfers,schema.payments];
+const tables=[schema.users,schema.adminRoles,schema.adminRoleAssignments,schema.mallOrders,schema.mallOrderItems,schema.mallPayments,schema.mallFulfillmentGroups,schema.mallExtraChargeQuotes,schema.mallInvoiceIntents,schema.invoices,schema.mallSkuCosts,schema.packages,schema.shipments,schema.shipmentStatusEvents,schema.paymentProofEvents,schema.activityLogs,schema.mallReturns,schema.mallOrderEvents,schema.notifications,schema.notificationOutbox,schema.systemSettings,schema.warehouses,schema.bankTransfers,schema.payments];
 export class BFSqlite {
  rows:Record<string,Record<string,unknown>[]>={}; columns:Record<string,string[]>={};
  calls:Array<{sql:string;params:unknown[];tx:number}>=[];

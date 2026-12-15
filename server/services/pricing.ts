@@ -1,3 +1,4 @@
+import { INTEGER_CHECKOUT_RULE, floorWholeTwdDiscountCents, readIntegerCheckoutRule, type IntegerCheckoutRule } from './integerCheckoutPricing';
 import { seaExpressOrderMinimum } from "../../shared/seaExpressMinimum";
 import {
   DEFAULT_SEA_EXPRESS_RULES,
@@ -289,4 +290,82 @@ export function calculateSeaExpressItem(input: SeaExpressItemInput) {
     deliveryFee,
     total: Math.round(freight) + deliveryFee,
   };
+}
+
+/** Paid membership is frozen upstream, never recomputed by cashier/payment replay. */
+export type MembershipFreightPricing = {
+  version: 1; unit: 'TWD_CENTS'; ordinaryDiscountBps: number;
+  benefit: import('./businessMembershipBenefits').MembershipBenefitSnapshot | null;
+  integerCheckoutRule?: IntegerCheckoutRule;
+};
+/** Legacy ordinary-tier discount retains its original scope and rounding. Only the
+ * additional BETTER membership reduction is applied to pure eligible main freight;
+ * minimum top-up/remote/overweight/oversize/services/protection bases do not change. */
+export function applyMembershipFreightPricing(input: {
+  eligibleMainCents: number; legacyDiscountedShippingCents: number;
+  ordinaryDiscountRate: number; pricing: MembershipFreightPricing | null | undefined;
+}) {
+  const { pricing } = input;
+  if (!pricing?.benefit) return null;
+  if (![input.eligibleMainCents,input.legacyDiscountedShippingCents,pricing.ordinaryDiscountBps].every(Number.isSafeInteger) || input.eligibleMainCents<0 || input.legacyDiscountedShippingCents<0 || pricing.ordinaryDiscountBps<0 || pricing.ordinaryDiscountBps>10000) throw new Error('MEMBERSHIP_FREIGHT_CENTS_INVALID');
+  const expectedOrdinaryBps=Math.round((1-input.ordinaryDiscountRate)*10000);
+  if(pricing.version!==1||pricing.unit!=='TWD_CENTS'||!Number.isFinite(input.ordinaryDiscountRate)||input.ordinaryDiscountRate<0||input.ordinaryDiscountRate>1||expectedOrdinaryBps!==pricing.ordinaryDiscountBps||!Number.isSafeInteger(pricing.benefit.discountBps)||pricing.benefit.discountBps<0||pricing.benefit.discountBps>10000)throw new Error('MEMBERSHIP_FROZEN_PRICING_INVALID');
+  const effectiveDiscountBps=Math.max(pricing.ordinaryDiscountBps,pricing.benefit.discountBps);
+  const roundedDiscount=(bps:number)=>Number((BigInt(input.eligibleMainCents)*BigInt(bps)+5000n)/10000n);
+  const rule=readIntegerCheckoutRule(pricing.integerCheckoutRule);
+  const qualifiedDiscountBps=rule&&input.eligibleMainCents<500000?pricing.ordinaryDiscountBps:effectiveDiscountBps;
+  const ordinaryMainDiscountCents=roundedDiscount(pricing.ordinaryDiscountBps);
+  // Preserve the original ordinary-tier entitlement. Only the additional BETTER
+  // membership reduction is rounded down to a whole TWD on newly stamped quotes.
+  const candidate=rule?floorWholeTwdDiscountCents(input.eligibleMainCents,qualifiedDiscountBps):roundedDiscount(effectiveDiscountBps);
+  const additional=rule?Math.max(0,Math.floor((candidate-ordinaryMainDiscountCents)/100)*100):candidate-ordinaryMainDiscountCents;
+  const effectiveMainDiscountCents=ordinaryMainDiscountCents+additional;
+  const additionalDiscountCents=effectiveMainDiscountCents-ordinaryMainDiscountCents;
+  const payableShippingCents=input.legacyDiscountedShippingCents-additionalDiscountCents;
+  if(payableShippingCents<0)throw new Error('MEMBERSHIP_MAIN_SPLIT_INVALID');
+  return {version:1 as const,unit:'TWD_CENTS' as const,eligibleMainCents:input.eligibleMainCents,ordinaryDiscountBps:pricing.ordinaryDiscountBps,effectiveDiscountBps:qualifiedDiscountBps,ordinaryMainDiscountCents,effectiveMainDiscountCents,additionalDiscountCents,payableShippingCents,benefit:pricing.benefit,...(rule?{integerCheckoutRule:rule,minimumEligibleMainCents:500000}:{})};
+}
+/** Exact conversion for original server-computed monetary values, not client inputs. */
+export function membershipPricingCents(value:number):number {
+  if(!Number.isFinite(value)||value<0)throw new Error('MEMBERSHIP_PRICING_AMOUNT_INVALID');
+  const rounded=Math.round(value*100);if(!Number.isSafeInteger(rounded)||Math.abs(value-rounded/100)>1e-8)throw new Error('MEMBERSHIP_PRICING_EXACT_CENTS_REQUIRED');return rounded;
+}
+export type CheckoutBenefitBasis = {
+  version: 1; unit: 'TWD_CENTS'; origin: 'ORIGINAL_SERVER_PRICING';
+  eligibleMainCents: number; existingMainDiscountCents: number; totalCents: number;
+};
+/** New original pricing only. Split pure main from ALL excluded charges before
+ * applying the ordinary rate. If aggregate whole-TWD rounding cannot reconcile
+ * these exact cent components, there is no authoritative coupon basis. Never
+ * infer main freight from totalCost or repair/reprice a historical order. */
+export function makeCheckoutBenefitBasis(input: {
+  mainKnown: boolean; mainBeforeDiscount: number; excludedBeforeDiscount: number;
+  ordinaryDiscountRate: number; legacyDiscountedShipping: number;
+  additionalServicesCost: number; totalCost: number;
+  membershipQuote: ReturnType<typeof applyMembershipFreightPricing>;
+}): CheckoutBenefitBasis | null {
+  try {
+    if (!input.mainKnown) return null;
+    const main = membershipPricingCents(input.mainBeforeDiscount);
+    const excluded = membershipPricingCents(input.excludedBeforeDiscount);
+    const legacy = membershipPricingCents(input.legacyDiscountedShipping);
+    const services = membershipPricingCents(input.additionalServicesCost);
+    const total = membershipPricingCents(input.totalCost);
+    const rate = input.ordinaryDiscountRate, bps = Math.round(rate * 10000);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 1 || Math.abs(rate * 10000 - bps) > 1e-7) return null;
+    const mainNumerator = BigInt(main) * BigInt(bps), excludedNumerator = BigInt(excluded) * BigInt(bps);
+    if (mainNumerator % 10000n || excludedNumerator % 10000n || (mainNumerator + excludedNumerator) / 10000n !== BigInt(legacy)) return null;
+    const ordinaryDiscount = main - Number(mainNumerator / 10000n), membership = input.membershipQuote;
+    if (membership && (membership.eligibleMainCents !== main || membership.ordinaryMainDiscountCents !== ordinaryDiscount || membership.payableShippingCents !== legacy - membership.additionalDiscountCents)) return null;
+    const existingMainDiscountCents = membership?.effectiveMainDiscountCents ?? ordinaryDiscount;
+    if (!Number.isSafeInteger(existingMainDiscountCents) || existingMainDiscountCents < 0 || existingMainDiscountCents > main || legacy - (membership?.additionalDiscountCents ?? 0) + services !== total) return null;
+    return { version: 1, unit: 'TWD_CENTS', origin: 'ORIGINAL_SERVER_PRICING', eligibleMainCents: main, existingMainDiscountCents, totalCents: total };
+  } catch { return null; }
+}
+export async function readMembershipFreightPricing(tx:import('./businessMembershipBenefits').MembershipBenefitTx,input:{ownerId:number;at:Date;ordinaryDiscountRate:number}):Promise<MembershipFreightPricing> {
+  const rate=input.ordinaryDiscountRate,bps=Math.round((1-rate)*10000);
+  if(!Number.isFinite(rate)||rate<0||rate>1||Math.abs((1-rate)*10000-bps)>1e-7)throw new Error('MEMBERSHIP_ORDINARY_DISCOUNT_INVALID');
+  const {quoteMembershipShipping}=await import('./businessMembershipBenefits');
+  const quoted=await quoteMembershipShipping(tx,{ownerId:input.ownerId,at:input.at,eligibleMainShippingCents:0,ordinaryDiscountBps:bps});
+  return {version:1,unit:'TWD_CENTS',ordinaryDiscountBps:bps,benefit:quoted.benefit,integerCheckoutRule:INTEGER_CHECKOUT_RULE};
 }

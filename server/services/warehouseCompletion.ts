@@ -100,6 +100,8 @@ async function subject(tx: Tx, shipment: Shipment, warehouseId: number, dispatch
   const latest = history.at(-1);
   const { assertOriginalCashPaidTx } = await import("./cashFundingIntegration");
   const cashFunding = await assertOriginalCashPaidTx(tx,shipment,financial.payments,financial.transfers,history);
+  const coinPaid=await (await import("./shipmentCoinZeroFunding")).readShipmentZeroCoinPaidTx(tx,shipment,financial.payments);
+  const couponPaid=coinPaid?null:await (await import("./shipmentCouponFunding")).readShipmentZeroCouponPaidTx(tx,shipment,financial.payments);
   const proof = latest?.eventType === "APPROVED" && latest.createdAt <= new Date() && /^[a-f0-9]{64}$/.test(latest.requestHash) && !!latest.operationKey ? latest : null;
   const cents = (v: unknown) => decimalUnits(String(v), 2, 10);
   let approved = false;
@@ -107,10 +109,10 @@ async function subject(tx: Tx, shipment: Shipment, warehouseId: number, dispatch
     const due = cents(shipment.totalCost) + cents(shipment.paymentSurcharge ?? "0");
     const paid = financial.payments;
     const audits = paid.length ? await tx.select().from(activityLogs).where(and(eq(activityLogs.action, "UPDATE_PAYMENT_STATUS"), inArray(activityLogs.targetId, paid.map(p => String(p.id))))).for("share") : [];
-    if (due <= BigInt(0) || paid.some(p => p.userId !== shipment.userId || p.relatedId !== shipment.id || p.relatedType !== "shipment" || p.status !== "paid" || !p.paymentDate || !Number.isFinite(p.paymentDate.getTime()) || p.paymentDate > new Date() || cents(p.refundAmount ?? "0") !== BigInt(0))) fail("尚未取得完整核款紀錄，請回原核款流程確認");
+    if (due <= BigInt(0)&&!couponPaid&&!coinPaid || paid.some(p => p.userId !== shipment.userId || p.relatedId !== shipment.id || p.relatedType !== "shipment" || p.status !== "paid" || !p.paymentDate || !Number.isFinite(p.paymentDate.getTime()) || p.paymentDate > new Date() || cents(p.refundAmount ?? "0") !== BigInt(0))) fail("尚未取得完整核款紀錄，請回原核款流程確認");
     if (paid.length) {
       if (paid.reduce((n, p) => n + cents(p.amount), BigInt(0)) !== due) fail("本單核款金額尚未完整，不能揀貨");
-      approved = cashFunding.kind !== "NONE" || hasFullManualShipmentPayment(shipment, paid, financial.transfers, audits);
+      approved = !!coinPaid || !!couponPaid || cashFunding.kind !== "NONE" || hasFullManualShipmentPayment(shipment, paid, financial.transfers, audits);
       if (!approved && proof && paid.length === 1 && proof.createdAt.getTime() === paid[0].paymentDate!.getTime()) {
         const p = paid[0];
         if (p.paymentMethod === "transfer") approved = !!sea && !!proof.actorUserId && proof.actorUserId > 0;

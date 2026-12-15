@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -659,12 +660,12 @@ function AdminRatesContent() {
                           <div className="flex items-center gap-1.5 text-sm">
                             <Weight className="h-3.5 w-3.5 text-blue-500" />
                             <span className="text-muted-foreground text-xs">公斤重：</span>
-                            <span className="font-mono font-semibold text-blue-600">${cat.weightRate}/KG</span>
+                            <span className="font-mono font-semibold text-blue-600">${formatMoney(cat.weightRate)}/KG</span>
                           </div>
                           <div className="flex items-center gap-1.5 text-sm">
                             <Ruler className="h-3.5 w-3.5 text-emerald-500" />
                             <span className="text-muted-foreground text-xs">材積重：</span>
-                            <span className="font-mono font-semibold text-emerald-600">${cat.volumeRate}/材</span>
+                            <span className="font-mono font-semibold text-emerald-600">${formatMoney(cat.volumeRate)}/材</span>
                           </div>
                         </div>
                         {cat.pricingMode === "sea_express" && <p className="text-xs text-amber-700 mt-2">海快使用 max(最後外箱材積重，整包總實重) × 此品類現有公斤單價；上方材費欄位僅保留原設定，不參與海快計價。</p>}
@@ -1006,9 +1007,9 @@ function AdminRatesContent() {
           <p className="font-medium">原家具模式費率計算說明（海快依上方獨立規則）</p>
           <div className="text-xs mt-1 space-y-1">
             <p>1. 每件商品分別計算「重量費 = 總重(kg) × 公斤單價」和「材積費 = 總材積(材) × 材積單價」，取兩者較高者。</p>
-            <p>2. 整筆訂單所有商品運費加總後，若低於單筆低消 NT${rates.constants.MINIMUM_CHARGE.toLocaleString()}，則以低消金額計費。</p>
+            <p>2. 整筆訂單所有商品運費加總後，若低於單筆低消 NT${formatMoney(rates.constants.MINIMUM_CHARGE)}，則以低消金額計費。</p>
             <p>3. 超長費：訂單最長單一邊依設定級距採 ≥ 判定；命中多個級距時採最高金額，整筆訂單僅收一次。</p>
-            <p>4. 超重費：訂單中任一商品單件重量 ≥ {rates.constants.OVERWEIGHT_LIMIT}kg，整筆訂單加收 NT${rates.constants.OVERWEIGHT_FEE.toLocaleString()}（僅收一次）。</p>
+            <p>4. 超重費：訂單中任一商品單件重量 ≥ {rates.constants.OVERWEIGHT_LIMIT}kg，整筆訂單加收 NT${formatMoney(rates.constants.OVERWEIGHT_FEE)}（僅收一次）。</p>
             <p>5. 偏遠地區派送費 = 總材積(CBM) × 地區費率(TWD/方)，另外加計。</p>
           </div>
         </div>
@@ -1143,13 +1144,13 @@ function AdminRatesContent() {
                   <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
                     <div className="text-[9px] text-muted-foreground">重量</div>
                     <div className={`text-xs font-bold font-mono ${PRESET_COLORS[categoryForm.color]?.text || "text-foreground"}`}>
-                      ${categoryForm.weightRate || 0}<span className="text-[9px] font-normal">/kg</span>
+                      ${formatMoney(categoryForm.weightRate || 0)}<span className="text-[9px] font-normal">/kg</span>
                     </div>
                   </div>
                   <div className="flex-1 bg-background/70 rounded px-2 py-1 text-center">
                     <div className="text-[9px] text-muted-foreground">材積</div>
                     <div className={`text-xs font-bold font-mono ${PRESET_COLORS[categoryForm.color]?.text || "text-foreground"}`}>
-                      ${categoryForm.volumeRate || 0}<span className="text-[9px] font-normal">/材</span>
+                      ${formatMoney(categoryForm.volumeRate || 0)}<span className="text-[9px] font-normal">/材</span>
                     </div>
                   </div>
                 </div>

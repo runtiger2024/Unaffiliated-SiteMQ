@@ -1,3 +1,4 @@
+import { grantNewcomerVouchersTx } from "./services/piggyCoinsNewcomer";
 import { shippablePackagePredicate } from "./services/packageStatus";
 import { normalizePackageStatus, normalizePackageStatusWrite, packageStatusFilterValues } from "../shared/packageStatus";
 import { eq, and, desc, asc, sql, like, or, count, gte, lte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
@@ -124,9 +125,12 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       values.memberNo = memberNo;
       values.referralCode = memberNo; // Use memberNo as referralCode
       try {
-        await db.insert(users).values(values)
-          .onConflictDoUpdate({ target: users.openId, set: updateSet })
-          .returning({ id: users.id });
+        await db.transaction(async tx => {
+          const [created] = await tx.insert(users).values(values)
+            .onConflictDoNothing({ target: users.openId }).returning({ id: users.id });
+          if (created) await grantNewcomerVouchersTx(tx, created.id);
+          else await tx.update(users).set(updateSet).where(eq(users.openId, user.openId));
+        });
         return; // success
       } catch (err: any) {
         // PostgreSQL unique violation code: 23505
@@ -145,10 +149,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     }
     throw lastError; // exhausted retries
   } else {
-    // Existing user - just update
-    await db.insert(users).values(values)
-      .onConflictDoUpdate({ target: users.openId, set: updateSet })
-      .returning({ id: users.id });
+    await db.update(users).set(updateSet).where(eq(users.openId, user.openId));
   }
 }
 

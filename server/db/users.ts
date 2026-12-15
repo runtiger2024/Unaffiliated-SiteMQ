@@ -1,3 +1,4 @@
+import { grantNewcomerVouchersTx } from "../services/piggyCoinsNewcomer";
 import { eq, and, desc, sql, like, or, count, isNotNull, isNull, inArray } from "drizzle-orm";
 import {
   users,
@@ -82,11 +83,12 @@ export async function upsertUser(user: InsertUser): Promise<void> {
       values.memberNo = memberNo;
       values.referralCode = memberNo;
       try {
-        await db
-          .insert(users)
-          .values(values)
-          .onConflictDoUpdate({ target: users.openId, set: updateSet })
-          .returning({ id: users.id });
+        await db.transaction(async tx => {
+          const [created] = await tx.insert(users).values(values)
+            .onConflictDoNothing({ target: users.openId }).returning({ id: users.id });
+          if (created) await grantNewcomerVouchersTx(tx, created.id);
+          else await tx.update(users).set(updateSet).where(eq(users.openId, user.openId));
+        });
         return;
       } catch (err: any) {
         const isUniqueViolation =
@@ -109,11 +111,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
     }
     throw lastError;
   } else {
-    await db
-      .insert(users)
-      .values(values)
-      .onConflictDoUpdate({ target: users.openId, set: updateSet })
-      .returning({ id: users.id });
+    await db.update(users).set(updateSet).where(eq(users.openId, user.openId));
   }
 }
 

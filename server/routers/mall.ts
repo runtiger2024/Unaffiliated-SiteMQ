@@ -8,13 +8,26 @@ import * as query from "../services/mallQueries";
 import * as commerce from "../services/mallCommerce";
 import * as payment from "../services/mallPayments";
 import * as returns from "../services/mallReturns";
-import { denyMallRefundWorkflowAsReturn } from "../services/mallProcurementPolicy";
+import { mallPurchaseDetail } from "../services/mallPurchaseDetail";
 import * as wishlist from "../services/mallWishlist";
 import { z } from "zod";
 import { proofKeySchema } from "../../shared/paymentProof";
 import { paymentProofReceipt } from "../services/paymentProofReceipt";
 import { readCartOperationReceipt } from "../services/v414CartOperationReceipt";
+import { mallDeductionInputs, mallDeductions } from "../services/mallDeductions";
+import { readMallDeductionState } from "../services/mallDeductionRead";
+import { mallCheckoutPayments, mallPaymentInputs } from "../services/mallCheckoutPayment";
 export const mallRouter = router({
+  purchaseDetail: protectedProcedure.input(mallInputs.paymentInfo).query(({ctx,input})=>mallPurchaseDetail(ctx.user.id,input.orderId)),
+  checkoutPaymentInfo: protectedProcedure.input(mallInputs.paymentInfo).query(({ctx,input})=>query.checkoutPaymentInfo(ctx.user.id,input.orderId)),
+  checkoutPaymentOptions: protectedProcedure.input(z.object({orderId:z.number().int().positive(),paymentId:z.number().int().positive()}).strict()).query(({ctx,input})=>mallCheckoutPayments.options(ctx.user.id,input.orderId,input.paymentId)),
+  checkoutPaymentQuote: protectedProcedure.input(mallPaymentInputs.quote).query(({ctx,input})=>mallCheckoutPayments.quote(ctx.user.id,input)),
+  checkoutPaymentCreate: protectedProcedure.input(mallPaymentInputs.create).mutation(({ctx,input})=>mallCheckoutPayments.create(ctx.user.id,input)),
+  checkoutPaymentReceipt: protectedProcedure.input(mallPaymentInputs.receipt).mutation(({ctx,input})=>mallCheckoutPayments.receipt(ctx.user.id,input)),
+  deductionState: protectedProcedure.input(z.object({ orderId: z.number().int().positive() }).strict()).query(({ ctx, input }) => readMallDeductionState(ctx.user.id, input.orderId)),
+  deductionQuote: protectedProcedure.input(mallDeductionInputs.quote).query(({ ctx, input }) => mallDeductions.quote(ctx.user.id, input)),
+  deductionConfirm: protectedProcedure.input(mallDeductionInputs.confirm).mutation(({ ctx, input }) => mallDeductions.confirm(ctx.user.id, input)),
+  deductionReceipt: protectedProcedure.input(mallDeductionInputs.receipt).query(({ ctx, input }) => mallDeductions.receipt(ctx.user.id, input)),
   cartOperationReceipt: protectedProcedure.input(cartOperationIdentitySchema.omit({ actorId: true }).refine(v => cartOperationIdentitySchema.safeParse({ ...v, actorId: 1 }).success, "原購物車操作識別不一致")).query(async ({ ctx, input }) => readCartOperationReceipt(await database(), { ...input, actorId: ctx.user.id })),
   wishlist: protectedProcedure.input(wishlist.wishlistInputs.list).query(({ctx,input}) => wishlist.listWishlist(ctx.user.id,input)),
   wishlistEntry: protectedProcedure.input(wishlist.wishlistInputs.entry).query(({ctx,input}) => wishlist.getWishlistEntry(ctx.user.id,input)),
@@ -96,7 +109,5 @@ export const mallRouter = router({
     .mutation(({ ctx, input }) => returns.cancel(ctx.user.id, input)),
   requestReturn: protectedProcedure
     .input(mallInputs.requestReturn)
-    .mutation(({}): Promise<MallReturnDTO> =>
-      Promise.resolve(denyMallRefundWorkflowAsReturn())
-    ),
+    .mutation(({ctx,input}) => returns.requestReturn(ctx.user.id,input)),
 });

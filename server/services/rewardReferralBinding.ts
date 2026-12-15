@@ -8,6 +8,7 @@ import type { AgentPeriod } from "../../shared/agentSubscription";
 import { qualifiedReferralPayment } from "./rewardReferralEligibility";
 import { readOrdinaryReferralPolicy, ordinaryReferralBindingColumnExists, type OrdinaryReferralBindingSnapshot } from "./ordinaryReferralPolicy";
 import { pointsHash } from "./shipmentPointsMath";
+import { tryBindPiggyCoinRegistrationTx } from "./piggyCoinsRegistration";
 type DB = NodePgDatabase<any>;
 export type ReferralBindingTx = Parameters<Parameters<DB["transaction"]>[0]>[0];
 const parse = <T>(v: unknown): T => (typeof v === "string" ? JSON.parse(v) : v) as T;
@@ -44,6 +45,13 @@ export async function bindRewardReferralProfile(db: DB, customerId: number, data
     }
     const owner = (await tx.execute(sql`SELECT id FROM users WHERE id=${ownerId} FOR SHARE`)).rows[0];
     if (!owner) fail("推薦人不存在");
+    // New COIN_V1 signup relationships are exclusive: do not create legacy B/ordinary
+    // evidence for the same relationship. Keep any other original profile fields in
+    // this very transaction; returning before that update would silently drop them.
+    if (await tryBindPiggyCoinRegistrationTx(tx, customerId, ownerId)) {
+      await tx.update(users).set({ ...data, updatedAt: new Date() }).where(eq(users.id, customerId));
+      return;
+    }
     const { flags, config } = await settings(tx);
     const declared = flags.agentRewardsSchemaVersion === 1;
     const catalogs = declared ? (await tx.execute(sql`SELECT to_regclass('agent_reward_referral_bindings') AS bindings,to_regclass('agent_subscription_periods') AS periods,to_regclass('agent_subscription_purchases') AS purchases,to_regclass('agent_subscription_events') AS events`)).rows[0] : null;

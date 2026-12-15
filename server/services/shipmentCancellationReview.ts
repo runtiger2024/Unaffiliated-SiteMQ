@@ -187,7 +187,7 @@ async function context(
           cashInvalid = true;
       }
     } else if (funding.kind === "NONE") {
-      paid = hasFullOriginalShipmentPayment(row, ps, proofs);
+      paid = !!await (await import("./shipmentCoinZeroFunding")).readShipmentZeroCoinPaidTx(tx,row,ps) || !!await (await import("./shipmentCouponFunding")).readShipmentZeroCouponPaidTx(tx,row,ps) || hasFullOriginalShipmentPayment(row, ps, proofs);
       if (!paid && ps.length) {
         const audits = await tx
           .select()

@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
@@ -466,7 +467,7 @@ function AdminAnalyticsContent() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="本月營收"
-          value={`NT$ ${stats.monthRevenue?.toLocaleString() || "0"}`}
+          value={`NT$ ${formatMoney(stats.monthRevenue) || "0"}`}
           icon={DollarSign}
           trend={revenueTrend}
           trendLabel="vs 上月"

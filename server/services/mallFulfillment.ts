@@ -15,13 +15,15 @@ import { assertMallProgressActor } from "./mallProcurementProgress";
 import { mallCampaignOnOriginalTx,applyMallCampaignFact,appendMallPurchaseAnchor } from "./mallCampaignBridge";
 import { createHash } from "node:crypto";
 import { assertLockedPackageSource, type PackageSourceContext } from "./packageSourceSafety";
+import { assertMallZeroFulfillmentTx } from "./mallZeroFulfillment";
 
 /** Exact approved BASE evidence, plus current accepted DIRECT_TW quote/EXTRA gates.
  * For already dispatched groups, retain payment gates without pretending they are dispatchable again.
  */
 export async function assertMallFulfillmentPayment(tx: Tx, order: MallOrder, group: MallFulfillmentGroup, makingOnly: boolean): Promise<true> {
   const [base] = await tx.select().from(payments).where(and(eq(payments.orderId, order.id), eq(payments.purpose, "BASE"))).for("update");
-  if (order.paymentStatus !== "APPROVED" || !base || base.orderId !== order.id || base.userId !== order.userId || base.purpose !== "BASE" || base.status !== "APPROVED" || base.currency !== "TWD" || !base.reviewedAt || !base.reviewedBy || !base.proofUrl || !base.submittedAt || twdToCents(base.amount) !== twdToCents(order.amount)) fail("BASE_PAYMENT_REQUIRED");
+  if (base && twdToCents(base.amount) === 0) await assertMallZeroFulfillmentTx(tx, order);
+  else if (order.paymentStatus !== "APPROVED" || !base || base.orderId !== order.id || base.userId !== order.userId || base.purpose !== "BASE" || base.status !== "APPROVED" || base.currency !== "TWD" || !base.reviewedAt || !base.reviewedBy || !base.proofUrl || !base.submittedAt || twdToCents(base.amount) !== twdToCents(order.amount)) fail("BASE_PAYMENT_REQUIRED");
   if (makingOnly) return true;
   const current = await tx.select().from(quotes).where(and(eq(quotes.groupId, group.id), ne(quotes.status, "SUPERSEDED"))).for("update");
   if (current.length > 1) fail("附加費報價來源不一致", "CONFLICT");

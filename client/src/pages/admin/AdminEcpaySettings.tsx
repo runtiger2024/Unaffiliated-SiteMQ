@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import {
   CreditCard, Save, TestTube, ShieldCheck, AlertTriangle, Info,
-  Zap, ToggleLeft, ToggleRight, Building2, Store, Landmark,
+  Zap,
 } from "lucide-react";
 
 // ─── 綠界設定欄位 ───
@@ -30,65 +30,11 @@ const NEWEBPAY_KEYS = [
   { key: "newebpay_mode", label: "環境模式", placeholder: "test 或 production" },
 ];
 
-// ─── 支付方式開關設定 ───
-interface PaymentToggle {
-  key: keyof FeatureConfig;
-  label: string;
-  description: string;
-  icon: React.ReactNode;
-  color: string;
-}
-
-interface FeatureConfig {
-  ecpayEnabled: boolean;
-  newebpayEnabled: boolean;
-  transferEnabled: boolean;
-  walletEnabled: boolean;
-}
-
-const PAYMENT_TOGGLES: PaymentToggle[] = [
-  {
-    key: "ecpayEnabled",
-    label: "綠界金流 (ECPay)",
-    description: "信用卡、ATM 轉帳、超商代碼",
-    icon: <CreditCard className="w-5 h-5" />,
-    color: "text-green-600",
-  },
-  {
-    key: "newebpayEnabled",
-    label: "藍新金流 (NewebPay)",
-    description: "信用卡、ATM 轉帳、超商代碼",
-    icon: <Zap className="w-5 h-5" />,
-    color: "text-blue-600",
-  },
-  {
-    key: "transferEnabled",
-    label: "銀行轉帳",
-    description: "手動上傳轉帳憑證，人工審核",
-    icon: <Landmark className="w-5 h-5" />,
-    color: "text-amber-600",
-  },
-  {
-    key: "walletEnabled",
-    label: "錢包餘額扣款",
-    description: "使用帳戶錢包餘額直接付款",
-    icon: <Building2 className="w-5 h-5" />,
-    color: "text-purple-600",
-  },
-];
-
 export default function AdminEcpaySettings() {
   const [ecpaySettings, setEcpaySettings] = useState<Record<string, string>>({});
   const [newebpaySettings, setNewebpaySettings] = useState<Record<string, string>>({});
-  const [featureConfig, setFeatureConfig] = useState<FeatureConfig>({
-    ecpayEnabled: true,
-    newebpayEnabled: false,
-    transferEnabled: true,
-    walletEnabled: true,
-  });
   const [savingEcpay, setSavingEcpay] = useState(false);
   const [savingNewebpay, setSavingNewebpay] = useState(false);
-  const [savingToggles, setSavingToggles] = useState(false);
 
   const { data: settingsList } = trpc.admin.settings.list.useQuery({});
   const upsertSetting = trpc.admin.settings.upsert.useMutation();
@@ -105,12 +51,6 @@ export default function AdminEcpaySettings() {
         }
         if (NEWEBPAY_KEYS.some(k => k.key === s.key)) {
           newebpay[s.key] = typeof s.value === "string" ? s.value : String(s.value ?? "");
-        }
-        if (s.key === "feature_config") {
-          try {
-            const val = typeof s.value === "string" ? JSON.parse(s.value) : s.value;
-            setFeatureConfig(prev => ({ ...prev, ...val }));
-          } catch {}
         }
       });
 
@@ -157,25 +97,6 @@ export default function AdminEcpaySettings() {
     }
   };
 
-  // ─── 儲存支付開關 ───
-  const handleSaveToggles = async () => {
-    setSavingToggles(true);
-    try {
-      await upsertSetting.mutateAsync({
-        key: "feature_config",
-        value: featureConfig,
-        category: "feature",
-        description: "支付方式開關設定",
-      });
-      toast.success("支付方式開關已儲存");
-      utils.admin.settings.list.invalidate();
-    } catch (err: any) {
-      toast.error(err.message || "儲存失敗");
-    } finally {
-      setSavingToggles(false);
-    }
-  };
-
   const isEcpayTestMode = ecpaySettings.ecpay_mode !== "production";
   const isNewebpayTestMode = newebpaySettings.newebpay_mode !== "production";
 
@@ -185,58 +106,17 @@ export default function AdminEcpaySettings() {
         {/* ─── 頁首 ─── */}
         <div>
           <h1 className="text-2xl font-bold">金流 / API 設定</h1>
-          <p className="text-muted-foreground mt-1">管理綠界、藍新金流串接設定，以及各付款方式的啟用開關</p>
+          <p className="text-muted-foreground mt-1">管理綠界、藍新金流串接設定；付款方式開關請至系統設定管理。</p>
         </div>
 
-        {/* ─── 支付方式開關 ─── */}
-        <Card className="border-2">
+        {/* ─── 支付方式開關集中管理 ─── */}
+        <Card className="border-amber-200 bg-amber-50/30">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ToggleRight className="w-5 h-5 text-primary" />
-              支付方式開關
-            </CardTitle>
-            <CardDescription>
-              控制哪些付款方式對客戶開放。關閉後，客戶將無法選擇該付款方式。
-            </CardDescription>
+            <CardTitle className="flex items-center gap-2">支付方式開關由系統設定集中管理</CardTitle>
+            <CardDescription>本頁只保存金流商店 API 設定；付款方式總開關與現有 feature_config 鍵由系統設定頁唯一管理，避免多入口覆寫其他功能開關。</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
-            {PAYMENT_TOGGLES.map((toggle) => (
-              <div key={toggle.key} className="flex items-center justify-between p-4 rounded-lg border bg-card hover:bg-accent/30 transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className={`${toggle.color} p-2 rounded-lg bg-current/10`}>
-                    <span className={toggle.color}>{toggle.icon}</span>
-                  </div>
-                  <div>
-                    <p className="font-medium text-sm">{toggle.label}</p>
-                    <p className="text-xs text-muted-foreground">{toggle.description}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge
-                    variant={featureConfig[toggle.key] ? "default" : "secondary"}
-                    className={featureConfig[toggle.key] ? "bg-green-500/15 text-green-700 dark:text-green-400 border-green-300" : ""}
-                  >
-                    {featureConfig[toggle.key] ? (
-                      <><ToggleRight className="w-3 h-3 mr-1" /> 已開啟</>
-                    ) : (
-                      <><ToggleLeft className="w-3 h-3 mr-1" /> 已關閉</>
-                    )}
-                  </Badge>
-                  <Switch
-                    checked={featureConfig[toggle.key]}
-                    onCheckedChange={(checked) =>
-                      setFeatureConfig(prev => ({ ...prev, [toggle.key]: checked }))
-                    }
-                  />
-                </div>
-              </div>
-            ))}
-            <div className="flex justify-end pt-2">
-              <Button onClick={handleSaveToggles} disabled={savingToggles}>
-                <Save className="w-4 h-4 mr-2" />
-                {savingToggles ? "儲存中..." : "儲存開關設定"}
-              </Button>
-            </div>
+          <CardContent>
+            <a href="/admin/settings" className="text-sm font-medium text-primary underline underline-offset-4">前往系統設定管理付款方式開關</a>
           </CardContent>
         </Card>
 

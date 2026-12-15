@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -327,7 +328,7 @@ export function AdminWalletContent() {
                       className={`font-semibold ${Number(tx.amount) >= 0 ? "text-green-600" : "text-red-600"}`}
                     >
                       {Number(tx.amount) >= 0 ? "+" : ""}NT${" "}
-                      {Number(tx.amount).toLocaleString()}
+                      {formatMoney(tx.amount)}
                     </span>
                   </td>
                   <td className="px-3 py-3">

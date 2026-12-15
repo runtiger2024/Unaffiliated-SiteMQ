@@ -71,12 +71,13 @@ import { DashboardLayoutSkeleton } from "./DashboardLayoutSkeleton";
 import { Button } from "./ui/button";
 import { ChevronDown } from "lucide-react";
 import { ADMIN_MENU_GROUPS, adminSidebarKey } from "@/lib/adminSidebarMemory";
+import { adminNavigationMatches, groupAdminNavigation } from "@/lib/adminNavigationV22";
 import { useAdminSidebarMemory } from "@/hooks/useAdminSidebarMemory";
 import { AgentPendingBadge } from "@/components/agentSubscription/PendingBadge";
 import ManagementPasswordLogin from "./ManagementPasswordLogin";
 import ManagementLineLogin from "./ManagementLineLogin";
 
-const menuItems = [
+export const menuItems = [
   { icon: LayoutDashboard, label: "管理總覽", path: "/admin", perm: "dashboard" },
   { icon: Package, label: "包裹管理", path: "/admin/packages", perm: "packages" },
   { icon: Truck, label: "集運單管理", path: "/admin/shipments", perm: "shipments" },
@@ -92,6 +93,11 @@ const menuItems = [
   { icon: FileText, label: "靜態頁面", path: "/admin/static-content", perm: "settings" },
   { icon: ShoppingBag, label: "商城商品與開關", path: "/admin/mall/products", perm: "mall_products" },
   { icon: ClipboardList, label: "商城訂單與核款", path: "/admin/mall/orders", perm: "mall_orders" },
+  { icon: Newspaper, label: "公告與新聞", path: "/admin/news", perm: "news" },
+  { icon: FileText, label: "FAQ 常見問題", path: "/admin/faq", perm: "faq" },
+  { icon: Send, label: "LINE 推播", path: "/admin/line-broadcast", perm: "line_broadcast" },
+  { icon: FileText, label: "商城與物流對帳", path: "/admin/reconciliation", perm: "mall_orders" },
+  { icon: CreditCard, label: "金流渠道設定", path: "/admin/ecpay-settings", perm: "ecpay_settings" },
   { icon: Warehouse, label: "倉庫資料", path: "/admin/warehouses", perm: "warehouses" },
   { icon: DollarSign, label: "費率管理", path: "/admin/rates", perm: "rates" },
   { icon: PackageSearch, label: "無人認領", path: "/admin/unclaimed", perm: "unclaimed" },
@@ -103,7 +109,8 @@ const menuItems = [
   { icon: ArrowLeftRight, label: "轉帳對帳", path: "/admin/transfers", perm: "transfers" },
   { icon: Gift, label: "推薦獎勵", path: "/admin/referrals", perm: "referrals" },
   { icon: FileText, label: "發票設定", path: "/admin/invoice-settings", perm: "invoice_settings" },
-  { icon: Crown, label: "會員等級", path: "/admin/member-levels", perm: "member_levels" },
+  { icon: PiggyBank, label: "小豬幣活動與推廣", path: "/admin/piggy-coins", perm: "settings" },
+  { icon: Crown, label: "會員等級與商業會員", path: "/admin/member-levels", perm: "member_levels" },
   { icon: ShieldCheck, label: "角色權限", path: "/admin/roles", perm: "roles" },
   { icon: Settings, label: "系統設定", path: "/admin/settings", perm: "settings" },
   { icon: ScanLine, label: "到貨入庫", path: "/admin/warehouse-scan", perm: "warehouse_scan" },
@@ -111,6 +118,8 @@ const menuItems = [
   { icon: Link2, label: "商品連結一覽", path: "/admin/product-links", perm: "packages" },
 ];
 
+// Candidate navigation archive only. Historical routes and records are retained.
+const archivedAdminPaths = new Set(["/admin/agent-subscriptions", "/admin/agent-rewards", "/admin/private-verification", "/admin/invite-campaigns", "/admin/furniture", "/admin/notes", "/admin/referrals"]);
 const strictAdminPaths = new Set(["/admin/payment-refund-completion", "/admin/transport-protection-operations", "/admin/agent-subscriptions", "/admin/agent-rewards", "/admin/private-verification", "/admin/invite-campaigns", "/admin/transport-protection", "/admin/transport-protection-candidate"]);
 
 export default function AdminDashboardLayout({
@@ -167,6 +176,7 @@ function AdminDashboardContent({
   const { state, toggleSidebar, openMobile } = useSidebar();
   const isCollapsed = state === "collapsed";
   const [isResizing, setIsResizing] = useState(false);
+  const [menuSearch, setMenuSearch] = useState("");
   const sidebarRef = useRef<HTMLDivElement>(null);
   const isMobile = useIsMobile();
 
@@ -188,6 +198,7 @@ function AdminDashboardContent({
     // super_admin sees all items
     if (permissions && permissions.includes('super_admin')) {
       return menuItems.filter(item =>
+        !archivedAdminPaths.has(item.path) &&
         (!strictAdminPaths.has(item.path) || user?.role === "admin") &&
         (item.path !== '/admin/furniture' || furnitureEnabled)
       );
@@ -196,7 +207,9 @@ function AdminDashboardContent({
     if (!permissions || permissions.length === 0) return [];
     // Role-based: show only permitted items
     return menuItems.filter(item =>
-      (strictAdminPaths.has(item.path) ? user?.role === "admin" :
+      !archivedAdminPaths.has(item.path) &&
+      (item.path === "/admin/piggy-coins" ? user?.role === "admin" :
+        strictAdminPaths.has(item.path) ? user?.role === "admin" :
         item.path === "/admin/warehouse-operations" ? hasPermission(permissions, "warehouse_scan") || hasPermission(permissions, "shipments") :
         hasPermission(permissions, item.perm as PermissionModule)) &&
       (item.path !== '/admin/furniture' || furnitureEnabled)
@@ -225,7 +238,10 @@ function AdminDashboardContent({
     };
   }, [badgeCounts]);
   const activeMenuItem = filteredMenuItems.find((item) => item.path === location);
-  const menuGroups = ADMIN_MENU_GROUPS.map(group => ({ ...group, items: filteredMenuItems.filter(item => (group.paths as readonly string[]).includes(item.path)) }));
+  const menuGroups = groupAdminNavigation(filteredMenuItems.filter(item => adminNavigationMatches(item, menuSearch)));
+  const activeGroup = activeMenuItem ? ADMIN_MENU_GROUPS.find(group => (group.paths as readonly string[]).includes(location)) : undefined;
+  const quickPaths = ["/admin/packages", "/admin/shipments", "/admin/warehouse-scan", "/admin/transfers", "/admin/mall/orders", "/admin/member-levels"];
+  const quickItems = quickPaths.flatMap(path => filteredMenuItems.filter(item => item.path === path));
   const sidebarMemory = useAdminSidebarMemory(adminSidebarKey(user?.id, user?.role), !permLoading && !permError && filteredMenuItems.length > 0, isCollapsed, openMobile);
 
   // Show access denied only if API returned successfully but with empty permissions
@@ -280,30 +296,34 @@ function AdminDashboardContent({
           className="border-r border-primary/10 bg-[#F8FAFF]"
           disableTransition={isResizing}
         >
-          <SidebarHeader className="h-16 justify-center border-b border-primary/10">
+          <SidebarHeader className="shrink-0 justify-center gap-4 border-b border-primary/10 px-3 py-4">
             <div className="flex items-center gap-3 px-2 transition-all w-full">
               <button
                 onClick={toggleSidebar}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-primary/10 focus:outline-none"
+                aria-label="收合管理選單"
+                className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-primary/10 focus-visible:ring-2"
               >
                 <PanelLeft className="h-4 w-4 text-muted-foreground" />
               </button>
               {!isCollapsed && (
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/[0.08]"><img src="https://d2xsxph8kpxj0f.cloudfront.net/310519663310428667/guJA2aMrDmZE25QiduQWua/piggy-logo_b4776173.png" alt="小跑豬" className="h-6 w-auto object-contain" /></div>
-                  <span className="truncate font-black tracking-tight text-primary">
-                    管理後台
-                  </span>
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/[0.08]"><img src="/assets/major-v22/admin-pig.png" alt="小跑豬" className="h-6 w-auto object-contain" /></div>
+                  <div className="min-w-0"><span className="block font-bold tracking-tight text-primary">小跑豬管理</span><span className="block text-xs font-normal text-muted-foreground">營運工作台</span></div>
                 </div>
               )}
             </div>
+            {!isCollapsed && <label className="relative block">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+              <input type="search" aria-label="搜尋管理功能" placeholder="搜尋功能或關鍵字" value={menuSearch} onChange={event => setMenuSearch(event.target.value)} className="min-h-11 w-full min-w-0 rounded-xl border border-blue-200 bg-white py-2 pl-9 pr-3 text-sm font-normal outline-none focus:ring-2 focus:ring-primary/30" />
+            </label>}
           </SidebarHeader>
 
           <SidebarContent ref={sidebarMemory.contentRef} onScroll={sidebarMemory.persistScroll} className="gap-0">
             {permLoading ? <p className="px-4 py-3 text-sm text-muted-foreground" role="status">正在載入管理選單…</p> : permError ? <div className="px-3 py-3" role="alert"><p className="text-sm leading-6 text-muted-foreground">暫時無法確認管理權限，請重新載入。</p></div> : null}
+            {!permLoading && !permError && menuSearch.trim() && !menuGroups.some(group => group.items.length) && <p role="status" className="px-4 py-3 text-sm font-normal text-muted-foreground">沒有符合的已授權管理功能</p>}
             {menuGroups.filter(group => group.items.length > 0).map(group => <SidebarGroup key={group.id} className="shrink-0 py-2">
-              {!isCollapsed && <button type="button" aria-expanded={sidebarMemory.collapsed[group.id] !== true} aria-controls={'admin-menu-' + group.id} onClick={() => sidebarMemory.toggle(group.id)} className={'mx-1 flex min-h-10 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-bold focus-visible:ring-2 ' + group.color}>{t(group.title)}<ChevronDown aria-hidden="true" className={'h-4 w-4 transition-transform ' + (sidebarMemory.collapsed[group.id] === true ? '-rotate-90' : '')} /></button>}
-              <SidebarGroupContent id={'admin-menu-' + group.id} hidden={!isCollapsed && sidebarMemory.collapsed[group.id] === true}>
+              {!isCollapsed && <button type="button" aria-expanded={!!menuSearch.trim() || sidebarMemory.collapsed[group.id] !== true} aria-controls={'admin-menu-' + group.id} onClick={() => sidebarMemory.toggle(group.id)} className={'mx-1 flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 text-sm font-bold focus-visible:ring-2 ' + group.color}>{t(group.title)}<ChevronDown aria-hidden="true" className={'h-4 w-4 transition-transform ' + (!menuSearch.trim() && sidebarMemory.collapsed[group.id] === true ? '-rotate-90' : '')} /></button>}
+              <SidebarGroupContent id={'admin-menu-' + group.id} hidden={!isCollapsed && !menuSearch.trim() && sidebarMemory.collapsed[group.id] === true}>
               <SidebarMenu className="py-1">
               {group.items.map((item) => {
                 const isActive = location === item.path;
@@ -314,9 +334,9 @@ function AdminDashboardContent({
                       onClick={() => { sidebarMemory.persistScroll(); setLocation(item.path); }}
                       tooltip={t(item.label)}
                       aria-label={t(item.label)}
-                      className={`h-10 rounded-xl font-medium transition-all ${group.mall ? isActive ? "bg-[#F6D76B] text-[#3C321D] shadow-sm hover:bg-[#EFC952]" : "text-[#5D4A16] hover:bg-[#FFF1B8]" : isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
+                      className={`h-auto min-h-11 items-start rounded-xl py-2.5 font-normal transition-all ${group.mall ? isActive ? "bg-[#F6D76B] text-[#3C321D] shadow-sm hover:bg-[#EFC952]" : "text-[#5D4A16] hover:bg-[#FFF1B8]" : isActive ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:bg-primary" : "hover:bg-primary/[0.08] hover:text-primary"}`}
                     >
-                      <div className="relative">
+                      <div className="relative shrink-0 pt-0.5">
                         <item.icon
                           className={`h-4 w-4 ${isActive && !group.mall ? "text-primary-foreground" : ""}`}
                         />
@@ -326,7 +346,7 @@ function AdminDashboardContent({
                           </span>
                         )}
                       </div>
-                      <span className="flex-1">{t(item.label)}</span>
+                      <span className="min-w-0 flex-1 whitespace-normal break-words leading-6">{t(item.label)}</span>
                       {item.path === "/admin/agent-subscriptions" && <AgentPendingBadge key={`${user?.id}:${user?.role}`} collapsed={isCollapsed} />}
                       {(badgeMap[item.path] ?? 0) > 0 && !isCollapsed && (
                         <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[11px] font-bold flex items-center justify-center">
@@ -391,17 +411,30 @@ function AdminDashboardContent({
         />
       </div>
 
-      <SidebarInset>
-          <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-primary/10 bg-background/95 px-2 backdrop-blur-xl" style={location.startsWith("/admin/warehouse-") ? { height: "auto", minHeight: 56, flexWrap: "wrap", gap: 8, paddingBlock: 8 } : undefined}>
-            <div className="flex min-w-0 items-center gap-2" style={location.startsWith("/admin/warehouse-") ? { flex: "1 1 8rem", overflowWrap: "anywhere" } : undefined}>
-              {isMobile && <SidebarTrigger className="h-9 w-9 rounded-xl bg-primary/[0.06] text-primary" />}
-              <span className="font-bold tracking-tight text-foreground">
-                {activeMenuItem?.label ?? "管理"}
-              </span>
-            </div>
-            <LanguageSwitcher variant="compact" />
+      <SidebarInset className="min-w-0 bg-gradient-to-b from-[#EAF4FF] via-[#F7FAFF] to-white">
+        <div className="sticky top-0 z-40 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-primary/10 bg-white/95 px-4 py-3 backdrop-blur-xl">
+          <div className="flex min-w-0 flex-[1_1_16rem] items-center gap-3">
+            {isMobile && <SidebarTrigger aria-label="開啟管理選單" className="h-11 min-w-11 shrink-0 rounded-xl bg-primary/[0.06] text-primary" />}
+            <div className="min-w-0"><p className="text-xs font-normal leading-5 text-muted-foreground">管理後台 / {activeGroup?.title ?? "管理功能"}</p><span className="block break-words font-bold leading-6 tracking-tight text-foreground">{activeMenuItem?.label ?? "管理"}</span></div>
           </div>
-        <main className="flex-1 p-4 md:p-6">{children}</main>
+          <LanguageSwitcher variant="compact" />
+        </div>
+        <main data-testid="admin-workspace-v22" className="min-w-0 flex-1 p-4 md:p-6">
+          {location === "/admin" && <section aria-label="營運工作台" className="mb-6 rounded-3xl border border-blue-100 bg-white p-5 shadow-sm md:p-7">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div><p className="text-xs font-normal tracking-widest text-primary">RUN PIGGY · WORKSPACE</p><h1 className="mt-2 text-2xl font-bold text-[#174C85]">今天的管理工作</h1><p className="mt-2 text-sm font-normal leading-6 text-slate-600">依職務進入作業，待辦與原始訂單保持連結。</p></div>
+              <span className="rounded-full bg-[#FFF2BB] px-4 py-2 text-sm font-normal text-[#745B11]">小跑豬營運工作台</span>
+            </div>
+            <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label="常用工作入口">
+              {quickItems.map(item => <button type="button" key={item.path} aria-label={"常用入口：" + t(item.label)} onClick={() => { sidebarMemory.persistScroll(); setLocation(item.path); }} className="flex min-h-16 min-w-0 items-center gap-3 rounded-2xl border border-blue-100 bg-[#F5F9FF] p-4 text-left transition-colors hover:border-blue-300 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-primary">
+                <item.icon aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
+                <span className="min-w-0 flex-1 break-words text-sm font-normal leading-6">{t(item.label)}</span>
+                {(badgeMap[item.path] ?? 0) > 0 && <span className="shrink-0 rounded-full bg-rose-50 px-2 py-1 text-xs font-normal text-rose-700">{badgeMap[item.path]} 待辦</span>}
+              </button>)}
+            </div>
+          </section>}
+          {children}
+        </main>
       </SidebarInset>
     </>
   );

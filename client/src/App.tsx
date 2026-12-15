@@ -71,6 +71,7 @@ const AdminInviteCampaigns = lazy(() => import("./pages/admin/AdminInviteCampaig
 const AdminWarehouseOperations = lazy(() => import("./pages/admin/AdminWarehouseOperations"));
 const AdminTransportProtection = lazy(() => import("./pages/admin/AdminTransportProtection"));
 const AdminNews = lazy(() => import("./pages/admin/AdminNews"));
+const AdminFaq = lazy(() => import("./pages/admin/AdminFaq"));
 const AdminFurniture = lazy(() => import("./pages/admin/AdminFurniture"));
 const AdminNotes = lazy(() => import("./pages/admin/AdminNotes"));
 const AdminRates = lazy(() => import("./pages/admin/AdminRates"));
@@ -91,6 +92,7 @@ const AdminEcpaySettings = lazy(() => import("./pages/admin/AdminEcpaySettings")
 const AdminInvoiceSettings = lazy(() => import("./pages/admin/AdminInvoiceSettings"));
 const AdminMemberLevels = lazy(() => import("./pages/admin/AdminMemberLevels"));
 const AdminRoles = lazy(() => import("./pages/admin/AdminRoles"));
+const AdminPiggyCoins = lazy(() => import("./pages/admin/AdminPiggyCoins"));
 const WarehouseScan = lazy(() => import("./pages/admin/WarehouseScan"));
 const WarehouseFind = lazy(() => import("./pages/admin/WarehouseFind"));
 const AdminProductLinks = lazy(() => import("./pages/admin/AdminProductLinks"));
@@ -173,6 +175,7 @@ function Router() {
         <Route path="/admin/transport-protection" component={AdminTransportProtection} />
         <Route path="/admin/settings" component={AdminSettings} />
         <Route path="/admin/news" component={AdminNews} />
+        <Route path="/admin/faq" component={AdminFaq} />
         <Route path="/admin/furniture" component={AdminFurniture} />
         <Route path="/admin/notes" component={AdminNotes} />
         <Route path="/admin/rates" component={AdminRates} />
@@ -192,6 +195,7 @@ function Router() {
         <Route path="/admin/invoice-settings" component={AdminInvoiceSettings} />
         <Route path="/admin/member-levels" component={AdminMemberLevels} />
         <Route path="/admin/roles" component={AdminRoles} />
+        <Route path="/admin/piggy-coins" component={AdminPiggyCoins} />
         <Route path="/admin/warehouse-scan" component={WarehouseScan} />
         <Route path="/admin/warehouse-find" component={WarehouseFind} />
         <Route path="/admin/product-links" component={AdminProductLinks} />

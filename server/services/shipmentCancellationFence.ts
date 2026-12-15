@@ -430,8 +430,10 @@ export async function withCancellationFinalizationTx<T>(
       .where(eq(paymentProofEvents.shipmentId, row.id))
       .orderBy(asc(paymentProofEvents.id));
     const funding = await assertOriginalCashPaidTx(tx, row, ps);
+    const coinPaid=await (await import("./shipmentCoinZeroFunding")).readShipmentZeroCoinPaidTx(tx,row,ps);
+    const couponPaid=coinPaid?null:await (await import("./shipmentCouponFunding")).readShipmentZeroCouponPaidTx(tx,row,ps);
     if (
-      funding.kind === "NONE" &&
+      !coinPaid && !couponPaid && funding.kind === "NONE" &&
       !hasFullOriginalShipmentPayment(row, ps, proofs)
     ) {
       const transfers = ps.length

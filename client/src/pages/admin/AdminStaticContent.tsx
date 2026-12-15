@@ -9,6 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileText, Save, Loader2, Info, Phone, MapPin, Building2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import { ADMIN_STATIC_CONTENT_TABS, useAdminContentTab } from "@/lib/adminContentNavigation";
+import { AdminContentWorkIndex } from "@/components/admin/AdminContentWorkIndex";
 
 const CONTENT_PAGES = [
   { key: "about", label: "關於我們", icon: Building2, description: "公司介紹、服務理念、團隊資訊等" },
@@ -22,16 +24,17 @@ export default function AdminStaticContent() {
 }
 
 function StaticContentManager() {
-  const [activeTab, setActiveTab] = useState("about");
+  const [activeTab, setActiveTab] = useAdminContentTab(ADMIN_STATIC_CONTENT_TABS, "about");
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">靜態內容管理</h1>
         <p className="text-muted-foreground">管理網站的靜態頁面內容，如關於我們、聯絡資訊、集運指南等</p>
-        <p className="mt-2 text-sm text-muted-foreground">倉庫收件資訊已集中至 <a href="/admin/settings" className="font-semibold text-primary underline underline-offset-4">系統設定／倉庫收件資訊</a> 管理，修改後會同步會員首頁與 App，避免出現不同地址。</p>
+        <p className="mt-2 text-sm text-muted-foreground">倉庫收件資訊已集中至 <a href="/admin/settings#warehouse" className="font-semibold text-primary underline underline-offset-4">系統設定／倉庫收件資訊</a> 管理，修改後會同步會員首頁與 App，避免出現不同地址。</p>
       </div>
 
+      <AdminContentWorkIndex />
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex-wrap h-auto gap-1">
           {CONTENT_PAGES.map(p => (

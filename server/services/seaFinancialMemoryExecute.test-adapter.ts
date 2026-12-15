@@ -23,6 +23,12 @@ export async function executeSeaFinancialMemoryQuery(memory: MemoryBoundary, que
     const rows = memory.rows[name].filter(predicate);
     return { rows: structuredClone(projection ? rows.map(projection) : rows) };
   };
+  if (text === "SELECT to_regclass('piggy_coin_policy') AS p,to_regclass('piggy_coin_bindings') AS b") {
+    // This legacy memory fixture has no installed coin policy/binding tables.
+    // Exact catalog query only; unknown SQL still throws. Not a PG connection.
+    memory.calls.push("catalog:piggy_coin_policy:absent");
+    return { rows: [{ p: null, b: null }] };
+  }
   if (text === "SELECT pg_advisory_xact_lock(170725,1)") {
     memory.calls.push("lock:referral_reward:advisory");
     return { rows: [{ pg_advisory_xact_lock: null }] };

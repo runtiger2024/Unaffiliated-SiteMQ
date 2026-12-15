@@ -40,6 +40,7 @@ export async function confirmSeaExpressPacking(input: z.infer<typeof confirmSeaE
       totalCost: result.totalCost, totalWeight: result.totalActualWeight, totalCbm: result.totalCbm, totalCai: result.totalVolumetricCai,
       paymentMethod: "TRANSFER", paymentSurcharge: "0", breakdownJson: breakdown,
     }, { expectedRevision: parsed.expectedRevision, expectedStatus: "PENDING_PAYMENT", actorUserId: actor.id, source: "sea_packing_verified", reason: parsed.note });
+    await (await import("./piggyCoinsDailyBudget")).reviseDailyShipmentQuoteTx(tx, write.after, {reason:"SEA_PACKING_QUOTE"});
     // No provider call. Payment amount and trusted measurement snapshot commit together.
     if (result.totalCost > 0) await tx.insert(payments).values({ merchantTradeNo: `TRANSFER-${shipment.shipmentNo}`, userId: shipment.userId, relatedType: "shipment", relatedId: shipment.id, amount: String(result.totalCost), paymentMethod: "transfer", status: "pending" });
     await tx.insert(shipmentStatusEvents).values({ shipmentId: shipment.id, userId: shipment.userId, previousStatus: shipment.status, status: shipment.status, source: "sea_packing_verified", actorUserId: actor.id, reason: parsed.note, action: "SEA_PACKING_VERIFIED", shipmentRevision: write.after.revision, dedupeKey: `sea_packing_${write.after.revision}`, metadata: { packedUnits: parsed.packedUnits, warehouseId: shipment.warehouseId, measuredAt: measuredAt.toISOString() } });

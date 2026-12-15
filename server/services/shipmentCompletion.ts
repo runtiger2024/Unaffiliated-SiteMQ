@@ -96,7 +96,9 @@ async function evidenceReason(tx: ShipmentTx, row: Shipment): Promise<ShipmentCo
   const proofs = await readProofHistory(tx,{kind:"SHIPMENT",id:row.id});
   const { assertOriginalCashPaidTx } = await import("./cashFundingIntegration");
   const cashFunding = await assertOriginalCashPaidTx(tx,row,paid,transfers,proofs);
-  if (cashFunding.kind === "NONE" && !hasFullManualShipmentPayment(row, paid, transfers, audits) && !hasFullOriginalShipmentPayment(row,paid,proofs)) return "PAYMENT_EVIDENCE_REQUIRED";
+  const couponPaid=await (await import("./shipmentCouponFunding")).readShipmentZeroCouponPaidTx(tx,row,paid);
+  const coinPaid=await (await import("./shipmentCoinZeroFunding")).readShipmentZeroCoinPaidTx(tx,row,paid);
+  if (!couponPaid && !coinPaid && cashFunding.kind === "NONE" && !hasFullManualShipmentPayment(row, paid, transfers, audits) && !hasFullOriginalShipmentPayment(row,paid,proofs)) return "PAYMENT_EVIDENCE_REQUIRED";
   const discovered = await tx.select().from(packages).where(eq(packages.shipmentId, row.id)).orderBy(asc(packages.id));
   const source = await lockPackageSourceParents(tx, discovered);
   const [warehouse] = row.warehouseId === null ? [] : await tx.select().from(warehouses).where(eq(warehouses.id, row.warehouseId)).for("share");
@@ -140,6 +142,7 @@ export async function confirmShipmentComplete(input: ShipmentCompletionInput, ac
     if (!completionEvent) throw conflict("COMPLETION_EVENT_WRITE_FAILED");
     await captureShipmentAgentRewardDelivery(tx as Parameters<typeof captureShipmentAgentRewardDelivery>[0],after,{completionEventId:completionEvent.id,actorId:actor.id,at:now});
     await releaseShipmentOrdinaryReferralReward(tx as Parameters<typeof releaseShipmentOrdinaryReferralReward>[0],after,{completionEventId:completionEvent.id,actorId:actor.id,at:now});
+    await (await import("./piggyCoinsDailySettlement")).releaseDailySelfRewardTx(tx, after, {completionEventId:completionEvent.id,actorId:actor.id,at:now});
     await persistShipmentNotification(tx, after, "集運單已確認收貨完成", `您的集運單 ${before.shipmentNo ?? before.id} 已確認收貨完成。`, "shipment_completed");
     return result(after, false);
   });

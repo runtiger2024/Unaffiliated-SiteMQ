@@ -1,3 +1,4 @@
+import { seaFundingSnapshot } from "./seaExpressFunding";
 import { TRPCError } from "@trpc/server";
 import { makeShipmentRewardSplit } from "./agentRewardBusinessBridge";
 import { savedPointsSnapshot } from "./shipmentPointsMath";
@@ -10,7 +11,7 @@ import {
   calculateSeaExpressPackedUnit, isSeaExpressCategory, resolveSeaExpressRules,
   type SeaExpressPackedUnitResult,
 } from "../../shared/seaExpress";
-import { normalizeRateConfig, type NormalizedRateConfig } from "./pricing";
+import { normalizeRateConfig, applyMembershipFreightPricing, membershipPricingCents, makeCheckoutBenefitBasis, type MembershipFreightPricing, type NormalizedRateConfig } from "./pricing";
 
 export const SEA_PACKING_REQUIRED_NOTICE = "海快待打包核對：來源箱不是最後出貨外箱，須由倉庫確認每個終包的長寬高、含包材整包總實重及來源分組後才可付款或開票。";
 const positive = z.number().finite().positive();
@@ -38,6 +39,7 @@ export interface SeaSettlementContext {
   version: 398; mode: "sea_express"; ratesSnapshot: NormalizedRateConfig;
   discountRate: number; deliveryRate: number; deliveryLocationName?: string;
   additionalServiceItems: ShipmentSeaService[]; sources: ShipmentSeaSource[];
+  membershipPricing?: MembershipFreightPricing;
 }
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -90,6 +92,7 @@ export function pendingSeaSettlement(context: SeaSettlementContext) {
     requiresFinalPackingMeasurement: true, packingNotice: SEA_PACKING_REQUIRED_NOTICE,
     breakdown: {
       reportTitle: "海快待打包核對", mode: "sea_express", settlementVersion: 398,
+      ...(context.membershipPricing?.integerCheckoutRule?{integerCheckoutRule:context.membershipPricing.integerCheckoutRule}:{}),
       measurementStatus: "packing_required", requiresFinalPackingMeasurement: true,
       packingNotice: SEA_PACKING_REQUIRED_NOTICE, seaSettlementContext: context,
       packages: context.sources.map(source => ({ ...source, note: "來源箱（非最終外箱）", finalFee: null })),
@@ -117,7 +120,7 @@ export function readSeaSettlementContext(value: unknown): SeaSettlementContext |
   });
   const discountRate = Number(context.discountRate), deliveryRate = Number(context.deliveryRate);
   if (!Number.isFinite(discountRate) || discountRate < 0 || discountRate > 1 || !Number.isFinite(deliveryRate) || deliveryRate < 0 || sources.length === 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "海快費率快照無效。" });
-  return { version: 398, mode: "sea_express", sources, ratesSnapshot: normalizeRateConfig(context.ratesSnapshot), discountRate, deliveryRate, additionalServiceItems, ...(typeof context.deliveryLocationName === "string" ? { deliveryLocationName: context.deliveryLocationName } : {}) };
+  return { version: 398, mode: "sea_express", sources, ratesSnapshot: normalizeRateConfig(context.ratesSnapshot), discountRate, deliveryRate, additionalServiceItems, ...(context.membershipPricing ? {membershipPricing: context.membershipPricing as MembershipFreightPricing} : {}), ...(typeof context.deliveryLocationName === "string" ? { deliveryLocationName: context.deliveryLocationName } : {}) };
 }
 export interface VerifiedSeaSettlement {
   finalTotal: number;
@@ -148,7 +151,7 @@ export function assertSeaSettlementReady(shipment: Pick<Shipment, "breakdownJson
   const data = record(shipment.breakdownJson);
   if (!isV398SeaExpressSnapshot(data)) return null;
   const invalid = (): never => { throw new TRPCError({ code: "PRECONDITION_FAILED", message: SEA_PACKING_REQUIRED_NOTICE }); };
-  if (data.measurementStatus !== "measured" || data.requiresFinalPackingMeasurement !== false || data.packingUnit !== "final_packed_unit" || typeof data.finalTotal !== "number" || !Number.isFinite(data.finalTotal) || data.finalTotal < 0 || shipment.totalCost !== data.finalTotal && !savedPointsSnapshot(shipment)) return invalid();
+  if (data.measurementStatus !== "measured" || data.requiresFinalPackingMeasurement !== false || data.packingUnit !== "final_packed_unit" || typeof data.finalTotal !== "number" || !Number.isFinite(data.finalTotal) || data.finalTotal < 0 || shipment.totalCost !== data.finalTotal && !savedPointsSnapshot(shipment) && !seaFundingSnapshot(shipment as Shipment)) return invalid();
   const verification = z.object({ source: z.literal("warehouse_admin"), actorUserId: z.number().int().positive(), warehouseId: z.number().int().positive(), measuredAt: z.string().datetime(), note: z.string().trim().min(1).max(500), confirmedRevision: z.number().int().min(2) }).safeParse(data.packingVerification);
   const warehouse = record(data.warehouseSnapshot);
   if (!verification.success || verification.data.warehouseId !== shipment.warehouseId || warehouse.id !== shipment.warehouseId || !Number.isSafeInteger(shipment.revision) || verification.data.confirmedRevision > Number(shipment.revision)) return invalid();
@@ -229,7 +232,9 @@ export function calculateConfirmedSeaSettlement(context: SeaSettlementContext, p
   const protectionSnapshot = protectedItems[0]?.transportProtection ? buildTransportProtectionSnapshot(protectedItems[0].transportProtection, protectedItems[0].name, totalFreight) : null;
   const additionalServicesCost = context.additionalServiceItems.filter(service => !service.transportProtection).reduce((sum, service) => sum + service.price, 0) + (protectionSnapshot?.feeMoneyCents ?? 0) / 100;
   const rawTotal = totalFreight + minChargeDiff + totalDeliveryFee + remoteFee;
-  const discountedShipping = Math.round(rawTotal * context.discountRate);
+  const legacyDiscountedShipping = Math.round(rawTotal * context.discountRate);
+  const membershipQuote=context.membershipPricing?.benefit ? applyMembershipFreightPricing({eligibleMainCents:membershipPricingCents(totalFreight),legacyDiscountedShippingCents:membershipPricingCents(legacyDiscountedShipping),ordinaryDiscountRate:context.discountRate,pricing:context.membershipPricing}) : null;
+  const discountedShipping=membershipQuote ? membershipQuote.payableShippingCents/100 : legacyDiscountedShipping;
   const savedAmount = rawTotal - discountedShipping;
   const totalCost = discountedShipping + additionalServicesCost;
   if (![totalFreight, totalDeliveryFee, totalCbmRaw, remoteFee, additionalServicesCost, totalCost].every(Number.isFinite)) throw new TRPCError({ code: "BAD_REQUEST", message: "海快金額或體積超出可計算範圍，請重新核對。" });
@@ -240,17 +245,21 @@ export function calculateConfirmedSeaSettlement(context: SeaSettlementContext, p
   for (const service of context.additionalServiceItems) if (!service.transportProtection && service.price > 0) surcharges.push({ name: `附加服務：${service.name}`, amount: service.price, reason: "附加服務費用" });
   if (protectionSnapshot && protectionSnapshot.feeMoneyCents > 0) surcharges.push({ name: protectionFeeLabel(protectionSnapshot), amount: protectionSnapshot.feeMoneyCents / 100, reason: "純基本運費比例；不含低消、派送及偏遠費", transportProtectionServiceId: protectionSnapshot.config.serviceItemId } as typeof surcharges[number]);
   if (savedAmount > 0) surcharges.push({ name: "會員等級優惠", amount: -savedAmount, reason: `等級折扣 ${Math.round((1 - context.discountRate) * 100)}% off` });
+  const originalSplit=makeShipmentRewardSplit({mainBeforeDiscount:totalFreight+minChargeDiff,excludedBeforeDiscount:totalDeliveryFee+remoteFee,additionalServicesCost,discountRate:context.discountRate,totalCost:legacyDiscountedShipping+additionalServicesCost});
   return {
     totalCost, totalCbm: Number(totalCbmRaw.toFixed(2)), totalActualWeight: Number(packages.reduce((sum, unit) => sum + unit.weight, 0).toFixed(2)),
     totalVolumetricCai: packages.reduce((sum, unit) => sum + unit.volumeCai, 0),
     longestSide: Math.max(...packages.flatMap(unit => [unit.length, unit.width, unit.height])), oversizedTier: "none", additionalServicesCost,
     mode: "sea_express" as const, measurementStatus: "measured" as const, requiresFinalPackingMeasurement: false,
     breakdown: {
+      ...(context.membershipPricing?.integerCheckoutRule?{integerCheckoutRule:context.membershipPricing.integerCheckoutRule}:{}),
       reportTitle: "海快費用明細", mode: "sea_express", settlementVersion: 398, measurementStatus: "measured", requiresFinalPackingMeasurement: false,
       packingUnit: "final_packed_unit", chargeableFormula: "max(最終外箱長×寬×高÷動態材積重除數,含包材整包總實重)×現有每公斤單價",
       deliveryFeeBasis: "packed_unit_actual_weight", seaSettlementContext: context,
       packages, subtotal: totalFreight, minChargeDiff, minimumCharge, totalDeliveryFee, totalVolumeCbm: totalCbmRaw, remoteFee,
-      agentRewardFinancialSplit: makeShipmentRewardSplit({ mainBeforeDiscount: totalFreight + minChargeDiff, excludedBeforeDiscount: totalDeliveryFee + remoteFee, additionalServicesCost, discountRate: context.discountRate, totalCost }),
+      checkoutBenefitBasis: makeCheckoutBenefitBasis({mainKnown:true,mainBeforeDiscount:totalFreight,excludedBeforeDiscount:minChargeDiff+totalDeliveryFee+remoteFee,ordinaryDiscountRate:context.discountRate,legacyDiscountedShipping,additionalServicesCost,totalCost,membershipQuote}),
+      agentRewardFinancialSplit: membershipQuote && originalSplit ? {...originalSplit,mainShippingMoneyCents:originalSplit.mainShippingMoneyCents-membershipQuote.additionalDiscountCents,totalMoneyCents:membershipPricingCents(totalCost)} : originalSplit,
+      ...(membershipQuote ? {businessMembershipPricing:membershipQuote} : {}),
       ...(protectionSnapshot ? {transportProtectionService:protectionSnapshot} : {}),
       surcharges, levelInfo: { discountRate: context.discountRate, savedAmount }, finalTotal: totalCost,
       transferBoardWarning: packages.some(unit => unit.transferBoardWarning), transferBoardFee: null,

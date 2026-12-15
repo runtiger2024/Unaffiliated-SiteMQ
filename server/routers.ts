@@ -38,8 +38,14 @@ import { transportProtectionServiceRouter } from "./routers/transportProtectionS
 import { transportProtectionDraftRouter } from "./routers/transportProtectionDraft";
 import { cashWalletRouter } from "./routers/cashWallet";
 import { installCashWalletIntegration } from "./services/cashWalletComposition";
+import { businessMembershipRouter } from "./routers/businessMembership";
+import { proofTrackingRouter } from "./routers/proofTracking";
+import { piggyCoinsRouter } from "./routers/piggyCoins";
+import { installMallDeductionFunding } from "./services/mallDeductionPolicy";
+import { mallZeroFulfillmentRouter } from "./routers/mallZeroFulfillment";
 
-export function createApplicationRouter(runtime=completeStageRuntime) { installCashWalletIntegration(); return router({
+export function createApplicationRouter(runtime=completeStageRuntime) { installCashWalletIntegration(); installMallDeductionFunding(); return router({
+  mallZeroFulfillment: mallZeroFulfillmentRouter,
   ...runtime.routers,
   paymentRefundCompletion:paymentRefundCompletionRouter,
   warehouseCompletion:warehouseCompletionRouter,
@@ -53,6 +59,9 @@ export function createApplicationRouter(runtime=completeStageRuntime) { installC
   auth: authRouter,
   packages: packagesRouter,
   shipments: shipmentsRouter,
+  businessMembership: businessMembershipRouter,
+  proofTracking: proofTrackingRouter,
+  piggyCoins: piggyCoinsRouter,
   cashWallet: cashWalletRouter,
   wallet: walletRouter,
   recipients: recipientsRouter,

@@ -22,7 +22,7 @@ import { sendLinePush, writePushLog, getSiteUrl } from "../linePush";
 import { createPaymentOrder } from "../services/ecpay";
 import { createNewebpayOrder } from "../services/newebpay";
 import { logger } from "../utils/logger";
-import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig } from "../services/pricing";
+import { DEFAULT_RATE_CONFIG, calculateSeaOrderSurcharges, normalizeRateConfig, readMembershipFreightPricing, applyMembershipFreightPricing, membershipPricingCents, makeCheckoutBenefitBasis, type MembershipFreightPricing } from "../services/pricing";
 import { getClientPaymentFeatureFlags } from "../services/clientFeatureFlags";
 import { CompanyInvoiceValidationError, normalizeCompanyInvoiceDetails } from "../services/companyInvoice";
 import { buildShipmentBoxManifest } from "../services/shipmentNumber";
@@ -108,11 +108,12 @@ export function calculateShipmentCost(
   discountRate: number,
   deliveryLocationName?: string,
   additionalServiceItems?: ShipmentAdditionalService[],
+  membershipPricing?: MembershipFreightPricing,
 ) {
   const normalizedRates = normalizeRateConfig(rates || DEFAULT_RATES);
   if (billingSelectionState(pkgs, normalizedRates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
   const seaContext = createSeaSettlementContext(pkgs, normalizedRates, deliveryRate, discountRate, deliveryLocationName, additionalServiceItems);
-  if (seaContext) return pendingSeaSettlement(seaContext);
+  if (seaContext) { if(membershipPricing) seaContext.membershipPricing=membershipPricing; return pendingSeaSettlement(seaContext); }
   const CONSTANTS = normalizedRates.constants;
   let totalRawBaseCost = 0;
   let basicFreightKnown = true;
@@ -257,22 +258,33 @@ export function calculateShipmentCost(
   // Raw total before discount (exclude additional services from discount)
   const rawTotal = finalBaseCost + remoteFee + totalOverweightSurcharge + totalOversizedSurcharge;
   // Apply member level discount (only on shipping cost, not additional services)
-  const discountedShipping = Math.round(rawTotal * discountRate);
+  const legacyDiscountedShipping = Math.round(rawTotal * discountRate);
+  const membershipQuote = basicFreightKnown && membershipPricing?.benefit ? applyMembershipFreightPricing({eligibleMainCents:membershipPricingCents(totalRawBaseCost),legacyDiscountedShippingCents:membershipPricingCents(legacyDiscountedShipping),ordinaryDiscountRate:discountRate,pricing:membershipPricing}) : null;
+  const discountedShipping = membershipQuote ? membershipQuote.payableShippingCents / 100 : legacyDiscountedShipping;
   const savedAmount = rawTotal - discountedShipping;
   const totalCost = discountedShipping + additionalServicesCost;
 
-  breakdown.levelInfo = { discountRate, savedAmount };
+  breakdown.levelInfo = { discountRate, savedAmount: rawTotal - legacyDiscountedShipping };
+  if(membershipQuote)breakdown.businessMembershipPricing=membershipQuote;
+  if(membershipPricing?.integerCheckoutRule)breakdown.integerCheckoutRule=membershipPricing.integerCheckoutRule;
   if (savedAmount > 0) {
     breakdown.surcharges.push({
-      name: "會員等級優惠",
+      name: membershipQuote?.additionalDiscountCents ? "會員較優主運費優惠" : "會員等級優惠",
       amount: -savedAmount,
       reason: `等級折扣 ${Math.round((1 - discountRate) * 100)}% off`,
     });
   }
   if (protectionSnapshot) breakdown.transportProtectionService = protectionSnapshot;
   breakdown.finalTotal = totalCost;
+  breakdown.checkoutBenefitBasis = makeCheckoutBenefitBasis({
+    mainKnown: basicFreightKnown, mainBeforeDiscount: totalRawBaseCost,
+    excludedBeforeDiscount: breakdown.minChargeDiff + remoteFee + totalOverweightSurcharge + totalOversizedSurcharge,
+    ordinaryDiscountRate: discountRate, legacyDiscountedShipping,
+    additionalServicesCost, totalCost, membershipQuote,
+  });
   // Exact source decomposition only; ambiguous aggregate rounding is null, not guessed.
-  breakdown.agentRewardFinancialSplit = makeShipmentRewardSplit({mainBeforeDiscount:finalBaseCost,excludedBeforeDiscount:remoteFee+totalOverweightSurcharge+totalOversizedSurcharge,discountRate,totalCost,additionalServicesCost});
+  const originalSplit = makeShipmentRewardSplit({mainBeforeDiscount:finalBaseCost,excludedBeforeDiscount:remoteFee+totalOverweightSurcharge+totalOversizedSurcharge,discountRate,totalCost:legacyDiscountedShipping+additionalServicesCost,additionalServicesCost});
+  breakdown.agentRewardFinancialSplit = membershipQuote && originalSplit ? {...originalSplit,mainShippingMoneyCents:originalSplit.mainShippingMoneyCents-membershipQuote.additionalDiscountCents,totalMoneyCents:membershipPricingCents(totalCost)} : originalSplit;
 
   return {
     totalCost,
@@ -446,7 +458,8 @@ export const shipmentsRouter = router({
 
       const inspectionSnapshot = await originalInspectionSnapshot(await database(), input.inspectionSelection, validPkgs.map(p => p.id), ctx.user.id);
       additionalServiceItems = appendOriginalInspectionService(additionalServiceItems, inspectionSnapshot);
-      const result = calculateShipmentCost(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
+      const membershipPricing = await readMembershipFreightPricing(await database(),{ownerId:ctx.user.id,at:new Date(),ordinaryDiscountRate:discountRate});
+      const result = calculateShipmentCost(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems, membershipPricing);
 
       // 讀取線上支付手續費設定
       const featureConfigSettingPreview = await getSettingByKey("feature_config");
@@ -569,8 +582,10 @@ export const shipmentsRouter = router({
 
       const inspectionSnapshot = await originalInspectionSnapshot(await database(), inspectionSelection, validPkgs.map(p => p.id), userId);
       additionalServiceItems = appendOriginalInspectionService(additionalServiceItems, inspectionSnapshot);
+      const membershipPricingAt = new Date();
+      const membershipPricing = await readMembershipFreightPricing(await database(),{ownerId:userId,at:membershipPricingAt,ordinaryDiscountRate:discountRate});
       const calcResult = calculateShipmentCost(
-        validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems,
+        validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems, membershipPricing,
       );
 
       shipmentData.additionalServices = cleanShipmentAdditionalServices(input.additionalServices, additionalServiceItems.filter(service => /^[1-9]\d*$/.test(service.id)),
@@ -581,6 +596,7 @@ export const shipmentsRouter = router({
       if (calcResult.totalCost === null) {
         if (paymentMethod !== "TRANSFER" || usePoints > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${SEA_PACKING_REQUIRED_NOTICE} 請選擇銀行轉帳建立待核對單，核對前不可使用錢包、積分或線上付款。` });
         const seaContext = createSeaSettlementContext(validPkgs, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems.filter(s => s.id !== "warehouse-inspection"));
+        if(seaContext)seaContext.membershipPricing=membershipPricing;
         if (!seaContext) throw new TRPCError({ code: "CONFLICT", message: "海快分類已變動，請重新選擇。" });
         const reservation = await reserveNextShipmentNumber();
         const draftResult = await withTransaction(async (_tx: WarehouseDb) => {
@@ -589,6 +605,8 @@ export const shipmentsRouter = router({
           await resolveV402CentralDelivery({ ...input, expectedRemoteRevision: remoteDelivery.configRevision }, _tx);
           const lockedPackages = await lockShipmentWarehousePackages(_tx, packageIds, userId, warehouseId, requestedWarehouseId);
           assertPackagesHaveCustomsEvidence(lockedPackages);
+          const lockedMembershipPricing=await readMembershipFreightPricing(_tx,{ownerId:userId,at:membershipPricingAt,ordinaryDiscountRate:discountRate});
+          if(JSON.stringify(lockedMembershipPricing)!==JSON.stringify(membershipPricing))throw new TRPCError({code:"CONFLICT",message:"商業會員資格已變動，請重新預覽"});
           assertSeaSourcesUnchanged(seaContext, lockedPackages);
           await assertLockedProtectionSelection(_tx, additionalServiceItems);
         await assertLockedAdditionalServiceSnapshots(_tx, additionalServiceItems);
@@ -672,10 +690,10 @@ export const shipmentsRouter = router({
         if (inspectionSnapshot && lockedInspection && (inspectionSnapshot.configRevision !== lockedInspection.configRevision || inspectionSnapshot.totalMoneyCents !== lockedInspection.totalMoneyCents)) throw new TRPCError({code:"CONFLICT",message:"開箱價格已更新，請重新預覽"});
         await assertLockedProtectionSelection(_tx, additionalServiceItems);
         await assertLockedAdditionalServiceSnapshots(_tx, additionalServiceItems);
-        if (additionalServiceItems.some(service => service.transportProtection)) {
-          const lockedCalc = calculateShipmentCost(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems);
-          if (lockedCalc.totalCost !== calcResult.totalCost || JSON.stringify((lockedCalc.breakdown as any).transportProtectionService) !== JSON.stringify(calcResult.breakdown.transportProtectionService)) throw new TRPCError({code:"CONFLICT",message:"基本運費或保障費已更新，請重新預覽"});
-        }
+        const lockedMembershipPricing=await readMembershipFreightPricing(_tx,{ownerId:userId,at:membershipPricingAt,ordinaryDiscountRate:discountRate});
+        if(JSON.stringify(lockedMembershipPricing)!==JSON.stringify(membershipPricing))throw new TRPCError({code:"CONFLICT",message:"商業會員資格已變動，請重新預覽"});
+        const lockedCalc = calculateShipmentCost(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems, lockedMembershipPricing);
+        if (lockedCalc.totalCost !== calcResult.totalCost || JSON.stringify((lockedCalc.breakdown as any).checkoutBenefitBasis) !== JSON.stringify(calcResult.breakdown.checkoutBenefitBasis) || JSON.stringify((lockedCalc.breakdown as any).transportProtectionService) !== JSON.stringify(calcResult.breakdown.transportProtectionService)) throw new TRPCError({code:"CONFLICT",message:"基本運費或保障費已更新，請重新預覽"});
         // Recheck the locked source rows before any debit/insert; a preflight quote is not authority.
         if (billingSelectionState(lockedPackages, rates) === "unavailable") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "計費分類尚未確認，請重新讀取包裹與分類資料後再試。" });
         if (createSeaSettlementContext(lockedPackages, rates, remoteDelivery.deliveryLocationRate, discountRate, remoteDelivery.deliveryLocationName, additionalServiceItems)) throw new TRPCError({ code: "CONFLICT", message: "計費資料已更新，請重新預覽後再建立集運。" });
@@ -744,6 +762,9 @@ export const shipmentsRouter = router({
           disclaimerAgreedAt: disclaimerAgreed ? new Date() : null,
         }).returning({ id: shipmentTable.id });
         const newId: number = createdShipment.id;
+        // New server-priced commitment and 3% reserve commit before any public result/provider.
+        const [dailyPriced] = await _tx.select().from(shipmentTable).where(eq(shipmentTable.id, newId));
+        await (await import("../services/piggyCoinsDailyBudget")).reserveDailyShipmentQuoteTx(_tx, dailyPriced);
         await _tx.insert(shipmentBoxTable).values(shipmentBoxManifest.map((box) => ({ ...box, shipmentId: newId })));
         await _tx.insert(shipmentEventTable).values({
           shipmentId: newId,

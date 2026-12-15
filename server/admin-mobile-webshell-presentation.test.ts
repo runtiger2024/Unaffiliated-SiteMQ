@@ -9,11 +9,12 @@ describe('management-only customer support suppression',()=>{
     expect(isAdminPresentation('/forgot-password','Mozilla/5.0 RunPiggyAdminWebShell/0.2.0')).toBe(true);
     expect(isAdminPresentation('/dashboard','Mozilla/5.0 RunPiggyClient/0.2.1')).toBe(false);
   });
-  it('uses the tested predicate after every React hook, without changing customer URL',()=>{
+  it('V2 mounts support on management and customer routes after every hook',()=>{
     const source=read('components/LineFloatingButton.tsx');
-    expect(source).toContain('isAdminPresentation(location');
-    expect(source).toContain('if (!pos || isManagement) return null');
-    expect(source.indexOf('if (!pos || isManagement)')).toBeGreaterThan(source.lastIndexOf('useCallback('));
+    expect(source).not.toContain('isAdminPresentation(');
+    expect(source).not.toContain('isManagement');
+    expect(source).toContain('if (!pos) return null');
+    expect(source.indexOf('if (!pos)')).toBeGreaterThan(source.lastIndexOf('useCallback('));
     expect(source).toContain('https://lin.ee/Z7Tv87f');
   });
   it('shows warehouse account login while preserving server-owned auth and no retry',()=>{

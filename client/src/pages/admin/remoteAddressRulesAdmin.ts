@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import {
   validateRemoteDeliveryAddressRule,
   validateRemoteDeliveryConfig,
@@ -139,5 +140,5 @@ export function assertAddressRuleSaveSupported(
 }
 
 export function formatAdminRemotePrice(fee: number): string {
-  return `NT$${fee.toLocaleString("zh-TW")}／方起`;
+  return `NT$${formatMoney(fee)}／方起`;
 }

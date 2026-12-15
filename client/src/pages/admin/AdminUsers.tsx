@@ -11,7 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Users, Loader2, Search, Edit, ShieldCheck, Crown, TrendingUp, UserCog, Wallet, Trash2, KeyRound, AlertTriangle, Download, RefreshCw, GitMerge } from "lucide-react";
-import { useState, useMemo } from "react";
+import { useState } from "react";
+import { RoleAssignmentPanel } from "./RoleAssignmentPanel";
 import { toast } from "sonner";
 import { PaginationBar } from "@/components/StatusBadge";
 import { formatDate, formatDateShort, formatCurrency } from "@/lib/format";
@@ -454,7 +455,7 @@ function AdminUsersContent() {
             {/* Admin Roles Tab */}
             <TabsContent value="roles" className="space-y-4">
               <p className="text-xs text-muted-foreground">倉庫職務可指派給一般會員身份；僅勾選工作所需模組及倉庫範圍。</p>
-              {editItem && <UserRoleAssignment userId={editItem.id} />}
+              {editItem && <RoleAssignmentPanel userId={editItem.id} />}
             </TabsContent>
           </Tabs>
         </DialogContent>
@@ -682,101 +683,6 @@ function AdminUsersContent() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-// ─── User Role Assignment Component ───
-function UserRoleAssignment({ userId }: { userId: number }) {
-  const utils = trpc.useUtils();
-  const { data: allRoles } = trpc.adminRoles.list.useQuery();
-  const { data: userRoles, isLoading } = trpc.adminRoles.getUserRoles.useQuery({ userId });
-  const { data: userPerms } = trpc.adminRoles.getUserPermissions.useQuery({ userId });
-
-  const assignMutation = trpc.adminRoles.assign.useMutation({
-    onSuccess: () => {
-      toast.success("角色已指派");
-      utils.adminRoles.getUserRoles.invalidate({ userId });
-      utils.adminRoles.getUserPermissions.invalidate({ userId });
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const removeMutation = trpc.adminRoles.remove.useMutation({
-    onSuccess: () => {
-      toast.success("角色已移除");
-      utils.adminRoles.getUserRoles.invalidate({ userId });
-      utils.adminRoles.getUserPermissions.invalidate({ userId });
-    },
-    onError: (e) => toast.error(e.message),
-  });
-
-  const userRoleIds = useMemo(() => (userRoles || []).map((r: any) => r.id), [userRoles]);
-
-  const toggleRole = (roleId: number) => {
-    if (userRoleIds.includes(roleId)) {
-      removeMutation.mutate({ userId, roleId });
-    } else {
-      assignMutation.mutate({ userId, roleId });
-    }
-  };
-
-  if (isLoading) return <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>;
-
-  return (
-    <div className="space-y-4">
-      <div>
-        <h4 className="font-medium mb-2">指派管理角色</h4>
-        <p className="text-xs text-muted-foreground mb-3">勾選要指派給此管理員的角色，角色決定可存取的功能模組</p>
-      </div>
-
-      {!allRoles || allRoles.length === 0 ? (
-        <p className="text-sm text-muted-foreground">尚未建立任何角色。請先至「角色權限」頁面建立角色。</p>
-      ) : (
-        <div className="space-y-2">
-          {allRoles.filter((r: any) => r.isActive).map((role: any) => (
-            <label
-              key={role.id}
-              className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                userRoleIds.includes(role.id) ? "border-primary bg-primary/5" : "hover:bg-muted/50"
-              }`}
-            >
-              <Checkbox
-                checked={userRoleIds.includes(role.id)}
-                onCheckedChange={() => toggleRole(role.id)}
-                disabled={assignMutation.isPending || removeMutation.isPending}
-              />
-              <div className="flex-1 min-w-0">
-                <div className="font-medium text-sm">{role.name}</div>
-                {role.description && <p className="text-xs text-muted-foreground">{role.description}</p>}
-                <div className="flex flex-wrap gap-1 mt-1">
-                  {(role.permissions || []).slice(0, 5).map((p: string) => (
-                    <span key={p} className="text-[10px] bg-muted px-1.5 py-0.5 rounded">{p}</span>
-                  ))}
-                  {(role.permissions?.length || 0) > 5 && (
-                    <span className="text-[10px] text-muted-foreground">+{role.permissions.length - 5}</span>
-                  )}
-                </div>
-              </div>
-            </label>
-          ))}
-        </div>
-      )}
-
-      {userPerms && userPerms.length > 0 && (
-        <div className="border-t pt-3">
-          <h4 className="text-sm font-medium mb-2">有效權限</h4>
-          <div className="flex flex-wrap gap-1.5">
-            {userPerms.includes("super_admin") ? (
-              <Badge variant="destructive">超級管理員（全部權限）</Badge>
-            ) : (
-              userPerms.map((p: string) => (
-                <Badge key={p} variant="secondary" className="text-xs">{p}</Badge>
-              ))
-            )}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -312,10 +312,11 @@ export function buildCustomerShipmentTimeline(
 }
 
 // All legacy shipment writers converge here; updatedAt is never a version.
+import { shipmentIntegerCheckoutRule, readIntegerCheckoutRule, assertNewCheckoutCoins, assertNewCheckoutWholeCents } from "./integerCheckoutPricing";
 import { reliableInstant } from "../../shared/shipmentFreshness";
 import { TRPCError } from "@trpc/server";
 import { savedPointsSnapshot, pointsStable } from "./shipmentPointsMath";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import {
   payments,
   shipments,
@@ -336,7 +337,66 @@ import {
   readShipmentCashFundingTx,
   assertFullCashPaidEvidence,
 } from "./cashWalletFunding";
-import { cashShipmentFingerprint } from "./cashWalletMath";
+import { cashShipmentFingerprint, cashObject, decimalToCashCents } from "./cashWalletMath";
+const checkoutSlots = ["piggyCoinRedemption", "piggyCoinItemRedemption"] as const;
+const checkoutConflict = (): never => { throw new TRPCError({ code: "CONFLICT", message: "COIN_FINANCIAL_SNAPSHOT_IMMUTABLE" }); };
+const hasCheckoutSlot = (row: Shipment) => checkoutSlots.some(key => Object.prototype.hasOwnProperty.call(cashObject(row.breakdownJson), key));
+/** Validate frozen arithmetic/identity only. No current membership/rate lookup. */
+function checkoutSnapshotAmounts(row: Shipment) {
+  const breakdown = cashObject(row.breakdownJson);
+  const read = (slot: typeof checkoutSlots[number], unit: string) => {
+    if (!Object.prototype.hasOwnProperty.call(breakdown, slot)) return null;
+    const value = cashObject(breakdown[slot]), r = cashObject(value.result);
+    if (value.version !== 1 || value.userId !== row.userId || typeof value.requestHash !== "string" || !/^[a-f0-9]{64}$/.test(value.requestHash) || r.unit !== unit || r.shipmentId !== row.id || !Number.isSafeInteger(r.revision) || Number(r.revision) < 2 || Number(r.revision) > row.revision || !Number.isSafeInteger(r.paymentId) || Number(r.paymentId) < 1 || typeof r.operationKey !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(r.operationKey) || r.replayed !== false || ![r.grossCents, r.netCents].every(v => typeof v === "string" && /^(0|[1-9]\d*)$/.test(v))) return checkoutConflict();
+    return r;
+  };
+  const coin = read("piggyCoinRedemption", "COIN_V1"), item = read("piggyCoinItemRedemption", "TWD_CENTS");
+  if (!coin && !item) return { coin, item };
+  let itemDiscount = 0n, coinDiscount = 0n;
+  if (item) {
+    if (![item.inventoryId, item.useId].every(v => typeof v === "string" && /^[a-f0-9-]{36}$/.test(v)) || ![item.eligibleMainCents, item.existingMainDiscountCents, item.totalDiscountCents, item.incrementalDiscountCents].every(v => typeof v === "number" && Number.isSafeInteger(v) && v >= 0) || Number(item.incrementalDiscountCents) <= 0 || Number(item.totalDiscountCents) > Number(item.eligibleMainCents) || Number(item.totalDiscountCents) - Number(item.existingMainDiscountCents) !== item.incrementalDiscountCents) return checkoutConflict();
+    itemDiscount = BigInt(Number(item.incrementalDiscountCents));
+    if (BigInt(String(item.grossCents)) - itemDiscount !== BigInt(String(item.netCents))) return checkoutConflict();
+    const basis = cashObject(breakdown.checkoutBenefitBasis), membership = cashObject(breakdown.businessMembershipPricing);
+    const trusted = basis.version === 1 && basis.unit === "TWD_CENTS" && basis.origin === "ORIGINAL_SERVER_PRICING";
+    if ((trusted ? basis.eligibleMainCents : membership.eligibleMainCents) !== item.eligibleMainCents || (trusted ? basis.existingMainDiscountCents : membership.effectiveMainDiscountCents) !== item.existingMainDiscountCents || (!trusted && (membership.version !== 1 || membership.unit !== "TWD_CENTS")) || (trusted && String(basis.totalCents) !== item.grossCents)) return checkoutConflict();
+  }
+  if (coin) {
+    if (!Number.isSafeInteger(coin.coins) || Number(coin.coins) <= 0 || typeof coin.discountCents !== "string" || !/^[1-9]\d*$/.test(coin.discountCents) || ![coin.debitLedgerId, coin.receiptId].every(v => typeof v === "string" && /^[a-f0-9-]{36}$/.test(v))) return checkoutConflict();
+    const rule=readIntegerCheckoutRule(coin.integerCheckoutRule);if(rule){if(pointsStable(rule)!==pointsStable(shipmentIntegerCheckoutRule(breakdown)))return checkoutConflict();assertNewCheckoutCoins(Number(coin.coins),rule);assertNewCheckoutWholeCents(BigInt(String(coin.grossCents)),rule);assertNewCheckoutWholeCents(BigInt(String(coin.netCents)),rule);}
+    coinDiscount = BigInt(Number(coin.coins)) * 10n;
+    if (coinDiscount !== BigInt(coin.discountCents) || BigInt(String(coin.grossCents)) - coinDiscount !== BigInt(String(coin.netCents)) || (item && (coin.grossCents !== item.netCents || coin.paymentId !== item.paymentId || Number(coin.revision) <= Number(item.revision)))) return checkoutConflict();
+  }
+  const gross = BigInt(String(item?.grossCents ?? coin!.grossCents)), net = BigInt(String(coin?.netCents ?? item!.netCents));
+  if (net < 0n || net===0n&&!(gross>0n&&((!!item&&!coin&&itemDiscount===gross)||(!!coin&&!item&&coinDiscount===gross&&!!shipmentIntegerCheckoutRule(breakdown)&&!!readIntegerCheckoutRule(coin.integerCheckoutRule)))) || decimalToCashCents(breakdown.finalTotal) !== gross || decimalToCashCents(row.totalCost) !== net || decimalToCashCents(row.pointsUsed ?? "0") !== 0n || decimalToCashCents(row.pointsDiscount ?? "0") !== itemDiscount + coinDiscount) return checkoutConflict();
+  return { coin, item };
+}
+/** The only exception is adding a NEW cashier snapshot with same-TX ledger/use
+ * proof. A source string/status patch by itself is never financial authority. */
+async function verifyCheckoutAdditionTx(tx: ShipmentTx, before: Shipment, data: Partial<InsertShipment>, options: ShipmentWriteOptions): Promise<boolean> {
+  if (data.breakdownJson === undefined) return false;
+  const original = cashObject(before.breakdownJson), next = cashObject(data.breakdownJson);
+  const added = checkoutSlots.filter(key => !Object.prototype.hasOwnProperty.call(original, key) && Object.prototype.hasOwnProperty.call(next, key));
+  if (!added.length) return false;
+  if (added.length !== 1 || original.piggyCoinRedemption !== undefined || (added[0] === "piggyCoinItemRedemption" && original.piggyCoinItemRedemption !== undefined) || before.status !== "PENDING_PAYMENT" || (data.status !== undefined && data.status !== before.status) || options.actorUserId !== before.userId || options.expectedRevision !== before.revision || options.expectedStatus !== before.status || options.source !== (added[0] === "piggyCoinRedemption" ? "shipment_coin_save" : "shipment_coin_item_save")) return checkoutConflict();
+  const stripped = { ...next }; delete stripped[added[0]];
+  if (pointsStable(stripped) !== pointsStable(original) || original.pointsRedemption !== undefined || original.agentRewardSpend !== undefined) return checkoutConflict();
+  if (hasCheckoutSlot(before)) checkoutSnapshotAmounts(before);
+  const after = { ...before, ...data, revision: before.revision + 1 } as Shipment;
+  const { coin, item } = checkoutSnapshotAmounts(after), r = added[0] === "piggyCoinRedemption" ? coin! : item!;
+  if (r.revision !== after.revision || decimalToCashCents(before.totalCost).toString() !== r.grossCents || cashShipmentFingerprint({ ...after, totalCost: before.totalCost, pointsDiscount: before.pointsDiscount, breakdownJson: before.breakdownJson }) !== cashShipmentFingerprint(before)) return checkoutConflict();
+  const [payment] = await tx.select().from(payments).where(eq(payments.id, Number(r.paymentId))).for("update");
+  if (!payment || payment.userId !== before.userId || payment.relatedType !== "shipment" || payment.relatedId !== before.id || payment.status !== "pending" || payment.paymentMethod !== "transfer" || payment.merchantTradeNo !== `TRANSFER-${before.shipmentNo}` || decimalToCashCents(payment.amount).toString() !== r.grossCents) return checkoutConflict();
+  if (added[0] === "piggyCoinRedemption") {
+    const ledger = (await tx.execute(sql`SELECT l.*, r.actor_id, r.request_id, r.operation, r.result AS receipt_result FROM piggy_coin_ledger l JOIN piggy_coin_receipts r ON r.id=l.receipt_id WHERE l.id=${String(r.debitLedgerId)}::uuid`)).rows[0];
+    const receipt = cashObject(ledger?.receipt_result), metadata = cashObject(ledger?.metadata);
+    if (!ledger || Number(ledger.user_id) !== before.userId || Number(ledger.delta_coins) !== -Number(r.coins) || ledger.unit !== "COIN_V1" || ledger.kind !== "CHECKOUT" || ledger.business_key !== `fund:shipment:${before.id}` || ledger.receipt_id !== r.receiptId || ledger.reverses_id || metadata.orderKind !== "shipment" || metadata.orderId !== before.id || Number(ledger.actor_id) !== before.userId || ledger.request_id !== r.operationKey || ledger.operation !== "funding.debit" || receipt.state !== "CONFIRMED" || receipt.ledgerId !== r.debitLedgerId || receipt.receiptId !== r.receiptId || receipt.coins !== r.coins) return checkoutConflict();
+  } else {
+    const use = (await tx.execute(sql`SELECT u.*, i.status AS inventory_status, i.user_id AS inventory_owner, i.used_order_kind, i.used_order_id FROM piggy_coin_item_uses u JOIN piggy_coin_inventory i ON i.id=u.inventory_id WHERE u.id=${String(r.useId)}::uuid`)).rows[0];
+    if (!use || use.inventory_id !== r.inventoryId || Number(use.user_id) !== before.userId || use.order_kind !== "shipment" || Number(use.order_id) !== before.id || use.state !== "CONSUMED" || Number(use.benefit_money_cents) !== r.totalDiscountCents || use.business_key !== `shipping:item:${before.id}` || use.inventory_status !== "USED" || Number(use.inventory_owner) !== before.userId || use.used_order_kind !== "shipment" || Number(use.used_order_id) !== before.id) return checkoutConflict();
+  }
+  return true;
+}
 export interface ShipmentWriteOptions {
   expectedRevision?: number;
   expectedStatus?: string;
@@ -345,13 +405,25 @@ export interface ShipmentWriteOptions {
   reason?: string | null;
   publicReasonCode?: ShipmentPublicReasonCode;
   cashPaidOperationId?: string;
+  couponPaidOperationKey?: string;
+  coinPaidOperationKey?: string;
 }
 export function assertShipmentPatchAllowed(
   before: Shipment,
   data: Partial<InsertShipment>,
   options: ShipmentWriteOptions = {},
-  verifiedFullCash = false
+  verifiedFullCash = false,
+  verifiedCheckoutAddition = false,
+  verifiedZeroCoupon = false
 ): void {
+  if (hasCheckoutSlot(before)) {
+    checkoutSnapshotAmounts(before);
+    if (!verifiedCheckoutAddition && cashShipmentFingerprint({ ...before, ...data } as Shipment) !== cashShipmentFingerprint(before)) checkoutConflict();
+  }
+  if (!verifiedCheckoutAddition && data.breakdownJson !== undefined) {
+    const old = cashObject(before.breakdownJson), next = cashObject(data.breakdownJson);
+    if (checkoutSlots.some(key => pointsStable(old[key]) !== pointsStable(next[key]) || Object.prototype.hasOwnProperty.call(old, key) !== Object.prototype.hasOwnProperty.call(next, key))) checkoutConflict();
+  }
   const points = savedPointsSnapshot(before);
   if (
     points &&
@@ -420,7 +492,7 @@ export function assertShipmentPatchAllowed(
     typeof data.paymentProof === "string" &&
     /^(MANUAL:|ECPAY:|NEWEBPAY:|SINOPAC:)/.test(data.paymentProof);
   const cashPaymentFlow =
-    verifiedFullCash &&
+    (verifiedFullCash || verifiedZeroCoupon) &&
     before.status === "PENDING_PAYMENT" &&
     data.status === "PENDING" &&
     data.paymentProof === undefined;
@@ -448,6 +520,8 @@ export async function updateShipmentLocked(
     .for("update");
   if (!before)
     throw new TRPCError({ code: "NOT_FOUND", message: "集運單不存在" });
+  if(cashObject(before.breakdownJson).seaFunding!==undefined) await (await import("./seaExpressFunding")).assertSeaFundingMutationTx(tx,before,data as Partial<Shipment>);
+  if(data.breakdownJson!==undefined && cashObject(before.breakdownJson).seaFunding===undefined && cashObject(data.breakdownJson).seaFunding!==undefined) throw new TRPCError({code:"CONFLICT",message:"SEA_FUNDING_CANONICAL_WRITER_REQUIRED"});
   const { assertShipmentCancellationPatchTx } = await import(
     "./shipmentCancellationFence"
   );
@@ -541,7 +615,27 @@ export async function updateShipmentLocked(
       code: "CONFLICT",
       message: "CASH_FULL_TRANSITION_AUTHORITY_REQUIRED",
     });
-  assertShipmentPatchAllowed(before, data, options, verifiedFullCash);
+  const verifiedCheckoutAddition = await verifyCheckoutAdditionTx(tx, before, data, options);
+  const seaCoinZero=cashObject(cashObject(before.breakdownJson).seaFunding).netCents==="0"&&Number(cashObject(cashObject(before.breakdownJson).seaFunding).coins)>0;
+  const coinZero=decimalToCashCents(before.totalCost??"0")===0n&&(cashObject(before.breakdownJson).piggyCoinRedemption!==undefined||seaCoinZero);
+  let verifiedZeroCoin=false;
+  if(coinZero||options.coinPaidOperationKey){
+    const receipt=await (await import("./shipmentCoinZeroFunding")).readShipmentZeroCoinPaidTx(tx,before,cashPayments);
+    if(options.coinPaidOperationKey){
+      if(!receipt||receipt.operationKey!==options.coinPaidOperationKey||options.source!=="shipment_coin_funding"||options.actorUserId!==before.userId||options.expectedRevision!==before.revision||options.expectedStatus!=="PENDING_PAYMENT"||before.status!=="PENDING_PAYMENT"||data.status!=="PENDING"||Object.keys(data).some(k=>k!=="status"))return checkoutConflict();
+      verifiedZeroCoin=true;
+    }
+  }
+  let verifiedZeroCoupon=false;
+  const zeroClaim=decimalToCashCents(before.totalCost??"0")===0n&&(cashObject(before.breakdownJson).piggyCoinItemRedemption!==undefined||cashObject(before.breakdownJson).seaFunding!==undefined);
+  if(zeroClaim&&!seaCoinZero||options.couponPaidOperationKey){
+    const receipt=await (await import("./shipmentCouponFunding")).readShipmentZeroCouponPaidTx(tx,before,cashPayments);
+    if(options.couponPaidOperationKey){
+      if(!receipt||receipt.operationKey!==options.couponPaidOperationKey||options.source!=="shipment_coupon_funding"||options.actorUserId!==before.userId||options.expectedRevision!==before.revision||options.expectedStatus!=="PENDING_PAYMENT"||before.status!=="PENDING_PAYMENT"||data.status!=="PENDING"||Object.keys(data).some(k=>k!=="status"))return checkoutConflict();
+      verifiedZeroCoupon=true;
+    }
+  }
+  assertShipmentPatchAllowed(before, data, options, verifiedFullCash, verifiedCheckoutAddition,verifiedZeroCoupon||verifiedZeroCoin);
   if (!Number.isSafeInteger(before.revision) || before.revision < 1)
     throw new TRPCError({ code: "CONFLICT", message: "REVISION_CONFLICT" });
   const statusChanged =

@@ -497,6 +497,7 @@ export async function orderDTO(
         const [g] = await db.select().from(groups).where(eq(groups.id,p.groupId!));
         canSubmit = canSubmit && !!q && !!g && q.status === "ACCEPTED" && !!q.acceptedAt && q.revision === g.quoteRevision && q.amount === p.amount;
       }
+      if(p.note === 'MALL_ORIGINAL_ONLINE_PAYMENT') canSubmit = false;
       const proofReview=projectProofReview(history,{status:p.status === "APPROVED" ? "approved" : p.status === "REVIEWING" ? "waiting_review" : ["PENDING","REJECTED"].includes(p.status) ? "awaiting_proof" : "unknown",canSubmit,submittedAt:p.submittedAt,reviewedAt:p.reviewedAt});
       return {...paymentDTO(p),proofEventId:proofReview.proofEventId,proofReview,reviewProgress:proofReview,orderRevision:o.revision};
     })),
@@ -621,4 +622,12 @@ export async function paymentInfo(userId: number, orderId: number) {
     currency: dto.currency,
     expiresAt: dto.expiresAt,
   };
+}
+/** Cashier-only: a missing bank configuration must disable BANK, not all online channels. */
+export async function checkoutPaymentInfo(userId: number, orderId: number) {
+  const db = await database();
+  const dto = await order(orderId, userId);
+  let bankInfo: BankInfoDTO | null = null;
+  try { bankInfo = parseBankInfo(await settingValue(db, 'bank_info')); } catch { /* Missing bank is explicitly unavailable. */ }
+  return { orderId: dto.id, orderNo: dto.orderNo, bankInfo, bankUnavailable: bankInfo === null, payments: dto.payments, amount: dto.amount, currency: dto.currency, expiresAt: dto.expiresAt };
 }

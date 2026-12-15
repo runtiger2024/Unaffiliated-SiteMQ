@@ -4,7 +4,7 @@ import { invoices, mallInvoiceIntents, mallOrders, mallPayments, mallOrderItems,
 import { database, withTransaction, orderLock, type Tx } from "./mallCore";
 import { getUserPermissions } from "../db";
 import { ENV } from "../_core/env";
-import { lockSeaExpressFinancialContext } from "./seaExpressFinancialGuard";
+import { lockSeaExpressFinancialContext, readSeaExpressInvoiceReconciliationTx } from "./seaExpressFinancialGuard";
 import { buildMallInvoiceSnapshot, invoicePayloadHash } from "./mallInvoiceSnapshot";
 import { proofPayloadHash, proofConflict } from "./paymentProofHistory";
 import { appendInvoiceAudit, readInvoiceAudit } from "./invoiceAudit";
@@ -44,15 +44,11 @@ export async function readInvoiceReviewLocked(tx:Tx,actorId:number,invoiceId:num
       try {
         const sea=await lockSeaExpressFinancialContext(tx,routing.shipmentId,{role:"STAFF",id:actorId,userId:routing.userId ?? 0});
         if(sea) {
-          const eventRows=await tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId,sea.shipment.id),eq(shipmentStatusEvents.dedupeKey,`sea_fin_invoice_${invoiceId}`))).for("update");
-          const event=eventRows[0],intent=event?.metadata as any;
-          if(eventRows.length !== 1 || event.action !== "SEA_FINANCIAL_INTENT" || intent?.version !== 398 || intent.kind !== "invoice" || intent.recordId !== invoiceId || intent.key !== routing.orderId || intent.shipmentId !== sea.shipment.id || intent.userId !== sea.identity.userId || intent.confirmedRevision !== sea.identity.confirmedRevision || intent.snapshotHash !== sea.identity.snapshotHash || intent.amount !== sea.identity.amount)differences.push("海快原發票意圖未完整核對");
-          else {originalIntentState=intent.state;originalPayload=intent.payload;}
-          const p=sea.payments[0];
-          const paidIntent=await tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId,sea.shipment.id),eq(shipmentStatusEvents.dedupeKey,`sea_fin_payment_${p?.id}`)));
-          const pi=paidIntent[0]?.metadata as any;
-          if(sea.payments.length !== 1 || !p || p.status !== "paid" || !p.paymentDate || p.refundAmount || paidIntent.length !== 1 || pi?.state !== "PAID" || pi.recordId !== p.id || pi.snapshotHash !== sea.identity.snapshotHash || pi.amount !== sea.identity.amount || intent?.paymentId !== p.id)differences.push("海快可信全額核准證據未完整提供");
-          paymentBasis=sea.payments.map(p => ({business:"SHIPMENT",id:p.id,merchantTradeNo:p.merchantTradeNo,amount:p.amount,status:p.status,reviewedAt:p.paymentDate}));
+          const checked=await readSeaExpressInvoiceReconciliationTx(sea,invoiceId);
+          originalIntentState=checked.state;originalPayload=checked.originalPayload;
+          differences.push(...checked.differences);
+          expectedOrderRevision=sea.shipment.revision;
+          paymentBasis=sea.payments.map(p => ({business:"SHIPMENT",id:p.id,merchantTradeNo:p.merchantTradeNo,amount:p.amount,status:p.status,reviewedAt:p.paymentDate,paymentIdentityAmount:checked.paymentAmount,invoiceActualPaidAmount:checked.expectedInvoiceAmount,originalInvoiceAmount:checked.originalInvoiceAmount,invoiceAmountPolicy:checked.amountPolicy,cashOffsetCents:sea.invoiceAmounts.basis.cashCents}));
         } else {
           const paid=await tx.select().from(payments).where(and(eq(payments.relatedType,"shipment"),eq(payments.relatedId,routing.shipmentId))).orderBy(asc(payments.id));
           paymentBasis=paid.map(p => ({business:"SHIPMENT",id:p.id,merchantTradeNo:p.merchantTradeNo,amount:p.amount,status:p.status,reviewedAt:p.paymentDate}));

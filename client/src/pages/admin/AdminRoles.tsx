@@ -155,6 +155,11 @@ function AdminRolesContent() {
       <p className="text-sm text-muted-foreground">倉庫員工模板僅完整系統管理員可建立。新模板只包含到貨入庫、倉庫查件，不含全站包裹管理；倉庫範圍需另行明確設定或透過新增員工指定。同名角色已存在時沿用原設定，不變更權限、倉庫範圍或啟停狀態。</p>
       {seedFeedback && <p role={seedError ? "alert" : "status"} className={seedError ? "text-sm text-destructive" : "text-sm text-primary"}>{seedFeedback}</p>}
       <PermissionMatrixPanel/>
+      <section aria-label="人員角色指派" className="rounded-lg border p-4 space-y-2">
+        <h2 className="text-base font-medium">指派人員</h2>
+        <p className="text-sm text-muted-foreground">本頁維護角色能做的工作與指定倉庫；人員一律從用戶管理選取後，在「角色權限」分頁指派。此處不另設第二套指派表單。</p>
+        <a className="text-sm text-primary underline" href="/admin/users">前往用戶管理指派角色</a>
+      </section>
       {isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : isError ? (

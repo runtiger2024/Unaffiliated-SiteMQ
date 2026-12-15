@@ -213,7 +213,9 @@ export async function autoIssueShipmentInvoice(opts: {
       const hasTaxId = !!taxId && taxId !== "0000000000";
       const sea = await issueV398SeaInvoice({
         relatedType: "shipment", relatedId: opts.shipmentId, orderId,
-        amount: opts.amount, existingInvoiceId: existing?.id,
+        // opts.amount identifies the original payment, not cash-offset invoice
+        // payable. The sea guard derives and locks actual paid amount itself.
+        existingInvoiceId: existing?.id,
         // Replay/retry keeps the original persisted buyer/carrier payload.
         ...(existing ? {} : {
           buyerIdentifier: taxId || "0000000000", buyerName: invoiceTitle,
@@ -245,12 +247,22 @@ export async function autoIssueShipmentInvoice(opts: {
 
     const buyerIdentifier = taxId || "0000000000";
     const buyerName = invoiceTitle;
-    const amount = Math.round(opts.amount);
+    // Failures below belong to the guarded original intent, never a guessed
+    // rounded/error invoice written from a caller's payment.amount.
+    legacyFailureRecordingAllowed=false;
+    const {issueOriginalShipmentInvoice,readOriginalShipmentInvoiceAmount}=await import('./originalShipmentInvoice');
+    const actualAmount=await readOriginalShipmentInvoiceAmount(opts.shipmentId,opts.userId);
+    if(actualAmount===null){
+      logger.info("AutoInvoice",`本單折抵後實付為零，不派送發票 shipmentNo=${opts.shipmentNo}`);
+      return null;
+    }
+    // Keep exact cents in the domain. The existing provider path has no proven
+    // fractional-total support; block instead of silently rounding a real payment.
+    if(!actualAmount.endsWith('.00'))throw new Error('FINANCE_REQUIRED: 實付含小數，發票供應商精度待確認，不得四捨五入');
+    const amount = Number(actualAmount);
     const hasTaxId = !!taxId && taxId !== "0000000000";
     const { salesAmount, taxAmount } = calcTaxAmounts(amount, hasTaxId);
 
-    const {issueOriginalShipmentInvoice}=await import('./originalShipmentInvoice');
-    legacyFailureRecordingAllowed=false;
     let result:any;
     const saved=await issueOriginalShipmentInvoice({orderId,userId:opts.userId,shipmentId:opts.shipmentId,buyerIdentifier,buyerName,buyerEmail,carrierType:hasTaxId?null:(config.carrierType!=='0'?config.carrierType:null),salesAmount:String(salesAmount),taxAmount:String(taxAmount),totalAmount:String(amount),items:[{description:'理貨費',quantity:1,unitPrice:amount,amount}]},async()=>{
       result = await issueInvoice({

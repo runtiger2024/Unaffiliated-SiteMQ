@@ -14,6 +14,7 @@ import { withTransaction, orderLock, event, bumpOrder, now, fail, guard, setting
 import { settings } from "./mallQueries";
 import { lockedMallInvoice, reconcileMallInvoiceInTransaction } from "./mallInvoiceAdjustments";
 import { buildMallInvoiceSnapshot, invoiceChargesReady, invoicePayloadHash, mallInvoiceFormatSupported, mallMerchantIdentity, parseMallInvoiceReceipt } from "./mallInvoiceSnapshot";
+import { mallInvoiceFundingTx, buildMallPaidInvoiceTx } from "./mallDeductionInvoice";
 
 export async function saveSettings(actor: number, input: MallAdminInputs["saveSettings"]) {
   const data = mallAdminInputs.saveSettings.parse(input);
@@ -60,11 +61,12 @@ export async function prepareMallInvoiceInTransaction(tx: Tx, order: MallOrder, 
   const pay = await tx.select().from(payments).where(eq(payments.orderId, order.id));
   const batches = await tx.select().from(groups).where(eq(groups.orderId, order.id)).for("update");
   const charges = await tx.select().from(quotes).where(eq(quotes.orderId, order.id)).for("update");
-  if (!invoiceChargesReady(order, pay, batches, charges)) return null;
+  const funding = await mallInvoiceFundingTx(tx, order, pay);
+  if (!invoiceChargesReady(order, funding.validationPayments, batches, charges)) return null;
   const snapshots = await tx.select().from(items).where(eq(items.orderId, order.id));
   const ban = await settingValue(tx, "amego_company_ban");
   let payload: MallInvoiceIntentPayload;
-  try { payload = buildMallInvoiceSnapshot(order, snapshots, pay, batches, charges, mallMerchantIdentity(ban)); }
+  try { payload = await buildMallPaidInvoiceTx(tx, order, snapshots, pay, batches, charges, mallMerchantIdentity(ban)); }
   catch (error) {
     // Financial data failure never undoes an already verified payment. No fabricated identity/payload.
     const reason = error instanceof Error && error.message.startsWith("FINANCE_REQUIRED:") ? error.message : "FINANCE_REQUIRED: 發票資料驗證失敗";
@@ -72,7 +74,8 @@ export async function prepareMallInvoiceInTransaction(tx: Tx, order: MallOrder, 
     return null;
   }
   const supported = mallInvoiceFormatSupported(payload);
-  const [invoice] = await tx.insert(invoices).values({ orderId: payload.orderKey, userId: order.userId, shipmentId: null, buyerIdentifier: payload.buyerIdentifier, buyerName: payload.buyerName, buyerEmail: payload.buyerEmail, totalAmount: payload.totalAmount, salesAmount: payload.salesAmount, taxAmount: payload.taxAmount, items: payload.items.map(i => ({ description: i.description, quantity: i.quantity, unitPrice: Number(i.unitPrice), amount: Number(i.amount) })), status: "error", errorMessage: supported ? "等待商城發票服務確認" : "FINANCE_REQUIRED: 小數發票總額未可靠支持，不得湊整數", amegoResponse: { mallIssue: { version: 397, orderKey: payload.orderKey, merchantIdentity: payload.merchantIdentity, state: supported ? "PREPARED" : "FINANCE_REQUIRED" } } }).returning();
+  const unsupportedReason = payload.totalAmount === "0.00" ? "FINANCE_REQUIRED: 供應商零元發票未受支持，不得送出開票" : "FINANCE_REQUIRED: 小數發票總額未可靠支持，不得湊整數";
+  const [invoice] = await tx.insert(invoices).values({ orderId: payload.orderKey, userId: order.userId, shipmentId: null, buyerIdentifier: payload.buyerIdentifier, buyerName: payload.buyerName, buyerEmail: payload.buyerEmail, totalAmount: payload.totalAmount, salesAmount: payload.salesAmount, taxAmount: payload.taxAmount, items: payload.items.map(i => ({ description: i.description, quantity: i.quantity, unitPrice: Number(i.unitPrice), amount: Number(i.amount) })), status: "error", errorMessage: supported ? "等待商城發票服務確認" : unsupportedReason, amegoResponse: { mallIssue: { version: 397, orderKey: payload.orderKey, merchantIdentity: payload.merchantIdentity, state: supported ? "PREPARED" : "FINANCE_REQUIRED" } } }).returning();
   const [intent] = await tx.insert(intents).values({ orderId: order.id, invoiceId: invoice.id, orderKey: payload.orderKey, merchantIdentity: payload.merchantIdentity, payload, payloadHash: invoicePayloadHash(payload), state: supported ? "PREPARED" : "FINANCE_REQUIRED", preparedBy: actor }).returning();
   await bumpOrder(tx, order.id, { invoiceStatus: supported ? "ISSUING" : "ERROR", invoiceRequestKey: payload.orderKey, invoiceId: invoice.id });
   await event(tx, order, actor, "INVOICE_REQUESTED", supported ? "完整訂單發票已準備，待確認開立結果。" : "發票金額格式需財務確認，不更改成交金額。", `invoice-request:${payload.orderKey}`);
@@ -102,6 +105,7 @@ async function dispatchMallInvoice(actor: number, orderId: number, adapter: Mall
     if (["ISSUED", "VOIDED"].includes(order.invoiceStatus) || intent.state === "CONFIRMED" || intent.state === "FINANCE_REQUIRED") return { done: result(order), intent: null, first: false };
     const invoice = await lockedMallInvoice(tx, order);
     const first = intent.state === "PREPARED" && !intent.attemptedAt && !invoice.invoiceNumber && !order.invoiceNumber;
+    if (first && !mallInvoiceFormatSupported(intent.payload)) fail("FINANCE_REQUIRED: 零元或小數票面未受支持，不得送出開票");
     if (first) await tx.update(intents).set({ state: "SENDING", attemptedAt: now(), revision: intent.revision + 1, updatedAt: now() }).where(eq(intents.id, intent.id));
     const operationKey=randomUUID(),requestHash=proofPayloadHash({intentId:intent.id,originalKey:intent.orderKey,payloadHash:intent.payloadHash,action:first ? "ISSUE" : "LOOKUP"});
     await appendInvoiceAudit(tx,actor,{version:402,operationKey,invoiceId:invoice.id,business:"MALL",originalKey:intent.orderKey,action:first ? "ISSUE" : "LOOKUP",result:"STARTED",requestHash});

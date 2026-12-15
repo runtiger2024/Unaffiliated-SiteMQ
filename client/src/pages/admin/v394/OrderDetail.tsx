@@ -10,9 +10,14 @@ import type { MallAdminOrderDTO } from "@shared/mall";
 import { Textarea } from "@/components/ui/textarea";
 import { PaymentReview } from "./PaymentReview";
 import { MallCampaignEvidence } from "./MallCampaignEvidence";
+import { MallOriginalRefundStatus } from "./MallOriginalRefundStatus";
+import { MallReturnWorkflow } from "./MallReturnWorkflow";
+import { PurchaseDetail } from "../../mall/PurchaseDetail";
+import { ZeroFulfillmentNotice, useMallZeroFulfillment, zeroPaymentCandidate } from "../../mall/ZeroFulfillment";
 import { FulfillmentGroup } from "./FulfillmentGroup";
 import { orderLabels, paymentLabels, invoiceBlock, money, dateTime } from "./helpers";
 import { Loading, Failure, Info, actionClass } from "./ui";
+import { mallDetailReadAccess } from "./detailReadAccess";
 
 export function OrderDetail({ id, back }: { id: number; back: () => void }) {
   const utils = trpc.useUtils();
@@ -26,10 +31,14 @@ export function OrderDetail({ id, back }: { id: number; back: () => void }) {
   </div>;
 }
 export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; refresh: () => Promise<void> }) {
+  const zero=useMallZeroFulfillment(order,true);
   const scope=getWebSession();const invoiceLock=useRef(false);const [invoiceUnknown,setInvoiceUnknown]=useState(false);
   const [invoiceConfirm, setInvoiceConfirm] = useState(false);
   const [invoiceError, setInvoiceError] = useState("");
   const permissions = trpc.adminRoles.myPermissions.useQuery(undefined, { retry: false });
+  const actor = trpc.auth.me.useQuery(undefined, { retry: false });
+  const detailAccess = mallDetailReadAccess(actor.data, permissions.data, scope.accountId,
+    !actor.isLoading && !actor.isFetching && !actor.error && !permissions.isLoading && !permissions.isFetching && !permissions.error);
   const financeAllowed = !permissions.error && !permissions.isLoading && !!permissions.data?.some(grant => grant === "invoices" || grant === "super_admin");
   const unresolved = ["ISSUING", "ERROR"].includes(order.invoiceStatus);
   const invoiceMutation = trpc.mallAdmin.issueInvoice.useMutation({
@@ -54,7 +63,7 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
       {order.memberSnapshot && <p className="text-sm">成立時購買會員：{order.memberSnapshot.name || "姓名未提供"} · {order.memberSnapshot.memberNo || `會員識別 ${order.memberSnapshot.userId}`}</p>}
     </header>
     <div className="grid gap-4 lg:grid-cols-2">
-      <MemberCard userId={order.userId} />
+      {detailAccess.member ? <MemberCard userId={order.userId} /> : <Info title="購買會員"><p>會員完整資料須獨立會員管理權限；本單收件資料依原訂單快照。</p></Info>}
       <Info title="此訂單收件人（與購買會員分開）">
         {order.recipientSnapshot ? <><p>{order.recipientSnapshot.name} · {order.recipientSnapshot.phone}</p><p className="whitespace-pre-wrap">{order.recipientSnapshot.address}</p></> : <><p>送倉配送，無台灣收件資料</p><p>指定倉：{order.groups.map(group => `${group.warehouseSnapshot.name} · ${group.warehouseSnapshot.code}`).join("／") || "未提供倉庫快照"}</p></>}
       </Info>
@@ -64,6 +73,10 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
       <p className="text-sm text-muted-foreground">BASE 全額核准與所有附加費確定、補款核准後，伺服器自動保留完整訂單開票意圖。外部未確認不撤銷已核款結果；請核對下方發票與操作紀錄。</p>
       <div className="grid items-start gap-4 lg:grid-cols-2">{order.payments.map(payment => <PaymentReview key={payment.id} payment={payment} refresh={refresh} campaign={order.items.some(i=>!!i.snapshot.campaign)} />)}</div>
     </section>
+    {zeroPaymentCandidate(order) && <ZeroFulfillmentNotice state={zero.data} loading={zero.isLoading} error={zero.isError}/>}
+    <PurchaseDetail orderId={order.id} management />
+    <MallReturnWorkflow order={order} refresh={refresh} />
+    {detailAccess.refund ? order.payments.filter(p => p.purpose === "BASE" && ["APPROVED", "REFUNDED"].includes(p.status)).map(p => <MallOriginalRefundStatus key={`refund-${order.id}-${p.id}`} orderId={order.id} paymentId={p.id} returns={order.returns} refresh={refresh} />) : <p className="text-sm">原退款查核須目前有效的完整財務管理員；倉庫履約不代查或派送退款。</p>}
     {order.items.some(i=>!!i.snapshot.campaign)&&<MallCampaignEvidence order={order} refresh={refresh}/>}
     <section className="space-y-4"><h3 className="text-lg font-semibold">配送分組與逐品項進度</h3>{order.groups.map(group => <FulfillmentGroup key={`${group.id}-${group.revision}-${order.revision}`} order={order} group={group} refresh={refresh} />)}</section>
     <Card className="rounded-2xl"><CardHeader><CardTitle className="text-lg">商城自動發票</CardTitle></CardHeader><CardContent className="space-y-4">
@@ -74,7 +87,7 @@ export function OrderDetailView({ order, refresh }: { order: MallAdminOrderDTO; 
         <div><dt className="text-muted-foreground">統編</dt><dd>{order.invoiceSnapshot.taxId || "不適用"}</dd></div>
         <div><dt className="text-muted-foreground">發票電子郵件</dt><dd className="break-all">{order.invoiceSnapshot.email || "未提供"}</dd></div>
       </dl>
-      <p className="text-sm leading-6 text-muted-foreground">商品名稱使用成立時逐項成交快照；企業抬頭是買方，不是商品品名。未知／查無／超期只查原商家、原 key；已配號永不再次開立。小數金額不湊整數，交財務處理。</p>
+      <p className="text-sm leading-6 text-muted-foreground">新商城發票仍使用「商品一批」；原規格見購買明細附件，歷史已開發票不改寫。企業抬頭是買方，不是商品品名。未知／查無／超期只查原商家、原 key；已配號永不再次開立。小數金額不湊整數，交財務處理。</p>
       {!financeAllowed && <p className="text-sm">發票同步及財務操作須獨立發票權限；核款職務不因此取得任意開票權限。</p>}
       {financeAllowed && <Button className={actionClass} disabled={!canSync || invoiceMutation.isPending} onClick={() => { if (canSync) setInvoiceConfirm(true); }}>{unresolved ? "同步原發票處理狀態" : "財務檢查並準備商城發票"}</Button>}
       {invoiceReason && !unresolved && <p className="text-sm text-muted-foreground">{invoiceReason}</p>}

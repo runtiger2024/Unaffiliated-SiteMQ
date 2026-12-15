@@ -9,13 +9,14 @@ import { referralRewardConfig, newReferralRewardPoints } from "./referralRewardP
 import { exactPointsBalance, pointsHash } from "./shipmentPointsMath";
 import { proofPayloadHash } from "./paymentProofHistory";
 import { readFullCashOriginalHookAuthority, type OriginalPaidHookPayment } from "./cashFundingHooks";
+import { capturePiggyCoinReferralPaymentTx, awardReferralTx, expirePiggyCoinReferralTx } from "./piggyCoinsReferral";
 
 const fail = (message: string): never => { throw new TRPCError({ code: "PRECONDITION_FAILED", message }); };
 const one = (rows: Record<string, unknown>[]) => rows.length === 1 ? rows[0] : fail("ORDINARY_REFERRAL_WRITE_READBACK_REQUIRED");
 const iso = (v: unknown) => { const d = v instanceof Date ? v : new Date(String(v)); if (!Number.isFinite(d.getTime())) return fail("ORDINARY_REFERRAL_TIME_REQUIRED"); return d.toISOString(); };
 export const referralRewardDecisionKey = "referral_reward_origin_v1";
 interface Decision {
-  version: 1; branch: "B" | "ORDINARY_CONSUME_ONLY" | "NONE"; identityHash: string;
+  version: 1; branch: "B" | "ORDINARY_CONSUME_ONLY" | "COIN_V1" | "NONE"; identityHash: string;
   ownerId: number | null; customerId: number; paymentId: number; proofEventId: number | null;
   cashOperationId?: string; cashRequestHash?: string;
   occurredAt: string; splitHash: string; configHash: string; bindingReference: string | null;
@@ -27,7 +28,7 @@ async function decision(tx: RewardBusinessTx, row: Shipment): Promise<Decision |
   if (!r) return null;
   const d = referralRewardConfig(r.metadata) as unknown as Decision;
   if (Number(r.userId) !== row.userId || r.action !== "REFERRAL_REWARD_DECIDED" || d.version !== 1 || d.customerId !== row.userId ||
-    !["B", "ORDINARY_CONSUME_ONLY", "NONE"].includes(d.branch) || !/^[a-f0-9]{64}$/.test(d.identityHash) ||
+    !["B", "ORDINARY_CONSUME_ONLY", "COIN_V1", "NONE"].includes(d.branch) || !/^[a-f0-9]{64}$/.test(d.identityHash) ||
     !Number.isSafeInteger(d.points) || d.points < 0 || !Number.isFinite(Date.parse(d.occurredAt)) ||
     (d.proofEventId === null && (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(d.cashOperationId ?? "") || !/^[a-f0-9]{64}$/.test(d.cashRequestHash ?? ""))) ||
     (d.branch === "ORDINARY_CONSUME_ONLY" && (!Number.isSafeInteger(d.rewardId) || !d.ownerId || !d.bindingReference || !d.points))) return fail("ORDINARY_REFERRAL_DECISION_INVALID");
@@ -61,8 +62,17 @@ export async function captureShipmentReferralRewardPayment(tx: RewardBusinessTx,
     if (!trade || !["ecpay", "newebpay", "sinopac"].includes(String(gateway)) || proof.operationKey !== `service:provider_paid:${p.id}` || proof.requestHash !== proofPayloadHash({ type: "APPROVED", paymentId: Number(p.id), evidence: { kind: "verified_provider", providerTradeNo: trade, amount: unitsDecimal(BigInt(exactRewardMoneyCents(p.amount)), 2) } })) fail("REWARD_ORIGINAL_PROVIDER_SYSTEM_RECEIPT_REQUIRED");
   } else if (!Number.isSafeInteger(input.actorId) || input.actorId < 1) fail("REWARD_ORIGINAL_APPROVED_ACTOR_REQUIRED");
   }
-  const split = readShipmentRewardSplit(row);
+  const dailySelfSource = await (await import("./piggyCoinsDailySettlement")).captureDailySelfPaymentTx(tx, row, input);
+  const dailyBasis = dailySelfSource.state === "CONFIRMED" ? (await import("./piggyCoinsDailyMath")).readDailyPaidMain(row) : null;
+  const split = dailyBasis ? { mainShippingMoneyCents: dailyBasis.paidMainCents, excludedMoneyCents: dailyBasis.excludedCents, totalMoneyCents: dailyBasis.originalTotalCents-dailyBasis.offsetsCents, grossMainShippingMoneyCents: dailyBasis.paidMainCents+dailyBasis.offsetsCents } : readShipmentRewardSplit(row);
   if (split && exactRewardMoneyCents(p.amount) !== split.totalMoneyCents + exactRewardMoneyCents(row.paymentSurcharge ?? "0")) fail("REWARD_ORIGINAL_CONFIRMED_RECEIPT_REQUIRED");
+  // Exclusive COIN_V1 relation branch AFTER original receipt verification, BEFORE legacy B/ordinary.
+  // New coin binding is immutable and never created for an existing legacy relation/history.
+  if (split && split.mainShippingMoneyCents > 0 && await capturePiggyCoinReferralPaymentTx(tx, row, input, identityHash)) {
+    const d: Decision = { version: 1, branch: "COIN_V1", identityHash, ownerId, customerId: row.userId, paymentId: input.paymentId, proofEventId: input.proofEventId, ...cashIdentity, occurredAt: iso(input.occurredAt), splitHash: pointsHash(split), configHash: pointsHash({unit:"COIN_V1"}), bindingReference: `COIN_V1:${row.userId}`, points: 0, rewardId: null, sourceId: null };
+    await event(tx, row, referralRewardDecisionKey, "REFERRAL_REWARD_DECIDED", input.occurredAt, input.actorId, { ...d });
+    return { state: "DECIDED" as const, decision: d };
+  }
   const policy = await readOrdinaryReferralPolicy(tx);
   const d: Decision = { version: 1, branch: "NONE", identityHash, ownerId, customerId: row.userId, paymentId: input.paymentId, proofEventId: input.proofEventId, ...cashIdentity, occurredAt: iso(input.occurredAt), splitHash: pointsHash(split), configHash: pointsHash(policy), bindingReference: null, points: 0, rewardId: null, sourceId: null };
   if (ownerId && ownerId !== row.userId && split && policy.policyStartsAt && d.occurredAt >= policy.policyStartsAt) {
@@ -99,12 +109,14 @@ async function pending(tx: RewardBusinessTx, row: Shipment, d: Decision) {
   return r;
 }
 export async function hasAcceptedOrdinaryReferralReward(tx: RewardBusinessTx, row: Shipment): Promise<boolean> {
-  const d = await decision(tx, row); return d?.branch === "ORDINARY_CONSUME_ONLY";
+  const d = await decision(tx, row); return d?.branch === "ORDINARY_CONSUME_ONLY" || d?.branch === "COIN_V1";
 }
 /** Maintenance is based on the immutable accepted source, NOT live NEW-operation flags. */
 export async function releaseShipmentOrdinaryReferralReward(tx: RewardBusinessTx, row: Shipment, input: { completionEventId: number; actorId: number; at: Date }) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
-  const d = await decision(tx, row); if (!d || d.branch !== "ORDINARY_CONSUME_ONLY") return { state: "NO_SOURCE" as const };
+  const d = await decision(tx, row);
+  if (d?.branch === "COIN_V1") return awardReferralTx(tx, row, input);
+  if (!d || d.branch !== "ORDINARY_CONSUME_ONLY") return { state: "NO_SOURCE" as const };
   const r = await pending(tx, row, d);
   if (r.status === "expired") return { state: "EXPIRED" as const };
   const releaseKey = "ordinary_referral_release_v1";
@@ -139,7 +151,9 @@ export async function releaseShipmentOrdinaryReferralReward(tx: RewardBusinessTx
 export async function expireShipmentOrdinaryReferralReward(tx: RewardBusinessTx, row: Shipment, input: { evidenceReference: string; at: Date; actorId: number | null }) {
   if (!input.evidenceReference.startsWith("CONFIRMED:")) fail("ORDINARY_REFERRAL_EXPIRE_EVIDENCE_REQUIRED");
   await tx.execute(sql`SELECT pg_advisory_xact_lock(170725,1)`);
-  const d = await decision(tx, row); if (!d || d.branch !== "ORDINARY_CONSUME_ONLY") return { state: "NO_SOURCE" as const };
+  const d = await decision(tx, row);
+  if (d?.branch === "COIN_V1") return expirePiggyCoinReferralTx(tx, row.id);
+  if (!d || d.branch !== "ORDINARY_CONSUME_ONLY") return { state: "NO_SOURCE" as const };
   const r = await pending(tx, row, d);
   if (r.status === "expired") return { state: "REPLAYED" as const };
   if (r.status !== "pending" || row.completedAt || row.deliveredAt) fail("ORDINARY_REFERRAL_RELEASED_REFUND_NOT_SUPPORTED");

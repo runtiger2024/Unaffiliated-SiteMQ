@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { failureKind, recoveryMessage, type SubmitState } from '@/lib/operationFeedback';
 import { getWebSession, isCurrentWebSession, type WebSession } from '@/lib/v402W0/session';
@@ -7,8 +8,8 @@ export type { FinancialLookup } from './financialIndex';
 
 export const safeOperationError = (error: unknown) => recoveryMessage(failureKind(error));
 export function decimalLabel(value: unknown): string {
-  if ((typeof value !== 'string' && typeof value !== 'number') || !/^-?\d+(?:\.\d+)?$/.test(String(value)) || !Number.isFinite(Number(value))) return '待財務核對';
-  return `NT$ ${String(value)}`;
+  if ((typeof value !== 'string' && typeof value !== 'number') || !/^-?\d+(?:\.\d+)?$/.test(String(value)) ) return '待財務核對';
+  return `NT$ ${formatMoney(value)}`;
 }
 export function operationEvidence(value: unknown): value is { success: true; operation: PaymentOperation } {
   if (!value || typeof value !== 'object') return false;

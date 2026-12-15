@@ -35,6 +35,8 @@ import { appRouter } from "./routers";
 import { publicRouter } from "./routers/public";
 import { registerCashWalletAppRoutes } from "./routers/cashWalletApp";
 import { registerShipmentCashierAppRoutes } from "./routers/shipmentCashierApp";
+import { registerShipmentCouponInventoryAppRoutes } from "./routers/shipmentCouponInventoryApp";
+import { registerSeaExpressInvoiceAppRoutes } from "./routers/seaExpressInvoiceApp";
 import { assertNativeTransferEnabled } from "./services/shipmentCashier";
 import { registerShipmentCancellationAppRoutes } from "./routers/shipmentCancellationApp";
 
@@ -127,6 +129,8 @@ registerAgentSubscriptionAppRoutes(appApiRouter, { ok, callerError }, context =>
 registerCompleteStageAppRoutes(appApiRouter, { ok, callerError });
 registerCashWalletAppRoutes(appApiRouter, { ok, callerError });
 registerShipmentCashierAppRoutes(appApiRouter, { ok, callerError });
+registerShipmentCouponInventoryAppRoutes(appApiRouter, { ok, callerError });
+registerSeaExpressInvoiceAppRoutes(appApiRouter, { ok, callerError });
 registerShipmentCancellationAppRoutes(appApiRouter, { ok, callerError });
 
 appApiRouter.get("/api/v1/me", async (req, res) => {

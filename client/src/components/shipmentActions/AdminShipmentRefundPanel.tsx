@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
@@ -28,7 +29,7 @@ const labels: Record<AdminShipmentRefundView["state"], string> = {
   FAILED: "刷退未完成",
 };
 const money = (value: string) => /^\d+(?:\.\d{1,2})?$/.test(value)
-  ? `NT$ ${Number(value).toLocaleString("zh-TW", { maximumFractionDigits: 2 })}`
+  ? `NT$ ${formatMoney(value)}`
   : "待核對";
 
 type Props = { shipmentId: number; onChanged?: () => void };

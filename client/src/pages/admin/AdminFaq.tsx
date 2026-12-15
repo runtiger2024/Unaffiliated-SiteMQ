@@ -8,17 +8,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, Dialog
 import { HelpCircle, Plus, Loader2, Edit, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { AdminContentWorkIndex } from "@/components/admin/AdminContentWorkIndex";
 
 export default function AdminFaq() {
   return <AdminDashboardLayout><AdminFaqContent /></AdminDashboardLayout>;
 }
 
-function AdminFaqContent() {
+export function AdminFaqContent() {
   const [showCreate, setShowCreate] = useState(false);
   const [editItem, setEditItem] = useState<any>(null);
 
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.admin.faqs.list.useQuery();
+  const { data, isLoading, isError, isFetching, refetch } = trpc.admin.faqs.list.useQuery(undefined, { retry: false });
 
   const upsertMutation = trpc.admin.faqs.upsert.useMutation({
     onSuccess: () => { toast.success("FAQ 已儲存"); setShowCreate(false); setEditItem(null); utils.admin.faqs.list.invalidate(); },
@@ -31,6 +32,7 @@ function AdminFaqContent() {
 
   const handleCreate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!ready || upsertMutation.isPending || deleteMutation.isPending) return;
     const fd = new FormData(e.currentTarget);
     upsertMutation.mutate({
       question: fd.get("question") as string,
@@ -42,6 +44,7 @@ function AdminFaqContent() {
 
   const handleUpdate = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!ready || upsertMutation.isPending || deleteMutation.isPending) return;
     const fd = new FormData(e.currentTarget);
     upsertMutation.mutate({
       id: editItem.id,
@@ -52,10 +55,12 @@ function AdminFaqContent() {
     });
   };
 
-  const items = (data) ?? [];
+  const ready = !isLoading && !isError && !isFetching && Array.isArray(data);
+  const items = data ?? [];
 
   const FaqForm = ({ onSubmit, defaults, isPending, submitLabel }: any) => (
     <form onSubmit={onSubmit} className="space-y-4">
+      <fieldset disabled={!ready || isPending} className="space-y-4">
       <div><Label>問題 *</Label><Input name="question" required defaultValue={defaults?.question} /></div>
       <div><Label>答案 *</Label><Textarea name="answer" required rows={4} defaultValue={defaults?.answer} /></div>
       <div className="grid grid-cols-2 gap-4">
@@ -69,8 +74,9 @@ function AdminFaqContent() {
       </div>
       <DialogFooter>
         <DialogClose asChild><Button variant="outline">取消</Button></DialogClose>
-        <Button type="submit" disabled={isPending}>{isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}{submitLabel}</Button>
+        <Button type="submit" disabled={!ready || isPending}>{isPending && <Loader2 className="h-4 w-4 animate-spin mr-1" />}{submitLabel}</Button>
       </DialogFooter>
+      </fieldset>
     </form>
   );
 
@@ -82,14 +88,18 @@ function AdminFaqContent() {
           <p className="text-muted-foreground">管理常見問題</p>
         </div>
         <Dialog open={showCreate} onOpenChange={setShowCreate}>
-          <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-1" />新增 FAQ</Button></DialogTrigger>
+          <DialogTrigger asChild><Button disabled={!ready || upsertMutation.isPending || deleteMutation.isPending}><Plus className="h-4 w-4 mr-1" />新增 FAQ</Button></DialogTrigger>
           <DialogContent><DialogHeader><DialogTitle>新增 FAQ</DialogTitle></DialogHeader>
             <FaqForm onSubmit={handleCreate} isPending={upsertMutation.isPending} submitLabel="建立" />
           </DialogContent>
         </Dialog>
       </div>
 
-      {isLoading ? (
+      <AdminContentWorkIndex />
+
+      {isError || (!isLoading && !Array.isArray(data)) ? (
+        <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6">FAQ 尚未確認，已暫停編輯；讀取失敗不視為沒有資料。<Button variant="outline" className="ml-2" onClick={() => refetch()} disabled={isFetching}>重新讀取</Button></div>
+      ) : isLoading ? (
         <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
       ) : items.length > 0 ? (
         <div className="space-y-3">
@@ -106,8 +116,9 @@ function AdminFaqContent() {
                 <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{faq.answer}</p>
               </div>
               <div className="flex gap-1 shrink-0">
-                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditItem(faq)}><Edit className="h-4 w-4" /></Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => {
+                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="編輯 FAQ" disabled={!ready || upsertMutation.isPending || deleteMutation.isPending} onClick={() => { if (ready) setEditItem(faq); }}><Edit className="h-4 w-4" /></Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label="刪除 FAQ" disabled={!ready || upsertMutation.isPending || deleteMutation.isPending} onClick={() => {
+                  if (!ready || upsertMutation.isPending || deleteMutation.isPending) return;
                   if (confirm("確定刪除？")) deleteMutation.mutate({ id: faq.id });
                 }}><Trash2 className="h-4 w-4" /></Button>
               </div>

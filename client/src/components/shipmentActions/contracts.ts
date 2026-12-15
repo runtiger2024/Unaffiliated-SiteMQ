@@ -5,7 +5,7 @@ export type CheckoutResult = {
   shipmentId: number;
   paymentId: number;
   revision: number;
-  method: Gateway;
+  method: "transfer" | Gateway;
   baseCents: string;
   feeCents: string;
   totalCents: string;

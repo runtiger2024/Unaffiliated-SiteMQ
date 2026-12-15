@@ -1,3 +1,4 @@
+import { validateSeaCashFunding } from "./cashWalletFundingSea";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import {
   shipmentStatusEvents,
@@ -25,6 +26,7 @@ export type CashFunding =
   | { kind: "NONE"; feeCents: string; transferCents: string }
   | {
       kind: "MIXED" | "CASH_FULL";
+      version?:2; fundingReceiptHash?:string;
       operationId: string;
       requestHash: string;
       shipmentId: number;
@@ -154,6 +156,7 @@ export function validateCashFundingEvidence(input: {
     }
     return { kind: "NONE", feeCents: fee, transferCents: fee };
   }
+  if(applies.some(a=>cashObject(a.evidence).version===2))return validateSeaCashFunding(input);
   const fee = decimalToCashCents(s.totalCost);
   if (
     applies.length !== 1 ||
@@ -349,7 +352,7 @@ export function assertCashTransferEvidence(input: {
   )
     cashError("CASH_TRANSFER_NOT_ALLOWED");
   if (
-    decimalToCashCents(s.totalCost).toString() !== f.feeCents ||
+    (decimalToCashCents(s.totalCost)+(f.kind!=="NONE"&&f.version===2?decimalToCashCents(s.paymentSurcharge??"0"):0n)).toString() !== f.feeCents ||
     decimalToCashCents(p.amount).toString() !== f.feeCents ||
     p.relatedId !== s.id ||
     p.relatedType !== "shipment" ||
@@ -415,7 +418,7 @@ export function assertFullCashPaidEvidence(input: {
     s.paymentMethod !== "TRANSFER" ||
     s.transactionId !== null ||
     s.paymentProof ||
-    decimalToCashCents(s.totalCost).toString() !== f.feeCents ||
+    (decimalToCashCents(s.totalCost)+(f.version===2?decimalToCashCents(s.paymentSurcharge??"0"):0n)).toString() !== f.feeCents ||
     decimalToCashCents(p.amount).toString() !== f.feeCents ||
     decimalToCashCents(p.refundAmount ?? "0") !== BigInt(0) ||
     cashInstant(p.paymentDate) !== f.paidAt

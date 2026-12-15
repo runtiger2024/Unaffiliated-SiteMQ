@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { FeatureDecoration } from "@/components/brand/FeatureArtwork";
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,7 +74,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
             <Label htmlFor="sea-express-minimum">整筆海快最低計費重量 (kg)</Label>
             <Input id="sea-express-minimum" type="number" min={0} step="0.1" value={rates.minimumChargeableWeightKg ?? ""}
               onChange={event => onChange({ ...rates, minimumChargeableWeightKg: event.target.value.trim() === "" ? NaN : Number(event.target.value) })} className="mt-1" />
-            {rates.minimumChargeableWeightKg === undefined && <p className="text-xs mt-1">目前沿用原最低運費 NT${rates.minimumCharge}；儲存公斤數後才切換。</p>}
+            {rates.minimumChargeableWeightKg === undefined && <p className="text-xs mt-1">目前沿用原最低運費 NT${formatMoney(rates.minimumCharge)}；儲存公斤數後才切換。</p>}
             <Button variant="outline" size="sm" disabled={busy} className="mt-2" onClick={() => onChange({ ...rates, minimumChargeableWeightKg: 5 })}>套用整筆5kg低消（不儲存）</Button>
           </div>
           <p className="sm:col-span-2 text-xs text-muted-foreground">低消只套整筆海快一次，以最低公斤數 × 共用每公斤單價換算，取代原最低金額；各外箱仍以實重與材積重取高計費。單價及其他費率不變。</p>
@@ -83,7 +84,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
         <div className="feature-notice p-4 text-sm space-y-2">
           <p className="font-medium">海快計費邏輯（以下為尚待保存的共用規則）</p>
           <p>1. 計費重量 = max(最後外箱長(cm) × 寬(cm) × 高(cm) ÷ {rates.volumeDivisor}，整包總實重(kg))，每包運費 = 計費重量 × 現有每公斤單價；沿用既有進位。</p>
-          <p>2. 每一最後出貨包整包實重 &lt; {rates.minWeightForFreeDelivery}kg，加 NT${rates.underweightDeliveryFee} 一次；等於門檻不加。不逐包內原始商品加收，也不把不同出貨包重量合計免收。</p>
+          <p>2. 每一最後出貨包整包實重 &lt; {rates.minWeightForFreeDelivery}kg，加 NT${formatMoney(rates.underweightDeliveryFee)} 一次；等於門檻不加。不逐包內原始商品加收，也不把不同出貨包重量合計免收。</p>
           <p>3. 單一最後出貨包整包實重 ≤ {rates.maxPackedWeight}kg；超過拒絕海快出貨包，請拆包或聯絡客服，不套用家具超重費。</p>
           <p>4. 最後外箱材數 = 最後外箱長 × 寬 × 高 ÷ {rates.caiVolumeDivisor}；材與材積重 kg 分開。</p>
           <p>{seaExpressTransferBoardNotice(rates)}</p>
@@ -96,7 +97,7 @@ export function SeaExpressAdminSettings({ rates, loadError, busy, onChange, onSa
       <DialogContent className="feature-page">
         <DialogHeader><DialogTitle>確認套用本次海快規則草稿</DialogTitle></DialogHeader>
         <div className="text-sm space-y-2">
-          <p>材積重除數 {preset.volumeDivisor}；整包實重未滿 {preset.minWeightForFreeDelivery}kg 派送費 NT${preset.underweightDeliveryFee}／最後出貨包；實重上限 {preset.maxPackedWeight}kg（含）；最後外箱超過 {preset.transferBoardThresholdCai} 材才提醒新竹貨運如收轉板費實報實銷。</p>
+          <p>材積重除數 {preset.volumeDivisor}；整包實重未滿 {preset.minWeightForFreeDelivery}kg 派送費 NT${formatMoney(preset.underweightDeliveryFee)}／最後出貨包；實重上限 {preset.maxPackedWeight}kg（含）；最後外箱超過 {preset.transferBoardThresholdCai} 材才提醒新竹貨運如收轉板費實報實銷。</p>
           <p>僅套入以上五項共用規則草稿，不修改每公斤單價、低消、材換算除數、其他家具常數或品類覆寫。套用後仍須按「儲存海快費率」才會保存。</p>
         </div>
         <DialogFooter>

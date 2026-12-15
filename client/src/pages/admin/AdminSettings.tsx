@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -24,6 +25,8 @@ import { agentMasterEntryPatch, DEFAULT_NEW_CLIENT_FEATURES, NEW_CLIENT_FEATURES
 import { readAdminStarBossFeatureConfig, withoutNewClientFeatureEntries } from '@shared/adminStarBossFeatures';
 import { createAdminStarBossFeatureSaveController } from '@/lib/adminStarBossFeatureSave';
 import { useAuth } from '@/_core/hooks/useAuth';
+import { ADMIN_SETTINGS_TABS, useAdminContentTab } from '@/lib/adminContentNavigation';
+import { AdminContentWorkIndex } from '@/components/admin/AdminContentWorkIndex';
 
 export default function AdminSettings() {
   return <AdminDashboardLayout><AdminSettingsContent /></AdminDashboardLayout>;
@@ -41,6 +44,7 @@ function SettingField({ label, description, children }: { label: string; descrip
 }
 
 function AdminSettingsContent() {
+  const [activeTab, setActiveTab] = useAdminContentTab(ADMIN_SETTINGS_TABS, "company");
   const utils = trpc.useUtils();
   const { data: allSettings, isLoading, isError: settingsError, isFetching: settingsFetching, refetch: refetchSettings } = trpc.admin.settings.list.useQuery({});
   const { user, loading: authLoading, error: authError } = useAuth();
@@ -247,7 +251,8 @@ function AdminSettingsContent() {
         <p className="text-muted-foreground text-sm mt-1">管理系統各項配置參數，所有設定修改後即時生效</p>
       </div>
 
-      <Tabs defaultValue="company" className="space-y-4">
+      <AdminContentWorkIndex />
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
         <TabsList className="grid grid-cols-4 lg:grid-cols-8 h-auto">
           <TabsTrigger value="company" className="text-xs gap-1"><Building2 className="h-3.5 w-3.5" />公司資訊</TabsTrigger>
           <TabsTrigger value="warehouse" className="text-xs gap-1"><Warehouse className="h-3.5 w-3.5" />倉庫設定</TabsTrigger>
@@ -634,7 +639,7 @@ function AdminSettingsContent() {
                 <CardDescription>設定使用綠界支付時加收的手續費率，此費率會在付款頁面明確告知客戶</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <SettingField label="綠界支付手續費率" description={`目前設定：${(featureConfig.ecpayFeeRate * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${(1000 * featureConfig.ecpayFeeRate).toFixed(0)}）`}>
+                <SettingField label="綠界支付手續費率" description={`目前設定：${(featureConfig.ecpayFeeRate * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${formatMoney((1000 * featureConfig.ecpayFeeRate))}）`}>
                   <div className="flex items-center gap-3 max-w-xs">
                     <Input
                       type="number"
@@ -703,7 +708,7 @@ function AdminSettingsContent() {
                 <CardDescription>設定使用藍新支付時加收的手續費率，此費率會在付款頁面明確告知客戶</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <SettingField label="藍新支付手續費率" description={`目前設定：${(featureConfig.newebpayFeeRate * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${(1000 * featureConfig.newebpayFeeRate).toFixed(0)}）`}>
+                <SettingField label="藍新支付手續費率" description={`目前設定：${(featureConfig.newebpayFeeRate * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${formatMoney((1000 * featureConfig.newebpayFeeRate))}）`}>
                   <div className="flex items-center gap-3 max-w-xs">
                     <Input
                       type="number"
@@ -772,7 +777,7 @@ function AdminSettingsContent() {
                 <CardDescription>設定使用豐收款時加收的手續費率，此費率會在付款頁面明確告知客戶</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <SettingField label="豐收款手續費率" description={`目前設定：${((featureConfig.sinopacFeeRate ?? 0.02) * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${(1000 * (featureConfig.sinopacFeeRate ?? 0.02)).toFixed(0)}）`}>
+                <SettingField label="豐收款手續費率" description={`目前設定：${((featureConfig.sinopacFeeRate ?? 0.02) * 100).toFixed(1)}%（例如 NT$1,000 的訂單，手續費為 NT$${formatMoney((1000 * (featureConfig.sinopacFeeRate ?? 0.02)))}）`}>
                   <div className="flex items-center gap-3 max-w-xs">
                     <Input
                       type="number"
@@ -2225,7 +2230,7 @@ export function AnnouncementEditor({ value, onChange }: { value: HomeAnnouncemen
       <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{current.type === "bullet" ? "條列" : current.type === "important" ? "重點" : "段落"} {bi + 1}</strong><div className="flex gap-2"><Button type="button" variant="ghost" disabled={bi === 0} onClick={() => { const body = [...(value.body ?? [])]; [body[bi - 1], body[bi]] = [body[bi], body[bi - 1]]; update({ body }); setSelected({ block: bi - 1, item: 0, run: 0 }); }}>上移</Button><Button type="button" variant="ghost" onClick={() => update({ body: value.body?.filter((_, index) => index !== bi) })}>移除區塊</Button></div></div>
       {(current.type === "bullet" ? current.items : [current.runs]).map((item, ii) => <div key={ii} className="space-y-2">{item.map((run, ri) => <div key={ri} className="flex gap-2"><Textarea aria-label={`公告區塊${bi + 1}項目${ii + 1}文字${ri + 1}`} value={run.text} rows={2} onFocus={() => setSelected({ block: bi, item: ii, run: ri })} onChange={event => {
         update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex !== ii ? i : i.map((r, runIndex) => runIndex === ri ? { ...r, text: event.target.value } : r)) } : { ...b, runs: b.runs.map((r, runIndex) => runIndex === ri ? { ...r, text: event.target.value } : r) }) });
-      }} style={{ fontSize: run.size, fontWeight: run.bold ? 700 : 400, color: run.color === "blue" ? "#2B6490" : run.color === "red" ? "#B42318" : "#25354A" }} /><Button type="button" variant="ghost" disabled={item.length <= 1} onClick={() => update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex !== ii ? i : i.filter((_, runIndex) => runIndex !== ri)) } : { ...b, runs: b.runs.filter((_, runIndex) => runIndex !== ri) }) })}>移除文字</Button></div>)}<Button type="button" variant="outline" onClick={() => update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex === ii ? [...i, blankRun()] : i) } : { ...b, runs: [...b.runs, blankRun()] }) })}>新增可獨立樣式文字</Button>{current.type === "bullet" ? <Button type="button" variant="ghost" disabled={current.items.length <= 1} onClick={() => update({ body: (value.body ?? []).map((b, index) => index === bi && b.type === "bullet" ? { ...b, items: b.items.filter((_, itemIndex) => itemIndex !== ii) } : b) })}>移除條列項目</Button> : null}</div>)}
+      }} style={{ fontSize: run.size, fontWeight: '400', color: run.color === "blue" ? "#2B6490" : run.color === "red" ? "#B42318" : "#25354A" }} /><Button type="button" variant="ghost" disabled={item.length <= 1} onClick={() => update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex !== ii ? i : i.filter((_, runIndex) => runIndex !== ri)) } : { ...b, runs: b.runs.filter((_, runIndex) => runIndex !== ri) }) })}>移除文字</Button></div>)}<Button type="button" variant="outline" onClick={() => update({ body: (value.body ?? []).map((b, index) => index !== bi ? b : b.type === "bullet" ? { ...b, items: b.items.map((i, itemIndex) => itemIndex === ii ? [...i, blankRun()] : i) } : { ...b, runs: [...b.runs, blankRun()] }) })}>新增可獨立樣式文字</Button>{current.type === "bullet" ? <Button type="button" variant="ghost" disabled={current.items.length <= 1} onClick={() => update({ body: (value.body ?? []).map((b, index) => index === bi && b.type === "bullet" ? { ...b, items: b.items.filter((_, itemIndex) => itemIndex !== ii) } : b) })}>移除條列項目</Button> : null}</div>)}
       {current.type === "bullet" ? <Button type="button" variant="outline" onClick={() => update({ body: (value.body ?? []).map((b, index) => index === bi && b.type === "bullet" ? { ...b, items: [...b.items, [blankRun()]] } : b) })}>新增條列項目</Button> : null}
     </div>)}
     <SettingField label="公告圖片（選填）" description="保留單張 JPG、PNG 或 WebP 上傳，單檔不超過 10MB。"><ImageUpload value={value.imageUrl ? [value.imageUrl] : []} onChange={urls => update({ imageUrl: urls[0] ?? "" })} maxFiles={1} label="公告圖片" /></SettingField>

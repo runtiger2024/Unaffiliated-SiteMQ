@@ -23,11 +23,12 @@ import {
   object,
 } from "./shipmentCancellationFence";
 import { getShipmentInvoiceMerchantIdentity } from "./amego";
+import { savedShipmentCheckoutTotals } from "./checkoutTotals";
 async function cashInvoiceAuthority(
   tx: ShipmentTx,
   shipment: import("../../drizzle/schema").Shipment,
   paid: (typeof payments.$inferSelect)[],
-  data: InsertInvoice
+  data?: InsertInvoice
 ) {
   await assertShipmentCancellationOpenTx(tx, shipment.id);
   if (["CANCELLED", "RETURNED"].includes(shipment.status))
@@ -36,7 +37,9 @@ async function cashInvoiceAuthority(
       message: "CANCELLED_SHIPMENT_INVOICE_FORBIDDEN",
     });
   const funding = await assertOriginalCashPaidTx(tx, shipment, paid);
-  if (funding.kind === "NONE") {
+  const couponPaid=await (await import("./shipmentCouponFunding")).readShipmentZeroCouponPaidTx(tx,shipment,paid);
+  const coinPaid=await (await import("./shipmentCoinZeroFunding")).readShipmentZeroCoinPaidTx(tx,shipment,paid);
+  if (funding.kind === "NONE"&&!couponPaid&&!coinPaid) {
     const proofs = await readProofHistory(tx, {
       kind: "SHIPMENT",
       id: shipment.id,
@@ -70,25 +73,31 @@ async function cashInvoiceAuthority(
         code: "CONFLICT",
         message: "ORIGINAL_SHIPMENT_PAID_EVIDENCE_REQUIRED",
       });
-    if (
-      data.orderId !== `SH-${shipment.shipmentNo}` ||
-      decimalToCashCents(data.totalAmount) !==
-        decimalToCashCents(String(shipment.totalCost)) +
-          decimalToCashCents(shipment.paymentSurcharge ?? "0")
-    )
-      throw new TRPCError({
-        code: "CONFLICT",
-        message: "ORIGINAL_SHIPMENT_INVOICE_CANONICAL_AMOUNT_REQUIRED",
-      });
   }
+  // totalCost already includes saved points. cash funding is a separate,
+  // verified deduction; payments.amount is NOT the remaining transfer amount.
+  const totals = savedShipmentCheckoutTotals({
+    totalCost: shipment.totalCost,
+    paymentSurcharge: shipment.paymentSurcharge ?? "0",
+    pointsDiscount: shipment.pointsDiscount ?? "0",
+    cashFunding: funding.kind === "NONE" ? null : {
+      feeCents: funding.feeCents,
+      cashCents: funding.cashCents,
+      transferCents: funding.transferCents,
+    },
+  });
+  if (!data) return totals;
+  if (totals.invoiceDisposition === "NO_AMOUNT")
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "ZERO_ACTUAL_PAYMENT_NO_INVOICE_DISPATCH" });
+  if (BigInt(totals.invoiceAmountCents) % BigInt(100) !== BigInt(0))
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "FRACTIONAL_ACTUAL_PAYMENT_INVOICE_PRECISION_REQUIRED" });
   if (
-    funding.kind !== "NONE" &&
-    (decimalToCashCents(data.totalAmount).toString() !== funding.feeCents ||
-      data.orderId !== `SH-${shipment.shipmentNo}`)
+    decimalToCashCents(data.totalAmount).toString() !== totals.invoiceAmountCents ||
+    data.orderId !== `SH-${shipment.shipmentNo}`
   )
     throw new TRPCError({
       code: "CONFLICT",
-      message: "CASH_INVOICE_CANONICAL_AMOUNT_REQUIRED",
+      message: funding.kind === "NONE" ? "ORIGINAL_SHIPMENT_INVOICE_CANONICAL_AMOUNT_REQUIRED" : "CASH_INVOICE_CANONICAL_AMOUNT_REQUIRED",
     });
   if (funding.kind !== "NONE") {
     const items = data.items;
@@ -105,14 +114,30 @@ async function cashInvoiceAuthority(
     if (
       item.quantity !== 1 ||
       decimalToCashCents(String(item.unitPrice)).toString() !==
-        funding.feeCents ||
-      decimalToCashCents(String(item.amount)).toString() !== funding.feeCents
+        totals.invoiceAmountCents ||
+      decimalToCashCents(String(item.amount)).toString() !== totals.invoiceAmountCents
     )
       throw new TRPCError({
         code: "CONFLICT",
         message: "CASH_INVOICE_CANONICAL_ITEMS_REQUIRED",
       });
   }
+  return totals;
+}
+/** Guarded read for automatic issuance. Reservation and finish still independently
+ * revalidate under the original parent mutex. Null means verified zero amount only. */
+export async function readOriginalShipmentInvoiceAmount(shipmentId: number, userId: number): Promise<string | null> {
+  return withTransaction(async (tx: ShipmentTx) => {
+    const shipment = await lockShipmentRow(tx, shipmentId);
+    if (shipment.userId !== userId)
+      throw new TRPCError({ code: "FORBIDDEN", message: "SHIPMENT_INVOICE_OWNER_REQUIRED" });
+    const paid = await tx.select().from(payments).where(and(eq(payments.relatedType, "shipment"), eq(payments.relatedId, shipmentId))).orderBy(asc(payments.id)).for("update");
+    paid.forEach(assertNoUnresolvedPaymentRefund);
+    if (paid.some(p => p.refundAmount && Number(p.refundAmount) > 0))
+      throw new TRPCError({ code: "CONFLICT", message: "REFUNDED_SHIPMENT_INVOICE_RECONCILIATION_REQUIRED" });
+    const totals = await cashInvoiceAuthority(tx, shipment, paid);
+    return totals.invoiceDisposition === "NO_AMOUNT" ? null : totals.invoiceAmount;
+  });
 }
 /** Original non-sea issuance now reserves the existing invoice row before provider IO.
  * No new schema, guessed outcome, retry key, or in-transaction provider call. */

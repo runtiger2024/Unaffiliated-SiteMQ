@@ -28,15 +28,15 @@ export async function updateSeaCallback(payment: Payment, gateway: SeaPaymentGat
   if (!read.handled) return false;
   const reference = beforeQuery ?? read.value;
   const result = await withSeaExpressFinancialTransaction(payment, actor(payment), async c => {
-    for (const key of ["shipmentId", "userId", "confirmedRevision", "snapshotHash", "amount"] as const) if (c.identity[key] !== reference[key]) refuse("SEA_CALLBACK_REFERENCE_CHANGED");
+    for (const key of ["shipmentId", "userId", "confirmedRevision", "snapshotHash", "amount", "paymentIdentityVersion", "surchargeReceiptHash"] as const) if (c.identity[key] !== reference[key]) refuse("SEA_CALLBACK_REFERENCE_CHANGED");
     if (c.payments.length !== 1) refuse("SEA_CALLBACK_MULTIPLE_PAYMENTS");
     const p = c.payments[0];
     if (p.id !== reference.paymentId || p.merchantTradeNo !== merchantTradeNo || p.paymentGateway !== gateway) refuse("SEA_CALLBACK_PAYMENT_CHANGED");
-    assertSeaFinancialAmount(update.amount, c.identity.amount);
+    assertSeaFinancialAmount(update.amount,c.cashFunding.kind!=="NONE"&&c.cashFunding.version===2 ? (BigInt(c.cashFunding.transferCents)/100n).toString()+"."+(BigInt(c.cashFunding.transferCents)%100n).toString().padStart(2,"0") : c.identity.amount);
     const events = await c.tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId, c.shipment.id), eq(shipmentStatusEvents.dedupeKey, `sea_fin_payment_${p.id}`))).for("update");
     if (events.length !== 1 || events[0].action !== "SEA_FINANCIAL_INTENT" || events[0].userId !== c.identity.userId) refuse("SEA_CALLBACK_INTENT_REQUIRED");
     const intent = object(events[0].metadata);
-    for (const key of ["shipmentId", "userId", "confirmedRevision", "snapshotHash", "amount"] as const) if (intent[key] !== reference[key]) refuse("SEA_CALLBACK_INTENT_CHANGED");
+    for (const key of ["shipmentId", "userId", "confirmedRevision", "snapshotHash", "amount", "paymentIdentityVersion", "surchargeReceiptHash"] as const) if (intent[key] !== reference[key]) refuse("SEA_CALLBACK_INTENT_CHANGED");
     if (intent.version !== 398 || intent.kind !== "payment" || intent.recordId !== p.id || intent.key !== merchantTradeNo || intent.gateway !== gateway) refuse("SEA_CALLBACK_INTENT_IDENTITY");
     if (p.status === "paid") {
       if (intent.state !== "PAID" || !(p.paymentDate instanceof Date) || !Number.isFinite(p.paymentDate.getTime()) || p.refundAmount) refuse("SEA_CALLBACK_PAID_EVIDENCE_REQUIRED");
@@ -82,12 +82,12 @@ export async function issueSeaCallbackInvoice(reference: SeaPaymentReference): P
   const carrier = await getSettingByKey("invoice_default_carrier_type");
   const taxId = shipment.taxId?.trim() || user.defaultTaxId || "";
   const carrierType = String(carrier?.value ?? "1");
-  const result = await reserveSeaExpressInvoice({ relatedType: "shipment", relatedId: reference.shipmentId, amount: reference.amount, buyerIdentifier: taxId || "0000000000", buyerName: shipment.invoiceTitle?.trim() || user.defaultInvoiceTitle || user.name || "消費者", buyerEmail: user.email || "", ...(taxId && taxId !== "0000000000" || carrierType === "0" ? {} : { carrierType }) }, { role: "VERIFIED_PROVIDER", userId: reference.userId });
+  const result = await reserveSeaExpressInvoice({ relatedType: "shipment", relatedId: reference.shipmentId, buyerIdentifier: taxId || "0000000000", buyerName: shipment.invoiceTitle?.trim() || user.defaultInvoiceTitle || user.name || "消費者", buyerEmail: user.email || "", ...(taxId && taxId !== "0000000000" || carrierType === "0" ? {} : { carrierType }) }, { role: "VERIFIED_PROVIDER", userId: reference.userId });
   if (!result.handled) refuse("SEA_CALLBACK_INVOICE_MARKER_CHANGED");
   if (!result.value.mayDispatch) return;
   const r = result.value, invoiceReference = { ...r.identity, invoiceId: r.invoice.id, orderId: r.invoice.orderId, paymentId: r.paymentId };
   const serverActor: SeaFinancialActor = { role: "VERIFIED_PROVIDER", userId: reference.userId };
-  if (r.paymentId !== reference.paymentId || (["shipmentId", "userId", "confirmedRevision", "snapshotHash", "amount"] as const).some(key => r.identity[key] !== reference[key])) {
+  if (r.paymentId !== reference.paymentId || (["shipmentId", "userId", "confirmedRevision", "snapshotHash", "amount", "paymentIdentityVersion", "surchargeReceiptHash"] as const).some(key => r.identity[key] !== reference[key])) {
     await finishSeaExpressInvoiceIntent(invoiceReference, serverActor, { outcome: "unknown" });
     refuse("SEA_CALLBACK_INVOICE_REFERENCE_CHANGED");
   }

@@ -34,6 +34,8 @@ import { prepareMallInvoiceInTransaction, dispatchPreparedMallInvoice, type Prep
 import { paymentOperation } from "../../shared/paymentProof";
 import { readProofHistory, checkProofAttempt, captureLegacyProof, appendProofEvent, currentProofEvent, projectProofReview } from "./paymentProofHistory";
 import { captureMallCampaignPaid } from "./mallCampaignBridge";
+import { mallDeductionBasisTx } from "./mallDeductions";
+import { readMallCheckoutIntentTx } from "./mallCheckoutPayment";
 export async function pendingPaymentCount() {
   const db = await database();
   const [row] = await db
@@ -63,6 +65,7 @@ export async function submitPaymentProof(
       )
       .for("update");
     if (!payment) fail("找不到付款記錄", "NOT_FOUND");
+    if (await readMallCheckoutIntentTx(tx, order, payment)) fail('本單已有線上原付款，只能原金流查核，不可再銀行轉帳', 'CONFLICT');
     const scope = { kind: "MALL_PAYMENT" as const, id: payment.id };
     const history = await readProofHistory(tx, scope);
     const payload = { type: "SUBMITTED", orderId: order.id, paymentId: payment.id, proofUrl: data.proofUrl, bankLastFive: data.bankLastFive ?? null, note: data.note ?? null, expectedOrderRevision: data.expectedOrderRevision, expectedProofEventId: data.expectedProofEventId };
@@ -152,6 +155,7 @@ export async function reviewPayment(
       .where(eq(payments.id, data.paymentId))
       .for("update");
     const desired = data.approved ? "APPROVED" : "REJECTED";
+    if (await readMallCheckoutIntentTx(tx, order, payment)) fail('線上原付款不可由銀行憑證人工核款，請查核原金流', 'CONFLICT');
     const scope = { kind: "MALL_PAYMENT" as const, id: payment.id };
     const history = await readProofHistory(tx, scope);
     const payload = { type: desired, paymentId: payment.id, reason: data.reason ?? null, reasonCode: data.reasonCode ?? null, customerReason: data.customerReason ?? null, expectedOrderRevision: data.expectedOrderRevision, expectedProofEventId: data.expectedProofEventId, ...(data.bankEvidenceReference?{bankEvidenceReference:data.bankEvidenceReference}:{}) };
@@ -187,8 +191,12 @@ export async function reviewPayment(
           updatedAt: now(),
         })
         .where(eq(groups.id, g.id));
-    } else if (payment.amount !== order.amount)
-      fail("訂單金額與付款金額不一致");
+    } else {
+      const funding = await mallDeductionBasisTx(tx, order);
+      const expected = funding ? Number(funding.result.bankDueCents) : twdToCents(order.amount);
+      if (twdToCents(payment.amount) !== expected || funding && funding.result.paymentId !== payment.id)
+        fail("訂單金額與付款金額不一致");
+    }
     const [updated] = await tx
       .update(payments)
       .set({

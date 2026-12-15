@@ -53,7 +53,7 @@ function seaReferenceRow(c: SeaFinancialContext, ref: SeaPaymentReference) {
   const i = c.identity, p = c.payments[0];
   if (i.shipmentId !== ref.shipmentId || i.userId !== ref.userId ||
       i.confirmedRevision !== ref.confirmedRevision || i.snapshotHash !== ref.snapshotHash ||
-      i.amount !== ref.amount || c.payments.length !== 1 || !p ||
+      i.amount !== ref.amount || i.paymentIdentityVersion !== ref.paymentIdentityVersion || i.surchargeReceiptHash !== ref.surchargeReceiptHash || c.payments.length !== 1 || !p ||
       p.id !== ref.paymentId || p.merchantTradeNo !== ref.merchantTradeNo ||
       p.paymentGateway !== ref.gateway || p.userId !== ref.userId ||
       p.relatedType !== "shipment" || p.relatedId !== ref.shipmentId) {
@@ -66,14 +66,23 @@ function seaReferenceRow(c: SeaFinancialContext, ref: SeaPaymentReference) {
 /** Existing gateway adapters round to whole TWD. Reject unsupported canonical cents
  * without rounding/repricing. The later reservation ALSO rechecks under the mutex. */
 async function reserveSeaGatewayPayment(input: ReserveSeaPaymentInput, actor: SeaFinancialActor) {
+  if((input as any).seaFunding && !input.canonicalSurcharge)throw new TRPCError({code:"BAD_REQUEST",message:"SEA_FUNDING_ORIGINAL_OPERATION_REQUIRED"});
   if (input.relatedType === "shipment" && input.relatedId == null) return { handled: false } as const;
   const checked = await withSeaExpressFinancialTransaction(input, actor, async c => {
-    if (!Number.isSafeInteger(Number(c.identity.amount))) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "SEA_GATEWAY_WHOLE_TWD_REQUIRED" });
-    }
+    const p=c.payments[0];
+    const events=p ? await c.tx.select().from(shipmentStatusEvents).where(and(eq(shipmentStatusEvents.shipmentId,c.shipment.id),eq(shipmentStatusEvents.dedupeKey,`sea_fin_payment_${p.id}`))).for("update") : [];
+    // Frozen historical intent is never repriced. New checkout explicitly opts into
+    // the server-configured v2 receipt; a pre-existing UNKNOWN remains query-only.
+    const canonical = !!c.surchargeReceipt || events.length===0;
+    if(!canonical && !Number.isSafeInteger(Number(c.identity.amount))) throw new TRPCError({code:"BAD_REQUEST",message:"SEA_GATEWAY_WHOLE_TWD_REQUIRED"});
+    return {canonical,originalKey:p?.merchantTradeNo,existingPaymentId:p?.id};
   });
   if (!checked.handled) return { handled: false } as const;
-  return reserveSeaExpressPayment(input, actor);
+  return reserveSeaExpressPayment({...input,
+    merchantTradeNo:checked.value.originalKey ?? input.merchantTradeNo,
+    existingPaymentId:checked.value.existingPaymentId,
+    ...(checked.value.canonical ? {canonicalSurcharge:{operationKey:input.canonicalSurcharge?.operationKey ?? input.merchantTradeNo,...input.canonicalSurcharge}} : {}),
+  }, actor);
 }
 
 /** Intent is committed BEFORE provider IO. No remote call runs in a DB transaction.
@@ -99,20 +108,22 @@ async function dispatchSeaPayment<T>(
         intent.version !== 398 || intent.kind !== "payment" || intent.state !== "DISPATCHING" ||
         intent.recordId !== ref.paymentId || intent.key !== ref.merchantTradeNo || intent.gateway !== gateway ||
         intent.shipmentId !== ref.shipmentId || intent.userId !== ref.userId || intent.amount !== ref.amount ||
-        intent.confirmedRevision !== ref.confirmedRevision || intent.snapshotHash !== ref.snapshotHash) {
+        intent.confirmedRevision !== ref.confirmedRevision || intent.snapshotHash !== ref.snapshotHash || intent.paymentIdentityVersion !== ref.paymentIdentityVersion || intent.surchargeReceiptHash !== ref.surchargeReceiptHash) {
       throw new TRPCError({ code: "CONFLICT", message: "SEA_SAFE_PROVIDER_INTENT_REQUIRED" });
     }
-    if (p.status !== "pending" || p.paymentDate || p.refundAmount || !Number.isSafeInteger(Number(ref.amount))) {
+    const dispatchAmount=c.cashFunding.kind!=="NONE"&&c.cashFunding.version===2?Number(c.cashFunding.transferCents)/100:Number(ref.amount);
+    if (p.status !== "pending" || p.paymentDate || p.refundAmount || !Number.isSafeInteger(dispatchAmount)) {
       throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_DISPATCH_STATE_CONFLICT" });
     }
     if (origin !== undefined) {
       const rows = await c.tx.update(payments).set({ frontendOrigin: origin }).where(eq(payments.id, p.id)).returning();
       if (rows.length !== 1) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_WRITE_FAILED" });
     }
+    return dispatchAmount;
   });
   if (!checked.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
   try {
-    const result = await dispatch(Number(ref.amount), ref.merchantTradeNo);
+    const result = await dispatch(checked.value, ref.merchantTradeNo);
     const finished = await finishSeaExpressPaymentIntent(ref, actor, { outcome: "ready", fields: result.fields });
     if (!finished.handled) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAYMENT_REFERENCE_STALE" });
     return result.response;
@@ -157,6 +168,9 @@ export const paymentRouter = router({
       protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       paymentMethod: z.enum(["credit_card", "atm", "cvs_code", "barcode"]),
+      seaFunding: z.object({coins:z.number().int().positive().optional(),inventoryId:z.string().uuid().optional(),cashCents:z.string().regex(/^(0|[1-9]\d{0,11})$/).optional()}).strict().optional(),
+      seaOperationKey: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).optional(),
+      seaExpectedRevision: z.number().int().positive().optional(),
       itemName: z.string(),
       returnUrl: z.string(),
       clientBackUrl: z.string().optional(),
@@ -171,7 +185,7 @@ export const paymentRouter = router({
       const merchantTradeNo = generateTradeNo();
 
       const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
-      const reserved = await reserveSeaGatewayPayment({ ...input, merchantTradeNo, gateway: "ecpay" }, actor);
+      const reserved = await reserveSeaGatewayPayment({ ...input, merchantTradeNo, canonicalSurcharge: input.seaOperationKey ? {operationKey:input.seaOperationKey,expectedRevision:input.seaExpectedRevision,funding:input.seaFunding} : undefined, gateway: "ecpay" }, actor);
       if (reserved.handled) {
         const r = reserved.value;
         const order = await dispatchSeaPayment(r, actor, "ecpay", undefined, async (amount, key) => ({
@@ -255,6 +269,9 @@ export const paymentRouter = router({
       protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       paymentType: z.enum(["CREDIT", "VACC", "CVS"]),
+      seaFunding: z.object({coins:z.number().int().positive().optional(),inventoryId:z.string().uuid().optional(),cashCents:z.string().regex(/^(0|[1-9]\d{0,11})$/).optional()}).strict().optional(),
+      seaOperationKey: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).optional(),
+      seaExpectedRevision: z.number().int().positive().optional(),
       itemDesc: z.string(),
       origin: z.string(),
     }))
@@ -277,7 +294,7 @@ export const paymentRouter = router({
       const origin = input.origin.replace(/\/$/, "");
       const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
       const reserved = await reserveSeaGatewayPayment({
-        ...input, merchantTradeNo: merchantOrderNo, gateway: "newebpay", paymentMethod: methodMap[input.paymentType],
+        ...input, merchantTradeNo: merchantOrderNo, canonicalSurcharge: input.seaOperationKey ? {operationKey:input.seaOperationKey,expectedRevision:input.seaExpectedRevision,funding:input.seaFunding} : undefined, gateway: "newebpay", paymentMethod: methodMap[input.paymentType],
       }, actor);
       if (reserved.handled) {
         const r = reserved.value;
@@ -323,7 +340,10 @@ export const paymentRouter = router({
       relatedType: z.enum(["shipment", "wallet_topup", "furniture"]),
       relatedId: z.number().optional(),
       protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
-      amount: z.number().min(1),
+      seaOperationKey: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).optional(),
+      seaExpectedRevision: z.number().int().positive().optional(),
+      seaFunding: z.object({coins:z.number().int().positive().optional(),inventoryId:z.string().uuid().optional(),cashCents:z.string().regex(/^(0|[1-9]\d{0,11})$/).optional()}).strict().optional(),
+      amount: z.number().min(0),
       bankName: z.string().optional(),
       accountLast5: z.string().optional(),
       transferDate: z.string().optional(),
@@ -332,13 +352,14 @@ export const paymentRouter = router({
     .mutation(async ({ ctx, input }) => {
       if(input.protectionSelectionId){const {withTransaction}=await import("../db");const {lockShipmentRow}=await import("../services/shipmentCompletion");const {assertOriginalProtectionCheckout}=await import("../services/transportProtectionOriginalBridge");if(input.relatedType!=="shipment"||input.relatedId==null)throw new TRPCError({code:"BAD_REQUEST"});await withTransaction(async tx=>{const row=await lockShipmentRow(tx,input.relatedId!);if(row.userId!==ctx.user.id)throw new TRPCError({code:"FORBIDDEN"});await assertOriginalProtectionCheckout(tx,row,input.protectionSelectionId!);});}
       if(input.relatedType==="wallet_topup")throw new TRPCError({code:"FORBIDDEN",message:"現金錢包請由客服核對原集運单的溢繳結轉"});
-      const originalCash=await reserveOriginalCashTransfer(input,ctx.user.id);
+      if(input.seaFunding && !input.seaOperationKey)throw new TRPCError({code:"BAD_REQUEST",message:"SEA_FUNDING_ORIGINAL_OPERATION_REQUIRED"});
+      const originalCash=input.seaFunding ? {handled:false} as const : await reserveOriginalCashTransfer(input,ctx.user.id);
       if(originalCash.handled)return originalCash.value;
       const merchantTradeNo = generateTradeNo();
 
       const reserved = input.relatedType === "shipment" && input.relatedId == null
-        ? { handled: false } as const : await reserveSeaExpressPayment({
-        ...input, merchantTradeNo, paymentMethod: "transfer", gateway: "transfer",
+        ? { handled: false } as const : await (input.seaFunding?reserveSeaGatewayPayment:reserveSeaExpressPayment)({
+        ...input, merchantTradeNo, paymentMethod: "transfer", gateway: "transfer", canonicalSurcharge:input.seaOperationKey ? {operationKey:input.seaOperationKey,expectedRevision:input.seaExpectedRevision,funding:input.seaFunding}:undefined,
         transfer: {
           bankName: input.bankName, accountLast5: input.accountLast5,
           transferDate: input.transferDate ? new Date(input.transferDate) : undefined, note: input.note,
@@ -346,10 +367,11 @@ export const paymentRouter = router({
       }, { role: "MEMBER", id: ctx.user.id });
       if (reserved.handled) {
         const r = reserved.value;
-        if (!r.transfer) throw new TRPCError({ code: "CONFLICT", message: "SEA_TRANSFER_RESERVATION_REQUIRED" });
-        return { paymentId: r.payment.id, transferId: r.transfer.id, merchantTradeNo: r.payment.merchantTradeNo };
+        if (!r.transfer && r.state!=="PAID") throw new TRPCError({ code: "CONFLICT", message: "SEA_TRANSFER_RESERVATION_REQUIRED" });
+        return { paymentId: r.payment.id, transferId: r.transfer?.id??null, merchantTradeNo: r.payment.merchantTradeNo };
       }
 
+      if(input.amount<1)throw new TRPCError({code:"BAD_REQUEST",message:"付款金額須大於零"});
       // 建立付款記錄
       const paymentId = await createPayment({
         merchantTradeNo,
@@ -428,6 +450,9 @@ export const paymentRouter = router({
       protectionSelectionId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
       amount: z.number().min(1),
       payType: z.enum(["C", "A"]),  // C=信用卡, A=虛擬帳號
+      seaFunding: z.object({coins:z.number().int().positive().optional(),inventoryId:z.string().uuid().optional(),cashCents:z.string().regex(/^(0|[1-9]\d{0,11})$/).optional()}).strict().optional(),
+      seaOperationKey: z.string().regex(/^[A-Za-z0-9_-]{8,128}$/).optional(),
+      seaExpectedRevision: z.number().int().positive().optional(),
       itemDesc: z.string(),
       origin: z.string(),
     }))
@@ -448,7 +473,7 @@ export const paymentRouter = router({
 
       const actor: SeaFinancialActor = { role: "MEMBER", id: ctx.user.id };
       const reserved = await reserveSeaGatewayPayment({
-        ...input, merchantTradeNo, gateway: "sinopac", paymentMethod: methodMap[input.payType],
+        ...input, merchantTradeNo, canonicalSurcharge: input.seaOperationKey ? {operationKey:input.seaOperationKey,expectedRevision:input.seaExpectedRevision,funding:input.seaFunding} : undefined, gateway: "sinopac", paymentMethod: methodMap[input.payType],
       }, actor);
       if (reserved.handled) {
         const r = reserved.value;
@@ -563,7 +588,8 @@ export const paymentRouter = router({
         const cents = BigInt(status.amount);
         const hundred = BigInt(100);
         const amount = `${cents / hundred}.${String(cents % hundred).padStart(2, "0")}`;
-        assertSeaFinancialAmount(amount, ref.amount);
+        const due=await withSeaExpressFinancialTransaction(target,actor,async c=>c.cashFunding.kind!=="NONE"&&c.cashFunding.version===2?Number(c.cashFunding.transferCents)/100:ref.amount);
+        if(!due.handled)throw new TRPCError({code:"CONFLICT"});assertSeaFinancialAmount(amount,due.value.toString());
         if (status.payFlag !== "Y") {
           if (alreadyPaid) throw new TRPCError({ code: "CONFLICT", message: "SEA_PAID_PROVIDER_EVIDENCE_MISMATCH" });
           return { success: false, alreadyPaid: false, message: "付款尚未完成" };

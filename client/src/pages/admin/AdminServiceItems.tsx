@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/money";
 import { useAuth } from '@/_core/hooks/useAuth';
 import { TransportProtectionServiceSettings } from '@/components/TransportProtectionServiceSettings';
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
@@ -92,7 +93,7 @@ function ServiceItemsContent() {
                   <div className="flex items-center gap-3 flex-shrink-0">
                     <span className="font-mono font-medium text-primary">
                       <DollarSign className="h-3.5 w-3.5 inline" />
-                      {item.price}
+                      {formatMoney(item.price)}
                     </span>
                     <Button variant="ghost" size="icon" disabled={protectionReadFailed} onClick={() => { if (protectionReadFailed || item.id === protectionItemId || item.pricingBasis === "BASIC_FREIGHT_PERCENTAGE") return; setEditItem(item); setShowForm(true); }}>
                       <Edit className="h-4 w-4" />

@@ -1,6 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { getWebSession, subscribeWebSession } from "@/lib/v402W0/session";
-import { ReconciliationContent } from "./v394/WMReconciliation";
 import AdminDashboardLayout from "@/components/AdminDashboardLayout";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,8 +18,8 @@ import { OrderDetail } from "./v394/OrderDetail";
 import { paymentLabels, orderLabels, money, dateTime } from "./v394/helpers";
 import { Field, Choice, Loading, Failure, Pager, actionClass } from "./v394/ui";
 
-const procurementOrderStatuses = orderStatuses.filter(status => status !== "RETURN_REQUESTED" && status !== "RETURNED");
-const procurementPaymentStatuses = paymentStatuses.filter(status => status !== "REFUNDED");
+const procurementOrderStatuses = orderStatuses;
+const procurementPaymentStatuses = paymentStatuses;
 
 export default function AdminMallOrders() {
   const session=useSyncExternalStore(subscribeWebSession,getWebSession,getWebSession);
@@ -31,7 +30,6 @@ export default function AdminMallOrders() {
   );
 }
 export function AdminMallOrdersContent() {
-  const [reconciliation,setReconciliation]=useState(false);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [submitted, setSubmitted] = useState("");
@@ -62,10 +60,9 @@ export function AdminMallOrdersContent() {
     { id: detailId ?? 1 },
     { enabled: detailId !== null }
   );
-  if(reconciliation)return <><Button variant="outline" onClick={()=>setReconciliation(false)}>返回商城處理</Button><ReconciliationContent/></>;
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <Button variant="outline" onClick={()=>setReconciliation(true)}>唯讀對帳</Button>
+      <a href="/admin/reconciliation" className="inline-flex items-center rounded-md border px-4 py-2 text-sm font-medium hover:bg-accent">唯讀對帳（集中入口）</a>
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">

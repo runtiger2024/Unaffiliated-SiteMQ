@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { getUntypedClient } from "@trpc/client";
 import { z } from "zod";
 import { getWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
+import { useMallZeroFulfillment } from "../../mall/ZeroFulfillment";
 import { mallItemProgressSchema, type MallItemProgressDTO, type MallItemProgressResultDTO, type MallItemProgressStatus } from "@shared/mallV397Lifecycle";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -430,6 +431,7 @@ const progressReceiptSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("CONFIRMED"), requestKey: z.string(), result: progressResponseSchema }).strict(),
 ]);
 export function MallItemProgressActions({ order, group, refresh }: { order: MallAdminOrderDTO; group: MallFulfillmentGroupDTO; refresh: () => Promise<void> }) {
+  const zero=useMallZeroFulfillment(order,true);
   const utils = trpc.useUtils();
   const permissions = trpc.adminRoles.myPermissions.useQuery(undefined, { retry: false });
   const [pending, setPending] = useState(false);
@@ -442,10 +444,10 @@ export function MallItemProgressActions({ order, group, refresh }: { order: Mall
   };
   const lookup = (input: import("@shared/mall").MallAdminInputs["updateItemProgress"]): Promise<unknown> =>
     getUntypedClient(utils.client).query("mallAdmin.itemProgressResult", mallAdminInputs.updateItemProgress.parse(input));
-  return <ItemProgressActions order={order} group={group} grants={!permissions.isLoading && !permissions.error ? permissions.data ?? [] : []} pending={pending} submit={submit} lookup={lookup} refresh={refresh} />;
+  return <ItemProgressActions order={order} group={group} zeroVerified={!zero.isError && !zero.isFetching && zero.data?.fulfillmentAllowed === true && zero.data.orderId === order.id} grants={!permissions.isLoading && !permissions.error ? permissions.data ?? [] : []} pending={pending} submit={submit} lookup={lookup} refresh={refresh} />;
 }
-export function ItemProgressActions({ order, group, grants, pending = false, submit, lookup, refresh }: {
-  order: MallAdminOrderDTO; group: MallFulfillmentGroupDTO; grants: readonly string[]; pending?: boolean;
+export function ItemProgressActions({ order, group, grants, zeroVerified = false, pending = false, submit, lookup, refresh }: {
+  order: MallAdminOrderDTO; group: MallFulfillmentGroupDTO; grants: readonly string[]; zeroVerified?: boolean; pending?: boolean;
   submit: (input: import("@shared/mall").MallAdminInputs["updateItemProgress"]) => Promise<MallItemProgressResultDTO>;
   lookup?: (input: import("@shared/mall").MallAdminInputs["updateItemProgress"]) => Promise<unknown>; refresh: () => Promise<void>;
 }) {
@@ -480,8 +482,8 @@ export function ItemProgressActions({ order, group, grants, pending = false, sub
   const selectedRows = allowed.filter(item => selected.includes(item.id));
   const dispatch = target === "CHINA_IN_TRANSIT" || target === "DIRECT_TW_IN_TRANSIT";
   const revisionsReady = typeof group.revision === "number" && Number.isSafeInteger(group.revision) && group.revision > 0 && Number.isSafeInteger(order.revision) && order.revision > 0;
-  const baseReady = order.paymentStatus === "APPROVED" && order.payments.some(payment => payment.purpose === "BASE" && payment.status === "APPROVED" && payment.orderId === order.id && payment.amount === order.amount && !!payment.proofUrl && validTime(payment.submittedAt) && validTime(payment.reviewedAt));
-  const block = !authorized ? "須有對應職務及指定倉範圍權限；未授權不可登記。" : !revisionsReady ? "尚未取得訂單／批次 revision，請重新載入。" : order.status !== "OPEN" || ["COMPLETED", "CANCELLED"].includes(group.status) ? "此訂單或配送批次不可變更貨態。" : !baseReady ? "製作及派送須先有完整 BASE 全額人工核款紀錄。" : target !== "MAKING" ? dispatch ? fulfillBlock(order, group) : postDispatchPaymentBlock(order, group) : null;
+  const baseReady = order.paymentStatus === "APPROVED" && (zeroVerified || order.payments.some(payment => payment.purpose === "BASE" && payment.status === "APPROVED" && payment.orderId === order.id && payment.amount === order.amount && !!payment.proofUrl && validTime(payment.submittedAt) && validTime(payment.reviewedAt)));
+  const block = !authorized ? "須有對應職務及指定倉範圍權限；未授權不可登記。" : !revisionsReady ? "尚未取得訂單／批次 revision，請重新載入。" : order.status !== "OPEN" || ["COMPLETED", "CANCELLED"].includes(group.status) ? "此訂單或配送批次不可變更貨態。" : !baseReady ? "製作及派送須有完整 BASE 原核款，或已驗證的零應付原扣抵與零票財務分流。" : target !== "MAKING" ? dispatch ? fulfillBlock(order, group) : postDispatchPaymentBlock(order, group) : null;
   const busy = pending || sending;
   const ready = !block && selectedRows.length > 0 && selectedRows.length === selected.length && !!reason.trim() && (target === "MAKING" || !!reference.trim()) && !(dispatch && group.deliveryMode === "WAREHOUSE" && selected.length !== 1) && !(dispatch && reference.trim().length > 128);
   const signature = JSON.stringify([order.revision, group.revision, selectedRows.map(item => [item.id, item.revision]), target, reason, reference]);

@@ -1,3 +1,4 @@
+import { formatMoneyCents } from "@/lib/money";
 import {
   assertCanCompleteGroup,
   assertCanFulfill,
@@ -66,9 +67,8 @@ export const invoiceLabels = {
   VOIDED: "已作廢",
 } as const;
 export function money(amount: string): string {
-  const canonical = centsToTwd(twdToCents(amount));
-  const [whole, fraction] = canonical.split(".");
-  return `NT$ ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction === "00" ? "" : `.${fraction}`}`;
+  const n = BigInt(twdToCents(amount));
+  return `NT$ ${formatMoneyCents(n)}`;
 }
 export function dateTime(value: string | null): string {
   if (!value) return "未設定";
