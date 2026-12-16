@@ -536,7 +536,7 @@ function ItemInput({
                   const cat = categories[key];
                   if (!cat) return null;
                   const tone = billingCategoryTone(key);
-                  return (<SelectItem key={key} value={key} textValue={calculatorCategoryFields(cat).name} className="my-1 max-w-[min(34rem,85vw)] rounded-lg border py-3 [&_span]:whitespace-normal" style={{ background: tone.background, borderColor: tone.border, color: tone.text }}><BillingCategoryContent categoryKey={key} category={cat} /></SelectItem>);
+                  return (<SelectItem key={key} value={key} textValue={calculatorCategoryFields(cat).name} className="customer-category-item my-1 max-w-[min(34rem,85vw)] rounded-lg border py-3 [&_span]:whitespace-normal" style={{ "--customer-category-background": tone.background, "--customer-category-border": tone.border, "--customer-category-text": tone.text } as React.CSSProperties}><BillingCategoryContent categoryKey={key} category={cat} /></SelectItem>);
                 })}
               </SelectContent>
             </Select>

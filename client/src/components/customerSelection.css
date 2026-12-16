@@ -1,0 +1,42 @@
+/* Opt-in presentation for real customer choices only; never infer from clickability. */
+.customer-choice {
+  accent-color: #205080;
+}
+.customer-choice:has(input:is([type="checkbox"], [type="radio"]):checked),
+.customer-choice:has([role="checkbox"][data-state="checked"]),
+.customer-option[aria-pressed="true"],
+.customer-option[aria-selected="true"],
+.customer-select-item[data-state="checked"],
+.customer-tab[data-state="active"],
+.customer-toggle[data-state="on"] {
+  background-color: #D7EAFB;
+  border-color: #205080;
+  color: #205080;
+  box-shadow: inset 0 0 0 1px #205080;
+}
+.customer-radio[data-state="checked"] {
+  background-color: #205080;
+  border-color: #205080;
+  color: #FFFFFF;
+}
+.customer-radio[data-state="checked"] svg { fill: #FFFFFF; }
+.customer-choice:has(input:is([type="checkbox"], [type="radio"]):disabled),
+.customer-choice:has([role="checkbox"][data-disabled]),
+.customer-option:disabled,
+.customer-option[aria-disabled="true"],
+.customer-select-item[data-disabled],
+.customer-tab:disabled,
+.customer-toggle:disabled,
+.customer-radio:disabled {
+  background-color: #F1F3F5;
+  border-color: #A5AFBA;
+  color: #596675;
+  box-shadow: inset 0 0 0 1px #A5AFBA;
+}
+
+/* Category identity stays visible while unselected; selected colors win without !important. */
+.customer-category-item:not([data-state="checked"]) {
+  background-color: var(--customer-category-background);
+  border-color: var(--customer-category-border);
+  color: var(--customer-category-text);
+}

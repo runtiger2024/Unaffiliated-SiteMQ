@@ -12,6 +12,8 @@ export const warehouseSaveSchema = z.object({
   postalCode: z.string().trim().max(16).default(""),
   address: z.string().trim().min(1).max(2000),
   isActive: z.boolean().default(true),
+  iconUrl: z.string().url("圖標上傳網址無效").max(2048).nullable().optional(),
+  iconUploadToken: z.string().max(4096).optional(),
 }).strict().superRefine((v, ctx) => {
   if (v.id !== undefined && v.expectedRevision === undefined) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: "請重新讀取倉庫資料後再儲存" });
   if (v.id === undefined && v.expectedRevision !== undefined) ctx.addIssue({ code: "custom", path: ["expectedRevision"], message: "新增倉庫不需版本編號" });
@@ -26,7 +28,13 @@ export const warehouseInputs = {
 } as const;
 
 /** Public fields intentionally exclude admin audit metadata. ISO dates are UTC. */
-export interface PublicWarehouse {
+export interface WarehouseIdentity {
+  id: number;
+  code: string;
+  name: string;
+  iconUrl?: string | null;
+}
+export interface PublicWarehouse extends WarehouseIdentity {
   id: number;
   code: string;
   name: string;
@@ -56,7 +64,7 @@ export interface WarehouseOutputs {
 export type WarehouseAPI = { [K in keyof WarehouseInputs]: (input: WarehouseInputs[K]) => Promise<WarehouseOutputs[K]> };
 
 export function publicWarehouse(row: PublicWarehouse): PublicWarehouse {
-  return { id: row.id, code: row.code, name: row.name, recipient: row.recipient, phone: row.phone, postalCode: row.postalCode, address: row.address, isDefault: row.isDefault };
+  return { id: row.id, code: row.code, name: row.name, recipient: row.recipient, phone: row.phone, postalCode: row.postalCode, address: row.address, isDefault: row.isDefault, ...(row.iconUrl !== undefined ? { iconUrl: row.iconUrl } : {}) };
 }
 /** null is legacy, never silently the new default. All-legacy remains compatible. */
 export function assertSameWarehouse(ids: readonly (number | null | undefined)[]): number | null {

@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSyncExternalStore } from "react";
@@ -381,7 +382,7 @@ export function CartLine({
           </Link>
           <p className="text-sm text-muted-foreground">{skuText(item.sku)}</p>
           <p className="text-sm text-primary">{saleText(item.sku)}</p>
-          <p className="text-sm">指定倉庫：{item.warehouse.name}</p>
+          <p className="text-sm">指定倉庫：<WarehouseMark warehouse={item.warehouse} /></p>
           <p className="mall-price font-semibold">
             單價{" "}
             <Price

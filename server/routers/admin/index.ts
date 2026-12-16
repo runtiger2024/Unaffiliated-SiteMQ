@@ -183,6 +183,7 @@ export const adminRouter = router({
           await createActivityLog({ action: "UPDATE_SETTING", targetId: key, details: `更新物流教學，共 ${saved.sections.length} 段`, userId: ctx.user.id, userEmail: ctx.user.email ?? "" });
           return { success: true };
         }
+        if (key.startsWith("warehouse_icon:")) throw new TRPCError({ code: "BAD_REQUEST", message: "請由倉庫資料頁儲存倉庫圖標" });
         assertUnifiedRemoteSettingsWrite(key);
         const storedValue = key === "feature_config"
           ? mergeClientFeatureConfig((await getSettingByKey(key))?.value, value)

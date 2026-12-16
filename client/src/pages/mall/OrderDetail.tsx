@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useRef, useState } from "react";
@@ -329,7 +330,7 @@ export function FulfillmentGroup({
         <Notice><UiText id="copy.3679a66a59aae5c0a5ab" fallback={"各品項進度不同，請以下方逐品項貨態為準。"} /></Notice>
       )}
       <p className="text-sm">
-        指定倉庫：{group.warehouseSnapshot.name}（{group.warehouseSnapshot.code}
+        指定倉庫：<WarehouseMark warehouse={group.warehouseSnapshot} />（{group.warehouseSnapshot.code}
         ）
       </p>
       <p className="text-sm text-muted-foreground">
@@ -471,7 +472,7 @@ export function FulfillmentGroup({
               </p>
             </>
           )}
-          <label className="flex items-start gap-3 text-sm leading-relaxed">
+          <label className="customer-choice flex items-start gap-3 text-sm leading-relaxed">
             <input
               type="checkbox"
               checked={agreed}

@@ -576,7 +576,7 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             {availPkgs.length > 0 ? (
               <div className="space-y-2 max-h-[50vh] overflow-y-auto">
                 {availPkgs.map((pkg: any) => (
-                  <label key={pkg.id} className="flex items-center gap-3 cursor-pointer hover:bg-accent/50 rounded-lg p-3 border transition-colors">
+                  <label key={pkg.id} className="customer-choice flex items-center gap-3 cursor-pointer hover:bg-accent/50 rounded-lg p-3 border transition-colors">
                     <Checkbox
                       checked={selectedPkgIds.includes(pkg.id)}
                       onCheckedChange={checked => {
@@ -692,13 +692,13 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
             {/* Additional Services */}
             <div className="border rounded-lg p-4 space-y-3">
               <h3 className="font-semibold text-sm">附加服務（選填）</h3>
-              {inspectionConfig.data?.inspectionEnabled ? <label className="flex items-start gap-3 border p-3 rounded"><Checkbox checked={inspectionAuthorized} onCheckedChange={v=>setInspectionAuthorized(v===true)} /><span>逐原包開箱驗貨：{new Set(selectedPkgIds).size} 原包 × NT${inspectionConfig.data.inspectionUnitMoneyCents/100}。<br/>{inspectionConfig.data.inspectionTerms}</span></label> : <p className="text-xs text-muted-foreground"><UiText id="copy.00dd1f1229dfad2a73c7" fallback={"逐包開箱價格／條款未配置或未啟用，現在不收開箱費。"} /></p>}
+              {inspectionConfig.data?.inspectionEnabled ? <label className="customer-choice flex items-start gap-3 border p-3 rounded"><Checkbox checked={inspectionAuthorized} onCheckedChange={v=>setInspectionAuthorized(v===true)} /><span>逐原包開箱驗貨：{new Set(selectedPkgIds).size} 原包 × NT${inspectionConfig.data.inspectionUnitMoneyCents/100}。<br/>{inspectionConfig.data.inspectionTerms}</span></label> : <p className="text-xs text-muted-foreground"><UiText id="copy.00dd1f1229dfad2a73c7" fallback={"逐包開箱價格／條款未配置或未啟用，現在不收開箱費。"} /></p>}
               <div className="space-y-2">
                 {dynamicServiceItems.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-4"><UiText id="copy.66e9d646c9ec510b0484" fallback={"目前無可選附加服務，請聯繫客服"} /></p>
                 ) : (dynamicServiceItems.map((svc: any) => (
                   <div key={svc.id} className="border rounded p-3 space-y-2">
-                    <label className="flex items-start gap-2 cursor-pointer">
+                    <label className="customer-choice flex items-start gap-2 cursor-pointer">
                       <Checkbox
                         className="mt-0.5"
                         checked={selectedServices[svc.id]?.selected || false}
@@ -912,8 +912,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
               <h4 className="text-sm font-medium">選擇付款方式</h4>
               <div className="grid grid-cols-2 gap-2">
                 {/* Bank Transfer */}
-                <button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "TRANSFER" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
+                <button type="button" aria-pressed={paymentMethod === "TRANSFER"}
+                  className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "TRANSFER" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
                   onClick={() => setPaymentMethod("TRANSFER")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1" />
                   銀行轉帳
@@ -921,8 +921,8 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 </button>
                 {/* Wallet */}
                 {walletEnabled && (
-                  <button type="button"
-                    className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "WALLET" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
+                  <button type="button" aria-pressed={paymentMethod === "WALLET"}
+                    className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "WALLET" ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:border-primary/50"}`}
                     onClick={() => setPaymentMethod("WALLET")}>
                     <Wallet className="h-5 w-5 mx-auto mb-1" />
                     錢包付款
@@ -930,32 +930,32 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                   </button>
                 )}
                 {/* ECPay Credit */}
-                {ecpayEnabled && (<button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CREDIT" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
+                {ecpayEnabled && (<button type="button" aria-pressed={paymentMethod === "ECPAY_CREDIT"}
+                  className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CREDIT" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CREDIT")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   信用卡付款
                   <p className="text-xs text-muted-foreground mt-1">綠界線上刷卡</p>
                 </button>)}
                 {/* ECPay ATM */}
-                {ecpayEnabled && (<button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_ATM" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
+                {ecpayEnabled && (<button type="button" aria-pressed={paymentMethod === "ECPAY_ATM"}
+                  className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_ATM" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_ATM")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   ATM 轉帳
                   <p className="text-xs text-muted-foreground mt-1">綠界虛擬帳號</p>
                 </button>)}
                 {/* ECPay CVS */}
-                {ecpayEnabled && (<button type="button"
-                  className={`col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CVS" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
+                {ecpayEnabled && (<button type="button" aria-pressed={paymentMethod === "ECPAY_CVS"}
+                  className={`customer-option col-span-2 border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "ECPAY_CVS" ? "border-green-500 bg-green-50 ring-1 ring-green-500" : "hover:border-green-400/50"}`}
                   onClick={() => setPaymentMethod("ECPAY_CVS")}>
                   <Smartphone className="h-5 w-5 mx-auto mb-1 text-green-600" />
                   超商代碼 (綠界)
                   <p className="text-xs text-muted-foreground mt-1"><UiText id="copy.6e1b068bf7a42f458d8d" fallback={"7-11 / 全家 / 萊爾富 / OK 超商"} /></p>
                 </button>)}
                 {/* NewebPay Credit */}
-                {newebpayEnabled && (<button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_CREDIT" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
+                {newebpayEnabled && (<button type="button" aria-pressed={paymentMethod === "NEWEBPAY_CREDIT"}
+                  className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "NEWEBPAY_CREDIT" ? "border-blue-500 bg-blue-50 ring-1 ring-blue-500" : "hover:border-blue-400/50"}`}
                   onClick={() => setPaymentMethod("NEWEBPAY_CREDIT")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-blue-600" />
                   信用卡 (藍新)
@@ -963,16 +963,16 @@ export function CreateShipmentWizard({ onClose, initialPackageIds = [], disclaim
                 </button>)}
                 {/* NewebPay VACC 和 CVS 已隱藏，僅開放信用卡付款 */}
                 {/* Sinopac Credit */}
-                {sinopacEnabled && (<button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_CREDIT" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
+                {sinopacEnabled && (<button type="button" aria-pressed={paymentMethod === "SINOPAC_CREDIT"}
+                  className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_CREDIT" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
                   onClick={() => setPaymentMethod("SINOPAC_CREDIT")}>
                   <CreditCard className="h-5 w-5 mx-auto mb-1 text-purple-600" />
                   信用卡 (豐收款)
                   <p className="text-xs text-muted-foreground mt-1">永豐銀行線上刷卡</p>
                 </button>)}
                 {/* Sinopac VACC */}
-                {sinopacEnabled && (<button type="button"
-                  className={`border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_VACC" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
+                {sinopacEnabled && (<button type="button" aria-pressed={paymentMethod === "SINOPAC_VACC"}
+                  className={`customer-option border rounded-lg p-3 text-center text-sm transition-all ${paymentMethod === "SINOPAC_VACC" ? "border-purple-500 bg-purple-50 ring-1 ring-purple-500" : "hover:border-purple-400/50"}`}
                   onClick={() => setPaymentMethod("SINOPAC_VACC")}>
                   <Landmark className="h-5 w-5 mx-auto mb-1 text-purple-600" />
                   ATM 轉帳 (豐收款)

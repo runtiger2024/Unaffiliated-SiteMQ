@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSyncExternalStore } from "react";
@@ -402,7 +403,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
                   setGalleryIndex(0);
                   setAdded(false);
                 }}
-                className={`rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-ring ${skuId === option.id ? "border-ring bg-secondary" : "border-border hover:border-ring"}`}
+                className={`customer-option rounded-xl border p-3 text-left disabled:cursor-not-allowed disabled:opacity-55 focus-visible:ring-2 focus-visible:ring-ring ${skuId === option.id ? "border-ring bg-secondary" : "border-border hover:border-ring"}`}
               >
                 {option.imageUrl ? (<Photo interactive={false} tier="thumb" url={option.imageUrl} alt={`${skuText(option)} 專屬圖片`} className="h-16 w-16 rounded"/> ): (<p className="text-xs">此規格圖片未提供</p>)}
                 {option.swatchHex && /^#[0-9A-F]{6}$/i.test(option.swatchHex) && option.color.trim() && (<span role="img" aria-label={`${option.color} 核實色票`} className="inline-block h-5 w-5 rounded border border-gray-400" style={{backgroundColor:option.swatchHex}}/>)}
@@ -532,7 +533,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
         </section>
         <section className={`${panelClass} space-y-4`}>
           <p className="text-sm text-muted-foreground">
-            指定倉：{product.warehouse.name}
+            指定倉：<WarehouseMark warehouse={product.warehouse} />
           </p>
           <h2 className="text-2xl font-bold leading-relaxed">{product.name}</h2>
           <div className="mall-price-box">
@@ -579,7 +580,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
               </Button>
             </div>
           </div>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/><UiText id="copy.2ba912b7db1d8d229757" fallback={"保存本次選擇規格／配送偏好"} /></label>
+          <label className="customer-choice flex items-center gap-2"><input type="checkbox" checked={savePreferences} onChange={e=>setSavePreferences(e.target.checked)} disabled={busy||writeUnknown}/><UiText id="copy.2ba912b7db1d8d229757" fallback={"保存本次選擇規格／配送偏好"} /></label>
           <Button variant="outline" disabled={busy||writeUnknown||wishlistRead.pending||!!wishlistRead.error||saveWishlist.isPending||updateWishlist.isPending} onClick={()=>void saveFavorite()}>{wishlistRead.data && savePreferences ? "更新收藏偏好" : "加入願望清單"}</Button>
           {!!wishlistRead.error && (<><Notice warning><UiText id="copy.26acbc98bc2683ac86d5" fallback={"收藏資料暫時無法取得，不會自動替換偏好。"} /></Notice><Button variant="outline" onClick={()=>{if(isCurrentWebSession(scope))void wishlistRead.reload();}}>重新讀取收藏偏好</Button></>)}
           {feedback && <p role="status">{feedback}</p>}
@@ -612,7 +613,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
       <section className={panelClass}>
         <h2 className="mb-3 text-lg font-semibold">指定倉庫</h2>
         <p>
-          {product.warehouse.name}（{product.warehouse.code}）
+          <WarehouseMark warehouse={product.warehouse} />（{product.warehouse.code}）
         </p>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           {product.warehouse.postalCode} {warehouseAddressForMember(product.warehouse.address, !loading && !error && user?.id === scope.accountId && isCurrentWebSession(scope) ? user?.memberNo : null) || "會員編號待確認"}

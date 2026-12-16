@@ -1,3 +1,5 @@
+import { ImageUpload } from "@/components/ImageUpload";
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { FeatureHero, FeatureEmpty } from "@/components/brand/FeatureArtwork";
 import { useWACurrent } from "./v402WA/core";
@@ -33,6 +35,7 @@ export function AdminWarehousesContent() {
   const waCurrent = useWACurrent();
   const utils = trpc.useUtils();
   const query = trpc.warehouses.adminList.useQuery();
+  const [iconUploading, setIconUploading] = useState(false);
   const [copying, setCopying] = useState(false);
   const [editor, setEditor] = useState<WarehouseSaveInput | null>(null);
   const [originalEditor, setOriginalEditor] = useState<WarehouseSaveInput | null>(null);
@@ -77,7 +80,7 @@ export function AdminWarehousesContent() {
     },
     onError: error => { if (waCurrent()) { const message = warehouseUiMessage(error); setOperationError(message); toast.error(message); } },
   });
-  const busy = save.isPending || active.isPending || defaultMutation.isPending;
+  const busy = iconUploading || save.isPending || active.isPending || defaultMutation.isPending;
   const editorDirty = warehouseDraftChanged(editor, originalEditor);
   const canLeaveWarehouse = useAdminLeaveGuard(editorDirty, busy);
   const canLeaveLegacy = useAdminLeaveGuard(legacyState.dirty, legacyState.blocked);
@@ -129,6 +132,7 @@ export function AdminWarehousesContent() {
               <p className="text-sm leading-6">收件人固定使用「{WAREHOUSE_RECIPIENT_RULE}」，客戶寄貨時由本人收件卡套用會員編號，不使用姓名，也不套用管理員的會員編號。無須填寫收件人模板。</p>
               <p className="text-sm leading-6">請填倉庫代碼、名稱、收件電話、郵遞區號與完整倉址，再按「儲存倉庫」。請勿填會員在台灣的到府收貨地址。</p>
               <p className="text-sm leading-6"><UiText id="copy.00eb7dab28b6c2f9b200" fallback={"倉庫代碼、啟用狀態與預設選倉供後台作業使用；新增倉庫不會自動替舊件歸倉。"} /></p>
+              <ImageUpload key={editor.id ?? "new"} label="倉庫圖標（選填）" value={editor.iconUrl ? [editor.iconUrl] : []} maxFiles={1} purpose="warehouse-icon" disabled={save.isPending} isCurrent={waCurrent} onBusyChange={setIconUploading} onUpload={({ url, iconUploadToken }) => { if (waCurrent()) patch({ iconUrl: url, iconUploadToken }); }} onChange={() => { if (waCurrent()) patch({ iconUrl: null, iconUploadToken: undefined }); }} />
               <fieldset
                 disabled={busy}
                 className="grid min-w-0 gap-4 sm:grid-cols-2"
@@ -176,7 +180,7 @@ export function AdminWarehousesContent() {
                   <span>啟用倉庫：{(editor.isActive ?? true) ? "已啟用" : "未啟用"}（儲存後生效）</span>
                 </label>
               </fieldset>
-              <AdminActionBar status={operationError ? <span role="alert" className="text-destructive">{operationError}</span> : editorDirty ? "本次變更尚未儲存，僅儲存目前倉庫的收件資料及啟用狀態。" : "僅儲存目前倉庫的收件資料及啟用狀態。"}>
+              <AdminActionBar status={operationError ? <span role="alert" className="text-destructive">{operationError}</span> : editorDirty ? "本次變更尚未儲存，僅儲存目前倉庫的圖標、收件資料及啟用狀態。" : "僅儲存目前倉庫的圖標、收件資料及啟用狀態。"}>
                 <Button className={actionClass} type="submit" disabled={busy}>
                   {save.isPending ? "儲存中…" : "儲存倉庫"}
                 </Button>
@@ -263,7 +267,7 @@ export function AdminWarehousesContent() {
               <CardHeader>
                 <div className="flex flex-wrap items-center gap-2">
                   <CardTitle className="break-words text-lg">
-                    {row.name}
+                    <WarehouseMark warehouse={row} />
                   </CardTitle>
                   <Badge variant={row.isActive ? "default" : "secondary"}>
                     {row.isActive ? "啟用" : "停用"}

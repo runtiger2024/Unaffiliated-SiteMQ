@@ -1,8 +1,6 @@
+import { getSelectableWarehouses } from "../services/warehouses";
 import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
 import { mallInputs, cartOperationIdentitySchema, type MallOrderDTO, type MallReturnDTO } from "../../shared/mall";
-import { publicWarehouse } from "../../shared/warehouse";
-import { eq, asc } from "drizzle-orm";
-import { warehouses } from "../../drizzle/schema";
 import { database } from "../services/mallCore";
 import * as query from "../services/mallQueries";
 import * as commerce from "../services/mallCommerce";
@@ -40,13 +38,7 @@ export const mallRouter = router({
     const { revision: _revision, ...settings } = await query.settings(db);
     return {
       ...settings,
-      warehouses: (
-        await db
-          .select()
-          .from(warehouses)
-          .where(eq(warehouses.isActive, true))
-          .orderBy(asc(warehouses.code))
-      ).map(publicWarehouse),
+      warehouses: await getSelectableWarehouses(db),
     };
   }),
   listProducts: publicProcedure

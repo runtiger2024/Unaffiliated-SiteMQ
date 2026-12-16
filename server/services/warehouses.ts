@@ -1,3 +1,5 @@
+import { requireWarehouseActor } from "./adminPermissionMatrix";
+import { withWarehouseIcons, saveWarehouseIcon, verifyWarehouseIconReceipt } from "./warehouseIcons";
 import { isShippablePackageStatus, normalizePackageStatusWrite } from "../../shared/packageStatus";
 import { TRPCError } from "@trpc/server";
 import { and, asc, count, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
@@ -33,7 +35,7 @@ function checkRevision(row: Warehouse, expected: number) {
   try { assertRevision(row.revision, expected); }
   catch { throw new TRPCError({ code: "CONFLICT", message: "資料已更新，請重新讀取後再操作" }); }
 }
-function dto(row: Warehouse): WarehouseDTO {
+function dto(row: Warehouse & { iconUrl?: string | null }): WarehouseDTO {
   return { ...publicWarehouse(row), isActive: row.isActive, revision: row.revision, createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString() };
 }
 /** Shared by warehouse creation/default/activation and ambiguous legacy operations. */
@@ -44,13 +46,15 @@ async function audit(tx: WarehouseDb, actor: WarehouseActor, action: string, tar
   await tx.insert(activityLogs).values({ action, targetId: String(targetId), userId: actor.id, userEmail: actor.email ?? "", details: JSON.stringify(details) });
 }
 export async function getSelectableWarehouses(db?: WarehouseDb): Promise<PublicWarehouse[]> {
-  const rows = await (db ?? await database()).select().from(warehouses).where(eq(warehouses.isActive, true)).orderBy(asc(warehouses.code));
-  return rows.map(publicWarehouse);
+  const source = db ?? await database();
+  const rows = await source.select().from(warehouses).where(eq(warehouses.isActive, true)).orderBy(asc(warehouses.code));
+  return (await withWarehouseIcons(source, rows)).map(publicWarehouse);
 }
 /** Historical lookup is read-only and deliberately includes inactive warehouses. */
-export async function getWarehouseById(id: number, db?: WarehouseDb): Promise<Warehouse | null> {
-  const [row] = await (db ?? await database()).select().from(warehouses).where(eq(warehouses.id, id)).limit(1);
-  return row ?? null;
+export async function getWarehouseById(id: number, db?: WarehouseDb): Promise<(Warehouse & { iconUrl?: string | null }) | null> {
+  const source = db ?? await database();
+  const rows = await source.select().from(warehouses).where(eq(warehouses.id, id)).limit(1);
+  return (await withWarehouseIcons(source, rows))[0] ?? null;
 }
 export async function lockActiveWarehouse(tx: WarehouseDb, id: number): Promise<Warehouse> {
   const [row] = await tx.select().from(warehouses).where(eq(warehouses.id, id)).for("update");
@@ -64,7 +68,8 @@ async function lockWarehouse(tx: WarehouseDb, id: number): Promise<Warehouse> {
   return row;
 }
 export async function listAdminWarehouses(): Promise<WarehouseDTO[]> {
-  return (await (await database()).select().from(warehouses).orderBy(asc(warehouses.code))).map(dto);
+  const source = await database();
+  return (await withWarehouseIcons(source, await source.select().from(warehouses).orderBy(asc(warehouses.code)))).map(dto);
 }
 async function assertCanDeactivate(tx: WarehouseDb, row: Warehouse) {
   const [products] = await tx.select({ count: count() }).from(mallProducts).where(and(eq(mallProducts.warehouseId, row.id), eq(mallProducts.isActive, true)));
@@ -82,18 +87,25 @@ export async function saveWarehouse(input: WarehouseInputs["save"], actor: Wareh
     return await withTransaction(async (rawTx) => {
       const tx: WarehouseDb = rawTx;
       await lockWarehouseConfiguration(tx);
-      const { id, expectedRevision, ...fields } = parsed;
+      const { id, expectedRevision, iconUrl, iconUploadToken, ...fields } = parsed;
+      // Recheck persistent management authority inside the same transaction as the icon mutation.
+      if (iconUrl !== undefined) await requireWarehouseActor(tx, actor.id);
       if (id === undefined) {
+        if (iconUrl) verifyWarehouseIconReceipt(actor.id, iconUrl, iconUploadToken);
         const [row] = await tx.insert(warehouses).values({ ...fields, isDefault: false }).returning();
-        await audit(tx, actor, "CREATE_WAREHOUSE", row.id, { code: row.code, revision: row.revision });
-        return dto(row);
+        if (iconUrl !== undefined) await saveWarehouseIcon(tx, row.id, iconUrl);
+        await audit(tx, actor, "CREATE_WAREHOUSE", row.id, { code: row.code, revision: row.revision, ...(iconUrl !== undefined ? { iconChanged: !!iconUrl, iconRemoved: iconUrl === null, iconUrl } : {}) });
+        return dto({ ...row, ...(iconUrl !== undefined ? { iconUrl } : {}) });
       }
       const before = await lockWarehouse(tx, id);
       checkRevision(before, expectedRevision!);
+      const [beforeWithIcon] = await withWarehouseIcons(tx, [before]);
+      if (iconUrl && iconUrl !== beforeWithIcon.iconUrl) verifyWarehouseIconReceipt(actor.id, iconUrl, iconUploadToken);
       if (before.isActive && !fields.isActive) await assertCanDeactivate(tx, before);
       const [row] = await tx.update(warehouses).set({ ...fields, revision: before.revision + 1, updatedAt: new Date() }).where(eq(warehouses.id, id)).returning();
-      await audit(tx, actor, "UPDATE_WAREHOUSE", id, { code: row.code, previousRevision: before.revision, revision: row.revision, isActive: row.isActive });
-      return dto(row);
+      if (iconUrl !== undefined) await saveWarehouseIcon(tx, id, iconUrl);
+      await audit(tx, actor, "UPDATE_WAREHOUSE", id, { code: row.code, previousRevision: before.revision, revision: row.revision, isActive: row.isActive, ...(iconUrl !== undefined ? { iconChanged: iconUrl !== beforeWithIcon.iconUrl, iconRemoved: iconUrl === null, previousIconUrl: beforeWithIcon.iconUrl ?? null, iconUrl } : {}) });
+      return dto({ ...row, ...(iconUrl !== undefined ? { iconUrl } : beforeWithIcon.iconUrl !== undefined ? { iconUrl: beforeWithIcon.iconUrl } : {}) });
     });
   } catch (error) {
     const code = (error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code;

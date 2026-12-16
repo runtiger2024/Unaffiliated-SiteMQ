@@ -257,7 +257,7 @@ function ScopedCashShipment1211(
           ) : (
             <>
               <p><UiText id="copy.351b4b5b57b91034c5a4" fallback={"請核對 D = C + T。確認後即扣除現金；部分抵用仍須轉帳餘款，不能以預覽視為已付款。"} /></p>
-              <label className="cash1211-confirm">
+              <label className="customer-choice cash1211-confirm">
                 <input
                   type="checkbox"
                   checked={approved}

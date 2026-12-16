@@ -225,6 +225,7 @@ export function warehouseDraft(row?: WarehouseDTO): WarehouseSaveInput {
     ? {
         id: row.id,
         expectedRevision: row.revision,
+        ...(row.iconUrl !== undefined ? { iconUrl: row.iconUrl } : {}),
         code: row.code,
         name: row.name,
         recipient: normalizeWarehouseRecipientTemplate(row.recipient),

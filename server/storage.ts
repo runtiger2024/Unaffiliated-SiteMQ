@@ -171,3 +171,23 @@ export async function testCloudinaryConnection(cloudName: string, apiKey: string
     return { success: false, message: err?.message ?? "連線失敗" };
   }
 }
+
+/** Public warehouse artwork only. Never accepts remote URLs or arbitrary MIME. */
+export async function storagePutWarehouseIcon(relKey: string, data: Buffer, contentType: string): Promise<{ key: string; url: string }> {
+  if (!/^warehouse-icons\/[1-9]\d*\/[a-f0-9-]+\.(png|jpg|webp)$/.test(relKey) || !["image/png", "image/jpeg", "image/webp"].includes(contentType) || !Buffer.isBuffer(data)) throw new Error("圖標上傳資料無效");
+  if (process.env.NODE_ENV === "test") throw new Error("TEST_REAL_CLOUDINARY_FORBIDDEN");
+  const creds = await getCloudinaryCredentials();
+  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(creds.cloudName) || !creds.apiKey || !creds.apiSecret || cloudinary.config().oauth_token || cloudinary.config().api_proxy) throw new Error("圖標圖片服務暫時無法使用");
+  const { validateWarehouseIcon, ICON_MAX_PIXELS, safeWarehouseIconUrl } = await import("./services/warehouseIcons");
+  const expected = validateWarehouseIcon(data, contentType, relKey);
+  const publicId = toCloudinaryPublicId(relKey);
+  const result = await cloudinary.uploader.upload(`data:${contentType};base64,${data.toString("base64")}`, {
+    cloud_name: creds.cloudName, api_key: creds.apiKey, api_secret: creds.apiSecret,
+    upload_prefix: "https://api.cloudinary.com", resource_type: "image", type: "upload",
+    public_id: publicId, overwrite: false, allowed_formats: ["png", "jpg", "jpeg", "webp"],
+    timeout: 20000,
+  });
+  const suffix = `/${publicId}.${result.format}`;
+  if (result.public_id !== publicId || result.resource_type !== "image" || result.type !== "upload" || !result.asset_id || !result.version || !["png", "jpg", "jpeg", "webp"].includes(result.format) || result.pages > 1 || !(result.width === expected.width && result.height === expected.height && result.width <= 4096 && result.height <= 4096 && result.width * result.height <= ICON_MAX_PIXELS) || (expected.format === "jpg" ? !["jpg", "jpeg"].includes(result.format) : result.format !== expected.format) || !safeWarehouseIconUrl(result.secure_url) || !new URL(result.secure_url).pathname.startsWith(`/${creds.cloudName}/image/upload/`) || !new URL(result.secure_url).pathname.endsWith(suffix)) throw new Error("圖標上傳結果未確認，請重新選擇圖片");
+  return { key: relKey, url: result.secure_url };
+}

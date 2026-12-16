@@ -18,7 +18,7 @@ export function filterWarehouseRecords(rows: readonly WarehouseDTO[], search: st
 
 export function warehouseDraftChanged(draft: WarehouseSaveInput | null, original: WarehouseSaveInput | null): boolean {
   if (!draft || !original) return false;
-  return (["code", "name", "recipient", "phone", "postalCode", "address", "isActive"] as const).some(key => draft[key] !== original[key]);
+  return (["code", "name", "recipient", "phone", "postalCode", "address", "isActive", "iconUrl"] as const).some(key => draft[key] !== original[key]);
 }
 
 export function legacyAssignmentHasDraft(packageId: string, initialPackageId: string, targetId: number | null, reason: string, confirmed: boolean, reviewing: boolean): boolean {

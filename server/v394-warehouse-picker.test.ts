@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { WarehousePicker } from "../client/src/components/WarehousePicker";
 import type { PublicWarehouse } from "../shared/warehouse";
+
+vi.mock("../client/src/components/UiText", () => ({ UiText: ({ fallback }: { fallback: React.ReactNode }) => React.createElement(React.Fragment, null, fallback) }));
 
 const warehouse = { id: 2, code: "QA", name: "收貨倉測試", recipient: "小跑豬", phone: "測試電話", postalCode: "510000", address: "測試地址", isActive: true, isDefault: true, revision: 1 } as PublicWarehouse;
 const render = (props: React.ComponentProps<typeof WarehousePicker>) => renderToStaticMarkup(React.createElement(WarehousePicker, props));

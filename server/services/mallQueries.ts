@@ -1,3 +1,4 @@
+import { withWarehouseIcons } from "./warehouseIcons";
 import { assertCanSubmitProof } from "../../shared/mall";
 import { readProofHistory, projectProofReview } from "./paymentProofHistory";
 import { mallOrderWaitingSince } from "./adminPaymentWaiting";
@@ -103,7 +104,7 @@ async function productDTOs(db: Reader, rows: readonly MallProduct[], admin: bool
   if (!rows.length) return [];
   const warehouseIds = Array.from(new Set(rows.map(row => row.warehouseId)));
   const warehouseRows = await db.select().from(warehouses).where(inArray(warehouses.id, warehouseIds));
-  const warehouseById = new Map(warehouseRows.map(w => [w.id, w]));
+  const warehouseById = new Map((await withWarehouseIcons(db, warehouseRows)).map(w => [w.id, w]));
   for (const row of rows) {
     const w = warehouseById.get(row.warehouseId);
     if (!w || (!admin && (!w.isActive || !row.isActive))) fail("商品倉庫資料無法使用");
@@ -284,7 +285,7 @@ export async function readCart(
   const pricedAt = now();
   const productRows = rows.length ? await db.select().from(products).where(inArray(products.id, Array.from(new Set(rows.map(r => r.productId))))) : [];
   const warehouseRows = productRows.length ? await db.select().from(warehouses).where(inArray(warehouses.id, Array.from(new Set(productRows.map(p => p.warehouseId))))) : [];
-  const warehouseById = new Map(warehouseRows.map(w => [w.id, w]));
+  const warehouseById = new Map((await withWarehouseIcons(db, warehouseRows)).map(w => [w.id, w]));
   const dtos = await productDTOs(db, productRows, true, pricedAt);
   const byProduct = new Map(dtos.map(p => [p.id, p]));
   if(scope?.shoppingCreditMoneyCents){if(!await mallCampaignStage(db,true))fail("購物金金融閘門未開放");await assertMallCampaignSchema(db);}
@@ -434,6 +435,7 @@ export async function groupDTO(
 ): Promise<MallFulfillmentGroupDTO> {
   const rows = await db.select().from(items).where(eq(items.groupId, g.id)).orderBy(asc(items.id));
   const itemRows = rows.map(itemDTO);
+  const [warehouseWithIcon] = await withWarehouseIcons(db, [g.warehouseSnapshot]);
   return {
     id: g.id,
     orderId: g.orderId,
@@ -441,7 +443,7 @@ export async function groupDTO(
     warehouseId: g.warehouseId,
     saleMode: g.saleMode,
     batchKey: g.batchKey,
-    warehouseSnapshot: g.warehouseSnapshot,
+    warehouseSnapshot: warehouseWithIcon,
     recipientSnapshot: g.recipientSnapshot,
     status: g.status,
     extraChargeStatus: g.extraChargeStatus,

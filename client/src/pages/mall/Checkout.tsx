@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation, readOriginalReceipt } from "@/hooks/useAutomaticReconciliation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -489,7 +490,7 @@ function CheckoutDraftContent() {
               .filter(g => g.items[0].deliveryMode === "WAREHOUSE")
               .map(g => (
                 <p key={g.key}>
-                  送倉：{g.items[0].warehouse.name}（{g.items[0].warehouse.code}
+                  送倉：<WarehouseMark warehouse={g.items[0].warehouse} />（{g.items[0].warehouse.code}
                   ）
                 </p>
               ))}
@@ -548,7 +549,7 @@ function CheckoutDraftContent() {
             <h2 className="text-xl font-semibold">發票資料</h2>
             <div className="flex gap-5">
               {(["PERSONAL", "COMPANY"] as const).map(type => (
-                <label key={type} className="flex min-h-11 items-center gap-2">
+                <label key={type} className="customer-choice flex min-h-11 items-center gap-2">
                   <input
                     type="radio"
                     name="invoice-type"
@@ -642,7 +643,7 @@ function CheckoutDraftContent() {
             <section key={group.key} className="space-y-3 border-b pb-3">
               <p className="text-sm font-semibold">
                 {deliveryLabel[group.items[0].deliveryMode]}・
-                {group.items[0].warehouse.name}
+                <WarehouseMark warehouse={group.items[0].warehouse} />
               </p>
               {group.items.map(item => (
                 <div key={item.id} className="space-y-1 text-sm">
@@ -689,7 +690,7 @@ function CheckoutDraftContent() {
               >
                 重新載入最新明細
               </Button>
-              <label className="flex items-start gap-3 text-sm leading-relaxed">
+              <label className="customer-choice flex items-start gap-3 text-sm leading-relaxed">
                 <input
                   type="checkbox"
                   checked={reviewed}

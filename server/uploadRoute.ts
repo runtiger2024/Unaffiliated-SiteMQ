@@ -6,10 +6,14 @@
  */
 import { Router } from "express";
 import multer from "multer";
-import { storagePut } from "./storage";
+import { randomUUID } from "node:crypto";
+import { TRPCError } from "@trpc/server";
+import { storagePutWarehouseIcon, storagePut } from "./storage";
 import { sdk } from "./_core/sdk";
 import { verifyAppAccessToken } from "./_core/appJwt";
-import { getUserByOpenId } from "./db";
+import { validateWarehouseIcon, issueWarehouseIconReceipt } from "./services/warehouseIcons";
+import { requireWarehouseActor } from "./services/adminPermissionMatrix";
+import { getDb, getUserByOpenId } from "./db";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -51,6 +55,18 @@ uploadRouter.post("/api/upload", upload.single("file"), async (req, res) => {
       return;
     }
 
+    if (req.body?.purpose === "warehouse-icon") {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "暫時無法確認倉庫管理權限" });
+      await requireWarehouseActor(db, user.id);
+      const image = validateWarehouseIcon(file.buffer, file.mimetype, file.originalname);
+      const key = `warehouse-icons/${user.id}/${randomUUID()}.${image.format}`;
+      const { url } = await storagePutWarehouseIcon(key, file.buffer, file.mimetype);
+      const iconUploadToken = issueWarehouseIconReceipt(user.id, url);
+      res.json({ url, key, iconUploadToken });
+      return;
+    }
+
     // Generate unique key
     const ext = file.originalname.split(".").pop()?.toLowerCase() ?? "bin";
     const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
@@ -59,6 +75,11 @@ uploadRouter.post("/api/upload", upload.single("file"), async (req, res) => {
     const { url } = await storagePut(key, file.buffer, file.mimetype);
     res.json({ url, key });
   } catch (err: any) {
+    if (req.body?.purpose === "warehouse-icon") {
+      const status = err instanceof TRPCError ? err.code === "FORBIDDEN" ? 403 : err.code === "BAD_REQUEST" ? 400 : 503 : 502;
+      res.status(status).json({ error: err instanceof TRPCError ? err.message : "圖標上傳結果未確認，請重新選擇圖片；尚未變更倉庫圖標。" });
+      return;
+    }
     console.error("[Upload Error]", err);
     res.status(500).json({ error: err.message ?? "上傳失敗" });
   }

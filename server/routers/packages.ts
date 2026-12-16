@@ -14,6 +14,8 @@ import {
 } from "../db";
 import { nanoid } from "nanoid";
 import { sendLinePush, getSiteUrl } from "../linePush";
+import { enrichPackageWarehouseIdentity } from "../services/warehouseIcons";
+import { getDb } from "../db";
 import { createPackagesWithWarehouse } from "../services/warehouses";
 import { warehouseIdSchema } from "../../shared/warehouse";
 import { deletePackageSourceSafe, hasPackageSource, updateMemberClaimInfoSourceSafe, updateMemberPackageSourceSafe } from "../services/packageSourceSafety";
@@ -25,14 +27,15 @@ import { requestMemberClaim, submitMemberClaim } from '../services/claimQueue';
 export const packagesRouter = router({
   list: protectedProcedure
     .input(z.object({ status: z.string().optional(), page: z.number().min(1).default(1), limit: z.number().min(1).max(100).default(20), noShipment: z.boolean().optional(), quickFilter: z.enum(["pending_info", "ready_to_ship", "pending_receipt", "received"]).optional(),...packageSearchFields }).refine(assertDateRange,"日期範圍無效"))
-    .query(async ({ ctx, input }) => {const result=await listPackagesByUser(ctx.user.id,input);return {...result,data:result.data.map(customerPackage)};}),
+    .query(async ({ ctx, input }) => {const result=await listPackagesByUser(ctx.user.id,input);return {...result,data:await enrichPackageWarehouseIdentity(await getDb(), result.data.map(customerPackage))};}),
 
   getById: protectedProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       const pkg = await getPackageById(input.id);
       if (!pkg || pkg.userId !== ctx.user.id) throw new TRPCError({ code: "NOT_FOUND", message: "包裹不存在" });
-      return { ...customerPackage(pkg), shelfLocation: pkg.shelfLocation };
+      const [result] = await enrichPackageWarehouseIdentity(await getDb(), [customerPackage(pkg)]);
+      return { ...result, shelfLocation: pkg.shelfLocation };
     }),
 
   create: protectedProcedure

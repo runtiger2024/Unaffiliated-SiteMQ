@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { getWebSession, subscribeWebSession, isCurrentWebSession } from "@/lib/v402W0/session";
@@ -221,7 +222,7 @@ function CartScopedContent() {
           return (
             <div key={group.key} className="border-t pt-3">
               <p className="font-medium">
-                {deliveryLabel[first.deliveryMode]}・{first.warehouse.name}
+                {deliveryLabel[first.deliveryMode]}・<WarehouseMark warehouse={first.warehouse} />
               </p>
               <p className="mt-1 text-sm text-muted-foreground">
                 {saleText(first.sku)}・{group.items.length} 個品項

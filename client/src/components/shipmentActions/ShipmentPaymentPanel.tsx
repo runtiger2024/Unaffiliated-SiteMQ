@@ -406,6 +406,7 @@ export function ShipmentPaymentContent(
                 <Button
                   key={o.id}
                   className={actionButtonClass}
+                  aria-pressed={method === o.id}
                   variant={method === o.id ? "default" : "outline"}
                   disabled={busy || reading}
                   onClick={() => {

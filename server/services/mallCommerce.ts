@@ -1,3 +1,4 @@
+import { withWarehouseIcons } from "./warehouseIcons";
 import { createHash } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import {
@@ -78,7 +79,7 @@ async function lockWarehouses(tx: Tx, ids: number[]) {
     .for("update");
   if (rows.length !== new Set(ids).size || rows.some(w => !w.isActive))
     fail("商品倉庫目前無法使用");
-  return rows;
+  return withWarehouseIcons(tx, rows);
 }
 async function lockedProductSku(tx: Tx, skuId: number) {
   const [found] = await tx.select().from(skus).where(eq(skus.id, skuId));

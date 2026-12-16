@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useLanguage } from "@/contexts/LanguageContext";
 import UserDashboardLayout from "@/components/UserDashboardLayout";
@@ -200,6 +201,7 @@ function DashboardContent() {
                 <div key={pkg.id} className="flex items-center justify-between py-2.5 border-b last:border-0">
                   <div className="min-w-0">
                     <p className="font-medium text-sm truncate">{pkg.productName || "未命名商品"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground"><WarehouseMark warehouse={pkg.warehouse?.id === pkg.warehouseId ? pkg.warehouse : null} /></p>
                     <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber || "無物流編號"}</p>
                   </div>
                   <StatusBadge status={pkg.status} />
@@ -514,6 +516,7 @@ function ClaimPackageDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                     <div key={pkg.id} className="flex items-center justify-between p-3 hover:bg-muted/50">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium truncate">{pkg.productName || "未命名商品"}</p>
+                    <p className="mt-1 text-xs text-muted-foreground"><WarehouseMark warehouse={pkg.warehouse?.id === pkg.warehouseId ? pkg.warehouse : null} /></p>
                         <p className="text-xs text-muted-foreground font-mono">{pkg.trackingNumber}</p>
                         <p className="text-xs text-muted-foreground">
                           到倉：{pkg.createdAt ? formatDateShort(pkg.createdAt) : "-"}

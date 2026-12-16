@@ -1,3 +1,4 @@
+import { WarehouseMark } from "@/components/WarehouseMark";
 import { UiText } from "@/components/UiText";
 import { useAutomaticReconciliation, readOriginalReceipt ,} from "@/hooks/useAutomaticReconciliation";
 import { BILLING_MODE_CONFLICT_MESSAGE, isBillingModeConflict, assertBillingSelection ,} from "@shared/billingModeConflict";
@@ -1098,6 +1099,7 @@ export function PackagesContent() {
                           recordKey={`list-${pkg.id}`}
                           dataScope={sessionScope}
                         />
+                        <p className="mt-1 text-xs text-muted-foreground"><WarehouseMark warehouse={pkg.warehouse?.id === pkg.warehouseId ? pkg.warehouse : null} /></p>
                         <ClientClaimProgress pkg={pkg} />
                         <div className="flex items-center gap-4 text-xs text-muted-foreground mt-1.5 flex-wrap">
                           <span>{clientPackageBoxLabel(boxes)}</span>

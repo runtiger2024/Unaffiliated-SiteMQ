@@ -14,11 +14,12 @@ const dialect = new PgDialect(), now = new Date("2026-12-16T00:00:00Z");
 type Row = Record<string, any>;
 /** Synthetic state only. No driver, sockets or real DB. Original service and router remain unmocked. */
 class MemoryDb {
-  rows: Record<string, Row[]> = { warehouses: [], activity_logs: [], users: [], admin_roles: [], admin_role_assignments: [] };
+  rows: Record<string, Row[]> = { warehouses: [], system_settings: [], activity_logs: [], users: [], admin_roles: [], admin_role_assignments: [] };
   calls: string[] = []; failAudit = false; commits = 0; rollbacks = 0;
   matches(row: Row, condition?: SQL) {
     if (!condition) return true;
     const q = dialect.sqlToQuery(condition);
+    if (q.sql.includes('"settingKey" in')) return q.params.includes(row.key);
     for (const key of ["isActive", "id", "userId"]) if (q.sql.includes(`"${key}" =`)) return row[key] === q.params[0];
     throw Error("Unhandled synthetic predicate " + q.sql);
   }
