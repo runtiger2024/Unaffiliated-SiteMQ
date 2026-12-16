@@ -217,8 +217,11 @@ describe("AdminWallet.tsx - enhanced features", () => {
     expect(walletContent).not.toContain("手動調整餘額");
     expect(walletContent).not.toContain("SlidersHorizontal");
     expect(walletContent).toContain("<AdminCashOverpayment1211");
-    expect(walletContent).toContain("utils.cashWallet.previewOverpayment.fetch(input, { staleTime: 0 })");
-    expect(walletContent).toContain("trpc.cashWallet.creditOverpayment.useMutation");
+    expect(walletContent).toContain("utils.cashWallet.resolveOverpayment.fetch(input, { staleTime: 0 })");
+    expect(walletContent).toContain("utils.cashWallet.previewResolvedOverpayment.fetch(input, { staleTime: 0 })");
+    expect(walletContent).toContain("trpc.cashWallet.creditResolvedOverpayment.useMutation");
+    expect(walletContent).toContain("trpc.cashWallet.uploadOverpaymentAttachment.useMutation");
+    expect(walletContent).toContain("utils.cashWallet.readOverpaymentAttachment.fetch(input, { staleTime: 0 })");
     expect(walletContent).toContain("creditOverpayment.mutateAsync(input)");
     expect(walletContent).toContain("utils.cashWallet.adminOperationReceipt.fetch(input");
     expect(walletContent).toContain("舊現金通用調整與儲值核款入口已停用");

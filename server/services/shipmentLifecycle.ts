@@ -329,6 +329,8 @@ import {
   validateShipmentStatusSources,
   persistShipmentNotification,
 } from "./shipmentCompletion";
+import { proofReasonSchema } from "../../shared/paymentProof";
+import type { ProofEvent } from "./paymentProofHistory";
 import {
   validateShipmentPublicReason,
   type ShipmentPublicReasonCode,
@@ -403,6 +405,7 @@ export interface ShipmentWriteOptions {
   actorUserId?: number;
   source?: string;
   reason?: string | null;
+  paymentProofRejection?: ProofEvent;
   publicReasonCode?: ShipmentPublicReasonCode;
   cashPaidOperationId?: string;
   couponPaidOperationKey?: string;
@@ -744,11 +747,26 @@ export async function updateShipmentLocked(
         originalEvent.id
       );
     }
+    // Only the canonical same-transaction rejection carries customer-facing text.
+    // Generic status reasons/admin notes must never become public proof reasons.
+    const rejection = options.paymentProofRejection;
+    const proofRejected =
+      options.source === "payment_proof" &&
+      before.status === "AWAITING_REVIEW" &&
+      after.status === "PENDING_PAYMENT" &&
+      rejection?.eventType === "REJECTED" &&
+      rejection.shipmentId === after.id &&
+      rejection.actorUserId === options.actorUserId &&
+      Number.isSafeInteger(rejection.id) && rejection.id > 0 &&
+      proofReasonSchema.safeParse(rejection.reasonCode).success &&
+      Boolean(rejection.customerReason?.trim());
     await persistShipmentNotification(
       tx,
       after,
-      "集運單狀態更新",
-      `${SHIPMENT_STATUS_MESSAGES[after.status as ShipmentLifecycleStatus] ?? after.status}（${after.shipmentNo ?? after.id}）`,
+      proofRejected ? "付款憑證已退回" : "集運單狀態更新",
+      proofRejected
+        ? `集運單 ${after.shipmentNo ?? after.id} 的付款憑證已退回。退回原因：${rejection!.customerReason!.trim()}。請開啟本通知回到原集運單，重新上傳付款憑證，請勿重複轉帳。`
+        : `${SHIPMENT_STATUS_MESSAGES[after.status as ShipmentLifecycleStatus] ?? after.status}（${after.shipmentNo ?? after.id}）`,
       `status_${after.status.toLowerCase()}`
     );
   }

@@ -103,7 +103,10 @@ export function AdminWalletContent() {
     },
     onError: e => toast.error(e.message),
   });
-  const creditOverpayment = trpc.cashWallet.creditOverpayment.useMutation({
+  const creditOverpayment = trpc.cashWallet.creditResolvedOverpayment.useMutation({
+    retry: false,
+  });
+  const uploadOverpaymentAttachment = trpc.cashWallet.uploadOverpaymentAttachment.useMutation({
     retry: false,
   });
 
@@ -137,9 +140,14 @@ export function AdminWalletContent() {
         sessionScope={auth.sessionScope}
         isCurrentSession={auth.isCurrentSession}
         api={{
-          previewOverpayment: input =>
-            utils.cashWallet.previewOverpayment.fetch(input, { staleTime: 0 }),
-          creditOverpayment: input => creditOverpayment.mutateAsync(input),
+          resolveOverpayment: input =>
+            utils.cashWallet.resolveOverpayment.fetch(input, { staleTime: 0 }),
+          uploadOverpaymentAttachment: input => uploadOverpaymentAttachment.mutateAsync(input),
+          previewResolvedOverpayment: input =>
+            utils.cashWallet.previewResolvedOverpayment.fetch(input, { staleTime: 0 }),
+          creditResolvedOverpayment: input => creditOverpayment.mutateAsync(input),
+          readOverpaymentAttachment: input =>
+            utils.cashWallet.readOverpaymentAttachment.fetch(input, { staleTime: 0 }),
           adminOperationReceipt: input =>
             utils.cashWallet.adminOperationReceipt.fetch(input, {
               staleTime: 0,

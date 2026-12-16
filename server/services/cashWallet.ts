@@ -157,7 +157,7 @@ function pgConstraint(e: unknown): string | undefined {
       ? pgConstraint(o.cause)
       : undefined;
 }
-async function guardedWrite<T>(fn: () => Promise<T>): Promise<T> {
+export async function guardedWrite<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn();
   } catch (e) {
@@ -174,7 +174,7 @@ async function guardedWrite<T>(fn: () => Promise<T>): Promise<T> {
 function owns(s: Shipment, userId: number) {
   if (s.userId !== userId) cashError("集運單不存在", "NOT_FOUND");
 }
-async function fullAdmin(tx: ShipmentTx, actorId: number, locked: boolean) {
+export async function fullAdmin(tx: ShipmentTx, actorId: number, locked: boolean) {
   const q = tx.select().from(users).where(eq(users.id, actorId));
   const [u] = await (locked ? q.for("share") : q);
   if (!u || !u.isActive || u.role !== "admin")
@@ -296,7 +296,7 @@ export async function cashAuditTx(
     .returning();
   if (rows.length !== 1) cashError("CASH_AUDIT_WRITE_FAILED");
 }
-async function prior(
+export async function prior(
   tx: ShipmentTx,
   actorId: number,
   key: string,
@@ -318,7 +318,7 @@ async function prior(
   validateCashOperationRow(r);
   return r;
 }
-async function gate(
+export async function gate(
   tx: ShipmentTx,
   kind: "SHIPMENT_APPLY" | "OVERPAYMENT_CREDIT",
   actorId: number,

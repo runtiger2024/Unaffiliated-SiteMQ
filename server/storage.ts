@@ -97,6 +97,70 @@ export async function storageGet(
   return { key: relKey, url };
 }
 
+async function privateCashOptions() {
+  const credentials = await getCloudinaryCredentials();
+  const globals = cloudinary.config();
+  // The SDK uses global OAuth/proxy as fallback even when empty call options are supplied.
+  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(credentials.cloudName) ||
+      !credentials.apiKey || !credentials.apiSecret || globals?.oauth_token || globals?.api_proxy) {
+    throw new Error("私有附件服務設定無效，請聯絡管理員。");
+  }
+  return {
+    cloud_name: credentials.cloudName, api_key: credentials.apiKey, api_secret: credentials.apiSecret,
+    resource_type: "raw", type: "authenticated", upload_prefix: "https://api.cloudinary.com",
+    secure: true, signature_algorithm: "sha256", timeout: 15000,
+  } as const;
+}
+
+/** Sensitive financial evidence is never stored as public image/upload. */
+export async function storagePutPrivateCashEvidence(relKey: string, data: Buffer): Promise<{ key: string }> {
+  if (!/^cash-overpayment\/[1-9][0-9]*\/[0-9a-f-]{36}$/.test(relKey)) throw new Error("附件儲存識別無效，請重新上傳。");
+  const options = await privateCashOptions();
+  await cloudinary.uploader.upload(`data:application/octet-stream;base64,${data.toString("base64")}`, {
+    ...options, public_id: toCloudinaryPublicId(relKey),
+    overwrite: false, backup: false,
+  });
+  return { key: relKey };
+}
+
+/** Called only after persistent full-admin authorization; URLs stay server-side. */
+export async function storageReadPrivateCashEvidence(relKey: string): Promise<Buffer> {
+  if (!/^cash-overpayment\/[1-9][0-9]*\/[0-9a-f-]{36}$/.test(relKey)) throw new Error("附件識別無效。");
+  const options = await privateCashOptions();
+  const publicId = toCloudinaryPublicId(relKey);
+  const timestamp = Math.floor(Date.now() / 1000);
+  const downloadOptions = {
+    ...options, timestamp, expires_at: timestamp + 30, attachment: true,
+  } as const;
+  let url: URL;
+  try {
+    url = new URL(cloudinary.utils.private_download_url(publicId, "", downloadOptions));
+  } catch {
+    throw new Error("附件讀取位置無效。");
+  }
+  const query = url.searchParams;
+  const allowed = new Set(["timestamp", "public_id", "format", "type", "attachment", "expires_at", "signature", "api_key"]);
+  if (url.protocol !== "https:" || url.hostname !== "api.cloudinary.com" || url.port || url.username || url.password || url.hash ||
+      url.pathname !== `/v1_1/${options.cloud_name}/raw/download` ||
+      Array.from(query.keys()).some(k => !allowed.has(k) || query.getAll(k).length !== 1) ||
+      query.get("public_id") !== publicId || query.get("type") !== "authenticated" || query.get("api_key") !== options.api_key ||
+      query.get("timestamp") !== String(timestamp) || query.get("expires_at") !== String(timestamp + 30) ||
+      query.get("attachment") !== "true" || !/^[a-f0-9]{64}$/.test(query.get("signature") ?? "") ||
+      (query.has("format") && query.get("format") !== "")) throw new Error("附件讀取位置無效。");
+  const response = await fetch(url.href, { redirect: "error", signal: AbortSignal.timeout(15000), cache: "no-store" });
+  if (!response.ok || response.redirected || (response.url && response.url !== url.href)) throw new Error("附件暫時無法讀取，請稍後重試。");
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("附件讀取失敗。");
+  const chunks: Buffer[] = []; let size = 0;
+  while (true) {
+    const next = await reader.read(); if (next.done) break;
+    size += next.value.length;
+    if (size > 10 * 1024 * 1024) { await reader.cancel(); throw new Error("附件大小不符，請核對原紀錄。"); }
+    chunks.push(Buffer.from(next.value));
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Test Cloudinary connection with given credentials */
 export async function testCloudinaryConnection(cloudName: string, apiKey: string, apiSecret: string): Promise<{ success: boolean; message: string }> {
   try {
