@@ -690,7 +690,7 @@ export function PackagesContent() {
                     loading={warehouseQuery.isLoading}
                     error={warehouseQuery.isError}
                     disabled={createMutation.isPending}
-                    memberNo={memberQuery.data?.memberNo}
+                    memberNo={current() && !memberQuery.isError && !memberQuery.isPlaceholderData && memberQuery.data?.id === user?.id ? memberQuery.data?.memberNo : null}
                   />
                   <div className="flex items-start gap-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-300 rounded-lg p-2.5 text-xs">
                     <AlertTriangle className="h-4 w-4 flex-shrink-0 mt-0.5 text-amber-500" />

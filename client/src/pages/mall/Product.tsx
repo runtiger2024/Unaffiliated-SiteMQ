@@ -31,6 +31,7 @@ import { loadDirectReceiptIndex, saveOperationIndex, clearDirectReceiptIndex } f
 import { readDirectReceipt, sameReceiptLookup } from "@/lib/v402W0/receiptLookup";
 import { canonicalYouTubeUrl } from "@shared/mallV397Media";
 import { ImageLightbox, SkuPrice, StartingPrice } from "./v397";
+import { warehouseAddressForMember } from "@shared/memberWarehouseShare";
 import {
   DeliveryPicker,
   ErrorState,
@@ -614,7 +615,7 @@ export function ProductOptions({ product }: { product: MallProductDTO }) {
           {product.warehouse.name}（{product.warehouse.code}）
         </p>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          {product.warehouse.postalCode} {product.warehouse.address}
+          {product.warehouse.postalCode} {warehouseAddressForMember(product.warehouse.address, !loading && !error && user?.id === scope.accountId && isCurrentWebSession(scope) ? user?.memberNo : null) || "會員編號待確認"}
         </p>
       </section>
       <div

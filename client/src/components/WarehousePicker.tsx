@@ -1,6 +1,6 @@
 import { UiText } from "@/components/UiText";
 import React from "react";
-import { warehouseRecipientForMember } from "@shared/memberWarehouseShare";
+import { warehouseAddressForMember, warehouseRecipientForMember } from "@shared/memberWarehouseShare";
 import type { PublicWarehouse } from "@shared/warehouse";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -28,7 +28,7 @@ export function WarehousePicker({ warehouses, value, onChange, loading = false, 
       <p className="mb-1 flex items-center gap-2 font-semibold text-primary"><MapPin className="h-4 w-4" />{selected.name}</p>
       <p>收件人：{warehouseRecipientForMember(selected.recipient, memberNo) || "會員編號待確認"}</p>
       <p>電話：{selected.phone}</p>
-      <p>地址：{selected.postalCode} {selected.address}</p>
+      <p>地址：{selected.postalCode} {warehouseAddressForMember(selected.address, memberNo) || "會員編號待確認"}</p>
       <p className="mt-2 text-muted-foreground"><UiText id="copy.bcacd4cea25ee6722810" fallback={"請使用所選倉庫的地址寄送，收件人會自動帶入您的會員編號。"} /></p>
     </div>}
   </div>;
